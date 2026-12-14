@@ -7,14 +7,18 @@
 //     the events.seq;
 //   · the death-drop rows (weapon_drop), each with its payload (dropCat, dropAmmo).
 //
-// loadAnalysisOverlay returns { kills, drops, kits, smokes, doorSpans, pending }.
+// loadAnalysisOverlay returns { kills, drops, kits, smokes, doorSpans, bomb,
+// alive, pending }.
 // A pending match (the stream is not current) has no kills, no drops, no kits
 // and no smoke cells, no door state, and pending true: its kill rows keep null
 // flags, which Replay reads as "not analysed", never as a false answer. kits is
 // the producer's defuse-kit block (kits.js), or null when the stream has none
 // (an older stream). smokes is the smoke cell map (smokevoxels.js), or null when
 // there is none; doorSpans is the door destroyed and damaged state
-// (doors.js parseDoorSpans). Fail-soft: a failed read is pending, never a load
+// (doors.js parseDoorSpans). bomb is the producer's attempt pairing (the
+// renderer's progress rings read the stored intervals and pair nothing), alive
+// the AliveCounts rows (the HUD flank; empty while pending — the renderer then
+// keeps its frame-state read). Fail-soft: a failed read is pending, never a load
 // error.
 import { loadAnalysisStream, CURRENT } from './analysisstream.js';
 import { parseSmokeVoxRows } from './smokevoxels.js';
@@ -39,7 +43,7 @@ const KILL_COLUMNS = ['seq', ...KILL_OVERLAY_FIELDS];
 // same fields the store's death-drop read carried (a drop has no victim, assist,
 // flags or distance of its own, and no kill credit: its seq is its kill's).
 function dropRow(d) {
-  const [seq, , id, tick, round, attacker, attackerName, weapon, postMatch, posX, posY, posZ, cat, mag, reserve] = d;
+  const [seq, , id, tick, round, attacker, attackerName, weapon, postMatch, posX, posY, posZ, cat, mag, reserve, winFrom, winTo] = d;
   const row = {
     id,
     seq,
@@ -72,6 +76,11 @@ function dropRow(d) {
     assistKind: null,
     dropCat: typeof cat === 'string' ? cat : '',
     dropAmmo: { mag: Number.isInteger(mag) ? mag : null, reserve: Number.isInteger(reserve) ? reserve : null },
+    // The stored ground-visibility window (the producer's rule,
+    // analytics.DropWindows): null = no window (a position-less drop is
+    // never drawn), to null = unbounded (JS Infinity). The renderer reads
+    // this and applies no window rule of its own.
+    win: winFrom != null ? { from: winFrom, to: winTo ?? Infinity } : null,
   };
   if (posX != null) row.posX = posX;
   if (posY != null) row.posY = posY;
@@ -88,7 +97,7 @@ function unanalysedFields() {
 
 // emptyOverlay is what a pending or failed read gives: no analysis at all.
 function emptyOverlay(pending) {
-  return { kills: new Map(), drops: [], kits: null, smokes: null, doorSpans: [], pending };
+  return { kills: new Map(), drops: [], kits: null, smokes: null, doorSpans: [], bomb: [], alive: [], pending };
 }
 
 // loadAnalysisOverlay reads one match's analysis stream and returns
@@ -109,7 +118,26 @@ export async function loadAnalysisOverlay(matchId) {
   const kits = stream.doc.kits && typeof stream.doc.kits === 'object' ? stream.doc.kits : null;
   const smokes = parseSmokeVoxRows(stream.doc.smokes);
   const doorSpans = parseDoorSpans(stream.doc.doors);
-  return { kills, drops, kits, smokes, doorSpans, pending: false };
+  // The producer's plant/defuse attempt pairing (the ring intervals) and the
+  // AliveCounts rows (the HUD flank), as the stream stores them. An older
+  // stream without the blocks reads [] (no rings, the HUD's frame-state
+  // fallback) — never a guess, never a parse failure.
+  const bomb = (stream.doc.bomb || []).map((a) => ({
+    action: a[0],
+    start: a[1],
+    end: a[2],
+    closedBy: a[3],
+    steamId: a[4],
+    round: a[5],
+  }));
+  const alive = (stream.doc.alive || []).map((a) => ({
+    round: a[0],
+    tick: a[1],
+    seq: a[2],
+    side: a[3],
+    alive: a[4],
+  }));
+  return { kills, drops, kits, smokes, doorSpans, bomb, alive, pending: false };
 }
 
 // mergeAnalysis joins the overlay onto the import rows: each kill row takes its

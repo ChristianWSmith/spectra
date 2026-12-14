@@ -50,15 +50,17 @@
 //       carries both rules.
 //   P3 keep — the entity's OWN terminators stay with their canonical
 //       homes: the death X (killEnds / killEndTick), the planted C4
-//       (bombEndTick), the dropped C4 and guns (bombEvidenceAt /
-//       drops.js windows), the defuse kits (kits.js kitWindow), the
-//       plant/defuse action rings (actionIntervals), the kill feed and
-//       the chat (round-scoped by their own overlays). Their ROUND half
-//       is not hand-rolled: the EVIDENCE windows (bombEvidenceAt,
-//       drops.js, kits.js) delegate it to roundCutTick and keep only
-//       their own item terminators (pickup / plant) — see THE RULE
+//       (bombEndTick), the dropped C4 and guns (the STORED windows the
+//       producer computes — drops.js is the pinned reference), the
+//       defuse kits (kits.js kitWindow), the plant/defuse action rings
+//       (the producer's stored pairing, analytics.ActionIntervals), the
+//       kill feed and the chat (round-scoped by their own overlays).
+//       Their ROUND half is not hand-rolled: the EVIDENCE windows
+//       (bombEvidenceAt, kits.js) delegate it to roundCutTick and keep
+//       only their own item terminators (pickup / plant) — see THE RULE
 //       above; killEndTick/bombEndTick keep their own min(end, next)
-//       composition instead.
+//       composition instead, and the stored windows/pairings carry their
+//       round fallback already baked in.
 //   P4 deliberate non-consolidations — also ABSENT: players/trails (player
 //       state — freezetime movement is legitimate) and the tracers /
 //       blinds / voice+shot blooms (sub-second crossings), plus the

@@ -13,13 +13,19 @@
 //   kills    [seq, countsAsKill, teamKill, countsAsDeath, isLeaverSelfKill,
 //             assistKind, throughSmoke, attackerBlind, assistedFlash]
 //   drops    [seq, sub, id, tick, round, attacker, attackerName, weapon,
-//             postMatch, posX, posY, posZ, cat, mag, reserve]
+//             postMatch, posX, posY, posZ, cat, mag, reserve, winFrom, winTo]
+//            (winFrom null = no window, winTo null = unbounded — the
+//            producer's drop-layer window rule, analytics.DropWindows)
 //   windows  [steamId, round, startTick, endTick]
 //   smokes   [round, entity, detTick, expTick|null, x, y, z, cells] (smokevoxels.js)
 //   doors    [class, x, y, z, gone, damaged] (doors.js parseDoorSpans)
 //   floors   the elevation document (null when the map has no floor file)
 //   teams    [round, teamOnCT, teamOnT, winner, scoreBefore|null, matchPointCT,
 //             matchPointT] per counted round (the TeamSides rows, team keys 'ct' | 't')
+//   bomb     [action, startTick, endTick, closedBy, steamId, round] — the
+//            producer's plant/defuse attempt pairing (analytics.ActionIntervals)
+//   alive    [round, tick, seq, side, alive] — the AliveCounts derivation's
+//            stored rows (the HUD's per-side alive flank)
 //
 // Each document is fetched once per Replay session (memoized per match);
 // forgetAnalysisStream clears it when a Replay opens, so a republished stream is

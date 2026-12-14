@@ -67,8 +67,7 @@ import { slotStateAt } from './state.js';
 // how to dump it is documented at the top of that module). Draw timing
 // lives at the BOTTOM of draw(); nothing here changes what is painted.
 import { frameProbe } from './frameprobe.js';
-import { bombEndTick, bombEvidenceAt, hasBombPos, actionIntervals, actionDurationTicks, actionProgressAt } from './bomb.js';
-import { buildDropWindows } from './drops.js';
+import { bombEndTick, bombEvidenceAt, hasBombPos, actionDurationTicks, actionProgressAt } from './bomb.js';
 // The ONE round-boundary cleanup rule (ROUND_POLICY + entityEndTick) —
 // setLandmarks precomputes its cutoffs beside killEnds/dropWins so no
 // draw loop ever re-scans the round rows — plus the two boundary SCANS
@@ -238,8 +237,12 @@ const SMART_EPS_ZOOM = 0.002; // relative zoom tolerance
 // entityEndTick's `endTick`, still MIN'd with the round cut). The
 // constants below are the FALLBACK for a row with NO recorded end — an
 // unpaired start (a failed side channel, a cross-round pair that could
-// not honestly match, an import without the expiry rows) — expressed in
-// TICKS because that is the domain every measurement was made in (CS2.md
+// not honestly match, an import without the expiry rows). They are
+// DISPLAY ESTIMATES over stored rows, not stored facts (presentation,
+// owner ruling 2026-12-14): stamping them producer-side would invent an
+// end the demo never recorded, and the recorded ends from the generic
+// stream (areaEndTick) remain THE facts wherever they exist — expressed
+// in TICKS because that is the domain every measurement was made in (CS2.md
 // "Smoke ⇄ fire interactions", re-verified 2026-11-12):
 //   smoke 1412 — smokegrenade_detonate → smokegrenade_expired is EXACTLY
 //       1412 ticks = 22.06 s @64 tick, the modal value of all 7 pool
@@ -1336,20 +1339,22 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // roundStarts rides along: bombEvidenceAt's round scope is the
   // canonical roundcut.js roundCutTick (the next round_start).
   let bombEv = { drops: [], pickups: [], plants: [], roundStarts: [] };
-  // The death-drop evidence (lib/replay/drops.js dropEvidenceAt) —
-  // weapon_drop / weapon_pickup rows in their OWN 'wdrop'/'wpickup'
-  // buckets, never mixed with the C4 lists above. roundStarts is shared
-  // with the bomb bundle (one boundary row serves every consumer;
-  // roundcut.js is the one terminator home).
+  // The death-drop evidence (the map's drop layer) — weapon_drop rows in
+  // their OWN 'wdrop' bucket, never mixed with the C4 lists above; the
+  // pickup rows that terminate them are STORED as each drop's window
+  // (analysis stream `drops`, winFrom/winTo), so the renderer collects
+  // no pickup list. roundStarts is shared with the bomb bundle (one
+  // boundary row serves every consumer; roundcut.js is the one
+  // terminator home).
   let wdrops = [];
-  let wpickups = [];
-  let wdropEv = { drops: [], pickups: [], roundStarts: [] };
   // Derived INDICES over the match-static rows (both rebuilt in
   // setLandmarks, both pure lookups at draw time):
-  //   dropWins — each drop row → its visibility window (drops.js
-  //              dropWindow, the SAME rule dropEvidenceAt answers), so
-  //              drawDrops is an O(1) test per row instead of a
-  //              rescanning query per row per frame;
+    //   dropWins — each drop row → its STORED visibility window (the
+    //              analysis stream's drops block, producer rule
+    //              analytics.DropWindows), so drawDrops is one Map read
+    //              per row per frame and the renderer runs no window
+    //              rule at all (an absent win = never visible, the
+    //              position-less drop's answer);
   //   killEnds — each kill row → its death-X cutoff (killEndTick), so
   //              drawDeaths is a Map read per kill instead of the
   //              O(rounds) terminator scan per kill per frame.
@@ -1436,14 +1441,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // rebuilt by setLandmarks like the rest.
   let disconnects = [];
   // Plant/defuse ATTEMPT intervals grouped by the ACTOR's slot —
-  // rebuilt by setLandmarks from bomb.js actionIntervals (THE one
-  // interval rule — visibility only), rendered as a pure function of
+  // rebuilt by setBombActions from the PRODUCER'S pairing (the analysis
+  // stream `bomb`, analytics.ActionIntervals — bomb.js actionIntervals
+  // is the reference it was ported from), rendered as a pure function of
   // tick by drawPlayers' progress ring (see drawActionRing; the arc's
   // FRACTION is elapsed over bomb.js actionDurationTicks' fixed game
   // duration, kit resolved at draw from setKitEvidence's hasKitAt). An
   // actor we cannot resolve to a slot has no dot to ring — skipped,
   // never guessed.
   let actionBySlot = new Map();
+  // The stored alive-count rows (setAliveCounts — the analysis stream
+  // `alive`): the HUD flank's block, scanned for the last row at or
+  // before the playhead of the current round.
+  let aliveRows = [];
   // Decoy plan (setDecoyPlan — lib/replay/decoy.js buildDecoyPlan): the
   // rest-to-explosion rows ({landTick, detTick, x, y, side, weapon,
   // shots}) stored verbatim like `bullets` — pure data, redraw on set;
@@ -1791,7 +1801,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     drops = [];
     pickups = [];
     wdrops = [];
-    wpickups = [];
     roundStarts = [];
     kills = [];
     disconnects = [];
@@ -1926,15 +1935,20 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         case 'wdrop':
           // A death-drop row (the map's drop layer). The gun|util
           // classification and the gun's ammo were JOINED onto this row
-          // by the view (world.js reads the row detail — extract stamps cat on
-          // detail_json from models.IsUtilityWeapon; the renderer never
-          // re-derives the util rule). A row without the join (failed /
-          // skipped side channel) keeps dropCat '' → drawDrops draws
-          // nothing — an unknown category is never guessed.
+          // by the analysis stream (analysisoverlay dropRow — extract
+          // stamps cat on detail_json from models.IsUtilityWeapon; the
+          // renderer never re-derives the util rule), and its stored
+          // visibility window rides the row as `win` (the producer's
+          // rule). A row without the join (failed / skipped side
+          // channel) keeps dropCat '' → drawDrops draws nothing — an
+          // unknown category is never guessed.
           wdrops.push(l);
           break;
         case 'wpickup':
-          wpickups.push(l);
+          // A stored item_pickup row: its terminators were folded into
+          // each drop's stored window at analysis time (the producer's
+          // pairing), so the renderer collects no pickup list — the row
+          // itself is never drawn.
           break;
         case 'round':
           break; // round_end: the win is an event inside the round, never a cut
@@ -1947,36 +1961,24 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           break;
       }
     }
-    // The plant/defuse ATTEMPT intervals (bomb.js actionIntervals —
-    // THE begin → completion/abort/round-end rule), grouped by the
-    // ACTOR's slot for the per-dot progress ring. Rebuilt with the rest
-    // of the landmark buckets so the per-frame path only looks up this
-    // small map; an actor outside the roster has no dot to ring.
-    actionBySlot = new Map();
-    for (const iv of actionIntervals(list)) {
-      const slot = slotOfSteam.get(String(iv.steamId || ''));
-      if (slot == null) continue;
-      const arr = actionBySlot.get(slot);
-      if (arr) arr.push(iv);
-      else actionBySlot.set(slot, [iv]);
-    }
+    // The plant/defuse ATTEMPT intervals are the PRODUCER'S pairing
+    // (analysis stream `bomb`, analytics.ActionIntervals): they arrive
+    // through setBombActions and are grouped by the ACTOR's slot for the
+    // per-dot progress ring there — setLandmarks pairs nothing.
     // The bomb evidence bundle for bomb.js (dropped reconstruction +
     // planted round-end cleanup). One rebuild per setLandmarks call —
     // the per-frame paths only scan these small arrays. roundStarts
     // rides along for bombEvidenceAt's round scope (roundcut.js
     // roundCutTick — the next round_start, none for the last round).
     bombEv = { drops, pickups, plants, roundStarts };
-    // The drop-layer evidence bundle (drops.js dropEvidenceAt) — built
-    // with the bomb one above; roundStarts is the shared round cleanup
-    // (the ONE roundcut.js composition, never scanned here).
-    wdropEv = { drops: wdrops, pickups: wpickups, roundStarts };
     // Derived lookups for the per-frame paths (all over match-static
     // rows — pure functions of these buckets, rebuilt whenever they are):
-    //   dropWins — drops.js buildDropWindows: each drop row → its
-    //              [from, to) visibility window, so drawDrops is O(1)
-    //              per row (it used to run a one-row dropEvidenceAt
-    //              query — a pickups + round_start rescan — per row per
-    //              frame);
+    //   dropWins — each drop row → its STORED visibility window (the
+    //              analysis stream's drops block, producer rule
+    //              analytics.DropWindows), so drawDrops is one Map read
+    //              per row per frame and the renderer runs no window
+    //              rule at all (an absent win = never visible, the
+    //              position-less drop's answer);
     //   killEnds — killEndTick per kill row: the death-X cutoff, so
     //              drawDeaths is a Map read per kill (it used to rescan
     //              the round_start rows per kill per frame);
@@ -1987,7 +1989,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     //              cutoffs (the next round_start), plus the decoy plan's
     //              window cut — so drawGrenades/drawBomb gate on one Map
     //              read per row.
-    dropWins = buildDropWindows(wdropEv);
+    dropWins = new Map();
+    for (const d of wdrops) {
+      if (d && d.win) dropWins.set(d, d.win);
+    }
     killEnds = new Map();
     for (const k of kills) {
       killEnds.set(k, killEndTick(k, roundStarts));
@@ -2398,7 +2403,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // it for the defuser at the attempt's start tick. Both inputs are
   // match-static, so a repeat push just rebuilds the same lookups.
   //
-  // TWO-SETTER ORDERING: setLandmarks builds actionBySlot (the
+  // TWO-SETTER ORDERING: setBombActions builds actionBySlot (the stored
   // intervals) and this arrives separately, in either order. The ring's
   // duration is therefore stamped LAZILY AT DRAW, where both are in
   // scope — no rebuild-on-arrival coupling, and whichever setter lands
@@ -2407,6 +2412,40 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function setKitEvidence(ev) {
     kitWins = ev && ev.drops instanceof Map ? ev.drops : new Map();
     kitHasAt = ev && typeof ev.hasKitAt === 'function' ? ev.hasKitAt : null;
+    draw();
+  }
+
+  // setBombActions — the producer's plant/defuse ATTEMPT pairing (the
+  // analysis stream `bomb`, analytics.ActionIntervals), grouped by the
+  // ACTOR's slot for the per-dot progress ring. setLandmarks pairs
+  // nothing: the interval rule lives producer-side and Replay reads the
+  // stored pairs (the throw-snapshot precedent). An empty list (a
+  // pending stream) clears every ring — no attempt, never a guessed one.
+  // Pure data, redraw on set (the setKitEvidence additive-setter
+  // contract); the ring's FRACTION still reads actionDurationTicks' fixed
+  // game duration at draw, never the interval's own span.
+  function setBombActions(intervals) {
+    actionBySlot = new Map();
+    for (const iv of intervals || []) {
+      const slot = slotOfSteam.get(String(iv.steamId || ''));
+      if (slot == null) continue; // an actor outside the roster has no dot to ring
+      const arr = actionBySlot.get(slot);
+      if (arr) arr.push(iv);
+      else actionBySlot.set(slot, [iv]);
+    }
+    draw();
+  }
+
+  // setAliveCounts — the AliveCounts derivation's stored rows (the
+  // analysis stream `alive`), behind the HUD's per-side alive flank.
+  // The rule: the last row at or before the playhead OF THE CURRENT
+  // ROUND answers (hudAliveCounts); a playhead before the round's first
+  // counting kill — or a round the derivation has no rows for — has no
+  // stored answer, and the flank keeps its frame-state read there (the
+  // state stream's own alive flags), never a guessed count. Empty while
+  // the analysis is pending.
+  function setAliveCounts(rows) {
+    aliveRows = rows || [];
     draw();
   }
 
@@ -4463,17 +4502,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // 31 — plant/defuse PROGRESS ring: while this player is arming
       // the C4 (RED) or defusing (GREEN), a round-capped partial arc
       // grows around the dot from 12 o'clock — a pure function of tick
-      // (bomb.js actionProgressAt over the setLandmarks intervals), so
+      // (bomb.js actionProgressAt over the setBombActions intervals), so
       // a scrub replays the same phase and nothing is sticky. Outside
       // the attempt's [start, end) there is no arc at all; the interval
-      // itself is derived ONCE in setLandmarks from bomb.js
-      // actionIntervals (begin → completion | abort | round end).
+      // itself is the PRODUCER'S stored pairing (the analysis stream
+      // `bomb`, analytics.ActionIntervals — begin → completion | abort |
+      // round end; bomb.js actionIntervals is the pinned reference).
       // Progress is elapsed over the FIXED game duration, not the
-      // interval's span (bomb.js actionDurationTicks — 3.125 s plant,
-      // defuse 10 s / 5 s by kit): the span bounds VISIBILITY only, so
+      // interval's span (bomb.js actionDurationTicks — the registry's
+      // PLANT_DURATION_S plant, DEFUSE_DURATION_S / DEFUSE_KIT_DURATION_S
+      // defuse): the span bounds VISIBILITY only, so
       // a tapped/faked attempt shows a brief sliver instead of racing
       // to full. The kit resolves HERE at draw — see the two-setter
-      // ordering note in setKitEvidence (setLandmarks owns the
+      // ordering note in setKitEvidence (setBombActions owns the
       // interval, setKitEvidence owns hasKitAt; both are closure state
       // by the time any frame renders). The defuser's kit is read at
       // the attempt's START tick; null (unanswerable) → NO kit → 10 s.
@@ -4600,8 +4641,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   //                                   // an empty name falls back to CT / T
   //   round: {                        // round containing the playhead, or
   //     number, label,                //   null before the first round
-  //     startTick, freezeEndTick, endTick, bombSite
-  //   } | null,
+  //     startTick, freezeEndTick, endTick, bombSite,
+  //     timeLimit                     //   the round_start payload's stored
+  //   } | null,                       //   seconds (null/absent → ROUND_TIME_S)
   //   tickRate: number | undefined
   // }
   // Before the first setHud call the renderer draws NO HUD box at all —
@@ -4611,8 +4653,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
 
   // CS2 competitive round clock (CS2.md "Competitive round clock"):
   // 115 s of round time (mp_roundtime_defuse 1.92 min) counted from
-  // freeze-time end. The C4's 40 s belongs to bombEndTick
-  // (lib/replay/bomb.js) — this constant is ONLY the round-time length.
+  // freeze-time end. The clock's budget is the round's STORED timeLimit
+  // payload (the round_start row's detail, carried on hud.round); this
+  // constant is ONLY the fallback when no payload is loaded — never a
+  // value a stored one could contradict. The C4's 40 s belongs to
+  // bombEndTick (lib/replay/bomb.js).
   const ROUND_TIME_S = 115;
   const HUD_LH = 15; // px per HUD line
   const HUD_PAD = 8; // px inside/around a HUD box — ALSO the region table's
@@ -4761,7 +4806,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         }
         return `freeze ${time}`;
       }
-      const budget = Math.round(ROUND_TIME_S * tr);
+      const budget = Math.round((Number.isFinite(round.timeLimit) ? round.timeLimit : ROUND_TIME_S) * tr);
       return fmtClock(Math.max(0, budget - (tick - fe)));
     }
     return `+${fmtClock(Math.max(0, tick - (round.startTick || 0)))}`;
@@ -5029,9 +5074,34 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       w: bh,
     };
   }
-  // hudAliveCounts — alive players per side at the playhead, through the
-  // canonical lerpAt + sideAtFrame reads (the same ones drawPlayers uses).
+  // hudAliveCounts — alive players per side at the playhead. THE rule is
+  // the stored block: the last AliveCounts row (analysis stream `alive`)
+  // at or before the playhead OF THE CURRENT ROUND answers, so the count
+  // follows the derivation's own alive rule (counting deaths and
+  // disconnects — analytics aliveRule), never the frame flags. A playhead
+  // before the round's first counting kill — or a round the derivation
+  // has no rows for — has no stored answer: there the flank keeps the
+  // canonical lerpAt + sideAtFrame frame-state read (the same ones
+  // drawPlayers uses), which is exactly what was shown before the block
+  // existed. An empty block (analysis pending) is always that fallback.
   function hudAliveCounts() {
+    const round = hud && hud.round ? hud.round.number : null;
+    if (round != null && aliveRows.length > 0) {
+      const tick = engine.state.tick;
+      // Both sides answer from their own last row at/before the tick —
+      // the derivation writes ct and t together at every counted kill
+      // tick, so the pair is present together; before the round's first
+      // counting kill neither exists and the frame-state read below
+      // answers (never a guessed opening count).
+      let ctHit = null;
+      let tHit = null;
+      for (const a of aliveRows) {
+        if (a.round !== round || a.tick > tick) continue;
+        if (a.side === 'ct' && (!ctHit || a.tick > ctHit.tick)) ctHit = a;
+        if (a.side === 't' && (!tHit || a.tick > tHit.tick)) tHit = a;
+      }
+      if (ctHit && tHit) return { ct: ctHit.alive, t: tHit.alive };
+    }
     if (!store || !(store.frames > 0)) return { ct: 0, t: 0 };
     const st = engine.state;
     const entries = [];
@@ -5806,6 +5876,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setElevation,
     setDropLayers,
     setKitEvidence,
+    setBombActions,
+    setAliveCounts,
     setStateIndex,
     setSideIndex,
     setData,

@@ -7,9 +7,13 @@
 //     reconstruction) but its OWN module: bomb.js is the C4
 //     lifecycle's home, this one is the death-drop layer's.
 //   dropWindow(d, ev) / buildDropWindows(ev) — the SAME rule as a
-//     precomputed visibility window per row (the renderer's per-frame
-//     lookup — pure, evaluated once in setLandmarks; see the notes on
-//     dropWindow for the equivalence proof).
+//     precomputed visibility window per row. THE PRODUCER RUNS IT:
+//     analytics.DropWindows (the port) stores each window on the
+//     analysis stream's drops row (winFrom/winTo) and the renderer reads
+//     the stored window (setLandmarks) — these functions are the pinned
+//     reference the equivalence runs against (src/lib/drops.test.js and
+//     test/fixtures/stream-rule-inputs.json via streamrules.test.js;
+//     see the notes on dropWindow for the equivalence proof).
 //
 // Rule, over an evidence bundle of pre-bucketed landmark rows
 // { drops, pickups, roundStarts } (landmarks.js
@@ -141,7 +145,9 @@ export function dropEvidenceAt(ev, tick) {
 // pickups/boundary lists for every row on every frame —
 // drawDrops' per-frame cost is then an O(1) window test).
 //
-// Equivalence (pinned by the sweep in src/lib/renderer.test.js): for a
+// Equivalence (pinned by src/lib/replay/streamrules.test.js against the
+// producer's stored windows, and by the sweep in src/lib/renderer.test.js
+// for the pair): for a
 // bundle whose drops entry is exactly this row — the renderer's ONE-row
 // query shape, see the module header —
 //     dropEvidenceAt({drops:[d], …}, tick) !== null

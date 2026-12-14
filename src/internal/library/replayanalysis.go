@@ -50,9 +50,10 @@ import (
 // reads. Every store read in buildAnalysisDoc and its helpers is listed here:
 // KillCredit (the kill rows and ScoreKills), DamageCredit (ScoreDamages),
 // DeathDrops (the drop rows and the kit evidence), EncounterBuild
-// (ListEnemyVisibility) and TeamSides (the round winner teams and the round
-// team↔side rows of the teams block). A new read of a derivation's rows needs its name here.
-var analysisFingerprintDerivations = []string{"KillCredit", "DamageCredit", "DeathDrops", store.EncounterBuildDerivation, "TeamSides"}
+// (ListEnemyVisibility), TeamSides (the round winner teams and the round
+// team↔side rows of the teams block) and AliveCounts (the alive block).
+// A new read of a derivation's rows needs its name here.
+var analysisFingerprintDerivations = []string{"KillCredit", "DamageCredit", "DeathDrops", store.EncounterBuildDerivation, "TeamSides", "AliveCounts"}
 
 // analysisStreamThresholds are the thresholds registry entries the producer reads
 // outside any derivation (the defuse-kit rule, buildKitStream → analytics.DefuseKits).
@@ -264,6 +265,30 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp, matchesDir string) (
 		return doc, err
 	}
 	doc.Kits = kits
+	// The drop-layer windows (analytics.DropWindows — drops.js dropWindow
+	// ported): attached to the drops rows above (the kit rule reads the same
+	// rows and is unaffected — its windows are the producer's own
+	// nearest-death rule).
+	if err := attachDropWindows(st, m.ID, doc.Drops); err != nil {
+		return doc, err
+	}
+	// The plant/defuse ATTEMPT pairing (analytics.ActionIntervals): the
+	// producer pairs begin → completion/abort/round-end, Replay reads pairs.
+	actions, err := buildBombActions(st, m.ID)
+	if err != nil {
+		return doc, err
+	}
+	doc.Bomb = actions
+	// The AliveCounts derivation's stored rows, verbatim (the HUD flank's
+	// block): a read of a derivation, so AliveCounts is in
+	// analysisFingerprintDerivations.
+	alive, err := st.ListAliveCounts(m.ID)
+	if err != nil {
+		return doc, fmt.Errorf("couldn't read the alive counts: %w", err)
+	}
+	for _, a := range alive {
+		doc.Alive = append(doc.Alive, sidecar.AnalysisAliveCount{Round: a.Round, Tick: a.Tick, Seq: a.Seq, Side: a.Side, Alive: a.Alive})
+	}
 	floors, err := floorsDocument(st, m.Map)
 	if err != nil {
 		return doc, err
@@ -420,6 +445,93 @@ func kitEventOf(id int64, tick, round int, steamID string, x, y *float64) analyt
 		e.X, e.Y, e.HasPos = *x, *y, true
 	}
 	return e
+}
+
+// attachDropWindows runs the drop-layer window rule (analytics.DropWindows —
+// drops.js dropWindow ported exactly) over the match's stored facts and
+// attaches each drop's window to its AnalysisDrop row: the round starts and
+// every stored item_pickup (its cat decides drop-layer membership — the same
+// rows rows.json carries, so the stored window is what the JS rule answered).
+func attachDropWindows(st *store.Store, matchID int64, drops []sidecar.AnalysisDrop) error {
+	rows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Kinds: []string{models.EventRoundStart, models.EventWeaponPickup}, Limit: store.MaxEventLimit})
+	if err != nil {
+		return fmt.Errorf("couldn't read the drop-window rows: %w", err)
+	}
+	var pickupIDs []int64
+	in := analytics.DropWindowInput{}
+	for _, r := range rows {
+		switch r.Kind {
+		case models.EventRoundStart:
+			in.RoundStarts = append(in.RoundStarts, r.Tick)
+		case models.EventWeaponPickup:
+			pickupIDs = append(pickupIDs, r.ID)
+		}
+	}
+	if len(pickupIDs) > 0 {
+		dets, err := st.GetEventDetails(pickupIDs)
+		if err != nil {
+			return fmt.Errorf("couldn't read the pickup payloads: %w", err)
+		}
+		byID := make(map[int64]string, len(dets))
+		for _, d := range dets {
+			byID[d.ID] = d.DetailJSON
+		}
+		for _, r := range rows {
+			if r.Kind != models.EventWeaponPickup {
+				continue
+			}
+			in.Pickups = append(in.Pickups, analytics.DropWinPickup{
+				Tick: r.Tick, Round: r.Round, Weapon: r.Weapon, Cat: pickupCat(byID[r.ID]),
+			})
+		}
+	}
+	for _, d := range drops {
+		in.Drops = append(in.Drops, analytics.DropWinDrop{ID: d.ID, Tick: d.Tick, Round: d.Round, Weapon: d.Weapon, X: d.PosX, Y: d.PosY})
+	}
+	byDrop := make(map[int64]analytics.DropWindow)
+	for _, w := range analytics.DropWindows(in) {
+		byDrop[w.ID] = w
+	}
+	for i := range drops {
+		if w, ok := byDrop[drops[i].ID]; ok {
+			from := w.From
+			drops[i].WinFrom = &from
+			drops[i].WinTo = w.To // nil = unbounded (JS Infinity)
+		}
+	}
+	return nil
+}
+
+// bombActionKinds are the plant/defuse ATTEMPT lifecycle kinds plus the round
+// rows the pairing falls back to (models.EventKind spellings — bomb.js
+// ACTION_KINDS and its round-end/round-start evidence).
+var bombActionKinds = []string{
+	models.EventBombPlantBegin, models.EventBombPlant, models.EventBombPlantAbort,
+	models.EventBombDefuseStart, models.EventBombDefuse, models.EventBombDefuseAbort,
+	models.EventRoundEnd, models.EventRoundStart,
+}
+
+// buildBombActions reads the match's lifecycle rows and pairs them into the
+// attempt intervals (analytics.ActionIntervals — the producer's pairing, the
+// throw-snapshot precedent). The rows are the same stored events rows.json
+// carries, so the stored intervals are what the JS rule answered over them.
+func buildBombActions(st *store.Store, matchID int64) ([]sidecar.AnalysisAction, error) {
+	rows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Kinds: bombActionKinds, Limit: store.MaxEventLimit})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the bomb lifecycle rows: %w", err)
+	}
+	in := make([]analytics.ActionKind, 0, len(rows))
+	for _, r := range rows {
+		in = append(in, analytics.ActionKind{Kind: r.Kind, Tick: r.Tick, Round: r.Round, Attacker: r.Attacker})
+	}
+	out := make([]sidecar.AnalysisAction, 0, len(in))
+	for _, a := range analytics.ActionIntervals(in) {
+		out = append(out, sidecar.AnalysisAction{
+			Action: a.Action, Start: a.Start, End: a.End,
+			ClosedBy: a.ClosedBy, SteamID: a.SteamID, Round: a.Round,
+		})
+	}
+	return out, nil
 }
 
 // buildScoreStats is the producer's live-fold contribution stream (the replay's

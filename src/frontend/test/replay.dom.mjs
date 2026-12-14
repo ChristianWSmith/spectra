@@ -972,6 +972,17 @@ export function createRenderer() {
       // view pushes the buildKitEvidence result beside setLandmarks.
       globalThis.__kitEvidence = v || null;
     },
+    setBombActions(v) {
+      // The producer's stored attempt pairing rides the world push (the
+      // setKitEvidence pattern); an empty list = no rings, never a
+      // guessed pair.
+      globalThis.__bombActions = v || [];
+    },
+    setAliveCounts(v) {
+      // The AliveCounts block rides the same push (the HUD flank's
+      // stored rows); empty while the analysis is pending.
+      globalThis.__aliveCounts = v || [];
+    },
     setDropLayers(v) {
       // Recorded so the driver can pin the toolbar wiring: startEngine
       // pushes the current (default all-off) state, every checkbox

@@ -280,6 +280,30 @@ var All = []Entry{
 		Doc: "tick rate assumed when a match has none recorded",
 	},
 	{
+		Name: "PLANT_DURATION_S", Value: PlantDurationS, Unit: "s",
+		Source:    Source{Kind: KindGame, Ref: "Plant / defuse durations (CS2)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "fixed game duration of a plant attempt (200 ticks at 64 — the ring's denominator, never the observed span)",
+	},
+	{
+		Name: "DEFUSE_DURATION_S", Value: DefuseDurationS, Unit: "s",
+		Source:    Source{Kind: KindGame, Ref: "Plant / defuse durations (CS2)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "fixed game duration of a defuse attempt without a kit (640 ticks at 64)",
+	},
+	{
+		Name: "DEFUSE_KIT_DURATION_S", Value: DefuseKitDurationS, Unit: "s",
+		Source:    Source{Kind: KindGame, Ref: "Plant / defuse durations (CS2)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "fixed game duration of a defuse attempt with a kit (320 ticks at 64); an unanswerable kit reads as no kit",
+	},
+	{
+		Name: "C4_TIMER_S", Value: C4TimerS, Unit: "s",
+		Source:    Source{Kind: KindGame, Ref: "Competitive round clock (freeze time, round time, C4 timer)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "planted C4 timer — bombEndTick's fallback when no terminator row is loaded (never a cap over a present row)",
+	},
+	{
 		Name: "PROFILE_WINDOW_MATCHES", Value: ProfileWindowMatches, Unit: "matches",
 		Source:    Source{Kind: KindTuning, Ref: "the career profile's mean window: the last 20 ranked matches"},
 		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
@@ -541,4 +565,16 @@ const (
 	// DoorBoundaryWindow is how close (ticks) a door deletion must be to a round
 	// boundary to count as that boundary's churn: two seconds at 64 ticks.
 	DoorBoundaryWindow = 128
+)
+
+// Bomb attempt durations and the C4 timer (CS2 game facts, measured on the
+// golden pool — CS2.md "Plant / defuse durations (CS2)" and "Competitive
+// round clock (freeze time, round time, C4 timer)"). The JS consumers are
+// lib/replay/bomb.js: actionDurationTicks' fixed ring denominators (never the
+// attempt's own observed span) and bombEndTick's no-terminator fallback.
+const (
+	PlantDurationS     = 3.125
+	DefuseDurationS    = 10
+	DefuseKitDurationS = 5
+	C4TimerS           = 40
 )

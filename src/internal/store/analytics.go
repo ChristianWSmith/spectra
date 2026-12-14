@@ -469,6 +469,30 @@ func ReplaceAliveCountsTx(tx *sql.Tx, matchID int64, rows []models.AliveCount) e
 		})
 }
 
+// ListAliveCounts reads a match's round_alive_counts rows (the AliveCounts
+// derivation's stored output) in (round, tick, side) order — the read the
+// replay analysis producer copies into the stream's alive block.
+func (s *Store) ListAliveCounts(matchID int64) ([]models.AliveCount, error) {
+	const op = "couldn't read the alive counts"
+	rows, err := s.db.Query(`SELECT round, tick, seq, side, alive FROM round_alive_counts WHERE match_id = ? ORDER BY round, tick, side`, matchID)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []models.AliveCount
+	for rows.Next() {
+		var r models.AliveCount
+		if err := rows.Scan(&r.Round, &r.Tick, &r.Seq, &r.Side, &r.Alive); err != nil {
+			return nil, fmt.Errorf("%s: %w", op, err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+	return out, nil
+}
+
 // ReplaceDamageCredit swaps a match's damage_credit rows in one transaction. The
 // seq is the damage event's events.seq, and the rows are the one-per-live-damage
 // output of analytics.DamageCredit.
