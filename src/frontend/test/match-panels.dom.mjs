@@ -178,8 +178,6 @@ const UTIL = {
   [DELTA]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0, team_flashes: 1, team_flash_time: 120 },
   [ECHO]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0 },
 };
-// The stored team bomb counts (the Overview's bombs block), keyed by the team that finished on each side.
-const TEAM_BOMBS = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
 // The per-death unused utility values (the utility summary's per-death columns): Charlie holds no smoke at death.
 const UTIL_DEATH = {
   [ALPHA]: { match_unused_smoke_at_death: 25 },
@@ -228,14 +226,6 @@ const AIM_WEAPON = {
   },
 };
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
-// The team footer's stored trade success rate, keyed by the team that finished on each side.
-const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
-// The team footer's stored utility damage per round, keyed by the team that finished on each side.
-const UTIL_TEAMS = {
-  ct: { team_utility_damage_per_round: 16 },
-  t: { team_utility_damage_per_round: 8 },
-};
-
 // The M10 weapons: the match-scope metrics partitioned by weapon (the dim). A player with no stored
 // value for a metric (Delta's AWP hs_pct) reads as a dash. Shots tie on 40 (Alpha and Charlie, AK-47).
 const WEAPON = {
@@ -275,10 +265,6 @@ const OPEN_RATES = {
   [CHARLIE]: { match_opening_attempt_pct: 0.4, match_opening_success_rate: 0.5, match_opening_death_rate: 0.25 },
 };
 const OPEN_MOST_KILLED = { [ALPHA]: [[CHARLIE, 2]], [CHARLIE]: [[ALPHA, 1], [DELTA, 1]] };
-// The openings footer's stored team_opening_kills, keyed by the team that finished on each side. The
-// footer shows the stored value (CT's 3 is not the sum of its players' opening kills).
-const OPEN_TEAMS = { ct: { team_opening_kills: 3 }, t: { team_opening_kills: 2 } };
-const OPEN_TEAM_FORMATS = { team_opening_kills: 'int' };
 const OPEN_BEST_WEAPON = { [ALPHA]: [['AK-47', 2]], [CHARLIE]: [['AK-47', 1]] };
 const KILLS = {
   [ALPHA]: { [BRAVO]: 3, [CHARLIE]: 2, [DELTA]: 4 },
@@ -321,9 +307,9 @@ const DEF_NAMES = [
   'match_side_adr', 'match_side_kast_pct', 'match_side_kd', 'match_side_kda',
   'match_weapon_total_kills', 'match_weapon_total_headshots', 'match_weapon_total_damage', 'match_weapon_total_shots', 'match_weapon_total_hits', 'match_weapon_total_hs_pct', 'match_weapon_total_accuracy',
   'match_overview_score', 'match_overview_fav',
-  ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
-  ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
-  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...Object.keys(TEAM_BOMBS),
+  ...UTIL_NAMES,
+  ...TRADE_NAMES,
+  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES,
   'match_round_events_grid', 'match_round_player_kills', 'match_round_player_assists', 'match_round_player_deaths',
   // The economy panel (EconCards, in the pre-mounted hidden tabs) reads these buy-class metrics by name.
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
@@ -365,7 +351,7 @@ const HIGHER_DIRECTION = new Set(['match_kills', 'match_assists', 'match_total_d
   'match_enemies_blinded_per_flash', 'match_enemy_blind_time_per_flash', 'match_blind_kills', 'match_flash_assists',
   'match_he_damage_per_he', 'match_util_dmg', 'match_util_flash_ms']);
 const directionOf = (name) => (LOWER_DIRECTION.has(name) ? 'lower' : HIGHER_DIRECTION.has(name) ? 'higher' : 'neutral');
-const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, title: SEED_TITLE[name] ?? name, shortName: SEED_SHORT[name] ?? '', doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? OPEN_TEAM_FORMATS[name], direction: directionOf(name) }));
+const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, title: SEED_TITLE[name] ?? name, shortName: SEED_SHORT[name] ?? '', doc: `Formula of ${name}`, format: AIM_FORMATS[name], direction: directionOf(name) }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
@@ -392,14 +378,6 @@ for (const [steam, stats] of Object.entries(UTIL_DEATH)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
 }
-for (const [name, teams] of Object.entries(TEAM_BOMBS)) {
-  for (const [team, value] of Object.entries(teams)) VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
-}
-for (const [team, stats] of Object.entries(UTIL_TEAMS)) {
-  for (const [name, value] of Object.entries(stats)) {
-    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
-  }
-}
 for (const [steam, stats] of Object.entries(AIM)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
@@ -417,12 +395,6 @@ for (const [steam, stats] of Object.entries(TRADE)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
 }
-for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
-  for (const [name, value] of Object.entries(stats)) {
-    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
-  }
-}
-
 // The per-side stored values (CR-021): each player's rounds, kills, deaths, assists, damage, KAST rounds and
 // plus-minus on the side they played (dim = ct or t). The side split is stored on its own, not the sum of the
 // match totals above. Bravo has no CT KAST row (a dash under CT). Echo has no round on either side, so the
@@ -520,11 +492,6 @@ for (const [steam, t] of Object.entries(WEAPON_TOTALS)) {
 for (const [steam, stats] of Object.entries(OPEN_RATES)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
-  }
-}
-for (const [team, stats] of Object.entries(OPEN_TEAMS)) {
-  for (const [name, value] of Object.entries(stats)) {
-    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
   }
 }
 for (const [steam, list] of Object.entries(OPEN_MOST_KILLED)) {

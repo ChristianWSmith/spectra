@@ -271,18 +271,7 @@ const DETAIL_DEFS = [
   ['raw_round_xvy', 'Formula: players per side still alive at each kill tick of the round (XvY).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
 ].map(([name, doc], i) => ({ id: 103 + i, name, doc, scope: 'match' }));
-// The stored team values of the Rounds tab's team blocks (match 7): the bomb plants and defuses, and the
-// rounds won, per team (ct = Alpha Squad, t = team_Charlie). Each is shown as stored, not summed from the round rows.
-const TEAM_DEFS = [
-  ['team_bomb_plants', 'Formula: count(events WHERE kind = bomb_plant, attacker on that side) — addressed per team'],
-  ['team_bomb_defuses', 'Formula: count(events WHERE kind = bomb_defuse, attacker on that side) — addressed per team'],
-].map(([name, doc], i) => ({ id: 110 + i, name, doc, scope: 'match' }));
-const TEAM_STORED = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
-const teamValues = (ids) =>
-  TEAM_DEFS.filter((d) => ids.includes(d.id)).flatMap((d) =>
-    Object.entries(TEAM_STORED[d.name]).map(([subjectKey, value]) => ({ metricId: d.id, subjectKey, dim: '', value, valueKey: '' })),
-  );
-const CATALOG = [...FLOW_DEFS, ...TEAM_DEFS, ...DETAIL_DEFS];
+const CATALOG = [...FLOW_DEFS, ...DETAIL_DEFS];
 const FLOW_ID = (name) => FLOW_DEFS.find((d) => d.name === name).id;
 const flowValues = (ids) => {
   const out = [];
@@ -295,7 +284,7 @@ const flowValues = (ids) => {
 
 const reads = {
   listMetrics: async () => CATALOG,
-  getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? [...flowValues(ids), ...teamValues(ids)] : []),
+  getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? flowValues(ids) : []),
   getMetricValuesForPlayer: async () => [],
   // The round detail's metric reads (storedRead, a bind with a round): this fixture stores no round-grain values.
   getMetricValuesForRound: async () => [],

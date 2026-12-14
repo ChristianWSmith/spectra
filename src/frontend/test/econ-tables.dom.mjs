@@ -593,10 +593,11 @@ const seedValues = (matchID, ids) => {
   return out;
 };
 
-// The ECONOMY card seed families' rows (plan §8 M8 rows + the view-aggregate
-// relocation, ME8 audit): the force card's team_force_wins / team_force_rounds
-// count pairs (its headline percent pools them) and the lost card's lost_equip
-// total. The driver computes each value with the SAME view aggregate the cards
+// The ECONOMY card seed families' rows (plan §8 M8 rows): the lost card's
+// lost_equip total. The force/pistol card's team_force_wins,
+// team_force_rounds, team_pistol_won, team_force_win_rate and
+// team_eco_force_win_rate rows retired 2026-12-14 with the deadscan
+// display-root follow-up — nothing shipped read them. The driver computes each value with the SAME view aggregate the cards
 // used before the migration (an independent in-driver port over economyRows
 // below — the real teamKeyAt for the per-team keys) and serves it as the STORED
 // row; exact equivalence of the SEEDED expressions to this oracle is pinned in
@@ -614,29 +615,9 @@ const ROUND_PANE_DEFS = Object.freeze([
 
 const ECON_SEED_DEFS = Object.freeze([
   {
-    id: 117, name: 'team_pistol_won', title: 'Pistol rounds won', shortName: '',
-    scope: 'match', subject: 'team', format: 'int',
-    doc: 'Formula: count of that team’s pistol rounds won — addressed per team',
-  },
-  {
-    id: 113, name: 'team_force_wins', title: 'Force rounds won', shortName: '',
-    scope: 'match', subject: 'team', format: 'int',
-    doc: 'Formula: count of that team’s force rounds won — addressed per team',
-  },
-  {
-    id: 114, name: 'team_force_rounds', title: 'Force rounds', shortName: '',
-    scope: 'match', subject: 'team', format: 'int',
-    doc: 'Formula: count of that team’s own force rounds — addressed per team',
-  },
-  {
     id: 115, name: 'match_lost_equip', title: 'Lost equipment', shortName: '',
     scope: 'match', subject: 'match', format: 'currency',
     doc: 'Formula: total freeze-end equip lost across decided rounds — addressed per match',
-  },
-  {
-    id: 118, name: 'team_force_win_rate', title: 'Force win %', shortName: '',
-    scope: 'match', subject: 'team', format: 'percent',
-    doc: 'Formula: force-buy rounds won ÷ that team’s force-buy rounds — addressed per team',
   },
   {
     id: 120, name: 'team_buy_class_win_rate', title: 'Buy class win %', shortName: '',
@@ -653,24 +634,13 @@ const ECON_SEED_DEFS = Object.freeze([
     scope: 'match', subject: 'team', format: 'currency',
     doc: 'Formula: mean equipment of that team side in each buy class, dim = class — addressed per team',
   },
-  {
-    id: 119, name: 'team_eco_force_win_rate', title: 'Team eco and force win %', shortName: '',
-    scope: 'match', subject: 'team', format: 'percent',
-    doc: 'Formula: rounds won on eco or force sides ÷ rounds played on them — addressed per team',
-  },
 ]);
 const econSeedValues = (ids, countedN, switches) => {
   const rows = economyRows(countedN);
   let held = 0, won = 0, sum = 0, n = 0;
-  // The retired force/lost view computation, in-driver: per-team force
-  // counts (teamKeyAt per row — a round both teams force-bought counts
-  // for each) and the lost-equip halves (the loser's freeze-end equip
-  // credits the team behind the loser side).
-  const force = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
+  // The retired lost view computation, in-driver: the lost-equip halves
+  // (the loser's freeze-end equip credits the team behind the loser side).
   const lost = { ct: 0, t: 0 };
-  const pistolWon = { ct: 0, t: 0 };
-  const ecoForce = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
-  const forceOnly = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
   let lostTotal = 0;
   // The team-keyed buy-class tallies (team_buy_class_*, dim = class): decided rounds only, per team and class.
   const buyClass = {};
@@ -680,26 +650,8 @@ const econSeedValues = (ids, countedN, switches) => {
       const side = r.winner === 'ct' ? 'ct' : r.winner === 't' ? 't' : '';
       if (side) {
         won++;
-        const winKey = teamKeyAt(side, i, rows.length, switches);
-        if (winKey) pistolWon[winKey]++;
         const next = rows[i + 1];
         if (next && (side === 'ct' ? next.wonCT : next.wonT)) held++;
-      }
-    }
-    // The eco-or-force and force tallies (team_eco_force_win_rate, team_force_win_rate): the SQL's
-    // denominator counts every eco / force row, decided or not (LEFT JOIN rounds), so this runs
-    // before the undecided-round skip below.
-    for (const side of ['ct', 't']) {
-      const cls = side === 'ct' ? r.classCT : r.classT;
-      if (cls !== 'eco' && cls !== 'force') continue;
-      const key = teamKeyAt(side, i, rows.length, switches);
-      if (!key) continue;
-      const won = side === 'ct' ? r.wonCT : r.wonT;
-      ecoForce[key].total++;
-      if (won) ecoForce[key].won++;
-      if (cls === 'force') {
-        forceOnly[key].total++;
-        if (won) forceOnly[key].won++;
       }
     }
     let win, lose;
@@ -718,12 +670,6 @@ const econSeedValues = (ids, countedN, switches) => {
     }
     sum += (win || 0) - (lose || 0);
     n++;
-    for (const side of [r.classCT === 'force' ? 'ct' : '', r.classT === 'force' ? 't' : ''].filter(Boolean)) {
-      const key = teamKeyAt(side, i, rows.length, switches);
-      if (!key) continue;
-      force[key].total++;
-      if (side === 'ct' ? r.wonCT : r.wonT) force[key].won++;
-    }
     const loserSide = r.winner === 'ct' ? 't' : 'ct';
     const loserEquip = loserSide === 'ct' ? r.equipCT || 0 : r.equipT || 0;
     const loserKey = teamKeyAt(loserSide, i, rows.length, switches);
@@ -733,14 +679,8 @@ const econSeedValues = (ids, countedN, switches) => {
   for (const id of ids || []) {
     if (id === 106) out.push({ metricId: 106, subjectKey: '', value: won ? held / won : 0, n: rows.length });
     if (id === 107) out.push({ metricId: 107, subjectKey: '', value: n ? sum / n : 0, n: rows.length });
-    if (id === 113) for (const k of ['ct', 't']) out.push({ metricId: 113, subjectKey: k, value: force[k].won, n: rows.length });
-    if (id === 114) for (const k of ['ct', 't']) out.push({ metricId: 114, subjectKey: k, value: force[k].total, n: rows.length });
     if (id === 115) out.push({ metricId: 115, subjectKey: '', value: lostTotal, n: rows.length * 2 });
     if (id === 116) for (const k of ['ct', 't']) out.push({ metricId: 116, subjectKey: k, value: lost[k], n: rows.length });
-    if (id === 117) for (const k of ['ct', 't']) out.push({ metricId: 117, subjectKey: k, value: pistolWon[k], n: rows.length });
-    // A team with no force rounds (or no eco/force rounds) stores a NULL rate, as the SQL NULLIF does.
-    if (id === 118) for (const k of ['ct', 't']) out.push({ metricId: 118, subjectKey: k, value: forceOnly[k].total ? forceOnly[k].won / forceOnly[k].total : null, n: forceOnly[k].total });
-    if (id === 119) for (const k of ['ct', 't']) out.push({ metricId: 119, subjectKey: k, value: ecoForce[k].total ? ecoForce[k].won / ecoForce[k].total : null, n: ecoForce[k].total });
     for (const bc of Object.values(buyClass)) {
       if (id === 120) out.push({ metricId: 120, subjectKey: bc.team, dim: bc.dim, value: bc.won / bc.rounds, n: bc.rounds });
       if (id === 121) out.push({ metricId: 121, subjectKey: bc.team, dim: bc.dim, value: bc.rounds, n: bc.rounds });
