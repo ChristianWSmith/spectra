@@ -162,6 +162,9 @@ const ROSTER_7 = [
 // number, winner, reason, duration_s, bomb_site, mvp, mvp name,
 // first_kill_steam, first kill name, first_death_steam, first death name,
 // kills, start_tick, end_tick.
+// The duration_s field is served through getRounds (the canonical round span,
+// store roundRowSelect), not through SQL_ROUNDS: answer() strips it from the
+// query's rows and reads.getRounds hands it back keyed by round number.
 const ROUNDS_7 = [
   [1, 'ct', 'Bomb defused', 105.9, 'B', '', '', ALPHA, 'Alpha', CHARLIE, 'Charlie', 3, 100, 1000],
   [2, 't', 'Elimination', null, '', BRAVO, 'Bravo', '', '', '', '', 0, 1100, null],
@@ -240,7 +243,9 @@ function answer(sql) {
     const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : [];
     // The stored winner_team (the last column): one switch after round 12, so the side that won a round
     // before the switch belongs to the other team (the side ct is team t in era 0).
-    return { columns: [], rows: rows.map((r) => [...r, storedWinnerTeam(r[0], r[1])]) };
+    // The rows carry the duration the rounds query no longer selects (SQL_ROUNDS takes it from
+    // getRounds): the query's columns are the row minus that one field, then winner_team.
+    return { columns: [], rows: rows.map((r) => [r[0], r[1], r[2], ...r.slice(4), storedWinnerTeam(r[0], r[1])]) };
   }
   // The switches query also reads FROM matches, so it is answered first.
   if (/side_switches FROM matches/.test(sql)) {
@@ -301,6 +306,14 @@ const reads = {
   getMetricValuesForRound: async () => [],
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
+  // The canonical round spans the Rounds tab joins onto its rows (getRounds →
+  // store roundRowSelect): one {number, durationS} per fixture round, the
+  // duration_s field the rows above carry (round 2's span is NULL in this
+  // fixture, so its cell keeps the dash).
+  getRounds: async (matchId) => {
+    const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : [];
+    return rows.map((r) => ({ number: r[0], durationS: r[3] }));
+  },
   componentQuery: async (sql) => answer(sql),
 };
 

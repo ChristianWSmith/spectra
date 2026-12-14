@@ -120,7 +120,11 @@ const FACTS = {
 function answer(sql) {
   const m = /\b(?:match_id|id) = (\d+)/.exec(sql);
   const matchId = m ? Number(m[1]) : NaN;
-  if (/FROM rounds r/.test(sql)) return { columns: [], rows: (ROUNDS[matchId] || []).map((r) => [...r]) };
+  if (/FROM rounds r/.test(sql)) {
+    // The rows carry the duration the rounds query no longer selects (SQL_ROUNDS
+    // takes it from getRounds): the query's columns are the row minus that field.
+    return { columns: [], rows: (ROUNDS[matchId] || []).map((r) => [r[0], r[1], r[2], ...r.slice(4)]) };
+  }
   if (/side_switches FROM matches/.test(sql)) return { columns: [], rows: [[1]] };
   if (/FROM matches WHERE id/.test(sql)) return { columns: [], rows: FACTS[matchId] ? [[...FACTS[matchId]]] : [] };
   if (/FROM player_stats/.test(sql)) return { columns: [], rows: [] };
@@ -133,6 +137,9 @@ const reads = {
   getMetricValuesForMatch: async () => [],
   getMetricValuesForPlayer: async () => [],
   getMetricComputeState: async () => [],
+  // The canonical round spans the Rounds tab joins onto its rows (see the
+  // rounds query's fixture above): the duration field of each stored round row.
+  getRounds: async (matchId) => (ROUNDS[matchId] || []).map((r) => ({ number: r[0], durationS: r[3] })),
   componentQuery: async (sql) => answer(sql),
 };
 
