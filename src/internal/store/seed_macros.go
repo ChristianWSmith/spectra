@@ -129,6 +129,7 @@ func expandSetMacros(seed string) string {
 //	  {{ROLLUP_HUMAN_CLOSE:col}}   rollup close with a humans-only guard on col
 //	  {{HUMAN:col[:key]}}          humans-only guard of a steam id column
 //	  {{NOT_WORLD:col}}            the World pseudo-weapon exclusion of a weapon column
+//	  {{KNIFE_WEAPON:col}}         the knife weapon test of a weapon column (models.KnifeWeapon)
 //	expandStoredSumMacros (this file)
 //	  {{SUM_STORED:name}}          career guarded sum of one stored metric
 //	strings.ReplaceAll (expandRowMacros)
@@ -152,6 +153,7 @@ var (
 	liveEventMacro    = regexp.MustCompile(`\{\{LIVE_EVENT:(\w+):(\w+)\}\}`)
 	readyCondMacro    = regexp.MustCompile(`\{\{READY_COND:(\w+)\}\}`)
 	notWorldMacro     = regexp.MustCompile(`\{\{NOT_WORLD:([\w.]+)\}\}`)
+	knifeWeaponMacro  = regexp.MustCompile(`\{\{KNIFE_WEAPON:([\w.]+)\}\}`)
 	topPerMatchMacro  = regexp.MustCompile(`\{\{TOP_PER_MATCH:(\w+)\}\}`)
 	topPerMatchClose  = regexp.MustCompile(`\{\{TOP_PER_MATCH_CLOSE\}\}`)
 	foldPivotMacro    = regexp.MustCompile(`\{\{FOLD_PIVOT:(\w+)\}\}`)
@@ -257,6 +259,11 @@ func expandRowMacros(seed string) string {
 	// event surfaces keep their World rows (they record what happened).
 	seed = expandMacro(seed, notWorldMacro, func(g []string) string {
 		return g[1] + " <> ''" + models.WorldWeapon + "''"
+	})
+	// {{KNIFE_WEAPON:col}} — the knife test of a weapon column (models.KnifeWeapon, the one
+	// name the parser writes for every knife model).
+	seed = expandMacro(seed, knifeWeaponMacro, func(g []string) string {
+		return g[1] + " = ''" + models.KnifeWeapon + "''"
 	})
 	seed = expandMacro(seed, topPerMatchMacro, func(g []string) string {
 		return "SELECT '''' AS subject_key, '''' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, " + g[1] + " AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY " + g[1] + " DESC, steam_id ASC) AS rn FROM ("

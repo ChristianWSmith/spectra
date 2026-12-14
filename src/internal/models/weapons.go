@@ -125,6 +125,12 @@ func IsKit(weapon string) bool {
 	return weapon == DefuseKitName
 }
 
+// KnifeWeapon is the stored weapon name of every knife model. The parser maps
+// each knife's EquipmentType to this one name (content.go contentKnife), so
+// events.weapon carries it for a knife kill or swing. It is THE spelling the
+// metric seeds' {{KNIFE_WEAPON:…}} macro expands to.
+const KnifeWeapon = contentKnife
+
 // IsPrimaryWeapon reports whether weapon is a CS2 long gun (rifle, SMG,
 // shotgun, LMG, sniper) — the FIRST choice for a player's main weapon.
 // Exact-match on the canonical name (twin: loadout.js isPrimaryWeapon).
