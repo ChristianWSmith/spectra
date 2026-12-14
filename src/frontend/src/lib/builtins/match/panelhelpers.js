@@ -52,13 +52,14 @@ export const SQL_SWITCHES = 'SELECT side_switches FROM matches WHERE id = :match
 export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id = :match_id';
 export const SQL_ROUNDS =
   "SELECT r.number, r.winner, r.reason, (CAST(r.end_tick - r.start_tick AS REAL) / (SELECT m.tick_rate FROM matches m WHERE m.id = r.match_id)), r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
-  "r.first_kill_steam, COALESCE(fp.name, ''), r.first_death_steam, COALESCE(dp.name, ''), " +
+  "COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''), " +
   "CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = r.match_id) " +
   "THEN (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1) END, " +
   'r.start_tick, r.end_tick, r.winner_team FROM rounds r ' +
+  "LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number " +
   "LEFT JOIN players mp ON mp.match_id = r.match_id AND r.mvp <> '' AND mp.steam_id = r.mvp " +
-  "LEFT JOIN players fp ON fp.match_id = r.match_id AND r.first_kill_steam <> '' AND fp.steam_id = r.first_kill_steam " +
-  "LEFT JOIN players dp ON dp.match_id = r.match_id AND r.first_death_steam <> '' AND dp.steam_id = r.first_death_steam " +
+  "LEFT JOIN players fp ON fp.match_id = r.match_id AND re.first_kill_steam <> '' AND fp.steam_id = re.first_kill_steam " +
+  "LEFT JOIN players dp ON dp.match_id = r.match_id AND re.first_death_steam <> '' AND dp.steam_id = re.first_death_steam " +
   'WHERE r.match_id = :match_id ORDER BY r.number ASC';
 export const SQL_FACTS =
   'SELECT server_name, tick_rate, frames, size, extracted_at, parser_version, path, warnings_count ' +
