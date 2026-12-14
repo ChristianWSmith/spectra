@@ -84,10 +84,10 @@ const svelteCompile = (src, filename, out) => {
 
 // Plain-ESM deps copied verbatim so their relative imports keep working
 // at their new location: landmarks.js → rounds.js + fmt.js + teams.js
-// (the chat export helpers — teams → sideparity), nav.js → router.js +
+// (the chat export helpers — teams → rounds), nav.js → router.js +
 // replay/landmarks.js, fmt.js → rounds.js (its isCounted import; the row
 // time cell itself renders the match clock via fmtClock/tickSeconds).
-for (const rel of ['rounds.js', 'router.js', 'nav.js', 'fmt.js', 'sideparity.js', 'teams.js']) {
+for (const rel of ['rounds.js', 'router.js', 'nav.js', 'fmt.js', 'teams.js']) {
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
 }
 writeFileSync(

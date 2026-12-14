@@ -148,13 +148,13 @@ const svelteCompile = (src, filename, out) => {
 
 // Plain-ESM deps copied verbatim with their relative layout intact
 // (fmt → rounds, nav → router + replay/landmarks → rounds — the same copy
-// the landmark-row / combat drivers do); sideparity/teams/rounds/router
+// the landmark-row / combat drivers do); teams/rounds/router
 // are RoundStrip's own copy set (it reads no kvstore key — the
 // knife/warmup visibility pref is retired); csv.js and payloadTree.js are
 // import-free.
 for (const rel of [
   'rounds.js', 'router.js', 'nav.js', 'fmt.js', 'csv.js', 'payloadTree.js',
-  'sideparity.js', 'teams.js',
+  'teams.js',
   // players.js is the canonical bot filter — Replay's roster rows and
   // replay/playercard.js's bot check both import it.
   'players.js',
@@ -527,6 +527,12 @@ globalThis.__analysisDoc = () => ({
   // The live K/D/A/ADR contributions (the producer's stats block): no credited
   // kills or counted damage, one counted round started at tick 0.
   stats: { kda: [], dmg: [], rounds: [[0, 1]] },
+  // The teams block (the TeamSides rows): no side switch in this fixture, so the CT team
+  // (final side 'ct') held CT in both rounds; round 1's winner is that team ('ct' side won).
+  teams: [
+    [1, 'ct', 't', 'ct', [0, 0], false, false],
+    [2, 'ct', 't', 't', [1, 0], false, false],
+  ],
   // No smoke cells and no door state in this fixture (the producer's smokes
   // and doors blocks, empty): the renderer draws its fixed-radius circle and
   // every door at its pose with no damage or destroyed state.
@@ -1023,6 +1029,7 @@ export function createRenderer() {
       globalThis.__sideInsetCalls = (globalThis.__sideInsetCalls || 0) + 1;
     },
     setStateIndex() {},
+    setSideIndex() {},
     resize() {
       // Recorded so section J3 can pin the keep-alive activation
       // contract: the mini→cover round trip repaints the frozen frame
@@ -1063,32 +1070,12 @@ export function createRenderer() {
   }
   return api;
 }
-// The canonical side rule the view imports (the real renderer.js exports
-// the same function — the bit arithmetic is duplicated here only because
-// the harness replaces the whole canvas module).
-export function sideFromFlags(flagsByte, finalSide = '') {
+// The per-frame side bits the view imports (the real renderer.js exports the same
+// function — the bit arithmetic is duplicated here only because the harness replaces
+// the whole canvas module). A frame with no bits is '' (no walk-back, no roster side).
+export function sideFromFlags(flagsByte) {
   const b = (flagsByte >> 2) & 3;
-  return (b === 1 ? 't' : b === 2 ? 'ct' : '') || finalSide || '';
-}
-// …and the column side Replay's columnSideAt resolves (the real one is
-// renderer.js columnSideFromFlags, unit-tested in src/lib/renderer.test.js).
-export function columnSideFromFlags(flagsList, frame, floor = 0) {
-  const lists = (flagsList || []).filter((f) => f && f.length);
-  if (!lists.length || !Number.isInteger(frame)) return '';
-  const top = Math.min(frame, Math.max(...lists.map((f) => f.length)) - 1);
-  const scan = (lo) => {
-    for (let f = top; f >= lo; f--) {
-      for (const flags of lists) {
-        if (f < flags.length) {
-          const side = sideFromFlags(flags[f]);
-          if (side) return side;
-        }
-      }
-    }
-    return '';
-  };
-  const lo = Number.isInteger(floor) && floor > 0 ? floor : 0;
-  return scan(lo) || (lo > 0 ? scan(0) : '');
+  return b === 1 ? 't' : b === 2 ? 'ct' : '';
 }
 // …and the HUD team-name pairing Replay's hudFor calls (same caveat: the
 // real implementation lives in renderer.js, unit-tested in
@@ -1133,6 +1120,7 @@ writeFileSync(join(dir, 'replay', 'prefs.js'), readFileSync('src/lib/replay/pref
 writeFileSync(join(dir, 'replay', 'savedfilters.js'), readFileSync('src/lib/replay/savedfilters.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'eventstream.js'), readFileSync('src/lib/replay/eventstream.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'input-real.js'), readFileSync('src/lib/replay/input.js', 'utf8'));
+writeFileSync(join(dir, 'replay', 'sides.js'), readFileSync('src/lib/replay/sides.js', 'utf8'));
 
 // The voice engine stays INERT (the default fixture never constructs it —
 // the stubbed getVoicePresence resolves null), but replay/sfx.js imports the

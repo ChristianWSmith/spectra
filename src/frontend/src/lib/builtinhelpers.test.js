@@ -27,7 +27,6 @@ const copies = await import('./helperdefs.js');
 import { fmtMs, fmtClock, fmtMoney, fmtInt, roundClock, fmtZeroDash, chatClock, chatTag } from './fmt.js';
 import { roundIndexLabel, roundScoreAt, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick, isCounted } from './rounds.js';
 import { teamNames, playerSideAt, playerTeamClass, teamClass } from './teams.js';
-import { sideAtRound, winnerTeamKey, teamKeyAt, flipIndexes } from './sideparity.js';
 import { econValue, lossPips } from './econ.js';
 import { entryLoopAround, entryLoopSpan } from './nav.js';
 import { roundsByNumber } from './replay/landmarks.js';
@@ -38,7 +37,6 @@ const ROUNDS = [{ number: -2, winner: 'ct', startTick: 0, endTick: 100 }];
 for (let n = 1; n <= 30; n++) {
   ROUNDS.push({ number: n, winner: n % 3 === 0 ? 't' : n % 5 === 0 ? '' : 'ct', startTick: 1000 * n, endTick: 1000 * n + 900 });
 }
-const SWITCHES = [0, 1, 2];
 const TICK_RATES = [0, 64, 128];
 
 // The formatters are fmt.js's own functions, re-exported: a second copy would
@@ -97,43 +95,28 @@ test('the clock and round label helpers match rounds.js and fmt.js', () => {
   assert.deepEqual(copies.moneyResetIndexes(flagged), moneyResetIndexes(flagged), 'moneyResetIndexes');
 });
 
-test('the side and team helpers match sideparity.js and teams.js', () => {
+test('the team and side helpers match teams.js (the stored sides)', () => {
   const players = [
     { steamId: '76561198000000002', name: 'bravo', side: 'ct' },
     { steamId: '76561198000000001', name: 'alpha', side: 't' },
     { steamId: '76561198000000003', name: 'charlie', side: 'ct' },
     { steamId: '76561198000000004', name: 'delta', side: 't' },
   ];
-  for (const sw of SWITCHES) {
-    for (const n of [0, 1, 12, 30]) {
-      assert.deepEqual(copies.flipIndexes(n, sw), flipIndexes(n, sw), `flipIndexes(${n}, ${sw})`);
-    }
-    for (const side of ['ct', 't', '']) {
-      assert.equal(copies.teamClass(side), teamClass(side), `teamClass(${side})`);
-      for (let i = 0; i < 30; i += 7) {
-        assert.equal(copies.teamKeyAt(side, i, 30, sw), teamKeyAt(side, i, 30, sw), `teamKeyAt(${side}, ${i}, 30, ${sw})`);
-      }
-    }
-    for (const n of [1, 5, 12, 13, 28, 99]) {
-      for (const side of ['ct', 't']) {
-        assert.equal(copies.sideAtRound(ROUNDS, sw, n, side), sideAtRound(ROUNDS, sw, n, side), `sideAtRound(${n}, ${side}, ${sw})`);
-        assert.equal(copies.winnerTeamKey(ROUNDS, sw, n, side), winnerTeamKey(ROUNDS, sw, n, side), `winnerTeamKey(${n}, ${side}, ${sw})`);
-      }
-    }
-    for (const who of [['76561198000000001', ''], ['', 'bravo'], ['', 'nobody'], ['76561198000000009', '']]) {
-      for (const n of [1, 13, 29]) {
-        assert.equal(
-          copies.playerSideAt(players, sw, ROUNDS, n, who[0], who[1]),
-          playerSideAt(players, sw, ROUNDS, n, who[0], who[1]),
-          `playerSideAt(${who}, ${n}, ${sw})`,
-        );
-        assert.equal(
-          copies.playerTeamClass(players, who[0], who[1]),
-          playerTeamClass(players, who[0], who[1]),
-          `playerTeamClass(${who})`,
-        );
-      }
-    }
+  const roundSides = [{ round: 1, steamId: '76561198000000001', side: 't' }];
+  for (const side of ['ct', 't', '']) {
+    assert.equal(copies.teamClass(side), teamClass(side), `teamClass(${side})`);
+  }
+  for (const who of [['76561198000000001', ''], ['', 'bravo'], ['', 'nobody'], ['76561198000000009', '']]) {
+    assert.equal(
+      copies.playerSideAt(players, roundSides, 1, who[0], who[1]),
+      playerSideAt(players, roundSides, 1, who[0], who[1]),
+      `playerSideAt(${who})`,
+    );
+    assert.equal(
+      copies.playerTeamClass(players, who[0], who[1]),
+      playerTeamClass(players, who[0], who[1]),
+      `playerTeamClass(${who})`,
+    );
   }
   const named = [
     { name: '', ctName: '', tName: '', players: [] },

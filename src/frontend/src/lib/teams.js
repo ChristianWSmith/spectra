@@ -19,7 +19,6 @@
 // file's fixture is src/lib/teams.test.js — same inputs/outputs, same
 // tie-break. Keep them in sync or the labels diverge per surface.
 
-import { sideAtRound } from './sideparity.js';
 import { match as matchStrings } from './strings/index.js';
 import { DASH } from './fmt.js';
 
@@ -129,7 +128,7 @@ export function sideClassOf(side) {
 // team played that round (rcut-side-ct / rcut-side-t, by sideClassOf of the
 // round winner's side). The caller passes the two canonical values:
 // winnerSide ('ct' | 't' | '') and winnerTeamSide (the winning team's final side,
-// from sideparity teamKeyAt / winnerTeamKey, '' when unknown). An unknown half
+// from the stored rounds.winner_team / round_player_sides.team, '' when unknown). An unknown half
 // gets no class, so the CSS paints it neutral: never a guessed colour.
 export function roundCutClasses(winnerSide, winnerTeamSide) {
   const team = teamClass(winnerTeamSide);
@@ -137,17 +136,22 @@ export function roundCutClasses(winnerSide, winnerTeamSide) {
   return ['rcut', team && 'rcut-' + team, side && 'rcut-' + side].filter(Boolean).join(' ');
 }
 
-// playerSideAt resolves the SIDE a player had in one round — 'ct' | 't',
-// or '' when either step is unknown (never a guessed side): the exact
-// name lookup (resolveSide above) first, then the canonical round parity
-// (sideparity.sideAtRound) maps the round number through the counted-
-// round eras. It is the side VALUE behind the chat tag (fmt.chatTag via
-// fmt.chatLine: `[T]`/`[CT]` name the speaker's SIDE). Name colours never
-// read it: they are the team's (playerTeamClass).
-export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId, name) {
-  const side = resolveSide(players, steamId, name);
-  if (!side) return '';
-  return sideAtRound(rounds, sideSwitches, roundNumber, side) || '';
+// playerSideAt resolves the SIDE a player held in one round — 'ct' | 't', or ''
+// when unknown (never a guessed side). The side is the stored per-round sample
+// (round_player_sides, the import's fact: meta.roundSides in Replay), looked up by
+// the player's SteamID (or, when the row carries only a name, the roster's exact name).
+// It is the side VALUE behind the chat tag (fmt.chatTag via fmt.chatLine: `[T]`/`[CT]`
+// name the speaker's SIDE). Name colours never read it: they are the team's
+// (playerTeamClass). roundSides is [{round, steamId, side}].
+export function playerSideAt(players, roundSides, roundNumber, steamId, name) {
+  let sid = steamId || '';
+  if (!sid && name) {
+    const byName = (players || []).find((p) => p && p.name === name);
+    if (byName) sid = byName.steamId || '';
+  }
+  if (!sid) return '';
+  const hit = (Array.isArray(roundSides) ? roundSides : []).find((rs) => rs && rs.round === roundNumber && rs.steamId === sid);
+  return hit && (hit.side === 'ct' || hit.side === 't') ? hit.side : '';
 }
 
 

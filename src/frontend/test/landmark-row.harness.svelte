@@ -70,8 +70,7 @@
   };
   const chatSideProps = {
     players: [{ steamId: '76561198012345679', name: 'bob', side: 'ct' }],
-    sideSwitches: 0,
-    rounds: [{ number: 5 }],
+    roundSides: [{ round: 5, steamId: '76561198012345679', side: 'ct' }],
   };
 
   // The generic fixture mirrors the ONE generic category the registry

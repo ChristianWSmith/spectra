@@ -18,6 +18,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/rules"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -48,9 +49,10 @@ import (
 // analysisFingerprintDerivations are the derivations whose stored rows the stream
 // reads. Every store read in buildAnalysisDoc and its helpers is listed here:
 // KillCredit (the kill rows and ScoreKills), DamageCredit (ScoreDamages),
-// DeathDrops (the drop rows and the kit evidence) and EncounterBuild
-// (ListEnemyVisibility). A new read of a derivation's rows needs its name here.
-var analysisFingerprintDerivations = []string{"KillCredit", "DamageCredit", "DeathDrops", store.EncounterBuildDerivation}
+// DeathDrops (the drop rows and the kit evidence), EncounterBuild
+// (ListEnemyVisibility) and TeamSides (the round winner teams and the round
+// team↔side rows of the teams block). A new read of a derivation's rows needs its name here.
+var analysisFingerprintDerivations = []string{"KillCredit", "DamageCredit", "DeathDrops", store.EncounterBuildDerivation, "TeamSides"}
 
 // analysisStreamThresholds are the thresholds registry entries the producer reads
 // outside any derivation (the defuse-kit rule, buildKitStream → analytics.DefuseKits).
@@ -273,7 +275,57 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp, matchesDir string) (
 	}
 	doc.Doors = doors
 	doc.Smokes = smokes
+	teams, err := buildTeamBlock(st, m.ID)
+	if err != nil {
+		return doc, err
+	}
+	doc.Teams = teams
 	return doc, nil
+}
+
+// buildTeamBlock is the teams block of analysis.json: one row per stored (counted)
+// round with the team on each side, the winning team, the team scoreline before the
+// round and its clinch flags. Every team fact is TeamSides' stored output (rounds.winner_team,
+// round_player_sides.team); the clinch flags are rules.MatchPoint over the team scoreline,
+// the one copy of the regulation and overtime rule. A round's scoreline is null once an
+// earlier round has no settled verdict: a clinch is never guessed.
+func buildTeamBlock(st *store.Store, matchID int64) ([]sidecar.AnalysisTeamRound, error) {
+	rounds, err := st.GetRounds(matchID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the rounds: %w", err)
+	}
+	sides, err := st.GetRoundTeamSides(matchID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sidecar.AnalysisTeamRound, 0, len(rounds))
+	var wins [2]int // team keys 'ct' (index 0) and 't' (index 1): round wins so far
+	settled := true
+	for _, r := range rounds {
+		row := sidecar.AnalysisTeamRound{
+			Round:    r.Number,
+			TeamOnCT: sides[r.Number]["ct"],
+			TeamOnT:  sides[r.Number]["t"],
+			Winner:   r.WinnerTeam,
+		}
+		if settled {
+			score := wins
+			row.ScoreBefore = &score
+			row.MatchPointCT, row.MatchPointT = rules.MatchPoint(score[0], score[1])
+		}
+		switch {
+		case r.WinnerTeam == "ct":
+			wins[0]++
+		case r.WinnerTeam == "t":
+			wins[1]++
+		case r.Winner == "" && r.Reason == "Draw" && r.EndTick > 0:
+			// A settled draw awards neither team a round.
+		default:
+			settled = false // an unknown winner: every later scoreline is unknown
+		}
+		out = append(out, row)
+	}
+	return out, nil
 }
 
 // buildRuleFacts is the replay's door and smoke state: the door state rule over the

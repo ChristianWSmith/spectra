@@ -447,7 +447,7 @@ func TestDropPayloadOf(t *testing.T) {
 func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 	base := streamInputs{
 		Derivations: map[string]string{
-			"KillCredit": "kc", "DamageCredit": "dc", "DeathDrops": "dd", store.EncounterBuildDerivation: "eb",
+			"KillCredit": "kc", "DamageCredit": "dc", "DeathDrops": "dd", store.EncounterBuildDerivation: "eb", "TeamSides": "ts",
 		},
 		TickRate:            64,
 		Thresholds:          map[string]float64{"KIT_LAMBDA": 5, "KIT_MATCH_MAX": 4096},
@@ -473,6 +473,7 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		"floor file":            func(in *streamInputs) { in.FloorHash = "floor2" },
 		"smoke rule":            func(in *streamInputs) { in.SmokeRule++ },
 		"door rule":             func(in *streamInputs) { in.DoorRule++ },
+		"TeamSides":             func(in *streamInputs) { in.Derivations["TeamSides"] = "ts2" },
 	}
 	for name, mut := range cases {
 		in := base
@@ -482,6 +483,9 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		if in.fingerprint() == fp {
 			t.Errorf("changing %s moved no stream fingerprint", name)
 		}
+	}
+	if !slices.Contains(analysisFingerprintDerivations, "TeamSides") {
+		t.Errorf("TeamSides is read by the teams block but not fingerprinted: %v", analysisFingerprintDerivations)
 	}
 	if !slices.Contains(analysisFingerprintDerivations, "DamageCredit") {
 		t.Errorf("DamageCredit is read by the stats block but not fingerprinted: %v", analysisFingerprintDerivations)

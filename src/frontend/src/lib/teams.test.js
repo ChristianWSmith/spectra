@@ -10,12 +10,14 @@ import assert from 'node:assert/strict';
 
 import { synthTeamName, teamNames, scoreline, teamClass, playerTeamClass, playerSideAt, roundCutClasses } from './teams.js';
 
-// Round rows for the per-round helper: a warmup (-1) plus 24 counted
-// rounds (MR12 regulation, one side switch — the same shape as the
-// sideparity fixture runner).
-const ROUNDS = [
-  { number: -1 },
-  ...Array.from({ length: 24 }, (_, i) => ({ number: i + 1 })),
+// The stored per-round sides (meta.roundSides: round_player_sides) playerSideAt reads:
+// A00 was T in rounds 1-12 and CT from 13; B00 CT in 1-12 and T from 13 on.
+const ROUND_SIDES = [
+  ...Array.from({ length: 12 }, (_, i) => ({ round: i + 1, steamId: 'A00', side: 't' })),
+  ...Array.from({ length: 12 }, (_, i) => ({ round: i + 13, steamId: 'A00', side: 'ct' })),
+  ...Array.from({ length: 12 }, (_, i) => ({ round: i + 1, steamId: 'B00', side: 'ct' })),
+  ...Array.from({ length: 12 }, (_, i) => ({ round: i + 13, steamId: 'B00', side: 't' })),
+  { round: 13, steamId: 'A01', side: 'ct' },
 ];
 
 // Same roster as Go's TestSynthCaptains (internal/store; models.Player →
@@ -128,26 +130,28 @@ test('playerTeamClass: unresolvable inputs stay neutral, never a guess', () => {
 test('playerSideAt: the side VALUE behind the chat tag ([T]/[CT]) and the color', () => {
   // The side VALUE the chat tag spells:
   // A00 finished CT, so they were T in round 1 and CT from round 13 on.
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 1, 'A00', ''), 't');
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 12, 'A00', ''), 't');
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 13, 'A00', ''), 'ct');
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 1, 'B00', ''), 'ct');
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 24, 'B00', ''), 't');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 1, 'A00', ''), 't');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 12, 'A00', ''), 't');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 13, 'A00', ''), 'ct');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 1, 'B00', ''), 'ct');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 24, 'B00', ''), 't');
   // Steam-id first, exact-name fallback (chat rows may carry only a name).
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 13, '', 'lowix'), 'ct');
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 13, '', 'zed'), 't');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 13, '', 'lowix'), 'ct');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 13, '', 'zed'), 't');
 });
 
 test('playerSideAt: unknown side → "" — never a guess (no color fallback in a label)', () => {
   // Round unresolved / no rounds list → '' — unlike the COLOR, the LABEL
   // never falls back to the team's start side (that would claim a side
   // this round didn't resolve).
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 99, 'A00', ''), '');
-  assert.equal(playerSideAt(SB, 1, [], 13, 'A00', ''), '');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 99, 'A00', ''), '');
+  assert.equal(playerSideAt(SB, null, 1, 'A00', ''), '');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 1, 'C00', ''), '');
+  assert.equal(playerSideAt(SB, [], 13, 'A00', ''), '');
   // Unknown player, sideless player, no inputs at all.
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 13, 'missing', 'nobody'), '');
-  assert.equal(playerSideAt(SB, 1, ROUNDS, 13, 'C00', 'sideless'), '');
-  assert.equal(playerSideAt(null, 1, ROUNDS, 13, 'A00', 'kRaSnaL'), '');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 13, 'missing', 'nobody'), '');
+  assert.equal(playerSideAt(SB, ROUND_SIDES, 13, 'C00', 'sideless'), '');
+  assert.equal(playerSideAt(null, ROUND_SIDES, 13, '', 'kRaSnaL'), '');
 });
 
 // roundCutClasses: the round button's two halves (upper-left the winning team, lower-right the side it played).

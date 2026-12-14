@@ -7,7 +7,8 @@
 
   const rounds = globalThis.__rounds || [];
   const current = globalThis.__current || 0;
-  const sideSwitches = globalThis.__sideSwitches ?? 1;
+  // The stored teams rows (analysis stream teamRows shape), set by the driver per scenario.
+  const teams = globalThis.__teams || [];
 </script>
 
 <RoundStrip
@@ -16,7 +17,7 @@
   matchId={1}
   teamAbove="Alpha"
   teamBelow="Beta"
-  {sideSwitches}
+  {teams}
   back=""
   nav={() => {}}
 />

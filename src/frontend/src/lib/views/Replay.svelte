@@ -30,7 +30,7 @@
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
-  import { loadAnalysisStream, refreshAnalysisStream, windowRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
+  import { loadAnalysisStream, refreshAnalysisStream, windowRows, teamRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
@@ -38,10 +38,10 @@
   import {
     createRenderer,
     sideFromFlags,
-    columnSideFromFlags,
     hudTeamNames,
     hudTeamSlots,
   } from '../replay/renderer.js';
+  import { sideIndex } from '../replay/sides.js';
   import {
     CATEGORIES,
     categoryById,
@@ -187,12 +187,25 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // count, both read once in load() alongside the rounds rows.
   let teamNames = $state(null);
   let sideSwitches = $state(0);
+  // The per-round player sides (meta.roundSides: round_player_sides) and the analysis
+  // stream's teams rows (analysisstream.js teamRows; [] while pending).
+  let roundSides = $state([]);
+  let analysisTeams = $state([]);
   let pack = $state(null); // map pack meta.json or null
   let packTf = null; // makeTransform(meta) — off the preload bundle (the
   //                    pack loader lives in replay/preload.js), passed to
   //                    the renderer instead of re-deriving pack fields
   let data = $state(null); // parsed position store
   let rounds = $state([]);
+  // The stored round sides (meta.roundSides) and the analysis teams rows, as the one
+  // lookup module (lib/replay/sides.js) the renderer, the columns and the decoy plan read.
+  const sideIdx = $derived(sideIndex({ rounds, roundSides, teams: analysisTeams }));
+  // The meta rounds with each round's stored winning team merged in from the analysis
+  // stream's teams rows (scoreThrough reads winnerTeam; a round with no row has none).
+  const roundsWithTeams = $derived.by(() => {
+    const byRound = new Map(analysisTeams.map((t) => [t.round, t]));
+    return rounds.map((r) => (byRound.has(r.number) ? { ...r, winnerTeam: byRound.get(r.number).winner } : r));
+  });
   // Match-wide enemy-visibility ranges (the analysis stream's windows, all rounds): the
   // hidden-team radar gate reads them per player (see radarPresence).
   let enemyVis = $state([]);
@@ -887,7 +900,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // but never a guessed bracket; system rows (channel '') show nothing.
   const selectedChatChannel = $derived.by(() => {
     if (!selected || selected.source !== 'chat') return '';
-    const tag = chatTag(selected.channel || '', playerSideAt(players, sideSwitches, rounds, selected.round, selected.steamId, selected.who));
+    const tag = chatTag(selected.channel || '', playerSideAt(players, roundSides, selected.round, selected.steamId, selected.who));
     if (tag) return tag;
     return selected.channel === 'team' ? 'TEAM' : '';
   });
@@ -1334,7 +1347,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // scoreThrough is by team (finished-CT 'ct', finished-T 't'); the HUD's ct slot holds the team on
     // CT at the playhead, so each slot's number is the score of the team sitting in that slot now.
     const slots = hudTeamSlots(leftSide, rightSide);
-    const won = rounds.length ? scoreThrough(rounds, ended, sideSwitches) : null;
+    // The HUD score needs the stored winning teams: pending analysis shows none, never 0-0.
+    const won = rounds.length && analysisTeams.length ? scoreThrough(roundsWithTeams, ended, sideSwitches) : null;
     const score = won && { ct: won[slots.ct === 'a' ? 'ct' : 't'], t: won[slots.t === 'a' ? 'ct' : 't'] };
     return {
       score,
@@ -1502,36 +1516,18 @@ import { copyText as copyClipboard } from '../clipboard.js';
     return { left, right };
   });
 
-  // Column side = that team's side AT THE PLAYHEAD (it flips at
-  // halftime, spec 20/21): any member's CURRENT side from the canonical
-  // per-frame rule (renderer sideFromFlags — frame bits first), falling
-  // back to the final side only when NO member's frame carries side
-  // bits — the renderer's documented fallback (dead frames / unassigned
-  // teams report 0, and the final-side table is all there is).
-  // A dead team (every member's frames carry side bits 0) walks back to
-  // the last frame that carries bits, bounded at the current round's
-  // start: the round's opening frames have every member alive, so the
-  // walk finds the half's side without ever reaching the final side.
-  function columnSideAt(slots, frame) {
-    const flagsList = slots.map((s) => {
-      const slotData = data && data.slots && data.slots[s];
-      return slotData && slotData.flags ? slotData.flags : null;
-    });
-    let floor = 0;
+  // Column side = the side that team held AT THE PLAYHEAD's round: the teams rows
+  // (the analysis stream's TeamSides output, sides.js teamSide). A column's team is its
+  // final side: left = team 'ct', right = team 't'. The per-frame side bits are not
+  // read here (a dead team has none), so there is no walk-back, and a pending analysis
+  // gives '' (the column shows no side), never a guess.
+  function columnSideAt(teamKey, frame) {
     const tick = data && data.ticks ? data.ticks[frame] : undefined;
-    const round = Number.isFinite(tick) ? roundAtTick(rounds, tick) : null;
-    if (round && Number.isFinite(round.startTick)) floor = engine ? engine.frameForTick(round.startTick) : 0;
-    const cur = columnSideFromFlags(flagsList, frame, floor);
-    if (cur) return cur;
-    for (const s of slots) {
-      const fin = players[s] && players[s].side;
-      if (fin) return fin;
-    }
-    return '';
+    return sideIdx.teamSide(teamKey, Number.isFinite(tick) ? sideIdx.roundOfTick(tick) : null);
   }
 
-  const leftSide = $derived(columnSideAt(cardGroups.left, uiFrame));
-  const rightSide = $derived(columnSideAt(cardGroups.right, uiFrame));
+  const leftSide = $derived(columnSideAt('ct', uiFrame));
+  const rightSide = $derived(columnSideAt('t', uiFrame));
   // Team names: the sidecar's clan names; a missing name falls
   // back to the neutral Team 1 / Team 2 (teams.js teamNames), never to a side.
   const leftTeamName = $derived((teamNames && teamNames.ct) || neutralTeamNames().ct);
@@ -1597,9 +1593,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
       sideAt: (steamId, tick) => {
         const bits = sideAtTick(steamId, tick);
         if (bits) return bits;
-        const id = String(steamId || '');
-        const p = players.find((q) => q && q.steamId != null && String(q.steamId) === id);
-        return (p && p.side) || '';
+        // The stored side the player held in the tick's round (never the roster's final side).
+        const round = sideIdx.roundOfTick(tick);
+        return sideIdx.playerSide(String(steamId || ''), round);
       },
       players,
       tickRate: meta?.tickRate,
@@ -2372,6 +2368,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     const r = await refreshAnalysisStream(id).catch(() => null);
     if (!live || !r || !r.changed) return;
     enemyVis = windowRows(r.stream);
+    analysisTeams = teamRows(r.stream);
+    sfx?.setTeams(analysisTeams);
+    renderer?.setSideIndex(sideIdx);
     analysisPending = r.stream.state !== CURRENT;
     analysisStats = statsFromStream(r.stream.state === CURRENT ? r.stream.doc : null);
     pushRadarPresence();
@@ -2542,6 +2541,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           noSidecar = !m || !m.hasSidecar;
           matchMap = (m && m.map) || '';
           sideSwitches = (m && m.sideSwitches) || 0;
+          roundSides = (m && m.roundSides) || [];
           teamNames = (m && m.teamNames) || null;
           maybeStart();
         },
@@ -2574,6 +2574,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
         {
           apply: (stream) => {
             enemyVis = windowRows(stream);
+            analysisTeams = teamRows(stream);
+            sfx?.setTeams(analysisTeams);
+            renderer?.setSideIndex(sideIdx);
             analysisPending = !stream || stream.state !== CURRENT;
             analysisStats = statsFromStream(stream && stream.state === CURRENT ? stream.doc : null);
             pushRadarPresence();
@@ -2748,6 +2751,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // sfx are normally null here; startEngine pushes the real ones).
   function pushPreEngine() {
     renderer?.setStateIndex(stateIndex);
+    renderer?.setSideIndex(sideIdx);
     // ONE derivation feeds both consumers (same rows, read-only).
     const bullets = deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate });
     renderer?.setBullets(bullets);
@@ -2755,6 +2759,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     renderer?.setDecoyPlan(decoyPlanFor());
     sfx?.setDecoyPlan(decoyPlanFor());
     sfx?.setRounds(rounds);
+    sfx?.setTeams(analysisTeams);
   }
 
   // afterFrames(fn) — run fn after two animation frames, so the DOM that the
@@ -2895,6 +2900,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     renderer.setCameraPresence(playerConnected);
     syncSideInsets();
     renderer.setStateIndex(stateIndex);
+    renderer.setSideIndex(sideIdx);
     // Tracer rows: the ONE bullet derivation (lib/replay/bullets.js —
     // gun-only, freeze-filtered, `draw` picks the lines) over the
     // position ticks + rounds already loaded. deriveBullets(null, …)
@@ -3079,7 +3085,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
           sfxErr = msg;
         },
       });
-      sfx.setRounds(rounds); // freeze gate + the counted gate + the match-point scoreline for the cue lists
+      sfx.setRounds(rounds); // freeze gate + the counted gate for the cue lists
+      sfx.setTeams(analysisTeams); // the clinch flags (the analysis stream's teams rows; [] while pending)
       // THE world push for the sfx engine: the SAME world rows (kill
       // rows carry the pre-normalization victimHelmet stamp world.js
       // joined) and the SAME decoy plan the renderer just got — one
@@ -3950,7 +3957,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             matchId={id}
             teamAbove={teamNames ? teamNames.ct : ''}
             teamBelow={teamNames ? teamNames.t : ''}
-            {sideSwitches}
+            teams={analysisTeams}
             {nav}
             onselect={onRibbonRound}
           />
@@ -5004,8 +5011,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             roundByNumber={rbn}
             tickRate={meta?.tickRate}
             {players}
-            {sideSwitches}
-            {rounds}
+            {roundSides}
             selected={selected?.key === row.key}
             onselect={select}
             onseek={(r) => armLoopAroundSeek(r.tick)}

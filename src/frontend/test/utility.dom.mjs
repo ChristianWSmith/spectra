@@ -1,7 +1,7 @@
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for Utility: the damage bars' design-language channels
-// (COLOR = the side each team held IN THAT round via sideparity.sideAtRound,
+// (COLOR = the side each team held IN THAT round via the stored round sides,
 // with the era flip visible across the halftime switch; PATTERN = team
 // identity: retired by owner ruling R-F, team colour only, no stripe overlay), the blind-time chart's TWIN channels and its honest
 // label (C8), the owner's zero → em-dash rule (damage / affected / blind

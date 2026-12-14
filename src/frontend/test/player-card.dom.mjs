@@ -115,7 +115,7 @@ const svelteCompile = (src, filename, out, opts = {}) =>
 
 // Plain-ESM deps copied verbatim with their relative layout intact
 // (fmt → rounds; replay/playercard → replay/landmarks → rounds + fmt +
-// teams — landmarks' chat export helpers (teams → sideparity); and the
+// teams — landmarks' chat export helpers (teams → rounds); and the
 // playercard → loadout → bullets → state chain the held-item prefix
 // pulls in — loadout.js also imports bullets.js). The
 // components are compiled with css:'injected' so their <style> blocks
@@ -123,7 +123,7 @@ const svelteCompile = (src, filename, out, opts = {}) =>
 // rules the browser would apply.
 // PlayerCard imports the strings catalog and builtinhelpers (DASH): both come in by closure.
 copyClosure({ dir, entries: ['strings/index.js', 'builtinhelpers.js'] });
-for (const rel of ['rounds.js', 'fmt.js', 'players.js', 'sideparity.js', 'teams.js', 'keys.js']) {
+for (const rel of ['rounds.js', 'fmt.js', 'players.js', 'teams.js', 'keys.js']) {
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
 }
 for (const rel of ['landmarks.js', 'playercard.js', 'loadout.js', 'bullets.js', 'state.js']) {

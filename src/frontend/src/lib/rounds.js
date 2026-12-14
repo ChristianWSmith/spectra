@@ -1,4 +1,3 @@
-import { winnerTeamKey } from './sideparity.js';
 import { LAST_TICK } from './nav.js';
 // Round helpers — the ONE frontend home for round rules: the
 // round-number predicate (isCounted), the round-number → start/end-tick
@@ -430,24 +429,25 @@ export function inFreezeTime(rounds, tick) {
 
 // scoreThrough — the ONE scoreline-at-a-round aggregate: cumulative counted-round WINS by TEAM
 // through `roundNumber` inclusive, as { ct, t } where ct is the team that FINISHED on CT and t the
-// team that finished on T (the lib/teams.js key). A round is won by the team that played the
-// winning side in that round (winnerTeamKey, through the match's side switches), never by the
-// side: after the halftime swap a side's wins belong to the other team. Rounds are numbered in
-// time order, so "number <= round" is "through this round"; isCounted keeps legacy negative rows'
-// wins out of the scoreline, and unknown winners (winner === "") count for neither team.
-// sideSwitches is the match's side_switches; pass the match's value, since 0 reads every round as
-// on its starting side. The replay is the remaining caller (Replay's HUD score passes the last round
-// that ENDED at the playhead, so a mid-round readout never shows a result the round has not produced
-// yet). Every other surface reads the stored match_round_score (roundScoreAt, roundScoreLabel). Pure view aggregate over
-// already-fetched rows: the stored form is the match_round_score metric; see AGENTS.md
-// "View-level aggregates".
+// team that finished on T (the lib/teams.js key). A round is won by the team in `r.winnerTeam`: the
+// STORED per-round winning team (rounds.winner_team, TeamSides' output), never a side. Rounds are
+// numbered in time order, so "number <= round" is "through this round"; isCounted keeps legacy
+// negative rows' wins out of the scoreline, and a round with no winnerTeam ('' : an unknown or
+// drawn round, or a round whose team row the caller has not merged) counts for neither team.
+// The third argument is kept for the helper signature and is not read: the team is stored.
+// The replay is the remaining caller (Replay's HUD score passes the last round that ENDED at the
+// playhead, with winnerTeam merged from the analysis stream's teams rows, and shows no score while
+// that stream is pending). Every other surface reads the stored match_round_score (roundScoreAt,
+// roundScoreLabel). Pure view aggregate over already-fetched rows: the stored form is the
+// match_round_score metric; see AGENTS.md "View-level aggregates".
 export function scoreThrough(rounds, roundNumber, sideSwitches) {
+  void sideSwitches;
   const n = Number(roundNumber);
   let ct = 0;
   let t = 0;
   for (const r of rounds || []) {
     if (!isCounted(r) || !Number.isFinite(n) || r.number > n) continue;
-    const team = winnerTeamKey(rounds, sideSwitches, r.number, r.winner);
+    const team = r.winnerTeam === 'ct' || r.winnerTeam === 't' ? r.winnerTeam : '';
     if (team === 'ct') ct++;
     else if (team === 't') t++;
   }

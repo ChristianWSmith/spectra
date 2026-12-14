@@ -316,13 +316,14 @@ test('roundIndexLabel: negative indices map to K/W letters', () => {
 // scoreline, Replay's HUD score). Characterized against the inline
 // formula RoundDetail used before it moved here: cumulative counted
 // wins with `number <= round`.
+// The rows carry the stored winning TEAM (winnerTeam: rounds.winner_team) scoreThrough reads.
 const SCORE_ROUNDS = [
-  { number: -2, winner: 'ct' }, // knife — never counted
-  { number: -1, winner: 't' }, // warmup — never counted
-  { number: 1, winner: 'ct' },
-  { number: 2, winner: 't' },
-  { number: 3, winner: 'ct' },
-  { number: 4, winner: '' }, // decided row with no winner — counts for nobody
+  { number: -2, winner: 'ct', winnerTeam: 'ct' }, // knife — never counted
+  { number: -1, winner: 't', winnerTeam: 't' }, // warmup — never counted
+  { number: 1, winner: 'ct', winnerTeam: 'ct' },
+  { number: 2, winner: 't', winnerTeam: 't' },
+  { number: 3, winner: 'ct', winnerTeam: 'ct' },
+  { number: 4, winner: '', winnerTeam: '' }, // decided row with no winner — counts for nobody
 ];
 
 test('scoreThrough: cumulative counted wins through the given round', () => {
@@ -345,14 +346,16 @@ test('scoreThrough: degrades to 0-0 instead of guessing', () => {
   assert.deepEqual(scoreThrough(SCORE_ROUNDS, '2'), { ct: 1, t: 1 });
 });
 
-// The score is by TEAM: after the halftime swap a side's wins belong to the other team. Every round
-// is won by CT here, with one side switch (the flip falls between rounds 12 and 13): the side scores
-// would read 24-0, the team scores read 12-12 (team t, which finished on T, won the first 12).
-test('scoreThrough: wins belong to the team that played the winning side (halftime swap)', () => {
-  const won = Array.from({ length: 24 }, (_, i) => ({ number: i + 1, winner: 'ct' }));
+// The score is by TEAM: after the halftime swap a side's wins belong to the other team. The side
+// 'ct' wins every round, but the team that finished on T won the first 12 (it held CT only after the
+// swap's other half): the stored winnerTeam says so, the team scores read 12-12, not the side's 24-0.
+test('scoreThrough: wins belong to the team the stored winner_team names (halftime swap)', () => {
+  const won = Array.from({ length: 24 }, (_, i) => ({ number: i + 1, winner: 'ct', winnerTeam: i < 12 ? 't' : 'ct' }));
   assert.deepEqual(scoreThrough(won, 24, 1), { ct: 12, t: 12 });
-  assert.deepEqual(scoreThrough(won, 24, 0), { ct: 24, t: 0 });
   assert.deepEqual(scoreThrough(won, 12, 1), { ct: 0, t: 12 });
+  // A round with no stored team (the analysis pending, or an unknown winner) counts for neither.
+  const unknown = won.map((r) => ({ ...r, winnerTeam: '' }));
+  assert.deepEqual(scoreThrough(unknown, 24, 1), { ct: 0, t: 0 });
 });
 
 test('roundScoreAt: the running score through a round from the stored match_round_score rows', () => {

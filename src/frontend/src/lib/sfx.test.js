@@ -15,7 +15,7 @@
 // ANNOUNCER lines (roundEndCues winner/draw/counted gating,
 // bombAnnouncerCues, the bombdef→win ordering rule incl. the A3
 // duration+gap sequencing and its two fallbacks) and the match-POINT
-// freeze cue (matchPointBefore's MR12/MR3 clinch predicate,
+// freeze cue (the teams rows' clinch flags (MR12/MR3, rules.MatchPoint),
 // matchPointCues' freeze-start placement, silence on unresolvable
 // scorelines, matchPointJumpCues' once-per-tick jump guard), the
 // bullet cue window, the decoy fake-gunshot plan window, the C4 beep
@@ -83,7 +83,6 @@ const {
   bombActionCues,
   roundEndCues,
   bombAnnouncerCues,
-  matchPointBefore,
   matchPointCues,
   matchPointJumpCues,
   announcerOrder,
@@ -1020,7 +1019,7 @@ test('announcerOrder: a defuse in the window delays ONLY the round-end line', ()
   assert.deepEqual(announcerOrder([]), []);
 });
 
-// --- match-point freeze cue (matchPointBefore / matchPointCues) -------------
+// --- match-point freeze cue (matchPointCues) -------------
 // The match-POINT stinger: soundTable "matchpoint" →
 // sounds/music/cs_stinger.vsnd_c (the game's Music.Match.MatchPoint
 // soundevent — cs2find-discovered + existence-verified 2026-11-09; no
@@ -1029,56 +1028,6 @@ test('announcerOrder: a defuse in the window delays ONLY the round-end line', ()
 // but its tick is the round's FREEZE START (the round_start row shares
 // the round row's startTick — extract.agg.roundStart — which is where
 // rounds.js inFreezeTime's window [startTick, freezeEndTick) opens).
-
-// matchPointBefore — the MR12 + MR3 clinch predicate (CS2.md "MR12
-// regulation + MR3 overtime"; predicate sources in the sfx.js comment).
-test('matchPointBefore: regulation MR12 — 12-X is a point, 11-11 and 12-12 are not', () => {
-  assert.equal(matchPointBefore(12, 8), true);
-  assert.equal(matchPointBefore(8, 12), true); // either side can hold the point
-  assert.equal(matchPointBefore(12, 11), true);
-  assert.equal(matchPointBefore(11, 12), true);
-  assert.equal(matchPointBefore(11, 11), false);
-  // 12-12 ENDS regulation (max 24 rounds): overtime — or a tie where
-  // there is none — follows, so the next round is not a 13th-win clinch.
-  assert.equal(matchPointBefore(12, 12), false);
-  assert.equal(matchPointBefore(10, 10), false);
-  assert.equal(matchPointBefore(0, 0), false);
-  // Unreachable / hostile scorelines are never a point (never a guess):
-  // 13-10 means the match is already over, a missing opponent is not a
-  // scoreline at all.
-  assert.equal(matchPointBefore(13, 10), false);
-  assert.equal(matchPointBefore(-1, 12), false);
-  assert.equal(matchPointBefore(NaN, 12), false);
-  assert.equal(matchPointBefore(12), false);
-  assert.equal(matchPointBefore(), false);
-});
-
-test('matchPointBefore: OT MR3 — 3 block wins is a point, a completed 3-3 block is not', () => {
-  // First OT block: overall 15-X is 12 + 3 block wins (opponent ≤14).
-  assert.equal(matchPointBefore(15, 12), true);
-  assert.equal(matchPointBefore(15, 13), true);
-  assert.equal(matchPointBefore(15, 14), true);
-  assert.equal(matchPointBefore(12, 15), true);
-  assert.equal(matchPointBefore(14, 15), true);
-  // An in-progress block below 3 wins is not a point (13-12 = block 1-0,
-  // 14-13 = block 2-1)…
-  assert.equal(matchPointBefore(13, 12), false);
-  assert.equal(matchPointBefore(14, 12), false);
-  assert.equal(matchPointBefore(14, 13), false);
-  // …and 15-15 is a COMPLETED 3-3 block: Premier ends there (draw), a
-  // repeating config starts a fresh 0-0 block — never a point.
-  assert.equal(matchPointBefore(15, 15), false);
-  // Second OT block (after the tied 3-3): overall 18-X = 3+3+3.
-  assert.equal(matchPointBefore(18, 15), true);
-  assert.equal(matchPointBefore(18, 17), true);
-  assert.equal(matchPointBefore(17, 18), true);
-  assert.equal(matchPointBefore(18, 18), false);
-  // A clinched match never cues again (16-14 = block 4-2, over).
-  assert.equal(matchPointBefore(16, 14), false);
-  assert.equal(matchPointBefore(19, 15), false);
-  // Unreachable OT shapes → false.
-  assert.equal(matchPointBefore(14, 11), false);
-});
 
 // The rounds behind the cue tests: winners in round order — CT sweeps
 // rounds 1-12 (12-0), T takes 13-24 (12-12 → overtime), CT takes the
@@ -1111,8 +1060,24 @@ const MP_WITH_KNIFE = [
 // the OT block is silent until 15-12 (round 28) makes it a point again.
 const MP_POINT_ROUNDS = Array.from({ length: 12 }, (_, i) => i + 13).concat(28);
 
+// The teams rows the cue reads (analysisstream.js teamRows): the fixture's sides
+// never switch, so the team on each side is the side itself; the clinch flags are
+// the stream's (rules.MatchPoint, Go) — MP_POINT_ROUNDS, the rounds a team is one
+// win from the match.
+const mpTeams = (points) =>
+  MP_ROUNDS.map((r) => ({
+    round: r.number,
+    teamOnCT: 'ct',
+    teamOnT: 't',
+    winner: r.winner,
+    scoreBefore: null,
+    matchPointCT: points.includes(r.number),
+    matchPointT: false,
+  }));
+const MP_TEAMS = mpTeams(MP_POINT_ROUNDS);
+
 test('matchPointCues: one cue per match-point round at the FREEZE START, literal key, announcer bus', () => {
-  const cues = matchPointCues(MP_ROUNDS.map((r) => mpRow(r.number)), MP_ROUNDS);
+  const cues = matchPointCues(MP_ROUNDS.map((r) => mpRow(r.number)), MP_ROUNDS, MP_TEAMS);
   assert.deepEqual(
     cues.map((c) => `${c.tick}:${c.name}`),
     MP_POINT_ROUNDS.map((n) => `${mpStart(n)}:matchpoint`),
@@ -1134,53 +1099,38 @@ test('matchPointCues: one cue per match-point round at the FREEZE START, literal
   }
 });
 
-test('matchPointCues: knife/warmup, unknown rows and a missing rounds list are silence', () => {
+test('matchPointCues: knife/warmup, unknown rows and a missing rounds or teams list are silence', () => {
   // The counted gate (lib/rounds.js isCounted): a knife round never
-  // cues, even at a point-looking scoreline.
+  // cues, even when its teams row carries a clinch flag.
+  const knifeTeams = [...MP_TEAMS, { round: -2, teamOnCT: 'ct', teamOnT: 't', winner: 'ct', matchPointCT: true, matchPointT: false }];
   assert.deepEqual(
-    matchPointCues([{ kind: 'round_start', bucket: 'start', tick: 900, round: -2 }], MP_WITH_KNIFE),
+    matchPointCues([{ kind: 'round_start', bucket: 'start', tick: 900, round: -2 }], MP_WITH_KNIFE, knifeTeams),
     [],
   );
   // A round the lookup does not know → silence (never a guess)…
-  assert.deepEqual(matchPointCues([{ kind: 'round_start', bucket: 'start', tick: 5000, round: 99 }], MP_ROUNDS), []);
+  assert.deepEqual(matchPointCues([{ kind: 'round_start', bucket: 'start', tick: 5000, round: 99 }], MP_ROUNDS, MP_TEAMS), []);
   // …and no rounds pushed at all (setRounds has not arrived) → silence.
-  assert.deepEqual(matchPointCues([mpRow(23)], null), []);
-  assert.deepEqual(matchPointCues([mpRow(23)], []), []);
+  assert.deepEqual(matchPointCues([mpRow(23)], null, MP_TEAMS), []);
+  assert.deepEqual(matchPointCues([mpRow(23)], [], MP_TEAMS), []);
+  // No teams rows (the analysis is pending) → silence, even at a point.
+  assert.deepEqual(matchPointCues([mpRow(23)], MP_ROUNDS, []), []);
+  assert.deepEqual(matchPointCues([mpRow(23)], MP_ROUNDS, null), []);
   // Only round_start rows cue: a round_end/kill row at the same tick,
   // and hostile input, make nothing.
-  assert.deepEqual(matchPointCues([{ kind: 'round_end', bucket: 'round', tick: mpStart(23), round: 23 }], MP_ROUNDS), []);
-  assert.deepEqual(matchPointCues([{ kind: 'kill', bucket: 'kill', tick: mpStart(23), round: 23 }], MP_ROUNDS), []);
-  assert.deepEqual(matchPointCues([null, { kind: 'round_start' }], MP_ROUNDS), []);
+  assert.deepEqual(matchPointCues([{ kind: 'round_end', bucket: 'round', tick: mpStart(23), round: 23 }], MP_ROUNDS, MP_TEAMS), []);
+  assert.deepEqual(matchPointCues([{ kind: 'kill', bucket: 'kill', tick: mpStart(23), round: 23 }], MP_ROUNDS, MP_TEAMS), []);
+  assert.deepEqual(matchPointCues([null, { kind: 'round_start' }], MP_ROUNDS, MP_TEAMS), []);
   // (tick|name) dedupe: a duplicated round_start row is one line.
-  assert.equal(matchPointCues([mpRow(23), mpRow(23)], MP_ROUNDS).length, 1);
+  assert.equal(matchPointCues([mpRow(23), mpRow(23)], MP_ROUNDS, MP_TEAMS).length, 1);
 });
 
-test('matchPointCues: an unresolvable scoreline is silence, never a 12-X guess', () => {
-  // A prior counted round with an UNKNOWN winner (not a settled draw):
-  // the pre-round scoreline is unknown → no cue, even though the known
-  // halves would read 12-10 (a point).
-  const unknownWinner = MP_ROUNDS.map((r) => (r.number === 22 ? { ...r, winner: '', reason: '' } : r));
-  assert.deepEqual(matchPointCues([mpRow(23)], unknownWinner), []);
-  // A draw with no end tick is not evidence of a settled draw either
-  // (the roundEndCues draw rule: winner '' + reason 'Draw' + endTick > 0).
-  const unresolvedDraw = MP_ROUNDS.map((r) =>
-    r.number === 22 ? { ...r, winner: '', reason: 'Draw', endTick: 0 } : r,
-  );
-  assert.deepEqual(matchPointCues([mpRow(23)], unresolvedDraw), []);
-  // A SETTLED draw resolves to no points for either side: round 22
-  // drawn leaves 12-9 before round 23 — still a point, still cued.
-  const settledDraw = MP_ROUNDS.map((r) =>
-    r.number === 22 ? { ...r, winner: '', reason: 'Draw', endTick: r.endTick } : r,
-  );
-  assert.deepEqual(
-    matchPointCues([mpRow(23)], settledDraw).map((c) => c.tick),
-    [mpStart(23)],
-  );
-  // Knife/warmup rows are skipped by the same scoreline walk, so the
-  // CT win stamped on the knife round never becomes a phantom round
-  // win (counting it would read 13-10 — already over — and silence the
-  // round-23 point).
-  assert.deepEqual(matchPointCues([mpRow(23)], MP_WITH_KNIFE).map((c) => c.tick), [mpStart(23)]);
+test('matchPointCues: an unresolved team scoreline is silence, never a guess', () => {
+  // The analysis stream carries no clinch flag for a round whose scoreline it
+  // could not resolve (scoreBefore null): no cue, whatever the round's winners say.
+  const unresolved = MP_TEAMS.map((t) => (t.round === 23 ? { ...t, scoreBefore: null, matchPointCT: false } : t));
+  assert.deepEqual(matchPointCues([mpRow(23)], MP_ROUNDS, unresolved), []);
+  // A row that carries the flag cues; the flag is the only input.
+  assert.deepEqual(matchPointCues([mpRow(23)], MP_ROUNDS, MP_TEAMS).map((c) => c.tick), [mpStart(23)]);
 });
 
 // matchPointJumpCues — the JUMP-path selector (deliberate exception #2):
@@ -2094,6 +2044,7 @@ test('engine: the match-point stinger plays once at freeze start on the announce
   try {
     const { sfx, engine, ctx } = await makeSfx();
     sfx.setRounds(MP_ROUNDS);
+    sfx.setTeams(MP_TEAMS);
     sfx.setLandmarks(MP_ROUNDS.map((r) => mpRow(r.number)));
     const POINT = mpStart(24); // round 24 starts at 12-11 → match point
     // The first frame seeds the compare point (jump → nothing on arrival)…
@@ -2153,6 +2104,8 @@ test('engine: the match-point stinger fires across a skip_freeze jump over the f
       endTick: 178000,
     });
     sfx.setRounds(rounds);
+    // The analysis stream's teams row for round 24: 12-11 is a clinch point for the CT team.
+    sfx.setTeams([{ round: 24, teamOnCT: 'ct', teamOnT: 't', winner: 'ct', scoreBefore: [12, 11], matchPointCT: true, matchPointT: false }]);
     sfx.setLandmarks([{ kind: 'round_start', bucket: 'start', tick: 173342, round: 24 }]);
     // The first frame seeds the compare point one tick before the freeze…
     engine.emit({ playing: true, speed: 1, tick: 173341 });

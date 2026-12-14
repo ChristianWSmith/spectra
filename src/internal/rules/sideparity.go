@@ -7,19 +7,16 @@
 // recorded side switches happens (S=1 for a regulation MR12 match, more
 // when overtime ties), following the canonical CS2 cadence — after counted
 // round 12, none at OT start, then after 27 and every 3 rounds while OTs
-// tie (see CS2.md "MR12 regulation + MR3 overtime"). The JavaScript twin
-// lives in frontend/src/lib/sideparity.js; both are pinned to the same
-// fixture (testdata/sideparity.json — see sideparity_test.go and
-// frontend/src/lib/sideparity.test.js), and TeamKeyAt is the stamp source
+// tie (see CS2.md "MR12 regulation + MR3 overtime"). The fixture
+// (testdata/sideparity.json, see sideparity_test.go) pins it, and TeamKeyAt is the stamp source
 // for the stored `team` column on the round-scoped rows (round_economy,
 // round_player_sides, round_side_classes).
 //
 // Production callers today: rules.OtherSide (the team stamp below) and
 // rules.TeamKeyAt (the team stamp beside each row it describes). Every import stores round_player_sides, so data
 // lacking exact per-round sides gets NO parity guess — there is no
-// fallback pass. FlipIndexes is a fixture-pinned reference the
-// frontend twin is tested against; do not reintroduce a fallback that
-// re-expresses them.
+// fallback pass. Replay reads the stored team rows and never re-derives a side or
+// a team; do not reintroduce a fallback that re-expresses them.
 package rules
 
 import "fmt"
@@ -68,8 +65,6 @@ func SideSwitchCanonical() string {
 // Callers map an index back to a round NUMBER themselves (stored round
 // numbers are dense 1..N since the knife/warmup discard — see
 // extract.agg.renumber), e.g. halfSwitchRound = rounds[idx(1)].Number.
-//
-// Frontend twin: flipIndexes in frontend/src/lib/sideparity.js.
 func FlipIndexes(n, switches int) []int {
 	if n <= 0 || switches <= 0 {
 		return nil
@@ -104,14 +99,13 @@ func OtherSide(side string) string {
 // finalSide, so era e is finalSide flipped (eras - 1 - e) times where
 // eras = switches + 1 — only the parity of that count matters (and the
 // absolute value ignores the sign, so an era past the last one still
-// resolves, exactly like the JS twin sideInEra). Unknown sides stay "".
-// Frontend twin: sideInEra in frontend/src/lib/sideparity.js.
+// resolves). Unknown sides stay "".
 func sideInEra(finalSide string, switches, era int) string {
 	if finalSide != "ct" && finalSide != "t" {
 		return ""
 	}
 	if switches < 0 {
-		switches = 0 // the JS twin's max(1, s+1) normalizes negatives to "no flip"
+		switches = 0 // negative switches normalize to "no flip"
 	}
 	flips := era - switches // (eras - 1) with eras = switches + 1
 	if flips < 0 {
@@ -126,7 +120,7 @@ func sideInEra(finalSide string, switches, era int) string {
 // TeamKeyAt maps the SIDE a team played in the counted round at `index`
 // (0-based into the counted rounds — stored round numbers are dense, so
 // index = round number - 1) to that TEAM's key: the team's FINAL side
-// ('ct' | 't'), the teamKeyAt convention of frontend/src/lib/sideparity.js
+// ('ct' | 't'), the team key convention of the stored team rows
 // — the key lib/teams.js names and identity colors, the Economy view's
 // per-team rollups and winnerTeamKey all resolve through. Sides swap at
 // every half, so 'ct' names one team before a switch and the other after
@@ -143,11 +137,8 @@ func sideInEra(finalSide string, switches, era int) string {
 // round-scoped rows (round_economy / round_player_sides /
 // round_side_classes — a round row itself carries BOTH teams and is
 // deliberately never stamped). It is fixture-pinned on both sides of the
-// twin: testdata/sideparity.json's teamKeyCt column is asserted here and
-// by frontend/src/lib/sideparity.test.js, so the Go stamp and the
-// Economy view's JavaScript cannot drift apart.
-//
-// Frontend twin: teamKeyAt in frontend/src/lib/sideparity.js.
+// testdata/sideparity.json's teamKeyCt column is asserted in sideparity_test.go, so the
+// stamp cannot drift from the fixture.
 func TeamKeyAt(side string, index, counted, switches int) string {
 	if side != "ct" && side != "t" {
 		return ""
