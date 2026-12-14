@@ -1046,16 +1046,3 @@ func insertZoneRows(tx *sql.Tx, table string, setID int64, zones []models.Zone) 
 	}
 	return nil
 }
-
-// HasExtractedZoneSet reports whether the map already has its extracted zone set.
-func (s *Store) HasExtractedZoneSet(mapName string) (bool, error) {
-	var id int64
-	err := s.db.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("couldn't read the zone sets: %w", err)
-	}
-	return true, nil
-}

@@ -13,6 +13,15 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// seedMapPack writes a pack row through the extraction's pack write
+// (ApplyExtraction, the store's only pack-row writer).
+func seedMapPack(t *testing.T, st *store.Store, pack models.MapPack) {
+	t.Helper()
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{Packs: []store.MapPackWrite{{Pack: pack}}}); err != nil {
+		t.Fatalf("write pack %s: %v", pack.Map, err)
+	}
+}
+
 func openZoneStore(t *testing.T) *store.Store {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "zones.db"))
@@ -70,9 +79,7 @@ func TestMapPackRouteServesManifestFromStore(t *testing.T) {
 	pack := models.MapPack{Map: "de_mirage", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
 		Transform: `{"pos_x":-3230,"pos_y":1713,"scale":5}`, Sites: `{"a":{"x":0.2,"y":0.3}}`, Spawns: `{}`,
 		Source: `{"note":"test"}`, ExtractedAt: time.Now()}
-	if err := st.UpsertMapPack(pack); err != nil {
-		t.Fatal(err)
-	}
+	seedMapPack(t, st, pack)
 	if _, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{{Name: "A", Label: "A", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
 		t.Fatal(err)
 	}

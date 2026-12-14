@@ -13,13 +13,9 @@ import (
 // This file is the map pack persistence surface (schema.sql map_packs). One row per official map;
 // re-extraction replaces the row in place (rolling release).
 
-// UpsertMapPack stores a map's extracted pack record, replacing the map's previous row.
-func (s *Store) UpsertMapPack(p models.MapPack) error {
-	return upsertMapPackTx(s.db, p)
-}
-
-// upsertMapPackTx is UpsertMapPack on a given handle (the store or a transaction), so an
-// extraction batch writes its packs in the batch's transaction.
+// upsertMapPackTx writes a map's extracted pack record, replacing the map's previous row,
+// on a given handle — the store or a transaction, so an extraction batch writes its packs
+// in the batch's transaction. It is the store's only pack-row write (ApplyExtraction).
 func upsertMapPackTx(q queryExec, p models.MapPack) error {
 	if !mappack.IsMapName(p.Map) {
 		return fmt.Errorf("map packs are for official maps only; %q is not one", p.Map)
@@ -56,16 +52,6 @@ func (s *Store) MapPack(mapName string) (models.MapPack, bool, error) {
 	p.Transform = transform.String
 	p.Layers = layers.String
 	return p, true, nil
-}
-
-// HasMapPack reports whether the map has an extracted pack record.
-func (s *Store) HasMapPack(mapName string) (bool, error) {
-	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM map_packs WHERE map = ?`, mapName).Scan(&n)
-	if err != nil {
-		return false, fmt.Errorf("couldn't read the map packs: %w", err)
-	}
-	return n > 0, nil
 }
 
 // MapPackNames lists the maps that have an extracted pack record, sorted by name.

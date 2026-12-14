@@ -18,9 +18,7 @@ func TestMapPackRouteServesEditedExtractedOverride(t *testing.T) {
 	pack := models.MapPack{Map: "de_mirage", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
 		Transform: `{"pos_x":-3230,"pos_y":1713,"scale":5}`, Sites: `{}`, Spawns: `{}`,
 		Source: `{"note":"test"}`, ExtractedAt: time.Now()}
-	if err := st.UpsertMapPack(pack); err != nil {
-		t.Fatal(err)
-	}
+	seedMapPack(t, st, pack)
 	id, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{{Name: "Shipped", Label: "Shipped", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}})
 	if err != nil {
 		t.Fatal(err)
