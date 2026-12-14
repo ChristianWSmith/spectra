@@ -17,8 +17,35 @@ must render "unknown", never a guessed value (honest-metrics rule).
 
 1. **Match metadata detection** — demo source/provider, played-at date, game
    mode, ranked flag, share code, overtime/max rounds, framerate
+   — **not done (2026-12-14):** no `played_at`, `source`,
+   `game_mode` or share-code field exists on `matches`; none of the
+   probes below were run.
 2. **Per-shot aim telemetry** — yaw, pitch, recoil index, punch angles and
    velocity per shot; later, further down the road
+   — **partial (2026-12-14):** per-shot aim rows exist as analysis
+   facts (`aim_shots`/`aim_hits`/`aim_encounter_shots` written by the
+   `AimFacts`/`AimRules` derivations: shooter, tick, weapon,
+   `in_encounter`, `counter_strafed`), but the payload this item
+   scoped — yaw, pitch, recoil index, punch angles, velocity per shot —
+   is **not stored anywhere**; the planned `shots` table was never
+   built. (This is a different feature: aim *rules* for accuracy
+   metrics, not view-angle telemetry.)
+
+**Refresh 2026-12-14 (small deltas, report otherwise current):**
+
+- The **Details tab is gone** from `router.js MATCH_TABS`
+  (Overview/Scoreboard/Rounds/Economy/Combat/Utility/Positioning/Aim/
+  Reports) — the "Key facts" `Match.svelte` surface this report targets
+  no longer exists under that name; re-pick a home (match header /
+  Overview panel) before implementing.
+- **Encrypted chat decryption landed** (`svc_EncryptedData` rows are
+  recovered via the `.dem.info` GC key — `models` `Decrypted` marks,
+  `internal/extract` handler), so `enc_messages`/`.dem.info` are richer
+  signals than this report assumed; `findInfoFile`/`netKeyFromInfoFile`
+  still exist as written.
+- Everything else in "Current state" verified still accurate on
+  2026-12-14 (header facts, rank columns, OT/framerate derivability,
+  the frozen 8 B positions layout, the `weapon_fire` spine).
 
 ## Current state
 
