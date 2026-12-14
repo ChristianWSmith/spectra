@@ -11,36 +11,42 @@ import (
 )
 
 // PlaceHull is one place's convex hull: its world-space planes (see
-// worldPlanes) and its world-space centroid. A place with no model, no
-// physics hull, or an unreadable model has no Planes; its Centroid is then
-// the place's origin, the zone's label point.
+// worldPlanes) and its world-space centroid. A place with no model has no
+// Planes; its Centroid is then the place's origin, the zone's label point.
 type PlaceHull struct {
 	Planes   [][4]float64
 	Centroid [3]float64
 }
 
-// PlaceHulls returns each place's hull, in the places' order. A place with no
-// model, no physics hull, or an unreadable model gets empty Planes and the
-// origin as its Centroid: the zone is then placed by its origin alone.
-// Both archives are read: the map's own and the shared content archive that
-// holds the zone models.
+// PlaceHulls returns each place's hull, in the places' order, or an error.
+// A place whose model cannot be read — either archive missing or unreadable,
+// or readModelHull failing on the model — is an error, never an empty hull
+// shipped as success: the caller fails that map's pack (extractOne), the
+// per-map failure the pack pass already reports. A place with no model key
+// (no .vmdl suffix) keeps empty Planes and its origin as the Centroid: the
+// zone is then placed by its origin alone. Both archives are read: the map's
+// own and the shared content archive that holds the zone models.
 //
 // The world centroid is the place's origin plus the model's local centroid
-// (m_vCentroid of the PHYS hull). This assumes zero angles and unit scale,
-// which holds on every map checked; the planes above are transformed in full.
-func PlaceHulls(cs2, mapName string, places []Place) []PlaceHull {
+// (m_vCentroid of the PHYS hull), moved through the SAME transform as the
+// planes (worldPoint: origin + R·(s⊙p)). It used to be written as origin +
+// centroid alone, which holds where the angles are zero and the scales are 1
+// — the identity every zone checked carries (logged by
+// TestPlaceHullsRealInstall) — and the full transform returns exactly that
+// value there.
+func PlaceHulls(cs2, mapName string, places []Place) ([]PlaceHull, error) {
 	out := make([]PlaceHull, len(places))
 	for i, p := range places {
 		out[i].Centroid = p.Origin
 	}
 	mv, err := openVPK(filepath.Join(cs2, "maps", mapName+".vpk"))
 	if err != nil {
-		return out
+		return nil, fmt.Errorf("zone hulls: open %s.vpk: %w", mapName, err)
 	}
 	defer mv.close()
 	shared, err := openVPK(filepath.Join(cs2, "pak01_dir.vpk"))
 	if err != nil {
-		return out
+		return nil, fmt.Errorf("zone hulls: open pak01_dir.vpk: %w", err)
 	}
 	defer shared.close()
 	v := chainedVPK{mv, shared}
@@ -51,7 +57,10 @@ func PlaceHulls(cs2, mapName string, places []Place) []PlaceHull {
 		}
 		local, ok := cache[p.Model]
 		if !ok {
-			local, _ = readModelHull(v, p.Model)
+			local, err = readModelHull(v, p.Model)
+			if err != nil {
+				return nil, fmt.Errorf("zone %s (%s): %w", p.PlaceName, p.Model, err)
+			}
 			cache[p.Model] = local
 		}
 		if len(local.planes) == 0 {
@@ -59,12 +68,10 @@ func PlaceHulls(cs2, mapName string, places []Place) []PlaceHull {
 		}
 		out[i].Planes = worldPlanes(local.planes, p)
 		if local.hasCentroid {
-			for k := 0; k < 3; k++ {
-				out[i].Centroid[k] = p.Origin[k] + local.centroid[k]
-			}
+			out[i].Centroid = worldPoint(local.centroid, p)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // modelHull is a physics model's single convex hull in model-local space.
@@ -74,8 +81,8 @@ type modelHull struct {
 	hasCentroid bool
 }
 
-// readModelHull reads a physics model's single convex hull: its planes and
-// its m_vCentroid.
+// readModelHull reads a physics model's first convex hull: its planes and
+// its m_vCentroid (see hullObjectOf for why the first hull is the one).
 func readModelHull(v resourceReader, model string) (modelHull, error) {
 	data, found, err := v.read(model + "_c")
 	if err != nil || !found {
@@ -107,6 +114,15 @@ func readModelHull(v resourceReader, model string) (modelHull, error) {
 }
 
 // hullObjectOf walks a vmdl PHYS root to m_parts[0].m_rnShape.m_hulls[0].m_Hull.
+//
+// FIRST PART, FIRST HULL ONLY — deliberate, and pinned against the source
+// data: a zone (env_cs_place) model's PHYS block holds exactly one part with
+// exactly one hull, verified on every zone model of de_mirage, de_dust2 and
+// de_inferno (TestZoneModelPhysicsStructureRealInstall). Hulls are convex
+// solids, so a multi-hull model's volume is their UNION: its planes cannot be
+// concatenated (that would INTERSECT them and shrink the zone), which is why
+// reading "them all" is not a drop-in fix — if the data ever carries a
+// multi-hull zone model, that test fails and the union has to be modelled.
 func hullObjectOf(root map[string]any) (map[string]any, error) {
 	part, _ := firstOf(root["m_parts"])
 	shape, _ := part["m_rnShape"].(map[string]any)
@@ -188,6 +204,24 @@ func worldPlanes(local [][4]float64, p Place) [][4]float64 {
 		out = append(out, [4]float64{w[0] / n, w[1] / n, w[2] / n, dw / n})
 	}
 	return out
+}
+
+// worldPoint moves a model-local point into map space by the place's
+// transform: w = origin + R·(s⊙p) — the same transform worldPlanes applies
+// to the hull's planes (and transformMesh applies to its vertices), so the
+// centroid lands where the hull does. With zero angles and unit scale it is
+// origin + p, the value this wrote before the transform was applied.
+func worldPoint(p [3]float64, place Place) [3]float64 {
+	tf := placementOf(place.Origin, place.Angles, place.Scales)
+	var w [3]float64
+	for k := 0; k < 3; k++ {
+		s := p[k] * place.Scales[k]
+		axis := axisOf(tf, k)
+		for j := 0; j < 3; j++ {
+			w[j] += s * axis[j]
+		}
+	}
+	return [3]float64{place.Origin[0] + w[0], place.Origin[1] + w[1], place.Origin[2] + w[2]}
 }
 
 // axisOf returns the rotation column k of a placement: the image of local

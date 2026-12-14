@@ -799,7 +799,13 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) (
 		fmt.Fprintf(os.Stderr, "mappack: %s: entity lump read, no env_cs_place entities found\n", mapName)
 	}
 	if zerr == nil {
-		hulls := PlaceHulls(cfg.cs2Dir, mapName, zones)
+		// Zone hulls are part of the pack: a model that cannot be read fails
+		// this map's pack (the per-map error the pack pass reports) rather
+		// than shipping zones with empty hulls.
+		hulls, herr := PlaceHulls(cfg.cs2Dir, mapName, zones)
+		if herr != nil {
+			return PackRecord{}, herr
+		}
 		for i, z := range zones {
 			meta.Places = append(meta.Places, packPlace{
 				Name:      z.PlaceName,
