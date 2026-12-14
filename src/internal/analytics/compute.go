@@ -120,6 +120,11 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the economy: %w", err)
 	}
+	// RoundAttribution runs first: every read of events.round below (the live
+	// events, the derivations' inputs) sees the attributed round.
+	if err := AttributeRounds(st, matchID); err != nil {
+		return fmt.Errorf("couldn't attribute the event rounds: %w", err)
+	}
 	events, err := loadLiveEvents(st, matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the events: %w", err)
