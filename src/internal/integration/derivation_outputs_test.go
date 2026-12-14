@@ -103,11 +103,19 @@ func TestDerivationOutputsPinned(t *testing.T) {
 // the match id, the parsed extraction and the config Compute ran under.
 func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch, analytics.Config) {
 	t.Helper()
+	gst, gid, m, cfg, _ := loadDemoStore(t, demoPath, filepath.Join(t.TempDir(), "derivations.db"))
+	return gst, gid, m, cfg
+}
+
+// loadDemoStore is loadGoldenStore for any demo file, stored in the analytics
+// database at dbPath; it also returns dbPath so a caller can read the stored rows.
+func loadDemoStore(t *testing.T, demo, dbPath string) (*store.Store, int64, *models.ExtractedMatch, analytics.Config, string) {
+	t.Helper()
 	dir := data.RenderGeometryDir()
 	if _, err := os.Stat(filepath.Join(dir, "de_cache.render")); err != nil {
 		t.Skipf("render cache absent (%v): the encounter build needs the geometry", err)
 	}
-	f, err := os.Open(demoPath) //nolint:gosec // path is the fixed repo-root golden demo
+	f, err := os.Open(demo) //nolint:gosec // path is a fixed repo-root golden demo
 	if err != nil {
 		t.Fatalf("open golden demo: %v", err)
 	}
@@ -125,7 +133,7 @@ func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch,
 		defer zr.Close()
 		reader = zr
 	}
-	gst, err := store.Open(filepath.Join(t.TempDir(), "derivations.db"))
+	gst, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatalf("open analytics store: %v", err)
 	}
@@ -166,7 +174,7 @@ func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch,
 	if err := analytics.Compute(gst, gid, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}
-	return gst, gid, m, cfg
+	return gst, gid, m, cfg, dbPath
 }
 
 // goldenDerivationOutputs stores the golden demo (loadGoldenStore) and digests, per per-match

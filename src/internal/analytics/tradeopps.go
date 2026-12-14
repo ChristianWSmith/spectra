@@ -53,9 +53,11 @@ import (
 //     plus the forced successes above (a window kill that received no
 //     opportunity). This is the trade-kill rule above, counted per
 //     opportunity — so kills ≤ opps always.
-//   - traded: the player's deaths answered inside the window — a teammate of
-//     the victim killed the killer (the 'traded' kill tag, victim side), for
-//     enemy kills only.
+//   - traded: the player's deaths that have a CREDITED trade (the same
+//     predicate as the trade rows above: one answered death, however many
+//     teammates answered it). KAST "T" (player_round_stats.traded) and the
+//     KillTags 'traded' rows read the same set (AnsweredDeaths), so the three
+//     agree by construction.
 //   - mate_deaths: the player's deaths in counted rounds at which at least
 //     one teammate was alive at the death tick.
 //
@@ -68,23 +70,32 @@ import (
 // Zero counts write no row (ReplaceTradeOpps is sparse): a match with
 // nothing to count leaves no rows, and every read treats "no row" as 0.
 
-// tradeOppCounts derives the per-player trade counts and the trade kills of
-// one match. Each credited opportunity yields ONE trade kill tag row, attributed
-// to the kill it answers: the teammate's kill of the killer (a = teammate,
-// b = killer) inside the window, written to trade_kill_tags. The per-player
-// trade kills are counts of those same rows, so the chips and the totals come
-// from one pass. Inputs: the typed events (kills and damage), the
-// counted rounds, the freeze-end sides, the kill tags (for 'traded'), the
-// death positions, the roster and the config (window and radius).
+// DeathKey addresses one death of a counted round: the round and the victim
+// (a player dies once per round).
+type DeathKey struct {
+	Round  int
+	Victim string
+}
+
+// tradeOppCounts derives the per-player trade counts, the trade kills and the
+// answered deaths of one match. Each credited opportunity yields ONE trade kill
+// tag row, attributed to the kill it answers: the teammate's kill of the killer
+// (a = teammate, b = killer) inside the window, written to trade_kill_tags. The
+// per-player trade kills are counts of those same rows, so the chips and the
+// totals come from one pass. answered holds every enemy death that has at least
+// one such row: the ONE 'traded' predicate, which PlayerRounds and KillTags read.
+// Inputs: the typed events (kills and damage), the counted rounds, the
+// freeze-end sides, the death positions, the roster and the config (window
+// and radius).
 func tradeOppCounts(
 	evs []models.Event,
 	rounds []RoundInfo,
 	sides map[int]map[string]string,
-	engs []KillTag,
 	deathPos []models.DeathPosition,
 	players []PlayerRef,
 	cfg Config,
-) (counts map[string]store.TradeCounts, trades []KillTag) {
+) (counts map[string]store.TradeCounts, trades []KillTag, answered map[DeathKey]bool) {
+	answered = map[DeathKey]bool{}
 	humans := map[string]bool{}
 	for _, p := range players {
 		if !p.IsBot && p.SteamID != "" {
@@ -207,18 +218,6 @@ func tradeOppCounts(
 			bump(e.Victim, func(c *store.TradeCounts) { c.MateDeaths++ })
 		}
 	}
-	// 'traded' kill tags are victim-side rows of enemy kills (a = killer,
-	// b = victim); a teamkill never answers a death, so it is not counted.
-	for _, t := range engs {
-		if t.Kind != KindTraded || t.BSteam == "" {
-			continue
-		}
-		rs := sides[t.Round]
-		if ks, vs := rs[t.ASteam], rs[t.BSteam]; (ks == "ct" || ks == "t") && (vs == "ct" || vs == "t") && ks != vs {
-			bump(t.BSteam, func(c *store.TradeCounts) { c.Traded++ })
-		}
-	}
-
 	// Opportunities: each enemy kill of a counted round, measured against the
 	// victim's death position — then the FORCED pass (owner, 2026-12-06):
 	// a window kill by a teammate that received no opportunity above is
@@ -249,6 +248,7 @@ func tradeOppCounts(
 			}
 		}
 		lo, hi := e.Tick, e.Tick+window
+		tradesBefore := len(trades)
 		// An unknown death position means no radius-model opportunities for
 		// this death — it does NOT suppress the forced pass below: the
 		// window kill is the evidence.
@@ -312,8 +312,15 @@ func tradeOppCounts(
 				WonBy:    rs[m],
 			})
 		}
+		// The death is answered when this pass wrote at least one trade row
+		// for it; it is tallied once per death, whatever the answer count.
+		dk := DeathKey{e.Round, e.Victim}
+		if len(trades) > tradesBefore && !answered[dk] {
+			answered[dk] = true
+			bump(e.Victim, func(c *store.TradeCounts) { c.Traded++ })
+		}
 	}
-	return counts, trades
+	return counts, trades, answered
 }
 
 // firstKillIn returns the first kill of the list whose tick lies in [lo, hi].

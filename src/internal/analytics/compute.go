@@ -195,17 +195,19 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The kill credit (kill_credit): one row per live kill event, the rule
 	// PlayerRounds' kills / assists / deaths also read (killCreditOf).
 	credits := KillCredit(evs, sides)
-	prs := PlayerRounds(evs, rounds, players, cfg, sides, money)
-	engs := KillTags(evs, rounds, cfg, players, sides)
-	// Trade rows: tradeOppCounts is the ONE trade-kill definition. Its rows
-	// are the trade_kill_tags table (a table of their own, so kill_tags has
-	// ONE producer, KillTags), written beside match_trade_opps below.
+	// Trade rows: tradeOppCounts is the ONE trade-kill definition and the ONE
+	// 'traded' (answered death) predicate. Its rows are the trade_kill_tags
+	// table (a table of their own, so kill_tags has ONE producer, KillTags),
+	// written beside match_trade_opps below. PlayerRounds and KillTags read its
+	// answered set, so it runs before them.
 	deathPos, err := st.GetDeathPositions(matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the death positions: %w", err)
 	}
-	tradeCounts, trades := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
+	tradeCounts, trades, answered := tradeOppCounts(evs, rounds, sides, deathPos, players, cfg)
 	sortKillTags(trades)
+	prs := PlayerRounds(evs, rounds, players, sides, money, answered)
+	engs := KillTags(evs, rounds, players, sides, answered)
 	// The projectile entity rows of every grenade (the link's input): the
 	// throw_tick Utility stores is the linked throw's tick.
 	grenades, err := st.GrenadeEntities(matchID)

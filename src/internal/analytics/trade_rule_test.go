@@ -63,9 +63,8 @@ func TestKillTagsTeamkillsNeverTrade(t *testing.T) {
 // tick has the victim dead and every other human alive at one point, so the
 // radius never excludes a teammate.
 func allKillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []PlayerRef, sides map[int]map[string]string) []KillTag {
-	engs := KillTags(events, rounds, cfg, players, sides)
-	_, trades := tradeOppCounts(events, rounds, sides, engs, testDeathPositions(events, players), players, cfg)
-	out := append(engs, trades...)
+	_, trades, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
+	out := append(KillTags(events, rounds, players, sides, answered), trades...)
 	sortKillTags(out)
 	return out
 }
@@ -103,11 +102,11 @@ func testDeathPositions(events []models.Event, players []PlayerRef) []models.Dea
 
 // TestPlayerRoundsTeamkillDeathNotTraded pins the mirror direction: a
 // teamkill death is never "traded" (even when a teammate kills the
-// teamkiller inside the window), so KAST "T" stays bijective with
-// player_stats.trade_kills; the enemy control death still trades.
+// teamkiller inside the window), so KAST "T" never counts a death that no
+// credited trade answers; the enemy control death still trades.
 func TestPlayerRoundsTeamkillDeathNotTraded(t *testing.T) {
 	events, rounds, players := tradeScenario()
-	got := PlayerRounds(events, rounds, players, testCfg, exactSides(rounds, players), nil)
+	got := testPlayerRounds(events, rounds, players, testCfg, exactSides(rounds, players), nil)
 	byID := map[string]PlayerRound{}
 	for _, r := range got {
 		byID[r.SteamID] = r
@@ -252,3 +251,17 @@ func tradeFixture() *models.ExtractedMatch {
 }
 
 func tradeF(v float64) *float64 { return &v }
+
+// testKillTags is KillTags under the synthetic death positions of
+// testDeathPositions: the answered set comes from tradeOppCounts, as Compute runs it.
+func testKillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []PlayerRef, sides map[int]map[string]string) []KillTag {
+	_, _, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
+	return KillTags(events, rounds, players, sides, answered)
+}
+
+// testPlayerRounds is PlayerRounds under the synthetic death positions of
+// testDeathPositions: the answered set comes from tradeOppCounts, as Compute runs it.
+func testPlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, cfg Config, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney) []PlayerRound {
+	_, _, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
+	return PlayerRounds(events, rounds, players, sides, money, answered)
+}

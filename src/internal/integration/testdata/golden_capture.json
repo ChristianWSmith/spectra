@@ -1,0 +1,135 @@
+{
+  "de_ancient.dem.zst": {
+    "1": {
+      "flash_blinds": 361,
+      "flash_counted": 361,
+      "kast": 209,
+      "kt_opening": 29,
+      "kt_traded": 45,
+      "kt_untraded": 159,
+      "mate_deaths": 175,
+      "trade_attempts": 66,
+      "trade_forced": 6,
+      "trade_kill_rows": 45,
+      "trade_opps": 248,
+      "trade_traded": 45,
+      "traded_rounds": 45,
+      "util_damage": 3896,
+      "util_rows": 545
+    }
+  },
+  "de_anubis.dem.zst": {
+    "1": {
+      "flash_blinds": 84,
+      "flash_counted": 84,
+      "kast": 96,
+      "kt_opening": 14,
+      "kt_traded": 22,
+      "kt_untraded": 79,
+      "mate_deaths": 87,
+      "trade_attempts": 28,
+      "trade_forced": 1,
+      "trade_kill_rows": 22,
+      "trade_opps": 98,
+      "trade_traded": 22,
+      "traded_rounds": 22,
+      "util_damage": 454,
+      "util_rows": 208
+    }
+  },
+  "de_cache.dem.zst": {
+    "1": {
+      "flash_blinds": 240,
+      "flash_counted": 240,
+      "kast": 168,
+      "kt_opening": 23,
+      "kt_traded": 35,
+      "kt_untraded": 124,
+      "mate_deaths": 141,
+      "trade_attempts": 46,
+      "trade_forced": 5,
+      "trade_kill_rows": 35,
+      "trade_opps": 210,
+      "trade_traded": 35,
+      "traded_rounds": 35,
+      "util_damage": 1728,
+      "util_rows": 387
+    }
+  },
+  "de_dust2.dem.zst": {
+    "1": {
+      "flash_blinds": 273,
+      "flash_counted": 273,
+      "kast": 122,
+      "kt_opening": 17,
+      "kt_traded": 28,
+      "kt_untraded": 100,
+      "mate_deaths": 113,
+      "trade_attempts": 37,
+      "trade_forced": 3,
+      "trade_kill_rows": 28,
+      "trade_opps": 127,
+      "trade_traded": 28,
+      "traded_rounds": 28,
+      "util_damage": 761,
+      "util_rows": 258
+    }
+  },
+  "de_inferno.dem.zst": {
+    "1": {
+      "flash_blinds": 260,
+      "flash_counted": 260,
+      "kast": 164,
+      "kt_opening": 24,
+      "kt_traded": 32,
+      "kt_untraded": 148,
+      "mate_deaths": 158,
+      "trade_attempts": 36,
+      "trade_forced": 7,
+      "trade_kill_rows": 32,
+      "trade_opps": 179,
+      "trade_traded": 32,
+      "traded_rounds": 32,
+      "util_damage": 4362,
+      "util_rows": 467
+    }
+  },
+  "de_mirage.dem.zst": {
+    "1": {
+      "flash_blinds": 128,
+      "flash_counted": 128,
+      "kast": 119,
+      "kt_opening": 18,
+      "kt_traded": 21,
+      "kt_untraded": 107,
+      "mate_deaths": 112,
+      "trade_attempts": 27,
+      "trade_forced": 5,
+      "trade_kill_rows": 21,
+      "trade_opps": 116,
+      "trade_traded": 21,
+      "traded_rounds": 21,
+      "util_damage": 692,
+      "util_rows": 267
+    }
+  },
+  "de_nuke.dem.zst": {
+    "1": {
+      "flash_blinds": 128,
+      "flash_counted": 128,
+      "kast": 194,
+      "kt_opening": 28,
+      "kt_traded": 34,
+      "kt_untraded": 161,
+      "mate_deaths": 176,
+      "trade_attempts": 51,
+      "trade_forced": 3,
+      "trade_kill_rows": 34,
+      "trade_opps": 257,
+      "trade_traded": 34,
+      "traded_rounds": 34,
+      "util_damage": 1619,
+      "util_rows": 438
+    }
+  }
+}
