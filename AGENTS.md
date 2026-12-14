@@ -688,7 +688,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   for a combinatorial comparison (storing every pair would explode the
   database) that no other metric depends on (PRODUCT.md "Where a number
   may be computed", rule 2). Minimum and maximum are ordering. A view never
-  runs SQL, never fetches again, and does not aggregate rows. The replay's playhead-bounded live values are exempt
+  runs SQL, never fetches again, and does not aggregate rows. Reconciled
+  with the component read API (owner, 2026-12-14): a component may read
+  RECORDS through `spectra.query` (a live read-only read with no
+  freshness), and a view never runs SQL for a STATISTIC — a count, sum or
+  rate is a metric (the per-round credited kill count is a round-grain
+  metric, 2026-12-14). The replay's playhead-bounded live values are exempt
   (PRODUCT.md "Replay exemption"), provided no other surface shows them.
 - **Metrics are raw SQL, and stored values stay fresh:** a metric is a
   SQL expression, builtin or user-authored. Its stored expression is its
@@ -775,6 +780,7 @@ Documented exceptions, each with its reason:
 - **Rows dispatched before the first counted round carry round 1.** No round was open for them, so `extract.agg.evRound` stamps them round 1 (inside the match's round range) and the import's dense renumbering (`extract.build.renumber`) moves them onto the first stored round with every other row — they are kept, never dropped.
 - **`post_match` is stamped at import.** An event dispatched outside the real play window (`extract.helpers.realPeriod`: the match has started, warmup is over, the game phase is past Pregame) is stored with `post_match` set instead of being dropped — an eligibility gate on event-derived folds, a sibling of the knife/pregame discard.
 - **The parser's double dispatches are deduped at import.** FlashExplode and most grenade-bounce SOS messages dispatch twice from demoinfocs, so the first dispatch wins (`extract.agg.blastSeen`, `extract.agg.bounceSeen`): one detonation or bounce is one stored row, carrying the first message's position.
+- **Two-fact status flags are stamped at import** (owner, 2026-12-14). A derived display STATUS FLAG (a boolean badge for the UI — metadata, not a statistic and not a game-behavior interpretation) may be stamped with the import's own facts: the chat-locked badge (`ChatLocked`: no net key came with the demo AND encrypted messages were seen) and the key-found badge (`KeyFound`, the demo's `.info` companion supplied the key), both written into the sidecar's voice header (`internal/library/library.go`, `facts.Voice`) and served to the match header by `voiceservice.go`.
 - **The team label pick stays in `synthCaptains` (`store/team_captains.go`).** It writes the canonical team names once, so the frontend cannot drift (owner ruling). `lib/teams.js` `pickPlayer` is the frontend twin.
 - **Zone label language stays as it is.** Localization will be handled at the extraction layer later (owner ruling).
 - **Profile window size is a registered metric constant.** `PROFILE_WINDOW_MATCHES` (`thresholds.ProfileWindowMatches`, read by `career_profile_window_mean_20` through `{{CONST:…}}`) is the career window mean's 20 matches. No frontend copy exists to read it, so it is not generated to JS.
@@ -802,9 +808,9 @@ Replay presentation policy (display behaviour, not game facts; it stays in Repla
 - **Round cut.** `lib/replay/roundcut.js` cuts lingering smoke and fire at the next `round_start`. This is display policy, and no module cuts an entity at `round_end`.
 - **Footstep sound fallback.** `lib/replay/sfx.js` plays a footstep sound with a fixed volume and default when a fader is unset (`MUTE_DEFAULTS`). A Replay sound effect; the step events are stored.
 - **C4 beep curve.** `lib/replay/sfx.js` schedules the C4 beep cadence after the planted event, like the decoy shots (`lib/replay/decoy.js`). A Replay sound effect; no game event is the beep.
-- **Presence excludes freeze time.** This is part of the definition of presence (dwell time), not a display choice. The rule is `analyticservice.go` `inFreezeTime` (the Go twin) and `lib/rounds.js` `inFreezeTime` (the frontend twin). Each side has its own pinning test with the same cases (`heatmap_kinds_test.go` `TestInFreezeTimeWindowRule` and `lib/rounds.test.js` `inFreezeTime`); no single test runs both implementations against one shared fixture.
+- **Freeze-time filtering of Replay cues** is display timing: `lib/replay/sfx.js`, `lib/replay/decoy.js` and `lib/replay/bullets.js` drop cues that sit inside a round's freeze window. The freeze predicate they apply (`lib/rounds.js` `inFreezeTime`) is canonical and belongs to the presence heatmap rule (see **Presentation policy** below).
 
-Presentation policy (display behaviour over stored values, not game facts; these stay in the frontend and are listed here so the rule is written down, owner ruling 2026-12-13):
+Presentation policy (display behaviour over stored or raw values, not game facts; these stay in the frontend except the two server-side heatmap entries below, and are listed here so the rule is written down, owner rulings 2026-12-13, 2026-12-14):
 - **Opponents and Teammates with-vs-without diff.** The panel subtracts two stored metric values to show the difference's sign and size. The values are stored; only the subtraction and its colour (`diffTone`) are display.
 - **Heatmap zone K/D split.** `components/HeatmapCard.svelte` colours a zone's K/D red or green by `signedRampCss` (`lib/heatramp.js`) at 1.0. A display threshold; the K/D itself is stored.
 - **Economy verdict label.** `lib/econ.js` `verdictOutcome` shows the stored `underdog` verdict as the word "upset". The verdict is stored (`round_side_classes.verdict`); only the label is display.
@@ -812,6 +818,8 @@ Presentation policy (display behaviour over stored values, not game facts; these
 - **Library scoreline colouring.** `lib/views/Library.svelte` colours a match's score line by its stored winner (`matches.winner_team`). Display only.
 - **Win rate notability.** The career profile's notable win-rate difference is a display rule: the stored `profile_winrate_delta` and `profile_winrate_baseline_sd` (unthresholded, sd 0 for a one-match baseline) are the stored values, and a difference is notable when its absolute value is at least the sd and the sd is above 0. A view that shows the notability applies this rule; no metric SQL does (the former `profile_winrate_notable` thresholded at read time). No view reads the pair yet.
 - **Heatmap region filter sign.** `lib/heatmapshared.js` `regionFilter` picks the K/D sign for a region's filter. Display only.
+- **Heatmap raster bucketing runs in the service** (owner, 2026-12-14). The presence/heatmap raster buckets raw import facts (positions/frames) into cells server-side for display — rule 2's bucketing executed in the service, because the cells are bounded by the data's own extents, not by a fetched row set (a view can neither fetch the analysis sidecar's frames nor know the bounds first: `heatmap.go` `heatmapRaster`, `analyticservice.go` `GetHeatmap` / `presenceRaster`). Its grid is never stored, never freshness-tracked and never shared with another surface (the report dumps exclude the heatmap tabs, `internal/report/*_dump.go`; the frontend's heatmap reads are uncached, `lib/services.js` `getHeatmap`).
+- **Presence excludes freeze time — a rule of the presence heatmap** (owner, 2026-12-14). Presence (dwell) skips every frame inside a round's freeze window; that is part of the definition of presence, not a display choice. The canonical rule is `frontend/src/lib/rounds.js` `inFreezeTime` / `freezeWindowAt`, and `analyticservice.go` `inFreezeTime` is its Go twin (the raster runs server-side, so the service needs its own copy). Each side has its own pinning test with the same cases (`heatmap_kinds_test.go` `TestInFreezeTimeWindowRule` and `lib/rounds.test.js` `inFreezeTime`); no single test runs both implementations against one shared fixture. The frontend twin's Replay consumers are the sound/decoy/bullet display timings (`replay/sfx.js`, `replay/decoy.js`, `replay/bullets.js`), and **any future Replay dwell/presence surface must apply the freeze rule** (owner, 2026-12-14).
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
 
