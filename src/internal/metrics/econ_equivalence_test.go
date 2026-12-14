@@ -58,16 +58,15 @@ type econCardRow struct {
 // --- side parity (the per-team key) --------------------------------------
 //
 // The force and lost cards are PER-TEAM rollups: each round's side
-// resolves to the TEAM behind it through sideparity.teamKeyAt, keyed by
-// the team's final side. The oracle ports that JavaScript VERBATIM
-// (frontend/src/lib/sideparity.js — flipIndexes/eraOf/sideInEra/
-// teamKeyAt, null → ""); the seed side reads the stored `team` column,
-// which production stamps through Go's rules.TeamKeyAt (the twin pinned
-// to this same fixture by internal/rules/testdata/sideparity.json). A
-// JS/Go twin drift therefore fails HERE, exactly where the card and the
-// stored row would disagree.
+// resolves to the TEAM behind it through teamKeyAt, keyed by the team's
+// final side. The oracle ports the retired frontend sideparity.js twin
+// verbatim (flipIndexes/eraOf/sideInEra/teamKeyAt, null → ""); the seed side
+// reads the stored `team` column, which production stamps through Go's
+// rules.TeamKeyAt (pinned to the fixture internal/rules/testdata/sideparity.json).
+// A drift between that port and the stamp therefore fails HERE, exactly where
+// the card and the stored row would disagree.
 
-// jsFlipIndexes is sideparity.js flipIndexes: the counted-round indexes
+// jsFlipIndexes is the retired sideparity.js twin flipIndexes: the counted-round indexes
 // (0-based) where side switches happen — 12, then 27 + 3*(k−2).
 func jsFlipIndexes(counted, switches int) []int {
 	n, s := counted, switches
@@ -87,7 +86,7 @@ func jsFlipIndexes(counted, switches int) []int {
 	return flips
 }
 
-// jsSideInEra is sideparity.js sideInEra: the side the team that ENDED
+// jsSideInEra is the retired sideparity.js twin sideInEra: the side the team that ENDED
 // on finalSide played in half `era` (the JS null for a non-side reads
 // "" here).
 func jsSideInEra(finalSide string, switches, era int) string {
@@ -118,7 +117,7 @@ func jsSideInEra(finalSide string, switches, era int) string {
 	return "ct"
 }
 
-// jsTeamKeyAt is sideparity.js teamKeyAt: the SIDE played in the
+// jsTeamKeyAt is the retired sideparity.js twin teamKeyAt: the SIDE played in the
 // counted round at `index` maps to that TEAM's final-side key (the JS
 // null for a non-side reads "" here).
 func jsTeamKeyAt(side string, index, counted, switches int) string {
@@ -520,7 +519,7 @@ var forceLostFixture = []forceLostCase{
 // them across both teams) and the lost card's total + per-team halves
 // must be EXACTLY the numbers the view aggregate computed before the
 // migration. The oracle is that view computation PORTED VERBATIM
-// (econForceLostSummary + the sideparity.js teamKeyAt port), retired
+// (econForceLostSummary + the retired sideparity.js teamKeyAt port), retired
 // from production by the card migration and surviving ONLY here (the
 // M3/ME6b retirement precedent — the rendered strings stay
 // characterized by the economy tables DOM driver, section M8: force

@@ -59,14 +59,23 @@ import (
 // the class, the origin (0.01 u, the identity the replay matches a door by) and
 // the [start, end) tick spans. Replay matches the spans to the door geometry by
 // the same identity it uses for the pose runs (doors.json), and applies no rule.
+// teams is one row per counted round, in round order (the TeamSides rows, read from
+// the store): [round, teamOnCT, teamOnT, winnerTeam, scoreBefore, matchPointCT,
+// matchPointT]. teamOnCT / teamOnT are the team keys ('ct' | 't', the team's final
+// side) of the teams that held the CT and T sides that round ("" = unknown); winnerTeam
+// is the round's winning team key ("" = a draw or an unknown winner); scoreBefore is
+// [wins of the team keyed 'ct', wins of the team keyed 't'] before the round, null when
+// an earlier round has no settled verdict; matchPointCT / matchPointT are the clinch
+// flags of that scoreline (rules.MatchPoint: the team is one round win from the match).
+// Replay reads the side and team of every round from here and derives nothing.
 const AnalysisName = "analysis.json"
 
 // AnalysisStreamVersion is the manual format and rule version of analysis.json as
 // the producer (internal/library replayanalysis.go) writes it. Bump it whenever any
 // block's producer code or shape changes (kills, drops, windows, stats, kits,
-// floors, smokes, doors). The producer folds it into the stream fingerprint, so a bump marks
+// floors, smokes, doors, teams). The producer folds it into the stream fingerprint, so a bump marks
 // every stored stream stale and reconciles it to a republish (like encounter.BuildVersion).
-const AnalysisStreamVersion = 2
+const AnalysisStreamVersion = 3
 
 // Analysis states recorded in meta.json's analysis block.
 const (
@@ -202,6 +211,18 @@ type AnalysisDoorSpans struct {
 	Damaged []encounter.DoorSpan
 }
 
+// AnalysisTeamRound is one counted round's team block: the team on each side, the
+// winning team, the team scoreline before the round and its clinch flags.
+type AnalysisTeamRound struct {
+	Round        int
+	TeamOnCT     string
+	TeamOnT      string
+	Winner       string
+	ScoreBefore  *[2]int
+	MatchPointCT bool
+	MatchPointT  bool
+}
+
 // AnalysisDoc is the producer's input for analysis.json.
 type AnalysisDoc struct {
 	Fingerprint string
@@ -214,6 +235,7 @@ type AnalysisDoc struct {
 	Floors json.RawMessage
 	Smokes []AnalysisSmoke
 	Doors  []AnalysisDoorSpans
+	Teams  []AnalysisTeamRound
 }
 
 // EncodeAnalysis marshals the document into analysis.json bytes. Deterministic:
@@ -305,8 +327,17 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 		Floors      json.RawMessage `json:"floors"`
 		Smokes      [][]any         `json:"smokes"`
 		Doors       [][]any         `json:"doors"`
+		Teams       [][]any         `json:"teams"`
 	}
-	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors, smokes, doors})
+	teams := make([][]any, 0, len(d.Teams))
+	for _, t := range d.Teams {
+		var score any
+		if t.ScoreBefore != nil {
+			score = []int{t.ScoreBefore[0], t.ScoreBefore[1]}
+		}
+		teams = append(teams, []any{t.Round, t.TeamOnCT, t.TeamOnT, t.Winner, score, t.MatchPointCT, t.MatchPointT})
+	}
+	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors, smokes, doors, teams})
 	if err != nil {
 		return nil, fmt.Errorf("couldn't encode the analysis stream: %w", err)
 	}
