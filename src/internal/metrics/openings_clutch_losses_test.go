@@ -129,24 +129,6 @@ func openingFixtureStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestClutchLossesBySize checks the match-scope losses per match and the
-// career profile losses by size for subject S (see the header for the derivation).
-func TestClutchLossesBySize(t *testing.T) {
-	st := clutchFixtureStore(t)
-	lost := clutchRunExpr(t, st, "match_clutch_losses_by_size", "", "")
-
-	wantClutch(t, "match 1 losses", clutchValues(rawPreviewRows(t, st, lost, "match:1"), clutchS), clutchDims(
-		clutchS+"|1", 1, clutchS+"|2", 2, clutchS+"|3", 0, clutchS+"|4", 3))
-	wantClutch(t, "match 2 losses", clutchValues(rawPreviewRows(t, st, lost, "match:2"), clutchS), clutchDims(
-		clutchS+"|1", 1, clutchS+"|2", 1, clutchS+"|3", 0))
-
-	career := clutchRunExpr(t, st, "career_clutch_losses_by_size", "", "")
-	storeMatchChain(t, st, career, []int64{1, 2})
-	got := clutchValues(rawPreviewSteamRows(t, st, career, clutchS), "")
-	wantClutch(t, "career_clutch_losses_by_size", got, clutchDims(
-		clutchS+"|1", 2, clutchS+"|2", 3, clutchS+"|3", 0, clutchS+"|4", 3))
-}
-
 // TestOpeningDeathsByPlayer checks the match-scope opening death counts for match 1
 // (see the header: opening deaths and traded opening deaths per player).
 func TestOpeningDeathsByPlayer(t *testing.T) {

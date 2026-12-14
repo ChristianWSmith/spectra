@@ -147,65 +147,6 @@ func deltaCheck(t *testing.T, name, label string, want func(deltaKnownRow) *floa
 	}
 }
 
-// TestProfileWinRateDeltaKnownAnswers (was TestProfileWinRateDeltaMetricEqualsLive):
-// the window-minus-baseline win rate, read through the read gate, for every
-// scope of deltaScopes. The known answer window 2 against all_other is
-// 1.0 - 0.5 = +0.5 (the baseline {2,1} of the window fixture wins 2 of 4 of {4,3,2,1}).
-func TestProfileWinRateDeltaKnownAnswers(t *testing.T) {
-	deltaCheck(t, "profile_winrate_delta", "win rate delta", func(r deltaKnownRow) *float64 { return r.winRate })
-	st, _ := seedDeltaCells(t, steamSets)
-	got := deltaMetricValue(t, st, "profile_winrate_delta", deltaScope(LiveScope{SteamID: steamSets, Window: "2", Map: "all", Side: "all", Baseline: "all_other"}))
-	if got == nil || math.Abs(*got-0.5) > 1e-9 {
-		t.Fatalf("win rate delta (2 vs all_other) = %v, want +0.5", got)
-	}
-}
-
-// TestProfileWinRateBaselineSdKnownAnswers: the stored baseline sd is unthresholded
-// (profile_winrate_baseline_sd), and the notability decision is applied here as the
-// display rule documents it: |delta| >= sd with sd > 0. Known answers: window 1
-// against all_other has sd sqrt(0.24) = 0.49 (baseline mean 0.6), window 2 against
-// all_other has sd 0.5. The notable column of deltaKnown is the decision's expected value.
-func TestProfileWinRateBaselineSdKnownAnswers(t *testing.T) {
-	st, _ := seedDeltaCells(t, steamSets)
-	for i, lc := range deltaKnownScopes() {
-		sd := deltaMetricValue(t, st, "profile_winrate_baseline_sd", deltaScope(lc))
-		delta := deltaMetricValue(t, st, "profile_winrate_delta", deltaScope(lc))
-		want := deltaKnown[i].notable
-		if sd == nil || delta == nil {
-			sameOptFloat(t, "notable flag", lc, nil, want)
-			continue
-		}
-		var notable *float64
-		if *sd > 1e-9 {
-			notable = pf(0)
-			if math.Abs(*delta) >= *sd-1e-9 {
-				notable = pf(1)
-			}
-		}
-		sameOptFloat(t, "notable flag", lc, notable, want)
-	}
-	if v := deltaMetricValue(t, st, "profile_winrate_baseline_sd", deltaScope(LiveScope{SteamID: steamSets, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})); v == nil || math.Abs(*v-math.Sqrt(0.24)) > 1e-9 {
-		t.Fatalf("baseline sd (1 vs all_other) = %v, want sqrt(0.24)", v)
-	}
-	if v := deltaMetricValue(t, st, "profile_winrate_baseline_sd", deltaScope(LiveScope{SteamID: steamSets, Window: "2", Map: "all", Side: "all", Baseline: "all_other"})); v == nil || math.Abs(*v-0.5) > 1e-9 {
-		t.Fatalf("baseline sd (2 vs all_other) = %v, want 0.5", v)
-	}
-}
-
-// TestProfileKastDeltaKnownAnswers (was TestProfileKastDeltaMetricEqualsLive):
-// the KAST delta cell for every scope of deltaScopes, NULL when the baseline has
-// no rounds.
-func TestProfileKastDeltaKnownAnswers(t *testing.T) {
-	deltaCheck(t, "profile_kast_delta", "career_kast delta", func(r deltaKnownRow) *float64 { return r.kast })
-}
-
-// TestProfileOpeningDeltaKnownAnswers (was TestProfileOpeningDeltaMetricEqualsLive):
-// the opening success delta cell for every scope of deltaScopes, NULL when a set
-// has no opening tags.
-func TestProfileOpeningDeltaKnownAnswers(t *testing.T) {
-	deltaCheck(t, "profile_opening_delta", "career_opening_rate delta", func(r deltaKnownRow) *float64 { return r.opening })
-}
-
 // deltaScopes are the scopes the four delta equality tests run: each baseline
 // value (all_other, previous, same_map) with a window, map and side that give
 // the delta a value, plus an empty baseline (all window, all_other) that gives

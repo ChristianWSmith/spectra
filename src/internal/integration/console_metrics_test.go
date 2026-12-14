@@ -182,11 +182,12 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	// 463 builtins: 2026-12-14 four retired duplicates leave the set
+	// 356 builtins: 2026-12-14 the deadscan dead-metric pass retired 107 seeds
+	// with no shipped reader (and four retired duplicates earlier the same day)
 	// (match_utility_weapon_damage, match_utility_damage,
 	// match_dmg_no_kill, match_kill_conversion); 2026-12-12 team_role_wins joins the team role rows.
-	if len(res.Rows) != 463 {
-		t.Fatalf("builtins = %d, want 463", len(res.Rows))
+	if len(res.Rows) != 356 {
+		t.Fatalf("builtins = %d, want 356", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -196,9 +197,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// statement over an empty table never fabricates a 0 row. Every
 	// other seed has subjects to address.
 	emptyOK := map[string]bool{
-		"match_clutches": true, "match_clutch_win_rate": true, "match_clutch_avg_size": true,
-		"match_clutch_avg_equip": true,
-		"career_clutches":        true, "career_clutch_win_rate": true,
+		"match_clutches": true, "match_clutch_win_rate": true,
+		"career_clutches": true, "career_clutch_win_rate": true,
 		"match_clutch_wins": true,
 		// The corpus holds no encounter windows, so the match aim rows (DESIGN.md 6.13) have no
 		// rows. Their values are proven on synthetic matches in the store known-answer test.
@@ -213,10 +213,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// (the ungrouped aim_ttd_ms and aim_ttk_ms store one NULL row, which is why they pass).
 		"career_aim_ttd_ms_by_weapon": true, "career_aim_ttk_ms_by_weapon": true,
 		// The fixture has no kill rounds to fold.
-		"raw_round_clutch": true,
 		// The corpus's kill_tags ticks do not match its event ticks, so the
 		// weapon join finds no openings. Synthetic fixture covers the rule.
-		"match_opening_best_weapon": true,
 		// The corpus holds no weapon_fire events, so the per-weapon shot
 		// count and the accuracy over it (hits / shots) have no rows.
 		"match_weapon_shots": true, "match_weapon_accuracy": true,
@@ -249,11 +247,6 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		"career_zone_he_det": true, "career_zone_flash_thrown": true, "career_zone_flash_det": true,
 		"career_zone_smoke_thrown": true, "career_zone_smoke_det": true, "career_zone_molotov_thrown": true,
 		"career_zone_molotov_det": true, "career_zone_decoy_thrown": true, "career_zone_decoy_det": true,
-		"map_zone_presence": true, "map_zone_kills": true, "map_zone_deaths": true,
-		"map_zone_damage": true, "map_zone_kd": true, "map_zone_he_thrown": true,
-		"map_zone_he_det": true, "map_zone_flash_thrown": true, "map_zone_flash_det": true,
-		"map_zone_smoke_thrown": true, "map_zone_smoke_det": true, "map_zone_molotov_thrown": true,
-		"map_zone_molotov_det": true, "map_zone_decoy_thrown": true, "map_zone_decoy_det": true,
 		// The all-players zone statistics (Match + Maps) fold the same linkage
 		// population the per-player seeds read, so the corpus's absent linkages
 		// leave them with no rows too. Profile never got an all-players family —
@@ -353,9 +346,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-12: + the 13 match-views and economy metrics (match scope): the six economy and round-grid
 	// metrics, the side ratios, the weapon totals and the overview score. 2026-12-12: + team_role_wins (match scope).
 	// 2026-12-14: −4 retired duplicates, all match scope (match_utility_weapon_damage, match_utility_damage,
-	// match_dmg_no_kill, match_kill_conversion): 259 match.
-	if scopes["match"] != 259 || scopes["profile"] != 137 || scopes["map"] != 40 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 259 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
+	// match_dmg_no_kill, match_kill_conversion). 2026-12-14, the deadscan dead-metric pass: −107 seeds with
+	// no shipped reader (33 match, 33 profile, 15 map — the per-player map zone pools — and 26 with no
+	// scope bind of their own): 226 match.
+	if scopes["match"] != 226 || scopes["profile"] != 104 || scopes["map"] != 25 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 226 / 104 / 25", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

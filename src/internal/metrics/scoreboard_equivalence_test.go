@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"fmt"
 	"strconv"
 	"testing"
 
@@ -81,94 +80,3 @@ func oracle(t *testing.T, st *store.Store, q string, args ...any) map[string]flo
 }
 
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
-
-// TestCareerOpeningEquivalence is the opening-duel trio's acceptance
-// oracle (design addendum I9): the three profile seeds equal the raw
-// per-player sums over player_stats — openings =
-// Σ(entry_kills + entry_deaths), opener_wins = Σ(entry_kills),
-// each with the seed's own subject addressing (a non-empty `steam_id`
-// beside the humans-only NOT EXISTS over players, computed here as an
-// independent plain-SQL oracle instead of the career rollup whose
-// derived columns the dual-write removal deleted) — and the rate equals
-// the EXACT percentage the Opening duels card computed (profileservice's
-// 100 × opener_wins / openings, guarded to plain 0 when a career has no
-// duels — that field died with the card in W3a, which is why the formula
-// is spelled here) — the number the conversion must not move.
-func TestCareerOpeningEquivalence(t *testing.T) {
-	st := seededStore(t)
-	openings := careerPreview(t, st, seedDef(t, st, "career_openings"))
-	wins := careerPreview(t, st, seedDef(t, st, "career_opener_wins"))
-	rate := careerPreview(t, st, seedDef(t, st, "career_opening_rate"))
-	if len(openings) != 8 || len(wins) != 8 || len(rate) != 8 {
-		t.Fatalf("preview rows = %d/%d/%d, want 8 subjects each (%v/%v/%v)", len(openings), len(wins), len(rate), openings, wins, rate)
-	}
-	humansOnly := ` WHERE steam_id <> ''
-		AND NOT EXISTS (SELECT 1 FROM players p
-			WHERE p.match_id = player_streaks.match_id AND p.steam_id = player_streaks.steam_id AND p.is_bot = 1)`
-	wantOpen := oracle(t, st,
-		`SELECT steam_id, SUM(entry_kills + entry_deaths) FROM player_streaks`+humansOnly+
-			` GROUP BY steam_id`)
-	wantWins := oracle(t, st,
-		`SELECT steam_id, SUM(entry_kills) FROM player_streaks`+humansOnly+
-			` GROUP BY steam_id`)
-
-	for i := 1; i <= 8; i++ {
-		sid := fmt.Sprintf("7656119800000000%d", i)
-		if openings[sid] != wantOpen[sid] {
-			t.Errorf("career_openings[%s] = %v, want SUM(entry_kills + entry_deaths) = %v",
-				sid, openings[sid], wantOpen[sid])
-		}
-		if wins[sid] != wantWins[sid] {
-			t.Errorf("career_opener_wins[%s] = %v, want SUM(entry_kills) = %v",
-				sid, wins[sid], wantWins[sid])
-		}
-		// The card's own formula over the re-based numbers: its guard
-		// shows plain 0 where the metric shows 0 beside N — the same
-		// displayed number.
-		wantPct := 0.0
-		if wantOpen[sid] > 0 {
-			wantPct = 100 * wantWins[sid] / wantOpen[sid]
-		}
-		if rate[sid]*100 != wantPct {
-			t.Errorf("career_opening_rate[%s] ×100 = %v, want the Opening-duels card's %v", sid, rate[sid]*100, wantPct)
-		}
-	}
-}
-
-// TestUntradedDeathsEquivalence is the victim-side count's acceptance
-// oracle (design addendum I20): the seed equals, subject for subject,
-// the SQL the Combat tab's Untraded deaths column read before it
-// converted (GetCombatStats' GROUP BY b_steam over the untraded
-// kill tags) at every fixture match — a victim-side subject with no
-// untraded duel reads 0 from its own rows (never a missing row, never a
-// fabricated one).
-func TestUntradedDeathsEquivalence(t *testing.T) {
-	st := seededStore(t)
-	seed := seedDef(t, st, "match_untraded_deaths")
-	for _, matchID := range []int64{1, 2, 3} {
-		scope := "match:" + itoa(matchID)
-		t.Run(scope, func(t *testing.T) {
-			got := previewAt(t, st, seed, scope)
-			want := oracle(t, st,
-				`SELECT b_steam, COUNT(*) FROM kill_tags
-				 WHERE match_id = ? AND kind = 'untraded' GROUP BY b_steam`,
-				matchID)
-			if len(want) != 4 {
-				t.Fatalf("oracle victims = %d, want 4 (the match's untraded victims)", len(want))
-			}
-			if len(got) != 8 {
-				t.Errorf("preview rows = %d, want 8 (every roster player has victim-side rows)", len(got))
-			}
-			for sid, n := range want {
-				if got[sid] != n {
-					t.Errorf("untraded_deaths[%s] = %v, want the GROUP BY b_steam count %v", sid, got[sid], n)
-				}
-			}
-			for sid, v := range got {
-				if _, victim := want[sid]; !victim && v != 0 {
-					t.Errorf("victim-side subject %s = %v, want 0 (its duels carry no untraded row)", sid, v)
-				}
-			}
-		})
-	}
-}

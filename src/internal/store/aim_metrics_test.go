@@ -240,8 +240,6 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	wins, evs := aimFixture()
 	seedAimMatch(t, s, wins, evs)
 
-	// Engagements: W1 to W5 (each has damage or a shot within 2 s of its sighting); W7 has neither.
-	wantAim(t, s, "career_aim_engagements", "100", 5)
 	// Time to damage: W1 800, W2 300, W4 800 (W3 and W5 have no damage). Mean 1900/3.
 	wantAim(t, s, "career_aim_ttd_ms", "100", 1900.0/3)
 	// Time to kill: the one kill at 11200, first damage 10800 (strictly before the kill).
@@ -263,8 +261,6 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	// Pitch convention: pitch -45 (looking up) puts the 45-degree-up enemy on the crosshair.
 	wantAim(t, s, "career_aim_crosshair_median_deg", "300", 0)
 	wantAim(t, s, "career_aim_ttfs_ms", "300", 500)
-	// No encounter for "400" as shooter.
-	wantAim(t, s, "career_aim_engagements", "400", 0)
 }
 
 // TestEncounterAimSprayShowsSmallBurst: a burst of 40 shots with 30 hits gives 75%. A

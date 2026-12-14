@@ -70,8 +70,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_opening_attempt_pct":  {"match", "percent", "Attempt %"},
 	"match_opening_success_rate": {"match", "percent", "Success %"},
 	"match_opening_death_rate":   {"match", "percent", "Death %"},
-	"match_opening_most_killed":  {"match", "int", ""},
-	"match_opening_best_weapon":  {"match", "int", ""},
 	"match_adr":                  {"match", "float1", "ADR"},
 	"match_entry_rate":           {"match", "percent", "Entry%"},
 	"match_hs_pct":               {"match", "percent", "HS %"},
@@ -94,72 +92,53 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// 4.7 utility career rows (2026-11-29): the P7 Utility panel's career set.
 	"career_flash_success_rate":             {"profile", "percent", ""},
 	"career_enemies_blinded_per_flash":      {"profile", "float2", ""},
-	"career_trade_opps":                     {"profile", "int", ""},
-	"career_trade_kills":                    {"profile", "int", ""},
 	"career_trade_attempt_rate":             {"profile", "percent", ""},
-	"career_traded_deaths":                  {"profile", "int", ""},
 	"career_trade_rate_deaths":              {"profile", "percent", ""},
 	"career_team_flash_rate":                {"profile", "float2", ""},
 	"career_enemy_blind_time_per_flash":     {"profile", "float2", ""},
-	"career_blind_kills":                    {"profile", "int", ""},
-	"career_flash_assists":                  {"profile", "int", ""},
 	"career_avg_flash_assists":              {"profile", "float1", ""},
-	"career_self_flashes":                   {"profile", "int", ""},
 	"career_he_damage_per_he":               {"profile", "float1", ""},
 	"career_utility_damage_per_round":       {"profile", "float1", ""},
 	"career_unused_utility_per_round":       {"profile", "currency", ""},
 	"career_unused_utility_value_per_death": {"profile", "currency", ""},
-	"career_flashes_thrown":                 {"profile", "int", ""},
-	"career_smokes_thrown":                  {"profile", "int", ""},
-	"career_he_thrown":                      {"profile", "int", ""},
-	"career_molotovs_thrown":                {"profile", "int", ""},
-	"career_decoys_thrown":                  {"profile", "int", ""},
 	// inferred set — match scope (27): the stored per-match stats; only
 	// the nine width-constrained scoreboard columns ship a short_name.
-	"match_assists":            {"match", "int", "A"},
-	"match_flash_assists":      {"match", "int", ""},
-	"match_enemies_flashed":    {"match", "int", ""},
-	"match_entry_kills":        {"match", "int", "Open K"},
-	"match_entry_deaths":       {"match", "int", "Open D"},
-	"match_entry_plus_minus":   {"match", "int", "Open +/-"},
-	"match_best_streak":        {"match", "int", "Streak"},
-	"match_two_k":              {"match", "int", "2K"},
-	"match_three_k":            {"match", "int", "3K"},
-	"match_four_k":             {"match", "int", "4K"},
-	"match_five_k":             {"match", "int", "5K"},
-	"match_rounds_with_assist": {"match", "int", ""},
-	"match_trade_kills":        {"match", "int", "Trade kills"},
-	"match_clutches":           {"match", "int", ""},
-	"match_clutch_avg_size":    {"match", "float1", ""},
+	"match_assists":          {"match", "int", "A"},
+	"match_flash_assists":    {"match", "int", ""},
+	"match_enemies_flashed":  {"match", "int", ""},
+	"match_entry_kills":      {"match", "int", "Open K"},
+	"match_entry_deaths":     {"match", "int", "Open D"},
+	"match_entry_plus_minus": {"match", "int", "Open +/-"},
+	"match_best_streak":      {"match", "int", "Streak"},
+	"match_two_k":            {"match", "int", "2K"},
+	"match_three_k":          {"match", "int", "3K"},
+	"match_four_k":           {"match", "int", "4K"},
+	"match_five_k":           {"match", "int", "5K"},
+	"match_trade_kills":      {"match", "int", "Trade kills"},
+	"match_clutches":         {"match", "int", ""},
 	// 4.5 clutches by size and team clutch win rate (2026-11-28): match inputs, team rate, profile by size.
 	"match_clutch_situations_by_size":  {"match", "int", ""},
 	"match_clutch_wins_by_size":        {"match", "int", ""},
 	"team_clutch_win_rate":             {"match", "percent", ""},
 	"career_clutch_situations_by_size": {"profile", "int", ""},
-	"match_clutch_losses_by_size":      {"match", "int", ""},
-	"career_clutch_losses_by_size":     {"profile", "int", ""},
 	"match_opening_deaths":             {"match", "int", ""},
 	"match_traded_opening_deaths":      {"match", "int", ""},
 	"career_opening_attempt_pct":       {"profile", "percent", ""},
 	"career_opening_death_rate":        {"profile", "percent", ""},
 	"career_traded_opening_death_rate": {"profile", "percent", ""},
 	"career_clutch_win_rate_by_size":   {"profile", "percent", ""},
-	"match_clutch_avg_equip":           {"match", "currency", ""},
 	// 4.5 career clutch averages (2026-12-01): the match clutch size and equip totals are the
 	// numerators; the career averages are pooled over every clutch (sum / clutches).
 	"match_util_nades":    {"match", "int", ""},
 	"match_util_dmg":      {"match", "int", "Util"},
 	"match_util_flash_ms": {"match", "int", ""},
-	"match_weapon_drops":  {"match", "int", ""},
 	// inferred set — profile scope (1).
 	"career_clutches": {"profile", "int", ""},
 	// inferred set — T2 (10): counts over the stored round/side labels.
 	// addendum — the victim-side duel count (1, match) and the
 	// opening-duel trio (3, profile).
-	"match_untraded_deaths": {"match", "int", ""},
-	"career_opening_rate":   {"profile", "percent", ""},
-	"career_openings":       {"profile", "int", ""},
-	"career_opener_wins":    {"profile", "int", ""},
+	"career_opening_rate": {"profile", "percent", ""},
+	"career_openings":     {"profile", "int", ""},
 	// (the M3 combat-damage conversions, match_dmg_no_kill and
 	// match_kill_conversion, retired 2026-12-14 — unsurfaced, like the
 	// duplicate utility seeds retired the same day; friendly fire never
@@ -172,31 +151,23 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// columns on 2026-11-18 (they duplicated entry_kills/entry_deaths —
 	// one first-blood branch in extract); wins stays plan-owned (Phase 3's
 	// `won` stamp); score stays unseeded (game-internal composite).
-	"match_kills":                 {"match", "int", "K"},
-	"match_deaths":                {"match", "int", "D"},
-	"match_mvps":                  {"match", "int", "MVPs"},
-	"match_total_damage":          {"match", "int", "DMG"},
-	"match_headshots":             {"match", "int", ""},
-	"match_teamkills":             {"match", "int", ""},
-	"match_damage_taken":          {"match", "int", ""},
-	"match_shots":                 {"match", "int", ""},
-	"match_hits":                  {"match", "int", ""},
-	"match_rounds_played":         {"match", "int", ""},
-	"match_flashed_times":         {"match", "int", ""},
-	"match_bomb_plants":           {"match", "int", ""},
-	"match_bomb_defuses":          {"match", "int", ""},
-	"match_money_spent_total":     {"match", "int", ""},
-	"career_kills":                {"profile", "int", ""},
-	"career_deaths":               {"profile", "int", ""},
-	"career_assists":              {"profile", "int", ""},
-	"career_total_damage":         {"profile", "int", ""},
-	"career_matches":              {"profile", "int", ""},
+	"match_kills":             {"match", "int", "K"},
+	"match_deaths":            {"match", "int", "D"},
+	"match_mvps":              {"match", "int", "MVPs"},
+	"match_total_damage":      {"match", "int", "DMG"},
+	"match_headshots":         {"match", "int", ""},
+	"match_damage_taken":      {"match", "int", ""},
+	"match_rounds_played":     {"match", "int", ""},
+	"match_flashed_times":     {"match", "int", ""},
+	"match_bomb_plants":       {"match", "int", ""},
+	"match_bomb_defuses":      {"match", "int", ""},
+	"match_money_spent_total": {"match", "int", ""},
+	"career_matches":          {"profile", "int", ""},
 	// addendum — the subject-axis rows (4: 3 match + 1 profile) —
 	// plan §8 (M8/M4 rows), 2026-11-17 (87 builtins / 67 match +
 	// 20 profile). The plan's other two M8 rows (pistol_hold,
 	// avg_equip_gap) were reported NOT expressible in the grammar
 	// here; they land in the grammar addendum below.
-	"match_lost_equip":          {"match", "currency", ""},
 	"team_force_win_rate":       {"match", "percent", ""},
 	"team_pistol_win_rate":      {"match", "percent", ""},
 	"team_eco_win_rate":         {"match", "percent", ""},
@@ -237,8 +208,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"team_round_util_blind_ms":      {"match", "int", ""},
 	"team_round_smokes_thrown":      {"match", "int", ""},
 	"match_team_kills":              {"match", "int", ""},
-	"match_team_damage":             {"match", "int", ""},
-	"match_team_assists":            {"match", "int", ""},
 	"match_kpr_z":                   {"match", "float2", ""},
 	"match_dpr_fz":                  {"match", "float2", ""},
 	"match_apr_z":                   {"match", "float2", ""},
@@ -252,7 +221,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// plan §8 (M1 identity row), 2026-11-17 (92 builtins / 72 match +
 	// 20 profile): argmax over the M1 stat, subject pinned by
 	// nonPlayerSubjects below.
-	"match_top_fragger": {"match", "identity", ""},
 	// addendum — the partition rows (10 + 2, profile, partition written
 	// explicitly) — plan §8 (M5/M6 rows) and §8 (M7 row) behind the M7
 	// gate, 2026-11-17 (104 builtins / 72 match + 32 profile): the
@@ -285,12 +253,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_side_assists":                 {"match", "int", ""},
 	"career_kpr":                         {"profile", "float2", "KPR"},
 	"career_dpr":                         {"profile", "float2", "DPR"},
-	"career_apr":                         {"profile", "float2", "APR"},
 	"career_trade_involvement_per_round": {"profile", "float2", ""},
 	"career_trade_kill_share":            {"profile", "percent", ""},
 	"career_utility_enabled_kill_share":  {"profile", "percent", ""},
-	"career_damage_share":                {"profile", "percent", ""},
-	"career_assist_share":                {"profile", "percent", ""},
 	"career_map_kpr":                     {"profile", "float2", ""},
 	"career_map_dpr":                     {"profile", "float2", ""},
 	"career_map_apr":                     {"profile", "float2", ""},
@@ -298,12 +263,10 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_side_dpr":                    {"profile", "float2", ""},
 	"career_side_apr":                    {"profile", "float2", ""},
 	// 4.6 buy-class win rates (2026-11-28): per buy class, and the eco and force rate; profile scope.
-	"career_buy_class_win_rate":  {"profile", "percent", ""},
-	"career_eco_force_win_rate":  {"profile", "percent", ""},
-	"career_buy_class_rounds":    {"profile", "int", ""},
-	"career_buy_class_avg_equip": {"profile", "currency", ""},
-	"career_role_win_rate":       {"profile", "percent", ""},
-	"career_role_rounds":         {"profile", "int", ""},
+	"career_buy_class_win_rate": {"profile", "percent", ""},
+	"career_buy_class_rounds":   {"profile", "int", ""},
+	"career_role_win_rate":      {"profile", "percent", ""},
+	"career_role_rounds":        {"profile", "int", ""},
 	// addendum — the M7 weapon rows (3, profile, partition='weapon') —
 	// plan §8 (M7 row), 2026-11-17: the two columns the golden gate
 	// proved exactly equal to the fold; the damage column escalated,
@@ -320,55 +283,21 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_record_longest_win_streak": {"profile", "int", ""},
 	"career_record_opening_success":    {"profile", "percent", ""},
 	// 2026-11-29 (P13): the match companion of each record (value = the match id), profile scope.
-	"career_record_most_kills_match":         {"profile", "int", ""},
-	"career_record_highest_kd_match":         {"profile", "int", ""},
-	"career_record_most_clutch_wins_match":   {"profile", "int", ""},
-	"career_record_longest_win_streak_match": {"profile", "int", ""},
-	"career_record_opening_success_match":    {"profile", "int", ""},
-	"career_profile_window_mean_20":          {"profile", "float2", ""},
+	"career_profile_window_mean_20": {"profile", "float2", ""},
 	// Lazy metrics phase 4 step 2: the profile window as a live-scope metric (scope profile, binds :steam_id).
-	"profile_window_winrate": {"profile", "percent", ""},
 	// Lazy metrics phase 4 steps 3-4: the profile window match set and the baseline set as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side; the baseline also :baseline).
-	"profile_window_matches":   {"profile", "int", ""},
-	"profile_baseline_winrate": {"profile", "percent", ""},
+	"profile_window_matches": {"profile", "int", ""},
 	// Lazy metrics phase 4 steps 5-6: the profile baseline delta cells as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side, :baseline).
-	"profile_winrate_delta":       {"profile", "percent", ""},
-	"profile_winrate_baseline_sd": {"profile", "percent", ""},
-	"profile_kast_delta":          {"profile", "percent", ""},
-	"profile_opening_delta":       {"profile", "percent", ""},
 	// Lazy metrics phase 4 steps 7-8: the P3 style and P7 utility baseline delta cells as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side, :baseline).
-	"profile_style_trade_involvement_per_round":  {"profile", "float2", ""},
-	"profile_style_kill_after_death_share":       {"profile", "percent", ""},
-	"profile_style_utility_enabled_kill_share":   {"profile", "percent", ""},
-	"profile_kpr_delta":                          {"profile", "float2", ""},
-	"profile_dpr_delta":                          {"profile", "float2", ""},
-	"profile_kd_delta":                           {"profile", "float2", ""},
-	"profile_adr_delta":                          {"profile", "float1", ""},
-	"profile_clutch_win_delta":                   {"profile", "percent", ""},
-	"profile_style_damage_share":                 {"profile", "percent", ""},
-	"profile_style_assist_share":                 {"profile", "percent", ""},
-	"profile_style_opening_attempt_pct":          {"profile", "percent", ""},
-	"profile_utility_flash_success_rate":         {"profile", "percent", ""},
-	"profile_utility_enemies_blinded_per_flash":  {"profile", "float2", ""},
-	"profile_utility_enemy_blind_time_per_flash": {"profile", "float2", ""},
-	"profile_utility_he_damage_per_he":           {"profile", "float1", ""},
-	"profile_utility_utility_damage_per_round":   {"profile", "float1", ""},
-	"profile_utility_unused_utility_per_round":   {"profile", "currency", ""},
-	"profile_utility_blind_kills":                {"profile", "int", ""},
-	"profile_utility_flash_assists":              {"profile", "int", ""},
-	"profile_utility_self_flashes":               {"profile", "int", ""},
 	// 4.15 round-events grid (2026-11-28), match scope: one row per player-round plus the max row.
 	"match_round_events_grid": {"match", "int", ""},
 	"match_round_score":       {"match", "int", ""},
-	"match_round_kill_diff":   {"match", "int", ""},
 	// profile (DESIGN 4.8 counter-strafing; reads the weapons table, NULL until the CS2 data is read)
 	"career_counter_strafe_rate": {"profile", "percent", ""},
 	// 4.11 teammate and 4.12 matchup seeds (2026-11-28), profile scope.
 	"career_teammate_win_with":    {"profile", "percent", ""},
 	"career_teammate_win_without": {"profile", "percent", ""},
 	"career_teammate_matches":     {"profile", "int", ""},
-	"career_matchup_kills":        {"profile", "int", ""},
-	"career_matchup_deaths":       {"profile", "int", ""},
 	"career_matchup_kd":           {"profile", "float2", ""},
 	"career_matchup_matches":      {"profile", "int", ""},
 	"career_opponent_win_with":    {"profile", "percent", ""},
@@ -385,15 +314,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_blind_kills":                {"match", "int", ""},
 	"team_flashes":                     {"match", "int", ""},
 	"team_flash_time":                  {"match", "int", ""},
-	"match_self_flashes":               {"match", "int", ""},
 	"match_he_damage_per_he":           {"match", "float1", ""},
-	"match_unused_utility_at_death":    {"match", "currency", ""},
-	"match_unused_smoke_at_death":      {"match", "currency", ""},
-	"match_unused_he_at_death":         {"match", "currency", ""},
-	"match_unused_molotov_at_death":    {"match", "currency", ""},
-	"match_unused_incendiary_at_death": {"match", "currency", ""},
-	"match_unused_decoy_at_death":      {"match", "currency", ""},
-	"match_utility_damage_per_round":   {"match", "float1", ""},
 	// 4.7 utility career inputs (2026-11-29): the per-match numerators the profile utility career rows pool.
 	"match_flash_successes":         {"match", "int", ""},
 	"match_enemies_blinded":         {"match", "int", ""},
@@ -432,22 +353,14 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"raw_round_survived":         {"match", "int", ""},
 	"raw_round_dmg":              {"match", "int", ""},
 	"raw_round_util_dmg":         {"match", "int", ""},
-	"raw_round_won":              {"match", "int", ""},
-	"raw_round_clutch":           {"match", "int", ""},
 	"raw_round_xvy":              {"match", "int", ""},
 	"raw_round_econ_series":      {"match", "currency", ""},
-	"raw_round_side_deaths":      {"match", "int", ""},
-	"raw_round_side_util_dmg":    {"match", "int", ""},
-	"raw_round_side_blind_ms":    {"match", "int", ""},
-	"raw_round_side_money_mean":  {"match", "currency", ""},
 	// addendum — round-grain scoreline and kill total (2026-11-28): the Match round
 	// detail reads both by round; side subject for the score, match-wide for the kills.
 	"raw_round_score_through": {"match", "int", ""},
 	"raw_round_kills_total":   {"match", "int", ""},
-	"raw_round_util_summary":  {"match", "int", ""},
 	// addendum — round-grain deaths per player:
 	// the Economy view reads it through the round read, keyed by the side.
-	"raw_round_player_round_deaths": {"match", "int", ""},
 	// per-match inputs of the per-player profile metrics (ruling 48): one
 	// row per player per match, the splits carry the map/side/weapon dim.
 	"match_won":                         {"match", "int", ""},
@@ -468,7 +381,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_side_kills":                  {"match", "int", ""},
 	"match_side_deaths":                 {"match", "int", ""},
 	"match_side_plus_minus":             {"match", "int", ""},
-	"career_side_plus_minus":            {"profile", "int", ""},
 	"match_trade_involvement_per_round": {"match", "float2", "Trade involvement per round"},
 	"match_side_dmg":                    {"match", "int", ""},
 	"match_side_adr":                    {"match", "float1", ""},
@@ -503,7 +415,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_aim_accuracy":              {"profile", "percent", ""},
 	"career_aim_crosshair_median_deg":  {"profile", "float1", ""},
 	"career_aim_crosshair_spread_deg":  {"profile", "float1", ""},
-	"career_aim_engagements":           {"profile", "int", ""},
 	"career_aim_head_accuracy":         {"profile", "percent", ""},
 	"career_aim_spray_accuracy":        {"profile", "percent", ""},
 	"career_aim_spotted_accuracy":      {"profile", "percent", ""},
@@ -529,11 +440,8 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// duels and opening split (DESIGN.md 6.8 and 5.8, 2026-11-29).
 	"match_pair_share":                {"match", "percent", ""},
 	"match_opening_traded_death_rate": {"match", "percent", "Traded death %"},
-	"match_most_died_to_opening":      {"match", "int", ""},
 	"match_opening_attempts_by_side":  {"match", "int", ""},
 	"match_opening_deaths_by_side":    {"match", "int", ""},
-	"career_opening_deaths_by_side":   {"profile", "int", ""},
-	"career_opening_attempts_by_side": {"profile", "int", ""},
 
 	// zone statistics (15 kinds x match, career, map scope) — the heatmap kinds as zone metrics
 	"career_zone_damage":         {"profile", "int", ""},
@@ -551,21 +459,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_zone_presence":       {"profile", "int", ""},
 	"career_zone_smoke_det":      {"profile", "int", ""},
 	"career_zone_smoke_thrown":   {"profile", "int", ""},
-	"map_zone_damage":            {"map", "int", ""},
-	"map_zone_deaths":            {"map", "int", ""},
-	"map_zone_decoy_det":         {"map", "int", ""},
-	"map_zone_decoy_thrown":      {"map", "int", ""},
-	"map_zone_flash_det":         {"map", "int", ""},
-	"map_zone_flash_thrown":      {"map", "int", ""},
-	"map_zone_he_det":            {"map", "int", ""},
-	"map_zone_he_thrown":         {"map", "int", ""},
-	"map_zone_kd":                {"map", "float2", ""},
-	"map_zone_kills":             {"map", "int", ""},
-	"map_zone_molotov_det":       {"map", "int", ""},
-	"map_zone_molotov_thrown":    {"map", "int", ""},
-	"map_zone_presence":          {"map", "int", ""},
-	"map_zone_smoke_det":         {"map", "int", ""},
-	"map_zone_smoke_thrown":      {"map", "int", ""},
 	"match_zone_damage":          {"match", "int", ""},
 	"match_zone_deaths":          {"match", "int", ""},
 	"match_zone_decoy_det":       {"match", "int", ""},
@@ -995,13 +888,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 696 { // 463 builtins (2026-12-14: −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 696 (463 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 589 { // 356 builtins (2026-12-14: −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 589 (356 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 696 rows, so the windows are 100 x6 + 96 (the last window starts at 600).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 96 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 96] (696 rows; the last window starts at 600)", sizes)
+	// 589 rows, so the windows are 100 x5 + 89 (the last window starts at 500).
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 89 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 89] (589 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1150,20 +1043,20 @@ func TestListMetricsPageSearch(t *testing.T) {
 	}
 	ref := metricRowsRef(t, s)
 
-	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME ten
-	// rows — the nine builtins whose name/title carries the substring (career_adr,
+	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME nine
+	// rows — the eight builtins whose name/title carries the substring (career_adr,
 	// career_adr_sigma, career_adr_spread_share, career_map_adr, career_side_adr,
 	// match_adr, match_adr_z, match_side_adr (the 2026-12 match-views wave, title
-	// "ADR by side") and profile_adr_delta, the 2026-12 lazy-metrics profile
-	// delta) plus the user's adr_per_round — in the canonical group order
+	// "ADR by side"); profile_adr_delta retired with the deadscan dead-metric pass
+	// (2026-12-14) — plus the user's adr_per_round — in the canonical group order
 	// (builtins name-ASC, then user).
 	for _, q := range []string{"adr", "ADR"} {
 		page, err := s.ListMetricsPage(q, "", "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 10 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 10 (9 builtins + adr_per_round)",
+		if len(page.Rows) != 9 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
@@ -1186,17 +1079,18 @@ func TestListMetricsPageSearch(t *testing.T) {
 	// name-ASC), the 4.12 matchup_kd builtin ("Matchup K/D", 2026-11-28),
 	// the 5.17 record_highest_kd
 	// ("Highest K/D in a match") builtins, the user's "K/D ratio" then the
-	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion
-	// record_highest_kd_match ("Match: highest K/D") adds one more title,
-	// and the zone K/D triplet (match, career, map — 2026-12-10) adds three.
+	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion record_highest_kd_match
+	// ("Match: highest K/D") and the map zone K/D pool both retired with the
+	// deadscan dead-metric pass (2026-12-14), so the zone K/D pair (match,
+	// career — 2026-12-10) is what the zone family adds now.
 	// The 2026-12 match-views wave adds match_side_kd ("K/D by side") — one
 	// more title; match_side_kda ("KDA by side") does not contain "K/D".
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 15 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 15 (the zone K/D builtins, all-players included, and match_side_kd)", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 13 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 13 (the zone K/D builtins, all-players included, and match_side_kd)", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}
@@ -1279,9 +1173,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 463 builtins + 5 user + 2 plugin
-	if len(ref) != 470 {
-		t.Fatalf("reference = %d rows, want 470 (463 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 356 builtins + 5 user + 2 plugin
+	if len(ref) != 363 {
+		t.Fatalf("reference = %d rows, want 363 (356 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

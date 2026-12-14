@@ -181,7 +181,6 @@ func TestMatchAimMatchesProfileOnOneMatch(t *testing.T) {
 	id := onlyMatchID(t, s)
 
 	pairs := []struct{ profile, match string }{
-		{"career_aim_engagements", "match_aim_engagements"},
 		{"career_aim_ttd_ms", "match_aim_ttd_ms"},
 		{"career_aim_ttk_ms", "match_aim_ttk_ms"},
 		{"career_aim_ttfs_ms", "match_aim_ttfs_ms"},

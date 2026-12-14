@@ -1,8 +1,6 @@
 package metrics
 
 import (
-	"fmt"
-	"math"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -162,58 +160,5 @@ func TestRoundKillTotalMatchesOracle(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("the synthetic corpus has no ready rounds")
-	}
-}
-
-func TestRoundSideMoneyMeanMatchesOracle(t *testing.T) {
-	st := seededStore(t)
-	m, err := st.GetMetricByName("raw_round_side_money_mean")
-	if err != nil {
-		t.Fatalf("GetMetricByName: %v", err)
-	}
-	if err := runRawMetric(t.Context(), st, m); err != nil {
-		t.Fatalf("runRawMetric: %v", err)
-	}
-	keys, err := st.ReadyRounds()
-	if err != nil {
-		t.Fatalf("ReadyRounds: %v", err)
-	}
-	checked := 0
-	for _, k := range keys {
-		orc, err := st.RunReadOnly(
-			`SELECT side, money_sampled_sum, money_samples FROM round_economy WHERE match_id = ? AND round = ?`,
-			[]any{k.MatchID, k.Round}, 10, 5000)
-		if err != nil {
-			t.Fatalf("oracle (match %d round %d): %v", k.MatchID, k.Round, err)
-		}
-		stored, err := st.RunReadOnly(
-			`SELECT subject_key, value FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_round = ? AND scope_steam_id = ''`,
-			[]any{m.ID, k.MatchID, k.Round}, 10, 5000)
-		if err != nil {
-			t.Fatalf("read stored (match %d round %d): %v", k.MatchID, k.Round, err)
-		}
-		got := map[string]any{}
-		for _, r := range stored.Rows {
-			got[fmt.Sprint(r[0])] = r[1]
-		}
-		for _, r := range orc.Rows {
-			side := fmt.Sprint(r[0])
-			samples := toFloat(r[2])
-			if samples <= 0 {
-				continue
-			}
-			want := toFloat(r[1]) / samples
-			if got[side] == nil {
-				t.Errorf("match %d round %d side %s: NULL mean, oracle %v", k.MatchID, k.Round, side, want)
-				continue
-			}
-			if v := toFloat(got[side]); math.Abs(v-want) > 1e-9 {
-				t.Errorf("match %d round %d side %s: stored mean %v, oracle %v", k.MatchID, k.Round, side, v, want)
-			}
-			checked++
-		}
-	}
-	if checked == 0 {
-		t.Fatal("no side-rounds with money samples were compared")
 	}
 }

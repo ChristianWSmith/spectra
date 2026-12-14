@@ -132,29 +132,6 @@ func duelsSplitStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestDuelsPairShareAndMostDied checks the pair share (victim subject, killer dim)
-// and the most-died-to opening rows for match 1 (see the header).
-func TestDuelsPairShareAndMostDied(t *testing.T) {
-	st := duelsSplitStore(t)
-	f := func(v float64) *float64 { return &v }
-	storeMatchChain(t, st, clutchRunExpr(t, st, "match_pair_share", "", ""), []int64{1})
-	wantWeaponDuels(t, "match_pair_share", runWeaponDuelsSeed(t, st, "match_pair_share"), map[string]*float64{
-		duelsA1 + "|" + duelsB2: f(1),
-		duelsA2 + "|" + duelsB2: f(0.5),
-		duelsA2 + "|" + duelsB1: f(0.5),
-		duelsB1 + "|" + duelsA1: f(0.5),
-		duelsB1 + "|" + duelsA2: f(0.5),
-		duelsB2 + "|" + duelsA2: f(1),
-	})
-
-	storeMatchChain(t, st, clutchRunExpr(t, st, "match_most_died_to_opening", "", ""), []int64{1})
-	wantWeaponDuels(t, "match_most_died_to_opening", runWeaponDuelsSeed(t, st, "match_most_died_to_opening"), map[string]*float64{
-		duelsB1 + "|" + duelsA1: f(1),
-		duelsA2 + "|" + duelsB2: f(1),
-		duelsB2 + "|" + duelsA2: f(1),
-	})
-}
-
 // TestOpeningTradedDeathRateMatch checks the match-scope traded opening death rate
 // (see the header: A1 NULL, A2 0, B1 1, B2 1).
 func TestOpeningTradedDeathRateMatch(t *testing.T) {
@@ -167,31 +144,4 @@ func TestOpeningTradedDeathRateMatch(t *testing.T) {
 		duelsB1 + "|": f(1),
 		duelsB2 + "|": f(1),
 	})
-}
-
-// TestOpeningSplitBySide checks the opening attempts and deaths by side for match 1,
-// and the career attempts by side (see the header).
-func TestOpeningSplitBySide(t *testing.T) {
-	st := duelsSplitStore(t)
-	f := func(v float64) *float64 { return &v }
-	wantWeaponDuels(t, "match_opening_attempts_by_side", runWeaponDuelsSeed(t, st, "match_opening_attempts_by_side"), map[string]*float64{
-		duelsA1 + "|ct": f(1),
-		duelsA2 + "|t":  f(2),
-		duelsB1 + "|t":  f(1),
-		duelsB2 + "|ct": f(2),
-	})
-	wantWeaponDuels(t, "match_opening_deaths_by_side", runWeaponDuelsSeed(t, st, "match_opening_deaths_by_side"), map[string]*float64{
-		duelsA2 + "|t":  f(1),
-		duelsB1 + "|t":  f(1),
-		duelsB2 + "|ct": f(1),
-	})
-
-	career := clutchRunExpr(t, st, "career_opening_attempts_by_side", "", "")
-	storeMatchChain(t, st, career, []int64{1})
-	var rows []store.RawMetricRow
-	for _, who := range []string{duelsA1, duelsA2, duelsB1, duelsB2} {
-		rows = append(rows, rawPreviewSteamRows(t, st, career, who)...)
-	}
-	wantClutch(t, "career_opening_attempts_by_side", clutchValues(rows, ""), clutchDims(
-		duelsA1+"|ct", 1, duelsA2+"|t", 2, duelsB1+"|t", 1, duelsB2+"|ct", 2))
 }

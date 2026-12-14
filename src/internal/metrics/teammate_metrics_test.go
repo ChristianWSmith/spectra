@@ -293,26 +293,6 @@ func TestTeammateWinRateWithoutTeammateIsRoundLevel(t *testing.T) {
 	})
 }
 
-// Kills of opponent: C 4 (3 in match 1, 1 in match 2), D 3. The bot Z and the
-// teammate A never appear; the team kill at match 1 round 8 is not a kill.
-func TestMatchupKillsOfOpponent(t *testing.T) {
-	st := teamFixtureStore(t)
-	wantTeamValues(t, "career_matchup_kills", runTeamSeed(t, st, "career_matchup_kills"), map[string]*float64{
-		teamC: fp(4),
-		teamD: fp(3),
-	})
-}
-
-// Deaths to opponent: C 2 (match 1 round 5, match 3 round 2), D 2. Z (bot)
-// and the team kill of A do not count.
-func TestMatchupDeathsToOpponent(t *testing.T) {
-	st := teamFixtureStore(t)
-	wantTeamValues(t, "career_matchup_deaths", runTeamSeed(t, st, "career_matchup_deaths"), map[string]*float64{
-		teamC: fp(2),
-		teamD: fp(2),
-	})
-}
-
 // Matchup K/D = kills of the opponent / max(deaths to the opponent, 1):
 // C 4/2 = 2. D 3 kills / 2 deaths = 1.5 (two matches of meeting rounds). A has
 // no kills of the subject across the other side (the match 1 round 8 kill of

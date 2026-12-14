@@ -175,7 +175,7 @@ func TestSessionMetricRefRunsThroughGate(t *testing.T) {
 	metrics.InstallReadGate(st)
 	s := query.New(st)
 
-	q := `SELECT subject_key, value FROM metric('career_aim_engagements')`
+	q := `SELECT subject_key, value FROM metric('career_kd')`
 	if err := store.ValidateConsoleReadSQL(q); err != nil {
 		t.Fatalf("ValidateConsoleReadSQL(%q) refused a metric reference: %v", q, err)
 	}

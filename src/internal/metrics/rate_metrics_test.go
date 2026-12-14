@@ -249,7 +249,6 @@ func TestRatePerRoundCareer(t *testing.T) {
 	}{
 		{"career_kpr", map[string]float64{rateSubject: 10.0 / 27.0, rateMate: 1.0 / 25.0}},
 		{"career_dpr", map[string]float64{rateSubject: 7.0 / 27.0, rateMate: 0}},
-		{"career_apr", map[string]float64{rateSubject: 1.0 / 27.0, rateMate: 3.0 / 25.0}},
 	} {
 		for subj, w := range c.want {
 			got := rateRun(t, st, c.name, subj)
@@ -288,39 +287,6 @@ func TestRatePerRoundSide(t *testing.T) {
 		"ct": fp(1.0 / 12.0), "t": fp(2.0 / 13.0)})
 	wantTeamValues(t, "career_side_kpr", rateRun(t, st, "career_side_kpr", rateMate), map[string]*float64{
 		"ct": fp(0), "t": fp(1.0 / 13.0)})
-}
-
-// Buy class (DESIGN 4.6): full 8 of 13 counted rounds. Pistol 2 of 2 (rounds 1
-// and 13 both won), eco 3 of 5 (rounds 3, 14, 16 won), force 1 of 4 (round 4 won).
-// Round 25 (no winner) is not in the win rate but is a round played: the count of rounds
-// includes it. The two match 3 rounds (no classes) are not counted at all.
-//
-// Rounds per class (buy_class_rounds, a round played whether or not it has a winner): full 14
-// (7-12, 18-25), pistol 2 (1, 13), eco 5 (2, 3, 14, 15, 16), force 4 (4, 5, 6, 17).
-// Average equipment (buy_class_avg_equip): equip is 100 times the round number on
-// both sides, so pistol (100 + 1300) / 2 = 700, eco 5000 / 5 = 1000, force 3200 / 4 = 800,
-// full (100 * (57 + 147)) / 13 = 20400 / 13 (round 25 is excluded, having no winner).
-func TestBuyClassWinRate(t *testing.T) {
-	st := rateStore(t)
-	want := map[string]*float64{"full": fp(8.0 / 13.0), "pistol": fp(1), "eco": fp(3.0 / 5.0), "force": fp(1.0 / 4.0)}
-	wantTeamValues(t, "career_buy_class_win_rate", rateRun(t, st, "career_buy_class_win_rate", rateSubject), want)
-	wantTeamValues(t, "career_buy_class_win_rate", rateRun(t, st, "career_buy_class_win_rate", rateMate), want)
-
-	rounds := map[string]*float64{"full": fp(14), "pistol": fp(2), "eco": fp(5), "force": fp(4)}
-	wantTeamValues(t, "career_buy_class_rounds", rateRun(t, st, "career_buy_class_rounds", rateSubject), rounds)
-	wantTeamValues(t, "career_buy_class_rounds", rateRun(t, st, "career_buy_class_rounds", rateMate), rounds)
-
-	equip := map[string]*float64{"full": fp(20400.0 / 13.0), "pistol": fp(700), "eco": fp(1000), "force": fp(800)}
-	wantTeamValues(t, "career_buy_class_avg_equip", rateRun(t, st, "career_buy_class_avg_equip", rateSubject), equip)
-	wantTeamValues(t, "career_buy_class_avg_equip", rateRun(t, st, "career_buy_class_avg_equip", rateMate), equip)
-}
-
-// Eco and force (DESIGN 4.6): 4 wins of 9 rounds (eco 3 of 5, force 1 of 4). It is a value
-// with no sample minimum, even though neither class alone reaches 10.
-func TestEcoForceWinRate(t *testing.T) {
-	st := rateStore(t)
-	wantTeamValues(t, "career_eco_force_win_rate", rateRun(t, st, "career_eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})
-	wantTeamValues(t, "career_eco_force_win_rate", rateRun(t, st, "career_eco_force_win_rate", rateMate), map[string]*float64{"": fp(4.0 / 9.0)})
 }
 
 // TestMatchSidePlusMinusKnownAnswers pins the side-partitioned plus-minus (CR-021) on the

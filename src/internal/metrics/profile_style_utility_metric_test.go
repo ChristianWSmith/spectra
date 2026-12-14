@@ -34,42 +34,6 @@ func cellFamilyScopes(steam string) []LiveScope {
 	}
 }
 
-// styleCellsKnown is the stored style cell values for a scope with a window
-// match and a baseline match (the first, second, third and fifth scopes of
-// cellFamilyScopes). Each cell not listed is NULL for that scope.
-var styleCellsKnown = map[string]float64{
-	// Trade involvement: window (match 2) = (1 trade kill + 0 traded) / 1 round
-	// = 1.0; baseline (match 1) = (2 + 0) / 2 = 1.0 → delta 0 (P's match-1
-	// trade_kills is the two-deaths-one-kill credit of seedStyleFixture).
-	"profile_style_trade_involvement_per_round": 0,
-	"profile_style_kill_after_death_share":      0,
-	"profile_style_utility_enabled_kill_share":  -0.5,
-	"profile_style_damage_share":                -11.0 / 65.0, // P's 30/50 window share minus 100/130
-	"profile_style_assist_share":                0,
-	"profile_style_opening_attempt_pct":         0,
-}
-
-// styleKnown is the known row of each scope of cellFamilyScopes(styleP), in
-// order. A nil row is all NULL (an empty window or baseline set).
-var styleKnown = []map[string]float64{styleCellsKnown, styleCellsKnown, styleCellsKnown, nil, styleCellsKnown, nil, nil, nil, nil}
-
-// utilityCellsKnown is the stored utility cell values for a scope with a window
-// match and a baseline match (the same scopes as styleCellsKnown).
-var utilityCellsKnown = map[string]float64{
-	"profile_utility_flash_success_rate":         0.8,
-	"profile_utility_enemies_blinded_per_flash":  1.6,
-	"profile_utility_enemy_blind_time_per_flash": 6.108,
-	"profile_utility_he_damage_per_he":           0,
-	"profile_utility_utility_damage_per_round":   0,
-	"profile_utility_unused_utility_per_round":   0,
-	"profile_utility_blind_kills":                0,
-	"profile_utility_flash_assists":              -1,
-	"profile_utility_self_flashes":               0,
-}
-
-// utilityKnown is the known row of each scope of cellFamilyScopes(utilSubject).
-var utilityKnown = []map[string]float64{utilityCellsKnown, utilityCellsKnown, utilityCellsKnown, nil, utilityCellsKnown, nil, nil, nil, nil}
-
 // checkCellsKnown reads each named cell's stored metric for every scope and
 // compares it with its known row, NULL included. Each cell must also carry a
 // value in at least one scope, so the check is not NULL = NULL throughout.
@@ -212,22 +176,6 @@ func seedUtilityTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	// gates on the stamp.
 	stampReadyAnalyzed(t, st, db)
 	return st, InstallReadGate(st)
-}
-
-// TestProfileStyleMetricsKnownAnswers (was TestProfileStyleMetricsEqualLive):
-// each of the six profile_style_* metrics, read through the read gate, equals
-// its known answer for every scope of cellFamilyScopes, NULL included.
-func TestProfileStyleMetricsKnownAnswers(t *testing.T) {
-	st, _ := seedStyleTwoMatches(t)
-	checkCellsKnown(t, st, styleKnown, cellFamilyScopes(styleP))
-}
-
-// TestProfileUtilityMetricsKnownAnswers (was TestProfileUtilityMetricsEqualLive):
-// each of the nine profile_utility_* metrics, read through the read gate, equals
-// its known answer for every scope of cellFamilyScopes, NULL included.
-func TestProfileUtilityMetricsKnownAnswers(t *testing.T) {
-	st, _ := seedUtilityTwoMatches(t)
-	checkCellsKnown(t, st, utilityKnown, cellFamilyScopes(utilSubject))
 }
 
 // cloneUtilityMatch copies match 1's rows of each table into match 2 (the
