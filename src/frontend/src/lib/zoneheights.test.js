@@ -2,9 +2,8 @@
 // node --test src/lib/zoneheights.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { JUMP_UNITS, CROUCH_JUMP_UNITS } from './thresholds.generated.js';
 import {
-  JUMP_UNITS,
-  CROUCH_JUMP_UNITS,
   boundOffset,
   adjustBound,
   decomposeOffset,
@@ -164,22 +163,6 @@ test('seedFloor: the band is half-open [zMin, zMax), the layer convention', () =
   assert.equal(seedFloor([{ z: -1000 }, { z: -30 }], { zMin: -495, zMax: -30 }).z, -1000);
 });
 
-test('hullZRange: the height span of an exact hull (a box from z -416 to -309)', async () => {
-  const { hullZRange } = await import('./zoneheights.js');
-  // Outward planes of the box x,y in [0,10], z in [-416,-309]: n.p <= d.
-  const box = [
-    [1, 0, 0, 10],
-    [-1, 0, 0, 0],
-    [0, 1, 0, 10],
-    [0, -1, 0, 0],
-    [0, 0, 1, -309],
-    [0, 0, -1, 416],
-  ];
-  assert.deepEqual(hullZRange(box), { zMin: -416, zMax: -309 });
-  assert.equal(hullZRange(box.slice(0, 3)), null);
-});
-
-// --- Bound stepping (the Bottom and Top rows: a step is one jump or crouch jump from the base) ---
 test('stepBase: the own bound, else the other bound, else the floor, else none', () => {
   assert.equal(stepBase(100, 300, 0), 100);
   assert.equal(stepBase(null, 300, 0), 300);

@@ -32,13 +32,17 @@ type Zone struct {
 	// nearest the map center keeps it, the others are renamed with a direction prefix at
 	// extraction; a user or plugin zone is named by its Label (the store writes Name = Label), so a
 	// bundle and a plugin carry the label alone.
-	Name     string       `json:"name,omitempty"`
-	Label    string       `json:"label"`
-	Polygon  [][2]float64 `json:"polygon"`
-	ZMin     *float64     `json:"zMin,omitempty"`
-	ZMax     *float64     `json:"zMax,omitempty"`
-	Planes   [][4]float64 `json:"planes,omitempty"`
-	Centroid *[3]float64  `json:"centroid,omitempty"`
+	Name    string       `json:"name,omitempty"`
+	Label   string       `json:"label"`
+	Polygon [][2]float64 `json:"polygon"`
+	ZMin    *float64     `json:"zMin,omitempty"`
+	ZMax    *float64     `json:"zMax,omitempty"`
+	Planes  [][4]float64 `json:"planes,omitempty"`
+	// HullZMin/HullZMax are the height span of the game hull (HullZRange over Planes), set by the
+	// zone read for a hull zone; nil for an outline zone. The zone editor reads them, never re-solves.
+	HullZMin *float64    `json:"hullZMin,omitempty"`
+	HullZMax *float64    `json:"hullZMax,omitempty"`
+	Centroid *[3]float64 `json:"centroid,omitempty"`
 
 	// badShape names a malformed polygon point, plane or centroid found while decoding JSON ("" when
 	// none). It is never encoded; store.ValidateZoneSet refuses a zone that carries one.

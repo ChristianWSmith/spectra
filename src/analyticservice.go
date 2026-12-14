@@ -505,19 +505,19 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 		return AnalysisConfigView{}, fmt.Errorf("blind floor must be between 0 and %d ms (the game's blind cap)", thresholds.UtilBlindCapMS)
 	}
 	// The aim bounds (the same numbers the Analysis Primitives inputs carry).
-	if err := checkAimBound("aim engagement window", "ms", next.AimEngageWindowMS, 0, 5000); err != nil {
+	if err := checkAimBound("aim engagement window", "ms", next.AimEngageWindowMS, 0, thresholds.AimEngageWindowMaxMS); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	if err := checkAimBound("aim shot cone", "degrees", next.AimShotConeDeg, 0, 90); err != nil {
+	if err := checkAimBound("aim shot cone", "degrees", next.AimShotConeDeg, 0, thresholds.AimShotConeMaxDeg); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	if err := checkAimBound("aim kill grace", "ms", next.AimTTKGraceMS, 0, 2000); err != nil {
+	if err := checkAimBound("aim kill grace", "ms", next.AimTTKGraceMS, 0, thresholds.AimTTKGraceMaxMS); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	if err := checkAimBound("burst gap", "ms", next.BurstGapMS, 0, 2000); err != nil {
+	if err := checkAimBound("burst gap", "ms", next.BurstGapMS, 0, thresholds.BurstGapMaxMS); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	if err := checkAimBound("burst minimum shots", "shots", next.BurstMinShots, 1, 30); err != nil {
+	if err := checkAimBound("burst minimum shots", "shots", next.BurstMinShots, thresholds.BurstMinShotsMin, thresholds.BurstMinShotsMax); err != nil {
 		return AnalysisConfigView{}, err
 	}
 	// The visibility bounds: the grid's points per edge (encounter.MinGridN..MaxGridN),

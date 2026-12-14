@@ -36,6 +36,12 @@
     AIM_TTK_KILL_GRACE_MS,
     BURST_GAP_MS,
     BURST_MIN_SHOTS,
+    AIM_ENGAGE_WINDOW_MAX_MS,
+    AIM_SHOT_CONE_MAX_DEG,
+    AIM_TTK_KILL_GRACE_MAX_MS,
+    BURST_GAP_MAX_MS,
+    BURST_MIN_SHOTS_MIN,
+    BURST_MIN_SHOTS_MAX,
     VIS_GRID_N,
     VIS_REQUIRED,
     VIS_MIN_TICKS,
@@ -163,11 +169,11 @@
     tradeWindowS: [1, 30],
     tradeOppDistance: [0, Infinity],
     blindFloorMS: [0, UTIL_BLIND_CAP_MS],
-    aimEngageWindowMS: [0, 5000],
-    aimShotConeDeg: [0, 90],
-    aimTTKGraceMS: [0, 2000],
-    burstGapMS: [0, 2000],
-    burstMinShots: [1, 30],
+    aimEngageWindowMS: [0, AIM_ENGAGE_WINDOW_MAX_MS],
+    aimShotConeDeg: [0, AIM_SHOT_CONE_MAX_DEG],
+    aimTTKGraceMS: [0, AIM_TTK_KILL_GRACE_MAX_MS],
+    burstGapMS: [0, BURST_GAP_MAX_MS],
+    burstMinShots: [BURST_MIN_SHOTS_MIN, BURST_MIN_SHOTS_MAX],
     visGridN: [2, 5],
     visRequired: [1, Infinity],
     visMinTicks: [0, Infinity],
@@ -560,27 +566,27 @@
         </div>
         <div class="field-col">
           <label class="field-label" for="ap-aim-engage">{S.analysisrules.aimEngageLabel}</label>
-          <input class="input" id="ap-aim-engage" type="number" min="0" max="5000" step="50" bind:value={cfg.aimEngageWindowMS} />
+          <input class="input" id="ap-aim-engage" type="number" min="0" max={AIM_ENGAGE_WINDOW_MAX_MS} step="50" bind:value={cfg.aimEngageWindowMS} />
           <span class="muted ap-hint">{S.analysisrules.aimEngageHint}</span>
         </div>
         <div class="field-col">
           <label class="field-label" for="ap-aim-cone">{S.analysisrules.aimConeLabel}</label>
-          <input class="input" id="ap-aim-cone" type="number" min="0" max="90" step="1" bind:value={cfg.aimShotConeDeg} />
+          <input class="input" id="ap-aim-cone" type="number" min="0" max={AIM_SHOT_CONE_MAX_DEG} step="1" bind:value={cfg.aimShotConeDeg} />
           <span class="muted ap-hint">{S.analysisrules.aimConeHint}</span>
         </div>
         <div class="field-col">
           <label class="field-label" for="ap-aim-grace">{S.analysisrules.aimGraceLabel}</label>
-          <input class="input" id="ap-aim-grace" type="number" min="0" max="2000" step="10" bind:value={cfg.aimTTKGraceMS} />
+          <input class="input" id="ap-aim-grace" type="number" min="0" max={AIM_TTK_KILL_GRACE_MAX_MS} step="10" bind:value={cfg.aimTTKGraceMS} />
           <span class="muted ap-hint">{S.analysisrules.aimGraceHint}</span>
         </div>
         <div class="field-col">
           <label class="field-label" for="ap-burst-gap">{S.analysisrules.burstGapLabel}</label>
-          <input class="input" id="ap-burst-gap" type="number" min="0" max="2000" step="10" bind:value={cfg.burstGapMS} />
+          <input class="input" id="ap-burst-gap" type="number" min="0" max={BURST_GAP_MAX_MS} step="10" bind:value={cfg.burstGapMS} />
           <span class="muted ap-hint">{S.analysisrules.burstGapHint}</span>
         </div>
         <div class="field-col">
           <label class="field-label" for="ap-burst-min">{S.analysisrules.burstMinLabel}</label>
-          <input class="input" id="ap-burst-min" type="number" min="1" max="30" step="1" bind:value={cfg.burstMinShots} />
+          <input class="input" id="ap-burst-min" type="number" min={BURST_MIN_SHOTS_MIN} max={BURST_MIN_SHOTS_MAX} step="1" bind:value={cfg.burstMinShots} />
           <span class="muted ap-hint">{S.analysisrules.burstMinHint}</span>
         </div>
       </div>

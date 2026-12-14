@@ -279,6 +279,9 @@ func scanZone(row interface{ Scan(...any) error }) (models.Zone, error) {
 		if err := json.Unmarshal([]byte(planes.String), &zn.Planes); err != nil {
 			return models.Zone{}, fmt.Errorf("zone %q has corrupt planes: %w", zn.Name, err)
 		}
+		if lo, hi, ok := models.HullZRange(zn.Planes); ok {
+			zn.HullZMin, zn.HullZMax = &lo, &hi
+		}
 	}
 	if cx.Valid && cy.Valid && cz.Valid {
 		zn.Centroid = &[3]float64{cx.Float64, cy.Float64, cz.Float64}
