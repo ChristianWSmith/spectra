@@ -42,10 +42,6 @@ func rawPreviewRows(t *testing.T, st *store.Store, expr, scope string) []store.R
 	return rows
 }
 
-// botSteamID is the synthetic 0xFF-prefixed identity extract gives bots
-// (extract.isBotKey) — the same spelling the store tests use.
-const botSteamID = "18374686479671623692"
-
 // rawValue is a raw row's stored value as a float; NULL is NaN, so a
 // comparison against any expected number fails rather than reading 0.
 func rawValue(r store.RawMetricRow) float64 {
