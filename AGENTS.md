@@ -339,7 +339,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   with a prefix family a template construction hides reported as a note), two
   seeds whose expanded statements are identical, and a builtin report template
   no shipped surface mounts; the JS side adds a builtin component nothing
-  reaches and the registry's parity with the components seed. It never edits, but it exits 1 on
+  reaches and the registry's parity with the components seed. It never edits,
+  but it exits 1 on
   findings (`cmd/deadscan/main.go`) and `make test-full` runs both scanners,
   so a finding fails the suite — and every line it flags is still a candidate
   to verify by hand. Before deleting a flagged
