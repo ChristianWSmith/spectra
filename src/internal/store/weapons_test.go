@@ -26,19 +26,28 @@ func counterStrafeRun(t *testing.T, s *Store, steam string) (float64, bool) {
 	return v.Float64, v.Valid
 }
 
-// TestReplaceWeaponFactsMarksWeaponMetricsBehind pins the legacy weapons
-// import's invalidation (packsink.go → ReplaceWeaponFacts): replacing the
-// table with a CHANGED set marks the weapons-touching metrics behind — the
-// same marking ApplyExtraction's weapon path makes — while the published
-// fingerprints stay put (nothing in the analysis pass reads weapons) and an
-// identical set is a full no-op: no rewrite, no marking.
-func TestReplaceWeaponFactsMarksWeaponMetricsBehind(t *testing.T) {
+// seedWeaponFacts writes facts through the extraction's weapon path
+// (ApplyExtraction, the only writer the weapons table has).
+func seedWeaponFacts(t *testing.T, s *Store, facts []WeaponFact) {
+	t.Helper()
+	if _, err := s.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: facts}); err != nil {
+		t.Fatalf("apply weapon facts: %v", err)
+	}
+}
+
+// TestWeaponFactsReplaceMarksWeaponMetricsBehind pins the weapons write's
+// invalidation: replacing the table with a CHANGED set marks the
+// weapons-touching metrics behind (bumpRuleAffectedMetrics over
+// weaponRuleTables), while the published fingerprints stay put (nothing in
+// the analysis pass reads weapons) and an identical set is a full no-op: no
+// rewrite, no marking.
+func TestWeaponFactsReplaceMarksWeaponMetricsBehind(t *testing.T) {
 	s := openMem(t)
 	// A ready match is the library-wide unit's guard: an empty library owes
 	// nothing, so the marking below needs one ready row to be observable.
-	seedReadyMatch(t, s, "legacy-weapons")
+	seedReadyMatch(t, s, "weapons-replace")
 	fpsBefore := publishedFps(t, s)
-	m := touchedMetric(t, s, "legacy_strafe_rate", "match",
+	m := touchedMetric(t, s, "weapons_strafe_rate", "match",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM weapons", []string{"weapons"})
 	insertFreshMatchRow(t, s, m, 0) // library-wide unit: run at match 0
 	if c := coverageOf(t, s, m.ID); c.Behind {
@@ -55,9 +64,7 @@ func TestReplaceWeaponFactsMarksWeaponMetricsBehind(t *testing.T) {
 	v0 := metricVersion()
 
 	facts := []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.175}}
-	if err := s.ReplaceWeaponFacts(facts); err != nil {
-		t.Fatalf("ReplaceWeaponFacts: %v", err)
-	}
+	seedWeaponFacts(t, s, facts)
 	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Errorf("weapons metric after a changed import = %+v, want behind", c)
 	}
@@ -69,16 +76,12 @@ func TestReplaceWeaponFactsMarksWeaponMetricsBehind(t *testing.T) {
 	}
 
 	// An identical set is a full no-op: no second marking.
-	if err := s.ReplaceWeaponFacts(facts); err != nil {
-		t.Fatalf("identical ReplaceWeaponFacts: %v", err)
-	}
+	seedWeaponFacts(t, s, facts)
 	if got := metricVersion(); got != v0+1 {
 		t.Errorf("metric version after an identical import = %d, want %d (no marking)", got, v0+1)
 	}
 	// A changed set marks again.
-	if err := s.ReplaceWeaponFacts([]WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 220, MoveInaccuracy: 0.175}}); err != nil {
-		t.Fatalf("changed ReplaceWeaponFacts: %v", err)
-	}
+	seedWeaponFacts(t, s, []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 220, MoveInaccuracy: 0.175}})
 	if got := metricVersion(); got != v0+2 {
 		t.Errorf("metric version after a changed import = %d, want %d", got, v0+2)
 	}
@@ -90,12 +93,10 @@ func TestReplaceWeaponFactsMarksWeaponMetricsBehind(t *testing.T) {
 // speed, and one shot with no window sample at its tick. Expected 20 of 30 judged shots.
 func TestCounterStrafeRateSynthetic(t *testing.T) {
 	s := openMem(t)
-	if err := s.ReplaceWeaponFacts([]WeaponFact{
+	seedWeaponFacts(t, s, []WeaponFact{
 		{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.1},
 		{Key: "weapon_awp", MaxRunSpeed: 200, MoveInaccuracy: 0.2},
-	}); err != nil {
-		t.Fatalf("ReplaceWeaponFacts: %v", err)
-	}
+	})
 	id := saveTestMatch(t, s, "/d/cs.dem", "sha-cs", time.Now())
 	f := func(v float64) *float64 { return &v }
 	var samples []models.WindowSample
@@ -148,9 +149,7 @@ func TestCounterStrafeRateSynthetic(t *testing.T) {
 	// flag from the weapons' max run speeds, which a weapon change moves through the AimFacts
 	// fingerprint (InWeaponSpeeds); the facts are rewritten here the way the recompute rewrites
 	// them (the analytics recompute path is pinned in the root package).
-	if err := s.ReplaceWeaponFacts(nil); err != nil {
-		t.Fatalf("ReplaceWeaponFacts(nil): %v", err)
-	}
+	seedWeaponFacts(t, s, nil)
 	writeAimDerivations(t, s, id)
 	if _, ok := counterStrafeRun(t, s, "100"); ok {
 		t.Error("counter_strafe_rate with an empty weapons table = a value, want NULL")
@@ -162,12 +161,10 @@ func TestCounterStrafeRateSynthetic(t *testing.T) {
 // the match-scope statement keys its value per player and reads no other subject.
 func TestMatchCounterStrafeRateSynthetic(t *testing.T) {
 	s := openMem(t)
-	if err := s.ReplaceWeaponFacts([]WeaponFact{
+	seedWeaponFacts(t, s, []WeaponFact{
 		{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.1},
 		{Key: "weapon_awp", MaxRunSpeed: 200, MoveInaccuracy: 0.2},
-	}); err != nil {
-		t.Fatalf("ReplaceWeaponFacts: %v", err)
-	}
+	})
 	id := saveTestMatch(t, s, "/d/mcs.dem", "sha-mcs", time.Now())
 	f := func(v float64) *float64 { return &v }
 	var samples []models.WindowSample

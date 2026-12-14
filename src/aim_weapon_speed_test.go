@@ -17,8 +17,8 @@ import (
 // the threshold (speed × 0.34), so the flag follows the weapon's speed.
 func counterStrafeShot(t *testing.T, st *store.Store, speed float64) int64 {
 	t.Helper()
-	if err := st.ReplaceWeaponFacts([]store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: speed, MoveInaccuracy: 0.1}}); err != nil {
-		t.Fatalf("ReplaceWeaponFacts: %v", err)
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{WeaponsSet: true, Weapons: []store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: speed, MoveInaccuracy: 0.1}}}); err != nil {
+		t.Fatalf("apply weapon facts: %v", err)
 	}
 	em := &models.ExtractedMatch{
 		Match: models.Match{
@@ -113,8 +113,8 @@ func TestWeaponSpeedChangeReachesCounterStrafeShots(t *testing.T) {
 	}
 
 	// Speed 100: the threshold drops to 34, so 50 is no longer a counter-strafe.
-	if err := st.ReplaceWeaponFacts([]store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 100, MoveInaccuracy: 0.1}}); err != nil {
-		t.Fatalf("ReplaceWeaponFacts(100): %v", err)
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{WeaponsSet: true, Weapons: []store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 100, MoveInaccuracy: 0.1}}}); err != nil {
+		t.Fatalf("apply weapon facts (100): %v", err)
 	}
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints(100): %v", err)

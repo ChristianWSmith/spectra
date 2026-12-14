@@ -52,7 +52,7 @@ func TestAssetsReadyWantsWeaponData(t *testing.T) {
 		t.Error("weaponDataReady = true with an empty weapons table")
 	}
 
-	if err := st.ReplaceWeaponFacts([]store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.17}}); err != nil {
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{WeaponsSet: true, Weapons: []store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.17}}}); err != nil {
 		t.Fatal(err)
 	}
 	_, missing = assetsReady(st)

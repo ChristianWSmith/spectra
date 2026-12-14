@@ -55,12 +55,8 @@ func TestMapPackRejectsNonOfficialMap(t *testing.T) {
 // TestWeaponFactsReplaceAndRead: the weapons table is replaced as a whole and reads back sorted.
 func TestWeaponFactsReplaceAndRead(t *testing.T) {
 	s := openMem(t)
-	if err := s.ReplaceWeaponFacts([]WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}, {Key: "weapon_awp", MaxRunSpeed: 200}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ReplaceWeaponFacts([]WeaponFact{{Key: "weapon_m4a1", MaxRunSpeed: 225}}); err != nil {
-		t.Fatal(err)
-	}
+	seedWeaponFacts(t, s, []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}, {Key: "weapon_awp", MaxRunSpeed: 200}})
+	seedWeaponFacts(t, s, []WeaponFact{{Key: "weapon_m4a1", MaxRunSpeed: 225}})
 	got, err := s.WeaponFacts()
 	if err != nil || len(got) != 1 || got[0].Key != "weapon_m4a1" {
 		t.Errorf("WeaponFacts = %+v, %v; want only the second write", got, err)

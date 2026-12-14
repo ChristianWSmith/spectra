@@ -46,40 +46,10 @@ func (s *Store) WeaponFacts() ([]WeaponFact, error) {
 	return out, rows.Err()
 }
 
-// ReplaceWeaponFacts replaces every weapons row with facts, in one transaction, and marks the
-// weapons-touching metrics behind when the set CHANGED (bumpRuleAffectedMetrics over
-// weaponRuleTables). It does NOT publish fingerprints: AimFacts reads the max run speeds, so a
-// changed set moves its fingerprint, and the caller publishes it (the startup publish in main
-// runs after the legacy weapons import; ApplyExtraction publishes inside its own transaction).
-// An identical set writes
-// nothing at all: no rewrite, no marking. It is the weapons write the startup import of a
-// legacy weapons.json goes through (packsink.go), with the rows read from the file; an empty
-// slice leaves the table empty. The extraction's own weapon write runs inside
-// ApplyExtraction's transaction (replaceWeaponFactsTx) instead — same marking, one
-// transaction with the rest of the run.
-func (s *Store) ReplaceWeaponFacts(facts []WeaponFact) error {
-	old, err := s.WeaponFacts()
-	if err != nil {
-		return err
-	}
-	if sameWeaponFacts(old, facts) {
-		return nil
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the weapon facts: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := replaceWeaponFactsTx(tx, facts); err != nil {
-		return err
-	}
-	if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// replaceWeaponFactsTx is ReplaceWeaponFacts inside the caller's transaction.
+// replaceWeaponFactsTx replaces every weapons row with facts (delete then
+// insert) inside the caller's transaction — ApplyExtraction's, which decides
+// whether the set CHANGED (sameWeaponFacts) before opening it and marks the
+// weapons-touching metrics behind when it did.
 func replaceWeaponFactsTx(tx *sql.Tx, facts []WeaponFact) error {
 	if _, err := tx.Exec(`DELETE FROM weapons`); err != nil {
 		return fmt.Errorf("couldn't save the weapon facts: %w", err)

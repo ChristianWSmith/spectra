@@ -57,8 +57,7 @@ type ExtractionWrite struct {
 // tables affected (markRuleInputsChangedTx, the same marking SetEquipmentPrices
 // makes), and it is the ONLY thing that sets rulesChanged. A changed
 // weapon-stat set marks only the weapons-touching metrics behind
-// (bumpRuleAffectedMetrics, the same marking the legacy weapons import
-// makes): nothing in the analysis pass reads weapons, so the library's
+// (bumpRuleAffectedMetrics over weaponRuleTables): nothing in the analysis pass reads weapons, so the library's
 // matches do NOT go behind and rulesChanged stays false — the marked
 // metrics recompute on their next read. A weapon set that equals the stored
 // one is not a change. The prospective analysis fingerprints the caller
