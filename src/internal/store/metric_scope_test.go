@@ -302,7 +302,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 // ReplacePlayerRounds, ReplaceKillTags, ReplaceAliveCounts, ReplaceTradeOpps (match_trade_opps,
 // match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
 // ReplaceEventZones (both of its tables), ReplaceRoundLossBonus, ReplaceRoundFreePistols,
-// ReplaceDeathUtilityTx and RebuildCareerFor. It is the
+// ReplaceTeamSidesTx (matches, rounds, player_stats, round_economy, round_player_sides),
+// ReplaceEntryStreaksTx (round_entries, player_streaks), ReplaceDeathUtilityTx and
+// RebuildCareerFor. It is the
 // oracle the classification
 // (tableClasses in table_classes.go) is checked against, both ways: every name
 // here carries Producers, and every table with Producers is here.
@@ -316,6 +318,8 @@ var analysisComputeWrites = []string{
 	"kill_tags", "trade_kill_tags", "kill_credit", "damage_credit", "clutches", "round_alive_counts", "match_trade_opps", "match_trade_forced_opps",
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "death_utility", "death_drops",
 	"round_loss_bonus", "round_free_pistols",
+	"matches", "rounds", "player_stats", "round_economy", "round_player_sides",
+	"round_entries", "player_streaks",
 	"player_career", "throw_facts",
 	"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills",
 	"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules",
