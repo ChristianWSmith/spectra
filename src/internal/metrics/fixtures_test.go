@@ -1828,7 +1828,7 @@ var builtinSeed = []struct {
 		wantDims: []string{"force", "force", "force", "force", "force", "force", "force", "force"},
 	},
 	{
-		name: "career_eco_force_win_rate", expr: `WITH pr AS (SELECT rsc.class AS cls, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN matches AS m ON m.id = me.match_id AND m.status = 'ready' JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rd.winner <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, '' AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr WHERE pr.cls IN ('eco', 'force')`,
+		name: "career_eco_force_win_rate", expr: `WITH pr AS (SELECT rsc.buy_group AS grp, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN matches AS m ON m.id = me.match_id AND m.status = 'ready' JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rd.winner <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, '' AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr WHERE pr.grp = 'saving'`,
 		scope: "profile", format: "percent", shortName: "",
 		rows: 8, wantValues: []float64{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0},
 	},
@@ -2075,7 +2075,7 @@ var builtinSeed = []struct {
 		interpretation: "Formula: count(round_side_classes rows joined to rounds WHERE class = pistol AND winner = side) — pistol rounds that team won, addressed per team (no partition), over the joined sources.",
 	},
 	{
-		name: "team_eco_force_win_rate", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class IN ('eco', 'force')) AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class IN ('eco', 'force')) THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "team_eco_force_win_rate", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.buy_group = 'saving') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.buy_group = 'saving') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
 		scope: "match", subject: "team", format: "percent", shortName: "",
 		interpretation: "Formula: rounds won on eco or force sides ÷ rounds played on them, addressed per team (no partition), over the joined sources — a percent; the force-only rate is team_force_win_rate.",
 	},

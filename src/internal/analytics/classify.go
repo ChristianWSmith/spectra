@@ -92,6 +92,16 @@ func buyRank(class string) (int, bool) {
 	return 0, false
 }
 
+// buyGroupOf is the side's buy group: "saving" for an eco or force buy (the
+// rounds the eco-and-force win rates count), "" for every other class and for
+// an unknown one. The metrics read the stored group, never the class list.
+func buyGroupOf(class string) string {
+	if class == "eco" || class == "force" {
+		return "saving"
+	}
+	return ""
+}
+
 // buyVerdict is one side's round verdict against the other side's class:
 // "favorite" when its class ranks above the other side's, "underdog" when
 // below, "even" when equal. It is "" (unknown, stored NULL) when either
@@ -197,8 +207,8 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 			Explanation: explanation,
 		})
 		sides = append(sides,
-			RoundSideClass{Round: r.Number, Side: "ct", Class: ct, Why: ctWhy, Verdict: buyVerdict(ct, t)},
-			RoundSideClass{Round: r.Number, Side: "t", Class: t, Why: tWhy, Verdict: buyVerdict(t, ct)},
+			RoundSideClass{Round: r.Number, Side: "ct", Class: ct, Why: ctWhy, Verdict: buyVerdict(ct, t), BuyGroup: buyGroupOf(ct)},
+			RoundSideClass{Round: r.Number, Side: "t", Class: t, Why: tWhy, Verdict: buyVerdict(t, ct), BuyGroup: buyGroupOf(t)},
 		)
 	}
 	return out, sides

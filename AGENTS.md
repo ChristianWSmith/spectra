@@ -722,7 +722,7 @@ The registry, in Compute order, with the tables each one writes:
 - `KillTags`: `kill_tags` (upstream `TradeOpps`)
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
-- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team)
+- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team; `round_side_classes.buy_group` is `saving` for an eco or force side, `analytics.buyGroupOf`, and the eco-and-force metrics read it, never the class list)
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
 - `FlashBlinds`: `utility_flash_blinds`

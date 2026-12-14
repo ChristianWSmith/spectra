@@ -161,6 +161,9 @@ type RoundSideClass struct {
 	// Verdict is the side's round verdict against the other side's class:
 	// favorite | underdog | even, '' = unknown (either class unknown; stored NULL).
 	Verdict string `json:"verdict"`
+	// BuyGroup is the side's buy group for the saving-round metrics: "saving"
+	// when Class is eco or force (analytics.buyGroupOf), '' otherwise.
+	BuyGroup string `json:"buyGroup"`
 }
 
 // PlayerRoundStat is one player_round_stats row: per-player-per-round combat

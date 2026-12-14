@@ -535,6 +535,8 @@ CREATE TABLE IF NOT EXISTS round_side_classes (
 	-- The side's round verdict against the other side's class: favorite | underdog | even;
 	-- NULL when either side's class is unknown (analytics.buyVerdict, stored at analyze time).
 	verdict TEXT,
+	-- The side's buy group (analytics.buyGroupOf): saving for an eco or force buy, '' otherwise.
+	buy_group TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (match_id, round, side)
 );
 
@@ -2736,7 +2738,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: count(round_side_classes rows joined to rounds WHERE class = pistol AND winner = side) — pistol rounds that team won, addressed per team (no partition), over the joined sources.',
  'builtin', CURRENT_TIMESTAMP),
 ('team_eco_force_win_rate', 'Team eco and force win %', '',
- '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class IN (''eco'', ''force'')) AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class IN (''eco'', ''force'')) THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
+ '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.buy_group = ''saving'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.buy_group = ''saving'') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
  'percent',
  'Formula: rounds won on eco or force sides ÷ rounds played on them, addressed per team (no partition), over the joined sources — a percent; the force-only rate is team_force_win_rate.',
  'builtin', CURRENT_TIMESTAMP),
@@ -3322,7 +3324,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_side_dpr', 'Deaths per round', '', '{{DIM_RATE_ZERO_FILL:match_side_rounds:match_side_deaths}}', 'float2', 'Formula: sum(deaths) / sum(rounds recorded) on that side — deaths per round, addressed per player, partitioned by side.', 'builtin', CURRENT_TIMESTAMP),
 ('career_side_apr', 'Assists per round', '', '{{DIM_RATE_ZERO_FILL:match_side_rounds:match_side_assists}}', 'float2', 'Formula: sum(assists) / sum(rounds recorded) on that side — assists per round, addressed per player, partitioned by side.', 'builtin', CURRENT_TIMESTAMP),
 ('career_buy_class_win_rate', 'Round win % by buy class', '', 'WITH {{BUY_CLASS_ROUNDS}} SELECT :steam_id AS subject_key, pr.cls AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr GROUP BY pr.cls', 'percent', 'Formula: rounds won ÷ rounds played, per buy class (round_side_classes). addressed per player, partitioned by buy class.', 'builtin', CURRENT_TIMESTAMP),
-('career_eco_force_win_rate', 'Eco and force win %', '', 'WITH {{BUY_CLASS_ROUNDS}} {{CAREER_HEAD}}1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr WHERE pr.cls IN (''eco'', ''force'')', 'percent', 'Formula: rounds won ÷ rounds played on an eco or force side, addressed per player — the combined outcome of low-investment rounds.', 'builtin', CURRENT_TIMESTAMP),
+('career_eco_force_win_rate', 'Eco and force win %', '', 'WITH pr AS (SELECT rsc.buy_group AS grp, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN matches AS m ON m.id = me.match_id AND {{READY_COND:m}} JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '''' AND rd.winner <> '''' AND rsc.class <> '''') {{CAREER_HEAD}}1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr WHERE pr.grp = ''saving''', 'percent', 'Formula: rounds won ÷ rounds played on an eco or force side, addressed per player — the combined outcome of low-investment rounds.', 'builtin', CURRENT_TIMESTAMP),
 ('career_buy_class_rounds', 'Rounds by buy class', '', 'WITH {{BUY_CLASS_PLAYED}} SELECT :steam_id AS subject_key, pr.cls AS dim, COUNT(*) AS value FROM pr GROUP BY pr.cls', 'int', 'Formula: count of rounds played, per buy class (round_side_classes), won or not. addressed per player, partitioned by buy class.', 'builtin', CURRENT_TIMESTAMP),
 ('career_role_win_rate', 'Round win % by favourite, underdog and even', '', 'WITH {{BUY_ROLE_ROUNDS}} SELECT :steam_id AS subject_key, pr.role AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr GROUP BY pr.role', 'percent', 'Formula: rounds won ÷ rounds played, per role: favorite if the buy class ranks above the other side, underdog if below, even if equal. addressed per player, partitioned by role.', 'builtin', CURRENT_TIMESTAMP),
 ('career_role_rounds', 'Rounds by favourite, underdog and even', '', 'WITH {{BUY_ROLE_ROUNDS}} SELECT :steam_id AS subject_key, pr.role AS dim, COUNT(*) AS value FROM pr GROUP BY pr.role', 'int', 'Formula: count of rounds played, per role (round_side_classes): favorite, underdog or even, as career_role_win_rate. addressed per player, partitioned by role.', 'builtin', CURRENT_TIMESTAMP),
