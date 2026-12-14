@@ -24,9 +24,15 @@ import (
 
 // roundAttrFixturePath is the committed digest of every stored round map on
 // the seven golden demos: for each table, the row count and the sha256 of the
-// "row-key:round" lines in stored order. Regenerate deliberately with
+// "row-key:round" lines in stored order.
 //
-//	go test ./internal/integration -run TestRoundAttributionEquivalence -update
+// Its provenance is the whole point: the digest was captured (2026-12-14)
+// from the OLD import-time attribution — the pre-RoundAttribution extractor
+// in a base-commit tree — so it holds what the import USED to write. Never
+// regenerate it from current code to turn a red green: that would compare
+// new against new and destroy the equivalence the pin proves. Regenerate
+// only when the old-code capture itself is deliberately re-taken, with the
+// diff explained.
 //
 // The attributed rounds must equal this map exactly across the owner's
 // round-boundary re-attribution (import stores the observed round, analysis
@@ -55,6 +61,19 @@ type roundMapDigester struct {
 // committed digest. The parse output is the stored round map: the import
 // writes these rows in slice order, so the key is the slice index (events.seq,
 // the chat and sound and generic insert order).
+//
+// The comparison is UNIVERSE-NARROWED (2026-12-14): the digest is an opaque
+// aggregate over the rows the capture's import knew, so it cannot be keyed
+// per row, and the current pipeline stores a SUPERSET of that universe — the
+// 2026-12-14 pickup expansion ("extract: store every item_pickup with its
+// category") added a weapon_pickup row for every knife/C4/armour acquisition
+// the old import dropped, renumbering events.seq behind them.
+// storedRounds therefore keeps only the rows in the fixture's universe
+// (roundAttrInFixture) and renumbers them in stored order, so the digest
+// still pins EVERY row the fixture knows about — count, order and round —
+// exactly as before; rows only the new import stores (the "other" pickups)
+// are out of this pin's scope and are covered by the extract unit tests and
+// the drops goldens. A digest mismatch on a kept row still fails loudly.
 func TestRoundAttributionEquivalence(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo round equivalence in -short mode")
@@ -110,7 +129,7 @@ var roundAttrTables = []string{"events", "generic_events", "chat", "sound_events
 // where it was dispatched.
 func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
 	em := &models.ExtractedMatch{
-		Match:   models.Match{Map: "de_test", TickRate: 64},
+		Match: models.Match{Map: "de_test", TickRate: 64},
 		Rounds: []models.Round{
 			{Number: 1, Winner: "t", Reason: "TargetBombed", StartTick: 100, EndTick: 900},
 			{Number: 2, Winner: "ct", Reason: "CTWin", StartTick: 1000, EndTick: 1900},
@@ -215,7 +234,10 @@ func (d *roundMapDigester) sum() roundMapDigest {
 
 // storedRounds stores one parse in a fresh analytics database, runs the
 // RoundAttribution derivation and returns every round table's stored round by row
-// key order (the attributed round every reader sees).
+// key order (the attributed round every reader sees), narrowed to the
+// fixture's row universe: events rows the capture's import did not store (the
+// "other" pickups) are dropped and the rest renumbered in stored order, which
+// is exactly the index space the digest was captured in.
 func storedRounds(t *testing.T, m *models.ExtractedMatch) map[string][]int {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "round_attribution.db")
@@ -245,15 +267,32 @@ func storedRounds(t *testing.T, m *models.ExtractedMatch) map[string][]int {
 		if key == "" {
 			key = "rowid"
 		}
-		rows, err := db.Query(`SELECT round FROM `+table+` WHERE match_id = ? ORDER BY `+key, gid)
+		cols := "round"
+		if table == "events" {
+			cols = "round, kind, detail_json"
+		}
+		rows, err := db.Query(`SELECT `+cols+` FROM `+table+` WHERE match_id = ? ORDER BY `+key, gid)
 		if err != nil {
 			t.Fatalf("read %s.round: %v", table, err)
 		}
 		var rounds []int
+		outside := 0
 		for rows.Next() {
 			var r int
-			if err := rows.Scan(&r); err != nil {
-				t.Fatalf("scan %s.round: %v", table, err)
+			if table != "events" {
+				if err := rows.Scan(&r); err != nil {
+					t.Fatalf("scan %s.round: %v", table, err)
+				}
+				rounds = append(rounds, r)
+				continue
+			}
+			var kind, detail string
+			if err := rows.Scan(&r, &kind, &detail); err != nil {
+				t.Fatalf("scan %s row: %v", table, err)
+			}
+			if !roundAttrInFixture(t, kind, detail) {
+				outside++
+				continue
 			}
 			rounds = append(rounds, r)
 		}
@@ -261,9 +300,32 @@ func storedRounds(t *testing.T, m *models.ExtractedMatch) map[string][]int {
 			t.Fatalf("read %s.round: %v", table, err)
 		}
 		_ = rows.Close()
+		if outside > 0 {
+			t.Logf("%s: %d rows outside the fixture's universe (the stored pickups the capture's import dropped)", table, outside)
+		}
 		out[table] = rounds
 	}
 	return out
+}
+
+// roundAttrInFixture reports whether a stored events row belongs to the row
+// universe the fixture captured. The capture's import stored a weapon_pickup
+// only for gun/util/kit items (dropCat's non-empty classes); since the
+// 2026-12-14 pickup expansion every item_pickup is stored, with the
+// knife/C4/armour/unknown acquisitions stamped cat "other" — exactly the rows
+// the capture did not know. Every other kind is in the universe unchanged.
+func roundAttrInFixture(t *testing.T, kind, detail string) bool {
+	t.Helper()
+	if kind != models.EventWeaponPickup {
+		return true
+	}
+	var d struct {
+		Cat string `json:"cat"`
+	}
+	if err := json.Unmarshal([]byte(detail), &d); err != nil {
+		t.Fatalf("parse the %s detail payload %q: %v", kind, detail, err)
+	}
+	return d.Cat != "other"
 }
 
 // parseRoundAttrDemo parses one demo file (zstd or raw) with the import's
