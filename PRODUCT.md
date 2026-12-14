@@ -108,7 +108,11 @@ differentiators:
   major versions only.
 - **The manual stays in lockstep:** any change that alters user-visible
   behavior, surfaces, or wording updates the user guide in the SAME
-  change — the manual is never a follow-up.
+  change — the manual is never a follow-up. **Exception (owner,
+  2026-12-14): content notices are exempt** — a notice appears in place,
+  explains itself, and needs no guide section; the owner may further
+  revise this rule toward "working surfaces only" (self-explanatory
+  transient copy out of scope) — until then, this is the one carve-out.
 
 ### Facts, metrics and records — every number has a class
 
