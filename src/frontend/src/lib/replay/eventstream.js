@@ -103,8 +103,8 @@ export function detailOf(map, seq) {
   return map.get(seq) || { detailJson: '', rawJson: '' };
 }
 
-// loadMetaDocument resolves the sidecar's meta.json (the match facts the side and
-// team clauses read: roundSides, sideSwitches, roster), or null when absent.
+// loadMetaDocument resolves the sidecar's meta.json (the match facts the side clause
+// reads: roundSides; the team clause reads the analysis stream's teams rows, see feed.js), or null when absent.
 export function loadMetaDocument(matchId) {
   return document(matchId, 'meta');
 }

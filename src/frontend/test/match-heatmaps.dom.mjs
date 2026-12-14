@@ -103,7 +103,7 @@ const strip = (src) => src.replace(/from '(?:\.\.\/)+strings\/index\.js'/g, `fro
 
 // Plain-ESM deps copied verbatim, at the layout the panel's ../../ imports expect.
 for (const rel of [
-  'heatramp.js', 'heatkinds.js', 'heatselect.js', 'rounds.js', 'teams.js', 'sideparity.js',
+  'heatramp.js', 'heatkinds.js', 'heatselect.js', 'rounds.js', 'teams.js',
   'definitions.js', 'fmt.js', 'nav.js', 'router.js', 'players.js', 'viewstate.svelte.js',
   'download.js', 'save.js', 'workstate.svelte.js', 'replay/landmarks.js', 'components/mapxform.js',
 ]) {

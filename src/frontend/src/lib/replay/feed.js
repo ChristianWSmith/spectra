@@ -68,6 +68,7 @@ import {
   loadSoundStream,
 } from './eventstream.js';
 import { loadAnalysisOverlay, mergeAnalysis } from './analysisoverlay.js';
+import { CURRENT, PENDING, loadAnalysisStream, teamRows } from './analysisstream.js';
 import { filterEventRows } from './rowfilter.js';
 
 // The feed's page size: a page read requests size+1 (the probe row that
@@ -204,13 +205,17 @@ const typedSource = {
 // facts the side and team clauses read. A match without its rows stream is
 // unavailable: the read rejects, never an empty list.
 async function typedRows(matchId) {
-  const [stream, overlay, meta] = await Promise.all([
+  const [stream, overlay, meta, analysis] = await Promise.all([
     loadRowsStream(matchId),
     loadAnalysisOverlay(matchId),
     loadMetaDocument(matchId),
+    loadAnalysisStream(matchId).catch(() => ({ state: PENDING, doc: null })),
   ]);
   if (!stream) throw new Error('replay rows unavailable');
-  return { rows: mergeAnalysis(stream, overlay), facts: meta };
+  // The team clause reads the analysis stream's teams rows; a pending analysis has none
+  // (facts.teams null: the team clause is refused, never guessed).
+  const teams = analysis.state === CURRENT ? teamRows(analysis) : null;
+  return { rows: mergeAnalysis(stream, overlay), facts: meta ? { ...meta, teams } : null };
 }
 
 // typedPage — one page of the typed list: the filter's rows from offset, at most

@@ -99,8 +99,7 @@ const svelteCompile = (src, filename, out) => {
 };
 
 // Plain-ESM deps copied verbatim with their relative layout intact
-// (fmt → rounds, nav → router + replay/landmarks → rounds, teams →
-// sideparity) — the same copy the landmark-row / stat-card drivers do.
+// (fmt → rounds, nav → router + replay/landmarks → rounds) — the same copy the landmark-row / stat-card drivers do.
 // viewstate.svelte.js is Combat's view-state registry (match-scoped
 // seed/remember — see its header; plain JS, copied raw).
 // The modules the panels reach are copied by closure (test/copy-closure.mjs): a panel's new
@@ -110,7 +109,6 @@ copyClosure({
   dir,
   entries: [
     'rounds.js',
-    'sideparity.js',
     'router.js',
     'nav.js',
     'teams.js',

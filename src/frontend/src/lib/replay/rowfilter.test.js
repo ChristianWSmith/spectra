@@ -44,6 +44,16 @@ test('side and team without facts are refused, not guessed', () => {
   assert.throws(() => filterEventRows(rows, { kinds: ['chat'] }), RowFilterUnsupported);
 });
 
+// The team clause reads the analysis stream's teams rows: a pending analysis (teams
+// null) refuses it, even with the meta facts present; the side clause still answers.
+test('a team filter while the analysis is pending is refused, not guessed', () => {
+  const match = fixture.matches[0];
+  const rows = [...expandRows(match.rows), ...expandRows(match.analysisRows)].sort((a, b) => a.seq - b.seq);
+  assert.throws(() => filterEventRows(rows, { team: 'ct' }, { facts: { ...match.facts, teams: null } }), RowFilterUnsupported);
+  assert.doesNotThrow(() => filterEventRows(rows, { side: 'ct' }, { facts: { ...match.facts, teams: null } }));
+});
+
+
 test('the matrix covers non-empty and empty answers', () => {
   const all = fixture.matches.flatMap((m) => m.cases.filter((c) => c.seqs));
   assert.ok(all.some((c) => c.seqs.length > 0));

@@ -11,11 +11,13 @@
 // internal/integration TestGoldenReplayFeedFilterFixture regenerates that
 // fixture from the store's own GetEvents (the SQL oracle) and fails on drift.
 //
-// Side and team read the match facts meta.json carries (roundSides,
-// sideSwitches, roster): the side AT the event's round (round_player_sides)
-// and the team's start-side identity (rules.StartSide over the switch count,
-// compared with the endpoint's final side). A side or team filter with no
-// facts throws RowFilterUnsupported rather than guessing.
+// Side reads the match facts meta.json carries (roundSides): the side AT the
+// event's round (round_player_sides). Team reads the analysis stream's teams
+// block (facts.teams, the TeamSides rows: the team on each side of each round):
+// the player's team in the event's round is the team on the side they held
+// that round. A side or team filter with no facts throws RowFilterUnsupported,
+// and a team filter while the analysis is pending (facts.teams null) throws
+// too: never a guess.
 //
 // Analysis-owned kinds (ANALYSIS_KINDS, the death drops) are not rows.json
 // rows. The caller merges them into `rows` from the analysis seam
@@ -26,7 +28,6 @@
 // (seq, then sub), so the filtered list is already ordered; offset and
 // limit slice it the way eventWhere's LIMIT/OFFSET do.
 
-import { startSideFor } from '../sideparity.js';
 
 // ROW_KINDS mirrors sidecar.ReplayRowKinds (internal/sidecar/rows.go). The
 // Go fixture test pins this list against the fixture, which carries the
@@ -99,20 +100,22 @@ function inRect(x, y, box) {
   return x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
 }
 
-// sideIndexOf reads the meta facts the side and team clauses need.
+// sideIndexOf reads the meta facts the side clause needs and the teams rows the
+// team clause needs (facts.teams: [{round, teamOnCT, teamOnT}], null when pending).
 export function sideIndexOf(facts) {
   const sideAt = new Map();
   for (const rs of facts.roundSides || []) sideAt.set(`${rs.round}\u0001${rs.steamId}`, rs.side);
-  const finalSide = new Map();
-  for (const p of facts.roster || []) finalSide.set(p.steamId, p.side);
-  return { sideAt, finalSide, switches: facts.sideSwitches || 0 };
+  const teamsAt = facts.teams ? new Map() : null;
+  for (const t of facts.teams || []) teamsAt.set(t.round, { ct: t.teamOnCT, t: t.teamOnT });
+  return { sideAt, teamsAt };
 }
 
-// finalSideForTeam mirrors store.finalSideForTeam: the final side whose start
-// side is the team key (rules.StartSide, here sideparity.js startSideFor).
-function finalSideForTeam(team, switches) {
-  for (const fs of ['ct', 't']) if (startSideFor(fs, switches) === team) return fs;
-  return '';
+// teamOfPlayerIn is the team a player belonged to in a round: the team on the side
+// they held that round ('' when either is unknown: never a guess).
+function teamOfPlayerIn(index, round, steam) {
+  const side = index.sideAt.get(`${round}\u0001${steam}`);
+  const sides = index.teamsAt.get(round);
+  return side && sides ? sides[side] || '' : '';
 }
 
 // endpointScope mirrors store.endpointScopeClause for one endpoint predicate:
@@ -142,9 +145,9 @@ function matcherFor(filter, facts) {
   let index = null;
   if (sideOn || teamOn) {
     if (!facts) throw new RowFilterUnsupported('facts');
+    if (teamOn && !facts.teams) throw new RowFilterUnsupported('team');
     index = sideIndexOf(facts);
   }
-  const teamFinal = teamOn ? finalSideForTeam(teamValue, index ? index.switches : 0) : '';
 
   const kinds = Array.isArray(f.kinds) ? f.kinds : [];
   for (const k of kinds) {
@@ -168,10 +171,10 @@ function matcherFor(filter, facts) {
 
   const ids = player.ids;
   const sidePred = (r) => (steam) => index.sideAt.get(`${r.round}\u0001${steam}`) === sideValue;
-  const teamPred = (steam) => teamFinal !== '' && index.finalSide.get(steam) === teamFinal;
+  const teamPred = (r) => (steam) => teamOfPlayerIn(index, r.round, steam) === teamValue;
   return (r) => {
     if (sideOn && !endpointScope(r, scrub(f.killRole), sidePred(r))) return false;
-    if (teamOn && !endpointScope(r, scrub(f.killRole), teamPred)) return false;
+    if (teamOn && !endpointScope(r, scrub(f.killRole), teamPred(r))) return false;
     if (roundFrom !== 0 && !(r.round >= roundFrom)) return false;
     if (roundTo !== 0 && !(r.round <= roundTo)) return false;
     if (kindSet.size > 0 && !kindSet.has(r.kind)) return false;

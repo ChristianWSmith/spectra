@@ -533,46 +533,15 @@ function sideTag(side, name) {
   return `${side === 'ct' ? 'CT' : 'T'} ${name}`;
 }
 
-// sideFromFlags — THE canonical per-frame side rule:
-// the q16 side bits (flags bits 2-3: 1 = t, 2 = ct) with a
-// caller-supplied fallback for frames whose bits are 0 — a dead player's
-// frame or an unassigned team, where the slot's final side
-// (meta.players[].side) is all the data there is. Exported so Replay's
-// player-card columns resolve the SAME side at the playhead:
-// createRenderer's sideAtFrame and the Replay columns both go through
-// it — there is no second copy of the bit arithmetic anywhere.
-export function sideFromFlags(flagsByte, finalSide = '') {
+// sideFromFlags — THE canonical per-frame side rule: the q16 side bits (flags
+// bits 2-3: 1 = t, 2 = ct), '' for a frame whose bits are 0 (a dead player's frame,
+// or an unassigned team). The frame carries no side then; the caller reads the
+// STORED side of the round instead (createRenderer's sideAtFrame through
+// lib/replay/sides.js), never a walk-back and never the roster's final side.
+// Exported so Replay's player-card columns decode the SAME bits.
+export function sideFromFlags(flagsByte) {
   const b = (flagsByte >> 2) & 3;
-  return (b === 1 ? 't' : b === 2 ? 'ct' : '') || finalSide || '';
-}
-
-// columnSideFromFlags(flagsList, frame, floor) — the team's side AT
-// `frame` read from its members' per-frame bits (bits only, no final
-// side: the caller owns that fallback). flagsList is one flags array per
-// member (null for an unknown slot). A dead member's frames carry side
-// bits 0, so when EVERY member is dead the frame itself says nothing:
-// walk back frame by frame (never before `floor`, the current round's
-// start frame) and take the most recent frame where any member carries
-// bits. If the round window holds none, the walk reopens to the whole
-// stream (floor 0) before giving up. Returns '' when no bits exist at
-// all, which is the caller's cue to use the final side.
-export function columnSideFromFlags(flagsList, frame, floor = 0) {
-  const lists = (flagsList || []).filter((f) => f && f.length);
-  if (!lists.length || !Number.isInteger(frame)) return '';
-  const top = Math.min(frame, Math.max(...lists.map((f) => f.length)) - 1);
-  const scan = (lo) => {
-    for (let f = top; f >= lo; f--) {
-      for (const flags of lists) {
-        if (f < flags.length) {
-          const side = sideFromFlags(flags[f]);
-          if (side) return side;
-        }
-      }
-    }
-    return '';
-  };
-  const lo = Number.isInteger(floor) && floor > 0 ? floor : 0;
-  return scan(lo) || (lo > 0 ? scan(0) : '');
+  return b === 1 ? 't' : b === 2 ? 'ct' : '';
 }
 
 // aliveCountsBySide — THE per-side alive tally behind the score box's
@@ -1324,7 +1293,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   let cssH = 0;
 
   let store = data; // parsed positions
-  let slotSides = (players || []).map((p) => p.side);
+  // The stored round sides (lib/replay/sides.js sideIndex: meta.roundSides and the
+  // analysis teams rows), pushed by setSideIndex. Null until the view pushes it.
+  let sides = null;
   let slotNames = (players || []).map((p) => p.name || '');
   let pack = null; // map pack meta.json or null
   let packTf = null; // makeTransform(meta) output — the canonical
@@ -2340,6 +2311,14 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // setSideIndex(index): lib/replay/sides.js sideIndex over the match's stored
+  // rounds, round sides and teams rows. The dead-frame side and the thrower and
+  // smoke tints read it; a pending analysis pushes an index with no teams rows.
+  function setSideIndex(index) {
+    sides = index || null;
+    draw();
+  }
+
   function panBy(dx, dy) {
     if (camMode === 'smart') takeOver(); // manual drag → free camera
     const s = cam.fit * cam.zoom;
@@ -2886,15 +2865,18 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     return lvl;
   }
 
-  // sideAtFrame resolves a slot's side at frame f through the ONE
-  // canonical rule (module-level sideFromFlags): the per-frame side bits
-  // (q16 — sides flip at halftime), falling back to the slot's final
-  // side from meta. The fallback is not a legacy shim: the side bits are
-  // 0 (unknown) whenever the slot carries no payload that frame (dead
-  // player) or the extractor saw an unassigned team, and the final-side
-  // table is all we have for those frames.
+  // sideAtFrame resolves a slot's side at frame f: the per-frame side bits
+  // (module-level sideFromFlags, q16 — sides flip at halftime) when the frame
+  // carries them, else the player's STORED side in the frame's round
+  // (round_player_sides through sides.js). A dead frame carries no bits, and
+  // its round's stored side is the side the player held; the roster's final
+  // side is never used (it is the wrong side after a halftime switch).
   function sideAtFrame(slot, f) {
-    return sideFromFlags(store.slots[slot].flags[f], slotSides[slot]);
+    const bits = sideFromFlags(store.slots[slot].flags[f]);
+    if (bits) return bits;
+    if (!sides || !store.ticks || !(f >= 0 && f < store.ticks.length)) return '';
+    const p = players ? players[slot] : null;
+    return sides.playerSide(p && p.steamId != null ? String(p.steamId) : '', sides.roundOfTick(store.ticks[f]));
   }
 
   // throwerSideAt — the util-flight tint source: the THROWER's side at
@@ -5824,6 +5806,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setDropLayers,
     setKitEvidence,
     setStateIndex,
+    setSideIndex,
     setData,
     panBy,
     zoomAt,
