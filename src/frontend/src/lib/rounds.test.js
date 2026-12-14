@@ -312,8 +312,8 @@ test('roundIndexLabel: negative indices map to K/W letters', () => {
   assert.equal(roundIndexLabel(null), '');
 });
 
-// scoreThrough — the scoreline-at-a-round aggregate (RoundDetail's
-// scoreline, Replay's HUD score). Characterized against the inline
+// scoreThrough — the scoreline-at-a-round aggregate (Replay's
+// HUD score). Characterized against the inline
 // formula RoundDetail used before it moved here: cumulative counted
 // wins with `number <= round`.
 // The rows carry the stored winning TEAM (winnerTeam: rounds.winner_team) scoreThrough reads.

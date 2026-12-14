@@ -10,8 +10,8 @@ import './compile-worker-node.mjs';
 //     byte-identical inline chip) is pinned MOUNTED in
 //     library.dom.mjs Section G;
 //   - harness-backed views pin their own loading states in their own
-//     drivers (library L, combat K, round-detail G, compare-rounds,
-//     profiles H, econ-tables for Match; map-pack-prompt F/F2 pin the
+//     drivers (library L, combat K, profiles H, econ-tables for Match;
+//     map-pack-prompt F/F2 pin the
 //     prompt's side of the 2026-11-17 rework — NO progress widget left
 //     in the popup, the floating indicator owns extraction progress);
 //   - Heatmaps lives in heatmap-layer.dom.mjs (section N);

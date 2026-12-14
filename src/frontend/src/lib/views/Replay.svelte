@@ -1100,7 +1100,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   // The export is the FEED's rows only (Q3a: no chat can reach it — the
-  // chat-line rule stays in fmt.chatLine for RoundDetail's own chat list).
+  // chat-line composition stays in fmt.chatLine, outside the export).
   function exportCSV() {
     closeExport();
     return download(
@@ -2125,10 +2125,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // --- Keep-alive entry seed (entry-once PER DISTINCT SEED) -----------------
   // A same-id navigation ACTIVATES this instance instead of remounting it,
   // so a fresh entry seed arriving mid-session must apply HERE: the round
-  // watch/drill links' STAMPED ?tick= (Economy's stat cards, RoundDetail's /
-  // Combat's / Utility's scoped entries — the ?roundFrom=/?roundTo=
+  // watch/drill links' STAMPED ?tick= (Economy's stat cards, Combat's /
+  // Utility's scoped entries — the ?roundFrom=/?roundTo=
   // beside it is feed filter and NEVER seeks), Combat's and Utility's ▶
-  // links (?tick= + usually ?loop=), RoundDetail's tick links. The
+  // links (?tick= + usually ?loop=), the Rounds tab's watch-round and
+  // expanded-detail links. The
   // OPPOSITE must keep holding: identical-value query churn never moves
   // the playhead or the loop — filter edits that keep ?tick=/?loop=
   // (navigateFilter re-pins them), every expandReplayHash round trip
@@ -3990,9 +3991,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
       </div>
       <div class="rp-ribbon">
         {#if rounds.length}
-          <!-- The canonical RoundStrip (Match header / RoundDetail keep
-               their navigation behavior; here onselect seeks the replay
-               to the round's start tick through the round→tick rule). -->
+          <!-- The canonical RoundStrip (Replay passes onselect, which
+               seeks the replay to the round's start tick through the
+               round→tick rule; without it the strip's own round-page
+               navigation applies). -->
           <RoundStrip
             {rounds}
             current={roundAtPlayhead ? roundAtPlayhead.number : 0}

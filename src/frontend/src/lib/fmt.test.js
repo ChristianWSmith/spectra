@@ -357,7 +357,7 @@ test('normTickRate is the shared >0 ? :64 fallback', () => {
 // Both go through the one round-relative arithmetic (intoRoundSeconds):
 // (tick − round.startTick) at the match rate with the match-relative
 // fallback — never a negative readout. The chat clock is pinned here as
-// characterization (its cells render in the Replay feed and RoundDetail);
+// characterization (its cell renders in Replay's selected-row detail);
 // roundClock is the Utility rows' round-relative time (the row time is
 // into THAT round, not into the overall game).
 

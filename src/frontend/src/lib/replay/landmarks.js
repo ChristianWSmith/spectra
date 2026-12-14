@@ -798,8 +798,7 @@ export function normalizeWorld(ev) {
 // concern — lib/fmt.js chatClock — not part of the row.
 // KEPT (not dead): no FEED SOURCE produces chat rows since Q3a cut the
 // chat category, but the chat ROW SHAPE is still vocabulary — the shared
-// LandmarkRow renders it (pinned by landmark-row.dom.mjs), RoundDetail
-// shows the same ChatRow vocabulary through its own round-chat list, and
+// LandmarkRow renders it (pinned by landmark-row.dom.mjs), and
 // a surface that lists chat again just re-registers a source (feed.js'
 // chatSource is the deleted template). Removing this would cascade into
 // LandmarkRow's chat display contract for no product gain.

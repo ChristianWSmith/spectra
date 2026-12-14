@@ -155,9 +155,8 @@
 
   // Analytics (M3): the Rounds tab's Class column left THIS view (W3a —
   // the table opens with its far-left watch column instead), so the
-  // per-side buy-class read (store.GetEconomy, the canonical read the
-  // Economy tab and RoundDetail's Economy card still share) is no longer
-  // fetched here — only warmed through the analytics warm below.
+  // per-side buy-class read is not fetched here at all any more — only
+  // the round-classes read is warmed through the analytics warm below.
   // The per-player KAST path (combatBySteam + its fetch + the combatError
   // panel) died with the dogfooding conversion (W2) — KAST% is a pinned
   // metric column now.

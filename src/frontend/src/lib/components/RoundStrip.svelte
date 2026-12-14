@@ -1,7 +1,7 @@
 <script>
 // Round progression strip: one cell per round, winner-tinted, click to
-// open the round. `current` highlights the round being viewed
-// (RoundDetail); 0 means "none" — round numbers are never 0. Every
+// open the round. `current` highlights the round being viewed (Replay's
+// playhead round); 0 means "none" — round numbers are never 0. Every
 // STORED round is counted play (the extractor discards knife/warmup
 // rounds at ingest), so all cells render; a legacy pre-reprocess row
 // with a negative index still shows the canonical W/K display label from
@@ -43,8 +43,10 @@ let {
   // Optional IN-PLACE round picker (Replay's round ribbon): when set, a
   // cell click calls onselect(r.number) instead of navigating to the
   // round page — the host decides what "open round N" means there (a
-  // seek, a filter, …). Null (Match header, RoundDetail) keeps the
-  // canonical nav(buildHash('/match/…/round/…')) behavior.
+  // seek, a filter, …). Null (no shipped caller passes it — Replay
+  // always supplies one) keeps the canonical
+  // nav(buildHash('/match/…/round/…')) behavior — that legacy link now
+  // redirects to the Rounds tab.
   onselect = null,
 } = $props();
 

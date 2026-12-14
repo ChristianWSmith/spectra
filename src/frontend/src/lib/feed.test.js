@@ -469,7 +469,7 @@ test('landmarkExportRows flattens the feed into canonical columns', () => {
   // Q3a: no chat can reach a feed export any more — the chat-LINE half
   // of this projection (precomposeChatLabels + the [T]/[CT] side
   // indication) left WITH the chat source. The chat ROW shape itself
-  // stays in landmarks.normalizeChat (RoundDetail + LandmarkRow).
+  // stays in landmarks.normalizeChat (LandmarkRow's chat row).
   const rows = [
     normalizeEvent({ id: 1, seq: 0, tick: 10, round: 1, kind: 'kill', attackerName: 'a', victimName: 'b', weapon: 'ak47', dmg: 100 }, {}),
     normalizeGeneric({ rowId: 7, name: 'item_purchase', tick: 11, round: 1, payloadJson: '{}', who: 'alice', label: 'alice bought AK-47' }, 'buys'),

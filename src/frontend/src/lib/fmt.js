@@ -24,8 +24,8 @@ export function intoRoundSeconds(tick, round, tickRate) {
 // offset fall back to a match-relative
 // clock (tick / tickRate) — plain "m:ss", never a negative; keep it
 // simple. The raw tick stays in the cell's title tooltip. This is THE
-// chat clock (the Replay feed's chat rows and RoundDetail's round chat
-// both render it).
+// chat clock: the round-relative clock a chat row's detail cell shows
+// (Replay's selected-row detail, `selected.source === 'chat'`).
 export function chatClock(c, roundByNumber, tickRate) {
   const r = (roundByNumber || new Map()).get(c.round);
   if (r && isCounted(r)) {
