@@ -101,6 +101,89 @@ func TestRoundAttributionEquivalence(t *testing.T) {
 // roundAttrTables is the fixed table order of the digest map.
 var roundAttrTables = []string{"events", "generic_events", "chat", "sound_events"}
 
+// TestBombHandoutBelongsToTheStartingRound pins the C4 hand-out's half of the
+// boundary rule end to end: the game dispatches the hand-out on the next
+// round's start tick before RoundStart, so the import stores the round that
+// was open at dispatch (observed_round — extract pins that half in
+// extract.TestBombHandoutKeepsDispatchRoundAtImport), and RoundAttribution
+// moves the row to the round starting on that tick. A mid-round pickup stays
+// where it was dispatched.
+func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
+	em := &models.ExtractedMatch{
+		Match:   models.Match{Map: "de_test", TickRate: 64},
+		Rounds: []models.Round{
+			{Number: 1, Winner: "t", Reason: "TargetBombed", StartTick: 100, EndTick: 900},
+			{Number: 2, Winner: "ct", Reason: "CTWin", StartTick: 1000, EndTick: 1900},
+		},
+		Events: []models.Event{
+			{Tick: 300, Round: 1, Kind: models.EventBombPickup, Attacker: "76561198000000002"},
+			// Round 2's hand-out, dispatched on its start tick before
+			// RoundStart: round 1 was still the round open at dispatch.
+			{Tick: 1000, Round: 1, Kind: models.EventBombPickup, Attacker: "76561198000000002"},
+		},
+	}
+	dbPath := filepath.Join(t.TempDir(), "bomb_handout.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open the store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	gid, err := st.CreateMatchRow("bomb-handout.dem", "sha-bomb-handout", 0)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := st.SaveExtracted(gid, em); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	// The import's fact: both rows sit on the round open at dispatch, and
+	// observed_round keeps it even where the round column will move.
+	assertPickupRounds(t, st, gid, "import", []pickupRow{
+		{300, 1, 1},
+		{1000, 1, 1},
+	})
+	if err := analytics.AttributeRounds(st, gid); err != nil {
+		t.Fatalf("AttributeRounds: %v", err)
+	}
+	// The attributed rule: the hand-out belongs to the round starting on its
+	// tick; observed_round is untouched.
+	assertPickupRounds(t, st, gid, "attributed", []pickupRow{
+		{300, 1, 1},
+		{1000, 2, 1},
+	})
+}
+
+// pickupRow is one stored bomb_pickup's (tick, round, observed_round).
+type pickupRow struct{ tick, round, observed int }
+
+// assertPickupRounds checks the stored (tick, round, observed_round) of every
+// bomb_pickup row of one match against want, in insertion order.
+func assertPickupRounds(t *testing.T, st *store.Store, gid int64, phase string, want []pickupRow) {
+	t.Helper()
+	res, err := st.RunReadOnly(
+		`SELECT tick, round, observed_round FROM events WHERE match_id = ? AND kind = 'bomb_pickup' ORDER BY seq`,
+		[]any{gid}, 10, 5000)
+	if err != nil {
+		t.Fatalf("%s: read the bomb pickups: %v", phase, err)
+	}
+	if len(res.Rows) != len(want) {
+		t.Fatalf("%s: bomb pickups = %d rows, want %d", phase, len(res.Rows), len(want))
+	}
+	for i, w := range want {
+		var got [3]int
+		for j, v := range res.Rows[i] {
+			n, ok := v.(int64)
+			if !ok {
+				t.Fatalf("%s: pickup %d column %d = %T %v, want an integer", phase, i, j, v, v)
+			}
+			got[j] = int(n)
+		}
+		if got != [3]int{w.tick, w.round, w.observed} {
+			t.Fatalf("%s: pickup %d = (tick %d, round %d, observed %d), want (tick %d, round %d, observed %d)",
+				phase, i, got[0], got[1], got[2], w.tick, w.round, w.observed)
+		}
+	}
+}
+
 // roundMapDigests digests every table's stored round map (the attributed rounds
 // the stores hold, in key order).
 func roundMapDigests(rounds map[string][]int) map[string]roundMapDigest {

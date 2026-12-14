@@ -98,10 +98,16 @@ func TestBombPickupEvidence(t *testing.T) {
 	}
 }
 
-// TestBombHandoutBelongsToTheStartingRound: the C4 hand-out on a round's start
-// tick arrives before its RoundStart, and is that round's row, never a pickup
-// after the previous round's explosion.
-func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
+// TestBombHandoutKeepsDispatchRoundAtImport: the C4 hand-out on a round's
+// start tick arrives before its RoundStart, so the round open at dispatch is
+// the PREVIOUS round. The import stores that observed round (Round, stored as
+// observed_round) and never moves a boundary row — the move to the round the
+// hand-out opens is analysis's (analytics.AttributedRound, the RoundAttribution
+// derivation; pinned end to end by
+// integration.TestBombHandoutBelongsToTheStartingRound). The hand-out is thus
+// never read as a pickup inside the previous round's play either: its observed
+// round is a dispatch fact, and attribution re-anchors it.
+func TestBombHandoutKeepsDispatchRoundAtImport(t *testing.T) {
 	const carrier = 76561198000000002
 	pickups := func(a *agg) (rounds []int) {
 		for _, ev := range a.events {
@@ -117,8 +123,11 @@ func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
 	a.roundEnd(900, "t", "Bomb exploded", "", 64)
 	a.bombPickedUp(1000, carrier, "c", nil, nil, nil, "bomb")
 	a.roundStart(1000, false, false, 115, "BOMB TARGET")
-	if got := pickups(a); len(got) != 2 || got[0] != 1 || got[1] != 2 {
-		t.Fatalf("pickup rounds = %v, want [1 2]", got)
+	// Both rows were dispatched while round 1 was the round open at dispatch:
+	// the mid-round pickup belongs to it outright, and the hand-out on round
+	// 2's start tick keeps it as the observed round (analysis moves it to 2).
+	if got := pickups(a); len(got) != 2 || got[0] != 1 || got[1] != 1 {
+		t.Fatalf("pickup observed rounds = %v, want [1 1] (the round open at dispatch)", got)
 	}
 	// A round that is not stored takes its hand-out with it.
 	a.roundEnd(1900, "t", "Elimination", "", 64)
