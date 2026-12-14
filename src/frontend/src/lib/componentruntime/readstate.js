@@ -25,7 +25,9 @@
 //   no-data    -> nodata
 //   behind     -> pending  (owner ruling: a behind metric with no stored row shows the grey pending dot, as processing does)
 //   processing -> pending  (the slot waits; done does not settle)
-//   failed     -> failed   (error = read.error)
+//   failed     -> failed   (error = read.error: a cancelled run's reason, or — for a match-bound
+//                          unit of a match whose analysis failed — the reprocess reason the Go state
+//                          read reports, metriccompute.go AnalysisFailedReason)
 //   disabled   -> failed   (error = the metric-disabled copy: stored, never computed)
 //   not-applicable -> not-applicable (a cross-scope read; metric() decides it by notApplicableFor, no error)
 // Raw resolved values (the record reads, the SQL reads) map by the nodata rule: null, undefined or [] is

@@ -21,10 +21,15 @@ import (
 // spectra:metric-progress, closing each read with spectra:metric-done.
 
 // The state vocabulary (owner-ruled — state only, never a version
-// number; surfaced at metric granularity by GetMetricComputeState):
+// number; surfaced at metric granularity by GetMetricComputeState and per
+// unit by GetMetricStatesBatch):
 //
 //	failed    the user cancelled this metric's run and it has not been
-//	          saved since (its hold is set), and no fresh row exists
+//	          saved since (its hold is set), and no fresh row exists —
+//	          or a match-bound unit of a match whose ANALYSIS FAILED:
+//	          the read gate refuses that unit until the match is
+//	          reprocessed, so it says so instead of pending (its
+//	          Error names which of the two)
 //	fresh     the canonical predicate passes AND rows exist
 //	no-data   nothing pending and nothing stored — the library has no
 //	          units to compute over (an empty library), never a
@@ -40,9 +45,18 @@ const (
 	MetricStateDisabled = "disabled"
 )
 
-// MetricComputeState is ONE metric's answer from GetMetricComputeState.
-// State ∈ {failed, fresh, no-data, behind, disabled}; Error is set for
-// failed only and is the failure text — never a version.
+// AnalysisFailedReason is the Error a failed word carries when the failure is
+// a match's failed ANALYSIS (computeState below), not a cancelled run: the
+// unit's rows will never arrive until the match is reprocessed, so the reason
+// says what to do. It rides the state entry's error field like
+// metrics.CancelledReason does — user-facing copy, domain wording, no
+// implementation noun, tier-1 length.
+const AnalysisFailedReason = "analysis failed — reprocess this match"
+
+// MetricComputeState is ONE metric's answer from GetMetricComputeState (and
+// one entry of a unit's answer in GetMetricStatesBatch). State ∈ {failed,
+// fresh, no-data, behind, disabled}; Error is set for failed only and is the
+// failure text — never a version.
 type MetricComputeState struct {
 	MetricID int64  `json:"metricId"`
 	State    string `json:"state"`
@@ -159,7 +173,9 @@ func (s *MetricsService) GetMetricComputeState() ([]MetricComputeState, error) {
 	}
 	out := make([]MetricComputeState, 0, len(coverage))
 	for _, c := range coverage {
-		out = append(out, computeState(c.MetricID, c.Behind, c.HasFresh, held[c.MetricID], c.Enabled))
+		// The library-wide word names no match, so a failed match's refusal
+		// never reaches it: AnalysisFailed is a per-unit answer only.
+		out = append(out, computeState(c.MetricID, c.Behind, c.HasFresh, held[c.MetricID], c.Enabled, false))
 	}
 	return out, nil
 }
@@ -254,15 +270,18 @@ func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCove
 	}
 	out := make([]MetricComputeState, 0, len(cover))
 	for _, c := range cover {
-		out = append(out, computeState(c.MetricID, c.Behind, fresh[c.MetricID] > 0, held[c.MetricID], c.Enabled))
+		out = append(out, computeState(c.MetricID, c.Behind, fresh[c.MetricID] > 0, held[c.MetricID], c.Enabled, c.AnalysisFailed))
 	}
 	return out, nil
 }
 
 // computeState is the precedence both reads share: disabled, then failed (a
-// cancel hold with no fresh row), then behind, then fresh or no-data by
-// whether any fresh row exists. behind and hasFresh are the read's own scope.
-func computeState(metricID int64, behind, hasFresh, held, enabled bool) MetricComputeState {
+// cancel hold with no fresh row, or a failed match's refused unit), then
+// behind, then fresh or no-data by whether any fresh row exists. behind,
+// hasFresh and analysisFailed are the read's own scope: analysisFailed is the
+// unit's own match verdict (store.UnitCoverage.AnalysisFailed), never another
+// unit's.
+func computeState(metricID int64, behind, hasFresh, held, enabled, analysisFailed bool) MetricComputeState {
 	state := MetricComputeState{MetricID: metricID}
 	switch {
 	case !enabled:
@@ -273,6 +292,14 @@ func computeState(metricID int64, behind, hasFresh, held, enabled bool) MetricCo
 		// saved since (the hold survives a restart).
 		state.State = MetricStateFailed
 		state.Error = metrics.CancelledReason
+	case analysisFailed && !hasFresh:
+		// This unit is keyed to a match whose analysis FAILED: the read
+		// gate's refusal of it (store.AnalysisPending) never clears on its
+		// own, so the pending word would promise a compute that will not
+		// come — the owner ruling says it reports failed with the reason
+		// instead. The refusal itself is unchanged; only its word moved.
+		state.State = MetricStateFailed
+		state.Error = AnalysisFailedReason
 	case behind:
 		state.State = MetricStateBehind
 	case !hasFresh:

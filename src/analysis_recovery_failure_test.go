@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -112,6 +114,140 @@ func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if as.rc.inFlight() != 0 {
 		t.Errorf("startup reconciliation dispatched %d run(s), want 0", as.rc.inFlight())
+	}
+}
+
+// The owner ruling on what a metric cell SAYS of a FAILED match: the read
+// gate's refusal of that match's units is fail-closed and stays (the pins
+// above), but a perpetual pending/behind promises a compute that will never
+// come. A match-bound, analysis-dependent unit of a FAILED match now reports
+// state `failed` with the reprocess reason; every OTHER refusal keeps its
+// word (a ready match waiting on its analysis, a fact-only metric, the
+// library-wide answer).
+func TestFailedMatchMetricUnitsReportFailedState(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "failedmatchstate.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	as := newTestAnalytics(t, st)
+	svc := &MetricsService{st: st}
+
+	// Two match-bound metrics over the same library: one reads an analysis
+	// table (its units the gate refuses), the other only import facts (no
+	// stamp gates it, so a failed match does not stop it computing).
+	save := func(name, expr string) int64 {
+		t.Helper()
+		m, err := svc.SaveMetric(models.MetricRow{
+			Name: name, Scope: "match", Format: "int",
+			Doc: "Formula: " + expr, Expr: expr,
+		})
+		if err != nil {
+			t.Fatalf("SaveMetric(%q): %v", name, err)
+		}
+		return m.ID
+	}
+	depID := save("failedmatch_analysis_unit",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_stats WHERE match_id = :match_id")
+	factID := save("failedmatch_fact_unit",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE match_id = :match_id")
+
+	// The recovery fixture's recipe: one match whose stored rounds carry a
+	// non-numeric number, so its analysis pass fails deterministically and
+	// flips it to FAILED (TestRecoveryAnalysisFailureMarksMatchFailed).
+	failedID := seedReadyMatch(t, st, 1)
+	stampEncounterBuildLive(t, st, failedID)
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	if _, err := raw.Exec(`UPDATE rounds SET number = 'garbage' WHERE match_id = ?`, failedID); err != nil {
+		t.Fatalf("corrupt the stored rounds: %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatalf("close the raw connection: %v", err)
+	}
+	if _, err := as.RecomputeAll(); err != nil {
+		t.Fatalf("RecomputeAll: %v", err)
+	}
+	waitUntil(t, "the recovery batch to drain", func() bool { return as.rc.inFlight() == 0 })
+	waitFollowUpIdle(t, as)
+	if m, err := st.GetMatch(failedID); err != nil || m.Status != models.StatusFailed {
+		t.Fatalf("fixture match status = (%v, %v), want failed", m, err)
+	}
+
+	// A second match that is ready and never analyzed: its refusal is the
+	// ordinary pending one, and it must keep the pending word.
+	readyID := seedReadyMatch(t, st, 2)
+
+	// The refusal itself is UNCHANGED (non-vacuity's other half): the gate
+	// still refuses the failed match's analysis-dependent unit.
+	pending, err := st.AnalysisPending([]string{"player_stats"}, store.RawScope{MatchID: failedID})
+	if err != nil {
+		t.Fatalf("AnalysisPending: %v", err)
+	}
+	if !pending {
+		t.Fatal("AnalysisPending of the failed match = false, want true (the refusal is kept)")
+	}
+
+	statesOf := func(matchID int64) map[int64]MetricComputeState {
+		t.Helper()
+		units, err := svc.GetMetricStatesBatch([]MetricStateUnit{{Scope: "match", ID: strconv.FormatInt(matchID, 10)}})
+		if err != nil {
+			t.Fatalf("GetMetricStatesBatch(%d): %v", matchID, err)
+		}
+		if len(units) != 1 {
+			t.Fatalf("GetMetricStatesBatch(%d) returned %d units, want 1", matchID, len(units))
+		}
+		out := map[int64]MetricComputeState{}
+		for _, s := range units[0].States {
+			out[s.MetricID] = s
+		}
+		return out
+	}
+
+	// THE PIN: the failed match's analysis-dependent, match-bound unit reports
+	// `failed` with the reprocess reason — not pending, not behind, not
+	// no-data.
+	dep := statesOf(failedID)[depID]
+	if dep.State != MetricStateFailed || dep.Error != AnalysisFailedReason {
+		t.Errorf("failed match's analysis unit = %+v, want failed with %q", dep, AnalysisFailedReason)
+	}
+	if dep.Error == metrics.CancelledReason {
+		t.Errorf("failed match's analysis unit carries the cancel reason %q", dep.Error)
+	}
+
+	// The fact-only metric of the SAME failed match is not refused by
+	// analysis, so it keeps its own word (nothing to compute yet: no-data).
+	if fact := statesOf(failedID)[factID]; fact.State != MetricStateNoData {
+		t.Errorf("failed match's fact unit = %+v, want no-data (only the refusal flips)", fact)
+	}
+
+	// Every other refusal keeps its word: the ready match's analysis-dependent
+	// unit is still `behind` (its analysis is owed, not failed), and so is its
+	// fact-only unit.
+	ready := statesOf(readyID)
+	if dep := ready[depID]; dep.State != MetricStateBehind || dep.Error != "" {
+		t.Errorf("ready match's analysis unit = %+v, want behind with no reason", dep)
+	}
+	if fact := ready[factID]; fact.State != MetricStateBehind {
+		t.Errorf("ready match's fact unit = %+v, want behind", fact)
+	}
+
+	// The library-wide word names no match, so it never flips: no metric reads
+	// `failed` there.
+	all, err := svc.GetMetricComputeState()
+	if err != nil {
+		t.Fatalf("GetMetricComputeState: %v", err)
+	}
+	for _, s := range all {
+		if s.State == MetricStateFailed {
+			t.Errorf("library-wide state of metric %d = failed with %q, want no failed word (a unit answer only)", s.MetricID, s.Error)
+		}
 	}
 }
 

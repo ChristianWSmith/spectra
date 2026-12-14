@@ -612,7 +612,11 @@ func (g *ReadGate) reportProgress(rc *readRun, metricID int64) {
 // from old-rule analysis and stamp them fresh at the live rule. A refusal
 // settles the unit with no error and records it in readRun.pending, so the
 // cell keeps the honest behind state and a dependent never reads the refused
-// input's stale rows as NULLs (which would store a partial value).
+// input's stale rows as NULLs (which would store a partial value). The WORD
+// the cell shows for that pending record is the state read's, not this
+// gate's: a refusal of a match whose analysis FAILED is terminal, so the
+// coverage read words it `failed` with the reprocess reason instead
+// (store.UnitCoverage.AnalysisFailed, metriccompute.go).
 func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key unitFlightKey) error {
 	fresh, err := g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, sc)
 	if err != nil {

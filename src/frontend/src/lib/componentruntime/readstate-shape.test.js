@@ -235,6 +235,27 @@ test('stateful.metric settles a no-data metric to nodata', async () => {
   assert.equal(slot.state, 'nodata');
 });
 
+// A match-bound unit of a FAILED match arrives as a failed MetricRead carrying the analysis-failed
+// reason (metriccompute.go AnalysisFailedReason — the read gate refuses the unit for good, so the
+// Go state read says what to do instead of pending). The slot keeps the text verbatim for the cell's
+// tooltip, and the refusals that are NOT a failed match keep their words: behind still maps to
+// pending, no-data to nodata (only the failed-match case flips).
+test('a failed-analysis metric read settles to failed carrying the reprocess reason', async () => {
+  const REASON = 'analysis failed — reprocess this match';
+  const w = wordOfMetricRead(metricRead('failed', { error: REASON }));
+  assert.equal(w.state, 'failed');
+  assert.equal(w.error, REASON);
+
+  const api = metricHarness({ states: [{ metricId: 1, state: 'failed', error: REASON }], values: [] });
+  const slot = api.stateful.metric('kd', { match_id: 5 });
+  await slot.done;
+  assert.equal(slot.state, 'failed');
+  assert.equal(slot.error, REASON);
+
+  assert.equal(wordOfMetricRead(metricRead('behind')).state, 'pending', 'a pending-stamp refusal keeps its word');
+  assert.equal(wordOfMetricRead(metricRead('no-data')).state, 'nodata', 'a fact-only unit keeps its word');
+});
+
 test('stateful.query settles a read with rows to value, and one with no rows to nodata', async () => {
   const withRows = metricHarness({ states: [], values: [], query: { columns: ['n'], rows: [[1]] } });
   const a = withRows.stateful.query('SELECT 1');
