@@ -4,13 +4,13 @@
 // economy view — from extracted events/rounds plus the versioned rules
 // config. Every function is unit-testable with synthetic event sets;
 // Compute is the store orchestration (read → derive → replace → career
-// rebuild). The combat damage conversions are NOT derived here: they
-// are metric seeds — dmg_no_kill / kill_conversion over the EXISTS
-// construct (plan §7 M3, 2026-11-17) —
-// with ONE stored exception: the
-// trade-opportunity counts (tradeopps.go) are derived here at analyze
+// rebuild). The combat damage conversions are stored here as the
+// DamageCredit derivation (the which-damage-counts rule and its HP-capped
+// credit); they are no longer metric seeds — the dmg_no_kill /
+// kill_conversion seeds were retired 2026-12-14. The trade-opportunity
+// counts (tradeopps.go) are stored the same way: derived here at analyze
 // time, stored in match_trade_opps, and read back only as metric rows
-// (`missed_trades` / `match_trade_rate` over that source).
+// (`match_trade_rate` over that source).
 //
 // # Documented v1 limitations (heuristics need UI badges)
 //

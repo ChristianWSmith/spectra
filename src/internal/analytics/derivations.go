@@ -153,7 +153,13 @@ type Derivation struct {
 	Rollup bool
 }
 
-// Derivations is THE registry. Order is the Compute order.
+// Derivations is THE registry, in topological order: every upstream is
+// listed before the derivations that read it. It is NOT literally the order
+// Compute stamps them (compute.go stamps in the order its reads allow —
+// Classify is stamped second although it is registered here past TradeOpps
+// and DeathDrops, TradeOpps after PlayerRounds and KillTags); the registry's
+// order gives computeStampedNames its members, and Compute reports its
+// progress against that count.
 var Derivations = []Derivation{
 	// RoundAttribution moves each event, generic event, chat line and sound event to its attributed
 	// round (analytics.AttributedRound over the observed round the import stored and the rounds' start
