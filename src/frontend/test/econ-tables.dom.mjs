@@ -956,7 +956,6 @@ const dataFor = (countedN, switches = 1) => ({
     ...teamRoleValues(ids, countedN, switches),
   ],
   getMetricComputeState: [],
-  getEconomy: economyRows(countedN),
   // The Economy deaths read is the stored round metric (ruling 41), so the
   // record read is EMPTY here: a view that still read player_round_stats
   // would show dashes and fail the CT/T Deaths cells below.
@@ -1032,15 +1031,13 @@ check('no split-before row exists', splitRows(table).length === 0, JSON.stringif
 
 // C2 (W3a): the Rounds tab's Class column and its per-side chip pins
 // are GONE — the table opens with the far-left watch column instead and
-// no longer reads getEconomy at all (the classError alert died with it).
-// The shared .cmp-class PALETTE rules themselves STAY in m3a/m3b, and
-// the cascade checks below pin them exactly as before (the live chips
-// spell the same palette `.econ-cls`; no surface emits `.cmp-class` any
-// more — the Rounds tab's Class column, the round-detail header and the
-// compare columns that did are all gone).
-// jsdom has no cascade — the rules are the pins (same idiom as the
-// stylesheet pins below). The palette must live ONCE, cover every key
-// through `.cmp-class.<key>`, and leave m3b with no per-class value.
+// no longer reads the economy record at all (the classError alert died
+// with it).
+// The buy-class palette lives in m3a/m3b at `.econ-cls.<key>` only —
+// the `.cmp-class` spelling had no renderer left, so its rule family
+// went with it. jsdom has no cascade — the rules are the pins (same
+// idiom as the stylesheet pins below): the palette must live ONCE,
+// cover every key, and leave m3b with token-only overrides.
 const m3a = readFileSync('public/style-m3a.css', 'utf8');
 const m3b = readFileSync('public/style-m3b.css', 'utf8');
 const paletteRule = (src, sel) => {
@@ -1062,26 +1059,23 @@ const PALETTE = {
   unknown: 'var(--muted)',
 };
 for (const [key, color] of Object.entries(PALETTE)) {
-  const body = paletteRule(m3a, `.cmp-class.${key} {`);
+  const body = paletteRule(m3a, `.econ-cls.${key} {`);
   check(
-    `palette value for ${key} lives at .econ-cls.${key} / .cmp-class.${key} in m3a`,
-    !!body && body.includes(color) && m3a.includes(`.econ-cls.${key},`),
+    `palette value for ${key} lives at .econ-cls.${key} in m3a`,
+    !!body && body.includes(color),
     String(body),
   );
 }
 check(
   'unknown wears the dashed muted chip border (border-color reset to the .chip default)',
-  /border-style:\s*dashed/.test(paletteRule(m3a, '.cmp-class.unknown {') || '') &&
-    /border-color:\s*var\(--border\)/.test(paletteRule(m3a, '.cmp-class.unknown {') || ''),
-  String(paletteRule(m3a, '.cmp-class.unknown {')),
+  /border-style:\s*dashed/.test(paletteRule(m3a, '.econ-cls.unknown {') || '') &&
+    /border-color:\s*var\(--border\)/.test(paletteRule(m3a, '.econ-cls.unknown {') || ''),
+  String(paletteRule(m3a, '.econ-cls.unknown {')),
 );
 check(
-  'cascade: the palette selectors are compound (0,2,0) over m3b flat .cmp-class (0,1,0) — palette wins, load order irrelevant',
-  /\.cmp-class\.(full|force|eco|hero|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
-    /\.cmp-class\s*\{/.test(m3b) &&
-    // m3b may carry per-class rules for the light and colorblind chip borders, but only as tokens: no literal colour.
-    !/\.cmp-class\.[a-z][^{}]*\{[^}]*(#[0-9a-f]{3,8}\b|rgba?\()/i.test(m3b),
-  'm3a palette selector or m3b flat rule missing/overridden',
+  "m3b's per-class .econ-cls overrides carry only tokens — no literal colour",
+  !/\.econ-cls\.[a-z][^{}]*\{[^}]*(#[0-9a-f]{3,8}\b|rgba?\()/i.test(m3b),
+  'a literal colour leaked into a m3b per-class rule',
 );
 
 console.log('D. Economy tab: per-round table — Rounds title, CT/T Deaths columns, watch column, RD header, TEAM names, loss pips');
@@ -1939,7 +1933,7 @@ const dismissInPlace = async (r, needle, stillThere) => {
 // (c) The Economy TAB's own error (Economy.svelte) — its fetch has no
 // in-view re-trigger, so the ✕ is its dismissal. (The Rounds tab's
 // classError alert died with its Class column in W3a — the tab no
-// longer reads getEconomy at all, so there is nothing to fail.)
+// longer reads the economy record at all, so there is nothing to fail.)
 {
   const d = { ...dataFor(13), componentQuery: new Error('eco backend down') };
   root = await showMatch(d, { routeTab: 'Economy' });
