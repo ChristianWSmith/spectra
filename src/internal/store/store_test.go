@@ -292,42 +292,37 @@ func TestSetPositionMeta(t *testing.T) {
 	}
 }
 
-// TestSaveExtractedWritesCappedDmg pins the write half of the ingest-owned
-// `capped_dmg` stamp (owner ruling 2026-11-17 "fix the metric until they
-// match"; M7 weapon-damage gate escalation 2026-11-18): SaveExtracted
-// persists the model field into the events column in eventCols order
-// (hitgroup, dmg, capped_dmg — an arg swap would silently
-// corrupt every damage row). The read path deliberately does NOT carry it
-// (eventRowCols stays un-widened; only the metric expressions read it).
-func TestSaveExtractedWritesCappedDmg(t *testing.T) {
+// TestSaveExtractedWritesVictimHealth pins the write of the damage facts the
+// HP-capped credit is replayed over (victim_health, victim_armor, in eventCols
+// order: an arg swap would silently corrupt every damage row).
+func TestSaveExtractedWritesVictimHealth(t *testing.T) {
 	s := openMem(t)
-	id, err := s.CreateMatchRow("/d/cap.dem", "sha-capped-stamp", 1)
+	id, err := s.CreateMatchRow("/d/vh.dem", "sha-victim-health", 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
 	em := &models.ExtractedMatch{Events: []models.Event{
-		{Tick: 10, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Dmg: 80, CappedDmg: 40},
+		{Tick: 10, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Dmg: 80, VictimHealth: 20, VictimArmor: 7},
 		{Tick: 20, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "300", Dmg: 10}, // default 0
 	}}
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, err := s.db.Query(`SELECT seq, dmg, capped_dmg FROM events WHERE match_id = ? ORDER BY seq`, id)
+	rows, err := s.db.Query(`SELECT seq, dmg, victim_health, victim_armor FROM events WHERE match_id = ? ORDER BY seq`, id)
 	if err != nil {
-		t.Fatalf("query capped_dmg: %v", err)
+		t.Fatalf("query victim facts: %v", err)
 	}
 	defer rows.Close()
-	got := map[int][2]int{}
+	got := map[int][3]int{}
 	for rows.Next() {
-		var seq, dmg, cap int
-		if err := rows.Scan(&seq, &dmg, &cap); err != nil {
-			t.Fatalf("scan capped_dmg: %v", err)
+		var seq, dmg, hp, armor int
+		if err := rows.Scan(&seq, &dmg, &hp, &armor); err != nil {
+			t.Fatalf("scan victim facts: %v", err)
 		}
-		got[seq] = [2]int{dmg, cap}
+		got[seq] = [3]int{dmg, hp, armor}
 	}
-	if got[0] != [2]int{80, 40} || got[1] != [2]int{10, 0} {
-		t.Errorf("(dmg, capped_dmg) = %v, want {0:{80 40} 1:{10 0}} (stamp written in eventCols order, zero value default)",
-			got)
+	if got[0] != [3]int{80, 20, 7} || got[1] != [3]int{10, 0, 0} {
+		t.Errorf("(dmg, victim_health, victim_armor) = %v, want {0:[80 20 7] 1:[10 0 0]}", got)
 	}
 }
 

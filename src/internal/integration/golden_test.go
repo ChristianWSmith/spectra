@@ -123,10 +123,10 @@ var modelEventKinds = []string{
 	// item_pickup rows (buys included — the frontend rule filters them).
 	models.EventWeaponDrop,
 	models.EventWeaponPickup,
-	// grenade_land is the decoy ACTIVATION (models.EventGrenadeLand):
+	// decoy_activated is the decoy ACTIVATION (models.EventDecoyActivated):
 	// the golden demo has no decoys, so its fixture entry is exactly 0
 	// — the one expected diff when this kind was added.
-	models.EventGrenadeLand,
+	models.EventDecoyActivated,
 	// The three FIRE-CUE kinds (models.EventExtinguish … EventFadeOut —
 	// Wave C, extract/sos.go fireCueDefs): de_cache records 4 extinguish
 	// + 4 start_failed rows (66/9 messages pool-wide, none deduping —

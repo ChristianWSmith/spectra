@@ -15,11 +15,14 @@ import "slices"
 // no row here, so a new table can never become readable by accident.
 var tableClasses = map[string]tableClass{
 	// Source facts (extract writes these; Kind is informational).
-	"events":                    {Kind: kindFact, Readable: true},
-	"rounds":                    {Kind: kindFact, Readable: true},
-	"round_economy":             {Kind: kindFact, Readable: true},
-	"chat":                      {Kind: kindFact, Readable: true},
-	"round_player_sides":        {Kind: kindFact, Readable: true},
+	"events": {Kind: kindFact, Readable: true},
+	"rounds": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (winner_team)"},
+	"round_economy": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team)"},
+	"chat": {Kind: kindFact, Readable: true},
+	"round_player_sides": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team)"},
 	"round_player_freeze_equip": {Kind: kindFact, Readable: true},
 	// The freeze-end loadout snapshot beside the values above: a fact table
 	// like its siblings, so a metric may break the same instant's gear down.
@@ -33,7 +36,8 @@ var tableClasses = map[string]tableClass{
 	// pass's own outputs are stamped per derivation — match_derivation_stamps),
 	// so it carries no Producers; metrics that read it go behind through the
 	// match-write path (markTableWriteBehind on 'matches').
-	"matches": {Kind: kindFact, Readable: true},
+	"matches": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (winner_team)"},
 	"players": {Kind: kindFact, Readable: true},
 	"teams":   {Kind: kindFact, Readable: true},
 	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
@@ -63,7 +67,8 @@ var tableClasses = map[string]tableClass{
 	"round_alive_counts": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"AliveCounts"}},
 	// player_stats is an ingest fact again: its trade_kills column (an
 	// analysis output) is retired, the trade kills are the trade_kill_tags rows.
-	"player_stats": {Kind: kindFact, Readable: true},
+	"player_stats": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team, won)"},
 	"player_round_stats": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleTradeWindow}, Producers: []string{"PlayerRounds"}},
 	"match_trade_opps": {Kind: kindAnalysis, Readable: true, RuleAxis: true,

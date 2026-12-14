@@ -1245,9 +1245,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 
-	// No metric work happens here: a stored value is computed when a read
-	// asks for it (LAZY-METRICS-PLAN.md). The import stores the match and
-	// marks it ready, nothing more.
+	// The analyze stage above already ran analytics.Compute, so every
+	// derivation row and stamp for this match is stored by this point. Metric
+	// SQL is not run here: a stored value is computed when a read asks for it
+	// (LAZY-METRICS-PLAN.md). Marking the match ready is the publish point.
 	// Ready only now: the row reads parsing through the analyze stage, so a match whose
 	// analysis is still running (or failed) never shows as ready.
 	if ctx.Err() != nil {
@@ -1616,7 +1617,7 @@ func roundFacts(rows []models.Round) []sidecar.RoundFact {
 	out := make([]sidecar.RoundFact, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, sidecar.RoundFact{
-			Number: r.Number, Winner: r.Winner, WinnerTeam: r.WinnerTeam, Reason: r.Reason,
+			Number: r.Number, Winner: r.Winner, Reason: r.Reason,
 			BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
 		})
 	}

@@ -7,10 +7,11 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// ThrowRaw is one grenade_throw row's raw import facts: its seq and detail_json (the
-// observations extract stores; analytics.ThrowFacts interprets them).
+// ThrowRaw is one grenade_throw row's raw import facts: its seq, tick and detail_json (the
+// observations extract stores; analytics.ThrowFacts pairs and interprets them).
 type ThrowRaw struct {
 	Seq        int64
+	Tick       int
 	DetailJSON string
 }
 
@@ -26,7 +27,7 @@ type ThrowFact struct {
 
 // ThrowRaws reads a match's grenade_throw rows (the raw facts ThrowFacts derives from).
 func (s *Store) ThrowRaws(matchID int64) ([]ThrowRaw, error) {
-	rows, err := s.db.Query(`SELECT seq, COALESCE(detail_json, '') FROM events WHERE match_id = ? AND kind = ? ORDER BY seq ASC`,
+	rows, err := s.db.Query(`SELECT seq, tick, COALESCE(detail_json, '') FROM events WHERE match_id = ? AND kind = ? ORDER BY seq ASC`,
 		matchID, models.EventGrenadeThrow)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the grenade throws: %w", err)
@@ -35,7 +36,7 @@ func (s *Store) ThrowRaws(matchID int64) ([]ThrowRaw, error) {
 	var out []ThrowRaw
 	for rows.Next() {
 		var r ThrowRaw
-		if err := rows.Scan(&r.Seq, &r.DetailJSON); err != nil {
+		if err := rows.Scan(&r.Seq, &r.Tick, &r.DetailJSON); err != nil {
 			return nil, fmt.Errorf("couldn't read the grenade throws: %w", err)
 		}
 		out = append(out, r)

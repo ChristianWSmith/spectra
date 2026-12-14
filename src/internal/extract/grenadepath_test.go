@@ -42,7 +42,7 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 	for _, e := range m.Events {
 		switch e.Kind {
 		case models.EventGrenadeThrow, models.EventGrenadeBounce,
-			models.EventGrenade, models.EventGrenadeLand:
+			models.EventGrenade, models.EventDecoyActivated:
 		default:
 			continue
 		}

@@ -136,7 +136,7 @@ type RosterSink interface {
 // round/tick rate the speed rule needs. Implementations must not retain
 // samples (the slice is reused across frames). An error aborts the parse.
 type TickSink interface {
-	AddTicks(tick int32, round int, tickRate float64, samples []models.TickSample) error
+	AddTicks(tick int32, round int, samples []models.TickSample) error
 }
 
 // AnalysisSink is the analysis-owned capture (internal/asidecar): every
@@ -640,7 +640,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				tickBuf = append(tickBuf, tickSample(st, posBuf[i], posOKBuf[i]))
 			}
 			if opts.Analysis != nil && sinkErr == nil {
-				if err := opts.Analysis.AddTicks(ingame, len(a.rounds), p.TickRate(), tickBuf); err != nil {
+				if err := opts.Analysis.AddTicks(ingame, len(a.rounds), tickBuf); err != nil {
 					sinkErr = fmt.Errorf("extract: analysis tick sink: %w", err)
 					cancel()
 				}
@@ -780,8 +780,10 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	m := a.build()
 	// Smoke voxel journals: decode → reconstruct → HE carve, once, after
 	// the match (and its HE detonation rows) exists. The materialized
-	// cell deltas ride the records to the sidecar; the timelines join the
-	// window stamping below — one truth for both consumers.
+	// cell deltas ride the records to the sidecar. The timelines this call
+	// returns are discarded here: the encounter build (encbuild) runs
+	// MaterializeSmokeVoxels itself on the stored journals, so both
+	// consumers share one reconstruction.
 	if len(voxRecs) > 0 {
 		MaterializeSmokeVoxels(voxRecs, HEBlasts(m.Events))
 		if opts.SmokeVoxels != nil {

@@ -42,6 +42,8 @@ type Inputs struct {
 	Shots    []encounter.Shot
 	Rounds   map[int]encounter.Range
 	Smokes   []encounter.SmokeVolume
+	// TickRate is the match's recorded tick rate (0 when none): the speed rule's rate.
+	TickRate float64
 }
 
 // Rule is the full rule a build runs under: the sampling method and the
@@ -76,7 +78,7 @@ func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
 	if _, _, err := encounter.ParseRule(encounter.RuleCanonical(rule.Method, rule.Timeline)); err != nil {
 		return Result{}, err
 	}
-	frames := MergeFrames(in.Frames, in.Ticks)
+	frames := MergeFrames(in.Frames, in.Ticks, in.TickRate)
 	if len(frames) == 0 {
 		return Result{}, nil
 	}
@@ -93,10 +95,11 @@ func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
 // MergeFrames replays the parse's frame and tick stream into the window
 // builder's frames: every stored frame in order (a repeated tick is dropped, as
 // the collector dropped it), and the counted tick samples of the frame at the
-// same tick, by steam id: in-air, weapon and speed (the speed was derived at
-// write time by extract's rule). A tick sample whose frame is absent, or whose
-// player is not in the frame, changes nothing, exactly as before.
-func MergeFrames(frames []asidecar.Frame, ticks []asidecar.TickFrame) []encounter.Frame {
+// same tick, by steam id: in-air, weapon and the horizontal speed (SampleSpeeds).
+// A tick sample whose frame is absent, or whose player is not in the frame,
+// changes nothing, exactly as before.
+func MergeFrames(frames []asidecar.Frame, ticks []asidecar.TickFrame, tickRate float64) []encounter.Frame {
+	speeds := SampleSpeeds(ticks, tickRate)
 	out := make([]encounter.Frame, 0, len(frames))
 	ti := 0
 	haveTick := false
@@ -117,27 +120,52 @@ func MergeFrames(frames []asidecar.Frame, ticks []asidecar.TickFrame) []encounte
 			ti++
 		}
 		if ti < len(ticks) && ticks[ti].Tick == fr.Tick {
-			applyTick(&out[len(out)-1], ticks[ti]) // stored ticks are unique: the writer dropped repeats
+			applyTick(&out[len(out)-1], ticks[ti], speeds[ti]) // stored ticks are unique: the writer dropped repeats
 			ti++
 		}
 	}
 	return out
 }
 
+// SampleSpeeds derives each counted sample's horizontal speed from the stored
+// positions, indexed like ticks[i].Samples. A sample's speed is encounter.TickSpeed
+// of its player's sample on the immediately preceding counted tick (the stream
+// is in tick order and unique); nil when the player has no sample there or the
+// rule's gates fail (round change, non-positive step, unknown rate).
+func SampleSpeeds(ticks []asidecar.TickFrame, tickRate float64) [][]*float64 {
+	out := make([][]*float64, len(ticks))
+	for i, tf := range ticks {
+		out[i] = make([]*float64, len(tf.Samples))
+		if i == 0 {
+			continue
+		}
+		prev := ticks[i-1]
+		byKey := make(map[uint64]asidecar.TickSample, len(prev.Samples))
+		for _, p := range prev.Samples {
+			byKey[p.SteamID] = p
+		}
+		for k, s := range tf.Samples {
+			p, ok := byKey[s.SteamID]
+			if !ok {
+				continue
+			}
+			if v, ok := encounter.TickSpeed(prev.Tick, prev.Round, p.X, p.Y, tf.Tick, tf.Round, s.X, s.Y, tickRate); ok {
+				out[i][k] = &v
+			}
+		}
+	}
+	return out
+}
+
 // applyTick merges one counted tick's samples into the frame at its tick.
-func applyTick(f *encounter.Frame, tf asidecar.TickFrame) {
-	for _, s := range tf.Samples {
+func applyTick(f *encounter.Frame, tf asidecar.TickFrame, speeds []*float64) {
+	for k, s := range tf.Samples {
 		pos, ok := f.Players[s.SteamID]
 		if !ok {
 			continue
 		}
 		pos.Air = s.InAir
-		if s.HasSpeed {
-			v := s.Speed
-			pos.Speed = &v
-		} else {
-			pos.Speed = nil
-		}
+		pos.Speed = speeds[k]
 		pos.Weapon = s.Weapon
 		f.Players[s.SteamID] = pos
 	}

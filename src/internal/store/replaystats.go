@@ -57,7 +57,7 @@ func (s *Store) ScoreKills(matchID int64) ([]ScoreKill, error) {
 // scoreboard's edmg CTE (damageCountedCTEOver: dc.counts = 1, post-match rows
 // out) read whole.
 func (s *Store) ScoreDamages(matchID int64) ([]ScoreDamage, error) {
-	rows, err := s.db.Query(`SELECT e.seq, e.tick, e.attacker, e.capped_dmg
+	rows, err := s.db.Query(`SELECT e.seq, e.tick, e.attacker, dc.capped_dmg
 		FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq
 		WHERE e.match_id = ? AND e.kind = 'damage' AND e.post_match = 0 AND dc.counts = 1
 		ORDER BY e.seq`, matchID)

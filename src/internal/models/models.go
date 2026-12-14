@@ -185,14 +185,14 @@ const (
 	// no raw payload of their own).
 	EventWeaponDrop   = "weapon_drop"
 	EventWeaponPickup = "weapon_pickup"
-	// EventGrenadeLand marks a grenade COMING TO REST (the decoy's
-	// activation — decoy_started): the flight ends here and the noise
-	// window starts; the EXPLOSION stays an EventGrenade row
-	// (decoy_detonate → BaseGrenade.Explode, sfx remaps it to the HE
-	// group). Deliberately NOT an EventGrenade: no stat counts a landing
-	// (analytics/heatmap match EventGrenade exactly), and the replay's
-	// scrubber must not put a det-marker on an activation.
-	EventGrenadeLand = "grenade_land"
+	// EventDecoyActivated is the game's decoy_started: the decoy's
+	// ACTIVATION, stored as the demo says it. It is NOT a detonation
+	// (the EXPLOSION stays an EventGrenade row: decoy_detonate →
+	// BaseGrenade.Explode). What the activation means is the consumer's
+	// call: the Replay pairs it to the flight's rest and the noise window
+	// (lib/replay/decoy.js); no analysis rule counts it as a detonation
+	// (analytics and the heatmaps match EventGrenade exactly).
+	EventDecoyActivated = "decoy_activated"
 	// EventGrenadeBounce marks a grenade projectile BOUNCING off a
 	// surface: a CMsgSosStartSoundEvent for one of the five grenade
 	// bounce soundevents (HEGrenade.Bounce / Flashbang.Bounce /
@@ -202,7 +202,7 @@ const (
 	// origins differ by <1 u; the first one wins). Row positions come
 	// from packed_params — a bounce whose origin cannot be parsed is
 	// SKIPPED, never stored without a guessed position (missing required
-	// input ⇒ no row). Deliberately NOT an EventGrenade/EventGrenadeLand:
+	// input ⇒ no row). Deliberately NOT an EventGrenade/EventDecoyActivated:
 	// no stat or detonation/landing rule may count a bounce, and the
 	// replay pairs throw → bounces → det by the projectile entity (the
 	// `entity` key in detail_json, shared with grenade_throw/grenade).
@@ -465,26 +465,12 @@ type Event struct {
 	Distance      float64 `json:"distance"`
 	Hitgroup      string  `json:"hitgroup"`
 	Dmg           int     `json:"dmg"`
-	// SameSide is the damage row's side stamp (owner ruling 2026-11-17):
-	// true iff attacker and victim sides were BOTH known and EQUAL at the
-	// event — the exact predicate extract's enemy-damage gate applies
-	// (agg.go "count ENEMY damage only"), so false covers enemy AND
-	// unknown (the permissive rule: an unknown side counts as enemy).
-	// Stamped at ingest (extract.agg.hurt); non-damage rows keep the
-	// zero value.
-	SameSide bool `json:"sameSide"`
-	// CappedDmg is the damage row's HP-capped credit stamp (owner ruling
-	// 2026-11-17 "fix the metric until they match"; M7 weapon-damage gate
-	// escalation, 2026-11-18): the value extract.agg.capDamage credits
-	// this hit — raw dmg clamped to the victim's remaining HP in event
-	// order — and 0 for a hit that is NOT stats-eligible (post-match
-	// play, agg.hurt's `real` gate). The query-time fold cannot replay
-	// that order (§6.5 forbids joining rounds into a weapon partition),
-	// so the fact is row-local at ingest. The enemy gate is NOT baked
-	// in: it stays on the SameSide stamp + the actor columns, exactly
-	// where every other damage seed reads it. Stamped at ingest
-	// (extract.agg.hurt); non-damage rows keep the zero value.
-	CappedDmg int `json:"cappedDmg"`
+	// VictimHealth and VictimArmor are the victim's health and armor AFTER
+	// the hit, as the demo's player_hurt reports them (damage rows only;
+	// non-damage rows keep the zero value). The HP-capped credit is not
+	// stored here: analytics.DamageCredit replays it over these facts.
+	VictimHealth int `json:"victimHealth"`
+	VictimArmor  int `json:"victimArmor"`
 	// PostMatch is set at ingest when the row fell outside the real period (the
 	// post-match tail); the event-derived folds exclude it (store post_match).
 	PostMatch    bool     `json:"postMatch"`

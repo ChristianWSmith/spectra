@@ -159,8 +159,8 @@ func seedStyleFixture(t *testing.T, path string) {
 			nextSeq(), tick, round, attacker, victim, assister)
 	}
 	damage := func(tick, round int, attacker, victim string, dmg int) {
-		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg, capped_dmg) VALUES (1, ?, ?, ?, 'damage', ?, ?, 'AK-47', ?, ?)`,
-			nextSeq(), tick, round, attacker, victim, dmg, dmg)
+		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg) VALUES (1, ?, ?, ?, 'damage', ?, ?, 'AK-47', ?)`,
+			nextSeq(), tick, round, attacker, victim, dmg)
 	}
 	blind(1010, 1, styleP, styleR, 2000)
 	blind(1010, 1, styleP, styleS, 2000)

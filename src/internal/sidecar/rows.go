@@ -155,7 +155,7 @@ func ReadRows(dir string) (json.RawMessage, error) { return readDocument(dir, Ro
 // boundary_test pins the list against DRAW_KINDS (replayrows_test.go).
 var ReplayRowKinds = []string{
 	"kill", "damage",
-	"grenade", "grenade_throw", "grenade_bounce", "grenade_land",
+	"grenade", "grenade_throw", "grenade_bounce", "decoy_activated",
 	"bomb_plant", "bomb_defuse", "bomb_explode", "bomb_drop", "bomb_pickup",
 	"bomb_plant_begin", "bomb_plant_abort", "bomb_defuse_start", "bomb_defuse_abort",
 	"weapon_pickup", "blind",

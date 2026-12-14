@@ -93,8 +93,8 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 			t.Errorf("matchOwnedElsewhere: %q is not a column of matches", c)
 		}
 	}
-	if len(matchOwnedElsewhere) != 7 {
-		t.Errorf("matchOwnedElsewhere has %d entries, want 7 (id/path/sha256/size + 3 sidecar)", len(matchOwnedElsewhere))
+	if len(matchOwnedElsewhere) != 8 {
+		t.Errorf("matchOwnedElsewhere has %d entries, want 8 (id/path/sha256/size + 3 sidecar + winner_team, the TeamSides derivation's)", len(matchOwnedElsewhere))
 	}
 }
 
@@ -131,8 +131,8 @@ func TestDiscardedWarmupColumnsGone(t *testing.T) {
 // TestStampDropsColumnsGone pins the stamp drops that remain: events.same_side
 // is not a column any more (its seeds read the round_player_sides side join, so a
 // fresh database must not grow it back). events.attacker_inair stays a stored
-// game fact, and events.capped_dmg stays an ingest stamp
-// (ruling 18): no per-tick row can reproduce it.
+// game fact, and events.capped_dmg is not a column: the HP-capped credit is
+// the damage_credit derivation over the stored victim health.
 func TestStampDropsColumnsGone(t *testing.T) {
 	s := openMem(t)
 	have, err := s.schemaColumns("events")
@@ -149,8 +149,11 @@ func TestStampDropsColumnsGone(t *testing.T) {
 	if !names["attacker_inair"] {
 		t.Error("events.attacker_inair is missing — it is a stored game fact")
 	}
-	if !names["capped_dmg"] {
-		t.Error("events.capped_dmg is missing — it stays an ingest stamp (ruling 18)")
+	if names["capped_dmg"] {
+		t.Error("events.capped_dmg exists — the HP-capped credit is the damage_credit derivation, not an import stamp")
+	}
+	if !names["victim_health"] || !names["victim_armor"] {
+		t.Error("events.victim_health / victim_armor are missing — the import stores the victim's facts")
 	}
 }
 

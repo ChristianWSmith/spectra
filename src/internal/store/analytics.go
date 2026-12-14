@@ -187,7 +187,7 @@ const (
 	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
 
 	// damageCreditCols: the damage_credit row without match_id (seq = events.seq).
-	damageCreditCols = `seq, counts, team_damage, self_damage, converted`
+	damageCreditCols = `seq, counts, team_damage, self_damage, converted, capped_dmg`
 
 	// clutchCols: the clutches row without match_id (the 1vN situation of analytics.Clutches).
 	clutchCols = `round, steam_id, side, size, start_tick, end_tick, how, won, equip, bomb_state, kill_ticks, name`
@@ -451,7 +451,7 @@ func ReplaceDamageCreditTx(tx *sql.Tx, matchID int64, rows []models.DamageCredit
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
-				matchID, r.Seq, b2i(r.Counts), b2i(r.TeamDamage), b2i(r.SelfDamage), b2i(r.Converted),
+				matchID, r.Seq, b2i(r.Counts), b2i(r.TeamDamage), b2i(r.SelfDamage), b2i(r.Converted), r.Capped,
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}

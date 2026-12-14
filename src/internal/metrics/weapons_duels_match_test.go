@@ -20,7 +20,7 @@ import (
 //	A: AK-47 x5, AWP x2, HE Grenade x1
 //	B: AK-47 x4, Glock x3
 //
-// Damage (kind damage; capped_dmg per row):
+// Damage (kind damage; dmg per row is the HP-capped credit: one hit on a full-HP victim):
 //
 //	A -> B  AWP 100 x1;  AK-47 30 x3;  HE Grenade 40 x1 (utility)
 //	A -> C  AK-47 30 x1 (team hit: Alpha on Alpha)
@@ -46,7 +46,10 @@ import (
 //	                        (the existing kill rows keep a weapon the player only fired or damaged with, at 0)
 //	match_weapon_headshots  A/AK-47 1, A/AWP 1, A/HE Grenade 0, B/AK-47 0, B/Glock 1
 //	match_weapon_hs_pct     A/AK-47 1/2 = 0.5, A/AWP 1/1 = 1, A/HE Grenade NULL (0 kills), B/AK-47 0/1 = 0, B/Glock 1/1 = 1
-//	match_weapon_dpr        A/AK-47 90/2 = 45, A/AWP 100/2 = 50, A/HE Grenade 40/2 = 20,
+//	match_weapon_dpr        A/AK-47 0/2 = 0, A/AWP 100/2 = 50, A/HE Grenade 0/2 = 0
+//	                        (the AWP hit takes B to 0 HP in round 1, so B's later AK-47 and
+//	                        HE hits are capped to 0 by the HP replay; A's AK-47 hit on C is
+//	                        same-side and out),
 //	                        B/AK-47 50/2 = 25, B/Glock 40/2 = 20
 //	                        (damage by weapon keeps utility and excludes only same-side damage)
 //	match_kill_matrix       A: B 3;  B: A 1, C 1  (C made no kills, so no row)
@@ -94,7 +97,7 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 	// insert writes one event at tick (the caller's); seq is its row order.
 	insert := func(tick, round int, kind, attacker, victim, weapon string, headshot, capped int) {
 		seq++
-		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, headshot, capped_dmg) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, headshot, dmg) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			seq, tick, round, kind, attacker, victim, weapon, headshot, capped)
 	}
 	// fireTicks holds, per shooter and weapon, the ticks of its fire rows not yet matched by a hit.
@@ -271,7 +274,7 @@ func TestWeaponDuelsMatchKnownAnswer(t *testing.T) {
 			wdA + "|AK-47": f(0.5), wdA + "|AWP": f(1), wdA + "|HE Grenade": nil, wdB + "|AK-47": f(0), wdB + "|Glock": f(1),
 		},
 		"match_weapon_dpr": {
-			wdA + "|AK-47": f(45), wdA + "|AWP": f(50), wdA + "|HE Grenade": f(20),
+			wdA + "|AK-47": f(0), wdA + "|AWP": f(50), wdA + "|HE Grenade": f(0),
 			wdB + "|AK-47": f(25), wdB + "|Glock": f(20),
 		},
 		"match_kill_matrix": {

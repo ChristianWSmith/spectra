@@ -486,7 +486,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   ADRs). Per-match metrics store additive components.
 - **Round grain, capped damage, post-match and clutches.** Round-grain
   metrics are keyed by `:round`. Damage metrics read the capped damage
-  credit per hit (`capped_dmg`). Events stamped `post_match` are excluded
+  credit per hit (`damage_credit.capped_dmg`, the DamageCredit derivation). Events stamped `post_match` are excluded
   from event-derived folds. The clutch family is seeded builtins over the
   CTE `clutch` that `clutchBodyTemplate` builds inside each statement
   (`internal/store/clutch_sql.go`), scoped `:match_id`; career clutches
@@ -703,16 +703,17 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 
 Each value lives in exactly one of three layers, and the flow runs one way:
 
-- **Import stores facts only.** `internal/extract` and `store.SaveExtracted` write what the demo and the extracted game data say: events, positions, inventory samples, equipment prices. The exceptions are listed below.
+- **Import stores facts only.** `internal/extract` and `store.SaveExtracted` write what the demo and the extracted game data say: events, positions, inventory samples, equipment prices. The analysis sidecar holds counted positions at full precision, never speed (the speed is derived in analysis, `encounter.TickSpeed`). Throw snapshots are stored unpaired: the holder's last snapshot whatever its age or grenade type, with `snapType` and `throwType`, and `analytics.ThrowFacts` (`pairSnapshot`, window `THROW_SNAP_MAX_TICKS`) decides whether it describes the throw. The exceptions are listed below.
 - **Analysis derivations hold every interpretation.** `internal/analytics/derivations.go` is THE registry (`Derivations`, in Compute order). `analytics.Compute` runs each derivation and stamps its output per match (`store.WriteDerivation`, `match_derivation_stamps`) in the same transaction as its rows. A derivation's fingerprint (`analytics.Fingerprints`) is a sha256 over its name, its manual `Version`, the canonical value of each declared input, each declared threshold entry, and its upstream fingerprints. A change moves only the matches stamped under the old fingerprint.
 - **Metrics only aggregate.** Metric SQL reads the stored derivation rows. It never reads a rule value or a setting, and it never thresholds a rule output at read time (see the ownership table row "Analysis-rule derived values" in the Conventions section).
 
 The registry, in Compute order, with the tables each one writes:
 
+- `TeamSides`: `rounds.winner_team`, `matches.winner_team`, `player_stats.team` and `won`, `round_economy.team`, `round_player_sides.team` (the side-switch rule's ONE application, `analytics/teamsides.go` `TeamSides`; `rules.TeamKeyAt` and `rules.FlipIndexes` are called only there). Its in-memory switch indexes place Classify's pistol rounds and its side teams fill `round_side_classes.team`. The import writes the per-side facts only and leaves these columns to the DEFAULT until analysis runs.
 - `LossBonus`: `round_loss_bonus`
 - `FreePistols`: `round_free_pistols`
 - `KillCredit`: `kill_credit`
-- `DamageCredit`: `damage_credit`
+- `DamageCredit`: `damage_credit` (the which-damage-counts rule and the HP-capped credit `capped_dmg`, replayed from the stored `victim_health`)
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`
 - `PlayerRounds`: `player_round_stats`
@@ -720,7 +721,7 @@ The registry, in Compute order, with the tables each one writes:
 - `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags`
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
-- `Classify`: `round_classifications`, `round_side_classes`
+- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team)
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
 - `FlashBlinds`: `utility_flash_blinds`
@@ -730,7 +731,7 @@ The registry, in Compute order, with the tables each one writes:
 - `ThrowFacts`: `throw_facts`
 - `ZoneLinks`: `event_zones`
 - `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by `encbuild.EncounterBuildStep` under the compute slot, rows and stamp in one transaction; see the exception below)
-- `CareerRebuild`: `player_career` (a rollup; no per-match stamp)
+- `CareerRebuild`: `player_career` (a rollup; no per-match stamp; upstream `TeamSides`)
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
@@ -743,13 +744,28 @@ To add one, follow [Adding a user-settable analysis value (analysis_settings)](#
 
 Documented exceptions, each with its reason:
 
-- **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, door pose timeline, smoke voxel journals). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). Its fingerprint is the rule text (`encounter.RuleCanonical`: the sampling method id and parameters, the timeline rules), the `SMOKE_RADIUS` fallback and `encounter.BuildVersion`. A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `Compute`, so `AimFacts` reads current rows. A recompute batch with stale builds takes ONE budget token per stale match BEFORE the slot (`recomputeRunner` heavy runs; token before slot is the lock order), and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes.**
+- **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, door pose timeline, smoke voxel journals). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). Its fingerprint is the rule text (`encounter.RuleCanonical`: the sampling method id and parameters, the timeline rules), the `SMOKE_RADIUS` fallback, the tick-speed rule (`encounter.SpeedRuleCanonical`, input `tick_speed_rule`) and `encounter.BuildVersion`. The speed reads the match's own tick rate (a match fact, not a setting). A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `Compute`, so `AimFacts` reads current rows. Analysis takes no machine work token, only the compute slot: a recompute batch with stale builds runs them under that slot like any other member, and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes.**
 - **Knife, warmup and pregame round discard is at import.** The extractor drops those rounds in `extract.agg.roundStart`. It is a parse-scope decision and is deliberately not user-settable (owner ruling, 2026-12-13). See the counted-rounds text in the ownership table near the end of the Conventions section.
 - **The team label pick stays in `synthCaptains` (`store/team_captains.go`).** It writes the canonical team names once, so the frontend cannot drift (owner ruling). `lib/teams.js` `pickPlayer` is the frontend twin.
 - **Zone label language stays as it is.** Localization will be handled at the extraction layer later (owner ruling).
 - **Counter-strafe fraction is a game fact, not a setting.** It is the registered threshold `COUNTER_STRAFE_FRACTION` (`thresholds.CounterStrafeFraction`), read by `AimFacts`, and it is not an `analysis_settings` row (owner ruling).
 - **Utility prices come from the extracted game data** (`equipment_prices`), never from code. A held utility kind with no price is NULL in `death_utility` (`DeathUtility` leaves `Value` and `Total` nil), never $0.
 - **Free spawn pistol.** It is excluded only when its original owner (`m_OriginalOwnerXuid`) is known and was on the holder's side that round. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853).
+- **Bot takeover identity remap stays at import.** Each event's participant reads are remapped from the bot to the human identity. Moving it to analysis would need the raw bot identity stored on every event (owner ruling, Nov 2026). Code: `extract/takeover.go` `pairIdentity`, applied per event by `remap.pair`.
+- **Half-time score race fix is a parser repair.** `GameHalfEnded` fires before the winning round's score increments, so the half scores are resolved at the next freeze end and the CT/T sides are swapped back when side switches have already happened. Code: `extract/agg.go` `freezeEnd`, the `halfPending` branch that sets `halfCT`/`halfT`.
+- **Round start money source pick.** The first tick sample of a player's round wins over `m_iStartAccount`, because it is the more accurate reading of one fact. Code: `extract/agg.go` `applyFirstTickMoney`.
+- **Spend delta with counter-reset handling.** A cumulative spend counter that went DOWN (a match restart resets it) reads from 0, so the current total is the spend since the reset. Code: `extract/agg.go` `freezeEnd` (the `lastSpent` baseline).
+- **MVP counter diff.** Counting a round MVP is a diff of the scoreboard MVP counter at RoundEnd, owner-accepted. Code: `extract/agg.go` `mvpScan`.
+- **Inferno fire type overrides the startburn label.** The `inferno_startburn` event always carries `EqIncendiary` from demoinfocs, so the fire type is read from the inferno entity's `m_nInfernoType` (0 = Molotov, 1 = Incendiary; unknown or absent keeps the event's own label). Verified pure against the thrower's rows on all 88 golden startburns (`TestGoldenInfernoTypeMatchesThrownWeapon`). Code: `extract/handlers.go` (the startburn handler, around lines 354-370, and `infernoTypeWeapon` around line 759).
+- **Bomb drop and pickup position sourcing.** A `bomb_drop` takes its position from the carrier (`detail_json` `source: "carrier"`, with the bomb entity position in `bombPos` when known). A `bomb_pickup` takes the bomb entity position, or the picker's position as a fallback, and records which in `detail_json` `source`. Code: `extract/agg.go` `bombDropped` and `bombPickedUp`.
+- **Weapon and utility category labels, and armour-flag folding, are naming, not judgement.** The `weapon_pickup` `cat` ("gun"|"util"|"kit") is stored, `deathinv.go` classifies a held item's `kind` (primary, secondary, util, knife_or_other), and `freezeGearOf` folds the armour flags into the freeze loadout. Code: `extract/agg.go` `weaponPickedUp`, `extract/deathinv.go`, `extract/helpers.go` `freezeGearOf`.
+- **Replay-only quantization and change compression are display precision.** Grenade paths emit a sample only after the projectile moves `pathEpsilon` (0.1 u), fire cells are quantized to `cellGrid` (0.1 u), and the sidecar rounds tracks to 0.01 u (`quantTrack`) and fires (`quantFire`). They are presentation precision, not facts. Code: `extract/grenadepath.go` `pathEpsilon`, `extract/firecells.go` `cellGrid`, `sidecar/tracks.go` `quantTrack`, `sidecar/fires.go` `quantFire`.
+- **Pre-first-round gates.** Positions and state are sampled only after the first counted round opens (the local `gateOpen` in `extract/extract.go` `Parse`), and voice chunks wait behind `voiceGate` (`extract/voice.go`). Owner ruling, 2026-11-12.
+
+Replay presentation policy (display behaviour, not game facts; it stays in Replay):
+- **Decoy fake-gunshot schedule** is a display effect. `lib/replay/decoy.js` `decoyShotSchedule` generates the noise cadence after the decoy's activation; no game event is the shot.
+- **Round cut.** `lib/replay/roundcut.js` cuts lingering smoke and fire at the next `round_start`. This is display policy, and no module cuts an entity at `round_end`.
+- **Presence excludes freeze time.** This is part of the definition of presence (dwell time), not a display choice. The rule is `analyticservice.go` `inFreezeTime` (the Go twin) and `lib/rounds.js` `inFreezeTime` (the frontend twin). Each side has its own pinning test with the same cases (`heatmap_kinds_test.go` `TestInFreezeTimeWindowRule` and `lib/rounds.test.js` `inFreezeTime`); no single test runs both implementations against one shared fixture.
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
 
@@ -882,7 +898,7 @@ Canonical homes (extend these, don't fork them):
 | CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — Settings and MapPackPrompt both delegate; views own only their busy/progress/refresh rendering |
 | CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The run's OTHER signal is `rulesChanged` (`ExtractAllOutcome`): `extractAll` kicks exactly one background recompute after the run — **Freshness**. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
-| Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every sustained heavy unit (import job / asset map job / recompute run) takes ONE token BEFORE the compute lock, never after; nil budget = unbudgeted no-op (the test seam) |
+| Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every sustained heavy unit (import job / asset map job) takes ONE token BEFORE the compute lock, never after; analysis (recompute runs) takes the compute lock only, no token; nil budget = unbudgeted no-op (the test seam) |
 | Shared metric SQL fragments | `internal/store/{clutch,kill,damage,player,rollup}_sql.go` + the `schemaFragments` table in `schema.go` — THE one copy of each shared piece of builtin SQL (the clutch CTE, the counted-kill CTE, the counted-damage pair, the player_stats column preamble, the per-match rollup open and close; the counted-kill fold's EK (counted kill), EKR (per-round kill count), AK (counted assist) and ROUND (round-grain kill) CTEs; the round-grain counted-damage pair). A seed expr holds the `{{…}}` placeholder; applySchema splices the text in, so the stored expr is the complete formula. Never re-type a copy in schema.sql |
 | Stored-value cell presentation | `frontend/src/lib/metricstate.js` `metricPresentation` (value, dash or state) — THE one mapping from a read to what a cell shows, used by the profile `cell` and the match `matchPres`; drawn by `components/MetricCell.svelte` as the stored number or a dot (blue pending, yellow no-data, red failed — the `chip` kind it returns is the red one only; a metric's state word is worn by the Builder's `StatusChip`, quantified with `metricProgressFrac`/`metricProgressStage`) |
 | Load that must not apply late | `frontend/src/lib/current.js` `whileCurrent` — the effect body for a load that depends on its inputs; `isCurrent()` gates the result. Never re-add a `let live = true` flag inline |

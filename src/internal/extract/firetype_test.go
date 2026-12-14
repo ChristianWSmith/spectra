@@ -176,7 +176,7 @@ func TestStartburnRowWeaponDistribution(t *testing.T) {
 	// Every EventGrenade row carrying a fire-nade label IS a startburn
 	// blast row: inferno_startburn is the ONLY game event that emits one
 	// (he/flash/smoke carry their own labels, decoy activation is
-	// EventGrenadeLand, inferno_expire is generic-only) — and golden has
+	// EventDecoyActivated, inferno_expire is generic-only) — and golden has
 	// exactly 88 startburns.
 	dist := map[string]int{}
 	fireBlasts := 0
