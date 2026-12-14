@@ -16,8 +16,9 @@ func contentKeys(have ...string) func(string) bool {
 
 func supportedDust2Only(name string) bool { return name == "de_dust2" }
 
-// allMapsExtracted is a map-data presence stub: every supported map is on disk.
-func allMapsExtracted(string) bool { return true }
+// allMapsExtracted is a map-data presence stub: every supported map is on disk
+// and was written by the current extractor.
+func allMapsExtracted(string) MapState { return MapFresh }
 
 func TestEvaluateContentNormalMatchIsSilent(t *testing.T) {
 	f := ContentFacts{
@@ -142,7 +143,7 @@ func TestIsRawWeaponName(t *testing.T) {
 // unsupported map; the notice clears when the pack is read.
 func TestEvaluateContentSupportedMapPackMissing(t *testing.T) {
 	f := ContentFacts{Map: "de_dust2"}
-	noPack := func(string) bool { return false }
+	noPack := func(string) MapState { return MapAbsent }
 	got := EvaluateContent(f, contentKeys(), supportedDust2Only, noPack)
 	want := []ContentNotice{{Kind: ContentMap, Name: "de_dust2", Missing: true}}
 	if !reflect.DeepEqual(got, want) {
@@ -150,5 +151,29 @@ func TestEvaluateContentSupportedMapPackMissing(t *testing.T) {
 	}
 	if got := EvaluateContent(f, contentKeys(), supportedDust2Only, allMapsExtracted); len(got) != 0 {
 		t.Fatalf("pack read: got %+v, want none", got)
+	}
+}
+
+// A pack written by an OLDER extractor is stale: the notice asks for a re-read
+// of the CS2 data (Stale), never for an install (unsupported) and never for a
+// first extraction (Missing). The two map states never both hold.
+func TestEvaluateContentStalePackAsksForAReRead(t *testing.T) {
+	f := ContentFacts{Map: "de_dust2"}
+	stale := func(string) MapState { return MapStale }
+	got := EvaluateContent(f, contentKeys(), supportedDust2Only, stale)
+	want := []ContentNotice{{Kind: ContentMap, Name: "de_dust2", Stale: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("stale pack: got %+v, want %+v", got, want)
+	}
+	if got[0].Missing {
+		t.Fatal("stale pack is also Missing: the two states are exclusive")
+	}
+	// An unsupported map stays unsupported even so: no pack row at all means
+	// the state is never consulted (EvaluateContent only asks when supported).
+	unsupported := func(string) MapState { return MapStale }
+	got = EvaluateContent(ContentFacts{Map: "de_new"}, contentKeys(), supportedDust2Only, unsupported)
+	want = []ContentNotice{{Kind: ContentMap, Name: "de_new"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unknown map: got %+v, want %+v", got, want)
 	}
 }

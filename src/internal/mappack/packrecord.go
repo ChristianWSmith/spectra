@@ -24,12 +24,25 @@ type PackRecord struct {
 	Skipped int
 }
 
+// ExtractorVersion is the version of the pack EXTRACTOR that wrote a record.
+// Bump it whenever extraction changes what a pack holds — a new manifest
+// field, a different transform, another hull rule — so a pack written by an
+// older extractor is surfaced as stale (models.MapState, the map-content
+// notice) instead of silently serving the old shape. It travels on the
+// record's Pack (models.MapPack.ExtractorVersion, the map_packs row) and is
+// read back by LibraryService.mapPackState.
+//
+// A legacy meta.json pack (ReadLegacyPack) predates version tracking and is
+// stored as 0: older than every extractor, so it reads as stale and asks for
+// a re-read of the CS2 data.
+const ExtractorVersion = 1
+
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
 // the zones — after dedupPlaceNames gives every duplicated place name its own form (the radar
 // center through the transform picks which member keeps the name); every other field is kept as its
 // JSON document. absent fields stay "".
 func recordFromMeta(mapName string, meta packMeta, extractedAt time.Time) (PackRecord, error) {
-	pack := models.MapPack{Map: mapName, ExtractedAt: extractedAt}
+	pack := models.MapPack{Map: mapName, ExtractedAt: extractedAt, ExtractorVersion: ExtractorVersion}
 	var err error
 	if pack.Radar, err = jsonDoc("radar", meta.Radar); err != nil {
 		return PackRecord{}, err
@@ -155,5 +168,13 @@ func ReadLegacyPack(mapDir string) (PackRecord, error) {
 	if err != nil {
 		return PackRecord{}, err
 	}
-	return recordFromMeta(filepath.Base(mapDir), meta, fi.ModTime())
+	rec, err := recordFromMeta(filepath.Base(mapDir), meta, fi.ModTime())
+	if err != nil {
+		return PackRecord{}, err
+	}
+	// A legacy pack predates extractor version tracking: 0 is older than
+	// every extractor, so it reads as stale and asks for a re-read (see
+	// ExtractorVersion).
+	rec.Pack.ExtractorVersion = 0
+	return rec, nil
 }

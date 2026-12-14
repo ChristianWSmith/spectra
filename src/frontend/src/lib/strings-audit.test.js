@@ -275,6 +275,7 @@ const HINT_KEYS = {
   'match.contentGunUnsupported': 'an in-place note under the content panel — the effect of an unsupported firearm',
   'match.contentGunMissing': 'an in-place note under the content panel — the CS2 data read that clears a firearm',
   'match.contentMapMissing': 'an in-place note under the content panel — a supported map whose data is not read',
+  'match.contentMapStale': 'an in-place note under the content panel — a map pack read by an older Spectra',
   'match.contentWeaponUnknown': 'an in-place note under the content panel — a weapon the parser named no known way',
   'match.contentWeaponNoName': 'an in-place note under the content panel — a weapon the parser gave no name',
   'match.contentGrenadeUnsupported': 'an in-place note under the content panel — the effect of an unsupported grenade',

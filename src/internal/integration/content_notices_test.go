@@ -58,8 +58,8 @@ func TestGoldenContentNotices(t *testing.T) {
 		}
 		notices := models.EvaluateContent(facts,
 			func(k string) bool { return complete[k] },
-			mappack.IsMapName,                 // a well-formed map name: the install probe is the runtime check
-			func(string) bool { return true }) // complete data: every map's pack is read
+			mappack.IsMapName,                                       // a well-formed map name: the install probe is the runtime check
+			func(string) models.MapState { return models.MapFresh }) // complete data: every map's pack is read
 		t.Logf("%s: map %q, guns %v, grenades %v", filepath.Base(path), facts.Map, facts.Guns, facts.Grenades)
 		for _, n := range notices {
 			t.Errorf("%s: unexpected content notice %+v", filepath.Base(path), n)

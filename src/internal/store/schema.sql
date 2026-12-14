@@ -4024,8 +4024,10 @@ CREATE TABLE IF NOT EXISTS map_zone_selection (
 -- radar image's logical size and file name, the PNG itself stays a file. transform, layers and
 -- the zones are NULL/absent when the overview declared none. The zones are NOT here: they live in
 -- the map's extracted zone set (zone_sets). Rolling release: re-extraction replaces the row in
--- place, there are no versions. The /api/mappack meta.json is assembled from this row plus the
--- extracted zone set.
+-- place, there are no row versions — extractor_version instead records WHICH extractor wrote the
+-- row (mappack.ExtractorVersion; an older one is a stale pack, surfaced by the map-content
+-- notice; 0 is a legacy meta.json pack). The /api/mappack meta.json is assembled from this row
+-- plus the extracted zone set.
 -- A promoted extraction run whose database payload (map packs, zones, weapon stats, prices) could not be
 -- applied. At most one row (id = 1). The asset check reports the data incomplete while it exists; the
 -- next run that applies its payload clears it (store.ApplyExtraction).
@@ -4043,7 +4045,12 @@ CREATE TABLE IF NOT EXISTS map_packs (
 	spawns TEXT NOT NULL,
 	layers TEXT,
 	source TEXT NOT NULL,
-	extracted_at DATETIME NOT NULL
+	extracted_at DATETIME NOT NULL,
+	-- The pack extractor version that wrote this row (mappack.ExtractorVersion):
+	-- an older one is a STALE pack — the map-content notice asks for a re-read
+	-- of the CS2 data instead of serving the old shape as current. 0 is a
+	-- legacy meta.json pack, older than every extractor.
+	extractor_version INTEGER NOT NULL DEFAULT 0
 );
 
 -- Metric catalog direction and career twins (the builtin rows above are INSERT OR IGNORE seeds,

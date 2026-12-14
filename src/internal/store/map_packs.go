@@ -27,12 +27,13 @@ func upsertMapPackTx(q queryExec, p models.MapPack) error {
 	if p.ExtractedAt.IsZero() {
 		p.ExtractedAt = time.Now()
 	}
-	_, err := q.Exec(`INSERT INTO map_packs (map, radar, transform, sites, spawns, layers, source, extracted_at)
-		VALUES (?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?)
+	_, err := q.Exec(`INSERT INTO map_packs (map, radar, transform, sites, spawns, layers, source, extracted_at, extractor_version)
+		VALUES (?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?, ?)
 		ON CONFLICT(map) DO UPDATE SET radar = excluded.radar, transform = excluded.transform,
 			sites = excluded.sites, spawns = excluded.spawns, layers = excluded.layers,
-			source = excluded.source, extracted_at = excluded.extracted_at`,
-		p.Map, p.Radar, p.Transform, p.Sites, p.Spawns, p.Layers, p.Source, p.ExtractedAt)
+			source = excluded.source, extracted_at = excluded.extracted_at,
+			extractor_version = excluded.extractor_version`,
+		p.Map, p.Radar, p.Transform, p.Sites, p.Spawns, p.Layers, p.Source, p.ExtractedAt, p.ExtractorVersion)
 	if err != nil {
 		return fmt.Errorf("couldn't save the map pack: %w", err)
 	}
@@ -43,9 +44,9 @@ func upsertMapPackTx(q queryExec, p models.MapPack) error {
 func (s *Store) MapPack(mapName string) (models.MapPack, bool, error) {
 	var p models.MapPack
 	var transform, layers sql.NullString
-	err := s.db.QueryRow(`SELECT map, radar, transform, sites, spawns, layers, source, extracted_at
+	err := s.db.QueryRow(`SELECT map, radar, transform, sites, spawns, layers, source, extracted_at, extractor_version
 		FROM map_packs WHERE map = ?`, mapName).
-		Scan(&p.Map, &p.Radar, &transform, &p.Sites, &p.Spawns, &layers, &p.Source, &p.ExtractedAt)
+		Scan(&p.Map, &p.Radar, &transform, &p.Sites, &p.Spawns, &layers, &p.Source, &p.ExtractedAt, &p.ExtractorVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return models.MapPack{}, false, nil
 	}

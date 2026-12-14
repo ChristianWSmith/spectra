@@ -88,8 +88,9 @@ export function makeTransform(meta) {
 // map; callers then fall back to a plain world-coordinate grid.
 // base is the URL prefix for meta.radar.file.
 // loadMapNotice is one map's content notice, as the asset route answers it
-// (/api/mappack/<map>/notice.json: the pack on disk and the CS2 install, never the
-// database). Returns {kind, name, missing} or null when the map needs no notice;
+// (/api/mappack/<map>/notice.json: the pack on disk, its stored extractor
+// version — a pack an older Spectra wrote reads stale — and the CS2 install).
+// Returns {kind, name, missing, stale} or null when the map needs no notice;
 // a failed read is null (no notice), never an error.
 export async function loadMapNotice(map) {
   if (!map) return null;

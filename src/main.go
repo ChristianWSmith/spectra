@@ -610,12 +610,13 @@ func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p
 }
 
 // mapNoticeFile is the map-content notice document beside a map's pack files:
-// /api/mappack/<map>/notice.json answers {"notice": {kind, name, missing} | null}.
+// /api/mappack/<map>/notice.json answers {"notice": {kind, name, missing, stale} | null}.
 const mapNoticeFile = "notice.json"
 
 // serveMapNotice writes a map's content notice. It is evaluated on every request
-// from the pack on disk and the CS2 install (never the database and never a
-// stored copy), so a notice clears as soon as the pack lands.
+// from the pack on disk, its stored extractor version (a pack an OLDER
+// extractor wrote is stale — the notice asks for a re-read) and the CS2
+// install, so a notice clears as soon as the pack lands.
 func serveMapNotice(ls *LibraryService, w http.ResponseWriter, r *http.Request, mapName string) {
 	doc, err := json.Marshal(struct {
 		Notice *models.ContentNotice `json:"notice"`
