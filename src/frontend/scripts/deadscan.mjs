@@ -826,7 +826,159 @@ for (const [route, parsed] of routes) {
   finding(6, s)
 }
 
-// Any finding in any section fails the scan (and so the full suite).
+// ---- 7. builtin components nothing reaches ----
+// The registry is read from builtins/panels.js with the shapes the source
+// generator reads (scripts/gen-builtin-sources.mjs panelRegistry) — copied,
+// not imported: that module loads the Svelte compiler at import time, and
+// this scan must run without node_modules.
+function parseBuiltinPanels() {
+  const p = path.join(srcDir, 'lib', 'builtins', 'panels.js')
+  if (!fs.existsSync(p)) return { err: 'builtins/panels.js is absent' }
+  const src = fs.readFileSync(p, 'utf8')
+  const consts = new Map()
+  for (const m of src.matchAll(/(?:export )?const (\w+) = '([^']+)';/g)) consts.set(m[1], m[2])
+  const imports = new Map()
+  for (const m of src.matchAll(/import (\w+) from '(\.\/[^']+\.svelte)';/g)) imports.set(m[1], m[2])
+  const start = src.indexOf('export const BUILTIN_PANELS = Object.freeze({')
+  if (start < 0) return { err: 'BUILTIN_PANELS not found' }
+  const body = src.slice(start, src.indexOf('});', start))
+  const ids = []
+  for (const m of body.matchAll(/^\s*(\[(\w+)\]|'([^']+)'):\s*(\w+),?\s*$/gm)) {
+    const id = m[2] ? consts.get(m[2]) : m[3]
+    const file = imports.get(m[4])
+    if (!id) return { err: `no id constant for ${m[2]}` }
+    if (!file) return { err: `${m[4]} is not imported from a .svelte file` }
+    ids.push({ id, file })
+  }
+  if (ids.length === 0) return { err: 'BUILTIN_PANELS has no entries' }
+  return { ids, consts }
+}
+
+// childNames is the <spectra.Child name="…"> literals of one file: the ids a
+// composer mounts. The tag is bounded at its own '>', so a name in a later
+// tag can never be read as this one's.
+function childNames(f) {
+  const src = text.get(f)
+  if (!src) return []
+  const out = []
+  for (const m of src.matchAll(/<spectra\.Child\b/g)) {
+    const gt = src.indexOf('>', m.index)
+    if (gt < 0) break
+    const nm = /\bname\s*=\s*["']([^"']+)["']/.exec(src.slice(m.index, gt))
+    if (nm) out.push(nm[1])
+  }
+  return out
+}
+
+console.log('\n== 7. builtin components nothing reaches')
+const panels = parseBuiltinPanels()
+const registryIds = new Set()
+const panelsNotes = []
+if (panels.err) {
+  panelsNotes.push(`the builtin component registry could not be read (${panels.err}); builtin components are unchecked, never dead.`)
+} else {
+  const fileOf = new Map()
+  for (const { id, file } of panels.ids) {
+    registryIds.add(id)
+    fileOf.set(id, path.join(srcDir, 'lib', 'builtins', file.replace(/^\.\//, '')))
+  }
+  // Mount sites: a surface's SURFACE_DEFAULT value and a literal
+  // builtinPanelById(…) key. A <spectra.Child> inside a composer counts only
+  // once that composer's own id is live, so the set closes by recursion.
+  const live = new Set()
+  const consts = panels.consts
+  for (const f of prodFiles) {
+    const src = text.get(f)
+    if (!src) continue
+    for (const m of src.matchAll(/builtinPanelById\(\s*["']([^"']+)["']\s*\)/g)) live.add(m[1])
+    const sd = /\bSURFACE_DEFAULT\s*=\s*\{([\s\S]{0,600}?)\}/.exec(src)
+    if (sd) {
+      for (const e of sd[1].matchAll(/['"]?[\w$-]+['"]?\s*:\s*(?:['"]([^'"]+)['"]|([A-Za-z_$][\w$]*))/g)) {
+        const v = e[1] ?? consts.get(e[2])
+        if (v) live.add(v)
+      }
+    }
+  }
+  for (let grew = true; grew;) {
+    grew = false
+    for (const id of [...live]) {
+      const f = fileOf.get(id)
+      if (!f) continue
+      for (const c of childNames(f)) if (registryIds.has(c) && !live.has(c)) {
+        live.add(c)
+        grew = true
+      }
+    }
+  }
+  for (const { id, file } of panels.ids) {
+    const abs = fileOf.get(id)
+    if (!fs.existsSync(abs)) {
+      finding(7, `  ${rel(abs)}: registered builtin ${id} has no component file (nothing can mount it)`)
+    } else if (!live.has(id)) {
+      // Q2: the Component Builder can place any registered builtin, so an
+      // unmounted id is placed-by-a-user-away — a note, never a finding.
+      panelsNotes.push(`registered builtin ${id} (${rel(abs)}) has no shipped mount site; the Component Builder can place any registered builtin, so placement counts as a reference. Not reported as a finding.`)
+    }
+  }
+  // A component file under builtins/ that neither the module graph reaches
+  // nor a mount does. Section 1 owns module reachability and already reports
+  // every file it would flag, so the only rows left here are the ones it
+  // skips (a generated or test-path file): dedupe, never double-report.
+  for (const f of srcFiles) {
+    if (!f.endsWith('.svelte') || !f.includes(`${path.sep}builtins${path.sep}`)) continue
+    if (reach.has(f) || registryIds.size === 0) continue
+    if (!isTest(f) && !isGenerated(f) && !f.endsWith('.d.ts')) continue // section 1 reports it
+    finding(7, `  ${rel(f)}`)
+  }
+}
+
+for (const n of panelsNotes) console.error(`deadscan: note: ${n}`)
+
+// ---- 8. registry / seed parity: panels.js ids vs the components seeds ----
+// Both directions. The seed list is the schema's own text; when it is not
+// there to read the claim cannot be made, so the section is a note — the
+// section-4 precedent, unchecked, never dead.
+console.log('\n== 8. builtin component registry vs the components seed (both directions)')
+const schemaPath = path.join(root, '..', 'internal', 'store', 'schema.sql')
+if (!fs.existsSync(schemaPath)) {
+  console.error('note: internal/store/schema.sql is absent; the builtin component registry and the components seed cannot be compared — unchecked, never dead.')
+} else if (panels.err) {
+  console.error(`note: the builtin component registry could not be read (${panels.err}); registry/seed parity is unchecked, never dead.`)
+} else {
+  const seed = new Set()
+  const schema = fs.readFileSync(schemaPath, 'utf8')
+  // Every tuple of every INSERT into the table: the statement ends at the
+  // first ';' outside a string, so a source body holding one cannot cut it.
+  for (const m of schema.matchAll(/INSERT OR IGNORE INTO components\b/g)) {
+    const v = schema.indexOf('VALUES', m.index)
+    if (v < 0) continue
+    let inStr = false
+    let j = v + 'VALUES'.length
+    for (; j < schema.length; j++) {
+      const c = schema[j]
+      if (inStr) {
+        if (c === "'") {
+          if (schema[j + 1] === "'") j++
+          else inStr = false
+        }
+      } else if (c === "'") inStr = true
+      else if (c === ';') break
+    }
+    for (const t of schema.slice(v, j).matchAll(/\('([^']*)'/g)) seed.add(t[1])
+  }
+  if (seed.size === 0) {
+    console.error('note: the schema carries no components seed rows; registry/seed parity is unchecked, never dead.')
+  } else {
+    for (const { id, file } of panels.ids) {
+      if (!seed.has(id)) finding(8, `  src/lib/builtins/${file.replace(/^\.\//, '')}: registered builtin ${id} has no components seed row`)
+    }
+    const registered = new Set(registryIds)
+    for (const name of [...seed].sort()) {
+      if (!registered.has(name)) finding(8, `  internal/store/schema.sql: components seed ${name} has no registry entry in builtins/panels.js`)
+    }
+  }
+}
+
 const total = [...findings.values()].reduce((a, b) => a + b, 0)
 if (total > 0) {
   process.exitCode = 1

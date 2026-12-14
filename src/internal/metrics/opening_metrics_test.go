@@ -86,14 +86,6 @@ func openingStore(t *testing.T) *store.Store {
 	return st
 }
 
-// openingWant is one expected row: subject (player number), partition (opponent
-// or weapon, ” when none) and value (NaN = NULL).
-type openingWant struct {
-	subject int
-	dim     string
-	value   float64
-}
-
 // TestOpeningSuccessRateSmallSampleShowsValue pins the owner ruling (no sample
 // minimum): a player under 10 attempts gets its computed rate. C(3) has 4 attempts
 // and won all 4 (death rate 0), so the rate is 1.

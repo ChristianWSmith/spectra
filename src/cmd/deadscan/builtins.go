@@ -220,7 +220,7 @@ func deadMetrics(rows []metricRow, live map[string]bool, refsIn map[string][]str
 			d.bin, d.detail = "no reference at all", "nothing in the repository names it"
 		case len(refsIn[r.name]) > 0:
 			d.bin = "referenced only by dead metrics"
-			d.detail = "read by " + strings.Join(refsIn[r.name], ", ") + chainOf(refsIn, r.name)
+			d.detail = "read by " + strings.Join(referrerChain(refsIn, r.name), ", ") + " (every referrer is dead)"
 		case testHits[r.name] > 0:
 			d.bin = "test-only"
 			d.detail = fmt.Sprintf("%d mention(s) in test code only", testHits[r.name])
@@ -234,13 +234,16 @@ func deadMetrics(rows []metricRow, live map[string]bool, refsIn map[string][]str
 	return out
 }
 
-// chainOf walks the dead-reference chain upward from name: the reader that
-// keeps it named, then that reader's own reader, until a row has none. A
-// cycle stops the walk.
-func chainOf(refsIn map[string][]string, name string) string {
+// referrerChain walks the dead-reference chain upward from name: the rows
+// whose statement reads it, then their own readers, until a row has none or
+// the walk hits its bound. Every referrer on the chain is dead — a live one
+// would have made this row live — and no row is listed twice, so a cycle
+// ends the walk instead of repeating it.
+func referrerChain(refsIn map[string][]string, name string) []string {
 	seen := map[string]bool{name: true}
-	var parts []string
-	for cur := name; ; {
+	var out []string
+	cur := name
+	for len(out) < 8 {
 		next := ""
 		for _, r := range refsIn[cur] {
 			if !seen[r] {
@@ -252,13 +255,10 @@ func chainOf(refsIn map[string][]string, name string) string {
 			break
 		}
 		seen[next] = true
-		parts = append(parts, next)
+		out = append(out, next)
 		cur = next
 	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return ", itself read by " + strings.Join(parts, ", ")
+	return out
 }
 
 // normalizeRunExpr is the duplicate key of a run statement: line and block
@@ -279,7 +279,7 @@ func normalizeRunExpr(s string) string {
 		}
 		if s[i] == '/' && i+1 < len(s) && s[i+1] == '*' {
 			i += 2
-			for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
+			for i+1 < len(s) && (s[i] != '*' || s[i+1] != '/') {
 				if s[i] == '\n' {
 					out = append(out, '\n')
 				}
@@ -323,7 +323,7 @@ func (b *builtinScan) lineOfSeed(name string) int {
 // root every Go file (test = _test.go) and every Markdown document.
 func collectCorpus(root string, jsDirs []string) (prod, test, docs []corpusFile) {
 	skipDir := map[string]bool{
-		"node_modules": true, "dist": true, "bindings": true, "generated": true,
+		"node_modules": true, "dist": true, "generated": true,
 		".git": true, ".dom-cache": true, "bin": true,
 	}
 	walk := func(base string, match func(rel string, name string) (string, bool)) {
@@ -616,7 +616,7 @@ func (b *builtinScan) print() int {
 		fmt.Println(l)
 	}
 	for _, head := range sortedKeys(b.familyHeads) {
-		fmt.Fprintf(os.Stderr, "deadscan: dynamic metric family %q (%d seeds) is unenumerable from the construction site: %s. Unchecked — a note, never a finding.\n",
+		fmt.Fprintf(os.Stderr, "deadscan: dynamic metric family %q (%d members) is unenumerable from the construction site: %s. Unchecked — a note, never a finding.\n",
 			head, len(b.familyHeads[head]), strings.Join(b.familyHeads[head], ", "))
 	}
 	for _, n := range b.notes {

@@ -2,9 +2,7 @@ package metrics
 
 import (
 	"database/sql"
-	"fmt"
 	"math"
-	"path/filepath"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -47,96 +45,7 @@ import (
 // flashes 1, team flash time 3000 ms, self-flashes 1. HE damage per HE 8.0
 // (40/5). Utility damage per round 10 (40 / 4 over the stored utility_events.damage;
 // the old damage_credit basis gave 41 / 4 = 10.25).
-const (
-	utilSubject = "76561198000000101" // F
-	utilMate    = "76561198000000102" // M
-	utilE1      = "76561198000000103"
-	utilE2      = "76561198000000104"
-	utilE3      = "76561198000000105"
-)
-
-func seedUtilityFixture(t *testing.T, path string) {
-	t.Helper()
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatalf("open seed conn: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-	exec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
-			t.Fatalf("seed %q: %v", q, err)
-		}
-	}
-	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches, tick_rate) VALUES (1, 'util.dem', 'util-sha-1', 1024, 'de_test', 'ready', 0, 64)`)
-	sides := map[string]string{utilSubject: "ct", utilMate: "ct", utilE1: "t", utilE2: "t", utilE3: "t"}
-	for who, side := range sides {
-		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, ?, ?, 0, ?)`, who, who, side)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score) VALUES (1, ?, ?, ?, 0, 0)`, who, side, who)
-	}
-	for r := 1; r <= 4; r++ {
-		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (1, ?, 'ct')`, r)
-		for who, side := range sides {
-			exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES (1, ?, ?, ?)`, r, who, side)
-			exec(`INSERT INTO player_round_stats (match_id, round, steam_id) VALUES (1, ?, ?)`, r, who)
-		}
-	}
-
-	// Flash and HE detonations.
-	type util struct {
-		seq, tick, throwTick, round int
-		kind                        string
-		damage                      int
-	}
-	utils := []util{
-		{1, 1000, 990, 1, "flash", 0},
-		{2, 1100, 0, 1, "flash", 0},
-	}
-	for i := 0; i < 8; i++ {
-		utils = append(utils, util{3 + i, 5000 + 100*i, 0, 1, "flash", 0})
-	}
-	for i := 0; i < 5; i++ {
-		dmg := 0
-		if i == 0 {
-			dmg = 40
-		}
-		utils = append(utils, util{11 + i, 6000 + 100*i, 0, 2, "he", dmg})
-	}
-	for _, u := range utils {
-		exec(`INSERT INTO utility_events (match_id, seq, tick, throw_tick, round, thrower, thrower_name, kind, damage, flash_ms) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-			u.seq, u.tick, u.throwTick, u.round, utilSubject, utilSubject, u.kind, u.damage)
-	}
-
-	seq := 0
-	nextSeq := func() int { seq++; return seq }
-	blind := func(tick, round int, attacker, victim string, ms int) {
-		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, detail_json) VALUES (1, ?, ?, ?, 'blind', ?, ?, ?)`,
-			nextSeq(), tick, round, attacker, victim, fmt.Sprintf(`{"flashDurationMs":%d}`, ms))
-	}
-	kill := func(tick, round int, attacker, victim string) {
-		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon) VALUES (1, ?, ?, ?, 'kill', ?, ?, 'AK-47')`,
-			nextSeq(), tick, round, attacker, victim)
-	}
-	blind(1010, 1, utilSubject, utilE1, 2000)
-	blind(1200, 1, utilSubject, utilE1, 200)
-	blind(1150, 1, utilSubject, utilE2, 4000)
-	blind(1005, 1, utilSubject, utilE3, 3000)
-	blind(1006, 1, utilSubject, utilE3, 3000)
-	blind(1050, 1, utilSubject, utilMate, 3000)
-	blind(1030, 1, utilSubject, utilSubject, 1000)
-	kill(1250, 1, utilSubject, utilE2)
-	kill(1500, 1, utilSubject, utilE1)
-	kill(1200, 1, utilSubject, utilE3)
-	kill(1100, 1, utilMate, utilE1)
-	kill(1300, 1, utilMate, utilE3)
-	kill(1400, 1, utilMate, utilE2)
-
-	// En-route hit: F's Flashbang on E1 for 1, between throw (990) and detonation (1000).
-	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg) VALUES (1, ?, 995, 1, 'damage', ?, ?, 'Flashbang', 1)`,
-		nextSeq(), utilSubject, utilE1)
-	// The HE damage (40) is in utility_events.damage (post-detonation window).
-	seedKillCreditAll(t, db)
-}
+const ()
 
 // runUtilSeed runs one seeded match-scope builtin's stored expr for match 1
 // (the :match_id bind) and returns its value per subject. A NULL value is kept
@@ -181,23 +90,6 @@ func runUtilSeed(t *testing.T, st *store.Store, name string) map[string]*float64
 		got[r.SubjectKey] = r.Value
 	}
 	return got
-}
-
-func utilStore(t *testing.T) *store.Store {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "util.db")
-	st, err := store.Open(path)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = st.CloseRO()
-		_ = st.Close()
-	})
-	seedUtilityFixture(t, path)
-	storeFlashBlinds(t, st, path, 1, 64)
-	stampSeededMatches(t, st, path)
-	return st
 }
 
 // wantUtil asserts one metric's value for a subject (nil = NULL, a dash); a

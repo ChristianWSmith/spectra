@@ -2627,26 +2627,3 @@ func corpusMatchIDs(t *testing.T, st *store.Store) []int64 {
 	}
 	return out
 }
-
-// careerRows runs one per-player statement for each of the eight corpus
-// humans, after the per-match values it reads are stored, and returns the
-// rows the stored career read would serve (a player with no row keeps none).
-func careerRows(t *testing.T, st *store.Store, expr string) []store.RawMetricRow {
-	t.Helper()
-	storeMatchChain(t, st, expr, corpusMatchIDs(t, st))
-	var rows []store.RawMetricRow
-	for i := 1; i <= 8; i++ {
-		rows = append(rows, rawPreviewSteamRows(t, st, expr, fmt.Sprintf("7656119800000000%d", i))...)
-	}
-	return rows
-}
-
-// careerPreview is careerRows keyed by subject, for a statement with no dim.
-func careerPreview(t *testing.T, st *store.Store, expr string) map[string]float64 {
-	t.Helper()
-	out := map[string]float64{}
-	for _, r := range careerRows(t, st, expr) {
-		out[r.SubjectKey] = rawValue(r)
-	}
-	return out
-}

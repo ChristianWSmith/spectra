@@ -213,10 +213,3 @@ func TestUtilityThrownTeamFootersKnownAnswer(t *testing.T) {
 		wantUtil(t, got, c.name, "Bravo", f(c.bravo))
 	}
 }
-
-func fmtPtr(p *float64) any {
-	if p == nil {
-		return "NULL"
-	}
-	return *p
-}

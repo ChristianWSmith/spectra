@@ -76,30 +76,3 @@ func seedProfileWindow(t *testing.T, steam string) (*store.Store, *ReadGate) {
 	_ = db.Close()
 	return st, InstallReadGate(st)
 }
-
-// profileSetRows reads a stored set metric (matches and win_rate rows) for one
-// scope, the same way profileWindowRows does.
-func profileSetRows(t *testing.T, st *store.Store, name string, sc store.RawScope) (float64, *float64) {
-	t.Helper()
-	rows, err := st.ReadLiveMetricRows(name, sc)
-	if err != nil {
-		t.Fatalf("ReadLiveMetricRows(%s, %+v): %v", name, sc, err)
-	}
-	if len(rows) != 2 {
-		t.Fatalf("ReadLiveMetricRows(%+v) = %d rows, want 2 (matches, win_rate)", sc, len(rows))
-	}
-	var matches float64
-	var rate *float64
-	for _, r := range rows {
-		switch r.Dim {
-		case "matches":
-			if r.Value == nil {
-				t.Fatalf("matches is NULL for %+v", sc)
-			}
-			matches = *r.Value
-		case "win_rate":
-			rate = r.Value
-		}
-	}
-	return matches, rate
-}

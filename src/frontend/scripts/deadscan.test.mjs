@@ -364,3 +364,146 @@ test('a template-literal head with the route as its first segment is a producer'
   assert.equal(r.status, 0)
   assert.deepEqual(ROUTE_LINES(r.stdout), [])
 })
+
+// ---- sections 7 and 8: the builtin component registry ----
+// The registry, its mount sites and the components seed are checked with the
+// same fixture shape as the rest of the scan, laid out like a checkout: the
+// app lives in frontend/ (the scan's cwd) and internal/store/schema.sql sits
+// beside it, which is the relative path the real run resolves from
+// src/frontend.
+function runScanCheckout(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'deadscan-co-'))
+  try {
+    for (const [rel, body] of Object.entries(files)) {
+      const p = path.join(root, rel)
+      fs.mkdirSync(path.dirname(p), { recursive: true })
+      fs.writeFileSync(p, body)
+    }
+    const r = spawnSync(process.execPath, [SCRIPT], { cwd: path.join(root, 'frontend'), encoding: 'utf8' })
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+const PANELS_JS = [
+  "import Comp from './comp/Comp.svelte';",
+  "import Child from './child/Child.svelte';",
+  "const COMP_ID = 'comp-a';",
+  "const CHILD_ID = 'comp-b';",
+  'export const BUILTIN_PANELS = Object.freeze({',
+  '  [COMP_ID]: Comp,',
+  '  [CHILD_ID]: Child,',
+  '});',
+  'export function builtinPanelById(id) {',
+  '  return Object.hasOwn(BUILTIN_PANELS, id) ? BUILTIN_PANELS[id] : null;',
+  '}',
+  '',
+].join('\n')
+// A mounted registry: comp-a is placed by a literal lookup, comp-b is mounted
+// by comp-a, so both are live and neither section reports anything.
+const MOUNTED = {
+  'frontend/src/main.js': "import { first } from './mount.js'\nconsole.log(first)\n",
+  'frontend/src/mount.js': "import { builtinPanelById } from './lib/builtins/panels.js'\nexport const first = builtinPanelById('comp-a')\n",
+  'frontend/src/lib/builtins/panels.js': PANELS_JS,
+  'frontend/src/lib/builtins/comp/Comp.svelte': '<script>\n  let label = \'a\';\n</script>\n<p>{label}</p>\n<spectra.Child name="comp-b" />\n',
+  'frontend/src/lib/builtins/child/Child.svelte': '<p>b</p>\n',
+}
+// The lines of one numbered section of the report.
+function sectionLines(stdout, head, tail) {
+  const from = stdout.indexOf(head)
+  const to = tail ? stdout.indexOf(tail, from) : stdout.length
+  return stdout
+    .slice(from < 0 ? 0 : from, to < 0 ? undefined : to)
+    .split('\n')
+    .slice(1)
+    .filter((l) => l.startsWith('  '))
+}
+
+test('a mounted registry with a matching seed is clean on both sections', () => {
+  const r = runScanCheckout({
+    ...MOUNTED,
+    'internal/store/schema.sql':
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-a', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n" +
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-b', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n",
+  })
+  assert.equal(r.status, 0)
+  assert.deepEqual(sectionLines(r.stdout, '== 7.', '== 8.'), [])
+  assert.deepEqual(sectionLines(r.stdout, '== 8.'), [])
+  assert.doesNotMatch(r.stderr, /has no shipped mount site/)
+})
+
+// A registry entry whose component file is gone cannot be mounted by anyone:
+// the file the id names does not exist, so nothing reaches it.
+test('a registered builtin whose component file is absent is reported', () => {
+  const r = runScanCheckout({
+    ...MOUNTED,
+    'frontend/src/lib/builtins/panels.js': PANELS_JS.replace(
+      "const CHILD_ID = 'comp-b';",
+      "const CHILD_ID = 'comp-b';\nconst GONE_ID = 'comp-gone';",
+    )
+      .replace("import Child from './child/Child.svelte';", "import Child from './child/Child.svelte';\nimport Gone from './gone/Gone.svelte';")
+      .replace('  [CHILD_ID]: Child,', '  [CHILD_ID]: Child,\n  [GONE_ID]: Gone,'),
+    'internal/store/schema.sql':
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-a', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n" +
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-b', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n" +
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-gone', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n",
+  })
+  assert.equal(r.status, 1)
+  const lines = sectionLines(r.stdout, '== 7.', '== 8.')
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /registered builtin comp-gone has no component file/)
+  assert.match(r.stderr, /section 7: 1/)
+})
+
+// Q2: the Component Builder can place any registered builtin, so a registered
+// id with no shipped mount is placed-by-a-user-away — a note, never a finding.
+test('a registered builtin with no shipped mount site is a note, not a finding', () => {
+  const r = runScanCheckout({
+    ...MOUNTED,
+    'frontend/src/lib/builtins/panels.js': PANELS_JS.replace(
+      "const CHILD_ID = 'comp-b';",
+      "const CHILD_ID = 'comp-b';\nconst EXTRA_ID = 'comp-extra';",
+    )
+      .replace("import Child from './child/Child.svelte';", "import Child from './child/Child.svelte';\nimport Extra from './extra/Extra.svelte';")
+      .replace('  [CHILD_ID]: Child,', '  [CHILD_ID]: Child,\n  [EXTRA_ID]: Extra,'),
+    'frontend/src/lib/builtins/extra/Extra.svelte': '<p>extra</p>\n',
+    'internal/store/schema.sql':
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-a', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n" +
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-b', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n" +
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-extra', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n",
+  })
+  assert.equal(r.status, 0)
+  assert.deepEqual(sectionLines(r.stdout, '== 7.', '== 8.'), [])
+  assert.match(r.stderr, /registered builtin comp-extra .*has no shipped mount site/)
+  assert.match(r.stderr, /placement counts as a reference/)
+})
+
+// Parity runs in both directions: an id with no seed row and a seed row with
+// no registry entry are each a finding.
+test('a registry/seed mismatch is reported in both directions', () => {
+  const r = runScanCheckout({
+    ...MOUNTED,
+    'internal/store/schema.sql':
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('comp-a', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n" +
+      "INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('ghost-panel', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);\n",
+  })
+  assert.equal(r.status, 1)
+  const lines = sectionLines(r.stdout, '== 8.')
+  assert.equal(lines.length, 2)
+  assert.match(lines[0], /registered builtin comp-b has no components seed row/)
+  assert.match(lines[1], /components seed ghost-panel has no registry entry/)
+  assert.match(r.stderr, /section 8: 2/)
+})
+
+// The section-4 precedent: without the registry and the seed to read, the
+// claim cannot be made, so both sections are a note — unchecked, never dead.
+test('a checkout with no registry and no seed degrades to notes, never findings', () => {
+  const r = runScanCheckout({ 'frontend/src/main.js': 'console.log(1)\n' })
+  assert.equal(r.status, 0)
+  assert.deepEqual(sectionLines(r.stdout, '== 7.'), [])
+  assert.deepEqual(sectionLines(r.stdout, '== 8.'), [])
+  assert.match(r.stderr, /builtins\/panels\.js is absent/)
+  assert.match(r.stderr, /internal\/store\/schema\.sql is absent/)
+  assert.match(r.stderr, /unchecked, never dead/)
+})
