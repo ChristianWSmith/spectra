@@ -90,7 +90,9 @@ const metricsTableDDL = `CREATE TABLE IF NOT EXISTS metrics (
 	created_at DATETIME,
 	held INTEGER NOT NULL DEFAULT 0,
 	-- 0 = disabled: the row, its values and edges stay, but nothing computes it (SetMetricEnabled).
-	enabled INTEGER NOT NULL DEFAULT 1
+	enabled INTEGER NOT NULL DEFAULT 1,
+	direction TEXT NOT NULL DEFAULT 'neutral',
+	career_twin TEXT NOT NULL DEFAULT ''
 )`
 
 // ensureMetricsTable creates the metrics table when missing (no-op when

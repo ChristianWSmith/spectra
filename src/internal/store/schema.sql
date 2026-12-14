@@ -1436,7 +1436,13 @@ CREATE TABLE IF NOT EXISTS metrics (
 	created_at DATETIME,
 	held INTEGER NOT NULL DEFAULT 0,
 	-- 0 = disabled: the row, its values and edges stay, but nothing computes it (SetMetricEnabled).
-	enabled INTEGER NOT NULL DEFAULT 1
+	enabled INTEGER NOT NULL DEFAULT 1,
+	-- The side a larger value favours: higher | lower | neutral (neutral = no side; the default for
+	-- user and plugin rows). Best marks and tone classes read it from the catalog, never a view set.
+	direction TEXT NOT NULL DEFAULT 'neutral',
+	-- The career (profile) metric whose value is this match metric's window mean ('' = none). The
+	-- trend panel's window line reads it from the catalog.
+	career_twin TEXT NOT NULL DEFAULT ''
 );
 
 -- Console run history: appended after every Run (success or error), capped
@@ -4009,3 +4015,37 @@ CREATE TABLE IF NOT EXISTS map_packs (
 	source TEXT NOT NULL,
 	extracted_at DATETIME NOT NULL
 );
+
+-- Metric catalog direction and career twins (the builtin rows above are INSERT OR IGNORE seeds,
+-- so these UPDATEs carry the catalog's meaning onto the seeded rows at every Open; idempotent).
+-- direction: the side a larger value favours. The views read it (the best marks, the tone class).
+-- Neutral (the column default) is every metric no view marks and no meaning makes obvious.
+UPDATE metrics SET direction = 'higher' WHERE origin = 'builtin' AND name IN (
+	'match_kills', 'match_assists', 'match_total_damage', 'match_utility_weapon_damage', 'match_adr',
+	'match_kast', 'match_hs_pct', 'match_kd', 'match_kda', 'match_plus_minus', 'match_two_k',
+	'match_three_k', 'match_four_k', 'match_five_k', 'match_entry_rate', 'match_entry_kills',
+	'match_entry_plus_minus', 'match_trade_kills', 'match_best_streak', 'match_aim_head_accuracy',
+	'match_trade_rate', 'match_he_thrown', 'match_molotovs_thrown', 'match_decoys_thrown', 'match_util_nades',
+	'match_flash_success_rate', 'match_enemies_blinded_per_flash', 'match_enemy_blind_time_per_flash',
+	'match_blind_kills', 'match_flash_assists', 'match_he_damage_per_he', 'match_util_dmg', 'match_util_flash_ms',
+	'career_matchup_kd', 'career_opponent_win_with', 'career_teammate_win_with',
+	'match_aim_accuracy', 'match_counter_strafe_rate', 'match_aim_spray_accuracy',
+	'match_aim_spotted_accuracy', 'match_aim_spotted_head_accuracy',
+	'match_weapon_damage', 'match_weapon_dpr', 'match_weapon_kills', 'match_weapon_headshots',
+	'match_weapon_hs_pct', 'match_weapon_shots', 'match_weapon_hits', 'match_weapon_accuracy',
+	'match_weapon_head_accuracy');
+UPDATE metrics SET direction = 'lower' WHERE origin = 'builtin' AND name IN (
+	'match_deaths', 'match_entry_deaths',
+	'match_aim_ttd_ms', 'match_aim_ttk_ms', 'match_aim_ttfs_ms', 'match_aim_crosshair_median_deg',
+	'match_aim_ttd_ms_by_weapon', 'match_aim_ttk_ms_by_weapon',
+	'match_unused_smoke_total', 'match_unused_he_total', 'match_unused_molotov_total',
+	'match_unused_incendiary_total', 'match_unused_decoy_total', 'match_unused_utility_total',
+	'match_flashed_times', 'team_flashes', 'team_flash_time');
+-- career_twin: the career metric whose value is this match metric's window mean (the trend panel's
+-- window line). A pair whose display scales differ is drawn by the panel, never paired here.
+UPDATE metrics SET career_twin = 'career_adr' WHERE origin = 'builtin' AND name = 'match_adr';
+UPDATE metrics SET career_twin = 'career_kd' WHERE origin = 'builtin' AND name = 'match_kd';
+UPDATE metrics SET career_twin = 'career_kast' WHERE origin = 'builtin' AND name = 'match_kast';
+UPDATE metrics SET career_twin = 'career_hs_pct' WHERE origin = 'builtin' AND name = 'match_hs_pct';
+UPDATE metrics SET career_twin = 'career_trade_rate' WHERE origin = 'builtin' AND name = 'match_trade_rate';
+UPDATE metrics SET career_twin = 'career_clutch_win_rate' WHERE origin = 'builtin' AND name = 'match_clutch_win_rate';

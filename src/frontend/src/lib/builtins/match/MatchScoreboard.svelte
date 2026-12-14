@@ -1,7 +1,7 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { markBestFn, teamBlocks, TeamBlock, reportSlot, diffTone, toggleSortStack, metricTitle, PENDING_READ } from 'spectra/helpers';
+  import { markBestFn, teamBlocks, TeamBlock, reportSlot, diffTone, toggleSortStack, metricTitle, PENDING_READ, directionNames } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
@@ -49,8 +49,8 @@
   let catalog = $state(null);
   // A column's header: the metric's short name, else its title; a column given a literal keeps that text.
   const headerOf = (c) => (c.label != null ? c.label : catalog ? metricHeader(catalog.get(c.metric), c.metric) : '');
-  // The columns whose DESIGN wording says lower is better: their best value is the lowest.
-  const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths']);
+  // The columns whose catalog direction is lower (metrics.direction): their best value is the lowest.
+  const LOWER_IS_BETTER = $derived(directionNames(catalog, 'lower'));
   // The team is the group header of each block, so it has no column.
   // The per-side reads (CR-021): the dim is the player's round side ('ct' or 't'), one row per player and side.
   // The ratio columns (ADR, KAST%, K/D, KDA) are stored side metrics (match_side_adr, match_side_kast_pct,
@@ -205,8 +205,12 @@
   }
   // A signed column's cell is coloured by the sign of its stored value: favourable above zero,
   // unfavourable below, neutral at zero or with no value. The class is chosen from the sign alone.
-  function signCls(format, v) {
-    return format === 'signed' ? diffTone(v) : '';
+  // The tone reads the catalog direction: a lower-is-better signed value flips its sign first.
+  function signCls(metric, format, v) {
+    if (format !== 'signed') return '';
+    const dir = catalog?.get(metric)?.direction;
+    if (dir !== 'higher' && dir !== 'lower') return '';
+    return diffTone(dir === 'lower' ? -v : v);
   }
 
   const follow = (steam) => spectra.followPlayer(steam, back);
@@ -260,7 +264,7 @@
               {#each COLUMNS as c (c.metric)}
                 {@const u = shown.get(c.metric)}
                 {@const best = isBest(c.metric, p.steam)}
-                {@const sign = signCls(c.format, cellValue(u, p.steam))}
+                {@const sign = signCls(c.metric, c.format, cellValue(u, p.steam))}
                 <MetricTd
                   pres={matchPres(u, p.steam)}
                   format={(v) => fmtCell(c.format, v)}

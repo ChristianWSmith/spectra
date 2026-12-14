@@ -1,7 +1,7 @@
 <script>
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
-  import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster } from 'spectra/helpers';
+  import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster, directionNames, metricCatalog } from 'spectra/helpers';
   import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
   import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
@@ -28,17 +28,17 @@
   // format, so the column names it, as the other Match tables do. `label` is the full name (the tooltip and
   // the accessible name); `short` is the visible heading (CR-091).
   const COLUMNS = [
-    { metric: 'match_aim_engagements', label: S.match.aimEngagements, short: S.match.aimEngagements, format: 'int', mark: null },
-    { metric: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int', mark: 'lower' },
-    { metric: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int', mark: 'lower' },
-    { metric: 'match_aim_ttfs_ms', label: S.match.aimTtfs, short: S.match.aimTtfsShort, format: 'int', mark: 'lower' },
+    { metric: 'match_aim_engagements', label: S.match.aimEngagements, short: S.match.aimEngagements, format: 'int' },
+    { metric: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int' },
+    { metric: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int' },
+    { metric: 'match_aim_ttfs_ms', label: S.match.aimTtfs, short: S.match.aimTtfsShort, format: 'int' },
     // unit: a suffix on each value of the column (the degree sign, moved from the heading).
-    { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', unit: '°', mark: 'lower' },
-    { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracyShort, format: 'percent', mark: 'higher' },
-    { metric: 'match_counter_strafe_rate', label: S.match.aimCounterStrafe, short: S.match.aimCounterStrafe, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_spray_accuracy', label: S.match.aimSpray, short: S.match.aimSpray, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracyShort, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_spotted_head_accuracy', label: S.match.aimSpottedHeadAccuracy, short: S.match.aimSpottedHeadAccuracy, format: 'percent', mark: 'higher' },
+    { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', unit: '°' },
+    { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracyShort, format: 'percent' },
+    { metric: 'match_counter_strafe_rate', label: S.match.aimCounterStrafe, short: S.match.aimCounterStrafe, format: 'percent' },
+    { metric: 'match_aim_spray_accuracy', label: S.match.aimSpray, short: S.match.aimSpray, format: 'percent' },
+    { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracyShort, format: 'percent' },
+    { metric: 'match_aim_spotted_head_accuracy', label: S.match.aimSpottedHeadAccuracy, short: S.match.aimSpottedHeadAccuracy, format: 'percent' },
   ];
   // The weapon columns (the merged Weapons tab, CR3-070): the per-weapon hit and damage columns, each a
   // match-scope metric partitioned by weapon (the dim), then the per-weapon time columns. A time column's
@@ -46,21 +46,21 @@
   // table. A count or rate column's summary cell reads its player-level total (total): a stored metric
   // summing the same per-weapon rows the table shows, so the cell is the sum of the rows above it.
   const WEAPON_COLUMNS = [
-    { metric: 'match_weapon_damage', total: 'match_weapon_total_damage', label: S.combat.thWeaponDamage, short: S.combat.thWeaponDamage, format: 'int', mark: 'higher' },
+    { metric: 'match_weapon_damage', total: 'match_weapon_total_damage', label: S.combat.thWeaponDamage, short: S.combat.thWeaponDamage, format: 'int' },
     // The per-weapon damage per round (dim = weapon). Its summary cell is blank: the stored value is per weapon, and
     // no player total of it is stored, so the cell is not summed from the weapon rows.
-    { metric: 'match_weapon_dpr', label: S.combat.thWeaponDpr, short: S.combat.thWeaponDpr, format: 'float1', mark: 'higher', noSummary: true },
-    { metric: 'match_weapon_kills', total: 'match_weapon_total_kills', label: S.combat.thWeaponKills, short: S.combat.thWeaponKills, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_headshots', total: 'match_weapon_total_headshots', label: S.combat.thWeaponHeadshots, short: S.combat.thWeaponHeadshots, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_hs_pct', total: 'match_weapon_total_hs_pct', label: S.combat.thWeaponHsPct, short: S.combat.thWeaponHsPct, format: 'percent', mark: 'higher', rate: true },
-    { metric: 'match_weapon_shots', total: 'match_weapon_total_shots', label: S.combat.thWeaponShots, short: S.combat.thWeaponShots, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_hits', total: 'match_weapon_total_hits', label: S.combat.thWeaponHits, short: S.combat.thWeaponHits, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_accuracy', total: 'match_weapon_total_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', mark: 'higher', rate: true },
+    { metric: 'match_weapon_dpr', label: S.combat.thWeaponDpr, short: S.combat.thWeaponDpr, format: 'float1', noSummary: true },
+    { metric: 'match_weapon_kills', total: 'match_weapon_total_kills', label: S.combat.thWeaponKills, short: S.combat.thWeaponKills, format: 'int' },
+    { metric: 'match_weapon_headshots', total: 'match_weapon_total_headshots', label: S.combat.thWeaponHeadshots, short: S.combat.thWeaponHeadshots, format: 'int' },
+    { metric: 'match_weapon_hs_pct', total: 'match_weapon_total_hs_pct', label: S.combat.thWeaponHsPct, short: S.combat.thWeaponHsPct, format: 'percent', rate: true },
+    { metric: 'match_weapon_shots', total: 'match_weapon_total_shots', label: S.combat.thWeaponShots, short: S.combat.thWeaponShots, format: 'int' },
+    { metric: 'match_weapon_hits', total: 'match_weapon_total_hits', label: S.combat.thWeaponHits, short: S.combat.thWeaponHits, format: 'int' },
+    { metric: 'match_weapon_accuracy', total: 'match_weapon_total_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', rate: true },
     // T36: the head accuracy column sits just after accuracy. T37: its weapon rows are the per-weapon head accuracy
     // (match_weapon_head_accuracy, the shot-level rule); its summary cell is the player's match head accuracy.
-    { metric: 'match_weapon_head_accuracy', summary: 'match_aim_head_accuracy', label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_ttd_ms_by_weapon', summary: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int', mark: 'lower' },
-    { metric: 'match_aim_ttk_ms_by_weapon', summary: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int', mark: 'lower' },
+    { metric: 'match_weapon_head_accuracy', summary: 'match_aim_head_accuracy', label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent' },
+    { metric: 'match_aim_ttd_ms_by_weapon', summary: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int' },
+    { metric: 'match_aim_ttk_ms_by_weapon', summary: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int' },
   ];
   // Every weapon column has a by-weapon read (the dim is the weapon); the summary cell reads its `summary` metric when set.
   const DIM_COLUMNS = WEAPON_COLUMNS;
@@ -110,6 +110,9 @@
   });
   const data = $derived({ players, teams: teamNames, byMetric, byWeapon, weaponPlayers });
 
+  // The metric catalog by name: a column's best mark reads its direction (metrics.direction).
+  let catalog = $state(null);
+
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
@@ -120,6 +123,7 @@
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       teamReads.add(reads);
+      reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       for (const n of SCALAR_NAMES) {
         reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });
       }
@@ -135,32 +139,24 @@
   const iconHolder = liveIconManifest();
   const icons = $derived(iconHolder.value);
 
-  // The best value per marked column: the highest stored value, or the lowest where the column is
-  // lower-is-better. A tie marks every tied row.
+  // The best value per marked column: the highest stored value, or the lowest where the metric's catalog
+  // direction is lower (metrics.direction). A neutral metric carries no mark. A tie marks every tied row.
   // A weapon column's summary cell is marked on its summary metric (once per metric, a shared one kept once).
-  const MARKED = [
-    ...new Map(
-      [...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summary).map((w) => ({ metric: w.summary, mark: w.mark }))]
-        .filter((c) => c.mark)
-        .map((c) => [c.metric, c]),
-    ).values(),
-  ];
-  const isBest = $derived(
-    markBestFn(
-      MARKED.map((c) => c.metric),
-      data.players,
-      (m) => data.byMetric.get(m),
-      new Set(MARKED.filter((c) => c.mark === 'lower').map((c) => c.metric)),
-    ),
-  );
+  const MARKED = $derived.by(() => {
+    const names = new Set([...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summary).map((w) => ({ metric: w.summary }))].map((c) => c.metric));
+    return [...names].filter((m) => !isNeutral(m));
+  });
+  const lowerNames = $derived(directionNames(catalog, 'lower'));
+  const isNeutral = (m) => !directionNames(catalog, 'higher').has(m) && !lowerNames.has(m);
+  const isBest = $derived(markBestFn(MARKED, data.players, (m) => data.byMetric.get(m), lowerNames));
 
   // The per-weapon columns' best marks, within each weapon: over the (weapon, player) rows of one
   // weapon, the lowest (or highest) stored value. A tie marks every tied row.
   const bestByWeapon = $derived(
     bestDimMarks(
-      DIM_COLUMNS.map((c) => c.metric),
+      DIM_COLUMNS.map((c) => c.metric).filter((m) => !isNeutral(m)),
       (m) => data.byWeapon.get(m),
-      new Set(DIM_COLUMNS.filter((c) => c.mark === 'lower').map((c) => c.metric)),
+      lowerNames,
     ),
   );
   const isBestWeapon = (metric, weapon, steam) =>

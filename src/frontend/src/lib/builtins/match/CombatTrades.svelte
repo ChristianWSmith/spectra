@@ -2,7 +2,7 @@
   import { PendingDot, TeamBlock, ProfileLink, MetricTd } from 'spectra/helpers';
   import { teamNameOf, markBestFn, metricTitle, onceReporter, PENDING_PRES, sortedRoster, teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS, S, fmtMetric, isSteam } from 'spectra/helpers';
-  import { metricCatalog, metricHeader } from 'spectra/helpers';
+  import { metricCatalog, metricHeader, directionNames } from 'spectra/helpers';
   import { teamClass, matchPres } from 'spectra/helpers';
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths, traded-death
@@ -25,8 +25,7 @@
     { metric: 'match_trade_rate_deaths', label: S.combat.thTradedDeathRate, format: 'percent' },
     { metric: 'match_trade_involvement_per_round', label: S.combat.thTradeInvolvement, format: 'float2' },
   ];
-  // The columns whose DESIGN 4.4 direction is Higher: only these carry a best mark.
-  const HIGHER_IS_BETTER = new Set(['match_trade_kills', 'match_trade_rate']);
+  // The columns whose catalog direction is higher (metrics.direction): only these carry a best mark.
 
   // null until each piece lands: players (the roster's rows), teams (the names by side), byMetric (a unit per column).
   let players = $state(null);
@@ -64,7 +63,7 @@
   );
   // The best value per higher-is-better column that has landed: the highest stored value. A tie marks every tied row.
   // A column not yet landed has no unit, so it has no best.
-  const isBest = $derived(markBestFn(COLUMNS.map((c) => c.metric).filter((m) => HIGHER_IS_BETTER.has(m)), players || [], (m) => byMetric.get(m), new Set()));
+  const isBest = $derived(markBestFn(COLUMNS.map((c) => c.metric).filter((m) => directionNames(catalog, 'higher').has(m)), players || [], (m) => byMetric.get(m), new Set()));
   // The cell's presentation: the pending marker until its column has landed.
   const cellPres = (metric, steam) => (byMetric.has(metric) ? matchPres(byMetric.get(metric), steam) : PENDING_PRES);
   // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows

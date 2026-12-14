@@ -1,7 +1,7 @@
 <script>
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { markBestFn, metricTitle, sortedRoster, reportSlot } from 'spectra/helpers';
+  import { markBestFn, metricTitle, sortedRoster, reportSlot, directionNames, metricCatalog } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, matchPres, MetricTd } from 'spectra/helpers';
@@ -49,9 +49,10 @@
     { label: S.utility.sumGroupWaste, cols: WASTE },
   ];
   const ROWS = GROUPS.flatMap((g) => g.cols);
-  // The unused-at-death rows are lower-is-better (DESIGN 4.7: "Unused utility value at death ... Lower"), and so
-  // are the count of times a player was flashed and the teammate blinds and blind time a player's flashes caused.
-  const LOWER_IS_BETTER = new Set([...WASTE.map((c) => c.metric), 'match_flashed_times', 'team_flashes', 'team_flash_time']);
+  // The lower-is-better rows are the catalog's direction 'lower' (metrics.direction): the unused-at-death
+  // values, the times a player was flashed, and the teammate blinds and blind time a player's flashes caused.
+  let catalog = $state(null);
+  const LOWER_IS_BETTER = $derived(directionNames(catalog, 'lower'));
 
   // The reads, each its own slot: the roster and the team names, and one unit per metric row. The table draws at
   // once: a player column and a metric cell fill in as their reads arrive, and a row's label is there from the start.
@@ -69,6 +70,7 @@
       const reads = progressive({ isCurrent });
       const failed = reportSlot(spectra);
       reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
       for (const n of ROWS.map((c) => c.metric)) {
         reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });

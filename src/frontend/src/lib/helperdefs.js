@@ -303,7 +303,7 @@ export function economyReads(spectra, matchId, { isCurrent = () => true, errText
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.
 export { compareAsc, sortRows, toggleSortStack } from './sortstate.js';
 export { teamBlocks } from './teams.js';
-export { bestMarks, isBestMark, markBestFn, bestDimMarks, isBestDim } from './bestmarks.js';
+export { bestMarks, isBestMark, markBestFn, bestDimMarks, isBestDim, directionNames } from './bestmarks.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
 export { progressive } from './progressive.js';
 export { errText } from './services.js';
