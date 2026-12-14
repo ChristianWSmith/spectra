@@ -3439,8 +3439,8 @@ UPDATE metrics SET direction = 'lower' WHERE origin = 'builtin' AND name IN (
 	'match_unused_smoke_total', 'match_unused_he_total', 'match_unused_molotov_total',
 	'match_unused_incendiary_total', 'match_unused_decoy_total', 'match_unused_utility_total',
 	'match_flashed_times', 'team_flashes', 'team_flash_time');
--- career_twin: the career metric whose value is this match metric's window mean (the trend panel's
--- window line). A pair whose display scales differ is drawn by the panel, never paired here.
+-- career_twin: the pooled career metric shown as the trend panel's reference line (not a window
+-- mean). A pair whose display scales differ is drawn by the panel, never paired here.
 UPDATE metrics SET career_twin = 'career_adr' WHERE origin = 'builtin' AND name = 'match_adr';
 UPDATE metrics SET career_twin = 'career_kd' WHERE origin = 'builtin' AND name = 'match_kd';
 UPDATE metrics SET career_twin = 'career_kast' WHERE origin = 'builtin' AND name = 'match_kast';

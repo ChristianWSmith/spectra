@@ -7,7 +7,7 @@
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
   // context's player's matches in the Profile's scope window (CR-112). The chart plots the fetched per-match series,
   // a rolling mean of the last ROLL matches (smoothing of the fetched series),
-  // the window mean (the stored career metric of the same stat), and an outcome
+  // the pooled all-time career metric (`career_twin`) as the reference line, and an outcome
   // strip from the profile's match history. The picker sends the metric NAME to
   // the series read; the picked metric is this panel's own view state.
 
@@ -16,14 +16,16 @@
   const steamId = $derived(context.steamId);
 
   // The scope filters the series (the matches the window selects, after the map and
-  // side filters); null is the all-time series. The window line below is the stored
-  // all-time career value, so it is drawn only when the series is all time.
+  // side filters); null is the all-time series. The reference line below is the pooled
+  // all-time career value (`career_twin`), never a window mean, so it is drawn only
+  // when the series is all time.
   const scopeFiltered = $derived(!!scope && (scope.window !== 'all' || scope.map !== 'all' || scope.side !== 'all'));
 
   // Rolling mean window (matches), per DESIGN 5.6.
   const ROLL = 10;
-  // The stored career metric whose value is the window mean of a trend metric: the catalog's
-  // careerTwin (metrics.career_twin). A trend metric with no career twin has no window line.
+  // The stored career metric the reference line reads: the catalog's
+  // careerTwin (metrics.career_twin), the pooled all-time value — never a window mean.
+  // A trend metric with no career twin has no reference line.
   const windowOf = (metric) => trendDefs.find((d) => d.name === metric)?.careerTwin || null;
 
   const picked = seed('player-trend', { trend: 'match_adr' });
@@ -124,7 +126,8 @@
     loadTrend();
   });
 
-  // The window mean's read: the career counterpart of the picked metric. Only a
+  // The reference line's read: the career counterpart of the picked metric, read at
+  // its pooled all-time value (never a window mean). Only a
   // name the catalog carries is read (a read of an unknown name fails the frame).
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -140,9 +143,9 @@
     }),
   );
 
-  // The window mean on the trend's own scale. The trend serves percent metrics at
+  // The career reference line on the trend's own scale. The trend serves percent metrics at
   // display scale (0..100) and the stored career value as a fraction, so a percent
-  // career value is scaled up. A pair whose scales differ has no window line.
+  // career value is scaled up. A pair whose scales differ has no reference line.
   const windowValue = $derived.by(() => {
     const name = windowOf(activeMetric);
     const r = windowRead;
