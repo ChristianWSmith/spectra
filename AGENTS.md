@@ -348,10 +348,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   (imports, reachability, unused declarations) and CSS selectors
   (`src/frontend/scripts/deadscan.mjs`). The Go side also reads the shipped
   catalog: a builtin metric no shipped surface reads (binned by its evidence,
-  with a prefix family a template construction hides reported as a note), two
-  seeds whose expanded statements are identical, and a builtin report template
-  no shipped surface mounts; the JS side adds a builtin component nothing
-  reaches and the registry's parity with the components seed. It never edits,
+  with a prefix family a template construction that feeds a metric read hides
+  reported as a note — a display-string construction and the strings catalog
+  root nothing), two seeds whose expanded statements are identical, and a
+  builtin report template no shipped surface mounts; the JS side adds a
+  builtin component nothing reaches and the registry's parity with the
+  components seed. It never edits,
   but it exits 1 on
   findings (`cmd/deadscan/main.go`) and `make test-full` runs both scanners,
   so a finding fails the suite — and every line it flags is still a candidate
