@@ -18,7 +18,7 @@ func TestWriteFloorArtifactRealInstall(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	if err := writeFloorArtifact(cs2Dir, "de_nuke", out); err != nil {
+	if _, err := writeFloorArtifact(cs2Dir, "de_nuke", out); err != nil {
 		t.Fatalf("writeFloorArtifact: %v", err)
 	}
 	path := filepath.Join(out, "de_nuke.floors")

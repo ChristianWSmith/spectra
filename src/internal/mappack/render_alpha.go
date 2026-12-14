@@ -140,8 +140,9 @@ type uvPart struct {
 // whose confidence interval on that proportion excludes
 // coverageThreshold. Materials far from the threshold exit at the
 // coarsest level; the ambiguous few refine — and anything still undecided
-// after the finest level falls back to the exact full raster, so the
-// verdict is exactly production's own wherever sampling cannot decide it.
+// after the finest level falls back to the full raster
+// (composeMaterialExact), so the verdict is production's own wherever
+// sampling cannot decide it.
 //
 // The interval is the Wilson score interval (Wilson, E.B., "Probable
 // inference, the law of succession, and statistical inference", JASA 22
@@ -172,8 +173,8 @@ type uvPart struct {
 // stop at the first level whose Wilson interval on the sampled proportion
 // excludes coverageThreshold, and answer with that level's proportion.
 // When no level decides (the material sits within the interval's width of
-// the threshold, or its footprint samples too thinly), the exact full
-// raster below decides — threshold inclusive, as always.
+// the threshold, or its footprint samples too thinly), the full raster
+// below decides — threshold inclusive, as always.
 //
 // ok is false when nothing measurable exists (no triangles, empty or
 // non-finite UVs): the caller falls to the unknown bucket.
@@ -211,21 +212,21 @@ const wilsonZ = thresholds.RenderWilsonZ
 // minAdaptiveSamples is the smallest sample the interval may decide on.
 // Below it — a footprint so small it never reaches this many sampled
 // texels even at the finest level — the Wilson band carries no
-// information, so the material falls through to the exact raster, which
+// information, so the material falls through to the full raster, which
 // prices small footprints anyway.
 const minAdaptiveSamples = thresholds.RenderMinAdaptiveSamples
 
 // coverageThreshold is the solid/clear majority point of the composed
 // footprint (the ratified 0.5 rule — see the block comment above): solid
 // iff coverage >= coverageThreshold, for the sampled estimate and the
-// exact raster alike.
+// full raster alike.
 const coverageThreshold = thresholds.RenderCoverageThreshold
 
 // sampledCoverage runs the adaptive sampling levels over the material's
 // draws. decided is false when every level left the interval straddling
-// coverageThreshold — the caller must raster exactly. decided with ok=false
-// reports a non-finite UV: nothing measurable, the same answer the exact
-// raster gives.
+// coverageThreshold — the caller must fall back to the full raster.
+// decided with ok=false reports a non-finite UV: nothing measurable, the
+// same answer the full raster gives.
 func sampledCoverage(img *image.NRGBA, ref uint8, parts []uvPart, mapped []byte, w, h int) (float64, bool, bool) {
 	for i := range mapped {
 		mapped[i] = 0
@@ -300,10 +301,16 @@ func trianglePts(t source2.Triangle, uvs []source2.Vec2, w, h int) ([3][2]float6
 	return pts, true
 }
 
-// composeMaterialExact is the full-resolution raster: every mapped texel
-// visited, the ratio exact. It is the adaptive compose's fallback (the
-// verdict wherever sampling cannot decide) and the reference the fidelity
-// pins compare against.
+// composeMaterialExact is the full-resolution raster: it walks every
+// triangle's footprint and returns the opaque ratio over the mapped
+// texels. "Full" has one qualification — maxRasterSamples: a triangle
+// whose UVs tile the texture many times runs past the budget and strides
+// (rasterStride) on one fixed grid, counted for mapped and opaque alike,
+// so the ratio still stands; every draw the label rule exists for (the
+// window-bars and fence cards) is far inside the budget and is visited
+// texel for texel. It is the adaptive compose's fallback (the verdict
+// wherever sampling cannot decide) and the reference the fidelity pins
+// compare against.
 func composeMaterialExact(img *image.NRGBA, ref uint8, parts []uvPart, mapped []byte) (float64, bool) {
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 	if len(mapped) != w*h {
@@ -349,9 +356,9 @@ const maxRasterSamples = 1 << 21
 
 // rasterStride is the maxRasterSamples stride for one triangle's integer
 // bbox: 1 while the span fits the budget, ceil(sqrt(span/budget)) once it
-// does not. The exact raster strides with it; the sampler inherits the
-// same bound so a pathological UV span never visits more texels than the
-// exact raster does.
+// does not. The full raster strides with it (see composeMaterialExact);
+// the sampler inherits the same bound so a pathological UV span never
+// visits more texels than the full raster does.
 func rasterStride(minX, maxX, minY, maxY float64) int {
 	span := (maxX - minX + 1) * (maxY - minY + 1)
 	if span <= maxRasterSamples {
@@ -393,7 +400,7 @@ func markTriangle(p [3][2]float64, w, h int, mapped []byte) {
 // coordinates was already counted there. Production's maxRasterSamples
 // stride is folded in and rounded UP to a multiple of s, which keeps
 // every visit on the level's lattice while never visiting more texels
-// than the exact raster does.
+// than the full raster does.
 func markSampled(p [3][2]float64, w, h int, mapped []byte, s int) {
 	area := (p[1][0]-p[0][0])*(p[2][1]-p[0][1]) - (p[2][0]-p[0][0])*(p[1][1]-p[0][1])
 	if area == 0 {

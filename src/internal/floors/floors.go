@@ -82,6 +82,11 @@ type Analysis struct {
 	bvhs     []*source2.BVH
 	// keep is Input.Keep (nil keeps every cell).
 	keep Keeper
+	// skipped counts walkable faces the rasterizer dropped without
+	// rasterizing them — degenerate geometry or a corrupt-scale span (see
+	// rasterizeMeshSurfaces, rasterizeHullFaces, rasterizeRing). Counted,
+	// never silent: build reports it as Stats.Skipped.
+	skipped int
 	// triOrig[mesh][tri] is the input index of a kept triangle, and hullOrig[h]
 	// the input index of a kept hull: provenance for SurfaceDedupe's tie-break
 	// stays the input's order when geometry was dropped. Nil when nothing was.

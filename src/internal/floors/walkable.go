@@ -94,6 +94,7 @@ func (a *Analysis) rasterizeMeshSurfaces(walk []walkRef, byNode map[nodeKey][]su
 		// triangle (z-up, counter-clockwise winding).
 		area := (x1-x0)*(y2-y0) - (x2-x0)*(y1-y0)
 		if area == 0 {
+			a.skipped++ // degenerate projection: counted, never silent
 			continue
 		}
 		// Face normal z (the floor angle's cosine) — the same cross
@@ -121,6 +122,8 @@ func (a *Analysis) rasterizeMeshSurfaces(walk []walkRef, byNode map[nodeKey][]su
 		if int64(gx1-gx0+1)*int64(gy1-gy0+1) > 1<<24 {
 			// A triangle spanning a quarter of the world would mean corrupt
 			// input; skip rather than stall (real maps stay far below).
+			// Counted: a skipped walkable face is reported, never silent.
+			a.skipped++
 			continue
 		}
 		for gy := gy0; gy <= gy1; gy++ {
@@ -247,6 +250,7 @@ func (a *Analysis) rasterizeHullFaces(byNode map[nodeKey][]surfCand) {
 			nx, ny, nz, d := float64(p[0]), float64(p[1]), float64(p[2]), float64(p[3])
 			l := math.Sqrt(nx*nx + ny*ny + nz*nz)
 			if l == 0 {
+				a.skipped++ // degenerate plane: cannot be judged, counted rather than silent
 				continue
 			}
 			nx, ny, nz, d = nx/l, ny/l, nz/l, d/l
@@ -262,6 +266,7 @@ func (a *Analysis) rasterizeHullFaces(byNode map[nodeKey][]surfCand) {
 				}
 			}
 			if len(ring) < 3 {
+				a.skipped++ // a walkable face with fewer than three corners: counted, never silent
 				continue
 			}
 			orderRing(ring)
@@ -297,7 +302,9 @@ func orderRing(ring []ringPt) {
 
 // rasterizeRing fills byNode with the plane's z at every node centre
 // inside the ordered ring (closed convex point-in-polygon, same sign rule
-// as the triangle test).
+// as the triangle test). A ring it cannot rasterize — zero projected area
+// or a corrupt-scale span — is counted (Analysis.skipped → Stats.Skipped),
+// never dropped silently.
 func (a *Analysis) rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int32, byNode map[nodeKey][]surfCand) {
 	// Signed XY area (shoelace) fixes the ring's orientation.
 	area2 := 0.0
@@ -320,6 +327,7 @@ func (a *Analysis) rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int3
 		}
 	}
 	if area2 == 0 {
+		a.skipped++ // degenerate ring (zero projected area): counted, never silent
 		return
 	}
 	gx0 := int32(math.Floor(minx / CellSize))
@@ -327,7 +335,10 @@ func (a *Analysis) rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int3
 	gy0 := int32(math.Floor(miny / CellSize))
 	gy1 := int32(math.Floor(maxy / CellSize))
 	if int64(gx1-gx0+1)*int64(gy1-gy0+1) > 1<<24 {
-		return // corrupt-scale face; skip rather than stall (real maps stay far below)
+		// Corrupt-scale face; skip rather than stall (real maps stay far
+		// below). Counted: a skipped walkable face is reported, never silent.
+		a.skipped++
+		return
 	}
 	n := len(ring)
 	for gy := gy0; gy <= gy1; gy++ {

@@ -70,7 +70,7 @@ func (dt *devTool) cmdFloors(args []string) int {
 		dt.errorf("floors: %v\n", err)
 		return 1
 	}
-	dt.printf("%s: surfaces=%d standable=%d floors=%d bytes=%d seconds=%.2f\n  wrote %s\n",
-		want, st.Surfaces, st.Standable, st.Floors, fi.Size(), st.Seconds, path)
+	dt.printf("%s: surfaces=%d standable=%d floors=%d skipped=%d bytes=%d seconds=%.2f\n  wrote %s\n",
+		want, st.Surfaces, st.Standable, st.Floors, st.Skipped, fi.Size(), st.Seconds, path)
 	return 0
 }

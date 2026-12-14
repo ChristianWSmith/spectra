@@ -300,11 +300,14 @@ var extractMu sync.Mutex
 // the supported maps whose .render was written (Maps) and the per-map
 // failures (Errors, "<map>: <err>"), both sorted. Skipped names the supported
 // maps with no radar pack and no per-map VPK in the install: they are not
-// attempted and not failed.
+// attempted and not failed. Notes are the non-failing per-map findings of the
+// geometry pass (a floor map that dropped walkable faces it could not
+// rasterize), in the same map order.
 type GeometryOutcome struct {
 	Maps    []string
 	Errors  []string
 	Skipped []string
+	Notes   []string
 }
 
 // ExtractMapPacksAndGeometry runs ExtractMapPacks and, when WithRenderGeometry
@@ -455,6 +458,10 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// there into the run's "map packs" step notes. Never an error.
 	packNotes := make([][]string, len(jobs))
 	geoErr := make([]error, len(jobs)) // nil = the geometry was written
+	// geoNote holds each geometry job's non-failing findings (the floor
+	// map's skipped walkable faces), folded into GeometryOutcome.Notes and
+	// from there into the run's render step notes. Never an error.
+	geoNote := make([]string, len(jobs))
 	//
 	// Progress: ONE stream for the whole step. A job is a map's unit of work
 	// (its radar pack and its render geometry, under one token), so one call
@@ -509,8 +516,10 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			tickPart(mapPartGeometry)
 			if geoErr[i] == nil {
 				// The floor map rides the same job and token; its failure is a
-				// geometry error for this map, like the other artifacts.
-				geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
+				// geometry error for this map, like the other artifacts. A
+				// walkable face the build could not rasterize is a NOTE for
+				// the run (never an error).
+				geoNote[i], geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
 			}
 			tickPart(mapPartFloors)
 		}
@@ -539,9 +548,16 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	}
 	if cfg.geometryDir != "" {
 		failed := make(map[string]error, len(jobs))
+		noted := make(map[string]string, len(jobs))
 		for i, job := range jobs {
-			if job.geometry && geoErr[i] != nil {
+			if !job.geometry {
+				continue
+			}
+			if geoErr[i] != nil {
 				failed[job.mapName] = geoErr[i]
+			}
+			if geoNote[i] != "" {
+				noted[job.mapName] = geoNote[i]
 			}
 		}
 		for _, m := range geoMaps {
@@ -552,6 +568,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				geo.Errors = append(geo.Errors, fmt.Sprintf("%s: %v", m, e))
 			} else {
 				geo.Maps = append(geo.Maps, m)
+				if n := noted[m]; n != "" {
+					geo.Notes = append(geo.Notes, n)
+				}
 			}
 		}
 	}
