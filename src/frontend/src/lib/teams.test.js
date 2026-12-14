@@ -163,11 +163,12 @@ test('roundCutClasses cuts a round button into the winning team and the side it 
 });
 
 import { cutClassesOf, teamBlocks } from './teams.js';
-import { teamKeyAt as keyAt } from './sideparity.js';
-test('cutClassesOf is the ribbon classes of a round: its winner and the side it played', () => {
-  assert.equal(cutClassesOf('ct', 0, 3, 0), roundCutClasses('ct', keyAt('ct', 0, 3, 0)));
-  assert.equal(cutClassesOf('', 0, 3, 0), roundCutClasses('', ''));
-  assert.equal(cutClassesOf('nope', 1, 3, 0), roundCutClasses('', ''));
+test('cutClassesOf reads the stored winner and winner_team: the side that won and the winning team', () => {
+  assert.equal(cutClassesOf('ct', 'ct'), roundCutClasses('ct', 'ct'));
+  assert.equal(cutClassesOf('ct', 't'), roundCutClasses('ct', 't'));
+  assert.equal(cutClassesOf('t', ''), roundCutClasses('t', ''));
+  assert.equal(cutClassesOf('', ''), roundCutClasses('', ''));
+  assert.equal(cutClassesOf('nope', 'ct'), roundCutClasses('', 'ct'));
 });
 
 test('teamBlocks groups a player list into CT, T and no-side blocks, keeping each block order, dropping empty ones', () => {

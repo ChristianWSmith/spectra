@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { WinnerCell, SideChip, sideAtRound, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
+  import { WinnerCell, SideChip, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
   import {
   fmtInt,
@@ -26,8 +26,8 @@
   // The table is keyed by TEAM, not by side: the two team columns are named after
   // the teams (lib/teams.js: a team is keyed by the side it finished on, 'ct' or
   // 't') and keep their team colour all match. Sides swap at halftime, so each
-  // round maps a team to the side it held that round (sideAtRound); a team whose
-  // side cannot be placed shows a dash, never a guessed side.
+  // round maps a team to the side it held that round (the stored round_economy.team of each side,
+  // sideOf); a team whose side cannot be placed shows a dash, never a guessed side.
   // A row is expandable: it opens the round's gear breakdown — the loadout both
   // teams held at freeze time end, one column per team (rowexpand.js's one-row-
   // at-a-time rule). `expandRound` is the round the URL asks open (?round=N), the
@@ -39,7 +39,6 @@
   const rows = $derived(src.rows);
   const rounds = $derived(src.rounds);
   const names = $derived(src.names);
-  const sideSwitches = $derived(src.sideSwitches);
 
   const PIP_SLOTS = [1, 2, 3, 4, 5];
   // The left (CT) loss column is right-aligned, so its pips come in reverse: pip 1 is the rightmost,
@@ -103,9 +102,14 @@
 
   // --- The team mapping -----------------------------------------------------
 
-  // The side a TEAM held in one round ('ct' | 't'), '' when the round cannot place it.
+  // The side a TEAM held in one round ('ct' | 't'), read from the STORED round_economy.team of each side
+  // (stamped by the TeamSides derivation); '' when the round does not place the team.
   function sideOf(r, team) {
-    return sideAtRound(rounds, sideSwitches, r.round, team) || '';
+    if (team === 'ct' || team === 't') {
+      if (r.teamCT === team) return 'ct';
+      if (r.teamT === team) return 't';
+    }
+    return '';
   }
 
   // A team's display name: the match's name for that team, the side label when the
@@ -227,16 +231,14 @@
         p = {
           steamId: steam,
           name: name || steam,
-          side: side === 't' ? 't' : 'ct',
+          // A side that is neither CT nor T stays unknown: it is in neither roster, never a guessed side.
+          side: side === 'ct' || side === 't' ? side : '',
           equip: known(equip),
           items: [],
         };
         bySteam.set(steam, p);
       }
-      if (item) {
-        const q = known(qty);
-        p.items.push({ name: item, qty: q == null ? null : q || 1 });
-      }
+      if (item) p.items.push({ name: item, qty: known(qty) });
     }
     const roster = (s) => [...bySteam.values()].filter((p) => p.side === s).sort((a, b) => b.equip - a.equip);
     const ct = roster('ct');
@@ -282,9 +284,10 @@
   // One team's loss bonus in a round: its pip count and the exact amount for the title.
   function lossOf(team, r) {
     const side = sideOf(r, team);
+    const level = side ? bySide(side, r.lossLevelCT, r.lossLevelT) : null;
     const value = side ? bySide(side, r.lossBonusCT, r.lossBonusT) : null;
-    // A stored bonus only: null (not stored, or no side) is a dash, never a zero stack.
-    return { pips: value == null ? null : lossPips(value), title: value == null ? DASH : fmtMoney(value) };
+    // A stored level only: null (not stored, or no side) is a dash, never a zero stack.
+    return { pips: level == null ? null : lossPips(level), title: value == null ? DASH : fmtMoney(value) };
   }
 
   function toggleWhy(r, team) {

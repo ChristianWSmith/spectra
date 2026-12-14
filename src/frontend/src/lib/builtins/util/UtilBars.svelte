@@ -21,7 +21,6 @@
     measure = 'damage',
     rounds = [],
     names = { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
-    sideSwitches = 0,
   } = $props();
 
   const MEASURE = $derived(measure);
@@ -104,7 +103,7 @@
     roundNumbers.map((round, i) => ({
       round,
       label: roundLabel(round),
-      cut: cutClassesOf(rbn.get(round)?.winner || '', i, roundNumbers.length, sideSwitches),
+      cut: cutClassesOf(rbn.get(round)?.winner || '', rbn.get(round)?.winnerTeam || ''),
     })),
   );
 
