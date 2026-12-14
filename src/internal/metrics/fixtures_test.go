@@ -246,7 +246,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "career_unused_utility_value_per_death", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_unused_utility_value')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_deaths')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_unused_utility_value'))`,
+		name: "career_unused_utility_value_per_death", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_unused_utility_total')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_deaths')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_unused_utility_total'))`,
 		scope: "profile", partition: "", format: "currency", shortName: "",
 		interpretation: "corpus: 0 for each of the eight humans, no unused utility at deaths",
 		rows:           8, wantAll: 0,
@@ -1037,12 +1037,6 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_unused_utility_value", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(util_value) THEN SUM(util_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
-		scope: "match", format: "currency", shortName: "",
-		interpretation: "list value of utility held at each death; the thrown fixture (utility_thrown_test.go) is the known answer",
-		rows:           0,
-	},
-	{
 		name: "match_unused_smoke_total", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(smoke_value) THEN SUM(smoke_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "currency", shortName: "",
 		interpretation: "Formula: sum of the list price of Smoke Grenade held at each counted death across the match (a total, not an average); 0 with no deaths; lower is better. addressed per player.",
@@ -1115,7 +1109,7 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 2.5,
 	},
 	{
-		name: "career_unused_utility_per_round", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_unused_utility_value')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))",
+		name: "career_unused_utility_per_round", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_unused_utility_total')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))",
 		scope: "profile", format: "currency", shortName: "",
 		interpretation: "0 for each of the eight humans",
 		rows:           8, wantAll: 0,

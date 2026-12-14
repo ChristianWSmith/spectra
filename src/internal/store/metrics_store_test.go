@@ -320,7 +320,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_enemies_blinded":         {"match", "int", ""},
 	"match_enemy_blind_ms":          {"match", "int", ""},
 	"match_he_damage":               {"match", "int", ""},
-	"match_unused_utility_value":    {"match", "currency", ""},
 	"match_unused_smoke_total":      {"match", "currency", ""},
 	"match_unused_he_total":         {"match", "currency", ""},
 	"match_unused_molotov_total":    {"match", "currency", ""},
@@ -888,13 +887,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 589 { // 356 builtins (2026-12-14: −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 589 (356 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 588 { // 355 builtins (2026-12-14: −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 588 (355 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 589 rows, so the windows are 100 x5 + 89 (the last window starts at 500).
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 89 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 89] (589 rows; the last window starts at 500)", sizes)
+	// 588 rows, so the windows are 100 x5 + 88 (the last window starts at 500).
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 88 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 88] (588 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1173,9 +1172,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 356 builtins + 5 user + 2 plugin
-	if len(ref) != 363 {
-		t.Fatalf("reference = %d rows, want 363 (356 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 355 builtins + 5 user + 2 plugin
+	if len(ref) != 362 {
+		t.Fatalf("reference = %d rows, want 362 (355 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

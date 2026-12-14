@@ -306,11 +306,11 @@
     },
     {
       "name": "career_unused_utility_per_round",
-      "expr": "{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_value:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}"
+      "expr": "{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_total:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}"
     },
     {
       "name": "career_unused_utility_value_per_death",
-      "expr": "{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_value:match_deaths}} AS value {{EXISTS_STORED:match_unused_utility_value}}"
+      "expr": "{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_total:match_deaths}} AS value {{EXISTS_STORED:match_unused_utility_total}}"
     },
     {
       "name": "career_utility_damage_per_round",
@@ -1034,10 +1034,6 @@
     },
     {
       "name": "match_unused_utility_total",
-      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(util_value) THEN SUM(util_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
-    },
-    {
-      "name": "match_unused_utility_value",
       "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(util_value) THEN SUM(util_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
