@@ -211,6 +211,21 @@ test('spectra:analysis-done invalidates -> the next call refetches', async () =>
   assert.equal(bindings.callCount('GetMatch'), 2);
 });
 
+// onAnalysisDone — the per-match completion subscription a surface holding
+// per-match derived data rides (Replay's live refresh). library-changed never
+// fires for a SUCCESSFUL recompute, so this is the only signal that carries the
+// outcome for one match: the callback gets the payload ({matchId, error}) and
+// the returned unsubscribe detaches it.
+test('onAnalysisDone delivers the {matchId, error} payload and unsubscribes', () => {
+  const seen = [];
+  const off = services.onAnalysisDone((p) => seen.push(p));
+  fire('spectra:analysis-done', { matchId: 42, error: 'boom' });
+  assert.deepEqual(seen, [{ matchId: 42, error: 'boom' }], 'the payload reaches the callback');
+  off();
+  fire('spectra:analysis-done', { matchId: 42, error: '' });
+  assert.equal(seen.length, 1, 'the unsubscribe detaches the callback');
+});
+
 // The invalidation-ORDERING rule: the wrapper submits a background
 // compute and resolves at submission, so it must NOT flush then (a read
 // issued during the compute would re-cache pre-compute rows) — the

@@ -23,7 +23,9 @@
     setPref,
     errText,
     onLibraryChanged,
+    onAnalysisDone,
   } from '../services.js';
+  import { whenCurrent } from '../current.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
   import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
@@ -87,7 +89,7 @@
   // Defaults"): load() starts the SAME memo Match's tier-1 effect warms
   // and awaits it (start-if-missing — a deep link to #/replay/:id
   // works), and the stage ledger below drives the tier-2 progress chip.
-  import { replayStages, replayElevation, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
+  import { replayStages, replayElevation, onReplayPreloadProgress, dropRejectedReplayPreload, readEventDocs } from '../replay/preload.js';
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { frameProbe, probeTimed } from '../replay/frameprobe.js';
@@ -474,6 +476,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let bodyEl = $state(null); // .replay-body: the stage + its two team-card columns
   let ready = $state(false); // engine+renderer live (template gate)
   let live = true; // false after unmount — drops late async results
+  // isCurrent — THIS instance's lib/current.js currency flag: `live` is the
+  // one bit (cleanup() clears it), so an async response that lands after the
+  // view went away is dropped by whenCurrent(isCurrent, …) exactly like the
+  // load path's progressive reads drop theirs.
+  const isCurrent = () => live;
   // Keep-alive resume flag (mini-player dock): recorded on DEACTIVATION —
   // the engine was playing, or the initial load is still in flight (a
   // fresh entry autoplays, so returning must play: shouldResumeOnReturn
@@ -618,6 +625,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // A failed read of the filter's weapon list (FilterBar): its own line, cleared by its ✕.
   let filterError = $state('');
   let gen = 0; // feed generation — drops stale async results
+  // Bumped when a live analysis rewrite drops the stream memos (the
+  // spectra:analysis-done refresh): the fetch effect below reads it, so the
+  // pages and the marker answer re-pull through the SAME path a filter change
+  // takes — one fetch site, no second pull in the view.
+  let feedRefresh = $state(0);
 
   let feedF = null; // the filter the loaded feed belongs to (load-more)
 
@@ -632,6 +644,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // buildFeedQuery.
   $effect(() => {
     const key = filterKey;
+    void feedRefresh; // analysis-done epoch: read for reactivity only — a live
+    // rewrite dropped the stream memos behind these pages, so this effect IS
+    // the re-pull (the same body a filter change runs).
     const f = parseLandmarkFilter(JSON.parse(key));
     const my = ++gen;
     feedF = f;
@@ -2061,8 +2076,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   onMount(() => {
     load();
     const offLibrary = onLibraryChanged(refreshAnalysis);
+    // The completion signal for THIS match's recompute (library-changed never
+    // carries it): a live viewer sees the rewritten analysis, not stale data.
+    const offAnalysisDone = onAnalysisDone(analysisDoneRefresh);
     return () => {
       offLibrary?.();
+      offAnalysisDone?.();
       cleanup();
     };
   });
@@ -2376,8 +2395,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // and death drops, via loadWorld's overlay merge) and the floors. Refreshes
   // chain, so overlapping events run one after another.
   let analysisChain = Promise.resolve();
+  // refreshAnalysis queues the refresh on the chain (overlapping triggers run
+  // one after another) and returns ITS promise, so a caller that has to
+  // sequence behind it can — the analysis-done refresh below must let this
+  // re-key the analysis memo before any other reader touches it. A failure
+  // never rejects the chain: the next refresh still runs.
   function refreshAnalysis() {
-    analysisChain = analysisChain.then(applyAnalysisRefresh, applyAnalysisRefresh);
+    const run = analysisChain.then(applyAnalysisRefresh, applyAnalysisRefresh);
+    analysisChain = run.catch(() => {});
+    return analysisChain;
   }
   async function applyAnalysisRefresh() {
     if (!live || loading || noSidecar || !data || !meta) return;
@@ -2401,6 +2427,160 @@ import { copyText as copyClipboard } from '../clipboard.js';
     }
     elevation = ix;
     if (renderer) renderer.setElevation(elevation);
+  }
+
+  // --- Live refresh on spectra:analysis-done (owner ruling 2026-12-14) --------
+  // A recompute that finishes while THIS replay is open must be seen live.
+  // analysis-done is the completion signal that carries this match ({matchId,
+  // error} — AnalysisDoneEvent); library-changed does not fire for a SUCCESSFUL
+  // recompute (import/reprocess and failure flips only), so without this the
+  // viewer keeps pre-recompute data until the component is destroyed — and
+  // keep-alive never destroys it on a same-id navigation.
+  //
+  // The publish has already rewritten the round-attributed sidecar docs by the
+  // time this arrives (library.PublishAnalysis → RewriteReplayRounds runs inside
+  // the compute, before the event is emitted), so every step here READS what is
+  // already there. An `error` payload refreshes too: a failed run leaves the
+  // docs as they are (the rewrite is atomic per doc) and meta.json reports the
+  // honest pending state, which is exactly what the UI should show.
+  function analysisDoneRefresh(payload) {
+    if (!live || !payload) return; // gone — a late event never applies (this
+    // instance's isCurrent is `live`, false after cleanup())
+    if (Number(payload.matchId) !== Number(id)) return; // another match's run: nothing here reads it
+    if (noSidecar) return; // no sidecar docs to refresh
+    if (loading) {
+      // load() owns this match's FIRST read and its own applies; re-running the
+      // refresh under it would race those slots. Arm it instead: maybeStart
+      // runs it once the load settles.
+      pendingAnalysisRefresh = true;
+      return;
+    }
+    runAnalysisRefresh();
+  }
+
+  // runAnalysisRefresh — the refresh, IN ORDER: the cheap meta.json read first
+  // (refreshAnalysis → refreshAnalysisStream: state/fingerprint compare, a
+  // conditional analysis.json refetch, the re-apply of everything the stream
+  // feeds — enemy visibility, teams/stats/pending, the world and the floors),
+  // and only THEN the event documents, which carry no meta key of their own and
+  // are therefore refetched unconditionally by their readers. Growing the meta
+  // contract to make them conditional would buy nothing: they are small, read
+  // once per completion, and the producer's doc set is what is moving.
+  //
+  // The order is load-bearing: refreshAnalysisStream re-keys the analysis memo
+  // it compares against, so it must finish (and re-apply) BEFORE any other
+  // reader touches that memo — a feed pull first would satisfy the compare from
+  // the fresh read and skip the view's own re-apply, leaving the overlays on
+  // pre-recompute data.
+  function runAnalysisRefresh() {
+    refreshAnalysis()
+      .catch(() => {}) // fail-soft: the event docs below refetch either way
+      .then(
+        whenCurrent(isCurrent, () => {
+          // The four docs the rewrite touches — rows/events now, sounds/generic
+          // beside them — dropped WHOLE-SESSION: forgetEventStreams is one call
+          // over every memoized document (meta and details ride the same memo),
+          // and a per-doc drop would hard-code the producer's doc set here, to
+          // be wrong the moment it grows. The cost is one small JSON read per
+          // doc for the ONE open match, only on its own completion.
+          forgetEventStreams();
+          feedRefresh++; // the feed re-pulls pages + markers through its own effect
+          refreshEngineRows(); // the rows the engine holds (below)
+        }),
+      );
+  }
+
+  // pendingAnalysisRefresh — an analysis-done that landed DURING load() (armed
+  // above, cleared when the load settles in maybeStart).
+  let pendingAnalysisRefresh = false;
+
+  // refreshEngineRows — the rows the ENGINE holds, which load() read once from
+  // the same documents the rewrite replaces: the connection/blind/chat rows
+  // (readEventDocs — the preload's own derivation, so there is one copy of it)
+  // and the sound rows, plus the round-clock time limits. Re-applied through the
+  // SAME setters startEngine pushed them with (pure data, replaced on set), so
+  // the canvas chat, the flash overlay, the card-visibility fold, the footstep
+  // cues and the round clock follow the rewrite without a remount. Fail-soft:
+  // a reader resolves null (eventstream reports it missing), never rejects, and
+  // an absent document lands as the same empty default load() would show.
+  function refreshEngineRows() {
+    Promise.all([
+      readEventDocs(id),
+      loadSoundStream(id),
+      Promise.all([loadRowsStream(id), loadDetailsStream(id)]).catch(() => null),
+    ])
+      .then(
+        whenCurrent(isCurrent, ([ev, sounds, limits]) => {
+          applyEventDocs(ev);
+          applySoundRows(sounds);
+          applyTimeLimits(limits);
+          // The load-time "a document is absent" note stands (it is never
+          // cleared by a refresh — a doc that was missing stays reported); a
+          // doc that goes missing NOW joins it.
+          eventDataMissing = eventDataMissing || missingEventStreams().length > 0;
+          renderer?.setBlinds(blindRows);
+          renderer?.setChat(chatLines);
+          sfx?.setSoundEvents(soundRows);
+        }),
+      )
+      .catch(whenCurrent(isCurrent, () => {})); // the readers above never reject; belt and braces
+  }
+
+  // --- The row applies shared by load()'s slots and the analysis-done refresh --
+  // One copy of each derivation: load()'s progressive slots apply them when the
+  // replay opens, refreshEngineRows re-applies them when a rewrite replaces the
+  // documents under an open replay.
+
+  // applyEventDocs — the connection rows (the card-visibility fold), the blind
+  // rows joined with their narrow duration side channel (the flash-white
+  // overlay, victim resolved to its slot) and the canvas chat.
+  function applyEventDocs(ev) {
+    connRows = (ev && ev.connRows) || [];
+    const blinds = (ev && ev.blinds.rows) || [];
+    const durs = (ev && ev.blinds.durs) || [];
+    const msBySeq = new Map((durs || []).map((d) => [d.seq, d.ms]));
+    const slotBySteam = new Map();
+    (meta?.players || []).forEach((p, i) => {
+      if (p && p.steamId) slotBySteam.set(String(p.steamId), i);
+    });
+    const rows = [];
+    for (const b of blinds) {
+      const ms = Number(msBySeq.get(b.seq));
+      const slot = slotBySteam.get(String(b.victim || ''));
+      if (slot == null || !(ms > 0) || !Number.isFinite(b.tick)) continue;
+      rows.push({ slot, tick: b.tick, ms });
+    }
+    blindRows = rows;
+    chatLines = (ev && ev.chatLines) || [];
+  }
+
+  // applySoundRows — the presence-gated sound_events rows (the footstep cues).
+  function applySoundRows(rows) {
+    soundRows = rows || [];
+  }
+
+  // applyTimeLimits — the round clock budget: the round_start rows' stored
+  // timeLimit payload, keyed by the round the row carries (hudFor reads it per
+  // playhead tick, so a refreshed map shows on the next frame). Fail-soft: no
+  // rows, no payload or a failed read leaves the map empty and the clock keeps
+  // the renderer's ROUND_TIME_S fallback.
+  function applyTimeLimits(pair) {
+    const map = new Map();
+    const [rows, details] = pair || [];
+    if (rows && details) {
+      for (const r of rows) {
+        if (r.kind !== 'round_start') continue;
+        const raw = detailOf(details, r.seq).detailJson;
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (p && Number.isFinite(p.timeLimit)) map.set(r.round, p.timeLimit);
+        } catch {
+          /* an unparseable payload answers nothing */
+        }
+      }
+    }
+    timeLimits = map;
   }
 
   async function load() {
@@ -2492,6 +2672,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
         awaitSounds().then(() => {
           if (!live || loadError) return;
           loading = false;
+          if (pendingAnalysisRefresh) {
+            // An analysis-done landed while load() owned this match's reads:
+            // every slot has applied now, so the live refresh runs at last.
+            pendingAnalysisRefresh = false;
+            runAnalysisRefresh();
+          }
           svelteTick().then(() => {
             if (!live || loadError) return;
             pushPreEngine();
@@ -2580,22 +2766,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // ROUND_TIME_S fallback — a stored value only ever refines it.
       reads.add('timeLimits', () => Promise.all([loadRowsStream(id), loadDetailsStream(id)]).catch(() => null), {
         apply: (pair) => {
-          const map = new Map();
-          const [rows, details] = pair || [];
-          if (rows && details) {
-            for (const r of rows) {
-              if (r.kind !== 'round_start') continue;
-              const raw = detailOf(details, r.seq).detailJson;
-              if (!raw) continue;
-              try {
-                const p = JSON.parse(raw);
-                if (p && Number.isFinite(p.timeLimit)) map.set(r.round, p.timeLimit);
-              } catch {
-                /* an unparseable payload answers nothing */
-              }
-            }
-          }
-          timeLimits = map;
+          applyTimeLimits(pair);
           maybeStart();
         },
       });
@@ -2722,23 +2893,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reads.add('events', () => stages.events, {
         fail: surface,
         apply: (ev) => {
-          connRows = (ev && ev.connRows) || [];
-          const blinds = (ev && ev.blinds.rows) || [];
-          const durs = (ev && ev.blinds.durs) || [];
-          const msBySeq = new Map((durs || []).map((d) => [d.seq, d.ms]));
-          const slotBySteam = new Map();
-          (meta?.players || []).forEach((p, i) => {
-            if (p && p.steamId) slotBySteam.set(String(p.steamId), i);
-          });
-          const rows = [];
-          for (const b of blinds) {
-            const ms = Number(msBySeq.get(b.seq));
-            const slot = slotBySteam.get(String(b.victim || ''));
-            if (slot == null || !(ms > 0) || !Number.isFinite(b.tick)) continue;
-            rows.push({ slot, tick: b.tick, ms });
-          }
-          blindRows = rows;
-          chatLines = (ev && ev.chatLines) || [];
+          applyEventDocs(ev);
           eventDataMissing = missingEventStreams().length > 0;
           maybeStart();
         },
@@ -2760,7 +2915,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         {
           after: soundPresenceS,
           apply: (rows) => {
-            soundRows = rows || [];
+            applySoundRows(rows);
             eventDataMissing = missingEventStreams().length > 0;
             maybeStart();
           },
