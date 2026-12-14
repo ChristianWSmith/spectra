@@ -20,15 +20,15 @@ const (
 	// lattice points can never both sit inside one player's footprint.
 	CellSize = 16
 	// PlayerWidth is the player hull width (the clearance box is square).
-	PlayerWidth = 32
+	PlayerWidth = thresholds.FloorPlayerWidth
 	// CrouchHeight is the crouched hull height (the clearance box top).
-	CrouchHeight = 54
+	CrouchHeight = thresholds.FloorCrouchHeight
 	// StepHeight is sv_stepsize: the step band reserved above a standing point
 	// and the largest height change walked over without jumping.
 	StepHeight = thresholds.FloorStepHeight
 	// WalkableNormalZ is the minimum face-normal z of a walkable surface
 	// (arccos(0.7) is about 45.6 degrees).
-	WalkableNormalZ = 0.7
+	WalkableNormalZ = thresholds.FloorWalkableNormalZ
 	// SurfaceDedupe merges candidate planes closer than this (world units).
 	SurfaceDedupe = 0.01
 )

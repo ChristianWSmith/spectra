@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // The composed-coverage label (owner ruling: per-draw composed-coverage
@@ -205,20 +206,20 @@ var adaptiveStrides = [...]int{8, 4, 2}
 // coverageThreshold that even this wide band cannot straddle it (on the
 // bench, 87.3% of composed materials sit at least 0.05 from the
 // threshold and most exit at the coarsest level).
-const wilsonZ = 3
+const wilsonZ = thresholds.RenderWilsonZ
 
 // minAdaptiveSamples is the smallest sample the interval may decide on.
 // Below it — a footprint so small it never reaches this many sampled
 // texels even at the finest level — the Wilson band carries no
 // information, so the material falls through to the exact raster, which
 // prices small footprints anyway.
-const minAdaptiveSamples = 16
+const minAdaptiveSamples = thresholds.RenderMinAdaptiveSamples
 
 // coverageThreshold is the solid/clear majority point of the composed
 // footprint (the ratified 0.5 rule — see the block comment above): solid
 // iff coverage >= coverageThreshold, for the sampled estimate and the
 // exact raster alike.
-const coverageThreshold = 0.5
+const coverageThreshold = thresholds.RenderCoverageThreshold
 
 // sampledCoverage runs the adaptive sampling levels over the material's
 // draws. decided is false when every level left the interval straddling

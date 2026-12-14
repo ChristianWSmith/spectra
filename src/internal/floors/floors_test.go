@@ -2,10 +2,12 @@ package floors
 
 import (
 	"bytes"
+	"math"
 	"path/filepath"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // quadMesh is a horizontal, up-facing square of two triangles at height z.
@@ -245,4 +247,19 @@ func equalU32(a, b []uint32) bool {
 		}
 	}
 	return true
+}
+
+// TestCornerFitIsHalfTheCell pins the registry's standability corner offset
+// (thresholds.FloorCornerFit) to the lattice geometry it has to fit inside:
+// placementOffsets stands at ±FloorCornerFit, which must stay within half a
+// cell, or a corner placement would belong to a neighbouring column.
+func TestCornerFitIsHalfTheCell(t *testing.T) {
+	if thresholds.FloorCornerFit != CellSize/2 {
+		t.Fatalf("FloorCornerFit = %v, want CellSize/2 = %v", thresholds.FloorCornerFit, CellSize/2)
+	}
+	for _, off := range placementOffsets[1:] {
+		if math.Abs(off[0]) > CellSize/2 || math.Abs(off[1]) > CellSize/2 {
+			t.Errorf("placement offset %v reaches past half a cell (%v)", off, CellSize/2)
+		}
+	}
 }
