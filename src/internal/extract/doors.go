@@ -68,7 +68,16 @@ func (d *doorTimeline) beginFrame(tick int) {
 // consumer as unknown rather than as a remembered pose.
 func (d *doorTimeline) observeEntities(ents map[int]*st.Entity) {
 	d.dropAbsent(func(id int) bool { _, ok := ents[id]; return ok })
-	for id, ent := range ents {
+	// Entity ids in ascending order: the track list is built in observation
+	// order, so a map walk would make the track order (and the stored door
+	// timeline's bytes) differ between parses of one demo.
+	ids := make([]int, 0, len(ents))
+	for id := range ents {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	for _, id := range ids {
+		ent := ents[id]
 		if ent == nil || ent.ServerClass() == nil || !ent.InPVS() {
 			continue
 		}
@@ -113,7 +122,13 @@ func (d *doorTimeline) observeEntities(ents map[int]*st.Entity) {
 // InPVS false — so its physical door goes missing from this tick until a door
 // stands at its origin again; observe closes the span.
 func (d *doorTimeline) dropAbsent(present func(id int) bool) {
-	for id, o := range d.byID {
+	ids := make([]int, 0, len(d.byID))
+	for id := range d.byID {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	for _, id := range ids {
+		o := d.byID[id]
 		if present(id) {
 			continue
 		}

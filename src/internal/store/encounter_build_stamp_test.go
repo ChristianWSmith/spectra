@@ -38,8 +38,8 @@ func TestEncounterWindowsWriteStampsBuildWithRows(t *testing.T) {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	got, ok, err := s.DerivationStamp(m, EncounterBuildDerivation)
-	if err != nil || !ok || got != "eb-v1" {
-		t.Fatalf("EncounterBuild stamp = %q (%v, %v), want eb-v1", got, ok, err)
+	if err != nil || !ok || got != "eb-v1:geo" {
+		t.Fatalf("EncounterBuild stamp = %q (%v, %v), want eb-v1:geo", got, ok, err)
 	}
 	if err := s.PublishFingerprints(map[string]string{EncounterBuildDerivation: "eb-v1"}); err != nil {
 		t.Fatalf("PublishFingerprints: %v", err)
@@ -143,5 +143,48 @@ func TestEncounterBuildBumpMarksOnlyEncounterReadersBehind(t *testing.T) {
 	}
 	if n, err := s.CountMatches("", MatchListFilter{Behind: true}); err != nil || n != 0 {
 		t.Errorf("behind matches after the re-parse = %d (%v), want 0", n, err)
+	}
+}
+
+// The EncounterBuild stamp folds in the map's geometry hash: a re-exported map
+// (a new hash under the same rule fingerprint) makes its matches' stamps stale
+// for the metric freshness check too, and the original hash makes them current.
+func TestEncounterBuildStampFollowsMapGeometry(t *testing.T) {
+	s := mustOpenMemory(t)
+	m := seedReadyMatch(t, s, "enc-stamp-geo")
+	if err := saveEncounterWindowsForTest(s, m, encounterWin(), "eb-geo"); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
+	if err := s.PublishFingerprints(map[string]string{EncounterBuildDerivation: "eb-geo"}); err != nil {
+		t.Fatalf("PublishFingerprints: %v", err)
+	}
+	current := func() bool {
+		ok, err := s.DerivationsCurrent(m, []string{EncounterBuildDerivation})
+		if err != nil {
+			t.Fatalf("DerivationsCurrent: %v", err)
+		}
+		return ok
+	}
+	if !current() {
+		t.Fatal("the stamp under its own map hash reads stale")
+	}
+	mm, err := s.GetMatch(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PublishMapGeometryHash(mm.Map, "geo-reexported"); err != nil {
+		t.Fatalf("PublishMapGeometryHash: %v", err)
+	}
+	if current() {
+		t.Error("a re-exported map's stamp reads current for metrics; want stale")
+	}
+	if stale, err := s.EncounterBuildStale(m); err != nil || !stale {
+		t.Errorf("EncounterBuildStale after the re-export = %v, %v; want stale", stale, err)
+	}
+	if err := s.PublishMapGeometryHash(mm.Map, testGeometryHash); err != nil {
+		t.Fatalf("PublishMapGeometryHash(back): %v", err)
+	}
+	if !current() {
+		t.Error("restoring the map's hash did not make the stamp current again")
 	}
 }

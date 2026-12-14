@@ -683,6 +683,17 @@ CREATE TABLE IF NOT EXISTS analysis_fingerprints (
 	PRIMARY KEY (derivation, tick_rate)
 );
 
+-- The content hash of each map's render and door geometry as the EncounterBuild
+-- stamp folds it in (encounter.GeometryCache.ContentHash). Written by the
+-- EncounterBuild step (encbuild.mapHashOf) whenever it reads a map's files, so
+-- the SQL freshness check can compare a match's full stamp "<fingerprint>:<hash>"
+-- with the map's current hash (store.stampCurrentSQL). Provenance, not
+-- metric-readable. Same pre-release policy as analysis_fingerprints: no ALTER.
+CREATE TABLE IF NOT EXISTS map_geometry_hashes (
+	map TEXT PRIMARY KEY,
+	hash TEXT NOT NULL
+);
+
 -- Stored metric VALUES (owner rulings 2026-11-13): every saved metric is
 -- stored and never calculated for a saved read; a metric is always ONE
 -- number addressed to a subject —
