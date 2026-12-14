@@ -19,7 +19,9 @@
 //
 // A document that answers 404 (a match imported before the streams existed)
 // resolves null, and missingEventStreams reports it, so the view can say the
-// data is unavailable instead of showing an empty default.
+// data is unavailable instead of showing an empty default. A document whose
+// body cannot be read (torn or invalid JSON) is reported the same way — the
+// memo would keep its null for the whole session otherwise.
 
 // GENERIC_DEFAULT_LIMIT and GENERIC_MAX_LIMIT mirror the store read's paging:
 // limit <= 0 is the default page, and limits above the cap are clamped.
@@ -49,9 +51,18 @@ async function fetchDocument(matchId, name) {
       return null;
     }
     const doc = await res.json();
-    if (!doc || typeof doc !== 'object') return null;
+    if (!doc || typeof doc !== 'object') {
+      missing.add(name); // a body that is not a document reads as absent
+      return null;
+    }
     return doc;
   } catch {
+    // An unreadable body (a torn or invalid JSON) or a failed fetch resolves
+    // null AND counts as missing: the memo keeps the null for the session, so
+    // without this the view would show an empty default instead of saying the
+    // data is unavailable. The writes are temp+rename now (internal/sidecar),
+    // which shrinks the window; the report stays honest either way.
+    missing.add(name);
     return null;
   }
 }
