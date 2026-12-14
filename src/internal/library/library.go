@@ -1562,7 +1562,6 @@ func ReplayEvents(em *models.ExtractedMatch) sidecar.ReplayEvents {
 		f.EntityID, f.X, f.Y = replayGenericPayload(g.PayloadJSON)
 		if sidecar.StoresGenericPayload(g.Name) {
 			f.Payload = g.PayloadJSON
-			f.Who, f.Label = LabelGenericEvent(g.Name, g.PayloadJSON)
 		}
 		ev.Generic = append(ev.Generic, f)
 	}
@@ -1570,7 +1569,11 @@ func ReplayEvents(em *models.ExtractedMatch) sidecar.ReplayEvents {
 }
 
 // replayGenericPayload extracts the payload fields Replay reads from one generic
-// row, with the frontend's rules (world.js genericEntityId and genericPosition):
+// row, with the frontend's rules (world.js genericEntityId and genericPosition).
+// This coercion stays at the producer as a documented rule: entity id and
+// position are match facts the sidecar stores as typed columns (EntityID, X, Y),
+// not display text. The display label and who are NOT computed here; Replay
+// derives them from the stored payload (lib/replay/eventlabels.js):
 // entityid is a positive number once coerced like JavaScript's Number(); the
 // position needs both x and y to be numbers. Anything else is nil.
 func replayGenericPayload(payload string) (entity, x, y *float64) {

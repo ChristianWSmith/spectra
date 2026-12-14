@@ -152,7 +152,6 @@ func queryGenericFacts(t *testing.T, db *sql.DB, matchID int64) []sidecar.Generi
 		f.EntityID, f.X, f.Y = oraclePayload(payload)
 		if sidecar.StoresGenericPayload(name) {
 			f.Payload = payload
-			f.Who, f.Label = library.LabelGenericEvent(name, payload)
 		}
 		out = append(out, f)
 	}

@@ -30,6 +30,7 @@ const memo = new Map(); // "<matchId>/<name>" → Promise<doc | null>
 const missing = new Set(); // names that answered absent this session
 
 // forgetEventStreams drops every memoized document and the absence record.
+import { labelGenericEvent } from './eventlabels.js';
 export function forgetEventStreams() {
   memo.clear();
   missing.clear();
@@ -181,18 +182,25 @@ export function expandRows(doc) {
 function expandGeneric(doc) {
   const names = Array.isArray(doc.names) ? doc.names : [];
   const rows = Array.isArray(doc.rows) ? doc.rows : [];
-  return rows.map((r) => ({
-    tick: r[0],
-    round: r[1],
-    name: names[r[2]],
-    entityId: r[3],
-    x: r[4],
-    y: r[5],
-    rowId: r[6],
-    payloadJson: r[7] || '',
-    who: r[8] || '',
-    label: r[9] || '',
-  }));
+  return rows.map((r) => {
+    const name = names[r[2]];
+    const payloadJson = r[7] || '';
+    // The display who and label are Replay's, derived from the stored payload
+    // (eventlabels.js); a row with no stored payload has neither.
+    const { who, label } = payloadJson ? labelGenericEvent(name, payloadJson) : { who: '', label: '' };
+    return {
+      tick: r[0],
+      round: r[1],
+      name,
+      entityId: r[3],
+      x: r[4],
+      y: r[5],
+      rowId: r[6],
+      payloadJson,
+      who,
+      label,
+    };
+  });
 }
 
 // genericRowsOf answers the generic read by name and round in stored order
