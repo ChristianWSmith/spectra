@@ -139,28 +139,6 @@ func TestMatchRoundScoreKnownAnswer(t *testing.T) {
 	}
 }
 
-// TestMatchRoundKillDiffKnownAnswer: cumulative kills less deaths per player through each
-// round, on the round grid fixture (Ann 2 kills in round 1; Cy's World self-kill in round 2
-// is a death; a player absent from a round has no row for it).
-func TestMatchRoundKillDiffKnownAnswer(t *testing.T) {
-	st := matchRoundStore(t)
-	const (
-		ann = "76561198000000001"
-		ben = "76561198000000002"
-		cy  = "76561198000000003"
-		dee = "76561198000000004"
-	)
-	got := runMatchRoundMetric(t, st, "match_round_kill_diff")
-	checkMatchRoundValues(t, "match_round_kill_diff", got, map[string]any{
-		ann + "|1": 2.0,
-		ann + "|2": 2.0,
-		ben + "|1": -1.0,
-		cy + "|1":  0.0,
-		cy + "|2":  -1.0,
-		dee + "|1": -1.0,
-	})
-}
-
 // TestMatchRoundPlayerCountsKnownAnswer: the match-grain round counts (one read per match,
 // dim = round, subject = player) carry the raw_round_* rules for every round: Ann 2 kills in
 // round 1 (Ben and Dee are her victims); Ben and Dee each die once in round 1; Cy's World

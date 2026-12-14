@@ -47,10 +47,8 @@ func TestMacroAdoptionBatch3RewrittenRowsUseMacros(t *testing.T) {
 		{"match_clutches", "{{CLUTCH_STAT:COUNT(*)}}", "SELECT c.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id"},
 		{"match_kast", "{{ROLLUP_OPEN}}", "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT "},
 		{"match_round_score", "{{SIDE_DOMAIN}}", "sd AS (SELECT 'ct' AS side UNION ALL SELECT 't')"},
-		{"profile_style_assist_share", "{{KILLS_AK}}", "ak AS (SELECT * FROM k WHERE assist_kind <> '')"},
 		// The flash change moved this row onto the stored flash set (FLASH_SET over the stored
 		// blind rule, kill_seq per pair); the kill-credit macro it used is no longer in its text.
-		{"profile_utility_blind_kills", "{{FLASH_SET:union_set}}", "SELECT DISTINCT fb.match_id, fb.kill_seq FROM fb JOIN window_set s"},
 	}
 	for _, r := range rows {
 		var expr, run string

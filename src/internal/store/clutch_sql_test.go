@@ -110,47 +110,12 @@ func TestClutchRowsFixture(t *testing.T) {
 		b.Equip != 3000 || b.KillTicks != "null" {
 		t.Errorf("B clutch = %+v, want 1v1 lost from tick 300 to 400, equip 3000, no kills", b)
 	}
-
-	// The clutch family (round-grain, binds :round) must agree with the rows.
-	var fam string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'raw_round_clutch'`).Scan(&fam); err != nil {
-		t.Fatalf("clutch family: %v", err)
-	}
-	famRows, err := s.db.Query(fam, sql.Named("match_id", id), sql.Named("round", 1))
-	if err != nil {
-		t.Fatalf("run clutch family: %v", err)
-	}
-	defer func() { _ = famRows.Close() }()
-	n := 0
-	for famRows.Next() {
-		var subj, dim, bomb, kill, name string
-		var v, round, size, start, end, won, equip, replay float64
-		if err := famRows.Scan(&subj, &dim, &v, &round, &size, &start, &end, &won, &bomb, &equip, &kill, &name, &replay); err != nil {
-			t.Fatalf("scan family: %v", err)
-		}
-		if n >= len(got) {
-			t.Fatalf("family row %d (%s) has no counterpart in ClutchRows", n, subj)
-		}
-		c := got[n]
-		if subj != c.SteamID || int(size) != c.Size || int(start) != c.StartTick || int(end) != c.EndTick ||
-			(won == 1) != c.Won || bomb != c.BombState || int(equip) != c.Equip || kill != c.KillTicks {
-			t.Errorf("family row %d = %s size %v start %v end %v won %v bomb %s equip %v kills %s; ClutchRows %+v",
-				n, subj, size, start, end, won, bomb, equip, kill, c)
-		}
-		n++
-	}
-	if n != len(got) {
-		t.Errorf("family returned %d rows, ClutchRows %d", n, len(got))
-	}
-
 	// The six clutch metrics (inline SQL over every round) equal the rows.
 	want := map[string]map[string]float64{
 		"match_clutches":    {"A": 1, "B": 1},
 		"match_clutch_wins": {"A": 1, "B": 0},
 		// Each subject has 1 clutch situation (clutches above): A won it, B lost it (no minimum).
-		"match_clutch_win_rate":  {"A": 1, "B": 0},
-		"match_clutch_avg_size":  {"A": 2, "B": 1},
-		"match_clutch_avg_equip": {"A": 4000, "B": 3000},
+		"match_clutch_win_rate": {"A": 1, "B": 0},
 	}
 	for name, subjects := range want {
 		gotVals := clutchMetric(t, s, name, id)

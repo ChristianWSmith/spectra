@@ -163,7 +163,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	metrics.InstallReadGate(st)
 	matchID := zoneMetricID(t, st, "match_zone_kills")
 	careerID := zoneMetricID(t, st, "career_zone_kills")
-	mapID := zoneMetricID(t, st, "map_zone_kills")
+	mapID := zoneMetricID(t, st, "map_zone_all_kills")
 
 	// (1) The match-grain metric reads the golden match's analyzed linkages:
 	// non-empty, every dim "<golden map>|<zone key>", every value present.
@@ -239,17 +239,17 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if len(stale) == 0 {
 		t.Fatal("the map pool has no non-NULL values to compare against")
 	}
-	upstream, err := st.GetMetricByName("match_zone_kills")
+	upstream, err := st.GetMetricByName("match_zone_all_kills")
 	if err != nil {
-		t.Fatalf("GetMetricByName(match_zone_kills): %v", err)
+		t.Fatalf("GetMetricByName(match_zone_all_kills): %v", err)
 	}
 	savedUp, err := st.SaveBuiltinMetric(upstream, nil, true, store.MetricOverrideWrite{Shipped: upstream.Expr})
 	if err != nil {
 		t.Fatalf("semantic edit of the upstream: %v", err)
 	}
-	pool, err := st.GetMetricByName("map_zone_kills")
+	pool, err := st.GetMetricByName("map_zone_all_kills")
 	if err != nil {
-		t.Fatalf("GetMetricByName(map_zone_kills): %v", err)
+		t.Fatalf("GetMetricByName(map_zone_all_kills): %v", err)
 	}
 	poolFresh, err := st.UnitFresh(pool.ID, pool.Version, pool.Touched, store.RawScope{Map: "de_nuke"})
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -170,26 +169,6 @@ func TestUtilityThrownCountsKnownAnswer(t *testing.T) {
 	}
 }
 
-func TestUtilityUnusedAtDeathByKindKnownAnswer(t *testing.T) {
-	st := thrownStore(t)
-	f := func(v float64) *float64 { return &v }
-	cases := []struct {
-		name string
-		want *float64
-	}{
-		{"match_unused_smoke_at_death", f(300)},
-		{"match_unused_decoy_at_death", f(25)},
-		{"match_unused_molotov_at_death", f(200)},
-		{"match_unused_he_at_death", f(0)},
-		{"match_unused_incendiary_at_death", f(0)},
-	}
-	for _, c := range cases {
-		got := runUtilSeed(t, st, c.name)
-		wantUtil(t, got, c.name, thrownA, c.want)
-		wantUtil(t, got, c.name, thrownB, nil)
-	}
-}
-
 // The match item totals (CR3-050): the value held at every counted death summed
 // over the match, not divided by the deaths. A has 2 deaths; B has none, so B's
 // total is 0 rather than NULL.
@@ -233,74 +212,4 @@ func TestUtilityThrownTeamFootersKnownAnswer(t *testing.T) {
 		wantUtil(t, got, c.name, "Alpha", f(c.alpha))
 		wantUtil(t, got, c.name, "Bravo", f(c.bravo))
 	}
-}
-
-// TestProfileUnusedUtilityDeltaUnpricedIsNull pins the profile unused-utility delta over
-// the thrown corpus cloned to a second match: priced on both sides the delta is 0; a held
-// kind the extracted prices do not carry (a NULL util_value on one counted death of the
-// window) makes the delta NULL, never a $0 sum — the same NULL the per-player seeds give.
-func TestProfileUnusedUtilityDeltaUnpricedIsNull(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "thrown_delta.db")
-	st, err := store.Open(path)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = st.CloseRO()
-		_ = st.Close()
-	})
-	seedThrownFixture(t, path)
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	exec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
-			t.Fatalf("seed %q: %v", q, err)
-		}
-	}
-	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches, tick_rate, extracted_at) VALUES (2, 'thrown2.dem', 'thrown-sha-2', 1024, 'de_test', 'ready', 0, 64, '2026-01-02 00:00:00')`)
-	exec(`UPDATE matches SET extracted_at = '2026-01-01 00:00:00' WHERE id = 1`)
-	cloneUtilityMatch(t, db, []string{"players", "player_stats", "rounds", "round_player_sides", "player_round_stats", "round_side_classes", "events", "death_utility"})
-	seedKillCreditAll(t, db)
-	stampSeededMatches(t, st, path)
-	InstallReadGate(st)
-
-	// Match 2's counted deaths of thrownA, priced (Smoke 300, Decoy 50, Molotov 400): the
-	// round-1 death held smoke + decoy, the round-2 death smoke + molotov. Both sides equal
-	// the window's, so the delta is 0 (the priced control).
-	price := func(v int) *int { return &v }
-	priced := []models.DeathUtility{
-		{Round: 1, SteamID: thrownA, Counts: [6]int{0, 1, 0, 0, 0, 1}, Values: [6]*int{nil, price(300), nil, nil, nil, price(50)}, Total: price(350)},
-		{Round: 2, SteamID: thrownA, Counts: [6]int{0, 1, 0, 1, 0, 0}, Values: [6]*int{nil, price(300), nil, price(400), nil, nil}, Total: price(700)},
-	}
-	sc := store.RawScope{SteamID: thrownA, Window: "1", Map: "all", Side: "all", Baseline: "all_other"}
-	const name = "profile_utility_unused_utility_per_round"
-	if err := st.ReplaceDeathUtility(2, priced); err != nil {
-		t.Fatalf("ReplaceDeathUtility priced: %v", err)
-	}
-	if got := deltaMetricValue(t, st, name, sc); got == nil || *got != 0 {
-		t.Fatalf("priced delta = %v, want 0 (window and baseline identical)", fmtPtr(got))
-	}
-
-	// The same match with round 2's molotov unpriced: its util_value is NULL, so the window's
-	// sum is NULL and the delta is NULL — never the $0-skipping sum (300 + 50 + 300 = 650 / 2).
-	unpriced := []models.DeathUtility{priced[0], priced[1]}
-	unpriced[1].Values[3] = nil
-	unpriced[1].Total = nil
-	if err := st.ReplaceDeathUtility(2, unpriced); err != nil {
-		t.Fatalf("ReplaceDeathUtility unpriced: %v", err)
-	}
-	if got := deltaMetricValue(t, st, name, sc); got != nil {
-		t.Fatalf("delta with an unpriced held kind = %v, want NULL", *got)
-	}
-}
-
-func fmtPtr(p *float64) any {
-	if p == nil {
-		return "NULL"
-	}
-	return *p
 }

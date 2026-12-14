@@ -17,14 +17,17 @@ func TestRawFoldSeeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list raw fold seeds: %v", err)
 	}
-	// 18 raw_ builtins. The count was 19 at 935377c6 (2026-11-28). Since then three
+	// 10 raw_ builtins. The count was 19 at 935377c6 (2026-11-28). Since then three
 	// left the raw_ prefix or the schema: raw_rounds_played and raw_kills_by_weapon
 	// became match-scope rows (match_raw_rounds_played, match_kills_by_weapon,
 	// PV-07, 2026-11-30) and raw_round_duration_s was removed (2026-12-01). Two were
-	// added: raw_round_xvy and raw_round_clutch (the XvY family, 2026-11-30).
-	// 19 - 3 + 2 = 18.
-	if len(res.Rows) != 18 {
-		t.Fatalf("raw seeds = %d, want 18 (19 at 935377c6, less the three moved or removed raw rows, plus raw_round_xvy and raw_round_clutch; see the comment above)", len(res.Rows))
+	// added: raw_round_xvy and raw_round_clutch (the XvY family, 2026-11-30); then the
+	// 2026-12-14 deadscan pass retired eight raw seeds nothing ships a reader for
+	// (raw_round_clutch, raw_round_won, raw_round_player_round_deaths and the four
+	// raw_round_side_* folds plus raw_round_util_summary).
+	// 19 - 3 + 2 - 8 = 10.
+	if len(res.Rows) != 10 {
+		t.Fatalf("raw seeds = %d, want 10 (see the comment above)", len(res.Rows))
 	}
 	for _, r := range res.Rows {
 		name := r[0].(string)

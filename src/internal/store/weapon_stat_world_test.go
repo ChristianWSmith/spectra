@@ -48,7 +48,6 @@ func TestWeaponStatSeedsExcludeWorld(t *testing.T) {
 		"match_kills_by_weapon",
 		"match_aim_ttd_ms_by_weapon",
 		"match_aim_ttk_ms_by_weapon",
-		"match_opening_best_weapon",
 	}
 	sawRealWeapon := false
 	for _, name := range byWeapon {

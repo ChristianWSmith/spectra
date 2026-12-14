@@ -265,18 +265,6 @@ func TestZoneAggregateMetricsCompute(t *testing.T) {
 	}
 	aggNear(t, "map all-players zone K/D", aggValue(t, mapRows("map_zone_all_kd"), ""), 6.0/11.0)
 
-	// The map columns it must equal: the per-player map rows summed over
-	// the humans (A: 4 + 2 kills; A 1 + B 10 deaths).
-	mapKillsA := aggValue(t, mapRows("map_zone_kills"), aggHumanA)
-	if mapKillsA != 6 {
-		t.Errorf("human A's map zone kills = %v, want 6", mapKillsA)
-	}
-	mapDeathsA := aggValue(t, mapRows("map_zone_deaths"), aggHumanA)
-	mapDeathsB := aggValue(t, mapRows("map_zone_deaths"), aggHumanB)
-	if mapDeathsA+mapDeathsB != 11 {
-		t.Errorf("human map zone deaths sum = %v, want 11", mapDeathsA+mapDeathsB)
-	}
-
 	// The map pool reads its upstream match units fresh through the same
 	// reference the per-player map pools use (no linkage read of its own).
 	up, err := st.GetMetricByName("match_zone_all_kills")

@@ -109,8 +109,6 @@ const CONTENT_FILES = [
   { prefix: 'frontend/src/lib/docs/', kind: 'content-prose', why: 'the docs manual — long-form guide prose and its content modules' },
   { path: 'internal/store/schema.sql', kind: 'content-prose', why: 'the seed `doc` column — the metric tooltip text' },
   { path: 'internal/report/templates/match.md', kind: 'content-prose', why: 'an exported match report template — a document, not chrome' },
-  { path: 'internal/report/templates/player.md', kind: 'content-prose', why: 'an exported player report template — a document, not chrome' },
-  { path: 'internal/report/templates/round.md', kind: 'content-prose', why: 'an exported round report template — a document, not chrome' },
 ];
 
 // Check A ledger — pre-existing denylist hits, keyed file → exact literal

@@ -334,7 +334,13 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   any cleanup or refactor, and whenever a removed feature may have left
   helpers behind. It covers Go (`src/cmd/deadscan`), frontend JS and Svelte
   (imports, reachability, unused declarations) and CSS selectors
-  (`src/frontend/scripts/deadscan.mjs`). It never edits, but it exits 1 on
+  (`src/frontend/scripts/deadscan.mjs`). The Go side also reads the shipped
+  catalog: a builtin metric no shipped surface reads (binned by its evidence,
+  with a prefix family a template construction hides reported as a note), two
+  seeds whose expanded statements are identical, and a builtin report template
+  no shipped surface mounts; the JS side adds a builtin component nothing
+  reaches and the registry's parity with the components seed. It never edits,
+  but it exits 1 on
   findings (`cmd/deadscan/main.go`) and `make test-full` runs both scanners,
   so a finding fails the suite — and every line it flags is still a candidate
   to verify by hand. Before deleting a flagged

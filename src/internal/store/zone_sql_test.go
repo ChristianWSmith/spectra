@@ -103,8 +103,7 @@ func TestZoneSeedsTouchOnlyWhatTheyRead(t *testing.T) {
 			t.Errorf("%s touched = %v, want event_zones among its inputs", name, m.Touched)
 		}
 	}
-	for _, name := range []string{"career_zone_kills", "career_zone_kd", "map_zone_kills", "map_zone_kd",
-		"map_zone_all_kills", "map_zone_all_kd"} {
+	for _, name := range []string{"career_zone_kills", "career_zone_kd", "map_zone_all_kills", "map_zone_all_kd"} {
 		m, err := s.GetMetricByName(name)
 		if err != nil {
 			t.Fatalf("GetMetricByName(%s): %v", name, err)

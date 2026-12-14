@@ -36,6 +36,12 @@
 //
 // The frontend side (unused modules, imports, declarations, CSS classes) is
 // scripts/deadscan.mjs in the frontend directory.
+//
+// The builtin catalog (builtins.go): a seed metric no shipped source and no
+// live metric reads, two seeds whose expanded statements are identical, and
+// a builtin report template no surface mounts. A dynamic construction the
+// scanner cannot enumerate makes a whole prefix family a stderr note, never
+// a finding.
 package main
 
 import (
@@ -74,6 +80,10 @@ func main() {
 	}
 	b := s.classify()
 	failing := s.report(b, readFrontend(strings.Split(*jsDirs, ",")))
+	// The builtin catalog sections (dead metrics, duplicates, dead reports)
+	// work from the seed rows and the shipped corpora, not the call graph.
+	bi := scanBuiltins(*root, strings.Split(*jsDirs, ","))
+	failing += bi.print()
 	if failing > 0 {
 		fmt.Fprintf(os.Stderr, "deadscan: %d finding(s) in failing categories (see the failing list in the report above). Exit 1.\n", failing)
 		fmt.Fprintln(os.Stderr, "A flagged item is a candidate, not a verdict. Check it by hand before deleting anything.")
@@ -93,8 +103,13 @@ func main() {
 //   - bound, dead at the boundary: a bound method with no frontend caller and
 //     no test caller.
 //
+// The builtin catalog findings (builtins.go) are counted beside this result
+// in main, and exit 1 the same way.
+//
 // Interface-satisfied declarations are kept and never fail. Frontend calls to
-// names that are not bound are reported but do not fail the scan.
+// names that are not bound are reported but do not fail the scan. A dynamic
+// metric family and any state the scanner cannot prove are stderr notes and
+// never fail it.
 func failingCategories(b buckets, unfed []string, deadBound []string) int {
 	return len(b.unreached) + len(b.testOnly) + len(unfed) + len(deadBound)
 }

@@ -10,6 +10,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// itoa formats a match id into a match-scoped test scope ("match:<id>").
+func itoa(v int64) string { return strconv.FormatInt(v, 10) }
+
 // rawPreviewRows runs one raw statement at a scope through the raw path's
 // own steps: the gate with the binds the scope supplies (RunRaw's rule),
 // the read-only run with those binds, and the reserved-column read
@@ -62,24 +65,6 @@ func toFloat(v any) float64 {
 		return float64(t)
 	}
 	return 0
-}
-
-// seedRow is one row of a raw run, keyed by its subject group (the
-// reserved subject_key column) and its partition (dim). NULL is NaN.
-type seedRow struct {
-	Group string
-	Dim   string
-	Value float64
-}
-
-// previewRowsFor runs one statement at a scope and returns its rows.
-func previewRowsFor(t *testing.T, st *store.Store, expr, scope string) []seedRow {
-	t.Helper()
-	var out []seedRow
-	for _, r := range rawPreviewRows(t, st, expr, scope) {
-		out = append(out, seedRow{Group: r.SubjectKey, Dim: r.Dim, Value: rawValue(r)})
-	}
-	return out
 }
 
 // parseTestScope reads a test scope: "" is the library-wide run (0) and
