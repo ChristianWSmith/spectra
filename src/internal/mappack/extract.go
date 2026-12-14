@@ -29,7 +29,6 @@ const (
 	radarSuffix  = "_radar_psd.vtex_c"
 	overviewPfx  = "resource/overviews/"
 	packRadarPNG = "radar.png"
-	packMetaJSON = "meta.json"
 	// radarUpscale is the pixel multiplier every written radar/layer PNG
 	// gets. The source vtex decodes to 1024×1024 with a single mip (see
 	// vtex.go — there is no larger source), which reads grainy at high
