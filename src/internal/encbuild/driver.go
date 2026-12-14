@@ -44,8 +44,10 @@ var ErrNoEncounterGeometry = errors.New("encounter build: no render geometry is 
 // stamp is stale: it builds the windows from the analysis sidecar and the
 // database facts, then writes the rows and the stamp in ONE transaction
 // (store.WriteDerivation). A current match is left alone. built reports
-// whether a build ran. Callers hold the compute slot; analysis takes no
-// machine work token (see the recompute runner).
+// whether a build ran. Callers hold the compute slot; a caller that may
+// build takes its budget token BEFORE the slot (owner exception,
+// 2026-12-14 — the build leases render geometry; see the recompute
+// runner, runJob.visibility).
 func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (built bool, err error) {
 	stale, err := Stale(st, matchID, src)
 	if err != nil {

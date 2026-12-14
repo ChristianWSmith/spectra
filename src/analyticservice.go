@@ -20,6 +20,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
@@ -200,6 +201,14 @@ type AnalyticsService struct {
 	// runner then keeps its private slot (still serialized, just not
 	// across services). Adopted before the first submit (useComputeLock).
 	computeLock *sync.Mutex
+	// budget is the machine-wide work-token pool (internal/budget). ONE
+	// owner exception (owner, 2026-12-14): VISIBILITY analysis — a run
+	// whose EncounterBuild stamp is stale, i.e. the encounter build that
+	// leases render geometry — takes ONE token before the compute slot;
+	// every other analysis run takes none. Nil in package tests (the
+	// no-op every construction site without wiring gets); main hands ONE
+	// shared budget in beside computeLock (useBudget, before any submit).
+	budget *budget.Budget
 	// encounters is where the EncounterBuild step reads its sidecar and geometry.
 	encounters encbuild.EncounterSource
 }
@@ -730,9 +739,11 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // Runs are deduped per match (a second submit while one is in flight is a
 // no-op whose events keep driving the UI), queued FIFO, and drained by ONE
 // runner goroutine (so a bulk batch never parks a goroutine per match).
-// Analysis takes no machine work token (internal/budget is for heavy import
-// / extraction work and does not gate analysis); it takes only the compute
-// slot below. The runs are SERIALIZED on that slot:
+// Analysis is LIGHT work: a run takes no machine work token — EXCEPT the
+// owner exception (owner, 2026-12-14): VISIBILITY analysis, a run whose
+// EncounterBuild stamp is stale (it leases render geometry), takes ONE
+// budget token before the compute slot (see run). Every other run takes
+// only the compute slot below. The runs are SERIALIZED on that slot:
 // analytics.Compute ends in store.RebuildCareer, a read-modify-write over
 // EVERY match's player_stats — two overlapping Computes could commit a
 // career rollup built from a pre-recompute snapshot (the store is
@@ -788,6 +799,12 @@ type recomputeRunner struct {
 	// adopts the shared lock main injects through
 	// AnalyticsService.computeLock (useComputeLock, before any submit).
 	slot *sync.Mutex
+	// budget is the machine-wide work-token pool a VISIBILITY run (one
+	// whose encounter windows are stale — see runJob.visibility) draws ONE
+	// token from BEFORE the slot; every other run draws none (owner,
+	// 2026-12-14). nil = unbudgeted no-op (package tests). Adopted before
+	// the first submit (useBudget), beside useComputeLock.
+	budget *budget.Budget
 	// jobs is the FIFO of queued runs not yet started, drained by ONE
 	// runner goroutine (drain) that is alive exactly while draining is
 	// true. A bulk batch therefore holds one goroutine and a slice of
@@ -826,6 +843,23 @@ func (r *recomputeRunner) useComputeLock(shared *sync.Mutex) {
 	defer r.mu.Unlock()
 	if r.slot == nil {
 		r.slot = shared
+	}
+}
+
+// useBudget points the runner at the shared work-token pool (main's
+// budget, beside the compute lock) before the first run is submitted:
+// from then on a VISIBILITY run takes ONE token before its slot (token →
+// lock order, never reversed). Set-once under mu (mirrors
+// useComputeLock's first-resolution-wins), so a later call never writes
+// a field a running job reads. No-op when nothing is wired.
+func (r *recomputeRunner) useBudget(b *budget.Budget) {
+	if b == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.budget == nil {
+		r.budget = b
 	}
 }
 
@@ -904,6 +938,12 @@ type runJob struct {
 	emit    func(name string, payload any)
 	compute func() error
 	batch   *careerBatch
+	// visibility marks a run that rebuilds the encounter windows (its
+	// EncounterBuild stamp is stale): it loads render geometry, so it is
+	// heavy work — it takes ONE budget token BEFORE the compute slot. Every
+	// other run takes none (owner, 2026-12-14). The token-before-slot
+	// order is the invariant either way.
+	visibility bool
 }
 
 // spawn enqueues one already-queued match. The queued state is announced
@@ -911,14 +951,16 @@ type runJob struct {
 // while the drain goroutine is busy with earlier runs. The run itself is
 // executed by drain: ONE goroutine works the FIFO, so a bulk batch of N
 // matches costs one goroutine and N queue entries, not N goroutines parked
-// on the compute slot. The runs take only the compute slot, shared with the
-// importer's analyze pass (see recomputeRunner.slot).
-func (r *recomputeRunner) spawnJob(matchID int64, emit func(name string, payload any), compute func() error, batch *careerBatch) {
+// on the compute slot. A visibility run waits for its budget token while
+// still queued (before the slot — see run); every other run takes only
+// the compute slot, shared with the importer's analyze pass (see
+// recomputeRunner.slot).
+func (r *recomputeRunner) spawnJob(matchID int64, emit func(name string, payload any), compute func() error, batch *careerBatch, visibility bool) {
 	emit(eventAnalysisProgress, AnalysisProgressEvent{
 		MatchID: matchID, Stage: models.StageQueued, Done: 0, Total: 0,
 	})
 	r.mu.Lock()
-	r.jobs = append(r.jobs, runJob{matchID: matchID, emit: emit, compute: compute, batch: batch})
+	r.jobs = append(r.jobs, runJob{matchID: matchID, emit: emit, compute: compute, batch: batch, visibility: visibility})
 	start := !r.draining
 	r.draining = true
 	r.mu.Unlock()
@@ -946,15 +988,30 @@ func (r *recomputeRunner) drain() {
 	}
 }
 
-// run executes one queued job: take the compute slot, flip queued →
-// running (emitting analysis-progress), run compute, then flip running →
-// gone and emit analysis-done. A batch member decrements its shared
-// remaining count after its compute and the one reaching zero runs the
-// batch's deferred career rebuild — still inside this run's slot hold,
-// before its analysis-done leaves (so the UI's last done of the batch
-// implies the rebuild ran).
+// run executes one queued job: for a VISIBILITY job take ONE machine work
+// token first (token → slot order, never reversed), then take the compute
+// slot, flip queued → running (emitting analysis-progress), run compute,
+// then flip running → gone and emit analysis-done. A batch member
+// decrements its shared remaining count after its compute and the one
+// reaching zero runs the batch's deferred career rebuild — still inside
+// this run's slot hold, before its analysis-done leaves (so the UI's last
+// done of the batch implies the rebuild ran).
 func (r *recomputeRunner) run(job runJob) {
 	matchID, emit, compute, batch := job.matchID, job.emit, job.compute, job.batch
+	if job.visibility {
+		// Owner exception (2026-12-14): the encounter build loads render
+		// geometry, so visibility analysis is budgeted like any other
+		// heavy unit — ONE token BEFORE the compute slot (imports take the
+		// token then the slot; the reverse order would deadlock). The wait
+		// happens while the run is still QUEUED (it holds no slot), so a
+		// batch parks at most ONE waiter in the pool's FIFO (the drain is
+		// single-goroutine). Nil budget = unbudgeted (package tests).
+		r.mu.Lock()
+		b := r.budget
+		r.mu.Unlock()
+		b.Acquire()
+		defer b.Release() // runs after slot.Unlock below (LIFO)
+	}
 	slot := r.gate() // one run at a time — see the serialization rationale
 	slot.Lock()
 	defer slot.Unlock()
@@ -1004,13 +1061,15 @@ func (r *recomputeRunner) run(job runJob) {
 }
 
 // submit queues one match's run and returns false when that match is already
-// queued or running (dedupe — no second run). It returns as soon as the run
-// is queued; the drain goroutine runs it in FIFO order.
-func (r *recomputeRunner) submit(matchID int64, emit func(name string, payload any), compute func() error) bool {
+// queued or running (dedupe — no second run). visibility marks a run that
+// may rebuild encounter windows (its stamp is stale): it takes a budget
+// token before the compute slot (owner exception, 2026-12-14). It returns
+// as soon as the run is queued; the drain goroutine runs it in FIFO order.
+func (r *recomputeRunner) submit(matchID int64, visibility bool, emit func(name string, payload any), compute func() error) bool {
 	if !r.markQueued(matchID) {
 		return false
 	}
-	r.spawnJob(matchID, emit, compute, nil)
+	r.spawnJob(matchID, emit, compute, nil, visibility)
 	return true
 }
 
@@ -1023,9 +1082,10 @@ func (r *recomputeRunner) submit(matchID int64, emit func(name string, payload a
 // can never decrement the count while later ids are still being accepted.
 // An empty accepted set rebuilds nothing — the runs it would have joined
 // already own their own rebuild.
-// submitBatch queues ids as ONE batch. stale names the members whose encounter
-// windows are stale (they drive the one steady spectra:encounter-build state);
-// nil = none.
+// submitBatch queues ids as ONE batch. stale names the members whose
+// encounter windows are stale: they drive the one steady
+// spectra:encounter-build state AND take a budget token before the slot
+// (visibility — the owner exception, 2026-12-14); nil = none.
 func (r *recomputeRunner) submitBatch(ids []int64, stale map[int64]bool, emit func(name string, payload any), compute func(id int64) error, rebuild func() error) (submitted, skipped int) {
 	r.mu.Lock()
 	if r.queued == nil {
@@ -1059,7 +1119,7 @@ func (r *recomputeRunner) submitBatch(ids []int64, stale map[int64]bool, emit fu
 	}
 	for _, id := range accepted {
 		id := id
-		r.spawnJob(id, emit, func() error { return compute(id) }, batch)
+		r.spawnJob(id, emit, func() error { return compute(id) }, batch, stale[id])
 	}
 	return len(accepted), skipped
 }
@@ -1078,8 +1138,16 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
 	src := s.encounters
+	// Visibility: a stale EncounterBuild stamp means this run leases render
+	// geometry, so it takes ONE budget token before the compute slot (the
+	// owner exception, 2026-12-14); a current match takes none.
+	stale, err := st.EncounterBuildStale(matchID)
+	if err != nil {
+		return err
+	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
-	s.rc.submit(matchID, s.emitEvent, func() error {
+	s.rc.useBudget(s.budget)           // + ONE machine work token for a visibility run (beside the lock)
+	s.rc.submit(matchID, stale, s.emitEvent, func() error {
 		return analyseMatch(st, matchID, cfg, src)
 	})
 	return nil
@@ -1194,7 +1262,9 @@ func (s *AnalyticsService) behindIDs() ([]int64, error) {
 func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult, error) {
 	// A stale EncounterBuild stamp is no longer a re-parse: the batch member
 	// rebuilds its windows from the analysis sidecar under the compute slot.
-	// The stale set only drives the batch's one steady encounter-build state.
+	// The stale set drives BOTH the batch's one steady encounter-build state
+	// and the members' budget token (visibility, the owner exception
+	// 2026-12-14); current members take neither.
 	stale := make(map[int64]bool)
 	for _, id := range behind {
 		isStale, err := encbuild.Stale(s.st, id, s.encounters)
@@ -1214,6 +1284,7 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 		return st.RebuildCareerForMatches(behind)
 	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
+	s.rc.useBudget(s.budget)           // + ONE machine work token per visibility run (beside the lock)
 	submitted, skipped := s.rc.submitBatch(behind, stale, s.emitEvent,
 		func(id int64) error {
 			err := analyseMatchBatch(st, id, cfg, src)

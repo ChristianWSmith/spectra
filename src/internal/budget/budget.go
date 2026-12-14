@@ -1,8 +1,9 @@
 // Package budget is the machine-wide work-token pool: ONE shared budget
 // sized to the machine's execution parallelism, out of which every
-// sustained heavy unit (an import job, an asset map job) takes exactly
-// ONE token for its duration. Rules recomputes are light work and take
-// none (they serialize on the compute slot only). Alone, a
+// sustained heavy unit (an import job, an asset map job, a visibility
+// analysis run — the encounter build, owner 2026-12-14) takes exactly
+// ONE token for its duration. The other rules recomputes are light work
+// and take none (they serialize on the compute slot only). Alone, a
 // subsystem still gets ALL tokens (no throughput loss); overlapping,
 // the subsystems share the machine deterministically instead of
 // stacking (owner ruling 2026-11-13: per-subsystem thread ladders let
@@ -141,9 +142,11 @@ type waiter struct {
 // Lock order (the invariant, pinned by
 // library.TestTokenWaitPrecedesComputeLock): a token is ALWAYS
 // acquired BEFORE a compute lock (the import pipeline's computeLock),
-// never reversed. The recompute runner's slot is the same compute lock
-// but is taken WITHOUT a token and never waits for one, so it adds no
-// edge into the pool and the two still cannot cycle. The pool
+// never reversed. The recompute runner's slot is the same compute lock:
+// a VISIBILITY run (the encounter build — owner 2026-12-14) takes its
+// token before that slot too, and every other analysis run takes it
+// WITHOUT a token and never waits for one, so those add no edge into the
+// pool and the two still cannot cycle. The pool
 // mutex itself is a leaf: it is never held while calling out, so no
 // caller's lock can cycle against it either. ONE documented exception,
 // inherited from the salvaged budgetmem gate: the free-memory query
