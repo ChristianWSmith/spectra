@@ -370,38 +370,19 @@ func (w *Writer) AddDoorFacts(f doorrule.Facts) error {
 	return nil
 }
 
-// smokeWire is one smoke generation as the analysis file stores it: the
-// journal bytes verbatim plus the detonation and expiry facts. The resolved
-// cell stream (smokerule.SmokeVoxRecord.Cells) is not stored; it is
-// materialized from Log by the canonical reconstruction.
-type smokeWire struct {
-	Entity  int        `json:"e"`
-	Round   int        `json:"r"`
-	DetTick int        `json:"dt"`
-	ExpTick int        `json:"et"`
-	Det     [3]float64 `json:"p"`
-	Log     []byte     `json:"log"`
-}
-
-// AddSmokeVoxels stores every smoke generation's voxel journal. Called once
-// at parse end.
-func (w *Writer) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
+// AddSmokeFacts stores the parse's RAW smoke facts (smokerule.Facts, JSON;
+// the byte fields base64-encode exactly). Pairing is not applied here; encbuild
+// runs smokerule.Pair on read. Called once at parse end.
+func (w *Writer) AddSmokeFacts(f smokerule.Facts) error {
 	if w.closed {
-		return errors.New("asidecar: AddSmokeVoxels after Close")
+		return errors.New("asidecar: AddSmokeFacts after Close")
 	}
-	wire := make([]smokeWire, 0, len(recs))
-	for _, r := range recs {
-		wire = append(wire, smokeWire{
-			Entity: r.Entity, Round: r.Round, DetTick: r.DetTick, ExpTick: r.ExpTick,
-			Det: [3]float64{r.DetX, r.DetY, r.DetZ}, Log: r.Log,
-		})
-	}
-	raw, err := json.Marshal(wire)
+	raw, err := json.Marshal(f)
 	if err != nil {
-		return fmt.Errorf("asidecar: encode smoke voxels: %w", err)
+		return fmt.Errorf("asidecar: encode smoke facts: %w", err)
 	}
 	w.smokes = compress(raw)
-	w.nSmokes = len(recs)
+	w.nSmokes = len(f.Gens)
 	return nil
 }
 

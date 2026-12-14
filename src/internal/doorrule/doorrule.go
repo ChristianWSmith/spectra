@@ -20,6 +20,11 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
+// RuleVersion is the door state rule's version: bump it when Derive's output
+// changes for the same facts. The replay stream's fingerprint folds it in
+// (library streamInputs.DoorRule).
+const RuleVersion = 1
+
 // EventKind is one raw door observation kind other than a pose run.
 type EventKind int
 

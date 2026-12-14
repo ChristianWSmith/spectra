@@ -72,6 +72,21 @@ type Lifecycle struct {
 	HasPos  bool
 }
 
+// RuleVersion is the smoke rule's version: bump it when Pair or the cell
+// reconstruction's output changes for the same facts. The replay stream's
+// fingerprint folds it in (library streamInputs.SmokeRule).
+const RuleVersion = 1
+
+// Facts is one match's raw smoke facts as the parser saw them: every
+// generation (in creation order) and every SmokeStart and SmokeExpired event
+// (in event order). The import stores these; Pair applies the pairing in
+// analysis (encbuild).
+type Facts struct {
+	Gens []Generation
+	Dets []Lifecycle
+	Exps []Lifecycle
+}
+
 // Pair pairs every generation with its lifecycle events and returns the
 // journal batch, deterministically ordered (round, entity, detonation tick).
 // A generation with no log bytes, or with no detonation position anywhere

@@ -50,13 +50,22 @@ type smokeDoorFixture struct {
 // smokeDoorCapture collects the import's smoke journals (with the resolved
 // cells the import materialized) and the door tracks it hands to the sinks.
 type smokeDoorCapture struct {
-	smokes []smokerule.SmokeVoxRecord
-	doors  []encounter.DoorTrack
-	facts  *doorrule.Facts
+	smokes     []smokerule.SmokeVoxRecord
+	events     []models.Event
+	doors      []encounter.DoorTrack
+	facts      *doorrule.Facts
+	smokeFacts *smokerule.Facts
+}
+
+// AddSmokeFacts captures the RAW smoke facts the analysis sink receives; the
+// oracle pairs them (smokerule.Pair, the analysis-side pairing).
+func (c *smokeDoorCapture) AddSmokeFacts(f smokerule.Facts) error {
+	c.smokeFacts = &f
+	return nil
 }
 
 // AddFrame, AddTicks: the analysis sink's other streams, unused here (the
-// oracle reads the door and smoke outputs only).
+// oracle reads the smoke and door facts only).
 func (c *smokeDoorCapture) AddFrame(int32, []extract.PositionPlayer) error { return nil }
 
 func (c *smokeDoorCapture) AddTicks(int32, int, []models.TickSample) error { return nil }
@@ -65,11 +74,6 @@ func (c *smokeDoorCapture) AddTicks(int32, int, []models.TickSample) error { ret
 // applies doorrule.Derive to them (the analysis-side door rule).
 func (c *smokeDoorCapture) AddDoorFacts(f doorrule.Facts) error {
 	c.facts = &f
-	return nil
-}
-
-func (c *smokeDoorCapture) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
-	c.smokes = append(c.smokes[:0:0], recs...)
 	return nil
 }
 
@@ -188,6 +192,14 @@ func TestGoldenSmokeDoorOutputsPinned(t *testing.T) {
 			}
 			// Track order is not stable across parses (see smokeDoorDigest), so
 			// the comparison is over the sorted set of canonical track JSON.
+			if c.smokeFacts == nil {
+				t.Fatal("analysis smoke facts not delivered")
+			}
+			// The replay's smoke cells as analysis produces them: the pairing and
+			// the canonical reconstruction (with the HE carve) over the raw facts.
+			// The pins are the import's former replay journals (smokevoxels.json).
+			c.smokes = smokerule.Pair(c.smokeFacts.Gens, c.smokeFacts.Dets, c.smokeFacts.Exps)
+			smokerule.MaterializeSmokeVoxels(c.smokes, smokerule.HEBlasts(c.events))
 			derived := doorrule.Derive(*c.facts)
 			if !sameTrackSet(t, c.doors, derived) {
 				t.Fatalf("doorrule.Derive(raw facts) differs from the replay tracks")
@@ -240,12 +252,13 @@ func parseGoldenSmokeDoor(t *testing.T, path string, c *smokeDoorCapture) {
 		t.Fatalf("zstd.NewReader: %v", err)
 	}
 	defer zr.Close()
-	if _, err := extract.Parse(context.Background(), zr, extract.ParseOptions{
+	m, err := extract.Parse(context.Background(), zr, extract.ParseOptions{
 		UtilityPrices: models.UtilityPrices(seededPrices),
-		SmokeVoxels:   c,
 		Doors:         c,
 		Analysis:      c,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}
+	c.events = m.Events
 }

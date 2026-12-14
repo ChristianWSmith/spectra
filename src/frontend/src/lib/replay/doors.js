@@ -10,6 +10,10 @@
 //     tick run — fetched with the world side channels (world.js
 //     loadDoors). Fail-soft on both sides: a missing document is null
 //     and simply means "no timeline"/"no doors", never an error.
+//   · state     the analysis stream's `doors` block (analysis.json): each
+//     door's DESTROYED and DAMAGED spans, which the producer derives from
+//     the raw door facts (doorrule.Derive). Pending analysis has none, and
+//     Replay shows no door state then (analysisoverlay.js).
 //
 // The rules here are the sight-line occluder's, cited at each function
 // (encounter/doors.go): identity is classname + origin within 1.0 u
@@ -71,9 +75,8 @@ function parseSpans(list) {
 // origin and runs {s, e, st, y} (start, end, state, ABSOLUTE yaw),
 // runs sorted by start tick (defensive: the writer already sorts).
 // `st` (the transmitted m_eDoorState) rides along for provenance; the
-// POSE (`y`) is what places a leaf. `gone` is the door's destroyed
-// spans {s, e} ([s, e) ticks; the key is absent in older documents and
-// reads as none).
+// POSE (`y`) is what places a leaf. The door state spans are not in this
+// document: withDoorSpans attaches them from the analysis stream.
 export function parseDoorRuns(doc) {
   const out = [];
   for (const t of (doc && doc.doors) || []) {
@@ -90,9 +93,42 @@ export function parseDoorRuns(doc) {
     }
     if (!runs.length) continue;
     runs.sort((a, b) => a.s - b.s);
-    const gone = parseSpans(t.g);
-    const damaged = parseSpans(t.d);
-    out.push({ c: t.c, o: [t.o[0], t.o[1], t.o[2]], runs, gone, damaged });
+    out.push({ c: t.c, o: [t.o[0], t.o[1], t.o[2]], runs, gone: [], damaged: [] });
+  }
+  return out.length ? out : null;
+}
+
+// parseDoorSpans — the analysis stream's `doors` rows → the door state list
+// [{c, o, gone, damaged}], or [] when there is none (pending, or no door with
+// a destroyed or damaged span). Each row is [class, x, y, z, gone, damaged]
+// with the span lists as [[start, end], …]; a malformed row is dropped.
+export function parseDoorSpans(rows) {
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!Array.isArray(r) || r.length !== 6) continue;
+    const [c, x, y, z, gone, damaged] = r;
+    if (typeof c !== 'string' || !c || ![x, y, z].every(Number.isFinite)) continue;
+    out.push({ c, o: [x, y, z], gone: parseSpans(gone), damaged: parseSpans(damaged) });
+  }
+  return out;
+}
+
+// withDoorSpans — the pose tracks with each door's destroyed and damaged spans
+// attached, by identity: a span row joins the track with the same classname and
+// an origin within DOOR_ORIGIN_TOLERANCE (the rule composeDoorDraws matches by).
+// A span row with no pose track becomes a track with no runs, so its door still
+// draws its state. Returns null when there is neither a track nor a span.
+export function withDoorSpans(tracks, spans) {
+  const out = Array.isArray(tracks) ? tracks.map((t) => ({ ...t, gone: [...t.gone], damaged: [...t.damaged] })) : [];
+  for (const sp of spans || []) {
+    if (!sp.gone.length && !sp.damaged.length) continue;
+    const hit = out.find((t) => t.c === sp.c && dist3(t.o, sp.o) <= DOOR_ORIGIN_TOLERANCE);
+    if (hit) {
+      hit.gone.push(...sp.gone);
+      hit.damaged.push(...sp.damaged);
+    } else {
+      out.push({ c: sp.c, o: sp.o, runs: [], gone: sp.gone, damaged: sp.damaged });
+    }
   }
   return out.length ? out : null;
 }

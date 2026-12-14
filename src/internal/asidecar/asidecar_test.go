@@ -193,12 +193,15 @@ func TestDoorsAndSmokeCountedInMeta(t *testing.T) {
 	if err := w.AddDoorFacts(facts); err != nil {
 		t.Fatal(err)
 	}
-	smokes := []smokerule.SmokeVoxRecord{{
-		Entity: 42, Round: 3, DetTick: 500, ExpTick: 900,
-		DetX: 1.0000000000000002, DetY: -7.25, DetZ: 0.1,
-		Log: []byte{0, 1, 2, 255, 128},
-	}}
-	if err := w.AddSmokeVoxels(smokes); err != nil {
+	smokes := smokerule.Facts{
+		Gens: []smokerule.Generation{{
+			Entity: 42, Round: 3, FirstTick: 500, LastTick: 900, Size: 5,
+			Buf: []byte{0, 1, 2, 255, 128},
+		}},
+		Dets: []smokerule.Lifecycle{{Entity: 42, Tick: 500, X: 1.0000000000000002, Y: -7.25, Z: 0.1, HasPos: true}},
+		Exps: []smokerule.Lifecycle{{Entity: 42, Tick: 900}},
+	}
+	if err := w.AddSmokeFacts(smokes); err != nil {
 		t.Fatal(err)
 	}
 	meta, err := w.Close()

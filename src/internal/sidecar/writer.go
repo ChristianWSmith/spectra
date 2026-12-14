@@ -13,7 +13,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
-	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // Writer appends sampled frames to a match's positions.bin in ≤256-frame
@@ -65,11 +64,6 @@ type Writer struct {
 	// fireOuts are the per-fire flame-out stamps (fires.go `o`), keyed
 	// like the samples and joined onto a stream at writeFires.
 	fireOuts map[fireKey]int
-
-	// smokeVox are the per-smoke voxel journals (smokevoxels.go): the
-	// parse's one capture batch, serialized once to smokevoxels.json by
-	// Close.
-	smokeVox []smokerule.SmokeVoxRecord
 
 	// doorTracks is the parse's door pose timeline (doors.go): buffered
 	// from the ONE AddDoors call at parse end, serialized once to
@@ -127,9 +121,6 @@ func NewWriter(dir string, tickRate float64) (*Writer, error) {
 	// Same for the inferno cell streams: Close rewrites fires.json only
 	// when this parse collected samples, so a stale file must go now.
 	_ = os.Remove(filepath.Join(dir, FiresName))
-	// Same for the smoke voxel journals: Close rewrites smokevoxels.json
-	// only when this parse captured logs, so a stale file must go now.
-	_ = os.Remove(filepath.Join(dir, SmokeVoxName))
 	// Same for the door timeline: Close rewrites doors.json only when
 	// this parse observed doors, so a stale file must go now (a failed
 	// reprocess must not serve the previous parse's poses).
@@ -276,12 +267,6 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	// all when this parse collected none (a stale one was already removed
 	// at NewWriter).
 	if err := w.writeFires(); err != nil {
-		return meta, err
-	}
-	// Smoke voxel journals (smokevoxels.go): one JSON document, or no
-	// file at all when this parse captured none (a stale one was already
-	// removed at NewWriter).
-	if err := w.writeSmokeVoxels(); err != nil {
 		return meta, err
 	}
 	// Door pose timeline (doors.go): one JSON document, or no file at

@@ -8,14 +8,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
+	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -89,6 +93,10 @@ type streamInputs struct {
 	// depend on the learning version and parameters as well as the file, so the stream
 	// republishes when any of them moves.
 	FloorScan string
+	// SmokeRule and DoorRule are smokerule.RuleVersion and doorrule.RuleVersion:
+	// the smoke cells and the door spans are the rules' output over the raw facts.
+	SmokeRule int
+	DoorRule  int
 	// StreamVersion is sidecar.AnalysisStreamVersion; FloorBuilderVersion is
 	// floorlearn.ElevationBuildVersion. They are fields so a test can move them.
 	StreamVersion       int
@@ -100,6 +108,8 @@ func (in streamInputs) fingerprint() string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "stream version %d\n", in.StreamVersion)
 	_, _ = fmt.Fprintf(h, "floor builder version %d\n", in.FloorBuilderVersion)
+	_, _ = fmt.Fprintf(h, "smoke rule version %d\n", in.SmokeRule)
+	_, _ = fmt.Fprintf(h, "door rule version %d\n", in.DoorRule)
 	_, _ = fmt.Fprintf(h, "tick_rate=%s\n", strconv.FormatFloat(in.TickRate, 'g', -1, 64))
 	for _, name := range analysisFingerprintDerivations {
 		_, _ = fmt.Fprintf(h, "%s=%s\n", name, in.Derivations[name])
@@ -174,7 +184,7 @@ func PublishAnalysis(st *store.Store, matchID int64) error {
 	if _, err := os.Stat(filepath.Join(dir, sidecar.MetaName)); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	doc, err := BuildAnalysisDoc(st, matchID)
+	doc, err := BuildAnalysisDoc(st, matchID, matchesDirFunc())
 	if err != nil {
 		return err
 	}
@@ -191,7 +201,7 @@ func PublishAnalysis(st *store.Store, matchID int64) error {
 // buildAnalysisDoc reads the analysis results the replay shows from the store.
 // The store reads are the oracle: the golden test compares the written stream
 // against them.
-func buildAnalysisDoc(st *store.Store, m *models.Match, fp string) (sidecar.AnalysisDoc, error) {
+func buildAnalysisDoc(st *store.Store, m *models.Match, fp, matchesDir string) (sidecar.AnalysisDoc, error) {
 	doc := sidecar.AnalysisDoc{Fingerprint: fp}
 	rows, err := st.GetEvents(models.EventFilter{MatchID: m.ID, Kinds: []string{models.EventKill, models.EventWeaponDrop}, Limit: store.MaxEventLimit})
 	if err != nil {
@@ -257,7 +267,50 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp string) (sidecar.Anal
 		return doc, err
 	}
 	doc.Floors = floors
+	doors, smokes, err := buildRuleFacts(st, m.ID, matchesDir)
+	if err != nil {
+		return doc, err
+	}
+	doc.Doors = doors
+	doc.Smokes = smokes
 	return doc, nil
+}
+
+// buildRuleFacts is the replay's door and smoke state: the door state rule over the
+// raw door facts (the spans of every door that has any), and the smoke cells (the
+// journal pairing and the canonical reconstruction, encbuild.ReplayRuleFacts). Both
+// read the analysis sidecar, so a match with no sidecar fails its analysis.
+func buildRuleFacts(st *store.Store, matchID int64, matchesDir string) ([]sidecar.AnalysisDoorSpans, []sidecar.AnalysisSmoke, error) {
+	tracks, journals, err := encbuild.ReplayRuleFacts(st, matchID, matchesDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't read the door and smoke facts: %w", err)
+	}
+	var doors []sidecar.AnalysisDoorSpans
+	for _, t := range tracks {
+		if len(t.Gone) == 0 && len(t.Damaged) == 0 {
+			continue
+		}
+		doors = append(doors, sidecar.AnalysisDoorSpans{Class: t.Class, Origin: t.Origin, Gone: t.Gone, Damaged: t.Damaged})
+	}
+	sort.SliceStable(doors, func(i, j int) bool {
+		if doors[i].Class != doors[j].Class {
+			return doors[i].Class < doors[j].Class
+		}
+		for k := range doors[i].Origin {
+			if doors[i].Origin[k] != doors[j].Origin[k] {
+				return doors[i].Origin[k] < doors[j].Origin[k]
+			}
+		}
+		return false
+	})
+	smokes := make([]sidecar.AnalysisSmoke, 0, len(journals))
+	for _, r := range journals {
+		smokes = append(smokes, sidecar.AnalysisSmoke{
+			Round: r.Round, Entity: r.Entity, DetTick: r.DetTick, ExpTick: r.ExpTick,
+			Det: [3]float64{r.DetX, r.DetY, r.DetZ}, Cells: r.Cells,
+		})
+	}
+	return doors, smokes, nil
 }
 
 // buildKitStream runs the defuse-kit rule (analytics.DefuseKits) over the match's
@@ -526,6 +579,7 @@ func liveStreamInputs(st *store.Store, c analysisFingerprintsByRate, floorHashes
 	}
 	return streamInputs{
 		Derivations: fps, TickRate: mt.TickRate, Thresholds: thr, FloorHash: fh, FloorScan: floorScan,
+		SmokeRule: smokerule.RuleVersion, DoorRule: doorrule.RuleVersion,
 		StreamVersion: sidecar.AnalysisStreamVersion, FloorBuilderVersion: floorlearn.ElevationBuildVersion,
 	}, nil
 }
@@ -576,9 +630,10 @@ func reconcileStream(st *store.Store, computeLock *sync.Mutex, matchID int64) er
 	return PublishAnalysis(st, matchID)
 }
 
-// BuildAnalysisDoc is the producer's read of one match's analysis document,
-// exported for the golden equivalence test (the stream's input, before encoding).
-func BuildAnalysisDoc(st *store.Store, matchID int64) (sidecar.AnalysisDoc, error) {
+// BuildAnalysisDoc is the producer's read of one match's analysis document
+// (PublishAnalysis encodes it). matchesDir is the directory holding the match's
+// analysis sidecar: the door and smoke blocks read its raw facts.
+func BuildAnalysisDoc(st *store.Store, matchID int64, matchesDir string) (sidecar.AnalysisDoc, error) {
 	m, err := st.GetMatch(matchID)
 	if err != nil {
 		return sidecar.AnalysisDoc{}, fmt.Errorf("couldn't load the match: %w", err)
@@ -587,5 +642,5 @@ func BuildAnalysisDoc(st *store.Store, matchID int64) (sidecar.AnalysisDoc, erro
 	if err != nil {
 		return sidecar.AnalysisDoc{}, err
 	}
-	return buildAnalysisDoc(st, m, fp)
+	return buildAnalysisDoc(st, m, fp, matchesDir)
 }

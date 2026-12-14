@@ -24,7 +24,7 @@ const replaySidecarPath = "github.com/ChristianWSmith/spectra/internal/sidecar"
 // (src/).
 var replayBoundary = map[string]string{
 	// Replay-serving: the HTTP route that serves Replay's frontend streams.
-	"main.go": "sidecar HTTP route for Replay (meta, doors, fires, tracks, smoke voxels)",
+	"main.go": "sidecar HTTP route for Replay (meta, doors, fires, tracks)",
 	// Replay-serving: voice plays only during Replay.
 	"voiceservice.go": "voice playback for Replay",
 	// Writer: the import path writes the replay sidecar (writing is allowed).

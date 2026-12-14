@@ -13,6 +13,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
@@ -20,6 +21,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -95,7 +97,7 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		if err := eagertest.All(context.Background(), st); err != nil {
 			t.Fatalf("%s: eagertest.All: %v", name, err)
 		}
-		doc, err := library.BuildAnalysisDoc(st, id)
+		doc, err := library.BuildAnalysisDoc(st, id, root)
 		if err != nil {
 			t.Fatalf("%s: BuildAnalysisDoc: %v", name, err)
 		}
@@ -113,6 +115,8 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 				Rounds [][]any `json:"rounds"`
 			} `json:"stats"`
 			Floors json.RawMessage `json:"floors"`
+			Smokes [][]any         `json:"smokes"`
+			Doors  [][]any         `json:"doors"`
 		}
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatalf("%s: stream is not JSON: %v", name, err)
@@ -142,7 +146,8 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		if hasFloors == (string(got.Floors) == "null") {
 			t.Errorf("%s: floors %.40s with floor file present=%v", name, got.Floors, hasFloors)
 		}
-		t.Logf("%s: %d kills, %d drops, %d windows, analysis.json %d bytes", name, len(got.Kills), len(got.Drops), len(got.Windows), len(raw))
+		checkSmokeDoorBlocks(t, root, id, name, got.Smokes, got.Doors)
+		t.Logf("%s: %d kills, %d drops, %d windows, %d smokes, %d doors, analysis.json %d bytes", name, len(got.Kills), len(got.Drops), len(got.Windows), len(got.Smokes), len(got.Doors), len(raw))
 		_ = st.Close()
 	}
 }
@@ -306,4 +311,43 @@ func expectedWindowColumns(t *testing.T, st *store.Store, id int64) [][]any {
 		out = append(out, roundTrip(t, []any{w.SteamID, w.Round, w.StartTick, w.EndTick}))
 	}
 	return out
+}
+
+// checkSmokeDoorBlocks checks the replay's smoke and door blocks against the
+// raw facts the import stored: one smoke row per smoke generation the pairing
+// keeps (the producer's smokerule.Pair; the cells are the HE-carved reconstruction
+// over the match's events), and one door row per door with destroyed or damaged
+// spans under doorrule.Derive. The reconstruction itself is pinned by
+// TestGoldenSmokeDoorOutputsPinned.
+func checkSmokeDoorBlocks(t *testing.T, root string, id int64, name string, smokes, doors [][]any) {
+	t.Helper()
+	r, err := asidecar.Open(filepath.Join(root, strconv.FormatInt(id, 10)))
+	if err != nil {
+		t.Fatalf("%s: open analysis sidecar: %v", name, err)
+	}
+	facts, err := r.SmokeFacts()
+	if err != nil {
+		t.Fatalf("%s: smoke facts: %v", name, err)
+	}
+	if want := len(smokerule.Pair(facts.Gens, facts.Dets, facts.Exps)); len(smokes) != want {
+		t.Errorf("%s: %d smoke rows, want %d (one per paired generation)", name, len(smokes), want)
+	}
+	for i, row := range smokes {
+		if len(row) != 8 {
+			t.Fatalf("%s: smoke row %d has %d columns, want 8", name, i, len(row))
+		}
+	}
+	df, err := r.DoorFacts()
+	if err != nil {
+		t.Fatalf("%s: door facts: %v", name, err)
+	}
+	withSpans := 0
+	for _, tr := range doorrule.Derive(df) {
+		if len(tr.Gone) > 0 || len(tr.Damaged) > 0 {
+			withSpans++
+		}
+	}
+	if len(doors) != withSpans {
+		t.Errorf("%s: %d door rows, want %d (doors with destroyed or damaged spans)", name, len(doors), withSpans)
+	}
 }

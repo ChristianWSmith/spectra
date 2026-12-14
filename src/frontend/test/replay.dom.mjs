@@ -222,15 +222,15 @@ for (const rel of [
   // parses fires.json through it, renderer.js queries cellsAt per
   // playhead tick) — copy it or both graphs fail to link above.
   'firecells.js',
-  // smokevoxels.js is the SMOKE VOXEL journal's read model (world.js
-  // parses smokevoxels.json through it, renderer.js queries
+  // smokevoxels.js is the SMOKE VOXEL cell read model (analysisoverlay.js
+  // parses the analysis stream's smokes through it, renderer.js queries
   // journalCellsAt per playhead tick) — copy it or both graphs fail to
   // link above.
   'smokevoxels.js',
   // doors.js is the DOOR read model (world.js parses doors.json through
-  // it, preload.js parses the map's door geometry through it, renderer.js
-  // composes the draw list from both) — copy it or those graphs fail to
-  // link above.
+  // it and attaches the analysis door spans, preload.js parses the map's
+  // door geometry through it, renderer.js composes the draw list from
+  // both) — copy it or those graphs fail to link above.
   'doors.js',
   // feed.js is THE feed runtime (the one filter → query composer, the
   // source descriptors with their paging/merge, the ?sel= + export
@@ -523,6 +523,11 @@ globalThis.__analysisDoc = () => ({
   // The live K/D/A/ADR contributions (the producer's stats block): no credited
   // kills or counted damage, one counted round started at tick 0.
   stats: { kda: [], dmg: [], rounds: [[0, 1]] },
+  // No smoke cells and no door state in this fixture (the producer's smokes
+  // and doors blocks, empty): the renderer draws its fixed-radius circle and
+  // every door at its pose with no damage or destroyed state.
+  smokes: [],
+  doors: [],
   floors: null,
 });
 const rowsForKinds = (f) => {

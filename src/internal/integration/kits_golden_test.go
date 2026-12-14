@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -122,7 +124,13 @@ func TestGoldenKitEvidenceReproducesOldRule(t *testing.T) {
 			if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
 				t.Fatal(err)
 			}
-			doc, err := library.BuildAnalysisDoc(st, id)
+			// The producer reads the match's analysis sidecar for the door and smoke
+			// blocks; this test is about the kit block, so the sidecar is empty.
+			matches := t.TempDir()
+			if _, err := asidecar.NewWriter(filepath.Join(matches, strconv.FormatInt(id, 10))).Close(); err != nil {
+				t.Fatal(err)
+			}
+			doc, err := library.BuildAnalysisDoc(st, id, matches)
 			if err != nil {
 				t.Fatal(err)
 			}

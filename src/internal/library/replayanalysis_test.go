@@ -13,10 +13,12 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -430,6 +432,8 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		Thresholds:          map[string]float64{"KIT_LAMBDA": 5, "KIT_MATCH_MAX": 4096},
 		FloorHash:           "floor",
 		FloorScan:           "scan",
+		SmokeRule:           smokerule.RuleVersion,
+		DoorRule:            doorrule.RuleVersion,
 		StreamVersion:       sidecar.AnalysisStreamVersion,
 		FloorBuilderVersion: floorlearn.ElevationBuildVersion,
 	}
@@ -446,6 +450,8 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		"DeathDrops":            func(in *streamInputs) { in.Derivations["DeathDrops"] = "dd2" },
 		"EncounterBuild":        func(in *streamInputs) { in.Derivations[store.EncounterBuildDerivation] = "eb2" },
 		"floor file":            func(in *streamInputs) { in.FloorHash = "floor2" },
+		"smoke rule":            func(in *streamInputs) { in.SmokeRule++ },
+		"door rule":             func(in *streamInputs) { in.DoorRule++ },
 	}
 	for name, mut := range cases {
 		in := base

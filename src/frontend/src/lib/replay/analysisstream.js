@@ -15,6 +15,8 @@
 //   drops    [seq, sub, id, tick, round, attacker, attackerName, weapon,
 //             postMatch, posX, posY, posZ, cat, mag, reserve]
 //   windows  [steamId, round, startTick, endTick]
+//   smokes   [round, entity, detTick, expTick|null, x, y, z, cells] (smokevoxels.js)
+//   doors    [class, x, y, z, gone, damaged] (doors.js parseDoorSpans)
 //   floors   the elevation document (null when the map has no floor file)
 //
 // Each document is fetched once per Replay session (memoized per match);

@@ -92,7 +92,6 @@ func TestSidecarRouteServesWithEmptyStore(t *testing.T) {
 		matchID + "/state?from=0&to=0",
 		matchID + "/tracks",
 		matchID + "/fires",
-		matchID + "/smokevoxels",
 		matchID + "/doors",
 		matchID + "/events",
 		matchID + "/sounds",
