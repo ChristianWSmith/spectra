@@ -19,7 +19,7 @@ func TestDecoyLifecycleKinds(t *testing.T) {
 	a := newAgg()
 
 	// Activation — the decoy at rest (payload read by blastFor).
-	a.decoyLanded(blastInfo{
+	a.decoyActivated(blastInfo{
 		tick:        6618,
 		weapon:      "Decoy Grenade",
 		source:      "decoy_started",
@@ -47,8 +47,8 @@ func TestDecoyLifecycleKinds(t *testing.T) {
 	land, det := a.events[0], a.events[1]
 
 	// The kind split is the contract: activation ≠ detonation.
-	if land.Kind != models.EventGrenadeLand {
-		t.Errorf("activation kind = %q, want %q", land.Kind, models.EventGrenadeLand)
+	if land.Kind != models.EventDecoyActivated {
+		t.Errorf("activation kind = %q, want %q", land.Kind, models.EventDecoyActivated)
 	}
 	if det.Kind != models.EventGrenade {
 		t.Errorf("explosion kind = %q, want %q (the game plays BaseGrenade.Explode)", det.Kind, models.EventGrenade)
@@ -56,8 +56,8 @@ func TestDecoyLifecycleKinds(t *testing.T) {
 	// The two kinds must never collapse into each other (every consumer
 	// matches the kind exactly — a shared string would leak activations
 	// into stats).
-	if models.EventGrenadeLand == models.EventGrenade {
-		t.Fatal("EventGrenadeLand must differ from EventGrenade")
+	if models.EventDecoyActivated == models.EventGrenade {
+		t.Fatal("EventDecoyActivated must differ from EventGrenade")
 	}
 
 	// Ticks: activation at rest, explosion ~8.7 s later (the 15–18 s
@@ -92,9 +92,9 @@ func TestDecoyLifecycleKinds(t *testing.T) {
 // TestDecoyLandedIsNotCountedAsGrenade guards the leak explicitly: the
 // activation row must NOT satisfy an EventGrenade match (analytics
 // utility pairing, the grenade heatmaps and every other consumer switch
-// on the exact kind — see models.EventGrenadeLand's comment).
+// on the exact kind — see models.EventDecoyActivated's comment).
 func TestDecoyLandedIsNotCountedAsGrenade(t *testing.T) {
-	if models.EventGrenadeLand == "grenade" || models.EventGrenadeLand != "grenade_land" {
-		t.Fatalf("EventGrenadeLand = %q, want the distinct \"grenade_land\" string", models.EventGrenadeLand)
+	if models.EventDecoyActivated == "grenade" || models.EventDecoyActivated != "decoy_activated" {
+		t.Fatalf("EventDecoyActivated = %q, want the distinct \"decoy_activated\" string", models.EventDecoyActivated)
 	}
 }

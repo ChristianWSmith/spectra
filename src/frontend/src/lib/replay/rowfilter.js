@@ -33,7 +33,7 @@ import { startSideFor } from '../sideparity.js';
 // Go value.
 export const ROW_KINDS = [
   'kill', 'damage',
-  'grenade', 'grenade_throw', 'grenade_bounce', 'grenade_land',
+  'grenade', 'grenade_throw', 'grenade_bounce', 'decoy_activated',
   'bomb_plant', 'bomb_defuse', 'bomb_explode', 'bomb_drop', 'bomb_pickup',
   'bomb_plant_begin', 'bomb_plant_abort', 'bomb_defuse_start', 'bomb_defuse_abort',
   'weapon_pickup', 'blind',
@@ -49,7 +49,7 @@ export const ANALYSIS_KINDS = ['weapon_drop'];
 
 // SCOPED_KINDS mirrors store.heatmapScopedKinds: the kinds the side and team
 // keys constrain. Every other kind is unconstrained by them.
-const SCOPED_GRENADES = ['grenade', 'grenade_throw', 'grenade_bounce', 'grenade_land'];
+const SCOPED_GRENADES = ['grenade', 'grenade_throw', 'grenade_bounce', 'decoy_activated'];
 const SCOPED_KINDS = new Set(['kill', 'damage', ...SCOPED_GRENADES]);
 
 // DEFAULT_EVENT_LIMIT mirrors store.DefaultEventLimit: a read with limit <= 0.

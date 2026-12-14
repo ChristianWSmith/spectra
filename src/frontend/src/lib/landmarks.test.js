@@ -71,7 +71,7 @@ test('LANDMARK_KINDS is the models.EventKind mirror (order included)', () => {
     'grenade',
     'weapon_drop',
     'weapon_pickup',
-    'grenade_land',
+    'decoy_activated',
     // models.EventKind's grenade_bounce (the SOS bounce rows) — order
     // mirrors the Go const block, so the mirror pin stays honest.
     'grenade_bounce',
@@ -182,7 +182,7 @@ test('categoryOfKind maps every kind and rejects unknown input', () => {
   // The decoy ACTIVATION normalizes under its own category — it is not a
   // detonation (no det scrubber marker, no stat), and an unclaimed kind
   // would be dropped from the feed/draw set entirely.
-  assert.equal(categoryOfKind('grenade_land'), 'grenade_lands');
+  assert.equal(categoryOfKind('decoy_activated'), 'grenade_lands');
   // The BOUNCE rows claim their OWN default-OFF category — an unclaimed
   // kind would be dropped from the feed AND the draw set entirely (and
   // the renderer's flight path would lose its vertices).
@@ -344,8 +344,8 @@ test('drawBucket buckets every drawable kind (renderer/scrubber contract)', () =
   // scrubber det-marker (the real explosion carries that one), but the
   // renderer pairs the throw arc to it and draws the rest icon from the
   // plan.
-  assert.equal(drawBucket('grenade_land', 'Decoy Grenade'), 'land');
-  assert.equal(drawBucket('grenade_land'), 'land');
+  assert.equal(drawBucket('decoy_activated', 'Decoy Grenade'), 'land');
+  assert.equal(drawBucket('decoy_activated'), 'land');
   // A projectile BOUNCE is neither a detonation nor a rest: its OWN
   // 'bounce' bucket — the renderer's flight-path vertex pool — with no
   // scrubber marker (see scrubberMarkerClass below).
@@ -419,7 +419,7 @@ test('drawBucket buckets every drawable kind (renderer/scrubber contract)', () =
     'fade_out',
     'grenade',
     'grenade_bounce',
-    'grenade_land',
+    'decoy_activated',
     'grenade_throw',
     'kill',
     // the kill feed's disconnect line (own bucket — see drawBucket above;
@@ -585,8 +585,8 @@ test('normalizeEvent tags the row, keeps source fields and drops unknown kinds',
   assert.equal(normalizeEvent({ ...ev, kind: 'grenade', weapon: 'HE Grenade' }, {}).bucket, 'he');
   // The decoy ACTIVATION normalizes under grenade_lands → bucket 'land'
   // (an unclaimed kind would be dropped — normalizeEvent returns null).
-  const land = normalizeEvent({ ...ev, kind: 'grenade_land', weapon: 'Decoy Grenade' }, {});
-  assert.ok(land, 'grenade_land rows survive normalization');
+  const land = normalizeEvent({ ...ev, kind: 'decoy_activated', weapon: 'Decoy Grenade' }, {});
+  assert.ok(land, 'decoy_activated rows survive normalization');
   assert.equal(land.category, 'grenade_lands');
   assert.equal(land.bucket, 'land');
   // A BOUNCE row survives under its OWN default-OFF category with the
@@ -806,7 +806,7 @@ test('the applicability kind tables partition LANDMARK_KINDS (new kinds must be 
   // feed cannot fetch an unclaimed kind).
   assert.deepEqual(
     [...SCOPED_KINDS].sort(),
-    ['damage', 'grenade', 'grenade_bounce', 'grenade_land', 'grenade_throw', 'kill'].sort(),
+    ['damage', 'grenade', 'grenade_bounce', 'decoy_activated', 'grenade_throw', 'kill'].sort(),
   );
   // WEAPON_KINDS' complement: every kind with no weapon column written
   // in internal/extract — the fire cues split by what their soundevent
