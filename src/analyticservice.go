@@ -1121,7 +1121,7 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	// The stale set only drives the batch's one steady encounter-build state.
 	stale := make(map[int64]bool)
 	for _, id := range behind {
-		isStale, err := s.st.EncounterBuildStale(id)
+		isStale, err := encbuild.Stale(s.st, id, s.encounters)
 		if err != nil {
 			return RecomputeAllResult{}, err
 		}

@@ -317,6 +317,7 @@ func main() {
 		Budget:            b,
 		AfterImport:       func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
 		EncounterGeometry: renderGeometry.WindowOccluder,
+		EncounterMapHash:  renderGeometry.ContentHash,
 	})
 	defer imp.Shutdown()
 
@@ -351,7 +352,7 @@ func main() {
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock,
-		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder}}
+		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder, MapHash: renderGeometry.ContentHash}}
 	app.RegisterService(application.NewService(analyticsSvc))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
@@ -531,6 +532,7 @@ func runImport(path string) {
 		Concurrency:       b.Size,
 		Budget:            b,
 		EncounterGeometry: renderGeometry.WindowOccluder,
+		EncounterMapHash:  renderGeometry.ContentHash,
 	})
 	defer imp.Shutdown()
 

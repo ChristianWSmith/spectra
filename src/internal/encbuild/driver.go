@@ -30,6 +30,10 @@ type EncounterGeometry func(mapName string, doors []encounter.DoorTrack) (encoun
 type EncounterSource struct {
 	MatchesDir string
 	Geometry   EncounterGeometry
+	// MapHash is the content hash of a map's render and door geometry
+	// (encounter.GeometryCache.ContentHash). The EncounterBuild stamp folds it in,
+	// so a re-exported map's matches are stale. Nil fails the build.
+	MapHash func(mapName string) (string, error)
 }
 
 // ErrNoEncounterGeometry is the failure of a build with no geometry wired.
@@ -42,7 +46,7 @@ var ErrNoEncounterGeometry = errors.New("encounter build: no render geometry is 
 // whether a build ran. Callers hold the compute slot; analysis takes no
 // machine work token (see the recompute runner).
 func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (built bool, err error) {
-	stale, err := st.EncounterBuildStale(matchID)
+	stale, err := Stale(st, matchID, src)
 	if err != nil {
 		return false, err
 	}
@@ -55,17 +59,74 @@ func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (bu
 // EncounterBuildRun builds and stores one match's encounter windows
 // unconditionally (EncounterBuildStep's body, also the import's path).
 func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) error {
+	// The geometry hash is read before the build, so the stamp names the geometry
+	// the rows were built against (a re-export during the build leaves a stale stamp).
+	geo, err := mapHashOf(st, matchID, src)
+	if err != nil {
+		return fmt.Errorf("encounter build: %w", err)
+	}
 	res, err := BuildEncounters(st, matchID, src)
 	if err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
-	fp, err := analytics.EncounterBuildFingerprintFor(res.Rule)
+	stamp, err := analytics.EncounterBuildStamp(res.Rule, geo)
 	if err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
-	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp, func(tx *sql.Tx) error {
+	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, stamp, func(tx *sql.Tx) error {
 		return store.ReplaceEncounterWindowsTx(tx, matchID, res.Windows)
 	})
+}
+
+// Stale reports whether the match's EncounterBuild stamp is not the stamp a build
+// would write now: the live rule's fingerprint and the content hash of THIS
+// match's map's geometry (analytics.EncounterBuildStamp). A missing stamp is
+// stale. A map with no geometry, or no hash wired, is an error, not "current".
+func Stale(st *store.Store, matchID int64, src EncounterSource) (bool, error) {
+	// The rule-level check first (the stamp's fingerprint prefix against the
+	// published fingerprint); the geometry check below adds the map's files.
+	ruleStale, err := st.EncounterBuildStale(matchID)
+	if err != nil || ruleStale {
+		return ruleStale, err
+	}
+	want, err := expectedStamp(st, matchID, src)
+	if err != nil {
+		return false, err
+	}
+	got, ok, err := st.DerivationStamp(matchID, store.EncounterBuildDerivation)
+	if err != nil {
+		return false, err
+	}
+	return !ok || got != want, nil
+}
+
+// expectedStamp is the EncounterBuild stamp a build of matchID would write now.
+func expectedStamp(st *store.Store, matchID int64, src EncounterSource) (string, error) {
+	_, text, err := LiveRule(st)
+	if err != nil {
+		return "", err
+	}
+	geo, err := mapHashOf(st, matchID, src)
+	if err != nil {
+		return "", err
+	}
+	return analytics.EncounterBuildStamp(text, geo)
+}
+
+// mapHashOf is the content hash of the match's own map's geometry.
+func mapHashOf(st *store.Store, matchID int64, src EncounterSource) (string, error) {
+	if src.MapHash == nil {
+		return "", ErrNoEncounterGeometry
+	}
+	m, err := st.GetMatch(matchID)
+	if err != nil {
+		return "", fmt.Errorf("couldn't load the match: %w", err)
+	}
+	h, err := src.MapHash(m.Map)
+	if err != nil {
+		return "", fmt.Errorf("the render geometry is unavailable: %w", err)
+	}
+	return h, nil
 }
 
 // BuildEncounters runs the encounter build rule for one match from its stored

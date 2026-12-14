@@ -149,7 +149,8 @@ func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch,
 	if err := gst.SaveExtracted(gid, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	src := encbuild.EncounterSource{MatchesDir: matchesDir, Geometry: encounter.NewGeometryCache(func() string { return dir }).WindowOccluder}
+	geoCache := encounter.NewGeometryCache(func() string { return dir })
+	src := encbuild.EncounterSource{MatchesDir: matchesDir, Geometry: geoCache.WindowOccluder, MapHash: geoCache.ContentHash}
 	if err := encbuild.EncounterBuildRun(gst, gid, src); err != nil {
 		t.Fatalf("EncounterBuildRun: %v", err)
 	}

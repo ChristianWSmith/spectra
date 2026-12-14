@@ -37,7 +37,7 @@ func TestEncounterBuildFailsWithoutAnalysisSidecar(t *testing.T) {
 	geo := func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
 		return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
 	}
-	src := EncounterSource{MatchesDir: root, Geometry: geo}
+	src := EncounterSource{MatchesDir: root, Geometry: geo, MapHash: constHash("geo-v1")}
 	if _, err := EncounterBuildStep(st, id, src); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("EncounterBuildStep without a sidecar = %v, want an error wrapping os.ErrNotExist", err)
 	}
@@ -59,7 +59,7 @@ func TestEncounterBuildFailsWithoutGeometry(t *testing.T) {
 	failing := func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
 		return nil, nil, errors.New("render cache absent")
 	}
-	if _, err := EncounterBuildStep(st, id, EncounterSource{MatchesDir: root, Geometry: failing}); err == nil {
+	if _, err := EncounterBuildStep(st, id, EncounterSource{MatchesDir: root, Geometry: failing, MapHash: constHash("geo-v1")}); err == nil {
 		t.Fatal("EncounterBuildStep with a failing geometry lease = nil error, want the failure")
 	}
 	if stale, err := st.EncounterBuildStale(id); err != nil || !stale {
@@ -75,7 +75,7 @@ func TestEncounterBuildStepSkipsCurrentMatch(t *testing.T) {
 		called = true
 		return nil, nil, errors.New("must not lease")
 	}
-	src := EncounterSource{MatchesDir: t.TempDir(), Geometry: geo}
+	src := EncounterSource{MatchesDir: t.TempDir(), Geometry: geo, MapHash: constHash("geo-v1")}
 	if _, err := EncounterBuildStep(st, id, src); err == nil {
 		t.Fatal("the first build of a match with no sidecar = nil error")
 	}
@@ -84,7 +84,7 @@ func TestEncounterBuildStepSkipsCurrentMatch(t *testing.T) {
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
-	if err := EncounterBuildRunStamp(st, id); err != nil {
+	if err := EncounterBuildRunStamp(st, id, "geo-v1"); err != nil {
 		t.Fatalf("stamp: %v", err)
 	}
 	called = false
@@ -94,12 +94,52 @@ func TestEncounterBuildStepSkipsCurrentMatch(t *testing.T) {
 	}
 }
 
-// EncounterBuildRunStamp writes the current EncounterBuild stamp with no rows,
-// to make a match current without a demo.
-func EncounterBuildRunStamp(st *store.Store, matchID int64) error {
-	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
+// The stamp folds in the match's map's geometry hash: a re-exported map (a new
+// hash under the same rule) makes the match stale, and the unchanged map does not.
+func TestEncounterBuildStaleOnGeometryHash(t *testing.T) {
+	st, id := openEncbuildStore(t)
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if err := EncounterBuildRunStamp(st, id, "geo-old"); err != nil {
+		t.Fatalf("stamp: %v", err)
+	}
+	cases := []struct {
+		name  string
+		hash  string
+		stale bool
+	}{
+		{"same geometry", "geo-old", false},
+		{"re-exported geometry", "geo-new", true},
+	}
+	for _, c := range cases {
+		src := EncounterSource{MatchesDir: t.TempDir(), MapHash: constHash(c.hash)}
+		stale, err := Stale(st, id, src)
+		if err != nil || stale != c.stale {
+			t.Errorf("%s: Stale = %v, %v; want %v", c.name, stale, err, c.stale)
+		}
+	}
+	if _, err := Stale(st, id, EncounterSource{MatchesDir: t.TempDir()}); !errors.Is(err, ErrNoEncounterGeometry) {
+		t.Errorf("Stale with no MapHash = %v, want ErrNoEncounterGeometry", err)
+	}
+}
+
+// constHash is a MapHash hook that reports one hash for every map.
+func constHash(h string) func(string) (string, error) {
+	return func(string) (string, error) { return h, nil }
+}
+
+// EncounterBuildRunStamp writes the current EncounterBuild stamp (the live
+// rule under the given geometry hash) with no rows, to make a match current
+// without a demo.
+func EncounterBuildRunStamp(st *store.Store, matchID int64, geometryHash string) error {
+	_, text, err := LiveRule(st)
 	if err != nil {
 		return err
 	}
-	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp, func(*sql.Tx) error { return nil })
+	stamp, err := analytics.EncounterBuildStamp(text, geometryHash)
+	if err != nil {
+		return err
+	}
+	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, stamp, func(*sql.Tx) error { return nil })
 }
