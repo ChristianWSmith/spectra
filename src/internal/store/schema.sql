@@ -147,6 +147,10 @@ CREATE TABLE IF NOT EXISTS rounds (
 	-- The winning round's TEAM key (rules.TeamKeyAt through the counted index
 	-- and side_switches), '' when winner is ''. Stamped once at ingest.
 	winner_team TEXT NOT NULL DEFAULT '',
+	-- 1 when the round opens a money era (rules.MoneyResetIndexes: the MR12 halftime
+	-- round and each OT sub-half's first round, where the game resets cash). Stamped by
+	-- the TeamSides derivation; the Economy curve reads it. 0 until analysis runs.
+	money_reset INTEGER NOT NULL DEFAULT 0,
 	reason TEXT NOT NULL DEFAULT '',
 	start_tick INTEGER NOT NULL DEFAULT 0,
 	-- The tick the round was WON (the win event), not the round's end: a round

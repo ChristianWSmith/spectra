@@ -938,7 +938,10 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 			COALESCE(rc.label, ''), COALESCE(rc.explanation, ''),
 			COALESCE(rsct.class, ''), COALESCE(rsct.why, ''),
 			COALESCE(rst.class, ''), COALESCE(rst.why, ''),
-			lbct.loss_bonus, lbt.loss_bonus
+			lbct.loss_bonus, lbt.loss_bonus,
+			CASE WHEN ct.match_id IS NULL THEN NULL ELSE ct.equip_value + ct.money_sampled_sum END,
+			CASE WHEN t.match_id IS NULL THEN NULL ELSE t.equip_value + t.money_sampled_sum END,
+			r.money_reset
 		 FROM rounds r
 		 LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct'
 		 LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't'
@@ -963,7 +966,8 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 			&r.MoneyCT, &r.MoneyT, &r.SpentCT, &r.SpentT, &r.FreePistolCT, &r.FreePistolT,
 			&r.Label, &r.Explanation,
 			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT,
-			&r.LossBonusCT, &r.LossBonusT); err != nil {
+			&r.LossBonusCT, &r.LossBonusT,
+			&r.NetWorthCT, &r.NetWorthT, &r.MoneyReset); err != nil {
 			return nil, false, fmt.Errorf("couldn't load the economy: %w", err)
 		}
 		r.PistolRound = r.Label == "pistol"
@@ -972,8 +976,8 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 	if err := rows.Err(); err != nil {
 		return nil, false, fmt.Errorf("couldn't load the economy: %w", err)
 	}
-	// Outcome flags. The loss bonus is a stored ingest fact (round_economy
-	// round_loss_bonus, NULL when not stored); nothing is re-derived here.
+	// Outcome flags. The loss bonus, the net worth and the money-era flag are stored
+	// (round_loss_bonus, round_economy, rounds.money_reset); nothing is re-derived here.
 	for i := range out {
 		r := &out[i]
 		r.WonCT = r.Winner == "ct"

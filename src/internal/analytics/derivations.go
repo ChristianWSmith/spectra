@@ -82,6 +82,8 @@ const (
 	// the value is the rules package's constants, so editing the cadence moves every
 	// derivation that places a side switch.
 	InSideSwitchRule = "side_switch_rule"
+	// InMoneyResetRule is the money-reset cadence's canonical text (rules.MoneyResetCanonical).
+	InMoneyResetRule = "money_reset_rule"
 	// InAliveRule is the shared alive-count rule's canonical text (aliveRuleCanonical):
 	// Clutches and AliveCounts both read the one rule in alive.go.
 	InAliveRule = "alive_rule"
@@ -108,6 +110,8 @@ func codeRuleValue(name string) (value string, ok bool) {
 	switch name {
 	case InSideSwitchRule:
 		return rules.SideSwitchCanonical(), true
+	case InMoneyResetRule:
+		return rules.MoneyResetCanonical(), true
 	case InAliveRule:
 		return aliveRuleCanonical(), true
 	case InThrowSectors:
@@ -153,9 +157,9 @@ var Derivations = []Derivation{
 	// key (rounds.winner_team, matches.winner_team, player_stats.team and won, round_economy.team,
 	// round_player_sides.team) and the switch indexes Classify places its pistol rounds with.
 	// It reads the stored sides and scores only, so the switch rule is its one input.
-	{Name: "TeamSides", Version: 1,
+	{Name: "TeamSides", Version: 2,
 		Tables: []string{"matches", "rounds", "player_stats", "round_economy", "round_player_sides"},
-		Inputs: []string{InSideSwitchRule}, Entry: []string{"TeamSides"}},
+		Inputs: []string{InSideSwitchRule, InMoneyResetRule}, Entry: []string{"TeamSides"}},
 	// LossBonus and FreePistols read the stored facts only (the counted rounds,
 	// the round sides and the freeze-end loadouts); their rule values are the
 	// thresholds registry's code constants.

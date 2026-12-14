@@ -14,6 +14,8 @@ import (
 type TeamKeyRound struct {
 	Round int
 	Team  string
+	// MoneyReset is true when the round is the first of a money era (rules.MoneyResetIndexes).
+	MoneyReset bool
 }
 
 // TeamKeyPlayer is one player's team key and match result (player_stats.team, player_stats.won).
@@ -54,10 +56,10 @@ func ReplaceTeamSidesTx(tx *sql.Tx, matchID int64, rows TeamSidesRows) error {
 	if _, err := tx.Exec(`UPDATE matches SET winner_team = ? WHERE id = ?`, rows.MatchWinnerTeam, matchID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	if err := execEach(tx, op, `UPDATE rounds SET winner_team = ? WHERE match_id = ? AND number = ?`,
+	if err := execEach(tx, op, `UPDATE rounds SET winner_team = ?, money_reset = ? WHERE match_id = ? AND number = ?`,
 		len(rows.RoundWinners), func(stmt *sql.Stmt, i int) error {
 			r := rows.RoundWinners[i]
-			_, err := stmt.Exec(r.Team, matchID, r.Round)
+			_, err := stmt.Exec(r.Team, b2i(r.MoneyReset), matchID, r.Round)
 			return err
 		}); err != nil {
 		return err

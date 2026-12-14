@@ -93,9 +93,8 @@ test('the clock and round label helpers match rounds.js and fmt.js', () => {
   }
   assert.deepEqual(copies.separatorFlags(ROUNDS), separatorFlags(ROUNDS), 'separatorFlags');
   assert.deepEqual(copies.separatorFlags(ROUNDS.slice(0, 13)), separatorFlags(ROUNDS.slice(0, 13)));
-  for (const n of [0, 1, 12, 13, 30, 40]) {
-    assert.deepEqual(copies.moneyResetIndexes(n), moneyResetIndexes(n), `moneyResetIndexes(${n})`);
-  }
+  const flagged = Array.from({ length: 30 }, (_, i) => ({ moneyReset: i === 12 || i === 24 }));
+  assert.deepEqual(copies.moneyResetIndexes(flagged), moneyResetIndexes(flagged), 'moneyResetIndexes');
 });
 
 test('the side and team helpers match sideparity.js and teams.js', () => {
@@ -149,7 +148,7 @@ test('the side and team helpers match sideparity.js and teams.js', () => {
 });
 
 test('the economy helpers match econ.js, and lossPips is the one ladder', () => {
-  const row = { equipCT: 1500, equipT: 2400, moneyCT: 300, moneyT: 0 };
+  const row = { equipCT: 1500, equipT: 2400, netWorthCT: 1800, netWorthT: 2400 };
   for (const key of ['ct', 't']) {
     for (const metric of ['equip', 'networth']) {
       assert.equal(copies.econValue(row, key, metric), econValue(row, key, metric), `econValue(${key}, ${metric})`);

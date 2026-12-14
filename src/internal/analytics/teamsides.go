@@ -64,10 +64,15 @@ func TeamSides(rounds []RoundInfo, econ []models.RoundEconomyView, sides map[int
 	}
 	out.Rows.MatchWinnerTeam = matchWinnerTeam(scoreCT, scoreT)
 	out.Rows.RoundWinners = make([]store.TeamKeyRound, 0, n)
+	resets := make(map[int]bool, n)
+	for _, idx := range rules.MoneyResetIndexes(n) {
+		resets[idx] = true
+	}
 	for i, r := range rounds {
 		out.Rows.RoundWinners = append(out.Rows.RoundWinners, store.TeamKeyRound{
-			Round: r.Number,
-			Team:  rules.TeamKeyAt(r.Winner, i, n, switches),
+			Round:      r.Number,
+			Team:       rules.TeamKeyAt(r.Winner, i, n, switches),
+			MoneyReset: resets[i],
 		})
 	}
 	out.Rows.EconSides = make([]store.TeamKeySide, 0, len(econ))

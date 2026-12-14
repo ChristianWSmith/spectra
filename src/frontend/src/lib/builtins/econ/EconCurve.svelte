@@ -63,7 +63,7 @@
 
   // One path per team per money era: never drawn across a money reset. Both lines are solid.
   const segments = $derived.by(() => {
-    const bounds = [0, ...moneyResetIndexes(n), n];
+    const bounds = [0, ...moneyResetIndexes(rows), n];
     const out = [];
     for (const key of ['ct', 't']) {
       const vals = key === 'ct' ? series.ct : series.tr;
