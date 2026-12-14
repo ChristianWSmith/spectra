@@ -421,8 +421,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// sampler per Parse call, round-scoped inside.
 	fireSampler := &fireCellSampler{warn: a.note}
 	// Per-smoke voxel journals (smokevox.go): one sampler per Parse call;
-	// its lifecycle events pair at finish() after the parse, so no
-	// buffering (the pairing is window-based, like the format probe's).
+	// they leave as RAW facts at parse end and pair in analysis
+	// (smokerule.Pair on read), so nothing is paired or buffered here.
 	voxSampler := &smokeVoxSampler{}
 	// Journals are captured when EITHER consumer is wired: the sidecar
 	// sink stores them, and the window stamping reconstructs them (the
@@ -510,9 +510,9 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			ingame = int32(gs.IngameTick())
 			if doorTL != nil {
 				// The door timeline runs on every frame the parse delivers
-				// (ungated): the occluder queries it only at window ticks,
-				// which are a subset of these, and a door absent from the
-				// stream must be known as absent there.
+				// (ungated): the encounter build reads the stored facts only
+				// at window ticks, which are a subset of these, and a door
+				// absent from the stream must be known as absent there.
 				doorTL.beginFrame(int(ingame))
 				doorTL.observeEntities(gs.Entities())
 			}
@@ -684,15 +684,13 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 
 	// Voxel journal capture (smokevox.go): the logs are final only now
 	// (the entities have left the stream, or the demo ended), so the one
-	// batch is finished after the parse — paired with the lifecycle
-	// events by entity id and tick window inside finish(). The batch is
-	// held, not delivered yet: the canonical reconstruction
-	// (internal/smokevox) materializes each record's resolved cell stream
-	// from the match's HE detonations (m.Events, only assembled by
-	// a.build() below), and BOTH consumers — the sidecar sink and the
-	// window stamping — read that one materialization (the owner's
-	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
-	// captured even when no sidecar sink is wired (visibility needs them).
+	// batch is delivered below as RAW facts. The import pairs nothing: the
+	// lifecycle pairing (smokerule.Pair), the HE-carved cell
+	// materialization (smokerule.MaterializeSmokeVoxels over the match's HE
+	// detonations) and the replay's cells (analysis.json) are analysis's,
+	// applied on read (encbuild). Journals are captured whenever the
+	// analysis sink is wired — the import path always wires it — whatever
+	// any replay sink receives (visibility needs them).
 
 	// Final-state snapshot: end-of-demo roster (provenance flag + scoreboard
 	// overwrites), teams, and header-derived match metadata. The roster is
@@ -774,13 +772,14 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			return nil, fmt.Errorf("extract: analysis smoke sink: %w", err)
 		}
 	}
-	// The door timeline's tracks feed every consumer from here: the stored
-	// replay stream (the DoorSink — doors.json, the replay's animated
-	// leaves), the analysis stream, and the sight-line occluder. One slice,
-	// one sort — they can never disagree about a pose.
+	// The door timeline's POSE runs feed the replay stream (the DoorSink —
+	// doors.json, the replay's animated leaves): the raw observations, no
+	// rule applied. The analysis sink gets the same timeline as RAW facts
+	// below, and the encounter build applies the door state rule on read
+	// (doorrule.Derive), so every consumer reads one timeline.
 	var doorTracks []encounter.DoorTrack
 	if doorTL != nil {
-		doorTracks = doorTL.tracks(a.doorStarts, a.doorEnds)
+		doorTracks = doorTL.tracks()
 	}
 	// The analysis sink gets the RAW facts (encbuild applies the rule on read).
 	if opts.Analysis != nil && doorTL != nil {
@@ -789,7 +788,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		}
 	}
 	// The replay door sink: written whenever the timeline was collected
-	// (the same tracks the analysis sink carries).
+	// (the same pose the analysis facts carry).
 	if opts.Doors != nil && len(doorTracks) > 0 {
 		if err := opts.Doors.AddDoors(doorTracks); err != nil {
 			return nil, fmt.Errorf("extract: door sink: %w", err)

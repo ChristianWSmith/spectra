@@ -64,7 +64,7 @@ const sideDomainPlaceholder = "{{SIDE_DOMAIN}}"
 
 // roundTeamWinsSQL is the per-round team winner as a CTE (rt): one row per counted round
 // (number >= 1) of :match_id. wteam is the team key that won the round, read from the stored
-// rounds.winner_team (stamped once at ingest through rules.TeamKeyAt); ” with no winner.
+// rounds.winner_team (written once by the TeamSides derivation through rules.TeamKeyAt); ” with no winner.
 // unk = 1 when the round has a winner whose team is not known ('ct' or 't'), so a running
 // score through that round cannot be stated and must read as no data, never as a guess.
 // Team-based scores (match_round_score, raw_round_score_through) read it; a round with no

@@ -118,7 +118,8 @@ export function sideBySteam(players) {
 }
 // roundWinnerName is the team name of a round's winner side ('' when the round
 // cannot place it): the match's team name for the side that won that round.
-// The stored winner_team (rounds.winner_team, stamped at ingest) is read, never re-derived here.
+// The stored winner_team (rounds.winner_team, written by the TeamSides derivation in analysis)
+// is read, never re-derived here.
 export function roundWinnerName(rounds, roundNumber, names) {
   const key = roundWinnerTeam(rounds, roundNumber);
   return key ? names[key] : '';

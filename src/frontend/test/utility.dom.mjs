@@ -303,7 +303,7 @@ const rounds = Array.from({ length: 13 }, (_, i) => ({
   endTick: (i + 1) * 2000 - 500,
   freezeEndTick: i * 2000 + 160,
 }));
-// The winning team (rounds.winner_team, stamped at ingest): the team on the winning side that round. Through
+// The winning team (rounds.winner_team, written by the TeamSides derivation in analysis): the team on the winning side that round. Through
 // the one switch after round 12 the CT side was the other team, so a CT win before it is the T team's; after it
 // the sides are back to the final sides (the same rule as runningScoreRows).
 function winnerTeamOf(r) {

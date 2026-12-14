@@ -66,7 +66,7 @@ type wireDoors struct {
 }
 
 // AddDoors buffers the parse's complete door timeline (extract.DoorSink)
-// — called ONCE at parse end, like AddSmokeVoxels. The caller's tracks
+// — called ONCE at parse end. The caller's tracks
 // are copied (tracks + runs) immediately, never retained: the buffer is
 // serialized once to doors.json at Close. Tracks with no runs are
 // dropped (they carry no pose evidence).

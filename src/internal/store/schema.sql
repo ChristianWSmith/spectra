@@ -30,8 +30,10 @@ CREATE TABLE IF NOT EXISTS matches (
 	half_t INTEGER NOT NULL DEFAULT 0,
 	side_switches INTEGER NOT NULL DEFAULT 0,
 	-- The match's winning team key ('ct' | 't' = the side the team finished on;
-	-- '' = a tie or unknown). Stamped ONCE at ingest from score_ct/score_t
-	-- (extract build); every reader takes it, nobody re-derives it.
+	-- '' = a tie or unknown). Written ONCE by the TeamSides derivation
+	-- (store.ReplaceTeamSidesTx) over the import's per-side rows; the import
+	-- leaves the DEFAULT until analysis runs. Every reader takes it, nobody
+	-- re-derives it.
 	winner_team TEXT NOT NULL DEFAULT '',
 	entity_classes INTEGER NOT NULL DEFAULT 0,
 	end_entity_count INTEGER NOT NULL DEFAULT 0,
@@ -118,9 +120,9 @@ CREATE TABLE IF NOT EXISTS player_stats (
 	-- stamped from models.WinFor over the stored score (tie or unknown
 	-- side is not a win — the career rollup's SQL twin agrees), and map
 	-- the match's map from the match row (denormalized for the
-	-- map-partitioned metrics). All three are written WITH the row at
-	-- ingest (store.SaveExtracted): they are match facts, not
-	-- analysis-rule derived, so a rules bump never rewrites them.
+	-- map-partitioned metrics). map is written WITH the row at ingest
+	-- (store.SaveExtracted); team and won are the TeamSides derivation's
+	-- (store.ReplaceTeamSidesTx) and keep the DEFAULT until analysis runs.
 	team TEXT NOT NULL DEFAULT '',
 	won INTEGER NOT NULL DEFAULT 0,
 	map TEXT NOT NULL DEFAULT '',
@@ -135,7 +137,9 @@ CREATE TABLE IF NOT EXISTS rounds (
 	number INTEGER NOT NULL,
 	winner TEXT NOT NULL DEFAULT '',
 	-- The winning round's TEAM key (rules.TeamKeyAt through the counted index
-	-- and side_switches), '' when winner is ''. Stamped once at ingest.
+	-- and side_switches), '' when winner is ''. Written once by the TeamSides
+	-- derivation (store.ReplaceTeamSidesTx); the import leaves the DEFAULT
+	-- until analysis runs.
 	winner_team TEXT NOT NULL DEFAULT '',
 	-- 1 when the round opens a money era (rules.MoneyResetIndexes: the MR12 halftime
 	-- round and each OT sub-half's first round, where the game resets cash). Stamped by
@@ -312,9 +316,11 @@ CREATE TABLE IF NOT EXISTS round_economy (
 	spent INTEGER NOT NULL DEFAULT 0,
 	-- `team` (metrics expansion §5): the TEAM behind this round's side
 	-- through the sideparity teamKeyAt formula (rules.TeamKeyAt — the
-	-- team's final side; '' for an unknown side), stamped with the row
-	-- at ingest (store.SaveExtracted — ingest-owned column). The
-	-- Economy view's per-team rollups are the same key client-side.
+	-- team's final side; '' for an unknown side). The row itself is the
+	-- import's (store.SaveExtracted); the team column is the TeamSides
+	-- derivation's (store.ReplaceTeamSidesTx) and keeps the DEFAULT until
+	-- analysis runs. The Economy view's per-team rollups are the same key
+	-- client-side.
 	team TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (match_id, round, side)
 );

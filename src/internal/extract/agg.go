@@ -170,8 +170,9 @@ type agg struct {
 	meta   metaInfo
 
 	// doorStarts and doorEnds are the RoundStart and RoundEnd ticks, warmup
-	// included: the round boundaries the door timeline's destroyed spans are
-	// cut at (doors.go tracks).
+	// included: the round boundaries the door state rule cuts its destroyed
+	// and damaged spans at (doorrule.Derive, applied in analysis over the
+	// facts doors.go collects).
 	doorStarts, doorEnds []int
 
 	players       map[uint64]*playerAgg
@@ -932,11 +933,12 @@ func (a *agg) kill(k killInfo) {
 	}
 
 	// World self-kills (killer == victim, weapon World) are DEFERRED to
-	// flushWorldSelf at frame end and then counted as the victim's death.
-	// A player who leaves the match mid-round is fired this same self-kill
-	// by the game on their disconnect tick (ruling 2026-11-28): a REAL
-	// DEATH for the leaver, never a suicide, with no kill credit. The store
-	// separates the two through the disconnect join (FAKE_KILL).
+	// flushWorldSelf at frame end, which rosteres the victim. A player who
+	// leaves the match mid-round is fired this same self-kill by the game
+	// on their disconnect tick (ruling 2026-11-28): a REAL DEATH for the
+	// leaver, never a suicide, with no kill credit — the kill_credit
+	// derivation separates the two through the disconnect join
+	// (is_leaver_self_kill); the import only stores the row.
 	if k.samePlayer && k.weapon == models.WorldWeapon {
 		a.pendingWorldSelf = append(a.pendingWorldSelf, pendingWorldKill{
 			tick:       k.tick,
@@ -958,9 +960,13 @@ func (a *agg) kill(k killInfo) {
 		a.ensure(k.victimKey, k.victimName)
 	}
 
-	// Killer credit requires a real ENEMY kill: no credit for world/no
-	// killer, suicides (killer == victim) or teamkills — only kills++ for
-	// enemies (awpy/HLTV convention; the game's scoreboard agrees).
+	// The killer's roster row and live side observation — nothing more:
+	// world/no-killer and suicides (killer == victim) have no killer to
+	// record, and a teamkill records its killer then stops (the guard
+	// below). The import credits no kill at all: counts_as_kill is the
+	// KillCredit derivation's rule (analysis), which credits neither a
+	// suicide nor a teamkill (awpy/HLTV convention; the game's scoreboard
+	// agrees).
 	if k.killerKey == 0 || k.samePlayer {
 		return
 	}
@@ -974,11 +980,13 @@ func (a *agg) kill(k killInfo) {
 
 }
 
-// flushWorldSelf counts the deferred World self-kills (kill) at every
-// FrameDone and once after the parse ends. Each is the victim's death: a
-// disconnect-time self-kill (a player leaving the match) is a real death
-// for the leaver too (ruling 2026-11-28), so nothing is dropped here. The
-// store keeps the leaver's self-kill out of the suicide count (FAKE_KILL).
+// flushWorldSelf settles the deferred World self-kills (kill) at every
+// FrameDone and once after the parse ends: it rosteres each victim and
+// observes their side. Each is the victim's death — a disconnect-time
+// self-kill (a player leaving the match) is a real death for the leaver too
+// (ruling 2026-11-28), so nothing is dropped here. Whether it counts as a
+// death rather than a suicide, and with no kill credit, is the kill_credit
+// derivation's rule (store.TestLeaverSelfKillIsDeathNotSuicide pins it).
 func (a *agg) flushWorldSelf() {
 	for _, p := range a.pendingWorldSelf {
 		if a.discarding {
@@ -996,8 +1004,9 @@ func (a *agg) flushWorldSelf() {
 }
 
 // hurtInfo carries the plain values a PlayerHurt handler extracts. real
-// marks stats-eligible play (post-match play excluded — discarded rounds
-// are gated by agg.discarding).
+// marks stats-eligible play: a row outside it is stored stamped post_match
+// (the event-derived folds' eligibility gate) — discarded rounds never get
+// this far (agg.discarding).
 type hurtInfo struct {
 	tick              int
 	real              bool
@@ -1008,7 +1017,6 @@ type hurtInfo struct {
 	victimName        string
 	victimSide        string
 	weapon            string
-	isUtility         bool
 	healthDamage      int
 	healthDamageTaken int
 	health            int
@@ -1022,9 +1030,9 @@ func (a *agg) hurt(h hurtInfo) {
 	if a.discarding {
 		return // discarded round: no damage row, no stat
 	}
-	// Every PlayerHurt of a counted round becomes an event; stat
-	// accumulation below is additionally gated on real (post-match).
-	//
+	// Every PlayerHurt of a counted round becomes a damage event; one
+	// dispatched outside the real period is stored stamped post_match
+	// (the folds' eligibility gate), never dropped here.
 	a.addEvent(models.Event{
 		Tick:         h.tick,
 		Kind:         models.EventDamage,

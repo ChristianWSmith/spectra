@@ -12,9 +12,10 @@ import (
 )
 
 // The demo side of pose-gated door occlusion: a per-door timeline collected
-// while the parse runs, handed to the sight-line occluder at parse end
-// (the analysis sink at parse end). The analysis sidecar stores it; the
-// encounter build reads it there.
+// while the parse runs, delivered at parse end — the pose runs to the replay
+// stream (the DoorSink), the raw facts to the analysis sink. The analysis
+// sidecar stores the facts; the encounter build applies the door state rule
+// (doorrule.Derive) on read, which is what the sight-line occluder gets.
 //
 // Two rules make the timeline trustworthy (CS2.md, "Door entities in demos"):
 // it is keyed by classname + origin, never by entity index (the demo recycles
@@ -267,17 +268,28 @@ func (d *doorTimeline) facts(starts, ends []int) doorrule.Facts {
 	return f
 }
 
-// tracks returns the timeline with the door state rule applied (doorrule.Derive).
-// starts and ends are the RoundStart and RoundEnd ticks (warmup included).
-func (d *doorTimeline) tracks(starts, ends []int) []encounter.DoorTrack {
-	return doorrule.Derive(d.facts(starts, ends))
+// tracks returns the timeline's POSE runs exactly as observed, with no rule
+// applied: the door state rule (doorrule.Derive — destroyed and damaged
+// spans) is analysis's, run on read over facts(). The replay stream carries
+// the pose only (sidecar/doors.go).
+func (d *doorTimeline) tracks() []encounter.DoorTrack {
+	out := make([]encounter.DoorTrack, len(d.list))
+	for i, t := range d.list {
+		out[i] = encounter.DoorTrack{
+			Class:  t.Class,
+			Origin: t.Origin,
+			Runs:   append([]encounter.DoorRun(nil), t.Runs...),
+		}
+	}
+	return out
 }
 
 // DoorSink receives the parse's COMPLETE door pose timeline in one call
 // at parse end (sidecar.Writer.AddDoors — doors.json, the stream the
-// replay draws the animated leaves from). It is fed from the same
-// doorTimeline tracks the sight-line occluder gets, so the stored stream
-// and the in-memory occluder can never disagree about a pose. An error
+// replay draws the animated leaves from). It carries the POSE runs only:
+// no door state rule runs at import (doorrule.Derive is analysis's, run on
+// read over the facts the analysis sink receives), so the stored stream
+// and the occluder read one timeline. An error
 // returned from AddDoors fails the parse (a match whose timeline could
 // not be stored must not ship half a sidecar).
 //
