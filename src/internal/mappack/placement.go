@@ -126,7 +126,9 @@ type physLeaf struct {
 // (257,-1310) run along Y, which is the hull's axis, not the render's. The
 // bind-pose transforms do not explain the gap (the bone's rest rotation
 // cancels against its inverse bind pose), so the cause is not yet established;
-// the hull is the choice the evidence supports (cs2find doorwall, CS2.md).
+// the hull is the choice the evidence supports (cs2find doorwall; the probe
+// is CS2.md "Door leaf orientation: render mesh vs collision hull (prop
+// doors)"). doorLeafGeometry spells out why this hull anchors the leaf.
 func physLeafOf(v resourceReader, model string) physLeaf {
 	data, found, err := v.read(model + "_c")
 	if err != nil || !found {
@@ -418,6 +420,20 @@ const doorTolerance = 8.0
 //     origin (the hinge) brings the render box within doorTolerance of the
 //     hull box -> the render meshes rotated by it;
 //   - "fallback": neither -> the hull box alone (opaque).
+//
+// WHY the hull is the anchor of all three branches (verified, not assumed):
+// a door model's render meshes and its PHYS collision hull can disagree
+// about which horizontal axis the leaf spans — on de_nuke's
+// metal_door_001_br the render leaf runs 60 u along model +X while the hull
+// runs 60 u along +Y, and the static world's doorways at the two unambiguous
+// nuke doors run along the HULL's axis (cs2find doorwall; the full probe,
+// including the overpass model and the cancelling bind poses, is CS2.md
+// "Door leaf orientation: render mesh vs collision hull (prop doors)").
+// The bone data does not explain the gap (a rest rotation cancels against
+// its inverse bind pose), so the cause of the render-side difference is NOT
+// established — what is known is which frame agrees with the map's own
+// doorways. Hence: the hull anchors the leaf, and the render meshes survive
+// only where they agree with it.
 func doorLeafGeometry(ms []source2.Mesh, mt [][]uint16, leaf physLeaf, drm *renderMaterials) ([]source2.Mesh, [][]uint16, string) {
 	if !leaf.ok {
 		return ms, mt, "render"
