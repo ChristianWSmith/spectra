@@ -331,8 +331,8 @@ func diagDrops(t *testing.T, path string) {
 					kitPickupAfterBuytime++
 				}
 			}
-			if dropCat(e.weapon) == "" {
-				pickupRowsFiltered++ // the production filter: not gun/util/kit
+			if dropCat(e.weapon) == "other" {
+				pickupRowsFiltered++ // not gun/util/kit: stored, but out of the drop layer
 				continue
 			}
 			hit := -1

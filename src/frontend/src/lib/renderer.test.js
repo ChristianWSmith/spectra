@@ -7195,7 +7195,7 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
     mk({ id: 1, seq: 1, tick: 0, round: 1, kind: 'round_start' }),
     // bob holds a kit from 500 (the stream's holds block, below) — BEFORE
     // the attempt begins at 600, so hasKitAt('2', 600) answers true.
-    mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit' }),
+    mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit', cat: 'kit' }),
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
@@ -7266,8 +7266,9 @@ function dropHarness({ layers, frames = 1300, extraRows = [] } = {}) {
       id: 2, seq: 2, tick: 120, round: 1, kind: 'weapon_drop', attacker: '2',
       weapon: 'HE Grenade', posX: 20, posY: 20, dropCat: 'util',
     }),
-    // Someone takes the AK at tick 300 (same name, same round).
-    mk({ id: 3, seq: 3, tick: 300, round: 1, kind: 'weapon_pickup', attacker: '1', weapon: 'AK-47', posX: 80, posY: 80 }),
+    // Someone takes the AK at tick 300 (same name, same round; the
+    // stored cat is what admits it to the drop layer — drops.js).
+    mk({ id: 3, seq: 3, tick: 300, round: 1, kind: 'weapon_pickup', attacker: '1', weapon: 'AK-47', posX: 80, posY: 80, cat: 'gun' }),
     mk({ id: 4, seq: 4, tick: 500, round: 1, kind: 'round_end' }),
     mk({ id: 5, seq: 5, tick: 550, round: 2, kind: 'round_start' }),
     ...extraRows.map((row, i) => mk({ id: 10 + i, seq: 10 + i, ...row })),
@@ -7468,7 +7469,7 @@ const kitDrop = (tick, x, y, over = {}) => ({
 });
 const kitPick = (tick, x, y, over = {}) => ({
   kind: 'weapon_pickup', tick, round: 1, attacker: '1', weapon: 'Defuse Kit',
-  posX: x, posY: y, posZ: 0, ...over,
+  posX: x, posY: y, posZ: 0, cat: 'kit', ...over,
 });
 const kRs = (tick, round = 1) => ({ kind: 'round_start', tick, round });
 const kRe = (tick, round = 1) => ({ kind: 'round_end', tick, round });
@@ -8427,11 +8428,12 @@ test('drops: the precomputed window answers exactly what dropEvidenceAt answers'
       { kind: 'weapon_drop', round: 2, tick: 820, weapon: 'Nova', x: 60, y: 60 }, // AFTER round 2's end (800): post-round
     ],
     pickups: [
-      { kind: 'weapon_pickup', round: 1, tick: 50, weapon: 'AK-47' }, // BEFORE the drop — no effect
-      { kind: 'weapon_pickup', round: 1, tick: 300, weapon: 'AK-47' }, // hides the AK
-      { kind: 'weapon_pickup', round: 1, tick: 500, weapon: 'Molotov' }, // wrong name — never hides
-      { kind: 'weapon_pickup', round: 2, tick: 650, weapon: 'AWP' }, // wrong round — never hides
-      { kind: 'weapon_pickup', round: 1, tick: 950, weapon: 'Glock-18' }, // wrong round — never hides
+      { kind: 'weapon_pickup', round: 1, tick: 50, weapon: 'AK-47', cat: 'gun' }, // BEFORE the drop — no effect
+      { kind: 'weapon_pickup', round: 1, tick: 300, weapon: 'AK-47', cat: 'gun' }, // hides the AK
+      { kind: 'weapon_pickup', round: 1, tick: 500, weapon: 'Molotov', cat: 'util' }, // wrong name — never hides
+      { kind: 'weapon_pickup', round: 2, tick: 650, weapon: 'AWP', cat: 'gun' }, // wrong round — never hides
+      { kind: 'weapon_pickup', round: 1, tick: 950, weapon: 'Glock-18', cat: 'gun' }, // wrong round — never hides
+      { kind: 'weapon_pickup', round: 1, tick: 200, weapon: 'AK-47', cat: 'other' }, // not a drop-layer pickup — never hides
     ],
     roundEnds: [
       { kind: 'round_end', round: 1, tick: 600 },

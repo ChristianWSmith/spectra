@@ -24,6 +24,10 @@ const wdrop = (tick, weapon = 'AK-47', round = 7, x = 300, y = 400) => ({
 });
 const wpickup = (tick, weapon = 'AK-47', round = 7, x = 500, y = 600) => ({
   kind: 'weapon_pickup',
+  // The stored classification (extract dropCat): membership in the drop
+  // layer follows it — a pickup row without a drop-layer cat never
+  // terminates a drop (see the 'other' case below).
+  cat: 'gun',
   tick,
   round,
   weapon,
@@ -69,6 +73,17 @@ test('a same-name pickup after the drop and ≤ T hides it', () => {
   assert.ok(dropEvidenceAt(ev, 399), 'on the ground until the pickup');
   assert.equal(dropEvidenceAt(ev, 400), null, 'gone AT the pickup tick');
   assert.equal(dropEvidenceAt(ev, 900), null, 'still gone later in the round');
+});
+
+test('a pickup whose stored cat is "other" never terminates a drop', () => {
+  // Membership follows the stored cat (pickupInLayer): knife, C4 and
+  // armour acquisitions are stored facts only — even a same-name one
+  // (defensive: the classification is name-derived, so this can only
+  // disagree if a future cat and name part ways).
+  const d = wdrop(100);
+  const other = { ...wpickup(400), cat: 'other' };
+  assert.ok(dropEvidenceAt({ drops: [d], pickups: [other] }, 900), 'an "other" pickup leaves the drop on the ground');
+  assert.equal(dropWindow(d, { roundStarts: [], pickups: [other] }).to, Infinity, 'and never closes its window');
 });
 
 test('the pickup must be AFTER the drop and at/before T', () => {

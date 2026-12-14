@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
@@ -29,6 +30,8 @@ var feedFilterTeamCases = []string{"team-ct", "team-t-damage", "side-and-team", 
 var feedFilterKeys = map[string]bool{
 	"kinds": true, "roundFrom": true, "roundTo": true, "steamId": true,
 	"steamIds": true, "killRole": true, "side": true, "team": true,
+	"weapon": true, "distanceMin": true, "distanceMax": true,
+	"headshotOnly": true, "bbox": true,
 }
 
 type feedFilterFixture struct {
@@ -41,13 +44,38 @@ type feedFilterMatch struct {
 		S    []string `json:"s"`
 		Rows [][]any  `json:"rows"`
 	} `json:"rows"`
+	AnalysisRows struct {
+		S    []string `json:"s"`
+		Rows [][]any  `json:"rows"`
+	} `json:"analysisRows"`
+	Facts feedFacts        `json:"facts"`
 	Cases []feedFilterCase `json:"cases"`
 }
 
 type feedFilterCase struct {
 	Name   string         `json:"name"`
 	Filter map[string]any `json:"filter"`
+	Offset int            `json:"offset"`
+	Limit  int            `json:"limit"`
 	Seqs   []int          `json:"seqs"`
+}
+
+// feedFacts are the meta facts the side clause reads and the teams rows the
+// team clause reads (the fixture's copy; rowfilter.test.js feeds them to
+// filterEventRows). The team rows are one per counted round, the stored
+// team↔side map of round_economy.
+type feedFacts struct {
+	SideSwitches int                   `json:"sideSwitches"`
+	RoundSides   []sidecar.RoundSide   `json:"roundSides"`
+	Roster       []sidecar.RosterEntry `json:"roster"`
+	Teams        []feedTeamFact        `json:"teams"`
+}
+
+// feedTeamFact is one round's team block as rowfilter's sideIndexOf reads it.
+type feedTeamFact struct {
+	Round    int    `json:"round"`
+	TeamOnCT string `json:"teamOnCT"`
+	TeamOnT  string `json:"teamOnT"`
 }
 
 // teamFacts are the stored per-round facts the team and side clauses read:
@@ -130,6 +158,11 @@ type oracleFilter struct {
 	restricted bool
 	killRole   string
 	side, team string
+	weapon     string
+	distMin    float64
+	distMax    float64
+	headshot   bool
+	bbox       *[4]float64 // minX, minY, maxX, maxY
 }
 
 func decodeFilter(t *testing.T, raw map[string]any) oracleFilter {
@@ -151,30 +184,61 @@ func decodeFilter(t *testing.T, raw map[string]any) oracleFilter {
 	}
 	// playerScope: the single SteamID and the list both restrict; together
 	// they intersect (store.playerScope).
-	single, hasSingle := raw["steamId"].(string)
-	if hasSingle && single != "" {
-		f.restricted = true
-		f.ids = []string{single}
-	}
+	// playerScope mirrors rowfilter.js playerScope: the single id and the
+	// list both restrict; together they intersect; every id is NUL-scrubbed
+	// and a blank id never admits anyone.
+	single := scrubNUL(strOf(raw, "steamId"))
+	restricted := false
+	ids := []string{}
 	if list, ok := raw["steamIds"]; ok {
-		ids := asStrings(list)
-		if !f.restricted {
-			f.ids = ids
-			f.restricted = true
-		} else {
-			keep := []string{}
-			for _, id := range ids {
-				if id == single {
-					keep = append(keep, id)
-				}
+		restricted = true
+		for _, id := range asStrings(list) {
+			if s := scrubNUL(id); s != "" {
+				ids = append(ids, s)
 			}
-			f.ids = keep
 		}
+	}
+	if single == "" {
+		f.ids, f.restricted = ids, restricted
+	} else if !restricted {
+		f.ids, f.restricted = []string{single}, true
+	} else {
+		keep := []string{}
+		for _, id := range ids {
+			if id == single {
+				keep = append(keep, id)
+			}
+		}
+		f.ids, f.restricted = keep, true
 	}
 	f.killRole, _ = raw["killRole"].(string)
 	f.side, _ = raw["side"].(string)
 	f.team, _ = raw["team"].(string)
+	f.weapon, _ = raw["weapon"].(string)
+	// scrub mirrors rowfilter.js scrub: NUL bytes are stripped from every
+	// string bound (the store's own scrub), so a NUL-suffixed id is the id.
+	f.killRole, f.side, f.team, f.weapon = scrubNUL(f.killRole), scrubNUL(f.side), scrubNUL(f.team), scrubNUL(f.weapon)
+	// num() coercion mirrors rowfilter.js num: anything non-numeric is 0 (unset).
+	num := func(k string) float64 {
+		if v, ok := raw[k].(float64); ok {
+			return v
+		}
+		return 0
+	}
+	f.distMin, f.distMax = num("distanceMin"), num("distanceMax")
+	f.headshot, _ = raw["headshotOnly"].(bool)
+	if bb, ok := raw["bbox"].(map[string]any); ok {
+		f.bbox = &[4]float64{numOf(bb, "minX"), numOf(bb, "minY"), numOf(bb, "maxX"), numOf(bb, "maxY")}
+	}
 	return f
+}
+
+// numOf reads one bbox coordinate the way rowfilter.js num does (non-numeric → 0).
+func numOf(m map[string]any, k string) float64 {
+	if v, ok := m[k].(float64); ok {
+		return v
+	}
+	return 0
 }
 
 func asStrings(v any) []string {
@@ -187,6 +251,15 @@ func asStrings(v any) []string {
 	}
 	return out
 }
+
+// strOf reads a string bound, "" for anything else.
+func strOf(m map[string]any, k string) string {
+	s, _ := m[k].(string)
+	return s
+}
+
+// scrubNUL mirrors rowfilter.js scrub: NUL bytes are stripped (store.scrub).
+func scrubNUL(s string) string { return strings.ReplaceAll(s, "\x00", "") }
 
 // scopedGrenades and scopedKinds mirror rowfilter.js: the kinds a side or team
 // key constrains. Every other kind passes the endpoint test.
@@ -213,8 +286,30 @@ func endpointPass(r sidecar.RowFact, killRole string, pred func(steam string) bo
 	return true
 }
 
+// pickupInLayer mirrors drops.js pickupInLayer: a weapon_pickup row's filter
+// membership follows its stored cat — gun/util/kit belong to the drop layer,
+// "other" (knife, C4, armour) matches no filter; every other kind passes.
+func pickupInLayer(r sidecar.RowFact) bool {
+	if r.Kind != "weapon_pickup" {
+		return true
+	}
+	return r.Cat == "gun" || r.Cat == "util" || r.Cat == "kit"
+}
+
+// inRect mirrors rowfilter.js inRect: a missing coordinate is SQL NULL-ish and
+// never satisfies the box.
+func inRect(x, y *float64, b *[4]float64) bool {
+	if x == nil || y == nil {
+		return false
+	}
+	return *x >= b[0] && *x <= b[2] && *y >= b[1] && *y <= b[3]
+}
+
 // expectedSeqs computes the rows a filter admits, from the stored facts only.
-func expectedSeqs(rows []sidecar.RowFact, f oracleFilter, facts teamFacts) []int {
+// It is THE Go mirror of rowfilter.js matcherFor (every clause the fixture's
+// matrix exercises), so both the team-case oracle and the fixture generator
+// run the frontend's own language.
+func expectedSeqs(rows []sidecar.RowFact, f oracleFilter, facts teamFacts, offset, limit int) []int {
 	sideOn := f.side == "ct" || f.side == "t"
 	teamOn := f.team == "ct" || f.team == "t"
 	inIDs := func(s string) bool {
@@ -225,8 +320,11 @@ func expectedSeqs(rows []sidecar.RowFact, f oracleFilter, facts teamFacts) []int
 		}
 		return false
 	}
-	out := []int{}
+	matched := []int{}
 	for _, r := range rows {
+		if !pickupInLayer(r) {
+			continue
+		}
 		if sideOn && !endpointPass(r, f.killRole, func(s string) bool {
 			return facts.sideAt[factKey(r.Round, s)] == f.side
 		}) {
@@ -259,9 +357,44 @@ func expectedSeqs(rows []sidecar.RowFact, f oracleFilter, facts teamFacts) []int
 				continue
 			}
 		}
-		out = append(out, r.Seq)
+		if f.weapon != "" && r.Weapon != f.weapon {
+			continue
+		}
+		if f.distMin > 0 && !(r.Distance >= f.distMin) {
+			continue
+		}
+		if f.distMax > 0 && !(r.Distance <= f.distMax) {
+			continue
+		}
+		if f.headshot && !r.Headshot {
+			continue
+		}
+		if f.bbox != nil {
+			// Either endpoint inside the box: the victim/hit position or the attacker's.
+			if !inRect(r.PosX, r.PosY, f.bbox) && !inRect(r.AttackerPosX, r.AttackerPosY, f.bbox) {
+				continue
+			}
+		}
+		matched = append(matched, r.Seq)
 	}
-	return out
+	// Paging mirrors filterEventRows: offset <= 0 is 0, limit <= 0 is the
+	// default page cap (rowfilter DEFAULT_EVENT_LIMIT).
+	from := offset
+	if from < 0 {
+		from = 0
+	}
+	n := limit
+	if n <= 0 {
+		n = 50000
+	}
+	if from >= len(matched) {
+		return []int{}
+	}
+	end := from + n
+	if end > len(matched) {
+		end = len(matched)
+	}
+	return matched[from:end]
 }
 
 // TestGoldenReplayFeedFilterTeamCases checks the frozen feed-filter fixture's
@@ -345,7 +478,7 @@ func TestGoldenReplayFeedFilterTeamCases(t *testing.T) {
 			t.Errorf("fixture has no case %q", name)
 			continue
 		}
-		want := expectedSeqs(rows, decodeFilter(t, c.Filter), facts)
+		want := expectedSeqs(rows, decodeFilter(t, c.Filter), facts, c.Offset, c.Limit)
 		if !reflect.DeepEqual(c.Seqs, want) {
 			t.Errorf("%s: fixture has %d seqs, the stored-table oracle has %d (first differing seq: %s)",
 				name, len(c.Seqs), len(want), firstDiff(c.Seqs, want))

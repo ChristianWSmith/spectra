@@ -20,15 +20,15 @@ func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
 	if err != nil {
 		return nil, err
 	}
-	var grenadeIDs []int64
+	var detailIDs []int64
 	for _, r := range rows {
-		if isGrenadeRowKind(r.Kind) {
-			grenadeIDs = append(grenadeIDs, r.ID)
+		if isGrenadeRowKind(r.Kind) || r.Kind == models.EventWeaponPickup {
+			detailIDs = append(detailIDs, r.ID)
 		}
 	}
 	details := map[int64]string{}
-	if len(grenadeIDs) > 0 {
-		dets, err := st.GetEventDetails(grenadeIDs)
+	if len(detailIDs) > 0 {
+		dets, err := st.GetEventDetails(detailIDs)
 		if err != nil {
 			return nil, err
 		}
@@ -51,6 +51,9 @@ func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
 		}
 		if isGrenadeRowKind(r.Kind) {
 			f.Entity = grenadeEntity(details[r.ID])
+		}
+		if r.Kind == models.EventWeaponPickup {
+			f.Cat = pickupCat(details[r.ID])
 		}
 		out = append(out, f)
 	}
@@ -89,6 +92,19 @@ func grenadeEntity(detail string) *int {
 	}
 	e := int(n)
 	return &e
+}
+
+// pickupCat reads a weapon_pickup row's stored classification (detail_json
+// cat, extract dropCat) into rows.json's cat column. A missing payload or a
+// non-string cat reads "" and encodes as null: the row then fails the
+// frontend's drop-layer membership test rather than being guessed into one.
+func pickupCat(detail string) string {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return ""
+	}
+	cat, _ := p["cat"].(string)
+	return cat
 }
 
 // ReplayDetails reads the event detail payloads Replay's detail pane shows, for

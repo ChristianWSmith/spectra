@@ -492,15 +492,18 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 	// item_pickup fires for EVERY acquisition — ground pickups AND buys
 	// AND spawn restocks (characterized: drops_diag_test.go saw 1473
 	// events on golden vs 91 that pair with a death drop; raw
-	// item_purchase never fires there). The typed row is restricted to
-	// gun/util/kit items (dropCat — knife/C4/armour have no drop-evidence
-	// counterpart; the KIT rides through because a kit bought on the
-	// buy menu and one taken off a dead CT are the SAME item_pickup row
-	// and only the frontend's buytime rule can tell them apart — see
-	// lib/replay/kits.js) and the FRONTEND rule consumes only same-round
-	// post-drop matches (lib/replay/drops.js), so buy-restock rows are
-	// harmless there; they stay stored because nothing can tell the two
-	// apart at extract time.
+	// item_purchase never fires there). EVERY one of them is STORED as a
+	// weapon_pickup row: the row is the import's fact that the item
+	// changed hands, and dropCat stamps its category (gun/util/kit/other)
+	// so the drop layer and the drops feed can filter by it (the "other"
+	// rows — knife, C4, armour, unknown — never enter either). The kit
+	// rides through because a kit bought on the buy menu and one taken
+	// off a dead CT are the SAME item_pickup row and only the frontend's
+	// buytime rule can tell them apart (see lib/replay/kits.js); the
+	// FRONTEND drop rule consumes only same-round post-drop matches
+	// (lib/replay/drops.js), so buy-restock rows are harmless there;
+	// they stay stored because nothing can tell the two apart at extract
+	// time.
 	p.RegisterEventHandler(func(e events.ItemPickup) {
 		if e.Player == nil {
 			return
@@ -512,9 +515,6 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		// kit pickup counts (drops_diag_test.go).
 		name := wepName(e.Weapon)
 		cat := dropCat(name)
-		if cat == "" {
-			return
-		}
 		gs := p.GameState()
 		key, pname, _, pos := participantRow(e.Player, newRemap(gs))
 		px, py, pz := posPtrs(pos)

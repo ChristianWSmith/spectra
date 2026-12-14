@@ -24,6 +24,8 @@
 //        so a previous round's drop can never anchor the current frame;
 //     3. a weapon_pickup of the SAME weapon name in the SAME round with
 //        d.tick < pickup ≤ T → null (somebody took it off the ground);
+//        only a drop-layer pickup counts (pickupInLayer — its stored
+//        cat is gun/util/kit, never "other");
 //     4. d carries a stored position → visible AT that position
 //        ({state: 'dropped'}); no position → null (draw nothing, never
 //        extrapolate).
@@ -62,6 +64,26 @@
 // only its own item terminators (the same-name pickup) and MINs the two.
 import { roundCutTick } from './roundcut.js';
 
+// DROP_PICKUP_CATS — the item_pickup categories that BELONG to the drop
+// layer and the drops feed: the classification extract stamps on every
+// stored pickup row (extract dropCat: "gun"|"util"|"kit"|"other"). A
+// row classified "other" — knife, C4, armour, every unknown name — is
+// the import's fact that an item changed hands and nothing more: it
+// never draws, never terminates a drop window and never enters the feed
+// (its membership follows its stored cat, never a re-derivation).
+export const DROP_PICKUP_CATS = ['gun', 'util', 'kit'];
+
+// pickupInLayer — THE membership test for a weapon_pickup row: its
+// stored cat decides. Non-pickup rows pass untouched (the gate is about
+// pickups only), and an absent cat fails: an unknown category is never
+// guessed into the layer. Pure — the three consumers (landmarks.js
+// rowCategory/normalizeWorld, rowfilter.js's matcher, this module's
+// window rule) share it, so the layer and the filter can never disagree.
+export function pickupInLayer(row) {
+  if (!row || row.kind !== 'weapon_pickup') return true;
+  return DROP_PICKUP_CATS.includes(row.cat);
+}
+
 // hasDropPos reports whether a row carries a usable world position
 // (normalizeEvent aliases posX/posY → x/y; missing evidence stays
 // null — the zero-vector convention of extract's posPtrs). Same rule
@@ -96,7 +118,12 @@ export function dropEvidenceAt(ev, tick) {
 
   // Pickup termination: a same-name pickup in the drop's round after
   // the drop and at/before T means the item is carried — not ground.
+  // Membership follows the pickup's stored cat (pickupInLayer): an
+  // "other" acquisition never terminates a drop (it cannot share a
+  // drop's name anyway — the classification is name-derived — so this
+  // gate pins the rule, it does not change an answer).
   for (const p of e.pickups || []) {
+    if (!pickupInLayer(p)) continue;
     if (!p || !Number.isFinite(p.tick)) continue;
     if (p.round !== d.round || p.weapon !== d.weapon) continue;
     if (p.tick <= d.tick || p.tick > tick) continue;
@@ -140,6 +167,7 @@ export function dropWindow(d, ev) {
   const cut = roundCutTick(d, e.roundStarts);
   let to = cut !== null ? cut : Infinity;
   for (const p of e.pickups || []) {
+    if (!pickupInLayer(p)) continue; // membership follows the stored cat
     if (!p || !Number.isFinite(p.tick)) continue;
     if (p.round !== d.round || p.weapon !== d.weapon) continue;
     if (p.tick <= d.tick) continue;

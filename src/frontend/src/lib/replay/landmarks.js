@@ -38,6 +38,7 @@
 // runtime's tests live beside it in src/lib/feed.test.js.
 
 import { isCounted } from '../rounds.js';
+import { pickupInLayer } from './drops.js';
 
 // The authoritative typed-kind list: every events.kind value (mirror of
 // models.EventKind — Go side; pinned by this module's test).
@@ -60,10 +61,13 @@ export const LANDMARK_KINDS = [
   'grenade_throw',
   'grenade',
   // The dropped-gun/util map evidence (models.EventKind mirror): a
-  // weapon_drop is INFERRED at a kill (extract.inferDeathDrops), a
-  // weapon_pickup is the gun/util half of item_pickup. A default-OFF
+  // weapon_drop is INFERRED at a kill (extract.inferDeathDrops);
+  // weapon_pickup is EVERY stored item_pickup (extract now keeps knife,
+  // C4 and armour acquisitions too, cat "other"). A default-OFF
   // category must claim them or normalizeEvent drops them from the
-  // draw set (see CATEGORIES 'drops').
+  // draw set (see CATEGORIES 'drops') — and a pickup's claim follows
+  // its stored cat (drops.js pickupInLayer): an "other" row claims no
+  // category at all.
   'weapon_drop',
   'weapon_pickup',
   'decoy_activated',
@@ -204,6 +208,9 @@ export const CATEGORIES = [
   // opt-in like every non-sparse one, default OFF, so the feed's
   // default (round starts) and its scrubber markers are unchanged; the
   // map's rows ride DRAW_KINDS regardless (never filtered by chips).
+  // A weapon_pickup's claim follows its stored cat (drops.js
+  // pickupInLayer): only a gun/util/kit acquisition belongs here, an
+  // "other" row (knife, C4, armour) is stored fact with no category.
   { id: 'drops', label: 'Dropped items', short: 'drop', source: 'event', kinds: ['weapon_drop', 'weapon_pickup'] },
   { id: 'grenade_throws', label: 'Grenade throws', short: 'throw', source: 'event', kinds: ['grenade_throw'] },
   { id: 'grenade_dets', label: 'Grenade detonations', short: 'det', source: 'event', kinds: ['grenade'] },
@@ -279,6 +286,10 @@ export function categoryOfKind(kind) {
 // through this, so no site re-derives it. The WORLD path never stamps —
 // see normalizeWorld.
 export function rowCategory(row, cats) {
+  // A weapon_pickup's FEED membership follows its stored cat
+  // (drops.js pickupInLayer): an "other" acquisition is stored fact
+  // only and claims no category — normalizeEvent drops it from the feed.
+  if (row && !pickupInLayer(row)) return null;
   return enabledClaimOf((row && row.kind) || '', cats) || categoryOfKind((row && row.kind) || '');
 }
 
@@ -761,7 +772,11 @@ export function normalizeWorld(ev) {
     ...ev,
     key: 'e:' + ev.seq,
     source: 'event',
-    bucket: drawBucket(ev.kind, ev.weapon),
+    // A weapon_pickup's LAYER membership follows its stored cat too
+    // (drops.js pickupInLayer): an "other" acquisition buckets '' — it
+    // never joins the drop layer's pickup list (and so never terminates
+    // a drop window either).
+    bucket: pickupInLayer(ev) ? drawBucket(ev.kind, ev.weapon) : '',
     // Landmark position/attribution aliases the renderer's world layers
     // consume (the shared landmark representation — EventRow keeps its
     // posX/posY/posZ for everything else). Bomb events attribute to the

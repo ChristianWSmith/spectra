@@ -55,10 +55,14 @@ type inventoryItem = analytics.InventoryItem
 
 // dropCat classifies a canonical weapon name for the drop rows: "util"
 // for the canonical grenades, "gun" for firearms, "kit" for the defuse
-// kit (models.IsKit — the ONE kit classifier), "" for anything else
-// (knife, C4, armour, unknown — never dropped by this rule and never
-// STORED as a weapon_pickup row: the kind's contract is the drop
-// evidence pair).
+// kit (models.IsKit — the ONE kit classifier), and "other" for anything
+// else (knife, C4, armour, unknown). Every item_pickup is STORED (the
+// row is the import's fact that the item changed hands); "other" is what
+// keeps a knife/C4/armour acquisition out of the drop layer and the
+// drops feed — the frontend filters a pickup row by its stored cat
+// (lib/replay/drops.js DROP_PICKUP_CATS, through landmarks/rowfilter).
+// The classification is stamped once, here: the frontend never
+// re-derives it.
 func dropCat(name string) string {
 	switch {
 	case models.IsUtilityWeapon(name):
@@ -68,7 +72,7 @@ func dropCat(name string) string {
 	case models.IsKit(name):
 		return "kit"
 	default:
-		return ""
+		return "other"
 	}
 }
 
