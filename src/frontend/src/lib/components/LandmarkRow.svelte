@@ -1,6 +1,6 @@
 <script>
-  // The one landmark row — the Replay feed's list row AND CompareRounds'
-  // compact event-sequence row (the shared event presentation).
+  // The one landmark row — the Replay feed's list row (the shared event
+  // presentation).
   // Rows arrive pre-categorized from lib/replay/
   // landmarks.js normalize*; this component owns only DISPLAY: the
   // source-aware primary text, the category chip, and the row actions
@@ -9,7 +9,6 @@
   //
   // Props:
   //   row          — a normalized landmark row (event/chat/generic source)
-  //   compact      — CompareRounds' sequence style (tick + chip + names)
   //   selected     — row is the active selection (Replay)
   //   nav          — router fn for the in-text ProfileLinks
   //   resolveSteam — optional name → SteamId resolver for generic rows
@@ -18,25 +17,24 @@
   //   roundByNumber — optional round lookup (Replay's roundsByNumber):
   //                  with it the row shows the ROUND + TIME columns
   //                  (roundIndexLabel / the match clock); without it
-  //                  (CompareRounds' compact sequence) the legacy tick
-  //                  cell renders unchanged
+  //                  the legacy tick cell renders unchanged
   //   tickRate     — match tick rate for the time cell (null or 0 → a dash, never a guessed rate)
   //   players, roundSides — optional side inputs for chat rows'
   //                  channel tag (fmt.chatTag + teams.playerSideAt): the
   //                  [ALL]/[T]/[CT] bracket after the speaker's name.
-  //                  Without them (CompareRounds' compact sequence) team
-  //                  chat shows NO bracket rather than a guessed side —
-  //                  the row's generic contract stays intact.
+  //                  Without them team chat shows NO bracket rather than
+  //                  a guessed side — the row's generic contract stays
+  //                  intact.
   //   onselect     — click the row (Replay's detail pane)
   //   onseek       — click ▶ (watch the row's tick: seek there, play and
   //                  loop around it — armLoopAroundSeek in Replay)
   //   seekTitle / seekLabel — optional caller's OWN ▶ tooltip copy: the
   //                  canonical tick link outside Replay says what the
-  //                  arrival does beyond watching (CompareRounds stamps
-  //                  the row's actor as the camera follow, so its ▶
-  //                  titles say "follow <name>"). Empty/absent = the
-  //                  default watch wording below — Replay's feed passes
-  //                  neither and keeps byte-identical copy.
+  //                  arrival does beyond watching (a caller that stamps
+  //                  the row's actor as the camera follow titles its ▶
+  //                  "follow <name>"). Empty/absent = the default watch
+  //                  wording below — Replay's feed passes neither and
+  //                  keeps byte-identical copy.
   import { categoryById } from '../replay/landmarks.js';
   import { roundIndexLabel } from '../rounds.js';
   import { chatTag, fmtClock, tickSeconds } from '../fmt.js';
@@ -47,7 +45,6 @@
 
   let {
     row,
-    compact = false,
     selected = false,
     nav = () => {},
     resolveSteam = null,
@@ -150,14 +147,12 @@
 <!-- The default ▶ copy (caller-supplied seekTitle/seekLabel win): the row
      action is WATCH — a loop opens around the
      event and playback starts at the LOOP'S START (owner ruling
-     2026-11-18) — true in BOTH consumers (Replay's feed arms the loop in
-     place; CompareRounds' actor-less rows stamp the same anchor as their
-     entry ?loop=), so it may name neither a landing position (no "jump
+     2026-11-18) — so it may name neither a landing position (no "jump
      to it", no tick — the labels identify the EVENT, per the same
      ruling) nor a second count (the length is LOOP_SECS). The
      aria-label reuses the catalog's one spelling of the watch action
      (strings/replay.js seekToEvent). -->
-<li class="lm-row" class:lm-compact={compact} class:active={selected}>
+<li class="lm-row" class:active={selected}>
   <button
     class="btn small ghost lm-play"
     title={seekTitle || `Watch this event — plays from the start of a loop around it (Settings → Replay)`}
@@ -183,9 +178,8 @@
       <span class="chip round-chip lm-round" title="{S.common.landmarkRowRoundPrefix}{roundIndexLabel(roundRow ?? row.round)}">{roundIndexLabel(roundRow ?? row.round)}</span>
       <span class="mono lm-time" title="{S.common.landmarkRowTickTitle}{row.tick}">{fmtClock(tickSeconds(row.tick, tickRate))}</span>
     {:else}
-      <!-- Legacy cell (CompareRounds' compact sequence — no round
-           lookup passed): tick + raw round chip, the round prefix
-           spelled RD like every compact round label. -->
+      <!-- Legacy cell (no round lookup passed): tick + raw round chip,
+           the round prefix spelled RD like every other round label. -->
       <span class="mono lm-tick">{row.tick}</span>
       <span class="chip round-chip">{row.round >= 1 ? `RD${row.round}` : roundIndexLabel(row.round)}</span>
     {/if}
