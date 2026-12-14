@@ -38,7 +38,14 @@ import (
 // (now stripped with the other throw facts). A row-by-row comparison of the
 // golden de_cache rows showed no value change; the decoy kind rename
 // (grenade_land -> decoy_activated, fb52f46f) moves no digested row on de_cache.
-const grenadeRowDigestPin = "ed157bd459c708492db3d1d68c733ed85df92ce3e80e5ceb86b5c07d4eaa8b23"
+// Re-pinned (2026-12-14) from ed157: 54593916 made AttackerInAir nullable
+// (*bool — NIL = unknown, the flag is only observed on the paired
+// player_hurt payload and is never coerced to false), so every row without a
+// paired payload now marshals attackerInAir: null instead of false. A
+// row-by-row comparison of the golden de_cache rows against the pre-change
+// tree showed attackerInAir as the ONLY moved column (all 1759 rows) with no
+// count change — the honest-unknown shape, not a handler disturbance.
+const grenadeRowDigestPin = "4947c876981db912080a974e1b4ce5c87319d0b691406586bd30a0c2514a4af7"
 
 // grenadeRowDigest hashes the four grenade row kinds and counts them.
 // The throw row's fact keys (throwfacts.go) are stripped before hashing:
