@@ -110,8 +110,12 @@ globalThis.ResizeObserver = class {
 };
 globalThis.fetch = async (url) => {
   // rows.json (the event stream the world and the connection/blind reads take):
-  // the harness's draw-kind fixtures, columnar as rows.go writes them.
-  if (String(url).endsWith('/rows')) return { ok: true, json: async () => globalThis.__rowsStreamDoc() };
+  // the harness's draw-kind fixtures, columnar as rows.go writes them. Counted
+  // so section X2 can prove a live analysis rewrite re-reads the documents.
+  if (String(url).endsWith('/rows')) {
+    globalThis.__rowsFetches = (globalThis.__rowsFetches || 0) + 1;
+    return { ok: true, json: async () => globalThis.__rowsStreamDoc() };
+  }
   // The analysis stream (analysisstream.js): meta says current, and the
   // analysis document carries the kill-credit fixture (KILL_ROWS) and the
   // enemy-visibility windows section W sets (__enemyVis).
@@ -155,6 +159,10 @@ const svelteCompile = (src, filename, out) => {
 for (const rel of [
   'rounds.js', 'router.js', 'nav.js', 'fmt.js', 'csv.js', 'payloadTree.js',
   'teams.js',
+  // current.js is the load-currency guard Replay's analysis-done refresh
+  // gates its late responses with (whenCurrent/isCurrent); it imports
+  // progressive.js, which the helpers closure above already mirrors.
+  'current.js',
   // players.js is the canonical bot filter — Replay's roster rows and
   // replay/playercard.js's bot check both import it.
   'players.js',
@@ -674,6 +682,15 @@ export const onLibraryChanged = (cb) => {
   globalThis.__libraryListeners.push(cb);
   return () => {
     globalThis.__libraryListeners = globalThis.__libraryListeners.filter((f) => f !== cb);
+  };
+};
+// The analysis-done subscription records its callbacks the same way: section X2
+// fires spectra:analysis-done by hand ({matchId, error} — AnalysisDoneEvent).
+globalThis.__analysisDoneListeners = [];
+export const onAnalysisDone = (cb) => {
+  globalThis.__analysisDoneListeners.push(cb);
+  return () => {
+    globalThis.__analysisDoneListeners = globalThis.__analysisDoneListeners.filter((f) => f !== cb);
   };
 };
 export const subscribeJobProgress = (cb) => {
@@ -6290,6 +6307,125 @@ console.log('X. live refresh: a pending analysis turns current on library-change
   globalThis.__analysisMeta = null;
   delete globalThis.__enemyVis;
   targetX.remove();
+}
+
+// --- X2. a live analysis rewrite reaches the OPEN replay (analysis-done) ------
+// The owner ruling (2026-12-14): a recompute that finishes while this replay is
+// open must be SEEN live. spectra:analysis-done carries the outcome for ONE
+// match; spectra:library-changed never fires for a successful recompute, so
+// without this subscription the viewer keeps pre-recompute rows until the
+// component is destroyed — and keep-alive never destroys it on a same-id
+// navigation.
+//
+// The driver fires it by hand (the harness has no Wails event loop): the
+// services stub records the callbacks beside onLibraryChanged. The rows fixture
+// is replaced between the two reads with a document carrying ONE MORE
+// round_start row, so the list growing proves the whole path at once — the
+// stream memos dropped, the feed re-pulled and the new rows applied. The meta's
+// analysis fingerprint moves too, so the analysis stream refetches beside them.
+// A completion for ANOTHER match must change nothing, and an `error` outcome
+// must still refresh: a failed run leaves the docs as they are (the rewrite is
+// atomic per doc) and meta reports the honest state the view should show.
+console.log('X2. analysis-done: the open replay re-reads the rewritten docs, another match does not');
+{
+  globalThis.__analysisMeta = { state: 'current', fingerprint: 'x2-open' };
+  const targetX2 = document.createElement('div');
+  document.body.appendChild(targetX2);
+  const harnessX2Src = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessX2Out = join(dir, 'harnessX2.js');
+  svelteCompile(harnessX2Src, 'harnessX2.svelte', harnessX2Out);
+  const modX2 = await import(pathToFileURL(harnessX2Out).href);
+  resetReplayPreload();
+  // Only THIS instance subscribes: every earlier mount's callback is dropped
+  // from the record (section X does the same for library-changed), so the
+  // fires below reach one view and one set of counters.
+  globalThis.__analysisDoneListeners = [];
+  mount(modX2.default, { target: targetX2 });
+  for (let i = 0; i < 6; i++) await sleep();
+  // The feed rail is the assertion surface (a fresh replay starts collapsed).
+  click(targetX2.querySelector('.replay-topbar .side-toggle'));
+  await sleep();
+  const listRowsX2 = () => targetX2.querySelectorAll('.lm-row').length;
+  const rowsFetches = () => globalThis.__rowsFetches || 0;
+  const analysisFetches = () => globalThis.__analysisFetches || 0;
+  const fireDone = (payload) => globalThis.__analysisDoneListeners.forEach((cb) => cb(payload));
+  check(
+    'X2: the feed lists the opened match rows before the recompute',
+    listRowsX2() === 1,
+    `rows=${listRowsX2()}`,
+  );
+
+  // THE REWRITTEN DOCUMENT: one more round_start row than the import wrote, and
+  // a new analysis fingerprint beside it (state/fingerprint is the meta key the
+  // conditional analysis.json refetch compares).
+  const baseRowsDoc = globalThis.__rowsStreamDoc;
+  globalThis.__rowsStreamDoc = () => {
+    const doc = baseRowsDoc();
+    const row = new Array(23).fill(null);
+    row[0] = 700; // seq
+    row[1] = 640; // tick
+    row[2] = 2; // round
+    row[3] = doc.s.indexOf('round_start');
+    doc.rows.push(row);
+    return doc;
+  };
+  globalThis.__analysisMeta = { state: 'current', fingerprint: 'x2-rewritten' };
+
+  const rowsBefore = rowsFetches();
+  const analysisBefore = analysisFetches();
+  fireDone({ matchId: 1, error: '' });
+  for (let i = 0; i < 10; i++) await sleep();
+  check(
+    'X2: analysis-done for the OPEN match re-reads the rewritten documents',
+    rowsFetches() > rowsBefore,
+    `${rowsBefore} → ${rowsFetches()}`,
+  );
+  check(
+    'X2: the feed re-pulls and renders the rewritten rows',
+    listRowsX2() === 2,
+    `rows=${listRowsX2()}`,
+  );
+  check(
+    'X2: the analysis stream refetched under the moved meta key',
+    analysisFetches() === analysisBefore + 1,
+    `${analysisBefore} → ${analysisFetches()}`,
+  );
+
+  // An `error` outcome refreshes TOO: the docs are unchanged (nothing moves the
+  // analysis key), but the unconditional event-document read still runs, so the
+  // view shows the honest state instead of holding pre-recompute data.
+  const rowsOnError = rowsFetches();
+  fireDone({ matchId: 1, error: 'analysis failed' });
+  for (let i = 0; i < 10; i++) await sleep();
+  check(
+    'X2: a failed run still refreshes (its outcome is read, never skipped)',
+    rowsFetches() > rowsOnError,
+    `${rowsOnError} → ${rowsFetches()}`,
+  );
+  check(
+    'X2: the rewritten rows are still listed after the failed run',
+    listRowsX2() === 2,
+    `rows=${listRowsX2()}`,
+  );
+
+  // Another match's completion must not touch this view.
+  const rowsOther = rowsFetches();
+  const analysisOther = analysisFetches();
+  fireDone({ matchId: 99, error: '' });
+  for (let i = 0; i < 6; i++) await sleep();
+  check(
+    'X2: analysis-done for ANOTHER match refreshes nothing here',
+    rowsFetches() === rowsOther && analysisFetches() === analysisOther && listRowsX2() === 2,
+    `rows=${listRowsX2()} rowsFetches=${rowsFetches() - rowsOther} analysisFetches=${analysisFetches() - analysisOther}`,
+  );
+
+  globalThis.__rowsStreamDoc = baseRowsDoc;
+  globalThis.__analysisMeta = null;
+  targetX2.remove();
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

@@ -717,14 +717,19 @@ async function loadPackStage(map, entry) {
   };
 }
 
-// readEvents — the three UNcached row reads Replay's load() used to walk
-// serially: the card-visibility connection rows, the flash-white blind
-// rows with their narrow duration side channel, and the canvas chat.
+// readEventDocs — the three event-document reads of ONE match: the
+// card-visibility connection rows, the flash-white blind rows with their
+// narrow duration side channel, and the canvas chat. Both the connection and
+// the blind rows come from the rows stream (keyed by events.seq); the blind
+// durations and the chat come from events.json.
+//
+// Exported because the derivation has exactly ONE home: a live analysis
+// rewrite replaces rows.json and events.json (library.RewriteReplayRounds),
+// and Replay re-applies these three through the SAME read rather than a
+// second copy of it (Replay's spectra:analysis-done refresh).
 // Same fail-soft defaults as the view had (any failure → [] → no overlay,
 // no chat, every card visible — never a load error).
-async function readEvents(id, entry) {
-  // Both the connection and the blind rows come from the rows stream (keyed by
-  // events.seq); the blind durations and the chat come from events.json.
+export async function readEventDocs(id) {
   const docP = loadEventStream(id);
   const rowsP = loadRowsStream(id);
   const [connRows, blinds, chatLines] = await Promise.all([
@@ -740,8 +745,15 @@ async function readEvents(id, entry) {
     })(),
     docP.then((doc) => chatRowsOf(doc)),
   ]);
-  completeStage(entry, 'events');
   return { connRows: connRows || [], blinds, chatLines };
+}
+
+// readEvents is readEventDocs behind the stage ledger: the preload bundle's
+// events stage completes when the reads settle.
+async function readEvents(id, entry) {
+  const docs = await readEventDocs(id);
+  completeStage(entry, 'events');
+  return docs;
 }
 
 // PREFS ARE DELIBERATELY NOT BUNDLED (the load-time reads stay in

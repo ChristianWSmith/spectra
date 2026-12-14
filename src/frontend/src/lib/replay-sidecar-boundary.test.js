@@ -63,6 +63,7 @@ const SERVICE_RATCHET = {
   errText: { wave: 'allowed', reason: 'pure error-string helper, no data read' },
   onEvent: { wave: 'allowed', reason: 'Wails event subscription, no data read' },
   onLibraryChanged: { wave: 'allowed', reason: 'library-changed event subscription (the live analysis refresh re-reads meta.json), no data read' },
+  onAnalysisDone: { wave: 'allowed', reason: 'analysis-done event subscription (the live refresh after a recompute), no data read' },
   onAssetsChanged: { wave: 'allowed', reason: 'asset-change event subscription, no data read' },
   subscribeJobProgress: { wave: 'allowed', reason: 'job progress event subscription, no data read' },
 };

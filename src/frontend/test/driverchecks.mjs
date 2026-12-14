@@ -1028,7 +1028,16 @@ export const EXPECTED = {
   // every popover open/close pays a measured ~185 ms re-composite
   // (frameprobe A/B: display:contents 184-188 ms on 4/4 toggles,
   // visibility:hidden still ~185 ms, display:none clean).
-  'replay.dom.mjs': 577,
+  // replay 577 → 590 (2026-12-14, the live analysis refresh): +7 section
+  // X2 — spectra:analysis-done for the OPEN match re-reads the rewritten
+  // sidecar docs (the feed list grows by the rewritten row), the analysis
+  // stream refetches under the moved meta key, an `error` outcome still
+  // refreshes, and a completion for ANOTHER match refreshes nothing. The
+  // step also catches the floor up with the checks earlier replay work
+  // added without re-pinning: the driver executed 583 at this branch's
+  // base commit (7ff825f6). Measured by a plain run (590 executed `ok`
+  // lines, ALL PASS).
+  'replay.dom.mjs': 590,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

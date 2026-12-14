@@ -10,6 +10,9 @@ import {
   loadSoundStream,
   loadGenericStream,
   loadEventStream,
+  loadRowsStream,
+  loadMetaDocument,
+  loadDetailsStream,
   genericRowsOf,
   soundPresenceOf,
   blindDurationsOf,
@@ -197,4 +200,42 @@ test('expandRows reads the committed rows.json fixture the Go encoder writes', a
       cat: 'gun',
     },
   ]);
+});
+
+// A live analysis rewrite (library.RewriteReplayRounds — rows/events today,
+// sounds/generic beside them) replaces documents under an OPEN replay, and
+// Replay's spectra:analysis-done refresh drops the whole session memo so the
+// readers refetch. The drop is deliberately all-or-nothing: every document the
+// producer may touch must read again, and the absence record goes with it (a
+// document that turns up after a reprocess is no longer "missing").
+test('forgetEventStreams drops every document the analysis rewrite may touch', async () => {
+  forgetEventStreams();
+  const calls = stubFetch({
+    rows: { s: [], rows: [] },
+    events: { chat: [], blinds: [] },
+    sounds,
+    generic,
+    meta: { analysis: { state: 'current', fingerprint: 'a' } },
+    details: { rows: [] },
+  });
+  const readAll = () =>
+    Promise.all([
+      loadRowsStream(9),
+      loadEventStream(9),
+      loadSoundStream(9),
+      loadGenericStream(9),
+      loadMetaDocument(9),
+      loadDetailsStream(9),
+    ]);
+  await readAll();
+  forgetEventStreams();
+  await readAll();
+  for (const name of ['rows', 'events', 'sounds', 'generic', 'meta', 'details']) {
+    assert.equal(
+      calls.filter((u) => u.endsWith(`/${name}`)).length,
+      2,
+      `${name} refetched once after the drop`,
+    );
+  }
+  assert.deepEqual(missingEventStreams(), [], 'the absence record drops with the memos');
 });

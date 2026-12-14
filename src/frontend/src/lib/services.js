@@ -705,6 +705,15 @@ export function onLibraryChanged(callback) {
   return onEvent('spectra:library-changed', callback);
 }
 
+// onAnalysisDone — one background recompute's outcome for ONE match
+// ({matchId, error} — AnalysisDoneEvent). library-changed does NOT carry it:
+// it fires on import/reprocess and on failure flips, never on a successful
+// recompute, so a surface holding per-match derived data (Replay's sidecar
+// docs) needs this completion signal beside the library trigger.
+export function onAnalysisDone(callback) {
+  return onEvent('spectra:analysis-done', callback);
+}
+
 // files-dropped payload: {files: string[]} — only reaches JS when the
 // pointer is over an element with data-file-drop-target (or a descendant).
 export function onFilesDropped(callback) {
