@@ -298,7 +298,7 @@
     },
     {
       "name": "career_record_longest_win_streak",
-      "expr": "WITH ord AS (SELECT ps.won AS won, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id AND {{READY_COND:mt}} WHERE ps.steam_id = :steam_id), grp AS (SELECT won, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT COUNT(*) AS n FROM grp WHERE won = 1 GROUP BY g) {{CAREER_HEAD}}(SELECT MAX(n) FROM st) AS value"
+      "expr": "{{CAREER_HEAD}}(SELECT pc.longest_win_streak FROM player_career pc WHERE pc.steam_id = :steam_id) AS value"
     },
     {
       "name": "career_record_longest_win_streak_match",

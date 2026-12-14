@@ -26,6 +26,10 @@ func recordRunExpr(t *testing.T, s *Store, name string) string {
 // then import time, the wins read L W W W W W W: a run of six. Ordered by ID the best run
 // is five, and with unknown-patch-first it is four, so the expected six pins the order.
 // P2 has the opposite results and a best run of one, which checks the per-player filter.
+// The value is the STORED rollup column now (owner ruling 2026-12-14): the statement reads
+// player_career, so the fixture rebuilds the career first and the pin moves to
+// CareerRebuild's fold — same number, same order, same NULL rule as the retired read-time
+// walk.
 func TestRecordLongestWinStreakAllTimeInPatchThenImportOrder(t *testing.T) {
 	s := openMem(t)
 	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
@@ -51,6 +55,14 @@ func TestRecordLongestWinStreakAllTimeInPatchThenImportOrder(t *testing.T) {
 			id, x.won, id, 1-x.won); err != nil {
 			t.Fatalf("player_stats: %v", err)
 		}
+		// The rollup folds the roster (rebuildCareer joins players): the two
+		// subjects need their roster rows the way an import writes them.
+		if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name) VALUES (?, 'P1', 'p1'), (?, 'P2', 'p2')`, id, id); err != nil {
+			t.Fatalf("players: %v", err)
+		}
+	}
+	if err := s.RebuildCareerFor([]string{"P1", "P2"}); err != nil {
+		t.Fatalf("RebuildCareerFor: %v", err)
 	}
 	expr := recordRunExpr(t, s, "career_record_longest_win_streak")
 	for steam, want := range map[string]float64{"P1": 6, "P2": 1} {

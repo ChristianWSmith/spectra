@@ -49,6 +49,9 @@ func TestMetricReadableSettledList(t *testing.T) {
 		"round_economy", "utility_events", "chat", "match_trade_opps",
 		"round_classifications", "round_side_classes", "round_player_sides", "matches", "players",
 		"PLAYER_STATS", "generic_events", "teams", "round_player_money", "sound_events", "death_positions",
+		// The career rollup (owner ruling, 2026-12-14): the streak metric
+		// reads player_career.
+		"player_career",
 		// The zone-event linkages and the map zone sets themselves (the owner's
 		// ruling: a user aggregates over their own zones, in metrics they author).
 		"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
@@ -57,7 +60,7 @@ func TestMetricReadableSettledList(t *testing.T) {
 		"metric_mark_seq",
 		"jobs", "query_history", "saved_queries",
 		"report_templates", "plugins", "analysis_config", "layout_placements",
-		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table"}
+		"metrics", "metric_deps", "warnings", "match_trade_forced_opps", "no_such_table"}
 	for _, n := range readable {
 		if !metricReadableTable(n) {
 			t.Errorf("%q must be readable", n)

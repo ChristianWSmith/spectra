@@ -544,6 +544,36 @@ func TestCareerRebuildInvalidatesOnlyChangedPlayers(t *testing.T) {
 
 func ptrFloat(v float64) *float64 { return &v }
 
+// TestCareerRebuildInvalidatesRollupTableReaders: a career metric whose ONLY
+// touched table is the rollup itself (the stored win streak, owner ruling
+// 2026-12-14) is reached by no OTHER freshness path: it reads no match table,
+// so a match write never names it; the rollup takes no derivation stamp
+// (CareerRebuild is a rollup); and no fingerprint publish names it. The
+// rebuild's own invalidation is therefore what sends it behind — the changed
+// player loses the row, an untouched player keeps it.
+func TestCareerRebuildInvalidatesRollupTableReaders(t *testing.T) {
+	s := mustOpenMemory(t)
+	const p1, p2 = "76561198000000001", "76561198000000002"
+	career := touchedMetric(t, s, "career_rollup_reader", "profile",
+		"SELECT :steam_id AS subject_key, '' AS dim, (SELECT pc.longest_win_streak FROM player_career pc WHERE pc.steam_id = :steam_id) AS value",
+		[]string{"player_career"})
+	for _, p := range []string{p1, p2} {
+		own := []RawMetricRow{{SubjectKey: p, Dim: "", Value: ptrFloat(1)}}
+		if err := s.ReplaceRawMetricValues(career.ID, career.Version, RawScope{SteamID: p}, own); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+	}
+	if err := s.RebuildCareerFor([]string{p1}); err != nil {
+		t.Fatalf("RebuildCareerFor: %v", err)
+	}
+	if rows, _ := s.GetMetricValuesForPlayer(p2, []int64{career.ID}); len(rows) != 1 {
+		t.Errorf("untouched player's rollup-reader rows = %d, want 1", len(rows))
+	}
+	if rows, _ := s.GetMetricValuesForPlayer(p1, []int64{career.ID}); len(rows) != 0 {
+		t.Errorf("changed player's rollup-reader rows = %d, want 0 (cleared by the rebuild)", len(rows))
+	}
+}
+
 // storedStamps reads a metric's stored metric_version for every round of one
 // match (match 0 = the career/map/library bucket's scope_round 0 rows), from
 // BOTH stores: the mark stamps values and run records alike.
