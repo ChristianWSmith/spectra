@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
@@ -183,13 +184,13 @@ func TestWriterDeterministic(t *testing.T) {
 func TestDoorsAndSmokeCountedInMeta(t *testing.T) {
 	dir := t.TempDir()
 	w := NewWriter(dir)
-	tracks := []encounter.DoorTrack{{
+	facts := doorrule.Facts{Starts: []int{50}, Ends: []int{600}, EndTick: 700, Tracks: []doorrule.Track{{
 		Class:  "prop_door_rotating",
 		Origin: [3]float64{-1234.5678901234567, 2.0000000000000004, 99.99},
 		Runs:   []encounter.DoorRun{{Start: 100, End: 200, State: -1, Yaw: 90.123456789}},
-		Gone:   []encounter.DoorSpan{{Start: 300, End: 400}},
-	}}
-	if err := w.AddDoors(tracks); err != nil {
+		Events: []doorrule.Event{{Tick: 300, Kind: doorrule.Absent}},
+	}}}
+	if err := w.AddDoorFacts(facts); err != nil {
 		t.Fatal(err)
 	}
 	smokes := []smokerule.SmokeVoxRecord{{

@@ -8,9 +8,11 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -50,6 +52,20 @@ type smokeDoorFixture struct {
 type smokeDoorCapture struct {
 	smokes []smokerule.SmokeVoxRecord
 	doors  []encounter.DoorTrack
+	facts  *doorrule.Facts
+}
+
+// AddFrame, AddTicks: the analysis sink's other streams, unused here (the
+// oracle reads the door and smoke outputs only).
+func (c *smokeDoorCapture) AddFrame(int32, []extract.PositionPlayer) error { return nil }
+
+func (c *smokeDoorCapture) AddTicks(int32, int, []models.TickSample) error { return nil }
+
+// AddDoorFacts captures the RAW facts the analysis sink receives; the oracle
+// applies doorrule.Derive to them (the analysis-side door rule).
+func (c *smokeDoorCapture) AddDoorFacts(f doorrule.Facts) error {
+	c.facts = &f
+	return nil
 }
 
 func (c *smokeDoorCapture) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
@@ -60,6 +76,24 @@ func (c *smokeDoorCapture) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error
 func (c *smokeDoorCapture) AddDoors(tracks []encounter.DoorTrack) error {
 	c.doors = append(c.doors[:0:0], tracks...)
 	return nil
+}
+
+// sameTrackSet reports whether two track lists hold the same tracks, in any order.
+func sameTrackSet(t *testing.T, a, b []encounter.DoorTrack) bool {
+	t.Helper()
+	canon := func(ts []encounter.DoorTrack) []string {
+		out := make([]string, 0, len(ts))
+		for _, d := range ts {
+			raw, err := json.Marshal(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, string(raw))
+		}
+		sort.Strings(out)
+		return out
+	}
+	return reflect.DeepEqual(canon(a), canon(b))
 }
 
 // smokeDoorDigest reduces one parse's captured outputs to the fixture shape.
@@ -146,6 +180,19 @@ func TestGoldenSmokeDoorOutputsPinned(t *testing.T) {
 			}
 			c := &smokeDoorCapture{}
 			parseGoldenSmokeDoor(t, path, c)
+			// The analysis path: the raw facts, through the rule the encounter
+			// build applies. It must reproduce the replay path's tracks (the
+			// Doors sink, which the import derives with the same rule).
+			if c.facts == nil {
+				t.Fatal("analysis door facts not delivered")
+			}
+			// Track order is not stable across parses (see smokeDoorDigest), so
+			// the comparison is over the sorted set of canonical track JSON.
+			derived := doorrule.Derive(*c.facts)
+			if !sameTrackSet(t, c.doors, derived) {
+				t.Fatalf("doorrule.Derive(raw facts) differs from the replay tracks")
+			}
+			c.doors = derived
 			got := smokeDoorDigest(t, c)
 			if *updateSmokeDoor {
 				repin[name] = got
@@ -197,6 +244,7 @@ func parseGoldenSmokeDoor(t *testing.T, path string, c *smokeDoorCapture) {
 		UtilityPrices: models.UtilityPrices(seededPrices),
 		SmokeVoxels:   c,
 		Doors:         c,
+		Analysis:      c,
 	}); err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

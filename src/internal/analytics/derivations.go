@@ -254,7 +254,7 @@ var Derivations = []Derivation{
 	{Name: store.EncounterBuildDerivation, Version: encounter.BuildVersion,
 		Tables:     []string{"encounter_window_samples", "encounters", "encounter_windows"},
 		Inputs:     []string{InEncounterRule, InEncounterConstants, InTickSpeedRule},
-		Thresholds: []string{"SMOKE_RADIUS"},
+		Thresholds: []string{"SMOKE_RADIUS", "DOOR_BOUNDARY_WINDOW"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
 	// The rollups below are written by Compute's shared body but are not

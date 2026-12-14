@@ -147,12 +147,12 @@ type TickSink interface {
 // changes nothing, and the replay sinks see identical calls either way.
 //   - AddFrame: the per-frame alive-player samples (PositionSink's stream).
 //   - AddTicks: the counted-frame tick samples (TickSink).
-//   - AddDoors: the door pose timeline, once at parse end (DoorSink).
+//   - AddDoorFacts: the raw door facts, once at parse end (DoorFactSink).
 //   - AddSmokeVoxels: the smoke voxel journals, once at parse end (SmokeVoxSink).
 type AnalysisSink interface {
 	PositionSink
 	TickSink
-	DoorSink
+	DoorFactSink
 	SmokeVoxSink
 }
 
@@ -806,8 +806,9 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	if doorTL != nil {
 		doorTracks = doorTL.tracks(a.doorStarts, a.doorEnds)
 	}
-	if opts.Analysis != nil && len(doorTracks) > 0 {
-		if err := opts.Analysis.AddDoors(doorTracks); err != nil {
+	// The analysis sink gets the RAW facts (encbuild applies the rule on read).
+	if opts.Analysis != nil && doorTL != nil {
+		if err := opts.Analysis.AddDoorFacts(doorTL.facts(a.doorStarts, a.doorEnds)); err != nil {
 			return nil, fmt.Errorf("extract: analysis door sink: %w", err)
 		}
 	}

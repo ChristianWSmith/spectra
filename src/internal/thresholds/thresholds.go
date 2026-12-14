@@ -410,6 +410,12 @@ var All = []Entry{
 		Doc: "the widest tick gap between two of a thrower's sampled origins that is differenced into a velocity; wider spans may cross a pause in holding or a teleport",
 	},
 	{
+		Name: "DOOR_BOUNDARY_WINDOW", Value: DoorBoundaryWindow, Unit: "ticks",
+		Source:    Source{Kind: KindTuning, Ref: "door churn at round boundaries (doorrule.Derive)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "how close (ticks) a door deletion must be to a round start or end to count as that boundary's churn (the restart recreates the doors; a teardown lone deletion stays)",
+	},
+	{
 		Name: "THROW_SNAP_MAX_TICKS", Value: ThrowSnapMaxTicks, Unit: "ticks",
 		Source:    Source{Kind: KindTuning, Ref: "throw snapshot pairing (analytics ThrowFacts)"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
@@ -439,4 +445,8 @@ const (
 	ThrowStrengthRight  = 0.0
 	ThrowVelMaxGapTicks = 4
 	ThrowSnapMaxTicks   = 4
+
+	// DoorBoundaryWindow is how close (ticks) a door deletion must be to a round
+	// boundary to count as that boundary's churn: two seconds at 64 ticks.
+	DoorBoundaryWindow = 128
 )
