@@ -128,7 +128,7 @@ func onSelectedFace(idx [3]int, n int, sel [3][2]bool) bool {
 // horizontal axes, and from half the top of the stance's box to the top (the
 // same bounds Targets uses, so the 2×2×2 grid of this box is Targets' 8 points).
 func hullBox(p Pos) (lo, hi [3]float64) {
-	top := eyeZ(p) + 8
+	top := eyeZ(p) + hullTopOffset
 	lo = [3]float64{p.X - hullHalfWidth, p.Y - hullHalfWidth, p.Z + top*0.5}
 	hi = [3]float64{p.X + hullHalfWidth, p.Y + hullHalfWidth, p.Z + top}
 	return lo, hi

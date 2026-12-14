@@ -1,10 +1,23 @@
 package analytics
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
+
+// aliveRuleVersion is the version of the shared alive rule (this file's
+// aliveRule, newAliveRule and alive). Clutches and AliveCounts both read it,
+// so both declare it as an input (InAliveRule, aliveRuleCanonical): a change
+// to the rule's code bumps this constant and moves both fingerprints, which
+// neither derivation's own Version or other inputs would do.
+const aliveRuleVersion = 1
+
+// aliveRuleCanonical is the fingerprint form of the shared alive rule.
+func aliveRuleCanonical() string {
+	return fmt.Sprintf("alive_rule version=%d", aliveRuleVersion)
+}
 
 // aliveDeath is one counting death: the kill event's seq, tick and victim.
 type aliveDeath struct {

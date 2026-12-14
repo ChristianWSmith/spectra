@@ -22,10 +22,32 @@
 // re-expresses them.
 package rules
 
+import "fmt"
+
 // RegulationRounds is the counted-round length of an MR12 regulation (two
 // halves of 12). Index RegulationRounds is the first overtime round: no
 // overtime round is a pistol round, and no side switch lands in OT start.
 const RegulationRounds = 24
+
+// The side-switch cadence (see FlipIndexes): the boundary after counted round
+// SwitchFirstRound (switch 1), then SwitchOTFirstRound for switch 2 and every
+// SwitchOTEvery rounds after it. Changing any of these changes which rounds
+// are pistols and which team a side is on; SideSwitchCanonical is the
+// fingerprint form, so a derivation that reads the cadence declares it.
+const (
+	SwitchFirstRound   = 12
+	SwitchOTFirstRound = 27
+	SwitchOTEvery      = 3
+)
+
+// SideSwitchCanonical is the canonical text of the side-switch rule (the
+// regulation length and the switch cadence). Derivations that place side
+// switches declare it as their input (analytics InSideSwitchRule), so a
+// change to any constant above moves their fingerprints.
+func SideSwitchCanonical() string {
+	return fmt.Sprintf("regulation=%d;first=%d;ot_first=%d;ot_every=%d;",
+		RegulationRounds, SwitchFirstRound, SwitchOTFirstRound, SwitchOTEvery)
+}
 
 // FlipIndexes returns the 0-based indexes into a slice of n COUNTED rounds
 // at which the match's side switches happen, in canonical CS2 cadence order
@@ -54,9 +76,10 @@ func FlipIndexes(n, switches int) []int {
 	}
 	out := make([]int, 0, switches)
 	for k := 1; k <= switches; k++ {
-		idx := 12 // switch 1: after counted round 12 (index 12)
+		idx := SwitchFirstRound // switch 1: after counted round 12 (index 12)
 		if k >= 2 {
-			idx = 27 + 3*(k-2) // no switch at OT start; every 3 rounds after 27
+			// no switch at OT start; every SwitchOTEvery rounds after SwitchOTFirstRound
+			idx = SwitchOTFirstRound + SwitchOTEvery*(k-2)
 		}
 		if idx > 0 && idx < n {
 			out = append(out, idx)

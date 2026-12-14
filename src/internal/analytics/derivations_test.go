@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/rules"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -257,8 +258,8 @@ func TestDerivationDeclarationsMatchSource(t *testing.T) {
 		}
 		wantInputs := map[string]bool{}
 		for _, in := range d.Inputs {
-			if in == InZoneSet {
-				continue // not a Config field: the zone set is passed in
+			if _, code := codeRuleValue(in); in == InZoneSet || code {
+				continue // not Config fields: the zone set is passed in, the code rules are constants
 			}
 			wantInputs[in] = true
 		}
@@ -577,5 +578,70 @@ func TestFingerprintPriceChangeMovesOnlyUtilityDerivations(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"DeathDrops", "DeathUtility"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a utility price change moved %v, want %v", got, want)
+	}
+}
+
+// fingerprintsWithout is Fingerprints under the registry with one declared
+// input (or threshold) removed from one derivation: the test seam for "this
+// declaration is what moves that fingerprint". The registry is restored on
+// return, so each call starts from the real registry.
+func fingerprintsWithout(t *testing.T, cfg Config, derivation, input string) map[string]string {
+	t.Helper()
+	saved := Derivations
+	defer func() { Derivations = saved }()
+	Derivations = slices.Clone(saved)
+	for i := range Derivations {
+		if Derivations[i].Name == derivation {
+			Derivations[i].Inputs = slices.DeleteFunc(slices.Clone(Derivations[i].Inputs), func(s string) bool { return s == input })
+		}
+	}
+	out, err := Fingerprints(cfg, "zh")
+	if err != nil {
+		t.Fatalf("fingerprints without %s.%s: %v", derivation, input, err)
+	}
+	return out
+}
+
+// TestCodeRuleInputsMoveTheirReaders: each code rule input (the side-switch
+// cadence, the alive rule, the throw sector table) is a declared input of the
+// derivations that read the rule, so the declaration is what moves those
+// fingerprints: removing it from a reader moves exactly that reader.
+func TestCodeRuleInputsMoveTheirReaders(t *testing.T) {
+	cfg := fingerprintTestConfig()
+	declared, err := Fingerprints(cfg, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// moved is the set of fingerprints the declaration reaches: the reader and its
+	// downstream consumers (EncounterBuild feeds AimFacts, and AimFacts feeds AimRules).
+	cases := []struct {
+		input  string
+		reader string
+		moved  []string
+	}{
+		{InSideSwitchRule, "Classify", []string{"Classify"}},
+		{InAliveRule, "Clutches", []string{"Clutches"}},
+		{InAliveRule, "AliveCounts", []string{"AliveCounts"}},
+		{InThrowSectors, "ThrowFacts", []string{"ThrowFacts"}},
+		{InZoneLinkKinds, "ZoneLinks", []string{"ZoneLinks"}},
+		{InEncounterConstants, store.EncounterBuildDerivation, []string{"AimFacts", "AimRules", store.EncounterBuildDerivation}},
+	}
+	for _, tc := range cases {
+		undeclared := fingerprintsWithout(t, cfg, tc.reader, tc.input)
+		var got []string
+		for name := range declared {
+			if declared[name] != undeclared[name] {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		want := slices.Clone(tc.moved)
+		slices.Sort(want)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("declaring %s on %s moved %v, want %v", tc.input, tc.reader, got, want)
+		}
+	}
+	if v, err := inputValue(InSideSwitchRule, cfg, "zh"); err != nil || v != rules.SideSwitchCanonical() {
+		t.Fatalf("side-switch input = %q (%v), want the rules canonical text", v, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/rules"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -76,7 +77,44 @@ const (
 	// the sampling method id and parameters, and the timeline rules). The default rule is
 	// the only one wired today; a settings change (W4) moves it.
 	InEncounterRule = "encounter_rule"
+	// InSideSwitchRule is the side-switch rule's canonical text (rules.SideSwitchCanonical:
+	// the regulation length and the switch cadence). It is a code rule, not a Config field:
+	// the value is the rules package's constants, so editing the cadence moves every
+	// derivation that places a side switch.
+	InSideSwitchRule = "side_switch_rule"
+	// InAliveRule is the shared alive-count rule's canonical text (aliveRuleCanonical):
+	// Clutches and AliveCounts both read the one rule in alive.go.
+	InAliveRule = "alive_rule"
+	// InThrowSectors is the throw direction sector table's canonical text (throwSectorCanonical:
+	// the sector count and names). ThrowFacts reads the table, so it is a code rule input.
+	InThrowSectors = "throw_sectors"
+	// InZoneLinkKinds is the plotted event kinds' canonical text (zoneLinkKindsCanonical):
+	// ZoneLinks writes a linkage for exactly these kinds.
+	InZoneLinkKinds = "zone_link_kinds"
+	// InEncounterConstants is the encounter build's geometry constants (encounter.GeometryConstantsCanonical):
+	// the hull, the eye heights and the door tolerance the build samples with.
+	InEncounterConstants = "encounter_constants"
 )
+
+// codeRuleValue is the canonical text of a declared input whose value is a code rule's
+// (the rules package's constants, the alive rule, the throw sector table, the plotted kinds,
+// the encounter geometry constants), not a Config field: the registry test walks Config
+// reads, so these inputs are exempt from that walk. ok is false for every other input.
+func codeRuleValue(name string) (value string, ok bool) {
+	switch name {
+	case InSideSwitchRule:
+		return rules.SideSwitchCanonical(), true
+	case InAliveRule:
+		return aliveRuleCanonical(), true
+	case InThrowSectors:
+		return throwSectorCanonical(), true
+	case InZoneLinkKinds:
+		return zoneLinkKindsCanonical(), true
+	case InEncounterConstants:
+		return encounter.GeometryConstantsCanonical(), true
+	}
+	return "", false
+}
 
 // Derivation is one registry entry.
 type Derivation struct {
@@ -118,9 +156,9 @@ var Derivations = []Derivation{
 	{Name: "DamageCredit", Version: 2, Tables: []string{"damage_credit"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
-		Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
+		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
 	{Name: "AliveCounts", Version: 2, Tables: []string{"round_alive_counts"},
-		Upstream: []string{"KillCredit"}, Entry: []string{"AliveCounts"}},
+		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"AliveCounts"}},
 	{Name: "PlayerRounds", Version: 2, Tables: []string{"player_round_stats"},
 		Inputs: []string{InTradeWindow, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"PlayerRounds"}},
@@ -138,7 +176,7 @@ var Derivations = []Derivation{
 	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
 		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
 	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
-		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
+		Inputs: []string{InBuy, InSideSwitchRule}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.
 	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
@@ -178,11 +216,11 @@ var Derivations = []Derivation{
 	// ThrowFacts interprets each grenade throw's raw import facts (strength bucket, direction
 	// sector, speed). It reads the stored raw values only, so no upstream.
 	{Name: "ThrowFacts", Version: 2, Tables: []string{"throw_facts"},
-		Inputs:     []string{InTickRate},
+		Inputs:     []string{InTickRate, InThrowSectors},
 		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "UTIL_DEFAULT_TICK_RATE"},
 		Entry:      []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
-		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
+		Inputs: []string{InZoneSet, InZoneLinkKinds}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
 	// from the analysis sidecar and the match's events and rounds). Its rows and its
 	// stamp commit in one transaction (store.WriteDerivation). Its fingerprint reads
@@ -193,7 +231,7 @@ var Derivations = []Derivation{
 	// same value.
 	{Name: store.EncounterBuildDerivation, Version: encounter.BuildVersion,
 		Tables:     []string{"encounter_window_samples", "encounters", "encounter_windows"},
-		Inputs:     []string{InEncounterRule},
+		Inputs:     []string{InEncounterRule, InEncounterConstants},
 		Thresholds: []string{"SMOKE_RADIUS"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
@@ -216,6 +254,9 @@ func DerivationNamed(name string) (Derivation, bool) {
 // inputValue is the canonical encoding of one declared input's VALUE. zoneHash
 // is the effective zone set's fingerprint (InZoneSet).
 func inputValue(name string, cfg Config, zoneHash string) (string, error) {
+	if v, ok := codeRuleValue(name); ok {
+		return v, nil
+	}
 	switch name {
 	case InTradeWindow:
 		return strconv.FormatFloat(cfg.TradeWindowS, 'g', -1, 64), nil
