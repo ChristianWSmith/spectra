@@ -2600,6 +2600,15 @@ GROUP BY sd.side ORDER BY sd.side',
  'SELECT '''' AS subject_key, '''' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill''',
  'int',
  'Formula: count(events WHERE kind = ''kill'') in the round — one row per round, match-wide (no subject). RAW: read before the kill credit rule — the round-score cross-check, not a scoreboard kill count.',
+ 'builtin', CURRENT_TIMESTAMP),
+('round_counted_kills', 'Round counted kills', '',
+ 'WITH {{KILLS_ROUND}},
+{{KILLS_EK}}
+SELECT '''' AS subject_key, '''' AS dim,
+  CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = :match_id)
+    THEN (SELECT COUNT(*) FROM ek) END AS value',
+ 'int',
+ 'Formula: count(kill_credit.counts_as_kill rows of the round) — one row per round, addressed per match; NULL until analyzed, a round with none counts 0. Credited count; raw_round_kills_total is raw.',
  'builtin', CURRENT_TIMESTAMP)
 ;
 

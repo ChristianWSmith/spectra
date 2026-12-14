@@ -1767,6 +1767,19 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		// The Rounds tab's Kills column and the report's Rounds table: the
+		// CREDITED count of one round (kill_credit.counts_as_kill), the metric
+		// both surfaces read; raw_round_kills_total stays the raw cross-check.
+		name: "round_counted_kills", expr: `WITH k AS (SELECT e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id AND e.round = :round),
+ek AS (SELECT * FROM k WHERE counts_as_kill = 1)
+SELECT '' AS subject_key, '' AS dim,
+  CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = :match_id)
+    THEN (SELECT COUNT(*) FROM ek) END AS value`,
+		scope: "match", subject: "match", partition: "", format: "int", shortName: "",
+		interpretation: "Formula: count(kill_credit.counts_as_kill rows of the round) — one row per round, addressed per match; NULL until analyzed, a round with none counts 0. Credited count; raw_round_kills_total is raw.",
+		rows:           0,
+	},
+	{
 		name: "team_role_win_rate", expr: `WITH pr AS (SELECT own.team AS team, own.verdict AS role, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side <> '' AND own.team <> '' AND own.verdict IS NOT NULL AND rd.winner <> '' AND rd.winner_team <> '') SELECT pr.team AS subject_key, pr.role AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role`,
 		scope: "match", subject: "team", partition: "role", format: "percent", shortName: "",
 		interpretation: "Formula: rounds the team won ÷ rounds played, by role: favorite if its buy class ranks above the other side's, underdog if below, even if equal — addressed per team, partitioned by role — a percent.",
@@ -2303,6 +2316,26 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 				runExpr, err := store.ExpandMetricMacros(f.expr)
 				if err != nil {
 					t.Fatalf("expand %q: %v", f.name, err)
+				}
+				// A round-grain statement binds :round, so its unit is one ROUND (the
+				// same unit RunRaw sweeps it under): run it once per stored round of
+				// the corpus — the match unit would leave the bind unsupplied, which
+				// is why the raw round seeds are locked by TestRawFoldSeeds instead.
+				roundScoped := false
+				for _, b := range store.StatementBinds(runExpr) {
+					if b == rawBindRound {
+						roundScoped = true
+					}
+				}
+				if roundScoped {
+					units, rerr := st.ReadyRounds()
+					if rerr != nil {
+						t.Fatalf("ready rounds: %v", rerr)
+					}
+					for _, k := range units {
+						rawPreviewScope(t, st, runExpr, store.RawScope{MatchID: k.MatchID, Round: k.Round})
+					}
+					return
 				}
 				for _, id := range matchIDs {
 					rawPreviewRows(t, st, runExpr, "match:"+itoa(id))

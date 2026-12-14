@@ -1,9 +1,11 @@
 package report
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -287,7 +289,11 @@ func buildMatchSections(st *store.Store, rep *MatchReport) ([]Section, error) {
 	var out []Section
 	out = append(out, overviewSections(m, players, rep)...)
 	out = append(out, scoreboardSections(m, blocks, rep)...)
-	out = append(out, roundsSection(m, rep))
+	kills, err := roundKillCells(st, matchID, rep.Rounds)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, roundsSection(m, kills, rep))
 
 	// Economy: the buy-class table and the rounds table.
 	out = append(out, headingSec(2, "Economy"))
@@ -430,11 +436,46 @@ func scoreboardSections(m *metricSet, blocks []matchBlock, rep *MatchReport) []S
 	return out
 }
 
+// roundKillCells is the Rounds table's Kills column: the stored
+// round_counted_kills value of every COUNTED round of this match — the CREDITED
+// kill count, read through the metric's own unit (one read per round, the same
+// unit the tab reads), keyed by round number. A legacy pre-match row (number <
+// 1) has no unit and is not read, and a round with no fresh row is absent: both
+// keep the honest dash, never a fabricated 0 (Q8), and a stored 0 stays 0.
+// A catalog without the definition leaves every cell at the dash (the same
+// honest-empty contract reportMetricSeeds gives a missing seed).
+func roundKillCells(st *store.Store, matchID int64, rounds []models.RoundRow) (map[int64]string, error) {
+	def, err := st.GetMetricByName("round_counted_kills")
+	if errors.Is(err, store.ErrNotFound) {
+		return map[int64]string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("couldn't resolve the round kill count: %w", err)
+	}
+	out := make(map[int64]string, len(rounds))
+	for _, r := range rounds {
+		if r.Number < 1 {
+			continue // a round that never played has no metric unit
+		}
+		values, err := st.GetMetricValuesForRound(matchID, int64(r.Number), []int64{def.ID})
+		if err != nil {
+			return nil, fmt.Errorf("couldn't load the kill count of round %d: %w", r.Number, err)
+		}
+		for _, v := range values {
+			if v.MetricID != def.ID || v.Value == nil {
+				continue // NULL is no data (ruling 23): the dash, never 0
+			}
+			out[int64(r.Number)] = reportCell(*v.Value, def.Format)
+		}
+	}
+	return out, nil
+}
+
 // roundsSection is the Rounds tab's table: one row per round, in round order.
 // The winning team is the team that won the round (the side it won on, mapped
-// through the side switches of the match), and the score is the round's stored
-// team scores.
-func roundsSection(m *metricSet, rep *MatchReport) Section {
+// through the side switches of the match), the score is the round's stored
+// team scores, and the kill count is roundKillCells' stored metric value.
+func roundsSection(m *metricSet, kills map[int64]string, rep *MatchReport) Section {
 	var rows [][]string
 	for _, r := range rep.Rounds {
 		winner := reportCellDash
@@ -454,7 +495,7 @@ func roundsSection(m *metricSet, rep *MatchReport) Section {
 		}
 		rows = append(rows, mdRow(
 			strconv.Itoa(r.Number), winner, orDash(r.Reason), fmtSeconds(r.DurationS), orDash(r.BombSite),
-			mvp, first, ptrIntOrDash(r.Kills), score,
+			mvp, first, cellOrDash(kills[int64(r.Number)]), score,
 		))
 	}
 	// The score cell is team-ordered: the first number is the team that finished CT (CTName),
@@ -463,12 +504,13 @@ func roundsSection(m *metricSet, rep *MatchReport) Section {
 	return tableSec(2, "Rounds", []string{"Round", "Winner", "Reason", "Duration", "Site", "MVP", "First blood", "Kills", scoreHead}, rows)
 }
 
-// ptrIntOrDash is the view's DASH for a missing (nil) count, the number otherwise.
-func ptrIntOrDash(n *int) string {
-	if n == nil {
+// cellOrDash is a metric cell's stored text, the view's DASH when the round has
+// none (the missing row, not a zero).
+func cellOrDash(s string) string {
+	if s == "" {
 		return reportCellDash
 	}
-	return strconv.Itoa(*n)
+	return s
 }
 
 // orDash is the view's DASH for an empty text cell.

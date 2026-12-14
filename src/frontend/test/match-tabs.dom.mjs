@@ -105,10 +105,11 @@ const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 const ALPHA = '76561190000000001';
 const CHARLIE = '76561190000000003';
 
-// Round rows in the rounds query's column order (see match-rounds.dom.mjs).
+// Round rows in the rounds query's column order (see match-rounds.dom.mjs): no duration
+// (getRounds serves it) and no kill count (the Kills column is the round_counted_kills metric).
 const rowsFor = (n) =>
   Array.from({ length: n }, (_, i) => [
-    i + 1, i % 2 ? 't' : 'ct', 'Elimination', 30, 'A', '', '', ALPHA, 'Alpha', CHARLIE, 'Charlie', 1, 100 * (i + 1), 100 * (i + 1) + 50,
+    i + 1, i % 2 ? 't' : 'ct', 'Elimination', 30, 'A', '', '', ALPHA, 'Alpha', CHARLIE, 'Charlie', 100 * (i + 1), 100 * (i + 1) + 50,
   ]);
 const ROUNDS = { 7: rowsFor(14), 9: rowsFor(15), 8: [] };
 const FACTS = {
@@ -122,8 +123,9 @@ function answer(sql) {
   const matchId = m ? Number(m[1]) : NaN;
   if (/FROM rounds r/.test(sql)) {
     // The rows carry the duration the rounds query no longer selects (SQL_ROUNDS
-    // takes it from getRounds): the query's columns are the row minus that field.
-    return { columns: [], rows: (ROUNDS[matchId] || []).map((r) => [r[0], r[1], r[2], ...r.slice(4)]) };
+    // takes it from getRounds): the query's columns are the row minus that field,
+    // then winner_team (this fixture's rounds carry no stored team key).
+    return { columns: [], rows: (ROUNDS[matchId] || []).map((r) => [r[0], r[1], r[2], ...r.slice(4), '']) };
   }
   if (/side_switches FROM matches/.test(sql)) return { columns: [], rows: [[1]] };
   if (/FROM matches WHERE id/.test(sql)) return { columns: [], rows: FACTS[matchId] ? [[...FACTS[matchId]]] : [] };

@@ -39,8 +39,8 @@ func checkRunExprs(t *testing.T, s *Store) {
 	// Vacuity floor: a catalog too small to hold the shipped seeds would
 	// make this pass over an empty loop (same floor TestBuiltinsDeriveTouchedAtOpen
 	// holds on the builtin count).
-	if len(all) < 334 {
-		t.Fatalf("catalog has %d metrics, want at least the 334 shipped builtins", len(all))
+	if len(all) < 335 {
+		t.Fatalf("catalog has %d metrics, want at least the 335 shipped builtins", len(all))
 	}
 	for _, m := range all {
 		run, err := ExpandMetricMacros(m.Expr)
@@ -154,8 +154,8 @@ func checkDepEdges(t *testing.T, s *Store) {
 	if err != nil {
 		t.Fatalf("ListMetrics: %v", err)
 	}
-	if len(all) < 334 {
-		t.Fatalf("catalog has %d metrics, want at least the 334 shipped builtins", len(all))
+	if len(all) < 335 {
+		t.Fatalf("catalog has %d metrics, want at least the 335 shipped builtins", len(all))
 	}
 	edges, err := s.ListMetricEdges()
 	if err != nil {

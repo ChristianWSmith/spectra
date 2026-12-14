@@ -54,13 +54,15 @@ export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id 
 // span is the store's one rule (internal/store/queries.go roundRowSelect —
 // start of the round to the start of the next, never from end_tick, which is
 // the tick the round was WON), served by getRounds, and the tab joins it onto
-// these rows by round number. Every other column here is display data the
-// canonical read does not shape for the panel.
+// these rows by round number. It carries NO kill count either: the Kills column
+// is the round-grain metric round_counted_kills (the CREDITED count of
+// kill_credit), read by the panel through the metric read — a count is a
+// statistic, so it is a metric and never a subquery of a view's SQL.
+// Every other column here is display data the canonical read does not shape
+// for the panel.
 export const SQL_ROUNDS =
   "SELECT r.number, r.winner, r.reason, r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
   "COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''), " +
-  "CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = r.match_id) " +
-  "THEN (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1) END, " +
   'r.start_tick, r.end_tick, r.winner_team FROM rounds r ' +
   "LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number " +
   "LEFT JOIN players mp ON mp.match_id = r.match_id AND r.mvp <> '' AND mp.steam_id = r.mvp " +
@@ -173,10 +175,9 @@ const ROUND_SPEC = {
   firstKillName: [7, 'str'],
   firstDeathSteam: [8, 'str'],
   firstDeathName: [9, 'str'],
-  kills: [10, 'nullcount'],
-  startTick: [11, 'num'],
-  endTick: [12, 'num'],
-  winnerTeam: [13, 'str'],
+  startTick: [10, 'num'],
+  endTick: [11, 'num'],
+  winnerTeam: [12, 'str'],
 };
 export function roundOf(r) {
   return rowOf(r, ROUND_SPEC);

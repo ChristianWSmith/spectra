@@ -182,7 +182,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	// 334 builtins: 2026-12-14 the deadscan display-root follow-up retired 21 team_*
+	// 335 builtins: 2026-12-14 round_counted_kills joins the round-grain seeds;
+	// 2026-12-14 the deadscan display-root follow-up retired 21 team_*
 	// seeds with no shipped reader; the deadscan dead-metric pass retired 107 seeds
 	// with no shipped reader (and four retired duplicates earlier the same day)
 	// (match_utility_weapon_damage, match_utility_damage,
@@ -190,8 +191,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// match_unused_utility_value the same day (byte-identical to
 	// match_unused_utility_total; both career consumers repointed);
 	// 2026-12-12 team_role_wins joins the team role rows.
-	if len(res.Rows) != 334 {
-		t.Fatalf("builtins = %d, want 334", len(res.Rows))
+	if len(res.Rows) != 335 {
+		t.Fatalf("builtins = %d, want 335", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -355,10 +356,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// scope bind of their own): 226 match. 2026-12-14: −1 retired duplicate, match
 	// scope (match_unused_utility_value — byte-identical to match_unused_utility_total):
 	// 225 match.
+	// 2026-12-14: + round_counted_kills, match scope (it binds :match_id and :round): 226 match.
 	// 2026-12-14, the deadscan display-root follow-up: −21 team_* seeds with
 	// no shipped reader, all match scope: 204 match.
-	if scopes["match"] != 204 || scopes["profile"] != 104 || scopes["map"] != 25 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 204 / 104 / 25", scopes["match"], scopes["profile"], scopes["map"])
+	if scopes["match"] != 205 || scopes["profile"] != 104 || scopes["map"] != 25 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 205 / 104 / 25", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 
