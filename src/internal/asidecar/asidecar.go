@@ -46,8 +46,13 @@ const (
 	DirName = "analysis"
 	// FileName is the analysis file inside DirName.
 	FileName = "analysis.bin"
-	// Version is the analysis file format version. Bump on any byte-level change.
-	Version = 4
+	// Version is the analysis file format version.
+	// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at its introduction value
+	// of 1 until the first release — NO contract version is ever bumped
+	// pre-release (developer data is disposable; a stale file fails to open and
+	// is cleared by wipe + re-import, never by a version move). After 1.0,
+	// bump on any byte-level change.
+	Version = 1
 	// BlockSize is the number of frames (and counted tick samples) per block:
 	// the granularity of range access.
 	BlockSize = 512
