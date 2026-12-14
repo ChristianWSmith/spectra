@@ -17,6 +17,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // The replay ANALYSIS producer (SIDECAR-PLAN S5). It is the one writer of
@@ -32,13 +33,24 @@ import (
 //     from. A crash between the two leaves "pending" (honest), recovered by the
 //     next publish.
 //
-// The fingerprint is the match's live derivation fingerprints of the rules the
-// stream reads (KillCredit, DeathDrops, EncounterBuild at the match's tick
-// rate) plus the map's floor file hash. It changes when a rule that feeds the
-// stream changes, and that is what makes a stored stream stale.
+// The fingerprint (streamInputs.fingerprint) covers everything the stream's
+// content depends on: the live fingerprints of the derivations whose rows the
+// stream reads (analysisFingerprintDerivations), the match's tick rate, the
+// kit rule's registry thresholds (analysisStreamThresholds), the map's floor
+// file hash, the stream format version (sidecar.AnalysisStreamVersion) and the
+// floor builder version (floorlearn.ElevationBuildVersion). It changes when any
+// of them changes, and that is what makes a stored stream stale.
 
-// analysisFingerprintDerivations are the derivations whose output the stream carries.
-var analysisFingerprintDerivations = []string{"KillCredit", "DeathDrops", store.EncounterBuildDerivation}
+// analysisFingerprintDerivations are the derivations whose stored rows the stream
+// reads. Every store read in buildAnalysisDoc and its helpers is listed here:
+// KillCredit (the kill rows and ScoreKills), DamageCredit (ScoreDamages),
+// DeathDrops (the drop rows and the kit evidence) and EncounterBuild
+// (ListEnemyVisibility). A new read of a derivation's rows needs its name here.
+var analysisFingerprintDerivations = []string{"KillCredit", "DamageCredit", "DeathDrops", store.EncounterBuildDerivation}
+
+// analysisStreamThresholds are the thresholds registry entries the producer reads
+// outside any derivation (the defuse-kit rule, buildKitStream → analytics.DefuseKits).
+var analysisStreamThresholds = []string{"KIT_LAMBDA", "KIT_MATCH_MAX"}
 
 // matchesDirFunc is the matches directory the producer writes under
 // (data.MatchesDir in the app; a test points it at a temporary directory).
@@ -61,15 +73,56 @@ func floorFileHash(mapName string) (string, error) {
 	return hash, err
 }
 
-// fingerprintFrom hashes the stream's inputs: the derivation fingerprints of
-// the match's rate and the map's floor file hash.
-func fingerprintFrom(fps map[string]string, floorHash string) string {
+// streamInputs is everything a match's stream content depends on, as its
+// fingerprint hashes them.
+type streamInputs struct {
+	// Derivations are the live derivation fingerprints under the match's tick
+	// rate, keyed by name (only analysisFingerprintDerivations are hashed).
+	Derivations map[string]string
+	// TickRate is the match's tick rate (the kit rule's time term reads it).
+	TickRate float64
+	// Thresholds are the analysisStreamThresholds registry values.
+	Thresholds map[string]float64
+	// FloorHash is the map's floor file hash ("" when none).
+	FloorHash string
+	// StreamVersion is sidecar.AnalysisStreamVersion; FloorBuilderVersion is
+	// floorlearn.ElevationBuildVersion. They are fields so a test can move them.
+	StreamVersion       int
+	FloorBuilderVersion int
+}
+
+// fingerprint is the sha256 of the canonical text of the inputs.
+func (in streamInputs) fingerprint() string {
 	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "stream version %d\n", in.StreamVersion)
+	_, _ = fmt.Fprintf(h, "floor builder version %d\n", in.FloorBuilderVersion)
+	_, _ = fmt.Fprintf(h, "tick_rate=%s\n", strconv.FormatFloat(in.TickRate, 'g', -1, 64))
 	for _, name := range analysisFingerprintDerivations {
-		_, _ = fmt.Fprintf(h, "%s=%s\n", name, fps[name])
+		_, _ = fmt.Fprintf(h, "%s=%s\n", name, in.Derivations[name])
 	}
-	_, _ = fmt.Fprintf(h, "floors=%s\n", floorHash)
+	for _, name := range analysisStreamThresholds {
+		_, _ = fmt.Fprintf(h, "threshold %s=%s\n", name, strconv.FormatFloat(in.Thresholds[name], 'g', -1, 64))
+	}
+	_, _ = fmt.Fprintf(h, "floors=%s\n", in.FloorHash)
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// analysisThresholds reads the analysisStreamThresholds values from the registry.
+func analysisThresholds() (map[string]float64, error) {
+	out := make(map[string]float64, len(analysisStreamThresholds))
+	for _, name := range analysisStreamThresholds {
+		found := false
+		for _, e := range thresholds.All {
+			if e.Name == name {
+				out[name], found = e.Value, true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("threshold %q is not in the thresholds registry", name)
+		}
+	}
+	return out, nil
 }
 
 // analysisFingerprintsByRate is the live derivation fingerprint map per tick
@@ -95,20 +148,7 @@ func (c analysisFingerprintsByRate) of(st *store.Store, rate float64) (map[strin
 
 // AnalysisFingerprint is the live fingerprint of one match's stream.
 func AnalysisFingerprint(st *store.Store, matchID int64) (string, error) {
-	m, err := st.GetMatch(matchID)
-	if err != nil {
-		return "", fmt.Errorf("couldn't load the match: %w", err)
-	}
-	c := analysisFingerprintsByRate{}
-	fps, err := c.of(st, m.TickRate)
-	if err != nil {
-		return "", err
-	}
-	floorHash, err := floorFileHash(m.Map)
-	if err != nil {
-		return "", fmt.Errorf("couldn't read the floor file: %w", err)
-	}
-	return fingerprintFrom(fps, floorHash), nil
+	return liveStreamFingerprint(st, analysisFingerprintsByRate{}, map[string]string{}, matchID)
 }
 
 // MarkAnalysisPending records that a match's analysis stream is not current.
@@ -231,7 +271,7 @@ func buildKitStream(st *store.Store, m *models.Match, drops []sidecar.AnalysisDr
 		case models.EventRoundStart:
 			in.RoundStarts = append(in.RoundStarts, analytics.KitRoundStart{Tick: r.Tick, Round: r.Round})
 		case models.EventWeaponPickup:
-			if r.Weapon != models.DefuseKitName {
+			if !models.IsKit(r.Weapon) {
 				continue
 			}
 			in.Pickups = append(in.Pickups, kitEventOf(r.ID, r.Tick, r.Round, r.Attacker, r.PosX, r.PosY))
@@ -456,26 +496,42 @@ func ReconcileAnalysisStreams(st *store.Store, computeLock *sync.Mutex) error {
 	return nil
 }
 
-// liveStreamFingerprint is the fingerprint a match's stream would carry now,
+// liveStreamInputs reads the inputs a match's stream would be built from now,
 // reading the per-rate and per-map caches the reconcile pass shares.
-func liveStreamFingerprint(st *store.Store, c analysisFingerprintsByRate, floorHashes map[string]string, matchID int64) (string, error) {
+func liveStreamInputs(st *store.Store, c analysisFingerprintsByRate, floorHashes map[string]string, matchID int64) (streamInputs, error) {
 	mt, err := st.GetMatch(matchID)
 	if err != nil {
-		return "", fmt.Errorf("couldn't load the match: %w", err)
+		return streamInputs{}, fmt.Errorf("couldn't load the match: %w", err)
 	}
 	fps, err := c.of(st, mt.TickRate)
 	if err != nil {
-		return "", err
+		return streamInputs{}, err
 	}
 	fh, ok := floorHashes[mt.Map]
 	if !ok {
 		fh, err = floorFileHash(mt.Map)
 		if err != nil {
-			return "", fmt.Errorf("couldn't read the floor file: %w", err)
+			return streamInputs{}, fmt.Errorf("couldn't read the floor file: %w", err)
 		}
 		floorHashes[mt.Map] = fh
 	}
-	return fingerprintFrom(fps, fh), nil
+	thr, err := analysisThresholds()
+	if err != nil {
+		return streamInputs{}, err
+	}
+	return streamInputs{
+		Derivations: fps, TickRate: mt.TickRate, Thresholds: thr, FloorHash: fh,
+		StreamVersion: sidecar.AnalysisStreamVersion, FloorBuilderVersion: floorlearn.ElevationBuildVersion,
+	}, nil
+}
+
+// liveStreamFingerprint is the fingerprint a match's stream would carry now.
+func liveStreamFingerprint(st *store.Store, c analysisFingerprintsByRate, floorHashes map[string]string, matchID int64) (string, error) {
+	in, err := liveStreamInputs(st, c, floorHashes, matchID)
+	if err != nil {
+		return "", err
+	}
+	return in.fingerprint(), nil
 }
 
 // reconcileStream rebuilds one match's stream under the compute lock, judging

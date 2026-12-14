@@ -719,6 +719,7 @@ The registry, in Compute order, with the tables each one writes:
 - `KillTags`: `kill_tags`
 - `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags`
 - `DeathUtility`: `death_utility`
+- `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
 - `Classify`: `round_classifications`, `round_side_classes`
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
@@ -748,7 +749,6 @@ Documented exceptions, each with its reason:
 - **Zone label language stays as it is.** Localization will be handled at the extraction layer later (owner ruling).
 - **Counter-strafe fraction is a game fact, not a setting.** It is the registered threshold `COUNTER_STRAFE_FRACTION` (`thresholds.CounterStrafeFraction`), read by `AimFacts`, and it is not an `analysis_settings` row (owner ruling).
 - **Utility prices come from the extracted game data** (`equipment_prices`), never from code. A held utility kind with no price is NULL in `death_utility` (`DeathUtility` leaves `Value` and `Total` nil), never $0.
-- **Death-drop inference is still at import (known open item).** `extract/drops.go` `inferDeathDrops` turns the victim's inventory at death into `weapon_drop` events, and it picks the most expensive utility using import-time prices. Moving it to analysis needs a seq scheme for synthesized drop events. `events.seq` is a dense index (0..n in slice order, `store/lifecycle.go`), so removing the import drop rows would renumber every later event.
 - **Free spawn pistol.** It is excluded only when its original owner (`m_OriginalOwnerXuid`) is known and was on the holder's side that round. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853).
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
@@ -765,6 +765,8 @@ Not exceptions. These go INTO the replay sidecar:
 - floors (learned floors and confirmed floor spots);
 - analysis results Replay shows (encounter windows, kill credit, death drops). The producer rewrites a small replay-owned analysis stream atomically after each analysis DB commit, and `meta.json` carries `analysis: pending|current`.
 - canonical rules (the K/D/A/ADR fold, kit matching), which are computed by the producer and never re-applied in the frontend.
+
+The replay analysis stream fingerprint (`internal/library/replayanalysis.go`, `streamInputs.fingerprint`) covers: the live fingerprints of `KillCredit`, `DamageCredit`, `DeathDrops` and `EncounterBuild` (every derivation whose rows the stream reads, `analysisFingerprintDerivations`); the match's tick rate; the kit thresholds `KIT_LAMBDA` and `KIT_MATCH_MAX` (`analysisStreamThresholds`); the map's floor file hash; `sidecar.AnalysisStreamVersion` (the stream format and producer rule version); and `floorlearn.ElevationBuildVersion` (the floor builder). Bump the version constants when a block's producer code or shape changes. A new store read in `buildAnalysisDoc` needs its derivation added to the list.
 
 Enforced by:
 - `internal/sidecar/boundary_test.go`, covering importers and Replay-serving code with no store access;
