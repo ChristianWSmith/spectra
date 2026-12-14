@@ -1535,7 +1535,12 @@ export const EXPECTED = {
   // within the same settle (its detail rendered, never the loading line), and that
   // click expands in place with no navigation. The driver executed 42 before the
   // section landed (the two of drift measured on the same run), so 46 = 42 + 4.
-  'match-rounds.dom.mjs': 46,
+  // match-rounds 46 → 47 (2026-12-14, the Kills column reads round_counted_kills):
+  // +1 — the pre-match rows carry no kill count (a round that never played has no
+  // metric unit, so the cell draws the dash instead of the old subquery's 0); the
+  // stored-0 pin moved from the pre-match row to round 1, the first counted round,
+  // where the value is unchanged.
+  'match-rounds.dom.mjs': 47,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
   // profile-panels 21 → 162 (2026-12-11, floor re-pin)
   // profile-panels 164 → 165 (2026-12-12, zones off by default): +1 — the Profile card's

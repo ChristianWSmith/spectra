@@ -250,6 +250,38 @@ func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
 			t.Errorf("round %d (not analyzed): %d stored rows, value %v, want one NULL row", r.Number, n, v)
 		}
 	}
+	// The analysis axis (UnitFresh's stamps clause): a match with no derivation
+	// stamps reads BEHIND for an analysis-dependent metric however often it
+	// computes, so the tab's cell draws the pending marker until analysis lands
+	// — never a number, and never the old subquery's fabricated 0.
+	view, err := st.LoadUnitCoverage()
+	if err != nil {
+		t.Fatalf("LoadUnitCoverage: %v", err)
+	}
+	cover, err := view.ForMatch(id)
+	if err != nil {
+		t.Fatalf("ForMatch: %v", err)
+	}
+	fresh, err := st.MetricFreshForMatch(id)
+	if err != nil {
+		t.Fatalf("MetricFreshForMatch: %v", err)
+	}
+	seen := false
+	for _, c := range cover {
+		if c.MetricID != m.ID {
+			continue
+		}
+		seen = true
+		if !c.Behind {
+			t.Error("an unanalyzed match's round unit reads fresh, want behind (the analysis stamps are absent)")
+		}
+		if fresh[m.ID] != 0 {
+			t.Errorf("an unanalyzed match holds %d fresh rows, want 0 (the cell cannot show a number)", fresh[m.ID])
+		}
+	}
+	if !seen {
+		t.Fatal("the round unit has no coverage entry")
+	}
 
 	// Analyzed: the credit rows exist, so each round stores its CREDITED count —
 	// the same number the canonical round query reports for that round.

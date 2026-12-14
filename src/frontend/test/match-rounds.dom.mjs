@@ -199,7 +199,10 @@ const ROUNDS_9 = [
   }),
 ];
 
-// Match 10 is not analyzed: no kill_credit rows, so the SQL's kill count is NULL for every round (a dash, never 0).
+// Match 10 carries no credited kill for either round: round_counted_kills' row is NULL, so the
+// Kills cell draws the dash, never a 0. (A match analysis has never stamped reads behind for the
+// metric — the state ladder's pending marker — which this fixture's read states do not model;
+// the Go pin for that axis lives in internal/metrics' round-counted-kills test.)
 const ROUNDS_10 = [
   [1, 'ct', 'Elimination', 30, 'A', '', '', '', '', '', '', null, 100, 150],
   [2, 't', 'Time', 30, 'B', '', '', '', '', '', '', null, 200, 250],
@@ -303,8 +306,8 @@ const reads = {
   getMetricValuesForPlayer: async () => [],
   // The round_counted_kills reads (MatchRounds.svelte loadKills): the stored credited count of ONE
   // round — the metric's own unit. The round rows above carry that count (the counted-kill column),
-  // so match 7 and match 9 answer it; match 10 is not analyzed, so its rounds store NULL and the
-  // cell draws the dash, never a 0. A round the metric has no unit for (a pre-match row) is not read.
+  // so match 7 and match 9 answer it; match 10's rounds store NULL, so the cell draws the dash,
+  // never a 0. A round the metric has no unit for (a pre-match row) is not read.
   getMetricValuesForRound: async (matchId, round, ids) => {
     const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : null;
     if (!rows || round < 1) return [];
@@ -544,8 +547,8 @@ check('match 9: the boundary rides round 13 (1-based row 15), not shifted by the
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
 
-// --- E3. the kill count is missing (a dash) for an unanalyzed match, a stored 0 otherwise ---
-console.log('E3. kills: a dash when the match is not analyzed (match 10), a real 0 when analyzed (match 9)');
+// --- E3. the kill count is missing (a dash) when the round stores none, a stored 0 otherwise ---
+console.log('E3. kills: a dash when the round stores no count (match 10), a real 0 when it does (match 9)');
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 10, steamId: null, round: null }, props: BACK });
 const r10 = tableRows(root);
 check('match 10: each round shows a dash for kills, never 0', r10.length === 2 && r10[0][8] === '—' && r10[1][8] === '—', JSON.stringify(r10.map((r) => r[8])));
