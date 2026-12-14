@@ -25,6 +25,7 @@
     NODATA_READ,
     replayAround,
     tickRateOf,
+    errText,
   } from 'spectra/helpers';
   import { WinnerCell, SideChip } from 'spectra/helpers';
   import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, progressive } from 'spectra/helpers';
@@ -95,6 +96,10 @@
   let teams = $state(null);
   let switches = $state(null);
   let score = $state(PENDING_UNIT);
+  // The Kills column: one round_counted_kills read per round (the metric's own
+  // unit — a round of this match), keyed by round number. The credited count
+  // (kill_credit.counts_as_kill) is a metric, so the row read carries no count.
+  let killReads = $state(new Map());
   let matchId = $state(null);
   // The table's data: always an object, so a cell reads its reads as they arrive (no row until the rounds are in).
   const data = $derived({
@@ -105,6 +110,7 @@
     switches: switches ?? [],
     teams: teams && roster ? namesOf(teams, rosterOf(roster)) : null,
     score,
+    kills: killReads,
   });
   // The winner cell's read: pending until the team names (teams and roster both) have arrived.
   const winnerRead = $derived(data.teams ? { state: 'fresh', value: true } : { state: 'pending' });
@@ -167,6 +173,7 @@
       teams = null;
       switches = null;
       score = PENDING_UNIT;
+      killReads = new Map();
       if (id == null) return;
       const reads = progressive({ isCurrent });
       const failed = reportSlot(spectra);
@@ -187,6 +194,7 @@
         {
           apply: ({ rows, spans }) => {
             rounds = rows.map(roundOf).map((r) => ({ ...r, durationS: spans.has(r.number) ? spans.get(r.number) : null }));
+            loadKills(id, rounds, isCurrent);
             prewarm({ id, rounds }, isCurrent);
           },
           fail: failed,
@@ -332,6 +340,30 @@
 
   const backTo = () => back || matchPath(matchId ?? context.matchId);
 
+  // The Kills column's reads: one round_counted_kills read per round (the
+  // metric's own unit — one round of this match), issued once the rounds are
+  // known and applied as each settles, so the column fills in like every other
+  // progressive slot. A round no read has reached yet draws the pending marker;
+  // a failed read is its own state, never a fabricated number.
+  async function loadKills(id, list, isCurrent) {
+    await Promise.all(
+      list.map((r) =>
+        spectra
+          .metricAsReady('round_counted_kills', { match_id: id, round: r.number })
+          .then(
+            (entry) => ({ n: r.number, u: entry }),
+            (e) => {
+              spectra.report(e);
+              return { n: r.number, u: { state: 'failed', error: errText(e), rows: [] } };
+            },
+          )
+          .then(({ n, u }) => {
+            if (isCurrent() && matchId === id) killReads = new Map(killReads).set(n, u);
+          }),
+      ),
+    );
+  }
+
   function winnerName(d, r) {
     return roundWinnerName(d.rounds, r.number, d.teams);
   }
@@ -345,6 +377,20 @@
     return { state: 'value', value: { ct: ct.value, t: t.value }, error: '' };
   }
   const scoreText = (v) => fmtMetric(v, 'int');
+  // One round's Kills cell: its own round_counted_kills read (the credited kill
+  // count of the round), as the read the Slot draws — pending until the read
+  // settles, the stored count when fresh, the dash when the round carries no
+  // count (never a fabricated 0), and the read's own state when it is behind or
+  // failed.
+  function killRead(d, n) {
+    const u = d.kills.get(n);
+    if (!u) return undefined; // not issued yet: the pending marker
+    if (u.state !== 'fresh') return u;
+    const row = u.rows[0];
+    const v = row && row.value != null ? Number(row.value) : null;
+    return v == null ? NODATA_READ : { state: 'value', value: v, error: '' };
+  }
+  const killsText = (v) => fmtMetric(v, 'int');
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(d, r) {
     return roundWinnerTeam(d.rounds, r.number);
@@ -576,7 +622,7 @@
               {DASH}
             {/if}
           </td>
-          <td class="num">{r.kills ?? DASH}</td>
+          <td class="num"><Slot read={killRead(data, r.number)} fallback={DASH} format={killsText} /></td>
           <td class="num">
             {#if score.state === 'value'}
               <span class={teamClass('ct')}>{scoreText(score.value.ct)}</span>–<span class={teamClass('t')}>{scoreText(score.value.t)}</span>

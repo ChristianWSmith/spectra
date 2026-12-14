@@ -311,6 +311,9 @@ const DEF_NAMES = [
   ...TRADE_NAMES,
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES,
   'match_round_events_grid', 'match_round_player_kills', 'match_round_player_assists', 'match_round_player_deaths',
+  // The Rounds tab's Kills column reads it one unit per round; this fixture stores no round-grain
+  // rows, so the cell draws the dash (the same honest empty every stored read gives it).
+  'round_counted_kills',
   // The economy panel (EconCards, in the pre-mounted hidden tabs) reads these buy-class metrics by name.
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
   'team_role_win_rate', 'team_role_rounds',
@@ -568,9 +571,11 @@ function answer(sql) {
     const id = Number((/ id = (\d+)/.exec(sql) || [])[1]);
     return { columns: ['score_ct', 'score_t'], rows: id in SCORES ? [SCORES[id]] : [] };
   }
-  // The rounds read (SQL_ROUNDS): number, winner, reason, duration, site, mvp, names, kills, start and end tick.
+  // The rounds read (SQL_ROUNDS): number, winner, reason, duration, site, mvp, names,
+  // start and end tick — no kill count (the Kills column reads the round_counted_kills
+  // metric, whose rows this fixture does not store: the cell draws the dash).
   if (/FROM rounds r/.test(sql)) {
-    const span = (n) => [n, 'A', 'Bomb defused', 1, 'B', '', '', '', '', '', '', 0, 1000 * n, 1000 * n + 500];
+    const span = (n) => [n, 'A', 'Bomb defused', 1, 'B', '', '', '', '', '', 1000 * n, 1000 * n + 500, ''];
     return { columns: [], rows: matchId === 7 ? [1, 2, 3].map(span) : [] };
   }
   if (/side_switches FROM matches/.test(sql)) {

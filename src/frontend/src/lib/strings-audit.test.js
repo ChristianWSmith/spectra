@@ -128,16 +128,6 @@ const PENDING_DENYLIST = {};
 const DENYLIST_EXEMPT = {
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
-      text: 'CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = r.match_id) ',
-      kind: 'sql-code',
-      why: 'the Rounds tab’s rounds read (SQL_ROUNDS): the kill count is NULL unless the match has kill_credit rows (not analyzed reads as a dash, never 0)',
-    },
-    {
-      text: 'THEN (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1) END, ',
-      kind: 'sql-code',
-      why: 'the Rounds tab’s rounds read (SQL_ROUNDS): the per-round kill count, the counted kills of the stored kill_credit rows (read-only SQL, scoped to the round by r.number); NULL when the match has no kill_credit rows (not analyzed)',
-    },
-    {
       text: 'SELECT side, equip_value FROM round_economy ',
       kind: 'sql-code',
       why: 'the Rounds tab’s round economy component query (read-only SQL, scoped to the round by :match_id and :round)',

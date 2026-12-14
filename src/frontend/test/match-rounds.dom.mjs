@@ -161,10 +161,13 @@ const ROSTER_7 = [
 // Round rows in the rounds query's column order:
 // number, winner, reason, duration_s, bomb_site, mvp, mvp name,
 // first_kill_steam, first kill name, first_death_steam, first death name,
-// kills, start_tick, end_tick.
+// counted kills, start_tick, end_tick.
 // The duration_s field is served through getRounds (the canonical round span,
 // store roundRowSelect), not through SQL_ROUNDS: answer() strips it from the
 // query's rows and reads.getRounds hands it back keyed by round number.
+// The counted-kill column is not SQL_ROUNDS' either: it is the stored
+// round_counted_kills value of the round, which reads.getMetricValuesForRound
+// hands back (the Kills column's own read, one unit per round).
 const ROUNDS_7 = [
   [1, 'ct', 'Bomb defused', 105.9, 'B', '', '', ALPHA, 'Alpha', CHARLIE, 'Charlie', 3, 100, 1000],
   [2, 't', 'Elimination', null, '', BRAVO, 'Bravo', '', '', '', '', 0, 1100, null],
@@ -244,8 +247,12 @@ function answer(sql) {
     // The stored winner_team (the last column): one switch after round 12, so the side that won a round
     // before the switch belongs to the other team (the side ct is team t in era 0).
     // The rows carry the duration the rounds query no longer selects (SQL_ROUNDS takes it from
-    // getRounds): the query's columns are the row minus that one field, then winner_team.
-    return { columns: [], rows: rows.map((r) => [r[0], r[1], r[2], ...r.slice(4), storedWinnerTeam(r[0], r[1])]) };
+    // getRounds) and the counted kills (the metric read serves those): the query's columns are
+    // the row minus those two fields, then winner_team.
+    return {
+      columns: [],
+      rows: rows.map((r) => [r[0], r[1], r[2], ...r.slice(4, 11), ...r.slice(12), storedWinnerTeam(r[0], r[1])]),
+    };
   }
   // The switches query also reads FROM matches, so it is answered first.
   if (/side_switches FROM matches/.test(sql)) {
@@ -276,7 +283,10 @@ const DETAIL_DEFS = [
   ['raw_round_xvy', 'Formula: players per side still alive at each kill tick of the round (XvY).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
 ].map(([name, doc], i) => ({ id: 103 + i, name, doc, scope: 'match' }));
-const CATALOG = [...FLOW_DEFS, ...DETAIL_DEFS];
+// The Kills column's metric (MatchRounds.svelte loadKills): round_counted_kills is read one unit
+// PER ROUND, so it needs its own catalog entry and its own stored rows (reads.getMetricValuesForRound).
+const KILLS_DEF = { id: 106, name: 'round_counted_kills', doc: 'Formula: count(kill_credit.counts_as_kill rows of the round).', scope: 'match' };
+const CATALOG = [...FLOW_DEFS, ...DETAIL_DEFS, KILLS_DEF];
 const FLOW_ID = (name) => FLOW_DEFS.find((d) => d.name === name).id;
 const flowValues = (ids) => {
   const out = [];
@@ -291,8 +301,17 @@ const reads = {
   listMetrics: async () => CATALOG,
   getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? flowValues(ids) : []),
   getMetricValuesForPlayer: async () => [],
-  // The round detail's metric reads (storedRead, a bind with a round): this fixture stores no round-grain values.
-  getMetricValuesForRound: async () => [],
+  // The round_counted_kills reads (MatchRounds.svelte loadKills): the stored credited count of ONE
+  // round — the metric's own unit. The round rows above carry that count (the counted-kill column),
+  // so match 7 and match 9 answer it; match 10 is not analyzed, so its rounds store NULL and the
+  // cell draws the dash, never a 0. A round the metric has no unit for (a pre-match row) is not read.
+  getMetricValuesForRound: async (matchId, round, ids) => {
+    const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : null;
+    if (!rows || round < 1) return [];
+    const row = rows.find((r) => r[0] === round);
+    if (!row) return [];
+    return [{ metricId: (ids || [])[0], subjectKey: '', dim: '', value: row[11], valueKey: '' }];
+  },
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
   // The canonical round spans the Rounds tab joins onto its rows (getRounds →
@@ -531,7 +550,13 @@ root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 10, 
 const r10 = tableRows(root);
 check('match 10: each round shows a dash for kills, never 0', r10.length === 2 && r10[0][8] === '—' && r10[1][8] === '—', JSON.stringify(r10.map((r) => r[8])));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 9, steamId: null, round: null }, props: BACK });
-check('match 9 (analyzed): a stored 0 stays 0', tableRows(root)[0][8] === '0', tableRows(root)[0][8]);
+const kills9 = tableRows(root);
+// The Kills cell reads round_counted_kills, one unit per COUNTED round: round 1 stores 0 (the
+// metric's unit exists and the query produced a zero), while the two pre-match rows (-2, -1) are
+// not counted rounds, so they have no unit at all — the cell draws the dash, never a fabricated 0.
+check('match 9 (analyzed): a stored 0 stays 0 (round 1, the first counted round)', kills9[2][8] === '0', kills9[2][8]);
+check('match 9: the pre-match rows carry no kill count (a round that never played has no metric unit)',
+  kills9[0][8] === '—' && kills9[1][8] === '—', JSON.stringify([kills9[0][8], kills9[1][8]]));
 
 // --- E4. the background warm: every round's detail reads one step apart, the walk opens no row, a click still opens at once ---
 console.log('E4. the round details warm in the background, one per step; no row opens, and a click expands at once');
