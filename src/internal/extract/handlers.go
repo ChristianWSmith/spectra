@@ -414,7 +414,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			entity = e.Projectile.Entity.ID()
 		}
 		tick := p.GameState().IngameTick()
-		a.grenadeThrown(tick, key, name, entity, weapon, px, py, pz, a.throwFacts(key, tick, eq))
+		a.grenadeThrown(tick, key, name, entity, weapon, px, py, pz, a.throwSnapshot(key, eq))
 	})
 
 	// ---- drops (weapon_drop / weapon_pickup) ----

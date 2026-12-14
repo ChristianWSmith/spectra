@@ -43,7 +43,7 @@ func TestNoteHeldGrenadeKeepsPreviousSample(t *testing.T) {
 	}
 }
 
-func TestThrowFactsGate(t *testing.T) {
+func TestThrowSnapshotStoresObserved(t *testing.T) {
 	a := &agg{}
 	const key = uint64(7)
 	pos := r3.Vector{X: 1, Y: 2, Z: 3}
@@ -53,9 +53,12 @@ func TestThrowFactsGate(t *testing.T) {
 		air: true, crouch: true, strength: &strength,
 	}}
 
-	f := a.throwFacts(key, 101, common.EqMolotov)
+	f := a.throwSnapshot(key, common.EqMolotov)
 	if f == nil {
-		t.Fatal("recent same-type snapshot gave no facts")
+		t.Fatal("an observed snapshot gave no facts")
+	}
+	if f["snapType"] != int(common.EqMolotov) || f["throwType"] != int(common.EqMolotov) {
+		t.Errorf("types = snap %v throw %v; want both %d", f["snapType"], f["throwType"], common.EqMolotov)
 	}
 	if f["throwStrengthRaw"] != 0.5 || f["crouch"] != true || f["jump"] != true {
 		t.Errorf("facts = %v", f)
@@ -78,13 +81,12 @@ func TestThrowFactsGate(t *testing.T) {
 		t.Errorf("prevTick present without a previous sample: %v", f)
 	}
 
-	if a.throwFacts(key, 100+throwFactMaxAge+1, common.EqMolotov) != nil {
-		t.Error("a stale snapshot must give no facts")
+	// Age and type are not import's call: the snapshot is stored as observed, and
+	// ThrowFacts pairs it with the throw.
+	if f := a.throwSnapshot(key, common.EqIncendiary); f == nil || f["throwType"] != int(common.EqIncendiary) {
+		t.Error("a different-type throw still stores the observed snapshot with its own type")
 	}
-	if a.throwFacts(key, 101, common.EqIncendiary) != nil {
-		t.Error("a different grenade type must give no facts")
-	}
-	if a.throwFacts(99, 101, common.EqMolotov) != nil {
+	if a.throwSnapshot(99, common.EqMolotov) != nil {
 		t.Error("an unknown thrower must give no facts")
 	}
 }
@@ -94,7 +96,7 @@ func TestThrowFactsCarriesPreviousSample(t *testing.T) {
 	const key = uint64(1)
 	a.noteHeldGrenade(key, heldGrenade{tick: 50, eq: common.EqHE, pos: r3.Vector{X: 0, Y: 0}})
 	a.noteHeldGrenade(key, heldGrenade{tick: 51, eq: common.EqHE, pos: r3.Vector{X: 0, Y: 250}})
-	f := a.throwFacts(key, 51, common.EqHE)
+	f := a.throwSnapshot(key, common.EqHE)
 	if f["prevTick"] != 50 || f["snapTick"] != 51 {
 		t.Errorf("ticks = prev %v snap %v; want 50 and 51", f["prevTick"], f["snapTick"])
 	}

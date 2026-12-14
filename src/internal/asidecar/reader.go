@@ -55,19 +55,20 @@ func Open(matchDir string) (*Reader, error) {
 	return r, nil
 }
 
-// TickSample is one positioned player's counted-tick values.
+// TickSample is one positioned player's counted-tick values: the feet position at full
+// precision (the analysis derives the speed from consecutive positions).
 type TickSample struct {
-	SteamID  uint64
-	Weapon   string
-	HasSpeed bool
-	InAir    bool
-	Speed    float64 // horizontal units/s; meaningful only when HasSpeed
+	SteamID uint64
+	Weapon  string
+	InAir   bool
+	X, Y    float64
 }
 
 // TickFrame is one counted tick's samples, in the order they were written
 // (grouped per player on disk; restored to the written order here).
 type TickFrame struct {
 	Tick    int32
+	Round   int
 	Samples []TickSample
 }
 
@@ -368,6 +369,14 @@ func decodeTickBlock(raw []byte, keys []uint64, weapons []string) ([]TickFrame, 
 		prev += d
 		ticks[i] = int32(prev)
 	}
+	rounds := make([]int, n)
+	for i := range rounds {
+		v, err := c.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		rounds[i] = int(v)
+	}
 	counts := make([]int, n)
 	total := 0
 	for i := range counts {
@@ -429,7 +438,11 @@ func decodeTickBlock(raw []byte, keys []uint64, weapons []string) ([]TickFrame, 
 		if err != nil {
 			return nil, err
 		}
-		speeds, err := c.planes(m, 8)
+		xs, err := c.planes(m, 8)
+		if err != nil {
+			return nil, err
+		}
+		ys, err := c.planes(m, 8)
 		if err != nil {
 			return nil, err
 		}
@@ -439,11 +452,11 @@ func decodeTickBlock(raw []byte, keys []uint64, weapons []string) ([]TickFrame, 
 				return nil, fmt.Errorf("%w: tick sample position", ErrCorrupt)
 			}
 			samples[ti][slots[k]] = TickSample{
-				SteamID:  keys[kidx],
-				Weapon:   weapons[weapon[k]],
-				HasSpeed: flags[k]&tickFlagSpeed != 0,
-				InAir:    flags[k]&tickFlagAir != 0,
-				Speed:    math.Float64frombits(speeds[k]),
+				SteamID: keys[kidx],
+				Weapon:  weapons[weapon[k]],
+				InAir:   flags[k]&tickFlagAir != 0,
+				X:       math.Float64frombits(xs[k]),
+				Y:       math.Float64frombits(ys[k]),
 			}
 			filled++
 		}
@@ -453,7 +466,7 @@ func decodeTickBlock(raw []byte, keys []uint64, weapons []string) ([]TickFrame, 
 	}
 	out := make([]TickFrame, n)
 	for i := range out {
-		out[i] = TickFrame{Tick: ticks[i], Samples: samples[i]}
+		out[i] = TickFrame{Tick: ticks[i], Round: rounds[i], Samples: samples[i]}
 	}
 	return out, nil
 }
