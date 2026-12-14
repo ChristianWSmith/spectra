@@ -22,6 +22,11 @@ const separation = floors.CrouchHeight
 // rule). Bump it when the document's bytes would change for the same floor file
 // and spots. The replay analysis stream folds it into its fingerprint (the
 // stream carries the document), so a bump makes every stored stream stale.
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at 1 until the first release — NO
+// contract version is ever bumped pre-release (developer data is disposable; wipe and
+// re-import instead of declaring staleness). After 1.0, bump it when the document's
+// bytes would change for the same floor file and spots.
 const ElevationBuildVersion = 1
 
 // LoadFloors reads a floor file and returns it with the SHA-256 of its bytes.

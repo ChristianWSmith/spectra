@@ -31,6 +31,11 @@ const floorFrameRate = thresholds.FloorFrameRate
 // positions confirm a floor (Confirm, Confirmed, the spot rule). Bump it whenever that
 // code changes; it is folded into ScanKey, so a bump rescans every match and republishes
 // the replay analysis streams.
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at 1 until the first release — NO
+// contract version is ever bumped pre-release (developer data is disposable; wipe and
+// re-import instead of declaring staleness). After 1.0, bump it whenever that code
+// changes.
 const FloorLearnVersion = 1
 
 // scanParams are the learning parameters ScanKey folds in. defaultScanParams reads the
