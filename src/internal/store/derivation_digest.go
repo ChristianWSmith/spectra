@@ -24,7 +24,13 @@ func (s *Store) MatchTableDigest(table string, matchID int64) (string, int, erro
 	if table == "matches" {
 		key = "id"
 	}
-	rows, err := s.db.Query(`SELECT * FROM `+table+` WHERE `+key+` = ?`, matchID)
+	// A table with Owned columns is digested over those alone: its other columns
+	// are ingest output (timestamps, the import's values) that no derivation writes.
+	sel := "*"
+	if owned := tableClasses[table].Owned; len(owned) > 0 {
+		sel = strings.Join(owned, ", ")
+	}
+	rows, err := s.db.Query(`SELECT `+sel+` FROM `+table+` WHERE `+key+` = ?`, matchID)
 	if err != nil {
 		return "", 0, fmt.Errorf("couldn't read %s: %w", table, err)
 	}

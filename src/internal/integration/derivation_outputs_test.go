@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
@@ -203,6 +204,11 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 		stamp, ok, err := gst.DerivationStamp(gid, d.Name)
 		if err != nil {
 			t.Fatalf("stamp %s: %v", d.Name, err)
+		}
+		// EncounterBuild's stamp is "<fingerprint>:<map geometry hash>" (analytics.EncounterBuildStamp);
+		// the pin checks the fingerprint, the geometry hash is the map's own.
+		if d.Name == "EncounterBuild" {
+			stamp, _, _ = strings.Cut(stamp, ":")
 		}
 		if !ok || stamp != fps[d.Name] {
 			t.Errorf("derivation %s stamp = %q (written %v), want its fingerprint %q", d.Name, stamp, ok, fps[d.Name])
