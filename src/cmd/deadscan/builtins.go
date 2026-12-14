@@ -123,8 +123,8 @@ var metricNameUseRe = regexp.MustCompile(`(?:\bmetric\s*\(|\.get\s*\(\s*|\breadM
 
 // assignRe finds a declaration binding in the text of a template's own
 // line before the site, so a construction bound to a variable can be
-// followed to its use (the `const metricName = … \`…\“ shape, where the
-// read sits lines away from the construction).
+// followed to its use (the `const metricName = …` shape, where the read
+// sits lines away from the construction).
 var assignRe = regexp.MustCompile(`(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*`)
 
 // enclosingCall names the call a constructed string is an argument of: the
@@ -150,9 +150,9 @@ func enclosingCall(src string, off int) (string, bool) {
 }
 
 // usesMetricName reports whether v is read as a metric name anywhere in
-// src: every whole-word occurrence of it whose preceding text sits inside
-// one of the three name positions. The bound is a non-identifier
-// character, so `metricName2` never matches `metricName`.
+// src: every whole-word occurrence of it (wordRe, so `metricName2` never
+// matches `metricName`) whose preceding text sits inside one of the three
+// name positions.
 func usesMetricName(src string, v string) bool {
 	for _, m := range wordRe.FindAllStringIndex(src, -1) {
 		if src[m[0]:m[1]] != v {
