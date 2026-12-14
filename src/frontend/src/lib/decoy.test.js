@@ -166,7 +166,7 @@ test('mulberry32: deterministic unit-interval stream (the schedule\'s seed)', ()
 const landRow = (over = {}) => ({
   id: 1,
   seq: 1,
-  kind: 'grenade_land',
+  kind: 'decoy_activated',
   weapon: DECOY_WEAPON,
   tick: 1000,
   round: 1,

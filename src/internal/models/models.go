@@ -185,14 +185,14 @@ const (
 	// no raw payload of their own).
 	EventWeaponDrop   = "weapon_drop"
 	EventWeaponPickup = "weapon_pickup"
-	// EventGrenadeLand marks a grenade COMING TO REST (the decoy's
-	// activation — decoy_started): the flight ends here and the noise
-	// window starts; the EXPLOSION stays an EventGrenade row
-	// (decoy_detonate → BaseGrenade.Explode, sfx remaps it to the HE
-	// group). Deliberately NOT an EventGrenade: no stat counts a landing
-	// (analytics/heatmap match EventGrenade exactly), and the replay's
-	// scrubber must not put a det-marker on an activation.
-	EventGrenadeLand = "grenade_land"
+	// EventDecoyActivated is the game's decoy_started: the decoy's
+	// ACTIVATION, stored as the demo says it. It is NOT a detonation
+	// (the EXPLOSION stays an EventGrenade row: decoy_detonate →
+	// BaseGrenade.Explode). What the activation means is the consumer's
+	// call: the Replay pairs it to the flight's rest and the noise window
+	// (lib/replay/decoy.js); no analysis rule counts it as a detonation
+	// (analytics and the heatmaps match EventGrenade exactly).
+	EventDecoyActivated = "decoy_activated"
 	// EventGrenadeBounce marks a grenade projectile BOUNCING off a
 	// surface: a CMsgSosStartSoundEvent for one of the five grenade
 	// bounce soundevents (HEGrenade.Bounce / Flashbang.Bounce /
@@ -202,7 +202,7 @@ const (
 	// origins differ by <1 u; the first one wins). Row positions come
 	// from packed_params — a bounce whose origin cannot be parsed is
 	// SKIPPED, never stored without a guessed position (missing required
-	// input ⇒ no row). Deliberately NOT an EventGrenade/EventGrenadeLand:
+	// input ⇒ no row). Deliberately NOT an EventGrenade/EventDecoyActivated:
 	// no stat or detonation/landing rule may count a bounce, and the
 	// replay pairs throw → bounces → det by the projectile entity (the
 	// `entity` key in detail_json, shared with grenade_throw/grenade).

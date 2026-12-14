@@ -6,7 +6,7 @@
 //
 // Domain (user spec 2026-11-07 — authoritative): thrown → comes to rest
 // → makes noise for 15–18 s → explodes. The extraction rows carry the
-// two anchors: kind 'grenade_land' (decoy_started ≈ activation/rest) and
+// two anchors: kind 'decoy_activated' (decoy_started ≈ activation/rest) and
 // kind 'grenade' with weapon 'Decoy Grenade' (decoy_detonate →
 // BaseGrenade.Explode). While noisy the decoy fires FAKE GUNSHOTS that
 // mimic the thrower's main weapon — `mainWeaponOf(inventory, { side,
@@ -113,7 +113,7 @@ function rowPos(row, key) {
 
 // buildDecoyPlan(rows, rounds, opts) → the plan array
 //   [{landTick, detTick, x, y, z, side, weapon, shots:[{tick}]}]
-// over the Replay's drawNorm rows (kind 'grenade_land' + the matching
+// over the Replay's drawNorm rows (kind 'decoy_activated' + the matching
 // kind 'grenade' detonation, both weapon 'Decoy Grenade'):
 //
 //   - PAIRING: each landing pairs with the NEXT same-round detonation
@@ -153,7 +153,7 @@ export function buildDecoyPlan(rows, rounds, opts = {}) {
     if (!row || !Number.isFinite(row.tick)) continue;
     if (String(row.weapon || '') !== DECOY_WEAPON) continue;
     const kind = String(row.kind || '');
-    if (kind === 'grenade_land') lands.push(row);
+    if (kind === 'decoy_activated') lands.push(row);
     else if (kind === 'grenade') dets.push(row);
   }
 

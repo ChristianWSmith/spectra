@@ -66,7 +66,7 @@ export const LANDMARK_KINDS = [
   // draw set (see CATEGORIES 'drops').
   'weapon_drop',
   'weapon_pickup',
-  'grenade_land',
+  'decoy_activated',
   // A grenade projectile BOUNCING off a surface (models.EventGrenadeBounce
   // — the CMsgSosStartSoundEvent bounce family): a positioned VERTEX of a
   // flight, neither a detonation nor a rest. Like every kind it needs a
@@ -105,7 +105,7 @@ export const LANDMARK_KINDS = [
 // markers pass 1, unconditional — and the round-win tick is gone from
 // the scrubber; see scrubberMarkerClass). `damage` rides here for the
 // victim-hit flash only — it carries no scrubber marker (see
-// scrubberMarkerClass); `grenade_land` rides it for the decoy REST
+// scrubberMarkerClass); `decoy_activated` rides it for the decoy REST
 // marker (bucket 'land' — the renderer's plan pairs the throw arc to
 // it; no scrubber marker either); `grenade_bounce` rides it because a
 // bounce is a VERTEX of the renderer's throw→bounce→det path — the world
@@ -119,7 +119,7 @@ export const DRAW_KINDS = [
   'grenade',
   'grenade_throw',
   'grenade_bounce',
-  'grenade_land',
+  'decoy_activated',
   'bomb_plant',
   'bomb_defuse',
   'bomb_explode',
@@ -213,7 +213,7 @@ export const CATEGORIES = [
   // drill and the det scrubber markers stay untouched) and it needs SOME
   // category to normalize under (normalizeEvent drops unclaimed kinds).
   // Opt-in like every non-sparse category; default OFF.
-  { id: 'grenade_lands', label: 'Grenade landings', short: 'land', source: 'event', kinds: ['grenade_land'] },
+  { id: 'grenade_lands', label: 'Grenade landings', short: 'land', source: 'event', kinds: ['decoy_activated'] },
   // The grenade's BOUNCE rows (models.EventGrenadeBounce — the five SOS
   // bounce soundevents). Their OWN category on purpose (the grenade_lands
   // precedent): normalizeEvent REQUIRES a category to claim a kind, but
@@ -412,7 +412,7 @@ export function scrubberMarkerClass(bucket) {
 // anything at runtime (PRD §5.5). `grenade` rows route by WEAPON
 // (detonationStyle) so the renderer's lingering smoke/fire arrays and
 // per-type detonation visuals reach it — the substring branches below
-// keep the extended kind spellings bucketing the same way. `grenade_land`
+// keep the extended kind spellings bucketing the same way. `decoy_activated`
 // buckets 'land' — the REST position marker (a grenade coming to rest is
 // NOT a detonation: no det scrubber marker, no detonation visual; the
 // renderer pairs the throw arc to it and its decoy plan draws the rest
@@ -447,7 +447,7 @@ export function drawBucket(kind, weapon) {
   // like every named kind above the substring branches.
   if (k === 'player_disconnect') return 'disconnect';
   if (k === 'grenade_throw') return 'throw';
-  if (k === 'grenade_land') return 'land';
+  if (k === 'decoy_activated') return 'land';
   // A projectile BOUNCE: a vertex of the renderer's flight path (not a
   // detonation, not a rest) — its own bucket so the renderer can collect
   // the rows without touching the det/land pairing pools, marker-less on
@@ -544,7 +544,7 @@ export const ENDPOINT_KINDS = [
   'blind',
   'grenade',
   'grenade_throw',
-  'grenade_land',
+  'decoy_activated',
   'weapon_drop',
   'weapon_pickup',
   'bomb_plant',
@@ -572,7 +572,7 @@ export const SCOPED_KINDS = [
   'grenade',
   'grenade_throw',
   'grenade_bounce',
-  'grenade_land',
+  'decoy_activated',
 ];
 
 // WEAPON_KINDS — every typed kind whose row carries a weapon value, so
@@ -598,7 +598,7 @@ export const WEAPON_KINDS = [
   'grenade',
   'grenade_throw',
   'grenade_bounce',
-  'grenade_land',
+  'decoy_activated',
   'weapon_drop',
   'weapon_pickup',
   'bomb_explode',

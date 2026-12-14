@@ -3116,7 +3116,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // between the pair's ticks — progress is pure tick math, so a scrub
   // lands on the right spot; the line and the icon carry the THROWER's
   // team color, see throwerSideAt — a decoy's arc ENDS at its REST
-  // position, paired to the grenade_land row), then the decoy PLAN's
+  // position, paired to the decoy_activated row), then the decoy PLAN's
   // rest icon + one white noise pulse per fake gunshot (setDecoyPlan —
   // the same shots the sfx engine plays), then ONE distinct detonation
   // visual per type (detonationStyleOf): HE expanding ring (the type a

@@ -6112,7 +6112,7 @@ test('decoy throw arc ends at the REST position; the blast animates from the unp
     attacker: '1', weapon: 'Decoy Grenade', posX: 10, posY: 10,
   });
   const landRow = mk({
-    id: 2, seq: 2, tick: 200, round: 1, kind: 'grenade_land',
+    id: 2, seq: 2, tick: 200, round: 1, kind: 'decoy_activated',
     attacker: '1', weapon: 'Decoy Grenade', posX: 50, posY: 50,
   });
   const detRow = mk({
@@ -7007,7 +7007,7 @@ test('util elevation marks: only the LANDED decoy is marked — never the in-fli
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks([
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Decoy Grenade', posX: 70, posY: 70, posZ: 0 }),
-    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade_land', attacker: '1', weapon: 'Decoy Grenade', posX: 70, posY: 70, posZ: 0 }),
+    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'decoy_activated', attacker: '1', weapon: 'Decoy Grenade', posX: 70, posY: 70, posZ: 0 }),
   ]);
   r.setDecoyPlan([
     { landTick: 100, detTick: 500, x: 70, y: 70, z: 0, side: 'ct', weapon: 'Decoy Grenade', shots: [] },
