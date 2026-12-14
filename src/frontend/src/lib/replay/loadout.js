@@ -6,27 +6,19 @@
 //
 // Vocabulary is canonical EquipmentType.String() spellings — the same
 // names the state stream's `weapon`/`inventory` fields carry. The
-// primary/secondary SPLIT is the frontend twin of the Go rule
-// (internal/models/weapons.go: IsPrimaryWeapon/IsSecondaryWeapon —
-// extract computes the state stream's stowed main-weapon ammo with it;
-// the two must classify identically, cf. the Go loadout classifier).
+// primary/secondary SPLIT is GENERATED from the Go source
+// (internal/models/weapons.go: primaryWeapons/secondaryWeapons — the
+// same sets IsPrimaryWeapon/IsSecondaryWeapon classify with; extract
+// computes the state stream's stowed main-weapon ammo with them).
+// loadoutsets.generated.js is the generated copy (go generate in
+// src/internal/models, pinned by models.TestGeneratedLoadoutJSIsCurrent):
+// this module re-exports the sets and adds the behaviour on top of them,
+// so the two layers can never classify a weapon differently.
 
 import { detonationStyle } from './landmarks.js';
 
-// PRIMARY_WEAPONS — long guns: rifles, SMGs, shotguns, LMGs, snipers.
-export const PRIMARY_WEAPONS = new Set([
-  'Galil AR', 'FAMAS', 'AK-47', 'M4A4', 'M4A1', 'SG 553', 'AUG',
-  'SSG 08', 'AWP', 'SCAR-20', 'G3SG1',
-  'MP7', 'MP9', 'PP-Bizon', 'MAC-10', 'UMP-45', 'P90', 'MP5-SD',
-  'Sawed-Off', 'Nova', 'MAG-7', 'XM1014', 'M249', 'Negev',
-]);
-
-// SECONDARY_WEAPONS — sidearms (the Zeus rides with the pistols).
-export const SECONDARY_WEAPONS = new Set([
-  'P2000', 'Glock-18', 'P250', 'Desert Eagle', 'Five-SeveN',
-  'Dual Berettas', 'Tec-9', 'CZ75 Auto', 'USP-S', 'R8 Revolver',
-  'Zeus x27',
-]);
+export { PRIMARY_WEAPONS, SECONDARY_WEAPONS } from './loadoutsets.generated.js';
+import { PRIMARY_WEAPONS, SECONDARY_WEAPONS } from './loadoutsets.generated.js';
 
 // STARTER_PISTOLS — the side-issued free sidearm, by side (CS2 issues
 // the Glock-18 to T and the USP-S to CT). ONLY used behind the

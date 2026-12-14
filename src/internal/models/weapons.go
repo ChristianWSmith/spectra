@@ -80,15 +80,16 @@ func UtilityWeaponKind(weapon string) string {
 // World rows (they record what happened).
 const WorldWeapon = "World"
 
-// primaryWeapons/secondaryWeapons are the Go TWIN of the frontend's
-// PRIMARY_WEAPONS/SECONDARY_WEAPONS sets in frontend/src/lib/replay/loadout.js
-// — quoted verbatim from there (canonical EquipmentType.String() spellings,
-// the same names the state stream's weapon/inventory fields carry). The two
-// sides must classify identically: extract computes the state stream's
-// stowed main-weapon ammo with these (internal/extract's scanWeapons), the
-// card resolves the displayed main weapon with loadout.js's mainWeaponOf —
-// cf. the sideparity Go/JS twins (internal/rules + lib/sideparity.js).
-// Loadout.js's header cross-references THIS file.
+// primaryWeapons/secondaryWeapons are THE source of the
+// primary/secondary split: the frontend's sets are GENERATED from them
+// (frontend/src/lib/replay/loadoutsets.generated.js, go generate in this
+// package — pinned by TestGeneratedLoadoutJSIsCurrent; canonical
+// EquipmentType.String() spellings, the same names the state stream's
+// weapon/inventory fields carry). extract computes the state stream's
+// stowed main-weapon ammo with these (internal/extract's scanWeapons),
+// the card resolves the displayed main weapon with loadout.js's
+// mainWeaponOf over the generated copy — one source, no twin to keep in
+// step.
 var primaryWeapons = map[string]struct{}{
 	"Galil AR": {}, "FAMAS": {}, "AK-47": {}, "M4A4": {}, "M4A1": {}, "SG 553": {},
 	"AUG": {}, "SSG 08": {}, "AWP": {}, "SCAR-20": {}, "G3SG1": {},
@@ -97,8 +98,8 @@ var primaryWeapons = map[string]struct{}{
 	"Sawed-Off": {}, "Nova": {}, "MAG-7": {}, "XM1014": {}, "M249": {}, "Negev": {},
 }
 
-// secondaryWeapons — sidearms (the Zeus rides with the pistols), quoted
-// from loadout.js's SECONDARY_WEAPONS (see primaryWeapons).
+// secondaryWeapons — sidearms (the Zeus rides with the pistols), the
+// generated copy's other set (see primaryWeapons).
 var secondaryWeapons = map[string]struct{}{
 	"P2000": {}, "Glock-18": {}, "P250": {}, "Desert Eagle": {}, "Five-SeveN": {},
 	"Dual Berettas": {}, "Tec-9": {}, "CZ75 Auto": {}, "USP-S": {}, "R8 Revolver": {},
