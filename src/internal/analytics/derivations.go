@@ -196,7 +196,7 @@ var Derivations = []Derivation{
 	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
 		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
 	// Classify reads each side's team and the switch indexes from TeamSides (no side-switch rule of its own).
-	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
+	{Name: "Classify", Version: 3, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Upstream: []string{"TeamSides"}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.

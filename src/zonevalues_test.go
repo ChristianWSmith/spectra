@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -126,6 +127,11 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 	}
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
+	}
+	// The zone counts read the kill and damage credit rows (kill_credit, damage_credit), so the
+	// fixture is analyzed the way an import is: the full Compute writes them.
+	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+		t.Fatalf("analyze: %v", err)
 	}
 	if err := stampMatchLive(st, id); err != nil {
 		t.Fatalf("stamp analyzed rule: %v", err)
@@ -543,6 +549,9 @@ func seedZonePoolMatch(t *testing.T, st *store.Store, sha, mapName string, ready
 	}
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted(%s): %v", sha, err)
+	}
+	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+		t.Fatalf("analyze(%s): %v", sha, err)
 	}
 	if err := stampMatchLive(st, id); err != nil {
 		t.Fatalf("stamp analyzed rule: %v", err)

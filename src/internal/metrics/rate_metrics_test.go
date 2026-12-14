@@ -116,7 +116,7 @@ func seedRateFixture(t *testing.T, path string) {
 				class = rateBuy1[r-1]
 			}
 			if r <= 25 {
-				exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (1, ?, ?, ?, '', '')`, r, side, class)
+				exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team, buy_group) VALUES (1, ?, ?, ?, '', '', CASE WHEN ? IN ('eco', 'force') THEN 'saving' ELSE '' END)`, r, side, class, class)
 				// Equipment is 100 per round number on both sides, so a class average is hand-checkable.
 				exec(`INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, ?, ?, ?, 0, 0)`, r, side, 100*r)
 			}
@@ -385,7 +385,7 @@ func teamBuyClassStore(t *testing.T) *store.Store {
 		r := i + 1
 		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (1, ?, ?)`, r, winners[i])
 		for _, side := range []string{"ct", "t"} {
-			exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (1, ?, ?, ?, '', ?)`, r, side, class, side)
+			exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team, buy_group) VALUES (1, ?, ?, ?, '', ?, CASE WHEN ? IN ('eco', 'force') THEN 'saving' ELSE '' END)`, r, side, class, side, class)
 		}
 	}
 	return st

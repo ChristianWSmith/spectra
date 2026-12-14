@@ -162,7 +162,7 @@ const (
 
 	roundClassCols = `round, label, confidence, explanation`
 
-	roundSideClassCols = `round, side, class, why, team, verdict`
+	roundSideClassCols = `round, side, class, why, team, verdict, buy_group`
 
 	roundLossBonusCols = `round, side, loss_count, loss_bonus`
 
@@ -676,7 +676,7 @@ func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSid
 			if r.Verdict != "" {
 				verdict = r.Verdict
 			}
-			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Side), scrub(r.Class), scrub(r.Why), scrub(r.Team), verdict); err != nil {
+			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Side), scrub(r.Class), scrub(r.Why), scrub(r.Team), verdict, scrub(r.BuyGroup)); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil
