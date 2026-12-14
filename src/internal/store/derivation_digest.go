@@ -19,7 +19,12 @@ func (s *Store) MatchTableDigest(table string, matchID int64) (string, int, erro
 	if c, ok := tableClasses[table]; !ok || len(c.Producers) == 0 {
 		return "", 0, fmt.Errorf("table %q is not an analysis table", table)
 	}
-	rows, err := s.db.Query(`SELECT * FROM `+table+` WHERE match_id = ?`, matchID)
+	// The matches table is keyed by its own id; every other analysis table carries match_id.
+	key := "match_id"
+	if table == "matches" {
+		key = "id"
+	}
+	rows, err := s.db.Query(`SELECT * FROM `+table+` WHERE `+key+` = ?`, matchID)
 	if err != nil {
 		return "", 0, fmt.Errorf("couldn't read %s: %w", table, err)
 	}

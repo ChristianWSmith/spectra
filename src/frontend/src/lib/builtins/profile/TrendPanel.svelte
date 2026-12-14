@@ -22,16 +22,9 @@
 
   // Rolling mean window (matches), per DESIGN 5.6.
   const ROLL = 10;
-  // The stored career metric whose value is the window mean of a trend metric.
-  // A trend metric with no career counterpart has no window line.
-  const WINDOW_OF = new Map([
-    ['match_adr', 'career_adr'],
-    ['match_kd', 'career_kd'],
-    ['match_kast', 'career_kast'],
-    ['match_hs_pct', 'career_hs_pct'],
-    ['match_trade_rate', 'career_trade_rate'],
-    ['match_clutch_win_rate', 'career_clutch_win_rate'],
-  ]);
+  // The stored career metric whose value is the window mean of a trend metric: the catalog's
+  // careerTwin (metrics.career_twin). A trend metric with no career twin has no window line.
+  const windowOf = (metric) => trendDefs.find((d) => d.name === metric)?.careerTwin || null;
 
   const picked = seed('player-trend', { trend: 'match_adr' });
   // `metric` IS the metric NAME the series read takes.
@@ -136,7 +129,7 @@
   $effect(() =>
     whileCurrent((isCurrent) => {
       const sid = steamId;
-      const name = WINDOW_OF.get(activeMetric);
+      const name = windowOf(activeMetric);
       const known = name != null && trendDefs.some((d) => d.name === name);
       windowRead = null;
       if (!sid || !known) return;
@@ -151,7 +144,7 @@
   // display scale (0..100) and the stored career value as a fraction, so a percent
   // career value is scaled up. A pair whose scales differ has no window line.
   const windowValue = $derived.by(() => {
-    const name = WINDOW_OF.get(activeMetric);
+    const name = windowOf(activeMetric);
     const r = windowRead;
     if (!name || !r || r.state !== 'fresh' || r.value == null) return null;
     const wFormat = trendDefs.find((d) => d.name === name)?.format || '';

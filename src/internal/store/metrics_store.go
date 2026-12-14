@@ -20,7 +20,7 @@ import (
 // no scope, subject or partition column (ruling 51): scope
 // is derived from the expr's binds on scan (ScopeOfExpr).
 const metricColumns = `id, name, title, short_name, expr, run_expr, format, doc, origin,
-	plugin_id, touched, version, created_at, enabled`
+	plugin_id, touched, version, created_at, enabled, direction, career_twin`
 
 // touchedColumn encodes a touched set for metrics.touched: the sorted table
 // names, comma-joined (” = not derived). Table names never contain a comma.
@@ -48,6 +48,7 @@ func scanMetric(row interface{ Scan(...any) error }) (models.MetricRow, error) {
 	err := row.Scan(
 		&m.ID, &m.Name, &m.Title, &m.ShortName, &m.Expr, &m.RunExpr,
 		&m.Format, &m.Doc, &m.Origin, &m.PluginID, &touched, &m.Version, &createdAt, &enabled,
+		&m.Direction, &m.CareerTwin,
 	)
 	if err != nil {
 		return models.MetricRow{}, err

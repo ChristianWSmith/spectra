@@ -29,11 +29,16 @@ type MetricRow struct {
 	RunExpr string `json:"-"`
 	// Scope is DERIVED from the expr's binds (store.ScopeOfExpr), never
 	// stored: match|profile, profile when the statement reads :steam_id.
-	Scope    string `json:"scope"`
-	Format   string `json:"format"` // ""|int|float1|float2|percent|currency|identity
-	Doc      string `json:"doc"`
-	Origin   string `json:"origin"` // builtin|user|plugin
-	PluginID string `json:"pluginId"`
+	Scope  string `json:"scope"`
+	Format string `json:"format"` // ""|int|float1|float2|percent|currency|identity
+	// Direction is the side a larger value favours: higher|lower|neutral (neutral = no side). Builtin
+	// rows carry it from the schema seeds; user and plugin rows are neutral.
+	Direction string `json:"direction"`
+	// CareerTwin is the career metric whose value is this match metric's window mean ('' = none).
+	CareerTwin string `json:"careerTwin"`
+	Doc        string `json:"doc"`
+	Origin     string `json:"origin"` // builtin|user|plugin
+	PluginID   string `json:"pluginId"`
 	// Enabled is false for a disabled metric: stored, never computed.
 	Enabled bool `json:"enabled"`
 	// DisableBlock and EnableBlock say why the switch cannot move (empty = it can): DisableBlock

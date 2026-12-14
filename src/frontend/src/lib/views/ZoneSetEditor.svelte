@@ -38,7 +38,6 @@
     floorLabels,
     seedFloor,
     validateRange,
-    hullZRange,
     parseBound,
     FLOOR_SEARCH_RADIUS,
   } from '../zoneheights.js';
@@ -415,7 +414,8 @@
 
   // The selected zone (null when none), and the span of its game hull (null for a drawn outline).
   let cur = $derived(selected >= 0 && zones[selected] ? zones[selected] : null);
-  let hullRange = $derived(cur && cur.planes && cur.planes.length ? hullZRange(cur.planes) : null);
+  // A hull zone's span is stored on the zone (hullZMin/hullZMax, the zone read's models.HullZRange).
+  let hullRange = $derived(cur && cur.planes && cur.planes.length && cur.hullZMin != null ? { zMin: cur.hullZMin, zMax: cur.hullZMax } : null);
   // The bounds shown: a game-hull zone shows its hull's span (prefilled); any other zone its zMin and zMax.
   let bounds = $derived.by(() => {
     if (!cur) return { lo: null, hi: null };
@@ -894,6 +894,8 @@
         z.zMin = p.zMin;
         z.zMax = p.zMax;
         z.planes = p.planes;
+        z.hullZMin = p.hullZMin;
+        z.hullZMax = p.hullZMax;
         z.centroid = p.centroid;
       });
       loaded = { ...loaded, id: out.id, origin: out.origin, map: out.map, edited: out.edited };
@@ -993,14 +995,13 @@
   function touchZone(i) {
     const z = zones[i];
     if (!z) return;
-    if (z.planes && z.planes.length) {
-      const span = hullZRange(z.planes);
-      if (span) {
-        z.zMin = Math.round(span.zMin);
-        z.zMax = Math.round(span.zMax);
-      }
+    if (z.planes && z.planes.length && z.hullZMin != null) {
+      z.zMin = Math.round(z.hullZMin);
+      z.zMax = Math.round(z.hullZMax);
     }
     z.planes = undefined;
+    z.hullZMin = undefined;
+    z.hullZMax = undefined;
     z.centroid = undefined;
   }
 

@@ -19,6 +19,30 @@ export const AIM_SHOT_CONE_DEG = 10;
 // AIM_TTK_KILL_GRACE_MS (ms): milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)
 export const AIM_TTK_KILL_GRACE_MS = 250;
 
+// AIM_ENGAGE_WINDOW_MAX_MS (ms): largest aim engagement window a setting accepts
+export const AIM_ENGAGE_WINDOW_MAX_MS = 5000;
+
+// AIM_SHOT_CONE_MAX_DEG (deg): largest aim shot cone a setting accepts
+export const AIM_SHOT_CONE_MAX_DEG = 90;
+
+// AIM_TTK_KILL_GRACE_MAX_MS (ms): largest aim kill grace a setting accepts
+export const AIM_TTK_KILL_GRACE_MAX_MS = 2000;
+
+// BURST_GAP_MAX_MS (ms): largest burst gap a setting accepts
+export const BURST_GAP_MAX_MS = 2000;
+
+// BURST_MIN_SHOTS_MIN (shots): smallest burst minimum a setting accepts
+export const BURST_MIN_SHOTS_MIN = 1;
+
+// BURST_MIN_SHOTS_MAX (shots): largest burst minimum a setting accepts
+export const BURST_MIN_SHOTS_MAX = 30;
+
+// JUMP_UNITS (units): height a normal jump reaches, in world units (the zone editor's jump step)
+export const JUMP_UNITS = 56;
+
+// CROUCH_JUMP_UNITS (units): height a stationary crouch jump reaches, in world units (the zone editor's crouch-jump step)
+export const CROUCH_JUMP_UNITS = 65;
+
 // BURST_MIN_SHOTS (shots): consecutive shots by one player in one round that make a burst (spray accuracy)
 export const BURST_MIN_SHOTS = 4;
 

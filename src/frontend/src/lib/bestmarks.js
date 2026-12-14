@@ -4,6 +4,17 @@
 
 import { cellValue } from './metricstate.js';
 
+// directionNames is the set of metric names whose catalog direction is `direction` ('higher' | 'lower'): the
+// catalog (metricCatalog, a Map by name) carries the side a value favours (metrics.direction). A catalog not
+// yet landed (null or empty) has no names, so no metric is marked until it arrives.
+export function directionNames(catalog, direction) {
+  const out = new Set();
+  if (catalog) {
+    for (const [name, def] of catalog) if (def && def.direction === direction) out.add(name);
+  }
+  return out;
+}
+
 // bestMarks is the best stored value of each metric over a player list: the lowest where the
 // metric is lower-is-better (a Set of metric names), else the highest. unitOf(metric) is the
 // metric's read. A metric with no finite value has no best.

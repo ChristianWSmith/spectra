@@ -45,13 +45,15 @@ function econSample(x) {
   return Number.isFinite(n) ? n : null;
 }
 
-// econColumns returns both series values for one economy row and one side.
-// Missing data is null, never 0: a missing or non-numeric equip or cash sample is null, and net worth
-// is null when either part is. A real 0 stays 0; the view renders null as a dash.
+// econColumns returns both series values for one economy row and one side. Both are STORED: equip is the
+// round's freeze-end equipment value, net is the economy read's netWorthCT/netWorthT (round_economy
+// equip_value + money_sampled_sum, the raw_round_econ_series 'networth' dim). Missing data is null, never 0;
+// a real 0 stays 0; the view renders null as a dash. Nothing is summed here.
 export function econColumns(r, key) {
-  const equip = econSample(key === 'ct' ? r.equipCT : r.equipT);
-  const cash = econSample(key === 'ct' ? r.moneyCT : r.moneyT);
-  return { equip, net: equip == null || cash == null ? null : equip + cash };
+  return {
+    equip: econSample(key === 'ct' ? r.equipCT : r.equipT),
+    net: econSample(key === 'ct' ? r.netWorthCT : r.netWorthT),
+  };
 }
 
 // econValue is the chart's plotted value for a row/side under the active

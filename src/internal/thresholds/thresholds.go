@@ -73,6 +73,21 @@ const (
 	BurstMinShots     = 4
 	BurstGapMS        = 1000
 
+	// Aim setting bounds: the largest value each aim setting accepts (its lower bound is 0,
+	// the burst minimum's is BurstMinShotsMin). The persistence check (analyticservice
+	// checkAimBound) and the Analysis Primitives inputs read these.
+	AimEngageWindowMaxMS = 5000
+	AimShotConeMaxDeg    = 90
+	AimTTKGraceMaxMS     = 2000
+	BurstGapMaxMS        = 2000
+	BurstMinShotsMin     = 1
+	BurstMinShotsMax     = 30
+
+	// Movement step heights (CS2.md "Jump height: 56 moving vs 65 stationary crouch"): the zone
+	// editor's bounds are expressed in jumps of these sizes (frontend zoneheights.js).
+	JumpUnits       = 56
+	CrouchJumpUnits = 65
+
 	// Encounter visibility defaults (the EncounterBuild rule; owner addendum 2026-12-13,
 	// ANALYSIS-VISIBILITY.md): the visible-face grid density and points required, and the
 	// timeline rules (ticks; distance in world units, 0 = off).
@@ -155,6 +170,54 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "250 ms kill grace (aim_metrics_test.go)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)",
+	},
+	{
+		Name: "AIM_ENGAGE_WINDOW_MAX_MS", Value: AimEngageWindowMaxMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "aim setting bounds (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest aim engagement window a setting accepts",
+	},
+	{
+		Name: "AIM_SHOT_CONE_MAX_DEG", Value: AimShotConeMaxDeg, Unit: "deg",
+		Source:    Source{Kind: KindTuning, Ref: "aim setting bounds (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest aim shot cone a setting accepts",
+	},
+	{
+		Name: "AIM_TTK_KILL_GRACE_MAX_MS", Value: AimTTKGraceMaxMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "aim setting bounds (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest aim kill grace a setting accepts",
+	},
+	{
+		Name: "BURST_GAP_MAX_MS", Value: BurstGapMaxMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "aim setting bounds (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest burst gap a setting accepts",
+	},
+	{
+		Name: "BURST_MIN_SHOTS_MIN", Value: BurstMinShotsMin, Unit: "shots",
+		Source:    Source{Kind: KindTuning, Ref: "aim setting bounds (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "smallest burst minimum a setting accepts",
+	},
+	{
+		Name: "BURST_MIN_SHOTS_MAX", Value: BurstMinShotsMax, Unit: "shots",
+		Source:    Source{Kind: KindTuning, Ref: "aim setting bounds (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest burst minimum a setting accepts",
+	},
+	{
+		Name: "JUMP_UNITS", Value: JumpUnits, Unit: "units",
+		Source:    Source{Kind: KindGame, Ref: "Jump height: 56 moving vs 65 stationary crouch"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "height a normal jump reaches, in world units (the zone editor's jump step)",
+	},
+	{
+		Name: "CROUCH_JUMP_UNITS", Value: CrouchJumpUnits, Unit: "units",
+		Source:    Source{Kind: KindGame, Ref: "Jump height: 56 moving vs 65 stationary crouch"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "height a stationary crouch jump reaches, in world units (the zone editor's crouch-jump step)",
 	},
 	{
 		Name: "BURST_MIN_SHOTS", Value: BurstMinShots, Unit: "shots",

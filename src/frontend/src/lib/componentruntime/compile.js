@@ -124,6 +124,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     unitRead: 'one cell of a metric unit as its read: pending, failed, the stored value, or no data',
     metricTitle: 'a cell’s or header’s tooltip: its formula (or metric name), the engine’s error, after an optional label',
     markBestFn: 'a best-mark test over a player list: isBest(metric, steam)',
+    directionNames: 'the metric names whose catalog direction is higher or lower (a Set; empty until the catalog lands)',
     bestDimMarks: 'the best stored value of each (metric, dim) over the fresh units (lowest where lower is better)',
     isBestDim: 'whether a (metric, dim) cell’s value is the best mark of its pair (a tie marks every tied cell)',
     dimNumber: 'one (subject, dim) cell’s stored number, or null when absent',

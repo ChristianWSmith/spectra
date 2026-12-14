@@ -620,6 +620,7 @@ func TestCodeRuleInputsMoveTheirReaders(t *testing.T) {
 		moved  []string
 	}{
 		{InSideSwitchRule, "TeamSides", []string{"Classify", "TeamSides"}},
+		{InMoneyResetRule, "TeamSides", []string{"Classify", "TeamSides"}},
 		{InAliveRule, "Clutches", []string{"Clutches"}},
 		{InAliveRule, "AliveCounts", []string{"AliveCounts"}},
 		{InThrowSectors, "ThrowFacts", []string{"ThrowFacts"}},

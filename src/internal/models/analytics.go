@@ -383,6 +383,12 @@ type EconomyRow struct {
 	// when not stored — never 0 for unknown.
 	LossBonusCT *int `json:"lossBonusCT"`
 	LossBonusT  *int `json:"lossBonusT"`
+	// NetWorthCT/T: the stored net worth (round_economy equip_value + money_sampled_sum, the
+	// raw_round_econ_series 'networth' dim); nil when the side has no economy row.
+	NetWorthCT *int `json:"netWorthCT"`
+	NetWorthT  *int `json:"netWorthT"`
+	// MoneyReset is the stored money-era start flag (rounds.money_reset).
+	MoneyReset  bool `json:"moneyReset"`
 	WonCT       bool `json:"wonCT"`
 	WonT        bool `json:"wonT"`
 	PistolRound bool `json:"pistolRound"`
