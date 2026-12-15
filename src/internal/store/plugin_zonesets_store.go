@@ -19,6 +19,7 @@ import (
 func (s *Store) CheckPluginZoneSetNames(pluginID string, names []string) error {
 	for _, name := range names {
 		var origin, owner, mapName string
+		// RMW read: moves into the op (Phase 2)
 		err := s.db.QueryRow(`SELECT origin, plugin_id, map FROM zone_sets WHERE name = ?`, scrub(name)).
 			Scan(&origin, &owner, &mapName)
 		if errors.Is(err, sql.ErrNoRows) {
