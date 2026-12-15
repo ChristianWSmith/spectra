@@ -44,7 +44,7 @@ func stampFreshnessDerivation(name string) bool {
 // PublishedFingerprints reads the published fingerprint rows: tick rate →
 // derivation → fingerprint.
 func (s *Store) PublishedFingerprints() (map[float64]map[string]string, error) {
-	res, err := s.db.Query(`SELECT derivation, tick_rate, fingerprint FROM analysis_fingerprints`)
+	res, err := s.rdb().Query(`SELECT derivation, tick_rate, fingerprint FROM analysis_fingerprints`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
 	}
@@ -108,7 +108,7 @@ func matchTickRateSQL(alias string) string {
 // library of only non-default-rate matches still carries the default row.
 // Sorted ascending.
 func (s *Store) FingerprintTickRates() ([]float64, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT ` + matchTickRateSQL("m") + ` FROM matches AS m`)
+	rows, err := s.rdb().Query(`SELECT DISTINCT ` + matchTickRateSQL("m") + ` FROM matches AS m`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the library's tick rates: %w", err)
 	}
@@ -140,7 +140,7 @@ func (s *Store) FingerprintTickRates() ([]float64, error) {
 // expression is the one a publish writes and a freshness predicate reads.
 func (s *Store) MatchRatePublished(matchID int64) (bool, error) {
 	var published bool
-	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM analysis_fingerprints AS f
+	err := s.rdb().QueryRow(`SELECT EXISTS (SELECT 1 FROM analysis_fingerprints AS f
 		WHERE f.tick_rate = `+matchTickRateSQL("m")+`)
 		FROM matches AS m WHERE m.id = ?`, matchID).Scan(&published)
 	if err != nil {
