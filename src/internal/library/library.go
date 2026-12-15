@@ -1363,7 +1363,7 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 
 // analysisInput reads the rules the pass classifies under — the ONE store
 // read (GetAnalysisInput) every analysis path shares, so the import
-// pipeline, RecomputeAnalysis and RecomputeAll can never disagree on the
+// pipeline and RecomputeAll can never disagree on the
 // thresholds: trade-rule row + loadout definitions + the team thresholds
 // derived from the current extracted prices.
 func (im *Importer) analysisInput() (models.AnalysisConfig, models.BuyRules, error) {

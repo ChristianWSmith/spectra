@@ -92,7 +92,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	}
 	// The seeded default is the calibration under test — do not SetConfig.
 	// Production always passes the stored config row into Compute
-	// (library.analyze, RecomputeAnalysis): mirror that here so the
+	// (library.analyze, the recompute batch): mirror that here so the
 	// analyze-time trade-opp gate runs under the seeded radius.
 	seeded, err := st.GetConfig()
 	if err != nil {

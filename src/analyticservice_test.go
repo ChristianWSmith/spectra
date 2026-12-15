@@ -212,19 +212,19 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 	release := make(chan struct{})
 	ranSecond := make(chan bool, 1)
 
-	if !rc.submit(7, false, emit, func() error { close(started); <-release; return nil }) {
+	if sub, _ := rc.submitBatch([]int64{7}, nil, emit, func(int64) error { close(started); <-release; return nil }, nil); sub != 1 {
 		t.Fatal("first submit was deduped")
 	}
 	<-started // run 7 holds the slot and is inside compute()
 
 	// Dedupe: a second submit for the in-flight match never starts a run.
-	if rc.submit(7, false, emit, func() error { t.Error("duplicate run started"); return nil }) {
+	if sub, _ := rc.submitBatch([]int64{7}, nil, emit, func(int64) error { t.Error("duplicate run started"); return nil }, nil); sub != 0 {
 		t.Error("submit accepted while match 7 is already running")
 	}
 
 	// A different match queues behind the slot: it is announced as queued at
 	// once, and its compute does not start while the slot is held.
-	if !rc.submit(8, false, emit, func() error { ranSecond <- true; return errors.New("boom") }) {
+	if sub, _ := rc.submitBatch([]int64{8}, nil, emit, func(int64) error { ranSecond <- true; return errors.New("boom") }, nil); sub != 1 {
 		t.Fatal("second submit was deduped")
 	}
 	if got := events(); len(got) != 3 || got[2].payload != (AnalysisProgressEvent{MatchID: 8, Stage: models.StageQueued}) {
@@ -251,12 +251,28 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 	}
 }
 
-// TestRecomputeAnalysisSubmitsInBackground pins the service-level
-// contract: RecomputeAnalysis returns as soon as the run is QUEUED (only
-// the config read is synchronous), nothing is stored while the slot is
-// held, a duplicate submit while it is in flight is a no-op, and the
-// run stamps the match once the slot frees.
-func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
+// queueOne queues ONE match through the batch recompute path
+// (submitBehindBatch with a single id) — the service's recompute entry
+// since the single-match RecomputeAnalysis was removed (owner,
+// 2026-12-14). It carries every batch rule to that one id: one config
+// read, the per-match stale probe, the runner's per-match dedupe, the
+// deferred career rebuild and markAnalysisFailed on a data-shaped
+// failure. The caller waits for the run with waitStamp / waitUntil.
+func queueOne(t *testing.T, as *AnalyticsService, id int64) {
+	t.Helper()
+	if res, err := as.submitBehindBatch([]int64{id}); err != nil {
+		t.Fatalf("submitBehindBatch(%d): %v", id, err)
+	} else if res.Submitted != 1 {
+		t.Fatalf("submitBehindBatch(%d) = %+v, want 1 submitted", id, res)
+	}
+}
+
+// TestSubmitBehindBatchSubmitsInBackground pins the service-level
+// contract: the submission returns as soon as the run is QUEUED (only the
+// stale probe and the config read are synchronous), nothing is stored
+// while the slot is held, a duplicate submit while it is in flight is a
+// no-op, and the run stamps the match once the slot frees.
+func TestSubmitBehindBatchSubmitsInBackground(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "submitsinbackground.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -271,14 +287,24 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 	// resolves the runner's lock on first use (shared or private).
 	slot := as.rc.gate()
 	slot.Lock()
-	if err := as.RecomputeAnalysis(id); err != nil {
+	res, err := as.submitBehindBatch([]int64{id})
+	if err != nil {
 		slot.Unlock()
-		t.Fatalf("submission: %v (only a config read may fail here)", err)
+		t.Fatalf("submission: %v (only a probe or config read may fail here)", err)
+	}
+	if res.Submitted != 1 {
+		slot.Unlock()
+		t.Fatalf("submission = %+v, want 1 submitted", res)
 	}
 	// Duplicate submit while in flight: no error, and no second run.
-	if err := as.RecomputeAnalysis(id); err != nil {
+	dup, err := as.submitBehindBatch([]int64{id})
+	if err != nil {
 		slot.Unlock()
 		t.Fatalf("duplicate submission: %v", err)
+	}
+	if dup.Submitted != 0 {
+		slot.Unlock()
+		t.Fatalf("duplicate submission = %+v, want nothing submitted (match already in flight)", dup)
 	}
 	if stampsCurrent(t, st, id) {
 		slot.Unlock()
@@ -731,9 +757,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	}
 
 	// Run under the seeded default (1000u): both deaths in range.
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis: %v", err)
-	}
+	queueOne(t, as, id)
 	waitStamp(t, st, id)
 	// missed_trades = opps − trade_kills (floored 0); no trade kills in
 	// this fixture, so missed = opps: alice saw both deaths, dave saw
@@ -773,9 +797,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 
 	// Re-run: the stored counts follow the new radius (the 500u death
 	// drops out) and the match is current again.
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
-	}
+	queueOne(t, as, id)
 	waitStamp(t, st, id)
 	// alice alone sees carl's 150u death; dave's only opportunity (carl's
 	// death, 500u away) leaves the count at 200u.
@@ -914,9 +936,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	}
 
 	// Run under the seeded defaults (20000/10000).
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis: %v", err)
-	}
+	queueOne(t, as, id)
 	waitStamp(t, st, id)
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
 		t.Fatalf("round 2 @ default loadouts = %q/%q, want force/eco (CT 12000: 10500 ≤ x < 18750)", ct, tc)
@@ -971,9 +991,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 
 	// Re-run: the stored classes follow the new thresholds and the match
 	// is current again.
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
-	}
+	queueOne(t, as, id)
 	waitStamp(t, st, id)
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
 		t.Errorf("round 2 @ CT full 10500 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
@@ -1168,9 +1186,12 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	// Phase 1: one run already in flight — the batch skips it.
 	slot := as.rc.gate()
 	slot.Lock()
-	if err := as.RecomputeAnalysis(id1); err != nil {
+	if res, err := as.submitBehindBatch([]int64{id1}); err != nil {
 		slot.Unlock()
-		t.Fatalf("RecomputeAnalysis: %v", err)
+		t.Fatalf("queueing id1: %v", err)
+	} else if res.Submitted != 1 {
+		slot.Unlock()
+		t.Fatalf("queueing id1 = %+v, want 1 submitted", res)
 	}
 	res, err := as.RecomputeAll()
 	if err != nil {
@@ -1356,17 +1377,17 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 	inFlight, maxInFlight := 0, 0
 	var rebuilds, rebuildIdx int
 
-	// The gate: an in-flight single run holds the slot while the batch
+	// The gate: an in-flight run holds the slot while the batch
 	// queues behind it.
 	started, release := make(chan struct{}), make(chan struct{})
-	if !rc.submit(99, false, rec.emit, func() error {
+	if sub, _ := rc.submitBatch([]int64{99}, nil, rec.emit, func(int64) error {
 		mu.Lock()
 		runs[99]++
 		mu.Unlock()
 		close(started)
 		<-release
 		return nil
-	}) {
+	}, nil); sub != 1 {
 		t.Fatal("gate submit was deduped")
 	}
 	<-started // 99 is running, inside compute()
@@ -1465,8 +1486,8 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 
 // TestRecomputeRunnerBatchSkipsInFlight: an id already running when the
 // batch resolves is SKIPPED — never double-run — and it does not join
-// the batch (its own run owns its career rebuild), so the batch's
-// deferred rebuild still fires exactly once for the members it accepted.
+// the batch, so the batch's deferred rebuild still fires exactly once for
+// the members it accepted.
 func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	rec := &recRecorder{}
 	rc := &recomputeRunner{}
@@ -1476,14 +1497,14 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	rebuilds := 0
 
 	started, release := make(chan struct{}), make(chan struct{})
-	if !rc.submit(7, false, rec.emit, func() error {
+	if sub, _ := rc.submitBatch([]int64{7}, nil, rec.emit, func(int64) error {
 		mu.Lock()
 		runs[7]++
 		mu.Unlock()
 		close(started)
 		<-release
 		return nil
-	}) {
+	}, nil); sub != 1 {
 		t.Fatal("gate submit was deduped")
 	}
 	<-started
@@ -1516,7 +1537,7 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 		t.Errorf("runs = %v, want {7:1 8:1} (no double run for the skipped id)", runs)
 	}
 	if rebuilds != 1 {
-		t.Errorf("career rebuilds = %d, want 1 (only the batch member's own — the in-flight single run owns its rebuild)", rebuilds)
+		t.Errorf("career rebuilds = %d, want 1 (only the accepted member's own — the in-flight run carries no rebuild)", rebuilds)
 	}
 }
 
@@ -1528,7 +1549,7 @@ func TestQueuedBatchAnnouncesEachMatchOnce(t *testing.T) {
 	rec := &recRecorder{}
 	rc := &recomputeRunner{}
 	started, release := make(chan struct{}), make(chan struct{})
-	if !rc.submit(1000, false, rec.emit, func() error { close(started); <-release; return nil }) {
+	if sub, _ := rc.submitBatch([]int64{1000}, nil, rec.emit, func(int64) error { close(started); <-release; return nil }, nil); sub != 1 {
 		t.Fatal("gate submit was deduped")
 	}
 	<-started

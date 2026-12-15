@@ -164,8 +164,6 @@ export const MatchService = {
   GetSoundEventPresence: rec('GetSoundEventPresence'),
 };
 export const AnalyticsService = {
-  // Background recompute (the cache tests pin its completion-driven flush).
-  RecomputeAnalysis: rec('RecomputeAnalysis'),
   // The BULK twin: resolves the behind set server-side, answers
   // {submitted, skipped, total} — kicked by a rules save (Settings'
   // saveCfg, save = recompute).

@@ -99,7 +99,7 @@ export function errText(e) {
 // those reads return and emits no event of its own, so without this
 // flush a rules edit served stale Combat/profile numbers until some
 // unrelated spectra:* event.
-// RecomputeAnalysis deliberately left that group: it SUBMITS a background
+// recomputeAll deliberately left that group: it SUBMITS a background
 // compute and resolves at submission, so its invalidation rides
 // spectra:analysis-done — completion, not submission (listener beside the
 // wrapper below).
@@ -779,24 +779,20 @@ export function getEquipmentCatalog() {
   return recordIn('library', 'GetEquipmentCatalog', [], {}, () => AnalyticsService.GetEquipmentCatalog());
 }
 // Recompute SUBMITS a background recompute — Go (analyticservice.go
-// RecomputeAnalysis) returns as soon as the run is queued, so the caller
+// RecomputeAll) returns as soon as the runs are queued, so the caller
 // resolves at SUBMISSION and the compute keeps running behind it. The
 // read cache is therefore NOT flushed here: flushing now would let the
 // next read re-cache pre-compute rows and serve them stale once the
 // compute lands. The invalidation moved to the spectra:analysis-done
 // listener BELOW — completion, not submission (the ordering rule the old
 // post-return invalidate() encoded).
-export function recomputeAnalysis(matchId) {
-  return AnalyticsService.RecomputeAnalysis(matchId);
-}
 
-// recomputeAll is the BULK twin of recomputeAnalysis: it resolves the
-// behind set SERVER-side (the button can never act on a stale client
-// list), captures the config ONCE for the batch, and returns
-// {submitted, skipped, total} at submission (submitted + skipped ===
-// total). Same ordering rule as recomputeAnalysis: NOT a flush point —
-// submission changes no row; the per-match spectra:analysis-done events
-// (listener below) flush as each member completes.
+// recomputeAll resolves the behind set SERVER-side (the button can never
+// act on a stale client list), captures the config ONCE for the batch, and
+// returns {submitted, skipped, total} at submission (submitted + skipped
+// === total). NOT a flush point — submission changes no row; the per-match
+// spectra:analysis-done events (listener below) flush as each member
+// completes.
 export function recomputeAll() {
   return AnalyticsService.RecomputeAll();
 }

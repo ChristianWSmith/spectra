@@ -142,74 +142,6 @@ func TestVisibilityRunTakesTokenBeforeComputeSlot(t *testing.T) {
 	}
 }
 
-// The single-match path (RecomputeAnalysis) marks a run as visibility
-// only when its encounter windows are stale: inside the compute a stale
-// run holds ONE token alongside the slot, a current run holds the slot
-// and no token.
-func TestSingleRunTakesTokenOnlyWhenVisibilityIsStale(t *testing.T) {
-	b := budget.New(1)
-	b.SetHeadroom(0)
-	var r recomputeRunner
-	r.useBudget(b)
-	r.useComputeLock(&sync.Mutex{})
-
-	closed := make(chan struct{})
-	close(closed)
-	var mu sync.Mutex
-	slotHeld := map[int64]bool{}
-	tokenHeld := map[int64]bool{}
-	done := make(chan struct{}, 2)
-	emit := func(name string, payload any) {
-		if name == eventAnalysisDone {
-			done <- struct{}{}
-		}
-	}
-	probe := func(id int64) func() error {
-		return func() error {
-			acquired := r.gate().TryLock()
-			if acquired {
-				r.gate().Unlock()
-			}
-			token := !b.AcquireWait(closed)
-			if !token {
-				b.Release()
-			}
-			mu.Lock()
-			slotHeld[id] = !acquired
-			tokenHeld[id] = token
-			mu.Unlock()
-			return nil
-		}
-	}
-	if !r.submit(1, true, emit, probe(1)) {
-		t.Fatal("the stale submit was deduped")
-	}
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the visibility run did not finish")
-	}
-	if !r.submit(2, false, emit, probe(2)) {
-		t.Fatal("the current submit was deduped")
-	}
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the current run did not finish")
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !slotHeld[1] || !slotHeld[2] {
-		t.Errorf("slot held = %v, want both runs under the compute slot", slotHeld)
-	}
-	if !tokenHeld[1] {
-		t.Errorf("token held = %v, want the stale (visibility) run inside its token", tokenHeld)
-	}
-	if tokenHeld[2] {
-		t.Errorf("token held = %v, want the current run to take no token", tokenHeld)
-	}
-}
-
 // A stale EncounterBuild stamp is no longer a re-parse: the match is queued for
 // analysis (stale), and a missing analysis sidecar fails that match's run
 // honestly instead of routing it anywhere else.
@@ -307,13 +239,14 @@ func TestRecomputeAllQueuesTheRestWhenOneMapsGeometryCannotBeProbed(t *testing.T
 	}
 }
 
-// The single-match path (RecomputeAnalysis) classifies visibility with the
-// SAME call the batch uses (encbuild.Stale), which republishes the map's
-// current geometry hash before it compares. After a re-export the SQL-only
-// probe (store.EncounterBuildStale: stamp vs the PUBLISHED hash) reads
-// "current", and the run would then build the heavy windows with NO token —
-// the misclassification the owner's visibility exception forbids.
-func TestSingleRecomputeClassifiesAReexportedMapAsVisibility(t *testing.T) {
+// The batch classifies visibility with encbuild.Stale, which republishes
+// the map's current geometry hash before it compares. After a re-export
+// the SQL-only probe (store.EncounterBuildStale: stamp vs the PUBLISHED
+// hash) reads "current", and the run would then build the heavy windows
+// with NO token — the misclassification the owner's visibility exception
+// forbids. (The single-match path that first carried this pin is gone,
+// owner 2026-12-14; the classification lives in submitBehindBatch.)
+func TestRecomputeBatchClassifiesAReexportedMapAsVisibility(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "singlerecomputereexport.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -355,8 +288,10 @@ func TestSingleRecomputeClassifiesAReexportedMapAsVisibility(t *testing.T) {
 	b.Acquire()
 	as.budget = b
 
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis: %v", err)
+	if res, err := as.submitBehindBatch([]int64{id}); err != nil {
+		t.Fatalf("submitBehindBatch: %v", err)
+	} else if res.Submitted != 1 {
+		t.Fatalf("submitBehindBatch = %+v, want 1 submitted", res)
 	}
 	deadline := time.Now().Add(300 * time.Millisecond)
 	for time.Now().Before(deadline) {

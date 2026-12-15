@@ -226,29 +226,6 @@ test('onAnalysisDone delivers the {matchId, error} payload and unsubscribes', ()
   assert.equal(seen.length, 1, 'the unsubscribe detaches the callback');
 });
 
-// The invalidation-ORDERING rule: the wrapper submits a background
-// compute and resolves at submission, so it must NOT flush then (a read
-// issued during the compute would re-cache pre-compute rows) — the
-// completion event is the flush point.
-test('recomputeAnalysis invalidates at completion, not submission', async () => {
-  services.invalidate();
-  bindings.resetCalls();
-  const first = services.getMatch(7);
-  await first;
-
-  await services.recomputeAnalysis(7); // submission only (Go returns at queue time)
-  const during = services.getMatch(7);
-  assert.equal(during, first, 'submission alone must not flush');
-  await during;
-  assert.equal(bindings.callCount('GetMatch'), 1, 'still one call before completion');
-
-  fire('spectra:analysis-done', { matchId: 7, error: '' });
-  const after = services.getMatch(7);
-  assert.notEqual(after, first, 'completion must flush');
-  await after;
-  assert.equal(bindings.callCount('GetMatch'), 2);
-});
-
 test('invalidate() flushes explicitly (recompute/reprocess call sites)', async () => {
   services.invalidate();
   bindings.resetCalls();
@@ -366,10 +343,9 @@ test('the behind facet flows through list/page/count filter normalization', asyn
   assert.equal(bindings.callCount('ListMatchesPage'), 2);
 });
 
-// recomputeAll is submission-only like recomputeAnalysis: it resolves at
-// queue time and must NOT flush (the completion flush rides each member's
-// spectra:analysis-done — invalidating at submission would let a read
-// re-cache pre-compute rows).
+// recomputeAll is submission-only: it resolves at queue time and must NOT
+// flush (the completion flush rides each member's spectra:analysis-done —
+// invalidating at submission would let a read re-cache pre-compute rows).
 test('recomputeAll invalidates at completion, not submission', async () => {
   services.invalidate();
   bindings.resetCalls();
