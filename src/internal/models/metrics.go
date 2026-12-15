@@ -34,7 +34,8 @@ type MetricRow struct {
 	// Direction is the side a larger value favours: higher|lower|neutral (neutral = no side). Builtin
 	// rows carry it from the schema seeds; user and plugin rows are neutral.
 	Direction string `json:"direction"`
-	// CareerTwin is the career metric whose value is this match metric's window mean ('' = none).
+	// CareerTwin is the pooled career metric shown as the trend panel's reference line (never a
+	// window mean; '' = none).
 	CareerTwin string `json:"careerTwin"`
 	Doc        string `json:"doc"`
 	Origin     string `json:"origin"` // builtin|user|plugin
