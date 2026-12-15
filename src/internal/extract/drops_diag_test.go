@@ -52,8 +52,8 @@ type dropDiagEntry struct {
 	round       int
 	player      string
 	weapon      string // pickup rows only
-	inv         []analytics.InventoryItem
-	lastInv     []analytics.InventoryItem
+	inv         []models.InventoryItem
+	lastInv     []models.InventoryItem
 	lastHeld    string
 	aliveAtKill bool
 	hasPos      bool // victim position at the kill (the drop row's evidence)
@@ -115,13 +115,13 @@ func diagDrops(t *testing.T, path string) {
 	round := 0
 	// Per-frame last-known inventory / last-held util / kit possession,
 	// reset every round (the same reset home the production path uses).
-	lastInv := map[uint64][]analytics.InventoryItem{}
+	lastInv := map[uint64][]models.InventoryItem{}
 	lastHeld := map[uint64]string{}
 	lastKit := map[uint64]bool{}
 
 	p.RegisterEventHandler(func(events.RoundStart) {
 		round++
-		lastInv = map[uint64][]analytics.InventoryItem{}
+		lastInv = map[uint64][]models.InventoryItem{}
 		lastHeld = map[uint64]string{}
 		lastKit = map[uint64]bool{}
 		seq = append(seq, dropDiagEntry{tick: p.GameState().IngameTick(), typ: "round_start", round: round})
@@ -423,7 +423,7 @@ func diagDrops(t *testing.T, path string) {
 }
 
 // sameItems compares two inventories (names + ammo, in order).
-func sameItems(a, b []analytics.InventoryItem) bool {
+func sameItems(a, b []models.InventoryItem) bool {
 	if len(a) != len(b) {
 		return false
 	}

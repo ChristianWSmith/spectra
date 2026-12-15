@@ -1,7 +1,6 @@
 package extract
 
 import (
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 )
@@ -49,9 +48,9 @@ import (
 // re-derives the util or the kit rule.
 
 // inventoryItem is the victim's inventory entry the drop rule reads
-// (analytics.InventoryItem — the pure rule lives in analytics, see
-// deathdrops_rule.go).
-type inventoryItem = analytics.InventoryItem
+// (models.InventoryItem — the extract/store contract type; the pure
+// rule lives in analytics, see deathdrops_rule.go).
+type inventoryItem = models.InventoryItem
 
 // dropCat classifies a canonical weapon name for the drop rows: "util"
 // for the canonical grenades, "gun" for firearms, "kit" for the defuse

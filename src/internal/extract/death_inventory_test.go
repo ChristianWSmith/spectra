@@ -4,12 +4,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 func TestDeathInventoryRows(t *testing.T) {
-	inv := []analytics.InventoryItem{
+	inv := []models.InventoryItem{
 		{Name: "AK-47", Mag: 12, Reserve: 60},
 		{Name: "Glock-18", Mag: 17, Reserve: 40},
 		{Name: "Smoke Grenade"},

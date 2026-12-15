@@ -25,21 +25,21 @@ var dropTestPrices = map[string]int{
 // (TestDiagDropInventoryAtKill) exercises the same code against real
 // inventories.
 func TestInferDeathDrops(t *testing.T) {
-	gun := func(name string, mag, res int) InventoryItem {
-		return InventoryItem{Name: name, Mag: mag, Reserve: res}
+	gun := func(name string, mag, res int) models.InventoryItem {
+		return models.InventoryItem{Name: name, Mag: mag, Reserve: res}
 	}
-	nade := func(name string) InventoryItem { return InventoryItem{Name: name} }
+	nade := func(name string) models.InventoryItem { return models.InventoryItem{Name: name} }
 
 	cases := []struct {
 		name     string
-		inv      []InventoryItem
+		inv      []models.InventoryItem
 		lastHeld string
 		hasKit   bool
 		want     []DropDecision
 	}{
 		{
 			name: "primary wins over secondary",
-			inv:  []InventoryItem{gun("Glock-18", 20, 120), gun("AK-47", 30, 90), nade("Smoke Grenade")},
+			inv:  []models.InventoryItem{gun("Glock-18", 20, 120), gun("AK-47", 30, 90), nade("Smoke Grenade")},
 			want: []DropDecision{
 				{Name: "AK-47", Cat: "gun", Mag: 30, Reserve: 90},
 				{Name: "Smoke Grenade", Cat: "util"},
@@ -47,49 +47,49 @@ func TestInferDeathDrops(t *testing.T) {
 		},
 		{
 			name: "first primary in inventory order wins",
-			inv:  []InventoryItem{gun("AWP", 5, 30), gun("AK-47", 17, 90)},
+			inv:  []models.InventoryItem{gun("AWP", 5, 30), gun("AK-47", 17, 90)},
 			want: []DropDecision{{Name: "AWP", Cat: "gun", Mag: 5, Reserve: 30}},
 		},
 		{
 			name: "secondary only when no primary",
-			inv:  []InventoryItem{gun("Desert Eagle", 7, 35), gun("USP-S", 12, 24)},
+			inv:  []models.InventoryItem{gun("Desert Eagle", 7, 35), gun("USP-S", 12, 24)},
 			want: []DropDecision{{Name: "Desert Eagle", Cat: "gun", Mag: 7, Reserve: 35}},
 		},
 		{
 			name: "knife-only death drops no gun",
-			inv:  []InventoryItem{{Name: "Knife"}},
+			inv:  []models.InventoryItem{{Name: "Knife"}},
 		},
 		{
 			name: "no util in inventory → no util drop",
-			inv:  []InventoryItem{gun("AK-47", 30, 90)},
+			inv:  []models.InventoryItem{gun("AK-47", 30, 90)},
 			want: []DropDecision{{Name: "AK-47", Cat: "gun", Mag: 30, Reserve: 90}},
 		},
 		{
 			name: "last-held util beats price",
-			inv:  []InventoryItem{nade("HE Grenade"), nade("Flashbang"), nade("Incendiary Grenade")},
+			inv:  []models.InventoryItem{nade("HE Grenade"), nade("Flashbang"), nade("Incendiary Grenade")},
 			// Flashbang ($200) is the cheapest — held-last still wins.
 			lastHeld: "Flashbang",
 			want:     []DropDecision{{Name: "Flashbang", Cat: "util"}},
 		},
 		{
 			name:     "last-held util no longer carried → most expensive",
-			inv:      []InventoryItem{nade("Flashbang"), nade("Smoke Grenade")},
+			inv:      []models.InventoryItem{nade("Flashbang"), nade("Smoke Grenade")},
 			lastHeld: "HE Grenade", // thrown earlier this round
 			want:     []DropDecision{{Name: "Smoke Grenade", Cat: "util"}},
 		},
 		{
 			name: "never held a util → most expensive",
-			inv:  []InventoryItem{nade("Flashbang"), nade("Molotov"), nade("HE Grenade")},
+			inv:  []models.InventoryItem{nade("Flashbang"), nade("Molotov"), nade("HE Grenade")},
 			want: []DropDecision{{Name: "Molotov", Cat: "util"}},
 		},
 		{
 			name: "price tie keeps the first inventory entry",
-			inv:  []InventoryItem{nade("HE Grenade"), nade("Smoke Grenade")},
+			inv:  []models.InventoryItem{nade("HE Grenade"), nade("Smoke Grenade")},
 			want: []DropDecision{{Name: "HE Grenade", Cat: "util"}},
 		},
 		{
 			name: "gun + util together",
-			inv:  []InventoryItem{gun("M4A4", 30, 90), gun("Five-SeveN", 20, 100), nade("Decoy Grenade")},
+			inv:  []models.InventoryItem{gun("M4A4", 30, 90), gun("Five-SeveN", 20, 100), nade("Decoy Grenade")},
 			want: []DropDecision{
 				{Name: "M4A4", Cat: "gun", Mag: 30, Reserve: 90},
 				{Name: "Decoy Grenade", Cat: "util"},
@@ -109,7 +109,7 @@ func TestInferDeathDrops(t *testing.T) {
 		},
 		{
 			name:   "kit rides after gun + util",
-			inv:    []InventoryItem{gun("M4A4", 30, 90), nade("Smoke Grenade")},
+			inv:    []models.InventoryItem{gun("M4A4", 30, 90), nade("Smoke Grenade")},
 			hasKit: true,
 			want: []DropDecision{
 				{Name: "M4A4", Cat: "gun", Mag: 30, Reserve: 90},
@@ -121,7 +121,7 @@ func TestInferDeathDrops(t *testing.T) {
 			// hasKit false (T, or a CT who never bought one) → no kit
 			// row, whatever the inventory says.
 			name: "kit false → no kit decision",
-			inv:  []InventoryItem{gun("AK-47", 30, 90)},
+			inv:  []models.InventoryItem{gun("AK-47", 30, 90)},
 			want: []DropDecision{{Name: "AK-47", Cat: "gun", Mag: 30, Reserve: 90}},
 		},
 	}
@@ -140,7 +140,7 @@ func TestInferDeathDrops(t *testing.T) {
 // split is models.IsUtilityWeapon's — a "util" decision is always a
 // canonical grenade), and that hasKit can only ever yield the kit row.
 func TestInferDeathDropsNeverClassifiesNonItems(t *testing.T) {
-	decisions := InferDeathDrops([]InventoryItem{{Name: "C4"}, {Name: "Knife"}}, "", true, nil)
+	decisions := InferDeathDrops([]models.InventoryItem{{Name: "C4"}, {Name: "Knife"}}, "", true, nil)
 	for _, d := range decisions {
 		if d.Cat != "gun" && d.Cat != "util" && d.Cat != "kit" {
 			t.Fatalf("unexpected cat %q", d.Cat)
@@ -171,7 +171,7 @@ func TestInferDeathDropsNeverClassifiesNonItems(t *testing.T) {
 // gun/util decisions are byte-identical either way (the kit decision is
 // appended last — drops.go inferDeathDrops).
 func TestInferDeathDropsUnpricedUtilNotGuessed(t *testing.T) {
-	inv := []InventoryItem{{Name: "Flashbang"}, {Name: "HE Grenade"}}
+	inv := []models.InventoryItem{{Name: "Flashbang"}, {Name: "HE Grenade"}}
 	for _, d := range InferDeathDrops(inv, "", false, map[string]int{"Flashbang": 200}) {
 		if d.Cat == "util" {
 			t.Errorf("util drop %q inferred with an unpriced candidate", d.Name)
