@@ -779,6 +779,7 @@ type recomputeRunner struct {
 	// token from BEFORE the slot; every other run draws none (owner,
 	// 2026-12-14). nil = unbudgeted no-op (package tests). Adopted before
 	// the first submit (useBudget), beside useComputeLock.
+	// DATA-BOUNDARY-EXCEPTION-3 — Encounter windows are built in analysis from the analysis sidecar + leased render geometry — architectural placement, not an import violation; declared in PRODUCT.md §classes.
 	budget *budget.Budget
 	// jobs is the FIFO of queued runs not yet started, drained by ONE
 	// runner goroutine (drain) that is alive exactly while draining is
