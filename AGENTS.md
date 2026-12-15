@@ -438,10 +438,10 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 - **Scope is the reserved binds.** `:match_id` (match grain), `:steam_id`
   (career grain) and `:round` (round grain, always with `:match_id`) say
   which units a metric's stored rows are keyed by (`internal/store/metric_scope.go`).
-  A metric with no binds is library-wide. The `metrics` table still has
-  legacy `scope`, `subject` and `partition` columns, and `ValidateExpr`
-  still takes them. Their removal is axed (owner, 2026-12-04); the
-  binds are the rule.
+  A metric with no binds is library-wide. Scope is derived from the expr's
+  binds (`ScopeOfExpr`); there are no legacy `scope`, `subject` or
+  `partition` columns (ruling 51), and `ValidateExpr` takes the statement
+  alone — the binds are the rule.
 - **Touched tables.** The save derives the physical tables the statement
   reads and stores them on the metric row (`metrics.touched`, comma-joined).
   The set is derived from the SQL and never versioned. A builtin's touched
