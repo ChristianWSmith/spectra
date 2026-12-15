@@ -466,25 +466,30 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 //
 // CLASS (step 2.8): Durable (plan 2.2 — a user's zone set is not
 // re-derivable, so a pending one is journaled and flushed, never
-// discarded at shutdown). Every refusal runs in saveUserZoneSetGate on
-// the fence BEFORE the enqueue, so it returns with no op in the queue and
-// nothing to halt; the apply runs the same gate as the race backstop —
-// the plan's accepted interim until Phase 3.9's admission locks make the
-// race unreachable.
+// discarded at shutdown). Every refusal runs in saveUserZoneSetGate
+// INSIDE the admission (plan 4.5 item 1), so the check and the enqueue
+// are one critical section and a refusal returns with no op in the queue
+// and nothing to halt; the apply runs the same gate as the race
+// backstop.
 func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	set, err := ValidateZoneSet(set)
 	if err != nil {
-		return models.ZoneSet{}, err
-	}
-	if _, err := saveUserZoneSetGate(fencedQuerier{s}, set); err != nil {
 		return models.ZoneSet{}, err
 	}
 	p := &saveUserZoneSetPayload{Set: set}
 	if set.ID == 0 {
 		p.NewID = s.ids.next("zone_sets")
 	}
-	if err := s.runOp(writeback.Durable("save-user-zone-set", "couldn't save the zone set", "",
-		zoneSetOpWrites, p, applySaveUserZoneSet)); err != nil {
+	if err := s.admit(admitLocks(zoneSetOpWrites, zoneSetSaveReads...), func() (writeback.Op, error) {
+		// The gate inside the admission (plan 4.5 item 1): the name
+		// check and the enqueue are one critical section; the apply
+		// re-runs the same gate as the race backstop.
+		if _, err := saveUserZoneSetGate(fencedQuerier{s}, set); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("save-user-zone-set", "couldn't save the zone set", "",
+			zoneSetOpWrites, p, applySaveUserZoneSet), nil
+	}); err != nil {
 		return models.ZoneSet{}, err
 	}
 	return s.GetZoneSet(p.ID)
@@ -507,7 +512,7 @@ func (s *Store) CopyZoneSet(id int64, newName string) (models.ZoneSet, error) {
 // restoreExtractedZoneSetGate is every refusal
 // RestoreExtractedZoneSet's write can raise — an unknown set, a set that
 // is not extracted, a set with no edits — over an arbitrary read surface
-// (pre-enqueue on the fence, again as the apply's first statement).
+// (inside the admission, again as the apply's first statement).
 func restoreExtractedZoneSetGate(q rowQuerier, id int64) (zoneSetOrigin, error) {
 	existing, err := getOriginMap(q, id)
 	if err != nil {
@@ -562,15 +567,17 @@ func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload)
 // not extracted is ErrZoneSetNotExtracted.
 //
 // CLASS (step 2.8): Durable (plan 2.2), with
-// restoreExtractedZoneSetGate running pre-enqueue on the fence and again
-// inside the apply — see SaveUserZoneSet.
+// restoreExtractedZoneSetGate inside the admission and again inside the
+// apply — see SaveUserZoneSet.
 func (s *Store) RestoreExtractedZoneSet(id int64) error {
-	if _, err := restoreExtractedZoneSetGate(fencedQuerier{s}, id); err != nil {
-		return err
-	}
 	p := &restoreExtractedZoneSetPayload{ID: id}
-	return s.runOp(writeback.Durable("restore-extracted-zone-set", "couldn't restore the zone set", "",
-		zoneSetOpWrites, p, applyRestoreExtractedZoneSet))
+	return s.admit(admitLocks(zoneSetOpWrites, zoneSetSaveReads...), func() (writeback.Op, error) {
+		if _, err := restoreExtractedZoneSetGate(fencedQuerier{s}, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("restore-extracted-zone-set", "couldn't restore the zone set", "",
+			zoneSetOpWrites, p, applyRestoreExtractedZoneSet), nil
+	})
 }
 
 // writeOverride stores zones as the override of extracted set id (creating or replacing it) in the
@@ -589,7 +596,7 @@ func writeOverride(tx *sql.Tx, id int64, zones []models.Zone) error {
 
 // deleteZoneSetGate is every refusal DeleteZoneSet's write can raise —
 // an unknown set, a set that is not the user's — over an arbitrary read
-// surface (pre-enqueue on the fence, again as the apply's first
+// surface (inside the admission, again as the apply's first
 // statement). It also hands back the origin and map the write branches
 // on.
 func deleteZoneSetGate(q rowQuerier, id int64) (zoneSetOrigin, error) {
@@ -635,16 +642,17 @@ func applyDeleteZoneSet(tx *sql.Tx, p *deleteZoneSetPayload) error {
 // DeleteZoneSet removes a user set and its zones. The map's selection row (if it named this set)
 // goes with it (ON DELETE CASCADE), so the map falls back. Extracted and plugin sets are refused.
 //
-// CLASS (step 2.8): Durable (plan 2.2), with deleteZoneSetGate running
-// pre-enqueue on the fence and again inside the apply — see
-// SaveUserZoneSet.
+// CLASS (step 2.8): Durable (plan 2.2), with deleteZoneSetGate inside
+// the admission and again inside the apply — see SaveUserZoneSet.
 func (s *Store) DeleteZoneSet(id int64) error {
-	if _, err := deleteZoneSetGate(fencedQuerier{s}, id); err != nil {
-		return err
-	}
 	p := &deleteZoneSetPayload{ID: id}
-	return s.runOp(writeback.Durable("delete-zone-set", "couldn't delete the zone set", "",
-		zoneSetOpWrites, p, applyDeleteZoneSet))
+	return s.admit(admitLocks(zoneSetOpWrites, zoneSetSaveReads...), func() (writeback.Op, error) {
+		if _, err := deleteZoneSetGate(fencedQuerier{s}, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("delete-zone-set", "couldn't delete the zone set", "",
+			zoneSetOpWrites, p, applyDeleteZoneSet), nil
+	})
 }
 
 // upsertExtractedZoneSetPayload is UpsertExtractedZoneSet's op payload:
@@ -686,8 +694,8 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
 	}
 	p := &upsertExtractedZoneSetPayload{MapName: mapName, Zones: zones, NewID: s.ids.next("zone_sets")}
-	if err := s.runOp(writeback.Durable("upsert-extracted-zone-set", "couldn't save the extracted zones", "",
-		zoneSetOpWrites, p, applyUpsertExtractedZoneSet)); err != nil {
+	if err := admitOp(s, "upsert-extracted-zone-set", "couldn't save the extracted zones", "",
+		zoneSetOpWrites, p, applyUpsertExtractedZoneSet); err != nil {
 		return 0, err
 	}
 	return p.ID, nil
@@ -761,7 +769,7 @@ func freeExtractedName(q zoneQueryer, mapName string, self int64) (string, error
 
 // setActiveZoneSetGate is every refusal SetActiveZoneSet's write can
 // raise — an unknown set, a set that belongs to another map — over an
-// arbitrary read surface (pre-enqueue on the fence, again as the apply's
+// arbitrary read surface (inside the admission, again as the apply's
 // first statement).
 func setActiveZoneSetGate(q rowQuerier, mapName string, id int64) (zoneSetOrigin, error) {
 	existing, err := getOriginMap(q, id)
@@ -804,15 +812,16 @@ func applySetActiveZoneSet(tx *sql.Tx, p *setActiveZoneSetPayload) error {
 // SetActiveZoneSet makes set id the map's zone set. The set must be on that map.
 //
 // CLASS (step 2.8): Durable (plan 2.2), with setActiveZoneSetGate
-// running pre-enqueue on the fence and again inside the apply — see
-// SaveUserZoneSet.
+// inside the admission and again inside the apply — see SaveUserZoneSet.
 func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
-	if _, err := setActiveZoneSetGate(fencedQuerier{s}, mapName, id); err != nil {
-		return err
-	}
 	p := &setActiveZoneSetPayload{MapName: mapName, ID: id}
-	return s.runOp(writeback.Durable("set-active-zone-set", "couldn't set the zone set", "",
-		zoneSetOpWrites, p, applySetActiveZoneSet))
+	return s.admit(admitLocks(zoneSetOpWrites, zoneSetSelectReads...), func() (writeback.Op, error) {
+		if _, err := setActiveZoneSetGate(fencedQuerier{s}, mapName, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("set-active-zone-set", "couldn't set the zone set", "",
+			zoneSetOpWrites, p, applySetActiveZoneSet), nil
+	})
 }
 
 // clearActiveZoneSetPayload is ClearActiveZoneSet's op payload.
@@ -840,8 +849,8 @@ func applyClearActiveZoneSet(tx *sql.Tx, p *clearActiveZoneSetPayload) error {
 // Durable (plan 2.2): its apply can only fail on I/O.
 func (s *Store) ClearActiveZoneSet(mapName string) error {
 	p := &clearActiveZoneSetPayload{MapName: mapName}
-	return s.runOp(writeback.Durable("clear-active-zone-set", "couldn't clear the zone set", "",
-		zoneSetOpWrites, p, applyClearActiveZoneSet))
+	return admitOp(s, "clear-active-zone-set", "couldn't clear the zone set", "",
+		zoneSetOpWrites, p, applyClearActiveZoneSet)
 }
 
 // ActiveZoneSet resolves the map's zone set: its selection, else its extracted set, else none

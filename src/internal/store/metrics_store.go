@@ -418,16 +418,14 @@ type metricsExec interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// fencedReads is the read-only statement surface a pre-enqueue
-// validation runs on: the fenced helpers (fenced.go), so a check waits
-// for every pending op that writes the tables it reads before it
-// decides. A save's gates therefore run twice — once here on the
-// caller's goroutine, so a user-facing refusal is returned before any
-// op is enqueued (a Durable apply that refused would halt the writer,
-// plan 4.2), and again inside the apply on the transaction (plan 4.5
-// item 1: the admission locks that make validate-and-enqueue one
-// critical section are Phase 3.9; until then the in-apply run is the
-// race backstop, and the fence is the ordering).
+// fencedReads is the read-only statement surface a validation runs on:
+// the fenced helpers (fenced.go), so a check waits for every pending op
+// that writes the tables it reads before it decides. A save's gates run
+// twice — once here, INSIDE the admission (plan 4.5 item 1), where the
+// check and the enqueue are one critical section and a user-facing
+// refusal returns before any op is enqueued (a Durable apply that
+// refused would halt the writer, plan 4.2), and again inside the apply
+// on the transaction as the race backstop.
 type fencedReads struct{ s *Store }
 
 func (f fencedReads) Query(query string, args ...any) (*sql.Rows, error) {
@@ -523,11 +521,11 @@ func insertMetric(q metricsExec, m models.MetricRow, id int64) (int64, error) {
 // arbitrary read surface: the origin gate, the builtin rename gate, the
 // rename's dangling-reference refusals and the rename-target name
 // check. It returns the stored row the UPDATE writes through (the
-// keep-side direction). It runs pre-enqueue on the fenced surface so a
-// refusal never reaches the writer, and again inside the apply on the
-// transaction — the same gate either way, so the two can never
-// disagree on a single-threaded flow (plan 4.5 item 1; admission locks
-// close the cross-op window in Phase 3.9).
+// keep-side direction). It runs inside the admission on the fenced
+// surface, so a refusal never reaches the writer and no op can be
+// admitted between the check and the save (plan 4.5 item 1), and again
+// inside the apply on the transaction — the same gate either way, so
+// the two can never disagree on a single-threaded flow.
 func metricUpdateGate(q rowQuerier, m models.MetricRow, builtinEdit bool) (models.MetricRow, error) {
 	existing, err := getMetricRow(q, m.ID)
 	if err != nil {
@@ -605,14 +603,52 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 // validateMetricSave is the save's pre-enqueue gate over the fenced
 // surface: every user-facing refusal the save's transaction can raise
 // is raised here first, so it is returned before any op exists (a
-// Durable apply that refused would halt the writer). The apply re-runs
-// the same gates on its transaction as the race backstop.
-func validateMetricSave(q rowQuerier, m models.MetricRow, builtinEdit bool) error {
+// Durable apply that refused would halt the writer). It runs INSIDE the
+// admission (plan 4.5 item 1), so the reads and the enqueue are one
+// critical section; the apply re-runs the same gates on its transaction
+// as the race backstop.
+//
+// deps are the statement's metric() references: they are what the cycle
+// check walks with the stored edges (design §2), so a save whose refs
+// would close a loop is refused here, before the write exists.
+func validateMetricSave(q rowQuerier, m models.MetricRow, builtinEdit bool, deps []string) error {
 	if m.ID > 0 {
-		_, err := metricUpdateGate(q, m, builtinEdit)
+		existing, err := metricUpdateGate(q, m, builtinEdit)
+		if err != nil {
+			return err
+		}
+		return metricCycleFree(q, m.Name, existing.Name, deps)
+	}
+	if err := metricNameFree(q, m.Name); err != nil {
 		return err
 	}
-	return metricNameFree(q, m.Name)
+	return metricCycleFree(q, m.Name, "", deps)
+}
+
+// metricCycleFree refuses a save whose references would close a cycle
+// through the metric being saved. The graph is the stored edges, with
+// the saved metric's own out-edges replaced by its new references (and
+// its old name's edges dropped on a rename); FindCycle walks it, and a
+// self-reference is the one-node cycle. This is the service-level check
+// moved into the save's admission (plan 4.5 item 1): reading the graph
+// and writing it used to be two transactions, so two concurrent saves
+// could each pass and close the loop between them.
+func metricCycleFree(q rowQuerier, name, oldName string, refs []string) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	edges, err := metricEdges(q)
+	if err != nil {
+		return err
+	}
+	if oldName != "" && oldName != name {
+		delete(edges, oldName)
+	}
+	edges[name] = refs
+	if cycle := FindCycle(name, edges); cycle != nil {
+		return fmt.Errorf("metric %q would reference itself through a cycle (%s); remove one of the references", name, strings.Join(cycle, " -> "))
+	}
+	return nil
 }
 
 // deleteMetricGate is every refusal a delete can raise — the row must
@@ -681,27 +717,17 @@ func applyMetricDelete(tx *sql.Tx, p metricDeleteOp) error {
 // DeleteMetric removes one definition; builtins are protected (contract:
 // "builtin protected"), unknown ids yield ErrNotFound. Plugin rows are
 // removable by the API — the plugin host re-seeds them on enable. The
-// refusals run on the fence before the delete is enqueued; the apply
-// re-runs the same gate on its transaction.
+// refusals run INSIDE the admission (plan 4.5 item 1); the apply
+// re-runs the same gate on its transaction as the race backstop.
 func (s *Store) DeleteMetric(id int64) error {
-	if _, err := deleteMetricGate(fencedReads{s}, id); err != nil {
-		return err
-	}
 	p := metricDeleteOp{ID: id, out: &metricDeleteResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"metric.delete", "metric.delete", fmt.Sprintf("%d", id), metricDeleteWrites, p, applyMetricDelete,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't delete the metric: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it; a failure with no
-		// recorded apply error wears the writer's error.
-		if p.out.Err != nil {
-			return p.out.Err
+	if err := s.admit(admitLocks(metricDeleteWrites, metricDeleteReads...), func() (writeback.Op, error) {
+		if _, err := deleteMetricGate(fencedReads{s}, id); err != nil {
+			return writeback.Op{}, err
 		}
-		return fmt.Errorf("couldn't delete the metric: %w", werr)
+		return writeback.Durable("metric.delete", "metric.delete", fmt.Sprintf("%d", id), metricDeleteWrites, p, applyMetricDelete), nil
+	}); err != nil {
+		return err
 	}
 	return nil
 }
@@ -846,13 +872,12 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 		}
 		m.RunExpr = run
 	}
-	// Every refusal the save can raise, on the fence, before the op
-	// exists: a Durable apply that refused would halt the writer (plan
-	// 4.2), and the admission locks that make this check and the enqueue
-	// one critical section are Phase 3.9.
-	if err := validateMetricSave(fencedReads{s}, m, ov != nil); err != nil {
-		return models.MetricRow{}, err
-	}
+	// Every refusal the save can raise runs INSIDE the admission (plan
+	// 4.5 item 1): the reads (name, update gate, cycle) and the enqueue
+	// are one critical section, so nothing can be admitted between a
+	// passed check and this save. A Durable apply that refused would
+	// halt the writer (plan 4.2), so the refusal has to come back here;
+	// the apply re-runs the same gates as the race backstop.
 	p := metricSaveOp{M: m, Deps: deps, SemanticBump: semanticBump, Ov: ov, RunExpr: m.RunExpr, Touched: m.Touched, out: &metricSaveResult{}}
 	if m.ID == 0 {
 		// A create's row id comes from the allocator (plan 4.5 item 2):
@@ -860,20 +885,14 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 		// in NewID for the apply to insert.
 		p.NewID = s.ids.next("metrics")
 	}
-	tk, err := s.enqueue(writeback.Durable(
-		"metric.save", "metric.save", m.Name, metricSaveWrites(ov), p, applyMetricSave,
-	))
-	if err != nil {
-		return models.MetricRow{}, fmt.Errorf("couldn't save the metric: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it; a failure with no
-		// recorded apply error wears the writer's error.
-		if p.out.Err != nil {
-			return models.MetricRow{}, p.out.Err
+	writes := metricSaveWrites(ov)
+	if err := s.admit(admitLocks(writes, metricSaveReads...), func() (writeback.Op, error) {
+		if err := validateMetricSave(fencedReads{s}, m, ov != nil, deps); err != nil {
+			return writeback.Op{}, err
 		}
-		return models.MetricRow{}, fmt.Errorf("couldn't save the metric: %w", werr)
+		return writeback.Durable("metric.save", "metric.save", m.Name, writes, p, applyMetricSave), nil
+	}); err != nil {
+		return models.MetricRow{}, err
 	}
 	return s.GetMetric(p.out.ID)
 }
@@ -952,12 +971,13 @@ func metricDependents(q rowQuerier, name string) ([]models.MetricRow, error) {
 	return out, nil
 }
 
-// ListMetricEdges returns the whole dependency graph keyed by metric
-// name (name → the names its expression references), both levels sorted
-// — the pure cycle check's input (design §2: a save walks {existing
-// edges} ∪ {the saved metric's new refs}).
-func (s *Store) ListMetricEdges() (map[string][]string, error) {
-	rows, err := s.query(
+// metricEdges loads the whole dependency graph keyed by metric name
+// (name → the names its expression references), both levels sorted —
+// the pure cycle check's input (design §2: a save walks {existing
+// edges} ∪ {the saved metric's new refs}). It runs on any read surface:
+// the fenced one a validation reads through, or the store's own.
+func metricEdges(q rowQuerier) (map[string][]string, error) {
+	rows, err := q.Query(
 		`SELECT m.name, d.dep_name FROM metric_deps d
 		 JOIN metrics m ON m.id = d.metric_id
 		 ORDER BY m.name ASC, d.dep_name ASC`,
@@ -978,4 +998,11 @@ func (s *Store) ListMetricEdges() (map[string][]string, error) {
 		return nil, fmt.Errorf("couldn't load the metric dependency graph: %w", err)
 	}
 	return out, nil
+}
+
+// ListMetricEdges returns the whole dependency graph on the store's own
+// fenced read surface (metricEdges over it) — the read the cycle rule
+// and the read gate take outside a save.
+func (s *Store) ListMetricEdges() (map[string][]string, error) {
+	return metricEdges(fencedReads{s})
 }

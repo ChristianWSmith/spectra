@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-
-	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Storage for user components and layout placements (`components` and
@@ -129,8 +127,8 @@ func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
 		}
 	}
 	p := &setPlacementsPayload{Surface: surface, Rows: rows}
-	return s.runOp(writeback.Durable("set-placements", "couldn't save the layout", "",
-		[]string{"layout_placements"}, p, applySetPlacements))
+	return admitOp(s, "set-placements", "couldn't save the layout", "",
+		[]string{"layout_placements"}, p, applySetPlacements)
 }
 
 // resetPlacementsPayload is ResetPlacements's op payload.
@@ -158,8 +156,8 @@ func (s *Store) ResetPlacements(surface string) error {
 		return fmt.Errorf("a placement needs a surface")
 	}
 	p := &resetPlacementsPayload{Surface: surface}
-	return s.runOp(writeback.Durable("reset-placements", "couldn't reset the layout", "",
-		[]string{"layout_placements"}, p, applyResetPlacements))
+	return admitOp(s, "reset-placements", "couldn't reset the layout", "",
+		[]string{"layout_placements"}, p, applyResetPlacements)
 }
 
 // checkPlacementProps accepts an empty string (stored as "{}") or a JSON

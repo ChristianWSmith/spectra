@@ -197,17 +197,18 @@ func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error
 // CLASS (step 2.8): Durable (plan 2.2 — an authored template is not
 // re-derivable, so a pending one is journaled and flushed, never
 // discarded at shutdown). Every refusal runs in createReportTemplateGate
-// on the fence BEFORE the enqueue, so it returns with no op in the queue
-// and nothing to halt; the apply runs the same gate as the race
-// backstop — the plan's accepted interim until Phase 3.9's admission
-// locks make the race unreachable.
+// INSIDE the admission (plan 4.5 item 1), so the check and the enqueue
+// are one critical section; the apply runs the same gate as the race
+// backstop.
 func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
-	if err := createReportTemplateGate(fencedQuerier{s}, t); err != nil {
-		return ReportTemplateRow{}, err
-	}
 	p := &createReportTemplatePayload{T: t}
-	if err := s.runOp(writeback.Durable("create-report-template", "couldn't save the report template", "",
-		[]string{"report_templates"}, p, applyCreateReportTemplate)); err != nil {
+	if err := s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {
+		if err := createReportTemplateGate(fencedQuerier{s}, t); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("create-report-template", "couldn't save the report template", "",
+			[]string{"report_templates"}, p, applyCreateReportTemplate), nil
+	}); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	if p.dup {
@@ -269,15 +270,17 @@ func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error
 // lives on id).
 //
 // CLASS (step 2.8): Durable for the reason CreateReportTemplate gives,
-// with updateReportTemplateGate running pre-enqueue on the fence and
-// again inside the apply.
+// with updateReportTemplateGate inside the admission and again inside
+// the apply as the race backstop.
 func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
-	if err := updateReportTemplateGate(fencedQuerier{s}, t); err != nil {
-		return ReportTemplateRow{}, err
-	}
 	p := &updateReportTemplatePayload{T: t}
-	if err := s.runOp(writeback.Durable("update-report-template", "couldn't update the report template", "",
-		[]string{"report_templates"}, p, applyUpdateReportTemplate)); err != nil {
+	if err := s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {
+		if err := updateReportTemplateGate(fencedQuerier{s}, t); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("update-report-template", "couldn't update the report template", "",
+			[]string{"report_templates"}, p, applyUpdateReportTemplate), nil
+	}); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	if p.notFound {
@@ -310,8 +313,8 @@ func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error
 // have no row to delete).
 func (s *Store) DeleteReportTemplate(id string) error {
 	p := &deleteReportTemplatePayload{ID: scrub(id)}
-	if err := s.runOp(writeback.Durable("delete-report-template", "couldn't delete the report template", "",
-		[]string{"report_templates"}, p, applyDeleteReportTemplate)); err != nil {
+	if err := admitOp(s, "delete-report-template", "couldn't delete the report template", "",
+		[]string{"report_templates"}, p, applyDeleteReportTemplate); err != nil {
 		return err
 	}
 	if p.notFound {

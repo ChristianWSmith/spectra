@@ -200,7 +200,7 @@ func Open(path string) (*Store, error) {
 	// transition for rows no process owns; its Writes is the canonical
 	// flip's set (setMatchStatusWrites), never a copy of the mark breadth.
 	m := &repairMatchesPayload{}
-	if err := s.runOp(writeback.Durable("repair-matches", "couldn't restore the interrupted matches", "", setMatchStatusWrites, m, applyRepairMatches)); err != nil {
+	if err := admitOp(s, "repair-matches", "couldn't restore the interrupted matches", "", setMatchStatusWrites, m, applyRepairMatches); err != nil {
 		return fail(err)
 	}
 	// The flip moved matches in or out of the ready pools, so the career
@@ -246,7 +246,7 @@ func Open(path string) (*Store, error) {
 // table. Its apply reports nothing back: unlike a status flip, a job
 // failure marks no metric, so the op's Writes is the jobs table alone.
 func (s *Store) repairInterruptedJobs() error {
-	return s.runOp(writeback.Durable("repair-jobs", "couldn't restore the interrupted jobs", "", []string{"jobs"}, struct{}{}, applyRepairJobs))
+	return admitOp(s, "repair-jobs", "couldn't restore the interrupted jobs", "", []string{"jobs"}, struct{}{}, applyRepairJobs)
 }
 
 // applyRepairJobs is the jobs repair's apply: one UPDATE inside the

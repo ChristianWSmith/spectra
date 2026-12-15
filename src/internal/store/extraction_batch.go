@@ -262,8 +262,8 @@ func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) err
 // timestamp, and a run's marker must land whatever else is queued.
 func (s *Store) MarkExtractionPending(reason string) error {
 	p := &markExtractionPendingPayload{Reason: reason}
-	return s.runOp(writeback.Durable("mark-extraction-pending", "couldn't record the pending extraction", "",
-		[]string{"extraction_pending"}, p, applyMarkExtractionPending))
+	return admitOp(s, "mark-extraction-pending", "couldn't record the pending extraction", "",
+		[]string{"extraction_pending"}, p, applyMarkExtractionPending)
 }
 
 // ExtractionPending reports whether a promoted run's database payload is still unapplied, and the

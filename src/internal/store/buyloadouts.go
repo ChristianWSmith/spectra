@@ -226,8 +226,8 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 		return false, nil
 	}
 	p := &setEquipmentPricesPayload{Prices: prices}
-	if err := s.runOp(writeback.Durable("set-equipment-prices", "couldn't save the equipment prices", "",
-		equipmentPriceWrites, p, applySetEquipmentPrices)); err != nil {
+	if err := admitOp(s, "set-equipment-prices", "couldn't save the equipment prices", "",
+		equipmentPriceWrites, p, applySetEquipmentPrices); err != nil {
 		return false, err
 	}
 	return p.changed, nil

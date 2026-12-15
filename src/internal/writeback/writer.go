@@ -263,14 +263,43 @@ func (w *Writer) Replay(seq uint64, op Op) error {
 // acknowledgements collect into one group commit while Seal still waits
 // for every in-flight admission.
 func (w *Writer) Enqueue(op Op) (Ticket, error) {
+	w.admitMu.RLock()
+	defer w.admitMu.RUnlock()
+	return w.enqueueGated(op)
+}
+
+// Admit runs build while the admission gate is held in read mode and
+// enqueues the op it returns (plan 4.5 item 1). It is what makes a
+// validation and its enqueue ONE critical section: the gate covers the
+// whole callback, so Seal waits for a validation that is in flight, and
+// nothing can be refused (or admitted) between a passed check and the
+// enqueue it belongs to. A build error is returned with no op and
+// without touching the queue; the caller's validation error therefore
+// arrives unchanged.
+//
+// The gate is held while build runs, so build must not enqueue — a
+// nested Admit would take the same read lock again, and Go's RWMutex
+// deadlocks a second reader when a writer is queued between them. The
+// store's admit (internal/store/admit.go) is the only caller.
+func (w *Writer) Admit(build func() (Op, error)) (Ticket, error) {
+	w.admitMu.RLock()
+	defer w.admitMu.RUnlock()
+	op, err := build()
+	if err != nil {
+		return Ticket{}, err
+	}
+	return w.enqueueGated(op)
+}
+
+// enqueueGated is Enqueue's body, run with the admission gate already
+// held by the caller.
+func (w *Writer) enqueueGated(op Op) (Ticket, error) {
 	switch {
 	case op.OutsideTx && op.ApplyDB == nil:
 		return Ticket{}, errors.New("writeback: outside-transaction op has no ApplyDB function")
 	case !op.OutsideTx && op.Apply == nil:
 		return Ticket{}, errors.New("writeback: op has no Apply function")
 	}
-	w.admitMu.RLock()
-	defer w.admitMu.RUnlock()
 	ticket, wait, err := w.enqueueLocked(op)
 	if err != nil {
 		return ticket, err

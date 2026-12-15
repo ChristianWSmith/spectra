@@ -677,8 +677,8 @@ func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 		e.RanAt = time.Now()
 	}
 	p := &appendQueryHistoryPayload{E: e, NewID: s.ids.next("query_history")}
-	return s.runOp(writeback.Durable("append-query-history", "couldn't save the query history", "",
-		[]string{"query_history"}, p, applyAppendQueryHistory))
+	return admitOp(s, "append-query-history", "couldn't save the query history", "",
+		[]string{"query_history"}, p, applyAppendQueryHistory)
 }
 
 // ListQueryHistory returns runs newest-first (limit ≤0 → cap).
@@ -735,8 +735,8 @@ func applyDeleteQueryHistory(tx *sql.Tx, p *deleteQueryHistoryPayload) error {
 // untouched (it runs on append).
 func (s *Store) DeleteQueryHistory(id int64) error {
 	p := &deleteQueryHistoryPayload{ID: id}
-	if err := s.runOp(writeback.Durable("delete-query-history", "couldn't delete the query history entry", "",
-		[]string{"query_history"}, p, applyDeleteQueryHistory)); err != nil {
+	if err := admitOp(s, "delete-query-history", "couldn't delete the query history entry", "",
+		[]string{"query_history"}, p, applyDeleteQueryHistory); err != nil {
 		return err
 	}
 	if p.notFound {
@@ -757,8 +757,8 @@ func applyClearHistory(tx *sql.Tx, _ struct{}) error {
 // ClearHistory wipes the console history. Durable (plan 2.2): the wipe is
 // persisted user data and its apply can only fail on I/O.
 func (s *Store) ClearHistory() error {
-	return s.runOp(writeback.Durable("clear-query-history", "couldn't clear the query history", "",
-		[]string{"query_history"}, struct{}{}, applyClearHistory))
+	return admitOp(s, "clear-query-history", "couldn't clear the query history", "",
+		[]string{"query_history"}, struct{}{}, applyClearHistory)
 }
 
 // ---- saved queries (write handle; unique names) ----
@@ -847,14 +847,41 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // the unique-name constraint and the NOT NULL columns.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
 	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: s.ids.next("saved_queries")}
-	if err := s.runOp(writeback.Durable("save-query", "couldn't save the query", "",
-		[]string{"saved_queries"}, p, applySaveQuery)); err != nil {
+	if err := s.admit(admitLocks([]string{"saved_queries"}, savedQueryReads...), func() (writeback.Op, error) {
+		// The UNIQUE check runs here, inside the admission (plan 4.5
+		// item 1): the refusal's text is the apply's own dup message, so
+		// a name taken between the check and the enqueue can no longer
+		// reach the writer — and the apply's isUniqueErr stays as the
+		// backstop.
+		if err := savedQueryNameFree(fencedReads{s}, name, 0); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("save-query", "couldn't save the query", "",
+			[]string{"saved_queries"}, p, applySaveQuery), nil
+	}); err != nil {
 		return models.SavedQueryRow{}, err
 	}
 	if p.dup {
 		return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(name))
 	}
 	return p.out, nil
+}
+
+// savedQueryNameFree refuses a name another saved query already holds —
+// the pre-enqueue run of saved_queries.name UNIQUE (plan 4.5 item 1),
+// with the apply's own dup message so a refusal reads the same wherever
+// it is caught. exceptID exempts one row (a rename onto its own name).
+func savedQueryNameFree(q rowQuerier, name string, exceptID int64) error {
+	var id int64
+	err := q.QueryRow(`SELECT id FROM saved_queries WHERE name = ? AND id <> ?`, scrub(name), exceptID).Scan(&id)
+	switch {
+	case err == nil:
+		return fmt.Errorf("a query named %q already exists", scrub(name))
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	default:
+		return fmt.Errorf("couldn't save the query: %w", err)
+	}
 }
 
 // saveQueryPayload is SaveQuery's op payload: the row to insert, the id
@@ -908,8 +935,15 @@ func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
 // friendly uniqueness error as SaveQuery.
 func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error) {
 	p := &updateQueryPayload{Q: q}
-	if err := s.runOp(writeback.Durable("update-query", "couldn't update the query", "",
-		[]string{"saved_queries"}, p, applyUpdateQuery)); err != nil {
+	if err := s.admit(admitLocks([]string{"saved_queries"}, savedQueryReads...), func() (writeback.Op, error) {
+		// The same UNIQUE check as SaveQuery, with this row exempt
+		// (renaming a query onto its own name is not a collision).
+		if err := savedQueryNameFree(fencedReads{s}, q.Name, q.ID); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("update-query", "couldn't update the query", "",
+			[]string{"saved_queries"}, p, applyUpdateQuery), nil
+	}); err != nil {
 		return models.SavedQueryRow{}, err
 	}
 	if p.dup {
@@ -965,8 +999,8 @@ func applyUpdateQuery(tx *sql.Tx, p *updateQueryPayload) error {
 // DeleteQuery removes one saved query (unknown ids → ErrNotFound).
 func (s *Store) DeleteQuery(id int64) error {
 	p := &deleteQueryPayload{ID: id}
-	if err := s.runOp(writeback.Durable("delete-query", "couldn't delete the query", "",
-		[]string{"saved_queries"}, p, applyDeleteQuery)); err != nil {
+	if err := admitOp(s, "delete-query", "couldn't delete the query", "",
+		[]string{"saved_queries"}, p, applyDeleteQuery); err != nil {
 		return err
 	}
 	if p.notFound {

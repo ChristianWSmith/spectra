@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Storage for the in-place edits of builtins (owner rulings 43 and 44;
@@ -113,8 +111,8 @@ func (s *Store) SaveBuiltinOverride(id, source string) (BuiltinOverrideRow, erro
 		return BuiltinOverrideRow{}, fmt.Errorf("an edited builtin needs source")
 	}
 	p := &saveBuiltinOverridePayload{ID: id, Source: source}
-	if err := s.runOp(writeback.Durable("save-builtin-override", "couldn't save the edited builtin", "",
-		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride)); err != nil {
+	if err := admitOp(s, "save-builtin-override", "couldn't save the edited builtin", "",
+		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride); err != nil {
 		return BuiltinOverrideRow{}, err
 	}
 	// Read back after the op has committed (the row is the contract the
@@ -170,6 +168,6 @@ func (s *Store) DeleteBuiltinOverride(id string) error {
 	p := &deleteBuiltinOverridePayload{ID: id}
 	// Durable (plan 2.2): the apply only ever fails on I/O — the empty-id
 	// refusal above is a fact of the argument, checked before the enqueue.
-	return s.runOp(writeback.Durable("delete-builtin-override", "couldn't restore the builtin", "",
-		[]string{"builtin_overrides"}, p, applyDeleteBuiltinOverride))
+	return admitOp(s, "delete-builtin-override", "couldn't restore the builtin", "",
+		[]string{"builtin_overrides"}, p, applyDeleteBuiltinOverride)
 }

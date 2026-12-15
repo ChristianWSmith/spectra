@@ -257,10 +257,10 @@ var saveComponentWrites = []string{"components", "component_refs"}
 // CLASS (step 2.8): Durable (plan 2.2 — a user's saved component is not
 // re-derivable, so a pending one is journaled and flushed, never
 // discarded at shutdown). Every user-facing refusal runs in
-// saveComponentGate on the fence BEFORE the enqueue, so it returns with
-// no op in the queue and nothing to halt; the apply runs the same gate
-// on its transaction as the race backstop, which is the plan's accepted
-// interim until Phase 3.9's admission locks make the race unreachable.
+// saveComponentGate INSIDE the admission (plan 4.5 item 1), so the
+// check and the enqueue are one critical section and a refusal returns
+// with no op in the queue and nothing to halt; the apply runs the same
+// gate on its transaction as the race backstop.
 func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs) (ComponentRow, error) {
 	name, source, original = scrub(name), scrub(source), scrub(original)
 	if strings.TrimSpace(name) == "" {
@@ -269,15 +269,21 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 	if strings.TrimSpace(source) == "" {
 		return ComponentRow{}, fmt.Errorf("a component needs source")
 	}
-	if err := saveComponentGate(fencedQuerier{s}, original, name); err != nil {
-		return ComponentRow{}, err
-	}
 	p := &saveComponentPayload{Original: original, Name: name, Source: source, Refs: refs}
 	if original == "" {
 		p.NewID = s.ids.next("components")
 	}
-	if err := s.runOp(writeback.Durable("save-component", "couldn't save the component", "",
-		saveComponentWrites, p, applySaveComponent)); err != nil {
+	if err := s.admit(admitLocks(saveComponentWrites, componentSaveReads...), func() (writeback.Op, error) {
+		// The gate moves INSIDE the admission (plan 4.5 item 1): its
+		// read and the enqueue are now one critical section, so a name
+		// can no longer be taken between them. The apply re-runs the
+		// same gate on its transaction as the race backstop.
+		if err := saveComponentGate(fencedQuerier{s}, original, name); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("save-component", "couldn't save the component", "",
+			saveComponentWrites, p, applySaveComponent), nil
+	}); err != nil {
 		return ComponentRow{}, err
 	}
 	if p.dup {
@@ -353,16 +359,19 @@ var deleteComponentWrites = []string{"component_refs", "components"}
 // share one transaction (applyDeleteComponent).
 //
 // CLASS (step 2.8): Durable (plan 2.2 — a user's delete is not
-// re-derivable), with deleteComponentGate running pre-enqueue on the
-// fence and again inside the apply, exactly as SaveComponent does.
+// re-derivable), with deleteComponentGate running inside the admission
+// (plan 4.5 item 1) and again inside the apply as the race backstop,
+// exactly as SaveComponent does.
 func (s *Store) DeleteComponent(name string) error {
 	name = scrub(name)
-	if err := deleteComponentGate(fencedQuerier{s}, name); err != nil {
-		return err
-	}
 	p := &deleteComponentPayload{Name: name}
-	if err := s.runOp(writeback.Durable("delete-component", "couldn't delete the component", "",
-		deleteComponentWrites, p, applyDeleteComponent)); err != nil {
+	if err := s.admit(admitLocks(deleteComponentWrites, componentSaveReads...), func() (writeback.Op, error) {
+		if err := deleteComponentGate(fencedQuerier{s}, name); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("delete-component", "couldn't delete the component", "",
+			deleteComponentWrites, p, applyDeleteComponent), nil
+	}); err != nil {
 		return err
 	}
 	if p.notFound {

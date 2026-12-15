@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file writes a plugin's zone sets (origin 'plugin', plugin_id = the plugin). They follow the
@@ -227,19 +226,8 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 	}
 	p := pluginZoneSetsOp{PluginID: pluginID, Sets: valid, out: &pluginZoneSetsResult{}}
 	p.IDs = s.ids.nextN("zone_sets", len(valid))
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's zone sets: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it.
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't save the plugin's zone sets: %w", werr)
+	if err := admitOp(s, "plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets); err != nil {
+		return err
 	}
 	return nil
 }
@@ -248,17 +236,8 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 // maps that selected one fall back to their extracted set (the selection cascades).
 func (s *Store) DeletePluginZoneSets(pluginID string) error {
 	p := pluginZoneSetsDeleteOp{PluginID: pluginID, out: &pluginZoneSetsResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", werr)
+	if err := admitOp(s, "plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets); err != nil {
+		return err
 	}
 	return nil
 }

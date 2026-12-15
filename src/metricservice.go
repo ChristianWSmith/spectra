@@ -444,12 +444,11 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	// statement that runs). The gate read RunExpr, so it is what every read and dependency uses.
 	m.RunExpr = gate.Expanded
 	// metric() references are the statement's dependency edges. A reference
-	// that would close a cycle through this metric is refused before any
-	// write, using the same walk as the rest of the graph.
+	// that would close a cycle through this metric is refused by the
+	// save's admission, beside the write it belongs to (plan 4.5 item 1):
+	// reading the graph and writing it are one critical section there, so
+	// two concurrent saves can no longer each pass and close the loop.
 	depNames := metrics.RefNames(gate)
-	if err := s.checkMetricCycle(m.Name, existing.Name, depNames); err != nil {
-		return models.MetricRow{}, err
-	}
 	if strings.TrimSpace(m.Doc) == "" {
 		m.Doc = "Formula: " + m.Expr // PRD §5.16: formula documentation on every metric
 	}
@@ -479,29 +478,6 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 		return models.MetricRow{}, err
 	}
 	return saved, nil
-}
-
-// checkMetricCycle refuses a save whose references would close a cycle
-// through the metric being saved. The graph is the stored edges, with the
-// saved metric's own out-edges replaced by its new references (and its old
-// name's edges dropped on a rename). metrics.FindCycle walks it; a
-// self-reference is the one-node cycle.
-func (s *MetricsService) checkMetricCycle(name, oldName string, refs []string) error {
-	if len(refs) == 0 {
-		return nil
-	}
-	edges, err := s.st.ListMetricEdges()
-	if err != nil {
-		return err
-	}
-	if oldName != "" && oldName != name {
-		delete(edges, oldName)
-	}
-	edges[name] = refs
-	if cycle := metrics.FindCycle(name, edges); cycle != nil {
-		return fmt.Errorf("metric %q would reference itself through a cycle (%s); remove one of the references", name, strings.Join(cycle, " -> "))
-	}
-	return nil
 }
 
 // DeleteMetric removes a user metric. Built-ins are rejected HERE with
