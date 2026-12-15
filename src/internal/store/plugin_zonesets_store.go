@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file writes a plugin's zone sets (origin 'plugin', plugin_id = the plugin). They follow the
@@ -15,12 +16,20 @@ import (
 
 // CheckPluginZoneSetNames refuses an install whose zone set names clash with a set of any origin
 // (extracted, user, or another plugin's). A name the same plugin already holds is its own: a
-// reinstall or re-enable replaces it. Nothing is written.
+// reinstall or re-enable replaces it. Nothing is written. The read runs on the fence, and
+// ReplacePluginZoneSets' apply re-runs the same check on its own transaction (the RMW read moved into
+// the op), so a name taken between the check and the apply can never clobber a foreign set.
 func (s *Store) CheckPluginZoneSetNames(pluginID string, names []string) error {
+	return checkPluginZoneSetNames(fencedReads{s}, pluginID, names)
+}
+
+// checkPluginZoneSetNames is the name check over an arbitrary read
+// surface: the fence before the enqueue, the batch's transaction inside
+// the apply.
+func checkPluginZoneSetNames(q rowQuerier, pluginID string, names []string) error {
 	for _, name := range names {
 		var origin, owner, mapName string
-		// RMW read: moves into the op (Phase 2)
-		err := s.db.QueryRow(`SELECT origin, plugin_id, map FROM zone_sets WHERE name = ?`, scrub(name)).
+		err := q.QueryRow(`SELECT origin, plugin_id, map FROM zone_sets WHERE name = ?`, scrub(name)).
 			Scan(&origin, &owner, &mapName)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
@@ -42,29 +51,68 @@ func (s *Store) CheckPluginZoneSetNames(pluginID string, names []string) error {
 	return nil
 }
 
-// ReplacePluginZoneSets writes one plugin's zone sets, replacing whatever the plugin held before. A
-// set whose name and map the plugin already held keeps its id, so a map that selected it keeps the
-// selection across a reinstall. A set the new bundle drops (or moves to another map) is deleted, and
-// its selection goes with it (ON DELETE CASCADE), so its map falls back. Runs in one transaction.
-// Run it after CheckPluginZoneSetNames.
-func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) error {
-	valid := make([]models.ZoneSet, 0, len(sets))
-	for _, set := range sets {
-		v, err := ValidateZoneSet(set)
-		if err != nil {
-			return fmt.Errorf("the plugin's zone set %q: %w", set.Name, err)
-		}
-		valid = append(valid, v)
+// pluginZoneSetWrites is every table the replace and the delete write:
+// the sets and their zone rows, the selection rows and override rows
+// whose ON DELETE CASCADE goes with a dropped set (schema.sql:
+// zone_set_zones, zone_set_overrides, zone_set_override_zones and
+// map_zone_selection all reference zone_sets), and the two tables
+// zoneSetChanged may bump — the map's ZoneLinks stamps
+// (match_derivation_stamps) and the metric versions of every
+// zone-touching metric (metrics).
+var pluginZoneSetWrites = []string{
+	"zone_sets", "zone_set_zones", "zone_set_overrides", "zone_set_override_zones",
+	"map_zone_selection", "match_derivation_stamps", "metrics",
+}
+
+// pluginZoneSetsOp is ReplacePluginZoneSets' payload: the validated
+// sets (validation is pure and runs before the enqueue), owned by the
+// op from enqueue on. pluginZoneSetsDeleteOp is DeletePluginZoneSets'.
+// Both carry the apply's own error back through out (the inTx rule).
+type pluginZoneSetsOp struct {
+	PluginID string
+	Sets     []models.ZoneSet
+	out      *pluginZoneSetsResult
+}
+
+type pluginZoneSetsDeleteOp struct {
+	PluginID string
+	out      *pluginZoneSetsResult
+}
+
+type pluginZoneSetsResult struct {
+	Err error
+}
+
+// applyReplacePluginZoneSets is the replace's write: the name check
+// first (so a refusal writes nothing), then the synchronous
+// transaction's body. It reads only through tx.
+func applyReplacePluginZoneSets(tx *sql.Tx, p pluginZoneSetsOp) error {
+	var err error
+	names := make([]string, len(p.Sets))
+	for i, v := range p.Sets {
+		names[i] = v.Name
 	}
+	if e := checkPluginZoneSetNames(tx, p.PluginID, names); e != nil {
+		err = e
+	} else {
+		err = replacePluginZoneSetsTx(tx, p.PluginID, p.Sets)
+	}
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
+}
+
+// replacePluginZoneSetsTx is ReplacePluginZoneSets' transactional body
+// (the name check has already run): the held-set diff — stale sets go
+// first, so a name freed by a drop or a map move is free for its new
+// set — the zone rewrite, and the zoneSetChanged hook for every map
+// the bundle can change. It reads only through tx.
+func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet) error {
 	want := make(map[string]models.ZoneSet, len(valid))
 	for _, v := range valid {
 		want[v.Name] = v
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's zone sets: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
 
 	held := map[string]zoneSetOrigin{}
 	heldIDs := map[string]int64{}
@@ -149,38 +197,104 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
+}
+
+// ReplacePluginZoneSets writes one plugin's zone sets, replacing whatever the plugin held before. A
+// set whose name and map the plugin already held keeps its id, so a map that selected it keeps the
+// selection across a reinstall. A set the new bundle drops (or moves to another map) is deleted, and
+// its selection goes with it (ON DELETE CASCADE), so its map falls back. It runs in one op.
+// Run it after CheckPluginZoneSetNames — it runs that check itself, on the fence, before the write is
+// enqueued.
+func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) error {
+	valid := make([]models.ZoneSet, 0, len(sets))
+	for _, set := range sets {
+		v, err := ValidateZoneSet(set)
+		if err != nil {
+			return fmt.Errorf("the plugin's zone set %q: %w", set.Name, err)
+		}
+		valid = append(valid, v)
+	}
+	names := make([]string, len(valid))
+	for i, v := range valid {
+		names[i] = v.Name
+	}
+	if err := s.CheckPluginZoneSetNames(pluginID, names); err != nil {
+		return err
+	}
+	p := pluginZoneSetsOp{PluginID: pluginID, Sets: valid, out: &pluginZoneSetsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't save the plugin's zone sets: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't save the plugin's zone sets: %w", werr)
+	}
+	return nil
 }
 
 // DeletePluginZoneSets removes every zone set a plugin supplied (its disable and its remove). The
 // maps that selected one fall back to their extracted set (the selection cascades).
 func (s *Store) DeletePluginZoneSets(pluginID string) error {
-	tx, err := s.db.Begin()
+	p := pluginZoneSetsDeleteOp{PluginID: pluginID, out: &pluginZoneSetsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	maps, err := pluginZoneSetMaps(tx, pluginID)
-	if err != nil {
-		return err
-	}
-	before := map[string]zoneSetSnapshot{}
-	for _, mapName := range maps {
-		sn, err := captureZoneSetSnapshot(tx, mapName)
-		if err != nil {
-			return err
+	if werr := tk.Wait(); werr != nil {
+		if p.out.Err != nil {
+			return p.out.Err
 		}
-		before[mapName] = sn
+		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", werr)
 	}
-	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE origin = 'plugin' AND plugin_id = ?`, scrub(pluginID)); err != nil {
-		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
-	}
-	for _, mapName := range maps {
-		if err := zoneSetChanged(tx, mapName, before[mapName]); err != nil {
-			return err
+	return nil
+}
+
+// applyDeletePluginZoneSets captures each affected map's snapshot,
+// drops the plugin's sets and runs the zoneSetChanged hook per map. It
+// reads only through tx.
+func applyDeletePluginZoneSets(tx *sql.Tx, p pluginZoneSetsDeleteOp) error {
+	var err error
+	maps, e := pluginZoneSetMaps(tx, p.PluginID)
+	if e != nil {
+		err = e
+	} else {
+		before := map[string]zoneSetSnapshot{}
+		for _, mapName := range maps {
+			sn, e := captureZoneSetSnapshot(tx, mapName)
+			if e != nil {
+				err = e
+				break
+			}
+			before[mapName] = sn
+		}
+		if err == nil {
+			if _, e := tx.Exec(`DELETE FROM zone_sets WHERE origin = 'plugin' AND plugin_id = ?`, scrub(p.PluginID)); e != nil {
+				err = fmt.Errorf("couldn't remove the plugin's zone sets: %w", e)
+			}
+		}
+		if err == nil {
+			for _, mapName := range maps {
+				if e := zoneSetChanged(tx, mapName, before[mapName]); e != nil {
+					err = e
+					break
+				}
+			}
 		}
 	}
-	return tx.Commit()
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // pluginZoneSetMaps lists the distinct maps a plugin's zone sets sit on, read inside the
