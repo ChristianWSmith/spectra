@@ -672,6 +672,7 @@ The **editor** on the right has:
 - **Name**: the identifier other formulas use. It is lowercase letters, digits, \`_\` or \`-\`, starts with a letter or digit, and is at most 64 characters; saving enforces this. **Title**: the label shown. **Short name** (optional): up to thirty characters, for narrow columns.
 - **Scope** is set by the statement, not by you. A statement that reads \`:steam_id\` is a career (profile) metric, with one value per player. Any other metric is a match metric.
 - **Format**: auto, int, float1, float2, percent or currency.
+- **Direction**: which side a larger value favours — neutral, higher or lower. The tables that mark a column's best value read it, and it saves with the metric; a built-in keeps the direction it ships with.
 - **Doc**: the plain-language formula shown beside the metric's title. It is required.
 - **Expression**: the statement itself. The live check reads *checking…*, then *Valid*, or the error and where it is in your text.
 
@@ -699,7 +700,7 @@ When you open or save a metric, its expression is laid out in the canonical form
 line. Macros are left exactly as you wrote them.
 
 **Built-in metrics are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Expression** and **Save**
-keeps the edit, and the metric's numbers are recomputed with it. Its name, title and format stay as shipped, and an edited
+keeps the edit, and the metric's numbers are recomputed with it. Its name, title, format and direction stay as shipped, and an edited
 built-in shows an *edited* chip. **Restore to default** in the editor discards the edit, brings the shipped expression back and recomputes the numbers.
 You can still preview and reference built-ins. Plugin metrics carry a *read-only source* chip. Saving one stores a copy as your own metric.
 

@@ -354,6 +354,7 @@
       expr: '',
       scope: 'match',
       format: '',
+      direction: 'neutral',
       doc: '',
       origin: 'user',
       pluginId: '',
@@ -369,6 +370,7 @@
       expr: f.expr,
       scope: f.scope,
       format: f.format,
+      direction: f.direction,
       doc: f.doc,
     });
   }
@@ -628,6 +630,9 @@
       expr: formatExpr(m.expr),
       scope: m.scope || 'match',
       format: m.format || '',
+      // The stored side (neutral when the row carries none) — the select
+      // shows it, and Save sends it back untouched until the user moves it.
+      direction: m.direction || 'neutral',
       doc: m.doc || '',
       origin: m.origin,
       pluginId: m.pluginId || '',
@@ -749,6 +754,7 @@
         shortName: form.shortName.trim(),
         expr: formatExpr(form.expr),
         format: form.format,
+        direction: form.direction,
         doc: form.doc.trim(),
         origin: 'user',
         pluginId: '',
@@ -865,6 +871,9 @@
         shortName: form.shortName.trim(),
         expr: form.expr,
         format: form.format,
+        // The catalog side the user picked: sent as loaded (or 'neutral' for
+        // a new metric), so an untouched edit saves the stored side back.
+        direction: form.direction,
         doc: form.doc.trim(),
         origin: 'user',
         pluginId: '',
@@ -1395,11 +1404,12 @@
           </div>
         {/if}
 
-        <!-- Two fixed rows (owner wave): row 1 = Name / Title / Short
-             name, row 2 = Format (small, left) beside Doc (the rest of
-             the row) — the grid below is six columns, so the DOM order
-             IS the row order. Expression takes the full-width row under
-             them and the rest of the card's height. -->
+        <!-- Fixed rows (owner rulings): row 1 = Name / Title / Short
+             name, row 2 = Format with Direction stacked under it (both
+             small, left) beside Doc (the rest of the row, spanning BOTH
+             of those rows) — the grid below is six columns, so the DOM
+             order IS the row order. Expression takes the full-width row
+             under them and the rest of the card's height. -->
         <div class="bld-fields">
           <!-- readonly, never disabled, on the text fields (owner wave):
                a built-in's contents stay selectable and copyable while
@@ -1450,6 +1460,18 @@
               {#each editorFormats as f (f.token)}
                 <option value={f.value}>{f.token}</option>
               {/each}
+            </select>
+          </div>
+          <!-- Direction: the catalog's side a larger value favours — the
+               tables that mark the best value read it. The three words are
+               the whole vocabulary; a built-in keeps the side it ships with,
+               so its select is disabled like Format's. -->
+          <div class="bld-field dir">
+            <label class="field-label" for="bld-direction">{S.builder.fieldDirection}</label>
+            <select id="bld-direction" class="input" bind:value={form.direction} disabled={builtinLoaded} title={S.builder.directionHint}>
+              <option value="neutral">{S.builder.dirNeutral}</option>
+              <option value="higher">{S.builder.dirHigher}</option>
+              <option value="lower">{S.builder.dirLower}</option>
             </select>
           </div>
           <div class="bld-field doc">

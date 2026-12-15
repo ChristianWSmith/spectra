@@ -115,6 +115,14 @@ export const builder = {
   // value is already over it (the input's maxlength stops new typing).
   shortNameTooLong: 'Short name must be 30 characters or fewer.',
   fieldFormat: 'Format',
+  // Direction: the catalog's side a larger value favours (the tables' best
+  // marks and tone read it). The label, the three option words and the
+  // select's hover hint (a title=, so tier 2 by the strings-audit rule).
+  fieldDirection: 'Direction',
+  directionHint: 'Which side a larger value favours — the tables mark the best value on that side.',
+  dirNeutral: 'Neutral',
+  dirHigher: 'Higher',
+  dirLower: 'Lower',
   fieldDoc: 'Doc (formula, required)',
   docPlaceholder: 'Document the formula — what it counts, over what…',
   fieldExpression: 'Expression',
