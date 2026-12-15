@@ -1037,7 +1037,16 @@ export const EXPECTED = {
   // added without re-pinning: the driver executed 583 at this branch's
   // base commit (7ff825f6). Measured by a plain run (590 executed `ok`
   // lines, ALL PASS).
-  'replay.dom.mjs': 590,
+  // replay 590 → 591 (2026-12-14, the import's analysis-done announce): +1 a
+  // section-X2 negative pin — a library change (one of the TWO events every
+  // job emits) re-reads no event document, so spectra:analysis-done is the
+  // signal that drops the whole-session memo, which is why the import's
+  // analyze pass has to emit it after its publish (the Go pin is
+  // library.TestImportAnalyzeEmitsAnalysisDoneAfterPublish). The step also
+  // resets section X2's library-changed record so section X's still-mounted
+  // replay cannot count its own analysis refetch here. Measured by a plain
+  // run (591 executed `ok` lines, ALL PASS).
+  'replay.dom.mjs': 591,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
