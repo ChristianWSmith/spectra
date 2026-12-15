@@ -172,33 +172,33 @@ func TestReplaceMatchRowsPlaceholderCount(t *testing.T) {
 		run   func() error
 	}{
 		{"round_classifications", func() error {
-			return s.runOp(writeback.Op{Tenant: "couldn't save the round classifications", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+			return s.runOp(writeback.Op{Tenant: "couldn't save the round classifications", Class: writeback.ClassDerived, Writes: []string{"round_classifications"}, Apply: func(tx *sql.Tx, _ any) error {
 				return ReplaceRoundClassificationsTx(tx, id, []models.RoundClassification{
 					{Round: 1, Label: "full", Confidence: 1, Explanation: "x"},
 				})
 			}})
 		}},
 		{"round_side_classes", func() error {
-			return s.runOp(writeback.Op{Tenant: "couldn't save the round eco classes", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+			return s.runOp(writeback.Op{Tenant: "couldn't save the round eco classes", Class: writeback.ClassDerived, Writes: []string{"round_side_classes"}, Apply: func(tx *sql.Tx, _ any) error {
 				return ReplaceRoundSideClassesTx(tx, id, []models.RoundSideClass{
 					{Round: 1, Side: "ct", Class: "full", Why: "x"},
 				})
 			}})
 		}},
 		{"player_round_stats", func() error {
-			return s.runOp(writeback.Op{Tenant: "couldn't save the per-round player stats", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+			return s.runOp(writeback.Op{Tenant: "couldn't save the per-round player stats", Class: writeback.ClassDerived, Writes: []string{"player_round_stats"}, Apply: func(tx *sql.Tx, _ any) error {
 				return ReplacePlayerRoundsTx(tx, id, []models.PlayerRoundStat{
 					{Round: 1, SteamID: "100", Name: "p"},
 				})
 			}})
 		}},
 		{"kill_tags", func() error {
-			return s.runOp(writeback.Op{Tenant: "couldn't save the kill tags", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+			return s.runOp(writeback.Op{Tenant: "couldn't save the kill tags", Class: writeback.ClassDerived, Writes: []string{"kill_tags"}, Apply: func(tx *sql.Tx, _ any) error {
 				return ReplaceKillTagsTx(tx, id, []models.KillTag{{Round: 1, Kind: "opening", ASteam: "100"}})
 			}})
 		}},
 		{"utility_events", func() error {
-			return s.runOp(writeback.Op{Tenant: "couldn't save the utility events", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+			return s.runOp(writeback.Op{Tenant: "couldn't save the utility events", Class: writeback.ClassDerived, Writes: []string{"utility_events"}, Apply: func(tx *sql.Tx, _ any) error {
 				return ReplaceUtilityTx(tx, id, []models.UtilityEvent{{Round: 1, Kind: "he", Thrower: "100"}})
 			}})
 		}},

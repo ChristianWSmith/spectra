@@ -40,6 +40,7 @@ func TestDrainDiscardsPendingDerivedAndAppliesDurable(t *testing.T) {
 	if _, err := st.enqueue(writeback.Op{
 		Tenant: "drain-test",
 		Class:  writeback.ClassDerived,
+		Writes: []string{"drain_probe"},
 		Apply: func(tx *sql.Tx, _ any) error {
 			_, err := tx.Exec(`INSERT INTO drain_probe(kind) VALUES ('derived')`)
 			return err
@@ -57,6 +58,7 @@ func TestDrainDiscardsPendingDerivedAndAppliesDurable(t *testing.T) {
 		Tenant: "drain-test",
 		Key:    "durable-1",
 		Class:  writeback.ClassDurable,
+		Writes: []string{"drain_probe"},
 		Apply: func(tx *sql.Tx, _ any) error {
 			_, err := tx.Exec(`INSERT INTO drain_probe(kind) VALUES ('durable')`)
 			return err
@@ -183,6 +185,7 @@ func TestTrySealFailsWhileAnAdmissionIsInFlight(t *testing.T) {
 			Tenant:  "seal-admission",
 			Key:     "blocked",
 			Class:   writeback.ClassDurable,
+			Writes:  []string{"drain_probe"},
 			Payload: blockingMarshal{entered: entered, release: release},
 			Apply: func(tx *sql.Tx, _ any) error {
 				_, err := tx.Exec(`INSERT INTO drain_probe(kind) VALUES ('admitted')`)

@@ -33,6 +33,7 @@ func TestCheckpointForExportSettlesPendingWrites(t *testing.T) {
 	if _, err := st.enqueue(writeback.Op{
 		Tenant: "export-test",
 		Class:  writeback.ClassDerived,
+		Writes: []string{"export_probe"},
 		Apply: func(tx *sql.Tx, _ any) error {
 			if _, err := tx.Exec(`INSERT INTO export_probe(v) VALUES ('settled')`); err != nil {
 				return err
