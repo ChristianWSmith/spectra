@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"os"
 
 	"github.com/ChristianWSmith/spectra/internal/writeback"
@@ -35,6 +37,60 @@ func writebackMode() writeback.Mode {
 // direct s.db.Begin sites convert in step 2.8).
 func (s *Store) enqueue(op writeback.Op) (writeback.Ticket, error) {
 	return s.w.Enqueue(op)
+}
+
+// runOp admits op on the store's writer and waits for it: the op is
+// applied before runOp returns, so a converted write site keeps the
+// synchronous behavior its direct write had (plan 4.1, step 2.8). The
+// apply's OWN error is what the caller gets — the error it matched on
+// before the conversion (ErrNotFound, a unique-constraint failure) — and
+// only when no apply ran does the writer's outcome (a seal, a drop, a
+// halt) wear through, labeled with the op's tenant.
+//
+// While Open is still running — the restart repair, before the writer
+// exists — there is no queue to admit on: the op applies synchronously
+// on the write handle (runOpNow), which is the repair's own path.
+func (s *Store) runOp(op writeback.Op) error {
+	if s.w == nil {
+		return s.runOpNow(op)
+	}
+	apply := op.Apply
+	var applyErr error
+	// The wrapper records the apply's error for the caller. It wraps the
+	// op AFTER the Derived/Durable call site, so nothing about the named
+	// apply changes (applycheck) and the payload still carries every
+	// input; the writer resolves the ticket after this closure returns,
+	// so reading applyErr after Wait is ordered after the apply.
+	op.Apply = func(tx *sql.Tx, payload any) error {
+		applyErr = apply(tx, payload)
+		return applyErr
+	}
+	tk, err := s.enqueue(op)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op.Tenant, err)
+	}
+	if werr := tk.Wait(); werr != nil && applyErr == nil {
+		return fmt.Errorf("%s: %w", op.Tenant, werr)
+	}
+	return applyErr
+}
+
+// runOpNow applies op on the write handle in its own transaction: the
+// path Open's restart repair takes, before the writer exists (nothing
+// else can be pending yet, so there is no ordering to give up).
+func (s *Store) runOpNow(op writeback.Op) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("%s: %w", op.Tenant, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := op.Apply(tx, op.Payload); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", op.Tenant, err)
+	}
+	return nil
 }
 
 // Fence waits until every pending op acknowledged before this call whose
