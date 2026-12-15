@@ -157,6 +157,35 @@ func (s *MetricsService) CancelMetric(id int64) (bool, error) {
 	return true, nil
 }
 
+// CancelAllRuns interrupts every metric statement running right now —
+// the quit gate's producer stop: the read gate registers each statement
+// with the run registry, so cancelling here cancels the statements'
+// contexts and the shutdown flush never races a compute. Unlike
+// CancelMetric it sets no cancel hold: a shutdown interrupt is not the
+// user cancelling a metric, so nothing is marked failed — the next
+// launch simply reads those values as behind. Idempotent: a second call
+// finds the registry empty (or cancels what a later read registered,
+// which is harmless).
+func (s *MetricsService) CancelAllRuns() {
+	s.runsMu.Lock()
+	defer s.runsMu.Unlock()
+	for _, runs := range s.runs {
+		for _, cancel := range runs {
+			cancel()
+		}
+	}
+}
+
+// anyRunsRunning reports whether any metric statement is running right
+// now — the quit gate's busy predicate half for the run registry: its
+// stop waits for nothing (it interrupts), so the fast path only needs to
+// know a compute is live before it seals.
+func (s *MetricsService) anyRunsRunning() bool {
+	s.runsMu.Lock()
+	defer s.runsMu.Unlock()
+	return len(s.runs) > 0
+}
+
 // GetMetricComputeState returns EVERY metric's state (the mount-time
 // read design §4 asks for — deliberately uncached, like
 // RecomputeStates): failed comes from a cancel hold, fresh/no-data/behind
