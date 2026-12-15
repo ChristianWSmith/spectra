@@ -23,7 +23,7 @@ type MatchMap struct {
 
 // FloorSpots returns every stored spot of one map, in insertion order.
 func (s *Store) FloorSpots(mapName string) ([]FloorSpot, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT map, x, y, z, match_id FROM floor_spots WHERE map = ? ORDER BY rowid`, mapName)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the floor spots: %w", err)
@@ -67,7 +67,7 @@ func (s *Store) AddFloorSpots(spots []FloorSpot) error {
 // ok is false when the match has no scan record.
 func (s *Store) FloorScanHash(matchID int64) (string, bool, error) {
 	var h string
-	err := s.db.QueryRow(`SELECT floor_hash FROM floor_scans WHERE match_id = ?`, matchID).Scan(&h)
+	err := s.rdb().QueryRow(`SELECT floor_hash FROM floor_scans WHERE match_id = ?`, matchID).Scan(&h)
 	if err == nil {
 		return h, true, nil
 	}
@@ -91,7 +91,7 @@ func (s *Store) SetFloorScanHash(matchID int64, h string) error {
 
 // MatchesByMap lists every match id with its map, in id order.
 func (s *Store) MatchesByMap() ([]MatchMap, error) {
-	rows, err := s.db.Query(`SELECT id, map FROM matches ORDER BY id`)
+	rows, err := s.rdb().Query(`SELECT id, map FROM matches ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the matches: %w", err)
 	}
@@ -124,7 +124,7 @@ func (s *Store) SetFloorElevation(mapName, key string, doc []byte) error {
 // ok is false when none is stored or the stored one is for other inputs (behind).
 func (s *Store) FloorElevation(mapName, key string) ([]byte, bool, error) {
 	var doc []byte
-	err := s.db.QueryRow(`SELECT doc FROM floor_elevations WHERE map = ? AND elevation_key = ?`, mapName, key).Scan(&doc)
+	err := s.rdb().QueryRow(`SELECT doc FROM floor_elevations WHERE map = ? AND elevation_key = ?`, mapName, key).Scan(&doc)
 	if err == nil {
 		return doc, true, nil
 	}
