@@ -144,7 +144,8 @@ belongs to one of four classes:
   computation, deliberately stored when analysis runs, never derived at
   read. A surface may render an analysis output directly, or a metric
   may aggregate it.
-- **Metric** — a stored SQL expression over facts: the gameplay-statistics
+- **Metric** — a stored SQL expression over stored rows (facts and
+  analysis outputs): the gameplay-statistics
   layer. Seeded built-ins and user definitions are the same kind of
   thing. Its stored expression is its formula, and **Freshness** above is
   its contract.
