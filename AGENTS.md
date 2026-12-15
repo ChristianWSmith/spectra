@@ -9,8 +9,8 @@ auto-updater.
 **The project root is `src/`: all relative paths and raw
 `go`/`npm`/`wails3`/`golangci-lint` commands in this document are
 relative to `src/`; `make` targets run from the repo root via the
-forwarding Makefile.** Exception: `scripts/…`, `.opencode/…`, `.github/`,
-`roadmap/` and the repo-root `Makefile` are repo-root-relative (the
+forwarding Makefile.** Exception: `scripts/…`, `.opencode/…`, `.claude/…`,
+`.github/`, `roadmap/` and the repo-root `Makefile` are repo-root-relative (the
 make targets run them from the repo root, and `scripts/heavy-test` etc.
 are only reachable from there).
 
@@ -73,7 +73,7 @@ quits on its own `SECS` seconds after play start. The report is written to
 `probe/<YYYYmmdd-HHMMSS>-<id>.json`); the path is printed on the way out. The
 report carries `reason`, `matchId`, `summary` (aggregates, `phases`, `marks`),
 `timeline` (per-frame entries with the marks before each frame) and
-`markEvents`. Mechanics: `src/probesink.go` and
+`markEvents`. Mechanics: `probesink.go` and
 `frontend/src/lib/replay/probereport.js`; the probe itself is documented in
 `frontend/src/lib/replay/frameprobe.js`. `EXP=a,b` on probe-run enables dev-only
 experiment switches (`frontend/src/lib/replay/expflags.js`; `summary.jank` is the
@@ -215,7 +215,8 @@ All runtime state lives in three XDG dirs, resolved exactly like the app
 - `~/.local/share/spectra/` — `spectra.db` + `-wal`/`-shm` = **the imported
   library, IRRECOVERABLE**; `demos/` (managed demo copies), `matches/<id>/`
   sidecars, `plugins/`, `tmp/`, `render/` (map render geometry),
-  `probe/` (frame-probe reports, see the probe session below), WebKitGTK
+  `probe/` (frame-probe reports, see the probe session below), `avatars/`
+  (Steam profile pictures, fetched after an import), WebKitGTK
   `storage/`+`mediakeys/`, and on Windows `webview/` (the WebView2
   profile, see the Windows note below);
   `maps/ icons/ sounds/` (~76M) are re-extractable from the CS2 install in
@@ -315,7 +316,7 @@ paths (everything else) — resolve project paths against `src/`.
 | `internal/floorlearn` | confirms floors from match position samples (`Confirm`, `Resolve`), the background scan (`Service`: one match at a time, a work token, yields to imports, rescans only when a map's floor hash changes) and the `/api/elevation/<map>` document (`elevation.go` is the route) |
 | `internal/data` | XDG data-dir paths (db, per-match sidecars, tmp) |
 | `internal/integration` | golden-demo acceptance test (repo-root `golden/de_cache.dem.zst`, skip-if-absent/pointer, `-update` fixture regen) |
-| `internal/mappack/mapselect.go` + `src/mapselection.go` | the map list: `ProbeMaps` (the competitive template's groups, read from the install; no map list in the code), `SelectMaps` = (pool ∪ on-disk ∪ on) − off, `ProbeMaps` offers only the competitive template's groups (defuse maps only: `mappack.IsMapName`, the `^de_[a-z0-9_]+$` rule), and the user's deltas in prefs (`mappack_maps_on` / `mappack_maps_off`). `MapChoices.svelte` is the one UI for it (first-run prompt and Settings). |
+| `internal/mappack/mapselect.go` + `mapselection.go` | the map list: `ProbeMaps` (the competitive template's groups, read from the install; no map list in the code), `SelectMaps` = (pool ∪ on-disk ∪ on) − off, `ProbeMaps` offers only the competitive template's groups (defuse maps only: `mappack.IsMapName`, the `^de_[a-z0-9_]+$` rule), and the user's deltas in prefs (`mappack_maps_on` / `mappack_maps_off`). `MapChoices.svelte` is the one UI for it (first-run prompt and Settings). |
 | `internal/mappack` | CS2 radar extraction: Steam install detection → VPK v2 reader → vtex_c decode → map packs in the data dir (never ships Valve IP — PRODUCT.md; see `mappackservice.go` + `frontend/public/maps/README.md`) |
 | `cmd/cs2find` + `internal/mappack/devtool.go` | the in-repo dev tool `cs2find` — READ-ONLY search/decode of the local CS2 install and dump of the canonical tables; engine sits beside the mappack internals (no export churn, never a second decoder) |
 | `prefs.go` | preference keys + window-size helpers (backed by the v3 `kvstore` service) |
@@ -334,7 +335,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 
 - CI (`.github/workflows/ci.yml`) builds only on `workflow_dispatch` (release)
   and `pull_request`. Pushes never build. The dispatch input `version`
-  (`X.Y.Z`) is stamped over `src/version.go` before compiling. Build, test, and
+  (`X.Y.Z`) is stamped over `version.go` before compiling. Build, test, and
   packaging steps call the Makefile (`make vet`, `make test`,
   `make artifact`) so CI and local flows are the same commands; the uploaded
   artifact name comes from `make artifact-name`.
@@ -343,12 +344,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   binary), `spectra-windows-amd64.exe` (raw). The release
   skill adds a `SHA256SUMS` sidecar that the updater verifies downloads
   against. These layouts are a contract between `make artifact`,
-  `src/build/config.yml`, and `initUpdater` in `src/main.go` — change them together.
+  `build/config.yml`, and `initUpdater` in `main.go` — change them together.
 - Tags are plain semver `X.Y.Z` (no `v`), created only after the dispatch
   build is green. The `release` skill (`.opencode/skills/release/SKILL.md`)
   is the canonical cut-a-release procedure.
 - The updater queries `https://api.github.com/repos/<updateRepo>/releases/latest`
-  (`updateRepo` const in `src/main.go`). `version = "dev"` never update-checks:
+  (`updateRepo` const in `main.go`). `version = "dev"` never update-checks:
   the launch check is gated on it, and so is Check for Updates, which reports
   the development build instead (a dev build compares older than every
   release, so the framework would offer the latest one).
@@ -360,9 +361,9 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   it is stock/regenerated Wails scaffolding, not application code.
 - **Dead-code scan (`make deadscan`, report-only):** run it before closing
   any cleanup or refactor, and whenever a removed feature may have left
-  helpers behind. It covers Go (`src/cmd/deadscan`), frontend JS and Svelte
+  helpers behind. It covers Go (`cmd/deadscan`), frontend JS and Svelte
   (imports, reachability, unused declarations) and CSS selectors
-  (`src/frontend/scripts/deadscan.mjs`). The Go side also reads the shipped
+  (`frontend/scripts/deadscan.mjs`). The Go side also reads the shipped
   catalog: a builtin metric no shipped surface reads (binned by its evidence,
   with a prefix family a template construction that feeds a metric read hides
   reported as a note — a display-string construction and the strings catalog
@@ -558,10 +559,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   career rollup, owner ruling 2026-12-14). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
-  `jobs`, `query_history`, `saved_queries`, `saved_filters`,
-  `report_templates`, `plugins`, `analysis_config`, `warnings`,
-  `voice_presence` (voice stays in the sidecar), and
-  `sqlite_*`. Metrics reach other metrics only through `metric('…')`.
+  `jobs`, `query_history`, `saved_queries`,
+  `report_templates`, `plugins`, `analysis_config`, `warnings`, and
+  `sqlite_*`. Voice stays in the sidecar — there is no `voice_presence`
+  table — and the replay's saved landmark filters are a preference
+  (`replay.saved_filters`), not a table. Metrics reach other metrics
+  only through `metric('…')`.
 - **Builtin conventions (rigid; enforced by the builtin test suite, not
   by a compiler):**
   1. Each builtin's canonical expression is its SQL, seeded in
@@ -629,7 +632,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   inside its own error boundary. There is no sandbox: components run in the
   webview with the app's bindings.
 - **Helper surface (one rule for built-ins and user components).** A component
-  imports from exactly one module, `spectra/helpers` (`src/lib/builtinhelpers.js`,
+  imports from exactly one module, `spectra/helpers` (`frontend/src/lib/builtinhelpers.js`,
   aliased in Vite and in the compile-time import check). That barrel re-exports the
   app helpers, the shared display components (`ErrorBanner`, `EmptyNote`, …) and the
   built-ins' own helper modules; the definitions it re-exports live in `helperdefs.js`,
@@ -761,7 +764,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   before merge; guide prose is count-free (names, never hard-coded
   counts) and code-cited — verify each claim against its cited source
   before wording it. Surface→section coverage is pinned by
-  `src/lib/docslockstep.test.js` (run from `frontend/`).
+  `frontend/src/lib/docslockstep.test.js` (run from `frontend/`).
 
 ### Where does a value live?
 
@@ -791,7 +794,7 @@ The registry, in registry order, with the tables each one writes:
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
 - `FlashBlinds`: `utility_flash_blinds`
-- `AimFacts`: `aim_shots`, `aim_hits`, `aim_encounters`, `aim_encounter_shots`, `aim_kills` (knob-free facts; utility weapons are excluded from every fired, damage and first-damage/first-fire tick, as aim_encounter_shots and aimRuleHit do)
+- `AimFacts`: `aim_shots`, `aim_hits`, `aim_encounters`, `aim_encounter_shots`, `aim_kills` (knob-free analysis outputs; utility weapons are excluded from every fired, damage and first-damage/first-fire tick, as aim_encounter_shots and aimRuleHit do)
 - `AimRules`: `aim_shot_rules`, `aim_encounter_rules`, `aim_kill_rules` (the interpretation under the five aim settings)
 - `GrenadeLinks`: `grenade_links`
 - `ThrowFacts`: `throw_facts`
@@ -874,18 +877,18 @@ Not exceptions. These go INTO the replay sidecar:
 - analysis results Replay shows (encounter windows, kill credit, death drops, the smoke cells, the door destroyed and damaged spans). The producer rewrites a small replay-owned analysis stream atomically after each analysis DB commit, and `meta.json` carries `analysis: pending|current`.
 - canonical rules (the K/D/A/ADR fold, kit matching, DropWindows the drop ground-visibility window), which are computed by the producer — the fold and kit matching re-applied in the frontend only by Replay's playhead-bounded live values (PRODUCT.md **Replay exemption** — bounded by the playhead, never stored), DropWindows stored on the stream's `drops` block (`internal/analytics/dropwindows.go`); no other surface folds them again.
 
-The replay analysis stream fingerprint (`internal/library/replayanalysis.go`, `streamInputs.fingerprint`) covers: the live fingerprints of `KillCredit`, `DamageCredit`, `DeathDrops`, `EncounterBuild`, `TeamSides` and `AliveCounts` (every derivation whose rows the stream reads, `analysisFingerprintDerivations`); the match's tick rate; the kit thresholds `KIT_LAMBDA` and `KIT_MATCH_MAX` (`analysisStreamThresholds`); the map's floor file hash; `sidecar.AnalysisStreamVersion` (the stream format and producer rule version); `floorlearn.ElevationBuildVersion` (the floor builder); and `smokerule.RuleVersion` and `doorrule.RuleVersion` (the smoke cell and door state rules, applied on the raw facts). Bump the version constants when a block's producer code or shape changes, and the rule version when its rule changes — POST-RELEASE; until the first release these values are frozen (see the versioning freeze). A new store read in `buildAnalysisDoc` needs its derivation added to the list.
+The replay analysis stream fingerprint (`internal/library/replayanalysis.go`, `streamInputs.fingerprint`) covers: the live fingerprints of `KillCredit`, `DamageCredit`, `DeathDrops`, `EncounterBuild`, `TeamSides` and `AliveCounts` (the derivations whose rows the stream reads **directly or through a declared upstream chain** — the producer also reads `events.round`, RoundAttribution's output, in `buildKitStream`/`attachDropWindows`/`buildBombActions`, and RoundAttribution needs no entry because its fingerprint already chains into KillCredit's; `analysisFingerprintDerivations`); the match's tick rate; the kit thresholds `KIT_LAMBDA` and `KIT_MATCH_MAX` (`analysisStreamThresholds`); the map's floor file hash and `FloorScan` (`floorlearn.ScanKey` over that hash — the learning version and parameters); `sidecar.AnalysisStreamVersion` (the stream format and producer rule version); `floorlearn.ElevationBuildVersion` (the floor builder); and `smokerule.RuleVersion` and `doorrule.RuleVersion` (the smoke cell and door state rules, applied on the raw facts). Bump the version constants when a block's producer code or shape changes, and the rule version when its rule changes — POST-RELEASE; until the first release these values are frozen (see the versioning freeze). A new direct store read of a derivation's rows in `buildAnalysisDoc` needs its derivation added to the list; a derivation already reached through an upstream chain does not.
 
 The stream's contents (`internal/sidecar/analysis.go`, `analysis.json`): `kills`, `drops`, `windows`, `stats`, `kits`, `floors`, `smokes` (one row per smoke generation: round, entity, detonation and expiry ticks, position, and the resolved cell delta stream the replay draws) and `doors` (one row per door with destroyed or damaged spans, keyed by classname and origin) and `teams` (one row per counted round, the TeamSides output: `[round, teamOnCT, teamOnT, winnerTeam, scoreBefore|null, matchPointCT, matchPointT]`, team keys `'ct' | 't'` (the team's final side). `teamOnCT`/`teamOnT` are the team on each side that round (`round_player_sides.team`), `winnerTeam` is `rounds.winner_team`, `scoreBefore` the team scoreline before the round (null once a round has no settled verdict), and the clinch flags are `rules.MatchPoint` over that scoreline, the one copy of the regulation and overtime rule) and `bomb` (the plant/defuse attempt pairing, `analytics.ActionIntervals`: `[action, startTick, endTick, closedBy, steamId, round]` — begin → completion | abort | round end, actor-gated, next-begin capped; the producer pairs, Replay reads pairs) and `alive` (the `AliveCounts` derivation's stored rows verbatim: `[round, tick, seq, side, alive]`, the HUD's per-side alive flank). Replay reads the round's side and team from `teams` (and the player's side from `meta.roundSides`, round_player_sides) and derives nothing: the side-switch rule lives only in the TeamSides derivation. The replay's pose timeline stays in `doors.json` (the raw pose runs, `sidecar/doors.go`): the replay's door state is the analysis's, and its pose is the demo's. The import's replay stream no longer carries smoke cells (`smokevoxels.json` is gone) nor derived door spans. Replay shows no smoke cell and no door state while the analysis is pending (the cloud falls back to the fixed circle, and doors draw at their pose with no state). While it is pending the teams rows are absent: no match-point stinger, no team filter, no team side, no HUD score; the player's side in a round still comes from `meta.roundSides`.
 
 Enforced by:
 - `internal/sidecar/boundary_test.go`, covering importers and Replay-serving code with no store access;
-- `src/sidecar_route_test.go`, which serves every stream with an empty DB;
-- `src/frontend/src/lib/replay-sidecar-boundary.test.js`, a ratchet over Replay's import closure. It fails on new reads and on stale entries. Its remaining rows carry their SIDECAR wave and shrink to the exceptions above.
+- `sidecar_route_test.go`, which serves every stream with an empty DB;
+- `frontend/src/lib/replay-sidecar-boundary.test.js`, a ratchet over Replay's import closure. It fails on new reads and on stale entries. Its remaining rows carry their SIDECAR wave and shrink to the exceptions above.
 
 ### Adding a threshold (one source of truth)
 
-Every analysis or metric threshold VALUE is written once, in `src/internal/thresholds`
+Every analysis or metric threshold VALUE is written once, in `internal/thresholds`
 (`All`, plus the typed consts it declares). Go consts, the SQL `{{CONST:NAME}}` macro
 (`store.metricConstants` derives from it), the AnalysisConfig defaults and the frontend
 copies all derive from that registry. To add or change a threshold:
@@ -894,10 +897,10 @@ copies all derive from that registry. To add or change a threshold:
   entry must name an existing CS2.md bold topic in `Ref`), the `Axis`, and the `Consumers`.
 - Import the typed const in Go; set `Consumers.SQL` to expose it to metric SQL and
   write `{{CONST:NAME}}` in the SQL; set `Consumers.JS` to expose it to the frontend.
-- Run `go generate` in `src/internal/thresholds` to rewrite
-  `src/frontend/src/lib/thresholds.generated.js`. `TestGeneratedJSIsCurrent` fails while it is stale.
+- Run `go generate` in `internal/thresholds` to rewrite
+  `frontend/src/lib/thresholds.generated.js`. `TestGeneratedJSIsCurrent` fails while it is stale.
 - Name every new SQL constant in the metric-language manual's constant list
-  (`src/frontend/src/lib/docs/manuals/metric-language.js`); `TestManualListsEveryConstMacro` pins it.
+  (`frontend/src/lib/docs/manuals/metric-language.js`); `TestManualListsEveryConstMacro` pins it.
 - A value change reaches an existing database's metric SQL only through a wipe:
   `fillRunExprs` fills `run_expr` only where it is empty.
 
@@ -999,7 +1002,7 @@ Canonical homes (extend these, don't fork them):
 | Source editor | `frontend/src/lib/components/SourceEditor.svelte` (the one source box: Monaco, or a textarea fallback when it cannot load) over `frontend/src/lib/editor/monaco.js` (the lazy loader, the Go-template language, the completion adapter). Completion lists are pure: `editor/sqlCompletions.js`, `editor/templateCompletions.js`, `editor/helperCatalog.js` (the component helpers, checked against the frame by `componentHelperCatalog.test.js`), with their data in `editor/completionSources.js`. |
 | Builtin helper names | `frontend/src/lib/helperdefs.js` holds the helper definitions (the canonical function of each name, re-using fmt.js, rounds.js, teams.js, econ.js, nav.js); `builtinhelpers.js` is the surface (`spectra/helpers`) that re-exports them with the shared components. A built-in or a user component imports the names it needs from `spectra/helpers` and nothing else |
 | Listbox keyboard navigation | `frontend/src/lib/listnav.js` — THE arrow, wrap-around and Enter handling of an option list (`stepActive`, `onListKey`) and its scroll-into-view (`scrollActive`). Pickers and suggestion lists use it; never re-write the arrow handling inline |
-| Metric progress and reload wiring | `frontend/src/lib/metricslive.svelte.js` `liveMetrics()` — THE one place a panel subscribes to the metric-progress feed and the metric-done event (the listeners are registered in `lib/services.js`; the Go emitter is `src/metricprogress.go`, fed by the read gate — see **Nothing computes ahead**); components reach it through the `spectra` prop or the BUILTIN_HELPERS entry. Never re-add the subscribe pair inline |
+| Metric progress and reload wiring | `frontend/src/lib/metricslive.svelte.js` `liveMetrics()` — THE one place a panel subscribes to the metric-progress feed and the metric-done event (the listeners are registered in `lib/services.js`; the Go emitter is `metricprogress.go`, fed by the read gate — see **Nothing computes ahead**); components reach it through the `spectra` prop or the BUILTIN_HELPERS entry. Never re-add the subscribe pair inline |
 | Progress presentation | `PRODUCT.md` `### Defaults` — THE statement (Progress presentation); never restate it in this file |
 | Loading / pre-fetch preference ladder | `PRODUCT.md` `### Defaults` — THE statement; route loading/prefetch preference questions there, never restate the ladder in this file |
 | Library-wide index coverage | `internal/store/schema.sql` — the one baseline index block; new library-wide (`steam_id`/`kind`-leading, pending-job) indexes go in the Tier-1 block with their rationale comment, never beside their table alone |
@@ -1060,7 +1063,7 @@ Canonical homes (extend these, don't fork them):
   `sounds.extracted`, Weapon data (the CS2 weapon stats the analysis reads
   — `kinds.weapons`, `assetgate.go`'s `Weapons`) — OR an extracted map pack is stale
   (`MapPackStatus.stalePacks`, the pack state the content notices read;
-  `stalePacks` in `src/packstate.go` keeps the packs a read refreshes) —
+  `stalePacks` in `packstate.go` keeps the packs a read refreshes) —
   OR the last extraction's database update was never applied
   (`assetgate.go`'s `Applied`, `store.MarkExtractionPending`; both fold
   into `MapPackStatus.complete`) —
@@ -1188,7 +1191,7 @@ Canonical homes (extend these, don't fork them):
   `.field-label`, `.note-amber`, `.chip.ok/.bad/.busy/.idle`, `.toolbar`,
   `.view <name>-view`, `--fs-section`. Do not add a prefixed synonym for
   an existing concept.
-- **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): the base `.chip` rule in `style.css` lowercases every chip's text. The ratified exceptions are: **T and CT stay capitalized** on chips (drawn only by `components/SideChip.svelte`, so the economy, rounds, profile and picker views match), and **player names and team names** on chips, which match their source. Every other chip is always lowercase, including kill-flag codes, W/L, round labels and SQL types. A chip keeps its case only through `keep-case` (or `keepCase` on `<Chip>`) for those exceptions, and each use is listed with its reason in `src/lib/chipcase.test.js`.
+- **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): the base `.chip` rule in `style.css` lowercases every chip's text. The ratified exceptions are: **T and CT stay capitalized** on chips (drawn only by `components/SideChip.svelte`, so the economy, rounds, profile and picker views match), and **player names and team names** on chips, which match their source. Every other chip is always lowercase, including kill-flag codes, W/L, round labels and SQL types. A chip keeps its case only through `keep-case` (or `keepCase` on `<Chip>`) for those exceptions, and each use is listed with its reason in `frontend/src/lib/chipcase.test.js`.
   Write chip-only catalog strings in lowercase; the test fails a capitalized one in a chip's text position.
 - **Single-panel views have no panel header** (owner, 2026-12-13): subtabs are mutually exclusive views, so each subtab is its own view. A view (or a subtab's view) that shows ONE panel has no panel header — the tab or subtab label names it. Drop the panel's `<h2>`/`<h3>` and its now-dead strings; keep the view's own header (`view-header`) and the panel content. A subtab that holds several panels or tables gives each one a header: when a view has multiple tables/panels, each gets a header, even where a sibling is a card pile.
 - **Design language — color vs pattern:** the side pair is "CT blue"
