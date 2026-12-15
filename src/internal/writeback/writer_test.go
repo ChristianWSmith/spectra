@@ -30,6 +30,12 @@ func newTestDB(t *testing.T) (*sql.DB, string) {
 	if _, err := db.Exec(`CREATE TABLE ops (id INTEGER PRIMARY KEY)`); err != nil {
 		t.Fatalf("create ops: %v", err)
 	}
+	// `other` is the second table a hand-built op can declare and write
+	// (the fence tests' non-overlapping declaration must be truthful
+	// for the Writes audit, step 2.9).
+	if _, err := db.Exec(`CREATE TABLE other (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatalf("create other: %v", err)
+	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db, dsn
 }

@@ -40,13 +40,16 @@ func TestFenceWaitsForEverythingBeforeNewest(t *testing.T) {
 	h := newHarness(t, Options{Mode: Manual})
 	h.enqueue(derived(1, "t", "a", payload{ID: 1, Row: true}))
 	h.enqueue(derived(2, "t", "b", payload{ID: 2, Row: true}))
-	// Declare a different table: it does not overlap the fence, but it is
-	// queued before the newest overlapping op.
+	// Declare a different table and write ONLY that table: it does not
+	// overlap the fence, but it is queued before the newest overlapping
+	// op. The Writes audit checks a declaration against what the apply
+	// actually changes (step 2.9), so the declaration and the write have
+	// to agree for this op to stay honest.
 	h.enqueue(Op{
 		Tenant: "t", Key: "c", Class: ClassDerived,
 		Writes:  []string{"other"},
 		Payload: payload{ID: 3, Row: true},
-		Apply:   applyAny,
+		Apply:   applyOtherRow,
 	})
 	h.enqueue(derived(4, "t", "d", payload{ID: 4, Row: true}))
 
@@ -54,16 +57,25 @@ func TestFenceWaitsForEverythingBeforeNewest(t *testing.T) {
 		t.Fatalf("fence: %v", err)
 	}
 	rows := h.rows()
-	for _, id := range []uint64{1, 2, 3, 4} {
+	for _, id := range []uint64{1, 2, 4} {
 		if !rows[id] {
 			t.Fatalf("rows = %v: op %d queued before the newest overlapping op did not apply", rows, id)
 		}
 	}
+	var other3 int
+	if err := h.reader.QueryRow(`SELECT COUNT(*) FROM other WHERE id = 3`).Scan(&other3); err != nil || other3 != 1 {
+		t.Fatalf("other rows for op 3 = %d (err %v): the op queued before the newest overlapping op did not apply", other3, err)
+	}
 }
 
-// applyAny adapts the typed test apply for an Op built by hand (the
-// tests above declare their Writes inline).
-func applyAny(tx *sql.Tx, p any) error { return applyPayload(tx, p.(payload)) }
+// applyOtherRow is the fence test's hand-built op apply: it writes only
+// the `other` table, the table that op declares.
+func applyOtherRow(tx *sql.Tx, p any) error {
+	if _, err := tx.Exec(`INSERT INTO other(id) VALUES (?)`, p.(payload).ID); err != nil {
+		return err
+	}
+	return nil
+}
 
 // skip excludes ops from the wait set: a fence whose skip excludes every
 // overlapping op returns without applying anything.
@@ -337,16 +349,22 @@ func TestFenceAllTablesWaitsOnEverything(t *testing.T) {
 	h.enqueue(derived(1, "t", "a", payload{ID: 1, Row: true}))
 	h.enqueue(Op{
 		Tenant: "t", Key: "b", Class: ClassDerived,
-		Writes:  []string{"some-other-table"},
+		Writes:  []string{"other"},
 		Payload: payload{ID: 2, Row: true},
-		Apply:   applyAny,
+		Apply:   applyOtherRow,
 	})
 	if err := h.w.Fence(context.Background(), []string{"unrelated", AllTables}, nil); err != nil {
 		t.Fatalf("fence = %v, want nil", err)
 	}
 	rows := h.rows()
-	if !rows[1] || !rows[2] {
-		t.Fatalf("rows = %v, want every pending op applied by the wildcard fence", rows)
+	if !rows[1] {
+		t.Fatalf("rows = %v: op 1 did not apply under the wildcard fence", rows)
+	}
+	// Op 2 writes only the `other` table - the table it declares; the
+	// Writes audit checks the two agree (step 2.9).
+	var other2 int
+	if err := h.reader.QueryRow(`SELECT COUNT(*) FROM other WHERE id = 2`).Scan(&other2); err != nil || other2 != 1 {
+		t.Fatalf("other rows for op 2 = %d (err %v): the wildcard fence did not apply it", other2, err)
 	}
 	// With nothing pending the wildcard resolves at once.
 	if err := h.w.Fence(context.Background(), []string{AllTables}, nil); err != nil {
