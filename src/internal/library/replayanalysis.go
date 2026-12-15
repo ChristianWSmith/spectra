@@ -44,19 +44,27 @@ import (
 //
 // The fingerprint (streamInputs.fingerprint) covers everything the stream's
 // content depends on: the live fingerprints of the derivations whose rows the
-// stream reads (analysisFingerprintDerivations), the match's tick rate, the
+// stream reads directly or through a declared upstream chain
+// (analysisFingerprintDerivations), the match's tick rate, the
 // kit rule's registry thresholds (analysisStreamThresholds), the map's floor
-// file hash, the stream format version (sidecar.AnalysisStreamVersion) and the
+// file hash and FloorScan (floorlearn.ScanKey over that hash), the stream
+// format version (sidecar.AnalysisStreamVersion) and the
 // floor builder version (floorlearn.ElevationBuildVersion). It changes when any
 // of them changes, and that is what makes a stored stream stale.
 
 // analysisFingerprintDerivations are the derivations whose stored rows the stream
-// reads. Every store read in buildAnalysisDoc and its helpers is listed here:
+// reads — directly, or through a declared upstream chain. The direct reads are:
 // KillCredit (the kill rows and ScoreKills), DamageCredit (ScoreDamages),
 // DeathDrops (the drop rows and the kit evidence), EncounterBuild
 // (ListEnemyVisibility), TeamSides (the round winner teams and the round
 // team↔side rows of the teams block) and AliveCounts (the alive block).
-// A new read of a derivation's rows needs its name here.
+// RoundAttribution is deliberately absent: buildKitStream, attachDropWindows
+// and buildBombActions read events.round (its output), but its fingerprint
+// already chains into KillCredit's (KillCredit declares it upstream, and a
+// fingerprint hashes its upstreams), so adding it would churn every stream's
+// fingerprint for no staleness gain.
+// A new DIRECT read of a derivation's rows needs its name here; a derivation
+// already reached through an upstream chain needs no entry.
 var analysisFingerprintDerivations = []string{"KillCredit", "DamageCredit", "DeathDrops", store.EncounterBuildDerivation, "TeamSides", "AliveCounts"}
 
 // analysisStreamThresholds are the thresholds registry entries the producer reads
