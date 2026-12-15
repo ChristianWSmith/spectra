@@ -1117,9 +1117,11 @@ CREATE TABLE IF NOT EXISTS throw_facts (
 );
 
 -- Flash → blind pairs (analytics.FlashBlinds, written by analyze beside utility_events):
--- one row per (flash detonation, blind) with the blind inside the detonation's 5 s
--- window (the window is a code constant). A blind may pair with several overlapping
--- flashes. flash_seq is the detonation's utility_events.seq (the key the flash metrics
+-- one row per qualifying blind: the blind paired with its nearest same-thrower flash
+-- detonation at or before the blind's tick whose inclusive 5 s window (the window is a
+-- code constant) covers it — one row per blind, at most one flash per row, never a second
+-- row for an overlapping flash. flash_seq is the detonation's utility_events.seq (the key
+-- the flash metrics
 -- always joined on); blind_seq is events.seq. dur_ms is NULL when the demo carried no
 -- flashDurationMs. Victim '' rows are stored too; the enemy/team/self split is read-time.
 -- The stored blind-rule columns (rule-versioned by the FlashBlinds derivation):

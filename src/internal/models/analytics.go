@@ -311,9 +311,11 @@ type UtilityEvent struct {
 	DetSeq int `json:"-"`
 }
 
-// FlashBlind is one flash → blind pair (utility_flash_blinds): a blind the
-// flash's thrower applied inside [detonation tick, detonation tick + 5 s]. One
-// blind may pair with several overlapping flashes. FlashSeq is the detonation's
+// FlashBlind is one flash → blind pair (utility_flash_blinds): a blind paired
+// with its nearest same-thrower flash detonation at or before the blind's tick
+// whose [detonation tick, detonation tick + 5 s] window covers it — at most one
+// flash per blind, never a second row for an overlapping flash. FlashSeq is the
+// detonation's
 // utility_events.seq once stored (analytics.FlashBlindRows maps it); BlindSeq is
 // the blind's events.seq. DurMs is nil when the demo carried no duration.
 type FlashBlind struct {
