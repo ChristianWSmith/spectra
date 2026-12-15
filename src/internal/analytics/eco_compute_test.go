@@ -1,7 +1,7 @@
 package analytics
 
 // Write-path contract for the stored per-side buy classes
-// (round_side_classes): Compute writes them on a FRESH pass, the
+// (round_side_classes): ComputeContextProgress writes them on a FRESH pass, the
 // ComputeForBatch twin writes them too (shared body — only the career
 // rebuild differs), a zero-round match writes NO rows, and a re-run under
 // different thresholds rewrites the rows (delete-then-insert leaves no
@@ -40,7 +40,7 @@ func ecoCfg(full, force int) ecoRules {
 	}
 }
 
-// TestComputeWritesSideClasses: a fresh Compute stores both sides of
+// TestComputeWritesSideClasses: a fresh ComputeContextProgress stores both sides of
 // every counted round, the batch twin stores the same rows, and a
 // zero-round match stores none.
 func TestComputeWritesSideClasses(t *testing.T) {
@@ -49,7 +49,7 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	// Fresh compute (seedEcoMatch ran it): round 3 CT is a full buy, T an
 	// eco — the hand-computed pins from the fixture matrix.
 	if ct, tc := ecoSideClasses(t, st, id, 3); ct != "full" || tc != "eco" {
-		t.Errorf("round 3 classes after fresh Compute = %q/%q, want full/eco", ct, tc)
+		t.Errorf("round 3 classes after fresh ComputeContextProgress = %q/%q, want full/eco", ct, tc)
 	}
 	// The batch twin shares the body: re-running through ComputeForBatch
 	// rewrites the same rows (idempotent — replace, never append).
@@ -57,7 +57,7 @@ func TestComputeWritesSideClasses(t *testing.T) {
 		t.Fatalf("ComputeForBatch: %v", err)
 	}
 	if ct, tc := ecoSideClasses(t, st, id, 3); ct != "full" || tc != "eco" {
-		t.Errorf("round 3 classes after batch Compute = %q/%q, want full/eco (same write path)", ct, tc)
+		t.Errorf("round 3 classes after ComputeForBatch = %q/%q, want full/eco (same write path)", ct, tc)
 	}
 
 	// A zero-round match (bare lifecycle row, no extract) writes NOTHING:

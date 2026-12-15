@@ -1,7 +1,7 @@
 package analytics
 
 // Trade counts (DESIGN 4.4) on one synthetic counted round, written through
-// the real Compute path: an inside teammate (100u) and an outside one
+// the real ComputeContextProgress path: an inside teammate (100u) and an outside one
 // (1500u) for the same death, a dead teammate that must not count, an
 // attempt and a trade kill inside the 5 s window, the 1000u boundary, the
 // write path under ComputeForBatch, and the radius re-run.
@@ -168,7 +168,7 @@ func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	// reads behind instead of fresh.
 	runCfg := tradeRuleCfg(1000)
 	if err := ComputeContextProgress(context.Background(), st, id, runCfg, nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	ctx := context.Background()
 	km, err := st.GetMetricByName("match_kills")
@@ -266,7 +266,7 @@ func checkTrade(t *testing.T, st *store.Store, sid string, want wantTrade) {
 func TestTradeRule(t *testing.T) {
 	st, id := seedTradeRule(t)
 	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	checkTrade(t, st, "100", wantTrade{opps: 1, attempts: 1, kills: 0, traded: 1, mate: 1})
 	checkTrade(t, st, "101", wantTrade{opps: 2, attempts: 2, kills: 2, traded: 0, mate: 0})
@@ -282,7 +282,7 @@ func TestTradeRule(t *testing.T) {
 func TestTradeDeadTeammateNeverOpportunity(t *testing.T) {
 	st, id := seedTradeRule(t)
 	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	if n := storedTrade(t, st, qOpps, "103"); n != 0 {
 		t.Errorf("dan (dead at alice's death) opps = %d, want 0", n)
@@ -300,7 +300,7 @@ func TestTradeDeadTeammateNeverOpportunity(t *testing.T) {
 func TestTradeRadiusGate(t *testing.T) {
 	st, id := seedTradeRule(t)
 	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	if n := storedTrade(t, st, qOpps, "102"); n != 0 {
 		t.Errorf("carl (1500u) opps = %d, want 0", n)
@@ -311,7 +311,7 @@ func TestTradeRadiusGate(t *testing.T) {
 	// Bob's kill of X is out of range for both deaths it answers — forced
 	// opportunities now, never dropped.
 	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(400), nil); err != nil {
-		t.Fatalf("Compute at 400u: %v", err)
+		t.Fatalf("ComputeContextProgress at 400u: %v", err)
 	}
 	checkTrade(t, st, "101", wantTrade{opps: 2, attempts: 0, kills: 2, traded: 0, mate: 0})
 	checkTrade(t, st, "100", wantTrade{opps: 1, attempts: 1, kills: 0, traded: 1, mate: 1})
@@ -334,7 +334,7 @@ func TestTradeBatchTwinWritesSameRows(t *testing.T) {
 func TestTradeRateNoMinimum(t *testing.T) {
 	st, id := seedTradeRule(t)
 	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	m, err := st.GetMetricByName("match_trade_rate")
 	if err != nil {

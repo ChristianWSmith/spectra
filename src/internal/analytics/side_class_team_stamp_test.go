@@ -1,7 +1,7 @@
 package analytics
 
 // The analyze-time team stamp (metrics expansion §5): round_side_classes
-// is a side-grained row written ONLY by Compute, so its team key lands
+// is a side-grained row written ONLY by ComputeContextProgress, so its team key lands
 // beside the class that owns it — the rule-stamp convention (stored at
 // analyze time, rules bump ⇒ recompute). The key is the sideparity
 // teamKeyAt vocabulary (the team's FINAL side): with one recorded switch
@@ -57,7 +57,7 @@ func sideClassTeamFixture() *models.ExtractedMatch {
 	return em
 }
 
-// TestComputeStampsSideClassTeams pins the Compute-side team stamp: both
+// TestComputeStampsSideClassTeams pins the ComputeContextProgress-side team stamp: both
 // sides of every counted round carry the teamKeyAt key of that round's
 // side — the half flip at counted round 13 included — and the value is
 // read back from the STORED row (the stamp's whole point), not from a
@@ -80,7 +80,7 @@ func TestComputeStampsSideClassTeams(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	if err := ComputeContextProgress(context.Background(), st, id, cfg.config(), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 
 	res, err := st.RunReadOnly(

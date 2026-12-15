@@ -15,7 +15,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
-// The derivation registry: every analysis derivation Compute writes (or
+// The derivation registry: every analysis derivation ComputeContextProgress writes (or
 // computes in memory for a later one), with its manual Version, the tables it
 // writes, its TYPED declared inputs, the thresholds registry entries it reads
 // and the upstream derivations whose results it consumes.
@@ -154,9 +154,9 @@ type Derivation struct {
 }
 
 // Derivations is THE registry, in registry order: the canonical listing and
-// the progress order (it gives computeStampedNames its members, and Compute
+// the progress order (it gives computeStampedNames its members, and ComputeContextProgress
 // reports its progress against that count). It is neither topological nor
-// literally the order Compute stamps them (compute.go stamps in the order its
+// literally the order ComputeContextProgress stamps them (compute.go stamps in the order its
 // reads allow — Classify is stamped second although it is registered here past
 // TradeOpps and DeathDrops, TradeOpps after PlayerRounds and KillTags).
 // Upstreams are DECLARED explicitly on each entry: the fingerprint recursion
@@ -200,7 +200,7 @@ var Derivations = []Derivation{
 		Inputs: []string{InAliveRule}, Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"AliveCounts"}},
 	// TradeOpps is the ONE trade predicate (the credited trade of a death, its
 	// answered set). PlayerRounds (KAST "T") and KillTags (traded / untraded) read
-	// that set, so it sits before them in Compute order.
+	// that set, so it sits before them in ComputeContextProgress order.
 	{Name: "TradeOpps", Version: 2, Tables: []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"},
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"RoundAttribution"}, Entry: []string{"tradeOppCounts"}},
@@ -269,7 +269,7 @@ var Derivations = []Derivation{
 	// stamp commit in one transaction (store.WriteDerivation). Its fingerprint reads
 	// the rule (the sampling method and its parameters, the timeline rules: InEncounterRule),
 	// the SMOKE_RADIUS fallback, the tick-speed rule (InTickSpeedRule) and the code's
-	// encounter.BuildVersion. It runs before Compute whenever its stamp is stale, so the rows
+	// encounter.BuildVersion. It runs before ComputeContextProgress whenever its stamp is stale, so the rows
 	// it writes are current when AimFacts reads them. It reads the match's own tick rate (a
 	// match fact, not a setting) and no zone, so every rate's map carries the same value.
 	{Name: store.EncounterBuildDerivation, Version: encounter.BuildVersion,
@@ -279,14 +279,14 @@ var Derivations = []Derivation{
 		Upstream:   []string{"RoundAttribution"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
-	// The rollups below are written by Compute's shared body but are not
+	// The rollups below are written by ComputeContextProgress's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
 	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Upstream: []string{"TeamSides"}, Rollup: true},
 }
 
-// computeStampedNames is the per-match derivations Compute stamps, in registry
-// (Compute) order: every entry that writes tables, is not a rollup, and is not
+// computeStampedNames is the per-match derivations ComputeContextProgress stamps, in registry
+// (ComputeContextProgress) order: every entry that writes tables, is not a rollup, and is not
 // EncounterBuild (the encounter build step writes its own stamp). compute's
 // progress total is its length plus the career rebuild, so the progress
 // bar's units track the registry and never a hand-kept count.

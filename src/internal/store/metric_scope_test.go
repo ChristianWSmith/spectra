@@ -174,7 +174,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		if _, _, err := f.s.setConfigT(next, nextLoad); err != nil {
 			t.Fatalf("SetConfig: %v", err)
 		}
-		// The match is re-analyzed under the edited rules (Compute stamps it
+		// The match is re-analyzed under the edited rules (ComputeContextProgress stamps it
 		// with the fingerprints the new rules imply).
 		stampMatchAt(t, f.s, f.matchID, testFingerprints(next, nextLoad))
 	}
@@ -329,12 +329,12 @@ var analysisComputeWrites = []string{
 }
 
 // importStampedWrites are the tables the IMPORT writes under a build rule
-// (SaveEncounterWindows, stamped by EncounterBuild), not Compute. Their
+// (SaveEncounterWindows, stamped by EncounterBuild), not ComputeContextProgress. Their
 // producer is EncounterBuild, and that is the only producer they may name.
 var importStampedWrites = []string{"encounter_windows", "encounters", "encounter_window_samples"}
 
 // TestAnalysisTablesCoverEveryAnalysisWrite pins the rule axis's table
-// vocabulary against the analytics writes: every Compute-written table has a
+// vocabulary against the analytics writes: every ComputeContextProgress-written table has a
 // classification with Producers; a write on the rule axis is metric-readable
 // (so a touched set can hold it); a write off the axis says why.
 func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {

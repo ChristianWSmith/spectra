@@ -80,7 +80,7 @@ func TestBehindPredicateCycle(t *testing.T) {
 		t.Errorf("state = %q, want %q", s.State, MetricStateBehind)
 	}
 
-	// Compute → fresh (predicate AND rows AND state agree).
+	// ComputeContextProgress → fresh (predicate AND rows AND state agree).
 	eagerCompute(t, f.st)
 	if behind, fresh := coverageOf(t, f.st, m.ID); behind || fresh == 0 {
 		t.Fatalf("after sweep coverage = (behind=%v, fresh=%d), want (false, >0)", behind, fresh)

@@ -35,7 +35,7 @@ func AttributedRound(observed, tick int, keepsRound bool, startTicks map[int]int
 // AttributeRounds runs the RoundAttribution derivation for one match: it writes
 // the attributed round of every row of the four round tables (store.RoundTables)
 // and the derivation's fingerprint stamp, in one transaction (store.WriteDerivation).
-// Compute runs it first; the encounter build runs it before it reads the rows.
+// ComputeContextProgress runs it first; the encounter build runs it before it reads the rows.
 func AttributeRounds(st *store.Store, matchID int64) error {
 	fp, err := fingerprintOf("RoundAttribution", Config{}, map[string]string{})
 	if err != nil {

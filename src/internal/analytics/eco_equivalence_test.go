@@ -171,7 +171,7 @@ func (r ecoRules) config() Config {
 }
 
 // seedEcoMatch stores ecoFixture, applies the rules (SetConfig for the
-// analysis row — the production shape) and runs Compute, returning the
+// analysis row — the production shape) and runs ComputeContextProgress, returning the
 // store + match id.
 func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 	t.Helper()
@@ -192,7 +192,7 @@ func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	if err := ComputeContextProgress(context.Background(), st, id, cfg.config(), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	return st, id
 }

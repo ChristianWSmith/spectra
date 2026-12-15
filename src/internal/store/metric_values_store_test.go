@@ -73,7 +73,7 @@ func stampAnalyzedDerivations(t *testing.T, s *Store, matchID int64) {
 	}
 	// The analyze stage stamps the derivations under the live fingerprints;
 	// publish them first (a fixture's rules are the seeded ones) so the stamps
-	// are current, as Compute would leave them.
+	// are current, as ComputeContextProgress would leave them.
 	fps := testFingerprints(cfg, loadouts)
 	if err := s.PublishFingerprints(fps); err != nil {
 		t.Fatalf("PublishFingerprints: %v", err)

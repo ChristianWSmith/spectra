@@ -112,7 +112,7 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
 	if err := analytics.ComputeContextProgress(context.Background(), f.st, matchID, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	eagerCompute(t, f.st)
 	for _, m := range []models.MetricRow{marked, unreached, facts} {

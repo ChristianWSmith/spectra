@@ -73,21 +73,21 @@ func TestMetricReadableDerivesTheOldAllowlist(t *testing.T) {
 }
 
 // TestComputeDenialsAreTheReasonedNonAxisWrites pins the write-side split the
-// old analysisWriteDenials map held: the Compute-written tables off the rule
+// old analysisWriteDenials map held: the ComputeContextProgress-written tables off the rule
 // axis are exactly these, each with a reason.
 func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 	var got []string
 	for name, c := range tableClasses {
 		// kindDerived producers (the encounter tables, EncounterBuild) are
-		// written at import by SaveEncounterWindows, never by Compute, so they
-		// are not Compute writes and need no denial reason.
+		// written at import by SaveEncounterWindows, never by ComputeContextProgress, so they
+		// are not ComputeContextProgress writes and need no denial reason.
 		if c.Kind == kindDerived {
 			continue
 		}
 		if len(c.Producers) > 0 && !c.RuleAxis {
 			got = append(got, name)
 			if c.Reason == "" {
-				t.Errorf("%s is a Compute write off the rule axis with no reason", name)
+				t.Errorf("%s is a ComputeContextProgress write off the rule axis with no reason", name)
 			}
 		}
 	}
@@ -100,7 +100,7 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 		"chat", "events", "generic_events", "sound_events",
 	}
 	if !reflect.DeepEqual(sortedCopy(got), sortedCopy(want)) {
-		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), sortedCopy(want))
+		t.Fatalf("non-axis ComputeContextProgress writes = %v, want %v", sortedCopy(got), sortedCopy(want))
 	}
 }
 

@@ -138,7 +138,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 		t.Fatalf("SaveExtracted(nuke): %v", err)
 	}
 	// The kill is counted (kill_credit, the scoreboard's rule): the zone counts
-	// gate on it, and this fixture skips Compute, so it writes the row itself.
+	// gate on it, and this fixture skips ComputeContextProgress, so it writes the row itself.
 	if err := st.ReplaceKillCredit(nukeID, []models.KillCredit{{Seq: 0, CountsAsKill: true, CountsAsDeath: true}}); err != nil {
 		t.Fatalf("ReplaceKillCredit(nuke): %v", err)
 	}

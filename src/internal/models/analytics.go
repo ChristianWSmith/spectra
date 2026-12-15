@@ -9,7 +9,7 @@ import (
 // M3 (Deep Match Analytics) row vocabulary. These types flow between
 // internal/store (persistence), internal/analytics (pure computation) and
 // the frontend services; they live here because analytics imports store
-// (Compute orchestration) so store cannot import analytics — models is the
+// (ComputeContextProgress orchestration) so store cannot import analytics — models is the
 // shared vocabulary both sides may depend on (package docs).
 
 // The trade-kill rule's defaults (tradeopps.go): a teammate of the victim
@@ -149,7 +149,7 @@ type RoundClassification struct {
 // "Analysis-rule derived values": read-time thresholding of rule outputs
 // is forbidden). Side is "ct" | "t". Team (metrics expansion §5) is the
 // sideparity teamKeyAt key of that side in that round — the team's FINAL
-// side, stamped in Compute beside the class that owns it (” for an
+// side, stamped in ComputeContextProgress beside the class that owns it (” for an
 // unknown side: excluded from team-subject grouping, never guessed); a
 // round-grain row would carry both teams and gets no team.
 type RoundSideClass struct {
