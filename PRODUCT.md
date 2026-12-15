@@ -256,17 +256,21 @@ confidence concepts and stay.
   to do next, and they are transient like every other UI flag.
 - **CS2 data setup is a required first-run screen:** it opens on every
   launch while any kind is missing — Map data (radar images and the map
-  shapes for sight-line checks), Icons, Sounds — or while an extracted map
-  pack is stale (read by an older version of Spectra), and it cannot be
-  dismissed. There is no "Not now", and Escape and backdrop clicks do
+  shapes for sight-line checks), Icons, Sounds, Weapon data (the weapon
+  stats the analytics read) — while an extracted map pack is stale
+  (read by an older version of Spectra), or while the last extraction's
+  database update was never applied (the read must run again), and it
+  cannot be dismissed. There is no "Not now", and Escape and backdrop clicks do
   nothing. If CS2 is not found the only action is "Choose folder…";
   otherwise "Read CS2 data". The screen stays open until reading
-  finishes with every kind present and every pack current, and the floating work indicator is
+  finishes with every kind present, every pack current, and the
+  extraction applied, and the floating work indicator is
   hidden while it is up, because the read is foreground work. Import is
   refused until all CS2 data is present, so the app has no usable state
   without it. After setup the screen is gone; a missing kind (a CS2
-  update, a deleted data folder) or a pack read by an older version of
-  Spectra brings the same blocking screen back.
+  update, a deleted data folder), a pack read by an older version of
+  Spectra, or an unapplied extraction brings the same blocking screen
+  back.
 - **Event surfaces record what happened:** kill feed, chat, round-MVP
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.
