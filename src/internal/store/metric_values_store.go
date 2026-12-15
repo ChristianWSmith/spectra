@@ -10,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the stored-metrics VALUE surface (stored-metrics design
@@ -467,9 +468,6 @@ func (s *Store) AnalysisPending(touched []string, scope RawScope) (bool, error) 
 	return pending, nil
 }
 
-// SetMetricTouched stores a metric's derived touched set (the save gate's
-// output). nil or empty stores ” — not derived (the behind predicate reads
-// that as unknown).
 // StoredTouched is the touched set a metric keeps. A statement that reads only
 // metric() references touches no physical table (the reference adds none to the
 // gate's set), but its stored set must not read as unknown (” reads behind),
@@ -482,8 +480,40 @@ func StoredTouched(touched []string, hasRefs bool) []string {
 	return touched
 }
 
+// SetMetricTouched stores a metric's derived touched set (the save gate's
+// output). nil or empty stores ” — not derived (the behind predicate reads
+// that as unknown).
+//
+// It is one Derived op (plan 2.1/2.8, tenant metric-touched keyed by the
+// metric id): a newer pending touched-set write for the same metric supersedes
+// an older one — the last write to the column wins — and the caller waits for
+// the commit, so the value still precedes the return.
 func (s *Store) SetMetricTouched(metricID int64, tables []string) error {
-	res, err := s.db.Exec(`UPDATE metrics SET touched = ? WHERE id = ?`, touchedColumn(tables), metricID)
+	tk, err := s.enqueue(writeback.Derived(
+		"metric-touched", fmt.Sprintf("%d", metricID), []string{"metrics"},
+		metricTouchedPayload{MetricID: metricID, Tables: tables},
+		applySetMetricTouched,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't save the metric's touched tables: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		return fmt.Errorf("couldn't save the metric's touched tables: %w", werr)
+	}
+	return nil
+}
+
+// metricTouchedPayload is the touched-set op's data, owned by the op from
+// enqueue on.
+type metricTouchedPayload struct {
+	MetricID int64
+	Tables   []string
+}
+
+// applySetMetricTouched is the op's apply: the one UPDATE of metrics.touched,
+// on the batch transaction.
+func applySetMetricTouched(tx *sql.Tx, p metricTouchedPayload) error {
+	res, err := tx.Exec(`UPDATE metrics SET touched = ? WHERE id = ?`, touchedColumn(p.Tables), p.MetricID)
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric's touched tables: %w", err)
 	}
@@ -567,13 +597,56 @@ type UnitStamp struct {
 }
 
 // StampUnit observes one unit's mark state and, for a map or career unit,
-// its ready-match pool. It reads on the write handle: the reader that takes
-// the stamp holds no transaction.
+// its ready-match pool. It is one Derived op (plan 2.8, tenant metric-stamp,
+// key "" — every caller needs its own observed stamp, so two requests never
+// coalesce): the reads move inside the apply, on the batch transaction, so
+// the stamp takes a definite position in the write queue — every write
+// enqueued before it has committed by the time it reads — and the caller
+// waits for that before it computes. The apply fills payload.Stamp only
+// once every read has succeeded, so a failed attempt leaves the payload
+// exactly as enqueue snapshotted it (the writer's mutation check compares
+// before each attempt).
 func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
+	p := &stampUnitPayload{MetricID: metricID, Scope: scope, Stamp: UnitStamp{RunVersion: -1}}
+	tk, err := s.enqueue(writeback.Derived(
+		"metric-stamp", "", nil, p, applyStampUnit,
+	))
+	if err != nil {
+		return UnitStamp{}, fmt.Errorf("couldn't read the metric's unit: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		return UnitStamp{}, fmt.Errorf("couldn't read the metric's unit: %w", werr)
+	}
+	return p.Stamp, nil
+}
+
+// stampUnitPayload is StampUnit's op data: the unit to observe and — filled
+// in by the apply, owned by the op from enqueue on — the mark state it read.
+type stampUnitPayload struct {
+	MetricID int64
+	Scope    RawScope
+	Stamp    UnitStamp
+}
+
+// applyStampUnit is the op's apply: it reads the unit through the batch
+// transaction and hands the stamp back through the payload, writing it only
+// on full success (see StampUnit).
+func applyStampUnit(tx *sql.Tx, p *stampUnitPayload) error {
+	stamp, err := stampUnitTx(tx, p.MetricID, p.Scope)
+	if err != nil {
+		return err
+	}
+	p.Stamp = stamp
+	return nil
+}
+
+// stampUnitTx is StampUnit's read body on the transaction the apply holds:
+// the unit's stored run record, the metric's mark axis and — for a map or
+// career unit — its ready-match pool, all read through tx.
+func stampUnitTx(tx *sql.Tx, metricID int64, scope RawScope) (UnitStamp, error) {
 	stamp := UnitStamp{RunVersion: -1}
 	var v sql.NullInt64
-	// RMW read: moves into the op (Phase 2)
-	err := s.db.QueryRow(
+	err := tx.QueryRow(
 		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
 		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
 		append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)...,
@@ -586,10 +659,10 @@ func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	default:
 		stamp.RunVersion = int(v.Int64)
 	}
-	if stamp.MarkSeq, err = markSeq(s.db, metricID); err != nil {
+	if stamp.MarkSeq, err = markSeq(tx, metricID); err != nil {
 		return UnitStamp{}, err
 	}
-	pool, pooled, err := unitPool(s.db, scope)
+	pool, pooled, err := unitPool(tx, scope)
 	if err != nil {
 		return UnitStamp{}, err
 	}
@@ -700,14 +773,72 @@ func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion in
 	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, &stamp)
 }
 
+// metricValueOpWrites is every table replaceRawMetricValues' apply writes
+// (plan §5.1 item 1, audited over invalidateDependents/invalidateDependent
+// and checked by the step-2.9 Writes audit): the run's own rows
+// (metric_values delete+insert, metric_runs replace) plus the scope-aware
+// dependent cascade — metrics.version bumps, the dependents' marked
+// metric_values/metric_runs rows, and the metric_mark_seq bump that carries
+// marks the run record cannot show.
+var metricValueOpWrites = []string{"metric_values", "metric_runs", "metrics", "metric_mark_seq"}
+
+// unitKeyString is one metric unit's coalescing identity (plan §5.1): the
+// metric id plus the FULL scope — every scope tag a stored row carries — so
+// two ops with this key replace exactly the same rows and a newer store of
+// the same unit may supersede a pending older one. The scope strings are
+// scrubbed like the stored values, so the key names the same unit the rows
+// do.
+func unitKeyString(metricID int64, scope RawScope) string {
+	return fmt.Sprintf("%d\x1f%d\x1f%s\x1f%d\x1f%s\x1f%s\x1f%s\x1f%s",
+		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
+		scrub(scope.Window), scrub(scope.Map), scrub(scope.Side), scrub(scope.Baseline))
+}
+
+// replaceRawValuesPayload is the store op's data: the run's identity, its
+// rows, and the stamp the apply re-reads inside its own transaction (nil for
+// the unconditional path) — owned by the op from enqueue on.
+type replaceRawValuesPayload struct {
+	MetricID      int64
+	MetricVersion int
+	Scope         RawScope
+	Rows          []RawMetricRow
+	Stamp         *UnitStamp
+}
+
 // replaceRawMetricValues is the one body both entries share; a nil stamp
-// skips the moved check.
+// skips the moved check. It enqueues the store as a Derived op (tenant
+// metric-values, keyed by unit — see unitKeyString) and waits for its
+// commit, so the store still precedes the return for every caller.
 func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
-	tx, err := s.db.Begin()
+	p := &replaceRawValuesPayload{
+		MetricID: metricID, MetricVersion: metricVersion, Scope: scope,
+		Rows: rows, Stamp: stamp,
+	}
+	tk, err := s.enqueue(writeback.Derived(
+		"metric-values", unitKeyString(metricID, scope), metricValueOpWrites, p,
+		applyReplaceRawMetricValues,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	if werr := tk.Wait(); werr != nil {
+		return fmt.Errorf("couldn't save the metric values: %w", werr)
+	}
+	return nil
+}
+
+// applyReplaceRawMetricValues is the op's apply: the store body against the
+// batch transaction, which the writer commits (the body never commits).
+func applyReplaceRawMetricValues(tx *sql.Tx, p *replaceRawValuesPayload) error {
+	return replaceRawMetricValuesTx(tx, p.MetricID, p.MetricVersion, p.Scope, p.Rows, p.Stamp)
+}
+
+// replaceRawMetricValuesTx is the store body in the caller's transaction: it
+// replaces the rows carrying the run's own scope tags, replaces the run
+// record and cascades to the dependents the run's scope reaches — all on tx,
+// so the writer's commit makes the whole store atomic and a failed apply
+// rolls the savepoint back to exactly the state the previous rows were in.
+func replaceRawMetricValuesTx(tx *sql.Tx, metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
 	if stamp != nil {
 		moved, err := unitMoved(tx, metricID, scope, *stamp)
 		if err != nil {
@@ -718,7 +849,7 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope 
 			// behind (or joined a match to the pool this result was
 			// computed from), and storing now would overwrite that mark
 			// with a value computed from the older data. Nothing is
-			// stored — the deferred rollback closes the transaction — and
+			// stored — the op's savepoint releases with no writes — and
 			// the unit reads behind for its next read.
 			return nil
 		}
@@ -799,9 +930,6 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope 
 		if err := invalidateDependents(tx, metricID, sc); err != nil {
 			return fmt.Errorf("couldn't save the metric values: %w", err)
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	return nil
 }
