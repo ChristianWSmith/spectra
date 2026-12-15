@@ -6342,8 +6342,12 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
   resetReplayPreload();
   // Only THIS instance subscribes: every earlier mount's callback is dropped
   // from the record (section X does the same for library-changed), so the
-  // fires below reach one view and one set of counters.
+  // fires below reach one view and one set of counters. The library-changed
+  // record is reset too: section X's replay is still mounted and still
+  // listening, and its own meta key has moved since — firing both would count
+  // ITS analysis refetch against this section's pins.
   globalThis.__analysisDoneListeners = [];
+  globalThis.__libraryListeners = [];
   mount(modX2.default, { target: targetX2 });
   for (let i = 0; i < 6; i++) await sleep();
   // The feed rail is the assertion surface (a fresh replay starts collapsed).
@@ -6421,6 +6425,26 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
     'X2: analysis-done for ANOTHER match refreshes nothing here',
     rowsFetches() === rowsOther && analysisFetches() === analysisOther && listRowsX2() === 2,
     `rows=${listRowsX2()} rowsFetches=${rowsFetches() - rowsOther} analysisFetches=${analysisFetches() - analysisOther}`,
+  );
+
+  // The reprocess's OTHER events — job-done and library-changed, which every
+  // job emits — reach only the analysis stream, never the event documents: the
+  // whole-session memo drop above is analysis-done's alone. That is why the
+  // import path has to announce completion itself (pinned on the Go side by
+  // library.TestImportAnalyzeEmitsAnalysisDoneAfterPublish): without the emit,
+  // a reprocess of the open match would leave this list on pre-reparse rows.
+  // The meta key has not moved since the last refresh, so even the cheap
+  // analysis path re-reads nothing.
+  const rowsOnLibrary = rowsFetches();
+  const analysisOnLibrary = analysisFetches();
+  globalThis.__libraryListeners.forEach((cb) => cb({}));
+  for (let i = 0; i < 8; i++) await sleep();
+  check(
+    'X2: a library change alone re-reads no event document (analysis-done is the signal)',
+    rowsFetches() === rowsOnLibrary &&
+      analysisFetches() === analysisOnLibrary &&
+      listRowsX2() === 2,
+    `rows=${rowsFetches() - rowsOnLibrary} analysis=${analysisFetches() - analysisOnLibrary} list=${listRowsX2()}`,
   );
 
   globalThis.__rowsStreamDoc = baseRowsDoc;

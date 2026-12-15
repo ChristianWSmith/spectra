@@ -13,9 +13,13 @@
 //
 // Replay reads these and never SQLite. Each document is fetched ONCE per Replay
 // session: the first call for a match memoizes the promise, and every later read
-// (the preload prime, the world load, the sound gate) shares it. forgetEventStreams
-// clears the memo when a Replay opens, so a reprocessed match is never served from
-// an earlier parse.
+// (the preload prime, the world load, the sound gate) shares it.
+// forgetEventStreams drops the WHOLE memo — every document and the absence
+// record — and it runs at two points: when a Replay opens (so a reprocessed
+// match is never served from an earlier parse), and from Replay's
+// spectra:analysis-done refresh, when a published analysis for THIS match
+// rewrites the documents mid-session (the open view must read the rewrite, not
+// the parse it opened on).
 //
 // A document that answers 404 (a match imported before the streams existed)
 // resolves null, and missingEventStreams reports it, so the view can say the

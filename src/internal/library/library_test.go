@@ -2,12 +2,15 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -192,6 +195,95 @@ func TestImportSuccess(t *testing.T) {
 	}
 	if m.ParserVersion != "test" {
 		t.Fatalf("parser version = %q, want test", m.ParserVersion)
+	}
+}
+
+// TestImportAnalyzeEmitsAnalysisDoneAfterPublish pins the import path's
+// completion signal (owner ruling 2026-12-14): a reprocess of the match open
+// in a kept-alive Replay must reach that view, and the ONLY event that drops
+// its whole-session event-document memo is spectra:analysis-done — the job-done
+// and library-changed events every job emits reach only the analysis stream.
+// The pipeline therefore announces completion itself, and it must do so AFTER
+// PublishAnalysis has rewritten the replay documents: the emit-time read of
+// meta.json is that ordering pin (before the publish the match reads pending),
+// and the exact event count pins one announcement per analysis pass. The JSON
+// assertion pins the payload shape the single frontend listener reads — the
+// same one main's AnalysisDoneEvent (analyticservice.go) carries for a
+// background recompute.
+func TestImportAnalyzeEmitsAnalysisDoneAfterPublish(t *testing.T) {
+	type emission struct {
+		ev     AnalysisDoneEvent
+		stream string // meta.json's analysis state, read AT emit time
+	}
+	var mu sync.Mutex
+	var seen []emission
+	// Declared before the hook (which is only ever called once a job runs), so
+	// the emit-time read can resolve this importer's sidecar directory.
+	var im *Importer
+	var st *store.Store
+	im, st = newTestImporterEmit(t, fakeParse, func(name string, data any) {
+		if name != EventAnalysisDone {
+			return
+		}
+		got := emission{stream: "absent"}
+		if ev, ok := data.(AnalysisDoneEvent); ok {
+			got.ev = ev
+			meta, err := sidecar.ReadMeta(analysisStreamDir(ev.MatchID))
+			if err == nil && meta.Analysis != nil {
+				got.stream = meta.Analysis.State
+			}
+		} else {
+			got.stream = "wrong-payload-type"
+		}
+		mu.Lock()
+		seen = append(seen, got)
+		mu.Unlock()
+	})
+	// The producer resolves a match's sidecar through its own matches-directory
+	// seam (replayanalysis.go matchesDirFunc), which otherwise points at the real
+	// data dir; point it at THIS importer's sidecar root so the publish lands on
+	// the documents the job just wrote (and the emit-time read above sees them).
+	prevMatches := matchesDirFunc
+	matchesDirFunc = func() string { return im.sidecarDir }
+	t.Cleanup(func() { matchesDirFunc = prevMatches })
+
+	jobID := im.Enqueue([]string{writeDemo(t, "analysisdone.dem", strings.Repeat("demo-bytes ", 64))})[0]
+	waitStatus(t, st, jobID, models.JobDone)
+	matchID := jobByID(t, st, jobID).MatchID
+	if matchID == 0 {
+		t.Fatal("import job has no match link")
+	}
+
+	reID, err := im.Reprocess(matchID)
+	if err != nil {
+		t.Fatalf("Reprocess: %v", err)
+	}
+	waitStatus(t, st, reID, models.JobDone)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 {
+		t.Fatalf("analysis-done events = %d (import + reprocess), want exactly 2", len(seen))
+	}
+	for i, got := range seen {
+		if got.ev.MatchID != matchID {
+			t.Errorf("event %d matchId = %d, want the analyzed match %d", i, got.ev.MatchID, matchID)
+		}
+		if got.ev.Error != "" {
+			t.Errorf("event %d error = %q, want \"\" (both passes succeed)", i, got.ev.Error)
+		}
+		if got.stream != sidecar.AnalysisCurrent {
+			t.Errorf("event %d emitted while the replay stream read %q, want it published first (%q)",
+				i, got.stream, sidecar.AnalysisCurrent)
+		}
+		payload, err := json.Marshal(got.ev)
+		if err != nil {
+			t.Fatalf("marshal event %d: %v", i, err)
+		}
+		want := fmt.Sprintf(`{"matchId":%d,"error":""}`, matchID)
+		if string(payload) != want {
+			t.Errorf("event %d payload = %s, want %s", i, payload, want)
+		}
 	}
 }
 
