@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the M5 platform persistence surface: the declarative-plugin
@@ -108,19 +106,8 @@ const metricsTableDDL = `CREATE TABLE IF NOT EXISTS metrics (
 // it like any other.
 func (s *Store) ensureMetricsTable() error {
 	p := metricsEnsureOp{out: &metricsEnsureResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"metrics.ensure-table", "metrics.ensure-table", "", []string{"metrics"}, p, applyEnsureMetricsTable,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't prepare the metrics table: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it.
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't prepare the metrics table: %w", werr)
+	if err := admitOp(s, "metrics.ensure-table", "metrics.ensure-table", "", []string{"metrics"}, p, applyEnsureMetricsTable); err != nil {
+		return err
 	}
 	return nil
 }
@@ -156,17 +143,8 @@ const pluginCols = `id, name, version, path, hash, enabled, error, installed_at`
 // installed_at is refreshed on every upsert (reinstall time).
 func (s *Store) UpsertPlugin(row PluginRow) error {
 	p := pluginUpsertOp{Row: row, out: &pluginUpsertResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't save the plugin: %w", werr)
+	if err := admitOp(s, "plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert); err != nil {
+		return err
 	}
 	return nil
 }
@@ -183,11 +161,11 @@ type pluginUpsertResult struct {
 }
 
 // applyPluginUpsert is the registry upsert on the batch's transaction.
-// The plugins.name UNIQUE constraint stays inside the write as the
-// backstop it has always been: a name taken between the enqueue and
-// the apply halts the writer until admission locks pre-check it
-// (plan 4.5 item 1 — Phase 3.9), and no user-facing message wraps it
-// today to reproduce on the fence.
+// plugins.name carries no UNIQUE constraint (schema.sql keys the table
+// by id alone) and no caller checks it, so there is no name validation
+// to move into the admission here: the upsert's ON CONFLICT(id) is the
+// only identity rule the write answers to (plan 4.5 item 1's table cites
+// a column this schema does not have — see validationReadTables).
 func applyPluginUpsert(tx *sql.Tx, p pluginUpsertOp) error {
 	_, err := tx.Exec(
 		`INSERT INTO plugins (`+pluginCols+`)
@@ -269,17 +247,8 @@ func (s *Store) SetPluginEnabledRow(id string, enabled bool) error {
 		return err
 	}
 	p := pluginEnableOp{ID: id, Enabled: enabled, out: &pluginRowResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.enable", "plugin.enable", id, []string{"plugins"}, p, applyPluginEnable,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't enable or disable the plugin: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't enable or disable the plugin: %w", werr)
+	if err := admitOp(s, "plugin.enable", "plugin.enable", id, []string{"plugins"}, p, applyPluginEnable); err != nil {
+		return err
 	}
 	return nil
 }
@@ -292,17 +261,8 @@ func (s *Store) DeletePluginRow(id string) error {
 		return err
 	}
 	p := pluginDeleteOp{ID: id, out: &pluginRowResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.delete", "plugin.delete", id, []string{"plugins"}, p, applyPluginDelete,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't delete the plugin: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't delete the plugin: %w", werr)
+	if err := admitOp(s, "plugin.delete", "plugin.delete", id, []string{"plugins"}, p, applyPluginDelete); err != nil {
+		return err
 	}
 	return nil
 }
@@ -406,11 +366,15 @@ var pluginMetricReplaceWrites = []string{
 
 // pluginMetricsReplaceOp is ReplacePluginMetrics' payload: the defs and
 // their pre-expanded run forms (the macro expansion is pure and runs
-// before the enqueue), owned by the op from enqueue on.
+// before the enqueue), owned by the op from enqueue on. IDs is the id
+// range the allocator reserved for the defs' new rows (plan 4.5 item 2),
+// aligned with Defs: an upsert that hits an existing name keeps that
+// row's id and the reserved one is skipped.
 type pluginMetricsReplaceOp struct {
 	PluginID string
 	Defs     []PluginMetricDef
 	Runs     []string
+	IDs      []int64
 	out      *pluginMetricsResult
 }
 
@@ -434,7 +398,7 @@ func applyReplacePluginMetrics(tx *sql.Tx, p pluginMetricsReplaceOp) error {
 	if e := checkBuiltinMetricCollisions(tx, p.Defs); e != nil {
 		err = e
 	} else {
-		err = replacePluginMetricsTx(tx, p.PluginID, p.Defs, p.Runs)
+		err = replacePluginMetricsTx(tx, p.PluginID, p.Defs, p.Runs, p.IDs)
 	}
 	if p.out != nil {
 		p.out.Err = err
@@ -446,7 +410,7 @@ func applyReplacePluginMetrics(tx *sql.Tx, p pluginMetricsReplaceOp) error {
 // (the check has already run): the dependent bump, the delete, the
 // by-name upsert and the edge rewrite, all on the caller's
 // transaction.
-func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef, runs []string) error {
+func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef, runs []string, ids []int64) error {
 	// The plugin's names (the stored ones and the incoming ones) lose or
 	// change their upstream rows, so every metric that reads them goes behind.
 	names, err := pluginMetricNames(tx, pluginID)
@@ -463,8 +427,8 @@ func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef,
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
 	}
 	stmt, err := tx.Prepare(
-		`INSERT INTO metrics (name, title, expr, run_expr, format, doc, origin, plugin_id, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, 'plugin', ?, ?)
+		`INSERT INTO metrics (id, name, title, expr, run_expr, format, doc, origin, plugin_id, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 'plugin', ?, ?)
 		 ON CONFLICT(name) DO UPDATE SET
 			title = excluded.title, expr = excluded.expr, run_expr = excluded.run_expr,
 			format = excluded.format, doc = excluded.doc, origin = excluded.origin,
@@ -477,6 +441,7 @@ func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef,
 	defer stmt.Close()
 	for i, d := range defs {
 		if _, err := stmt.Exec(
+			idArgAt(ids, i),
 			scrub(d.Name), scrub(d.Title), scrub(d.Expr), scrub(runs[i]),
 			scrub(d.Format), scrub(d.Doc), scrub(pluginID), time.Now(),
 		); err != nil {
@@ -528,19 +493,9 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 		runs[i] = run
 	}
 	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, Runs: runs, out: &pluginMetricsResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it.
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't save the plugin's metrics: %w", werr)
+	p.IDs = s.ids.nextN("metrics", len(defs))
+	if err := admitOp(s, "plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics); err != nil {
+		return err
 	}
 	return nil
 }
@@ -548,17 +503,8 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 // DeletePluginMetrics removes one plugin's metric rows (disable/remove).
 func (s *Store) DeletePluginMetrics(pluginID string) error {
 	p := pluginMetricsDeleteOp{PluginID: pluginID, out: &pluginMetricsResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't delete the plugin's metrics: %w", werr)
+	if err := admitOp(s, "plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics); err != nil {
+		return err
 	}
 	return nil
 }

@@ -24,6 +24,21 @@ var (
 	errDrainSecondFailure = errors.New("second durable apply failed")
 )
 
+// drainTestKind is this file's Durable record kind. Every Durable op
+// carries a registered Record.Kind (a journal record must name the
+// decoder that rebuilds it), and these ops are built by hand to drive
+// the writer's drain directly rather than through a store create, so
+// they register their own kind here instead of taking one from
+// kinds.go. The decoder only has to return a Durable op — this kind is
+// never written to a journal and never replayed.
+const drainTestKind = "store-test.drain"
+
+func drainTestDecode(payload []byte) (writeback.Op, error) {
+	return writeback.Op{Class: writeback.ClassDurable}, nil
+}
+
+func init() { writeback.RegisterKind(drainTestKind, 1, drainTestDecode) }
+
 func TestDrainDiscardsPendingDerivedAndAppliesDurable(t *testing.T) {
 	ManualWriteback(t)
 	st, err := Open(filepath.Join(t.TempDir(), "drain.db"))
@@ -58,6 +73,7 @@ func TestDrainDiscardsPendingDerivedAndAppliesDurable(t *testing.T) {
 		Tenant: "drain-test",
 		Key:    "durable-1",
 		Class:  writeback.ClassDurable,
+		Record: &writeback.Record{Kind: drainTestKind, Key: "durable-1"},
 		Writes: []string{"drain_probe"},
 		Apply: func(tx *sql.Tx, _ any) error {
 			_, err := tx.Exec(`INSERT INTO drain_probe(kind) VALUES ('durable')`)
@@ -120,6 +136,7 @@ func TestDrainReturnsTheFirstHaltFailure(t *testing.T) {
 			Tenant: tenant,
 			Key:    key,
 			Class:  writeback.ClassDurable,
+			Record: &writeback.Record{Kind: drainTestKind, Key: key},
 			Apply:  func(tx *sql.Tx, _ any) error { return fail },
 		}); err != nil {
 			t.Fatalf("enqueue %s: %v", tenant, err)
@@ -185,6 +202,7 @@ func TestTrySealFailsWhileAnAdmissionIsInFlight(t *testing.T) {
 			Tenant:  "seal-admission",
 			Key:     "blocked",
 			Class:   writeback.ClassDurable,
+			Record:  &writeback.Record{Kind: drainTestKind, Key: "blocked"},
 			Writes:  []string{"drain_probe"},
 			Payload: blockingMarshal{entered: entered, release: release},
 			Apply: func(tx *sql.Tx, _ any) error {

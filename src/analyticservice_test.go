@@ -18,6 +18,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // TestHeatmapProgressEmitter pins THE spectra:heatmap-progress emitter
@@ -375,7 +376,7 @@ func TestSetAnalysisConfigReportsChangedOnlyOnChange(t *testing.T) {
 
 	// The first extracted price set lands: the view now derives every value
 	// from it (never persisted).
-	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+	if err := storetest.SetEquipmentPrices(t, st, servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
 	cur, err = as.GetAnalysisConfig()
@@ -563,7 +564,7 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	as := newTestAnalytics(t, st)
-	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+	if err := storetest.SetEquipmentPrices(t, st, servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
 	cur, err := as.GetAnalysisConfig()
@@ -844,7 +845,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	as := newTestAnalytics(t, st)
 	// The thresholds derive from these prices (rule-input change: the first
 	// set moves the published fingerprints, before the first run below).
-	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+	if err := storetest.SetEquipmentPrices(t, st, servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
 
@@ -1629,7 +1630,7 @@ func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	as := newTestAnalytics(t, st)
-	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+	if err := storetest.SetEquipmentPrices(t, st, servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
 	if _, err := st.ApplyExtraction(store.ExtractionWrite{

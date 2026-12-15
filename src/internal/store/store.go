@@ -85,6 +85,13 @@ type Store struct {
 	// scanned the writer's queue (plan §4.4). It exists before the writer,
 	// whose enqueue records into it.
 	chainTix *chainTickets
+	// ids is the app-side id allocator (plan 4.5 item 2, step 3.6): every
+	// create that returns a generated integer id takes it from here before
+	// its op is enqueued, and the apply inserts that explicit id. Seeded in
+	// Open after the journal replay and before the restart repair, so a
+	// replayed row's id is already counted. nil only for a Store that
+	// failed before Open seeded it — when nothing can create a row.
+	ids *idAlloc
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database
@@ -141,7 +148,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
-	s := &Store{db: db, inMem: path == ":memory:", overlay: newMetricOverlay(), chainTix: newChainTickets()}
+	s := &Store{db: db, inMem: path == ":memory:", overlay: newMetricOverlay(), chainTix: newChainTickets(), ids: newIDAlloc()}
 	// The writer exists first: from here it is the only thing that begins
 	// transactions on s.db for the writes below (plan 2.8), and every op
 	// Open admits is waited for before the next one is queued. Its
@@ -180,6 +187,13 @@ func Open(path string) (*Store, error) {
 	if err := s.startJournal(pre, path); err != nil {
 		return fail(err)
 	}
+	// Plan 3.5 step 8 — the id counters, seeded from the tables' MAX(id)
+	// now that replay has applied every record that carries an id: the
+	// repair below and every later create take their ids from here, never
+	// from AUTOINCREMENT (plan 4.5 item 2, ids.go).
+	if err := s.seedIDs(); err != nil {
+		return fail(err)
+	}
 	if err := s.repairInterruptedJobs(); err != nil {
 		return fail(err)
 	}
@@ -202,7 +216,7 @@ func Open(path string) (*Store, error) {
 	// transition for rows no process owns; its Writes is the canonical
 	// flip's set (setMatchStatusWrites), never a copy of the mark breadth.
 	m := &repairMatchesPayload{}
-	if err := s.runOp(writeback.Durable("repair-matches", "couldn't restore the interrupted matches", "", setMatchStatusWrites, m, applyRepairMatches)); err != nil {
+	if err := admitOp(s, "repair-matches", "couldn't restore the interrupted matches", "", setMatchStatusWrites, m, applyRepairMatches); err != nil {
 		return fail(err)
 	}
 	// The flip moved matches in or out of the ready pools, so the career
@@ -248,7 +262,7 @@ func Open(path string) (*Store, error) {
 // table. Its apply reports nothing back: unlike a status flip, a job
 // failure marks no metric, so the op's Writes is the jobs table alone.
 func (s *Store) repairInterruptedJobs() error {
-	return s.runOp(writeback.Durable("repair-jobs", "couldn't restore the interrupted jobs", "", []string{"jobs"}, struct{}{}, applyRepairJobs))
+	return admitOp(s, "repair-jobs", "couldn't restore the interrupted jobs", "", []string{"jobs"}, struct{}{}, applyRepairJobs)
 }
 
 // applyRepairJobs is the jobs repair's apply: one UPDATE inside the

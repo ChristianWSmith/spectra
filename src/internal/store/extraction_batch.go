@@ -49,12 +49,16 @@ type ExtractionWrite struct {
 // extractionPayload is ApplyExtraction's op payload: the run's database
 // payload plus the change flags the caller's pre-transaction reads
 // established (which family moved — prices, sides, weapons), so the apply
-// runs exactly the branches the comparison chose.
+// runs exactly the branches the comparison chose, and the zone-set ids
+// the allocator reserved for the packs' creates (plan 4.5 item 2 — one
+// per pack, aligned with write.Packs; a pack whose set already exists
+// skips its id).
 type extractionPayload struct {
 	write          ExtractionWrite
 	pricesChanged  bool
 	sidesChanged   bool
 	weaponsChanged bool
+	ZoneSetIDs     []int64
 }
 
 // applyExtraction writes the payload in one transaction (the body of
@@ -96,11 +100,11 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 	// one forced mid-apply error a test can reach, and it must roll back the
 	// price rows AND their fingerprint publish together (the atomicity the
 	// Fingerprints field exists to guarantee).
-	for _, pack := range w.Packs {
+	for i, pack := range w.Packs {
 		if err := upsertMapPackTx(tx, pack.Pack); err != nil {
 			return err
 		}
-		if _, err := upsertExtractedZoneSetTx(tx, pack.Pack.Map, pack.Zones); err != nil {
+		if _, err := upsertExtractedZoneSetTx(tx, pack.Pack.Map, pack.Zones, idAt(p.ZoneSetIDs, i)); err != nil {
 			return err
 		}
 	}
@@ -130,8 +134,8 @@ var extractionWrites = append([]string{
 // The two rule-input families are deliberately split (the audit's
 // over-invalidation fix): a changed price set is a rule-input change — the
 // four team thresholds derive from the prices — so it marks the round-class
-// tables affected (markRuleInputsChangedTx, the same marking SetEquipmentPrices
-// makes), and it is the ONLY thing that sets rulesChanged. A changed
+// tables affected (markRuleInputsChangedTx — the price write's own
+// marking), and it is the ONLY thing that sets rulesChanged. A changed
 // weapon-stat set marks only the weapons-touching metrics behind
 // (bumpRuleAffectedMetrics over weaponRuleTables) and never sets
 // rulesChanged, but it is not fingerprint-free: the analysis pass reads the
@@ -192,6 +196,10 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		weaponsChanged = !sameWeaponFacts(old, w.Weapons)
 	}
 	p := &extractionPayload{write: w, pricesChanged: pricesChanged, sidesChanged: sidesChanged, weaponsChanged: weaponsChanged}
+	// One reserved zone-set id per pack (plan 4.5 item 2): a pack whose
+	// extracted set already exists skips its id, so the range may leave
+	// gaps — never a collision.
+	p.ZoneSetIDs = s.ids.nextN("zone_sets", len(w.Packs))
 	// Unkeyed: every run's payload is a distinct set of rows and the
 	// caller's rulesChanged answer is its own, so nothing here may
 	// coalesce away.
@@ -254,8 +262,8 @@ func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) err
 // timestamp, and a run's marker must land whatever else is queued.
 func (s *Store) MarkExtractionPending(reason string) error {
 	p := &markExtractionPendingPayload{Reason: reason}
-	return s.runOp(writeback.Durable("mark-extraction-pending", "couldn't record the pending extraction", "",
-		[]string{"extraction_pending"}, p, applyMarkExtractionPending))
+	return admitOp(s, "mark-extraction-pending", "couldn't record the pending extraction", "",
+		[]string{"extraction_pending"}, p, applyMarkExtractionPending)
 }
 
 // ExtractionPending reports whether a promoted run's database payload is still unapplied, and the

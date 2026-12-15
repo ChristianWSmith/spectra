@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // PluginComponentDef is one component a plugin supplies: its name and its Svelte source. The source is
@@ -61,7 +59,10 @@ var pluginComponentWrites = []string{"components", "component_refs"}
 type pluginComponentsOp struct {
 	PluginID string
 	Defs     []PluginComponentDef
-	out      *pluginComponentsResult
+	// IDs is the id range the allocator reserved for the defs' rows
+	// (plan 4.5 item 2), aligned with Defs.
+	IDs []int64
+	out *pluginComponentsResult
 }
 
 type pluginComponentsDeleteOp struct {
@@ -81,7 +82,7 @@ func applyReplacePluginComponents(tx *sql.Tx, p pluginComponentsOp) error {
 	if e := checkPluginComponentNames(tx, p.PluginID, p.Defs); e != nil {
 		err = e
 	} else {
-		err = replacePluginComponentsTx(tx, p.PluginID, p.Defs)
+		err = replacePluginComponentsTx(tx, p.PluginID, p.Defs, p.IDs)
 	}
 	if p.out != nil {
 		p.out.Err = err
@@ -92,15 +93,15 @@ func applyReplacePluginComponents(tx *sql.Tx, p pluginComponentsOp) error {
 // replacePluginComponentsTx is ReplacePluginComponents' transactional
 // body (the name check has already run): clear the plugin's rows, then
 // insert the bundle's.
-func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginComponentDef) error {
+func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginComponentDef, ids []int64) error {
 	if err := deletePluginComponentRows(tx, pluginID); err != nil {
 		return err
 	}
 	now := time.Now()
-	for _, d := range defs {
+	for i, d := range defs {
 		if _, err := tx.Exec(
-			`INSERT INTO components (name, source, origin, plugin_id, created_at, updated_at) VALUES (?, ?, 'plugin', ?, ?, ?)`,
-			scrub(d.Name), scrub(d.Source), scrub(pluginID), now, now,
+			`INSERT INTO components (id, name, source, origin, plugin_id, created_at, updated_at) VALUES (?, ?, ?, 'plugin', ?, ?, ?)`,
+			idArgAt(ids, i), scrub(d.Name), scrub(d.Source), scrub(pluginID), now, now,
 		); err != nil {
 			if isUniqueErr(err) {
 				return fmt.Errorf("a component named %q already exists", d.Name)
@@ -119,19 +120,9 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 		return err
 	}
 	p := pluginComponentsOp{PluginID: pluginID, Defs: defs, out: &pluginComponentsResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's components: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it.
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't save the plugin's components: %w", werr)
+	p.IDs = s.ids.nextN("components", len(defs))
+	if err := admitOp(s, "plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents); err != nil {
+		return err
 	}
 	return nil
 }
@@ -139,17 +130,8 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 // DeletePluginComponents removes every component a plugin supplied (its disable and its remove).
 func (s *Store) DeletePluginComponents(pluginID string) error {
 	p := pluginComponentsDeleteOp{PluginID: pluginID, out: &pluginComponentsResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't remove the plugin's components: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't remove the plugin's components: %w", werr)
+	if err := admitOp(s, "plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents); err != nil {
+		return err
 	}
 	return nil
 }
@@ -241,19 +223,8 @@ func (s *Store) SetPluginComponentRefs(pluginID string, rows []PluginComponentRe
 		return err
 	}
 	p := pluginComponentRefsOp{PluginID: pluginID, Rows: rows, out: &pluginComponentRefsResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"plugin.components.refs", "plugin.components.refs", pluginID, []string{"component_refs"}, p, applySetPluginComponentRefs,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's references: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it.
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't save the plugin's references: %w", werr)
+	if err := admitOp(s, "plugin.components.refs", "plugin.components.refs", pluginID, []string{"component_refs"}, p, applySetPluginComponentRefs); err != nil {
+		return err
 	}
 	return nil
 }

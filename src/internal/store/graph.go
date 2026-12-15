@@ -1,9 +1,12 @@
-package metrics
+package store
 
-// The save-time dependency graph (design §2 cycle rejection). The walk
-// is PURE — no DB, no store types — so the cycle rule is unit-testable
-// on plain maps; the service only LOADS the edges (metric_deps joined to
-// metrics by name) and calls this before any write.
+// The metric dependency graph's cycle walk (design §2 cycle rejection,
+// moved here with the save's cycle validation — plan 4.5 item 1 keeps
+// the check and the save in ONE critical section, and the check has to
+// live where the save does). The walk is PURE — no DB, no store types —
+// so the cycle rule stays unit-testable on plain maps: the caller LOADS
+// the edges (metric_deps joined to metrics by name) and unions the
+// saved metric's new refs in before calling.
 
 // FindCycle walks the metric graph from `from` over edges (name → the
 // names its current expression references) and returns the cycle as a

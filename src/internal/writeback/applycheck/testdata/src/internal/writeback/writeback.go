@@ -18,3 +18,8 @@ func Derived[T any](tenant, key string, writes []string, payload T, apply func(t
 func Durable[T any](kind, tenant, key string, writes []string, payload T, apply func(tx *sql.Tx, payload T) error) Op {
 	return Op{}
 }
+
+// RegisterKind mirrors writeback.RegisterKind: the journal's kind
+// registrar, whose decode callback rebuilds an op for replay.
+func RegisterKind(kind string, version int, decode func(b []byte) (Op, error)) {
+}

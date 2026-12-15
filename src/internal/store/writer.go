@@ -63,6 +63,14 @@ func (s *Store) enqueue(op writeback.Op) (writeback.Ticket, error) {
 // there is no path that applies an op on the write handle directly —
 // enqueue is always the writer's queue.
 func (s *Store) runOp(op writeback.Op) error {
+	// Fail closed: a Durable write's validation and its enqueue must be
+	// one critical section (plan 4.5 item 1), which only admit gives —
+	// and cmd/applycheck rejects a Durable construction outside an admit
+	// callback, so this is the backstop for a path the analyzer cannot
+	// see (a Durable op built into a variable first).
+	if op.Class == writeback.ClassDurable {
+		return fmt.Errorf("%s: a durable write must be admitted through admit, not runOp", op.Tenant)
+	}
 	apply := op.Apply
 	var applyErr error
 	// The wrapper records the apply's error for the caller. It wraps the

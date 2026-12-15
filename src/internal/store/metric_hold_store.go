@@ -3,8 +3,6 @@ package store
 import (
 	"database/sql"
 	"fmt"
-
-	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The user-cancel hold (metrics.held, schema.sql): a metric whose stored
@@ -80,17 +78,8 @@ func applyMetricReleaseHold(tx *sql.Tx, p metricReleaseOp) error {
 // user). Unknown ids are a no-op.
 func (s *Store) HoldMetric(id int64) error {
 	p := metricHoldOp{ID: id, out: &metricHoldResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"metric.hold.set", "metric.hold.set", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricHold,
-	))
-	if err != nil {
+	if err := admitOp(s, "metric.hold.set", "metric.hold.set", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricHold); err != nil {
 		return err
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return werr
 	}
 	return nil
 }
@@ -99,17 +88,8 @@ func (s *Store) HoldMetric(id int64) error {
 // held. Unknown or unheld ids return false.
 func (s *Store) ReleaseMetricHold(id int64) (bool, error) {
 	p := metricReleaseOp{ID: id, out: &metricReleaseResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"metric.hold.clear", "metric.hold.clear", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricReleaseHold,
-	))
-	if err != nil {
+	if err := admitOp(s, "metric.hold.clear", "metric.hold.clear", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricReleaseHold); err != nil {
 		return false, err
-	}
-	if werr := tk.Wait(); werr != nil {
-		if p.out.Err != nil {
-			return false, p.out.Err
-		}
-		return false, werr
 	}
 	return p.out.WasHeld, nil
 }

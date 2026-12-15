@@ -271,7 +271,7 @@ func CheckBundle(ms []BundleMetric, builtin RefLookup) ([]BundleCheck, error) {
 		edges[m.Name] = out[i].Deps
 	}
 	for _, m := range ms {
-		if cycle := FindCycle(m.Name, edges); cycle != nil {
+		if cycle := store.FindCycle(m.Name, edges); cycle != nil {
 			return nil, fmt.Errorf("metric %q would reference itself through a cycle (%s); remove one of the references", m.Name, strings.Join(cycle, " -> "))
 		}
 	}

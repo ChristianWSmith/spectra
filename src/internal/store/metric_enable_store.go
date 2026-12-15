@@ -15,36 +15,35 @@ import (
 // metric that reads it does not block, since it is not computed either. Components always block.
 // It can be enabled only when every metric it reads is enabled. A refusal writes nothing.
 //
-// The rules run twice: pre-enqueue on the fence (metricToggleGate over
-// fencedReads), so a refusal returns before any op exists and an
-// already-final switch returns without enqueueing anything, and again
-// inside the apply on the transaction as the race backstop — the same
-// gate either way (plan 4.5 item 1; admission locks are Phase 3.9).
+// The rules run twice: inside the admission (metricToggleGate over
+// fencedReads, plan 4.5 item 1), so a refusal returns before any op
+// exists and an already-final switch returns without enqueueing
+// anything, and again inside the apply on the transaction as the race
+// backstop — the same gate either way.
+// errMetricToggleNoop is the gate's "already in that state" answer: no
+// write is due, so the admission builds no op and the caller reports
+// success — a no-op is neither an error nor a refusal.
+var errMetricToggleNoop = errors.New("the metric is already in that state")
+
 func (s *Store) SetMetricEnabled(id int64, enabled bool) error {
-	changed, err := metricToggleGate(fencedReads{s}, id, enabled)
-	if err != nil {
-		return err
-	}
-	if !changed {
+	p := metricEnableOp{ID: id, Enabled: enabled, out: &metricEnableResult{}}
+	err := s.admit(admitLocks([]string{"metrics"}, metricEnableReads...), func() (writeback.Op, error) {
+		// The gate inside the admission (plan 4.5 item 1): its state
+		// read and the enqueue are one critical section. The apply
+		// re-runs the same gate as the race backstop.
+		changed, err := metricToggleGate(fencedReads{s}, id, enabled)
+		if err != nil {
+			return writeback.Op{}, err
+		}
+		if !changed {
+			return writeback.Op{}, errMetricToggleNoop
+		}
+		return writeback.Durable("metric.enable", "metric.enable", fmt.Sprintf("%d", id), []string{"metrics"}, p, applyMetricEnable), nil
+	})
+	if errors.Is(err, errMetricToggleNoop) {
 		return nil
 	}
-	p := metricEnableOp{ID: id, Enabled: enabled, out: &metricEnableResult{}}
-	tk, err := s.enqueue(writeback.Durable(
-		"metric.enable", "metric.enable", fmt.Sprintf("%d", id), []string{"metrics"}, p, applyMetricEnable,
-	))
-	if err != nil {
-		return fmt.Errorf("couldn't change the metric: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The apply wrote its error inside the apply that resolved the
-		// ticket, so this read is ordered after it; a failure with no
-		// recorded apply error wears the writer's error.
-		if p.out.Err != nil {
-			return p.out.Err
-		}
-		return fmt.Errorf("couldn't change the metric: %w", werr)
-	}
-	return nil
+	return err
 }
 
 // metricEnableOp is SetMetricEnabled's payload: the switch's target
