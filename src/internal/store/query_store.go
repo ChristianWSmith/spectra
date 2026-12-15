@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the persistence surface: the read-only SQL console
@@ -633,19 +634,25 @@ const (
 	savedQueryCols = `name, description, sql, created_at`
 )
 
-// AppendQueryHistory records one console run (success or error) and trims
-// the table back to QueryHistoryCap newest entries.
-func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
-	if e.RanAt.IsZero() {
-		e.RanAt = time.Now()
-	}
-	if _, err := s.db.Exec(
+// appendQueryHistoryPayload is AppendQueryHistory's op payload: one
+// console run, owned by the op from enqueue on.
+type appendQueryHistoryPayload struct {
+	e models.QueryHistoryRow
+}
+
+// applyAppendQueryHistory records one console run and trims the table
+// back to QueryHistoryCap newest entries, through the op's own
+// transaction (both statements share it: a history line and its trim are
+// one write).
+func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
+	e := p.e
+	if _, err := tx.Exec(
 		`INSERT INTO query_history (`+queryHistoryCols+`) VALUES (?, ?, ?, ?, ?)`,
 		scrub(e.SQL), e.MS, e.Rows, b2i(e.OK), e.RanAt,
 	); err != nil {
 		return fmt.Errorf("couldn't save the query history: %w", err)
 	}
-	if _, err := s.db.Exec(
+	if _, err := tx.Exec(
 		`DELETE FROM query_history WHERE id NOT IN
 			(SELECT id FROM query_history ORDER BY id DESC LIMIT ?)`,
 		QueryHistoryCap,
@@ -653,6 +660,20 @@ func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 		return fmt.Errorf("couldn't trim the query history: %w", err)
 	}
 	return nil
+}
+
+// AppendQueryHistory records one console run (success or error) and trims
+// the table back to QueryHistoryCap newest entries. Durable (plan 2.2):
+// the history is persisted user data and its apply can only fail on I/O.
+// An apply failure is reported to the caller (the console's run path),
+// which the plan's §2.2 note asks for — the write no longer swallows it.
+func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
+	if e.RanAt.IsZero() {
+		e.RanAt = time.Now()
+	}
+	p := &appendQueryHistoryPayload{e: e}
+	return s.runOp(writeback.Durable("append-query-history", "couldn't save the query history", "",
+		[]string{"query_history"}, p, applyAppendQueryHistory))
 }
 
 // ListQueryHistory returns runs newest-first (limit ≤0 → cap).
@@ -686,24 +707,53 @@ func (s *Store) ListQueryHistory(limit int) ([]models.QueryHistoryRow, error) {
 	return out, nil
 }
 
+// deleteQueryHistoryPayload is DeleteQueryHistory's op payload.
+type deleteQueryHistoryPayload struct {
+	id       int64
+	notFound bool
+}
+
+// applyDeleteQueryHistory removes ONE history line through the op's own
+// transaction; an unknown id writes nothing and reports notFound (the
+// caller's ErrNotFound).
+func applyDeleteQueryHistory(tx *sql.Tx, p *deleteQueryHistoryPayload) error {
+	res, err := tx.Exec(`DELETE FROM query_history WHERE id = ?`, p.id)
+	if err != nil {
+		return fmt.Errorf("couldn't delete the query history entry: %w", err)
+	}
+	return markNotFound(res, &p.notFound, "deleting the query history entry")
+}
+
 // DeleteQueryHistory removes ONE history line (the console's per-line
 // Remove — history is persisted, so the frontend cannot splice a row and
 // have it stay gone). Unknown ids → ErrNotFound; the FIFO trim is
 // untouched (it runs on append).
 func (s *Store) DeleteQueryHistory(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM query_history WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("couldn't delete the query history entry: %w", err)
+	p := &deleteQueryHistoryPayload{id: id}
+	if err := s.runOp(writeback.Durable("delete-query-history", "couldn't delete the query history entry", "",
+		[]string{"query_history"}, p, applyDeleteQueryHistory)); err != nil {
+		return err
 	}
-	return affectedOrNotFound(res, "deleting the query history entry")
+	if p.notFound {
+		return ErrNotFound
+	}
+	return nil
 }
 
-// ClearHistory wipes the console history.
-func (s *Store) ClearHistory() error {
-	if _, err := s.db.Exec(`DELETE FROM query_history`); err != nil {
+// applyClearHistory wipes the console history through the op's own
+// transaction.
+func applyClearHistory(tx *sql.Tx, _ struct{}) error {
+	if _, err := tx.Exec(`DELETE FROM query_history`); err != nil {
 		return fmt.Errorf("couldn't clear the query history: %w", err)
 	}
 	return nil
+}
+
+// ClearHistory wipes the console history. Durable (plan 2.2): the wipe is
+// persisted user data and its apply can only fail on I/O.
+func (s *Store) ClearHistory() error {
+	return s.runOp(writeback.Durable("clear-query-history", "couldn't clear the query history", "",
+		[]string{"query_history"}, struct{}{}, applyClearHistory))
 }
 
 // ---- saved queries (write handle; unique names) ----
@@ -791,27 +841,56 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // description are validated by the QueryService — the store only guards
 // the unique-name constraint and the NOT NULL columns.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
-	res, err := s.db.Exec(
+	p := &saveQueryPayload{name: name, query: query, description: description}
+	if err := s.runOp(writeback.Durable("save-query", "couldn't save the query", "",
+		[]string{"saved_queries"}, p, applySaveQuery)); err != nil {
+		return models.SavedQueryRow{}, err
+	}
+	if p.dup {
+		return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(name))
+	}
+	return p.out, nil
+}
+
+// saveQueryPayload is SaveQuery's op payload: the row to insert, whether
+// the name collided (the caller's friendly refusal), and the stored row
+// the apply read back through its own transaction.
+type saveQueryPayload struct {
+	name        string
+	query       string
+	description string
+	dup         bool
+	out         models.SavedQueryRow
+}
+
+// applySaveQuery inserts one saved query and reads the stored row back
+// through the op's own transaction (the stored row is what the list and
+// the console resolve against). A colliding name reports dup instead of
+// failing the op: the caller's refusal, not an I/O failure — which is
+// what lets this op be Durable (plan 2.2), where an apply failure halts
+// the whole writer (plan 4.2).
+func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
+	res, err := tx.Exec(
 		`INSERT INTO saved_queries (`+savedQueryCols+`) VALUES (?, ?, ?, ?)`,
-		scrub(name), scrub(description), scrub(query), time.Now(),
+		scrub(p.name), scrub(p.description), scrub(p.query), time.Now(),
 	)
 	if err != nil {
 		if isUniqueErr(err) {
-			return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(name))
+			p.dup = true
+			return nil
 		}
-		return models.SavedQueryRow{}, fmt.Errorf("couldn't save the query: %w", err)
+		return fmt.Errorf("couldn't save the query: %w", err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return models.SavedQueryRow{}, fmt.Errorf("couldn't save the query: %w", err)
+		return fmt.Errorf("couldn't save the query: %w", err)
 	}
-	var r models.SavedQueryRow
-	if err := s.queryRow(
+	if err := tx.QueryRow(
 		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, id,
-	).Scan(&r.ID, &r.Name, &r.Description, &r.SQL, &r.CreatedAt); err != nil {
-		return models.SavedQueryRow{}, fmt.Errorf("couldn't save the query: %w", err)
+	).Scan(&p.out.ID, &p.out.Name, &p.out.Description, &p.out.SQL, &p.out.CreatedAt); err != nil {
+		return fmt.Errorf("couldn't save the query: %w", err)
 	}
-	return r, nil
+	return nil
 }
 
 // UpdateQuery rewrites one saved query's name, SQL and description in
@@ -820,33 +899,87 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 // ErrNotFound; a name colliding with a DIFFERENT row yields the same
 // friendly uniqueness error as SaveQuery.
 func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error) {
-	res, err := s.db.Exec(
+	p := &updateQueryPayload{q: q}
+	if err := s.runOp(writeback.Durable("update-query", "couldn't update the query", "",
+		[]string{"saved_queries"}, p, applyUpdateQuery)); err != nil {
+		return models.SavedQueryRow{}, err
+	}
+	if p.dup {
+		return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(q.Name))
+	}
+	if p.notFound {
+		return models.SavedQueryRow{}, ErrNotFound
+	}
+	return p.out, nil
+}
+
+// updateQueryPayload is UpdateQuery's op payload: the row to rewrite, the
+// two refusals it can raise (a name held by another row, an unknown id —
+// the caller's own errors), and the stored row the apply read back.
+type updateQueryPayload struct {
+	q        models.SavedQueryRow
+	dup      bool
+	notFound bool
+	out      models.SavedQueryRow
+}
+
+// applyUpdateQuery rewrites one saved query and reads it back through the
+// op's own transaction. A name held by another row reports dup and an
+// unknown id reports notFound — both are the caller's refusals, written
+// into the payload instead of failing the op (a Durable apply failure
+// halts the whole writer, plan 4.2).
+func applyUpdateQuery(tx *sql.Tx, p *updateQueryPayload) error {
+	res, err := tx.Exec(
 		`UPDATE saved_queries SET name = ?, description = ?, sql = ? WHERE id = ?`,
-		scrub(q.Name), scrub(q.Description), scrub(q.SQL), q.ID,
+		scrub(p.q.Name), scrub(p.q.Description), scrub(p.q.SQL), p.q.ID,
 	)
 	if err != nil {
 		if isUniqueErr(err) {
-			return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(q.Name))
+			p.dup = true
+			return nil
 		}
-		return models.SavedQueryRow{}, fmt.Errorf("couldn't update the query: %w", err)
+		return fmt.Errorf("couldn't update the query: %w", err)
 	}
-	if err := affectedOrNotFound(res, "updating the saved query"); err != nil {
-		return models.SavedQueryRow{}, err
+	if err := markNotFound(res, &p.notFound, "updating the saved query"); err != nil {
+		return err
 	}
-	var r models.SavedQueryRow
-	if err := s.queryRow(
-		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, q.ID,
-	).Scan(&r.ID, &r.Name, &r.Description, &r.SQL, &r.CreatedAt); err != nil {
-		return models.SavedQueryRow{}, fmt.Errorf("couldn't update the query: %w", err)
+	if p.notFound {
+		return nil
 	}
-	return r, nil
+	if err := tx.QueryRow(
+		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, p.q.ID,
+	).Scan(&p.out.ID, &p.out.Name, &p.out.Description, &p.out.SQL, &p.out.CreatedAt); err != nil {
+		return fmt.Errorf("couldn't update the query: %w", err)
+	}
+	return nil
 }
 
 // DeleteQuery removes one saved query (unknown ids → ErrNotFound).
 func (s *Store) DeleteQuery(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM saved_queries WHERE id = ?`, id)
+	p := &deleteQueryPayload{id: id}
+	if err := s.runOp(writeback.Durable("delete-query", "couldn't delete the query", "",
+		[]string{"saved_queries"}, p, applyDeleteQuery)); err != nil {
+		return err
+	}
+	if p.notFound {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// deleteQueryPayload is DeleteQuery's op payload.
+type deleteQueryPayload struct {
+	id       int64
+	notFound bool
+}
+
+// applyDeleteQuery removes one saved query through the op's own
+// transaction; an unknown id writes nothing and reports notFound (the
+// caller's ErrNotFound) — an expected answer is not an apply failure.
+func applyDeleteQuery(tx *sql.Tx, p *deleteQueryPayload) error {
+	res, err := tx.Exec(`DELETE FROM saved_queries WHERE id = ?`, p.id)
 	if err != nil {
 		return fmt.Errorf("couldn't delete the query: %w", err)
 	}
-	return affectedOrNotFound(res, "deleting the saved query")
+	return markNotFound(res, &p.notFound, "deleting the saved query")
 }
