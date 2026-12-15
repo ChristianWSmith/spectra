@@ -41,6 +41,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/report"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The frontend is built by Vite into frontend/dist and embedded into the
@@ -113,6 +114,48 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	return o, nil
 }
 
+// slowApplyEnv is the dev-only switch that delays every Durable apply
+// (write-back plan §7 step 4.6): while testing the shutdown drain, each
+// Durable op holds the writer's batch for this long, which makes the
+// "Saving" wait observable. It is read only here — main gates it on the
+// build and passes the duration down; internal/writeback and
+// internal/store never see the environment or the version.
+const slowApplyEnv = "SPECTRA_WRITEBACK_SLOW_APPLY"
+
+// devSlowApply resolves slowApplyEnv for this build. A release binary
+// ignores the switch entirely (version.go is stamped by CI on release
+// builds, so only a dev build carries "dev"); the value is a Go
+// duration ("500ms", "2s") or a bare integer of seconds ("1", what
+// someone naturally types); zero or unset means no delay; anything else
+// is ignored with a log line and never crashes. main passes the result
+// to writeback.SetSlowApply before store.Open, so the delay exists only
+// for writers created from then on.
+func devSlowApply() time.Duration {
+	if version != "dev" {
+		return 0
+	}
+	v := os.Getenv(slowApplyEnv)
+	if v == "" {
+		return 0
+	}
+	if d, err := time.ParseDuration(v); err == nil {
+		if d < 0 {
+			log.Printf("spectra: ignoring %s=%q (negative)", slowApplyEnv, v)
+			return 0
+		}
+		return d
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if n < 0 {
+			log.Printf("spectra: ignoring %s=%q (negative)", slowApplyEnv, v)
+			return 0
+		}
+		return time.Duration(n) * time.Second
+	}
+	log.Printf("spectra: ignoring %s=%q (want a duration like 500ms or 2s)", slowApplyEnv, v)
+	return 0
+}
+
 func main() {
 	opts, err := parseCLIArgs(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
@@ -121,6 +164,11 @@ func main() {
 	if err != nil {
 		os.Exit(2)
 	}
+	// Dev-only slow apply (plan 4.6): resolved here — the env and the
+	// version gate live in main — and handed to the writer package
+	// before any store (and therefore any writer) exists. A release
+	// build resolves it to zero and delays nothing.
+	writeback.SetSlowApply(devSlowApply())
 	// CLI smoke import: `spectra -import path.dem[.zst]`
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
