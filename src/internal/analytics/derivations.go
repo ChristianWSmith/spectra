@@ -221,17 +221,17 @@ var Derivations = []Derivation{
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.
 	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
-	{Name: "FlashPairs", Version: 1, Inputs: []string{InTickRate},
+	{Name: "FlashPairs", Version: 2, Inputs: []string{InTickRate},
 		Thresholds: []string{"UTIL_FLASH_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"RoundAttribution", "GrenadeLinks"}, Entry: []string{"FlashPairs"}},
-	{Name: "Utility", Version: 1, Tables: []string{"utility_events"},
+	{Name: "Utility", Version: 2, Tables: []string{"utility_events"},
 		Inputs:     []string{InTickRate},
 		Thresholds: []string{"UTIL_BURN_WINDOW_S", "UTIL_HE_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"RoundAttribution", "FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
 	// FlashBlinds stores the blind rule (the floor flag, the capped blind time, the
 	// kill that followed the blind): the floor is a declared Input, the cap a declared
 	// threshold, the kill credit an upstream.
-	{Name: "FlashBlinds", Version: 4, Tables: []string{"utility_flash_blinds"},
+	{Name: "FlashBlinds", Version: 5, Tables: []string{"utility_flash_blinds"},
 		Inputs:     []string{InBlindFloor},
 		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
 		Upstream:   []string{"RoundAttribution", "FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
