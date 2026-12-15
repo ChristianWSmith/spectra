@@ -1491,10 +1491,23 @@ func (s *Store) ReadyRounds() ([]RawRoundKey, error) {
 // Open derives each one's set through the statement gate (AnalyzeMetricSQL,
 // the same statement half GateSQL runs at save). A statement the gate
 // refuses keeps ” and reads behind. Rows are collected before any write:
-// the store's one connection cannot hold a cursor across an UPDATE.
+// a cursor and the UPDATEs that consume it share one transaction.
+//
+// The admission is an op (plan 2.8). CLASS: Derived — like every
+// Open-time write (plan 2.1): it re-runs on every Open until it has
+// nothing left to do. Unkeyed: the backfill is one statement sweep, not
+// a per-metric write to coalesce.
 func (s *Store) backfillTouched() error {
-	// RMW read: moves into the op (Phase 2)
-	rows, err := s.db.Query(`SELECT id, run_expr FROM metrics WHERE touched = ''`)
+	return s.runOp(writeback.Derived("couldn't derive the touched tables", "", []string{"metrics"}, struct{}{}, applyBackfillTouched))
+}
+
+// applyBackfillTouched derives and stores the touched set inside the
+// writer's transaction. The RMW read (which rows still need one) is part
+// of that transaction, so it cannot race a save that lands between the
+// read and the writes; the writer owns the commit, so there is no BEGIN
+// or COMMIT here — an error returns out and rolls the op's savepoint back.
+func applyBackfillTouched(tx *sql.Tx, _ struct{}) error {
+	rows, err := tx.Query(`SELECT id, run_expr FROM metrics WHERE touched = ''`)
 	if err != nil {
 		return fmt.Errorf("couldn't derive the touched tables: %w", err)
 	}
@@ -1518,10 +1531,6 @@ func (s *Store) backfillTouched() error {
 	rows.Close()
 	// One transaction for the whole backfill: each autocommit UPDATE is its
 	// own fsync, which made a fresh open take tens of seconds on disk.
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't derive the touched tables: %w", err)
-	}
 	for _, t := range list {
 		st, gerr := AnalyzeMetricSQL(t.expr, nil)
 		if gerr != nil {
@@ -1533,9 +1542,8 @@ func (s *Store) backfillTouched() error {
 			err = affectedOrNotFound(res, "saving the metric's touched tables")
 		}
 		if err != nil {
-			_ = tx.Rollback()
 			return fmt.Errorf("couldn't save the metric's touched tables: %w", err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
