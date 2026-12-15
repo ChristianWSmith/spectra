@@ -445,7 +445,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 	im, st := newTestImporter(t, parse)
 	// The classify rule stores NO round classes without extracted prices
 	// (Buy.Ready — never a guessed threshold; production gets them from
-	// extraction via SetEquipmentPrices). Seed coverage for every item the
+	// extraction's own price write). Seed coverage for every item the
 	// default loadouts reference, so the analyze stage has real thresholds
 	// to classify under; any positive price satisfies coverage — the label
 	// this test asserts is positional (round index 0 = pistol), not
@@ -459,7 +459,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 			}
 		}
 	}
-	if _, err := st.SetEquipmentPrices(prices); err != nil {
+	if err := storetest.SetEquipmentPrices(t, st, prices); err != nil {
 		t.Fatalf("seeding equipment prices: %v", err)
 	}
 	ids := im.Enqueue([]string{writeDemo(t, "analyze.dem", "x")})

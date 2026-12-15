@@ -134,8 +134,8 @@ var extractionWrites = append([]string{
 // The two rule-input families are deliberately split (the audit's
 // over-invalidation fix): a changed price set is a rule-input change — the
 // four team thresholds derive from the prices — so it marks the round-class
-// tables affected (markRuleInputsChangedTx, the same marking SetEquipmentPrices
-// makes), and it is the ONLY thing that sets rulesChanged. A changed
+// tables affected (markRuleInputsChangedTx — the price write's own
+// marking), and it is the ONLY thing that sets rulesChanged. A changed
 // weapon-stat set marks only the weapons-touching metrics behind
 // (bumpRuleAffectedMetrics over weaponRuleTables) and never sets
 // rulesChanged, but it is not fingerprint-free: the analysis pass reads the

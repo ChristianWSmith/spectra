@@ -154,8 +154,11 @@ func decodeLoadouts(ft, fc, xt, xc string, scanErr error) (models.BuyLoadouts, e
 	return l, nil
 }
 
-// setEquipmentPricesPayload is SetEquipmentPrices's op payload: the
-// delivered prices. The apply re-reads the stored ones through its own
+// setEquipmentPricesPayload is the price write's op payload: the
+// delivered prices. The live write is the extraction's (applyExtraction
+// inside ApplyExtraction); this payload and its apply travel only
+// through the journal now, so a record an older build appended still
+// replays (kinds.go). The apply re-reads the stored ones through its own
 // transaction — the "it differs" decision is the read-modify-write half
 // of this write, so it belongs to the transaction that performs it (a
 // price write landing in between can no longer be undone by a comparison
@@ -209,29 +212,10 @@ func applySetEquipmentPrices(tx *sql.Tx, p *setEquipmentPricesPayload) error {
 	return nil
 }
 
-// equipmentPriceWrites is SetEquipmentPrices's table set: the price rows,
+// equipmentPriceWrites is the price write's table set: the price rows,
 // the config row the rule-input marking seeds, and the metrics that
 // marking bumps.
 var equipmentPriceWrites = append([]string{"equipment_prices", "analysis_config"}, metricBumpTables...)
-
-// SetEquipmentPrices replaces the extracted price table when it DIFFERS
-// from the stored one (false = already current; an empty input is never a
-// wipe — a failed extraction must not erase the prices).
-//
-// CLASS (step 2.8): Durable (plan 2.2 lists it): the comparison and the
-// marking both run inside the apply, and nothing expected can fail there —
-// a refusal would be I/O or a bug.
-func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
-	if len(prices) == 0 {
-		return false, nil
-	}
-	p := &setEquipmentPricesPayload{Prices: prices}
-	if err := admitOp(s, "set-equipment-prices", "couldn't save the equipment prices", "",
-		equipmentPriceWrites, p, applySetEquipmentPrices); err != nil {
-		return false, err
-	}
-	return p.changed, nil
-}
 
 // priceRuleTables are the derived tables a changed price set makes stale: the round classes
 // (the four team thresholds are derived from the prices).
@@ -356,7 +340,7 @@ func (s *Store) EquipmentSides() (map[string]string, error) {
 }
 
 // equipmentSidesOf is EquipmentSides over the caller's connection: the
-// store's fenced read outside a transaction, SetEquipmentPrices's own
+// store's fenced read outside a transaction, the extraction's own
 // transaction inside its apply.
 func equipmentSidesOf(q queryer) (map[string]string, error) {
 	rows, err := q.Query(`SELECT ` + equipmentSideCols + ` FROM equipment_prices`)
