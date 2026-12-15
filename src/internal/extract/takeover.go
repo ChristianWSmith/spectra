@@ -18,6 +18,7 @@ import (
 // through this rule; identity-transition rows (connect/disconnect) and
 // rank updates deliberately do not — they record which object appeared or
 // left, not whose life was lived.
+// DATA-BOUNDARY-EXCEPTION-11 — A bot-takeover identity remap at import swaps the bot's recorded identity for the human it covers — observed-identity honesty, not label precision; declared in PRODUCT.md §Facts.
 
 // demoinfocsControls is the production takeover read: the bot a
 // CONNECTED participant's controller currently controls
