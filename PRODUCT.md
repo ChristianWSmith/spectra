@@ -150,19 +150,26 @@ belongs to one of four classes:
   thing. Its stored expression is its formula, and **Freshness** above is
   its contract.
 - **Record** — rows, labels and series displayed as what they are:
-  event rows, chat, buy-class chips, chart series. A record never
+  event rows, chat, player names, chart series. A record never
   poses as a statistic, and a statistic never hides behind a record.
 
-These classes are the vocabulary for what a number is. A derived number
-is an analysis output (stored by analysis) or a metric (stored SQL) —
-never derived at read, whether one surface shows it or several. Views may sort,
-group and format rows they have fetched; they do not compute statistics.
+These classes are the vocabulary for what a number is, and they classify
+a value by where it is STORED: a stored rule output (a buy class, a
+crediting) is an analysis output, whatever a surface calls it. A derived
+number is an analysis output (stored by analysis) or a metric (stored
+SQL) — never derived at read, whether one surface shows it or several,
+except a configuration surface's draft, valued against stored prices at
+read and never persisted (configuration is not data), and except the
+**Replay exemption** below. Views may sort, group and format rows they
+have fetched; they do not compute statistics.
 
 **Where a number may be computed (owner, 2026-11-28).**
 
 1. **Metric (SQL, stored or live).** Any value that summarises rows (a sum,
    mean, count, rate, maximum), or that another surface or a user would
-   quote. This is the default.
+   quote. This is the default. *Live* means computed on read — the
+   Builder's preview or a freshness recompute — and shown with its state;
+   it is never a separate class of number.
 2. **View (presentation only).** Four kinds of work, and nothing else:
    - ordering, grouping, paging and formatting rows the view has fetched;
    - shaping a fetched series for display: smoothing (a rolling mean),
@@ -187,10 +194,11 @@ a view never runs SQL for a STATISTIC — a count, sum or rate is a
 metric.
 
 **Replay exemption (owner, 2026-11-28).** The replay's live values are
-exempt: running kills, deaths, assists and damage at the playhead, computed
-from the replay's own event stream. They are bounded by the playhead and
-never stored. A replay value that another surface also shows is not exempt;
-it must be a metric.
+exempt: playhead-bounded live values computed from the replay's own
+stream — running kills, deaths, assists and damage at the playhead, the
+HUD scoreline, any other value the stream carries. They are bounded by
+the playhead and never stored. A replay value that another surface also
+shows is not exempt; it must be a metric.
 
 A chart series is an instance of rule 2.
 
