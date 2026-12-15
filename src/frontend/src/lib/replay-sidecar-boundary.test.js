@@ -45,7 +45,10 @@ const ALLOWED_FETCH_PREFIXES = [
 // services.js functions the Replay closure may import — the permanent
 // allow-list of NON-SQLite services. Each entry carries its reason:
 // voice already reads the sidecar, prefs are the Wails kvstore, and the
-// rest is event glue or pure helpers.
+// rest is event glue or pure helpers. Every 'allowed' row is a NON-DATA
+// read under the sidecar one-to-one rule: static game assets,
+// Replay-owned UI state and app glue are not data reads and fall outside
+// it by definition.
 const SERVICE_RATCHET = {
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
