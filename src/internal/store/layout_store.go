@@ -38,7 +38,7 @@ type Placement struct {
 // nil) and has no components row is returned with MissingComponent set: a
 // dangling reference is data to report, never an error.
 func (s *Store) ListPlacements(surface string, isBuiltin func(string) bool) ([]Placement, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT `+layoutPlacementCols+`, EXISTS(SELECT 1 FROM components c WHERE c.name = p.component)
 		 FROM layout_placements p WHERE surface = ? ORDER BY position ASC`, surface,
 	)
