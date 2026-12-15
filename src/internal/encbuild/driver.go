@@ -1,6 +1,7 @@
 package encbuild
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -65,14 +66,30 @@ func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (bu
 // unconditionally (EncounterBuildStep's body, also the import's path).
 func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) error {
 	// The build reads events.round (shots, smoke and HE rows, the tick speed), so the
-	// RoundAttribution derivation runs first (the EncounterBuild fingerprint names it upstream).
+	// RoundAttribution derivation runs first (the EncounterBuild fingerprint names it
+	// upstream).
 	if err := analytics.AttributeRounds(st, matchID); err != nil {
+		return fmt.Errorf("encounter build: %w", err)
+	}
+	// ... and its write must have landed before those reads run: the table
+	// fence waits for the attribution op but never fails on it, so a lost
+	// attribution would leave the build on unattributed rounds and stamp
+	// the windows fresh over them (plan §4.4).
+	if err := st.FenceDerivations(context.Background(), matchID, "RoundAttribution"); err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
 	// The geometry hash is read before the build, so the stamp names the geometry
 	// the rows were built against (a re-export during the build leaves a stale stamp).
-	geo, err := mapHashOf(st, matchID, src)
+	mapName, geo, err := mapHashOf(st, matchID, src)
 	if err != nil {
+		return fmt.Errorf("encounter build: %w", err)
+	}
+	// The stamp below embeds geo, and stampCurrentSQL joins it against the
+	// PUBLISHED map_geometry_hashes row: a lost publish would leave the
+	// stamp claiming a hash the database does not hold (plan §4.4), so the
+	// publish is fenced here — a dropped one stops the build exactly as
+	// the publish's own failure does.
+	if err := st.FenceMapGeometryHash(context.Background(), mapName); err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
 	res, err := BuildEncounters(st, matchID, src)
@@ -114,32 +131,34 @@ func expectedStamp(st *store.Store, matchID int64, src EncounterSource) (string,
 	if err != nil {
 		return "", err
 	}
-	geo, err := mapHashOf(st, matchID, src)
+	_, geo, err := mapHashOf(st, matchID, src)
 	if err != nil {
 		return "", err
 	}
 	return analytics.EncounterBuildStamp(text, geo)
 }
 
-// mapHashOf is the content hash of the match's own map's geometry.
-func mapHashOf(st *store.Store, matchID int64, src EncounterSource) (string, error) {
+// mapHashOf is the content hash of the match's own map's geometry, with
+// the map's name (the publish's coalescing key, which the run fences on
+// before it stamps the hash into the encounter stamp).
+func mapHashOf(st *store.Store, matchID int64, src EncounterSource) (string, string, error) {
 	if src.MapHash == nil {
-		return "", ErrNoEncounterGeometry
+		return "", "", ErrNoEncounterGeometry
 	}
 	m, err := st.GetMatch(matchID)
 	if err != nil {
-		return "", fmt.Errorf("couldn't load the match: %w", err)
+		return "", "", fmt.Errorf("couldn't load the match: %w", err)
 	}
 	h, err := src.MapHash(m.Map)
 	if err != nil {
-		return "", fmt.Errorf("the render geometry is unavailable: %w", err)
+		return "", "", fmt.Errorf("the render geometry is unavailable: %w", err)
 	}
 	// Publish it, so the SQL freshness check (store.stampCurrentSQL) sees the
 	// map's current hash: a re-exported map's matches go stale for metrics too.
 	if err := st.PublishMapGeometryHash(m.Map, h); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return h, nil
+	return m.Map, h, nil
 }
 
 // BuildEncounters runs the encounter build rule for one match from its stored
