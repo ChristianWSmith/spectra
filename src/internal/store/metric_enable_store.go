@@ -56,7 +56,7 @@ type metricEnableOp struct {
 }
 
 // metricEnableResult carries the apply's own error back to the caller,
-// returned unwrapped (the inTx rule).
+// returned unwrapped (the runOp rule).
 type metricEnableResult struct {
 	Err error
 }

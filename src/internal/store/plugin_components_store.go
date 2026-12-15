@@ -57,7 +57,7 @@ var pluginComponentWrites = []string{"components", "component_refs"}
 
 // pluginComponentsOp is ReplacePluginComponents' payload;
 // pluginComponentsDeleteOp is DeletePluginComponents'. Both carry the
-// apply's own error back through out (the inTx rule).
+// apply's own error back through out (the runOp rule).
 type pluginComponentsOp struct {
 	PluginID string
 	Defs     []PluginComponentDef

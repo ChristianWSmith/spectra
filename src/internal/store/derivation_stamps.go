@@ -8,44 +8,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
-// inTx runs fn inside one write-back op: the op is enqueued on the
-// store's single writer and the caller waits for it, so the commit
-// still precedes the return — every caller keeps the synchronous
-// behavior it has today (plan 4.1). op labels admission failures; fn's
-// errors pass through unwrapped (the writers label their own rows): the
-// apply's error is what a failed op reports, not the writer's generic
-// drop sentinel, so callers matching on driver text (isUniqueErr) keep
-// working. The op declares no tables yet — every caller waits, so no
-// read can slip past its write — and carries the Derived class until
-// the write sites convert (step 2.8) with explicit Writes and classes:
-// Derived keeps a failing apply recoverable, exactly as a failed
-// transaction is today (the caller gets the error, the writer runs on).
-func (s *Store) inTx(op string, fn func(tx *sql.Tx) error) error {
-	var applyErr error
-	tk, err := s.enqueue(writeback.Op{
-		Tenant: op,
-		Class:  writeback.ClassDerived,
-		Apply: func(tx *sql.Tx, _ any) error {
-			applyErr = fn(tx)
-			return applyErr
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		// The writer goroutine wrote applyErr inside the apply that
-		// closed the ticket's done channel, so this read is ordered
-		// after it; a failure with no recorded apply error (a seal or
-		// halt before the op ran) wears the writer's error.
-		if applyErr != nil {
-			return applyErr
-		}
-		return fmt.Errorf("%s: %w", op, werr)
-	}
-	return nil
-}
-
 // WriteDerivation is the ONE writer of a derivation's output for one match:
 // apply writes its Replace*Tx rows AND the match_derivation_stamps row for
 // (matchID, derivation) with inputHash, in the SAME transaction — Stamped,

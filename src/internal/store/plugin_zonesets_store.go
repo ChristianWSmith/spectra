@@ -67,7 +67,7 @@ var pluginZoneSetWrites = []string{
 // pluginZoneSetsOp is ReplacePluginZoneSets' payload: the validated
 // sets (validation is pure and runs before the enqueue), owned by the
 // op from enqueue on. pluginZoneSetsDeleteOp is DeletePluginZoneSets'.
-// Both carry the apply's own error back through out (the inTx rule).
+// Both carry the apply's own error back through out (the runOp rule).
 type pluginZoneSetsOp struct {
 	PluginID string
 	Sets     []models.ZoneSet

@@ -126,7 +126,7 @@ func (s *Store) ensureMetricsTable() error {
 }
 
 // metricsEnsureOp is ensureMetricsTable's payload; metricsEnsureResult
-// carries the apply's own error back to the caller (the inTx rule).
+// carries the apply's own error back to the caller (the runOp rule).
 type metricsEnsureOp struct {
 	out *metricsEnsureResult
 }
@@ -172,7 +172,7 @@ func (s *Store) UpsertPlugin(row PluginRow) error {
 }
 
 // pluginUpsertOp is UpsertPlugin's payload; pluginUpsertResult carries
-// the apply's own error back to the caller (the inTx rule).
+// the apply's own error back to the caller (the runOp rule).
 type pluginUpsertOp struct {
 	Row PluginRow
 	out *pluginUpsertResult
@@ -309,7 +309,7 @@ func (s *Store) DeletePluginRow(id string) error {
 
 // pluginEnableOp / pluginDeleteOp are the registry toggle and delete
 // payloads; pluginRowResult carries the apply's own error back to the
-// caller (the inTx rule).
+// caller (the runOp rule).
 type pluginEnableOp struct {
 	ID      string
 	Enabled bool
@@ -421,7 +421,7 @@ type pluginMetricsDeleteOp struct {
 }
 
 // pluginMetricsResult carries the apply's own error back to the caller
-// (the inTx rule — callers match on driver text like isUniqueErr).
+// (the runOp rule — callers match on driver text like isUniqueErr).
 type pluginMetricsResult struct {
 	Err error
 }
