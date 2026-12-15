@@ -108,6 +108,15 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 	defer func() {
 		// The learned spots (and the floor file) define the elevation document: store it
 		// before the republish, so every reader finds it current.
+		//
+		// File side-effect audit (write-back plan §4.7, case 4, floor scan:
+		// spots, then the elevation document): StoreElevation builds the
+		// document from st.FloorSpots, a fenced read (store/fenced.go), so
+		// it waits for the pending AddFloorSpots ops exactly as it waits for
+		// their commits today — the read of spots fences first, which is why
+		// no explicit Fence call is taken here. The republish below writes
+		// the analysis streams from the same fenced reads (its floors block
+		// re-reads the spots), so those files land behind the same commits.
 		for mapName, h := range hashes {
 			if h == "" {
 				continue
