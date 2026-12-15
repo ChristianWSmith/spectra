@@ -472,6 +472,7 @@ map's page, and a tab on every player's profile.
 - **Subject**: a match report covers that match, a map report covers that map, and a career report covers that player.
 - **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button stays off until there is a match, a map or a player to cover, and it reads *Generating…* while the report is made.
 - **Out of date**: while the analysis behind the match, map or player is still catching up, the report — and the Reports builder's preview of it — refuses to render and says its data is out of date. Try again once it is ready.
+- **Analysis failed**: a match report whose match failed analysis refuses too and says to reprocess that match; **Reprocess** it in the Library to clear it. A map or career report does not refuse when one match among many has failed — it renders the rest, and reads that match's figures only while they are current.
 
 # Built-in reports
 
@@ -732,7 +733,7 @@ Switching to another template while your edits are unsaved asks you to confirm f
 
 The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.
 
-The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target.
+The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date or has failed, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target.
 
 The bottom-left corner holds **Copy**, and **Delete** on your own templates. **Copy** stores the template shown as a new one of
 your own — its title carries a \`-copy\` suffix — and opens it; a built-in template has no Copy, because it is edited in place.

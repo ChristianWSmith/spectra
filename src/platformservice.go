@@ -620,6 +620,20 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 // draft-preview error slot (no implementation nouns, tier-2 length).
 var errReportOutOfDate = errors.New("this report's data is out of date — the analysis for it is still updating. Try again once it's ready")
 
+// errReportAnalysisFailed is the refusal a MATCH-scope render answers with
+// when the target match's analysis failed (store.MatchAnalysisFailed): the
+// rows such a render would read belong to the match's last successful
+// analysis, so it refuses instead of rendering them — the same family as
+// errReportOutOfDate (analysis not current), naming the one action that
+// clears it. Plain user copy, the same tier and funnel position (both
+// callers, ahead of the scope switch). It fires ONLY for the match scope: a
+// profile or map report aggregates many matches — its metric cells read
+// fresh stored rows (a failed match's stale rows are already filtered to a
+// dash) and its pool reads are ready-pooled — so one failed match keeps
+// rendering the rest rather than refusing the whole report (see
+// renderTemplateDoc).
+var errReportAnalysisFailed = errors.New("this match's analysis failed — reprocess it, then try again")
+
 // reportScopeBehind resolves a template's scope to the target the behind-set
 // is probed with (store.ScopeBehind): the match scope is that one match, the
 // profile and map scopes their whole ready pool (one behind match refuses
@@ -646,12 +660,13 @@ func reportScopeBehind(st *store.Store, scope string, matchID int64, steamID str
 }
 
 // renderTemplateDoc validates tpl's scope against the target, refuses while
-// the scope's analysis is behind, builds that scope's data map and renders
+// the scope's analysis is behind, refuses a MATCH-scope target whose analysis
+// failed, builds that scope's data map and renders
 // tpl's body — THE render path: the
 // id-addressed render (renderReportDoc) and the Builder's draft preview
 // (RenderReportDraft) both land here, so a preview and a stored render
-// can never disagree about how a scope resolves — nor about staleness: the
-// refusal sits at this entry, ahead of the scope switch, for both callers.
+// can never disagree about how a scope resolves — nor about staleness: both
+// refusals sit at this entry, ahead of the scope switch, for both callers.
 // Each scope reads only
 // its own target argument: a scope whose target is missing reports that,
 // never a fallback.
@@ -662,6 +677,20 @@ func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, stea
 	}
 	if behind {
 		return "", errReportOutOfDate
+	}
+	// The match scope also refuses a FAILED target (errReportAnalysisFailed):
+	// a failed match is never behind (behindCond's ready arm), so without
+	// this arm its stored render would read the rows of its last successful
+	// analysis. A multi-match scope never asks — one failed member must not
+	// refuse the whole profile/map report.
+	if tpl.Scope == "match" && matchID > 0 {
+		failed, err := st.MatchAnalysisFailed(matchID)
+		if err != nil {
+			return "", err
+		}
+		if failed {
+			return "", errReportAnalysisFailed
+		}
 	}
 	switch tpl.Scope {
 	case "match":

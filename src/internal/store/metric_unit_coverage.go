@@ -276,7 +276,7 @@ func (v *UnitCoverageView) libraryWord(i int) (bool, error) {
 // waiting on its analysis, a fact-only metric, a career or library unit — is
 // answered exactly as before.
 func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
-	failed, err := v.s.matchAnalysisFailed(matchID)
+	failed, err := v.s.MatchAnalysisFailed(matchID)
 	if err != nil {
 		return nil, err
 	}
@@ -311,11 +311,16 @@ func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 	return out, nil
 }
 
-// matchAnalysisFailed reports whether the match exists and its analysis has
+// MatchAnalysisFailed reports whether the match exists and its analysis has
 // FAILED — matches.status 'failed', the terminal state a failed import or a
 // failed analysis pass leaves (models.StatusFailed). No analysis row can
-// arrive for such a match until it is reprocessed.
-func (s *Store) matchAnalysisFailed(matchID int64) (bool, error) {
+// arrive for such a match until it is reprocessed. THE one spelling of that
+// status question: the coverage view asks it for the failed word
+// (UnitCoverage.AnalysisFailed, the in-app cell's "analysis failed —
+// reprocess this match") and the report render funnel refuses on it
+// (renderTemplateDoc in platformservice.go), so the cell and the report can
+// never disagree about which matches failed.
+func (s *Store) MatchAnalysisFailed(matchID int64) (bool, error) {
 	var failed bool
 	if err := s.db.QueryRow(
 		`SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND status = 'failed')`, matchID,
@@ -329,7 +334,7 @@ func (s *Store) matchAnalysisFailed(matchID int64) (bool, error) {
 // derivation set: the match exists and is not current for every derivation the
 // metric touches, which is exactly why the read gate refuses this match-bound
 // unit (scope.MatchID > 0). It is only asked of a match whose analysis failed
-// (matchAnalysisFailed) — the one refusal of that branch that never clears on
+// (MatchAnalysisFailed) — the one refusal of that branch that never clears on
 // its own.
 func (s *Store) matchUnitRefused(matchID int64, derivs []string) (bool, error) {
 	var refused bool
