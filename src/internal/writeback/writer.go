@@ -791,6 +791,28 @@ func (w *Writer) Fence(ctx context.Context, tables []string, skip func(Op) bool)
 				consider(e)
 			}
 		}
+		if !found {
+			// The table index holds only queued ops: admitLocked
+			// unindexes an op when it marks it started (so it can no
+			// longer be superseded), which leaves an in-flight batch
+			// invisible here. A started op was acknowledged before this
+			// call and has not resolved, so the fence owes it its wait
+			// (plan 4.8). Started ops are always a prefix of the queue
+			// (admission takes from the head, new ops append at the
+			// tail), so when the index DID find a pending op,
+			// collectLocked below already includes every started op.
+			for _, e := range w.queue {
+				if e.state != StateStarted {
+					continue
+				}
+				for _, t := range tables {
+					if slices.Contains(e.op.Writes, t) {
+						consider(e)
+						break
+					}
+				}
+			}
+		}
 	}
 	if !found {
 		w.mu.Unlock()
