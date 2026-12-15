@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Storage for the in-place edits of builtins (owner rulings 43 and 44;
@@ -82,12 +84,41 @@ func (s *Store) GetBuiltinOverride(id string) (BuiltinOverrideRow, error) {
 	return r, nil
 }
 
+// saveBuiltinOverridePayload is SaveBuiltinOverride's op payload.
+type saveBuiltinOverridePayload struct {
+	id     string
+	source string
+}
+
+// applySaveBuiltinOverride writes the override through the op's own
+// transaction (writeBuiltinOverride is the shared upsert a metric save
+// also runs inside its transaction).
+func applySaveBuiltinOverride(tx *sql.Tx, p *saveBuiltinOverridePayload) error {
+	return writeBuiltinOverride(tx, p.id, p.source, "")
+}
+
 // SaveBuiltinOverride writes (or replaces) the override of one builtin key
 // whose shipped text lives in the app (components, reports).
+//
+// The empty-argument refusals run BEFORE the enqueue: they are facts of the
+// arguments, not of the database, so nothing expected can fail inside the
+// apply — which is what makes this op Durable (plan 2.2), since a Durable
+// apply that fails its retry halts the whole writer (plan 4.2).
 func (s *Store) SaveBuiltinOverride(id, source string) (BuiltinOverrideRow, error) {
-	if err := writeBuiltinOverride(s.db, id, source, ""); err != nil {
+	id, source = scrub(id), scrub(source)
+	if id == "" {
+		return BuiltinOverrideRow{}, fmt.Errorf("an edited builtin needs an id")
+	}
+	if source == "" {
+		return BuiltinOverrideRow{}, fmt.Errorf("an edited builtin needs source")
+	}
+	p := &saveBuiltinOverridePayload{id: id, source: source}
+	if err := s.runOp(writeback.Durable("save-builtin-override", "couldn't save the edited builtin", "",
+		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride)); err != nil {
 		return BuiltinOverrideRow{}, err
 	}
+	// Read back after the op has committed (the row is the contract the
+	// list and the renderer resolve against).
 	return s.GetBuiltinOverride(id)
 }
 
@@ -115,16 +146,30 @@ func writeBuiltinOverride(q builtinOverrideExec, id, source, shipped string) err
 	return nil
 }
 
+// deleteBuiltinOverridePayload is DeleteBuiltinOverride's op payload.
+type deleteBuiltinOverridePayload struct {
+	id string
+}
+
+// applyDeleteBuiltinOverride removes the override through the op's own
+// transaction. Deleting a key with no override is not an error: the builtin
+// already renders its shipped text.
+func applyDeleteBuiltinOverride(tx *sql.Tx, p *deleteBuiltinOverridePayload) error {
+	if _, err := tx.Exec(`DELETE FROM builtin_overrides WHERE id = ?`, p.id); err != nil {
+		return fmt.Errorf("couldn't restore the builtin: %w", err)
+	}
+	return nil
+}
+
 // DeleteBuiltinOverride removes one builtin's override (restore to default).
-// Deleting a key with no override is not an error: the builtin already
-// renders its shipped text.
 func (s *Store) DeleteBuiltinOverride(id string) error {
 	id = scrub(id)
 	if id == "" {
 		return fmt.Errorf("an edited builtin needs an id")
 	}
-	if _, err := s.db.Exec(`DELETE FROM builtin_overrides WHERE id = ?`, id); err != nil {
-		return fmt.Errorf("couldn't restore the builtin: %w", err)
-	}
-	return nil
+	p := &deleteBuiltinOverridePayload{id: id}
+	// Durable (plan 2.2): the apply only ever fails on I/O — the empty-id
+	// refusal above is a fact of the argument, checked before the enqueue.
+	return s.runOp(writeback.Durable("delete-builtin-override", "couldn't restore the builtin", "",
+		[]string{"builtin_overrides"}, p, applyDeleteBuiltinOverride))
 }

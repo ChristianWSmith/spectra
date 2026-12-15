@@ -883,6 +883,15 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// job's to delete — a failed reprocess can therefore never delete a
 	// backup it did not make. Analytics failure is past SaveExtracted:
 	// the match stays ready and the copy is kept.
+	//
+	// File side-effect audit (write-back plan §4.7, case 2 import, the
+	// inverse direction): the removal runs only on paths where
+	// SaveExtracted was NOT acknowledged (matchSaved is false), so there
+	// is no DB commit it could be waiting for and no fence is taken. A
+	// crash can only orphan a copy (accepted: the copy is best-effort),
+	// and a save that halted but stays in the journal may still land on
+	// restart — the match then falls back to its stored source path, an
+	// honest missing-copy state, never a lost row.
 	createdCopy := false
 	matchSaved := false
 	defer func() {
@@ -1046,6 +1055,14 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	// cleanupPartial removes the half-written sidecar on every failure path
 	// below, so a failed match never serves a partial parse.
+	//
+	// File side-effect audit (write-back plan §4.7, case 2 import): every
+	// path here either precedes SaveExtracted or runs after it returned an
+	// error, so this process never has an acknowledged save to wait for —
+	// no fence. The removal is deliberately the safe direction: a partial
+	// sidecar must never serve, and if the writer halted with the save
+	// still journaled, the restart replay lands it against a missing
+	// sidecar (honest "unavailable"), never against a partial one.
 	cleanupPartial := func() {
 		_ = os.RemoveAll(sidecarPath)
 	}
@@ -1058,6 +1075,15 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			panic(r)
 		}
 	}()
+	// File side-effect audit (write-back plan §4.7, case 2 import): the
+	// wipe of the previous voice stream is file state landing BEFORE the
+	// save that replaces it — the same sidecar-first ordering as the
+	// writer's creation above. It follows the acknowledged
+	// SetMatchStatus(parsing) write and needs no fence: in-process readers
+	// of `matches` fence on the table themselves, and a crash between the
+	// wipe and the save is settled by that status write being Durable
+	// (the journal, §4.5) — the repair pass then reports the match
+	// interrupted instead of ready-with-no-voice.
 	if err := os.RemoveAll(filepath.Join(sidecarPath, sidecar.VoiceDirName)); err != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageParse, err.Error(), false)
@@ -1219,6 +1245,12 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
 	}
+	// File side-effect audit (write-back plan §4.7, case 2, import): the
+	// sidecar (positions, voice, analysis, meta) was written first and the
+	// save follows — file state ahead of the acknowledged write is this
+	// pipeline's own ordering, and SaveExtracted is Durable (§4.5), so a
+	// crash between them is settled by the journal: the facts are replayed,
+	// never the sidecar. No fence.
 	if err := im.st.SaveExtracted(matchID, em); err != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
@@ -1227,6 +1259,14 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// rows.json: the draw-kind event rows, read from the store now that the
 	// match's events are saved and before analysis writes kill credit. A
 	// failed read leaves no document, which Replay reports as unavailable.
+	//
+	// File side-effect audit (write-back plan §4.7): this write sits on the
+	// OTHER side of the save from the sidecar above — the save is
+	// acknowledged first, then the document is written from it. The
+	// dependency on the commit is taken by the read itself: ReplayRows and
+	// ReplayDetails read through the store's fenced helpers (fenced.go), so
+	// they wait for the pending SaveExtracted op exactly as they wait for
+	// its commit today. No explicit fence.
 	if rows, err := ReplayRows(im.st, matchID); err != nil {
 		slog.Error("library: replay rows", "match", matchID, "error", err)
 	} else if err := sidecar.WriteRows(sidecarPath, rows); err != nil {

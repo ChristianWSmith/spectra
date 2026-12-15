@@ -49,12 +49,6 @@ func lowerASCII(s string) string {
 	return string(b)
 }
 
-// ReplaceGrenadeLinks swaps a match's grenade_links in one transaction (analyze writes them).
-func (s *Store) ReplaceGrenadeLinks(matchID int64, links []models.GrenadeLink) error {
-	const op = "couldn't save the grenade links"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceGrenadeLinksTx(tx, matchID, links) })
-}
-
 // ReplaceGrenadeLinksTx is ReplaceGrenadeLinks inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceGrenadeLinksTx(tx *sql.Tx, matchID int64, links []models.GrenadeLink) error {
 	const op = "couldn't save the grenade links"

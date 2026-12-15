@@ -189,6 +189,16 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	// The database payload follows in one transaction; on
 	// failure the run is recorded as pending so the asset check reports it.
 	// The transaction's answer carries the fingerprints-moved flag (rulesChanged).
+	//
+	// File side-effect audit (write-back plan §4.7, case 2's shape — file
+	// state first, then the acknowledged write): promote swapped the live
+	// files in BEFORE this write, exactly as the import writes its sidecar
+	// before SaveExtracted, so the file actions never wait on a commit and
+	// no fence is taken. What settles a crash in between is this write's
+	// durability (Durable, §4.5 — the journal replays it); a write that
+	// fails in-process is reported instead (the pending run is recorded
+	// above), and publishGeometryHashes reads the promoted files the same
+	// file-first way before republishing their hashes.
 	rulesChanged, err := applyExtraction(st, batch)
 	if err != nil {
 		rep.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
@@ -393,6 +403,11 @@ func splitPoolFailures(errs []string, pool []string, remembered []string) (faile
 // together, so the staged run holds either the whole new map or nothing for
 // it. A remembered map then carries its previous pack and geometry as a pair,
 // never a mix. Active Duty failures stop the run, so their output is moot.
+//
+// File side-effect audit (write-back plan §4.7): no store write happens in
+// this call — the removals are staged-output cleanup before promote, and
+// the run's database payload is applied only afterwards (applyExtraction,
+// extractdb.go), so there is no DB/file pairing to fence here.
 func dropPartialPoolOutput(d extractDirs, errs []string, pool []string) {
 	activeDuty := nameSet(pool)
 	for _, e := range errs {

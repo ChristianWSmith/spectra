@@ -18,17 +18,6 @@ import (
 // pinned to the DDL by TestColumnListConstsMatchSchema.
 const eventZoneCols = "src, seq, role, zone, zone_key"
 
-// ReplaceEventZones is the non-transactional writer of the ZoneLinks derivation:
-// it swaps a match's zone-event linkages and stamps (match, 'ZoneLinks') with
-// fingerprint, in one transaction (WriteDerivation). An unknown zone is stored as NULL in BOTH columns (zone_key
-// < 0 is the model's spelling of it). The write marks zone-touching metrics
-// behind like every other analysis write (markTableWriteBehind).
-func (s *Store) ReplaceEventZones(matchID int64, rows []models.EventZone, fingerprint string) error {
-	return s.WriteDerivation(matchID, ZoneLinksDerivation, fingerprint, func(tx *sql.Tx) error {
-		return ReplaceEventZonesTx(tx, matchID, rows)
-	})
-}
-
 // ZoneLinksDerivation is the registry name of the zone-linkage derivation (the
 // stamp key in match_derivation_stamps).
 const ZoneLinksDerivation = "ZoneLinks"

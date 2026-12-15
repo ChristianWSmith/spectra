@@ -7,7 +7,6 @@ package store
 // {Behind: true} facet, the one other spelling of the question.
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 
@@ -193,7 +192,7 @@ func TestDirectReadsCarryBehindFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DerivationStamp(%s): %v", derivs[0], err)
 	}
-	if err := s.WriteDerivation(id, derivs[0], "stale-"+derivs[0], func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.WriteDerivation(id, derivs[0], "stale-"+derivs[0], struct{}{}, Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("WriteDerivation: %v", err)
 	}
 	for _, r := range reads {
@@ -208,7 +207,7 @@ func TestDirectReadsCarryBehindFlag(t *testing.T) {
 	}
 
 	// Restore the stamp: every flag is current again.
-	if err := s.WriteDerivation(id, derivs[0], live, func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.WriteDerivation(id, derivs[0], live, struct{}{}, Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("restore WriteDerivation: %v", err)
 	}
 	for _, r := range reads {

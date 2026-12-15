@@ -5,10 +5,25 @@ import (
 	_ "embed"
 	"fmt"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 //go:embed schema.sql
 var schemaSQL string
+
+// schemaWrites is the schema op's table set: the full set, honestly
+// declared — the baseline CREATEs every table, so on a fresh database the
+// op creates all of them, and its seed INSERTs, the retire prunes and the
+// run_expr/dependency writes reach a handful of the same tables. The set
+// is derived from tableClasses, THE classification of every schema table,
+// rather than retyped here: TestMetricReadableClassifiesEverySchemaTable
+// pins that classification to be exactly the schema's table set in both
+// directions, so a table added to schema.sql and classified appears in
+// this list, and one removed disappears. Over-declaring is safe (a fence
+// waits a little more than it must, and only while Open is still running);
+// under-declaring would let a read race the schema.
+var schemaWrites = classTablesWhere(func(tableClass) bool { return true })
 
 // schemaFragments are the shared SQL pieces the builtin metric seeds splice in
 // (one copy each: the seed expr holds the placeholder, and applySchema writes
@@ -60,42 +75,46 @@ func spliceFragments(seed string) string {
 // sqlLiteral is sql as it sits inside a single-quoted seed literal.
 func sqlLiteral(sql string) string { return strings.ReplaceAll(sql, "'", "''") }
 
-// applySchema runs the baseline schema (schema.sql) inside a single
+// applySchema admits the schema op on the store's writer and waits for
+// it, so the baseline lands before Open returns and every caller of this
+// method (Open and the prune tests) sees the applied schema on return.
+// CLASS (step 2.8): Derived — plan 2.1 lists the Open-time writes as
+// derived: the baseline is idempotent (CREATE ... IF NOT EXISTS, seed
+// INSERT OR IGNORE) and re-runs on every Open, so a lost one is simply
+// redone. Unkeyed: there is nothing to coalesce with.
+func (s *Store) applySchema() error {
+	return s.runOp(writeback.Derived("couldn't initialize the database", "", schemaWrites, struct{}{}, applySchemaOp))
+}
+
+// applySchemaOp runs the baseline schema (schema.sql) inside the writer's
 // transaction. Every statement is idempotent (CREATE ... IF NOT EXISTS,
 // seed INSERT OR IGNORE), so applying it to a database that already has
 // the schema is a cheap no-op — fresh and existing databases take the
 // same path on every Open and end up with identical schemas. There is no
 // version tracking: a stale database predating the baseline is simply
 // left as-is (it does not get upgraded).
-func (s *Store) applySchema() error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't initialize the database: %w", err)
-	}
+//
+// The writer owns the transaction: no BEGIN, COMMIT or rollback here —
+// an error returns out and the writer rolls the op's own savepoint back,
+// so one failed step undoes the whole application, as the explicit
+// rollback did before the conversion.
+func applySchemaOp(tx *sql.Tx, _ struct{}) error {
 	// The seed keeps its metric statements in macro form (expr), the form the editor shows. Every
 	// macro sits inside a metric statement, so nothing else in the seed needs expanding.
 	if _, err := tx.Exec(schemaSQL); err != nil {
-		_ = tx.Rollback()
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
 	if err := pruneRetiredBuiltins(tx); err != nil {
-		_ = tx.Rollback()
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
 	if err := pruneRetiredBuiltinComponents(tx); err != nil {
-		_ = tx.Rollback()
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
 	// Each builtin's run form is its expanded macro form (the same expansion a user statement gets).
 	if err := fillRunExprs(tx); err != nil {
-		_ = tx.Rollback()
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
 	if err := deriveBuiltinDeps(tx); err != nil {
-		_ = tx.Rollback()
-		return fmt.Errorf("couldn't initialize the database: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
 	return nil

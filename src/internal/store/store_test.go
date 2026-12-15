@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 func openMem(t *testing.T) *Store {
@@ -1475,12 +1477,14 @@ func TestDeathDropsReadAsWeaponDropEvents(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	x, y, z := 1.5, 2.5, 3.5
-	if err := s.ReplaceDeathDrops(id, []models.DeathDrop{
-		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "gun", Item: "AK-47", Mag: intPtr(30), Reserve: intPtr(90), X: &x, Y: &y, Z: &z},
-		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "util", Item: "HE Grenade", X: &x, Y: &y, Z: &z},
-		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "kit", Item: "Defuse Kit", X: &x, Y: &y, Z: &z},
-		{Seq: 1, Round: 2, Tick: 200, SteamID: "300", Kind: "gun", Item: "AWP", Mag: intPtr(5), Reserve: intPtr(10)},
-	}); err != nil {
+	if err := s.runOp(writeback.Op{Tenant: "couldn't save the death drops", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+		return ReplaceDeathDropsTx(tx, id, []models.DeathDrop{
+			{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "gun", Item: "AK-47", Mag: intPtr(30), Reserve: intPtr(90), X: &x, Y: &y, Z: &z},
+			{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "util", Item: "HE Grenade", X: &x, Y: &y, Z: &z},
+			{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "kit", Item: "Defuse Kit", X: &x, Y: &y, Z: &z},
+			{Seq: 1, Round: 2, Tick: 200, SteamID: "300", Kind: "gun", Item: "AWP", Mag: intPtr(5), Reserve: intPtr(10)},
+		})
+	}}); err != nil {
 		t.Fatalf("ReplaceDeathDrops: %v", err)
 	}
 
@@ -1596,9 +1600,11 @@ func TestEventRowKillCredit(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/a.dem", "sha-killcredit-row", time.Now())
 	// Only seq 0 is analyzed; seq 2 (the other kill) is left unanalyzed.
-	if err := s.ReplaceKillCredit(id, []models.KillCredit{{
-		Seq: 0, CountsAsKill: true, TeamKill: false, CountsAsDeath: true,
-		IsLeaverSelfKill: false, AssistKind: models.AssistFlash,
+	if err := s.runOp(writeback.Op{Tenant: "couldn't save the kill credit", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+		return ReplaceKillCreditTx(tx, id, []models.KillCredit{{
+			Seq: 0, CountsAsKill: true, TeamKill: false, CountsAsDeath: true,
+			IsLeaverSelfKill: false, AssistKind: models.AssistFlash,
+		}})
 	}}); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}

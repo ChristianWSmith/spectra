@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the M5 platform persistence surface: the declarative-plugin
@@ -100,12 +102,50 @@ const metricsTableDDL = `CREATE TABLE IF NOT EXISTS metrics (
 )`
 
 // ensureMetricsTable creates the metrics table when missing (no-op when
-// the baseline schema already created it).
+// the baseline schema already created it). It is one Durable op: it is a
+// write, and the writer owns every write (plan 4.1), so both of its
+// callers (the collision check and the plugin-metric replace) wait for
+// it like any other.
 func (s *Store) ensureMetricsTable() error {
-	if _, err := s.db.Exec(metricsTableDDL); err != nil {
+	p := metricsEnsureOp{out: &metricsEnsureResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"metrics.ensure-table", "metrics.ensure-table", "", []string{"metrics"}, p, applyEnsureMetricsTable,
+	))
+	if err != nil {
 		return fmt.Errorf("couldn't prepare the metrics table: %w", err)
 	}
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't prepare the metrics table: %w", werr)
+	}
 	return nil
+}
+
+// metricsEnsureOp is ensureMetricsTable's payload; metricsEnsureResult
+// carries the apply's own error back to the caller (the runOp rule).
+type metricsEnsureOp struct {
+	out *metricsEnsureResult
+}
+
+type metricsEnsureResult struct {
+	Err error
+}
+
+// applyEnsureMetricsTable runs the defensive CREATE TABLE IF NOT EXISTS
+// on the batch's transaction.
+func applyEnsureMetricsTable(tx *sql.Tx, p metricsEnsureOp) error {
+	_, err := tx.Exec(metricsTableDDL)
+	if err != nil {
+		err = fmt.Errorf("couldn't prepare the metrics table: %w", err)
+	}
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // pluginCols is the plugins-registry row (G1): the ONE list — the upsert
@@ -115,20 +155,57 @@ const pluginCols = `id, name, version, path, hash, enabled, error, installed_at`
 // UpsertPlugin inserts or replaces one plugins-registry row keyed by id.
 // installed_at is refreshed on every upsert (reinstall time).
 func (s *Store) UpsertPlugin(row PluginRow) error {
-	_, err := s.db.Exec(
+	p := pluginUpsertOp{Row: row, out: &pluginUpsertResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't save the plugin: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't save the plugin: %w", werr)
+	}
+	return nil
+}
+
+// pluginUpsertOp is UpsertPlugin's payload; pluginUpsertResult carries
+// the apply's own error back to the caller (the runOp rule).
+type pluginUpsertOp struct {
+	Row PluginRow
+	out *pluginUpsertResult
+}
+
+type pluginUpsertResult struct {
+	Err error
+}
+
+// applyPluginUpsert is the registry upsert on the batch's transaction.
+// The plugins.name UNIQUE constraint stays inside the write as the
+// backstop it has always been: a name taken between the enqueue and
+// the apply halts the writer until admission locks pre-check it
+// (plan 4.5 item 1 — Phase 3.9), and no user-facing message wraps it
+// today to reproduce on the fence.
+func applyPluginUpsert(tx *sql.Tx, p pluginUpsertOp) error {
+	_, err := tx.Exec(
 		`INSERT INTO plugins (`+pluginCols+`)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, version = excluded.version, path = excluded.path,
 			hash = excluded.hash, enabled = excluded.enabled, error = excluded.error,
 			installed_at = excluded.installed_at`,
-		scrub(row.ID), scrub(row.Name), scrub(row.Version), scrub(row.Path),
-		scrub(row.Hash), b2i(row.Enabled), scrub(row.Error), time.Now(),
+		scrub(p.Row.ID), scrub(p.Row.Name), scrub(p.Row.Version), scrub(p.Row.Path),
+		scrub(p.Row.Hash), b2i(p.Row.Enabled), scrub(p.Row.Error), time.Now(),
 	)
 	if err != nil {
-		return fmt.Errorf("couldn't save the plugin: %w", err)
+		err = fmt.Errorf("couldn't save the plugin: %w", err)
 	}
-	return nil
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // GetPluginRow returns one registry row (ErrNotFound when absent).
@@ -184,21 +261,98 @@ func (s *Store) ListPluginRows() ([]PluginRow, error) {
 }
 
 // SetPluginEnabledRow toggles one registry row (ErrNotFound when absent).
+// The row's existence is checked on the fence before the op is
+// enqueued, so an unknown id returns ErrNotFound without touching the
+// writer; the apply's zero-row check is the race backstop.
 func (s *Store) SetPluginEnabledRow(id string, enabled bool) error {
-	res, err := s.db.Exec(`UPDATE plugins SET enabled = ? WHERE id = ?`, b2i(enabled), scrub(id))
+	if _, err := s.GetPluginRow(id); err != nil {
+		return err
+	}
+	p := pluginEnableOp{ID: id, Enabled: enabled, out: &pluginRowResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.enable", "plugin.enable", id, []string{"plugins"}, p, applyPluginEnable,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't enable or disable the plugin: %w", err)
 	}
-	return affectedOrNotFound(res, "enabling or disabling the plugin")
+	if werr := tk.Wait(); werr != nil {
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't enable or disable the plugin: %w", werr)
+	}
+	return nil
 }
 
 // DeletePluginRow removes one registry row (ErrNotFound when absent).
+// The row's existence is checked on the fence first (see
+// SetPluginEnabledRow).
 func (s *Store) DeletePluginRow(id string) error {
-	res, err := s.db.Exec(`DELETE FROM plugins WHERE id = ?`, scrub(id))
+	if _, err := s.GetPluginRow(id); err != nil {
+		return err
+	}
+	p := pluginDeleteOp{ID: id, out: &pluginRowResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.delete", "plugin.delete", id, []string{"plugins"}, p, applyPluginDelete,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't delete the plugin: %w", err)
 	}
-	return affectedOrNotFound(res, "deleting the plugin")
+	if werr := tk.Wait(); werr != nil {
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't delete the plugin: %w", werr)
+	}
+	return nil
+}
+
+// pluginEnableOp / pluginDeleteOp are the registry toggle and delete
+// payloads; pluginRowResult carries the apply's own error back to the
+// caller (the runOp rule).
+type pluginEnableOp struct {
+	ID      string
+	Enabled bool
+	out     *pluginRowResult
+}
+
+type pluginDeleteOp struct {
+	ID  string
+	out *pluginRowResult
+}
+
+type pluginRowResult struct {
+	Err error
+}
+
+// applyPluginEnable toggles one registry row on the batch's
+// transaction.
+func applyPluginEnable(tx *sql.Tx, p pluginEnableOp) error {
+	res, err := tx.Exec(`UPDATE plugins SET enabled = ? WHERE id = ?`, b2i(p.Enabled), scrub(p.ID))
+	if err != nil {
+		err = fmt.Errorf("couldn't enable or disable the plugin: %w", err)
+	} else {
+		err = affectedOrNotFound(res, "enabling or disabling the plugin")
+	}
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
+}
+
+// applyPluginDelete removes one registry row on the batch's
+// transaction.
+func applyPluginDelete(tx *sql.Tx, p pluginDeleteOp) error {
+	res, err := tx.Exec(`DELETE FROM plugins WHERE id = ?`, scrub(p.ID))
+	if err != nil {
+		err = fmt.Errorf("couldn't delete the plugin: %w", err)
+	} else {
+		err = affectedOrNotFound(res, "deleting the plugin")
+	}
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // CheckBuiltinMetricCollisions refuses defs whose name already belongs to
@@ -211,14 +365,24 @@ func (s *Store) DeletePluginRow(id string) error {
 // choke point Install and SetEnabled both funnel through) and ahead of the
 // bundle copy by plugin.Manager.Install, so a refused install mutates
 // nothing; the error is user copy surfaced through errText verbatim.
+// The read runs on the fence, and ReplacePluginMetrics' apply re-runs
+// the same check on its own transaction (the RMW read moved into the
+// op), so a name taken between the check and the apply can never
+// overwrite a built-in.
 func (s *Store) CheckBuiltinMetricCollisions(defs []PluginMetricDef) error {
 	if err := s.ensureMetricsTable(); err != nil {
 		return err
 	}
+	return checkBuiltinMetricCollisions(fencedReads{s}, defs)
+}
+
+// checkBuiltinMetricCollisions is the collision check over an arbitrary
+// read surface: the fence before the enqueue, the batch's transaction
+// inside the apply.
+func checkBuiltinMetricCollisions(q rowQuerier, defs []PluginMetricDef) error {
 	for _, d := range defs {
 		var n int
-		// RMW read: moves into the op (Phase 2)
-		if err := s.db.QueryRow(
+		if err := q.QueryRow(
 			`SELECT COUNT(*) FROM metrics WHERE origin = 'builtin' AND name = ?`, scrub(d.Name),
 		).Scan(&n); err != nil {
 			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
@@ -230,44 +394,59 @@ func (s *Store) CheckBuiltinMetricCollisions(defs []PluginMetricDef) error {
 	return nil
 }
 
-// ReplacePluginMetrics swaps one plugin's metrics rows: deletes every row
-// with plugin_id, then upserts defs keyed by name (origin='plugin').
-// Pass nil/empty to just clear. Creates the metrics table when missing.
-// The INSERT deliberately omits short_name (DEFAULT empty string) —
-// plugin manifests carry no short label, so plugin metric rows never
-// have one. version is omitted likewise (DEFAULT 1).
-//
-// Before any write the builtin-collision check below runs: the upsert is
-// keyed by name, so a bundled metric naming a BUILT-IN would silently
-// overwrite the immutable built-in row (it only comes back on a wipe).
-// User-vs-plugin name collisions keep the upsert's existing behavior.
-//
-// Deliberately NOT replaceMatchRows: the delete keys on plugin_id (not
-// match_id), the INSERT carries a literal 'plugin' for origin (9 of its
-// 10 placeholders) plus an ON CONFLICT upsert clause — neither fits the
-// helper's `WHERE match_id = ?` + plain-VALUES body.
-func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) error {
-	if err := s.ensureMetricsTable(); err != nil {
-		return err
+// pluginMetricReplaceWrites is every table the replace's apply writes:
+// the metrics rows (the plugin's delete — whose ON DELETE CASCADE takes
+// its metric_values, metric_runs, metric_mark_seq and metric_deps rows
+// — and the by-name upsert) and the rewritten metric_deps edges. The
+// dependent bump writes metrics only (bumpMetricAndDependents writes
+// nothing into metric_values).
+var pluginMetricReplaceWrites = []string{
+	"metrics", "metric_values", "metric_runs", "metric_mark_seq", "metric_deps",
+}
+
+// pluginMetricsReplaceOp is ReplacePluginMetrics' payload: the defs and
+// their pre-expanded run forms (the macro expansion is pure and runs
+// before the enqueue), owned by the op from enqueue on.
+type pluginMetricsReplaceOp struct {
+	PluginID string
+	Defs     []PluginMetricDef
+	Runs     []string
+	out      *pluginMetricsResult
+}
+
+// pluginMetricsDeleteOp is DeletePluginMetrics' payload.
+type pluginMetricsDeleteOp struct {
+	PluginID string
+	out      *pluginMetricsResult
+}
+
+// pluginMetricsResult carries the apply's own error back to the caller
+// (the runOp rule — callers match on driver text like isUniqueErr).
+type pluginMetricsResult struct {
+	Err error
+}
+
+// applyReplacePluginMetrics is the replace's write: the builtin-
+// collision check first (so a refusal writes nothing), then the
+// synchronous transaction's body. It reads only through tx.
+func applyReplacePluginMetrics(tx *sql.Tx, p pluginMetricsReplaceOp) error {
+	var err error
+	if e := checkBuiltinMetricCollisions(tx, p.Defs); e != nil {
+		err = e
+	} else {
+		err = replacePluginMetricsTx(tx, p.PluginID, p.Defs, p.Runs)
 	}
-	if err := s.CheckBuiltinMetricCollisions(defs); err != nil {
-		return err
+	if p.out != nil {
+		p.out.Err = err
 	}
-	// The run form is the expanded statement, the same one the save path stores: a macro
-	// metric that ran unexpanded would fail the gate at every run.
-	runs := make([]string, len(defs))
-	for i, d := range defs {
-		run, err := ExpandMetricMacros(d.Expr)
-		if err != nil {
-			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
-		}
-		runs[i] = run
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	return err
+}
+
+// replacePluginMetricsTx is ReplacePluginMetrics' transactional body
+// (the check has already run): the dependent bump, the delete, the
+// by-name upsert and the edge rewrite, all on the caller's
+// transaction.
+func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef, runs []string) error {
 	// The plugin's names (the stored ones and the incoming ones) lose or
 	// change their upstream rows, so every metric that reads them goes behind.
 	names, err := pluginMetricNames(tx, pluginID)
@@ -312,36 +491,100 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	return nil
+}
+
+// ReplacePluginMetrics swaps one plugin's metrics rows: deletes every row
+// with plugin_id, then upserts defs keyed by name (origin='plugin').
+// Pass nil/empty to just clear. Creates the metrics table when missing.
+// The INSERT deliberately omits short_name (DEFAULT empty string) —
+// plugin manifests carry no short label, so plugin metric rows never
+// have one. version is omitted likewise (DEFAULT 1).
+//
+// Before any write the builtin-collision check below runs: the upsert is
+// keyed by name, so a bundled metric naming a BUILT-IN would silently
+// overwrite the immutable built-in row (it only comes back on a wipe).
+// User-vs-plugin name collisions keep the upsert's existing behavior.
+//
+// Deliberately NOT replaceMatchRows: the delete keys on plugin_id (not
+// match_id), the INSERT carries a literal 'plugin' for origin (9 of its
+// 10 placeholders) plus an ON CONFLICT upsert clause — neither fits the
+// helper's `WHERE match_id = ?` + plain-VALUES body.
+func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) error {
+	if err := s.ensureMetricsTable(); err != nil {
+		return err
+	}
+	if err := s.CheckBuiltinMetricCollisions(defs); err != nil {
+		return err
+	}
+	// The run form is the expanded statement, the same one the save path stores: a macro
+	// metric that ran unexpanded would fail the gate at every run.
+	runs := make([]string, len(defs))
+	for i, d := range defs {
+		run, err := ExpandMetricMacros(d.Expr)
+		if err != nil {
+			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
+		}
+		runs[i] = run
+	}
+	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, Runs: runs, out: &pluginMetricsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics,
+	))
+	if err != nil {
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't save the plugin's metrics: %w", werr)
 	}
 	return nil
 }
 
 // DeletePluginMetrics removes one plugin's metric rows (disable/remove).
 func (s *Store) DeletePluginMetrics(pluginID string) error {
-	tx, err := s.db.Begin()
+	p := pluginMetricsDeleteOp{PluginID: pluginID, out: &pluginMetricsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	names, err := pluginMetricNames(tx, pluginID)
-	if err != nil {
-		return err
-	}
-	// A user metric that reads a removed plugin metric keeps its stored value
-	// unless it goes behind here; the next read then fails honestly instead
-	// of serving the old number.
-	if err := bumpDependentsOf(tx, names); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM metrics WHERE plugin_id = ?`, scrub(pluginID)); err != nil {
-		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
+	if werr := tk.Wait(); werr != nil {
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't delete the plugin's metrics: %w", werr)
 	}
 	return nil
+}
+
+// applyDeletePluginMetrics is the disable/remove write: the dependent
+// bump, then the delete (its ON DELETE CASCADE takes the rows' values,
+// run records, mark-seq and edges with it). It reads only through tx.
+func applyDeletePluginMetrics(tx *sql.Tx, p pluginMetricsDeleteOp) error {
+	var err error
+	names, e := pluginMetricNames(tx, p.PluginID)
+	if e != nil {
+		err = e
+	} else {
+		// A user metric that reads a removed plugin metric keeps its stored value
+		// unless it goes behind here; the next read then fails honestly instead
+		// of serving the old number.
+		if e := bumpDependentsOf(tx, names); e != nil {
+			err = e
+		} else if _, e := tx.Exec(`DELETE FROM metrics WHERE plugin_id = ?`, scrub(p.PluginID)); e != nil {
+			err = fmt.Errorf("couldn't delete the plugin's metrics: %w", e)
+		}
+	}
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // pluginMetricNames lists the names of one plugin's stored metric rows.

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"embed"
 	"encoding/binary"
 	"encoding/json"
@@ -1160,7 +1159,7 @@ const voiceMaxWindowSeconds = 60
 // documented §2.5 v1 deferral.)
 func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p string) {
 	if p == "library.db" {
-		handleExportLibraryDB(w, r)
+		handleExportLibraryDB(st, w, r)
 		return
 	}
 	idStr, rem, ok := strings.Cut(p, "/")
@@ -1199,17 +1198,19 @@ func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p str
 	}
 }
 
-// handleExportLibraryDB checkpoints the WAL (best-effort, on a short-lived
-// second connection — the store keeps its own single connection open) and
-// streams the SQLite file as a download. The checkpoint only succeeds when
-// the writer is idle; a busy WAL simply ships with the -wal bytes absent,
-// which SQLite recovers on open.
-func handleExportLibraryDB(w http.ResponseWriter, r *http.Request) {
-	path := data.DBPath()
-	if db, err := sql.Open("sqlite", path); err == nil {
-		_, _ = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-		_ = db.Close()
+// handleExportLibraryDB asks the store to settle the library database
+// file for streaming — CheckpointForExport fences on every table and
+// runs the WAL checkpoint on the store's own ordered writer, so this
+// handler opens no SQLite connection of its own — then streams the file
+// as a download. The checkpoint is best-effort, as it always was: a
+// failure (a reader holding the WAL) is logged and the stream goes out
+// anyway, and the streamed file then carries whatever had already
+// settled into it.
+func handleExportLibraryDB(st *store.Store, w http.ResponseWriter, r *http.Request) {
+	if err := st.CheckpointForExport(r.Context()); err != nil {
+		log.Printf("export: wal checkpoint: %v", err)
 	}
+	path := data.DBPath()
 	f, err := os.Open(path)
 	if err != nil {
 		http.NotFound(w, r)

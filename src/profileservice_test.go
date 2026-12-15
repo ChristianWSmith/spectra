@@ -116,7 +116,7 @@ func newProfileFixture(t *testing.T) *ProfileService {
 			Round: 1, SteamID: "100", Name: "alice", KAST: n == 1}
 		// Kills, deaths and damage are event-derived folds now (not fields of the
 		// round row), so the fixture carries only the stored round fields.
-		if err := st.ReplacePlayerRounds(id, []models.PlayerRoundStat{roundStats}); err != nil {
+		if err := st.WriteDerivation(id, "PlayerRounds", "seed", []models.PlayerRoundStat{roundStats}, store.Stamped(store.ReplacePlayerRoundsTx)); err != nil {
 			t.Fatalf("ReplacePlayerRounds: %v", err)
 		}
 	}

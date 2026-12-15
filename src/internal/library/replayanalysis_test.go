@@ -1,7 +1,6 @@
 package library
 
 import (
-	"database/sql"
 	"encoding/json"
 	"maps"
 	"os"
@@ -234,7 +233,6 @@ func stampDerivations(t *testing.T, st *store.Store, id int64, stale string) {
 	if err := st.PublishMapGeometryHash(mt.Map, geo); err != nil {
 		t.Fatalf("PublishMapGeometryHash: %v", err)
 	}
-	noop := func(*sql.Tx) error { return nil }
 	for _, d := range analysisFingerprintDerivations {
 		hash := fps[d]
 		if d == store.EncounterBuildDerivation {
@@ -243,7 +241,7 @@ func stampDerivations(t *testing.T, st *store.Store, id int64, stale string) {
 		if d == stale {
 			hash = "stale-" + d
 		}
-		if err := st.WriteDerivation(id, d, hash, noop); err != nil {
+		if err := st.WriteDerivation(id, d, hash, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 			t.Fatalf("WriteDerivation(%s): %v", d, err)
 		}
 	}
