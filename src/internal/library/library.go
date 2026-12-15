@@ -64,6 +64,18 @@ const (
 	EventJobProgress    = "spectra:job-progress"
 	EventJobDone        = "spectra:job-done"
 	EventLibraryChanged = "spectra:library-changed"
+	// EventAnalysisDone is ONE match's analysis completion ({matchId, error}) —
+	// the same signal the background recompute runner emits (analyticservice.go
+	// eventAnalysisDone / AnalysisDoneEvent; the two payloads must keep the
+	// same shape, one listener reads both). The import's analyze pass emits it
+	// after PublishAnalysis rewrites the replay documents: the frontend's
+	// analysis-done listener is what drops Replay's whole-session event-document
+	// memo, and spectra:library-changed (which every job also emits) reaches
+	// only the analysis stream — without this, a reprocess of the OPEN match
+	// would leave its Replay on pre-reparse rows/events/chat/sounds until the
+	// component is destroyed. The matchId is the listener's guard: an import of
+	// another match refreshes nothing.
+	EventAnalysisDone = "spectra:analysis-done"
 	// EventScanProgress is one import-dir scan's progress (scan.go). It is
 	// deliberately NOT spectra:job-progress: that payload keys a jobId into
 	// the frontend's job store (services.js jobProgress map) and a scan is
@@ -237,6 +249,17 @@ type JobDoneEvent struct {
 // LibraryChangedEvent is the (empty) payload of spectra:library-changed:
 // any view backed by the matches/jobs tables should refetch.
 type LibraryChangedEvent struct{}
+
+// AnalysisDoneEvent is the payload of spectra:analysis-done — one analysis
+// pass's outcome for ONE match (Error "" on success). It mirrors main's
+// AnalysisDoneEvent (analyticservice.go), whose runner emits the same event
+// for a background recompute; the JSON shape is the contract with the single
+// frontend listener (services.js cache flush, Replay.svelte's matchId-scoped
+// refresh), so the two structs must stay identical.
+type AnalysisDoneEvent struct {
+	MatchID int64  `json:"matchId"`
+	Error   string `json:"error"`
+}
 
 // Options configures an Importer. Parse is the extraction entry point
 // (normally extract.Parse); Emit receives event name + payload and may be
@@ -1316,10 +1339,25 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	}
 	// The replay analysis stream (SIDECAR-PLAN S5) follows the DB commit. A failed
 	// publish leaves the match pending (honest, and the next publish recovers it);
-	// it never fails the analysis the DB already committed.
+	// it never fails the analysis the DB already committed — and with the documents
+	// unwritten there is nothing new for a reader to re-read, so only a SUCCESSFUL
+	// publish announces completion.
 	if err := PublishAnalysis(im.st, matchID); err != nil {
 		slog.Error("library: analysis stream", "match", matchID, "error", err)
+		return nil
 	}
+	// Analysis done for THIS match, announced after the publish rewrote the
+	// replay documents (rows/events/sounds/generic and the analysis stream) —
+	// the same completion signal the background recompute emits when its run
+	// lands (analyticservice.go run → eventAnalysisDone). Replay listens for it
+	// to drop its whole-session event-document memo and re-read: spectra:job-done
+	// and spectra:library-changed, the events every job also emits, reach only
+	// the analysis stream, so without this a reprocess of the match open in a
+	// kept-alive Replay would serve pre-reparse documents indefinitely. The
+	// payload's matchId is the listener's guard (an import of another match
+	// refreshes nothing), and the read-cache flush services.js pairs with this
+	// event is harmless after an import, which already fires library-changed.
+	im.emitEvent(EventAnalysisDone, AnalysisDoneEvent{MatchID: matchID})
 	return nil
 }
 
