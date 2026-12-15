@@ -434,7 +434,7 @@ export function inFreezeTime(rounds, tick) {
 // numbered in time order, so "number <= round" is "through this round"; isCounted keeps legacy
 // negative rows' wins out of the scoreline, and a round with no winnerTeam ('' : an unknown or
 // drawn round, or a round whose team row the caller has not merged) counts for neither team.
-// The third argument is kept for the helper signature and is not read: the team is stored.
+// The third argument is accepted for the caller's signature and is not read: the team is stored.
 // The replay is the remaining caller (Replay's HUD score passes the last round that ENDED at the
 // playhead, with winnerTeam merged from the analysis stream's teams rows, and shows no score while
 // that stream is pending). Every other surface reads the stored match_round_score (roundScoreAt,
