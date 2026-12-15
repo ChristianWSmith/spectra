@@ -7,6 +7,7 @@
 //   * the kvstore pref `font_size` (prefs.go, AutoSave = durable) is the
 //     source of truth: reconcileFontSize() re-reads it on boot and fixes
 //     any drift. Never-set and corrupt values normalize to "medium".
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 //
 // The sizes live on :root (the font-size rule at the top of
 // public/style.css); the rest of the stylesheet is em/rem-based, so that

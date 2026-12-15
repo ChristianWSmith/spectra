@@ -11,6 +11,7 @@
 //     out of its cell and re-anchors a fixed box's children.
 //   * reduced motion and the Settings switch (the kvstore pref 'appearance', cached in
 //     localStorage like the colorblind mode) turn it off. No-op where element.animate is missing.
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 //
 // Flicker guards: a parent that animated a child in the last second skips further arrivals, so
 // content that is replaced on every refresh does not blink; nothing animates inside the element

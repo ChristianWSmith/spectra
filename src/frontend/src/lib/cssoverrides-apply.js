@@ -6,6 +6,7 @@
 //   * the kvstore pref css_overrides (PREF) is the durable record. It is written
 //     debounced on every change, and reconcileOverrides() re-reads it after boot.
 //     The kvstore wins: when it differs from the cache, its text is applied.
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 //
 // Every style and storage access is guarded. A malformed override never throws
 // out of here; the browser drops the bad rules and the app keeps running.

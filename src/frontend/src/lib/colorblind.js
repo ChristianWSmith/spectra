@@ -5,6 +5,7 @@
 //   * the kvstore pref `colorblind` (frontend-owned; Go never reads it) is the
 //     source of truth: reconcileColorblind() re-reads it on boot and fixes any
 //     drift. Never-set and corrupt values normalize to off.
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 //
 // "On" sets data-colorblind="on" on <html>; "off" removes the attribute. The
 // colour swap itself is CSS (public/style-m3b.css, the :root[data-colorblind="on"]

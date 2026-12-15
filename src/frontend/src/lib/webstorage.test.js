@@ -10,12 +10,13 @@
 // excluded — they may name the stores to pin them). Comments are
 // stripped first: the amended comments themselves NAME the forbidden
 // stores, which is the point of the wording. sessionStorage must not
-// survive as code ANYWHERE; localStorage is confined to the three
+// survive as code ANYWHERE; localStorage is confined to the five
 // pre-existing durable-PREF sites below — theme, the font-size
 // pre-paint cache are preferences that legitimately
 // survive a restart (they are not view state; moving them onto the
 // kvstore is a separate decision, out of scope for the registry
 // ruling). A NEW reference anywhere fails.
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 // Run: node --test src/lib/webstorage.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';

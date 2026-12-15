@@ -6,6 +6,7 @@
 // Storage follows the appearance split: localStorage (CACHE_KEY) is the synchronous pre-paint
 // cache, and the kvstore pref (PREF) is the durable record, reconciled after boot. An old cached
 // 'light' or 'dark' simply counts as that choice.
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 //
 // The OS answer comes from the Wails runtime (System.IsDarkMode, re-asked on the common
 // ThemeChanged event) and, before that answer arrives or when it fails, from the media query.
