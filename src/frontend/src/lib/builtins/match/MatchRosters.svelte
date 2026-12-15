@@ -1,13 +1,15 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric } from 'spectra/helpers';
+  import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, sortRows, cellValue } from 'spectra/helpers';
   import { matchReads, teamClass, unitAsReady } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
   import { unitRead } from 'spectra/helpers';
 
   // Match rosters, on the Overview: each side's players, with their K, D, A and ADR. Players sit in
-  // the default order (kills, then name). The "Other" table appears only when a player has no
+  // the default order (kills, then name — the stored match_kills metric, sorted here; SQL_ROSTER
+  // orders by name because a count in a view's SQL is a statistic, and counts are metrics).
+  // The "Other" table appears only when a player has no
   // recorded side. The frame draws at once: each side's name, the roster and each stat fill in as they arrive.
   let { spectra, context, back = '' } = $props();
 
@@ -46,9 +48,18 @@
   const fmtOf = (format) => (v) => fmtMetric(v, format);
 
   const mapRow = (r) => ({ steam: r[0], name: r[1], side: r[2] });
+  // The default order (kills, then name): the stored match_kills metric sorted with sortRows —
+  // descending, a player with no stored value last (sortRows' null rule), the roster's own name
+  // order as the tie-break. Until that read lands every row has no value, so the rows sit in name
+  // order and take their kills order when it settles.
+  const ordered = $derived(
+    roster
+      ? sortRows(roster.map(mapRow), [{ key: 'match_kills', desc: true }], (k, p) => cellValue(units.match_kills, p.steam))
+      : null,
+  );
   // The team blocks: CT and T always (their names pending until the teams arrive), and Other when a player has no side.
-  const sideOf = (s) => (roster ? roster.filter((r) => r[2] === s).map(mapRow) : null);
-  const other = $derived(roster ? roster.filter((r) => r[2] !== 'ct' && r[2] !== 't').map(mapRow) : []);
+  const sideOf = (s) => (ordered ? ordered.filter((r) => r.side === s) : null);
+  const other = $derived(ordered ? ordered.filter((r) => r.side !== 'ct' && r.side !== 't') : []);
   const nameRead = (side) => teamReads.nameRead(side, '');
   const TEAMS = $derived([
     { side: 'ct', name: nameRead('ct'), players: sideOf('ct') },
