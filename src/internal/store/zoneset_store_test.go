@@ -62,8 +62,8 @@ func TestZoneSetUserCRUD(t *testing.T) {
 // TestZoneSetNameClashWithExtracted: a user set cannot take an extracted set's name.
 func TestZoneSetNameClashWithExtracted(t *testing.T) {
 	s := openMem(t)
-	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")}); err != nil {
-		t.Fatalf("extract: %v", err)
+	if _, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")}); err != nil {
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "de_mirage", Map: "de_mirage"}); !errors.Is(err, ErrZoneSetNameTaken) {
 		t.Fatalf("user set on the extracted name: err = %v, want ErrZoneSetNameTaken", err)
@@ -73,9 +73,9 @@ func TestZoneSetNameClashWithExtracted(t *testing.T) {
 // TestZoneSetReadOnlyOrigins: extracted sets refuse edit and delete; copying one makes an editable user set.
 func TestZoneSetReadOnlyOrigins(t *testing.T) {
 	s := openMem(t)
-	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	id, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "x", Map: "de_mirage"}); !errors.Is(err, ErrZoneSetRenamed) {
 		t.Fatalf("rename extracted: err = %v, want ErrZoneSetRenamed", err)
@@ -121,9 +121,9 @@ func TestZoneSetCascadeAndSelection(t *testing.T) {
 	if _, ok, err := s.ActiveZoneSet("de_mirage"); err != nil || ok {
 		t.Fatalf("no sets: active = %v, %v; want none", ok, err)
 	}
-	extID, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")})
+	extID, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("E")})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	act, ok, err := s.ActiveZoneSet("de_mirage")
 	if err != nil || !ok || act.ID != extID {
@@ -169,7 +169,7 @@ func TestUpsertExtractedKeepsID(t *testing.T) {
 	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "de_mirage", Map: "de_mirage"}); err != nil {
 		t.Fatalf("squat the name: %v", err)
 	}
-	id1, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A"), squareZone("B")})
+	id1, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A"), squareZone("B")})
 	if err != nil {
 		t.Fatalf("first extract: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestUpsertExtractedKeepsID(t *testing.T) {
 	if err != nil || set.Name != "de_mirage 2" || len(set.Zones) != 2 {
 		t.Fatalf("first extract set = %+v, %v; want name %q with 2 zones", set, err, "de_mirage 2")
 	}
-	id2, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("C")})
+	id2, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("C")})
 	if err != nil {
 		t.Fatalf("re-extract: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestUpsertExtractedKeepsID(t *testing.T) {
 	if id2 != id1 || len(set.Zones) != 1 || set.Zones[0].Name != "C" {
 		t.Fatalf("re-extract: id %d (want %d), zones %+v", id2, id1, set.Zones)
 	}
-	if _, err := s.UpsertExtractedZoneSet("cs_office", nil); err == nil {
+	if _, err := seedExtractedZoneSet(t, s, "cs_office", nil); err == nil {
 		t.Fatalf("extract a non-defuse map: want refused")
 	}
 }
@@ -198,9 +198,9 @@ func TestZoneSetPlanesRoundTrip(t *testing.T) {
 	cen := [3]float64{5, 5, 32}
 	zn := models.Zone{Name: "P", Label: "Pit", Polygon: squareZone("P").Polygon, ZMin: &zmin, ZMax: &zmax,
 		Planes: [][4]float64{{1, 0, 0, 10}, {-1, 0, 0, 0}}, Centroid: &cen}
-	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{zn})
+	id, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{zn})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	set, err := s.GetZoneSet(id)
 	if err != nil || len(set.Zones) != 1 {
@@ -257,9 +257,9 @@ func TestCopyExtractedKeepsHull(t *testing.T) {
 	zn := models.Zone{Name: "P", Polygon: squareZone("P").Polygon, ZMin: &zmin, ZMax: &zmax,
 		Planes:   [][4]float64{{1, 0, 0, 10}, {-1, 0, 0, 0}, {0, 1, 0, 10}, {0, -1, 0, 0}, {0, 0, 1, 64}, {0, 0, -1, 0}},
 		Centroid: &cen}
-	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{zn})
+	id, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{zn})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	cp, err := s.CopyZoneSet(id, "my copy")
 	if err != nil {
@@ -315,9 +315,9 @@ func TestZoneSetJSONShapeRefused(t *testing.T) {
 // restore returns the shipped zones.
 func TestExtractedOverrideSaveResolveRestore(t *testing.T) {
 	s := openMem(t)
-	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	id, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	saved, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C"), squareZone("D")}})
@@ -351,15 +351,15 @@ func TestExtractedOverrideSaveResolveRestore(t *testing.T) {
 // override (the edit wins and is not flagged as changed), and restore then shows the new shipped set.
 func TestExtractedOverrideSurvivesReextraction(t *testing.T) {
 	s := openMem(t)
-	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	id, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C")}}); err != nil {
 		t.Fatalf("override: %v", err)
 	}
-	id2, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("Z1"), squareZone("Z2")})
+	id2, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("Z1"), squareZone("Z2")})
 	if err != nil || id2 != id {
 		t.Fatalf("re-extract: id %d (want %d), err %v", id2, id, err)
 	}
@@ -380,9 +380,9 @@ func TestExtractedOverrideSurvivesReextraction(t *testing.T) {
 // zones; restore refuses a set that is not extracted.
 func TestExtractedOverrideCopyAndRefusals(t *testing.T) {
 	s := openMem(t)
-	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	id, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")})
 	if err != nil {
-		t.Fatalf("extract: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C"), squareZone("D")}}); err != nil {
@@ -462,9 +462,9 @@ func TestZoneSetHashAgreesWithTheLoadedSet(t *testing.T) {
 	// No set at all: the empty content.
 	none := agree(t, "de_mirage", "")
 	// The first extraction.
-	ext, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")})
+	ext, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("E")})
 	if err != nil {
-		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	extracted := agree(t, "de_mirage", none)
 	// An edit of the extracted set: the override replaces the shipped zones.
@@ -534,8 +534,8 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 	seed := func(t *testing.T, s *Store, mapName string) int64 {
 		t.Helper()
 		id := saveZoneMapMatch(t, s, mapName, "sha-zone-write-path")
-		if _, err := s.UpsertExtractedZoneSet(mapName, []models.Zone{squareZone("E")}); err != nil {
-			t.Fatalf("UpsertExtractedZoneSet: %v", err)
+		if _, err := seedExtractedZoneSet(t, s, mapName, []models.Zone{squareZone("E")}); err != nil {
+			t.Fatalf("seedExtractedZoneSet: %v", err)
 		}
 		return id
 	}
@@ -728,7 +728,7 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 			build: func(t *testing.T, s *Store) (string, int64, func()) {
 				id := seed(t, s, "de_mirage")
 				return "de_mirage", id, func() {
-					if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("X")}); err != nil {
+					if _, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("X")}); err != nil {
 						t.Fatalf("re-extract: %v", err)
 					}
 				}
@@ -744,8 +744,8 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 			build: func(t *testing.T, s *Store) (string, int64, func()) {
 				id := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-first-extraction")
 				return "de_mirage", id, func() {
-					if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")}); err != nil {
-						t.Fatalf("extract: %v", err)
+					if _, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("E")}); err != nil {
+						t.Fatalf("seedExtractedZoneSet: %v", err)
 					}
 				}
 			},
@@ -889,8 +889,8 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 	s := openMem(t)
 	matchID := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-definition-write")
-	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")}); err != nil {
-		t.Fatalf("extract: %v", err)
+	if _, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("E")}); err != nil {
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	extID := func() int64 {
 		sets, err := s.ListZoneSets("de_mirage", []string{"extracted"})
@@ -955,7 +955,7 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetZoneSet: %v", err)
 	}
-	if _, err := s.UpsertExtractedZoneSet("de_mirage", ext.Zones); err != nil {
+	if _, err := seedExtractedZoneSet(t, s, "de_mirage", ext.Zones); err != nil {
 		t.Fatalf("re-extract: %v", err)
 	}
 	after = versions()

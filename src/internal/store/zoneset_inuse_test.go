@@ -11,7 +11,7 @@ import (
 // selection puts it back on the extracted set.
 func TestZoneSetSummaryActiveFlag(t *testing.T) {
 	s := openMem(t)
-	ext, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	ext, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")})
 	if err != nil {
 		t.Fatal(err)
 	}

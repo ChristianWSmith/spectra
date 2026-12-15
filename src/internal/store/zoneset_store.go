@@ -655,10 +655,13 @@ func (s *Store) DeleteZoneSet(id int64) error {
 	})
 }
 
-// upsertExtractedZoneSetPayload is UpsertExtractedZoneSet's op payload:
+// upsertExtractedZoneSetPayload is the extracted-set write's op payload:
 // the map's zones, the id the allocator reserved for a create (plan 4.5
 // item 2 — a re-extraction that finds the set already there skips it),
-// and — filled by the apply — the set id it wrote.
+// and — filled by the apply — the set id it wrote. The live write is the
+// extraction's (applyExtraction inside ApplyExtraction); this payload and
+// its apply travel only through the journal now, so a record an older
+// build appended still replays (kinds.go).
 type upsertExtractedZoneSetPayload struct {
 	MapName string
 	Zones   []models.Zone
@@ -667,8 +670,9 @@ type upsertExtractedZoneSetPayload struct {
 }
 
 // applyUpsertExtractedZoneSet runs the extracted-set write through the
-// op's own transaction (upsertExtractedZoneSetTx is the body the
-// extraction batch also runs inside its transaction).
+// op's own transaction. The live write is the extraction's
+// (upsertExtractedZoneSetTx inside applyExtraction); only the journal's
+// replay reaches this apply now.
 func applyUpsertExtractedZoneSet(tx *sql.Tx, p *upsertExtractedZoneSetPayload) error {
 	id, err := upsertExtractedZoneSetTx(tx, p.MapName, p.Zones, p.NewID)
 	if err != nil {
@@ -678,31 +682,20 @@ func applyUpsertExtractedZoneSet(tx *sql.Tx, p *upsertExtractedZoneSetPayload) e
 	return nil
 }
 
-// UpsertExtractedZoneSet stores a map's extracted zones. The map keeps ONE extracted set: its id is
-// stable across re-extraction, and its zones are replaced in one transaction. The set is named for
-// its map (the bare map id, "de_mirage": the origin chip already says it was extracted); when a user
-// or plugin set already holds that name, the first free "<map> N" (N from 2) is used, so the name is
-// deterministic for a given database. An existing extracted set is renamed to its map's name on the
-// next extraction (its name follows the rule above, not its old label). Returns the set id.
-//
-// CLASS (step 2.8): Durable (plan 2.2 lists it). The map-name check runs
-// before the enqueue and the apply can only fail on I/O — plus the
-// practically unreachable name-exhaustion of freeExtractedName (999 sets
-// already holding "<map> N"), which is a database state no run produces.
-func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int64, error) {
-	if !mappack.IsMapName(mapName) {
-		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
-	}
-	p := &upsertExtractedZoneSetPayload{MapName: mapName, Zones: zones, NewID: s.ids.next("zone_sets")}
-	if err := admitOp(s, "upsert-extracted-zone-set", "couldn't save the extracted zones", "",
-		zoneSetOpWrites, p, applyUpsertExtractedZoneSet); err != nil {
-		return 0, err
-	}
-	return p.ID, nil
-}
-
-// upsertExtractedZoneSetTx is UpsertExtractedZoneSet inside the caller's transaction (the
-// extraction batch). The map's name is checked by the caller.
+// upsertExtractedZoneSetTx is the extracted-set write's transactional
+// body: applyExtraction runs it inside the extraction batch's
+// transaction, beside the map's pack row. The map keeps ONE extracted
+// set: its id is stable across re-extraction, and its zones are replaced
+// in one transaction. The set is named for its map (the bare map id,
+// "de_mirage": the origin chip already says it was extracted); when a user
+// or plugin set already holds that name, the first free "<map> N" (N from
+// 2) is used, so the name is deterministic for a given database. An
+// existing extracted set is renamed to its map's name on the next
+// extraction (its name follows the rule above, not its old label).
+// Returns the set id. The map's name is checked by the caller (the pack
+// write's official-map gate runs first). The practically unreachable
+// name-exhaustion of freeExtractedName (999 sets already holding
+// "<map> N") is a database state no run produces.
 func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone, newID int64) (int64, error) {
 	// Captured before the shipped zones are replaced (zoneSetChanged's contract): a
 	// re-extraction that writes the same zones changes nothing and marks nothing behind.

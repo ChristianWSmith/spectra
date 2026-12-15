@@ -70,6 +70,47 @@ func seedZoneLinkMatch(t *testing.T) (*store.Store, int64) {
 	return st, id
 }
 
+// seedExtractedZoneSet stores a map's extracted zones through
+// ApplyExtraction, the production write (the map-pack extraction carries
+// each map's pack record and its zones in one payload) — this file's
+// cycle-forced twin of storetest.UpsertExtractedZoneSet, the same way
+// manualWriteback / playerRoundMoney above are twins of storetest's:
+// storetest imports this package, so an in-package test here cannot
+// import it back. The deleted Store.UpsertExtractedZoneSet had no
+// production caller, so the entry point is this path everywhere.
+//
+// TWIN: storetest.UpsertExtractedZoneSet (and internal/store's
+// seedExtractedZoneSet for its own tests) carry this same logic —
+// same ApplyExtraction payload, the map's pack record passed
+// through unchanged when the fixture already seeded one (the write
+// replaces the row in place) or the minimal record when it did not (an
+// extracted zone set never exists without its map's pack), and the set
+// id read back from the ONE extracted set the map keeps. Keep the twins
+// identical.
+func seedExtractedZoneSet(t *testing.T, st *store.Store, mapName string, zones []models.Zone) (int64, error) {
+	t.Helper()
+	pack, ok, err := st.MapPack(mapName)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		pack = models.MapPack{Map: mapName}
+	}
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{
+		Packs: []store.MapPackWrite{{Pack: pack, Zones: zones}},
+	}); err != nil {
+		return 0, err
+	}
+	sets, err := st.ListZoneSets(mapName, []string{"extracted"})
+	if err != nil {
+		return 0, err
+	}
+	if len(sets) != 1 {
+		return 0, fmt.Errorf("extracted zone set of %s = %d rows, want 1", mapName, len(sets))
+	}
+	return sets[0].ID, nil
+}
+
 // zoneLinkKey is one linkage's identity as it is keyed in the table.
 func zoneLinkKey(r models.EventZone) string {
 	return fmt.Sprintf("%s/%d/%s", r.Src, r.Seq, r.Role)
@@ -148,8 +189,8 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("ComputeContextProgress: %v", err)
 	}
-	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
-		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+	if _, err := seedExtractedZoneSet(t, st, "de_cache", zoneLinkSquares()); err != nil {
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	// A zone-set write deletes the ZoneLinks stamp (the match reads behind); it
 	// never re-links on its own, and the stored rows stay until the recompute.

@@ -11,6 +11,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // seedMapPack writes a pack row through the extraction's pack write
@@ -80,7 +81,7 @@ func TestMapPackRouteServesManifestFromStore(t *testing.T) {
 		Transform: `{"pos_x":-3230,"pos_y":1713,"scale":5}`, Sites: `{"a":{"x":0.2,"y":0.3}}`, Spawns: `{}`,
 		Source: `{"note":"test"}`, ExtractedAt: time.Now()}
 	seedMapPack(t, st, pack)
-	if _, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{{Name: "A", Label: "A", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_mirage", []models.Zone{{Name: "A", Label: "A", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
 		t.Fatal(err)
 	}
 	sets, err := st.ListZoneSets("de_mirage", []string{"extracted"})

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // TestZoneOriginFilter: "" is every origin, "none" is the empty set, and only canonical subsets
@@ -121,7 +122,7 @@ func TestZoneSetWritesAnnounceTheChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copy: %v", err)
 	}
-	extID, err := st.UpsertExtractedZoneSet("de_vertigo", triangle)
+	extID, err := storetest.UpsertExtractedZoneSet(t, st, "de_vertigo", triangle)
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
@@ -181,7 +182,7 @@ func TestZoneServiceOverrideExtracted(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer func() { _ = st.Close() }()
-	id, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{{Name: "A", Polygon: [][2]float64{{0, 0}, {4, 0}, {4, 4}}}})
+	id, err := storetest.UpsertExtractedZoneSet(t, st, "de_mirage", []models.Zone{{Name: "A", Polygon: [][2]float64{{0, 0}, {4, 0}, {4, 4}}}})
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}

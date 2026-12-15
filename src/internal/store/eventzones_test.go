@@ -73,11 +73,11 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	id := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-hook")
 	otherID := saveZoneMapMatch(t, s, "de_dust2", "sha-zone-hook-other")
 
-	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")}); err != nil {
-		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+	if _, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")}); err != nil {
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
-	if _, err := s.UpsertExtractedZoneSet("de_dust2", []models.Zone{squareZone("D")}); err != nil {
-		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+	if _, err := seedExtractedZoneSet(t, s, "de_dust2", []models.Zone{squareZone("D")}); err != nil {
+		t.Fatalf("seedExtractedZoneSet: %v", err)
 	}
 	zoneMetric := saveZoneReadMetric(t, s, "zone_link_metric", "event_zones")
 	plainMetric := saveZoneReadMetric(t, s, "plain_event_metric", "events")
@@ -100,7 +100,7 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	zoneBefore, plainBefore := metricVersion(t, s, zoneMetric.ID), metricVersion(t, s, plainMetric.ID)
 
 	// A write that leaves the effective content equal changes nothing at all.
-	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")}); err != nil {
+	if _, err := seedExtractedZoneSet(t, s, "de_mirage", []models.Zone{squareZone("A")}); err != nil {
 		t.Fatalf("re-upsert: %v", err)
 	}
 	if got, ok, err := s.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || got != hash {

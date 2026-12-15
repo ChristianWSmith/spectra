@@ -11,6 +11,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/plugin"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // TestBuildPluginBundleZoneSetRoundTrip: the bundle carries the user's zone set by name with its zones
@@ -76,7 +77,7 @@ func TestBuildPluginBundleZoneSetRoundTrip(t *testing.T) {
 		t.Fatalf("zones differ after round trip:\n got  %+v\n want %+v", got.Zones, want)
 	}
 
-	if _, err := st.UpsertExtractedZoneSet("de_dust2", []models.Zone{{Name: "X", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_dust2", []models.Zone{{Name: "X", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
 		t.Fatalf("extracted: %v", err)
 	}
 	if _, err := svc.BuildPluginBundle("RT Plugin", "", nil, nil, nil, []string{"de_dust2 (extracted)"}); err == nil || !strings.Contains(err.Error(), "de_dust2 (extracted)") {

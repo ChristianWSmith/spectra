@@ -10,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // zsSquare is an axis-aligned zone of the manifest's zoneSets shape.
@@ -86,7 +87,7 @@ func TestInstallRefusesZoneSetNameClashes(t *testing.T) {
 	if _, err := st.SaveUserZoneSet(models.ZoneSet{Name: "mine", Map: "de_mirage"}); err != nil {
 		t.Fatalf("user set: %v", err)
 	}
-	if _, err := st.UpsertExtractedZoneSet("de_dust2", []models.Zone{{Name: "X", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_dust2", []models.Zone{{Name: "X", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
 		t.Fatalf("extracted set: %v", err)
 	}
 
@@ -154,7 +155,7 @@ func TestZoneSetDisableRemoveFallsBackToExtracted(t *testing.T) {
 	st := openStore(t)
 	m := NewManager(st, t.TempDir())
 	extracted := []models.Zone{{Name: "EXT", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}
-	if _, err := st.UpsertExtractedZoneSet("de_mirage", extracted); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_mirage", extracted); err != nil {
 		t.Fatalf("extracted: %v", err)
 	}
 	if err := zsInstall(t, m, zsManifest("zs-off", `{"name": "alpha", "map": "de_mirage", "zones": [`+zsSquare("A", 0)+`]}`)); err != nil {

@@ -470,7 +470,7 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 3}}, store.Stamped(store.ReplaceGrenadeLinksTx)); err != nil {
 		t.Fatalf("store links: %v", err)
 	}
-	if _, err := st.UpsertExtractedZoneSet("de_test", heatEventZoneSquares()); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_test", heatEventZoneSquares()); err != nil {
 		t.Fatalf("zone set: %v", err)
 	}
 	// Analysis writes the linkages (reads never do): run the pass over the zone set.
@@ -600,7 +600,7 @@ func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
 		{Tick: 300, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Weapon: "AK-47", Dmg: 30,
 			PosX: pf(150), PosY: pf(150), PosZ: pf(5)},
 	})
-	if _, err := st.UpsertExtractedZoneSet("de_test", killerVictimZoneSquares()); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_test", killerVictimZoneSquares()); err != nil {
 		t.Fatalf("zone set: %v", err)
 	}
 	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
