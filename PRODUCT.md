@@ -64,7 +64,11 @@ differentiators:
   metric is shown. The app does not promise that a metric's formula,
   sample size, or meaning is correct; that responsibility sits with
   whoever wrote the metric (see **Power surfaces** below). Builtins follow
-  the conventions in `AGENTS.md` rigorously.
+  the conventions in `AGENTS.md` rigorously. A report refuses to render
+  while the scope's analysis is not current, and a failed match's
+  refusal names the reprocess action; a failed match's metric cells
+  read failed with that reason — never a stale number and never a
+  perpetually pending one. DATA-BOUNDARY-EXCEPTION-1.
 - **Power surfaces, with accepted footguns (owner, 2026-11-20):**
   - **User metrics are raw SQL**, read-only: one statement, no writes,
     no view creation, and only the app's metric-readable tables are
@@ -73,7 +77,11 @@ differentiators:
     on the read-only connection, so a slow metric never blocks writes
     to the library. No timeout, no row cap, no sample-size guarantee,
     and no automatic bot filtering — all accepted footguns. A user can
-    cancel a running metric.
+    cancel a running metric. The save gate's expression compiler reads
+    `metric_values` itself, under the alias it generates for a
+    `metric('…')` reference it has already resolved; no author
+    statement reaches the table under any other alias.
+    DATA-BOUNDARY-EXCEPTION-2.
   - **User components are Svelte** — the same language as the app's
     own views — and may read metrics and the app's read-only tables.
     The stored metric-value tables (`metric_values`, `metric_runs`,
@@ -136,9 +144,10 @@ belongs to one of four classes:
   equipment values, the final scoreline). A fact is not a computation:
   nothing is derived from facts when they are stored or read.
   **Metadata is not a computation (owner, 2026-12-14):** unit
-  conversions of stored facts and counts of stored rows written with
-  the row are metadata; gameplay statistics are never derived at
-  import.
+  conversions of stored facts, counts of stored rows, and status badges
+  formed by combining stored facts (a chat-locked badge, a key-found
+  badge) written with the row are metadata; gameplay statistics are
+  never derived at import.
 - **Analysis output** — a stored rule output produced by an analysis
   derivation (crediting, pairing, classification, attribution…): a
   computation, deliberately stored when analysis runs, never derived at
@@ -159,7 +168,8 @@ crediting) is an analysis output, whatever a surface calls it. A derived
 number is an analysis output (stored by analysis) or a metric (stored
 SQL) — never derived at read, whether one surface shows it or several,
 except a configuration surface's draft, valued against stored prices at
-read and never persisted (configuration is not data), and except the
+read and never persisted (configuration is not data;
+DATA-BOUNDARY-EXCEPTION-4), and except the
 **Replay exemption** below. Views may sort, group and format rows they
 have fetched; they do not compute statistics.
 
@@ -189,14 +199,15 @@ have fetched; they do not compute statistics.
 **Two carve-outs (owner, 2026-12-14).** Rule 2's bucketing may run in
 the service: the heatmap raster buckets raw facts server-side for
 display — never stored, never freshness-tracked, and shared with no
-other surface. And a component may read RECORDS through its query read;
-a view never runs SQL for a STATISTIC — a count, sum or rate is a
-metric.
+other surface (DATA-BOUNDARY-EXCEPTION-6). And a component may read
+RECORDS through its query read (DATA-BOUNDARY-EXCEPTION-7); a view
+never runs SQL for a STATISTIC — a count, sum or rate is a metric.
 
 **Replay exemption (owner, 2026-11-28).** The replay's live values are
-exempt: playhead-bounded live values computed from the replay's own
-stream — running kills, deaths, assists and damage at the playhead, the
-HUD scoreline, any other value the stream carries. They are bounded by
+exempt (DATA-BOUNDARY-EXCEPTION-8): playhead-bounded live values
+computed from the replay's own stream — running kills, deaths, assists
+and damage at the playhead, the HUD scoreline, any other value the
+stream carries. They are bounded by
 the playhead and never stored. A replay value that another surface also
 shows is not exempt; it must be a metric.
 
@@ -209,6 +220,39 @@ for sample size or coverage, and shows no "insufficient" state. A zero
 denominator, a missing source row, and a rule about which records qualify
 (for example the K/D convention of one death as the floor) are not
 confidence concepts and stay.
+
+### Data-boundary exceptions (owner, 2026-12-14)
+
+PRODUCT.md is the authority on data-boundary exceptions. Every exception
+carries the ID `DATA-BOUNDARY-EXCEPTION-N`, declared inline at the rule
+it carves out: **Freshness** and **Power surfaces** in the Constitution
+above, the configuration-draft carve-out, the two view carve-outs and
+the **Replay exemption** above. An exception whose rule lives in
+`AGENTS.md` is declared by the compact entry below, which names the
+section holding that rule — the engineering rule itself is never copied
+into this document:
+
+- **DATA-BOUNDARY-EXCEPTION-3 — encounter windows are built in analysis,**
+  from the analysis sidecar plus leased render geometry: architectural
+  placement, not an import violation. Rule: `AGENTS.md` "Where does a
+  value live?" → *Architectural exceptions (declared in PRODUCT.md)*.
+- **DATA-BOUNDARY-EXCEPTION-5 — zone-value reads re-derive, server-side,
+  the same guarded population** the stored `match_zone_*` metrics read —
+  a stored metric cannot answer HeatmapFilter predicates. Rule:
+  `AGENTS.md` Conventions → **Shared statistics are metrics**.
+- **DATA-BOUNDARY-EXCEPTION-9 — five pre-paint preference caches**
+  (theme, font-size, colorblind, animations, css-overrides) keep a
+  synchronous localStorage copy read before boot; the kvstore pref is
+  the durable record; never view or navigation state. Rule: `AGENTS.md`
+  Conventions → **Prefs**.
+- **DATA-BOUNDARY-EXCEPTION-10 — Replay's smoke/fire fallback
+  durations** are display estimates over stored rows, single-copy
+  beside the renderer, deliberately unregistered in the threshold
+  catalog. Rule: `AGENTS.md` "Adding a threshold (one source of truth)".
+- **DATA-BOUNDARY-EXCEPTION-11 — a bot-takeover identity remap at
+  import** swaps the bot's recorded identity for the human it covers —
+  observed-identity honesty, not label precision. Rule: `AGENTS.md`
+  "Import stores facts only".
 
 ### Defaults (violate only with strong reason)
 
@@ -291,7 +335,8 @@ confidence concepts and stay.
   the encounter build, floor learning and the presence/heatmap raster —
   plus media (radar images, icons, sounds, avatars), geometry
   consumed by renderers and occluders, managed demo copies, and plugin
-  bundles. Configuration (preferences, demo folders) is not data.
+  bundles. This list is illustrative — real categories, not a closed
+  inventory. Configuration (preferences, demo folders) is not data.
 
 ### Preferences
 
