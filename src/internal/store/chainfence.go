@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/writeback"
@@ -39,15 +40,22 @@ const (
 	FloorScanOp = "couldn't save the floor scan record"
 	// MapGeometryHashOp is PublishMapGeometryHash's writeback tenant.
 	MapGeometryHashOp = "map-geometry-hash"
+	// careerRebuildOp is rebuildCareer's writeback tenant (analytics.go).
+	careerRebuildOp = "rebuild career"
+	// careerTable is the rollup table the career chain fences on: the one
+	// table rebuildCareer writes and a metric statement may read.
+	careerTable = "player_career"
 )
 
 // chainTenant reports whether op's tenant keeps its tickets in the book:
-// the three tenants whose producers read back their own writes (the
-// derivations, the floor scan and the map geometry hash). Every other
-// tenant's tickets are dropped at enqueue — no chain consults them.
+// the four tenants whose producers read back their own writes (the
+// derivations, the floor scan, the map geometry hash and the career
+// rollup — the metric statement fence in FenceCareerRollup consults the
+// rebuild's ticket). Every other tenant's tickets are dropped at enqueue
+// — no chain consults them.
 func chainTenant(tenant string) bool {
 	switch tenant {
-	case DerivationOp, FloorScanOp, MapGeometryHashOp:
+	case DerivationOp, FloorScanOp, MapGeometryHashOp, careerRebuildOp:
 		return true
 	}
 	return false
@@ -79,9 +87,13 @@ func chainTicketKey(tenant, key string) string { return tenant + "\x00" + key }
 
 // remember records op's ticket under its (tenant, key). Called from
 // enqueue for the chaining tenants only; a newer op under the same key
-// replaces the remembered ticket.
+// replaces the remembered ticket. An UNKEYED chain op is remembered too
+// (the career rollup is unkeyed — each rebuild owns its own scope, so it
+// must never coalesce): its book key is the bare tenant, and the newest
+// rebuild's ticket is the right one to judge, because a whole-table
+// rebuild that applied supersedes whatever an earlier one left behind.
 func (b *chainTickets) remember(op writeback.Op, tk writeback.Ticket) {
-	if b == nil || op.Key == "" || !chainTenant(op.Tenant) {
+	if b == nil || !chainTenant(op.Tenant) {
 		return
 	}
 	k := chainTicketKey(op.Tenant, op.Key)
@@ -113,6 +125,22 @@ func (b *chainTickets) take(tenant, key string) (writeback.Ticket, bool) {
 	return tk, ok
 }
 
+// restore puts a taken ticket back: a fence that REPORTED a drop leaves
+// the ticket in the book, so every later fence on that key keeps
+// reporting it until a newer op under the key replaces it. The producer
+// that reads this chain must refuse on every attempt, not just the
+// first — a consumed ticket would let the second attempt build on the
+// rows the dropped write never replaced. The original order entry is
+// still there, so no second one is appended.
+func (b *chainTickets) restore(tenant, key string, tk writeback.Ticket) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.tix[chainTicketKey(tenant, key)] = tk
+}
+
 // fenceChain waits for the pending ops under (tenant, keys) and resolves
 // the tickets the book kept for them: ErrDropped (or ErrHalted) stops the
 // producer, exactly as the write's own failure did before write-back.
@@ -126,15 +154,22 @@ func (s *Store) fenceChain(ctx context.Context, tenant string, keys []string) er
 		return err
 	}
 	for _, key := range keys {
-		if tk, ok := s.chainTix.take(tenant, key); ok {
-			// The op is resolved by now (FenceOps waited for anything
-			// still queued under this key), so this does not block on a
-			// write the fence has not reached; it reads the outcome the
-			// ticket kept, including a drop that resolved before the
-			// FenceOps scan.
-			if err := tk.Wait(); err != nil {
-				return err
-			}
+		tk, ok := s.chainTix.take(tenant, key)
+		if !ok {
+			continue
+		}
+		// The op is resolved by now (FenceOps waited for anything still
+		// queued under this key), so this does not block on a write the
+		// fence has not reached; it reads the outcome the ticket kept,
+		// including a drop that resolved before the FenceOps scan.
+		if err := tk.Wait(); err != nil {
+			// Put the ticket back: a drop is reported on EVERY fence of
+			// this key until a newer write replaces it, so a producer
+			// that retries (the read gate computes a unit per read) keeps
+			// refusing instead of building on the lost write on its
+			// second attempt.
+			s.chainTix.restore(tenant, key, tk)
+			return err
 		}
 	}
 	return nil
@@ -174,4 +209,22 @@ func (s *Store) FenceFloorScans(ctx context.Context, matchIDs []int64) error {
 // row, so a lost publish stops the build (plan §4.4).
 func (s *Store) FenceMapGeometryHash(ctx context.Context, mapName string) error {
 	return s.fenceChain(ctx, MapGeometryHashOp, []string{mapName})
+}
+
+// FenceCareerRollup waits for the career-rollup writes when stmt reads
+// the rollup (its table set says so — the memoized extraction the read
+// fence already uses, so the check is free after the first sighting) and
+// returns ErrDropped when the last rebuild was lost. It is the chain
+// fence of every producer that READS the rollup: the metric statement
+// that folds player_career must not run over a rollup whose rebuild was
+// dropped — or is still pending — or it would store values fresh over
+// rows the rebuild never refreshed (plan §4.4; found by the derived-drop
+// differential test). A reported drop stays reported (the ticket is
+// restored) until a new rebuild is enqueued, so every later compute
+// keeps refusing; the next analysis pass rebuilds and heals it.
+func (s *Store) FenceCareerRollup(ctx context.Context, stmt string) error {
+	if !slices.Contains(sqlTables(stmt), careerTable) {
+		return nil
+	}
+	return s.fenceChain(ctx, careerRebuildOp, []string{""})
 }
