@@ -48,13 +48,15 @@ differentiators:
 
 ### Constitution (never violate)
 
-- **No accounts, no telemetry, no cloud, ever — ABSOLUTE.**
+- **No accounts, no upload, ever — ABSOLUTE (owner, 2026-12-14):**
+  nothing the user makes or does leaves the machine — no telemetry, no
+  cloud.
 - **Offline promise, precisely defined:** the ability to reach the web
   does NOT violate it (curl is open source, user-controlled, and its
-  function is to reach the web). What violates it is **app behavior
-  being driven by something outside the user's computer**. So:
-  user-initiated/optional network actions are acceptable; anything
-  where external state silently changes what the app does is not.
+  function is to reach the web). What violates it is **anything the
+  user makes or does leaving the machine**. So:
+  user-initiated/optional network actions are acceptable — fetching
+  is fine, uploading is not.
 - **Freshness:** a stored metric value is shown only when it is current
   with the data it was computed from. While a recompute is pending the
   slot shows a processing or behind state, never a stale number. A
@@ -73,13 +75,16 @@ differentiators:
     and no automatic bot filtering — all accepted footguns. A user can
     cancel a running metric.
   - **User components are Svelte** — the same language as the app's
-    own views — and may read metrics and the app's metric-readable tables. Each component renders inside its own error boundary, so a
+    own views — and may read metrics and the app's read-only tables.
+    The stored metric-value tables (`metric_values`, `metric_runs`,
+    `metric_mark_seq`, `metric_deps`) and raw database pages
+    (`sqlite_dbpage`) are refused; stored metric values are read
+    through `metric(…)` with freshness. Each component renders inside its own error boundary, so a
     failing component shows a dismissible error in its own frame and
     never takes down the app. Wrong, slow, biased, or bot-contaminated
     output from user metrics and components is accepted.
   - **Builtins are the exception to the footguns:** they are authored
-    to the builtin conventions in `AGENTS.md` and verified against
-    pre-migration data.
+    to the builtin conventions in `AGENTS.md`.
 - **User-facing text speaks the user's domain — never implementation
   language:** every string the UI or an export renders (labels, titles,
   tooltips, empty states, chips, placeholder/help copy, glossary and
@@ -93,7 +98,7 @@ differentiators:
   short, but never lying or misleading; hints may run a little longer;
   anything longer than that demands a help button linking to the user
   guide, which carries the full detailed explanation.
-- **Chips are lowercase** (owner, 2026-12-09): every chip's text is lowercase. Two exceptions are ratified:
+- **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): every chip's text is lowercase. Two exceptions are ratified:
   T and CT side chips, and player and team names, which keep their own case. Kill-flag codes, W/L, round
   labels and SQL types are not exceptions. The rule and its audit live in AGENTS.md (Style) and
   `src/frontend/src/lib/chipcase.test.js`.
@@ -105,7 +110,10 @@ differentiators:
 - **Valve IP never ships:** extracted CS2 assets are re-extractable
   from the user's install, never bundled.
 - **Breaking changes:** at-will before the first release; after 1.0,
-  major versions only.
+  major versions only. Breaking contract changes are allowed in any
+  release insofar as that release is properly semver'd (so only a major
+  may carry one), and a major version necessarily implies a breaking
+  change.
 - **The manual stays in lockstep:** any change that alters user-visible
   behavior, surfaces, or wording updates the user guide in the SAME
   change — the manual is never a follow-up. **Exception (owner,
@@ -118,15 +126,24 @@ differentiators:
   direction: the guide tracks working surfaces, not copy that explains
   itself on screen.
 
-### Facts, metrics and records — every number has a class
+### Facts, analysis outputs, metrics and records — every number has a class
 
-Ratified 2026-11-18; revised 2026-11-20. Every number the app renders
-belongs to one of three classes:
+Ratified 2026-11-18; revised 2026-11-20, 2026-12-14. Every number the app renders
+belongs to one of four classes:
 
 - **Fact** — a recorded observation at its declared grain: the minimal
   data the metrics need to work (a player's kill and its tick, a round's
   equipment values, the final scoreline). A fact is not a computation:
   nothing is derived from facts when they are stored or read.
+  **Metadata is not a computation (owner, 2026-12-14):** unit
+  conversions of stored facts and counts of stored rows written with
+  the row are metadata; gameplay statistics are never derived at
+  import.
+- **Analysis output** — a stored rule output produced by an analysis
+  derivation (crediting, pairing, classification, attribution…): a
+  computation, deliberately stored when analysis runs, never derived at
+  read. A surface may render an analysis output directly, or a metric
+  may aggregate it.
 - **Metric** — a stored SQL expression over facts: the gameplay-statistics
   layer. Seeded built-ins and user definitions are the same kind of
   thing. Its stored expression is its formula, and **Freshness** above is
@@ -135,8 +152,9 @@ belongs to one of three classes:
   event rows, chat, buy-class chips, chart series. A record never
   poses as a statistic, and a statistic never hides behind a record.
 
-These classes are the vocabulary for what a number is. Any derived number
-is a metric, whether one surface shows it or several. Views may sort,
+These classes are the vocabulary for what a number is. A derived number
+is an analysis output (stored by analysis) or a metric (stored SQL) —
+never derived at read, whether one surface shows it or several. Views may sort,
 group and format rows they have fetched; they do not compute statistics.
 
 **Where a number may be computed (owner, 2026-11-28).**
@@ -160,15 +178,20 @@ group and format rows they have fetched; they do not compute statistics.
 3. **Cost.** A view computation is proportional to the rows on screen. It
    never runs SQL and never fetches again.
 
+**Two carve-outs (owner, 2026-12-14).** Rule 2's bucketing may run in
+the service: the heatmap raster buckets raw facts server-side for
+display — never stored, never freshness-tracked, and shared with no
+other surface. And a component may read RECORDS through its query read;
+a view never runs SQL for a STATISTIC — a count, sum or rate is a
+metric.
+
 **Replay exemption (owner, 2026-11-28).** The replay's live values are
 exempt: running kills, deaths, assists and damage at the playhead, computed
 from the replay's own event stream. They are bounded by the playhead and
 never stored. A replay value that another surface also shows is not exempt;
 it must be a metric.
 
-A chart series is an instance of rule 2. A section is affected by a filter
-exactly when its metrics take that filter's bind, so "Not affected by"
-headers follow from the metric definitions.
+A chart series is an instance of rule 2.
 
 **No data-confidence concepts (owner, 2026-11-28).** A metric shows its
 computed value whenever its denominator is above zero, even when the
@@ -233,17 +256,21 @@ confidence concepts and stay.
   to do next, and they are transient like every other UI flag.
 - **CS2 data setup is a required first-run screen:** it opens on every
   launch while any kind is missing — Map data (radar images and the map
-  shapes for sight-line checks), Icons, Sounds — or while an extracted map
-  pack is stale (read by an older version of Spectra), and it cannot be
-  dismissed. There is no "Not now", and Escape and backdrop clicks do
+  shapes for sight-line checks), Icons, Sounds, Weapon data (the weapon
+  stats the analytics read) — while an extracted map pack is stale
+  (read by an older version of Spectra), or while the last extraction's
+  database update was never applied (the read must run again), and it
+  cannot be dismissed. There is no "Not now", and Escape and backdrop clicks do
   nothing. If CS2 is not found the only action is "Choose folder…";
   otherwise "Read CS2 data". The screen stays open until reading
-  finishes with every kind present and every pack current, and the floating work indicator is
+  finishes with every kind present, every pack current, and the
+  extraction applied, and the floating work indicator is
   hidden while it is up, because the read is foreground work. Import is
   refused until all CS2 data is present, so the app has no usable state
   without it. After setup the screen is gone; a missing kind (a CS2
-  update, a deleted data folder) or a pack read by an older version of
-  Spectra brings the same blocking screen back.
+  update, a deleted data folder), a pack read by an older version of
+  Spectra, or an unapplied extraction brings the same blocking screen
+  back.
 - **Event surfaces record what happened:** kill feed, chat, round-MVP
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.
