@@ -3,7 +3,9 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"math/rand"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -19,11 +21,15 @@ import (
 //
 // The value is a comma-separated list of selectors, each either a tenant
 // (every Derived op of that tenant) or "tenant:key" (that one op; keys
-// may themselves contain colons, so the split is on the FIRST one). It is
-// read at enqueue time and re-parsed only when the environment string
-// changes, so a test may set it after the store is open. Durable ops are
-// never selected: dropping one would halt the writer, which is not a
-// fault this seam exists to simulate. nil/empty = no injection.
+// may themselves contain colons, so the split is on the FIRST one). Two
+// non-selector entries turn on random injection for the differential
+// test (step 6.8): "p=<fraction>" drops every Derived op with that
+// probability and "seed=<n>" makes the choice reproducible (the test
+// logs the seed it used). It is read at enqueue time and re-parsed only
+// when the environment string changes, so a test may set it after the
+// store is open. Durable ops are never selected: dropping one would
+// halt the writer, which is not a fault this seam exists to simulate.
+// nil/empty = no injection.
 
 // testDropEnv is the environment switch the selector list is read from.
 const testDropEnv = "SPECTRA_TEST_DROP_OPS"
@@ -43,6 +49,9 @@ var dropFault struct {
 	mu   sync.Mutex
 	env  string
 	sels []dropSelector
+	prob float64
+	seed int64
+	rnd  *rand.Rand
 }
 
 // dropFaultHit reports whether op is selected for injection, replacing
@@ -59,9 +68,10 @@ func dropFaultHit(op *writeback.Op) bool {
 	dropFault.mu.Lock()
 	if dropFault.env != v {
 		dropFault.env = v
-		dropFault.sels = parseDropSelectors(v)
+		dropFault.sels, dropFault.prob, dropFault.seed = parseDropFault(v)
+		dropFault.rnd = rand.New(rand.NewSource(dropFault.seed))
 	}
-	sels := dropFault.sels
+	sels, prob, rnd := dropFault.sels, dropFault.prob, dropFault.rnd
 	dropFault.mu.Unlock()
 	for _, sel := range sels {
 		if sel.tenant != op.Tenant {
@@ -71,6 +81,10 @@ func dropFaultHit(op *writeback.Op) bool {
 			op.Apply = failInjectedApply
 			return true
 		}
+	}
+	if prob > 0 && rnd.Float64() < prob {
+		op.Apply = failInjectedApply
+		return true
 	}
 	return false
 }
@@ -82,19 +96,32 @@ type dropSelector struct {
 	key    string
 }
 
-// parseDropSelectors splits the comma-separated selector list. An entry
-// without a colon names a tenant; one with a colon names tenant:key, and
-// since keys may contain colons the split takes only the first.
-func parseDropSelectors(v string) []dropSelector {
-	parts := strings.Split(v, ",")
-	out := make([]dropSelector, 0, len(parts))
-	for _, p := range parts {
+// parseDropFault splits the comma-separated value: entries "p=<f>" and
+// "seed=<n>" set the random-injection probability and its seed (a
+// missing seed starts from 0, so the same value always yields the same
+// drop sequence), everything else is a selector — an entry without a
+// colon names a tenant, one with a colon names tenant:key, and since
+// keys may contain colons the split takes only the first.
+func parseDropFault(v string) (sels []dropSelector, prob float64, seed int64) {
+	for _, p := range strings.Split(v, ",") {
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue
 		}
+		if strings.HasPrefix(p, "p=") {
+			if f, err := strconv.ParseFloat(p[2:], 64); err == nil {
+				prob = f
+				continue
+			}
+		}
+		if strings.HasPrefix(p, "seed=") {
+			if n, err := strconv.ParseInt(p[5:], 10, 64); err == nil {
+				seed = n
+				continue
+			}
+		}
 		tenant, key, _ := strings.Cut(p, ":")
-		out = append(out, dropSelector{tenant: tenant, key: key})
+		sels = append(sels, dropSelector{tenant: tenant, key: key})
 	}
-	return out
+	return sels, prob, seed
 }
