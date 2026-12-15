@@ -157,6 +157,15 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
+	// The encounter windows AimFacts reads are written by the step that runs
+	// before this pass (encbuild.EncounterBuildStep) as its own op. The table
+	// fence waits for that op but never fails on it, so a lost windows write
+	// would leave AimFacts building on the rows it never replaced and stamping
+	// the result fresh (plan §4.4): fence it FIRST, before anything of this
+	// pass is stamped, and stop if it was dropped.
+	if err := st.FenceDerivations(ctx, matchID, store.EncounterBuildDerivation); err != nil {
+		return fmt.Errorf("the encounter windows: %w", err)
+	}
 	// Progress: each stamped derivation is one unit of the pass (stamp reports
 	// it once its rows and stamp have committed), and the career rebuild (when
 	// this pass owns it) is the last unit. The unit count is derived from the
@@ -191,6 +200,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// registry's first stamp, so it reports the pass's first unit here (the
 	// stamp closure below is defined after the reads it needs).
 	if err := AttributeRounds(st, matchID); err != nil {
+		return fmt.Errorf("couldn't attribute the event rounds: %w", err)
+	}
+	// Every read of events.round below (the live events, the derivations'
+	// inputs) must see the attributed rounds: the table fence waits for the
+	// attribution op but never fails on it, so a lost attribution would leave
+	// this pass deriving from unattributed rounds and stamping its output
+	// fresh over them (plan §4.4). ErrDropped stops the pass here — no
+	// derivation of this pass is stamped.
+	if err := st.FenceDerivations(ctx, matchID, "RoundAttribution"); err != nil {
 		return fmt.Errorf("couldn't attribute the event rounds: %w", err)
 	}
 	done++
@@ -393,8 +411,23 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}
 	// The aim facts (knob-free) and the aim rule outcomes (the five aim settings) are two
 	// derivations, each its own stamp: AimRules reads the AimFacts rows written just above.
+	//
+	// AimFacts' own apply reads the encounter windows (written by the step
+	// before this pass) and this pass's kill credit in SQL, so both writes
+	// must have landed before it runs (plan §4.4): a lost one stops the pass
+	// instead of letting AimFacts build on the rows it never replaced. The
+	// table fence covers RoundAttribution's events, already resolved above.
+	if err := st.FenceDerivations(ctx, matchID, "KillCredit", store.EncounterBuildDerivation); err != nil {
+		return fmt.Errorf("couldn't save the aim facts: %w", err)
+	}
 	if err := stamp(env, "AimFacts", cfg, store.Stamped(AimFacts)); err != nil {
 		return err
+	}
+	// AimRules' statements read the AimFacts rows the stamp above wrote:
+	// fence them (plan §4.4) so a lost aim-facts write stops the pass
+	// instead of deriving the rules from the rows it never replaced.
+	if err := st.FenceDerivations(ctx, matchID, "AimFacts"); err != nil {
+		return fmt.Errorf("couldn't save the aim rules: %w", err)
 	}
 	if err := stamp(env, "AimRules", cfg, store.Stamped(AimRules)); err != nil {
 		return err
@@ -433,6 +466,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		// The rollup reads the derivations this pass wrote — player_stats.won
+		// and .team are TeamSides's output, folded into the streak and the
+		// counts — so every stamp of this pass must have landed before it runs
+		// (plan §4.4): a lost derivation write stops the rollup instead of
+		// building rows the write never replaced. ErrDropped stops the pass
+		// with the career rebuild named.
+		if err := FenceMatchDerivations(ctx, st, []int64{matchID}); err != nil {
+			return fmt.Errorf("couldn't rebuild the career: %w", err)
+		}
 		if err := st.RebuildCareerFor(steamIDs); err != nil {
 			return fmt.Errorf("couldn't rebuild the career: %w", err)
 		}
@@ -444,6 +486,25 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	report(1)
+	return nil
+}
+
+// FenceMatchDerivations waits for the pending derivation writes of the
+// given matches and returns ErrDropped when one of them was dropped
+// (store.FenceDerivations, plan §4.4's chaining rule). It is the career
+// rollup's chain fence — applyRebuildCareer reads the derivations it
+// rolls up (player_stats.won is TeamSides's output) — and both producers
+// that rebuild career after a batch of writes call it: compute before its
+// own rebuild, and the recompute batch before its one final rebuild.
+// A fence never fails on a dropped write by itself; this is what turns
+// one into "stop, do not build on rows that never landed".
+func FenceMatchDerivations(ctx context.Context, st *store.Store, matchIDs []int64) error {
+	names := computeStampedNames()
+	for _, id := range matchIDs {
+		if err := st.FenceDerivations(ctx, id, names...); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

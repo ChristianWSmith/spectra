@@ -1,12 +1,14 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"slices"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // TestWriteDerivationStampsWithItsRows: a successful derivation write leaves
@@ -35,9 +37,15 @@ func TestWriteDerivationStampsWithItsRows(t *testing.T) {
 	}
 
 	two := []models.KillTag{{Tick: 10, Round: 1}, {Tick: 20, Round: 2}}
-	err = s.WriteDerivation(id, "KillTags", "hash-2", two, StampedWith(failAfterRows))
-	if !errors.Is(err, errBoomAfterRows) {
-		t.Fatalf("WriteDerivation error = %v, want the write's own error", err)
+	if err := s.WriteDerivation(id, "KillTags", "hash-2", two, StampedWith(failAfterRows)); err != nil {
+		t.Fatalf("WriteDerivation: %v", err)
+	}
+	// The failing apply drops the write (write-back plan §4.4): the error no
+	// longer reaches the caller, so the chain fence reports it — ErrDropped,
+	// exactly as the write's own failure did — and neither the rows nor the
+	// stamp moved.
+	if err := s.FenceDerivations(context.Background(), id, "KillTags"); !errors.Is(err, writeback.ErrDropped) {
+		t.Fatalf("fence after a failed write = %v, want ErrDropped", err)
 	}
 	hash, _, _ = s.DerivationStamp(id, "KillTags")
 	if hash != "hash-1" {
@@ -59,7 +67,7 @@ func TestDerivationStampsClearWithTheMatch(t *testing.T) {
 func countRows(t *testing.T, s *Store, table string, matchID int64) int {
 	t.Helper()
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE match_id = ?`, matchID).Scan(&n); err != nil {
+	if err := s.queryRow(`SELECT COUNT(*) FROM `+table+` WHERE match_id = ?`, matchID).Scan(&n); err != nil {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return n

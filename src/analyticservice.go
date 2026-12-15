@@ -1217,6 +1217,13 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	st := s.st
 	src := s.encounters
 	rebuild := func() error {
+		// The rollup folds the batch's derivations, so their writes must
+		// have landed first (plan §4.4): a lost one stops this rebuild
+		// instead of folding rows it never replaced; the follow-up
+		// coordinator re-resolves the behind set and tries again.
+		if err := analytics.FenceMatchDerivations(context.Background(), st, behind); err != nil {
+			return err
+		}
 		return st.RebuildCareerForMatches(behind)
 	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer

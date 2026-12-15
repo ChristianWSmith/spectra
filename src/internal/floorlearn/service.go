@@ -105,6 +105,10 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 	files := map[string]*floors.File{}
 	scanned := 0
 	changed := map[string]bool{} // maps whose spots a scan stored this pass
+	// scannedByMap is each map's match ids whose scan (spots + hash, one op)
+	// this pass stored: the tickets the elevation fence resolves before the
+	// document is built from those spots (plan §4.4's floor chain).
+	scannedByMap := map[string][]int64{}
 	defer func() {
 		// The learned spots (and the floor file) define the elevation document: store it
 		// before the republish, so every reader finds it current.
@@ -112,15 +116,26 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 		// File side-effect audit (write-back plan §4.7, case 4, floor scan:
 		// spots, then the elevation document): StoreElevation builds the
 		// document from st.FloorSpots, a fenced read (store/fenced.go), so
-		// it waits for the pending AddFloorSpots ops exactly as it waits for
-		// their commits today — the read of spots fences first, which is why
-		// no explicit Fence call is taken here. The republish below writes
-		// the analysis streams from the same fenced reads (its floors block
-		// re-reads the spots), so those files land behind the same commits.
+		// it waits for the pending SaveFloorScan ops exactly as it waits for
+		// their commits today — but a fence never FAILS on a dropped op, and
+		// a document built on one would silently lack the spots it never
+		// replaced. FenceFloorScans resolves this pass's own scan writes
+		// first and reports their drops (plan §4.4): a lost scan stops this
+		// map's document and republish, and the match has no scan record
+		// either, so the next pass rescans and rebuilds both.
+		fenceOK := map[string]bool{}
 		for mapName, h := range hashes {
 			if h == "" {
 				continue
 			}
+			if ids := scannedByMap[mapName]; len(ids) > 0 {
+				if err := s.o.Store.FenceFloorScans(ctx, ids); err != nil {
+					slog.Error("floorlearn: elevation", "map", mapName, "error", err)
+					fenceOK[mapName] = false
+					continue
+				}
+			}
+			fenceOK[mapName] = true
 			f, hash, err := LoadFloors(s.floorPath(mapName))
 			if err != nil {
 				slog.Error("floorlearn: elevation: floor file", "map", mapName, "error", err)
@@ -134,6 +149,9 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 			return
 		}
 		for mapName := range changed {
+			if !fenceOK[mapName] {
+				continue // its scan writes were lost: nothing of this pass's to carry
+			}
 			if err := s.o.Republish(mapName); err != nil {
 				slog.Error("floorlearn: republish floors", "map", mapName, "error", err)
 			}
@@ -191,6 +209,7 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 			// Spots stored before an interruption or a failure are still floors
 			// the map's streams must carry.
 			changed[m.Map] = true
+			scannedByMap[m.Map] = append(scannedByMap[m.Map], m.ID)
 		}
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return scanned, err // interrupted: no record, the match is retried later
@@ -205,20 +224,23 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 
 // scanMatch confirms the floors one match stands on and records its scan. A
 // missing or broken sidecar is logged and recorded, so it is not retried every
-// start. Spots are saved per chunk, so an interrupted scan keeps its progress.
+// start. The whole scan — every spot it confirmed and the hash that records it
+// — is ONE store op (store.SaveFloorScan, plan 2.1): an interrupted scan
+// records nothing (and no spots), so the match is rescanned from the start on
+// the next pass instead of keeping a hash without its spots.
 func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, key string) (int, error) {
 	dir := filepath.Join(s.o.MatchesDir, fmt.Sprint(m.ID))
 	r, err := asidecar.Open(dir)
 	if err != nil {
 		slog.Info("floorlearn: no usable position sidecar; match recorded", "match", m.ID, "error", err)
-		return 0, s.o.Store.SetFloorScanHash(m.ID, key)
+		return 0, s.o.Store.SaveFloorScan(m.ID, key, nil)
 	}
 	total := r.FrameCount()
 	existing, err := s.o.Store.FloorSpots(m.Map)
 	if err != nil {
 		return 0, err
 	}
-	added := 0
+	var all []store.FloorSpot
 	known := Confirmed(f, existing)
 	stride := floorFrameRate / SamplesPerSecond
 	if stride < 1 {
@@ -226,7 +248,7 @@ func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.Fil
 	}
 	for from := 0; from < total; from += chunkFrames {
 		if err := ctx.Err(); err != nil {
-			return added, err
+			return 0, err // interrupted: nothing stored, the match is retried later
 		}
 		samples, err := r.FramesAt(from, from+chunkFrames)
 		if err != nil {
@@ -238,12 +260,12 @@ func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.Fil
 			frames[i] = frameOf(fr)
 		}
 		spots := Confirm(f, known, m.Map, m.ID, frames, from, stride)
-		if err := s.o.Store.AddFloorSpots(spots); err != nil {
-			return added, err
-		}
-		added += len(spots)
+		all = append(all, spots...)
 	}
-	return added, s.o.Store.SetFloorScanHash(m.ID, key)
+	if err := s.o.Store.SaveFloorScan(m.ID, key, all); err != nil {
+		return 0, err
+	}
+	return len(all), nil
 }
 
 // waitIdle blocks while imports run. It returns false when ctx ends first.

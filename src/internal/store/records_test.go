@@ -15,7 +15,7 @@ import (
 func recordRunExpr(t *testing.T, s *Store, name string) string {
 	t.Helper()
 	var expr string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = ?`, name).Scan(&expr); err != nil {
+	if err := s.queryRow(`SELECT run_expr FROM metrics WHERE name = ?`, name).Scan(&expr); err != nil {
 		t.Fatalf("metric %s: %v", name, err)
 	}
 	return expr
@@ -66,7 +66,7 @@ func TestRecordLongestWinStreakAllTimeInPatchThenImportOrder(t *testing.T) {
 	}
 	expr := recordRunExpr(t, s, "career_record_longest_win_streak")
 	for steam, want := range map[string]float64{"P1": 6, "P2": 1} {
-		rows, err := s.db.Query(expr, sql.Named("steam_id", steam))
+		rows, err := s.query(expr, sql.Named("steam_id", steam))
 		if err != nil {
 			t.Fatalf("run streak for %s: %v", steam, err)
 		}

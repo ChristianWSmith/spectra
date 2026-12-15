@@ -42,48 +42,61 @@ func (s *Store) FloorSpots(mapName string) ([]FloorSpot, error) {
 	return out, rows.Err()
 }
 
-// addFloorSpotsPayload is AddFloorSpots's op payload: the spots of one
-// scan chunk, owned by the op from enqueue on.
-type addFloorSpotsPayload struct {
-	spots []FloorSpot
+// saveFloorScanPayload is SaveFloorScan's op payload: one match's whole
+// scan — every spot it confirmed and the hash that records it — owned by
+// the op from enqueue on.
+type saveFloorScanPayload struct {
+	matchID int64
+	hash    string
+	spots   []FloorSpot
 }
 
-// applyAddFloorSpots inserts one scan chunk's spots through the op's own
-// transaction.
-func applyAddFloorSpots(tx *sql.Tx, p *addFloorSpotsPayload) error {
-	stmt, err := tx.Prepare(`INSERT INTO floor_spots (map, x, y, z, match_id) VALUES (?, ?, ?, ?, ?)`)
-	if err != nil {
-		return fmt.Errorf("couldn't save the floor spots: %w", err)
-	}
-	defer stmt.Close()
-	for _, sp := range p.spots {
-		if _, err := stmt.Exec(sp.Map, sp.X, sp.Y, sp.Z, sp.MatchID); err != nil {
-			return fmt.Errorf("couldn't save the floor spots: %w", err)
+// applySaveFloorScan stores one match's scan in the op's own transaction:
+// the spots first, then the scan record (plan 2.1 — the two are ONE op,
+// because a persisted hash without its spots would stop the match from
+// ever being rescanned).
+func applySaveFloorScan(tx *sql.Tx, p *saveFloorScanPayload) error {
+	if len(p.spots) > 0 {
+		stmt, err := tx.Prepare(`INSERT INTO floor_spots (map, x, y, z, match_id) VALUES (?, ?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("couldn't save the floor scan: %w", err)
 		}
+		defer stmt.Close()
+		for _, sp := range p.spots {
+			if _, err := stmt.Exec(sp.Map, sp.X, sp.Y, sp.Z, sp.MatchID); err != nil {
+				return fmt.Errorf("couldn't save the floor scan: %w", err)
+			}
+		}
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO floor_scans (match_id, floor_hash) VALUES (?, ?)
+		 ON CONFLICT(match_id) DO UPDATE SET floor_hash = excluded.floor_hash`, p.matchID, p.hash,
+	); err != nil {
+		return fmt.Errorf("couldn't save the floor scan: %w", err)
 	}
 	return nil
 }
 
-// AddFloorSpots stores spots in one transaction.
+// SaveFloorScan stores one match's scan as ONE op: every spot the scan
+// confirmed together with the floor-file hash that records it, in one
+// transaction (plan 2.1: "spots and scan hash must be one op — a
+// persisted hash without its spots would stop the match from ever being
+// rescanned"). spots may be empty (a match with no position sidecar is
+// recorded so it is not retried every start); the hash is always written.
 //
-// CLASS (step 2.8): Derived (plan 2.1 — the spots are re-learned from the
-// match's position samples, so a pending write is safe to lose). Never
-// keyed: every chunk APPENDS, so two pending chunks must both land and
-// none may supersede another. Plan 2.1 asks for the spots and the scan
-// hash to be ONE op ("a persisted hash without its spots would stop the
-// match from ever being rescanned"); they stay two ops here because the
-// pairing lives in the CALLER (floorlearn.scanMatch writes the spots,
-// waits for that op to commit, and only then records the hash — it
-// returns on a spots error without writing it), so the ordering rule
-// holds. Merging them would need a store API the caller does not have,
-// i.e. a change outside internal/store — flagged for the lead.
-func (s *Store) AddFloorSpots(spots []FloorSpot) error {
-	if len(spots) == 0 {
-		return nil
+// CLASS (step 2.8): Derived — the spots are re-learned from the match's
+// position samples and the record only costs a rescan. Keyed by match,
+// so a rescan of the same match supersedes a queued one and the newest
+// scan wins wholesale. Write-back (plan 6.6): the enqueue does not wait;
+// floorlearn fences its own scan writes before it builds the elevation
+// document from them (FenceFloorScans, plan §4.4).
+func (s *Store) SaveFloorScan(matchID int64, hash string, spots []FloorSpot) error {
+	p := &saveFloorScanPayload{matchID: matchID, hash: hash, spots: spots}
+	if _, err := s.enqueue(writeback.Derived(FloorScanOp,
+		fmt.Sprintf("match:%d", matchID), []string{"floor_spots", "floor_scans"}, p, applySaveFloorScan)); err != nil {
+		return fmt.Errorf("couldn't save the floor scan: %w", err)
 	}
-	p := &addFloorSpotsPayload{spots: spots}
-	return s.runOp(writeback.Derived("couldn't save the floor spots", "",
-		[]string{"floor_spots"}, p, applyAddFloorSpots))
+	return nil
 }
 
 // FloorScanHash returns the floor file hash a match was last scanned against.
@@ -98,34 +111,6 @@ func (s *Store) FloorScanHash(matchID int64) (string, bool, error) {
 		return "", false, nil
 	}
 	return "", false, fmt.Errorf("couldn't read the floor scan record: %w", err)
-}
-
-// setFloorScanHashPayload is SetFloorScanHash's op payload.
-type setFloorScanHashPayload struct {
-	matchID int64
-	hash    string
-}
-
-// applySetFloorScanHash records the floor file hash a match was last
-// scanned against, through the op's own transaction.
-func applySetFloorScanHash(tx *sql.Tx, p *setFloorScanHashPayload) error {
-	if _, err := tx.Exec(
-		`INSERT INTO floor_scans (match_id, floor_hash) VALUES (?, ?)
-		 ON CONFLICT(match_id) DO UPDATE SET floor_hash = excluded.floor_hash`, p.matchID, p.hash,
-	); err != nil {
-		return fmt.Errorf("couldn't save the floor scan record: %w", err)
-	}
-	return nil
-}
-
-// SetFloorScanHash records that a match was scanned against the floor file
-// with hash h. Derived (plan 2.1): a lost record only costs a rescan.
-// Keyed by match, so a queue of scans collapses to the newest hash — the
-// latest record is the truth and every replacement carries it.
-func (s *Store) SetFloorScanHash(matchID int64, h string) error {
-	p := &setFloorScanHashPayload{matchID: matchID, hash: h}
-	return s.runOp(writeback.Derived("couldn't save the floor scan record",
-		fmt.Sprintf("match:%d", matchID), []string{"floor_scans"}, p, applySetFloorScanHash))
 }
 
 // MatchesByMap lists every match id with its map, in id order.
@@ -171,10 +156,19 @@ func applySetFloorElevation(tx *sql.Tx, p *setFloorElevationPayload) error {
 // replacing the map's previous document. Derived (plan 2.1: the document is
 // rebuilt from the learned floors). Keyed by map, so a queue of rebuilds
 // collapses to the newest document — the latest one is the truth.
+//
+// Write-back (plan 6.6): the enqueue does not wait — the elevation read
+// fences on floor_elevations — and the producer that builds the document
+// fences its own floor-scan writes first (FenceFloorScans, plan §4.4), so
+// a lost spots write stops the build instead of stamping a document that
+// silently lacks them.
 func (s *Store) SetFloorElevation(mapName, key string, doc []byte) error {
 	p := &setFloorElevationPayload{mapName: mapName, key: key, doc: doc}
-	return s.runOp(writeback.Derived("couldn't save the elevation document",
-		"map:"+mapName, []string{"floor_elevations"}, p, applySetFloorElevation))
+	if _, err := s.enqueue(writeback.Derived("couldn't save the elevation document",
+		"map:"+mapName, []string{"floor_elevations"}, p, applySetFloorElevation)); err != nil {
+		return fmt.Errorf("couldn't save the elevation document: %w", err)
+	}
+	return nil
 }
 
 // FloorElevation returns the stored elevation document of mapName when it was built under key;

@@ -37,7 +37,7 @@ func elevationStoreWithSpots(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if err := st.AddFloorSpots([]store.FloorSpot{
+	if err := st.SaveFloorScan(1, "seed", []store.FloorSpot{
 		{Map: "de_test", X: 8, Y: 8, Z: 0, MatchID: 1},
 		{Map: "de_test", X: 8, Y: 8, Z: 64, MatchID: 1},
 		{Map: "de_test", X: 104, Y: 8, Z: 64, MatchID: 1},
@@ -147,7 +147,7 @@ func TestElevationServesTheStoredDocument(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("after the learner stores it: status %d, want 200", code)
 	}
-	if err := st.AddFloorSpots([]store.FloorSpot{{Map: "de_test", X: 8, Y: 8, Z: 0, MatchID: 2}}); err != nil {
+	if err := st.SaveFloorScan(2, "seed", []store.FloorSpot{{Map: "de_test", X: 8, Y: 8, Z: 0, MatchID: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	learnElevation(t, st, dir)
@@ -157,7 +157,7 @@ func TestElevationServesTheStoredDocument(t *testing.T) {
 	}
 	// A spot confirming floor 2 (the column centred 56,8 at height 128) makes
 	// column (3,0) qualify, so the document must be rebuilt.
-	if err := st.AddFloorSpots([]store.FloorSpot{{Map: "de_test", X: 56, Y: 8, Z: 128, MatchID: 2}}); err != nil {
+	if err := st.SaveFloorScan(2, "seed", []store.FloorSpot{{Map: "de_test", X: 56, Y: 8, Z: 128, MatchID: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	if code, _ := get(); code != http.StatusServiceUnavailable {

@@ -1,9 +1,12 @@
 package store
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // encounterWin is one window with one encounter, enough for the writer's rows.
@@ -65,8 +68,14 @@ func TestEncounterWindowsWriteFailedStampLeavesNoRows(t *testing.T) {
 		BEGIN SELECT RAISE(ABORT, 'stamp refused'); END`); err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
-	if err := saveEncounterWindowsForTest(s, m, encounterWin(), "eb-v1"); err == nil {
-		t.Fatal("SaveEncounterWindows with a refused stamp = nil error, want the failure")
+	if err := saveEncounterWindowsForTest(s, m, encounterWin(), "eb-v1"); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
+	// The refused apply drops the write (write-back plan §4.4): the error no
+	// longer reaches the caller, so the chain fence reports it — ErrDropped,
+	// exactly as the write's own failure did.
+	if err := s.FenceDerivations(context.Background(), m, EncounterBuildDerivation); !errors.Is(err, writeback.ErrDropped) {
+		t.Fatalf("fence after a refused stamp = %v, want ErrDropped", err)
 	}
 	for _, tbl := range []string{"encounter_windows", "encounters", "encounter_window_samples"} {
 		var n int

@@ -64,13 +64,13 @@ func TestTwoMatchesAddUp(t *testing.T) {
 
 	known := Confirmed(f, nil)
 	s1 := Confirm(f, known, "de_test", m1, []Frame{standing(8, 8, 0)}, 0, 1)
-	if err := st.AddFloorSpots(s1); err != nil {
+	if err := st.SaveFloorScan(m1, "prior", s1); err != nil {
 		t.Fatal(err)
 	}
 	stored, _ := st.FloorSpots("de_test")
 	known = Confirmed(f, stored)
 	s2 := Confirm(f, known, "de_test", m2, []Frame{standing(328, 8, 0), standing(8, 8, 0)}, 0, 1)
-	if err := st.AddFloorSpots(s2); err != nil {
+	if err := st.SaveFloorScan(m2, "prior", s2); err != nil {
 		t.Fatal(err)
 	}
 	stored, _ = st.FloorSpots("de_test")
@@ -86,7 +86,7 @@ func TestTwoMatchesAddUp(t *testing.T) {
 func TestSpotsSurviveMatchDeletion(t *testing.T) {
 	st := openStore(t)
 	id := addMatch(t, st, "gone", "de_test")
-	if err := st.AddFloorSpots([]store.FloorSpot{{Map: "de_test", X: 8, Y: 8, Z: 0, MatchID: id}}); err != nil {
+	if err := st.SaveFloorScan(id, "prior", []store.FloorSpot{{Map: "de_test", X: 8, Y: 8, Z: 0, MatchID: id}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.DeleteMatchData(id); err != nil {
@@ -106,7 +106,7 @@ func TestSpotSurvivesRenumberedFloors(t *testing.T) {
 	st := openStore(t)
 	id := addMatch(t, st, "m", "de_test")
 	f := deckFile(4, 0)
-	if err := st.AddFloorSpots([]store.FloorSpot{{Map: "de_test", X: 24, Y: 8, Z: 0, MatchID: id}}); err != nil {
+	if err := st.SaveFloorScan(id, "prior", []store.FloorSpot{{Map: "de_test", X: 24, Y: 8, Z: 0, MatchID: id}}); err != nil {
 		t.Fatal(err)
 	}
 	stored, _ := st.FloorSpots("de_test")
@@ -205,7 +205,7 @@ func TestInterruptedScanIsNotRecorded(t *testing.T) {
 func TestReprocessClearsScanRecord(t *testing.T) {
 	st := openStore(t)
 	id := addMatch(t, st, "m", "de_test")
-	if err := st.SetFloorScanHash(id, "abc"); err != nil {
+	if err := st.SaveFloorScan(id, "abc", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SaveExtracted(id, &models.ExtractedMatch{Match: models.Match{Map: "de_test"}}); err != nil {

@@ -80,6 +80,11 @@ type Store struct {
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
 	gate ValueReadGate
+	// chainTix keeps the tickets of the chaining tenants' ops (chainfence.go)
+	// so their chain fences can report a drop that resolved before the fence
+	// scanned the writer's queue (plan §4.4). It exists before the writer,
+	// whose enqueue records into it.
+	chainTix *chainTickets
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database
@@ -136,7 +141,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
-	s := &Store{db: db, inMem: path == ":memory:", overlay: newMetricOverlay()}
+	s := &Store{db: db, inMem: path == ":memory:", overlay: newMetricOverlay(), chainTix: newChainTickets()}
 	// The writer exists first: from here it is the only thing that begins
 	// transactions on s.db for the writes below (plan 2.8), and every op
 	// Open admits is waited for before the next one is queued. Its

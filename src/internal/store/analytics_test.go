@@ -740,7 +740,7 @@ func TestCareerRebuildStoresLongestWinStreak(t *testing.T) {
 	streak := func(steam string) sql.NullInt64 {
 		t.Helper()
 		var v sql.NullInt64
-		if err := s.db.QueryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = ?`, steam).Scan(&v); err != nil {
+		if err := s.queryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = ?`, steam).Scan(&v); err != nil {
 			t.Fatalf("read streak(%s): %v", steam, err)
 		}
 		return v
@@ -788,7 +788,7 @@ func TestMatchStatusRefreshesCareerStreakPool(t *testing.T) {
 	streak := func() sql.NullInt64 {
 		t.Helper()
 		var v sql.NullInt64
-		if err := s.db.QueryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = 'S1'`).Scan(&v); err != nil {
+		if err := s.queryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = 'S1'`).Scan(&v); err != nil {
 			t.Fatalf("read streak: %v", err)
 		}
 		return v

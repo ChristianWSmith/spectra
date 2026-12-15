@@ -155,19 +155,21 @@ func (s *Store) MatchRatePublished(matchID int64) (bool, error) {
 // matches must carry. A changed hash makes those stamps read stale (stampCurrentSQL).
 //
 // It is one Derived op (plan 2.1/2.8, tenant map-geometry-hash keyed by
-// map): the upsert applies on the ordered writer with its table declared, and
-// the caller waits for the commit, so the write still precedes the return.
+// map): the upsert applies on the ordered writer with its table declared.
+//
+// Write-back (plan 6.4): the caller does not wait for the commit —
+// stampCurrentSQL's freshness reads fence on the table — and the one
+// producer that BUILDS on the published row, the encounter stamp that
+// embeds it, calls FenceMapGeometryHash first (plan §4.4), so a lost
+// publish stops that build instead of stamping a hash the database does
+// not hold.
 func (s *Store) PublishMapGeometryHash(mapName, hash string) error {
-	tk, err := s.enqueue(writeback.Derived(
-		"map-geometry-hash", mapName, []string{"map_geometry_hashes"},
+	if _, err := s.enqueue(writeback.Derived(
+		MapGeometryHashOp, mapName, []string{"map_geometry_hashes"},
 		mapGeometryHashPayload{MapName: mapName, Hash: hash},
 		applyPublishMapGeometryHash,
-	))
-	if err != nil {
+	)); err != nil {
 		return fmt.Errorf("couldn't publish the map geometry hash: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		return fmt.Errorf("couldn't publish the map geometry hash: %w", werr)
 	}
 	return nil
 }
@@ -229,19 +231,20 @@ type fingerprintPublishPayload struct {
 // publishFingerprints enqueues the one publisher as a Derived op (tenant
 // fingerprint-publish, key "" — a publish is never coalesced away: a
 // default-rate-only map and a full-rate map are partial states of the table,
-// so a superseded publish would drop its rates' rows) and waits for its
-// commit, so the publish still precedes the return.
+// so a superseded publish would drop its rates' rows).
+//
+// Write-back (plan 6.5): the enqueue does not wait for the commit — the
+// freshness reads that join the published rows fence on the table — and
+// no producer builds on the rows it writes here (the rules save publishes
+// INSIDE its own Durable transaction; this path recomputes the same map
+// from the live rules at the next startup).
 func (s *Store) publishFingerprints(fps map[float64]map[string]string) error {
-	tk, err := s.enqueue(writeback.Derived(
+	if _, err := s.enqueue(writeback.Derived(
 		"fingerprint-publish", "", fingerprintPublishWrites,
 		fingerprintPublishPayload{ByRate: fps},
 		applyPublishFingerprints,
-	))
-	if err != nil {
+	)); err != nil {
 		return fmt.Errorf("couldn't publish the analysis fingerprints: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		return fmt.Errorf("couldn't publish the analysis fingerprints: %w", werr)
 	}
 	return nil
 }

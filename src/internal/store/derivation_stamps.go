@@ -29,11 +29,21 @@ import (
 // that derivation's rows for that match wholesale, so a newer pending
 // write supersedes an older one and the last write wins — exactly what
 // two sequential transactions would leave behind.
+//
+// Write-back (plan 6.2): the enqueue does not wait for the commit — the
+// next derivation's reads fence on its tables (fenced.go), and a
+// producer that BUILDS on what it wrote calls FenceDerivations, which
+// reports a dropped write as ErrDropped (chainfence.go, plan §4.4). The
+// enqueue's own error is still returned; a later apply failure drops the
+// op, which leaves neither rows nor stamp (they are one transaction) and
+// so leaves the match behind for that derivation, never fresh.
 func (s *Store) WriteDerivation[T any](matchID int64, derivation, inputHash string, rows T, apply func(tx *sql.Tx, p StampedRows[T]) error) error {
-	const op = "couldn't save the derivation"
 	key := fmt.Sprintf("%d:%s", matchID, derivation)
 	p := StampedRows[T]{MatchID: matchID, Derivation: derivation, InputHash: inputHash, Rows: rows}
-	return s.runOp(writeback.Derived(op, key, derivationWrites(derivation), p, apply))
+	if _, err := s.enqueue(writeback.Derived(DerivationOp, key, derivationWrites(derivation), p, apply)); err != nil {
+		return fmt.Errorf("couldn't save the derivation: %w", err)
+	}
+	return nil
 }
 
 // StampedRows is one derivation write's op payload: the rows the writer
