@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // PluginComponentDef is one component a plugin supplies: its name and its Svelte source. The source is
@@ -17,12 +19,20 @@ type PluginComponentDef struct {
 
 // CheckPluginComponentNames refuses an install whose component names clash with a built-in component,
 // with one of yours, or with a component another plugin supplies. A name the same plugin already holds is
-// its own (a reinstall replaces it). Nothing is written.
+// its own (a reinstall replaces it). Nothing is written. The read runs on the fence, and
+// ReplacePluginComponents' apply re-runs the same check on its own transaction (the RMW read moved into
+// the op), so a name taken between the check and the apply can never clobber a foreign component.
 func (s *Store) CheckPluginComponentNames(pluginID string, defs []PluginComponentDef) error {
+	return checkPluginComponentNames(fencedReads{s}, pluginID, defs)
+}
+
+// checkPluginComponentNames is the name check over an arbitrary read
+// surface: the fence before the enqueue, the batch's transaction inside
+// the apply.
+func checkPluginComponentNames(q rowQuerier, pluginID string, defs []PluginComponentDef) error {
 	for _, d := range defs {
 		var origin, owner string
-		// RMW read: moves into the op (Phase 2)
-		err := s.db.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, scrub(d.Name)).Scan(&origin, &owner)
+		err := q.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, scrub(d.Name)).Scan(&origin, &owner)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -41,14 +51,48 @@ func (s *Store) CheckPluginComponentNames(pluginID string, defs []PluginComponen
 	return nil
 }
 
-// ReplacePluginComponents writes one plugin's component rows, replacing whatever the plugin held before.
-// Run it after CheckPluginComponentNames.
-func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentDef) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's components: %w", err)
+// pluginComponentWrites is every table the replace and the delete write:
+// the component rows and the reference rows recorded against them.
+var pluginComponentWrites = []string{"components", "component_refs"}
+
+// pluginComponentsOp is ReplacePluginComponents' payload;
+// pluginComponentsDeleteOp is DeletePluginComponents'. Both carry the
+// apply's own error back through out (the inTx rule).
+type pluginComponentsOp struct {
+	PluginID string
+	Defs     []PluginComponentDef
+	out      *pluginComponentsResult
+}
+
+type pluginComponentsDeleteOp struct {
+	PluginID string
+	out      *pluginComponentsResult
+}
+
+type pluginComponentsResult struct {
+	Err error
+}
+
+// applyReplacePluginComponents is the replace's write: the name check
+// first (so a refusal writes nothing), then the synchronous
+// transaction's body. It reads only through tx.
+func applyReplacePluginComponents(tx *sql.Tx, p pluginComponentsOp) error {
+	var err error
+	if e := checkPluginComponentNames(tx, p.PluginID, p.Defs); e != nil {
+		err = e
+	} else {
+		err = replacePluginComponentsTx(tx, p.PluginID, p.Defs)
 	}
-	defer func() { _ = tx.Rollback() }()
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
+}
+
+// replacePluginComponentsTx is ReplacePluginComponents' transactional
+// body (the name check has already run): clear the plugin's rows, then
+// insert the bundle's.
+func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginComponentDef) error {
 	if err := deletePluginComponentRows(tx, pluginID); err != nil {
 		return err
 	}
@@ -64,20 +108,60 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 			return fmt.Errorf("couldn't save the plugin's components: %w", err)
 		}
 	}
-	return tx.Commit()
+	return nil
+}
+
+// ReplacePluginComponents writes one plugin's component rows, replacing whatever the plugin held before.
+// Run it after CheckPluginComponentNames — it runs that check itself, on the fence, before the write is
+// enqueued.
+func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentDef) error {
+	if err := s.CheckPluginComponentNames(pluginID, defs); err != nil {
+		return err
+	}
+	p := pluginComponentsOp{PluginID: pluginID, Defs: defs, out: &pluginComponentsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't save the plugin's components: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't save the plugin's components: %w", werr)
+	}
+	return nil
 }
 
 // DeletePluginComponents removes every component a plugin supplied (its disable and its remove).
 func (s *Store) DeletePluginComponents(pluginID string) error {
-	tx, err := s.db.Begin()
+	p := pluginComponentsDeleteOp{PluginID: pluginID, out: &pluginComponentsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't remove the plugin's components: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	if err := deletePluginComponentRows(tx, pluginID); err != nil {
-		return err
+	if werr := tk.Wait(); werr != nil {
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't remove the plugin's components: %w", werr)
 	}
-	return tx.Commit()
+	return nil
+}
+
+// applyDeletePluginComponents clears the plugin's component rows and
+// the references they were recorded with. It reads only through tx.
+func applyDeletePluginComponents(tx *sql.Tx, p pluginComponentsDeleteOp) error {
+	err := deletePluginComponentRows(tx, p.PluginID)
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // deletePluginComponentRows clears one plugin's component rows and the references they were recorded with.
@@ -100,26 +184,76 @@ type PluginComponentRefRow struct {
 	Refs ComponentRefs
 }
 
-// SetPluginComponentRefs records the references of a plugin's components. Every name must be a component
-// that plugin supplies; any other name refuses the whole write.
-func (s *Store) SetPluginComponentRefs(pluginID string, rows []PluginComponentRefRow) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the plugin's references: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+// pluginComponentRefsGate refuses any name that is not a component the
+// plugin supplies, over an arbitrary read surface: the fence before the
+// enqueue, the batch's transaction inside the apply.
+func pluginComponentRefsGate(q rowQuerier, pluginID string, rows []PluginComponentRefRow) error {
 	for _, r := range rows {
 		var origin, owner string
-		err := tx.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, scrub(r.Name)).Scan(&origin, &owner)
+		err := q.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, scrub(r.Name)).Scan(&origin, &owner)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && (origin != "plugin" || owner != pluginID)) {
 			return fmt.Errorf("%q is not a component of the plugin %q", r.Name, pluginID)
 		}
 		if err != nil {
 			return fmt.Errorf("couldn't save the plugin's references: %w", err)
 		}
-		if err := replaceComponentRefs(tx, r.Name, r.Name, r.Refs); err != nil {
-			return err
+	}
+	return nil
+}
+
+// pluginComponentRefsOp is SetPluginComponentRefs' payload.
+type pluginComponentRefsOp struct {
+	PluginID string
+	Rows     []PluginComponentRefRow
+	out      *pluginComponentRefsResult
+}
+
+type pluginComponentRefsResult struct {
+	Err error
+}
+
+// applySetPluginComponentRefs is the refs write: the ownership gate on
+// the transaction's own view, then the rewrite. It reads only through
+// tx.
+func applySetPluginComponentRefs(tx *sql.Tx, p pluginComponentRefsOp) error {
+	var err error
+	if e := pluginComponentRefsGate(tx, p.PluginID, p.Rows); e != nil {
+		err = e
+	} else {
+		for _, r := range p.Rows {
+			if e := replaceComponentRefs(tx, r.Name, r.Name, r.Refs); e != nil {
+				err = e
+				break
+			}
 		}
 	}
-	return tx.Commit()
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
+}
+
+// SetPluginComponentRefs records the references of a plugin's components. Every name must be a component
+// that plugin supplies; any other name refuses the whole write. The gate runs on the fence before the
+// write is enqueued, and again inside the apply.
+func (s *Store) SetPluginComponentRefs(pluginID string, rows []PluginComponentRefRow) error {
+	if err := pluginComponentRefsGate(fencedReads{s}, pluginID, rows); err != nil {
+		return err
+	}
+	p := pluginComponentRefsOp{PluginID: pluginID, Rows: rows, out: &pluginComponentRefsResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"plugin.components.refs", "plugin.components.refs", pluginID, []string{"component_refs"}, p, applySetPluginComponentRefs,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't save the plugin's references: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't save the plugin's references: %w", werr)
+	}
+	return nil
 }
