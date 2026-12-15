@@ -27,9 +27,12 @@
 //   alive    [round, tick, seq, side, alive] — the AliveCounts derivation's
 //            stored rows (the HUD's per-side alive flank)
 //
-// Each document is fetched once per Replay session (memoized per match);
-// forgetAnalysisStream clears it when a Replay opens, so a republished stream is
-// never served from an earlier read.
+// The stream is memoized per match: the first read caches its promise, and
+// forgetAnalysisStream clears it when a Replay opens. Between those points it is
+// not read once and never again — the live check Replay runs when the library
+// changes (refreshAnalysisStream below) re-reads meta.json on every such event
+// and refetches analysis.json only when the state or fingerprint moved, so a
+// republished stream is never served from an earlier read either.
 
 export const PENDING = 'pending';
 export const CURRENT = 'current';
