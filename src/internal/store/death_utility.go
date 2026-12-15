@@ -38,7 +38,7 @@ func ReplaceDeathUtilityTx(tx *sql.Tx, matchID int64, rows []models.DeathUtility
 // DeathInventory reads a match's death inventories (death_inventory, the raw facts the
 // DeathUtility derivation reads), in primary-key order.
 func (s *Store) DeathInventory(matchID int64) ([]models.DeathInventoryItem, error) {
-	rows, err := s.rdb().Query(`SELECT tick, round, steam_id, slot, kind, item, mag, reserve
+	rows, err := s.query(`SELECT tick, round, steam_id, slot, kind, item, mag, reserve
 		FROM death_inventory WHERE match_id = ? ORDER BY round, steam_id, slot`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the death inventories: %w", err)
@@ -56,11 +56,4 @@ func (s *Store) DeathInventory(matchID int64) ([]models.DeathInventoryItem, erro
 		return nil, fmt.Errorf("couldn't read the death inventories: %w", err)
 	}
 	return out, nil
-}
-
-// ReplaceDeathUtility swaps a match's death_utility rows in one transaction (the write marks the
-// metrics that read them behind, as every analysis write does).
-func (s *Store) ReplaceDeathUtility(matchID int64, rows []models.DeathUtility) error {
-	const op = "couldn't save the death utility"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceDeathUtilityTx(tx, matchID, rows) })
 }

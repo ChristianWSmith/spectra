@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The published live fingerprints: one row per (derivation, tick rate), the
@@ -44,7 +45,7 @@ func stampFreshnessDerivation(name string) bool {
 // PublishedFingerprints reads the published fingerprint rows: tick rate →
 // derivation → fingerprint.
 func (s *Store) PublishedFingerprints() (map[float64]map[string]string, error) {
-	res, err := s.rdb().Query(`SELECT derivation, tick_rate, fingerprint FROM analysis_fingerprints`)
+	res, err := s.query(`SELECT derivation, tick_rate, fingerprint FROM analysis_fingerprints`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
 	}
@@ -108,7 +109,7 @@ func matchTickRateSQL(alias string) string {
 // library of only non-default-rate matches still carries the default row.
 // Sorted ascending.
 func (s *Store) FingerprintTickRates() ([]float64, error) {
-	rows, err := s.rdb().Query(`SELECT DISTINCT ` + matchTickRateSQL("m") + ` FROM matches AS m`)
+	rows, err := s.query(`SELECT DISTINCT ` + matchTickRateSQL("m") + ` FROM matches AS m`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the library's tick rates: %w", err)
 	}
@@ -140,7 +141,7 @@ func (s *Store) FingerprintTickRates() ([]float64, error) {
 // expression is the one a publish writes and a freshness predicate reads.
 func (s *Store) MatchRatePublished(matchID int64) (bool, error) {
 	var published bool
-	err := s.rdb().QueryRow(`SELECT EXISTS (SELECT 1 FROM analysis_fingerprints AS f
+	err := s.queryRow(`SELECT EXISTS (SELECT 1 FROM analysis_fingerprints AS f
 		WHERE f.tick_rate = `+matchTickRateSQL("m")+`)
 		FROM matches AS m WHERE m.id = ?`, matchID).Scan(&published)
 	if err != nil {
@@ -152,10 +153,38 @@ func (s *Store) MatchRatePublished(matchID int64) (bool, error) {
 // PublishMapGeometryHash stores a map's current geometry content hash
 // (map_geometry_hashes), the value every EncounterBuild stamp of that map's
 // matches must carry. A changed hash makes those stamps read stale (stampCurrentSQL).
+//
+// It is one Derived op (plan 2.1/2.8, tenant map-geometry-hash keyed by
+// map): the upsert applies on the ordered writer with its table declared, and
+// the caller waits for the commit, so the write still precedes the return.
 func (s *Store) PublishMapGeometryHash(mapName, hash string) error {
-	_, err := s.db.Exec(`INSERT INTO map_geometry_hashes (map, hash) VALUES (?, ?)
-		ON CONFLICT(map) DO UPDATE SET hash = excluded.hash`, mapName, hash)
+	tk, err := s.enqueue(writeback.Derived(
+		"map-geometry-hash", mapName, []string{"map_geometry_hashes"},
+		mapGeometryHashPayload{MapName: mapName, Hash: hash},
+		applyPublishMapGeometryHash,
+	))
 	if err != nil {
+		return fmt.Errorf("couldn't publish the map geometry hash: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		return fmt.Errorf("couldn't publish the map geometry hash: %w", werr)
+	}
+	return nil
+}
+
+// mapGeometryHashPayload is the publish op's data — the row to upsert —
+// owned by the op from enqueue on: the caller must not touch it after the
+// enqueue returns (it waits for the commit, so it never does).
+type mapGeometryHashPayload struct {
+	MapName string
+	Hash    string
+}
+
+// applyPublishMapGeometryHash is the op's apply: the one upsert, on the
+// batch transaction (the writer owns the commit).
+func applyPublishMapGeometryHash(tx *sql.Tx, p mapGeometryHashPayload) error {
+	if _, err := tx.Exec(`INSERT INTO map_geometry_hashes (map, hash) VALUES (?, ?)
+		ON CONFLICT(map) DO UPDATE SET hash = excluded.hash`, p.MapName, p.Hash); err != nil {
 		return fmt.Errorf("couldn't publish the map geometry hash: %w", err)
 	}
 	return nil
@@ -168,9 +197,7 @@ func (s *Store) PublishMapGeometryHash(mapName, hash string) error {
 // publishes are rate-aware and go through PublishFingerprintsByRate, which
 // routes a default-only map here.
 func (s *Store) PublishFingerprints(fps map[string]string) error {
-	return s.inTx("couldn't publish the analysis fingerprints", func(tx *sql.Tx) error {
-		return publishFingerprintsTx(tx, map[float64]map[string]string{defaultTickRate: fps})
-	})
+	return s.publishFingerprints(map[float64]map[string]string{defaultTickRate: fps})
 }
 
 // PublishFingerprintsByRate stores one fingerprint map per effective tick
@@ -183,9 +210,46 @@ func (s *Store) PublishFingerprintsByRate(fps map[float64]map[string]string) err
 		// other rate — carries through the default-rate entry point.
 		return s.PublishFingerprints(fps[defaultTickRate])
 	}
-	return s.inTx("couldn't publish the analysis fingerprints", func(tx *sql.Tx) error {
-		return publishFingerprintsTx(tx, fps)
-	})
+	return s.publishFingerprints(fps)
+}
+
+// fingerprintPublishWrites is every table a publish writes: the fingerprint
+// rows themselves, plus the metrics whose touched set holds a changed
+// derivation's tables (publishFingerprintsTx → bumpRuleAffectedMetrics →
+// bumpMetricAndDependents, which moves metrics.version and writes nothing
+// else — its dependents are reached through that same table).
+var fingerprintPublishWrites = []string{"analysis_fingerprints", "metrics"}
+
+// fingerprintPublishPayload is the publish op's data: one fingerprint map
+// per tick rate, owned by the op from enqueue on.
+type fingerprintPublishPayload struct {
+	ByRate map[float64]map[string]string
+}
+
+// publishFingerprints enqueues the one publisher as a Derived op (tenant
+// fingerprint-publish, key "" — a publish is never coalesced away: a
+// default-rate-only map and a full-rate map are partial states of the table,
+// so a superseded publish would drop its rates' rows) and waits for its
+// commit, so the publish still precedes the return.
+func (s *Store) publishFingerprints(fps map[float64]map[string]string) error {
+	tk, err := s.enqueue(writeback.Derived(
+		"fingerprint-publish", "", fingerprintPublishWrites,
+		fingerprintPublishPayload{ByRate: fps},
+		applyPublishFingerprints,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't publish the analysis fingerprints: %w", err)
+	}
+	if werr := tk.Wait(); werr != nil {
+		return fmt.Errorf("couldn't publish the analysis fingerprints: %w", werr)
+	}
+	return nil
+}
+
+// applyPublishFingerprints is the op's apply: the one publisher, on the
+// batch transaction.
+func applyPublishFingerprints(tx *sql.Tx, p fingerprintPublishPayload) error {
+	return publishFingerprintsTx(tx, p.ByRate)
 }
 
 // publishFingerprintsTx is the one publisher, in the caller's transaction:

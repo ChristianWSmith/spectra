@@ -216,6 +216,13 @@ func stripQuery(u string) string {
 
 // write stores the picture atomically (temp file, then rename) and removes a
 // stale file of the other extension, so each player has one picture.
+//
+// File side-effect audit (write-back plan §4.7): called from Fetch, whose
+// caller RequestMatch records the request in the store right afterwards —
+// the picture lands FIRST and the store write follows, the import case's
+// ordering (§4.7 case 2's shape). No fence: no file action here waits on a
+// commit, and losing the record that follows (or landing it late) only
+// re-requests the picture after RequestInterval — safe either way.
 func (f *Fetcher) write(steamID, ext string, img []byte) error {
 	if err := os.MkdirAll(f.Dir, 0o755); err != nil {
 		return fmt.Errorf("couldn't create the pictures folder: %w", err)

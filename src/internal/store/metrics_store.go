@@ -9,12 +9,15 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the M5 §2.1 persistence surface: CRUD over the `metrics`
 // table created by the baseline schema (schema.sql — column list fixed by
-// the coordination contract in platform_store.go). The write handle owns
-// all of it — the read-only console session never reaches these methods.
+// the coordination contract in platform_store.go). Every write runs as
+// one Durable op on the ordered writer (plan 4.1/4.2), with its
+// user-facing refusals checked on the fence before the enqueue; the
+// read-only console session never reaches these methods.
 
 // metricColumns is the stored metrics column list in scan order. There is
 // no scope, subject or partition column (ruling 51): scope
@@ -75,7 +78,7 @@ const metricOrder = metricOriginRank + `, name ASC`
 // ListMetrics returns every definition, builtin first, then user, then
 // plugin (name ASC within each origin).
 func (s *Store) ListMetrics() ([]models.MetricRow, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT ` + metricColumns + ` FROM metrics ORDER BY ` + metricOrder,
 	)
 	if err != nil {
@@ -336,7 +339,7 @@ func (s *Store) ListMetricsPage(query string, originFilter string, formatFilter 
 	b.WriteString(where.String())
 	fmt.Fprintf(&b, " ORDER BY %s LIMIT %d", metricOrder, limit+1)
 
-	rows, err := s.rdb().Query(b.String(), args...)
+	rows, err := s.query(b.String(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metrics: %w", err)
 	}
@@ -368,7 +371,7 @@ func (s *Store) metricKeysetAfter(afterID int64) (string, []any, error) {
 		rank int
 		name string
 	)
-	err := s.rdb().QueryRow(
+	err := s.queryRow(
 		`SELECT `+metricOriginRank+`, name FROM metrics WHERE id = ?`, afterID,
 	).Scan(&rank, &name)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -380,9 +383,10 @@ func (s *Store) metricKeysetAfter(afterID int64) (string, []any, error) {
 	return `(` + metricOriginRank + `, name) > (?, ?)`, []any{rank, name}, nil
 }
 
-// GetMetric returns one definition by id (ErrNotFound when absent).
+// GetMetric returns one definition by id (ErrNotFound when absent). The
+// read goes through the fence, so it never races a pending save.
 func (s *Store) GetMetric(id int64) (models.MetricRow, error) {
-	return getMetricRow(s.db, id)
+	return getMetricRow(fencedReads{s}, id)
 }
 
 // GetMetricByName returns one definition by its UNIQUE name (ErrNotFound
@@ -390,7 +394,7 @@ func (s *Store) GetMetric(id int64) (models.MetricRow, error) {
 // resolution is TOTAL — this is the lookup behind metric() references
 // (design §2 identity: the name IS the expression's identity).
 func (s *Store) GetMetricByName(name string) (models.MetricRow, error) {
-	m, err := scanMetric(s.rdb().QueryRow(
+	m, err := scanMetric(s.queryRow(
 		`SELECT `+metricColumns+` FROM metrics WHERE name = ?`, scrub(name),
 	))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -403,20 +407,41 @@ func (s *Store) GetMetricByName(name string) (models.MetricRow, error) {
 }
 
 // metricsExec is the statement surface a metrics write runs on: the
-// store's single write handle (the plain Create/Update paths) or the
-// open transaction SaveMetricWithDeps wraps its writes in. Reads ride
-// the same surface — the store is capped at ONE connection, so a
-// transaction must do its own reads (a s.db read while the tx holds the
-// connection would block on it).
+// open transaction SaveMetricWithDeps' apply wraps its writes in (the
+// store's only write path since every save became one op). Reads ride
+// the same surface — a transaction must do its own reads (a fenced
+// read while the tx holds the connection would block on it, and an
+// apply may never reach the fence).
 type metricsExec interface {
 	Exec(query string, args ...any) (sql.Result, error)
 	QueryRow(query string, args ...any) *sql.Row
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// getMetricRow is GetMetric over an arbitrary statement surface (the
-// write handle or an open transaction).
-func getMetricRow(q metricsExec, id int64) (models.MetricRow, error) {
+// fencedReads is the read-only statement surface a pre-enqueue
+// validation runs on: the fenced helpers (fenced.go), so a check waits
+// for every pending op that writes the tables it reads before it
+// decides. A save's gates therefore run twice — once here on the
+// caller's goroutine, so a user-facing refusal is returned before any
+// op is enqueued (a Durable apply that refused would halt the writer,
+// plan 4.2), and again inside the apply on the transaction (plan 4.5
+// item 1: the admission locks that make validate-and-enqueue one
+// critical section are Phase 3.9; until then the in-apply run is the
+// race backstop, and the fence is the ordering).
+type fencedReads struct{ s *Store }
+
+func (f fencedReads) Query(query string, args ...any) (*sql.Rows, error) {
+	return f.s.query(query, args...)
+}
+
+func (f fencedReads) QueryRow(query string, args ...any) *sql.Row {
+	return f.s.queryRow(query, args...)
+}
+
+// getMetricRow is GetMetric over an arbitrary statement surface (an
+// open transaction inside an apply, or the fenced surface a validation
+// reads through).
+func getMetricRow(q rowQuerier, id int64) (models.MetricRow, error) {
 	m, err := scanMetric(q.QueryRow(`SELECT `+metricColumns+` FROM metrics WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return models.MetricRow{}, ErrNotFound
@@ -440,10 +465,35 @@ func metricDirection(given, keep string) string {
 	return given
 }
 
-// insertMetric is the INSERT of a new definition: the plain path calls it on the
-// write handle, the atomic save on its transaction. direction is the catalog's
-// side a larger value favours; the empty one never lands — metricDirection
-// normalizes it to neutral on a create, so the column keeps its vocabulary.
+// errMetricNameTaken is the friendly form of the metrics.name UNIQUE
+// constraint — one spelling for the apply's isUniqueErr backstop and
+// the pre-enqueue name check (metricNameFree), so a refusal reads the
+// same wherever it is caught.
+func errMetricNameTaken(name string) error {
+	return fmt.Errorf("a metric named %q already exists", scrub(name))
+}
+
+// metricNameFree refuses a name another metric already holds. It is
+// the pre-enqueue run of the UNIQUE check: a refusal here returns
+// before any op is enqueued, while insertMetric's isUniqueErr stays as
+// the apply's backstop for the race between the check and the apply.
+func metricNameFree(q rowQuerier, name string) error {
+	var id int64
+	err := q.QueryRow(`SELECT id FROM metrics WHERE name = ?`, scrub(name)).Scan(&id)
+	switch {
+	case err == nil:
+		return errMetricNameTaken(name)
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	default:
+		return fmt.Errorf("couldn't save the metric: %w", err)
+	}
+}
+
+// insertMetric is the INSERT of a new definition: it runs on the save's
+// transaction. direction is the catalog's side a larger value favours;
+// the empty one never lands — metricDirection normalizes it to neutral
+// on a create, so the column keeps its vocabulary.
 func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 	res, err := q.Exec(
 		`INSERT INTO metrics (name, title, short_name, expr, run_expr, format, doc, direction, origin, plugin_id, touched, created_at)
@@ -454,7 +504,7 @@ func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 	)
 	if err != nil {
 		if isUniqueErr(err) {
-			return 0, fmt.Errorf("a metric named %q already exists", scrub(m.Name))
+			return 0, errMetricNameTaken(m.Name)
 		}
 		return 0, fmt.Errorf("couldn't save the metric: %w", err)
 	}
@@ -465,26 +515,31 @@ func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 	return id, nil
 }
 
-// updateMetric is the metric UPDATE plus its origin gate (the plain
-// path calls it on the write handle, the atomic save on its transaction
-// — the gate reads the stored row through the SAME surface, so it sees
-// the transaction's own view).
-func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
+// metricUpdateGate is every refusal an update can raise, over an
+// arbitrary read surface: the origin gate, the builtin rename gate, the
+// rename's dangling-reference refusals and the rename-target name
+// check. It returns the stored row the UPDATE writes through (the
+// keep-side direction). It runs pre-enqueue on the fenced surface so a
+// refusal never reaches the writer, and again inside the apply on the
+// transaction — the same gate either way, so the two can never
+// disagree on a single-threaded flow (plan 4.5 item 1; admission locks
+// close the cross-op window in Phase 3.9).
+func metricUpdateGate(q rowQuerier, m models.MetricRow, builtinEdit bool) (models.MetricRow, error) {
 	existing, err := getMetricRow(q, m.ID)
 	if err != nil {
-		return err
+		return models.MetricRow{}, err
 	}
 	if existing.Origin != "user" && (!builtinEdit || existing.Origin != "builtin") {
-		return fmt.Errorf("the %s metric %q cannot be modified", existing.Origin, existing.Name)
+		return models.MetricRow{}, fmt.Errorf("the %s metric %q cannot be modified", existing.Origin, existing.Name)
 	}
 	// A built-in keeps its name: other metrics and components compose it by name.
 	if existing.Origin == "builtin" && m.Name != existing.Name {
-		return fmt.Errorf("the built-in metric %q can't be renamed", existing.Name)
+		return models.MetricRow{}, fmt.Errorf("the built-in metric %q can't be renamed", existing.Name)
 	}
 	// A rename must not leave a component using the old name dangling.
 	if m.Name != existing.Name {
 		if err := refuseIfReferenced(q, "metric", existing.Name, ""); err != nil {
-			return err
+			return models.MetricRow{}, err
 		}
 		// Nor another metric: metric() edges are stored by NAME and are
 		// never rewritten (there is no splice that rewrites raw SQL), so a
@@ -494,16 +549,34 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 		// instead, naming the referrers like the component refusal above.
 		deps, err := metricDependents(q, existing.Name)
 		if err != nil {
-			return err
+			return models.MetricRow{}, err
 		}
 		if len(deps) > 0 {
 			names := make([]string, len(deps))
 			for i, d := range deps {
 				names[i] = d.Name
 			}
-			return fmt.Errorf("can't rename metric %q while %s reads it — edit or delete those first",
+			return models.MetricRow{}, fmt.Errorf("can't rename metric %q while %s reads it — edit or delete those first",
 				existing.Name, strings.Join(names, ", "))
 		}
+		// And not onto a name another metric already holds: the friendly
+		// UNIQUE refusal, caught before the UPDATE runs (the apply's
+		// own isUniqueErr is the backstop for a name taken in between).
+		if err := metricNameFree(q, m.Name); err != nil {
+			return models.MetricRow{}, err
+		}
+	}
+	return existing, nil
+}
+
+// updateMetric is the metric UPDATE: the gate (metricUpdateGate) runs
+// on the SAME transactional surface as the write, so it sees the
+// transaction's own view, then the row is written through the stored
+// row's keep-side direction.
+func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
+	existing, err := metricUpdateGate(q, m, builtinEdit)
+	if err != nil {
+		return err
 	}
 	// direction is the catalog's side a larger value favours (neutral =
 	// none). It is written with the row, and an EMPTY one from the caller —
@@ -518,32 +591,115 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 		scrub(m.PluginID), touchedColumn(m.Touched), m.ID,
 	); err != nil {
 		if isUniqueErr(err) {
-			return fmt.Errorf("a metric named %q already exists", scrub(m.Name))
+			return errMetricNameTaken(m.Name)
 		}
 		return fmt.Errorf("couldn't update the metric: %w", err)
 	}
 	return nil
 }
 
-// DeleteMetric removes one definition; builtins are protected (contract:
-// "builtin protected"), unknown ids yield ErrNotFound. Plugin rows are
-// removable by the API — the plugin host re-seeds them on enable.
-func (s *Store) DeleteMetric(id int64) error {
-	existing, err := s.GetMetric(id)
-	if err != nil {
+// validateMetricSave is the save's pre-enqueue gate over the fenced
+// surface: every user-facing refusal the save's transaction can raise
+// is raised here first, so it is returned before any op exists (a
+// Durable apply that refused would halt the writer). The apply re-runs
+// the same gates on its transaction as the race backstop.
+func validateMetricSave(q rowQuerier, m models.MetricRow, builtinEdit bool) error {
+	if m.ID > 0 {
+		_, err := metricUpdateGate(q, m, builtinEdit)
 		return err
+	}
+	return metricNameFree(q, m.Name)
+}
+
+// deleteMetricGate is every refusal a delete can raise — the row must
+// exist, a built-in is protected, and nothing may still reference the
+// metric — over an arbitrary read surface. Pre-enqueue on the fence,
+// again inside the apply on the transaction (see validateMetricSave).
+func deleteMetricGate(q rowQuerier, id int64) (models.MetricRow, error) {
+	existing, err := getMetricRow(q, id)
+	if err != nil {
+		return models.MetricRow{}, err
 	}
 	if existing.Origin == "builtin" {
-		return fmt.Errorf("the built-in metric %q can't be deleted", existing.Name)
+		return models.MetricRow{}, fmt.Errorf("the built-in metric %q can't be deleted", existing.Name)
 	}
-	if err := refuseIfReferenced(s.db, "metric", existing.Name, ""); err != nil {
+	if err := refuseIfReferenced(q, "metric", existing.Name, ""); err != nil {
+		return models.MetricRow{}, err
+	}
+	return existing, nil
+}
+
+// metricDeleteOp is DeleteMetric's payload: the row it deletes is
+// re-checked inside the apply (deleteMetricGate on the transaction),
+// and the apply's own error is carried back through out so the caller
+// matches it exactly as it matched the synchronous transaction's.
+type metricDeleteOp struct {
+	ID  int64
+	out *metricDeleteResult
+}
+
+// metricDeleteResult is what the delete's apply hands back: Err is the
+// apply's own error, returned unwrapped (the runOp rule — callers match
+// on driver text like isUniqueErr).
+type metricDeleteResult struct {
+	Err error
+}
+
+// metricDeleteWrites is every table the delete's apply writes: the row
+// itself plus the four tables whose ON DELETE CASCADE rows go with it
+// (metric_values, metric_runs, metric_mark_seq, metric_deps — all
+// metric_id REFERENCES metrics ON DELETE CASCADE in schema.sql, and
+// foreign_keys is on in the DSN).
+var metricDeleteWrites = []string{
+	"metrics", "metric_values", "metric_runs", "metric_mark_seq", "metric_deps",
+}
+
+// applyMetricDelete is DeleteMetric's write: gate (on the tx), DELETE,
+// the zero-row refusal. It reads only through tx.
+func applyMetricDelete(tx *sql.Tx, p metricDeleteOp) error {
+	var err error
+	if _, gerr := deleteMetricGate(tx, p.ID); gerr != nil {
+		err = gerr
+	} else {
+		res, e := tx.Exec(`DELETE FROM metrics WHERE id = ?`, p.ID)
+		if e != nil {
+			err = fmt.Errorf("couldn't delete the metric: %w", e)
+		} else {
+			err = affectedOrNotFound(res, "deleting the metric")
+		}
+	}
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
+}
+
+// DeleteMetric removes one definition; builtins are protected (contract:
+// "builtin protected"), unknown ids yield ErrNotFound. Plugin rows are
+// removable by the API — the plugin host re-seeds them on enable. The
+// refusals run on the fence before the delete is enqueued; the apply
+// re-runs the same gate on its transaction.
+func (s *Store) DeleteMetric(id int64) error {
+	if _, err := deleteMetricGate(fencedReads{s}, id); err != nil {
 		return err
 	}
-	res, err := s.db.Exec(`DELETE FROM metrics WHERE id = ?`, id)
+	p := metricDeleteOp{ID: id, out: &metricDeleteResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"metric.delete", "metric.delete", fmt.Sprintf("%d", id), metricDeleteWrites, p, applyMetricDelete,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't delete the metric: %w", err)
 	}
-	return affectedOrNotFound(res, "deleting the metric")
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it; a failure with no
+		// recorded apply error wears the writer's error.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't delete the metric: %w", werr)
+	}
+	return nil
 }
 
 // SaveMetricWithDeps upserts one definition AND re-derives its
@@ -594,6 +750,76 @@ func (s *Store) SaveBuiltinMetric(m models.MetricRow, deps []string, semanticBum
 	return s.saveMetricWithOverride(m, deps, semanticBump, &ov)
 }
 
+// metricSaveOp is the payload of one metric save (SaveMetricWithDeps,
+// SaveBuiltinMetric): owned by the op from enqueue on — the row, the
+// extracted refs, the semantic-bump flag and the builtin override are
+// exactly what was enqueued, and the apply reads nothing else.
+type metricSaveOp struct {
+	M            models.MetricRow
+	Deps         []string
+	SemanticBump bool
+	Ov           *MetricOverrideWrite
+	out          *metricSaveResult
+}
+
+// metricSaveResult is what the save's apply hands back: Err is the
+// apply's own error (returned unwrapped — callers match on driver text
+// like isUniqueErr), and ID is the saved row's id, so the caller can
+// read the row back after the wait.
+type metricSaveResult struct {
+	Err error
+	ID  int64
+}
+
+// metricSaveWrites is every table the save's apply writes: the row
+// (INSERT or UPDATE), its metric_deps edge set (replaced wholesale),
+// the builtin override when the save carries one, and the version bump
+// the semantic cascade writes (metrics only — bumpMetricAndDependents
+// writes nothing into metric_values).
+func metricSaveWrites(ov *MetricOverrideWrite) []string {
+	w := []string{"metrics", "metric_deps"}
+	if ov != nil {
+		w = append(w, "builtin_overrides")
+	}
+	return w
+}
+
+// applyMetricSave is the save's write: insert or update (with its
+// gate), the edge rewrite, the override, the semantic bump — the
+// synchronous transaction's body, on the batch's transaction. It reads
+// only through tx.
+func applyMetricSave(tx *sql.Tx, p metricSaveOp) error {
+	var (
+		id  int64
+		err error
+	)
+	if p.M.ID > 0 {
+		err = updateMetric(tx, p.M, p.Ov != nil)
+		id = p.M.ID
+	} else {
+		id, err = insertMetric(tx, p.M)
+	}
+	if err == nil {
+		err = replaceMetricDeps(tx, id, p.Deps)
+	}
+	if err == nil && p.Ov != nil {
+		err = writeMetricOverride(tx, p.M, *p.Ov)
+	}
+	// The cascade bump runs LAST inside the same tx (order is irrelevant
+	// — atomic): by now the graph the walk sees is the post-save one
+	// (edges replaced).
+	if err == nil && p.SemanticBump && p.M.ID > 0 {
+		err = bumpMetricAndDependents(tx, id)
+	}
+	if p.out != nil {
+		p.out.Err = err
+		if err == nil {
+			p.out.ID = id
+		}
+	}
+	return err
+}
+
 func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semanticBump bool, ov *MetricOverrideWrite) (models.MetricRow, error) {
 	// A row always carries its run form (see saveMetricWithOverride): the change walk reads it to tell
 	// which unit a dependent is bound to, so an empty one would read as unbound.
@@ -604,43 +830,30 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 		}
 		m.RunExpr = run
 	}
-	tx, err := s.db.Begin()
+	// Every refusal the save can raise, on the fence, before the op
+	// exists: a Durable apply that refused would halt the writer (plan
+	// 4.2), and the admission locks that make this check and the enqueue
+	// one critical section are Phase 3.9.
+	if err := validateMetricSave(fencedReads{s}, m, ov != nil); err != nil {
+		return models.MetricRow{}, err
+	}
+	p := metricSaveOp{M: m, Deps: deps, SemanticBump: semanticBump, Ov: ov, out: &metricSaveResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"metric.save", "metric.save", m.Name, metricSaveWrites(ov), p, applyMetricSave,
+	))
 	if err != nil {
 		return models.MetricRow{}, fmt.Errorf("couldn't save the metric: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-
-	var id int64
-	if m.ID > 0 {
-		if err := updateMetric(tx, m, ov != nil); err != nil {
-			return models.MetricRow{}, err
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it; a failure with no
+		// recorded apply error wears the writer's error.
+		if p.out.Err != nil {
+			return models.MetricRow{}, p.out.Err
 		}
-		id = m.ID
-	} else {
-		if id, err = insertMetric(tx, m); err != nil {
-			return models.MetricRow{}, err
-		}
+		return models.MetricRow{}, fmt.Errorf("couldn't save the metric: %w", werr)
 	}
-	if err := replaceMetricDeps(tx, id, deps); err != nil {
-		return models.MetricRow{}, err
-	}
-	if ov != nil {
-		if err := writeMetricOverride(tx, m, *ov); err != nil {
-			return models.MetricRow{}, err
-		}
-	}
-	// The cascade bump runs LAST inside the same tx (order is irrelevant
-	// — atomic): by now the graph the walk sees is the post-save one
-	// (edges replaced).
-	if semanticBump && m.ID > 0 {
-		if err := bumpMetricAndDependents(tx, id); err != nil {
-			return models.MetricRow{}, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return models.MetricRow{}, fmt.Errorf("couldn't save the metric: %w", err)
-	}
-	return s.GetMetric(id)
+	return s.GetMetric(p.out.ID)
 }
 
 // writeMetricOverride keeps builtin_overrides in step with a builtin
@@ -685,14 +898,15 @@ func replaceMetricDeps(q metricsExec, metricID int64, deps []string) error {
 // `name` as a full row (name ASC), served by the dep_name-leading index
 // — the delete-block read and the rename refusal's work list.
 func (s *Store) MetricDependents(name string) ([]models.MetricRow, error) {
-	return metricDependents(s.db, name)
+	return metricDependents(fencedReads{s}, name)
 }
 
 // metricDependents is MetricDependents over an arbitrary statement surface
-// (the write handle or an open transaction), so a save runs the same read
-// inside its own transaction — the store is capped at one connection, and a
-// read on s.db while a transaction holds it would block.
-func metricDependents(q metricsExec, name string) ([]models.MetricRow, error) {
+// (an open transaction inside an apply, or the fenced surface a
+// validation reads through), so a save runs the same read inside its
+// own transaction — a transaction must do its own reads, and a fenced
+// read from inside an apply would fence on the writer's own pending op.
+func metricDependents(q rowQuerier, name string) ([]models.MetricRow, error) {
 	rows, err := q.Query(
 		`SELECT `+metricColumns+` FROM metrics WHERE id IN
 			(SELECT metric_id FROM metric_deps WHERE dep_name = ?) ORDER BY name ASC`,
@@ -721,7 +935,7 @@ func metricDependents(q metricsExec, name string) ([]models.MetricRow, error) {
 // — the pure cycle check's input (design §2: a save walks {existing
 // edges} ∪ {the saved metric's new refs}).
 func (s *Store) ListMetricEdges() (map[string][]string, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT m.name, d.dep_name FROM metric_deps d
 		 JOIN metrics m ON m.id = d.metric_id
 		 ORDER BY m.name ASC, d.dep_name ASC`,

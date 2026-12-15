@@ -64,6 +64,21 @@ type Op struct {
 	// method value at the Derived/Durable call site, so nothing mutable is
 	// captured implicitly.
 	Apply func(tx *sql.Tx, payload any) error
+	// ApplyDB is the apply of an OutsideTx op: it runs Payload with the
+	// writer's own handle instead of a transaction (see OutsideTx). An
+	// OutsideTx op must set ApplyDB; a transactional op must set Apply.
+	ApplyDB func(db *sql.DB, payload any) error
+	// OutsideTx marks an op the writer runs outside any transaction —
+	// on the writer goroutine, in queue position, between one batch's
+	// COMMIT and the next batch's BEGIN (plan 4.7's export checkpoint:
+	// PRAGMA wal_checkpoint is not meaningful inside a transaction).
+	// Ordering is unchanged: it is still one FIFO entry with a seq, so
+	// every op before it has committed when it starts and no batch
+	// behind it starts until it returns (fence-then-run). It is never
+	// batched with other ops, it writes no tables (Writes stays empty,
+	// so no read fences on it), and a failure follows the usual
+	// Derived-drop / Durable-halt rule.
+	OutsideTx bool
 	// Record is the serializable form of a Durable op (Phase 3's
 	// journal). Durable[T] builds it; Enqueue encodes Payload into it.
 	Record *Record

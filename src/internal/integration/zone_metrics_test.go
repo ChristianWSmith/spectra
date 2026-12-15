@@ -139,7 +139,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	}
 	// The kill is counted (kill_credit, the scoreboard's rule): the zone counts
 	// gate on it, and this fixture skips ComputeContextProgress, so it writes the row itself.
-	if err := st.ReplaceKillCredit(nukeID, []models.KillCredit{{Seq: 0, CountsAsKill: true, CountsAsDeath: true}}); err != nil {
+	if err := st.WriteDerivation(nukeID, "KillCredit", "seed", []models.KillCredit{{Seq: 0, CountsAsKill: true, CountsAsDeath: true}}, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit(nuke): %v", err)
 	}
 	// Production stamps each analyzed match's derivations as part of analyze,
@@ -154,10 +154,10 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if err := st.SetMatchStatus(nukeID, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(nuke): %v", err)
 	}
-	if err := st.ReplaceEventZones(nukeID, []models.EventZone{
+	if err := st.WriteDerivation(nukeID, "ZoneLinks", zoneLinksStampOf(t, st, nukeID), []models.EventZone{
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: sharedLabel, ZoneKey: 0},
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleVictim, Zone: sharedLabel, ZoneKey: 0},
-	}, zoneLinksStampOf(t, st, nukeID)); err != nil {
+	}, store.Stamped(store.ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
 

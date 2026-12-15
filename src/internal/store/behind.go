@@ -61,7 +61,7 @@ func (s *Store) ScopeBehind(scope RawScope) (bool, error) {
 		args = cargs
 	}
 	var behind bool
-	if err := s.rdb().QueryRow(q, args...).Scan(&behind); err != nil {
+	if err := s.queryRow(q, args...).Scan(&behind); err != nil {
 		return false, fmt.Errorf("couldn't read the analysis state: %w", err)
 	}
 	return behind, nil

@@ -30,6 +30,15 @@ type extractBatch struct {
 // commit in ONE transaction (a separate publish after the commit left a crash window in which
 // results computed under the old prices read as current). An empty batch is nothing to write. A
 // non-empty batch with no store is an error, never a silent drop.
+//
+// File side-effect audit (write-back plan §4.7, case 2's shape — file state
+// first, then the acknowledged write): this is the write half of the
+// extraction's file pairing. The run's file side effects (the staged output
+// cleanup in dropPartialPoolOutput and the promote in runCS2Extraction) all
+// precede this call, so nothing here waits on a DB commit and no fence is
+// taken; a crash between promote and this write is settled by the write's
+// durability (Durable, §4.5) on the next run, and an in-process failure is
+// reported by the caller as the pending run.
 func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err error) {
 	if b == nil || (len(b.packs) == 0 && b.weapons == nil) {
 		return false, nil

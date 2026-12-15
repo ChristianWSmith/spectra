@@ -34,7 +34,7 @@ func sortAliveOut(rows []aliveOut) {
 func TestAliveCountsEquivalence(t *testing.T) {
 	fx := clSeedFixture(t)
 	derived := AliveCounts(fx.evs, fx.credits, fx.sides, fx.infos)
-	if err := fx.st.ReplaceAliveCounts(fx.matchID, derived); err != nil {
+	if err := fx.st.WriteDerivation(fx.matchID, "AliveCounts", "seed", derived, store.Stamped(store.ReplaceAliveCountsTx)); err != nil {
 		t.Fatalf("ReplaceAliveCounts: %v", err)
 	}
 

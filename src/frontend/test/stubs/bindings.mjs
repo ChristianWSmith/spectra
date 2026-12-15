@@ -38,6 +38,8 @@ export const AppService = {
   CancelUpdate: rec('CancelUpdate'),
   RestartForUpdate: rec('RestartForUpdate'),
   SkipUpdateVersion: rec('SkipUpdateVersion'),
+  // The quit gate's escape hatch (SavingDialog's Quit anyway button).
+  QuitAnyway: rec('QuitAnyway'),
 };
 export const MetricsService = {
   // Library-wide metric definitions (listMetrics — the read-cache tests).

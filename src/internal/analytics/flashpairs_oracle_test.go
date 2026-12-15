@@ -119,7 +119,7 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 		}
 	}
 	pairs := PairFlashes(dets, blindEvs, details, testCfg)
-	if err := st.ReplaceFlashBlinds(1, pairs); err != nil {
+	if err := st.WriteDerivation(1, "FlashBlinds", "seed", pairs, store.Stamped(store.ReplaceFlashBlindsTx)); err != nil {
 		t.Fatalf("ReplaceFlashBlinds: %v", err)
 	}
 	srows, err := db.Query(`SELECT flash_seq, blind_tick, victim, COALESCE(dur_ms, 0) FROM utility_flash_blinds WHERE match_id = 1 ORDER BY flash_seq, blind_tick, victim`)

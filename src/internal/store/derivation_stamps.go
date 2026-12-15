@@ -4,44 +4,87 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
-// inTx runs fn in one transaction: BEGIN, fn, COMMIT (the deferred rollback
-// swallows every failure path). op labels the begin and commit failures; fn's
-// errors pass through unwrapped (the writers label their own rows).
-func (s *Store) inTx(op string, fn func(tx *sql.Tx) error) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
 // WriteDerivation is the ONE writer of a derivation's output for one match:
-// write runs its Replace*Tx writers and the match_derivation_stamps row for
-// (matchID, derivation) is upserted with inputHash in the SAME transaction, so
-// a stamp exists exactly when every output row of that derivation committed
-// (a failing write leaves neither). The stamp is what the freshness readers
+// apply writes its Replace*Tx rows AND the match_derivation_stamps row for
+// (matchID, derivation) with inputHash, in the SAME transaction — Stamped,
+// StampedWith andStamped[struct{}](nil) are the applies that do both, so a stamp
+// exists exactly when every output row of that derivation committed (a
+// failing write leaves neither). The stamp is what the freshness readers
 // compare against the published fingerprints: the behind facet and the metric
 // freshness predicates (stampCurrentSQL / stampsCurrentSQL in
 // derivation_freshness.go), DerivationsCurrent (the replay analysis stream's
 // currency check and the heat-event reads) and encbuild.Stale's
 // DerivationStamp comparison.
-func (s *Store) WriteDerivation(matchID int64, derivation, inputHash string, write func(tx *sql.Tx) error) error {
+//
+// The rows travel in the payload (StampedRows) and apply is a NAMED
+// function — Stamped adapts a table writer, or a package-level apply for
+// a writer that is not one table — so no function is captured by the op
+// and the writer's payload-mutation check covers the rows (plan 4.4).
+//
+// It is one Derived op keyed by (match, derivation): the writer replaces
+// that derivation's rows for that match wholesale, so a newer pending
+// write supersedes an older one and the last write wins — exactly what
+// two sequential transactions would leave behind.
+func (s *Store) WriteDerivation[T any](matchID int64, derivation, inputHash string, rows T, apply func(tx *sql.Tx, p StampedRows[T]) error) error {
 	const op = "couldn't save the derivation"
-	return s.inTx(op, func(tx *sql.Tx) error {
-		if err := write(tx); err != nil {
+	key := fmt.Sprintf("%d:%s", matchID, derivation)
+	p := StampedRows[T]{MatchID: matchID, Derivation: derivation, InputHash: inputHash, Rows: rows}
+	return s.runOp(writeback.Derived(op, key, derivationWrites(derivation), p, apply))
+}
+
+// StampedRows is one derivation write's op payload: the rows the writer
+// replaces and the stamp key. It is data only — no function travels in
+// it — so the writer's snapshot covers every value the apply reads.
+type StampedRows[T any] struct {
+	MatchID    int64
+	Derivation string
+	InputHash  string
+	Rows       T
+}
+
+// Stamped adapts a table writer — the *Tx writers' (tx, matchID, rows)
+// shape — into the apply that writes the rows and upserts the derivation
+// stamp in ONE transaction. What the returned function captures is the
+// writer itself, a package-level function that never changes; every
+// value the apply touches arrives in StampedRows.
+// A nil write is the no-rows case: the stamp only (a fixture that needs
+// the freshness stamp and has no row set of its own).
+func Stamped[T any](write func(tx *sql.Tx, matchID int64, rows T) error) func(tx *sql.Tx, p StampedRows[T]) error {
+	return func(tx *sql.Tx, p StampedRows[T]) error {
+		if write != nil {
+			if err := write(tx, p.MatchID, p.Rows); err != nil {
+				return err
+			}
+		}
+		return writeStampTx(tx, p.MatchID, p.Derivation, p.InputHash)
+	}
+}
+
+// StampedWith is Stamped for a row write that is not one table: write
+// runs first, then the stamp, in the transaction — the guarantee
+// WriteDerivation exists for (a stamp exists exactly when the rows
+// committed) stays with the helper, so a custom apply writes rows only.
+func StampedWith[T any](write func(tx *sql.Tx, p StampedRows[T]) error) func(tx *sql.Tx, p StampedRows[T]) error {
+	return func(tx *sql.Tx, p StampedRows[T]) error {
+		if err := write(tx, p); err != nil {
 			return err
 		}
-		return writeStampTx(tx, matchID, derivation, inputHash)
-	})
+		return writeStampTx(tx, p.MatchID, p.Derivation, p.InputHash)
+	}
+}
+
+// derivationWrites is WriteDerivation's table set: the tables the
+// derivation produces (the store's table classification names each
+// table's producers, held against the analytics registry by
+// TestDerivationRegistryAgreesWithTableClasses), the stamp row itself,
+// and the freshness marks a replacement writer makes beside its rows.
+func derivationWrites(derivation string) []string {
+	out := append(tablesProducedBy(derivation), "match_derivation_stamps")
+	return append(out, metricMarkTables...)
 }
 
 // writeStampTx upserts the (matchID, derivation) stamp in the caller's
@@ -68,7 +111,7 @@ func writeStampTx(tx *sql.Tx, matchID int64, derivation, inputHash string) error
 // a match with no geometry fails that run.
 func (s *Store) EncounterBuildStale(matchID int64) (bool, error) {
 	var stale bool
-	err := s.rdb().QueryRow(`SELECT NOT `+stampCurrentSQL("?", EncounterBuildDerivation), matchID).Scan(&stale)
+	err := s.queryRow(`SELECT NOT `+stampCurrentSQL("?", EncounterBuildDerivation), matchID).Scan(&stale)
 	if err != nil {
 		return false, fmt.Errorf("couldn't read the encounter build stamp: %w", err)
 	}
@@ -85,7 +128,7 @@ func (s *Store) DerivationsCurrent(matchID int64, derivs []string) (bool, error)
 		args[i] = matchID
 	}
 	var current bool
-	if err := s.rdb().QueryRow(`SELECT `+stampsCurrentSQL("?", derivs), args...).Scan(&current); err != nil {
+	if err := s.queryRow(`SELECT `+stampsCurrentSQL("?", derivs), args...).Scan(&current); err != nil {
 		return false, fmt.Errorf("couldn't read the derivation stamps: %w", err)
 	}
 	return current, nil
@@ -95,7 +138,7 @@ func (s *Store) DerivationsCurrent(matchID int64, derivs []string) (bool, error)
 // and false when the derivation never wrote the match.
 func (s *Store) DerivationStamp(matchID int64, derivation string) (string, bool, error) {
 	var hash string
-	err := s.rdb().QueryRow(`SELECT input_hash FROM match_derivation_stamps WHERE match_id = ? AND derivation = ?`,
+	err := s.queryRow(`SELECT input_hash FROM match_derivation_stamps WHERE match_id = ? AND derivation = ?`,
 		matchID, derivation).Scan(&hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil

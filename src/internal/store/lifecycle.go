@@ -8,72 +8,132 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
+
+// matchBySHAPayload is GetMatchBySHA's op payload: the sha to look up,
+// and what the apply found. The lookup runs through the apply's own
+// transaction, so it is ordered with the writer's queue — the read half
+// of the import's read-then-create sequence (the RMW read of step 1.2)
+// can no longer slip past a pending write to matches.
+type matchBySHAPayload struct {
+	sha   string
+	id    int64
+	found bool
+}
+
+// applyGetMatchBySHA reads the match id for p.sha through its own
+// transaction; no row leaves found false with no error (the caller's
+// "not imported yet" answer).
+func applyGetMatchBySHA(tx *sql.Tx, p *matchBySHAPayload) error {
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM matches WHERE sha256 = ?`, scrub(p.sha)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("couldn't look up the match: %w", err)
+	}
+	p.id, p.found = id, true
+	return nil
+}
 
 // GetMatchBySHA reports the id of the match previously imported from a demo
 // with the given sha256. The bool is false when no such match exists.
 func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
-	var id int64
-	// RMW read: moves into the op (Phase 2)
-	err := s.db.QueryRow(`SELECT id FROM matches WHERE sha256 = ?`, scrub(sha)).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
+	p := &matchBySHAPayload{sha: sha}
+	// Derived and unkeyed: a read loses nothing (so it is never
+	// journaled), and a read's result belongs to the caller alone (so it
+	// is never superseded — a coalesced read would hand one caller
+	// another's answer).
+	if err := s.runOp(writeback.Derived("couldn't look up the match", "", nil, p, applyGetMatchBySHA)); err != nil {
+		return 0, false, err
 	}
-	if err != nil {
-		return 0, false, fmt.Errorf("couldn't look up the match: %w", err)
-	}
-	return id, true, nil
+	return p.id, p.found, nil
 }
+
+// createMatchRowPayload is CreateMatchRow's op payload; id is filled by
+// the apply (the inserted row's id is only known inside its transaction).
+type createMatchRowPayload struct {
+	path string
+	sha  string
+	size int64
+	id   int64
+}
+
+// applyCreateMatchRow inserts the lifecycle row and marks the metrics
+// that read the match header behind, in its own transaction.
+func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
+	res, err := tx.Exec(
+		`INSERT INTO matches (path, sha256, size, status, imported_at) VALUES (?, ?, ?, ?, ?)`,
+		scrub(p.path), scrub(p.sha), p.size, models.StatusQueued, time.Now(),
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't create the match: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("couldn't create the match: %w", err)
+	}
+	if err := markTableWriteBehind(tx, id, "matches"); err != nil {
+		return fmt.Errorf("couldn't create the match: %w", err)
+	}
+	p.id = id
+	return nil
+}
+
+// createMatchRowWrites is CreateMatchRow's table set: the matches header
+// insert plus the freshness marks it makes beside it.
+var createMatchRowWrites = append([]string{"matches"}, metricMarkTables...)
 
 // CreateMatchRow inserts the lifecycle row for a newly accepted demo
 // (status queued) and returns its id. The insert is a write to matches, so it
 // marks the metrics that read that header behind — a metric counting or
 // aggregating matches must not keep serving a library without the new row.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, fmt.Errorf("couldn't create the match: %w", err)
+	p := &createMatchRowPayload{path: path, sha: sha, size: size}
+	if err := s.runOp(writeback.Durable("create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow)); err != nil {
+		return 0, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	res, err := tx.Exec(
-		`INSERT INTO matches (path, sha256, size, status, imported_at) VALUES (?, ?, ?, ?, ?)`,
-		scrub(path), scrub(sha), size, models.StatusQueued, time.Now(),
-	)
-	if err != nil {
-		return 0, fmt.Errorf("couldn't create the match: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("couldn't create the match: %w", err)
-	}
-	if err := markTableWriteBehind(tx, id, "matches"); err != nil {
-		return 0, fmt.Errorf("couldn't create the match: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("couldn't create the match: %w", err)
-	}
-	return id, nil
+	return p.id, nil
 }
 
-// SetMatchStatus updates the lifecycle status and error of a match row.
-// Because a status flip moves the match in or out of the ready pools, it also
-// refreshes the career rollup when one exists (see the note at the end): the
-// rollup's stored win streak folds ready matches only.
-func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't update the match status: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+// setMatchStatusPayload is SetMatchStatus's op payload. The apply fills
+// the roster the mark reached (players) and whether a career rollup
+// exists to refresh (built) — the read-modify-write decision of the
+// status flip, read through the apply's own transaction.
+type setMatchStatusPayload struct {
+	id       int64
+	status   string
+	errMsg   string
+	players  []string
+	built    bool
+	notFound bool
+}
+
+// applySetMatchStatus updates the status and error, marks the metrics the
+// header write reaches (matches plus every pool the flip moves the match
+// in or out of, and its map's ready count), and reads whether the career
+// rollup is built — all through its own transaction.
+func applySetMatchStatus(tx *sql.Tx, p *setMatchStatusPayload) error {
 	res, err := tx.Exec(
 		`UPDATE matches SET status = ?, error = ? WHERE id = ?`,
-		scrub(status), scrub(errMsg), id,
+		scrub(p.status), scrub(p.errMsg), p.id,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
-	if err := affectedOrNotFound(res, "updating the match status"); err != nil {
-		return err
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("couldn't update the match status: %w", err)
+	}
+	if n == 0 {
+		// Unknown id: nothing was written, so the transaction commits an
+		// empty one and the caller reports ErrNotFound (the outcome the
+		// old rollback reported) without failing the op — an expected
+		// answer is not an apply failure.
+		p.notFound = true
+		return nil
 	}
 	// The status column is a match-header write: a metric that reads matches
 	// (its status, or any other column of the row) goes behind for this match
@@ -86,19 +146,53 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	// too, not only the statements that join matches. Without it the pooled
 	// value keeps serving the pool it had before the flip, fresh, until an
 	// unrelated bump moves it — the accident the ready filter exists to end.
-	players, err := playerIDsOf(tx, []int64{id})
+	players, err := playerIDsOf(tx, []int64{p.id})
 	if err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
-	if err := markMatchWritesBehind(tx, id, matchDataTables(), players); err != nil {
+	p.players = players
+	if err := markMatchWritesBehind(tx, p.id, matchDataTables(), players); err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
 	// A status change moves the match in or out of its map's ready count.
-	if err := markMatchMapBehind(tx, id); err != nil {
+	if err := markMatchMapBehind(tx, p.id); err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't update the match status: %w", err)
+	if len(players) == 0 {
+		return nil
+	}
+	// RMW read (step 1.2): whether the rollup exists decides whether the
+	// flip refreshes it, so the read belongs to THIS transaction — it can
+	// no longer race a rebuild that has not committed yet.
+	var built bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
+		return fmt.Errorf("couldn't refresh the career: %w", err)
+	}
+	p.built = built
+	return nil
+}
+
+// setMatchStatusWrites is SetMatchStatus's table set: the header, the
+// freshness marks of both kinds it makes, and the career rollup the
+// caller refreshes once the flip has committed.
+var setMatchStatusWrites = append([]string{"matches"}, metricMarkTables...)
+
+// SetMatchStatus updates the lifecycle status and error of a match row.
+// Because a status flip moves the match in or out of the ready pools, it also
+// refreshes the career rollup when one exists (see the note at the end): the
+// rollup's stored win streak folds ready matches only.
+//
+// The status write and its marks are one op (Durable: a lost flip strands
+// the row in the wrong lifecycle state); the rollup refresh runs after
+// that op commits, the way it always has — a second transaction, so a
+// failed refresh still leaves the flip applied.
+func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
+	p := &setMatchStatusPayload{id: id, status: status, errMsg: errMsg}
+	if err := s.runOp(writeback.Durable("set-match-status", "couldn't update the match status", "", setMatchStatusWrites, p, applySetMatchStatus)); err != nil {
+		return err
+	}
+	if p.notFound {
+		return ErrNotFound
 	}
 	// The flip moved the match in or out of every ready pool, and the career
 	// rollup's stored win streak folds READY matches only (CareerRebuild):
@@ -108,95 +202,152 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	// this a no-op where there is nothing to refresh: a match with no roster
 	// contributes no rollup row, and an EMPTY rollup has not been built yet
 	// (the analysis that builds it runs the rebuild itself).
-	if len(players) == 0 {
+	if len(p.players) == 0 || !p.built {
 		return nil
 	}
-	var built bool
-	// RMW read: moves into the op (Phase 2)
-	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
-		return fmt.Errorf("couldn't refresh the career: %w", err)
+	return s.RebuildCareerFor(p.players)
+}
+
+// createJobPayload is CreateJob's op payload (id filled by the apply).
+type createJobPayload struct {
+	kind string
+	path string
+	id   int64
+}
+
+// applyCreateJob inserts the queued job row through its own transaction.
+func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
+	res, err := tx.Exec(
+		`INSERT INTO jobs (kind, path, status, stage, progress, error, created_at, match_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		scrub(p.kind), scrub(p.path), models.JobQueued, models.StageQueued, 0.0, "", time.Now(), int64(0),
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't create the job: %w", err)
 	}
-	if !built {
-		return nil
+	id, err := res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("couldn't create the job: %w", err)
 	}
-	return s.RebuildCareerFor(players)
+	p.id = id
+	return nil
 }
 
 // CreateJob inserts a queued job for path and returns its id.
 func (s *Store) CreateJob(kind, path string) (int64, error) {
-	res, err := s.db.Exec(
-		`INSERT INTO jobs (kind, path, status, stage, progress, error, created_at, match_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		scrub(kind), scrub(path), models.JobQueued, models.StageQueued, 0.0, "", time.Now(), int64(0),
-	)
-	if err != nil {
-		return 0, fmt.Errorf("couldn't create the job: %w", err)
+	p := &createJobPayload{kind: kind, path: path}
+	if err := s.runOp(writeback.Durable("create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob)); err != nil {
+		return 0, err
 	}
-	id, err := res.LastInsertId()
+	return p.id, nil
+}
+
+// jobWrites is every job writer's table set: the jobs table alone (the
+// job lifecycle writes nothing else — no freshness mark rides them).
+var jobWrites = []string{"jobs"}
+
+// setJobMatchPayload is SetJobMatch's op payload.
+type setJobMatchPayload struct {
+	jobID    int64
+	matchID  int64
+	notFound bool
+}
+
+// applySetJobMatch links the job to its match through its own transaction.
+func applySetJobMatch(tx *sql.Tx, p *setJobMatchPayload) error {
+	res, err := tx.Exec(`UPDATE jobs SET match_id = ? WHERE id = ?`, p.matchID, p.jobID)
 	if err != nil {
-		return 0, fmt.Errorf("couldn't create the job: %w", err)
+		return fmt.Errorf("couldn't link the job to the match: %w", err)
 	}
-	return id, nil
+	return markNotFound(res, &p.notFound, "linking the job to the match")
 }
 
 // SetJobMatch links a job to its match row.
 func (s *Store) SetJobMatch(jobID, matchID int64) error {
-	res, err := s.db.Exec(`UPDATE jobs SET match_id = ? WHERE id = ?`, matchID, jobID)
-	if err != nil {
-		return fmt.Errorf("couldn't link the job to the match: %w", err)
+	p := &setJobMatchPayload{jobID: jobID, matchID: matchID}
+	if err := s.runOp(writeback.Durable("set-job-match", "couldn't link the job to the match", "", jobWrites, p, applySetJobMatch)); err != nil {
+		return err
 	}
-	return affectedOrNotFound(res, "linking the job to the match")
+	if p.notFound {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// updateJobPayload is UpdateJob's op payload.
+type updateJobPayload struct {
+	id       int64
+	status   string
+	stage    string
+	progress float64
+	errMsg   string
+	notFound bool
+}
+
+// applyUpdateJob stamps the job's lifecycle columns through its own
+// transaction; an unknown id writes nothing and reports notFound (the
+// caller's ErrNotFound), never an apply failure.
+func applyUpdateJob(tx *sql.Tx, p *updateJobPayload) error {
+	now := time.Now()
+	res, err := tx.Exec(
+		`UPDATE jobs SET status = ?, stage = ?, progress = ?, error = ?,
+			started_at = CASE WHEN ? = ? AND started_at IS NULL THEN ? ELSE started_at END,
+			finished_at = CASE WHEN ? IN (?, ?, ?) THEN ? ELSE finished_at END
+		 WHERE id = ?`,
+		scrub(p.status), scrub(p.stage), p.progress, scrub(p.errMsg),
+		scrub(p.status), models.JobRunning, now,
+		scrub(p.status), models.JobDone, models.JobFailed, models.JobCancelled, now,
+		p.id,
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't update the job: %w", err)
+	}
+	return markNotFound(res, &p.notFound, "updating the job")
 }
 
 // UpdateJob stamps a job's status/stage/progress/error. Transitioning to
 // running stamps started_at (once); done/failed/cancelled stamp
 // finished_at. Unknown ids return ErrNotFound.
 func (s *Store) UpdateJob(id int64, status, stage string, progress float64, errMsg string) error {
-	now := time.Now()
-	_, err := s.db.Exec(
-		`UPDATE jobs SET status = ?, stage = ?, progress = ?, error = ?,
-			started_at = CASE WHEN ? = ? AND started_at IS NULL THEN ? ELSE started_at END,
-			finished_at = CASE WHEN ? IN (?, ?, ?) THEN ? ELSE finished_at END
-		 WHERE id = ?`,
-		scrub(status), scrub(stage), progress, scrub(errMsg),
-		scrub(status), models.JobRunning, now,
-		scrub(status), models.JobDone, models.JobFailed, models.JobCancelled, now,
-		id,
-	)
-	if err != nil {
-		return fmt.Errorf("couldn't update the job: %w", err)
+	p := &updateJobPayload{id: id, status: status, stage: stage, progress: progress, errMsg: errMsg}
+	if err := s.runOp(writeback.Durable("update-job", "couldn't update the job", "", jobWrites, p, applyUpdateJob)); err != nil {
+		return err
 	}
-	ok, err := s.jobExists(id)
-	if err != nil {
-		return fmt.Errorf("couldn't update the job: %w", err)
-	}
-	if !ok {
+	if p.notFound {
 		return ErrNotFound
 	}
 	return nil
 }
 
-// jobExists reports whether the jobs row is present: false for an unknown
-// id, the raw driver error otherwise (callers wrap it with their own op
-// label).
-func (s *Store) jobExists(id int64) (bool, error) {
-	var one int
-	err := s.rdb().QueryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
+// markNotFound records a zero-row UPDATE as the caller's not-found
+// outcome: the write changed nothing, so the op commits an empty
+// transaction and the caller returns ErrNotFound — an expected answer
+// (an unknown id) is not an apply failure, which for a Durable op would
+// halt the whole writer.
+func markNotFound(res sql.Result, notFound *bool, op string) error {
+	n, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return fmt.Errorf("%s: %w", op, err)
 	}
-	return true, nil
+	if n == 0 {
+		*notFound = true
+	}
+	return nil
 }
 
-// CancelJob moves a non-terminal (queued/running) job to cancelled. Jobs
-// already terminal are left untouched; unknown ids return ErrNotFound.
-func (s *Store) CancelJob(id int64) error {
-	res, err := s.db.Exec(
+// cancelJobPayload is CancelJob's op payload.
+type cancelJobPayload struct {
+	id       int64
+	notFound bool
+}
+
+// applyCancelJob cancels a non-terminal job through its own transaction;
+// an already-terminal job is left untouched (notFound stays false) and an
+// unknown id reports notFound.
+func applyCancelJob(tx *sql.Tx, p *cancelJobPayload) error {
+	res, err := tx.Exec(
 		`UPDATE jobs SET status = ?, finished_at = ? WHERE id = ? AND status IN (?, ?)`,
-		models.JobCancelled, time.Now(), id, models.JobQueued, models.JobRunning,
+		models.JobCancelled, time.Now(), p.id, models.JobQueued, models.JobRunning,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't cancel the job: %w", err)
@@ -208,11 +359,27 @@ func (s *Store) CancelJob(id int64) error {
 	if n > 0 {
 		return nil
 	}
-	ok, err := s.jobExists(id)
+	// RMW read: the update matched no row, so the read decides WHICH
+	// outcome it is — a terminal job (nothing to do) or no job at all
+	// (ErrNotFound) — through the same transaction.
+	ok, err := jobExistsTx(tx, p.id)
 	if err != nil {
 		return fmt.Errorf("couldn't cancel the job: %w", err)
 	}
 	if !ok {
+		p.notFound = true
+	}
+	return nil
+}
+
+// CancelJob moves a non-terminal (queued/running) job to cancelled. Jobs
+// already terminal are left untouched; unknown ids return ErrNotFound.
+func (s *Store) CancelJob(id int64) error {
+	p := &cancelJobPayload{id: id}
+	if err := s.runOp(writeback.Durable("cancel-job", "couldn't cancel the job", "", jobWrites, p, applyCancelJob)); err != nil {
+		return err
+	}
+	if p.notFound {
 		return ErrNotFound
 	}
 	return nil
@@ -235,26 +402,85 @@ func (s *Store) FindPendingJobByMatch(matchID int64) (models.Job, bool, error) {
 	return s.findPendingJob(`match_id = ?`, matchID)
 }
 
-// findPendingJob runs the one-job lookup behind the two exported forms:
-// newest pending job matching where (args bound verbatim), false on no
-// row. Callers label their own errors — the two lookups are one query
-// shape, not one concept.
-func (s *Store) findPendingJob(where string, args ...any) (models.Job, bool, error) {
-	// RMW read: moves into the op (Phase 2)
-	row := s.db.QueryRow(
+// pendingJobPayload is findPendingJob's op payload: the lookup key and,
+// filled by the apply, the job it found. The read runs through the
+// apply's own transaction, so the import's read-then-create sequence
+// (the RMW read of step 1.2) is ordered with the writer's queue instead
+// of racing it on the write handle.
+type pendingJobPayload struct {
+	where string
+	args  []any
+	job   models.Job
+	found bool
+}
+
+// applyFindPendingJob reads the newest pending job matching p.where
+// (args bound verbatim, the two exported forms' own shapes) through its
+// own transaction.
+func applyFindPendingJob(tx *sql.Tx, p *pendingJobPayload) error {
+	row := tx.QueryRow(
 		`SELECT `+jobsCols+` FROM jobs
-		 WHERE `+where+` AND status IN (?, ?)
+		 WHERE `+p.where+` AND status IN (?, ?)
 		 ORDER BY created_at DESC, id DESC LIMIT 1`,
-		append(args, models.JobQueued, models.JobRunning)...,
+		append(p.args, models.JobQueued, models.JobRunning)...,
 	)
 	job, err := scanJob(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return models.Job{}, false, nil
+		return nil
 	}
 	if err != nil {
-		return models.Job{}, false, fmt.Errorf("couldn't look up the pending job: %w", err)
+		return fmt.Errorf("couldn't look up the pending job: %w", err)
 	}
-	return job, true, nil
+	p.job, p.found = job, true
+	return nil
+}
+
+// findPendingJob runs the one-job lookup behind the two exported forms:
+// newest pending job matching where (args bound verbatim), false on no
+// row. Callers label their own errors — the two lookups are one query
+// shape, not one concept. It is an unkeyed Derived op: a read loses
+// nothing, and a read's answer belongs to its own caller (a superseded
+// read would hand one caller another's result).
+func (s *Store) findPendingJob(where string, args ...any) (models.Job, bool, error) {
+	p := &pendingJobPayload{where: where, args: args}
+	if err := s.runOp(writeback.Derived("couldn't look up the pending job", "", nil, p, applyFindPendingJob)); err != nil {
+		return models.Job{}, false, err
+	}
+	return p.job, p.found, nil
+}
+
+// jobExistsTx reports whether the jobs row is present, through the
+// caller's transaction: false for an unknown id, the raw driver error
+// otherwise (callers wrap it with their own op label).
+func jobExistsTx(tx *sql.Tx, id int64) (bool, error) {
+	var one int
+	err := tx.QueryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// updateJobProgressPayload is UpdateJobProgress's op payload.
+type updateJobProgressPayload struct {
+	id       int64
+	stage    string
+	progress float64
+}
+
+// applyUpdateJobProgress stamps stage and progress on a RUNNING job only,
+// through its own transaction.
+func applyUpdateJobProgress(tx *sql.Tx, p *updateJobProgressPayload) error {
+	if _, err := tx.Exec(
+		`UPDATE jobs SET stage = ?, progress = ? WHERE id = ? AND status = ?`,
+		scrub(p.stage), p.progress, p.id, models.JobRunning,
+	); err != nil {
+		return fmt.Errorf("couldn't update the job progress: %w", err)
+	}
+	return nil
 }
 
 // UpdateJobProgress stamps stage + job-wide progress on a RUNNING job
@@ -263,14 +489,13 @@ func (s *Store) findPendingJob(where string, args ...any) (models.Job, bool, err
 // (UpdateJob has no such guard — it is the explicit lifecycle writer).
 // A zero-row update is not an error: progress is advisory and "not
 // running" (queued, terminal, or an unknown id) has nothing to write.
+//
+// It is the one Derived job write: a pending progress stamp is safe to
+// lose (the next tick restamps it) and it keys by job, so a queue of
+// ticks collapses to the newest one instead of replaying every stage.
 func (s *Store) UpdateJobProgress(id int64, stage string, progress float64) error {
-	if _, err := s.db.Exec(
-		`UPDATE jobs SET stage = ?, progress = ? WHERE id = ? AND status = ?`,
-		scrub(stage), progress, id, models.JobRunning,
-	); err != nil {
-		return fmt.Errorf("couldn't update the job progress: %w", err)
-	}
-	return nil
+	p := &updateJobProgressPayload{id: id, stage: stage, progress: progress}
+	return s.runOp(writeback.Derived("update job progress", fmt.Sprintf("job:%d", id), jobWrites, p, applyUpdateJobProgress))
 }
 
 // jobsCols is the jobs row read projection (ListJobs and the pending-job
@@ -282,7 +507,7 @@ const jobsCols = `id, kind, path, status, progress, stage, error, created_at, st
 // an append-forever history table and this query never prunes it —
 // trimming the table itself is Tier 2 work.
 func (s *Store) ListJobs() ([]models.Job, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT ` + jobsCols + ` FROM jobs ORDER BY created_at DESC, id DESC LIMIT 200`,
 	)
 	if err != nil {
@@ -357,19 +582,33 @@ const (
 	soundEventsCols = `tick, round, steam_id, kind, material, team_prefix, sos_name`
 )
 
-// SaveExtracted persists a complete extract output for one match in a
-// single transaction: existing child rows are deleted, all children are
+// saveExtractedPayload is SaveExtracted's op payload: the match's
+// extract output, owned by the op from enqueue on (the writer applies it
+// after the importer has moved on).
+type saveExtractedPayload struct {
+	matchID  int64
+	em       *models.ExtractedMatch
+	notFound bool
+}
+
+// applySaveExtracted persists a complete extract output for one match in
+// a single transaction: existing child rows are deleted, all children are
 // inserted (events numbered seq=0..n in slice order), and the matches
-// header is updated from em.Match with status set to parsing (the analyze
-// stage makes it ready). Lifecycle columns path/sha256/size are kept, and the
-// first extracted_at stamp is kept. A second call replaces the first.
-func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
-	tx, err := s.db.Begin()
-	if err != nil {
+// header is updated from the extract with status set to parsing (the
+// analyze stage makes it ready). Lifecycle columns path/sha256/size are
+// kept, and the first extracted_at stamp is kept. A second call replaces
+// the first. An unknown match id writes nothing and reports notFound (the
+// caller's ErrNotFound) — an expected answer is not an apply failure.
+func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
+	matchID, em := p.matchID, p.em
+	var exists int
+	if err := tx.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, matchID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			p.notFound = true
+			return nil
+		}
 		return fmt.Errorf("saving the match data: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-
 	oldPlayers, err := playerIDsOf(tx, []int64{matchID})
 	if err != nil {
 		return err
@@ -681,55 +920,106 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	if err := markMatchWritesBehind(tx, matchID, matchDataTables(), append(oldPlayers, newPlayers...)); err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("saving the match data: %w", err)
+	return nil
+}
+
+// saveExtractedWrites is SaveExtracted's table set: every child table the
+// save replaces (childTables, metric stores included — a reprocess clears
+// them), floor_scans (a reprocess stales the match's scan), the matches
+// header and the freshness marks the save makes beside them.
+var saveExtractedWrites = func() []string {
+	out := append([]string{}, childTables...)
+	out = append(out, "floor_scans", "matches")
+	return append(out, metricMarkTables...)
+}()
+
+// SaveExtracted persists a complete extract output for one match in a
+// single transaction (applySaveExtracted). It is Durable: a lost extract
+// loses the demo's rows, which nothing else can rebuild without a
+// reprocess.
+func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
+	p := &saveExtractedPayload{matchID: matchID, em: em}
+	if err := s.runOp(writeback.Durable("save-extracted", "saving the match data", "", saveExtractedWrites, p, applySaveExtracted)); err != nil {
+		return err
+	}
+	if p.notFound {
+		return ErrNotFound
 	}
 	return nil
 }
+
+// setPositionMetaPayload is SetPositionMeta's op payload.
+type setPositionMetaPayload struct {
+	matchID    int64
+	sampleRate int
+	frames     int
+	encoding   string
+	notFound   bool
+}
+
+// applySetPositionMeta records the sidecar's mirror columns on the match
+// row through its own transaction, and marks the metrics that read the
+// header behind; an unknown id writes nothing and reports notFound.
+func applySetPositionMeta(tx *sql.Tx, p *setPositionMetaPayload) error {
+	res, err := tx.Exec(
+		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
+		p.sampleRate, p.frames, p.encoding, p.matchID,
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't save the position data: %w", err)
+	}
+	if err := markNotFound(res, &p.notFound, "recording the position data"); err != nil {
+		return err
+	}
+	if p.notFound {
+		return nil
+	}
+	// A match-header write: metrics that read matches go behind for it.
+	if err := markTableWriteBehind(tx, p.matchID, "matches"); err != nil {
+		return fmt.Errorf("couldn't save the position data: %w", err)
+	}
+	return nil
+}
+
+// setPositionMetaWrites is SetPositionMeta's table set: the header and
+// the freshness marks it makes beside it.
+var setPositionMetaWrites = append([]string{"matches"}, metricMarkTables...)
 
 // SetPositionMeta records the position sidecar's mirror columns on the
 // match row (sample rate, frame count, encoding). Callers write it
 // from sidecar.Writer.Close's meta after a successful parse; 0 values and an
 // empty encoding mean "no sidecar". Unknown ids return ErrNotFound.
 func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the position data: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	res, err := tx.Exec(
-		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
-		sampleRate, frames, encoding, matchID,
-	)
-	if err != nil {
-		return fmt.Errorf("couldn't save the position data: %w", err)
-	}
-	if err := affectedOrNotFound(res, "recording the position data"); err != nil {
+	p := &setPositionMetaPayload{matchID: matchID, sampleRate: sampleRate, frames: frames, encoding: encoding}
+	if err := s.runOp(writeback.Durable("set-position-meta", "couldn't save the position data", "", setPositionMetaWrites, p, applySetPositionMeta)); err != nil {
 		return err
 	}
-	// A match-header write: metrics that read matches go behind for it.
-	if err := markTableWriteBehind(tx, matchID, "matches"); err != nil {
-		return fmt.Errorf("couldn't save the position data: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't save the position data: %w", err)
+	if p.notFound {
+		return ErrNotFound
 	}
 	return nil
 }
 
-// DeleteMatchData removes a match row and all of its child data (the
-// childTables) in one transaction. Returns ErrNotFound when no such match exists.
-func (s *Store) DeleteMatchData(id int64) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't delete the match data: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+// deleteMatchDataPayload is DeleteMatchData's op payload: steamIDs is
+// filled by the apply with the roster whose career the delete changes
+// (read before their rows go), for the rollup refresh the caller runs
+// once the delete has committed.
+type deleteMatchDataPayload struct {
+	id       int64
+	steamIDs []string
+	notFound bool
+}
 
+// applyDeleteMatchData removes a match row and all of its child data in
+// its own transaction, marking behind every metric the delete reaches
+// (and its map's ready count) before the rows go.
+func applyDeleteMatchData(tx *sql.Tx, p *deleteMatchDataPayload) error {
+	id := p.id
 	var one int
 	if err := tx.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, id).Scan(&one); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
+			p.notFound = true
+			return nil
 		}
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
@@ -738,6 +1028,7 @@ func (s *Store) DeleteMatchData(id int64) error {
 	if err != nil {
 		return err
 	}
+	p.steamIDs = steamIDs
 	// The deleted match's data leaves: every metric it fed goes behind (a
 	// library-wide one as a whole, a per-match one for this match only).
 	if err := markMatchWritesBehind(tx, id, matchDataTables(), steamIDs); err != nil {
@@ -759,14 +1050,37 @@ func (s *Store) DeleteMatchData(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM matches WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't delete the match data: %w", err)
+	return nil
+}
+
+// deleteMatchDataWrites is DeleteMatchData's table set: every child table
+// it removes, floor_scans, the matches row itself and the freshness
+// marks it makes before the rows go.
+var deleteMatchDataWrites = func() []string {
+	out := append([]string{}, childTables...)
+	out = append(out, "floor_scans", "matches")
+	return append(out, metricMarkTables...)
+}()
+
+// DeleteMatchData removes a match row and all of its child data (the
+// childTables) in one transaction. Returns ErrNotFound when no such match exists.
+//
+// The delete is Durable: a lost delete leaves a demo the user removed
+// sitting in the library. The career rollup refresh runs after it has
+// committed, as it always has — a second transaction.
+func (s *Store) DeleteMatchData(id int64) error {
+	p := &deleteMatchDataPayload{id: id}
+	if err := s.runOp(writeback.Durable("delete-match-data", "couldn't delete the match data", "", deleteMatchDataWrites, p, applyDeleteMatchData)); err != nil {
+		return err
+	}
+	if p.notFound {
+		return ErrNotFound
 	}
 	// The deleted match's rows no longer exist — refresh the career rollup
 	// so profiles stay correct (M3: LibraryService.DeleteMatch → rebuild).
 	// Only the career values of metrics that read a table this delete changed
 	// are cleared (invalidateCareerValues).
-	if err := s.RebuildCareerFor(steamIDs); err != nil {
+	if err := s.RebuildCareerFor(p.steamIDs); err != nil {
 		return err
 	}
 	return nil

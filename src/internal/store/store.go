@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 	_ "modernc.org/sqlite"
 )
 
@@ -54,6 +55,14 @@ type Store struct {
 	// exists to reopen, so rdb() serves its reads from db itself (the read
 	// pool is never opened for it). Decided once in Open.
 	inMem bool
+	// w is the ordered writer that owns s.db for every write admitted
+	// through enqueue (plan 4.1). It is created in Open right after the
+	// handle exists — before the schema, backfill and restart repair ops,
+	// which it applies and Open waits for — and closed first in Close,
+	// before any handle it uses. Reads fenced through it (fenced.go)
+	// see it nil only for a Store that failed before the writer was
+	// created, when there are no pending ops to wait for.
+	w *writeback.Writer
 	// gate is the read gate the metrics package installs (SetValueReadGate):
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
@@ -66,12 +75,24 @@ type Store struct {
 // ("interrupted by restart"), and so do match rows stuck queued/parsing
 // that no live job owns — a dead worker cannot finish them, and leaving
 // them would keep the Library's Reprocess/Delete buttons disabled forever.
-// Each match flip runs through SetMatchStatus, so it marks the metrics
-// that read the match header behind like any other status write.
+// Each match flip runs through SetMatchStatus's apply, so it marks the
+// metrics that read the match header behind like any other status write.
 // The jobs repair runs FIRST so the matches pass sees the post-repair
 // job table (a match whose job just became failed is by definition
-// jobless). The special path ":memory:" opens a private in-memory database
-// (no directory is created).
+// jobless).
+//
+// Every one of those writes is an op on the store's writer (plan 2.8),
+// and Open waits for each before enqueueing the next, so the sequence is
+// exactly the synchronous one it replaced:
+//
+//	open the handle → create the writer → schema op → backfill op →
+//	restart-repair ops (jobs, then the stuck matches) → open the read pool
+//
+// The writer is created before all of them because it owns s.db from then
+// on; every failure after that point closes what Open has built so far,
+// in Close's order (writer, read handles, write handle), through the
+// fail helper below. The special path ":memory:" opens a private
+// in-memory database (no directory is created).
 func Open(path string) (*Store, error) {
 	if path != ":memory:" {
 		if dir := filepath.Dir(path); dir != "" && dir != "." {
@@ -80,7 +101,10 @@ func Open(path string) (*Store, error) {
 			}
 		}
 	}
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	// _txlock=immediate makes every BEGIN take SQLite's write lock up
+	// front (plan 4.2): the writer's batches hold the lock from their
+	// first statement, so a COMMIT never discovers a competing writer.
+	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
@@ -92,36 +116,118 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
 	s := &Store{db: db, inMem: path == ":memory:"}
-	if err := s.applySchema(); err != nil {
-		_ = db.Close()
+	// The writer exists first: from here it is the only thing that begins
+	// transactions on s.db for the writes below (plan 2.8), and every op
+	// Open admits is waited for before the next one is queued.
+	s.w = writeback.New(db, writeback.Options{Mode: writebackMode()})
+	// fail closes everything Open has created so far, in Close's order —
+	// the writer first (it seals admission and drains through the write
+	// handle), then the read handles (CloseRO releases them if a pool was
+	// opened), then the write handle — and reports the failure with no
+	// store.
+	fail := func(err error) (*Store, error) {
+		_ = s.Close()
 		return nil, err
+	}
+	if err := s.applySchema(); err != nil {
+		return fail(err)
 	}
 	if err := s.backfillTouched(); err != nil {
-		_ = db.Close()
-		return nil, err
+		return fail(err)
 	}
-	if _, err := s.db.Exec(
-		`UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE status IN (?, ?)`,
-		models.JobFailed, interruptedJobErr, time.Now(), models.JobQueued, models.JobRunning,
-	); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("couldn't restore the interrupted jobs: %w", err)
+	if err := s.repairInterruptedJobs(); err != nil {
+		return fail(err)
 	}
 	// Match rows stuck mid-lifecycle with no live job own them: the jobs
 	// repair above just failed every non-terminal job, so a row still
 	// queued/parsing here has nothing running that could finish it. Flip
-	// each one through SetMatchStatus — the canonical status writer — so the
-	// repair carries the same mark every other status write does (the header
-	// is a metric input: a metric that reads matches.status/error must go
-	// behind on a crash-recovery restart, not keep serving its pre-repair
-	// value fresh). A service-level call is unavailable this early, but
-	// SetMatchStatus is a *Store method, so the canonical path is reachable;
-	// an inline copy of its mark breadth here would fork it. That re-enables
-	// Reprocess/Delete on the row instead of stranding it behind a queue that
-	// no longer exists.
-	// These reads run before the read pool exists, so they stay on the
-	// write handle (rdb falls back to it until Open has opened the pool).
-	rows, err := s.db.Query(
+	// each one through applySetMatchStatus — the canonical status writer's
+	// apply — so the repair carries the same mark every other status write
+	// does (the header is a metric input: a metric that reads
+	// matches.status/error must go behind on a crash-recovery restart, not
+	// keep serving its pre-repair value fresh). A service-level call is
+	// unavailable this early, but the apply is a package-level function,
+	// so the canonical path is reachable; an inline copy of its mark
+	// breadth here would fork it. That re-enables Reprocess/Delete on the
+	// row instead of stranding it behind a queue that no longer exists.
+	// The op runs before the read pool exists, so its reads go through its
+	// own transaction (an apply never reads through the pool).
+	// CLASS (step 2.8): Durable — plan 2.2's lifecycle row covers
+	// SetMatchStatus's transition, and the repair makes that same
+	// transition for rows no process owns; its Writes is the canonical
+	// flip's set (setMatchStatusWrites), never a copy of the mark breadth.
+	m := &repairMatchesPayload{}
+	if err := s.runOp(writeback.Durable("repair-matches", "couldn't restore the interrupted matches", "", setMatchStatusWrites, m, applyRepairMatches)); err != nil {
+		return fail(err)
+	}
+	// The flip moved matches in or out of the ready pools, so the career
+	// rollup refresh SetMatchStatus runs after its commit runs here too,
+	// once — the same guard (a roster and a built rollup) and the same
+	// rebuild, over the union of the rosters the repair reached.
+	if len(m.players) > 0 && m.built {
+		if err := s.RebuildCareerFor(m.players); err != nil {
+			return fail(err)
+		}
+	}
+	// The read pool opens last: every read above (and openRO's own PRAGMA
+	// database_list) runs on the write handle, which is the only handle
+	// this early. An in-memory store has no file a second connection could
+	// open, so it keeps serving every read from db (rdb).
+	if !s.inMem {
+		h, err := s.openRO(&readHandles, readPoolSize)
+		if err != nil {
+			return fail(fmt.Errorf("couldn't open the read pool: %w", err))
+		}
+		// Keep the pool's connections: openRO's shared idle cap (1) would
+		// close every connection but one after each burst, so each read
+		// burst would reopen them instead of reading.
+		h.SetMaxIdleConns(readPoolSize)
+	}
+	return s, nil
+}
+
+// repairInterruptedJobs is the first half of the restart repair: every job
+// a dead process left queued or running becomes failed, stamped with the
+// restart's error and finish time. CLASS (step 2.8): Durable — plan 2.2
+// lists the job lifecycle transitions as durable state the Library's
+// buttons depend on, and this is the same transition UpdateJob makes
+// after a crash. Open waits for it before the match pass reads the job
+// table. Its apply reports nothing back: unlike a status flip, a job
+// failure marks no metric, so the op's Writes is the jobs table alone.
+func (s *Store) repairInterruptedJobs() error {
+	return s.runOp(writeback.Durable("repair-jobs", "couldn't restore the interrupted jobs", "", []string{"jobs"}, struct{}{}, applyRepairJobs))
+}
+
+// applyRepairJobs is the jobs repair's apply: one UPDATE inside the
+// writer's transaction (the writer owns the commit).
+func applyRepairJobs(tx *sql.Tx, _ struct{}) error {
+	if _, err := tx.Exec(
+		`UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE status IN (?, ?)`,
+		models.JobFailed, interruptedJobErr, time.Now(), models.JobQueued, models.JobRunning,
+	); err != nil {
+		return fmt.Errorf("couldn't restore the interrupted jobs: %w", err)
+	}
+	return nil
+}
+
+// repairMatchesPayload is the stuck-matches repair's op payload: the
+// union of the rosters the flips reached and whether a career rollup
+// exists to refresh — the two facts SetMatchStatus's apply reports, read
+// inside the apply and consumed by Open after the op has committed.
+type repairMatchesPayload struct {
+	players []string
+	built   bool
+}
+
+// applyRepairMatches is the stuck-matches repair's apply: it selects the
+// rows the jobs repair left lifecycle-pending with no live job, then flips
+// each through applySetMatchStatus — the SAME apply SetMatchStatus uses,
+// so the mark breadth and the career read come from the canonical writer
+// and never fork here. The selection is collected and its cursor closed
+// before the first flip, so no UPDATE runs under a live cursor over the
+// table it reads.
+func applyRepairMatches(tx *sql.Tx, p *repairMatchesPayload) error {
+	rows, err := tx.Query(
 		`SELECT id FROM matches
 		 WHERE status IN (?, ?)
 		   AND NOT EXISTS (
@@ -132,55 +238,55 @@ func Open(path string) (*Store, error) {
 		models.JobQueued, models.JobRunning,
 	)
 	if err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+		return fmt.Errorf("couldn't restore the interrupted matches: %w", err)
 	}
 	var stuck []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			_ = db.Close()
-			return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+			return fmt.Errorf("couldn't restore the interrupted matches: %w", err)
 		}
 		stuck = append(stuck, id)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		_ = db.Close()
-		return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+		return fmt.Errorf("couldn't restore the interrupted matches: %w", err)
 	}
 	rows.Close()
+	seen := make(map[string]bool, len(p.players))
 	for _, id := range stuck {
-		if err := s.SetMatchStatus(id, models.StatusFailed, interruptedJobErr); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+		row := &setMatchStatusPayload{id: id, status: models.StatusFailed, errMsg: interruptedJobErr}
+		if err := applySetMatchStatus(tx, row); err != nil {
+			return fmt.Errorf("couldn't restore the interrupted matches: %w", err)
 		}
-	}
-	// The read pool opens last: every read above (and openRO's own PRAGMA
-	// database_list) runs on the write handle, which is the only handle
-	// this early. An in-memory store has no file a second connection could
-	// open, so it keeps serving every read from db (rdb).
-	if !s.inMem {
-		h, err := s.openRO(&readHandles, readPoolSize)
-		if err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("couldn't open the read pool: %w", err)
+		for _, pl := range row.players {
+			if !seen[pl] {
+				seen[pl] = true
+				p.players = append(p.players, pl)
+			}
 		}
-		// Keep the pool's connections: openRO's shared idle cap (1) would
-		// close every connection but one after each burst, so each read
-		// burst would reopen them instead of reading.
-		h.SetMaxIdleConns(readPoolSize)
+		p.built = p.built || row.built
 	}
-	return s, nil
+	return nil
 }
 
-// Close releases the store's read-only handles (CloseRO) and then the
-// write handle, so no read-only handle outlives the store.
+// Close releases the store in dependency order: the writer first (it
+// seals admission, discards pending Derived ops and drains through the
+// write handle, so it must stop before any handle closes), then the
+// read-only handles, then the write handle — so no read-only handle
+// outlives the store.
 func (s *Store) Close() error {
+	var werr error
+	if s.w != nil {
+		werr = s.w.Close()
+	}
 	roErr := s.CloseRO()
 	if err := s.db.Close(); err != nil {
 		return err
+	}
+	if werr != nil {
+		return werr
 	}
 	return roErr
 }

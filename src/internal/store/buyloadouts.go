@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the buy-loadout persistence surface (owner brief
@@ -41,7 +42,7 @@ const equipmentSideCols = `name, sides`
 func (s *Store) GetLoadouts() (models.BuyLoadouts, error) {
 	read := func() (models.BuyLoadouts, error) {
 		var ft, fc, xt, xc string
-		err := s.rdb().QueryRow(
+		err := s.queryRow(
 			`SELECT `+loadoutCols+` FROM buy_loadouts WHERE id = 1`,
 		).Scan(&ft, &fc, &xt, &xc)
 		return decodeLoadouts(ft, fc, xt, xc, err)
@@ -59,18 +60,29 @@ func (s *Store) GetLoadouts() (models.BuyLoadouts, error) {
 	return l, nil
 }
 
-// seedLoadouts inserts the default definitions (a miss — concurrent first
-// readers may all reach here) and ignores the one that loses the race.
-func (s *Store) seedLoadouts() error {
-	d := models.DefaultBuyLoadouts()
-	if err := s.insertLoadouts(s.db, d); err != nil {
+// applySeedLoadouts inserts the default definitions through the op's own
+// transaction (a miss — concurrent first readers may all reach here, and
+// the ON CONFLICT clause lets the one that loses the race ignore its
+// insert).
+func applySeedLoadouts(tx *sql.Tx, _ struct{}) error {
+	if err := insertLoadouts(tx, models.DefaultBuyLoadouts()); err != nil {
 		return fmt.Errorf("couldn't load the buy loadouts: %w", err)
 	}
 	return nil
 }
 
+// seedLoadouts runs the first-use seed of the default definitions as an
+// op. CLASS (step 2.8): Derived — the defaults are code
+// (models.DefaultBuyLoadouts), so a pending seed is safe to lose: the
+// next read misses again and re-seeds. Unkeyed: the insert is idempotent
+// and its callers each re-read the row that landed.
+func (s *Store) seedLoadouts() error {
+	return s.runOp(writeback.Derived("couldn't load the buy loadouts", "",
+		[]string{"buy_loadouts"}, struct{}{}, applySeedLoadouts))
+}
+
 // insertLoadouts writes one loadouts row (id = 1), ignoring a conflict.
-func (s *Store) insertLoadouts(q queryExec, l models.BuyLoadouts) error {
+func insertLoadouts(q queryExec, l models.BuyLoadouts) error {
 	ft, fc, xt, xc, err := encodeLoadouts(l)
 	if err != nil {
 		return err
@@ -142,50 +154,83 @@ func decodeLoadouts(ft, fc, xt, xc string, scanErr error) (models.BuyLoadouts, e
 	return l, nil
 }
 
+// setEquipmentPricesPayload is SetEquipmentPrices's op payload: the
+// delivered prices. The apply re-reads the stored ones through its own
+// transaction — the "it differs" decision is the read-modify-write half
+// of this write, so it belongs to the transaction that performs it (a
+// price write landing in between can no longer be undone by a comparison
+// made before it).
+// delivered prices. The apply re-reads the stored ones through its own
+// transaction — the "it differs" decision is the read-modify-write half
+// of this write, so it belongs to the transaction that performs it (a
+// price write landing in between can no longer be undone by a comparison
+// made before it).
+type setEquipmentPricesPayload struct {
+	prices  map[string]int
+	changed bool
+}
+
+// applySetEquipmentPrices replaces the extracted price table when it
+// DIFFERS from the stored one (p.changed = false when it is already
+// current; an empty input never reaches here — an empty set is never a
+// wipe, so a failed extraction must not erase the prices).
+//
+// A changed price set is a rule-input change: the four team thresholds are
+// DERIVED from these prices, so the apply marks the round-classification
+// tables affected in the SAME transaction (round_classifications +
+// round_side_classes, their metrics pushed behind) — exactly what a loadout
+// save does. The marking happens inside that transaction
+// (markRuleInputsChangedTx), never from state read before it, so a rule
+// save landing in between cannot be undone. Every analyzed match then
+// reads behind → RecomputeAll re-classifies under the current prices,
+// which is how a game price change reaches stored round classes without a
+// migration.
+func applySetEquipmentPrices(tx *sql.Tx, p *setEquipmentPricesPayload) error {
+	old, err := equipmentPricesOf(tx)
+	if err != nil {
+		return err
+	}
+	if samePrices(old, p.prices) {
+		return nil
+	}
+	// The sides are read inside this transaction (the write path is one
+	// transaction), so they are the sides that go with these prices.
+	sides, err := equipmentSidesOf(tx)
+	if err != nil {
+		return err
+	}
+	if err := writePricesTx(tx, p.prices, sides); err != nil {
+		return err
+	}
+	if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
+		return err
+	}
+	p.changed = true
+	return nil
+}
+
+// equipmentPriceWrites is SetEquipmentPrices's table set: the price rows,
+// the config row the rule-input marking seeds, and the metrics that
+// marking bumps.
+var equipmentPriceWrites = append([]string{"equipment_prices", "analysis_config"}, metricBumpTables...)
+
 // SetEquipmentPrices replaces the extracted price table when it DIFFERS
 // from the stored one (false = already current; an empty input is never a
 // wipe — a failed extraction must not erase the prices).
 //
-// A changed price set is a rule-input change: the four team thresholds are
-// DERIVED from these prices, so this method marks the round-classification
-// tables affected in the SAME transaction (round_classifications +
-// round_side_classes, their metrics pushed behind) — exactly what a loadout
-// save does. The marking happens inside that transaction (markRuleInputsChangedTx),
-// never from state read before it, so a rule save landing in between cannot
-// be undone. Every analyzed match then reads behind → RecomputeAll
-// re-classifies under the current prices, which is how a game price change
-// reaches stored round classes without a migration.
+// CLASS (step 2.8): Durable (plan 2.2 lists it): the comparison and the
+// marking both run inside the apply, and nothing expected can fail there —
+// a refusal would be I/O or a bug.
 func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if len(prices) == 0 {
 		return false, nil
 	}
-	old, err := s.EquipmentPrices()
-	if err != nil {
+	p := &setEquipmentPricesPayload{prices: prices}
+	if err := s.runOp(writeback.Durable("set-equipment-prices", "couldn't save the equipment prices", "",
+		equipmentPriceWrites, p, applySetEquipmentPrices)); err != nil {
 		return false, err
 	}
-	if samePrices(old, prices) {
-		return false, nil
-	}
-	// The sides are read before the transaction opens: the write path is one connection.
-	sides, err := s.EquipmentSides()
-	if err != nil {
-		return false, err
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := writePricesTx(tx, prices, sides); err != nil {
-		return false, err
-	}
-	if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
-	}
-	return true, nil
+	return p.changed, nil
 }
 
 // priceRuleTables are the derived tables a changed price set makes stale: the round classes
@@ -307,7 +352,14 @@ func samePrices(a, b map[string]int) bool {
 // canonical id: "t" or "ct" for a one-side item, "" for both sides. Empty map before any
 // extraction (no side is known, and the caller treats an unknown side as allowed).
 func (s *Store) EquipmentSides() (map[string]string, error) {
-	rows, err := s.rdb().Query(`SELECT ` + equipmentSideCols + ` FROM equipment_prices`)
+	return equipmentSidesOf(fencedQuerier{s})
+}
+
+// equipmentSidesOf is EquipmentSides over the caller's connection: the
+// store's fenced read outside a transaction, SetEquipmentPrices's own
+// transaction inside its apply.
+func equipmentSidesOf(q queryer) (map[string]string, error) {
+	rows, err := q.Query(`SELECT ` + equipmentSideCols + ` FROM equipment_prices`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the equipment sides: %w", err)
 	}
@@ -330,7 +382,13 @@ func (s *Store) EquipmentSides() (map[string]string, error) {
 // equipment id. Empty map when nothing has been extracted yet (never an
 // estimate — callers report "prices unavailable").
 func (s *Store) EquipmentPrices() (map[string]int, error) {
-	rows, err := s.rdb().Query(`SELECT ` + equipmentPriceCols + ` FROM equipment_prices`)
+	return equipmentPricesOf(fencedQuerier{s})
+}
+
+// equipmentPricesOf is EquipmentPrices over the caller's connection (see
+// equipmentSidesOf).
+func equipmentPricesOf(q queryer) (map[string]int, error) {
+	rows, err := q.Query(`SELECT ` + equipmentPriceCols + ` FROM equipment_prices`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the equipment prices: %w", err)
 	}

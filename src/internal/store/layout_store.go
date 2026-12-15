@@ -1,9 +1,12 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Storage for user components and layout placements (`components` and
@@ -38,7 +41,7 @@ type Placement struct {
 // nil) and has no components row is returned with MissingComponent set: a
 // dangling reference is data to report, never an error.
 func (s *Store) ListPlacements(surface string, isBuiltin func(string) bool) ([]Placement, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT `+layoutPlacementCols+`, EXISTS(SELECT 1 FROM components c WHERE c.name = p.component)
 		 FROM layout_placements p WHERE surface = ? ORDER BY position ASC`, surface,
 	)
@@ -70,13 +73,45 @@ type PlacementRow struct {
 	Hidden    bool
 }
 
-// SetPlacements replaces one surface's rows with rows, in one transaction:
-// the surface's old rows are deleted and the new ones inserted, and no
-// other surface is touched. It refuses an empty surface, an empty rows
-// slice (absence means the builtin, so an empty layout is written as a
-// reset, never as zero rows), a row with no component, and props that are
-// not a JSON object. A component that names nothing known is stored as
-// given: a dangling reference is reported at read time, never refused.
+// setPlacementsPayload is SetPlacements's op payload: the surface and the
+// rows that replace its placements, owned by the op from enqueue on.
+type setPlacementsPayload struct {
+	surface string
+	rows    []PlacementRow
+}
+
+// applySetPlacements replaces one surface's rows through the op's own
+// transaction: the surface's old rows are deleted and the new ones
+// inserted, and no other surface is touched.
+func applySetPlacements(tx *sql.Tx, p *setPlacementsPayload) error {
+	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, p.surface); err != nil {
+		return fmt.Errorf("couldn't save the layout: %w", err)
+	}
+	for i, r := range p.rows {
+		props := r.Props
+		if strings.TrimSpace(props) == "" {
+			props = "{}"
+		}
+		if _, err := tx.Exec(
+			`INSERT INTO layout_placements (`+layoutPlacementCols+`) VALUES (?, ?, ?, ?, ?)`,
+			p.surface, i, r.Component, props, b2i(r.Hidden),
+		); err != nil {
+			return fmt.Errorf("couldn't save the layout: %w", err)
+		}
+	}
+	return nil
+}
+
+// SetPlacements replaces one surface's rows with rows, in one transaction
+// (applySetPlacements). It refuses an empty surface, an empty rows slice
+// (absence means the builtin, so an empty layout is written as a reset,
+// never as zero rows), a row with no component, and props that are not a
+// JSON object. A component that names nothing known is stored as given: a
+// dangling reference is reported at read time, never refused.
+//
+// The refusals are facts of the arguments, checked BEFORE the enqueue, so
+// the apply can only fail on I/O: Durable (plan 2.2), where an apply
+// failure halts the whole writer (plan 4.2).
 func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
 	surface = scrub(surface)
 	if surface == "" {
@@ -93,44 +128,38 @@ func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
 			return fmt.Errorf("placement %d: %w", i, err)
 		}
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the layout: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, surface); err != nil {
-		return fmt.Errorf("couldn't save the layout: %w", err)
-	}
-	for i, r := range rows {
-		props := r.Props
-		if strings.TrimSpace(props) == "" {
-			props = "{}"
-		}
-		if _, err := tx.Exec(
-			`INSERT INTO layout_placements (`+layoutPlacementCols+`) VALUES (?, ?, ?, ?, ?)`,
-			surface, i, r.Component, props, b2i(r.Hidden),
-		); err != nil {
-			return fmt.Errorf("couldn't save the layout: %w", err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't save the layout: %w", err)
+	p := &setPlacementsPayload{surface: surface, rows: rows}
+	return s.runOp(writeback.Durable("set-placements", "couldn't save the layout", "",
+		[]string{"layout_placements"}, p, applySetPlacements))
+}
+
+// resetPlacementsPayload is ResetPlacements's op payload.
+type resetPlacementsPayload struct {
+	surface string
+}
+
+// applyResetPlacements deletes every placement on one surface through the
+// op's own transaction; other surfaces are untouched.
+func applyResetPlacements(tx *sql.Tx, p *resetPlacementsPayload) error {
+	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, p.surface); err != nil {
+		return fmt.Errorf("couldn't reset the layout: %w", err)
 	}
 	return nil
 }
 
 // ResetPlacements deletes every placement on one surface, so the surface
 // renders its builtin again. Resetting a surface with no rows is not an
-// error; other surfaces are untouched.
+// error; other surfaces are untouched. Durable (plan 2.2): its apply can
+// only fail on I/O — the empty-surface refusal is checked before the
+// enqueue.
 func (s *Store) ResetPlacements(surface string) error {
 	surface = scrub(surface)
 	if surface == "" {
 		return fmt.Errorf("a placement needs a surface")
 	}
-	if _, err := s.db.Exec(`DELETE FROM layout_placements WHERE surface = ?`, surface); err != nil {
-		return fmt.Errorf("couldn't reset the layout: %w", err)
-	}
-	return nil
+	p := &resetPlacementsPayload{surface: surface}
+	return s.runOp(writeback.Durable("reset-placements", "couldn't reset the layout", "",
+		[]string{"layout_placements"}, p, applyResetPlacements))
 }
 
 // checkPlacementProps accepts an empty string (stored as "{}") or a JSON

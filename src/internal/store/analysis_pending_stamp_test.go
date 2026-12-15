@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -51,7 +50,7 @@ func TestCareerPoolRefusesOnlyForATouchedStaleStamp(t *testing.T) {
 		stale[k] = v
 	}
 	stale["TradeOpps"] = "stale-tradeopps"
-	if err := s.WriteDerivation(pool[1], "TradeOpps", stale["TradeOpps"], func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.WriteDerivation(pool[1], "TradeOpps", stale["TradeOpps"], struct{}{}, Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("WriteDerivation: %v", err)
 	}
 	if !pending(t, touched) {
@@ -60,10 +59,10 @@ func TestCareerPoolRefusesOnlyForATouchedStaleStamp(t *testing.T) {
 
 	// Restore it, then make a DIFFERENT derivation stale (Utility, which the
 	// trade metric does not touch): the pool does not refuse.
-	if err := s.WriteDerivation(pool[1], "TradeOpps", live["TradeOpps"], func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.WriteDerivation(pool[1], "TradeOpps", live["TradeOpps"], struct{}{}, Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("WriteDerivation: %v", err)
 	}
-	if err := s.WriteDerivation(pool[1], "Utility", "stale-utility", func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.WriteDerivation(pool[1], "Utility", "stale-utility", struct{}{}, Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("WriteDerivation: %v", err)
 	}
 	if pending(t, touched) {

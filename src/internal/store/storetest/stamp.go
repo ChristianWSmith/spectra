@@ -1,7 +1,6 @@
 package storetest
 
 import (
-	"database/sql"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
@@ -58,7 +57,7 @@ func StampAnalyzedMatches(t testing.TB, st *store.Store, matchIDs []int64) {
 			if d == store.EncounterBuildDerivation {
 				stamp += ":" + MapGeometryHash
 			}
-			if err := st.WriteDerivation(matchID, d, stamp, func(*sql.Tx) error { return nil }); err != nil {
+			if err := st.WriteDerivation(matchID, d, stamp, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 				t.Fatalf("WriteDerivation(match %d, %s): %v", matchID, d, err)
 			}
 		}

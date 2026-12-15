@@ -6,13 +6,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// ReplaceFlashBlinds swaps a match's utility_flash_blinds rows in one transaction
-// (analyze writes them, from analytics.FlashPairs and the utility seq mapping).
-func (s *Store) ReplaceFlashBlinds(matchID int64, rows []models.FlashBlind) error {
-	const op = "couldn't save the flash blinds"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceFlashBlindsTx(tx, matchID, rows) })
-}
-
 // ReplaceFlashBlindsTx is ReplaceFlashBlinds inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceFlashBlindsTx(tx *sql.Tx, matchID int64, rows []models.FlashBlind) error {
 	const op = "couldn't save the flash blinds"

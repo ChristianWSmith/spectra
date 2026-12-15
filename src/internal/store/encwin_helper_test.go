@@ -1,8 +1,6 @@
 package store
 
 import (
-	"database/sql"
-
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -22,7 +20,5 @@ func saveEncounterWindowsForTest(s *Store, matchID int64, wins []models.Encounte
 	if err := s.PublishMapGeometryHash(m.Map, testGeometryHash); err != nil {
 		return err
 	}
-	return s.WriteDerivation(matchID, EncounterBuildDerivation, fp+":"+testGeometryHash, func(tx *sql.Tx) error {
-		return ReplaceEncounterWindowsTx(tx, matchID, wins)
-	})
+	return s.WriteDerivation(matchID, EncounterBuildDerivation, fp+":"+testGeometryHash, wins, Stamped(ReplaceEncounterWindowsTx))
 }

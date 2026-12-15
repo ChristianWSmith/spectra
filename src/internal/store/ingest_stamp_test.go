@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 
@@ -103,9 +102,7 @@ func stampTeamSides(t *testing.T, s *Store, id int64, em *models.ExtractedMatch)
 			Won:     models.WinFor(ps.Side, em.Match.ScoreCT, em.Match.ScoreT),
 		})
 	}
-	if err := s.WriteDerivation(id, "TeamSides", "test", func(tx *sql.Tx) error {
-		return ReplaceTeamSidesTx(tx, id, rows)
-	}); err != nil {
+	if err := s.WriteDerivation(id, "TeamSides", "test", rows, Stamped(ReplaceTeamSidesTx)); err != nil {
 		t.Fatalf("TeamSides write: %v", err)
 	}
 }
