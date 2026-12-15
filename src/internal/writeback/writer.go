@@ -693,6 +693,26 @@ func (w *Writer) TrySeal() bool {
 	return true
 }
 
+// DurablePending counts the Durable ops acknowledged but not yet
+// applied: every Durable entry still in the queue, in whatever state it
+// holds (pending, started — or halted, which is acknowledged and never
+// applies, so it stays pending as far as a caller deciding whether to
+// quit is concerned). It is the quit fast path's count, read right after
+// TrySeal: once the seal holds, nothing new can be acknowledged, so a
+// zero here means every acknowledged Durable write has already
+// committed.
+func (w *Writer) DurablePending() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for _, e := range w.queue {
+		if e.op.Class == ClassDurable {
+			n++
+		}
+	}
+	return n
+}
+
 // Close seals the writer, discards every pending Derived op (safe to
 // lose, plan 4.4), drains the Durable ones through the normal loop and
 // waits for the loop to stop. It returns the halt error if the writer
