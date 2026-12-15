@@ -1444,10 +1444,15 @@ func (im *Importer) failJob(jobID, matchID int64, stage, errMsg string, cancelle
 	if cancelled {
 		status = models.JobCancelled
 	}
-	_ = im.st.UpdateJob(jobID, status, stage, 0, errMsg)
+	// The match row's failed state FIRST, the job row's second: a reader
+	// that sees the job failed (the poll behind every job-done wait) must
+	// find the match row already carrying the same failure, and the two
+	// writes are separate statements on separate connections from any
+	// reader. The events below still fire after both.
 	if matchID != 0 {
 		_ = im.st.SetMatchStatus(matchID, models.StatusFailed, errMsg)
 	}
+	_ = im.st.UpdateJob(jobID, status, stage, 0, errMsg)
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: status, Error: errMsg})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 }

@@ -23,7 +23,7 @@ ORDER BY (mt.patch_version = 0) ASC, mt.patch_version ASC, mt.extracted_at ASC, 
 // rows are the stored clutches table (the per-match ClutchRows rows, see
 // analytics.Clutches). An unknown or clutch-less player yields an empty list.
 func (s *Store) GetProfileClutches(steamID string) ([]models.ProfileClutch, error) {
-	rows, err := s.db.Query(profileClutchesSQL, sql.Named("steam_id", steamID))
+	rows, err := s.rdb().Query(profileClutchesSQL, sql.Named("steam_id", steamID))
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the profile clutches: %w", err)
 	}

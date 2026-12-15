@@ -134,7 +134,7 @@ func (s *Store) readSettings() (map[string]float64, error) {
 			return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
 		}
 	}
-	rows, err := s.db.Query(`SELECT key, value FROM analysis_settings`)
+	rows, err := s.rdb().Query(`SELECT key, value FROM analysis_settings`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
 	}
@@ -235,6 +235,7 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 // getConfigRow reads (seeding on first use) the analysis_config row's trade fields.
 func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 	var c models.AnalysisConfig
+	// RMW read: moves into the op (Phase 2)
 	err := s.db.QueryRow(
 		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
 	).Scan(&c.TradeWindowS, &c.TradeOppDistance)
@@ -250,7 +251,7 @@ func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 		}
 		// Re-read whatever row is there now: mine (defaults), or a
 		// concurrent seeder's / SetConfig's that won the race.
-		if err := s.db.QueryRow(
+		if err := s.rdb().QueryRow(
 			`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
 		).Scan(&c.TradeWindowS, &c.TradeOppDistance); err != nil {
 			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
@@ -474,7 +475,7 @@ func ReplaceAliveCountsTx(tx *sql.Tx, matchID int64, rows []models.AliveCount) e
 // replay analysis producer copies into the stream's alive block.
 func (s *Store) ListAliveCounts(matchID int64) ([]models.AliveCount, error) {
 	const op = "couldn't read the alive counts"
-	rows, err := s.db.Query(`SELECT round, tick, seq, side, alive FROM round_alive_counts WHERE match_id = ? ORDER BY round, tick, side`, matchID)
+	rows, err := s.rdb().Query(`SELECT round, tick, seq, side, alive FROM round_alive_counts WHERE match_id = ? ORDER BY round, tick, side`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -759,7 +760,7 @@ func ReplaceRoundFreePistolsTx(tx *sql.Tx, matchID int64, rows []models.RoundFre
 // item type per player per round (round_player_freeze_gear), in round, steam
 // id, item order. OriginalOwner is ” where the demo recorded none.
 func (s *Store) GetRoundFreezeGear(matchID int64) ([]models.FreezeGearItem, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, steam_id, item, qty, original_owner FROM round_player_freeze_gear
 		 WHERE match_id = ? ORDER BY round ASC, steam_id ASC, item ASC`, matchID,
 	)
@@ -792,7 +793,7 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, bo
 	if err != nil {
 		return nil, false, err
 	}
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT `+roundClassCols+`
 		 FROM round_classifications WHERE match_id = ? ORDER BY round ASC`, matchID,
 	)
@@ -877,7 +878,7 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, bool,
 		ORDER BY k.round ASC, k.tick ASC,
 			CASE k.kind WHEN 'opening' THEN 0 WHEN 'trade' THEN 1 WHEN 'traded' THEN 2 WHEN 'untraded' THEN 3 ELSE 0 END ASC,
 			k.seq ASC`
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("couldn't load the kill tags: %w", err)
 	}
@@ -907,7 +908,7 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT `+utilityCols+`
 		 FROM utility_events WHERE match_id = ? ORDER BY seq ASC`, matchID,
 	)
@@ -982,7 +983,7 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT r.number, r.winner, r.equip_ct, r.equip_t,
 			COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0),
 			COALESCE(ct.spent, 0), COALESCE(t.spent, 0),
@@ -1044,7 +1045,7 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 // exclusion rule applies to roster/aggregate listings (humanOnly in
 // queries.go), never to this identity read.
 func (s *Store) GetPlayerRefs(matchID int64) ([]models.PlayerRef, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT steam_id, name, side, is_bot FROM players WHERE match_id = ? ORDER BY name ASC`, matchID,
 	)
 	if err != nil {
@@ -1074,7 +1075,7 @@ func (s *Store) GetPlayerRefs(matchID int64) ([]models.PlayerRef, error) {
 // are metrics (owner ruling, 2026-12-14). Bots are excluded, as the views
 // exclude them. Side is the final side (” unknown).
 func (s *Store) GetMatchRoster(matchID int64) ([]models.PlayerRef, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT ps.steam_id, p.name, p.side, p.is_bot FROM player_stats ps
 		 JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
 		 WHERE ps.match_id = ? AND p.is_bot = 0
@@ -1106,7 +1107,7 @@ func (s *Store) GetMatchRoster(matchID int64) ([]models.PlayerRef, error) {
 // the free pistol value lives in round_free_pistols (roundEconomyCols is the writer's list) — widen the
 // view type first if the classification pass ever needs them.
 func (s *Store) GetRoundEconomyViews(matchID int64) ([]models.RoundEconomyView, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, side, equip_value, money_sampled_sum, money_samples
 		 FROM round_economy WHERE match_id = ? ORDER BY round ASC, side ASC`, matchID,
 	)
@@ -1133,7 +1134,7 @@ func (s *Store) GetRoundEconomyViews(matchID int64) ([]models.RoundEconomyView, 
 // at ingest), so callers no longer filter — the read is the whole set in
 // number order.
 func (s *Store) GetRoundInfos(matchID int64) ([]models.RoundInfo, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT number, winner, start_tick, end_tick, freeze_end_tick, equip_ct, equip_t
 		 FROM rounds WHERE match_id = ? ORDER BY number ASC`, matchID,
 	)
@@ -1162,7 +1163,7 @@ func (s *Store) GetRoundInfos(matchID int64) ([]models.RoundInfo, error) {
 // caller then counts zero qualifying players there and never invents a
 // value (a match imported before the table existed simply has no rows).
 func (s *Store) GetRoundFreezeEquip(matchID int64) (map[int]map[string][]int, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, side, equip FROM round_player_freeze_equip
 		 WHERE match_id = ? ORDER BY round ASC, side ASC, equip ASC`, matchID,
 	)
@@ -1198,7 +1199,7 @@ func (s *Store) GetRoundFreezeEquip(matchID int64) (map[int]map[string][]int, er
 // stored samples (e.g. an import that failed before they were written) —
 // callers treat a missing sample as an unknown side (no guess).
 func (s *Store) GetRoundPlayerSides(matchID int64) (map[int]map[string]string, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, steam_id, side FROM round_player_sides
 		 WHERE match_id = ? ORDER BY round ASC, steam_id ASC`, matchID,
 	)
@@ -1235,7 +1236,7 @@ func (s *Store) GetRoundPlayerSides(matchID int64) (map[int]map[string]string, e
 // absence (player_round_stats' money columns keep their zero default,
 // the same absence-as-zero convention as kills for rounds not played).
 func (s *Store) GetRoundPlayerMoney(matchID int64) (map[int]map[string]models.RoundPlayerMoney, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, steam_id, money_start, equip, spent FROM round_player_money
 		 WHERE match_id = ? ORDER BY round ASC, steam_id ASC`, matchID,
 	)
@@ -1551,7 +1552,7 @@ func (s *Store) GetCareer(steamID string) (*models.CareerRow, error) {
 		c       models.CareerRow
 		updated time.Time
 	)
-	err := s.db.QueryRow(
+	err := s.rdb().QueryRow(
 		`SELECT `+playerCareerCols+`
 		 FROM player_career pc WHERE pc.steam_id = ? AND `+HumanOnlyBySteamID("pc.steam_id"),
 		scrub(steamID),
@@ -1595,7 +1596,7 @@ func (s *Store) ListPlayers(query string) ([]models.CareerSummary, error) {
 		args = append(args, like, like)
 	}
 	q += ` ORDER BY 4 DESC, c.steam_id ASC`
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the players: %w", err)
 	}
@@ -1737,7 +1738,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	// players) for the `team_<player>` fallback, applied per side by
 	// teamDisplayName (clan → `team_<captain>` → "" the frontend's neutral
 	// Team 1/Team 2; never a guess).
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT m.id, m.extracted_at, m.map, m.score_ct, m.score_t,
 			COALESCE(ct.name, ''), COALESCE(t.name, ''),
 			COALESCE(capa.name, ''), COALESCE(capb.name, ''), ps.side,
@@ -1907,7 +1908,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 // name more than one team (no single answer) or no team is left out: a guessed team
 // is never stored, and the caller shows the round's side as unknown.
 func (s *Store) GetRoundTeamSides(matchID int64) (map[int]map[string]string, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, side, team, COUNT(*) FROM round_player_sides
 		 WHERE match_id = ? AND side IN ('ct', 't') AND team <> ''
 		 GROUP BY round, side, team`, matchID,

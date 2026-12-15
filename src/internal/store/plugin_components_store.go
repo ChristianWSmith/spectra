@@ -21,6 +21,7 @@ type PluginComponentDef struct {
 func (s *Store) CheckPluginComponentNames(pluginID string, defs []PluginComponentDef) error {
 	for _, d := range defs {
 		var origin, owner string
+		// RMW read: moves into the op (Phase 2)
 		err := s.db.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, scrub(d.Name)).Scan(&origin, &owner)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue

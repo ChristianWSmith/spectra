@@ -107,7 +107,7 @@ func (s *Store) metricCoverage(withFresh bool) ([]MetricCoverage, error) {
 	if withFresh {
 		freshCol = `EXISTS (SELECT 1 FROM metric_values v WHERE v.metric_id = m.id AND ` + metricValueFreshCond + `)`
 	}
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		// The run form (run_expr), not the macro form: the gate analyzes SQL, and a macro
 		// form such as {{DAMAGE_ROUND_CTE}} is refused, which would read the metric behind.
 		// A row saved without a run form (run_expr '') is plain SQL, so its expr stands.
@@ -224,7 +224,7 @@ func (s *Store) staleSteamUnits(metricID int64, version int, touched, expr strin
 	}
 	// Career units carry no match, so no stamp gates them (their pool is
 	// refused at read time by AnalysisPending, and bumped on change).
-	rows, err := s.db.Query(`SELECT DISTINCT p.steam_id FROM players p JOIN matches mt ON mt.id = p.match_id
+	rows, err := s.rdb().Query(`SELECT DISTINCT p.steam_id FROM players p JOIN matches mt ON mt.id = p.match_id
 		WHERE mt.status = 'ready' AND p.is_bot = 0
 		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 			AND r.scope_steam_id = p.steam_id AND r.scope_round = 0
@@ -248,7 +248,7 @@ func (s *Store) staleSteamUnits(metricID int64, version int, touched, expr strin
 // MetricFreshForPlayer counts, per metric, the FRESH career rows (match_id 0)
 // of ONE player: the per-player half of the coverage read.
 func (s *Store) MetricFreshForPlayer(steamID string) (map[int64]int, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
 		 WHERE v.match_id = 0 AND v.subject_key = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
 		steamID)
@@ -274,7 +274,7 @@ func (s *Store) MetricFreshForPlayer(steamID string) (map[int64]int, error) {
 // MetricFreshForMap counts, per metric, the FRESH map rows (match_id 0, the
 // map's scope tag) of ONE map: the per-map half of the coverage read.
 func (s *Store) MetricFreshForMap(mapName string) (map[int64]int, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
 		 WHERE v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0 AND v.scope_map = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
 		mapName)
@@ -301,7 +301,7 @@ func (s *Store) MetricFreshForMap(mapName string) (map[int64]int, error) {
 // no fresh run record (the per-unit spelling of the match clause). An empty
 // list means every ready match is fresh for this metric.
 func (s *Store) staleMatchUnits(metricID int64, version int, derivs []string) (bool, []int64, error) {
-	rows, err := s.db.Query(`SELECT mt.id FROM matches mt WHERE mt.status = 'ready'
+	rows, err := s.rdb().Query(`SELECT mt.id FROM matches mt WHERE mt.status = 'ready'
 		AND NOT (`+stampsCurrentSQL("mt.id", derivs)+` AND EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
 			AND r.scope_steam_id = '' AND r.scope_round = 0
 			AND r.metric_version >= ?))
@@ -328,7 +328,7 @@ func (s *Store) staleMatchUnits(metricID int64, version int, derivs []string) (b
 // that belong to ONE match: the per-match half of the coverage read. The match
 // view's state asks only whether this match holds fresh values.
 func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
 		 WHERE v.match_id = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
 		matchID)
@@ -366,7 +366,7 @@ func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
 func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope RawScope) (bool, error) {
 	derivs := derivationsTouching(touchedColumn(touched))
 	var n int
-	if err := s.db.QueryRow(
+	if err := s.rdb().QueryRow(
 		`SELECT COUNT(*) FROM metric_runs r
 		 WHERE r.metric_id = ? AND r.match_id = ? AND r.scope_steam_id = ? AND r.scope_round = ?
 		   AND r.scope_window = ? AND r.scope_map = ? AND r.scope_side = ? AND r.scope_baseline = ?
@@ -461,7 +461,7 @@ func (s *Store) AnalysisPending(touched []string, scope RawScope) (bool, error) 
 		q = `SELECT EXISTS (SELECT 1 FROM matches m WHERE m.status = 'ready' AND NOT ` + stampsCurrentSQL("m.id", derivs) + `)`
 	}
 	var pending bool
-	if err := s.db.QueryRow(q, args...).Scan(&pending); err != nil {
+	if err := s.rdb().QueryRow(q, args...).Scan(&pending); err != nil {
 		return false, fmt.Errorf("couldn't read the analysis pool: %w", err)
 	}
 	return pending, nil
@@ -572,6 +572,7 @@ type UnitStamp struct {
 func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	stamp := UnitStamp{RunVersion: -1}
 	var v sql.NullInt64
+	// RMW read: moves into the op (Phase 2)
 	err := s.db.QueryRow(
 		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
 		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
@@ -863,7 +864,7 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"match_id": argVal(matchID)},
 	})
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
 	}
@@ -978,7 +979,7 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"match_id": argVal(matchID), "round": argVal(round)},
 	})
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
 	}
@@ -1011,7 +1012,7 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 		metricIDs: metricIDs,
 		binds:     binds,
 	})
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
 	}
@@ -1039,7 +1040,7 @@ func (s *Store) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]mode
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"map": argVal(mapName)},
 	})
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
 	}
@@ -1151,7 +1152,7 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"steam_id": argVal(scrub(steamID))},
 	})
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
@@ -1278,7 +1279,7 @@ type RawRoundKey struct {
 // ReadyMatchIDs lists the ready matches, ascending: the units a :match_id
 // raw metric runs over.
 func (s *Store) ReadyMatchIDs() ([]int64, error) {
-	rows, err := s.db.Query(`SELECT id FROM matches WHERE status = 'ready' ORDER BY id`)
+	rows, err := s.rdb().Query(`SELECT id FROM matches WHERE status = 'ready' ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the ready matches: %w", err)
 	}
@@ -1299,7 +1300,7 @@ func (s *Store) ReadyMatchIDs() ([]int64, error) {
 // filters to the official defuse maps (mappack.IsMapName): the store does not
 // decide what a map unit is.
 func (s *Store) ReadyMapNames() ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT map FROM matches WHERE status = 'ready' AND map != '' ORDER BY map`)
+	rows, err := s.rdb().Query(`SELECT DISTINCT map FROM matches WHERE status = 'ready' AND map != '' ORDER BY map`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the ready maps: %w", err)
 	}
@@ -1318,7 +1319,7 @@ func (s *Store) ReadyMapNames() ([]string, error) {
 // ReadyHumanSteamIDs lists the distinct human players of ready matches,
 // ascending: the units a :steam_id raw metric runs over.
 func (s *Store) ReadyHumanSteamIDs() ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT p.steam_id FROM players p
+	rows, err := s.rdb().Query(`SELECT DISTINCT p.steam_id FROM players p
 		JOIN matches m ON m.id = p.match_id
 		WHERE m.status = 'ready' AND p.is_bot = 0 ORDER BY p.steam_id`)
 	if err != nil {
@@ -1339,7 +1340,7 @@ func (s *Store) ReadyHumanSteamIDs() ([]string, error) {
 // ReadyRounds lists the rounds of ready matches in (match, number) order:
 // the units a :match_id + :round raw metric runs over.
 func (s *Store) ReadyRounds() ([]RawRoundKey, error) {
-	rows, err := s.db.Query(`SELECT r.match_id, r.number FROM rounds r
+	rows, err := s.rdb().Query(`SELECT r.match_id, r.number FROM rounds r
 		JOIN matches m ON m.id = r.match_id
 		WHERE m.status = 'ready' ORDER BY r.match_id, r.number`)
 	if err != nil {
@@ -1364,6 +1365,7 @@ func (s *Store) ReadyRounds() ([]RawRoundKey, error) {
 // refuses keeps ” and reads behind. Rows are collected before any write:
 // the store's one connection cannot hold a cursor across an UPDATE.
 func (s *Store) backfillTouched() error {
+	// RMW read: moves into the op (Phase 2)
 	rows, err := s.db.Query(`SELECT id, run_expr FROM metrics WHERE touched = ''`)
 	if err != nil {
 		return fmt.Errorf("couldn't derive the touched tables: %w", err)

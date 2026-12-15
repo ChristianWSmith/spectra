@@ -81,7 +81,7 @@ const readyMatchCond = "status = 'ready'"
 // The read gate computes match units only for ready matches, as the sweep does.
 func (s *Store) IsReadyMatch(matchID int64) (bool, error) {
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM matches WHERE id = ? AND status = 'ready'`, matchID).Scan(&n); err != nil {
+	if err := s.rdb().QueryRow(`SELECT COUNT(*) FROM matches WHERE id = ? AND status = 'ready'`, matchID).Scan(&n); err != nil {
 		return false, fmt.Errorf("couldn't read the match: %w", err)
 	}
 	return n > 0, nil
@@ -116,7 +116,7 @@ func (s *Store) ReadyMatchIDsForPlayer(steamID string) ([]int64, error) {
 // gets no unit: there is nothing to move.
 func (s *Store) HasSteamMetricValues(metricID int64, steamID string) (bool, error) {
 	var n int
-	if err := s.db.QueryRow(
+	if err := s.rdb().QueryRow(
 		`SELECT COUNT(*) FROM metric_runs WHERE metric_id = ? AND match_id = 0 AND scope_steam_id = ?`,
 		metricID, scrub(steamID)).Scan(&n); err != nil {
 		return false, fmt.Errorf("couldn't read the metric's run records: %w", err)
@@ -136,7 +136,7 @@ func (s *Store) HasSteamMetricValues(metricID int64, steamID string) (bool, erro
 // never ran its library unit gets no unit — there is nothing to move.
 func (s *Store) HasLibraryMetricValues(metricID int64) (bool, error) {
 	var n int
-	if err := s.db.QueryRow(
+	if err := s.rdb().QueryRow(
 		`SELECT COUNT(*) FROM metric_runs WHERE metric_id = ? AND match_id = 0
 		 AND scope_steam_id = '' AND scope_round = 0
 		 AND scope_window = '' AND scope_map = '' AND scope_side = '' AND scope_baseline = ''`,
@@ -155,7 +155,7 @@ func (s *Store) HasLibraryMetricValues(metricID int64) (bool, error) {
 // whose run stored zero rows still holds a run record and still has a unit
 // to move. A subject that never ran is not listed: there is nothing to move.
 func (s *Store) StoredSteamIDs(metricID int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT scope_steam_id FROM metric_runs
+	rows, err := s.rdb().Query(`SELECT DISTINCT scope_steam_id FROM metric_runs
 		WHERE metric_id = ? AND match_id = 0 AND scope_steam_id <> '' ORDER BY scope_steam_id`, metricID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the metric's run subjects: %w", err)
@@ -180,7 +180,7 @@ func (s *Store) StoredSteamIDs(metricID int64) ([]string, error) {
 // caller filters to the official defuse maps (mappack.IsMapName), as it does
 // for the ready list.
 func (s *Store) StoredMapNames(metricID int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT scope_map FROM metric_runs
+	rows, err := s.rdb().Query(`SELECT DISTINCT scope_map FROM metric_runs
 		WHERE metric_id = ? AND match_id = 0 AND scope_map <> '' ORDER BY scope_map`, metricID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the metric's run maps: %w", err)

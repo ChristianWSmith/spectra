@@ -30,7 +30,7 @@ func (s *Store) MatchTableDigest(table string, matchID int64) (string, int, erro
 	if owned := tableClasses[table].Owned; len(owned) > 0 {
 		sel = strings.Join(owned, ", ")
 	}
-	rows, err := s.db.Query(`SELECT `+sel+` FROM `+table+` WHERE `+key+` = ?`, matchID)
+	rows, err := s.rdb().Query(`SELECT `+sel+` FROM `+table+` WHERE `+key+` = ?`, matchID)
 	if err != nil {
 		return "", 0, fmt.Errorf("couldn't read %s: %w", table, err)
 	}

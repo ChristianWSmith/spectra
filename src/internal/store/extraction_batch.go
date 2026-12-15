@@ -205,7 +205,7 @@ func (s *Store) MarkExtractionPending(reason string) error {
 // reason it was recorded with.
 func (s *Store) ExtractionPending() (string, bool, error) {
 	var reason string
-	err := s.db.QueryRow(`SELECT reason FROM extraction_pending WHERE id = 1`).Scan(&reason)
+	err := s.rdb().QueryRow(`SELECT reason FROM extraction_pending WHERE id = 1`).Scan(&reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
