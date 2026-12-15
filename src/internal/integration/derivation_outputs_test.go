@@ -100,7 +100,7 @@ func TestDerivationOutputsPinned(t *testing.T) {
 
 // loadGoldenStore stores the golden demo through the real pipeline (parse →
 // SaveExtracted → encounter windows → analytics.ComputeContextProgress) and returns the store,
-// the match id, the parsed extraction and the config Compute ran under.
+// the match id, the parsed extraction and the config ComputeContextProgress ran under.
 func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch, analytics.Config) {
 	t.Helper()
 	gst, gid, m, cfg, _ := loadDemoStore(t, demoPath, filepath.Join(t.TempDir(), "derivations.db"))
@@ -184,7 +184,7 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 	t.Helper()
 	gst, gid, _, cfg := loadGoldenStore(t)
 
-	// Every per-match derivation stamped the fingerprint Compute computed for
+	// Every per-match derivation stamped the fingerprint ComputeContextProgress computed for
 	// it: the stamp is what PR2's freshness will read, so it must match the
 	// registry's fingerprint under the same config and zone set.
 	mrow, err := gst.GetMatch(gid)

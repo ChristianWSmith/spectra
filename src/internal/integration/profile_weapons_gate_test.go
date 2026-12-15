@@ -174,7 +174,7 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	// whose stamps have no published fingerprint to match reads behind, and
 	// every metric('…') reference then yields NULL (the freshness predicate
 	// of store.metricValueFreshCond). The startup path publishes once
-	// (main.go), so a fixture that only runs Compute owes the same publish —
+	// (main.go), so a fixture that only runs ComputeContextProgress owes the same publish —
 	// the pattern runGoldenAnalytics in golden_test.go established here.
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)

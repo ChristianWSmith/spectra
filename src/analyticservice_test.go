@@ -1180,7 +1180,7 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		t.Fatalf("stamp current: %v", err)
 	}
 	// The import stamps the encounter build; these fixtures are behind for
-	// the Compute derivations only (a stale encounter build is rebuilt
+	// the ComputeContextProgress derivations only (a stale encounter build is rebuilt
 	// under the compute slot, not routed anywhere else).
 	for _, id := range []int64{id1, id2, id3} {
 		stampEncounterBuildLive(t, st, id)

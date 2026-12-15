@@ -58,7 +58,7 @@ func TestKillTagsTeamkillsNeverTrade(t *testing.T) {
 	}
 }
 
-// allKillTags is the full kill-tag pass of one match, as Compute runs it:
+// allKillTags is the full kill-tag pass of one match, as ComputeContextProgress runs it:
 // the pure kill tags (opening, traded, untraded) plus the trade rows of the
 // trade-kill rule, sorted. The death positions are synthetic: every death
 // tick has the victim dead and every other human alive at one point, so the
@@ -125,7 +125,7 @@ func TestPlayerRoundsTeamkillDeathNotTraded(t *testing.T) {
 // player_stats.trade_kills from the opportunity count. On the fixture B
 // kills X 4 s after X killed A, with B a living teammate of A within the
 // radius, so B has one trade kill at the default 5 s window and none at 1 s.
-// The stored column is read directly after each Compute.
+// The stored column is read directly after each ComputeContextProgress.
 func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	// File-backed (not :memory:) so the assertions can read the stored
 	// column through the store's read-only session.
@@ -254,14 +254,14 @@ func tradeFixture() *models.ExtractedMatch {
 func tradeF(v float64) *float64 { return &v }
 
 // testKillTags is KillTags under the synthetic death positions of
-// testDeathPositions: the answered set comes from tradeOppCounts, as Compute runs it.
+// testDeathPositions: the answered set comes from tradeOppCounts, as ComputeContextProgress runs it.
 func testKillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []PlayerRef, sides map[int]map[string]string) []KillTag {
 	_, _, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
 	return KillTags(events, rounds, players, sides, answered)
 }
 
 // testPlayerRounds is PlayerRounds under the synthetic death positions of
-// testDeathPositions: the answered set comes from tradeOppCounts, as Compute runs it.
+// testDeathPositions: the answered set comes from tradeOppCounts, as ComputeContextProgress runs it.
 func testPlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, cfg Config, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney) []PlayerRound {
 	_, _, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
 	return PlayerRounds(events, rounds, players, sides, money, answered)

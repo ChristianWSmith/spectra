@@ -102,7 +102,7 @@ func TestWeaponSpeedChangeReachesCounterStrafeShots(t *testing.T) {
 			t.Fatalf("GetAnalysisInput: %v", err)
 		}
 		if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
-			t.Fatalf("Compute: %v", err)
+			t.Fatalf("ComputeContextProgress: %v", err)
 		}
 	}
 	computeNow()

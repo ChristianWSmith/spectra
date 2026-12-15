@@ -130,7 +130,7 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// The zone counts read the kill and damage credit rows (kill_credit, damage_credit), so the
-	// fixture is analyzed the way an import is: the full Compute writes them.
+	// fixture is analyzed the way an import is: the full ComputeContextProgress writes them.
 	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}

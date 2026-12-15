@@ -49,7 +49,7 @@ func TestComputeContextProgressNilCallbackIsSafe(t *testing.T) {
 	}
 }
 
-// The progress units are the registry's: one per stamped derivation Compute
+// The progress units are the registry's: one per stamped derivation ComputeContextProgress
 // writes, then the career rebuild. A pass reports exactly that many stamps
 // (plus the rebuild announcement and the final 1), so a derivation added to or
 // dropped from the registry without its stamp moving here fails.

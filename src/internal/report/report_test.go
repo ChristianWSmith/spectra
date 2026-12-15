@@ -301,7 +301,7 @@ func TestRenderMatchSnapshot(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	// The Scoreboard's kill count is a stored metric row, written by the
 	// metric sweep rather than the analyze pass, so seed it as the metric
@@ -716,7 +716,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 
 	data, err := BuildMatchData(st, id)

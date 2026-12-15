@@ -1,6 +1,6 @@
 package analytics
 
-// The zone-event linkages (schema.sql event_zones): Compute writes them beside
+// The zone-event linkages (schema.sql event_zones): ComputeContextProgress writes them beside
 // grenade_links, resolved against the map's active zone set. A zone-set write
 // deletes the match's ZoneLinks stamp (store zoneSetChanged), and the recompute
 // batch re-links it; reads only read the stored rows. A map with no zone set
@@ -104,7 +104,7 @@ func TestComputeWritesZoneLinkages(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
 
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	rows := mustEventZones(t, st, id)
 	wantKeys := []string{
@@ -146,7 +146,7 @@ func TestComputeWritesZoneLinkages(t *testing.T) {
 func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
@@ -157,7 +157,7 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 		t.Fatalf("ZoneLinks stamp after a zone-set change = (ok %v, err %v); want deleted", ok, err)
 	}
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("Compute (recompute): %v", err)
+		t.Fatalf("ComputeContextProgress (recompute): %v", err)
 	}
 	rows := mustEventZones(t, st, id)
 	want := map[string]string{
@@ -193,7 +193,7 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("Compute (selected set): %v", err)
+		t.Fatalf("ComputeContextProgress (selected set): %v", err)
 	}
 	rows = mustEventZones(t, st, id)
 	if len(rows) != len(want) {

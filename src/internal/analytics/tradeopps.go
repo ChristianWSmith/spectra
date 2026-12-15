@@ -9,7 +9,7 @@ import (
 
 // Trade counts of one match (DESIGN 4.4), stored in match_trade_opps (the
 // forced subset beside it in match_trade_forced_opps) and in
-// trade_kill_tags by Compute. Every rules-derived value is STORED
+// trade_kill_tags by ComputeContextProgress. Every rules-derived value is STORED
 // at analyze time (AGENTS.md "Analysis-rule derived values"); this file is
 // the ONE implementation of the trade-kill rule and of its predicates.
 //

@@ -91,7 +91,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
 	// The seeded default is the calibration under test — do not SetConfig.
-	// Production always passes the stored config row into Compute
+	// Production always passes the stored config row into ComputeContextProgress
 	// (library.analyze, the recompute batch): mirror that here so the
 	// analyze-time trade-opp gate runs under the seeded radius.
 	seeded, err := st.GetConfig()
@@ -109,7 +109,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	// of store.metricValueFreshCond) — the stored trend rows, the folded
 	// per-weapon headshots and the scoreboard's match_kills all read empty.
 	// The startup path publishes once (main.go), so a fixture that only runs
-	// Compute owes the same publish — the pattern runGoldenAnalytics in
+	// ComputeContextProgress owes the same publish — the pattern runGoldenAnalytics in
 	// golden_test.go established here.
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)

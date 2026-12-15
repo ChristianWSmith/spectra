@@ -86,7 +86,7 @@ func TestEncounterWindowsWriteFailedStampLeavesNoRows(t *testing.T) {
 // encounter tables is judged stale through its EncounterBuild stamp; a metric
 // over kill_credit keeps its fresh rows. The match itself is behind (the
 // behind facet reads every stamped derivation), and a re-parse's save under
-// the new build clears it: Reprocess is the fix, not Compute.
+// the new build clears it: Reprocess is the fix, not ComputeContextProgress.
 func TestEncounterBuildBumpMarksOnlyEncounterReadersBehind(t *testing.T) {
 	s := mustOpenMemory(t)
 	m := seedReadyMatch(t, s, "enc-bump")

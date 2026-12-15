@@ -450,7 +450,7 @@ func heatEventZoneSquares() []models.Zone {
 // TestHeatEventsCarryStoredZones: a row's zone is the stored linkage of the role it plots
 // (heatZoneRole) — the attacker's position on a kill, the victim's on damage, and a grenade
 // row's own point plus its paired grenade event's side. The read serves the stored linkage
-// (reads never write one); analysis writes it in Compute.
+// (reads never write one); analysis writes it in ComputeContextProgress.
 func TestHeatEventsCarryStoredZones(t *testing.T) {
 	st, err := store.Open(t.TempDir() + "/heatzones.db")
 	if err != nil {

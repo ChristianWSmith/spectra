@@ -34,7 +34,7 @@ func seedTickRateMatch(t *testing.T, st *store.Store, name string, tickRate floa
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// Import writes the encounter windows and their EncounterBuild stamp;
-	// Compute never does, so the fixture stands in for the import step.
+	// ComputeContextProgress never does, so the fixture stands in for the import step.
 	fp, err := EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
@@ -82,7 +82,7 @@ func publishedTickRates(t *testing.T, st *store.Store) []float64 {
 
 // TestPublishedFingerprintsMatchEachMatchTickRate pins the tick-rate
 // dimension end to end: both matches are analyzed under the stored rules
-// (Compute stamps each at its own rate), the startup publish runs, and the
+// (ComputeContextProgress stamps each at its own rate), the startup publish runs, and the
 // behind facet lists NOTHING — the 128-tick match reads fresh at its own
 // rate and the default-rate match keeps its behavior.
 func TestPublishedFingerprintsMatchEachMatchTickRate(t *testing.T) {
@@ -98,7 +98,7 @@ func TestPublishedFingerprintsMatchEachMatchTickRate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
-	cfg := ConfigFrom(in.Config, in.Buy, 0) // Compute fills each match's rate from its row
+	cfg := ConfigFrom(in.Config, in.Buy, 0) // ComputeContextProgress fills each match's rate from its row
 	for _, id := range []int64{defaultID, otherID} {
 		if err := ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
 			t.Fatalf("ComputeContextProgress(%d): %v", id, err)
@@ -130,7 +130,7 @@ func TestRuleChangeSendsNonDefaultRateMatchBehind(t *testing.T) {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
 	if err := ComputeContextProgress(context.Background(), st, id, ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	if err := PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)

@@ -3,7 +3,7 @@
 // player-rounds, kill tags, utility pairings and the
 // economy view — from extracted events/rounds plus the versioned rules
 // config. Every function is unit-testable with synthetic event sets;
-// Compute is the store orchestration (read → derive → replace → career
+// ComputeContextProgress is the store orchestration (read → derive → replace → career
 // rebuild). The combat damage conversions are stored here as the
 // DamageCredit derivation (the which-damage-counts rule and its HP-capped
 // credit); they are no longer metric seeds — the dmg_no_kill /
@@ -62,7 +62,7 @@ import (
 
 // Config is the versioned rules input for the analytics pass. TickRate is
 // needed to convert the seconds-based windows (trade window, utility
-// pairing) into ticks — Compute fills it from the match row; a value <= 0
+// pairing) into ticks — ComputeContextProgress fills it from the match row; a value <= 0
 // means 64 (CS2's fixed simulation rate). TradeOppDistance is the
 // trade-opportunity radius (world units) the stored match_trade_opps
 // counts gate on — see tradeopps.go.
@@ -132,8 +132,8 @@ const DefaultTickRate = thresholds.UtilDefaultTickRate
 // rule field can never be dropped
 // from one call site. The economy READS (store.GetEconomy,
 // report.BuildMatchData) no longer construct a Config at all: they fetch
-// the classes Compute already derived under this config. tickRate <= 0
-// means "not known here": Compute then fills Config.TickRate from the
+// the classes ComputeContextProgress already derived under this config. tickRate <= 0
+// means "not known here": ComputeContextProgress then fills Config.TickRate from the
 // match row, and Config.tr falls back to DefaultTickRate (every current
 // caller passes 0 for that reason).
 func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) Config {

@@ -124,7 +124,7 @@ func TestKillCreditEquivalence(t *testing.T) {
 	mustExec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, post_match)
 		VALUES (?, 15, 900, 1, 'kill', ?, ?, 'ak47', 1)`, matchID, kcT1, kcCT1)
 
-	// The Go side reads the live events exactly as Compute does.
+	// The Go side reads the live events exactly as ComputeContextProgress does.
 	rows, err := loadLiveEvents(st, matchID)
 	if err != nil {
 		t.Fatalf("loadLiveEvents: %v", err)

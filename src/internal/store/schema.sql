@@ -492,7 +492,7 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- analysis-rule OUTPUT for ONE side of one counted round —
 -- the per-side chips and their why tooltips (Economy tab + match report).
 -- Owner ruling 2026-11-12 ("all-stored rule", AGENTS.md "Analysis-rule
--- derived values"): analytics.Compute derives them from the run's config
+-- derived values"): analytics.ComputeContextProgress derives them from the run's config
 -- at analyze time (store.ReplaceRoundSideClasses — the ONE writer) and
 -- every read (store.GetEconomy) fetches the stored row; the retired
 -- read-time fill (analytics.EconomyRows, which re-classified with the
@@ -503,7 +503,7 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- per-side grain the classification reads its equip from; round_classifications
 -- stays THE round-level classification home (its label feeds the round
 -- chips) and this table is its side-scoped extension, written in the SAME
--- Compute pass. A match analyzed before this table existed has NO rows:
+-- ComputeContextProgress pass. A match analyzed before this table existed has NO rows:
 -- the Economy view renders the honest "unknown" chip (its classChip
 -- fallback) and the force-buy summary counts 0 until a rules save moves
 -- the published fingerprints → the match goes behind → RecomputeAll, or a
@@ -512,7 +512,7 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- migrated). A NEW TABLE reaches every existing DB at Open; adding these
 -- as columns on round_classifications would NOT (the baseline only
 -- CREATEs), which is why the shape is a table.
--- `team` (metrics expansion §5) is stamped in the SAME Compute pass
+-- `team` (metrics expansion §5) is stamped in the SAME ComputeContextProgress pass
 -- through the sideparity teamKeyAt formula (rules.TeamKeyAt — the team's
 -- final side; '' for an unknown side): this row is side-grained, so it
 -- names one team, unlike the round-grain classification above it.
@@ -584,7 +584,7 @@ CREATE TABLE IF NOT EXISTS player_round_stats (
 );
 CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(match_id, steam_id);
 
--- Trade counts per player per match, written by analytics.Compute
+-- Trade counts per player per match, written by analytics.ComputeContextProgress
 -- (store.ReplaceTradeOpps — one transaction per table) under the match's
 -- rule version. Every rules-derived value is STORED at analyze time (AGENTS.md
 -- "Analysis-rule derived values"). Defined ABOVE the Tier-1 index block so
@@ -617,7 +617,7 @@ CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(m
 --
 -- The trade KILL count is not stored here: a kill by an opportunity within
 -- the window — and a forced window kill that received no opportunity — is
--- counted from trade_kill_tags (analytics.Compute), so the trade kills of a
+-- counted from trade_kill_tags (analytics.ComputeContextProgress), so the trade kills of a
 -- player never exceed opps for every player and match.
 --
 -- HUMANS ONLY (is_bot = 0): bots are not stored. SPARSE: a player with all
@@ -1093,7 +1093,7 @@ CREATE TABLE IF NOT EXISTS death_utility (
 
 -- The throw → detonation link of one grenade: the throw's event seq and the
 -- detonation's event seq (events.seq, unique per match). Written by analyze
--- (analytics.Compute) from the projectile entity id both events carry in
+-- (analytics.ComputeContextProgress) from the projectile entity id both events carry in
 -- detail_json, so it is the same link for every grenade of the match.
 CREATE TABLE IF NOT EXISTS grenade_links (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
@@ -1262,7 +1262,7 @@ CREATE TABLE IF NOT EXISTS aim_kill_rules (
 );
 
 -- Zone-event linkage: the zone each stored event and grenade row sits in, resolved
--- against the map's ACTIVE zone set at analyze time (analytics.Compute — written
+-- against the map's ACTIVE zone set at analyze time (analytics.ComputeContextProgress — written
 -- beside grenade_links, same pass). One row per (match, src, seq, role).
 --
 -- `src` is mandatory: it says WHICH TABLE `seq` names. 'event' is events.seq, but

@@ -1292,7 +1292,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 }
 
 // analyze runs analytics.ComputeContextProgress for one match under the stored config,
-// holding the compute lock for the WHOLE pass: Compute ends in
+// holding the compute lock for the WHOLE pass: ComputeContextProgress ends in
 // store.RebuildCareer, a read-modify-write over every match's
 // player_stats, so two overlapping Computes — this importer's N
 // concurrent jobs, or an import racing AnalyticsService's background
@@ -1325,7 +1325,7 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	// The encounter build runs next, under the import's own budget token (the
 	// import took it before the slot), when the match's EncounterBuild stamp is
 	// stale: a fresh import always is. Its rows and stamp commit together, and
-	// Compute's AimFacts reads them.
+	// ComputeContextProgress's AimFacts reads them.
 	if _, err := encbuild.EncounterBuildStep(im.st, matchID, im.encounterSource()); err != nil {
 		return err
 	}

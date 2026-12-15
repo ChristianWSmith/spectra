@@ -1,7 +1,7 @@
 package analytics
 
-// The derivation-stamp contract of Compute/ComputeForBatch (the DERIVATION
-// STAMPS note on Compute): a successful pass leaves the match current for
+// The derivation-stamp contract of ComputeContextProgress/ComputeForBatch (the DERIVATION
+// STAMPS note on ComputeContextProgress): a successful pass leaves the match current for
 // every stamp-checked derivation — including the zero-round no-op — and a
 // pass that fails mid-way leaves only the derivations whose replaces
 // committed, so the match reads behind and stays retryable.
@@ -51,7 +51,7 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// Import writes the encounter windows and their EncounterBuild stamp;
-	// Compute never does, so the fixture stands in for the import step.
+	// ComputeContextProgress never does, so the fixture stands in for the import step.
 	if err := saveEncounterWindowsForTest(st, id, nil, fps[store.EncounterBuildDerivation]); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestComputeLeavesMatchCurrent(t *testing.T) {
 		t.Fatal("match current before compute, want behind (never analyzed)")
 	}
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("Compute: %v", err)
+		t.Fatalf("ComputeContextProgress: %v", err)
 	}
 	if !stampsCurrent(t, st, id) {
 		t.Fatal("match behind after a successful compute, want current")
@@ -115,7 +115,7 @@ func TestComputeLeavesMatchCurrent(t *testing.T) {
 }
 
 // TestComputeZeroRoundNoOpLeavesMatchCurrent: a match with no extracted
-// rounds is a no-op (not an error) but Compute DID run under the live
+// rounds is a no-op (not an error) but ComputeContextProgress DID run under the live
 // fingerprints — it must stamp, otherwise such matches are "behind" forever
 // and every re-run-all churns them again.
 func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
@@ -139,7 +139,7 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus(ready): %v", err)
 	}
-	// Import's EncounterBuild stamp (zero windows still stamp); Compute never writes it.
+	// Import's EncounterBuild stamp (zero windows still stamp); ComputeContextProgress never writes it.
 	if err := saveEncounterWindowsForTest(st, id, nil, fps[store.EncounterBuildDerivation]); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 	}
 
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err == nil {
-		t.Fatal("Compute succeeded with utility_events dropped, want an error")
+		t.Fatal("ComputeContextProgress succeeded with utility_events dropped, want an error")
 	}
 	// The pass got PAST several replaces before dying (they commit per
 	// table) — proof the failure was mid-pass, not at the first write.

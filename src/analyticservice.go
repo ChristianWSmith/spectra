@@ -723,7 +723,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // analytics.ComputeContextProgress ends in store.RebuildCareer, a read-modify-write over
 // EVERY match's player_stats — two overlapping Computes could commit a
 // career rollup built from a pre-recompute snapshot (the store is
-// single-connection, but each Compute issues separate transactions). The
+// single-connection, but each ComputeContextProgress issues separate transactions). The
 // slot is SHARED with the import pipeline: main wires the same mutex
 // into library.Options.ComputeLock, so an import's analyze pass and a
 // background recompute never overlap either (they both end in that same
@@ -736,7 +736,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // no per-match career rebuild; the runner rebuilds career ONCE inside the
 // last batch member's slot hold (see submitBatch). Tradeoff, deliberate:
 // if the process dies mid-batch, that deferred rebuild never happens and
-// player_career stays stale until the next Compute (an import) or a match
+// player_career stays stale until the next ComputeContextProgress (an import) or a match
 // delete rebuilds it — no crash-recovery machinery is added for it.
 //
 // AnalysisProgressEvent / AnalysisDoneEvent are the two payloads; the
@@ -998,7 +998,7 @@ func (r *recomputeRunner) run(job runJob) {
 			// run). A failure rides THIS member's analysis-done: the
 			// members' own passes succeeded and are stamped; the
 			// rollup is what lagged (it self-heals on the next
-			// Compute or match delete).
+			// ComputeContextProgress or match delete).
 			if rbErr := batch.rebuild(); rbErr != nil && err == nil {
 				err = fmt.Errorf("rebuild career: %w", rbErr)
 			}

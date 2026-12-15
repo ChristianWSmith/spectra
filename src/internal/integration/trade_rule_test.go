@@ -91,13 +91,13 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 
-	// The extractor writes no trade kill rows: trade_kill_tags is empty before Compute.
+	// The extractor writes no trade kill rows: trade_kill_tags is empty before ComputeContextProgress.
 	pre, err := st.RunReadOnly(`SELECT COUNT(*) FROM trade_kill_tags WHERE match_id = ?`, []any{id}, 1, 0)
 	if err != nil {
-		t.Fatalf("count trade_kill_tags before Compute: %v", err)
+		t.Fatalf("count trade_kill_tags before ComputeContextProgress: %v", err)
 	}
 	if n, _ := pre.Rows[0][0].(int64); n != 0 {
-		t.Errorf("extractor stored %d trade kill rows, want 0 (Compute is the only writer)", n)
+		t.Errorf("extractor stored %d trade kill rows, want 0 (ComputeContextProgress is the only writer)", n)
 	}
 
 	// Default config: the stored value is the opportunity rule's count.
