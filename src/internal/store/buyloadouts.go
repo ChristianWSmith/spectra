@@ -63,14 +63,14 @@ func (s *Store) GetLoadouts() (models.BuyLoadouts, error) {
 // readers may all reach here) and ignores the one that loses the race.
 func (s *Store) seedLoadouts() error {
 	d := models.DefaultBuyLoadouts()
-	if err := s.insertLoadouts(s.db, d); err != nil {
+	if err := insertLoadouts(s.db, d); err != nil {
 		return fmt.Errorf("couldn't load the buy loadouts: %w", err)
 	}
 	return nil
 }
 
 // insertLoadouts writes one loadouts row (id = 1), ignoring a conflict.
-func (s *Store) insertLoadouts(q queryExec, l models.BuyLoadouts) error {
+func insertLoadouts(q queryExec, l models.BuyLoadouts) error {
 	ft, fc, xt, xc, err := encodeLoadouts(l)
 	if err != nil {
 		return err
