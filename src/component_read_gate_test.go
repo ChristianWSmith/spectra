@@ -12,6 +12,7 @@ import (
 // read surface refuses metric_values by name and names the replacement,
 // while a metric(...) reference (the freshness-checked read a component
 // reaches through getMetricValuesForMatch) still returns the stored value.
+// DATA-BOUNDARY-EXCEPTION-7 — A component may read RECORDS live through query(); a view never runs SQL for a STATISTIC; declared in PRODUCT.md carve-out 2 (component record reads).
 func TestComponentQueryRefusesMetricValuesMetricRefReadsFresh(t *testing.T) {
 	f := newSeededFixture(t)
 	x := f.save(t, models.MetricRow{Name: "comp_gate_source", Expr: refSource})

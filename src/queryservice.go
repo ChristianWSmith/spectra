@@ -130,6 +130,7 @@ func (s *QueryService) RecordHistory(sql string, ms int64, rows int, ok bool) {
 // read-only connection, unbounded like Run, with no history entry.
 // It runs OUTSIDE the run registry — CancelQuery interrupts a console
 // run only. Failures ride QueryResult.Err like Run's.
+// DATA-BOUNDARY-EXCEPTION-7 — A component may read RECORDS live through query(); a view never runs SQL for a STATISTIC; declared in PRODUCT.md carve-out 2 (component record reads).
 func (s *QueryService) ComponentQuery(sql string) (models.QueryResult, error) {
 	return query.New(s.st).ComponentRead(sql), nil
 }

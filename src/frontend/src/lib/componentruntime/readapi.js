@@ -3,6 +3,7 @@
 // module. ComponentFrame.svelte builds one per mounted component and
 // passes it as the reserved `spectra` prop beside the component's own
 // props; builtin and user components receive the same object.
+// DATA-BOUNDARY-EXCEPTION-7 — A component may read RECORDS live through query(); a view never runs SQL for a STATISTIC; declared in PRODUCT.md carve-out 2 (component record reads).
 //
 //   metric(name, binds)  stored values with their state word
 //   query(sql, binds)    a live read-only SQL read (no freshness)
