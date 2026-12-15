@@ -165,7 +165,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     fmtMs: 'milliseconds as seconds',
     fmtZeroDash: 'a count of nothing as a dash',
     followPlayer: 'open the replay following a player',
-    SQL_ROSTER: 'the match roster read (humans only, the default order)',
+    SQL_ROSTER: 'the match roster read (humans only, name order)',
     SQL_TEAMS: 'the team names read',
     chatClock: 'a chat line’s clock, RD-prefixed in a round',
     chatTag: 'a chat line’s speaker tag ([ALL], [CT], [T])',

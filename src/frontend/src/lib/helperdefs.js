@@ -239,12 +239,16 @@ const SQL_ECON =
 const SQL_SIDES =
   'SELECT round, steam_id, side FROM round_player_sides WHERE match_id = :match_id ORDER BY round ASC, steam_id ASC';
 export const SQL_TEAMS = 'SELECT side, name FROM teams WHERE match_id = :match_id';
+// SQL_ROSTER is one match's human roster, ordered by NAME — identity, never a
+// statistic. The roster's default display order (kills, then name) is drawn
+// client-side from the stored match_kills metric by the panel that lists the
+// roster in it (MatchRosters): a count computed in a view's own SQL is a
+// statistic, and counts are metrics (owner ruling, 2026-12-14).
 export const SQL_ROSTER =
   'SELECT ps.steam_id, p.name, p.side, ps.score FROM player_stats ps ' +
   'JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id ' +
   'WHERE ps.match_id = :match_id AND p.is_bot = 0 ' +
-  'ORDER BY (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq ' +
-  'WHERE e.match_id = ps.match_id AND kc.counts_as_kill = 1 AND e.attacker = ps.steam_id) DESC, p.name ASC';
+  'ORDER BY p.name ASC';
 
 // The shapers a match frame's reads share: the round objects of a rounds read,
 // the roster of a roster read, the team names of a teams read over that roster,

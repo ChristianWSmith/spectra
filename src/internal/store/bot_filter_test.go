@@ -54,9 +54,10 @@ func seedBotMatch(t *testing.T, s *Store) int64 {
 // victim cells) KEEP it and the replay roster carries it WITH its is_bot
 // flag (the replay exception needs the flag to pair the bot with the
 // player it replaces). The combat read this test used to walk retired
-// with the m3 migration (plan §7 M3); its humans-only half lives in
-// internal/metrics (TestSubjectStatementExcludesBots + the seed
-// equivalence's bot pin).
+// with the m3 migration (plan §7 M3); the humans-only rule it carried is
+// pinned by TestBotsExcludedFromRosterReads (here), internal/metrics/
+// teammate_metrics_test.go (a bot partner is never a teammate) and
+// internal/store/seed_macro_catalog_test.go (the HUMAN macros' expansions).
 func TestBotsExcludedFromRosterReads(t *testing.T) {
 	s := openMem(t)
 	id := seedBotMatch(t, s)
