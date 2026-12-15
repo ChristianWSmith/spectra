@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 	_ "modernc.org/sqlite"
 )
 
@@ -54,6 +55,14 @@ type Store struct {
 	// exists to reopen, so rdb() serves its reads from db itself (the read
 	// pool is never opened for it). Decided once in Open.
 	inMem bool
+	// w is the ordered writer that owns s.db for every write admitted
+	// through enqueue (plan 4.1). It is created at the end of Open —
+	// after the schema, backfill and restart repair, which still run
+	// synchronously on the write handle until step 2.8 turns them into
+	// ops — and closed first in Close, before any handle it uses.
+	// Reads fenced through it (fenced.go) see it nil only while Open is
+	// still running, when there are no pending ops to wait for.
+	w *writeback.Writer
 	// gate is the read gate the metrics package installs (SetValueReadGate):
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
@@ -80,7 +89,10 @@ func Open(path string) (*Store, error) {
 			}
 		}
 	}
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	// _txlock=immediate makes every BEGIN take SQLite's write lock up
+	// front (plan 4.2): the writer's batches hold the lock from their
+	// first statement, so a COMMIT never discovers a competing writer.
+	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
@@ -172,15 +184,32 @@ func Open(path string) (*Store, error) {
 		// burst would reopen them instead of reading.
 		h.SetMaxIdleConns(readPoolSize)
 	}
+	// The writer exists last: everything above ran synchronously on s.db
+	// (schema, backfill and the restart repair become ops in step 2.8),
+	// and from here every inTx write enqueues on the writer and waits —
+	// behavior unchanged for its callers, now through one ordered
+	// goroutine (plan 4.1). The read helpers fenced in fenced.go see a
+	// nil writer only before this line, when no op can be pending.
+	s.w = writeback.New(db, writeback.Options{Mode: writebackMode()})
 	return s, nil
 }
 
-// Close releases the store's read-only handles (CloseRO) and then the
-// write handle, so no read-only handle outlives the store.
+// Close releases the store in dependency order: the writer first (it
+// seals admission, discards pending Derived ops and drains through the
+// write handle, so it must stop before any handle closes), then the
+// read-only handles, then the write handle — so no read-only handle
+// outlives the store.
 func (s *Store) Close() error {
+	var werr error
+	if s.w != nil {
+		werr = s.w.Close()
+	}
 	roErr := s.CloseRO()
 	if err := s.db.Close(); err != nil {
 		return err
+	}
+	if werr != nil {
+		return werr
 	}
 	return roErr
 }

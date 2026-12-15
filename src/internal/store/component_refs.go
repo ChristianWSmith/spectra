@@ -101,7 +101,7 @@ func (s *Store) IsBuiltinComponent(name string) (bool, error) {
 
 // BuiltinComponentNames lists every seeded builtin component name.
 func (s *Store) BuiltinComponentNames() ([]string, error) {
-	rows, err := s.rdb().Query(`SELECT name FROM components WHERE origin = 'builtin' ORDER BY name`)
+	rows, err := s.query(`SELECT name FROM components WHERE origin = 'builtin' ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the builtin components: %w", err)
 	}

@@ -105,6 +105,10 @@ test: | frontend/dist
 
 lint: | frontend/dist
 	go tool golangci-lint run ./...
+	# the writeback payload rule (plan 4.4): a custom go/analysis
+	# analyzer can't load into golangci-lint's fixed govet set, so it
+	# runs through its own singlechecker driver over the same pattern.
+	go run ./cmd/applycheck ./...
 
 # test-full — THE canonical full suite (AGENTS.md "Canonical full suite"): Go vet, lint and tests,
 # then the frontend's test:all (the node unit suite, every DOM harness, the production build).

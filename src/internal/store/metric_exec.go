@@ -44,6 +44,12 @@ func (s *Store) QueryMetric(ctx context.Context, q string, args []any) (ROResult
 	if err := ValidateReadOnlySQL(q); err != nil {
 		return ROResult{}, err
 	}
+	// The metric path reads the stored tables on its own handle, so it
+	// fences explicitly (plan 4.3): no metric statement reads a table
+	// with a pending op writing to it.
+	if err := s.Fence(ctx, sqlTables(q)...); err != nil {
+		return ROResult{}, err
+	}
 	db, err := s.openRO(&metricROHandles, 0)
 	if err != nil {
 		return ROResult{}, err

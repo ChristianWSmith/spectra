@@ -181,7 +181,7 @@ func (s *Store) UpdateJob(id int64, status, stage string, progress float64, errM
 // label).
 func (s *Store) jobExists(id int64) (bool, error) {
 	var one int
-	err := s.rdb().QueryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
+	err := s.queryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -282,7 +282,7 @@ const jobsCols = `id, kind, path, status, progress, stage, error, created_at, st
 // an append-forever history table and this query never prunes it —
 // trimming the table itself is Tier 2 work.
 func (s *Store) ListJobs() ([]models.Job, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT ` + jobsCols + ` FROM jobs ORDER BY created_at DESC, id DESC LIMIT 200`,
 	)
 	if err != nil {

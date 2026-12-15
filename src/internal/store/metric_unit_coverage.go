@@ -125,7 +125,7 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version int, der
 			AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + `)`
 	}
 	var missing int
-	if err := s.rdb().QueryRow(`SELECT CASE WHEN `+unitsMissing+` THEN 1 ELSE 0 END`,
+	if err := s.queryRow(`SELECT CASE WHEN `+unitsMissing+` THEN 1 ELSE 0 END`,
 		metricID, version).Scan(&missing); err != nil {
 		return false, err
 	}
@@ -186,7 +186,7 @@ type UnitCoverageView struct {
 // answers for round and library shapes are computed here (one bounded EXISTS
 // each); match and steam shapes are answered per unit by ForMatch and ForSteam.
 func (s *Store) LoadUnitCoverage() (*UnitCoverageView, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		// The run form, as MetricCoverage reads it (see there).
 		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version, m.enabled
 		FROM metrics m
@@ -324,7 +324,7 @@ func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 // DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func (s *Store) MatchAnalysisFailed(matchID int64) (bool, error) {
 	var failed bool
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND status = 'failed')`, matchID,
 	).Scan(&failed); err != nil {
 		return false, fmt.Errorf("couldn't read the match's analysis state: %w", err)
@@ -340,7 +340,7 @@ func (s *Store) MatchAnalysisFailed(matchID int64) (bool, error) {
 // its own.
 func (s *Store) matchUnitRefused(matchID int64, derivs []string) (bool, error) {
 	var refused bool
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT EXISTS (SELECT 1 FROM matches m WHERE m.id = ? AND NOT `+stampsCurrentSQL("m.id", derivs)+`)`,
 		matchID,
 	).Scan(&refused); err != nil {
@@ -377,7 +377,7 @@ func (v *UnitCoverageView) ForMap(mapName string) ([]UnitCoverage, error) {
 // ready match and the metric has no fresh map run record for it.
 func (s *Store) mapUnitBehind(metricID int64, mapName string, version int) (bool, error) {
 	var missing int
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT CASE WHEN EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready' AND mt.map = ? AND `+officialMapSQL+`
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 				AND r.scope_steam_id = '' AND r.scope_round = 0 AND r.scope_map = mt.map
@@ -420,7 +420,7 @@ func (v *UnitCoverageView) ForSteam(steamID string) ([]UnitCoverage, error) {
 // metricValueFreshCond spells for the same unit).
 func (s *Store) matchUnitBehind(metricID, matchID int64, version int, derivs []string) (bool, error) {
 	var behind bool
-	if err := s.rdb().QueryRow(`SELECT EXISTS (SELECT 1 FROM matches mt WHERE mt.id = ? AND mt.status = 'ready'
+	if err := s.queryRow(`SELECT EXISTS (SELECT 1 FROM matches mt WHERE mt.id = ? AND mt.status = 'ready'
 		AND NOT (`+stampsCurrentSQL("mt.id", derivs)+` AND EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
 			AND r.scope_steam_id = '' AND r.scope_round = 0
 			AND r.metric_version >= ?)))`,
@@ -434,7 +434,7 @@ func (s *Store) matchUnitBehind(metricID, matchID int64, version int, derivs []s
 // player is a human of a ready match and has no fresh career run record.
 func (s *Store) steamUnitBehind(metricID int64, steamID string, version int) (bool, error) {
 	var behind bool
-	if err := s.rdb().QueryRow(`SELECT EXISTS (SELECT 1 FROM players p JOIN matches mt ON mt.id = p.match_id
+	if err := s.queryRow(`SELECT EXISTS (SELECT 1 FROM players p JOIN matches mt ON mt.id = p.match_id
 		WHERE mt.status = 'ready' AND p.is_bot = 0 AND p.steam_id = ?
 		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 			AND r.scope_steam_id = p.steam_id AND r.scope_round = 0
@@ -459,7 +459,7 @@ func (s *Store) MatchesPending(matchIDs []int64) (map[int64]bool, error) {
 	if len(matchIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		// The run form, as MetricCoverage reads it (see there).
 		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version
 		FROM metrics m

@@ -27,7 +27,7 @@ type ThrowFact struct {
 
 // ThrowRaws reads a match's grenade_throw rows (the raw facts ThrowFacts derives from).
 func (s *Store) ThrowRaws(matchID int64) ([]ThrowRaw, error) {
-	rows, err := s.rdb().Query(`SELECT seq, tick, COALESCE(detail_json, '') FROM events WHERE match_id = ? AND kind = ? ORDER BY seq ASC`,
+	rows, err := s.query(`SELECT seq, tick, COALESCE(detail_json, '') FROM events WHERE match_id = ? AND kind = ? ORDER BY seq ASC`,
 		matchID, models.EventGrenadeThrow)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the grenade throws: %w", err)

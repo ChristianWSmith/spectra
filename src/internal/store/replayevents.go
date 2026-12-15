@@ -90,7 +90,7 @@ func ExtractedBlindFlashes(em *models.ExtractedMatch) []BlindFlash {
 // import observed, which is what events.json holds. The analysis producer
 // (library.RewriteReplayRounds) patches the document with these values.
 func (s *Store) ChatRounds(matchID int64) (map[int64]int, error) {
-	rows, err := s.rdb().Query(`SELECT id, round FROM chat WHERE match_id = ?`, matchID)
+	rows, err := s.query(`SELECT id, round FROM chat WHERE match_id = ?`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the chat rounds: %w", err)
 	}
@@ -117,7 +117,7 @@ func (s *Store) ChatRounds(matchID int64) (map[int64]int, error) {
 // The round column is the ATTRIBUTED round once analysis has run (see
 // ChatRounds).
 func (s *Store) SoundRounds(matchID int64) ([]int, error) {
-	rows, err := s.rdb().Query(`SELECT round FROM sound_events WHERE match_id = ? ORDER BY tick, rowid`, matchID)
+	rows, err := s.query(`SELECT round FROM sound_events WHERE match_id = ? ORDER BY tick, rowid`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the sound rounds: %w", err)
 	}
@@ -142,7 +142,7 @@ func (s *Store) SoundRounds(matchID int64) ([]int, error) {
 // store.ExtractedGenericEvents' RowID). The round column is the ATTRIBUTED
 // round once analysis has run (see ChatRounds).
 func (s *Store) GenericRounds(matchID int64) (map[int64]int, error) {
-	rows, err := s.rdb().Query(`SELECT round FROM generic_events WHERE match_id = ? ORDER BY rowid`, matchID)
+	rows, err := s.query(`SELECT round FROM generic_events WHERE match_id = ? ORDER BY rowid`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the generic rounds: %w", err)
 	}

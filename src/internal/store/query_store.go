@@ -242,6 +242,13 @@ func (s *Store) ReadUnbounded(q string, args []any) (ROResult, error) {
 // deadline failure and is 0 when ctx carries no deadline (a cancel is
 // worded by ctxErr regardless of it). The statement is already validated.
 func (s *Store) runRO(ctx context.Context, q string, args []any, limit, timeoutMS int) (ROResult, error) {
+	// The one fence for every read-only surface routed through here —
+	// RunReadOnly, the console's RunConsole and the component reads' //
+	// ReadUnbounded — before the statement touches its own handle
+	// (plan 4.3; internal/query's session reaches it through RunConsole).
+	if err := s.Fence(ctx, sqlTables(q)...); err != nil {
+		return ROResult{}, err
+	}
 	db, err := s.roDB()
 	if err != nil {
 		return ROResult{}, err
@@ -562,7 +569,7 @@ func ValidateReadOnlySQL(q string) error {
 // sqlite_master and are bound, never interpolated). Notes are attached
 // later by internal/query.
 func (s *Store) Schema() ([]models.SchemaTableRow, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT name FROM sqlite_master
 		 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
 		 ORDER BY name ASC`,
@@ -597,7 +604,7 @@ func (s *Store) Schema() ([]models.SchemaTableRow, error) {
 }
 
 func (s *Store) schemaColumns(table string) ([]models.SchemaColumnRow, error) {
-	rows, err := s.rdb().Query(`SELECT name, type FROM pragma_table_info(?)`, table)
+	rows, err := s.query(`SELECT name, type FROM pragma_table_info(?)`, table)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the schema columns for %s: %w", table, err)
 	}
@@ -653,7 +660,7 @@ func (s *Store) ListQueryHistory(limit int) ([]models.QueryHistoryRow, error) {
 	if limit <= 0 {
 		limit = QueryHistoryCap
 	}
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT id, `+queryHistoryCols+` FROM query_history
 		 ORDER BY id DESC LIMIT ?`, limit,
 	)
@@ -756,7 +763,7 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 	// limit+1: the extra row is the "there is more" probe, never returned.
 	fmt.Fprintf(&b, " ORDER BY name ASC LIMIT %d", limit+1)
 
-	rows, err := s.rdb().Query(b.String(), args...)
+	rows, err := s.query(b.String(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the saved queries: %w", err)
 	}
@@ -799,7 +806,7 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 		return models.SavedQueryRow{}, fmt.Errorf("couldn't save the query: %w", err)
 	}
 	var r models.SavedQueryRow
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, id,
 	).Scan(&r.ID, &r.Name, &r.Description, &r.SQL, &r.CreatedAt); err != nil {
 		return models.SavedQueryRow{}, fmt.Errorf("couldn't save the query: %w", err)
@@ -827,7 +834,7 @@ func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error
 		return models.SavedQueryRow{}, err
 	}
 	var r models.SavedQueryRow
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, q.ID,
 	).Scan(&r.ID, &r.Name, &r.Description, &r.SQL, &r.CreatedAt); err != nil {
 		return models.SavedQueryRow{}, fmt.Errorf("couldn't update the query: %w", err)
