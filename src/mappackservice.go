@@ -90,7 +90,7 @@ func throttledStage(window time.Duration, emit func(AssetProgressEvent), family,
 	if emit == nil {
 		return nil
 	}
-	// mu guards last and the emit itself: ExtractMapPacks' per-map pool
+	// mu guards last and the emit itself: the map-pack extraction's per-map pool
 	// completes maps on several goroutines, so callbacks may arrive
 	// concurrently. Serializing here keeps `last` race-free (clean
 	// under -race) and guarantees one emission at a time — the callback

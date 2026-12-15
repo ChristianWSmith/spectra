@@ -171,8 +171,8 @@ type packSource struct {
 	Note string `json:"note"`
 }
 
-// ExtractOption customizes one extraction run of the three extractors —
-// ExtractMapPacks, ExtractIcons and ExtractSounds. A caller that passes
+// ExtractOption customizes one extraction run of the four extractors —
+// ExtractMapPacksAndGeometry, ExtractIcons, ExtractSounds and ExtractWeaponData. A caller that passes
 // no options gets today's behaviour exactly (zero extractConfig).
 type ExtractOption func(*extractConfig)
 
@@ -273,9 +273,9 @@ func WithBudget(b *budget.Budget) ExtractOption {
 	return func(c *extractConfig) { c.budget = b }
 }
 
-// extractMu serializes the THREE public extractors — ExtractMapPacks,
-// ExtractIcons and ExtractSounds. They all write into the shared app
-// data dir, and the app has three concurrent triggers: the launch
+// extractMu serializes the FOUR public extractors — ExtractMapPacksAndGeometry,
+// ExtractIcons, ExtractSounds and ExtractWeaponData. They all write into the
+// shared app data dir, and the app has three concurrent triggers: the launch
 // prompt's accept, Settings' "Extract all CS2 assets", and Replay's
 // background icon auto-extract. Interleaved runs would race on the
 // output directories (a pack dir half-written while another run's
@@ -285,7 +285,8 @@ func WithBudget(b *budget.Budget) ExtractOption {
 // is never re-entered).
 var extractMu sync.Mutex
 
-// ExtractMapPacks extracts every official-map radar from the CS2 install
+// The map-pack pass (the pack half of ExtractMapPacksAndGeometry)
+// extracts every official-map radar from the CS2 install
 // at cs2Dir into outDir (created if needed), one subdirectory per map.
 // Existing packs are overwritten (idempotent re-extract after game
 // updates). Individual map failures are reported in errs but don't abort
@@ -310,7 +311,7 @@ type GeometryOutcome struct {
 	Notes   []string
 }
 
-// ExtractMapPacksAndGeometry runs ExtractMapPacks and, when WithRenderGeometry
+// ExtractMapPacksAndGeometry runs the map-pack pass and, when WithRenderGeometry
 // is set, each supported map's render geometry (ExtractRenderGeometry) under
 // the SAME per-map job and work token: a map's job takes one token and does
 // its pack and its geometry before releasing it. The pack job also writes the
@@ -446,7 +447,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// decode+upscale+PNG work runs on poolSize() goroutines. The three
 	// asset FAMILIES stay sequential and extractMu stays at every entry
 	// (it is the cross-run serializer); this pool only parallelizes
-	// WITHIN one ExtractMapPacks run.
+	// WITHIN one pack-extraction run.
 	//
 	// Results are collected per job INDEX and merged in job order after
 	// the pool drains, so maps/errs land in exactly the serial order
@@ -590,7 +591,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	return maps, geo, errs, nil
 }
 
-// poolSize is the per-map worker count for ExtractMapPacks' pool —
+// poolSize is the per-map worker count for the map-pack pass's pool —
 // budget.MachineTokens, THE thread ladder (documented there once: rung
 // 1 is Go's execution parallelism GOMAXPROCS(0), container-quota
 // aware; rung 3, the single-threaded floor, is that helper's n < 1
@@ -605,7 +606,7 @@ func poolSize() int {
 }
 
 // runJobs runs fn over every index 0..n-1 with at most workers
-// goroutines in flight — the pool ExtractMapPacks dispatches its map
+// goroutines in flight — the pool ExtractMapPacksAndGeometry dispatches its map
 // jobs through. Workers pull the next index from one atomic counter
 // (work handed out on demand, no static split), fn runs concurrently
 // and must be safe for that, and every index runs exactly once. The
@@ -645,7 +646,7 @@ func runJobs(workers, n int, fn func(i int)) {
 // map's name BEFORE its extraction starts — inside the worker's
 // machine-work-token hold (see the pool closure) — the seam the pool
 // tests use to observe genuinely in-flight maps (a barrier through the
-// REAL ExtractMapPacks entry point, not a sleep). Set it before a run
+// REAL ExtractMapPacksAndGeometry entry point, not a sleep). Set it before a run
 // and restore it after the run returns (the pool has drained by then),
 // so concurrent test goroutines never race on the variable.
 var extractJobHook func(mapName string)

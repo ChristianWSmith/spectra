@@ -558,7 +558,7 @@ func runImport(path string) {
 }
 
 // handleMapPack serves user-extracted radar map packs from the app data
-// dir (written by MapPackService.ExtractMapPacks) over the asset server:
+// dir (written by MapPackService.ExtractAll) over the asset server:
 //
 //	/api/mappack/<map>/meta.json    pack manifest (assembled from the store: the
 //	                                map_packs row and the extracted zone set)
