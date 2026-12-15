@@ -404,7 +404,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   open a framework update window.
 - **Prefs:** keys live in `prefs.go`; the kvstore is created with
   `AutoSave: true` so every write is durable immediately (a crash must not
-  lose state).
+  lose state). The kvstore (`prefs.go`) is the durable record of every
+  preference. Five pre-paint caches (theme, font-size, colorblind,
+  animations, css-overrides) keep a synchronous localStorage copy read
+  before boot so the first paint is right; the kvstore value is
+  reconciled after boot. Never view or navigation state.
+  DATA-BOUNDARY-EXCEPTION-9.
 - **version.go stays stamp-only.** The CI stamp step replaces the file
   wholesale.
 - **`build/config.yml` is the identity file.** After changing `info:`, run
@@ -857,29 +862,20 @@ Design notes (bend nothing):
 - **Utility prices come from the extracted game data** (`equipment_prices`), never from code. A held utility kind with no price is NULL in `death_utility` (`DeathUtility` leaves `Value` and `Total` nil), never $0.
 - **Free spawn pistol.** A default sidearm counts as free gear ($200) when its original owner (`m_OriginalOwnerXuid`) is unrecorded, is the holder (self-owned), or played on the holder's side that round; it is EXCLUDED ($0) only when the owner is known and was on the other side that round, or is absent from the round's roster. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853); code: `analytics/lossbonus.go` `FreePistols`' owner predicate.
 
-Replay presentation policy (display behaviour, not game facts; it stays in Replay):
-- **Decoy fake-gunshot schedule** is a display effect. `lib/replay/decoy.js` `decoyShotSchedule` generates the noise cadence after the decoy's activation; no game event is the shot.
-- **Round cut.** `lib/replay/roundcut.js` cuts lingering smoke and fire at the next `round_start`. This is display policy, and no module cuts an entity at `round_end`.
-- **Footstep sound fallback.** `lib/replay/sfx.js` plays a footstep sound with a fixed volume and default when a fader is unset (`MUTE_DEFAULTS`). A Replay sound effect; the step events are stored.
-- **C4 beep curve.** `lib/replay/sfx.js` schedules the C4 beep cadence after the planted event, like the decoy shots (`lib/replay/decoy.js`). A Replay sound effect; no game event is the beep.
-- **Freeze-time filtering of Replay cues** is display timing: `lib/replay/sfx.js`, `lib/replay/decoy.js` and `lib/replay/bullets.js` drop cues that sit inside a round's freeze window. The freeze predicate they apply (`lib/rounds.js` `inFreezeTime`) is canonical and belongs to the presence heatmap rule (see **Presentation policy** below).
+Display transforms (display behaviour, not game facts; owner rulings 2026-12-13, 2026-12-14):
 
-Presentation policy (display behaviour over stored or raw values, not game facts; these stay in the frontend except the two server-side heatmap entries below, and are listed here so the rule is written down, owner rulings 2026-12-13, 2026-12-14):
-- **Opponents and Teammates with-vs-without diff.** The panel subtracts two stored metric values to show the difference's sign and size. The values are stored; only the subtraction and its colour (`diffTone`) are display.
-- **Heatmap zone K/D split.** `components/HeatmapCard.svelte` colours a zone's K/D red or green by `signedRampCss` (`lib/heatramp.js`) at 1.0. A display threshold; the K/D itself is stored.
-- **Economy verdict label.** `lib/econ.js` `verdictOutcome` shows the stored `underdog` verdict as the word "upset". The verdict is stored (`round_side_classes.verdict`); only the label is display.
-- **Trend rolling mean.** `TrendPanel` draws a rolling mean over `ROLL` (10) rounds or matches. A display smoothing window; the plotted series is stored.
-- **Library scoreline colouring.** `lib/views/Library.svelte` colours a match's score line by its stored winner (`matches.winner_team`). Display only.
-- **Win rate notability.** The career profile's notable win-rate difference is a display rule: the stored `profile_winrate_delta` and `profile_winrate_baseline_sd` (unthresholded, sd 0 for a one-match baseline) are the stored values, and a difference is notable when its absolute value is at least the sd and the sd is above 0. A view that shows the notability applies this rule; no metric SQL does (the former `profile_winrate_notable` thresholded at read time). No view reads the pair yet.
-- **Heatmap region filter sign.** `lib/heatmapshared.js` `regionFilter` picks the K/D sign for a region's filter. Display only.
-- **Heatmap raster bucketing runs in the service** (owner, 2026-12-14). The presence/heatmap raster buckets raw import facts (positions/frames) into cells server-side for display — rule 2's bucketing executed in the service, because the cells are bounded by the data's own extents, not by a fetched row set (a view can neither fetch the analysis sidecar's frames nor know the bounds first: `heatmap.go` `heatmapRaster`, `analyticservice.go` `GetHeatmap` / `presenceRaster`). Its grid is never stored, never freshness-tracked and never shared with another surface (the report dumps exclude the heatmap tabs, `internal/report/*_dump.go`; the frontend's heatmap reads are uncached, `lib/services.js` `getHeatmap`).
+A surface may transform a stored or raw value for display only if the transform never changes the stored number, is never stored itself, and is never shared with another surface; Replay's cadence effects (decoy schedule, C4 beep curve, cue timing — freeze drops and match-point jump re-fires included) additionally claim no game event.
+
+Exceptions that are not display transforms:
+
+- **Heatmap raster bucketing runs in the service** (owner, 2026-12-14; DATA-BOUNDARY-EXCEPTION-6). The presence/heatmap raster buckets raw import facts (positions/frames) into cells server-side for display — rule 2's bucketing executed in the service, because the cells are bounded by the data's own extents, not by a fetched row set (a view can neither fetch the analysis sidecar's frames nor know the bounds first: `heatmap.go` `heatmapRaster`, `analyticservice.go` `GetHeatmap` / `presenceRaster`). Its grid is never stored, never freshness-tracked and never shared with another surface (the report dumps exclude the heatmap tabs, `internal/report/*_dump.go`; the frontend's heatmap reads are uncached, `lib/services.js` `getHeatmap`).
 - **Presence excludes freeze time — a rule of the presence heatmap** (owner, 2026-12-14). Presence (dwell) skips every frame inside a round's freeze window; that is part of the definition of presence, not a display choice. The canonical rule is `frontend/src/lib/rounds.js` `inFreezeTime` / `freezeWindowAt`, and `analyticservice.go` `inFreezeTime` is its Go twin (the raster runs server-side, so the service needs its own copy). Each side has its own pinning test with the same cases (`heatmap_kinds_test.go` `TestInFreezeTimeWindowRule` and `lib/rounds.test.js` `inFreezeTime`); no single test runs both implementations against one shared fixture. The frontend twin's Replay consumers are the sound/decoy/bullet display timings (`replay/sfx.js`, `replay/decoy.js`, `replay/bullets.js`), and **any future Replay dwell/presence surface must apply the freeze rule** (owner, 2026-12-14).
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
 
-**Nothing but Replay reads the replay sidecar** (`internal/sidecar`, served by `main.go` `handleSidecar` and `voiceservice.go`). **Replay reads nothing but the replay sidecar.** The reason: Replay's performance needs may change, and no other subsystem may couple to its storage format or sampling. Analysis-side readers (heatmaps, floor learning, encounter building) use the separate **analysis sidecar** (`internal/asidecar`). The two contracts evolve independently; the small amount of duplicated data is accepted. Import and analysis own facts, the sidecar owns availability, Replay owns presentation. There are no DB fallbacks: missing data is an honest "unavailable" state.
+**Nothing but Replay reads the replay sidecar** (`internal/sidecar`, served by `main.go` `handleSidecar` and `voiceservice.go`). **Replay reads no DATA but the replay sidecar.** Static game assets, Replay-owned UI state (prefs, saved filters) and app glue (event subscriptions, dialogs, error formatting) are not data reads and fall outside the rule by definition; the import ratchet lists them so any new read fails closed. One-to-one governs which subsystem parses the data, not which view may trigger a sanctioned loading-ladder warm — Match's tier-1 preload may fetch sidecar documents (`Match.svelte` `preloadReplay`). The reason: Replay's performance needs may change, and no other subsystem may couple to its storage format or sampling. Analysis-side readers (heatmaps, floor learning, encounter building) use the separate **analysis sidecar** (`internal/asidecar`). The two contracts evolve independently; the small amount of duplicated data is accepted. Import and analysis own facts, the sidecar owns availability, Replay owns presentation. There are no DB fallbacks: missing data is an honest "unavailable" state.
 
-Documented exceptions (owner rulings, 2026-12-13). These are the ONLY non-sidecar sources Replay may read:
+Not data reads (owner rulings, 2026-12-13). These are the ONLY non-sidecar sources Replay may read:
 - **Static game assets**, read-only presentation assets: map-pack radar and layer images (`/api/mappack/`, `/maps/`), the map-pack notice (`/api/mappack/<map>/notice.json`, availability on this machine, evaluated per request with no DB), door geometry (`/api/doorgeom/`), and icon and sound manifests and banks (`/api/icons/`, `/api/sounds/`).
 - **Replay-owned UI state**: Replay's prefs (layers, volumes, mutes, skip-freeze) and its saved landmark filters live in Replay's own prefs store, which is neither SQLite nor the sidecar. Volumes shared with Settings stay shared prefs.
 - **App glue that is not data**: event subscriptions, file-save dialogs and error formatting (the `allowed` rows in the ratchet).
@@ -898,7 +894,7 @@ The stream's contents (`internal/sidecar/analysis.go`, `analysis.json`): `kills`
 Enforced by:
 - `internal/sidecar/boundary_test.go`, covering importers and Replay-serving code with no store access;
 - `sidecar_route_test.go`, which serves every stream with an empty DB;
-- `frontend/src/lib/replay-sidecar-boundary.test.js`, a ratchet over Replay's import closure. It fails on new reads and on stale entries. Its remaining rows carry their SIDECAR wave and shrink to the exceptions above.
+- `frontend/src/lib/replay-sidecar-boundary.test.js`, a ratchet over Replay's import closure. It fails on new reads and on stale entries. Its remaining rows carry their SIDECAR wave and shrink to the non-data reads above.
 
 ### Adding a threshold (one source of truth)
 
@@ -917,6 +913,11 @@ copies all derive from that registry. To add or change a threshold:
   (`frontend/src/lib/docs/manuals/metric-language.js`); `TestManualListsEveryConstMacro` pins it.
 - A value change reaches an existing database's metric SQL only through a wipe:
   `fillRunExprs` fills `run_expr` only where it is empty.
+
+Replay's display estimates are not thresholds: single-copy presentation
+constants over stored rows (smoke/fire fallback durations) live beside
+their renderer and are never registered — stamping them would invent a
+fact. DATA-BOUNDARY-EXCEPTION-10.
 
 ### Adding a user-settable analysis value (analysis_settings)
 
@@ -1009,7 +1010,7 @@ Canonical homes (extend these, don't fork them):
 | CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — Settings and MapPackPrompt both delegate; views own only their busy/progress/refresh rendering |
 | CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The run's OTHER signals are `rulesChanged` and `geometryChanged` (`ExtractAllOutcome`): `extractAll` kicks exactly one background recompute after the run when either is set — **Freshness**. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
-| Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every sustained heavy unit (import job / asset map job / visibility analysis run) takes ONE token BEFORE the compute lock, never after; analysis (recompute runs) takes the compute lock only, no token — owner exception (2026-12-14): visibility analysis (the encounter build, which loads render geometry) takes one token before the slot, every other analysis run stays token-less; nil budget = unbudgeted no-op (the test seam) |
+| Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every run that leases external resources (import jobs, asset map jobs, visibility analysis — any run that loads render geometry or extracts assets) takes ONE work token BEFORE the compute lock; an analysis run that leases nothing takes the compute slot only; token-before-slot is the lock order either way; nil budget = unbudgeted no-op (the test seam) |
 | Shared metric SQL fragments | `internal/store/{clutch,kill,damage,player,rollup}_sql.go` + the `schemaFragments` table in `schema.go` — THE one copy of each shared piece of builtin SQL (the clutch CTE, the counted-kill CTE, the counted-damage pair, the player_stats column preamble, the per-match rollup open and close; the counted-kill fold's EK (counted kill), EKR (per-round kill count), AK (counted assist) and ROUND (round-grain kill) CTEs; the round-grain counted-damage pair). A seed expr holds the `{{…}}` placeholder; applySchema splices the text in, so the stored expr is the complete formula. Never re-type a copy in schema.sql |
 | Stored-value cell presentation | `frontend/src/lib/metricstate.js` `metricPresentation` (value, dash or state) — THE one mapping from a read to what a cell shows, used by the profile `cell` and the match `matchPres`; drawn by `components/MetricCell.svelte` as the stored number or a dot (blue pending, yellow no-data, red failed — the `chip` kind it returns is the red one only; a metric's state word is worn by the Builder's `StatusChip`, quantified with `metricProgressFrac`/`metricProgressStage`) |
 | Load that must not apply late | `frontend/src/lib/current.js` `whileCurrent` — the effect body for a load that depends on its inputs; `isCurrent()` gates the result. Never re-add a `let live = true` flag inline |
