@@ -35,10 +35,12 @@ func publishedFps(t *testing.T, st *Store) map[string]string {
 // of the extraction's database write: a changed price set is the rule-input
 // change — it PUBLISHES the fingerprints it carries EXACTLY once and
 // reports the run as rulesChanged (the flag the frontend's extractAll wrapper
-// reads to kick one background recompute) — while a weapon-stat change
-// publishes nothing (rulesChanged stays false: nothing in the analysis pass
-// reads weapons). An identical set of either kind is not a change, and a
-// price-only run reports the flag too.
+// reads to kick one background recompute) — while a weapon-stat change never
+// reports rulesChanged (only a price change does) and, in these tests, the
+// write carries no fingerprints (Fingerprints: nil — the seam that publishes
+// nothing; production's caller computes them from the new weapon speeds and
+// they move the AimFacts fingerprint, see ApplyExtraction). An identical set
+// of either kind is not a change, and a price-only run reports the flag too.
 func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 	st := openMem(t)
 	base := publishedFps(t, st)
@@ -77,7 +79,7 @@ func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 		t.Fatalf("first apply: %v", err)
 	}
 	if moved {
-		t.Error("a weapon-only run reported rulesChanged, want false (weapons never move the fingerprints)")
+		t.Error("a weapon-only run reported rulesChanged, want false (only a price change sets it; this write carried no fingerprints)")
 	}
 	if got := publishedFps(t, st); !maps.Equal(got, base) {
 		t.Errorf("fingerprints after the first weapon set = %v, want unchanged %v", got, base)
@@ -124,8 +126,11 @@ func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 
 // TestWeaponOnlyExtractionMarksOnlyWeaponMetrics pins the other half of the
 // split: a weapon-stat change marks the weapons-touching metrics behind and
-// moves NOTHING else — the published fingerprints stay put (so no match goes
-// behind and the run never reports rulesChanged), and a
+// moves NOTHING else in THIS write — the test calls ApplyExtraction with
+// Fingerprints: nil (the seam that publishes nothing, so the published set
+// stays put and no match goes behind HERE; production's caller, extractdb.go,
+// carries prospective fingerprints and a speed change moves AimFacts) — and
+// the run never reports rulesChanged (only a price change sets it). A
 // player_stats-touching metric stays fresh.
 func TestWeaponOnlyExtractionMarksOnlyWeaponMetrics(t *testing.T) {
 	st := openMem(t)
