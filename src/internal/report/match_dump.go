@@ -3,6 +3,7 @@ package report
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -15,16 +16,19 @@ import (
 // each panel is a table. The Positioning tab (the heatmaps), the Reports tab
 // and the charts (the economy curve, the round grid) are not in the dump.
 //
-// Every value is a Go read: the roster (store.GetMatchRoster, the frontend's
-// SQL_ROSTER), the scoreboard, rounds, economy, clutches, utility and kill
-// tags (store.GetScoreboard, GetRounds, GetEconomy, ClutchRows, GetUtility,
-// GetKillTags), and the match-grain metric rows (store.GetMetricValuesForMatch,
-// one read for the whole dump).
+// Every value is a Go read: the roster (store.GetMatchRoster — SQL_ROSTER's
+// NAME order; a count computed in a store query at read is a statistic, and
+// counts are metrics), the scoreboard, rounds, economy, clutches, utility and
+// kill tags (store.GetScoreboard, GetRounds, GetEconomy, ClutchRows,
+// GetUtility, GetKillTags), and the match-grain metric rows
+// (store.GetMetricValuesForMatch, one read for the whole dump).
 //
-// Ordering ports the view's rules: the top players by the summed favourable
-// z-scores, ADR as the tie-break; the scoreboard by kills, then the roster
-// order; the rosters, duels, trades and aim in roster order within each team
-// block (CT, T, then any player with no side).
+// Ordering ports the view's rules: the roster in the default order (kills,
+// then name — the stored match_kills metric, the same sort MatchRosters.svelte
+// applies to SQL_ROSTER), the top players by the summed favourable z-scores,
+// ADR as the tie-break; the scoreboard by kills, then the roster order; the
+// rosters, duels, trades and aim in roster order within each team block (CT,
+// T, then any player with no side).
 
 // matchZ is one top-player card's favourable z-score and the base metric it
 // shows (MatchOverview.svelte Z_METRICS).
@@ -225,6 +229,24 @@ type matchBlock struct {
 	players     []matchPlayer
 }
 
+// orderRosterByKills sorts the roster into the view's default order (kills,
+// then name): the stored match_kills metric descending, a player with no stored
+// value last (sortRows' missing-value rule), the incoming name order breaking
+// ties — MatchRosters.svelte does the same over SQL_ROSTER's name order with
+// sortRows([{key:'match_kills', desc:true}]). A stable sort keeps that name
+// order for the ties and for the value-less tail, so the rows a metric read
+// cannot rank sit in name order, never in an arbitrary one.
+func orderRosterByKills(players []matchPlayer, m *metricSet) {
+	sort.SliceStable(players, func(i, j int) bool {
+		vi, oi := m.value("match_kills", players[i].steam, "")
+		vj, oj := m.value("match_kills", players[j].steam, "")
+		if !oi || !oj {
+			return oi && !oj // a missing value sorts last in both directions
+		}
+		return vi > vj
+	})
+}
+
 // matchBlocks groups the roster into the team blocks CT, T, then any player with
 // no side. A block with no player is left out.
 func matchBlocks(roster []matchPlayer, ctName, tName string) []matchBlock {
@@ -272,14 +294,19 @@ func buildMatchSections(st *store.Store, rep *MatchReport) ([]Section, error) {
 	if err != nil {
 		return nil, err
 	}
-	players := make([]matchPlayer, 0, len(roster))
-	for _, r := range roster {
-		players = append(players, matchPlayer{steam: r.SteamID, name: r.Name, side: r.Side})
-	}
 	m, err := readMatchMetrics(st, matchID, matchReadNames())
 	if err != nil {
 		return nil, err
 	}
+	players := make([]matchPlayer, 0, len(roster))
+	for _, r := range roster {
+		players = append(players, matchPlayer{steam: r.SteamID, name: r.Name, side: r.Side})
+	}
+	// The view's default roster order (kills, then name): the stored
+	// match_kills metric, descending, a player with no stored row last, the
+	// roster's own name order breaking ties — the same rule MatchRosters.svelte
+	// applies to SQL_ROSTER with sortRows([{key:'match_kills', desc:true}]).
+	orderRosterByKills(players, m)
 	nameOf := map[string]string{}
 	for _, p := range players {
 		nameOf[p.steam] = p.name
