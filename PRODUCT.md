@@ -110,9 +110,13 @@ differentiators:
   behavior, surfaces, or wording updates the user guide in the SAME
   change — the manual is never a follow-up. **Exception (owner,
   2026-12-14): content notices are exempt** — a notice appears in place,
-  explains itself, and needs no guide section; the owner may further
-  revise this rule toward "working surfaces only" (self-explanatory
-  transient copy out of scope) — until then, this is the one carve-out.
+  explains itself, and needs no guide section. **Also out of scope:
+  self-explanatory dynamic behavior** (owner, 2026-12-14) — transient
+  notices and in-place refreshes (an open replay updating when a
+  background re-run finishes, say) demonstrate themselves and need no
+  guide line. Both carve-outs are the owner's "working surfaces only"
+  direction: the guide tracks working surfaces, not copy that explains
+  itself on screen.
 
 ### Facts, metrics and records — every number has a class
 
@@ -244,11 +248,13 @@ confidence concepts and stay.
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.
 - **No free-floating data files (owner, 2026-12-09).** Data the app
-  extracts or derives lives in the database. Files hold only bulk replay
-  streams read by the replay (positions, state, grenade tracks, smoke,
-  fires, doors, voice), media (radar images, icons, sounds, avatars),
-  geometry consumed by renderers and occluders, managed demo copies, and
-  plugin bundles. Configuration (preferences, demo folders) is not data.
+  extracts or derives lives in the database. Files hold only bulk data
+  streams — the replay's positions, state, grenade tracks, smoke, fires,
+  doors and voice, the feed row streams (rows, events, sounds, generic),
+  and the analysis sidecar's frames and raw facts, read by the analysis
+  build — plus media (radar images, icons, sounds, avatars), geometry
+  consumed by renderers and occluders, managed demo copies, and plugin
+  bundles. Configuration (preferences, demo folders) is not data.
 
 ### Preferences
 
