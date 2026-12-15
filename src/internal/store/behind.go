@@ -18,7 +18,11 @@ import (
 //
 //	MatchID  that one match (the facet arm over one row: a match that is not
 //	         ready is not in the behind-set, so a queued/parsing target is
-//	         NOT refused — it simply cannot be re-run yet),
+//	         NOT refused — it simply cannot be re-run yet; a FAILED target is
+//	         refused by the render funnel's separate status probe,
+//	         store.MatchAnalysisFailed → errReportAnalysisFailed in
+//	         platformservice.go — same render entry, deliberately not this
+//	         spelling),
 //	SteamID  every ready match the player appears in as a human
 //	         (readyMatchIDsForPlayer's membership),
 //	Map      every ready match on that official map

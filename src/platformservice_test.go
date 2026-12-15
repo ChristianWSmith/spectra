@@ -956,6 +956,155 @@ func TestReportRefusesWhileBehind(t *testing.T) {
 	}
 }
 
+// TestReportRefusesOnFailedMatch is the failed sibling of
+// TestReportRefusesWhileBehind (owner ruling, 2026-12-14): a match whose
+// analysis FAILED is never "behind" (behindCond's ready arm), so without a
+// second arm at the same funnel entry its stored render and its draft
+// preview would read the rows its last successful analysis left behind —
+// the same rows the in-app cells report as failed. Both funnels refuse
+// with the failed copy (they can never disagree), a target the library does
+// not know still reports its own missing-target error, and a reprocess that
+// returns the match to ready renders again.
+func TestReportRefusesOnFailedMatch(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	id := seedPlatformMatch(t, st)
+	svc := &PlatformService{st: st}
+	if err := stampMatchLive(st, id); err != nil {
+		t.Fatalf("stampMatchLive: %v", err)
+	}
+
+	if _, err := svc.RenderReport("match.md", id, "", ""); err != nil {
+		t.Fatalf("RenderReport(ready): %v", err)
+	}
+	if _, err := svc.RenderReportDraft("match", "draft map={{.Match.Map}}", id, "", ""); err != nil {
+		t.Fatalf("RenderReportDraft(ready): %v", err)
+	}
+
+	// The analysis fails: the match leaves the ready pool for the terminal
+	// failed state (a failed pass deletes no stored row, so the render would
+	// otherwise read them — and the match is not "behind", so the out-of-date
+	// refusal never fires for it).
+	if err := st.SetMatchStatus(id, models.StatusFailed, "analysis blew up"); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	if _, err := svc.RenderReport("match.md", id, "", ""); err == nil || err.Error() != errReportAnalysisFailed.Error() {
+		t.Fatalf("RenderReport(failed) = %v, want the refusal copy %q", err, errReportAnalysisFailed.Error())
+	}
+	if _, err := svc.RenderReportDraft("match", "draft", id, "", ""); err == nil || err.Error() != errReportAnalysisFailed.Error() {
+		t.Fatalf("RenderReportDraft(failed) = %v, want the refusal copy %q", err, errReportAnalysisFailed.Error())
+	}
+	// An unknown target is still the missing-target error: the refusal is
+	// about this match's failure, never about a match the library does not
+	// hold.
+	if _, err := svc.RenderReportDraft("match", "draft", 999999, "", ""); err == nil || err.Error() == errReportAnalysisFailed.Error() {
+		t.Fatalf("RenderReportDraft(unknown match) = %v, want a missing-target error", err)
+	}
+
+	// The reprocess succeeds (the match is ready again): both funnels render.
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	if _, err := svc.RenderReport("match.md", id, "", ""); err != nil {
+		t.Fatalf("RenderReport(after reprocess): %v", err)
+	}
+	if _, err := svc.RenderReportDraft("match", "draft", id, "", ""); err != nil {
+		t.Fatalf("RenderReportDraft(after reprocess): %v", err)
+	}
+}
+
+// TestReportRendersPoolsWithFailedMatch pins the pool side of the same
+// ruling: a profile or map report aggregates many matches, so ONE failed
+// member must NOT refuse it — the pools keep rendering the rest, where a
+// BEHIND member refuses the whole pool (owner ruling 12,
+// TestReportRefusalCoversProfilePool, re-pinned here as the contrast). The
+// failed member's analysis numbers never leak either: the profile's
+// per-match cells read FRESH stored rows only, so once its stamps stop
+// being current its last analysis's K/D drops to the honest dash — the same
+// match the in-app cells report as failed. The map report pools over ready
+// matches only, so the failed member is outside its pool entirely.
+func TestReportRendersPoolsWithFailedMatch(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	healthy := seedPlatformMatchAs(t, st, "/demos/pool-healthy.dem", "sha-pool-healthy", "de_inferno")
+	doomed := seedPlatformMatchAs(t, st, "/demos/pool-doomed.dem", "sha-pool-doomed", "de_inferno")
+	svc := &PlatformService{st: st}
+	if err := stampMatchLive(st, healthy); err != nil {
+		t.Fatalf("stampMatchLive(healthy): %v", err)
+	}
+	if err := stampMatchLive(st, doomed); err != nil {
+		t.Fatalf("stampMatchLive(doomed): %v", err)
+	}
+	// Both matches hold a FRESH match_kd row (what a successful analysis
+	// leaves), so the profile history shows each one's number.
+	kd, err := st.GetMetricByName("match_kd")
+	if err != nil {
+		t.Fatalf("GetMetricByName(match_kd): %v", err)
+	}
+	seedK := func(matchID int64, v float64) {
+		t.Helper()
+		if err := st.ReplaceRawMetricValues(kd.ID, kd.Version, store.RawScope{MatchID: matchID},
+			[]store.RawMetricRow{{SubjectKey: "1", Value: &v}}); err != nil {
+			t.Fatalf("ReplaceRawMetricValues(match %d): %v", matchID, err)
+		}
+	}
+	seedK(healthy, 2.5)
+	seedK(doomed, 9.9)
+	profile := func() string {
+		t.Helper()
+		out, err := svc.RenderReport("profile.md", 0, "1", "")
+		if err != nil {
+			t.Fatalf("RenderReport(profile): %v", err)
+		}
+		return out
+	}
+	if out := profile(); !strings.Contains(out, "2.50") || !strings.Contains(out, "9.90") {
+		t.Fatalf("profile before the failure lost a seeded history cell:\n%s", out)
+	}
+
+	// The doomed match's stamps stop being current while it is still READY:
+	// it is behind, and the pool refuses — the existing rule, unchanged.
+	if err := stampMatchStale(st, doomed); err != nil {
+		t.Fatalf("stampMatchStale(doomed): %v", err)
+	}
+	if _, err := svc.RenderReport("profile.md", 0, "1", ""); err == nil || err.Error() != errReportOutOfDate.Error() {
+		t.Fatalf("RenderReport(profile, behind pool) = %v, want the out-of-date copy", err)
+	}
+	if _, err := svc.RenderReport("map.md", 0, "", "de_inferno"); err == nil || err.Error() != errReportOutOfDate.Error() {
+		t.Fatalf("RenderReport(map, behind pool) = %v, want the out-of-date copy", err)
+	}
+
+	// The doomed match's reprocess FAILS: it leaves the ready pool, so the
+	// behind arm skips it and the pools render the rest — no refusal — while
+	// its own stale K/D drops to the dash (fresh rows only).
+	if err := st.SetMatchStatus(doomed, models.StatusFailed, "reprocess blew up"); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	out := profile()
+	if strings.Contains(out, "9.90") {
+		t.Errorf("the failed match's last analysis's K/D leaked into the profile report:\n%s", out)
+	}
+	if !strings.Contains(out, "2.50") {
+		t.Errorf("the healthy match's history cell is gone from the profile report:\n%s", out)
+	}
+	if _, err := svc.RenderReport("map.md", 0, "", "de_inferno"); err != nil {
+		t.Errorf("RenderReport(map, one failed member) = %v, want the pool to render the rest", err)
+	}
+	// The single-match scope still refuses the same failed match — the pools
+	// are the ONLY exemption (the ruling's scope).
+	if _, err := svc.RenderReportDraft("match", "draft", doomed, "", ""); err == nil || err.Error() != errReportAnalysisFailed.Error() {
+		t.Errorf("RenderReportDraft(match, failed target) = %v, want the failed-match refusal copy", err)
+	}
+}
+
 // TestReportRefusalCoversProfilePool pins the profile scope's pool rule
 // (owner ruling 12): ONE behind ready match in the player's history refuses
 // the whole profile report, a player in no behind match is not refused, and
