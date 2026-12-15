@@ -9,7 +9,10 @@ auto-updater.
 **The project root is `src/`: all relative paths and raw
 `go`/`npm`/`wails3`/`golangci-lint` commands in this document are
 relative to `src/`; `make` targets run from the repo root via the
-forwarding Makefile.**
+forwarding Makefile.** Exception: `scripts/…`, `.opencode/…`, `.github/`,
+`roadmap/` and the repo-root `Makefile` are repo-root-relative (the
+make targets run them from the repo root, and `scripts/heavy-test` etc.
+are only reachable from there).
 
 Product vision, philosophy, and feature policy: see `PRODUCT.md` at the
 repo root — it is the authority on what Spectra is and isn't. The
@@ -47,7 +50,7 @@ make artifact-name  # print that asset's name (CI uses it for the artifact name)
 make deps           # ensure dev toolchain: wails3 CLI at go.mod's pin, Node 22+
 make linux-deps     # apt install GTK4 + WebKitGTK 6.0 build deps (Linux only)
 make cs2find ARGS='find --prefix sounds/weapons/c4/'  # in-repo dev tool (read-only VPK search/decode; cs2find --help)
-make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the dev instance's data+config+cache dirs (library DB included); add PERSONAL=1 for the personal install; prints a dry-run listing and refuses without CONFIRM=1 or while spectra runs
+make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the dev instance's data+config+cache dirs (library DB included); runs `clean` FIRST (bin/dist/bindings), then without CONFIRM=1 prints the listing and refuses (also refuses while spectra runs); add PERSONAL=1 for the personal install
 ```
 
 On Windows the same targets run from PowerShell or cmd: the Makefiles locate
@@ -84,9 +87,13 @@ starts the window fullscreen (`SPECTRA_WINDOW_FULLSCREEN=1`, the jank repro swit
 or the frontend, and before any push to main). It runs, in order:
 
 1. `make vet`, `make lint`, `make test` (Go).
-2. `cd frontend && npm test`: generates the builtin sources, then the node unit suite
+2. the dead-code scans (`make deadscan` performs these two between the
+   Go and the frontend halves): `go run ./cmd/deadscan -js
+   frontend/src,frontend/test` and `cd frontend && node
+   scripts/deadscan.mjs`.
+3. `cd frontend && npm test`: generates the builtin sources, then the node unit suite
    (`src/**/*.test.js` plus `scripts/deadscan.test.mjs`).
-3. `npm run test:dom`: every jsdom harness (`test/*.dom.mjs`). A harness fails on a
+4. `npm run test:dom`: every jsdom harness (`test/*.dom.mjs`). A harness fails on a
    non-zero exit **or** any `FAIL`/`UNCAUGHT` line, because a harness can print a failure
    and still exit 0, **or** on executing fewer checks than its pinned floor: the runner
    counts each harness's checks with `countChecks` as it goes and compares them against
@@ -94,11 +101,11 @@ or the frontend, and before any push to main). It runs, in order:
    checks, a new driver that never opted in, or a stale floor for a deleted driver
    fails the sweep. `scripts/test-dom.mjs` is the runner; CI calls the same
    script.
-4. `npm run build`: the production build (Svelte compile, Vite, no circular-import errors).
+5. `npm run build`: the production build (Svelte compile, Vite, no circular-import errors).
 
 Not in the suite: `test/browser/*.browser.mjs` (needs a Chromium binary, run locally), and
 the GUI checks (see Visual smoke tests). `npm run test:all` is the frontend half
-(steps 2–4).
+(steps 3–5).
 
 **DOM harness caches live in `frontend/.dom-cache/<driver>/`, never under
 `node_modules/`.** A harness compiles its mirror files into that directory, relative to
@@ -113,7 +120,8 @@ parallel, so unbounded test runs overload the box, and load causes timeouts and 
 checks. Rules:
 
 - Run every `go test` and every `test/*.dom.mjs` through `scripts/heavy-test`, so only one
-  heavy run executes machine-wide at a time: `scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1`.
+  heavy run executes machine-wide at a time (from `src/`):
+  `cd src && ../scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1`.
 - Select tests. Quote the `-run` regex, which keeps the shell from reading `|` as a pipe,
   and anchor it (`'^TestName$'`). Never run a whole Go package, or a whole DOM sweep, from a
   worker branch.
@@ -206,7 +214,10 @@ All runtime state lives in three XDG dirs, resolved exactly like the app
 - `~/.config/spectra/` — `prefs.json` (the only file).
 - `~/.local/share/spectra/` — `spectra.db` + `-wal`/`-shm` = **the imported
   library, IRRECOVERABLE**; `demos/` (managed demo copies), `matches/<id>/`
-  sidecars, `plugins/`, `tmp/`, WebKitGTK `storage/`+`mediakeys/`;
+  sidecars, `plugins/`, `tmp/`, `render/` (map render geometry),
+  `probe/` (frame-probe reports, see the probe session below), WebKitGTK
+  `storage/`+`mediakeys/`, and on Windows `webview/` (the WebView2
+  profile, see the Windows note below);
   `maps/ icons/ sounds/` (~76M) are re-extractable from the CS2 install in
   minutes.
 - `~/.cache/spectra/` — WebKitGTK only (no Go code reads it).
@@ -274,13 +285,18 @@ and library db.
   (Vite `strictPort: 9245`).
 - **`make deep-clean` composes with this:** it resolves the same dirs, so
   `XDG_*=… make deep-clean CONFIRM=1` wipes exactly one instance. Plain
-  `make deep-clean` (no `CONFIRM=1`) only prints the dev instance's dry-run
-  listing. `make deep-clean run` cleans, then runs the same dev instance.
+  `make deep-clean` (no `CONFIRM=1`) is NOT a harmless dry run: the target
+  depends on `clean`, so it first deletes `bin/`, `dist/` and `bindings/`,
+  then prints the dev instance's deletion listing and exits 1 without
+  `CONFIRM=1`. `make deep-clean run` cleans the same way and reaches `run`
+  only when `CONFIRM=1` is given (otherwise it stops at the listing).
 
 ## Layout
 
-The table below lists both repo-root entries (`README.md`, `PRODUCT.md`,
-`CS2.md`, `golden/`, the root forwarder `Makefile`) and `src/`-relative project
+The table below lists both repo-root entries (`AGENTS.md`, `CLAUDE.md`,
+`README.md`, `PRODUCT.md`, `CS2.md`, `LICENSE`, `golden/`, `roadmap/`,
+`scripts/`, `.github/`, `.opencode/`, `.claude/` and the root forwarder
+`Makefile`) and `src/`-relative project
 paths (everything else) — resolve project paths against `src/`.
 
 | Path | Role |
@@ -410,8 +426,11 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   accepts exactly one statement whose leading keyword is `SELECT` or
   `WITH`, with no write verb anywhere (so no `CREATE VIEW`). Every table
   it reads, including tables inside subqueries and CTE bodies, must be on
-  the metric-readable allowlist (`internal/store/metric_gate.go`, which
-  classifies every schema table and is pinned by a test), or be a CTE
+  the metric-readable allowlist (`tableClasses` in
+  `internal/store/table_classes.go` classifies every schema table and is
+  pinned by `TestMetricReadableClassifiesEverySchemaTable`;
+  `internal/store/metric_gate.go` hosts the resolver that consults it),
+  or be a CTE
   name, a `metric('…')` reference or a pure table-valued function. The
   gate refuses any bind other than the reserved ones, and any reserved
   bind the run does not supply. Saves go through `SaveMetricWithDeps`,
@@ -515,7 +534,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   metrics are keyed by `:round`. Damage metrics read the capped damage
   credit per hit (`damage_credit.capped_dmg`, the DamageCredit derivation). Events stamped `post_match` are excluded
   from event-derived folds. The clutch family is seeded builtins over the
-  CTE `clutch` that `clutchBodyTemplate` builds inside each statement
+  CTE `clutch` that `clutchBody` builds inside each statement
   (`internal/store/clutch_sql.go`), scoped `:match_id`; career clutches
   fold the stored per-match rows through
   `{{RATIO_STORED:match_clutch_wins:match_clutches}}`.
@@ -556,10 +575,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
      zero.
   4. Round-grain statistics are metrics keyed by round. Round records are
      shown as records.
-  5. Every builtin is verified against the pre-migration snapshot; a
-     value that differs from the snapshot is a bug, not an accepted
-     change. (The snapshot path and its verification notes retired with
-     the follow-up file, 2026-12-04.)
+  5. A builtin value that differs from its pinned output is a bug, not
+     an accepted change. What pins builtins today: the golden-output pin
+     for derivations' outputs (`TestDerivationOutputsPinned`),
+     `TestEveryBuiltinPassesTheGate`,
+     `TestBuiltinsDeriveTouchedAtOpen`, and the conventions suite.
+     (The pre-migration snapshot verification retired 2026-12-04.)
   6. A builtin's touched tables are stored at save like any metric's,
      and Open backfills the seeded ones whose set is empty
      (`backfillTouched`, pinned by `TestBuiltinsDeriveTouchedAtOpen`) —
@@ -583,9 +604,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   Svelte runtime. The WebKitGTK runtime check was verified (owner, 2026-12-04).
   Each mounted component receives one read API as the `spectra` prop
   (`componentruntime/readapi.js`): `metric(name, binds)` (stored values
-  with the five states), `query(sql, binds)` (a live read-only read with no
-  freshness), `context` (the mounting surface's match, steam id and round;
-  binds default from it), `navigate`, `guard(fn)` for event and async work, `report(error)`
+  with their state word), `query(sql, binds)` (a live read-only read with no
+  freshness), `navigate`, `guard(fn)` for event and async work, `report(error)`
   for a failed load's frame banner, and `loadForMatch(getMatchId, load, apply, failed?)` (the
   effect body of a match load, failures to the frame banner; the convention is in `lib/current.js`),
   `isHuman` and `listedPlayers`, `liveMetrics()` (a panel's metric progress and
@@ -594,9 +614,17 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `fmtDuration`, `openMatch(id)`, `openPlayer(steamId)`, `activateOnKey` and `whileCurrent` (the same
   modules the builtins import), `dash` (the one missing-value dash) and `ui` (the shared
   display components: `ui.ErrorBanner` (with `onretry`), `ui.EmptyNote`, `ui.EmptyTableRow`,
-  `ui.LoadBox`, `ui.MetricCell`, `ui.MetricTd`, `ui.RetryButton`, `ui.SortTh`, `ui.WinnerCell`, `ui.StatCard`,
+  `ui.LoadBox`, `ui.MetricCell`, `ui.MetricTd`, `ui.PendingDot`, `ui.RetryButton`, `ui.Slot`,
+  `ui.SortTh`, `ui.WinnerCell`, `ui.StatCard`,
   `ui.StatusChip`), and `<spectra.Child>` to mount a named
-  component inside another. A failed `metric()` or `query()` is reported
+  component inside another. The mount surface's read-only `context`
+  (match, steam id and round) is NOT a `spectra` member: `ComponentFrame`
+  passes it as a separate frozen `context` prop beside `spectra`, and the
+  read API's binds default from it. These lists are indicative, not
+  exhaustive — `BUILTIN_HELPERS` (`componentruntime/compile.js`) is the
+  authority for the helper names a component may take, and the frame's own
+  `spectra` object is the authority for the member list. A failed
+  `metric()` or `query()` is reported
   into the component's frame and also rejects. Each component renders
   inside its own error boundary. There is no sandbox: components run in the
   webview with the app's bindings.
@@ -727,7 +755,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `lib/docs/registry.js`; `findDocBySection` resolves a section id to
   its tab, and the help popup renders the tab strip, per-tab sections
   outline and cross-tab search); a wave that changes user-visible behavior, surfaces or
-  wording updates the guide's sections in the SAME wave; a new
+  wording updates the guide's sections in the SAME wave (with PRODUCT's
+  exceptions to the lockstep — see the statement there); a new
   user-visible surface gets a guide section (or an explicit placeholder)
   before merge; guide prose is count-free (names, never hard-coded
   counts) and code-cited — verify each claim against its cited source
@@ -783,7 +812,7 @@ Documented exceptions, each with its reason:
 
 - **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, raw door facts, raw smoke facts). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). The smoke cell rule (journal pairing `smokerule.Pair`, decode, growth and the HE carve `smokerule.MaterializeSmokeVoxels`, `smokerule.HEBlasts`) lives in `internal/smokerule` and is pure: encbuild calls it and does not import `internal/extract`. The replay's smoke cells are the same reconstruction, run by the analysis producer (`encbuild.ReplayRuleFacts`), so the import writes no cells. Its fingerprint is the rule text (`encounter.RuleCanonical`: the sampling method id and parameters, the timeline rules), the `SMOKE_RADIUS` fallback, the tick-speed rule (`encounter.SpeedRuleCanonical`, input `tick_speed_rule`) and `encounter.BuildVersion`. The stamp is the fingerprint plus the content hash of THIS match's map's render and door geometry (`analytics.EncounterBuildStamp`, written as `<fingerprint>:<geometry hash>`; `encounter.GeometryCache.ContentHash`). `encbuild.Stale` compares it with the match's own map's current hash, so a re-exported map's matches go stale; the SQL freshness check (`stampCurrentSQL`) compares the full stamp with the published fingerprint and the match's map's hash in `map_geometry_hashes` (published by `encbuild`'s map-hash read during analysis, `store.PublishMapGeometryHash`, and by the export-time republish after promote — `cs2extract.go` `publishGeometryHashes`, which sets the run's `geometryChanged`), so a re-exported map's matches also read stale for metrics. A map with no published hash fails closed. The speed reads the match's own tick rate (a match fact, not a setting). A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `Compute`, so `AimFacts` reads current rows. Analysis takes no machine work token, only the compute slot — EXCEPT visibility analysis: a run whose `EncounterBuild` stamp is stale (it leases render geometry) takes ONE budget token before the slot (owner, 2026-12-14; `recomputeRunner` `runJob.visibility`, token-before-slot is the lock order), while a current match takes none. A recompute batch with stale builds runs them under that slot like any other member, and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes — POST-RELEASE; until the first release the value is frozen (see the versioning freeze).**
 - **Round boundary attribution is analysis, not import.** The import keeps the round that was open at dispatch (`observed_round` on `events`, `generic_events`, `chat` and `sound_events`) and drops only the rows that sit on a DISCARDED round's start tick (`extract.agg.claimBoundary`: the same parse-scope discard as knife, warmup and pregame, so a discarded round takes its boundary rows with it; kill and damage rows are never dropped). Moving a boundary row to the next stored round, for all four round tables, is `RoundAttribution`.
-- **Knife, warmup and pregame round discard is at import.** The extractor drops those rounds in `extract.agg.roundStart`. It is a parse-scope decision and is deliberately not user-settable (owner ruling, 2026-12-13). See the counted-rounds text in the ownership table near the end of the Conventions section.
+- **Knife, warmup and pregame round discard is at import.** The extractor drops those rounds in `extract.agg.roundStart` — one gate, `pregame` in `extract/handlers.go`, which covers both pre-match and post-match rounds. It is a parse-scope decision and is deliberately not user-settable (owner ruling, 2026-12-13). See the counted-rounds text in the ownership table near the end of the Conventions section.
 - **Rows dispatched before the first counted round carry round 1.** No round was open for them, so `extract.agg.evRound` stamps them round 1 (inside the match's round range) and the import's dense renumbering (`extract.build.renumber`) moves them onto the first stored round with every other row — they are kept, never dropped.
 - **`post_match` is stamped at import.** An event dispatched outside the real play window (`extract.helpers.realPeriod`: the match has started, warmup is over, the game phase is past Pregame) is stored with `post_match` set instead of being dropped — an eligibility gate on event-derived folds, a sibling of the knife/pregame discard.
 - **The parser's double dispatches are deduped at import.** FlashExplode and most grenade-bounce SOS messages dispatch twice from demoinfocs, so the first dispatch wins (`extract.agg.blastSeen`, `extract.agg.bounceSeen`): one detonation or bounce is one stored row, carrying the first message's position. The fire-cue wave dedupes per (source entity, tick, soundevent name) (`extract.agg.fireCue`), first message wins the key.
@@ -798,7 +827,7 @@ Documented exceptions, each with its reason:
 - **Grenade carry caps are game facts in the registry.** `UTIL_CARRY_MAX` and `UTIL_FLASH_CARRY_MAX` (`thresholds.UtilCarryMax`, `UtilFlashCarryMax`, cited to CS2.md "Grenade purchase / carry limits") are read by `lib/loadoutdefs.js` (generated) and by `validateCarryCaps` in `SetAnalysisConfig`, so the editor and the save agree.
 - **Floor learning constants are registered, and the scan key carries them.** `FLOOR_FRAME_RATE`, `FLOOR_SAMPLES_PER_SECOND`, `FLOOR_REACH` and `FLOOR_STEP_HEIGHT` feed `floorlearn`; `floorlearn.ScanKey` folds `FloorLearnVersion`, those values and the floor file hash into the `floor_scans` record, and the replay analysis stream fingerprint carries the same key (`streamInputs.FloorScan`). A change rescans the matches and republishes their streams.
 - **Utility prices come from the extracted game data** (`equipment_prices`), never from code. A held utility kind with no price is NULL in `death_utility` (`DeathUtility` leaves `Value` and `Total` nil), never $0.
-- **Free spawn pistol.** It is excluded only when its original owner (`m_OriginalOwnerXuid`) is known and was on the holder's side that round. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853).
+- **Free spawn pistol.** A default sidearm counts as free gear ($200) when its original owner (`m_OriginalOwnerXuid`) is unrecorded, is the holder (self-owned), or played on the holder's side that round; it is EXCLUDED ($0) only when the owner is known and was on the other side that round, or is absent from the round's roster. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853); code: `analytics/lossbonus.go` `FreePistols`' owner predicate.
 - **Bot takeover identity remap stays at import.** Each event's participant reads are remapped from the bot to the human identity. Moving it to analysis would need the raw bot identity stored on every event (owner ruling, Nov 2026). Code: `extract/takeover.go` `pairIdentity`, applied per event by `remap.pair`.
 - **Half-time score race fix is a parser repair.** `GameHalfEnded` fires before the winning round's score increments, so the half scores are resolved at the next freeze end and the CT/T sides are swapped back when side switches have already happened. Code: `extract/agg.go` `freezeEnd`, the `halfPending` branch that sets `halfCT`/`halfT`.
 - **Round start money source pick.** The first tick sample of a player's round wins over `m_iStartAccount`, because it is the more accurate reading of one fact. Code: `extract/agg.go` `applyFirstTickMoney`.
@@ -941,11 +970,11 @@ Canonical homes (extend these, don't fork them):
 
 | Concern | Canonical home |
 |---|---|
-| Negative-round filter semantics | `store.queryEvents` — `exactRound` for round detail; `RoundFrom`/`RoundTo` inclusive range with 0 = open bound |
-| KAST / K-D expressions | `store/queries.go` consts — `kastPerMatchSQL`/`kdPerMatchSQL` are RETIRED from production (trend, history and the report read-back serve stored metric rows) and survive only as the reference oracles in `metric_series_read_test.go`; the career-layer twins (`kastCareerSQL`/`kdCareerSQL`) died with the career dual-write removal — `RebuildCareer` writes raw counts only and every derived career number is a stored metric row |
+| Negative-round filter semantics | `frontend/src/lib/rounds.js` `isCounted` — the `number >= 1` guard (the ONE negative/legacy-round rule); round scoping for statistics is the round-grain `:round` metric bind (`internal/store/metric_scope.go`); event reads are match-wide (`models.EventFilter` carries no round fields) and a round's rows are selected in Go by the reader (`round_detail_test.go` `roundDetailOf` fetches match-wide and filters, pinning the exact-round match) |
+| KAST / K-D expressions | fully retired from production — every KAST% and K/D number (per match and career) is a stored metric row read through the series read (`GetPlayerMetricSeries`); no Go oracle and no SQL const survives (`kastPerMatchSQL`/`kdPerMatchSQL`/`kastCareerSQL`/`kdCareerSQL` are gone with the career dual-write removal) |
 | Player-name joins | `store.playersJoin` — builds the join fragments; LEFT joins carry the empty-steam guard, INNER deliberately do not |
 | Column lists | one `<table>Cols` const per table in `internal/store`, pinned to the DDL by `TestColumnListConstsMatchSchema` |
-| Delete-then-insert writers | `store.replaceMatchRows` — voice/plugin/`SaveExtracted` keep bespoke tx (atomicity/upsert reasons in code) |
+| Delete-then-insert writers | `store.replaceMatchRowsTx` — voice/plugin/`SaveExtracted` keep bespoke tx (atomicity/upsert reasons in code) |
 | Single-match lookups | `store.GetMatchSummary` / `GetTeamNames` / `GetPlayerRefs` — never fetch the whole library for one row |
 | EventRow → Event | `models.EventFromRow` (payload-free by design); blind-event payloads reach analytics via `store.GetBlindFlashDetails` |
 | Read-side cache | `lib/services.js` `cachedRead` — keyed `(method, args)`, flushed on every `spectra:*` event and on mutating wrappers |
@@ -982,7 +1011,7 @@ Canonical homes (extend these, don't fork them):
 | Stored metric values | value reads `store.GetMetricValuesForMatch`/`GetMetricValuesForPlayer`/`GetMetricValuesForRound` (the three bound grains: match, career player, round) — THE reads (fresh rows only: a saved, unmodified definition reads stored; a dirty or unsaved draft has no rows — Preview refuses it until it is saved, `metricservice.go` `PreviewMetric`) + behind predicate `store.MetricCoverage` — ONE spelling (the fresh-row read and `GetMetricComputeState` run `metricValueFreshCond` verbatim; the read gate's `UnitFresh` and `LoadUnitCoverage`'s per-unit probes spell the same two axes — metric version and the match's derivation stamps against the published fingerprints) + state vocabulary `frontend/src/lib/metricstate.js` `metricPresentation` + `GetMetricComputeState` — the five Go words (failed, fresh, no-data, behind, disabled), with `processing` supplied by the progress feed, never by Go; stamps internal-only, no version ever reaches a render + save graph `store.SaveMetricWithDeps` — deps re-derived wholesale from the current expr, cycle rejection, rename splice, delete-blocked-while-referenced, cascade version bump. Definitions live in the `metrics` table (one baseline in `schema.sql`; `expr` is the macro form the editor shows and `run_expr` the expanded raw SQL that runs (`store.ExpandMetricMacros`, written by the save gate); result storage is by bound scope (`internal/store/metric_scope.go`); touched tables are derived at save — see **Metric pipeline** in the conventions) |
 | Metric sequence (every metric list) | `frontend/src/lib/metricorder.js` — THE default sequence: `resolveOrder` over the scope's fixed entries (`@Name`, `@Team`, `@Score`) and the catalog's metric names, by `DEFAULT_RANKS` and `FIXED_RANKS`. `inSequence` (metric-only) and `composedSequence` (merged) are its views, `DEFAULT_CARDS.profile` is the shipped career card set, and `rawItems`/`isRawId` derive the recorded-value offers. There is no user-chosen order, pinning, hiding or economy placement (ruling 33): every list composes through this module, and a view shows what its component shows |
 | Metric save gate | `internal/metrics` `CheckRawSave` (over `GateSQL`; `metricservice.go` forwards to it) — THE one validation (one read-only statement, no `CREATE VIEW`, every table on the metric-readable allowlist, touched tables derived), shared by the Builder's live check (`ValidateExpr`), save and preview; no call site re-validates |
-| Round-grain statistics | Round-grain statistics are metrics keyed by round (owner ruling 2026-11-18). Round records (`player_round_stats` read through the one `getPlayerRounds` fetch) are displayed as records; a side with no player rows in a round shows a dash, never a guessed 0 |
+| Round-grain statistics | Round-grain statistics are metrics keyed by round (owner ruling 2026-11-18) — a round's statistic is read through the `:round` bind, never a bespoke fetch. Round records are displayed as records; a side with no player rows in a round shows a dash, never a guessed 0 |
 
 - **Domain rules live in one place:** the defuse-map rule (`mappack.IsMapName`,
   `^de_[a-z0-9_]+$`) is the one gate on map names; side-parity arithmetic in
@@ -998,8 +1027,9 @@ Canonical homes (extend these, don't fork them):
   live surface — the conversion rule itself stays in the
   `DamageCredit` derivation, whose rows other metrics still read);
   counted
-  rounds — the ONLY rounds: the extractor discards knife/warmup/
-  post-match rounds at ingest (`extract.agg.roundStart`), so every stored
+  rounds — the ONLY rounds: the extractor discards knife/warmup/pregame
+  rounds at ingest (`extract.agg.roundStart`, one `pregame` gate in
+  `extract/handlers.go` that covers pre- and post-match rounds), so every stored
   round is counted and `analytics.CountedRounds` is a documented identity
   over that set (its cross-reference home; the SQL twin
   `warmup = 0 AND pregame = 0` died with the columns; the frontend twin
@@ -1035,7 +1065,8 @@ Canonical homes (extend these, don't fork them):
   with all kinds present and no pack stale; App's `setupActive` binding hides the work pill
   meanwhile. No suppression pref exists (`mappack_prompt_state` is
   retired, pinned gone by `TestRetiredPromptSuppressionPrefGone`). **Asset extractors serialize:** `internal/mappack.extractMu`
-  is locked at the entry of `ExtractMapPacks`/`ExtractIcons`/`ExtractSounds`
+  is locked at the entry of every public extractor — `ExtractMapPacksAndGeometry`,
+  `ExtractIcons`, `ExtractSounds` and `ExtractWeaponData`
   — never add an unlocked extractor (pinned by `TestConcurrentExtractions`).
 - **Library queue lifecycle:** `Enqueue` merges a path with a non-terminal
   job into that job (`store.FindPendingJobByPath`), `Reprocess`
@@ -1087,6 +1118,12 @@ Canonical homes (extend these, don't fork them):
   positions) yields unknown/skipped rows — never a guessed
   parity/recovery fallback. Do not reintroduce `RecoverSides`, a
   side-parity guess, or a backfill.
+  Owner's reading (2026-12-14) on breaking changes after 1.0: a breaking
+  contract change is allowed in any release insofar as that release is
+  properly semver'd — a major release necessarily implies a breaking
+  change (PRODUCT.md **Breaking changes**: at-will before the first
+  release, major versions only after); the pre-release freeze above
+  stands unchanged.
 - **State placement — the forward test:** if it should survive a
   restart, is or should be a link, or is shareable ⇒ the route query
   (`lib/router.js` `buildHash`/`parseHash`); if it is view-local working
@@ -1259,7 +1296,9 @@ Canonical homes (extend these, don't fork them):
   `-o` defaults to `<tmp>/cs2find/`, a
   working-tree target warns, and tests write only to `t.TempDir()`.
 - **Tests:** characterization tests before behavior changes; frontend unit
-  tests are `node --test src/lib/*.test.js` (run from `frontend/`),
+  tests are `node --test 'src/**/*.test.js' scripts/deadscan.test.mjs`
+  (run from `frontend/` — the same command `npm test` runs, minus the
+  builtin-source generation),
   DOM tests are the jsdom
   harnesses in `frontend/test/` (jsdom is a declared devDependency — a
   plain `npm ci`/`npm install` in `frontend/` provides it; never install
