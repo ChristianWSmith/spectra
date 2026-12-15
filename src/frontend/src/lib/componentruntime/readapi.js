@@ -4,21 +4,23 @@
 // passes it as the reserved `spectra` prop beside the component's own
 // props; builtin and user components receive the same object.
 //
-//   metric(name, binds)  stored values with the five states
+//   metric(name, binds)  stored values with their state word
 //   query(sql, binds)    a live read-only SQL read (no freshness)
 //   getMatch, getRounds, ...  the owned stored-data reads (match, profile,
 //                        catalogue, report): one owner check each, the same
 //                        names built-ins and user components use (see below)
 //   stateful.getMatch(...)  the same whole-record reads, plus metric and query, as a StateSlot
 //                        (pending|value|nodata|failed|notapplicable, readstate.js); the raw reads above are unchanged
-//   context              the read-only context the surface mounted this
-//                        component with (04 §3, ruling 34), passed as a prop
-//                        by ComponentFrame; binds default from it
 //   state(name, initial)  the component-scoped persistence cell ({ get, set }),
 //                        namespaced by the frame's component + context
 //   navigate(route)      the route hash every view navigates with
 //   guard(fn)            the event and async wrapper (see below)
 //   isHuman / listedPlayers   the frontend bot filter (lib/players.js)
+//
+// The mounting surface's read-only context (04 §3, ruling 34) is NOT a
+// member of this API: ComponentFrame passes it to the component as the
+// separate frozen `context` prop beside `spectra`, and the binds default
+// from it.
 //
 // Error routing (04 §4's known gap): <svelte:boundary> does not see errors
 // thrown from event handlers or from async work the component started.

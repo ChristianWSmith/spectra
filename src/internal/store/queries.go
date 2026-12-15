@@ -53,23 +53,6 @@ const (
 	MaxEventLimit     = 100000
 )
 
-// Shared SQL expressions — the per-match K/D and KAST% spellings, kept
-// next to each other. Both are RETIRED from production: the career-layer
-// twins they were paired with died with the career dual-write removal
-// (RebuildCareer writes raw counts only — career K/D and KAST% are
-// stored metric rows), so what remains here is the reference-oracle pair
-// the metric tests compare against.
-//
-// Zero-denominator spelling, deliberate against the metric's (do NOT
-// unify): the store floors the denominator — `MAX(deaths, 1)` — so a
-// player with no deaths reports K/D 0 instead of NULL, because this is a
-// typed float with no "missing" state. The display surfaces read stored
-// metric rows: the trend, history and report
-// read-backs render the metric's generic `ratio()` spelling (a NULL
-// denominator is the honest "no rows to divide by", shown as value 0
-// with N or as "—"). Same intent, two spellings.
-const ()
-
 // matchListSort whitelists ListMatches sort keys (identifiers only — every
 // user value is bound as a parameter).
 //

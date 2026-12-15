@@ -1720,7 +1720,7 @@ const playerHistoryTail = `
 // rows (the `match_assists`/`match_adr`/`match_kast` seeds — design §3.5's gated D13
 // conversion for ADR/KAST, the inferred-conversion W3a swap for the
 // triple's A half, all through the same series read GetTrend uses),
-// never the ps.adr / ps.assists / kastPerMatchSQL query-time arithmetic
+// never the ps.adr / ps.assists query-time arithmetic
 // and raw select they replaced: a match with no FRESH row leaves that
 // cell ABSENT (nil → the profile's honest "—"), never a fabricated 0
 // and never a fallback-to-Go recomputation. The display scale follows

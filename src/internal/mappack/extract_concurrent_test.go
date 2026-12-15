@@ -15,7 +15,8 @@ import (
 // TestConcurrentExtractions pins the package extraction lock (extractMu
 // in extract.go): concurrent runs over ONE synthetic install all succeed
 // and leave valid, uncorrupted outputs. The fixture mirrors the app's
-// real concurrency — two ExtractMapPacks into the SAME output dir (the
+// real concurrency — two ExtractMapPacksAndGeometry into the SAME output
+// dir (the
 // launch prompt and Settings both extract packs) plus two ExtractIcons
 // into the same icons dir (the prompt's accept and Replay's background
 // auto-extract race the most in practice).
@@ -129,7 +130,7 @@ func TestConcurrentExtractions(t *testing.T) {
 		}
 	}
 	if m := maxActive.Load(); m > 1 {
-		t.Errorf("pack progress callbacks ran concurrently (max %d active) — extractMu is not serializing ExtractMapPacks", m)
+		t.Errorf("pack progress callbacks ran concurrently (max %d active) — extractMu is not serializing ExtractMapPacksAndGeometry", m)
 	}
 
 	// Outputs are intact after the interleaving: the pack decodes at the

@@ -810,7 +810,6 @@ Events.On('spectra:analysis-done', () => invalidate());
 // mount effect — the Combat panels read the same getClutches/getKillTags
 // entries through the read API, so one warm serves the tab that opens
 // next; flush comes free from the listeners above).
-// getPlayerRounds stays uncached: a per-player read with no repeated mount site.
 // Two of these reads carry a staleness flag from the backend and resolve the
 // TUPLE [rows, behind] instead of bare rows: getRoundClasses and getKillTags
 // answer [rows, behind], where behind says that
