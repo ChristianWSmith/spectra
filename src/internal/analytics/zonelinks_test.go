@@ -103,7 +103,7 @@ func mustEventZones(t *testing.T, st *store.Store, id int64) []models.EventZone 
 func TestComputeWritesZoneLinkages(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
 
-	if err := Compute(st, id, stampCfg()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	rows := mustEventZones(t, st, id)
@@ -145,7 +145,7 @@ func TestComputeWritesZoneLinkages(t *testing.T) {
 // matches (the lazy twin does not re-link a fresh match).
 func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
-	if err := Compute(st, id, stampCfg()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
@@ -156,7 +156,7 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if _, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || ok {
 		t.Fatalf("ZoneLinks stamp after a zone-set change = (ok %v, err %v); want deleted", ok, err)
 	}
-	if err := Compute(st, id, stampCfg()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("Compute (recompute): %v", err)
 	}
 	rows := mustEventZones(t, st, id)
@@ -192,7 +192,7 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if err := st.SetActiveZoneSet("de_cache", mine.ID); err != nil {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
-	if err := Compute(st, id, stampCfg()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("Compute (selected set): %v", err)
 	}
 	rows = mustEventZones(t, st, id)

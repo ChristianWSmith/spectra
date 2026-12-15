@@ -38,7 +38,7 @@ func TestComputeContextProgressMonotoneAndEndsAtOne(t *testing.T) {
 	}
 }
 
-// A nil callback is safe: the pass completes and stamps exactly as ComputeContext does.
+// A nil callback is safe: the pass completes and stamps like any other pass.
 func TestComputeContextProgressNilCallbackIsSafe(t *testing.T) {
 	st, id := seedStampedMatch(t)
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {

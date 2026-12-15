@@ -82,8 +82,8 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			TradeOppDistance: store.DefaultConfig.TradeOppDistance,
 			VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
 		}, defaultBuy(), 0)
-		if err := analytics.Compute(st, id, cfg); err != nil {
-			t.Fatalf("%s: analytics.Compute: %v", name, err)
+		if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
+			t.Fatalf("%s: analytics.ComputeContextProgress: %v", name, err)
 		}
 
 		// The scoreboard reads the stored metric values (eagertest writes them,

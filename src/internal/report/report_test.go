@@ -1,6 +1,7 @@
 package report
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -299,7 +300,7 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0)); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	// The Scoreboard's kill count is a stored metric row, written by the
@@ -714,7 +715,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0)); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 

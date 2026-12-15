@@ -706,7 +706,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	// The stored "trade opportunities missed" count the Combat column
 	// read through GetCombatStats until W2b (the column now reads the
 	// missed_trades builtin metric): one index seek over the rows
-	// analytics.Compute stores, never a threshold. RunReadOnly (the
+	// analytics.ComputeContextProgress stores, never a threshold. RunReadOnly (the
 	// read-only path; the fixture is file-backed); COALESCE so an absent row reads 0 exactly
 	// like the retired reader did.
 	missedRow := func(t *testing.T, sid string) int {
@@ -732,7 +732,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	}
 	// The library-wide trade-opportunity SUM the store's
 	// CountPlayerTradeOpportunities used to serve — spelled inline here: one index seek
-	// over the rows analytics.Compute stores, never a threshold.
+	// over the rows analytics.ComputeContextProgress stores, never a threshold.
 	// RunReadOnly (the read-only path; the fixture is file-backed).
 	opps := func(t *testing.T, sid string) int {
 		t.Helper()

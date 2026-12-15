@@ -179,8 +179,8 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.Compute(st, id, cfg); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 	// The oracle reads the stored per-weapon kill metric (raw_kills_by_weapon):
 	// the production sweep stores it for the imported match.

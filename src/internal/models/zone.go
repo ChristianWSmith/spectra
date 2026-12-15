@@ -71,7 +71,7 @@ const (
 
 // EventZone is one zone-event linkage (schema.sql event_zones): the zone the
 // named party of one stored event or grenade row sits in, resolved against the
-// map's ACTIVE zone set at analyze time (analytics.Compute) and never at read
+// map's ACTIVE zone set at analyze time (analytics.ComputeContextProgress) and never at read
 // time. Zone is the resolved zone's label; ZoneKey is its position in the
 // effective set — the unique-within-a-fingerprint discriminator, because a set
 // may repeat a zone name. ZoneKey < 0 (with Zone "") is the honest unknown: no

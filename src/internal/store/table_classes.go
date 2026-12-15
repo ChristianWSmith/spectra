@@ -39,7 +39,7 @@ var tableClasses = map[string]tableClass{
 	"weapons":                  {Kind: kindFact, Readable: true},
 	"sound_events": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
 		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
-	// matches: the match header. analytics.Compute does not write it (the
+	// matches: the match header. analytics.ComputeContextProgress does not write it (the
 	// pass's own outputs are stamped per derivation — match_derivation_stamps),
 	// so it carries no Producers; metrics that read it go behind through the
 	// match-write path (markTableWriteBehind on 'matches').
@@ -224,7 +224,7 @@ type tableClass struct {
 	// ZoneDefinition: a definition-only zone write reaches this table
 	// (zoneSetDefinitionTables).
 	ZoneDefinition bool
-	// Producers name the analytics.Compute derivations that write this table
+	// Producers name the analytics.ComputeContextProgress derivations that write this table
 	// (compute.go). Empty for tables Compute does not write.
 	Producers []string
 	// Owned are the columns the Producers write (a fact table's derivation

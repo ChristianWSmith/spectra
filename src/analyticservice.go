@@ -702,7 +702,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 //
 //	spectra:analysis-progress {matchId, stage, done, total} — a submitted
 //	  run actually started. stage is models.StageAnalyze; done/total are
-//	  0/0 (indeterminate): analytics.Compute exposes no cheap per-stage
+//	  0/0 (indeterminate): analytics.ComputeContextProgress exposes no cheap per-stage
 //	  counters, so the indicator is an honest indeterminate bar with a
 //	  truthful stage — never a fabricated percentage.
 //	spectra:analysis-done {matchId, error} — the run REPLACED the match's
@@ -720,7 +720,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // EncounterBuild stamp is stale (it leases render geometry), takes ONE
 // budget token before the compute slot (see run). Every other run takes
 // only the compute slot below. The runs are SERIALIZED on that slot:
-// analytics.Compute ends in store.RebuildCareer, a read-modify-write over
+// analytics.ComputeContextProgress ends in store.RebuildCareer, a read-modify-write over
 // EVERY match's player_stats — two overlapping Computes could commit a
 // career rollup built from a pre-recompute snapshot (the store is
 // single-connection, but each Compute issues separate transactions). The

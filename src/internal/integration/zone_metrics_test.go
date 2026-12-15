@@ -5,12 +5,13 @@ package integration_test
 // label is unique neither within a set (names repeat freely) nor across
 // maps, so "Bomb Site A" on de_mirage and the same-named zone on de_nuke
 // must never fold into one row. This runs a match-grain zone metric against
-// analyzed fixture data (the golden demo through analytics.Compute), then
+// analyzed fixture data (the golden demo through analytics.ComputeContextProgress), then
 // the career and map pools over it, pins the cross-map separation, and
 // pins the map pool's crux: dirty an upstream match unit and the pool's
 // read forces it fresh before summing rather than pooling stale rows.
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -102,8 +103,8 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	if err := analytics.Compute(st, goldenID, analytics.ConfigFrom(seeded, defaultBuy(), 0)); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), st, goldenID, analytics.ConfigFrom(seeded, defaultBuy(), 0), nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 
 	// The player with the most kills in the golden match: the subject both
@@ -145,7 +146,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	// BEFORE the
 	// match flips to ready (internal/library: analyze → SetMatchStatus). The
 	// golden match above gets those stamps from
-	// analytics.Compute; this fixture builds its rows directly, so it has to
+	// analytics.ComputeContextProgress; this fixture builds its rows directly, so it has to
 	// carry the same stamps. Without them the match is "ready but never
 	// analyzed" — a state the import path cannot produce — and the read gate
 	// correctly refuses the unit as AnalysisPending, leaving no rows here.

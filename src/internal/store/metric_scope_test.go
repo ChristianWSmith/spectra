@@ -297,7 +297,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	})
 }
 
-// analysisComputeWrites is EVERY table analytics.Compute writes, hand-listed
+// analysisComputeWrites is EVERY table analytics.ComputeContextProgress writes, hand-listed
 // from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
 // ReplacePlayerRounds, ReplaceKillTags, ReplaceAliveCounts, ReplaceTradeOpps (match_trade_opps,
 // match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
@@ -310,7 +310,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 // (tableClasses in table_classes.go) is checked against, both ways: every name
 // here carries Producers, and every table with Producers is here.
 //
-// EXTEND THIS PIN when analytics.Compute starts writing a new table: add it
+// EXTEND THIS PIN when analytics.ComputeContextProgress starts writing a new table: add it
 // here and give its tableClasses row Producers, then either set RuleAxis (and
 // keep it metric-readable) or record the reason it needs no rule axis in
 // its Reason. Every entry must exist in the schema.
@@ -348,16 +348,16 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 	}
 	for _, tbl := range analysisComputeWrites {
 		if !schemaHas(tbl) {
-			t.Errorf("table %q is written by analytics.Compute but is not in the schema — the pin's list is stale", tbl)
+			t.Errorf("table %q is written by analytics.ComputeContextProgress but is not in the schema — the pin's list is stale", tbl)
 		}
 		c, ok := tableClasses[tbl]
 		switch {
 		case !ok || len(c.Producers) == 0:
-			t.Errorf("table %q is written by analytics.Compute but has no Producers in tableClasses — name the derivation that writes it", tbl)
+			t.Errorf("table %q is written by analytics.ComputeContextProgress but has no Producers in tableClasses — name the derivation that writes it", tbl)
 		case c.RuleAxis && !c.Readable:
 			t.Errorf("analysis table %q is not metric-readable — no touched set can ever hold it, so the rule axis can never fire", tbl)
 		case !c.RuleAxis && strings.TrimSpace(c.Reason) == "":
-			t.Errorf("table %q is written by analytics.Compute, is off the rule axis, and has no reason — say why it needs no rule axis", tbl)
+			t.Errorf("table %q is written by analytics.ComputeContextProgress, is off the rule axis, and has no reason — say why it needs no rule axis", tbl)
 		}
 	}
 	for name, c := range tableClasses {
@@ -368,7 +368,7 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 			continue
 		}
 		if len(c.Producers) > 0 && !slices.Contains(analysisComputeWrites, name) {
-			t.Errorf("tableClasses gives %q Producers %v, but analytics.Compute does not write it — extend analysisComputeWrites or drop the producer", name, c.Producers)
+			t.Errorf("tableClasses gives %q Producers %v, but analytics.ComputeContextProgress does not write it — extend analysisComputeWrites or drop the producer", name, c.Producers)
 		}
 	}
 	// The rule-axis vocabulary itself must be real tables too (a renamed

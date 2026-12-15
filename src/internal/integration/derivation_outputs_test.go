@@ -99,7 +99,7 @@ func TestDerivationOutputsPinned(t *testing.T) {
 }
 
 // loadGoldenStore stores the golden demo through the real pipeline (parse →
-// SaveExtracted → encounter windows → analytics.Compute) and returns the store,
+// SaveExtracted → encounter windows → analytics.ComputeContextProgress) and returns the store,
 // the match id, the parsed extraction and the config Compute ran under.
 func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch, analytics.Config) {
 	t.Helper()
@@ -171,8 +171,8 @@ func loadDemoStore(t *testing.T, demo, dbPath string) (*store.Store, int64, *mod
 	if err := analytics.PublishLiveFingerprints(gst); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.Compute(gst, gid, cfg); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), gst, gid, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 	return gst, gid, m, cfg, dbPath
 }

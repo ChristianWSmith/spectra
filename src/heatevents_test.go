@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"reflect"
@@ -474,7 +475,7 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 		t.Fatalf("zone set: %v", err)
 	}
 	// Analysis writes the linkages (reads never do): run the pass over the zone set.
-	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
@@ -603,7 +604,7 @@ func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
 	if _, err := st.UpsertExtractedZoneSet("de_test", killerVictimZoneSquares()); err != nil {
 		t.Fatalf("zone set: %v", err)
 	}
-	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}

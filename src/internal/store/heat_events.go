@@ -99,7 +99,7 @@ type EventZoneKey struct {
 // honest unknown: no active zone set for the map, or no stored position for
 // that party), yields no entry, so the caller shows the dash and never a
 // guess. This read never resolves a zone: the linkages are written by analyze
-// (analytics.Compute) and a zone-set write marks them behind (zoneSetChanged).
+// (analytics.ComputeContextProgress) and a zone-set write marks them behind (zoneSetChanged).
 func (s *Store) EventZoneLabels(matchID int64, keys []EventZoneKey) (map[EventZoneKey]string, error) {
 	if len(keys) == 0 {
 		return nil, nil

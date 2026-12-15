@@ -280,7 +280,7 @@ type AnalysisDoneEvent struct {
 // (strictly sequential — the fallback for a construction site with no
 // budget wired). ComputeLock
 // serializes this importer's analytics pass against
-// every other analytics.Compute in the process — main wires ONE lock
+// every other analytics.ComputeContextProgress in the process — main wires ONE lock
 // into the importer and AnalyticsService's background recompute (rationale
 // in im.analyze); nil ⇒ a private lock (Computes still serialize within
 // this importer; only the cross-service sharing needs wiring). Budget
@@ -1266,7 +1266,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 
-	// The analyze stage above already ran analytics.Compute, so every
+	// The analyze stage above already ran analytics.ComputeContextProgress, so every
 	// derivation row and stamp for this match is stored by this point. Metric
 	// SQL is not run here: a stored value is computed when a read asks for it
 	// (LAZY-METRICS-PLAN.md). Marking the match ready is the publish point.
@@ -1291,7 +1291,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 }
 
-// analyze runs analytics.Compute for one match under the stored config,
+// analyze runs analytics.ComputeContextProgress for one match under the stored config,
 // holding the compute lock for the WHOLE pass: Compute ends in
 // store.RebuildCareer, a read-modify-write over every match's
 // player_stats, so two overlapping Computes — this importer's N

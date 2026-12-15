@@ -8,6 +8,7 @@ package analytics
 // out-of-date forever, while a default-rate match keeps its behavior.
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -99,8 +100,8 @@ func TestPublishedFingerprintsMatchEachMatchTickRate(t *testing.T) {
 	}
 	cfg := ConfigFrom(in.Config, in.Buy, 0) // Compute fills each match's rate from its row
 	for _, id := range []int64{defaultID, otherID} {
-		if err := Compute(st, id, cfg); err != nil {
-			t.Fatalf("Compute(%d): %v", id, err)
+		if err := ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
+			t.Fatalf("ComputeContextProgress(%d): %v", id, err)
 		}
 	}
 	if err := PublishLiveFingerprints(st); err != nil {
@@ -128,7 +129,7 @@ func TestRuleChangeSendsNonDefaultRateMatchBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
-	if err := Compute(st, id, ConfigFrom(in.Config, in.Buy, 0)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if err := PublishLiveFingerprints(st); err != nil {

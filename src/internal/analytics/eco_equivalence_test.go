@@ -1,7 +1,7 @@
 package analytics
 
 // Equivalence characterization for the STORED per-side buy classes
-// (round_side_classes): analytics.Compute's derivation (classify.go) must
+// (round_side_classes): analytics.ComputeContextProgress's derivation (classify.go) must
 // reproduce, field for field, the RETIRED read-time fill kept below as a
 // reference oracle — legacy read-time classification, retired 2026-11-12:
 //
@@ -41,6 +41,7 @@ package analytics
 //     oracle's direct read always see one number.
 
 import (
+	"context"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -190,7 +191,7 @@ func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 	if err := st.SaveExtracted(id, ecoFixture()); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if err := Compute(st, id, cfg.config()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, cfg.config(), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	return st, id

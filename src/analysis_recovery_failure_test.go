@@ -256,7 +256,7 @@ func TestFailedMatchMetricUnitsReportFailedState(t *testing.T) {
 // app was shutting down or the database was unavailable would be wrong
 // data loss (the match would leave the pools while its analysis is fine).
 // Both error values here are REAL: the cancellation error is what
-// analytics.ComputeContext actually returns under a canceled context,
+// analytics.ComputeContextProgress actually returns under a canceled context,
 // and the closed-database error is what a closed store actually returns.
 func TestRecoveryAnalysisInfrastructureFailureKeepsMatchReady(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "recoveryinfra.db"))
@@ -275,9 +275,9 @@ func TestRecoveryAnalysisInfrastructureFailureKeepsMatchReady(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	cerr := analytics.ComputeContext(ctx, st, id, analytics.ConfigFrom(in.Config, in.Buy, 0))
+	cerr := analytics.ComputeContextProgress(ctx, st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil)
 	if !errors.Is(cerr, context.Canceled) {
-		t.Fatalf("ComputeContext under a canceled context = %v, want context.Canceled", cerr)
+		t.Fatalf("pass under a canceled context = %v, want context.Canceled", cerr)
 	}
 	if !analysisFailureIsInfrastructure(cerr) {
 		t.Errorf("analysisFailureIsInfrastructure(%v) = false, want true (a canceled pass is not a verdict)", cerr)
