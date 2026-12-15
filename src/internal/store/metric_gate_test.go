@@ -270,6 +270,7 @@ func TestMetricGateRefs(t *testing.T) {
 // read: the expression compiler's own join for a metric() it has already
 // resolved, under the alias it names. Any other alias, and the same text
 // without the alias set, refuses.
+// DATA-BOUNDARY-EXCEPTION-2 — the save gate's expression compiler reads metric_values itself, under the alias it generated for an already-resolved metric('…') reference; any other alias (or no alias set) refuses like every denied table; declared in PRODUCT.md Constitution·Power surfaces.
 func TestMetricGateCompilerRefAliases(t *testing.T) {
 	q := "SELECT * FROM player_stats INNER JOIN metric_values md0 ON md0.metric_id = ?"
 	st, gerr := AnalyzeMetricSQL(q, map[string]bool{"md0": true})

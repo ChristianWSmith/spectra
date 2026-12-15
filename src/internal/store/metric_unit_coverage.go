@@ -275,6 +275,7 @@ func (v *UnitCoverageView) libraryWord(i int) (bool, error) {
 // pending word the other refusals keep. Every other unit — a ready match
 // waiting on its analysis, a fact-only metric, a career or library unit — is
 // answered exactly as before.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 	failed, err := v.s.MatchAnalysisFailed(matchID)
 	if err != nil {
@@ -320,6 +321,7 @@ func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 // reprocess this match") and the report render funnel refuses on it
 // (renderTemplateDoc in platformservice.go), so the cell and the report can
 // never disagree about which matches failed.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func (s *Store) MatchAnalysisFailed(matchID int64) (bool, error) {
 	var failed bool
 	if err := s.db.QueryRow(

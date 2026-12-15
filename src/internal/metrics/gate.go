@@ -123,6 +123,7 @@ func GateSQL(sql string, exists RefLookup, supplied map[string]bool) (Gate, *Gat
 		// reads metric_values), so the statement's touched set holds that
 		// table. Only freshness uses it: the author still cannot read the
 		// table, and the allowlist keeps metric_values denied.
+		// DATA-BOUNDARY-EXCEPTION-2 — the save gate's expression compiler reads metric_values itself, under the alias it generated for an already-resolved metric('…') reference; any other alias (or no alias set) refuses like every denied table; declared in PRODUCT.md Constitution·Power surfaces.
 		g.Touched = withTable(g.Touched, "metric_values")
 	}
 	return g, nil, nil

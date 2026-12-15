@@ -34,6 +34,7 @@ import (
 // match refuses the whole profile/map report. AnalysisPending's semantics
 // are deliberately untouched by this — that predicate serves the read gate's
 // metric refusal and keeps its own (ready-less) match branch.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func (s *Store) ScopeBehind(scope RawScope) (bool, error) {
 	// The arm, spelled once: NOT stampsCurrent(alias) AND alias.status ready.
 	cond, cargs := behindCond("m")
