@@ -447,6 +447,7 @@ export function reloadProgress(series, frame) {
 // (they are a playhead fold of the typed events, not the match's stored
 // scoreboard: internal/analytics/rounds.go's rules, replay/livestats.js
 // the fold).
+// DATA-BOUNDARY-EXCEPTION-8 — Replay's playhead-bounded live values are computed from the replay's own stream at the playhead — never stored, no other surface shows them; declared in PRODUCT.md Replay exemption.
 export const STATS_TITLE =
   'at the playhead: counted rounds started so far; enemy damage only ' +
   '(ADR = Σenemy damage ÷ counted rounds started)';
