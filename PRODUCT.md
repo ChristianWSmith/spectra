@@ -48,13 +48,15 @@ differentiators:
 
 ### Constitution (never violate)
 
-- **No accounts, no telemetry, no cloud, ever — ABSOLUTE.**
+- **No accounts, no upload, ever — ABSOLUTE (owner, 2026-12-14):**
+  nothing the user makes or does leaves the machine — no telemetry, no
+  cloud.
 - **Offline promise, precisely defined:** the ability to reach the web
   does NOT violate it (curl is open source, user-controlled, and its
-  function is to reach the web). What violates it is **app behavior
-  being driven by something outside the user's computer**. So:
-  user-initiated/optional network actions are acceptable; anything
-  where external state silently changes what the app does is not.
+  function is to reach the web). What violates it is **anything the
+  user makes or does leaving the machine**. So:
+  user-initiated/optional network actions are acceptable — fetching
+  is fine, uploading is not.
 - **Freshness:** a stored metric value is shown only when it is current
   with the data it was computed from. While a recompute is pending the
   slot shows a processing or behind state, never a stale number. A
@@ -73,13 +75,16 @@ differentiators:
     and no automatic bot filtering — all accepted footguns. A user can
     cancel a running metric.
   - **User components are Svelte** — the same language as the app's
-    own views — and may read metrics and the app's metric-readable tables. Each component renders inside its own error boundary, so a
+    own views — and may read metrics and the app's read-only tables.
+    The stored metric-value tables (`metric_values`, `metric_runs`,
+    `metric_mark_seq`, `metric_deps`) and raw database pages
+    (`sqlite_dbpage`) are refused; stored metric values are read
+    through `metric(…)` with freshness. Each component renders inside its own error boundary, so a
     failing component shows a dismissible error in its own frame and
     never takes down the app. Wrong, slow, biased, or bot-contaminated
     output from user metrics and components is accepted.
   - **Builtins are the exception to the footguns:** they are authored
-    to the builtin conventions in `AGENTS.md` and verified against
-    pre-migration data.
+    to the builtin conventions in `AGENTS.md`.
 - **User-facing text speaks the user's domain — never implementation
   language:** every string the UI or an export renders (labels, titles,
   tooltips, empty states, chips, placeholder/help copy, glossary and
@@ -93,7 +98,7 @@ differentiators:
   short, but never lying or misleading; hints may run a little longer;
   anything longer than that demands a help button linking to the user
   guide, which carries the full detailed explanation.
-- **Chips are lowercase** (owner, 2026-12-09): every chip's text is lowercase. Two exceptions are ratified:
+- **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): every chip's text is lowercase. Two exceptions are ratified:
   T and CT side chips, and player and team names, which keep their own case. Kill-flag codes, W/L, round
   labels and SQL types are not exceptions. The rule and its audit live in AGENTS.md (Style) and
   `src/frontend/src/lib/chipcase.test.js`.
@@ -105,7 +110,10 @@ differentiators:
 - **Valve IP never ships:** extracted CS2 assets are re-extractable
   from the user's install, never bundled.
 - **Breaking changes:** at-will before the first release; after 1.0,
-  major versions only.
+  major versions only. Breaking contract changes are allowed in any
+  release insofar as that release is properly semver'd (so only a major
+  may carry one), and a major version necessarily implies a breaking
+  change.
 - **The manual stays in lockstep:** any change that alters user-visible
   behavior, surfaces, or wording updates the user guide in the SAME
   change — the manual is never a follow-up. **Exception (owner,
