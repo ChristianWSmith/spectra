@@ -3432,8 +3432,7 @@ UPDATE metrics SET direction = 'higher' WHERE origin = 'builtin' AND name IN (
 	'match_kast', 'match_hs_pct', 'match_kd', 'match_kda', 'match_plus_minus', 'match_two_k',
 	'match_three_k', 'match_four_k', 'match_five_k', 'match_entry_rate', 'match_entry_kills',
 	'match_entry_plus_minus', 'match_trade_kills', 'match_best_streak', 'match_aim_head_accuracy',
-	'match_trade_rate', 'match_he_thrown', 'match_molotovs_thrown', 'match_decoys_thrown', 'match_util_nades',
-	'match_flash_success_rate', 'match_enemies_blinded_per_flash', 'match_enemy_blind_time_per_flash',
+	'match_trade_rate', 'match_flash_success_rate', 'match_enemies_blinded_per_flash', 'match_enemy_blind_time_per_flash',
 	'match_blind_kills', 'match_flash_assists', 'match_he_damage_per_he', 'match_util_dmg', 'match_util_flash_ms',
 	'career_matchup_kd', 'career_opponent_win_with', 'career_teammate_win_with',
 	'match_aim_accuracy', 'match_counter_strafe_rate', 'match_aim_spray_accuracy',
@@ -3447,7 +3446,13 @@ UPDATE metrics SET direction = 'lower' WHERE origin = 'builtin' AND name IN (
 	'match_aim_ttd_ms_by_weapon', 'match_aim_ttk_ms_by_weapon',
 	'match_unused_smoke_total', 'match_unused_he_total', 'match_unused_molotov_total',
 	'match_unused_incendiary_total', 'match_unused_decoy_total', 'match_unused_utility_total',
-	'match_flashed_times', 'team_flashes', 'team_flash_time');
+	'match_flashed_times', 'team_flashes', 'team_flash_time',
+	'career_team_flash_rate', 'career_unused_utility_value_per_death', 'career_unused_utility_per_round');
+-- Activity volume is not a favourable side (owner ruling: direction marks serve skill/outcome
+-- stats, not how much a player did): these four are neutral, and an existing database may still
+-- carry the 'higher' the list above once stamped them — this reset runs at every Open with it.
+UPDATE metrics SET direction = 'neutral' WHERE origin = 'builtin' AND name IN (
+	'match_he_thrown', 'match_molotovs_thrown', 'match_decoys_thrown', 'match_util_nades');
 -- career_twin: the pooled career metric shown as the trend panel's reference line (not a window
 -- mean). A pair whose display scales differ is drawn by the panel, never paired here.
 UPDATE metrics SET career_twin = 'career_adr' WHERE origin = 'builtin' AND name = 'match_adr';

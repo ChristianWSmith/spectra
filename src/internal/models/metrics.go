@@ -32,7 +32,9 @@ type MetricRow struct {
 	Scope  string `json:"scope"`
 	Format string `json:"format"` // ""|int|float1|float2|percent|currency|identity
 	// Direction is the side a larger value favours: higher|lower|neutral (neutral = no side). Builtin
-	// rows carry it from the schema seeds; user and plugin rows are neutral.
+	// rows carry it from the schema seeds; a user row carries the side its author picked in the
+	// Builder's Direction field (neutral by default), and a payload that sends none keeps the stored
+	// side (MetricsService.saveMetric). It is catalog metadata, never derived from the expression.
 	Direction string `json:"direction"`
 	// CareerTwin is the pooled career metric shown as the trend panel's reference line (never a
 	// window mean; '' = none).

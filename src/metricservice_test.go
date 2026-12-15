@@ -268,6 +268,111 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 	}
 }
 
+// TestSaveMetricDirection pins the Builder's Direction field on the save path:
+// the three catalog words are the whole vocabulary (anything else is refused
+// with friendly copy), an EMPTY direction keeps the stored side on an edit and
+// lands neutral on a create — so a payload that never carried the field can
+// never wipe a stored 'lower'. Direction is CATALOG metadata: the save gate
+// never sees it, so changing it is a display-only edit (no version bump, so no
+// value goes behind) and it moves no touched table.
+func TestSaveMetricDirection(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "metric-direction.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := &MetricsService{st: st}
+
+	const expr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
+	saved, err := svc.SaveMetric(models.MetricRow{
+		Name: "dir_rate", Title: "Dir rate", Expr: expr, Format: "int", Doc: "d",
+		Origin: "user", Direction: "lower",
+	})
+	if err != nil {
+		t.Fatalf("SaveMetric(create): %v", err)
+	}
+	if saved.Direction != "lower" {
+		t.Fatalf("created direction = %q, want lower", saved.Direction)
+	}
+
+	// An edit with no direction keeps the stored side, and being a
+	// display-only edit it bumps nothing.
+	kept := saved
+	kept.Direction = ""
+	kept.Doc = "changed doc"
+	updated, err := svc.SaveMetric(kept)
+	if err != nil {
+		t.Fatalf("SaveMetric(update): %v", err)
+	}
+	if updated.Direction != "lower" {
+		t.Errorf("direction after an edit that sent none = %q, want the stored lower", updated.Direction)
+	}
+	if updated.Version != 1 {
+		t.Errorf("version = %d, want 1 (a direction/doc edit is display-only — nothing goes behind)", updated.Version)
+	}
+
+	// An edit that carries the other side writes it.
+	moved := updated
+	moved.Direction = "higher"
+	changed, err := svc.SaveMetric(moved)
+	if err != nil {
+		t.Fatalf("SaveMetric(direction change): %v", err)
+	}
+	if changed.Direction != "higher" {
+		t.Errorf("direction = %q, want higher", changed.Direction)
+	}
+
+	// An unknown word is refused before anything is written, with copy a
+	// user can read (no package prefix).
+	bad := changed
+	bad.Direction = "best"
+	if _, err := svc.SaveMetric(bad); err == nil ||
+		!strings.Contains(err.Error(), "direction") || !strings.Contains(err.Error(), "neutral, higher, lower") {
+		t.Errorf("unknown-direction err = %v, want the friendly vocabulary copy", err)
+	} else if strings.Contains(err.Error(), "metricservice") {
+		t.Errorf("unknown-direction err = %q, must carry no package prefix (user-facing copy)", err)
+	}
+	after, err := svc.getMetric(changed.ID)
+	if err != nil {
+		t.Fatalf("getMetric: %v", err)
+	}
+	if after.Direction != "higher" {
+		t.Errorf("stored direction = %q after the refused save, want higher (nothing written)", after.Direction)
+	}
+
+	// A BUILT-IN keeps the direction it ships with: the override write stores
+	// only its expression (owner ruling 44 — name, title, format and
+	// addressing stay shipped), so the stored side is forced back on whatever
+	// the payload claims — the editor's Direction select is disabled for it.
+	list, err := svc.ListMetrics()
+	if err != nil {
+		t.Fatalf("ListMetrics: %v", err)
+	}
+	var builtin models.MetricRow
+	for _, m := range list {
+		if m.Origin == "builtin" {
+			builtin = m
+			break
+		}
+	}
+	if builtin.ID == 0 {
+		t.Fatal("schema-seeded builtin missing from ListMetrics")
+	}
+	claimed := "higher"
+	if builtin.Direction == "higher" {
+		claimed = "lower"
+	}
+	forced := builtin
+	forced.Direction = claimed
+	savedB, err := svc.saveMetric(forced, &store.MetricOverrideWrite{Shipped: builtin.Expr})
+	if err != nil {
+		t.Fatalf("saveMetric(builtin override): %v", err)
+	}
+	if savedB.Direction != builtin.Direction {
+		t.Errorf("builtin direction = %q after an edit claiming %q, want the shipped %q", savedB.Direction, claimed, builtin.Direction)
+	}
+}
+
 // TestSaveMetricBuiltinGuards pins the service-level built-in
 // immutability (owner wave): an EXISTING builtin row can be neither
 // edited nor deleted through the API, judged by the STORED row's origin

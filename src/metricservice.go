@@ -228,8 +228,8 @@ func (s *MetricsService) getMetric(id int64) (models.MetricRow, error) {
 // against the stored row like analyticservice.go's SetConfig no-op) bumps this
 // metric's version AND every transitive dependent's inside that same
 // transaction, so they read as behind. A display-only edit (title / shortName /
-// format / doc), a no-op save and a rename bump nothing — a rename changes no
-// semantics (W2b's pin, kept).
+// format / doc / direction), a no-op save and a rename bump nothing — a rename
+// changes no semantics (W2b's pin, kept).
 func (s *MetricsService) SaveMetric(m models.MetricRow) (models.MetricRow, error) {
 	return s.saveMetric(m, nil)
 }
@@ -367,6 +367,20 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	if !metricFormats[m.Format] {
 		return models.MetricRow{}, fmt.Errorf("unknown format %q (valid: int, float1, float2, percent, currency, identity)", m.Format)
 	}
+	// Direction is CATALOG metadata — the side a larger value favours — and
+	// it is NOT SQL: the save gate never sees it (it touches neither the
+	// expression, the derived touched tables nor the dependency edges), so
+	// it is validated here, beside the format check, and written with the
+	// row. The three catalog words are the whole vocabulary; an EMPTY one
+	// means "the stored side stands" on an edit and neutral on a create, so
+	// a payload that never carried direction (a legacy client, a partial
+	// caller) can never wipe a stored 'lower' to ''.
+	m.Direction = strings.TrimSpace(m.Direction)
+	switch m.Direction {
+	case "", "neutral", "higher", "lower":
+	default:
+		return models.MetricRow{}, fmt.Errorf("unknown direction %q (valid: neutral, higher, lower)", m.Direction)
+	}
 	// API path: origin forced to user; plugin rows are the loader's
 	// territory (platform_store.ReplacePluginMetrics) and cannot be
 	// created or hijacked through here.
@@ -398,6 +412,20 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 			}
 			m.Origin = "builtin"
 		}
+	}
+	// The empty direction resolves to the stored side on an edit and to
+	// neutral on a create (the store writes it verbatim either way). A
+	// BUILT-IN keeps the direction it ships with: its edit stores only the
+	// expression (owner ruling 44 — name, title, format and addressing stay
+	// shipped), so the stored side is forced back on whatever the caller
+	// sent, exactly as the editor's disabled select implies.
+	switch {
+	case ov != nil:
+		m.Direction = existing.Direction
+	case m.ID > 0 && m.Direction == "":
+		m.Direction = existing.Direction
+	case m.ID == 0 && m.Direction == "":
+		m.Direction = "neutral"
 	}
 	// The expression is one SELECT or WITH statement, gated by the one save
 	// gate (metrics.CheckRawSave). Its scope is derived from its binds

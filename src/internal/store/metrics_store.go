@@ -427,14 +427,29 @@ func getMetricRow(q metricsExec, id int64) (models.MetricRow, error) {
 	return m, nil
 }
 
+// metricDirection is the direction a save writes: the caller's catalog word
+// (higher|lower|neutral), or `keep` when the caller carried none. A create
+// passes neutral (the column default's word) and an update passes the stored
+// row's side, so an empty direction is never written to the column. The
+// vocabulary check lives at the service (MetricsService.saveMetric, beside the
+// format check); this function only resolves the empty case.
+func metricDirection(given, keep string) string {
+	if strings.TrimSpace(given) == "" {
+		return keep
+	}
+	return given
+}
+
 // insertMetric is the INSERT of a new definition: the plain path calls it on the
-// write handle, the atomic save on its transaction.
+// write handle, the atomic save on its transaction. direction is the catalog's
+// side a larger value favours; the empty one never lands — metricDirection
+// normalizes it to neutral on a create, so the column keeps its vocabulary.
 func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 	res, err := q.Exec(
-		`INSERT INTO metrics (name, title, short_name, expr, run_expr, format, doc, origin, plugin_id, touched, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO metrics (name, title, short_name, expr, run_expr, format, doc, direction, origin, plugin_id, touched, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		scrub(m.Name), scrub(m.Title), scrub(m.ShortName), scrub(m.Expr), scrub(m.RunExpr),
-		scrub(m.Format), scrub(m.Doc), scrub(m.Origin), scrub(m.PluginID),
+		scrub(m.Format), scrub(m.Doc), metricDirection(m.Direction, "neutral"), scrub(m.Origin), scrub(m.PluginID),
 		touchedColumn(m.Touched), time.Now(),
 	)
 	if err != nil {
@@ -490,11 +505,17 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 				existing.Name, strings.Join(names, ", "))
 		}
 	}
+	// direction is the catalog's side a larger value favours (neutral =
+	// none). It is written with the row, and an EMPTY one from the caller —
+	// a payload that never carried the field — keeps the stored side
+	// (metricDirection), so a legacy or partial save can never wipe a
+	// stored 'lower' to ''.
 	if _, err := q.Exec(
 		`UPDATE metrics SET name = ?, title = ?, short_name = ?, expr = ?, run_expr = ?, format = ?,
-			doc = ?, plugin_id = ?, touched = ? WHERE id = ?`,
+			doc = ?, direction = ?, plugin_id = ?, touched = ? WHERE id = ?`,
 		scrub(m.Name), scrub(m.Title), scrub(m.ShortName), scrub(m.Expr), scrub(m.RunExpr),
-		scrub(m.Format), scrub(m.Doc), scrub(m.PluginID), touchedColumn(m.Touched), m.ID,
+		scrub(m.Format), scrub(m.Doc), metricDirection(m.Direction, existing.Direction),
+		scrub(m.PluginID), touchedColumn(m.Touched), m.ID,
 	); err != nil {
 		if isUniqueErr(err) {
 			return fmt.Errorf("a metric named %q already exists", scrub(m.Name))

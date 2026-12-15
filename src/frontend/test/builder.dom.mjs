@@ -228,7 +228,7 @@ const METRICS = [
   },
   {
     id: 2, name: 'adr_avg', title: 'ADR average', shortName: 'ADR',
-    expr: 'from player_stats: avg(adr)', scope: 'match', format: '',
+    expr: 'from player_stats: avg(adr)', scope: 'match', format: '', direction: 'lower',
     doc: 'Formula: average ADR', origin: 'user', pluginId: '', denominator: '',
   },
   {
@@ -1009,31 +1009,33 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
       .join(' '),
   );
   check(
-    'the Format select is disabled for a built-in',
-    ['bld-format'].every((id) => {
+    'the Format and Direction selects are disabled for a built-in',
+    ['bld-format', 'bld-direction'].every((id) => {
       const el = r.querySelector('#' + id);
       return el && el.disabled === true;
     }),
-    ['bld-format']
+    ['bld-format', 'bld-direction']
       .map((id) => `${id}:disabled=${r.querySelector('#' + id)?.disabled}`)
       .join(' '),
   );
   // The form's FIXED ROWS (owner rulings, origin-independent — it pins
   // .bld-fields markup, not the built-in state): row 1 Name / Title /
-  // Short name, then Format, then the full-width Doc and Expression rows.
+  // Short name, then Format with Direction stacked under it, then the
+  // full-height Doc and the Expression row.
   // ALL the fields in DOM order, deep-equalled: a reorder, a dropped field
   // or a new one spliced in anywhere fails loudly.
   const fieldIds = [...r.querySelectorAll('.bld-fields .bld-field')].map(
     (f) => f.querySelector('[id]')?.id ?? '',
   );
   check(
-    'the form fields sit in the fixed rows (Name/Title/Short · Format, then Doc/Expression)',
+    'the form fields sit in the fixed rows (Name/Title/Short · Format over Direction, then Doc/Expression)',
     JSON.stringify(fieldIds) ===
       JSON.stringify([
         'bld-name',
         'bld-title',
         'bld-short',
         'bld-format',
+        'bld-direction',
         'bld-doc',
         'bld-expr',
       ]),
@@ -1523,6 +1525,66 @@ console.log('F. a user row still loads the form for editing (unaffected)');
       ),
     );
   }
+
+  // --- Direction: the catalog side a larger value favours --------------------
+  // The select renders THE three catalog words, loads the stored side of the
+  // opened row, carries it back on Save untouched (a stored 'lower' is never
+  // overwritten by a missing field) and takes a change the user makes. jsdom
+  // has no layout, so the Doc field's full-height span is a source pin
+  // (style-m3a.css) instead of a geometry check.
+  const dirSel = () => r.querySelector('#bld-direction');
+  const saves = () => bindings.calls.filter((c) => c.method === 'SaveMetric');
+  const saveBtn = () => [...(r.querySelector('.bld-actions')?.children || [])].find((k) => k.classList.contains('toolbar'))?.querySelector('.btn.primary');
+  check(
+    'the Direction select offers exactly the three catalog words',
+    !!dirSel() &&
+      [...dirSel().options].map((o) => o.value).join(',') === 'neutral,higher,lower' &&
+      [...dirSel().options].map((o) => o.textContent.trim()).join('|') === 'Neutral|Higher|Lower',
+    dirSel() ? [...dirSel().options].map((o) => `${o.value}:${o.textContent.trim()}`).join(',') : 'no select',
+  );
+  check(
+    'a loaded row shows its stored direction (the catalog side, never a blank)',
+    dirSel()?.value === 'lower',
+    `value=${dirSel()?.value} (adr_avg ships lower)`,
+  );
+  // The user edits the side and saves: the payload carries the NEW word.
+  dirSel().value = 'higher';
+  dirSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  const savesBefore = bindings.callCount('SaveMetric');
+  click(saveBtn());
+  await sleep(80);
+  check(
+    'saving a changed direction sends it in the payload',
+    bindings.callCount('SaveMetric') === savesBefore + 1 && saves()[saves().length - 1]?.args[0]?.direction === 'higher',
+    JSON.stringify(saves()[saves().length - 1]?.args[0]?.direction),
+  );
+  // Re-open the row: the LIST's stored side loads back (the round trip), and a
+  // save with the direction untouched sends that stored word — never ''.
+  click(rowNamed(r, 'adr_avg')?.querySelector('button.bld-row-main'));
+  await sleep(60);
+  check(
+    're-opening the row loads its stored direction back into the select',
+    dirSel()?.value === 'lower',
+    `value=${dirSel()?.value}`,
+  );
+  const savesBefore2 = bindings.callCount('SaveMetric');
+  click(saveBtn());
+  await sleep(80);
+  check(
+    'an edit that never touched Direction saves the stored side back (no empty overwrite)',
+    bindings.callCount('SaveMetric') === savesBefore2 + 1 && saves()[saves().length - 1]?.args[0]?.direction === 'lower',
+    JSON.stringify(saves()[saves().length - 1]?.args[0]?.direction),
+  );
+  // Leave the editor exactly as this section found it: row loaded, id from the
+  // list, direction from the catalog (the sections below read form.id's state).
+  click(rowNamed(r, 'adr_avg')?.querySelector('button.bld-row-main'));
+  await sleep(60);
+  check(
+    'the section leaves adr_avg loaded and clean (form.id back from the list)',
+    r.querySelector('#bld-name')?.value === 'adr_avg' && dirSel()?.value === 'lower',
+    `name=${r.querySelector('#bld-name')?.value} direction=${dirSel()?.value}`,
+  );
 }
 
 console.log('G. the search composes with the filters in ONE server call');
@@ -1923,7 +1985,7 @@ console.log('K. the Type group offers Identity: an identity metric is selectable
   }
 }
 
-console.log('M. the editor card owns the expand toggle; Format sits left of Doc on one row');
+console.log('M. the editor card owns the expand toggle; Format stacks over Direction left of the full-height Doc');
 {
   const card = r.querySelector('.bld-editor');
   const tg = card?.querySelector('.card-expand');
@@ -1938,10 +2000,26 @@ console.log('M. the editor card owns the expand toggle; Format sits left of Doc 
   await sleep();
   check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
   const fmtField = r.querySelector('#bld-format')?.closest('.bld-field');
+  const dirField = r.querySelector('#bld-direction')?.closest('.bld-field');
   const docField = r.querySelector('#bld-doc')?.closest('.bld-field');
   check(
-    'Format is the field just before Doc, and Doc is the wide one beside it',
-    !!fmtField && fmtField === docField?.previousElementSibling && docField.classList.contains('doc') && !fmtField.classList.contains('doc'),
+    'Format sits directly above Direction, and the Doc field follows them (the wide one beside the stacked pair)',
+    !!fmtField && !!dirField && fmtField.nextElementSibling === dirField &&
+      dirField === docField?.previousElementSibling &&
+      docField.classList.contains('doc') && dirField.classList.contains('dir') &&
+      !fmtField.classList.contains('doc') && !fmtField.classList.contains('dir'),
+    JSON.stringify([fmtField, dirField, docField].map((f) => f?.className ?? 'none')),
+  );
+  // jsdom has no layout, so the owner's "Doc takes the full height of the two
+  // stacked fields" is a source pin on the grid rules (the N1 precedent).
+  const cssSrc = readFileSync('public/style-m3a.css', 'utf8');
+  check(
+    'style-m3a.css spans Doc across the Format + Direction rows, pins Direction to the row under Format, and grows its textarea into the height',
+    /\.bld-field\.doc\s*\{[^}]*grid-row:\s*2\s*\/\s*span\s*2/s.test(cssSrc) &&
+      /\.bld-field\.dir\s*\{[^}]*grid-row:\s*3/s.test(cssSrc) &&
+      /\.bld-field\.doc textarea\s*\{[^}]*flex:\s*1 1 auto/s.test(cssSrc) &&
+      /\.bld-fields\s*\{[^}]*grid-template-rows:\s*auto auto auto minmax\(0, 1fr\)/s.test(cssSrc),
+    'no doc/dir/textarea grid rule matching the stacked-field layout',
   );
 }
 

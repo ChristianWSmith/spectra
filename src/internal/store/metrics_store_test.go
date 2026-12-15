@@ -609,6 +609,104 @@ func TestMetricsSchemaFreshOpen(t *testing.T) {
 	}
 }
 
+// TestMetricDirectionRoundTrip pins direction as a SAVED catalog field, not a
+// schema-only stamp: a create stores the side the caller chose (an empty one
+// lands as neutral), an edit writes the new side, and an edit that carries NO
+// direction keeps the stored one — a payload that never sent the field can
+// never wipe a stored "lower" to the empty string. The built-in side of the
+// rule (a builtin edit keeps the direction it ships with) is pinned at the
+// service, TestSaveMetricDirection.
+func TestMetricDirectionRoundTrip(t *testing.T) {
+	s := openMem(t)
+	const expr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
+
+	created, err := s.SaveMetricWithDeps(models.MetricRow{
+		Name: "dir_lower", Title: "Dir lower", Expr: expr, Origin: "user", Direction: "lower",
+	}, nil, false)
+	if err != nil {
+		t.Fatalf("SaveMetricWithDeps(create): %v", err)
+	}
+	if created.Direction != "lower" {
+		t.Fatalf("created direction = %q, want lower (the caller's catalog word round-trips)", created.Direction)
+	}
+
+	// No direction in the payload: the stored side stands.
+	kept, err := s.SaveMetricWithDeps(models.MetricRow{
+		ID: created.ID, Name: "dir_lower", Title: "Renamed", Expr: expr, Origin: "user",
+	}, nil, false)
+	if err != nil {
+		t.Fatalf("SaveMetricWithDeps(update): %v", err)
+	}
+	if kept.Direction != "lower" || kept.Title != "Renamed" {
+		t.Fatalf("kept = %+v, want the stored lower direction beside the new title", kept)
+	}
+
+	// A direction the payload DOES carry is written.
+	moved, err := s.SaveMetricWithDeps(models.MetricRow{
+		ID: created.ID, Name: "dir_lower", Title: "Renamed", Expr: expr, Origin: "user", Direction: "higher",
+	}, nil, false)
+	if err != nil {
+		t.Fatalf("SaveMetricWithDeps(direction change): %v", err)
+	}
+	if moved.Direction != "higher" {
+		t.Fatalf("moved direction = %q, want higher", moved.Direction)
+	}
+
+	// A create with no direction lands on the column's neutral default word.
+	fresh, err := s.SaveMetricWithDeps(models.MetricRow{
+		Name: "dir_neutral", Title: "Dir neutral", Expr: expr, Origin: "user",
+	}, nil, false)
+	if err != nil {
+		t.Fatalf("SaveMetricWithDeps(create, no direction): %v", err)
+	}
+	if fresh.Direction != "neutral" {
+		t.Fatalf("fresh direction = %q, want neutral (never '')", fresh.Direction)
+	}
+}
+
+// TestBuiltinDirectionCatalog pins the schema's direction UPDATE block (the
+// catalog's side each seeded builtin favours) — the block has no other pin, so
+// these are the representative rows of the owner's 2026-12-14 rulings: the
+// skill/outcome stats carry a side, the activity-volume counts are neutral
+// ("direction marks serve skill/outcome stats, not how much a player did"),
+// and the three career utility twins carry the side their docs claim.
+func TestBuiltinDirectionCatalog(t *testing.T) {
+	s := openMem(t)
+	got := map[string]string{}
+	for _, m := range mustList(t, s) {
+		got[m.Name] = m.Direction
+	}
+	want := map[string]string{
+		// a side, both ways
+		"match_kills":      "higher",
+		"match_deaths":     "lower",
+		"match_trade_rate": "higher",
+		// activity volume: neutral (they left the higher list), and the
+		// reset at Open is what clears an existing row's old stamp
+		"match_he_thrown":       "neutral",
+		"match_molotovs_thrown": "neutral",
+		"match_decoys_thrown":   "neutral",
+		"match_util_nades":      "neutral",
+		// never stamped: the flash counts stay neutral
+		"match_flashes_thrown":  "neutral",
+		"match_enemies_flashed": "neutral",
+		// career utility twins: the side their docs claim ("lower is better")
+		"career_team_flash_rate":                "lower",
+		"career_unused_utility_value_per_death": "lower",
+		"career_unused_utility_per_round":       "lower",
+	}
+	for name, w := range want {
+		d, ok := got[name]
+		if !ok {
+			t.Errorf("%s: missing from the catalog", name)
+			continue
+		}
+		if d != w {
+			t.Errorf("%s direction = %q, want %q", name, d, w)
+		}
+	}
+}
+
 // TestMetricCRUD covers create/list ordering/uniqueness/update
 // protection/delete protection — the API surface metricservice wraps.
 func TestMetricCRUD(t *testing.T) {
