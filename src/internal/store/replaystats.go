@@ -30,7 +30,7 @@ type ScoreDamage struct {
 // seq order. This is the scoreboard's k CTE (killsCountedCTEOver) read whole:
 // the rule (which kills count, who is credited) stays in kill_credit.
 func (s *Store) ScoreKills(matchID int64) ([]ScoreKill, error) {
-	rows, err := s.db.Query(`SELECT e.seq, e.tick, e.attacker, e.victim, e.assister,
+	rows, err := s.rdb().Query(`SELECT e.seq, e.tick, e.attacker, e.victim, e.assister,
 		kc.counts_as_kill, kc.counts_as_death, kc.assist_kind
 		FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq
 		WHERE e.match_id = ? ORDER BY e.seq`, matchID)
@@ -57,7 +57,7 @@ func (s *Store) ScoreKills(matchID int64) ([]ScoreKill, error) {
 // scoreboard's edmg CTE (damageCountedCTEOver: dc.counts = 1, post-match rows
 // out) read whole.
 func (s *Store) ScoreDamages(matchID int64) ([]ScoreDamage, error) {
-	rows, err := s.db.Query(`SELECT e.seq, e.tick, e.attacker, dc.capped_dmg
+	rows, err := s.rdb().Query(`SELECT e.seq, e.tick, e.attacker, dc.capped_dmg
 		FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq
 		WHERE e.match_id = ? AND e.kind = 'damage' AND e.post_match = 0 AND dc.counts = 1
 		ORDER BY e.seq`, matchID)
