@@ -145,7 +145,10 @@ func New(db *sql.DB, opts Options) *Writer {
 // returns ErrClosing after Seal and ErrHalted after a halt; a rejected
 // ticket carries that error and no op.
 func (w *Writer) Enqueue(op Op) (Ticket, error) {
-	if op.Apply == nil {
+	switch {
+	case op.OutsideTx && op.ApplyDB == nil:
+		return Ticket{}, errors.New("writeback: outside-transaction op has no ApplyDB function")
+	case !op.OutsideTx && op.Apply == nil:
 		return Ticket{}, errors.New("writeback: op has no Apply function")
 	}
 	w.admitMu.RLock()
@@ -331,13 +334,17 @@ func (w *Writer) admitLocked() []*entry {
 		}
 		avg := w.avg[e.op.Tenant]
 		solo := w.soloUntil > 0 && e.seq <= w.soloUntil
-		if len(batch) > 0 && (solo || pred+avg > w.opts.BatchBudget || avg >= w.opts.BatchBudget) {
+		// An OutsideTx op runs alone: it never joins a batch that has
+		// other ops (it would have to run inside their transaction) and
+		// stops admission behind it (its run must sit between COMMIT and
+		// the next BEGIN — plan 4.7's export checkpoint).
+		if len(batch) > 0 && (solo || e.op.OutsideTx || pred+avg > w.opts.BatchBudget || avg >= w.opts.BatchBudget) {
 			break
 		}
 		batch = append(batch, e)
 		pred += avg
-		if solo || avg >= w.opts.BatchBudget {
-			break // one at a time, or over budget on its own
+		if solo || e.op.OutsideTx || avg >= w.opts.BatchBudget {
+			break // one at a time, outside a transaction, or over budget on its own
 		}
 	}
 	for _, e := range batch {
@@ -370,6 +377,15 @@ func (w *Writer) loop() {
 // last statement before COMMIT, then the commit and the bookkeeping. It
 // holds no lock while applies run, so Enqueue and Fence stay live.
 func (w *Writer) runBatch(batch []*entry) {
+	// An OutsideTx op is admitted alone (admitLocked) and runs here with
+	// no transaction: the checkpoint kind is not meaningful inside one.
+	// It stays serial on the writer goroutine in queue position — the
+	// batch before it has already committed and the next one begins only
+	// after it returns — so the FIFO ordering guarantee is unchanged.
+	if len(batch) == 1 && batch[0].op.OutsideTx {
+		w.runOutsideTx(batch[0])
+		return
+	}
 	// The apply context carries the in-apply marker: the transaction (and
 	// every statement in it) runs under it, which is part of what makes a
 	// fence from inside an apply detectable (plan 4.0, step 2.4).
@@ -485,6 +501,41 @@ func (w *Writer) runBatch(batch []*entry) {
 		after = append(after, w.handleFailureLocked(batch, failIdx, failErr)...)
 	}
 
+	w.mu.Unlock()
+	for _, f := range after {
+		f()
+	}
+}
+
+// runOutsideTx applies one OutsideTx op with no transaction, on the
+// writer's own goroutine and in queue position: the batch before it has
+// committed and the next one begins only after it returns (fence-then-run),
+// so every op enqueued before it is in the database when it runs and every
+// op behind it waits for it — the FIFO ordering guarantee is unchanged.
+// The ambient in-apply probe is set exactly as in runBatch: an OutsideTx
+// apply must not reach the fence either (it would wait on itself; it gets
+// no context of its own, so the test-build ambient check is what catches
+// it). It records no commit — there is none — and stays out of the
+// occupancy histogram the batch budget is tuned from; only the tenant's
+// apply average is fed, so admission still predicts it. A failure follows
+// the batch rule: retried once alone (it already runs alone), then a
+// Derived op is dropped and a Durable one halts the writer.
+func (w *Writer) runOutsideTx(e *entry) {
+	w.checkMutation(e)
+	w.applying.Store(true)
+	t0 := time.Now()
+	err := e.op.ApplyDB(w.db, e.op.Payload)
+	w.applying.Store(false)
+	w.noteApply(e.op.Tenant, time.Since(t0))
+
+	w.mu.Lock()
+	var after []func()
+	if err != nil {
+		after = w.handleFailureLocked([]*entry{e}, 0, err)
+	} else {
+		w.resolveLocked(e, StateApplied)
+		after = w.appliedCallbacks([]*entry{e})
+	}
 	w.mu.Unlock()
 	for _, f := range after {
 		f()
