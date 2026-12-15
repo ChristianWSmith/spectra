@@ -63,6 +63,11 @@ type Store struct {
 	// see it nil only for a Store that failed before the writer was
 	// created, when there are no pending ops to wait for.
 	w *writeback.Writer
+	// overlay is the metric values tenant's in-memory state: the
+	// computed-but-uncommitted rows of a pending metric-values op and the
+	// failures of dropped ones (plan 5.3/5.10). It exists before the
+	// writer, whose OnApplied/OnDrop hooks drive it.
+	overlay *metricOverlay
 	// gate is the read gate the metrics package installs (SetValueReadGate):
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
@@ -115,11 +120,17 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
-	s := &Store{db: db, inMem: path == ":memory:"}
+	s := &Store{db: db, inMem: path == ":memory:", overlay: newMetricOverlay()}
 	// The writer exists first: from here it is the only thing that begins
 	// transactions on s.db for the writes below (plan 2.8), and every op
-	// Open admits is waited for before the next one is queued.
-	s.w = writeback.New(db, writeback.Options{Mode: writebackMode()})
+	// Open admits is waited for before the next one is queued. Its
+	// overlay hooks (plan 5.3) remove an entry only when its seq is still
+	// the resolved op's own — the §4.8 compare-and-delete.
+	s.w = writeback.New(db, writeback.Options{
+		Mode:      writebackMode(),
+		OnApplied: s.overlay.onApplied,
+		OnDrop:    s.overlay.onDrop,
+	})
 	// fail closes everything Open has created so far, in Close's order —
 	// the writer first (it seals admission and drains through the write
 	// handle), then the read handles (CloseRO releases them if a pool was

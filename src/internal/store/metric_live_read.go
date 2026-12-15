@@ -1,9 +1,23 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"slices"
+	"strings"
 )
+
+// liveWant is the scope tag a live read spells for one bind: the value
+// the statement reads when it reads the bind, ” otherwise (a unit carries
+// only the tags its statement reads, and freshValueSQL compares the rest
+// against ”).
+func liveWant(used map[string]bool, bind, value string) string {
+	if used[bind] {
+		return scrub(value)
+	}
+	return ""
+}
 
 // ReadLiveMetricRows is the fresh-value read of one live-scope metric (a
 // metric that binds :window, :map, :side or :baseline, LAZY-METRICS-PLAN
@@ -43,12 +57,32 @@ func (s *Store) ReadLiveMetricRows(name string, scope RawScope) ([]RawMetricRow,
 			binds[t.bind[1:]] = argVal(scrub(t.value))
 		}
 	}
+	// The overlay unit this read covers (plan 5.7): this player's unit of
+	// this exact live scope — the tags the statement does not read stay ''
+	// on both sides, exactly as freshValueSQL spells them.
+	ctx := context.Background()
+	units, err := s.collectOverlay(ctx, []int64{m.ID}, overlayMatch{
+		covers: func(sc RawScope) bool {
+			if sc.MatchID != 0 || sc.Round != 0 || sc.SteamID != scrub(scope.SteamID) {
+				return false
+			}
+			return sc.Window == liveWant(used, ":window", scope.Window) &&
+				sc.Map == liveWant(used, ":map", scope.Map) &&
+				sc.Side == liveWant(used, ":side", scope.Side) &&
+				sc.Baseline == liveWant(used, ":baseline", scope.Baseline)
+		},
+		rowOK: func(r RawMetricRow) bool { return r.SubjectKey == scrub(scope.SteamID) },
+	})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the metric's values: %w", err)
+	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopePlayer,
 		metricIDs: []int64{m.ID},
 		binds:     binds,
+		skip:      overlayRefs(units),
 	})
-	rows, err := s.query(q, args...)
+	rows, err := s.queryMetric(ctx, []int64{m.ID}, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the metric's values: %w", err)
 	}
@@ -71,6 +105,22 @@ func (s *Store) ReadLiveMetricRows(name string, scope RawScope) ([]RawMetricRow,
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't read the metric's values: %w", err)
+	}
+	if extra := overlayRows(units); len(extra) > 0 {
+		for _, r := range extra {
+			out = append(out, RawMetricRow{
+				SubjectKey: r.SubjectKey,
+				Dim:        r.Dim,
+				Value:      r.Value,
+				ValueKey:   r.ValueKey,
+				RowJSON:    r.RowJSON,
+			})
+		}
+		// One metric, so the canonical order reduces to subject_key (the
+		// SELECT's ORDER BY); stable keeps the stored rows' order on ties.
+		slices.SortStableFunc(out, func(a, b RawMetricRow) int {
+			return strings.Compare(a.SubjectKey, b.SubjectKey)
+		})
 	}
 	return out, nil
 }
