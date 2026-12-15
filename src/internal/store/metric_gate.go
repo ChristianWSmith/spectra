@@ -150,6 +150,27 @@ func AnalyzeMetricSQL(q string, refAliases map[string]bool) (MetricStatement, *G
 	return out, nil
 }
 
+// resolveTables runs the same token walk over one statement WITHOUT the
+// metric-readable allowlist: every physical table a FROM or JOIN item
+// names is recorded, so the read fence (sqlTables in sqltables.go) sees
+// every table the statement reads. Anything the resolver refuses — an
+// unparseable construct, a CTE shadowing a schema table, a metric gate
+// rule the statement breaks — is a refusal here too, and the caller
+// fails closed to every table. AnalyzeMetricSQL's behavior is unchanged:
+// fenceMode is what selects the two modes.
+func resolveTables(toks []sqlTok) (touched []string, err *GateError) {
+	r := &tableResolver{toks: toks, touched: map[string]bool{}, ctes: map[string]bool{}, fenceMode: true}
+	if gerr := r.run(); gerr != nil {
+		return nil, gerr
+	}
+	out := make([]string, 0, len(r.touched))
+	for t := range r.touched {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 // StatementBinds returns the reserved bind markers a statement uses, in
 // textual order, from its tokens alone: no table, metric() or read-only
 // checks run, so a statement the gate would refuse still reports its
@@ -163,7 +184,13 @@ func StatementBinds(q string) []string {
 	return r.binds()
 }
 
-// tableResolver walks one statement's tokens.
+// tableResolver walks one statement's tokens. fenceMode selects the
+// mode: false (the zero value, which is what AnalyzeMetricSQL and every
+// other direct construction gets) is the metric gate, which refuses any
+// table off the metric-readable allowlist; true is the fence's table
+// extraction (resolveTables above), which records every table instead
+// and applies no metric rule. Everything else is shared, so the two
+// cannot drift apart.
 type tableResolver struct {
 	toks       []sqlTok
 	match      []int // index of the matching ')' for every '('
@@ -171,6 +198,7 @@ type tableResolver struct {
 	touched    map[string]bool
 	ctes       map[string]bool
 	refs       []MetricSQLRef
+	fenceMode  bool
 }
 
 // binds collects the bind markers of the statement, in textual order. A
@@ -350,7 +378,9 @@ func (r *tableResolver) collectCTEs(i int) *GateError {
 }
 
 // metricRef records one metric('name') construct at i (the `metric`
-// token); any other argument shape is refused.
+// token); any other argument shape is refused. Outside the metric gate
+// the construct also reads the stored values, so the fence's mode records
+// metric_values for it.
 func (r *tableResolver) metricRef(i int) *GateError {
 	if i+3 >= len(r.toks) || r.toks[i+2].kind != 's' || r.text(i+3) != ")" {
 		return &GateError{Message: "metric() takes one quoted metric name, like metric('match_kills')", Pos: r.pos(i)}
@@ -362,6 +392,9 @@ func (r *tableResolver) metricRef(i int) *GateError {
 		Start: r.toks[i].pos,
 		End:   r.toks[i+3].pos + len(")"),
 	})
+	if r.fenceMode {
+		r.touched["metric_values"] = true
+	}
 	return nil
 }
 
@@ -429,7 +462,16 @@ func (r *tableResolver) item(i int, where string) (int, *GateError) {
 		end := r.match[i] + 1
 		switch {
 		case name == "metric":
+			// metric('…') reads the stored values; the fence must wait
+			// on them even where the gate's expansion has not run yet.
+			if r.fenceMode {
+				r.touched["metric_values"] = true
+			}
 		case pureTableFunctions[name]:
+		case r.fenceMode && strings.HasPrefix(name, "pragma_"):
+			// A PRAGMA table-valued function (pragma_table_info, …)
+			// reads schema state, never table rows: nothing for the
+			// fence to wait on. The gate keeps refusing it.
 		default:
 			return i, &GateError{Message: fmt.Sprintf("%s() can't be read in a metric", name), Pos: r.pos(start)}
 		}
@@ -445,7 +487,7 @@ func (r *tableResolver) item(i int, where string) (int, *GateError) {
 	case name == "metric_values" && r.refAliases[alias]:
 		// The compiler's own join for a metric() it has already resolved.
 		// DATA-BOUNDARY-EXCEPTION-2 — the save gate's expression compiler reads metric_values itself, under the alias it generated for an already-resolved metric('…') reference; any other alias (or no alias set) refuses like every denied table; declared in PRODUCT.md Constitution·Power surfaces.
-	case !metricReadableTable(name):
+	case !r.fenceMode && !metricReadableTable(name):
 		return i, &GateError{Message: fmt.Sprintf("metrics can't read %q; only match data is readable", name), Pos: r.pos(start)}
 	default:
 		r.touched[name] = true
