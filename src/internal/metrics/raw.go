@@ -359,26 +359,24 @@ func unitStampFrom(ctx context.Context) (store.UnitStamp, bool) {
 	return stamp, ok
 }
 
-// RunRaw executes one raw statement for one scope and replaces that scope's
-// stored rows. The statement is re-gated with exactly the binds this scope
-// supplies, so a bind it cannot supply is refused before anything runs. A
-// cancelled ctx or any error writes nothing for this scope. A stamp that has
-// moved since the read gate took it also writes nothing: the write that
-// moved it (a mark behind, a match joining the unit's pool) has already
-// invalidated this result, so the unit stays behind for its next read. The
-// moved check runs inside the store's own transaction, so no write can slip
-// between the check and the store.
-func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error {
+// ComputeRaw executes one raw statement for one scope and returns its rows
+// without storing them (plan 5.1): the statement is re-gated with exactly
+// the binds this scope supplies, so a bind it cannot supply is refused
+// before anything runs, and a cancelled ctx returns the cancel error
+// (nothing may be stored for this scope). The read gate's own run path
+// stores the rows through StoreRawMetricValuesBack; RunRaw keeps the
+// synchronous store for the sweep and the eager test reference.
+func ComputeRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) ([]store.RawMetricRow, error) {
 	supplied := rawSuppliedFor(scope)
 	g, perr, err := GateSQL(expr, rawExists(st), supplied)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if perr != nil {
-		return errors.New(perr.Message)
+		return nil, errors.New(perr.Message)
 	}
 	if err := checkRawShape(g.Binds); err != nil {
-		return err
+		return nil, err
 	}
 	// A statement that reads the zone-event linkages reads the stored rows only.
 	// A zone-set edit marked the affected matches' ZoneLinks stamps stale, so
@@ -407,14 +405,34 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, e
 	}
 	res, err := st.QueryMetric(ctx, rewriteRawRefs(expr, g), args)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := rawResultRows(res)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A run cancelled after its rows came back writes nothing.
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// RunRaw executes one raw statement for one scope and replaces that scope's
+// stored rows: ComputeRaw's rows, then the synchronous store. A stamp that
+// has moved since the read gate took it also writes nothing: the write that
+// moved it (a mark behind, a match joining the unit's pool) has already
+// invalidated this result, so the unit stays behind for its next read. The
+// moved check runs inside the store's own transaction, so no write can slip
+// between the check and the store.
+//
+// The sweep, the eager test reference and the gate's tests keep calling
+// this synchronous form (plan 5.1); the read gate's own run path (plan
+// 5.6/5.8) stores through StoreRawMetricValuesBack instead and does not
+// wait for the commit.
+func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error {
+	rows, err := ComputeRaw(ctx, st, metricID, version, expr, scope)
+	if err != nil {
 		return err
 	}
 	if stamp, ok := unitStampFrom(ctx); ok {
@@ -423,6 +441,27 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, e
 		// statement ran has already invalidated this result, so nothing is
 		// stored and the unit reads behind for its next read.
 		return st.ReplaceRawMetricValuesIfUnmoved(metricID, version, scope, rows, stamp)
+	}
+	return st.ReplaceRawMetricValues(metricID, version, scope, rows)
+}
+
+// runRawBack is the read gate's DEFAULT run (plan 5.6 and 5.8): the rows
+// are computed and their store is enqueued as a Derived op WITHOUT
+// waiting for the commit — the overlay (StoreRawMetricValuesBack's put,
+// validated by OverlayFresh) serves them until the writer applies it, so
+// the flight ends when the entry exists and spectra:metric-done fires
+// before the commit (plan §5.1 item 5). The stamp the gate took rides
+// the context, so the apply still skips the store when a mark moved
+// while the statement ran. A caller that took no stamp (only the eager
+// reference runs that way) keeps the synchronous store, which never
+// returns before the rows are durable.
+func runRawBack(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error {
+	rows, err := ComputeRaw(ctx, st, metricID, version, expr, scope)
+	if err != nil {
+		return err
+	}
+	if stamp, ok := unitStampFrom(ctx); ok {
+		return st.StoreRawMetricValuesBack(metricID, version, scope, rows, stamp)
 	}
 	return st.ReplaceRawMetricValues(metricID, version, scope, rows)
 }

@@ -709,6 +709,12 @@ type freshRead struct {
 	// scopePlayer's steam_id is optional (absent = the whole career bucket).
 	// scopeRef reads the binds the statement itself names.
 	binds map[string]sqlVal
+	// skip lists the units whose DB rows this read must NOT serve: their
+	// rows come from the overlay instead (plan 5.7's merge). Each entry is
+	// excluded by its FULL unit identity, so only that unit's rows drop —
+	// the other units of the same metric (a career bucket's other players,
+	// another map) keep serving their stored rows.
+	skip []unitRowRef
 }
 
 // freshValueSQL is THE fresh-value SELECT builder. Every fresh-value read of
@@ -784,6 +790,18 @@ func freshValueSQL(r freshRead) (string, []any) {
 		} else {
 			scope += " AND v.scope_" + t.col + " = ''"
 		}
+	}
+
+	// The overlay units this read serves from memory instead (plan 5.7):
+	// their stored rows are excluded by FULL unit identity, so only that
+	// unit's rows drop and every other unit of the same metric keeps
+	// serving its stored rows. The args ride in textual order with the
+	// binds spliced above.
+	for _, u := range r.skip {
+		scope += ` AND NOT (v.metric_id = ? AND v.match_id = ? AND v.scope_steam_id = ? AND v.scope_round = ?` +
+			` AND v.scope_window = ? AND v.scope_map = ? AND v.scope_side = ? AND v.scope_baseline = ?)`
+		args = append(args, u.metricID, u.scope.MatchID, scrub(u.scope.SteamID), u.scope.Round,
+			scrub(u.scope.Window), scrub(u.scope.Map), scrub(u.scope.Side), scrub(u.scope.Baseline))
 	}
 
 	if r.scope == scopeRef {

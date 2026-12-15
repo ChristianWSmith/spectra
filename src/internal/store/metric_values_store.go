@@ -1,6 +1,8 @@
 package store
 
 import (
+	"cmp"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -352,6 +354,21 @@ func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
 	return out, nil
 }
 
+// unitRunRecordSQL is THE unit's run-record read: one row's
+// metric_version under the unit's full scope tags. stampUnitTx (the
+// stamp), unitMoved (the moved check) and the freshness probe share it,
+// so the metric read fence's table set (sqlTables over these statements)
+// and the query itself can never drift apart.
+const unitRunRecordSQL = `SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+	 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`
+
+// markSeqSQL is THE mark-axis read (see markSeq).
+const markSeqSQL = `SELECT seq FROM metric_mark_seq WHERE metric_id = ?`
+
+// metricVersionSQL is the metric's live version — the version axis of
+// the freshness test (metricValueFreshCond, UnitFresh, OverlayFresh).
+const metricVersionSQL = `SELECT version FROM metrics WHERE id = ?`
+
 // UnitFresh reports whether ONE unit (a run scope) of a metric holds a fresh
 // run record: the per-unit spelling of rawBehind's fresh clause. touched is the
 // metric's stored touched set; the rule axis counts only for an
@@ -364,22 +381,39 @@ func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
 // rule is the adjusted one (0 for a fact-only metric, where the clause is
 // vacuous), so both axes of the freshness test are decided by the one
 // adjusted value — a unit with no match correlates to no row and passes.
+//
+// Plan 5.4: the fence is the metric read fence (the metric's own upstream
+// closure), and the predicate runs inside ONE read transaction, so the
+// answer is decided against a single committed snapshot — the same
+// wrapper OverlayFresh gives its entry.
 func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope RawScope) (bool, error) {
-	derivs := derivationsTouching(touchedColumn(touched))
-	var n int
-	if err := s.queryRow(
-		`SELECT COUNT(*) FROM metric_runs r
+	ctx := context.Background()
+	// The statement first: sqlTables builds the fence's table set from the
+	// very query the predicate then runs, so the two cannot drift.
+	qs, _ := unitFreshQuery(metricID, version, derivationsTouching(touchedColumn(touched)), scope)
+	if err := s.fenceMetricRead(ctx, []int64{metricID}, sqlTables(qs)); err != nil {
+		return false, err
+	}
+	tx, err := s.beginReadOnly(ctx)
+	if err != nil {
+		return false, fmt.Errorf("couldn't read the metric's unit: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return unitFreshQ(tx, metricID, version, touched, scope)
+}
+
+// unitFreshQuery is the freshness statement UnitFresh and unitFreshQ run:
+// a run record at the metric's current version whose match (when the unit
+// carries one) is current for every derivation the metric touches.
+func unitFreshQuery(metricID int64, version int, derivs []string, scope RawScope) (string, []any) {
+	q := `SELECT COUNT(*) FROM metric_runs r
 		 WHERE r.metric_id = ? AND r.match_id = ? AND r.scope_steam_id = ? AND r.scope_round = ?
 		   AND r.scope_window = ? AND r.scope_map = ? AND r.scope_side = ? AND r.scope_baseline = ?
 		   AND r.metric_version >= ?
-		   AND (r.match_id = 0 OR `+stampsCurrentSQL("r.match_id", derivs)+`)`,
-		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
-		scrub(scope.Window), scrub(scope.Map), scrub(scope.Side), scrub(scope.Baseline),
-		version,
-	).Scan(&n); err != nil {
-		return false, fmt.Errorf("couldn't read the metric's unit: %w", err)
-	}
-	return n > 0, nil
+		   AND (r.match_id = 0 OR ` + stampsCurrentSQL("r.match_id", derivs) + `)`
+	args := append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)
+	args = append(args, version)
+	return q, args
 }
 
 // AnalysisPending reports whether the read gate must NOT compute this unit
@@ -392,6 +426,12 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 // the unit behind instead, so the cell keeps the honest pending state until
 // the analysis lands (the auto-recompute, the startup reconciler or
 // RecomputeAll).
+//
+// FENCE (plan 5.5): this read keeps the plain table fence — every table it
+// touches (matches, players, the stamp and fingerprint tables) is written
+// by marks and analysis, never by a metric-values op, so the metric read
+// fence's exclusion would skip nothing here and the two fences wait for
+// exactly the same ops.
 //
 // Which matches a unit waits on is its POOL — the ready matches its
 // statement pools over — cut by THE behind-set definition
@@ -486,19 +526,17 @@ func StoredTouched(touched []string, hasRefs bool) []string {
 //
 // It is one Derived op (plan 2.1/2.8, tenant metric-touched keyed by the
 // metric id): a newer pending touched-set write for the same metric supersedes
-// an older one — the last write to the column wins — and the caller waits for
-// the commit, so the value still precedes the return.
+// an older one — the last write to the column wins — and the caller does NOT
+// wait for the commit (plan 5.6): the value it just computed is held in
+// memory (the plan already holds it), and every read of metrics.touched
+// fences on the column, so the write precedes the next read either way.
 func (s *Store) SetMetricTouched(metricID int64, tables []string) error {
-	tk, err := s.enqueue(writeback.Derived(
+	if _, err := s.enqueue(writeback.Derived(
 		"metric-touched", fmt.Sprintf("%d", metricID), []string{"metrics"},
 		metricTouchedPayload{MetricID: metricID, Tables: tables},
 		applySetMetricTouched,
-	))
-	if err != nil {
+	)); err != nil {
 		return fmt.Errorf("couldn't save the metric's touched tables: %w", err)
-	}
-	if werr := tk.Wait(); werr != nil {
-		return fmt.Errorf("couldn't save the metric's touched tables: %w", werr)
 	}
 	return nil
 }
@@ -606,6 +644,12 @@ type UnitStamp struct {
 // once every read has succeeded, so a failed attempt leaves the payload
 // exactly as enqueue snapshotted it (the writer's mutation check compares
 // before each attempt).
+//
+// FENCE (plan 5.5): no pool read runs on this path — the reads are the
+// apply's own transaction reads, and the writer applies in queue order, so
+// the stamp already sees every write enqueued before it. That is strictly
+// stronger than the metric read fence (which orders against the same ops),
+// so there is nothing to fence here.
 func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	p := &stampUnitPayload{MetricID: metricID, Scope: scope, Stamp: UnitStamp{RunVersion: -1}}
 	tk, err := s.enqueue(writeback.Derived(
@@ -646,9 +690,7 @@ func applyStampUnit(tx *sql.Tx, p *stampUnitPayload) error {
 func stampUnitTx(tx *sql.Tx, metricID int64, scope RawScope) (UnitStamp, error) {
 	stamp := UnitStamp{RunVersion: -1}
 	var v sql.NullInt64
-	err := tx.QueryRow(
-		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
-		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
+	err := tx.QueryRow(unitRunRecordSQL,
 		append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)...,
 	).Scan(&v)
 	switch {
@@ -679,9 +721,7 @@ func stampUnitTx(tx *sql.Tx, metricID int64, scope RawScope) (UnitStamp, error) 
 // sits.
 func unitMoved(q rowQuerier, metricID int64, scope RawScope, stamp UnitStamp) (bool, error) {
 	var v sql.NullInt64
-	err := q.QueryRow(
-		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
-		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
+	err := q.QueryRow(unitRunRecordSQL,
 		append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)...,
 	).Scan(&v)
 	switch {
@@ -719,7 +759,7 @@ func unitMoved(q rowQuerier, metricID int64, scope RawScope, stamp UnitStamp) (b
 // have reached it. A metric no write has ever reached reads 0.
 func markSeq(q rowQuerier, metricID int64) (int, error) {
 	var seq int
-	if err := q.QueryRow(`SELECT seq FROM metric_mark_seq WHERE metric_id = ?`, metricID).Scan(&seq); err != nil {
+	if err := q.QueryRow(markSeqSQL, metricID).Scan(&seq); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, nil
 		}
@@ -831,6 +871,46 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope 
 // batch transaction, which the writer commits (the body never commits).
 func applyReplaceRawMetricValues(tx *sql.Tx, p *replaceRawValuesPayload) error {
 	return replaceRawMetricValuesTx(tx, p.MetricID, p.MetricVersion, p.Scope, p.Rows, p.Stamp)
+}
+
+// StoreRawMetricValuesBack stores one raw run's result as a write-back op
+// (plan 5.2): the SAME tenant (metric-values), key (unitKeyString),
+// Writes (metricValueOpWrites — reused, never re-derived) and apply
+// (replaceRawMetricValuesTx, with its in-transaction unitMoved check and
+// dependent cascade) as the synchronous path — but the caller does not
+// wait for the commit (plan 5.8).
+//
+// The rows are published in the overlay under the overlay mutex right
+// after the enqueue, both inside the same critical section (plan 5.3): a
+// reader can only ever see an entry that already has its op behind it,
+// and an op that applies in that window finds the entry and removes it
+// (compare-and-delete with its own seq). The read gate settles the unit
+// from this entry instead of waiting (plan 5.6), which is the point: the
+// value is served from memory while the writer drains.
+func (s *Store) StoreRawMetricValuesBack(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
+	key := unitKeyString(metricID, scope)
+	p := &replaceRawValuesPayload{
+		MetricID: metricID, MetricVersion: metricVersion, Scope: scope,
+		Rows: rows, Stamp: &stamp,
+	}
+	s.overlay.mu.Lock()
+	defer s.overlay.mu.Unlock()
+	tk, err := s.enqueue(writeback.Derived(
+		metricValuesTenant, key, metricValueOpWrites, p,
+		applyReplaceRawMetricValues,
+	))
+	if err != nil {
+		return fmt.Errorf("couldn't save the metric values: %w", err)
+	}
+	s.overlay.putLocked(key, overlayEntry{
+		seq:      tk.Seq(),
+		metricID: metricID,
+		scope:    scope,
+		version:  metricVersion,
+		stamp:    stamp,
+		rows:     rows,
+	})
+	return nil
 }
 
 // replaceRawMetricValuesTx is the store body in the caller's transaction: it
@@ -987,12 +1067,26 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainMatch, MatchID: matchID, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
 	}
+	ctx := context.Background()
+	// Overlay units first (plan 5.7): the entries this grain's SELECT
+	// covers, validated, then excluded from the stored query and appended
+	// in their place.
+	units, err := s.collectOverlay(ctx, metricIDs, overlayMatch{
+		covers: func(sc RawScope) bool {
+			return sc.MatchID == matchID && sc.Round == 0 && sc.SteamID == "" && liveTagsEmpty(sc)
+		},
+		rowOK: allRows,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
+	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeMatch,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"match_id": argVal(matchID)},
+		skip:      overlayRefs(units),
 	})
-	rows, err := s.query(q, args...)
+	rows, err := s.queryMetric(ctx, metricIDs, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
 	}
@@ -1000,6 +1094,12 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 	out, err := scanMetricValues(rows)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
+	}
+	if extra := overlayRows(units); len(extra) > 0 {
+		out = append(out, extra...)
+		if err := s.sortMerged(ctx, out, false); err != nil {
+			return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
+		}
 	}
 	return out, nil
 }
@@ -1102,12 +1202,23 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainRound, MatchID: matchID, Round: round, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
 	}
+	ctx := context.Background()
+	units, err := s.collectOverlay(ctx, metricIDs, overlayMatch{
+		covers: func(sc RawScope) bool {
+			return sc.MatchID == matchID && sc.Round == int(round) && sc.SteamID == "" && liveTagsEmpty(sc)
+		},
+		rowOK: allRows,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
+	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeRound,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"match_id": argVal(matchID), "round": argVal(round)},
+		skip:      overlayRefs(units),
 	})
-	rows, err := s.query(q, args...)
+	rows, err := s.queryMetric(ctx, metricIDs, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
 	}
@@ -1115,6 +1226,14 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 	out, err := scanMetricValues(rows)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
+	}
+	if extra := overlayRows(units); len(extra) > 0 {
+		out = append(out, extra...)
+		// The round grain's canonical order carries dim as its last key
+		// (freshValueSQL's round tiebreaker).
+		if err := s.sortMerged(ctx, out, true); err != nil {
+			return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
+		}
 	}
 	return out, nil
 }
@@ -1131,16 +1250,34 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainPlayer, SteamID: steamID, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
 	}
+	ctx := context.Background()
 	binds := map[string]sqlVal{}
 	if steamID != "" {
 		binds["steam_id"] = argVal(steamID)
+	}
+	// Coverage: the career unit of the named player (or, on the narrow
+	// read, the library unit whose rows carry that subject), or every
+	// match-less unit of the bucket — freshValueSQL's scopePlayer spells
+	// match 0 with all live tags empty, which is exactly this.
+	units, err := s.collectOverlay(ctx, metricIDs, overlayMatch{
+		covers: func(sc RawScope) bool {
+			if sc.MatchID != 0 || sc.Round != 0 || !liveTagsEmpty(sc) {
+				return false
+			}
+			return steamID == "" || sc.SteamID == steamID || sc.SteamID == ""
+		},
+		rowOK: func(r RawMetricRow) bool { return steamID == "" || r.SubjectKey == steamID },
+	})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
 	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopePlayer,
 		metricIDs: metricIDs,
 		binds:     binds,
+		skip:      overlayRefs(units),
 	})
-	rows, err := s.query(q, args...)
+	rows, err := s.queryMetric(ctx, metricIDs, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
 	}
@@ -1148,6 +1285,12 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 	out, err := scanMetricValues(rows)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
+	}
+	if extra := overlayRows(units); len(extra) > 0 {
+		out = append(out, extra...)
+		if err := s.sortMerged(ctx, out, false); err != nil {
+			return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
+		}
 	}
 	return out, nil
 }
@@ -1163,12 +1306,24 @@ func (s *Store) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]mode
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainMap, Map: mapName, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
 	}
+	ctx := context.Background()
+	units, err := s.collectOverlay(ctx, metricIDs, overlayMatch{
+		covers: func(sc RawScope) bool {
+			return sc.MatchID == 0 && sc.SteamID == "" && sc.Round == 0 && sc.Map == mapName &&
+				sc.Window == "" && sc.Side == "" && sc.Baseline == ""
+		},
+		rowOK: allRows,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeMap,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"map": argVal(mapName)},
+		skip:      overlayRefs(units),
 	})
-	rows, err := s.query(q, args...)
+	rows, err := s.queryMetric(ctx, metricIDs, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
 	}
@@ -1176,6 +1331,14 @@ func (s *Store) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]mode
 	out, err := scanMapMetricValues(rows)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
+	if extra := overlayRows(units); len(extra) > 0 {
+		// A map panel reads row_json (its denominator) from the same rows;
+		// collectOverlay carries it on every appended row.
+		out = append(out, extra...)
+		if err := s.sortMerged(ctx, out, false); err != nil {
+			return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+		}
 	}
 	return out, nil
 }
@@ -1275,12 +1438,28 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainSeries, SteamID: scrub(steamID), MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
+	ctx := context.Background()
+	// The trend's overlay units: one per match of the subject's series
+	// (freshValueSQL's scopeSeries selects match-grain rows of a ready
+	// match with a non-NULL value and this subject's key).
+	units, err := s.collectOverlay(ctx, metricIDs, overlayMatch{
+		covers: func(sc RawScope) bool {
+			return sc.MatchID > 0 && sc.Round == 0 && sc.SteamID == "" && liveTagsEmpty(sc)
+		},
+		rowOK: func(r RawMetricRow) bool {
+			return r.Value != nil && r.SubjectKey == scrub(steamID)
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
+	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeSeries,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"steam_id": argVal(scrub(steamID))},
+		skip:      overlayRefs(units),
 	})
-	rows, err := s.query(q, args...)
+	rows, err := s.queryMetric(ctx, metricIDs, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
@@ -1298,7 +1477,104 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
+	if extra := overlayRows(units); len(extra) > 0 {
+		pts, err := s.seriesPointsFromOverlay(ctx, units)
+		if err != nil {
+			return nil, fmt.Errorf("couldn't load the metric series: %w", err)
+		}
+		out = append(out, pts...)
+		// The trend's x axis is the SELECT's own ORDER BY (patch order,
+		// then import time, then match id, then metric id), spelled in Go
+		// for the merged rows.
+		slices.SortStableFunc(out, seriesPointLess)
+	}
 	return out, nil
+}
+
+// seriesPointsFromOverlay builds trend points for the overlay units'
+// rows: each point carries its match's patch number and import time —
+// the same matches columns the SELECT joins in — so a merged point is
+// indistinguishable from a stored one.
+func (s *Store) seriesPointsFromOverlay(ctx context.Context, units []overlayUnit) ([]models.MetricSeriesPoint, error) {
+	matchIDs := make([]int64, 0, len(units))
+	seen := map[int64]bool{}
+	for _, u := range units {
+		if id := u.ref.scope.MatchID; !seen[id] {
+			seen[id] = true
+			matchIDs = append(matchIDs, id)
+		}
+	}
+	ph := make([]string, len(matchIDs))
+	args := make([]any, len(matchIDs))
+	for i, id := range matchIDs {
+		ph[i] = "?"
+		args[i] = id
+	}
+	q := `SELECT id, patch_version, extracted_at FROM matches WHERE id IN (` + strings.Join(ph, ",") + `)`
+	rows, err := s.queryMetric(ctx, nil, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type matchMeta struct {
+		patch     int
+		extracted sql.NullTime
+	}
+	meta := map[int64]matchMeta{}
+	for rows.Next() {
+		var id int64
+		var m matchMeta
+		if err := rows.Scan(&id, &m.patch, &m.extracted); err != nil {
+			return nil, err
+		}
+		meta[id] = m
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []models.MetricSeriesPoint
+	for _, u := range units {
+		m, ok := meta[u.ref.scope.MatchID]
+		if !ok {
+			continue // the match is gone; its point would not be served
+		}
+		for _, row := range u.rows {
+			if row.Value == nil {
+				continue
+			}
+			out = append(out, models.MetricSeriesPoint{
+				MetricID:    row.MetricID,
+				MatchID:     u.ref.scope.MatchID,
+				Value:       *row.Value,
+				Patch:       m.patch,
+				ExtractedAt: nullTime(m.extracted),
+			})
+		}
+	}
+	return out, nil
+}
+
+// seriesPointLess is the trend's ORDER BY in Go (freshValueSQL's
+// scopeSeries): unknown patches (0) trailing, patch ascending, then
+// import time, match id and metric id — so a merged point lands exactly
+// where the SELECT would have put it.
+func seriesPointLess(a, b models.MetricSeriesPoint) int {
+	if (a.Patch == 0) != (b.Patch == 0) {
+		if a.Patch == 0 {
+			return 1
+		}
+		return -1
+	}
+	if c := cmp.Compare(a.Patch, b.Patch); c != 0 {
+		return c
+	}
+	if c := a.ExtractedAt.Compare(b.ExtractedAt); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.MatchID, b.MatchID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.MetricID, b.MetricID)
 }
 
 // bumpMetricAndDependents is the cascade version bump (design §4): in

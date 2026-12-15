@@ -50,13 +50,17 @@ func (s *Store) ReadyMatchIDsForMap(mapID string) ([]int64, error) {
 	return readyMatchIDsForMap(s.db, mapID)
 }
 
+// readyMatchForMapSQL is ReadyMatchIDsForMap's statement: the pool a map
+// unit enumerates (see readyMatchForPlayerSQL).
+const readyMatchForMapSQL = `SELECT id FROM matches WHERE status = 'ready' AND map = ? ORDER BY id`
+
 // readyMatchIDsForMap is ReadyMatchIDsForMap on any read surface, so the
 // stamp's pool check can run inside the store's transaction.
 func readyMatchIDsForMap(q rowQuerier, mapID string) ([]int64, error) {
 	if !mappack.IsMapName(mapID) {
 		return nil, nil
 	}
-	rows, err := q.Query(`SELECT id FROM matches WHERE status = 'ready' AND map = ? ORDER BY id`, mapID)
+	rows, err := q.Query(readyMatchForMapSQL, mapID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the matches of %s: %w", mapID, err)
 	}

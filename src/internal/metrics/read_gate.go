@@ -81,8 +81,10 @@ type ReadGate struct {
 	// progress is the sink for unit-level progress (see ProgressSink). The
 	// zero value reports nothing.
 	progress ProgressSink
-	// run computes one unit. InstallReadGate sets it to RunRaw; tests
-	// count or slow the calls through it.
+	// run computes one unit. InstallReadGate sets it to runRawBack (the
+	// rows are stored through a non-waiting write-back op — plan 5.6/5.8);
+	// tests count or slow the calls through it, and the eager reference
+	// installs RunRaw's synchronous store.
 	run func(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error
 	// scope registers each statement the gate runs (see RunScope).
 	scope RunScope
@@ -167,7 +169,7 @@ func unitKey(metricID int64, sc store.RawScope) unitFlightKey {
 func InstallReadGate(st *store.Store) *ReadGate {
 	g := &ReadGate{
 		st:  st,
-		run: RunRaw,
+		run: runRawBack,
 		scope: func(parent context.Context, _ int64) (context.Context, context.CancelFunc) {
 			return context.WithCancel(parent)
 		},
@@ -633,6 +635,25 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 		rc.pending[key] = true
 		return nil
 	}
+	// A store of this unit that FAILED settles it failed with that error
+	// (plan 5.10), before the overlay and before any compute starts: the
+	// record stands while its mark seq still matches, so the loop is
+	// bounded to one attempt per change, and a mark move (or the next
+	// successful store) clears it.
+	if err := g.st.MetricStoreFailure(p.row.ID, sc); err != nil {
+		return fmt.Errorf("couldn't compute metric %q: %w", p.row.Name, err)
+	}
+	// The overlay hit (plan 5.6): a valid entry — the rows a still-pending
+	// store op will persist — settles the unit fresh without waiting for
+	// the commit, which is the whole point of the overlay (plan §5.1
+	// item 5: the flight ends when the entry exists).
+	hit, err := g.overlayFresh(p, sc)
+	if err != nil {
+		return err
+	}
+	if hit {
+		return nil
+	}
 	g.mu.Lock()
 	if f, ok := g.flights[key]; ok {
 		g.mu.Unlock()
@@ -653,13 +674,22 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 		close(f.done)
 	}()
 	// Re-check under the flight: a leader that finished between the first
-	// check and the flight insert already stored this unit.
+	// check and the flight insert already stored this unit — from the DB
+	// or, while its op is still queued, from the overlay it put.
 	fresh, err = g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, sc)
 	if err != nil {
 		f.err = err
 		return err
 	}
 	if fresh {
+		return nil
+	}
+	hit, err = g.overlayFresh(p, sc)
+	if err != nil {
+		f.err = err
+		return err
+	}
+	if hit {
 		return nil
 	}
 	rc.stack[key] = true
@@ -703,6 +733,19 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	return f.err
 }
 
+// overlayFresh reports whether the unit's just-computed rows are waiting
+// in the store's overlay and still answer it (plan 5.6): the entry is
+// fetched first — a miss costs nothing — and only a hit runs the
+// single-snapshot OverlayFresh predicate (a stale hit drops the entry by
+// its own seq, so the unit reads behind and recomputes).
+func (g *ReadGate) overlayFresh(p *unitPlan, sc store.RawScope) (bool, error) {
+	e, ok := g.st.OverlayGet(p.row.ID, sc)
+	if !ok {
+		return false, nil
+	}
+	return g.st.OverlayFresh(e, p.touched)
+}
+
 // ensureInputs makes fresh every upstream unit that p's metric() references
 // read under sc. A failure names both metrics: the dependent is not computed,
 // so nothing is stored for it. It reports blocked=true (no error) when an
@@ -740,6 +783,16 @@ func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) (bo
 			}
 			if rc.pending[unitKey(upPlan.row.ID, usc)] {
 				return true, nil
+			}
+			// The upstream's rows must be IN THE DATABASE before this
+			// dependent's SQL runs: its metric('…') reference reads
+			// metric_values through SQL (plan §5.1 item 4). The upstream
+			// was just settled, so its store op may still be queued — wait
+			// for that exact unit op now (plan 5.6). ErrDropped fails the
+			// dependent with the upstream named, exactly as an upstream
+			// compute failure does (§4.4's chaining rule).
+			if err := g.st.FenceMetricUnits(context.Background(), up.ID, []store.RawScope{usc}); err != nil {
+				return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
 			}
 		}
 	}

@@ -197,13 +197,18 @@ func (s *Store) StoredMapNames(metricID int64) ([]string, error) {
 	return out, rows.Err()
 }
 
+// readyMatchForPlayerSQL is ReadyMatchIDsForPlayer's statement: the
+// pool a career unit enumerates, shared with the metric read fence's
+// table set (sqlTables over these statements can't drift from them).
+const readyMatchForPlayerSQL = `SELECT DISTINCT p.match_id FROM players p
+	JOIN matches m ON m.id = p.match_id
+	WHERE p.steam_id = ? AND p.is_bot = 0 AND m.status = 'ready'
+	ORDER BY p.match_id`
+
 // readyMatchIDsForPlayer is ReadyMatchIDsForPlayer on any read surface, so
 // the stamp's pool check can run inside the store's transaction.
 func readyMatchIDsForPlayer(q rowQuerier, steamID string) ([]int64, error) {
-	rows, err := q.Query(`SELECT DISTINCT p.match_id FROM players p
-		JOIN matches m ON m.id = p.match_id
-		WHERE p.steam_id = ? AND p.is_bot = 0 AND m.status = 'ready'
-		ORDER BY p.match_id`, steamID)
+	rows, err := q.Query(readyMatchForPlayerSQL, steamID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the player's matches: %w", err)
 	}
