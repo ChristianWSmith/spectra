@@ -63,31 +63,6 @@ type ClutchRow struct {
 	ReplayAnchor int    `json:"replayAnchorTick"`
 }
 
-// UtilityRow is one grenade with position/impact detail (utility_events).
-// KEPT (not models.UtilityEvent): DetX/DetY/ThrowX/ThrowY are value floats
-// — a missing position reads 0, which the utility grid's coordinate
-// carve-out renders as the dash, while models.UtilityEvent carries
-// *float64 + omitempty, which would drop the key and render NaN in the
-// utility grid. Tick is the detonation tick; ThrowTick is the paired
-// throw's own tick (0 = unpaired — the view falls back to Tick, never an
-// interpolated throw time).
-type UtilityRow struct {
-	Tick        int     `json:"tick"`      // detonation tick
-	ThrowTick   int     `json:"throwTick"` // paired throw's tick; 0 = unpaired
-	Round       int     `json:"round"`
-	Thrower     string  `json:"thrower"`
-	ThrowerName string  `json:"throwerName"`
-	Kind        string  `json:"kind"` // he|flash|smoke|molotov|incendiary|decoy
-	DetX        float64 `json:"detX"`
-	DetY        float64 `json:"detY"`
-	ThrowX      float64 `json:"throwX"` // throw origin (0 = unknown → dash)
-	ThrowY      float64 `json:"throwY"`
-	Damage      int     `json:"damage"`
-	FlashMs     int     `json:"flashMsTotal"`
-	Affected    string  `json:"affected"` // JSON array of steamIDs
-	Site        string  `json:"site"`
-}
-
 // HeatmapFilter selects the sample population for a heatmap.
 //
 // ZMin/ZMax restrict the population to ONE map-pack layer's world-Z band
@@ -1395,27 +1370,9 @@ func (s *AnalyticsService) emitEvent(name string, payload any) {
 	s.app.Event.Emit(name, payload)
 }
 
-// GetEconomy returns per-round economy + buy classes. EVERYTHING
-// rule-shaped in the result is a STORED read: the
-// per-side classes come from round_side_classes and the round label from
-// round_classifications (both written by analytics.Compute at analyze
-// time under the run's config), so the rows are uniformly stale until a
-// rules change moves the published fingerprints → behind → RecomputeAll — never a mix
-// of new-threshold side chips against old-threshold round chips (AGENTS.md
-// "Analysis-rule derived values"). The loss bonus is stored as well
-// (round_loss_bonus, the LossBonus derivation's CS2 loss-count walk over
-// code constants — not a config rule) and the inferred flags label it.
-//
-// The second result is the read's behind flag (true = those analysis rows
-// are not current for this match): INFORMATIONAL for callers — this read
-// never refuses — rendered only where a consuming panel exists (none does
-// for this read today).
-func (s *AnalyticsService) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
-	return s.st.GetEconomy(matchID)
-}
-
 // GetRoundClasses returns stored classifications, with the read's behind
-// flag (see GetEconomy): informational, never a refusal.
+// flag (the store read's own touched-set answer): informational, never a
+// refusal.
 func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassification, bool, error) {
 	return s.st.GetRoundClasses(matchID)
 }
@@ -1439,42 +1396,12 @@ func (s *AnalyticsService) GetClutches(matchID int64) ([]ClutchRow, error) {
 }
 
 // GetKillTags returns detected kill tags; kind "" = all, with the read's
-// behind flag (see GetEconomy): informational, never a refusal. This is the
+// behind flag (the store read's own touched-set answer): informational,
+// never a refusal. This is the
 // ONE read of the four that a panel consumes (CombatKillTags), so its flag
 // is the one that reaches a render — the blue pending dot beside the table.
 func (s *AnalyticsService) GetKillTags(matchID int64, kind string) ([]models.KillTag, bool, error) {
 	return s.st.GetKillTags(matchID, kind)
-}
-
-// GetUtility returns per-grenade rows, with the read's behind flag (see
-// GetEconomy): informational, never a refusal.
-func (s *AnalyticsService) GetUtility(matchID int64) ([]UtilityRow, bool, error) {
-	rows, behind, err := s.st.GetUtility(matchID)
-	if err != nil {
-		return nil, false, err
-	}
-	out := make([]UtilityRow, len(rows))
-	for i, r := range rows {
-		u := UtilityRow{
-			Tick: r.Tick, ThrowTick: r.ThrowTick, Round: r.Round, Thrower: r.Thrower,
-			ThrowerName: r.ThrowerName, Kind: r.Kind, Damage: r.Damage, FlashMs: r.FlashMs,
-			Affected: r.Affected, Site: r.Site,
-		}
-		if r.ThrowX != nil {
-			u.ThrowX = *r.ThrowX
-		}
-		if r.ThrowY != nil {
-			u.ThrowY = *r.ThrowY
-		}
-		if r.DetX != nil {
-			u.DetX = *r.DetX
-		}
-		if r.DetY != nil {
-			u.DetY = *r.DetY
-		}
-		out[i] = u
-	}
-	return out, behind, nil
 }
 
 // GetHeatmap computes a raster for kind presence|kills|deaths|damage or

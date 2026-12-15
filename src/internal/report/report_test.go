@@ -694,7 +694,7 @@ func TestRenderPluginTemplate(t *testing.T) {
 // match report's economy rows (behavior change, 2026-11-12 — all-stored
 // eco): BuildMatchData does NO read-time enrichment anymore, it reads the
 // STORED per-side classes (round_side_classes, written by the analyze
-// pass) exactly like AnalyticsService.GetEconomy, so report and Economy
+// pass) exactly like store.GetEconomy, so report and Economy
 // tab agree by construction. The fixture therefore runs the analyze pass
 // itself (it used to stay unanalyzed and leaned on the retired read-time
 // fill, which is what made round 1 read "full" — under the stored rules a

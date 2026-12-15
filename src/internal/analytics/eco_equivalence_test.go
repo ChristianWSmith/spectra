@@ -7,7 +7,8 @@ package analytics
 //
 //   - legacyEconomyRows was analytics.EconomyRows, which store.GetEconomy
 //     left the five class fields empty for (ClassCT/ClassT/ClassWhyCT/
-//     ClassWhyT/PistolRound) and AnalyticsService.GetEconomy /
+//     ClassWhyT/PistolRound) and the economy service read
+//     (AnalyticsService.GetEconomy, deleted 2026-12-14) /
 //     report.BuildMatchData re-derived from the CURRENT analysis_config
 //     on every read — the accident this closes: after a rules save the
 //     Economy tab's side chips showed the NEW thresholds while the round

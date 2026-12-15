@@ -46,7 +46,9 @@ func TestPerfServiceDevDB(t *testing.T) {
 	}
 
 	t0 = time.Now()
-	if _, _, err := as.GetEconomy(matchID); err != nil {
+	// The economy read is the store's: its AnalyticsService binding had no
+	// frontend caller and was deleted (owner, 2026-12-14).
+	if _, _, err := st.GetEconomy(matchID); err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
 	t.Logf("GetEconomy: %s", time.Since(t0).Round(time.Millisecond))

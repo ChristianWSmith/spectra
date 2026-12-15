@@ -315,7 +315,7 @@ const scoreboard = [
   { steamId: 'B', name: 'bob', side: 't', kills: 1 },
   { steamId: 'C', name: 'carol', side: 'ct', kills: 1 },
 ];
-// Utility rows (AnalyticsService.UtilityRow over models.UtilityEvent):
+// Utility rows (the utility view's rows over utility_events):
 // `site` is carried on purpose — the extractor never writes it and the
 // column is retired, so the field must be IGNORED (no .util-site cell
 // renders). Every row carries its THROW-side facts in the store's row

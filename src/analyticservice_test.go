@@ -892,20 +892,23 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	}
 	stampEncounterBuildLive(t, st, id)
 
-	// The four reads' staleness flags, at the SERVICE layer: each answers
+	// The four reads' staleness flags: each answers
 	// behind from ITS OWN analysis tables, so the flags move with the rule
 	// that touched them — never a library-wide word. want maps each read to
-	// the flag the current stamps must give it.
+	// the flag the current stamps must give it. GetEconomy and GetUtility
+	// are read straight from the store: their AnalyticsService bindings had
+	// no frontend caller and were deleted (owner, 2026-12-14), and the
+	// flag is the same store predicate either way.
 	assertFlags := func(t *testing.T, want map[string]bool, when string) {
 		t.Helper()
 		for _, tc := range []struct {
 			name string
 			run  func() (bool, error)
 		}{
-			{"GetEconomy", func() (bool, error) { _, b, err := as.GetEconomy(id); return b, err }},
+			{"GetEconomy", func() (bool, error) { _, b, err := st.GetEconomy(id); return b, err }},
 			{"GetRoundClasses", func() (bool, error) { _, b, err := as.GetRoundClasses(id); return b, err }},
 			{"GetKillTags", func() (bool, error) { _, b, err := as.GetKillTags(id, ""); return b, err }},
-			{"GetUtility", func() (bool, error) { _, b, err := as.GetUtility(id); return b, err }},
+			{"GetUtility", func() (bool, error) { _, b, err := st.GetUtility(id); return b, err }},
 		} {
 			got, err := tc.run()
 			if err != nil {
@@ -919,7 +922,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	current := map[string]bool{"GetEconomy": false, "GetRoundClasses": false, "GetKillTags": false, "GetUtility": false}
 
 	// round 2's stored classes + round label + pistol flag, read straight
-	// from the store (AnalyticsService.GetEconomy is this read verbatim).
+	// from the store (store.GetEconomy is this read verbatim).
 	round2 := func(t *testing.T) (ct, tCls, label string, pistol bool) {
 		t.Helper()
 		rows, _, err := st.GetEconomy(id)
