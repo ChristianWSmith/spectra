@@ -123,7 +123,7 @@ func (s *Store) ListEnemyVisibility(matchID int64, round int) ([]EnemyVisibility
 		q += ` AND round = ?`
 		args = append(args, round)
 	}
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing enemy visibility: %w", err)
 	}
@@ -197,7 +197,7 @@ func (s *Store) SmokeGenericEvents(matchID int64, names ...string) ([]models.Gen
 		marks[i] = "?"
 		args = append(args, n)
 	}
-	rows, err := s.db.Query(`SELECT rowid, name, tick, round, payload_json FROM generic_events
+	rows, err := s.rdb().Query(`SELECT rowid, name, tick, round, payload_json FROM generic_events
 		WHERE match_id = ? AND name IN (`+strings.Join(marks, ",")+`) ORDER BY rowid`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the smoke events: %w", err)

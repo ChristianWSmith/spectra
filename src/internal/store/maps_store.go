@@ -24,7 +24,7 @@ type ReadyMatchMap struct {
 // Rows are not filtered by map: the caller decides which maps count (the
 // maps pillar keeps only mappack.IsMapName names).
 func (s *Store) ReadyMatchMaps() ([]ReadyMatchMap, error) {
-	rows, err := s.db.Query(`SELECT id, map, patch_version, real_rounds, imported_at, extracted_at
+	rows, err := s.rdb().Query(`SELECT id, map, patch_version, real_rounds, imported_at, extracted_at
 		FROM matches WHERE status = 'ready' ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the ready matches: %w", err)

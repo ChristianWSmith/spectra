@@ -68,7 +68,7 @@ func writeStampTx(tx *sql.Tx, matchID int64, derivation, inputHash string) error
 // a match with no geometry fails that run.
 func (s *Store) EncounterBuildStale(matchID int64) (bool, error) {
 	var stale bool
-	err := s.db.QueryRow(`SELECT NOT `+stampCurrentSQL("?", EncounterBuildDerivation), matchID).Scan(&stale)
+	err := s.rdb().QueryRow(`SELECT NOT `+stampCurrentSQL("?", EncounterBuildDerivation), matchID).Scan(&stale)
 	if err != nil {
 		return false, fmt.Errorf("couldn't read the encounter build stamp: %w", err)
 	}
@@ -85,7 +85,7 @@ func (s *Store) DerivationsCurrent(matchID int64, derivs []string) (bool, error)
 		args[i] = matchID
 	}
 	var current bool
-	if err := s.db.QueryRow(`SELECT `+stampsCurrentSQL("?", derivs), args...).Scan(&current); err != nil {
+	if err := s.rdb().QueryRow(`SELECT `+stampsCurrentSQL("?", derivs), args...).Scan(&current); err != nil {
 		return false, fmt.Errorf("couldn't read the derivation stamps: %w", err)
 	}
 	return current, nil
@@ -95,7 +95,7 @@ func (s *Store) DerivationsCurrent(matchID int64, derivs []string) (bool, error)
 // and false when the derivation never wrote the match.
 func (s *Store) DerivationStamp(matchID int64, derivation string) (string, bool, error) {
 	var hash string
-	err := s.db.QueryRow(`SELECT input_hash FROM match_derivation_stamps WHERE match_id = ? AND derivation = ?`,
+	err := s.rdb().QueryRow(`SELECT input_hash FROM match_derivation_stamps WHERE match_id = ? AND derivation = ?`,
 		matchID, derivation).Scan(&hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil

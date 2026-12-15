@@ -109,7 +109,7 @@ func (s *Store) MetricToggleBlocks() (map[int64]MetricToggleBlock, error) {
 		name string
 	}
 	read := func(q string) ([]pair, error) {
-		rows, err := s.db.Query(q)
+		rows, err := s.rdb().Query(q)
 		if err != nil {
 			return nil, fmt.Errorf("couldn't read the metric switches: %w", err)
 		}

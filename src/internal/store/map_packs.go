@@ -40,7 +40,7 @@ func upsertMapPackTx(q queryExec, p models.MapPack) error {
 func (s *Store) MapPack(mapName string) (models.MapPack, bool, error) {
 	var p models.MapPack
 	var transform, layers sql.NullString
-	err := s.db.QueryRow(`SELECT map, radar, transform, sites, spawns, layers, source, extracted_at, extractor_version
+	err := s.rdb().QueryRow(`SELECT map, radar, transform, sites, spawns, layers, source, extracted_at, extractor_version
 		FROM map_packs WHERE map = ?`, mapName).
 		Scan(&p.Map, &p.Radar, &transform, &p.Sites, &p.Spawns, &layers, &p.Source, &p.ExtractedAt, &p.ExtractorVersion)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -56,7 +56,7 @@ func (s *Store) MapPack(mapName string) (models.MapPack, bool, error) {
 
 // MapPackNames lists the maps that have an extracted pack record, sorted by name.
 func (s *Store) MapPackNames() ([]string, error) {
-	rows, err := s.db.Query(`SELECT map FROM map_packs ORDER BY map`)
+	rows, err := s.rdb().Query(`SELECT map FROM map_packs ORDER BY map`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the map packs: %w", err)
 	}

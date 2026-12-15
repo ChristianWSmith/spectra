@@ -176,7 +176,7 @@ func (s *Store) ListZoneSetSummaries(mapName string, origins []string) ([]models
 		}
 	}
 	q += ` ORDER BY name`
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the zone sets: %w", err)
 	}

@@ -50,6 +50,10 @@ var childTables = []string{
 // capped at one open connection (single-writer design).
 type Store struct {
 	db *sql.DB
+	// inMem reports that this store is the ":memory:" special path: no file
+	// exists to reopen, so rdb() serves its reads from db itself (the read
+	// pool is never opened for it). Decided once in Open.
+	inMem bool
 	// gate is the read gate the metrics package installs (SetValueReadGate):
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
@@ -87,7 +91,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, inMem: path == ":memory:"}
 	if err := s.applySchema(); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -115,6 +119,8 @@ func Open(path string) (*Store, error) {
 	// an inline copy of its mark breadth here would fork it. That re-enables
 	// Reprocess/Delete on the row instead of stranding it behind a queue that
 	// no longer exists.
+	// These reads run before the read pool exists, so they stay on the
+	// write handle (rdb falls back to it until Open has opened the pool).
 	rows, err := s.db.Query(
 		`SELECT id FROM matches
 		 WHERE status IN (?, ?)
@@ -150,6 +156,21 @@ func Open(path string) (*Store, error) {
 			_ = db.Close()
 			return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
 		}
+	}
+	// The read pool opens last: every read above (and openRO's own PRAGMA
+	// database_list) runs on the write handle, which is the only handle
+	// this early. An in-memory store has no file a second connection could
+	// open, so it keeps serving every read from db (rdb).
+	if !s.inMem {
+		h, err := s.openRO(&readHandles, readPoolSize)
+		if err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("couldn't open the read pool: %w", err)
+		}
+		// Keep the pool's connections: openRO's shared idle cap (1) would
+		// close every connection but one after each burst, so each read
+		// burst would reopen them instead of reading.
+		h.SetMaxIdleConns(readPoolSize)
 	}
 	return s, nil
 }

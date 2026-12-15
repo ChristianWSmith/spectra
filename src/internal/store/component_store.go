@@ -63,7 +63,7 @@ func scanComponent(row interface{ Scan(...any) error }) (ComponentRow, error) {
 // (case-insensitive, then exact, so the order is total). Builtins are not
 // listed: the frontend ships them.
 func (s *Store) ListComponents() ([]ComponentRow, error) {
-	rows, err := s.db.Query(`SELECT ` + componentCols + ` FROM components WHERE origin IN ('user', 'plugin') ORDER BY name COLLATE NOCASE ASC, name ASC`)
+	rows, err := s.rdb().Query(`SELECT ` + componentCols + ` FROM components WHERE origin IN ('user', 'plugin') ORDER BY name COLLATE NOCASE ASC, name ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load your components: %w", err)
 	}
@@ -84,7 +84,7 @@ func (s *Store) ListComponents() ([]ComponentRow, error) {
 
 // GetComponent reads one component by name (ErrNotFound when absent).
 func (s *Store) GetComponent(name string) (ComponentRow, error) {
-	r, err := scanComponent(s.db.QueryRow(`SELECT `+componentCols+` FROM components WHERE name = ? AND origin IN ('user', 'plugin')`, scrub(name)))
+	r, err := scanComponent(s.rdb().QueryRow(`SELECT `+componentCols+` FROM components WHERE name = ? AND origin IN ('user', 'plugin')`, scrub(name)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return ComponentRow{}, ErrNotFound
 	}

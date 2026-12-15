@@ -14,6 +14,7 @@ import (
 // with the given sha256. The bool is false when no such match exists.
 func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 	var id int64
+	// RMW read: moves into the op (Phase 2)
 	err := s.db.QueryRow(`SELECT id FROM matches WHERE sha256 = ?`, scrub(sha)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
@@ -111,6 +112,7 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 		return nil
 	}
 	var built bool
+	// RMW read: moves into the op (Phase 2)
 	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
 		return fmt.Errorf("couldn't refresh the career: %w", err)
 	}
@@ -179,7 +181,7 @@ func (s *Store) UpdateJob(id int64, status, stage string, progress float64, errM
 // label).
 func (s *Store) jobExists(id int64) (bool, error) {
 	var one int
-	err := s.db.QueryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
+	err := s.rdb().QueryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -238,6 +240,7 @@ func (s *Store) FindPendingJobByMatch(matchID int64) (models.Job, bool, error) {
 // row. Callers label their own errors — the two lookups are one query
 // shape, not one concept.
 func (s *Store) findPendingJob(where string, args ...any) (models.Job, bool, error) {
+	// RMW read: moves into the op (Phase 2)
 	row := s.db.QueryRow(
 		`SELECT `+jobsCols+` FROM jobs
 		 WHERE `+where+` AND status IN (?, ?)
@@ -279,7 +282,7 @@ const jobsCols = `id, kind, path, status, progress, stage, error, created_at, st
 // an append-forever history table and this query never prunes it —
 // trimming the table itself is Tier 2 work.
 func (s *Store) ListJobs() ([]models.Job, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT ` + jobsCols + ` FROM jobs ORDER BY created_at DESC, id DESC LIMIT 200`,
 	)
 	if err != nil {

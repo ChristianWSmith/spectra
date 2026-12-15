@@ -10,7 +10,7 @@ import (
 // GrenadeEntities reads a match's grenade throws and detonations as the throw → detonation link
 // reads them: the event seq, tick, round, thrower, utility kind and the projectile entity id.
 func (s *Store) GrenadeEntities(matchID int64) ([]models.GrenadeEntity, error) {
-	rows, err := s.db.Query(`SELECT seq, kind, tick, round, COALESCE(attacker, ''), COALESCE(weapon, ''),
+	rows, err := s.rdb().Query(`SELECT seq, kind, tick, round, COALESCE(attacker, ''), COALESCE(weapon, ''),
 		CASE WHEN json_valid(detail_json) THEN COALESCE(CAST(json_extract(detail_json, '$.entity') AS INTEGER), -1) ELSE -1 END
 		FROM events WHERE match_id = ? AND kind IN (?, ?) ORDER BY seq ASC`,
 		matchID, models.EventGrenadeThrow, models.EventGrenade)
@@ -70,7 +70,7 @@ func ReplaceGrenadeLinksTx(tx *sql.Tx, matchID int64, links []models.GrenadeLink
 
 // GrenadeLinksOf returns a match's stored throw → detonation links, by detonation seq.
 func (s *Store) GrenadeLinksOf(matchID int64) ([]models.GrenadeLink, error) {
-	rows, err := s.db.Query(`SELECT throw_seq, det_seq FROM grenade_links WHERE match_id = ? ORDER BY det_seq ASC`, matchID)
+	rows, err := s.rdb().Query(`SELECT throw_seq, det_seq FROM grenade_links WHERE match_id = ? ORDER BY det_seq ASC`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the grenade links: %w", err)
 	}

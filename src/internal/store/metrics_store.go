@@ -75,7 +75,7 @@ const metricOrder = metricOriginRank + `, name ASC`
 // ListMetrics returns every definition, builtin first, then user, then
 // plugin (name ASC within each origin).
 func (s *Store) ListMetrics() ([]models.MetricRow, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT ` + metricColumns + ` FROM metrics ORDER BY ` + metricOrder,
 	)
 	if err != nil {
@@ -336,7 +336,7 @@ func (s *Store) ListMetricsPage(query string, originFilter string, formatFilter 
 	b.WriteString(where.String())
 	fmt.Fprintf(&b, " ORDER BY %s LIMIT %d", metricOrder, limit+1)
 
-	rows, err := s.db.Query(b.String(), args...)
+	rows, err := s.rdb().Query(b.String(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metrics: %w", err)
 	}
@@ -368,7 +368,7 @@ func (s *Store) metricKeysetAfter(afterID int64) (string, []any, error) {
 		rank int
 		name string
 	)
-	err := s.db.QueryRow(
+	err := s.rdb().QueryRow(
 		`SELECT `+metricOriginRank+`, name FROM metrics WHERE id = ?`, afterID,
 	).Scan(&rank, &name)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -390,7 +390,7 @@ func (s *Store) GetMetric(id int64) (models.MetricRow, error) {
 // resolution is TOTAL — this is the lookup behind metric() references
 // (design §2 identity: the name IS the expression's identity).
 func (s *Store) GetMetricByName(name string) (models.MetricRow, error) {
-	m, err := scanMetric(s.db.QueryRow(
+	m, err := scanMetric(s.rdb().QueryRow(
 		`SELECT `+metricColumns+` FROM metrics WHERE name = ?`, scrub(name),
 	))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -721,7 +721,7 @@ func metricDependents(q metricsExec, name string) ([]models.MetricRow, error) {
 // — the pure cycle check's input (design §2: a save walks {existing
 // edges} ∪ {the saved metric's new refs}).
 func (s *Store) ListMetricEdges() (map[string][]string, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT m.name, d.dep_name FROM metric_deps d
 		 JOIN metrics m ON m.id = d.metric_id
 		 ORDER BY m.name ASC, d.dep_name ASC`,

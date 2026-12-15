@@ -80,7 +80,7 @@ func (s *Store) queryZoneEventsForMatches(matchIDs []int64, pop ZoneKindPopulati
 	if pop.EventKind != "" {
 		args = append(args, pop.EventKind)
 	}
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the zone-event linkages: %w", err)
 	}

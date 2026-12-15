@@ -138,7 +138,7 @@ func (s *Store) GetPluginRow(id string) (PluginRow, error) {
 		enabled   int64
 		installed time.Time
 	)
-	err := s.db.QueryRow(
+	err := s.rdb().QueryRow(
 		`SELECT `+pluginCols+`
 		 FROM plugins WHERE id = ?`, scrub(id),
 	).Scan(&row.ID, &row.Name, &row.Version, &row.Path, &row.Hash, &enabled, &row.Error, &installed)
@@ -155,7 +155,7 @@ func (s *Store) GetPluginRow(id string) (PluginRow, error) {
 
 // ListPluginRows returns every registry row, id ASC.
 func (s *Store) ListPluginRows() ([]PluginRow, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT ` + pluginCols + `
 		 FROM plugins ORDER BY id ASC`,
 	)
@@ -217,6 +217,7 @@ func (s *Store) CheckBuiltinMetricCollisions(defs []PluginMetricDef) error {
 	}
 	for _, d := range defs {
 		var n int
+		// RMW read: moves into the op (Phase 2)
 		if err := s.db.QueryRow(
 			`SELECT COUNT(*) FROM metrics WHERE origin = 'builtin' AND name = ?`, scrub(d.Name),
 		).Scan(&n); err != nil {

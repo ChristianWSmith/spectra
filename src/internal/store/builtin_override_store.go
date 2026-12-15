@@ -49,7 +49,7 @@ func scanBuiltinOverride(row interface{ Scan(...any) error }) (BuiltinOverrideRo
 
 // ListBuiltinOverrides returns every override, id ASC.
 func (s *Store) ListBuiltinOverrides() ([]BuiltinOverrideRow, error) {
-	rows, err := s.db.Query(`SELECT ` + builtinOverrideCols + ` FROM builtin_overrides ORDER BY id ASC`)
+	rows, err := s.rdb().Query(`SELECT ` + builtinOverrideCols + ` FROM builtin_overrides ORDER BY id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the edited builtins: %w", err)
 	}
@@ -71,7 +71,7 @@ func (s *Store) ListBuiltinOverrides() ([]BuiltinOverrideRow, error) {
 // GetBuiltinOverride returns one builtin's override (ErrNotFound when the
 // builtin has none, i.e. it renders its shipped text).
 func (s *Store) GetBuiltinOverride(id string) (BuiltinOverrideRow, error) {
-	r, err := scanBuiltinOverride(s.db.QueryRow(
+	r, err := scanBuiltinOverride(s.rdb().QueryRow(
 		`SELECT `+builtinOverrideCols+` FROM builtin_overrides WHERE id = ?`, scrub(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return BuiltinOverrideRow{}, ErrNotFound
