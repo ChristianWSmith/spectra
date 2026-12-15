@@ -62,5 +62,11 @@ func (s *Store) DeathInventory(matchID int64) ([]models.DeathInventoryItem, erro
 // metrics that read them behind, as every analysis write does).
 func (s *Store) ReplaceDeathUtility(matchID int64, rows []models.DeathUtility) error {
 	const op = "couldn't save the death utility"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceDeathUtilityTx(tx, matchID, rows) })
+	return s.replaceRows(op, "death_utility", matchID, rows, applyReplaceDeathUtility)
+}
+
+// applyReplaceDeathUtility runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceDeathUtility(tx *sql.Tx, p replaceRowsPayload[[]models.DeathUtility]) error {
+	return ReplaceDeathUtilityTx(tx, p.matchID, p.rows)
 }

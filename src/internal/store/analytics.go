@@ -10,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the M3 persistence surface: analysis_config, the per-match
@@ -123,35 +124,58 @@ func applySettings(c *models.AnalysisConfig, vals map[string]float64) {
 	c.VisMaxDistance = int(vals[settingVisMaxDistance])
 }
 
-// readSettings seeds any missing analysis_settings default (ON CONFLICT DO NOTHING,
+// readSettingsPayload is readSettings's op payload: the stored values
+// the apply read (after seeding the missing defaults) through its own
+// transaction.
+type readSettingsPayload struct {
+	vals map[string]float64
+}
+
+// applyReadSettings seeds any missing analysis_settings default (ON CONFLICT DO NOTHING,
 // the same concurrent-first-read rule as the config row) and returns every stored value.
-func (s *Store) readSettings() (map[string]float64, error) {
+// The seed and the read are one ordered sequence: a first reader can no
+// longer observe the table between them.
+func applyReadSettings(tx *sql.Tx, p *readSettingsPayload) error {
 	for _, d := range analysisSettingDefaults {
-		if _, err := s.db.Exec(
+		if _, err := tx.Exec(
 			`INSERT INTO analysis_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
 			d.key, d.value,
 		); err != nil {
-			return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+			return fmt.Errorf("couldn't load the analysis settings: %w", err)
 		}
 	}
-	rows, err := s.query(`SELECT key, value FROM analysis_settings`)
+	rows, err := tx.Query(`SELECT key, value FROM analysis_settings`)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+		return fmt.Errorf("couldn't load the analysis settings: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer rows.Close()
 	out := map[string]float64{}
 	for rows.Next() {
 		var k string
 		var v float64
 		if err := rows.Scan(&k, &v); err != nil {
-			return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+			return fmt.Errorf("couldn't load the analysis settings: %w", err)
 		}
 		out[k] = v
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+		return fmt.Errorf("couldn't load the analysis settings: %w", err)
 	}
-	return out, nil
+	p.vals = out
+	return nil
+}
+
+// readSettings runs the settings seed-and-read as one unkeyed Derived
+// op: the defaults it seeds are re-derivable, and its answer belongs to
+// its own caller (a superseded read would hand one caller another's
+// values).
+func (s *Store) readSettings() (map[string]float64, error) {
+	p := &readSettingsPayload{}
+	if err := s.runOp(writeback.Derived("couldn't load the analysis settings", "",
+		[]string{"analysis_settings"}, p, applyReadSettings)); err != nil {
+		return nil, err
+	}
+	return p.vals, nil
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -232,36 +256,60 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 	return c, nil
 }
 
-// getConfigRow reads (seeding on first use) the analysis_config row's trade fields.
-func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
-	var c models.AnalysisConfig
-	// RMW read: moves into the op (Phase 2)
-	err := s.db.QueryRow(
+// configRowPayload is getConfigRow's op payload: the trade fields the
+// apply read (or seeded) through its own transaction — the read-modify-
+// write of the first-use seed, so the SELECT, the INSERT and the re-read
+// are one ordered sequence instead of three statements another seeder
+// could slip between.
+type configRowPayload struct {
+	cfg models.AnalysisConfig
+}
+
+// applyGetConfigRow reads (seeding on first use) the analysis_config row's trade fields.
+// The seed is an UPSERT MISS: concurrent first reads — N import jobs reaching the
+// analyze stage together, or one racing the frontend's GetConfig binding — can all
+// miss the SELECT, so the INSERT must lose gracefully (ON CONFLICT DO NOTHING) and every
+// caller re-reads the row that actually landed; a check-then-insert here
+// would fail all but the first reader with a raw UNIQUE constraint error.
+func applyGetConfigRow(tx *sql.Tx, p *configRowPayload) error {
+	err := tx.QueryRow(
 		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-	).Scan(&c.TradeWindowS, &c.TradeOppDistance)
+	).Scan(&p.cfg.TradeWindowS, &p.cfg.TradeOppDistance)
 	if errors.Is(err, sql.ErrNoRows) {
-		if _, err := s.db.Exec(
+		if _, err := tx.Exec(
 			`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
 			 VALUES (1, ?, ?)
 			 ON CONFLICT(id) DO NOTHING`,
 			DefaultConfig.TradeWindowS,
 			DefaultConfig.TradeOppDistance,
 		); err != nil {
-			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
+			return fmt.Errorf("couldn't load the parameters: %w", err)
 		}
 		// Re-read whatever row is there now: mine (defaults), or a
 		// concurrent seeder's / SetConfig's that won the race.
-		if err := s.queryRow(
+		if err := tx.QueryRow(
 			`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-		).Scan(&c.TradeWindowS, &c.TradeOppDistance); err != nil {
-			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
+		).Scan(&p.cfg.TradeWindowS, &p.cfg.TradeOppDistance); err != nil {
+			return fmt.Errorf("couldn't load the parameters: %w", err)
 		}
-		return c, nil
+		return nil
 	}
 	if err != nil {
-		return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
+		return fmt.Errorf("couldn't load the parameters: %w", err)
 	}
-	return c, nil
+	return nil
+}
+
+// getConfigRow reads (seeding on first use) the analysis_config row's trade fields.
+// It is an unkeyed Derived op: the seed is trivially re-derivable (the
+// registered defaults), and the answer belongs to its own caller, so
+// nothing here may coalesce away.
+func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
+	p := &configRowPayload{}
+	if err := s.runOp(writeback.Derived("couldn't load the parameters", "", []string{"analysis_config"}, p, applyGetConfigRow)); err != nil {
+		return models.AnalysisConfig{}, err
+	}
+	return p.cfg, nil
 }
 
 // SetConfig upserts the analysis_config row AND the buy-loadout definitions
@@ -284,12 +332,21 @@ func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 // the published fingerprint at EVERY rate, or a non-default-rate match's
 // stamp would keep matching the pre-save row and read fresh under the old
 // rules.
-func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+// setConfigPayload is SetConfig's op payload: the rule values, the four
+// loadout definitions and the prospective fingerprints, owned by the op
+// from enqueue on.
+type setConfigPayload struct {
+	c         models.AnalysisConfig
+	loadouts  models.BuyLoadouts
+	fpsByRate map[float64]map[string]string
+}
+
+// applySetConfig upserts the analysis_config row AND the buy-loadout
+// definitions, publishes the fingerprints and bumps the metrics the rule
+// change reaches — all in one transaction (the method's doc below is the
+// statement of why).
+func applySetConfig(tx *sql.Tx, p *setConfigPayload) error {
+	c, loadouts, fpsByRate := p.c, p.loadouts, p.fpsByRate
 	if _, err := tx.Exec(
 		`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
 		 VALUES (1, ?, ?)
@@ -297,7 +354,7 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 			trade_opp_distance = excluded.trade_opp_distance`,
 		c.TradeWindowS, c.TradeOppDistance,
 	); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
+		return fmt.Errorf("couldn't save the parameters: %w", err)
 	}
 	for key, v := range settingsOf(c) {
 		if _, err := tx.Exec(
@@ -305,23 +362,60 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 			 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 			key, v,
 		); err != nil {
-			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
+			return fmt.Errorf("couldn't save the parameters: %w", err)
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM buy_loadouts WHERE id = 1`); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)
+		return fmt.Errorf("couldn't save the buy loadouts: %w", err)
 	}
-	if err := s.insertLoadouts(tx, loadouts); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)
+	if err := insertLoadouts(tx, loadouts); err != nil {
+		return fmt.Errorf("couldn't save the buy loadouts: %w", err)
 	}
 	// The live fingerprints move with the rules in this same transaction, at
 	// every rate a publish covers: a changed derivation bumps every metric
 	// touching its tables (by derivation and rate, publishFingerprintsTx).
 	if err := publishFingerprintsTx(tx, fpsByRate); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
+	return nil
+}
+
+// setConfigWrites is SetConfig's table set: the rule rows (config,
+// settings, loadouts), the fingerprint publish and the metrics that
+// publish bumps.
+var setConfigWrites = []string{
+	"analysis_config", "analysis_settings", "buy_loadouts",
+	"analysis_fingerprints", "metrics",
+}
+
+// SetConfig upserts the analysis_config row AND the buy-loadout definitions
+// in one transaction, and returns the stored pair.
+//
+// A rule-value edit is a direct recalculation of the affected metrics (ruling
+// 26, no stub metrics): in the same transaction, every metric whose touched
+// set holds the edited rule's analysis table is bumped, with its dependents
+// through metric_deps.
+//
+// loadouts is the FOUR loadout definitions the buy thresholds derive from; a
+// change to any of them reaches the same tables the old eco-threshold pair
+// reached (round_classifications + round_side_classes), because the derived
+// team thresholds are what the classification stores. The derived dollar
+// values themselves are never written (models/buyloadouts.go).
+//
+// fpsByRate carries ONE fingerprint map per effective tick rate — the rates
+// FingerprintTickRates covers (analytics.LiveFingerprintsByRate builds it) —
+// and publishes them here, in this same transaction: a rule save must move
+// the published fingerprint at EVERY rate, or a non-default-rate match's
+// stamp would keep matching the pre-save row and read fresh under the old
+// rules.
+//
+// It is one Derived op (the rule rows are re-derivable from a defaults
+// seed and a re-save), unkeyed: each save's answer is read back by its
+// own caller, so two saves must never coalesce into one.
+func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
+	p := &setConfigPayload{c: c, loadouts: loadouts, fpsByRate: fpsByRate}
+	if err := s.runOp(writeback.Derived("couldn't save the parameters", "", setConfigWrites, p, applySetConfig)); err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
 	cfg, err := s.GetConfig()
 	if err != nil {
@@ -338,7 +432,13 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 // one transaction (delete-then-insert).
 func (s *Store) ReplaceRoundClassifications(matchID int64, rows []models.RoundClassification) error {
 	const op = "couldn't save the round classifications"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundClassificationsTx(tx, matchID, rows) })
+	return s.replaceRows(op, "round_classifications", matchID, rows, applyReplaceRoundClassifications)
+}
+
+// applyReplaceRoundClassifications runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceRoundClassifications(tx *sql.Tx, p replaceRowsPayload[[]models.RoundClassification]) error {
+	return ReplaceRoundClassificationsTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceRoundClassificationsTx is ReplaceRoundClassifications inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -358,7 +458,13 @@ func ReplaceRoundClassificationsTx(tx *sql.Tx, matchID int64, rows []models.Roun
 // transaction.
 func (s *Store) ReplacePlayerRounds(matchID int64, rows []models.PlayerRoundStat) error {
 	const op = "couldn't save the per-round player stats"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplacePlayerRoundsTx(tx, matchID, rows) })
+	return s.replaceRows(op, "player_round_stats", matchID, rows, applyReplacePlayerRounds)
+}
+
+// applyReplacePlayerRounds runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplacePlayerRounds(tx *sql.Tx, p replaceRowsPayload[[]models.PlayerRoundStat]) error {
+	return ReplacePlayerRoundsTx(tx, p.matchID, p.rows)
 }
 
 // ReplacePlayerRoundsTx is ReplacePlayerRounds inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -382,7 +488,13 @@ func ReplacePlayerRoundsTx(tx *sql.Tx, matchID int64, rows []models.PlayerRoundS
 // (seq is rewritten 0..n-1 in slice order so the PK stays dense).
 func (s *Store) ReplaceKillTags(matchID int64, rows []models.KillTag) error {
 	const op = "couldn't save the kill tags"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceKillTagsTx(tx, matchID, rows) })
+	return s.replaceRows(op, "kill_tags", matchID, rows, applyReplaceKillTags)
+}
+
+// applyReplaceKillTags runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceKillTags(tx *sql.Tx, p replaceRowsPayload[[]models.KillTag]) error {
+	return ReplaceKillTagsTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceKillTagsTx is ReplaceKillTags inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -406,7 +518,13 @@ func ReplaceKillTagsTx(tx *sql.Tx, matchID int64, rows []models.KillTag) error {
 // index, and the rows are the one-per-live-kill output of analytics.KillCredit.
 func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error {
 	const op = "couldn't save the kill credit"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceKillCreditTx(tx, matchID, rows) })
+	return s.replaceRows(op, "kill_credit", matchID, rows, applyReplaceKillCredit)
+}
+
+// applyReplaceKillCredit runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceKillCredit(tx *sql.Tx, p replaceRowsPayload[[]models.KillCredit]) error {
+	return ReplaceKillCreditTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceKillCreditTx is ReplaceKillCredit inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -453,7 +571,13 @@ func ReplaceEntryStreaksTx(tx *sql.Tx, matchID int64, rounds []models.RoundEntry
 // ReplaceAliveCounts swaps a match's round_alive_counts rows in one transaction.
 func (s *Store) ReplaceAliveCounts(matchID int64, rows []models.AliveCount) error {
 	const op = "couldn't save the alive counts"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceAliveCountsTx(tx, matchID, rows) })
+	return s.replaceRows(op, "round_alive_counts", matchID, rows, applyReplaceAliveCounts)
+}
+
+// applyReplaceAliveCounts runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceAliveCounts(tx *sql.Tx, p replaceRowsPayload[[]models.AliveCount]) error {
+	return ReplaceAliveCountsTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceAliveCountsTx writes a match's round_alive_counts rows (analytics.AliveCounts)
@@ -499,7 +623,13 @@ func (s *Store) ListAliveCounts(matchID int64) ([]models.AliveCount, error) {
 // output of analytics.DamageCredit.
 func (s *Store) ReplaceDamageCredit(matchID int64, rows []models.DamageCredit) error {
 	const op = "couldn't save the damage credit"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceDamageCreditTx(tx, matchID, rows) })
+	return s.replaceRows(op, "damage_credit", matchID, rows, applyReplaceDamageCredit)
+}
+
+// applyReplaceDamageCredit runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceDamageCredit(tx *sql.Tx, p replaceRowsPayload[[]models.DamageCredit]) error {
+	return ReplaceDamageCreditTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceDamageCreditTx is ReplaceDamageCredit inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -521,7 +651,13 @@ func ReplaceDamageCreditTx(tx *sql.Tx, matchID int64, rows []models.DamageCredit
 // analytics.Clutches; the key is match_id, round, steam_id, side).
 func (s *Store) ReplaceClutches(matchID int64, rows []models.ClutchRecord) error {
 	const op = "couldn't save the clutches"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceClutchesTx(tx, matchID, rows) })
+	return s.replaceRows(op, "clutches", matchID, rows, applyReplaceClutches)
+}
+
+// applyReplaceClutches runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceClutches(tx *sql.Tx, p replaceRowsPayload[[]models.ClutchRecord]) error {
+	return ReplaceClutchesTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceClutchesTx is ReplaceClutches inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -544,7 +680,13 @@ func ReplaceClutchesTx(tx *sql.Tx, matchID int64, rows []models.ClutchRecord) er
 // (seq rewritten 0..n-1 in slice order).
 func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error {
 	const op = "couldn't save the utility events"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceUtilityTx(tx, matchID, rows) })
+	return s.replaceRows(op, "utility_events", matchID, rows, applyReplaceUtility)
+}
+
+// applyReplaceUtility runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceUtility(tx *sql.Tx, p replaceRowsPayload[[]models.UtilityEvent]) error {
+	return ReplaceUtilityTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceUtilityTx is ReplaceUtility inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -605,9 +747,32 @@ type TradeCounts struct {
 // match_trade_opps would not reach an existing database (the baseline
 // schema only CREATEs — pre-release policy: wipe + re-import), while a new
 // table reaches every database through CREATE IF NOT EXISTS.
+// tradeOppsPayload is ReplaceTradeOpps's op payload: the per-player
+// counts and the credited trade rows the writer replaces together.
+type tradeOppsPayload struct {
+	matchID int64
+	counts  map[string]TradeCounts
+	trades  []models.KillTag
+}
+
+// applyReplaceTradeOpps runs the trade-opportunity writer through its op.
+func applyReplaceTradeOpps(tx *sql.Tx, p *tradeOppsPayload) error {
+	return ReplaceTradeOppsTx(tx, p.matchID, p.counts, p.trades)
+}
+
+// tradeOppsWrites is ReplaceTradeOpps's table set: the three tables the
+// writer replaces (the counts, their forced provenance and the trade
+// tags) plus the freshness marks it makes beside them.
+var tradeOppsWrites = append([]string{
+	"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags",
+}, metricMarkTables...)
+
 func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, trades []models.KillTag) error {
 	const op = "couldn't save the trade opportunities"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceTradeOppsTx(tx, matchID, counts, trades) })
+	p := &tradeOppsPayload{matchID: matchID, counts: counts, trades: trades}
+	// Keyed by (match, writer): the writer replaces all three tables for
+	// the match wholesale, so the newest pending write supersedes.
+	return s.runOp(writeback.Derived(op, fmt.Sprintf("%d:trade-opps", matchID), tradeOppsWrites, p, applyReplaceTradeOpps))
 }
 
 // ReplaceTradeOppsTx is ReplaceTradeOpps inside the caller's transaction
@@ -691,7 +856,13 @@ func ReplaceTradeOppsTx(tx *sql.Tx, matchID int64, counts map[string]TradeCounts
 // behind and the next run rewrites every table.
 func (s *Store) ReplaceRoundSideClasses(matchID int64, rows []models.RoundSideClass) error {
 	const op = "couldn't save the round eco classes"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundSideClassesTx(tx, matchID, rows) })
+	return s.replaceRows(op, "round_side_classes", matchID, rows, applyReplaceRoundSideClasses)
+}
+
+// applyReplaceRoundSideClasses runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceRoundSideClasses(tx *sql.Tx, p replaceRowsPayload[[]models.RoundSideClass]) error {
+	return ReplaceRoundSideClassesTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceRoundSideClassesTx is ReplaceRoundSideClasses inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -717,7 +888,13 @@ func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSid
 // analytics.LossBonus at analyze time; this writer applies no rule.
 func (s *Store) ReplaceRoundLossBonus(matchID int64, rows []models.RoundLossBonus) error {
 	const op = "couldn't save the loss bonus"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundLossBonusTx(tx, matchID, rows) })
+	return s.replaceRows(op, "round_loss_bonus", matchID, rows, applyReplaceRoundLossBonus)
+}
+
+// applyReplaceRoundLossBonus runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceRoundLossBonus(tx *sql.Tx, p replaceRowsPayload[[]models.RoundLossBonus]) error {
+	return ReplaceRoundLossBonusTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceRoundLossBonusTx is ReplaceRoundLossBonus inside the caller's
@@ -739,7 +916,13 @@ func ReplaceRoundLossBonusTx(tx *sql.Tx, matchID int64, rows []models.RoundLossB
 // analytics.FreePistols at analyze time; this writer applies no rule.
 func (s *Store) ReplaceRoundFreePistols(matchID int64, rows []models.RoundFreePistols) error {
 	const op = "couldn't save the free pistols"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundFreePistolsTx(tx, matchID, rows) })
+	return s.replaceRows(op, "round_free_pistols", matchID, rows, applyReplaceRoundFreePistols)
+}
+
+// applyReplaceRoundFreePistols runs the table's replacement writer through its op (the Tx form
+// the derivation pass runs beside its stamp).
+func applyReplaceRoundFreePistols(tx *sql.Tx, p replaceRowsPayload[[]models.RoundFreePistols]) error {
+	return ReplaceRoundFreePistolsTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceRoundFreePistolsTx is ReplaceRoundFreePistols inside the caller's
@@ -1281,12 +1464,19 @@ func (s *Store) RebuildCareerFor(steamIDs []string) error {
 	return s.rebuildCareer(steamIDs)
 }
 
-// rebuildCareer recomputes the whole player_career table — identity, name,
+// rebuildCareerPayload is rebuildCareer's op payload: the players whose
+// career values the rebuild clears (their matches were analyzed or
+// deleted).
+type rebuildCareerPayload struct {
+	steamIDs []string
+}
+
+// applyRebuildCareer recomputes the whole player_career table — identity, name,
 // match and win counts, all from player_stats ⋈ matches, plus the stored
 // longest win streak (the ONE cross-match fold a metric cannot build from
 // per-match components; owner ruling 2026-12-14, see the streak statement
 // below). Full rebuild in one transaction — at the practice scale (100
-// matches) this is well under the 5 s budget and is the only writer of
+// matches) this is well under the 5 s budget and it is the only writer of
 // the table, so it cannot drift. Every other DERIVED career number (ADR,
 // K/D, HS%, KAST%, openings, trades, clutches) is a stored metric row,
 // never a column here: clearing the career metric bucket below (the same
@@ -1312,12 +1502,8 @@ func (s *Store) RebuildCareerFor(steamIDs []string) error {
 // Only the changed players' career values are cleared (invalidateCareerValues),
 // in the same transaction as the rollup, so no crash leaves fresh-looking
 // values built on the pre-rebuild rollup.
-func (s *Store) rebuildCareer(steamIDs []string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't rebuild the career: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+func applyRebuildCareer(tx *sql.Tx, p *rebuildCareerPayload) error {
+	steamIDs := p.steamIDs
 	oldIDs, err := careerSteamIDs(tx)
 	if err != nil {
 		return err
@@ -1413,10 +1599,23 @@ func (s *Store) rebuildCareer(steamIDs []string) error {
 	if err := invalidateCareerValues(tx, scope); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't rebuild the career: %w", err)
-	}
 	return nil
+}
+
+// careerWrites is rebuildCareer's table set: the rollup it recomputes and
+// the career-grain metric rows and marks it clears beside it
+// (invalidateCareerValues — it moves no metric's version, only the unit
+// stores and the mark axis).
+var careerWrites = []string{"player_career", "metric_values", "metric_runs", "metric_mark_seq"}
+
+// rebuildCareer runs the rollup rebuild as one Derived op: the rollup is
+// recomputable from the stored rows at any time, so a pending rebuild is
+// safe to lose, and it is unkeyed — each rebuild clears ITS OWN set of
+// players' career values, so a newer one must never supersede an older
+// one's scope.
+func (s *Store) rebuildCareer(steamIDs []string) error {
+	p := &rebuildCareerPayload{steamIDs: steamIDs}
+	return s.runOp(writeback.Derived("rebuild career", "", careerWrites, p, applyRebuildCareer))
 }
 
 // careerSteamIDs lists the players that have a career row.

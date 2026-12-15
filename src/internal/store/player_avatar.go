@@ -1,7 +1,10 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // AvatarSteamIDsDue returns the steam ids of a match's human players whose
@@ -35,17 +38,35 @@ func (s *Store) AvatarSteamIDsDue(matchID, before int64) ([]string, error) {
 	return ids, nil
 }
 
-// RecordAvatarRequest stores the time (Unix seconds) a player's profile
-// picture was requested and the outcome ("ok" or "failed"). It is written on
-// failure too, so a failing profile waits out the 24-hour window.
-func (s *Store) RecordAvatarRequest(steamID string, at int64, status string) error {
-	_, err := s.db.Exec(
+// recordAvatarRequestPayload is RecordAvatarRequest's op payload.
+type recordAvatarRequestPayload struct {
+	steamID string
+	at      int64
+	status  string
+}
+
+// applyRecordAvatarRequest stores the request time and outcome through
+// the op's own transaction.
+func applyRecordAvatarRequest(tx *sql.Tx, p *recordAvatarRequestPayload) error {
+	if _, err := tx.Exec(
 		`INSERT INTO player_avatars (steam_id, requested_at, status) VALUES (?, ?, ?)
 		 ON CONFLICT(steam_id) DO UPDATE SET requested_at = excluded.requested_at, status = excluded.status`,
-		steamID, at, status,
-	)
-	if err != nil {
+		p.steamID, p.at, p.status,
+	); err != nil {
 		return fmt.Errorf("couldn't record the picture request: %w", err)
 	}
 	return nil
+}
+
+// RecordAvatarRequest stores the time (Unix seconds) a player's profile
+// picture was requested and the outcome ("ok" or "failed"). It is written on
+// failure too, so a failing profile waits out the 24-hour window.
+//
+// CLASS (step 2.8): Derived (plan 2.1 — a lost request just fetches the
+// picture again). Keyed by player, so a queue of attempts for one player
+// collapses to the newest stamp, which is the one the due-check reads.
+func (s *Store) RecordAvatarRequest(steamID string, at int64, status string) error {
+	p := &recordAvatarRequestPayload{steamID: steamID, at: at, status: status}
+	return s.runOp(writeback.Derived("couldn't record the picture request",
+		"avatar:"+steamID, []string{"player_avatars"}, p, applyRecordAvatarRequest))
 }
