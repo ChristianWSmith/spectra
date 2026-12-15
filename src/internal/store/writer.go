@@ -33,8 +33,22 @@ func writebackMode() writeback.Mode {
 // enqueue puts one op on the store's writer and returns its ticket. It
 // is the store's only write admission: the writer goroutine is the only
 // thing that begins transactions on s.db.
+//
+// Two bookkeeping steps ride the admission (both are no-ops outside the
+// cases they name): the test fault-injection seam may swap the apply of a
+// selected Derived op for one that fails (faultinject.go), and the
+// chaining tenants' tickets are remembered for their chain fences
+// (chainfence.go).
 func (s *Store) enqueue(op writeback.Op) (writeback.Ticket, error) {
-	return s.w.Enqueue(op)
+	// The test fault-injection seam may swap this op's apply for one that
+	// fails (faultinject.go); it reports nothing the caller needs here —
+	// a selected op surfaces as ErrDropped through Wait/FenceOps.
+	dropFaultHit(&op)
+	tk, err := s.w.Enqueue(op)
+	if err == nil {
+		s.chainTix.remember(op, tk)
+	}
+	return tk, err
 }
 
 // runOp admits op on the store's writer and waits for it: the op is

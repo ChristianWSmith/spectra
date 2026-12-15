@@ -493,9 +493,19 @@ func applyUpdateJobProgress(tx *sql.Tx, p *updateJobProgressPayload) error {
 // It is the one Derived job write: a pending progress stamp is safe to
 // lose (the next tick restamps it) and it keys by job, so a queue of
 // ticks collapses to the newest one instead of replaying every stage.
+//
+// Write-back (plan 6.1): the enqueue does not wait for the commit — the
+// job list fences on `jobs` when it reads (ListJobs), so the reader sees
+// the stamp through the fence and the reporter never queues behind its
+// own write. The enqueue's own error (a sealed or halted writer) is still
+// returned; a later apply failure drops the stamp, which the next tick
+// replaces.
 func (s *Store) UpdateJobProgress(id int64, stage string, progress float64) error {
 	p := &updateJobProgressPayload{id: id, stage: stage, progress: progress}
-	return s.runOp(writeback.Derived("update job progress", fmt.Sprintf("job:%d", id), jobWrites, p, applyUpdateJobProgress))
+	if _, err := s.enqueue(writeback.Derived("update job progress", fmt.Sprintf("job:%d", id), jobWrites, p, applyUpdateJobProgress)); err != nil {
+		return fmt.Errorf("update job progress: %w", err)
+	}
+	return nil
 }
 
 // jobsCols is the jobs row read projection (ListJobs and the pending-job
