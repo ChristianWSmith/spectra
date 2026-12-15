@@ -92,6 +92,10 @@ export const common = {
   // confirmation dialog (ConfirmDialog.svelte — the one window.confirm replacement)
   confirmDialogCancel: 'Cancel', // the cancel button label (the confirm button's label is the caller's confirmLabel prop)
 
+  // shutdown "Saving" dialog (SavingDialog.svelte — the quit gate's drain popup)
+  savingHeading: 'Saving', // the dialog's heading, body text and aria-label while the drain runs
+  savingQuitAnyway: 'Quit anyway', // the halted-drain error state's force-quit button
+
   // kill-event flag chips (EventFlags.svelte — the "no flags apply" fallback)
   eventFlagsNone: 'none', // rendered when the none prop is set and no flag chip applies
 

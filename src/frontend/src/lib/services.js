@@ -200,6 +200,28 @@ export function onUpdateState(callback) {
   return onEvent('spectra:update-state', callback);
 }
 
+// --- Shutdown (the write-back drain) -----------------------------------------
+// The quit gate (Go) cancels a quit it cannot decide at once, drains the
+// write-back journal, and reports through these two events. SavingDialog is
+// their only consumer: spectra:saving opens the modal (no payload),
+// spectra:saving-error {message} switches it to its halted-writer state.
+export function onSaving(callback) {
+  return onEvent('spectra:saving', callback);
+}
+
+export function onSavingError(callback) {
+  return onEvent('spectra:saving-error', callback);
+}
+
+// quitAnyway forces the quit after a failed drain (the gate's QuitAnyway).
+// It returns a promise so the dialog can surface a rejection through
+// errText: until the Go binding is regenerated the call rejects with the
+// missing-method error instead of vanishing silently, and once it lands the
+// same line is the Go error path.
+export function quitAnyway() {
+  return Promise.resolve().then(() => AppService.QuitAnyway());
+}
+
 // --- LibraryService -----------------------------------------------------------
 
 export function importDialog() {
