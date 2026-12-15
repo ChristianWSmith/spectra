@@ -384,7 +384,7 @@ func (s *Store) ListMatches(query, sortKey string, desc bool, filters ...MatchLi
 	b.WriteString(where)
 	fmt.Fprintf(&b, " ORDER BY %s %s, m.id DESC", order, dir)
 
-	rows, err := s.db.Query(b.String(), args...)
+	rows, err := s.rdb().Query(b.String(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the matches: %w", err)
 	}
@@ -483,7 +483,7 @@ func (s *Store) ListMatchesPage(query, sortKey string, desc bool, afterID int64,
 	b.WriteString(where)
 	fmt.Fprintf(&b, " ORDER BY %s %s, m.id DESC LIMIT %d", order, dir, limit+1)
 
-	rows, err := s.db.Query(b.String(), args...)
+	rows, err := s.rdb().Query(b.String(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the matches: %w", err)
 	}
@@ -517,7 +517,7 @@ func (s *Store) ListMatchesPage(query, sortKey string, desc bool, afterID int64,
 func (s *Store) CountMatches(query string, filters ...MatchListFilter) (int, error) {
 	where, args := matchListWhere(query, filters)
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*)`+matchSummaryFrom+where, args...).Scan(&n); err != nil {
+	if err := s.rdb().QueryRow(`SELECT COUNT(*)`+matchSummaryFrom+where, args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("couldn't count the matches: %w", err)
 	}
 	return n, nil
@@ -530,7 +530,7 @@ func (s *Store) CountMatches(query string, filters ...MatchListFilter) (int, err
 // input. ErrNotFound when the cursor row no longer exists.
 func (s *Store) keysetAfter(order, dir string, afterID int64) (string, []any, error) {
 	var raw any
-	err := s.db.QueryRow(
+	err := s.rdb().QueryRow(
 		`SELECT `+order+` FROM matches m WHERE m.id = ?`, afterID,
 	).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -604,7 +604,7 @@ func (s *Store) RostersForMatches(ids []int64) (map[int64][]models.PlayerRef, er
 	for start := 0; start < len(ids); start += inListChunk {
 		part := ids[start:min(start+inListChunk, len(ids))]
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
-		rows, err := s.db.Query(
+		rows, err := s.rdb().Query(
 			`SELECT p.match_id, p.steam_id, p.name, p.side, p.is_bot
 			 FROM players p WHERE p.match_id IN (`+placeholders+`) AND `+HumanOnly("p")+`
 			 ORDER BY p.match_id, p.steam_id`, args64(part)...)
@@ -657,7 +657,7 @@ func args64(ids []int64) []any {
 // back exactly as stored (no case folding on read — the facet's LIKE is
 // the case-insensitive side).
 func (s *Store) ListMapNames() ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT map FROM matches
+	rows, err := s.rdb().Query(`SELECT DISTINCT map FROM matches
 		WHERE TRIM(map) <> '' ORDER BY map`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the map names: %w", err)
@@ -682,7 +682,7 @@ func (s *Store) ListMapNames() ([]string, error) {
 // would otherwise list the whole library and filter (ErrNotFound when
 // absent).
 func (s *Store) GetMatchSummary(id int64) (models.MatchSummary, error) {
-	row := s.db.QueryRow(`SELECT `+matchSummaryCols+matchSummaryFrom+` WHERE m.id = ?`, id)
+	row := s.rdb().QueryRow(`SELECT `+matchSummaryCols+matchSummaryFrom+` WHERE m.id = ?`, id)
 	mm, err := scanMatchSummary(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return models.MatchSummary{}, ErrNotFound
@@ -700,7 +700,7 @@ func (s *Store) GetMatchSummary(id int64) (models.MatchSummary, error) {
 // join). Both are "" when the extract recorded none. ErrNotFound when the
 // match is absent.
 func (s *Store) GetTeamNames(id int64) (ctName, tName string, err error) {
-	err = s.db.QueryRow(
+	err = s.rdb().QueryRow(
 		`SELECT COALESCE(ct.name, ''), COALESCE(t.name, '')`+matchSummaryFrom+` WHERE m.id = ?`, id,
 	).Scan(&ctName, &tName)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -743,7 +743,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 	// DISPLAY names a score line names TEAMS with — the clan name the extract
 	// recorded, else `team_<captain>`, else "" (teamDisplayName; the caller's
 	// neutral Team 1/Team 2 — this read never guesses).
-	err := s.db.QueryRow(`SELECT `+matchColumnsSQL+`, COALESCE(ct.name, ''), COALESCE(t.name, ''),
+	err := s.rdb().QueryRow(`SELECT `+matchColumnsSQL+`, COALESCE(ct.name, ''), COALESCE(t.name, ''),
 		COALESCE(capa.name, ''), COALESCE(capb.name, '')
 		FROM matches m`+matchTeamsJoin+captainsJoin+` WHERE m.id = ?`, id).Scan(
 		&m.ID, &m.Path, &m.SHA256, &m.Size, &m.Map, &m.PatchVersion, &m.TickRate,
@@ -780,7 +780,7 @@ var scoreboardMetrics = []string{"match_kills", "match_deaths", "match_assists",
 // sorted by the kills metric (kills DESC by default, ASC when desc is false
 // and the key is "match_kills"), then by name.
 func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.PlayerStatsRow, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT ps.steam_id, p.name, p.is_bot, p.side, p.final_state_present,
 			COALESCE(es.entry_kills, 0), ps.mvps, ps.score
 		FROM player_stats ps
@@ -924,7 +924,7 @@ func (s *Store) scoreboardValues(matchID int64) (map[string]map[string]float64, 
 
 // GetRounds returns a match's rounds by number ASC.
 func (s *Store) GetRounds(id int64) ([]models.RoundRow, error) {
-	rows, err := s.db.Query(roundRowSelect+` ORDER BY r.number ASC`, id)
+	rows, err := s.rdb().Query(roundRowSelect+` ORDER BY r.number ASC`, id)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the rounds: %w", err)
 	}
@@ -1036,7 +1036,7 @@ func (s *Store) queryEvents(f models.EventFilter) ([]models.EventRow, error) {
 	args = append(args, w.bound()...)
 	args = append(args, limit)
 
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the events: %w", err)
 	}
@@ -1119,7 +1119,7 @@ func (s *Store) queryEventsForMatches(f models.EventFilter, matchIDs []int64, li
 	args = append(args, w.bound()...)
 	args = append(args, limit)
 
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the events: %w", err)
 	}
@@ -1199,7 +1199,7 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 		for start := 0; start < len(group.ids); start += inListChunk {
 			part := group.ids[start:min(start+inListChunk, len(group.ids))]
 			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
-			rows, err := s.db.Query(
+			rows, err := s.rdb().Query(
 				`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+group.from+throwFactsJoin+
 					` WHERE e.id IN (`+placeholders+`)`, args64(part)...)
 			if err != nil {
@@ -1237,7 +1237,7 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 // detail_json into every timeline read (the typed-columns boundary —
 // models.EventRow — stays payload-free).
 func (s *Store) GetBlindFlashDetails(matchID int64) (map[int]string, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT seq, detail_json FROM events WHERE match_id = ? AND kind = ?`,
 		matchID, models.EventBlind,
 	)
@@ -1265,7 +1265,7 @@ func (s *Store) GetBlindFlashDetails(matchID int64) (map[int]string, error) {
 // participant at every counted death tick. NULL coordinates come back as
 // nil. analytics.ComputeContextProgress reads these for the trade-opportunity counts.
 func (s *Store) GetDeathPositions(matchID int64) ([]models.DeathPosition, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT round, tick, steam_id, x, y, z, alive FROM death_positions
 		 WHERE match_id = ? ORDER BY round, tick, steam_id`, matchID,
 	)
@@ -1304,10 +1304,10 @@ const WarningsFetchLimit = 200
 // always tells the whole truth, it just doesn't ship every row).
 func (s *Store) GetWarnings(id int64) (models.WarningListPage, error) {
 	var page models.WarningListPage
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM warnings WHERE match_id = ?`, id).Scan(&page.Total); err != nil {
+	if err := s.rdb().QueryRow(`SELECT COUNT(*) FROM warnings WHERE match_id = ?`, id).Scan(&page.Total); err != nil {
 		return models.WarningListPage{}, fmt.Errorf("couldn't count the warnings: %w", err)
 	}
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT message FROM warnings WHERE match_id = ? ORDER BY seq LIMIT ?`,
 		id, WarningsFetchLimit,
 	)
