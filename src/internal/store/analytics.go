@@ -1065,18 +1065,20 @@ func (s *Store) GetPlayerRefs(matchID int64) ([]models.PlayerRef, error) {
 	return out, nil
 }
 
-// GetMatchRoster returns one match's human roster in the Match view's default
-// order (the frontend's SQL_ROSTER, ported verbatim): the players with a
-// player_stats row, most kills first (kills that were not team kills — the
-// attacker and victim were on different sides that round), then name. Bots are
-// excluded, as the views exclude them. Side is the final side (” unknown).
+// GetMatchRoster returns one match's human roster in the frontend's
+// SQL_ROSTER order: the players with a player_stats row, by NAME — identity,
+// never a statistic. The roster's default display order (kills, then name) is
+// drawn by the consumer that lists it from the stored match_kills metric (the
+// Match dump's buildMatchSections, the same rule MatchRosters.svelte applies
+// over SQL_ROSTER): a count computed at read time is a statistic, and counts
+// are metrics (owner ruling, 2026-12-14). Bots are excluded, as the views
+// exclude them. Side is the final side (” unknown).
 func (s *Store) GetMatchRoster(matchID int64) ([]models.PlayerRef, error) {
 	rows, err := s.db.Query(
 		`SELECT ps.steam_id, p.name, p.side, p.is_bot FROM player_stats ps
 		 JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
 		 WHERE ps.match_id = ? AND p.is_bot = 0
-		 ORDER BY (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq
-		   WHERE e.match_id = ps.match_id AND kc.counts_as_kill = 1 AND e.attacker = ps.steam_id) DESC, p.name ASC`,
+		 ORDER BY p.name ASC`,
 		matchID,
 	)
 	if err != nil {
