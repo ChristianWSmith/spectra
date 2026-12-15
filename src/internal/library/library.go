@@ -1189,7 +1189,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// the timeline length, the map, side switches, the roster, the team names,
 	// the map-content notice and the voice counts. Each equals what SaveExtracted
 	// stores for the same field (store.Extracted*), so the sidecar and the
-	// database agree at ready.
+	// database agree at ready. KeyFound and ChatLocked below are the status
+	// badges the extended Fact metadata clause writes with the row: metadata
+	// over stored facts (PRODUCT.md "Metadata is not a computation"), never
+	// gameplay statistics.
 	facts := ReplayFacts(em)
 	facts.Voice = &sidecar.VoiceHeader{
 		Chunks:   voiceMeta.Chunks,
