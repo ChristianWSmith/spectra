@@ -439,7 +439,8 @@ export function inFreezeTime(rounds, tick) {
 // playhead, with winnerTeam merged from the analysis stream's teams rows, and shows no score while
 // that stream is pending). Every other surface reads the stored match_round_score (roundScoreAt,
 // roundScoreLabel). Pure view aggregate over already-fetched rows: the stored form is the
-// match_round_score metric; see AGENTS.md "View-level aggregates".
+// match_round_score metric. Only the Replay exemption (PRODUCT.md) permits this — a plain view may
+// not fold rows into a statistic (AGENTS.md "View aggregates").
 export function scoreThrough(rounds, roundNumber, sideSwitches) {
   void sideSwitches;
   const n = Number(roundNumber);

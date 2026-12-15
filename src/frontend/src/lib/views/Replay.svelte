@@ -512,8 +512,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The map's learned elevation index (READ FRESH PER OPEN — its own
   // preload stage, never the pack's: the background floor scan announces
   // nothing, so a document held by the memoized bundle would serve
-  // pre-scan floors across replay opens; see preload.js startElevation.
-  // GET /api/elevation/<map>, built by replay/elevation.js, fail-soft
+  // pre-scan floors across replay opens; see preload.js startElevation,
+  // which reads the analysis stream's floors block — the same bytes GET
+  // /api/elevation/<map> serves, built by replay/elevation.js, fail-soft
   // null): pushed to the renderer beside the pack in startEngine. Plain
   // let, like doorGeom.
   let elevation = null;
