@@ -1759,9 +1759,11 @@ function notifyAssetsChanged() {
 // caches above have flushed. geometryChanged means the run REWROTE at least
 // one map's render and door geometry: the published map geometry hash moved
 // with it, so that map's matches read behind too and the SAME kick runs for
-// them. A weapons-only or icons/sounds-only change sets no flag — it marks
-// metrics behind without moving anything a match's analysis reads, and no
-// match goes behind.
+// them. A weapons-only or icons/sounds-only change sets no flag — icons and
+// sounds reach no match's analysis, and a weapons change marks metrics behind
+// while its carried fingerprints move the AimFacts fingerprint (the weapon
+// speeds), so matches may read behind with no kick; an icons/sounds-only run
+// sends no match behind.
 export function extractAll(cs2Dir) {
   const ended = () => {
     resetIconManifest();

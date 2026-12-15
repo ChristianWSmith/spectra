@@ -240,8 +240,9 @@ type ExtractAllOutcome struct {
 	// analysis fingerprints (a changed equipment-price set): analyzed
 	// matches read behind the new rules, and the frontend's extractAll
 	// wrapper kicks exactly one background recompute for them. A
-	// weapons-only change never sets it (it marks metrics behind without
-	// publishing anything).
+	// weapons-only change never sets it (it marks metrics behind; the run's
+	// carried fingerprints may still publish — AimFacts reads the weapon
+	// speeds — without this flag).
 	RulesChanged bool `json:"rulesChanged"`
 	// GeometryChanged is set when the run rewrote at least one map's
 	// render and door geometry: those maps' published geometry hashes

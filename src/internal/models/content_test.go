@@ -69,7 +69,7 @@ func TestEvaluateContentUnknownGun(t *testing.T) {
 	}
 }
 
-// A gun Spectra knows whose weapons.json key the user's data lacks is a
+// A gun Spectra knows whose weapon data key the user's extracted data lacks is a
 // Missing notice; the same match is silent once the data is extracted.
 func TestEvaluateContentGunDataMissingThenExtracted(t *testing.T) {
 	f := ContentFacts{Map: "de_dust2", Guns: []string{"AK-47"}}

@@ -38,9 +38,10 @@ func seedWeaponFacts(t *testing.T, s *Store, facts []WeaponFact) {
 // TestWeaponFactsReplaceMarksWeaponMetricsBehind pins the weapons write's
 // invalidation: replacing the table with a CHANGED set marks the
 // weapons-touching metrics behind (bumpRuleAffectedMetrics over
-// weaponRuleTables), while the published fingerprints stay put (nothing in
-// the analysis pass reads weapons) and an identical set is a full no-op: no
-// rewrite, no marking.
+// weaponRuleTables), while the published fingerprints stay put — this write
+// carries none (Fingerprints: nil; production's caller supplies them, see
+// ApplyExtraction) — and an identical set is a full no-op: no rewrite, no
+// marking.
 func TestWeaponFactsReplaceMarksWeaponMetricsBehind(t *testing.T) {
 	s := openMem(t)
 	// A ready match is the library-wide unit's guard: an empty library owes

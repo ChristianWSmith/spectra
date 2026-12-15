@@ -57,9 +57,13 @@ type ExtractionWrite struct {
 // tables affected (markRuleInputsChangedTx, the same marking SetEquipmentPrices
 // makes), and it is the ONLY thing that sets rulesChanged. A changed
 // weapon-stat set marks only the weapons-touching metrics behind
-// (bumpRuleAffectedMetrics over weaponRuleTables): nothing in the analysis pass reads weapons, so the library's
-// matches do NOT go behind and rulesChanged stays false — the marked
-// metrics recompute on their next read. A weapon set that equals the stored
+// (bumpRuleAffectedMetrics over weaponRuleTables) and never sets
+// rulesChanged, but it is not fingerprint-free: the analysis pass reads the
+// weapon speeds (AimFacts declares InWeaponSpeeds), so a caller that
+// carries prospective fingerprints (extractdb.go computes them from the NEW
+// weapon speeds) publishes them here too — a speed change sends matches
+// behind on AimFacts without the rulesChanged kick. The marked metrics
+// recompute on their next read. A weapon set that equals the stored
 // one is not a change. The prospective analysis fingerprints the caller
 // computed from the NEW prices (ExtractionWrite.Fingerprints) publish in
 // this SAME transaction — beside the price rows, never in a second one a
@@ -157,10 +161,14 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 	return pricesChanged, nil
 }
 
-// weaponRuleTables are the derived tables a changed weapon-stat set makes stale: the
-// counter-strafing metrics read the weapons table (max_run_speed). Marked behind
-// WITHOUT a fingerprint publish (see ApplyExtraction) — nothing in the analysis
-// pass reads weapons.
+// weaponRuleTables are the tables a changed weapon-stat set marks stale: a
+// metric whose touched set holds "weapons" goes behind (a statement reading
+// the weapon rows directly — the shipped counter-strafe metrics read
+// aim_shots and go stale through the AimFacts fingerprint instead, see
+// ApplyExtraction). The marking itself publishes nothing; the run's carried
+// fingerprints publish in the same transaction (ExtractionWrite.Fingerprints,
+// computed by the caller from the new speeds because AimFacts declares
+// InWeaponSpeeds).
 var weaponRuleTables = []string{"weapons"}
 
 // sameWeaponFacts reports whether the stored rows and the new facts hold the same keys and values.

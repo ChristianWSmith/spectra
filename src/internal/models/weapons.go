@@ -150,8 +150,9 @@ func IsSecondaryWeapon(weapon string) bool {
 }
 
 // WeaponDataKeys maps the canonical firearm names (the events.weapon spellings,
-// demoinfocs' EquipmentType.String()) to the weapons.json key of the same
-// weapon (the CS2 weapon_ class name). It is the ONE place the two spellings
+// demoinfocs' EquipmentType.String()) to the weapon data key of the same
+// weapon (the CS2 weapon_ class name, what mappack.ExtractWeaponData keys its
+// stats by). It is the ONE place the two spellings
 // meet; analytics reads weapon max run speed through it. "M4A4" is weapon_m4a1
 // and "M4A1" (the silenced M4A1-S) is weapon_m4a1_silencer. Knives and grenades
 // are absent: they never fire a weapon_fire shot.

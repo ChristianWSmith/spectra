@@ -298,7 +298,7 @@ CREATE TABLE IF NOT EXISTS death_positions (
 -- Weapon facts (DESIGN 4.8, counter-strafing): one row per firearm from the CS2 install's
 -- weapon data, written by extraction (replaced in place on each run). Facts only, from the game
 -- files; no rows until the CS2 data has been read, so the counter-strafing rate is NULL.
--- weapon_key is the weapons.json key (weapon_ak47); models.WeaponDataKeys maps the display
+-- weapon_key is the weapon data key (weapon_ak47); models.WeaponDataKeys maps the display
 -- names that events.weapon holds to it.
 CREATE TABLE IF NOT EXISTS weapons (
 	weapon_key TEXT PRIMARY KEY,

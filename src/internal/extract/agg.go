@@ -1406,12 +1406,12 @@ func (a *agg) noteHeldUtil(key uint64, weapon string) {
 	a.lastHeldUtil[key] = weapon
 }
 
-// weaponPickedUp records a weapon_pickup row: someone acquired a gun,
-// util item or defuse kit at this tick (item_pickup — buys and spawn
-// restocks included at extract time, see the handler), at their own
-// position. The cat is the stored classification ("gun"|"util"|"kit")
-// so consumers never re-derive it. The raw item_pickup payload pairs
-// onto the row (source).
+// weaponPickedUp records a weapon_pickup row: someone acquired an item at
+// this tick (item_pickup — buys and spawn restocks included at extract
+// time, see the handler), at their own position. The cat is the stored
+// classification dropCat stamped ("gun"|"util"|"kit"|"other", the one
+// classifier — extract/drops.go) so consumers never re-derive it. The raw
+// item_pickup payload pairs onto the row (source).
 func (a *agg) weaponPickedUp(tick int, key uint64, name, weapon, cat string, px, py, pz *float64) {
 	a.addEvent(models.Event{
 		Tick:       tick,

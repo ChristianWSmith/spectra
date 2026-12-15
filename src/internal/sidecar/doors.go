@@ -15,12 +15,15 @@ import (
 // doors.json: the per-match DOOR POSE TIMELINE — every physical door the
 // demo's entity stream carried, as its run-compressed (start, end, state,
 // absolute yaw) runs, delivered once at parse end (extract: the DoorSink
-// fed from the same doorTimeline tracks the sight-line occluder gets).
+// fed from the same doorTimeline; the analysis sink receives the same
+// tracks as raw facts, and the rule runs on read).
 //
 // Why a sidecar file and not rows: like tracks.json (the grenade flight
 // tracks) the timeline is derived replay geometry that only ever serves
-// the replay's draw path — and now the occluder, which reads it
-// in-memory at parse time, never back. Keeping it out of SQLite leaves
+// the replay's draw path — this file's one reader is the sidecar HTTP
+// route (main.go's "doors" case). The sight-line occluder reads the
+// ANALYSIS sidecar's raw door facts with doorrule.Derive applied on read
+// (encbuild's ruleFacts), never this file. Keeping it out of SQLite leaves
 // the schema untouched. A match whose parse predates the stream — or that
 // carried no door entities at all (the common case: whole maps' demos
 // have none) — has no file: readers fail soft with ErrNoDoors and the
