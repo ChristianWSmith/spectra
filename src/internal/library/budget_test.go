@@ -81,23 +81,26 @@ func TestBudgetSerializesParsesAtOne(t *testing.T) {
 
 	// Let the holder finish: its Release hands the token to the waiter,
 	// which then enters (the arrival proves the bound serializes rather
-	// than deadlocks; the watchdog only turns a stranded run into a
+	// than deadlocks; the watchdogs only turn a stranded run into a
 	// failure instead of a hang).
+	//
+	// The post-release arrival is asserted off the run's TERMINAL
+	// condition, never a wall clock: after release the holder still
+	// runs its store and analyze stages — a full fake pipeline takes
+	// ~12 s on this codebase even on an idle machine (the same reason
+	// queue_test's concurrencyWait exists: "a parse can take far
+	// longer than the 5 s the shared helpers allow") — so a fixed
+	// short deadline here races the pipeline, not the budget. job2
+	// cannot reach done without its parse, so both jobs done IS the
+	// post-release arrival, and the announce parse2 made on its way in
+	// is then sitting in the channel to read.
 	release()
+	waitStatusWithin(t, st, ids[0], models.JobDone, concurrencyWait)
+	waitStatusWithin(t, st, ids[1], models.JobDone, concurrencyWait)
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("second parse never started after the token was released")
-	}
-
-	deadline := time.Now().Add(10 * time.Second)
-	for _, id := range ids {
-		for jobByID(t, st, id).Status != models.JobDone {
-			if time.Now().After(deadline) {
-				t.Fatalf("job %d never finished", id)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+	default:
+		t.Fatal("second parse never announced after the token was released")
 	}
 	if got := maxInFlight.Load(); got != 1 {
 		t.Errorf("max concurrent parses = %d, want 1 (budget=1 bounds below the concurrency seam)", got)
