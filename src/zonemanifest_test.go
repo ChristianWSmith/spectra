@@ -9,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // TestMapPackRouteServesEditedExtractedOverride pins that the served manifest carries an extracted
@@ -19,7 +20,7 @@ func TestMapPackRouteServesEditedExtractedOverride(t *testing.T) {
 		Transform: `{"pos_x":-3230,"pos_y":1713,"scale":5}`, Sites: `{}`, Spawns: `{}`,
 		Source: `{"note":"test"}`, ExtractedAt: time.Now()}
 	seedMapPack(t, st, pack)
-	id, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{{Name: "Shipped", Label: "Shipped", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}})
+	id, err := storetest.UpsertExtractedZoneSet(t, st, "de_mirage", []models.Zone{{Name: "Shipped", Label: "Shipped", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

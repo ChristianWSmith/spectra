@@ -82,10 +82,10 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 
 	const sharedLabel = "Bomb Site A"
 	goldenMap := m.Match.Map
-	if _, err := st.UpsertExtractedZoneSet(goldenMap, zoneFixture(sharedLabel)); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, goldenMap, zoneFixture(sharedLabel)); err != nil {
 		t.Fatalf("zone set %s: %v", goldenMap, err)
 	}
-	if _, err := st.UpsertExtractedZoneSet("de_nuke", zoneFixture(sharedLabel)); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_nuke", zoneFixture(sharedLabel)); err != nil {
 		t.Fatalf("zone set de_nuke: %v", err)
 	}
 

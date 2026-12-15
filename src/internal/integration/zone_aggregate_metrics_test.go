@@ -141,7 +141,7 @@ func TestZoneAggregateMetricsCompute(t *testing.T) {
 	defer func() { _ = st.Close() }()
 
 	const mapName = "de_mirage"
-	if _, err := st.UpsertExtractedZoneSet(mapName, zoneFixture("Bomb Site A")); err != nil {
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, mapName, zoneFixture("Bomb Site A")); err != nil {
 		t.Fatalf("zone set: %v", err)
 	}
 
