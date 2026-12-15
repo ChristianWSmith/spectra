@@ -340,6 +340,8 @@ const SEED_SHORT = {
 };
 const SEED_TITLE = { match_trade_rate: 'Trade success %', match_trade_attempt_rate: 'Trade attempt %', match_traded_deaths: 'Traded deaths' };
 // The catalog direction (metrics.direction, the schema seeds): the best marks and the tone read it.
+// Mirrors schema.sql's direction UPDATEs at Open: activity-volume rows (HE / fire / decoys / nades
+// thrown) are neutral — direction marks skill/outcome stats, not how much a player threw.
 const LOWER_DIRECTION = new Set(['match_deaths', 'match_entry_deaths', 'match_aim_ttd_ms', 'match_aim_ttk_ms', 'match_aim_ttfs_ms',
   'match_aim_crosshair_median_deg', 'match_aim_ttd_ms_by_weapon', 'match_aim_ttk_ms_by_weapon', 'match_unused_smoke_total',
   'match_unused_he_total', 'match_unused_molotov_total', 'match_unused_incendiary_total', 'match_unused_decoy_total',
@@ -350,7 +352,7 @@ const HIGHER_DIRECTION = new Set(['match_kills', 'match_assists', 'match_total_d
   'match_trade_rate', 'match_aim_accuracy', 'match_counter_strafe_rate', 'match_aim_spray_accuracy', 'match_aim_spotted_accuracy',
   'match_aim_spotted_head_accuracy', 'match_weapon_damage', 'match_weapon_dpr', 'match_weapon_kills', 'match_weapon_headshots',
   'match_weapon_hs_pct', 'match_weapon_shots', 'match_weapon_hits', 'match_weapon_accuracy', 'match_weapon_head_accuracy',
-  'match_he_thrown', 'match_molotovs_thrown', 'match_decoys_thrown', 'match_util_nades', 'match_flash_success_rate',
+  'match_flash_success_rate',
   'match_enemies_blinded_per_flash', 'match_enemy_blind_time_per_flash', 'match_blind_kills', 'match_flash_assists',
   'match_he_damage_per_he', 'match_util_dmg', 'match_util_flash_ms']);
 const directionOf = (name) => (LOWER_DIRECTION.has(name) ? 'lower' : HIGHER_DIRECTION.has(name) ? 'higher' : 'neutral');
