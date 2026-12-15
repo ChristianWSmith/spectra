@@ -1398,9 +1398,19 @@ var careerWrites = []string{"player_career", "metric_values", "metric_runs", "me
 // safe to lose, and it is unkeyed — each rebuild clears ITS OWN set of
 // players' career values, so a newer one must never supersede an older
 // one's scope.
+//
+// Write-back (plan 6.3): the enqueue does not wait for the commit — the
+// rollup's readers are the career metric reads, which fence on
+// player_career — and a producer that rolled up derivations IT wrote
+// fences those first (plan §4.4; analytics.compute and the recompute
+// batch call FenceDerivations before this rebuild), so a lost derivation
+// write stops the rollup instead of folding rows it never replaced.
 func (s *Store) rebuildCareer(steamIDs []string) error {
 	p := &rebuildCareerPayload{steamIDs: steamIDs}
-	return s.runOp(writeback.Derived("rebuild career", "", careerWrites, p, applyRebuildCareer))
+	if _, err := s.enqueue(writeback.Derived("rebuild career", "", careerWrites, p, applyRebuildCareer)); err != nil {
+		return fmt.Errorf("rebuild career: %w", err)
+	}
+	return nil
 }
 
 // careerSteamIDs lists the players that have a career row.

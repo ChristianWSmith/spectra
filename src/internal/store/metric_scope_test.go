@@ -582,7 +582,7 @@ func storedStamps(t *testing.T, s *Store, metricID, matchID int64) (values, runs
 	read := func(table string) map[int]int {
 		t.Helper()
 		out := map[int]int{}
-		rows, err := s.db.Query(`SELECT scope_round, metric_version FROM `+table+` WHERE metric_id = ? AND match_id = ?`, metricID, matchID)
+		rows, err := s.query(`SELECT scope_round, metric_version FROM `+table+` WHERE metric_id = ? AND match_id = ?`, metricID, matchID)
 		if err != nil {
 			t.Fatalf("read %s: %v", table, err)
 		}
