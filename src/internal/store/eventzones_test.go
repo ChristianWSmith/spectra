@@ -51,7 +51,7 @@ func saveZoneReadMetric(t *testing.T, s *Store, name, table string) models.Metri
 func metricVersion(t *testing.T, s *Store, id int64) int {
 	t.Helper()
 	var v int
-	if err := s.db.QueryRow(`SELECT version FROM metrics WHERE id = ?`, id).Scan(&v); err != nil {
+	if err := s.queryRow(`SELECT version FROM metrics WHERE id = ?`, id).Scan(&v); err != nil {
 		t.Fatalf("metric version: %v", err)
 	}
 	return v

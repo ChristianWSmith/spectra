@@ -119,7 +119,7 @@ func TestIngestRowStamps(t *testing.T) {
 
 	// round_economy: every (round, side) row carries the team behind that
 	// round's side — the Economy view's per-team key, stored.
-	rows, err := s.db.Query(
+	rows, err := s.query(
 		`SELECT round, side, team FROM round_economy WHERE match_id = ? ORDER BY round, side`, id)
 	if err != nil {
 		t.Fatalf("economy rows: %v", err)
@@ -153,7 +153,7 @@ func TestIngestRowStamps(t *testing.T) {
 
 	// round_player_sides: the same key per player-side sample, and the
 	// unknown-side row carries NO team (excluded, never guessed).
-	sideRows, err := s.db.Query(
+	sideRows, err := s.query(
 		`SELECT round, steam_id, side, team FROM round_player_sides WHERE match_id = ? ORDER BY round, steam_id`, id)
 	if err != nil {
 		t.Fatalf("side rows: %v", err)
@@ -177,7 +177,7 @@ func TestIngestRowStamps(t *testing.T) {
 	// final side IS the key under the teamKeyAt vocabulary), won is the
 	// 0/1 match result (13-10: CT's players won, T's and the sideless
 	// player did not), map is the match row's map — for every row.
-	statRows, err := s.db.Query(
+	statRows, err := s.query(
 		`SELECT steam_id, team, won, map FROM player_stats WHERE match_id = ? ORDER BY steam_id`, id)
 	if err != nil {
 		t.Fatalf("player_stats rows: %v", err)
@@ -266,7 +266,7 @@ func TestIngestWonStampFollowsWinForResult(t *testing.T) {
 			}
 			stampTeamSides(t, s, id, em)
 			got := map[string]int{}
-			rows, err := s.db.Query(`SELECT steam_id, won FROM player_stats WHERE match_id = ?`, id)
+			rows, err := s.query(`SELECT steam_id, won FROM player_stats WHERE match_id = ?`, id)
 			if err != nil {
 				t.Fatalf("player_stats rows: %v", err)
 			}
