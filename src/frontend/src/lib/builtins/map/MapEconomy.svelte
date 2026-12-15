@@ -2,10 +2,12 @@
   // The map economy (builtin map-economy, the Economy tab): one official map's round win rate
   // of each buy class for CT and for T, and its favourite and underdog rates. Every value pools
   // over the map's ready matches (no window: the map is the scope), and each card shows its
-  // denominator (rounds) beside it, so a rate reads with its n. A value with no fresh row is a
-  // dash (a pending or failed read is the matching dot). Rings are RateRing on the 0..100 scale
-  // (ringPres), coloured by side.
-  import { S, DASH, fmtInt, liveMetrics, whileCurrent, StatCard, RateRing, CardPile, BUY_CLASSES, ringPres } from 'spectra/helpers';
+  // denominator (rounds) beside it, so a rate reads with its n. Every cell goes through THE state
+  // ladder (metricstate.js metricPresentation): the stored value, the grey pending dot while a
+  // read is in flight or owed, the yellow no-data dot when it settles with no row, and the red
+  // dot with the read's error as its card title when it fails. Rings are RateRing on the 0..100
+  // scale (ringPres), coloured by side.
+  import { S, DASH, fmtInt, liveMetrics, whileCurrent, StatCard, RateRing, CardPile, BUY_CLASSES, ringPres, metricPresentation, metricStateTitle, PENDING_PRES } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const mapName = $derived(context?.mapName || '');
@@ -52,15 +54,22 @@
   function rowOf(name, dim = '') {
     return rowsOf(name).find((r) => (r.dim || '') === dim) || null;
   }
-  // The presentation of one cell: a value, the no-data dot (fresh, no row), the pending dot
-  // (not read yet) or the failed dot. A percent cell is a ring's, on the 0..100 scale.
+  // The presentation of one cell: THE state ladder (metricstate.js metricPresentation — the one
+  // mapping the match and profile cells read through) over this dim's row: the stored value, the
+  // yellow no-data dot (a settled no-data read, or a fresh read with no row for this dim), the
+  // grey pending dot (a read in flight or owed), the red dot when it failed. A percent cell is a
+  // ring's, on the 0..100 scale (ringPres).
   function presOf(name, dim = '') {
     const r = reads.get(name);
-    if (!r || r.state === undefined) return { kind: 'pending' };
-    if (r.state === 'failed') return { kind: 'failed' };
-    if (r.state !== 'fresh') return { kind: 'pending' };
+    if (!r || r.state === undefined) return PENDING_PRES;
     const row = rowOf(name, dim);
-    return ringPres(row && Number.isFinite(row.value) ? { kind: 'value', value: row.value } : { kind: 'nodata' });
+    return ringPres(metricPresentation(r.state, row && Number.isFinite(row.value) ? { value: row.value } : null, false));
+  }
+  // The cell's tooltip when the read failed: the engine's error text — the reason the red dot
+  // keeps (metricstate.js metricStateTitle) — and nothing for any other state.
+  function titleOf(name) {
+    const r = reads.get(name);
+    return r && r.state === 'failed' ? metricStateTitle('failed', r.error) : '';
   }
   // The count under a card: the row's extra column (rounds), as "{n} <one|many>".
   function nOf(row, field, one, many) {
@@ -77,7 +86,7 @@
       <CardPile cls="map-buy-cards" label={S.fill(S.maps.buyCardsLabel, { side: sideName(side) })}>
         {#each BUY_CLASSES as cls (cls)}
           {@const row = rowOf(BUY, `${side}:${cls}`)}
-          <StatCard label={S.fill(S.maps.buyCardLabel, { side: sideName(side), cls: CLASS_LABEL[cls] })} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
+          <StatCard label={S.fill(S.maps.buyCardLabel, { side: sideName(side), cls: CLASS_LABEL[cls] })} title={titleOf(BUY) || undefined} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
             {#snippet valueSlot()}
               <RateRing pres={presOf(BUY, `${side}:${cls}`)} prefix={S.maps.colWinPct} {side} />
             {/snippet}
@@ -89,7 +98,7 @@
     <CardPile cls="map-role-cards" label={S.maps.overviewRoles}>
       {#each ROLES as role (role.key)}
         {@const row = rowOf(ROLE, role.key)}
-        <StatCard label={role.label} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
+        <StatCard label={role.label} title={titleOf(ROLE) || undefined} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
           {#snippet valueSlot()}
             <RateRing pres={presOf(ROLE, role.key)} prefix={S.maps.colWinPct} />
           {/snippet}

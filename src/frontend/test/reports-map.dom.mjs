@@ -4,6 +4,8 @@ import './compile-worker-node.mjs';
 // builtins/reports).
 //   A. the tab strip lists Overview, Economy, XvY, Positioning and Reports,
 //      in that order, and the Reports tab is the last one;
+//   A2. a map cell whose read settles no-data draws the YELLOW dot (the
+//      canonical ladder), never the grey pending one;
 //   B. the Reports tab offers ONLY map templates (a match or career
 //      template never reaches the map page), has no covers-this-map note,
 //      and gates Save on the page's map as its target;
@@ -59,15 +61,37 @@ bindings.DialogService.WriteFile = (path, b64) => {
 };
 
 // The three builtin scopes in one catalog: only the map one may reach this
-// surface. The map page pools stored map statistics; this fixture scripts no
-// metrics, so every panel cell reads as no data.
+// surface. The map page pools stored map statistics: the catalog carries the
+// metrics the Overview reads, and the values read returns none — so each cell
+// settles NO-DATA (the yellow dot), never a grey pending one (the canonical
+// ladder, metricstate.js metricPresentation; before it a settled no-data cell
+// drew the pending dot forever).
 const TEMPLATES = [
   { id: 'map.md', title: 'Map report', scope: 'map', origin: 'builtin', body: 'map body' },
   { id: 'match.md', title: 'Match report', scope: 'match', origin: 'builtin', body: 'match body' },
   { id: 'profile.md', title: 'Career report', scope: 'profile', origin: 'builtin', body: 'profile body' },
 ];
 bindings.handlers.ListReportTemplates = () => TEMPLATES.map((t) => ({ ...t }));
-bindings.handlers.ListMetrics = () => [];
+const OVERVIEW_METRICS = [
+  'map_matches',
+  'map_rounds',
+  'map_avg_round_seconds',
+  'map_round_win_pct',
+  'map_round_end_reasons',
+  'map_bomb_plant_sites',
+  'map_bomb_defuse_pct',
+];
+bindings.handlers.ListMetrics = () =>
+  OVERVIEW_METRICS.map((name, i) => ({
+    id: 1000 + i,
+    name,
+    title: name,
+    shortName: '',
+    doc: '',
+    format: 'percent',
+    scope: 'map',
+    origin: 'builtin',
+  }));
 bindings.handlers.ListPlayers = () => [];
 bindings.handlers.ListMapNames = () => ['de_ancient', 'de_mirage'];
 bindings.handlers.GetMetricStatesBatch = () => [];
@@ -127,6 +151,17 @@ console.log('A. the tab strip lists Overview, Economy, XvY, Positioning and Repo
   check('Overview is the tab shown first',
     !!r.querySelector('.map-overview') || r.querySelector('[role="tab"].active')?.textContent.trim() === 'Overview',
     r.querySelector('[role="tab"].active')?.textContent.trim());
+}
+
+console.log('A2. a settled no-data map cell is the yellow dot, never the grey pending one');
+{
+  const dots = [...r.querySelectorAll('.map-overview .pending-dot')];
+  check('the overview ring cells settled no-data: every dot is the yellow one',
+    dots.length > 0 && dots.every((d) => d.classList.contains('pending-dot-nodata')),
+    `${dots.length} dots: ${dots.map((d) => d.className).join(' | ')}`);
+  check('no grey pulsing dot survives a settled read',
+    !r.querySelector('.map-overview .pending-dot-loading'),
+    r.querySelector('.map-overview .pending-dot-loading')?.className || 'none');
 }
 
 console.log('B. the Reports tab offers only map templates and gates Save on the page map');
