@@ -352,6 +352,7 @@ type AnalysisConfigInput struct {
 // first use — the loadout miss path seeds models.DefaultBuyLoadouts).
 // The dollar values are recomputed from the current extracted prices on
 // EVERY read and never persisted (models/buyloadouts.go).
+// DATA-BOUNDARY-EXCEPTION-4 — A configuration surface's draft is valued against stored prices at read and never persisted — configuration is not data; declared in PRODUCT.md §classes (configuration is not data).
 func (s *AnalyticsService) GetAnalysisConfig() (AnalysisConfigView, error) {
 	return s.analysisView()
 }
@@ -897,9 +898,10 @@ type runJob struct {
 	batch   *careerBatch
 	// visibility marks a run that rebuilds the encounter windows (its
 	// EncounterBuild stamp is stale): it loads render geometry, so it is
-	// heavy work — it takes ONE budget token BEFORE the compute slot. Every
-	// other run takes none (owner, 2026-12-14). The token-before-slot
-	// order is the invariant either way.
+	// heavy work — the resource-lease rule: every run that leases external
+	// resources takes ONE budget token BEFORE the compute slot, a run that
+	// leases nothing takes the slot alone, and token-before-slot is the
+	// lock order either way.
 	visibility bool
 }
 
@@ -956,10 +958,10 @@ func (r *recomputeRunner) drain() {
 func (r *recomputeRunner) run(job runJob) {
 	matchID, emit, compute, batch := job.matchID, job.emit, job.compute, job.batch
 	if job.visibility {
-		// Owner exception (2026-12-14): the encounter build loads render
-		// geometry, so visibility analysis is budgeted like any other
-		// heavy unit — ONE token BEFORE the compute slot (imports take the
-		// token then the slot; the reverse order would deadlock). The wait
+		// Resource-lease rule: the encounter build loads render geometry,
+		// so visibility analysis is budgeted like any other leasing unit —
+		// ONE token BEFORE the compute slot (imports take the token then
+		// the slot; the reverse order would deadlock). The wait
 		// happens while the run is still QUEUED (it holds no slot), so a
 		// batch parks at most ONE waiter in the pool's FIFO (the drain is
 		// single-goroutine). Nil budget = unbudgeted (package tests).
@@ -1428,6 +1430,7 @@ func (s *AnalyticsService) GetKillTags(matchID int64, kind string) ([]models.Kil
 // presence cells are dwell seconds (1/sample-rate per frame per player),
 // event cells are counts. presence emits spectra:heatmap-progress while it
 // works (throttled, honest denominators — heatmapProgress).
+// DATA-BOUNDARY-EXCEPTION-6 — The presence/heatmap raster buckets raw import facts into cells in the service — never stored, never freshness-tracked, shared with no other surface; declared in PRODUCT.md carve-out 1 (service bucketing).
 func (s *AnalyticsService) GetHeatmap(matchID int64, kind string, f HeatmapFilter) (HeatmapGrid, error) {
 	switch kind {
 	case "presence", "kills", "deaths", "damage":

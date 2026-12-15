@@ -45,9 +45,12 @@ var ErrNoEncounterGeometry = errors.New("encounter build: no render geometry is 
 // database facts, then writes the rows and the stamp in ONE transaction
 // (store.WriteDerivation). A current match is left alone. built reports
 // whether a build ran. Callers hold the compute slot; a caller that may
-// build takes its budget token BEFORE the slot (owner exception,
-// 2026-12-14 — the build leases render geometry; see the recompute
-// runner, runJob.visibility).
+// build leases render geometry, so it takes ONE work token BEFORE the
+// slot — the resource-lease rule: every run that leases external
+// resources takes its token before the compute lock, and token-before-slot
+// is the lock order either way (see the recompute runner,
+// runJob.visibility).
+// DATA-BOUNDARY-EXCEPTION-3 — Encounter windows are built in analysis from the analysis sidecar + leased render geometry — architectural placement, not an import violation; declared in PRODUCT.md §classes.
 func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (built bool, err error) {
 	stale, err := Stale(st, matchID, src)
 	if err != nil {

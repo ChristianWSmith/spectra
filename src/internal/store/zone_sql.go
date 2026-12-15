@@ -110,6 +110,7 @@ var zoneCountKinds = map[string]zoneKindSpec{
 // linkage of both party roles (zonePresenceCountText — no event-kind and
 // no weapon filter). "kd" is not a member: it composes the kills and
 // deaths reads (zoneKDFoldText) and has no population of its own.
+// DATA-BOUNDARY-EXCEPTION-5 — Zone-value reads re-derive, server-side, the same guarded population the stored match_zone_* metrics read — a stored metric cannot answer HeatmapFilter predicates; declared in PRODUCT.md rule 1 (Where a number may be computed).
 type ZoneKindPopulation struct {
 	EventKind string   // events.kind the rows come from ("" = every kind)
 	Weapons   []string // the weapons the kind accepts (empty = every weapon)

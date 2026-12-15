@@ -819,6 +819,7 @@ Events.On('spectra:analysis-done', () => invalidate());
 // The heatmap reads (getHeatmap, getHeatmapKD, getCareerHeatmap) are uncached too,
 // by owner ruling A: each goes through the drainer's record kind, which dedupes
 // one pass only, so a later pass calls the backend again.
+// DATA-BOUNDARY-EXCEPTION-6 — The presence/heatmap raster buckets raw import facts into cells in the service — never stored, never freshness-tracked, shared with no other surface; declared in PRODUCT.md carve-out 1 (service bucketing).
 export function getRoundClasses(matchId) {
   return recordRead('GetRoundClasses', [matchId], matchId, {}, () => AnalyticsService.GetRoundClasses(matchId));
 }

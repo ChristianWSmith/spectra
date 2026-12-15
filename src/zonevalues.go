@@ -18,6 +18,7 @@ package main
 // deaths populations through zoneKDFoldText's arithmetic; presence keeps
 // the recorded-events footprint (zonePresenceCountText), never a dwell
 // number the linkages do not hold.
+// DATA-BOUNDARY-EXCEPTION-5 — Zone-value reads re-derive, server-side, the same guarded population the stored match_zone_* metrics read — a stored metric cannot answer HeatmapFilter predicates; declared in PRODUCT.md rule 1 (Where a number may be computed).
 
 import (
 	"fmt"
