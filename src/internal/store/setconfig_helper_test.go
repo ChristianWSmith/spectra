@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"fmt"
 	"testing"
 
@@ -96,7 +95,7 @@ func stampMatchAt(t *testing.T, s *Store, matchID int64, fps map[string]string) 
 		if d == EncounterBuildDerivation {
 			stamp += ":" + testGeometryHash
 		}
-		if err := s.WriteDerivation(matchID, d, stamp, func(*sql.Tx) error { return nil }); err != nil {
+		if err := s.WriteDerivation(matchID, d, stamp, struct{}{}, Stamped[struct{}](nil)); err != nil {
 			t.Fatalf("WriteDerivation(%s): %v", d, err)
 		}
 	}

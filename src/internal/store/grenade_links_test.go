@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"reflect"
 	"testing"
 
@@ -15,10 +16,14 @@ func TestGrenadeLinksRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("match row: %v", err)
 	}
-	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 3}}); err != nil {
+	if err := st.inTx("couldn't save the grenade links", func(tx *sql.Tx) error {
+		return ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 3}})
+	}); err != nil {
 		t.Fatalf("write links: %v", err)
 	}
-	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 4}}); err != nil {
+	if err := st.inTx("couldn't save the grenade links", func(tx *sql.Tx) error {
+		return ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 4}})
+	}); err != nil {
 		t.Fatalf("rewrite links: %v", err)
 	}
 	got, err := st.GrenadeLinksOf(id)

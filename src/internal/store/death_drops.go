@@ -25,18 +25,6 @@ func ReplaceDeathDropsTx(tx *sql.Tx, matchID int64, rows []models.DeathDrop) err
 		})
 }
 
-// ReplaceDeathDrops swaps a match's death_drops rows in one transaction.
-func (s *Store) ReplaceDeathDrops(matchID int64, rows []models.DeathDrop) error {
-	const op = "couldn't save the death drops"
-	return s.replaceRows(op, "death_drops", matchID, rows, applyReplaceDeathDrops)
-}
-
-// applyReplaceDeathDrops runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceDeathDrops(tx *sql.Tx, p replaceRowsPayload[[]models.DeathDrop]) error {
-	return ReplaceDeathDropsTx(tx, p.matchID, p.rows)
-}
-
 // GetKillHeldUtil returns each kill row's stored last-held utility (detail_json
 // held_util, "" when the victim held none), keyed by events.seq. The kill payload
 // is read narrowly here — EventRow carries no payload — for the DeathDrops derivation.

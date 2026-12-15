@@ -23,9 +23,7 @@ func TestWriteDerivationStampsWithItsRows(t *testing.T) {
 	}
 
 	one := []models.KillTag{{Tick: 10, Round: 1}}
-	if err := s.WriteDerivation(id, "KillTags", "hash-1", func(tx *sql.Tx) error {
-		return ReplaceKillTagsTx(tx, id, one)
-	}); err != nil {
+	if err := s.WriteDerivation(id, "KillTags", "hash-1", one, Stamped(ReplaceKillTagsTx)); err != nil {
 		t.Fatalf("WriteDerivation: %v", err)
 	}
 	hash, ok, err := s.DerivationStamp(id, "KillTags")
@@ -37,14 +35,8 @@ func TestWriteDerivationStampsWithItsRows(t *testing.T) {
 	}
 
 	two := []models.KillTag{{Tick: 10, Round: 1}, {Tick: 20, Round: 2}}
-	boom := errors.New("boom after the rows")
-	err = s.WriteDerivation(id, "KillTags", "hash-2", func(tx *sql.Tx) error {
-		if err := ReplaceKillTagsTx(tx, id, two); err != nil {
-			return err
-		}
-		return boom
-	})
-	if !errors.Is(err, boom) {
+	err = s.WriteDerivation(id, "KillTags", "hash-2", two, StampedWith(failAfterRows))
+	if !errors.Is(err, errBoomAfterRows) {
 		t.Fatalf("WriteDerivation error = %v, want the write's own error", err)
 	}
 	hash, _, _ = s.DerivationStamp(id, "KillTags")
@@ -71,4 +63,18 @@ func countRows(t *testing.T, s *Store, table string, matchID int64) int {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return n
+}
+
+// errBoomAfterRows is the deliberate failure TestWriteDerivationStampsWithItsRows
+// drives: the rows commit-then-fail inside one transaction, so neither the
+// rows nor the stamp may move.
+var errBoomAfterRows = errors.New("boom after the rows")
+
+// failAfterRows writes the rows and then fails — the failure case's named
+// apply: the op payload carries the rows, never a function (plan 4.4).
+func failAfterRows(tx *sql.Tx, p StampedRows[[]models.KillTag]) error {
+	if err := ReplaceKillTagsTx(tx, p.MatchID, p.Rows); err != nil {
+		return err
+	}
+	return errBoomAfterRows
 }

@@ -31,8 +31,10 @@ func TestAnalyticsTablesFreshOpen(t *testing.T) {
 		}
 	}
 	id := saveTestMatch(t, s, "/d/analytics.dem", "sha-analytics", time.Now())
-	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+	if err := s.inTx("couldn't save the round classifications", func(tx *sql.Tx) error {
+		return ReplaceRoundClassificationsTx(tx, id, []models.RoundClassification{
+			{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -109,7 +111,7 @@ func putLossBonusRows(t *testing.T, s *Store, id int64, bonuses [][2]int) {
 			models.RoundLossBonus{Round: i + 1, Side: "ct", LossCount: (b[0] - 1400) / 500, LossBonus: b[0]},
 			models.RoundLossBonus{Round: i + 1, Side: "t", LossCount: (b[1] - 1400) / 500, LossBonus: b[1]})
 	}
-	if err := s.ReplaceRoundLossBonus(id, rows); err != nil {
+	if err := s.inTx("couldn't save the loss bonus", func(tx *sql.Tx) error { return ReplaceRoundLossBonusTx(tx, id, rows) }); err != nil {
 		t.Fatalf("ReplaceRoundLossBonus: %v", err)
 	}
 }
@@ -117,7 +119,7 @@ func putLossBonusRows(t *testing.T, s *Store, id int64, bonuses [][2]int) {
 // putFreePistols writes round_free_pistols rows (analytics.FreePistols's output).
 func putFreePistols(t *testing.T, s *Store, id int64, rows ...models.RoundFreePistols) {
 	t.Helper()
-	if err := s.ReplaceRoundFreePistols(id, rows); err != nil {
+	if err := s.inTx("couldn't save the free pistols", func(tx *sql.Tx) error { return ReplaceRoundFreePistolsTx(tx, id, rows) }); err != nil {
 		t.Fatalf("ReplaceRoundFreePistols: %v", err)
 	}
 }
@@ -209,8 +211,10 @@ func TestGetEconomyLossBonus(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	putLossBonusRows(t, s, id, [][2]int{{1900, 1900}, {1400, 2400}, {1400, 2900}})
-	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+	if err := s.inTx("couldn't save the round classifications", func(tx *sql.Tx) error {
+		return ReplaceRoundClassificationsTx(tx, id, []models.RoundClassification{
+			{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -301,8 +305,10 @@ func TestGetEconomyUnanalyzedClassesAreHonestUnknown(t *testing.T) {
 	// DB): the round label is there — the round chips keep working and
 	// PistolRound still derives from it — while the side classes stay
 	// empty until a re-run.
-	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+	if err := s.inTx("couldn't save the round classifications", func(tx *sql.Tx) error {
+		return ReplaceRoundClassificationsTx(tx, id, []models.RoundClassification{
+			{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -340,8 +346,10 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// The old build's analyzed shape: round label only.
-	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+	if err := s.inTx("couldn't save the round classifications", func(tx *sql.Tx) error {
+		return ReplaceRoundClassificationsTx(tx, id, []models.RoundClassification{
+			{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -382,9 +390,11 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 		t.Errorf("pre-change side classes = %q/%q, want empty until a re-run", rows[0].ClassCT, rows[0].ClassT)
 	}
 	// The re-run shape works: write the stored classes, read them back.
-	if err := s2.ReplaceRoundSideClasses(id, []models.RoundSideClass{
-		{Round: 1, Side: "ct", Class: "pistol", Why: "half-start pistol round (equip 4000)"},
-		{Round: 1, Side: "t", Class: "pistol", Why: "half-start pistol round (equip 3600)"},
+	if err := s2.inTx("couldn't save the round eco classes", func(tx *sql.Tx) error {
+		return ReplaceRoundSideClassesTx(tx, id, []models.RoundSideClass{
+			{Round: 1, Side: "ct", Class: "pistol", Why: "half-start pistol round (equip 4000)"},
+			{Round: 1, Side: "t", Class: "pistol", Why: "half-start pistol round (equip 3600)"},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceRoundSideClasses after reopen: %v", err)
 	}

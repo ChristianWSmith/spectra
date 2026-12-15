@@ -140,7 +140,7 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
-	if err := st.ReplaceEventZones(id, zoneValueLinks(), zoneLinksStampOf(t, st, id)); err != nil {
+	if err := st.WriteDerivation(id, "ZoneLinks", zoneLinksStampOf(t, st, id), zoneValueLinks(), store.Stamped(store.ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
 	return id
@@ -566,7 +566,7 @@ func seedZonePoolMatch(t *testing.T, st *store.Store, sha, mapName string, ready
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "z", ZoneKey: zoneKey},
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleVictim, Zone: "z", ZoneKey: zoneKey},
 	}
-	if err := st.ReplaceEventZones(id, links, zoneLinksStampOf(t, st, id)); err != nil {
+	if err := st.WriteDerivation(id, "ZoneLinks", zoneLinksStampOf(t, st, id), links, store.Stamped(store.ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones(%s): %v", sha, err)
 	}
 	return id

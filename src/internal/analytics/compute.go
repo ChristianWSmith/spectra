@@ -9,6 +9,77 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// stampEnv is the pass state one derivation stamp runs under: the
+// fingerprint map, the progress counter and the report callback. stamp
+// takes it as data because a function literal cannot carry type
+// parameters, and because nothing about the pass may be captured by the
+// op it enqueues (plan 4.4).
+type stampEnv struct {
+	ctx     context.Context
+	st      *store.Store
+	matchID int64
+	fps     map[string]string
+	done    *int
+	total   int
+	report  func(float64)
+}
+
+// stamp writes one derivation's rows and its fingerprint stamp in ONE
+// transaction (store.WriteDerivation): a stamp exists only when every row
+// of that derivation committed. Progress: one unit per stamp (see the
+// progress note on ComputeContextProgress).
+func stamp[T any](env stampEnv, name string, rows T, apply func(tx *sql.Tx, p store.StampedRows[T]) error) error {
+	if err := env.ctx.Err(); err != nil {
+		return err
+	}
+	if err := env.st.WriteDerivation(env.matchID, name, env.fps[name], rows, apply); err != nil {
+		return err
+	}
+	*env.done++
+	env.report(float64(*env.done) / float64(env.total))
+	return nil
+}
+
+// classifyRows is the Classify derivation's row set: the round labels and
+// the per-side classes the ONE pass produces together.
+type classifyRows struct {
+	classes     []Classification
+	sideClasses []RoundSideClass
+}
+
+// applyClassify writes both Classify tables beside their stamp.
+func applyClassify(tx *sql.Tx, p store.StampedRows[classifyRows]) error {
+	if err := store.ReplaceRoundClassificationsTx(tx, p.MatchID, p.Rows.classes); err != nil {
+		return err
+	}
+	return store.ReplaceRoundSideClassesTx(tx, p.MatchID, p.Rows.sideClasses)
+}
+
+// entryStreakRows is the EntryStreaks derivation's row set: the round's
+// first kill and each player's entry kills, deaths and best streak.
+type entryStreakRows struct {
+	rounds  []models.RoundEntry
+	players []models.PlayerStreak
+}
+
+// applyEntryStreaks writes both entry-streak tables beside their stamp.
+func applyEntryStreaks(tx *sql.Tx, p store.StampedRows[entryStreakRows]) error {
+	return store.ReplaceEntryStreaksTx(tx, p.MatchID, p.Rows.rounds, p.Rows.players)
+}
+
+// tradeOppRows is the TradeOpps derivation's row set: the per-player
+// opportunity counts and the credited trade rows, written with the forced
+// provenance beside them.
+type tradeOppRows struct {
+	counts map[string]store.TradeCounts
+	trades []models.KillTag
+}
+
+// applyTradeOpps writes the three trade tables beside their stamp.
+func applyTradeOpps(tx *sql.Tx, p store.StampedRows[tradeOppRows]) error {
+	return store.ReplaceTradeOppsTx(tx, p.MatchID, p.Rows.counts, p.Rows.trades)
+}
+
 // ComputeContextProgress runs the full analytics pass for one match: read rounds /
 // economy / players / events from the store, derive the M3 rows under cfg,
 // replace the per-match derived tables (one transaction each) and rebuild
@@ -240,62 +311,35 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// round chips and the Economy tab's side chips can never disagree — and
 	// neither is ever re-derived at read time (AGENTS.md "Analysis-rule derived
 	// values"). Progress: one unit per stamp (see compute's progress note).
-	stamp := func(name string, write func(tx *sql.Tx) error) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := st.WriteDerivation(matchID, name, fps[name], write); err != nil {
-			return err
-		}
-		done++
-		report(float64(done) / float64(totalSteps))
-		return nil
-	}
-	if err := stamp("TeamSides", func(tx *sql.Tx) error {
-		return store.ReplaceTeamSidesTx(tx, matchID, teamSides.Rows)
-	}); err != nil {
+	env := stampEnv{ctx: ctx, st: st, matchID: matchID, fps: fps, done: &done, total: totalSteps, report: report}
+	if err := stamp(env, "TeamSides", teamSides.Rows, store.Stamped(store.ReplaceTeamSidesTx)); err != nil {
 		return err
 	}
-	if err := stamp("Classify", func(tx *sql.Tx) error {
-		if err := store.ReplaceRoundClassificationsTx(tx, matchID, classes); err != nil {
-			return err
-		}
-		return store.ReplaceRoundSideClassesTx(tx, matchID, sideClasses)
-	}); err != nil {
+	if err := stamp(env, "Classify", classifyRows{classes: classes, sideClasses: sideClasses}, store.StampedWith(applyClassify)); err != nil {
 		return err
 	}
 	// The CS2 loss-bonus level per side (round_loss_bonus) and the held free
 	// spawn-issued pistol value per side (round_free_pistols): both derived
 	// here from the stored facts, never at ingest or read time.
-	if err := stamp("LossBonus", func(tx *sql.Tx) error {
-		return store.ReplaceRoundLossBonusTx(tx, matchID, LossBonus(eco, rounds, sides))
-	}); err != nil {
+	if err := stamp(env, "LossBonus", LossBonus(eco, rounds, sides), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
 		return err
 	}
-	if err := stamp("FreePistols", func(tx *sql.Tx) error {
-		return store.ReplaceRoundFreePistolsTx(tx, matchID, FreePistols(gear, sides))
-	}); err != nil {
+	if err := stamp(env, "FreePistols", FreePistols(gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
 		return err
 	}
-	if err := stamp("KillCredit", func(tx *sql.Tx) error {
-		return store.ReplaceKillCreditTx(tx, matchID, credits)
-	}); err != nil {
+	if err := stamp(env, "KillCredit", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		return err
 	}
 	// The entry streaks (round_entries, player_streaks): the first kill, the entry
 	// kills and deaths and the best streak, over the counted kills (EntryStreaks).
-	if err := stamp("EntryStreaks", func(tx *sql.Tx) error {
-		rounds, players := EntryStreaks(evs, credits)
-		return store.ReplaceEntryStreaksTx(tx, matchID, rounds, players)
-	}); err != nil {
+	entryRounds, entryPlayers := EntryStreaks(evs, credits)
+	if err := stamp(env, "EntryStreaks", entryStreakRows{rounds: entryRounds, players: entryPlayers}, store.StampedWith(applyEntryStreaks)); err != nil {
 		return err
 	}
 	// The damage credit (damage_credit): one row per live damage event, the
 	// which-damage-counts rule every damage metric folds (DamageCredit reads the
 	// kill credit for the converted flag).
-	if err := stamp("DamageCredit", func(tx *sql.Tx) error {
-		return store.ReplaceDamageCreditTx(tx, matchID, DamageCredit(evs, sides, credits))
-	}); err != nil {
+	if err := stamp(env, "DamageCredit", DamageCredit(evs, sides, credits), store.Stamped(store.ReplaceDamageCreditTx)); err != nil {
 		return err
 	}
 	// The utility each counted death held (death_utility): the raw death inventories,
@@ -308,41 +352,29 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the kill held utility: %w", err)
 	}
-	if err := stamp("DeathUtility", func(tx *sql.Tx) error {
-		return store.ReplaceDeathUtilityTx(tx, matchID, DeathUtility(cfg, CountedDeaths(evs, credits), inv))
-	}); err != nil {
+	if err := stamp(env, "DeathUtility", DeathUtility(cfg, CountedDeaths(evs, credits), inv), store.Stamped(store.ReplaceDeathUtilityTx)); err != nil {
 		return err
 	}
 	// The inferred death drops (death_drops): the death-drop rule run over the
 	// stored kill facts (the kill's last-held utility, its position) and the
 	// death inventories, valued at the same extracted utility prices.
-	if err := stamp("DeathDrops", func(tx *sql.Tx) error {
-		return store.ReplaceDeathDropsTx(tx, matchID, DeathDrops(cfg, evs, inv, heldUtil))
-	}); err != nil {
+	if err := stamp(env, "DeathDrops", DeathDrops(cfg, evs, inv, heldUtil), store.Stamped(store.ReplaceDeathDropsTx)); err != nil {
 		return err
 	}
 	// The 1vN clutch situations (clutches): derived from the kill credit, the
 	// live events, the round sides and the rounds, the rule the clutch readers share.
-	if err := stamp("Clutches", func(tx *sql.Tx) error {
-		return store.ReplaceClutchesTx(tx, matchID, Clutches(evs, credits, sides, rounds, players))
-	}); err != nil {
+	if err := stamp(env, "Clutches", Clutches(evs, credits, sides, rounds, players), store.Stamped(store.ReplaceClutchesTx)); err != nil {
 		return err
 	}
 	// The alive count per side at each counting kill tick (round_alive_counts):
 	// the same alive rule Clutches reads (alive.go), stored for the XvY metrics.
-	if err := stamp("AliveCounts", func(tx *sql.Tx) error {
-		return store.ReplaceAliveCountsTx(tx, matchID, AliveCounts(evs, credits, sides, rounds))
-	}); err != nil {
+	if err := stamp(env, "AliveCounts", AliveCounts(evs, credits, sides, rounds), store.Stamped(store.ReplaceAliveCountsTx)); err != nil {
 		return err
 	}
-	if err := stamp("PlayerRounds", func(tx *sql.Tx) error {
-		return store.ReplacePlayerRoundsTx(tx, matchID, prs)
-	}); err != nil {
+	if err := stamp(env, "PlayerRounds", prs, store.Stamped(store.ReplacePlayerRoundsTx)); err != nil {
 		return err
 	}
-	if err := stamp("KillTags", func(tx *sql.Tx) error {
-		return store.ReplaceKillTagsTx(tx, matchID, engs)
-	}); err != nil {
+	if err := stamp(env, "KillTags", engs, store.Stamped(store.ReplaceKillTagsTx)); err != nil {
 		return err
 	}
 	// Trade counts — the ONE writer of match_trade_opps (with the forced
@@ -350,40 +382,30 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// (trade_kill_tags), both from tradeOppCounts. All three tables and the
 	// TradeOpps stamp commit together. The rule-axis metric reads are unchanged:
 	// the writers still mark their tables behind as before.
-	if err := stamp("TradeOpps", func(tx *sql.Tx) error {
-		return store.ReplaceTradeOppsTx(tx, matchID, tradeCounts, trades)
-	}); err != nil {
+	if err := stamp(env, "TradeOpps", tradeOppRows{counts: tradeCounts, trades: trades}, store.StampedWith(applyTradeOpps)); err != nil {
 		return fmt.Errorf("couldn't save the trade opportunities: %w", err)
 	}
-	if err := stamp("Utility", func(tx *sql.Tx) error {
-		return store.ReplaceUtilityTx(tx, matchID, utils)
-	}); err != nil {
+	if err := stamp(env, "Utility", utils, store.Stamped(store.ReplaceUtilityTx)); err != nil {
 		return err
 	}
-	if err := stamp("FlashBlinds", func(tx *sql.Tx) error {
-		return store.ReplaceFlashBlindsTx(tx, matchID, FlashBlindRows(flashPairs, utils, evs, sides, cfg))
-	}); err != nil {
+	if err := stamp(env, "FlashBlinds", FlashBlindRows(flashPairs, utils, evs, sides, cfg), store.Stamped(store.ReplaceFlashBlindsTx)); err != nil {
 		return err
 	}
 	// The aim facts (knob-free) and the aim rule outcomes (the five aim settings) are two
 	// derivations, each its own stamp: AimRules reads the AimFacts rows written just above.
-	if err := stamp("AimFacts", func(tx *sql.Tx) error { return AimFacts(tx, matchID, cfg) }); err != nil {
+	if err := stamp(env, "AimFacts", cfg, store.Stamped(AimFacts)); err != nil {
 		return err
 	}
-	if err := stamp("AimRules", func(tx *sql.Tx) error { return AimRules(tx, matchID, cfg) }); err != nil {
+	if err := stamp(env, "AimRules", cfg, store.Stamped(AimRules)); err != nil {
 		return err
 	}
 	// The throw → detonation link of every grenade (grenade_links), from the projectile entity id
 	// both events carry. The heatmap list's multi-match rows read it.
-	if err := stamp("GrenadeLinks", func(tx *sql.Tx) error {
-		return store.ReplaceGrenadeLinksTx(tx, matchID, GrenadeLinks(grenades, grenadeLinkTicks(cfg)))
-	}); err != nil {
+	if err := stamp(env, "GrenadeLinks", GrenadeLinks(grenades, grenadeLinkTicks(cfg)), store.Stamped(store.ReplaceGrenadeLinksTx)); err != nil {
 		return err
 	}
 	// The interpreted throw facts (throw_facts): the strength bucket, direction sector and speed.
-	if err := stamp("ThrowFacts", func(tx *sql.Tx) error {
-		return store.ReplaceThrowFactsTx(tx, matchID, throwFacts)
-	}); err != nil {
+	if err := stamp(env, "ThrowFacts", throwFacts, store.Stamped(store.ReplaceThrowFactsTx)); err != nil {
 		return err
 	}
 	// The zone-event linkages (event_zones): the zone each stored event and
@@ -396,9 +418,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// behind until the recompute batch re-links them. A map with no zone set still gets its rows, every zone NULL:
 	// "no set yet" is a recorded fact, and the first zone set then re-links the
 	// match instead of leaving it unwritten.
-	if err := stamp("ZoneLinks", func(tx *sql.Tx) error {
-		return store.ReplaceEventZonesTx(tx, matchID, ZoneLinks(evs, utils, zoneSet.Zones))
-	}); err != nil {
+	if err := stamp(env, "ZoneLinks", ZoneLinks(evs, utils, zoneSet.Zones), store.Stamped(store.ReplaceEventZonesTx)); err != nil {
 		return err
 	}
 	if rebuildCareer {

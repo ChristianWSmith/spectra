@@ -428,19 +428,6 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 	return cfg, stored, nil
 }
 
-// ReplaceRoundClassifications swaps a match's round_classifications rows in
-// one transaction (delete-then-insert).
-func (s *Store) ReplaceRoundClassifications(matchID int64, rows []models.RoundClassification) error {
-	const op = "couldn't save the round classifications"
-	return s.replaceRows(op, "round_classifications", matchID, rows, applyReplaceRoundClassifications)
-}
-
-// applyReplaceRoundClassifications runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceRoundClassifications(tx *sql.Tx, p replaceRowsPayload[[]models.RoundClassification]) error {
-	return ReplaceRoundClassificationsTx(tx, p.matchID, p.rows)
-}
-
 // ReplaceRoundClassificationsTx is ReplaceRoundClassifications inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceRoundClassificationsTx(tx *sql.Tx, matchID int64, rows []models.RoundClassification) error {
 	const op = "couldn't save the round classifications"
@@ -452,19 +439,6 @@ func ReplaceRoundClassificationsTx(tx *sql.Tx, matchID int64, rows []models.Roun
 			}
 			return nil
 		})
-}
-
-// ReplacePlayerRounds swaps a match's player_round_stats rows in one
-// transaction.
-func (s *Store) ReplacePlayerRounds(matchID int64, rows []models.PlayerRoundStat) error {
-	const op = "couldn't save the per-round player stats"
-	return s.replaceRows(op, "player_round_stats", matchID, rows, applyReplacePlayerRounds)
-}
-
-// applyReplacePlayerRounds runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplacePlayerRounds(tx *sql.Tx, p replaceRowsPayload[[]models.PlayerRoundStat]) error {
-	return ReplacePlayerRoundsTx(tx, p.matchID, p.rows)
 }
 
 // ReplacePlayerRoundsTx is ReplacePlayerRounds inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -484,19 +458,6 @@ func ReplacePlayerRoundsTx(tx *sql.Tx, matchID int64, rows []models.PlayerRoundS
 		})
 }
 
-// ReplaceKillTags swaps a match's kill tags rows in one transaction
-// (seq is rewritten 0..n-1 in slice order so the PK stays dense).
-func (s *Store) ReplaceKillTags(matchID int64, rows []models.KillTag) error {
-	const op = "couldn't save the kill tags"
-	return s.replaceRows(op, "kill_tags", matchID, rows, applyReplaceKillTags)
-}
-
-// applyReplaceKillTags runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceKillTags(tx *sql.Tx, p replaceRowsPayload[[]models.KillTag]) error {
-	return ReplaceKillTagsTx(tx, p.matchID, p.rows)
-}
-
 // ReplaceKillTagsTx is ReplaceKillTags inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceKillTagsTx(tx *sql.Tx, matchID int64, rows []models.KillTag) error {
 	const op = "couldn't save the kill tags"
@@ -511,20 +472,6 @@ func ReplaceKillTagsTx(tx *sql.Tx, matchID int64, rows []models.KillTag) error {
 			}
 			return nil
 		})
-}
-
-// ReplaceKillCredit swaps a match's kill_credit rows in one transaction. The
-// seq is the kill event's events.seq (the key readers join on), NOT the slice
-// index, and the rows are the one-per-live-kill output of analytics.KillCredit.
-func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error {
-	const op = "couldn't save the kill credit"
-	return s.replaceRows(op, "kill_credit", matchID, rows, applyReplaceKillCredit)
-}
-
-// applyReplaceKillCredit runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceKillCredit(tx *sql.Tx, p replaceRowsPayload[[]models.KillCredit]) error {
-	return ReplaceKillCreditTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceKillCreditTx is ReplaceKillCredit inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -568,18 +515,6 @@ func ReplaceEntryStreaksTx(tx *sql.Tx, matchID int64, rounds []models.RoundEntry
 		})
 }
 
-// ReplaceAliveCounts swaps a match's round_alive_counts rows in one transaction.
-func (s *Store) ReplaceAliveCounts(matchID int64, rows []models.AliveCount) error {
-	const op = "couldn't save the alive counts"
-	return s.replaceRows(op, "round_alive_counts", matchID, rows, applyReplaceAliveCounts)
-}
-
-// applyReplaceAliveCounts runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceAliveCounts(tx *sql.Tx, p replaceRowsPayload[[]models.AliveCount]) error {
-	return ReplaceAliveCountsTx(tx, p.matchID, p.rows)
-}
-
 // ReplaceAliveCountsTx writes a match's round_alive_counts rows (analytics.AliveCounts)
 // inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceAliveCountsTx(tx *sql.Tx, matchID int64, rows []models.AliveCount) error {
@@ -618,20 +553,6 @@ func (s *Store) ListAliveCounts(matchID int64) ([]models.AliveCount, error) {
 	return out, nil
 }
 
-// ReplaceDamageCredit swaps a match's damage_credit rows in one transaction. The
-// seq is the damage event's events.seq, and the rows are the one-per-live-damage
-// output of analytics.DamageCredit.
-func (s *Store) ReplaceDamageCredit(matchID int64, rows []models.DamageCredit) error {
-	const op = "couldn't save the damage credit"
-	return s.replaceRows(op, "damage_credit", matchID, rows, applyReplaceDamageCredit)
-}
-
-// applyReplaceDamageCredit runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceDamageCredit(tx *sql.Tx, p replaceRowsPayload[[]models.DamageCredit]) error {
-	return ReplaceDamageCreditTx(tx, p.matchID, p.rows)
-}
-
 // ReplaceDamageCreditTx is ReplaceDamageCredit inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceDamageCreditTx(tx *sql.Tx, matchID int64, rows []models.DamageCredit) error {
 	const op = "couldn't save the damage credit"
@@ -645,19 +566,6 @@ func ReplaceDamageCreditTx(tx *sql.Tx, matchID int64, rows []models.DamageCredit
 			}
 			return nil
 		})
-}
-
-// ReplaceClutches swaps a match's clutches rows in one transaction (the rows of
-// analytics.Clutches; the key is match_id, round, steam_id, side).
-func (s *Store) ReplaceClutches(matchID int64, rows []models.ClutchRecord) error {
-	const op = "couldn't save the clutches"
-	return s.replaceRows(op, "clutches", matchID, rows, applyReplaceClutches)
-}
-
-// applyReplaceClutches runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceClutches(tx *sql.Tx, p replaceRowsPayload[[]models.ClutchRecord]) error {
-	return ReplaceClutchesTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceClutchesTx is ReplaceClutches inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -674,19 +582,6 @@ func ReplaceClutchesTx(tx *sql.Tx, matchID int64, rows []models.ClutchRecord) er
 			}
 			return nil
 		})
-}
-
-// ReplaceUtility swaps a match's utility_events rows in one transaction
-// (seq rewritten 0..n-1 in slice order).
-func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error {
-	const op = "couldn't save the utility events"
-	return s.replaceRows(op, "utility_events", matchID, rows, applyReplaceUtility)
-}
-
-// applyReplaceUtility runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceUtility(tx *sql.Tx, p replaceRowsPayload[[]models.UtilityEvent]) error {
-	return ReplaceUtilityTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceUtilityTx is ReplaceUtility inside the caller's transaction (WriteDerivation runs it beside the stamp).
@@ -719,60 +614,6 @@ type TradeCounts struct {
 	Traded     int
 	MateDeaths int
 	Forced     int
-}
-
-// ReplaceTradeOpps swaps a match's match_trade_opps rows, beside them the
-// match's match_trade_forced_opps rows (the forced subset of opps — see
-// TradeCounts.Forced), and the match's trade_kill_tags rows (the trade kill
-// rows of the same pass, trades — sorted by the caller), ALL in ONE
-// transaction: delete-then-insert per table, so a recompute under a smaller
-// distance leaves no stale count and no table can disagree with the others.
-// Rows are SPARSE: a steam ID whose
-// counts are all ≤ 0 writes no row (reads treat absence as 0 — the same
-// rule as a missing player_stats row), and a match with nothing to count
-// ends up with no rows at all; the forced table is sparser still (only a
-// forced opportunity writes a row).
-//
-// CONTRACT: the counts and trades arrive pre-derived from analytics.ComputeContextProgress
-// — the ONE writer (tradeOppCounts), which applies cfg.TradeOppDistance, the
-// trade window and the forced-opportunity rule at analyze time (see AGENTS.md
-// "Analysis-rule derived values": every rules-derived value is stored at
-// analyze time; read-time thresholding is forbidden). This writer applies no
-// rule of its own; all three tables derive from the SAME pass, so one run
-// cannot disagree with itself. The single transaction means a failed pass
-// commits none of them; the pass never stamps (compute.go's RULE STAMP
-// note), so the match stays behind and the next run rewrites them.
-//
-// The forced count lives in its own TABLE on purpose: a new column on
-// match_trade_opps would not reach an existing database (the baseline
-// schema only CREATEs — pre-release policy: wipe + re-import), while a new
-// table reaches every database through CREATE IF NOT EXISTS.
-// tradeOppsPayload is ReplaceTradeOpps's op payload: the per-player
-// counts and the credited trade rows the writer replaces together.
-type tradeOppsPayload struct {
-	matchID int64
-	counts  map[string]TradeCounts
-	trades  []models.KillTag
-}
-
-// applyReplaceTradeOpps runs the trade-opportunity writer through its op.
-func applyReplaceTradeOpps(tx *sql.Tx, p *tradeOppsPayload) error {
-	return ReplaceTradeOppsTx(tx, p.matchID, p.counts, p.trades)
-}
-
-// tradeOppsWrites is ReplaceTradeOpps's table set: the three tables the
-// writer replaces (the counts, their forced provenance and the trade
-// tags) plus the freshness marks it makes beside them.
-var tradeOppsWrites = append([]string{
-	"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags",
-}, metricMarkTables...)
-
-func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, trades []models.KillTag) error {
-	const op = "couldn't save the trade opportunities"
-	p := &tradeOppsPayload{matchID: matchID, counts: counts, trades: trades}
-	// Keyed by (match, writer): the writer replaces all three tables for
-	// the match wholesale, so the newest pending write supersedes.
-	return s.runOp(writeback.Derived(op, fmt.Sprintf("%d:trade-opps", matchID), tradeOppsWrites, p, applyReplaceTradeOpps))
 }
 
 // ReplaceTradeOppsTx is ReplaceTradeOpps inside the caller's transaction
@@ -837,34 +678,6 @@ func ReplaceTradeOppsTx(tx *sql.Tx, matchID int64, counts map[string]TradeCounts
 	return nil
 }
 
-// ReplaceRoundSideClasses swaps a match's round_side_classes rows in one
-// transaction (canonical replaceMatchRows — delete-then-insert, so a
-// recompute under new thresholds leaves no stale class behind). Rows are
-// the per-(round, side) eco classes; a match with no counted rounds
-// ends up with no rows at all.
-//
-// CONTRACT: the classes arrive pre-derived from analytics.ComputeContextProgress — the
-// ONE writer, which applies cfg.Buy — the four side-specific team
-// thresholds, selected by the round's side — at analyze time
-// (see AGENTS.md "Analysis-rule derived values": every rules-derived
-// value is stored at analyze time; read-time thresholding is forbidden).
-// This writer applies no rule of its own. Like the neighboring Replace*
-// functions, each table's transaction commits INDEPENDENTLY: a failed
-// pass may have already committed this table, or failed here while
-// earlier replaces committed — no cross-table rollback is attempted; the
-// pass never stamps (compute.go's RULE STAMP note), so the match stays
-// behind and the next run rewrites every table.
-func (s *Store) ReplaceRoundSideClasses(matchID int64, rows []models.RoundSideClass) error {
-	const op = "couldn't save the round eco classes"
-	return s.replaceRows(op, "round_side_classes", matchID, rows, applyReplaceRoundSideClasses)
-}
-
-// applyReplaceRoundSideClasses runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceRoundSideClasses(tx *sql.Tx, p replaceRowsPayload[[]models.RoundSideClass]) error {
-	return ReplaceRoundSideClassesTx(tx, p.matchID, p.rows)
-}
-
 // ReplaceRoundSideClassesTx is ReplaceRoundSideClasses inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSideClass) error {
 	const op = "couldn't save the round eco classes"
@@ -883,20 +696,6 @@ func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSid
 		})
 }
 
-// ReplaceRoundLossBonus swaps a match's round_loss_bonus rows in one
-// transaction (canonical replaceMatchRows). The rows are derived by
-// analytics.LossBonus at analyze time; this writer applies no rule.
-func (s *Store) ReplaceRoundLossBonus(matchID int64, rows []models.RoundLossBonus) error {
-	const op = "couldn't save the loss bonus"
-	return s.replaceRows(op, "round_loss_bonus", matchID, rows, applyReplaceRoundLossBonus)
-}
-
-// applyReplaceRoundLossBonus runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceRoundLossBonus(tx *sql.Tx, p replaceRowsPayload[[]models.RoundLossBonus]) error {
-	return ReplaceRoundLossBonusTx(tx, p.matchID, p.rows)
-}
-
 // ReplaceRoundLossBonusTx is ReplaceRoundLossBonus inside the caller's
 // transaction (WriteDerivation runs it beside the LossBonus stamp).
 func ReplaceRoundLossBonusTx(tx *sql.Tx, matchID int64, rows []models.RoundLossBonus) error {
@@ -909,20 +708,6 @@ func ReplaceRoundLossBonusTx(tx *sql.Tx, matchID int64, rows []models.RoundLossB
 			}
 			return nil
 		})
-}
-
-// ReplaceRoundFreePistols swaps a match's round_free_pistols rows in one
-// transaction (canonical replaceMatchRows). The rows are derived by
-// analytics.FreePistols at analyze time; this writer applies no rule.
-func (s *Store) ReplaceRoundFreePistols(matchID int64, rows []models.RoundFreePistols) error {
-	const op = "couldn't save the free pistols"
-	return s.replaceRows(op, "round_free_pistols", matchID, rows, applyReplaceRoundFreePistols)
-}
-
-// applyReplaceRoundFreePistols runs the table's replacement writer through its op (the Tx form
-// the derivation pass runs beside its stamp).
-func applyReplaceRoundFreePistols(tx *sql.Tx, p replaceRowsPayload[[]models.RoundFreePistols]) error {
-	return ReplaceRoundFreePistolsTx(tx, p.matchID, p.rows)
 }
 
 // ReplaceRoundFreePistolsTx is ReplaceRoundFreePistols inside the caller's

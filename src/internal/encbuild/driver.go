@@ -1,7 +1,6 @@
 package encbuild
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -84,9 +83,7 @@ func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) erro
 	if err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
-	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, stamp, func(tx *sql.Tx) error {
-		return store.ReplaceEncounterWindowsTx(tx, matchID, res.Windows)
-	})
+	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, stamp, res.Windows, store.Stamped(store.ReplaceEncounterWindowsTx))
 }
 
 // Stale reports whether the match's EncounterBuild stamp is not the stamp a build

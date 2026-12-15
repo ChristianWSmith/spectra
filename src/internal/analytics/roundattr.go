@@ -41,9 +41,14 @@ func AttributeRounds(st *store.Store, matchID int64) error {
 	if err != nil {
 		return err
 	}
-	return st.WriteDerivation(matchID, "RoundAttribution", fp, func(tx *sql.Tx) error {
-		return attributeRoundRows(tx, matchID)
-	})
+	return st.WriteDerivation(matchID, "RoundAttribution", fp, matchID, store.StampedWith(stampAttributedRounds))
+}
+
+// stampAttributedRounds is AttributeRounds' apply: the rule rewrites the
+// round tables in place, so its payload carries no row set — the match id
+// stands in as the rows, and the stamp key rides in the same payload.
+func stampAttributedRounds(tx *sql.Tx, p store.StampedRows[int64]) error {
+	return attributeRoundRows(tx, p.MatchID)
 }
 
 // attributeRoundRows is the rule's write: every round table's rows get

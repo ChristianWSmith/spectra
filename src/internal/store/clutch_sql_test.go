@@ -168,9 +168,11 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 	// 1000 has A alive (its disconnect at 50 is before the round start, 100), E out
 	// (disconnect at 995 is in the window) and D dead; round 2 at tick 2500 has Y
 	// alive and X out (disconnect at 2400 is in the window).
-	if err := s.ReplaceAliveCounts(id, []models.AliveCount{
-		{Round: 1, Tick: 1000, Seq: 3, Side: "ct", Alive: 1}, {Round: 1, Tick: 1000, Seq: 3, Side: "t", Alive: 2},
-		{Round: 2, Tick: 2500, Seq: 5, Side: "ct", Alive: 1}, {Round: 2, Tick: 2500, Seq: 5, Side: "t", Alive: 1},
+	if err := s.inTx("couldn't save the alive counts", func(tx *sql.Tx) error {
+		return ReplaceAliveCountsTx(tx, id, []models.AliveCount{
+			{Round: 1, Tick: 1000, Seq: 3, Side: "ct", Alive: 1}, {Round: 1, Tick: 1000, Seq: 3, Side: "t", Alive: 2},
+			{Round: 2, Tick: 2500, Seq: 5, Side: "ct", Alive: 1}, {Round: 2, Tick: 2500, Seq: 5, Side: "t", Alive: 1},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceAliveCounts: %v", err)
 	}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,7 +60,7 @@ func TestGeometryExportPublishesHashSoAFreshMatchReadsBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GeometryContentHash(v1): %v", err)
 	}
-	if err := st.WriteDerivation(id, store.EncounterBuildDerivation, fp+":"+h1, func(*sql.Tx) error { return nil }); err != nil {
+	if err := st.WriteDerivation(id, store.EncounterBuildDerivation, fp+":"+h1, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("stamp the encounter build at the file hash: %v", err)
 	}
 	if stale, err := st.EncounterBuildStale(id); err != nil || stale {

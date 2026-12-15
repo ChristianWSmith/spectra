@@ -115,7 +115,7 @@ func TestDamageCreditEquivalence(t *testing.T) {
 	}
 	credits := KillCredit(evs, sides)
 	dmgs := DamageCredit(evs, sides, credits)
-	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
+	if err := st.WriteDerivation(matchID, "KillCredit", "seed", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
 
@@ -167,7 +167,7 @@ func TestDamageCreditEquivalence(t *testing.T) {
 	}
 
 	// 3. Stored rows equal the Go output.
-	if err := st.ReplaceDamageCredit(matchID, dmgs); err != nil {
+	if err := st.WriteDerivation(matchID, "DamageCredit", "seed", dmgs, store.Stamped(store.ReplaceDamageCreditTx)); err != nil {
 		t.Fatalf("ReplaceDamageCredit: %v", err)
 	}
 	stored := map[int]models.DamageCredit{}

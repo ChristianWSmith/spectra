@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -170,25 +171,35 @@ func TestReplaceMatchRowsPlaceholderCount(t *testing.T) {
 		run   func() error
 	}{
 		{"round_classifications", func() error {
-			return s.ReplaceRoundClassifications(id, []models.RoundClassification{
-				{Round: 1, Label: "full", Confidence: 1, Explanation: "x"},
+			return s.inTx("couldn't save the round classifications", func(tx *sql.Tx) error {
+				return ReplaceRoundClassificationsTx(tx, id, []models.RoundClassification{
+					{Round: 1, Label: "full", Confidence: 1, Explanation: "x"},
+				})
 			})
 		}},
 		{"round_side_classes", func() error {
-			return s.ReplaceRoundSideClasses(id, []models.RoundSideClass{
-				{Round: 1, Side: "ct", Class: "full", Why: "x"},
+			return s.inTx("couldn't save the round eco classes", func(tx *sql.Tx) error {
+				return ReplaceRoundSideClassesTx(tx, id, []models.RoundSideClass{
+					{Round: 1, Side: "ct", Class: "full", Why: "x"},
+				})
 			})
 		}},
 		{"player_round_stats", func() error {
-			return s.ReplacePlayerRounds(id, []models.PlayerRoundStat{
-				{Round: 1, SteamID: "100", Name: "p"},
+			return s.inTx("couldn't save the per-round player stats", func(tx *sql.Tx) error {
+				return ReplacePlayerRoundsTx(tx, id, []models.PlayerRoundStat{
+					{Round: 1, SteamID: "100", Name: "p"},
+				})
 			})
 		}},
 		{"kill_tags", func() error {
-			return s.ReplaceKillTags(id, []models.KillTag{{Round: 1, Kind: "opening", ASteam: "100"}})
+			return s.inTx("couldn't save the kill tags", func(tx *sql.Tx) error {
+				return ReplaceKillTagsTx(tx, id, []models.KillTag{{Round: 1, Kind: "opening", ASteam: "100"}})
+			})
 		}},
 		{"utility_events", func() error {
-			return s.ReplaceUtility(id, []models.UtilityEvent{{Round: 1, Kind: "he", Thrower: "100"}})
+			return s.inTx("couldn't save the utility events", func(tx *sql.Tx) error {
+				return ReplaceUtilityTx(tx, id, []models.UtilityEvent{{Round: 1, Kind: "he", Thrower: "100"}})
+			})
 		}},
 	}
 	for _, r := range runs {
