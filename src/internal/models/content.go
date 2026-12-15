@@ -8,8 +8,8 @@ import "strings"
 //
 //	map      the maps extract writes radar, zones and sight-lines for
 //	         (mappack's supported set, the one place that list lives)
-//	gun      a firearm in WeaponDataKeys (the display→weapons.json map) whose
-//	         weapons.json key the user's extracted weapon data holds
+//	gun      a firearm in WeaponDataKeys (the display→weapon-data-key map) whose
+//	         weapon data key the user's extracted weapon data holds
 //	grenade  a utility grenade in utilityWeaponKinds (the utility set)
 const (
 	ContentMap     = "map"
@@ -77,7 +77,7 @@ const contentKnife = "Knife"
 
 // EvaluateContent returns the notices for facts, evaluated against the
 // current data: gunDataPresent reports whether the user's weapons data holds a
-// weapons.json key, mapSupported reports whether a map name is in the
+// weapon data key, mapSupported reports whether a map name is in the
 // supported set, and mapState says whether the map's extracted pack is absent,
 // stale (written by an older extractor) or current. Nothing here is cached, so
 // extracting data later clears a notice and upgrading Spectra changes one,
