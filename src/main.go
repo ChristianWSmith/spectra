@@ -231,6 +231,12 @@ func main() {
 		bundled.ServeHTTP(w, r)
 	})
 
+	// The quit gate every quit passes through (ShouldQuit below and the
+	// WindowClosing hook, after the window exists): declared here with
+	// the store, filled with the app, the producer stops and their busy
+	// predicates once the services exist — all before app.Run, which is
+	// the first place the framework can call Request.
+	gate := &quitGate{st: st}
 	app := application.New(application.Options{
 		Name:        appName,
 		Description: "A powerful, feature-rich CS2 demo viewer and match analysis toolkit.",
@@ -241,11 +247,16 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: assetsHandler,
 		},
+		ShouldQuit: gate.Request,
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath: webviewUserDataPath(),
 		},
 	})
 	svc.app = app
+	// app.Quit consults ShouldQuit before destroying on every platform
+	// (v3's linuxApp/windowsApp/darwinApp destroy), so this programmatic
+	// quit — the probe's timed exit — passes through the gate like any
+	// other.
 	probes.quit = app.Quit
 
 	// Import pipeline: a worker pool sized to the machine's work-token
@@ -380,6 +391,30 @@ func main() {
 	initUpdater(app)
 	svc.upd = newUpdateFlow(app, version)
 
+	// Fill the quit gate declared above (all before app.Run, the first
+	// place Request can run): emit through the app's event manager, quit
+	// through app.Quit — which consults ShouldQuit first, so the drain's
+	// re-issued quit finds the gate open — and the ordered producer
+	// stops of the shutdown sequence. Each stop is idempotent because the
+	// gate may run one twice (fast path and drain) and main's defers run
+	// it again after app.Run returns. The watched-folder scanner has no
+	// stop: it runs synchronously on the frontend's request and performs
+	// only reads — it never enqueues a write, so there is nothing it can
+	// hold up.
+	gate.emit = appEmit(app)
+	gate.quit = app.Quit
+	gate.producers = []func(){
+		imp.Shutdown,                // once + wg.Wait (internal/library)
+		floorSvc.Close,              // context cancel + <-done
+		avatarSvc.Close,             // context cancel + <-done
+		analyticsSvc.StopBackground, // refuses new batches, waits for the running member
+		metricsSvc.CancelAllRuns,    // interrupts every running statement
+	}
+	gate.busy = func() bool {
+		return imp.Busy() || analyticsSvc.backgroundBusy() || metricsSvc.anyRunsRunning()
+	}
+	svc.gate = gate
+
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     windowTitle,
 		Width:     width,
@@ -400,6 +435,14 @@ func main() {
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(ev *application.WindowEvent) {
 		if files := ev.Context().DroppedFiles(); len(files) > 0 {
 			app.Event.Emit("spectra:files-dropped", filesDroppedEvent{Files: files})
+		}
+	})
+	// Every window close asks the gate: a quit it cannot decide at once
+	// is cancelled here (the Saving popup shows) and re-issued by the
+	// drain when the flush finishes.
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !gate.Request() {
+			e.Cancel()
 		}
 	})
 
