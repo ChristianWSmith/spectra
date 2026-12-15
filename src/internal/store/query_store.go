@@ -144,13 +144,13 @@ func (s *Store) openRO(handles *sync.Map, maxOpen int) (*sql.DB, error) {
 	return db, nil
 }
 
-// CloseRO releases this store's read-only handles — the console's and
-// the metric path's. Store.Close calls it, so it is needed only to drop
-// the read-only handles while the store stays open. Safe to call when
-// never opened.
+// CloseRO releases this store's read-only handles — the console's, the
+// metric path's and the read pool's. Store.Close calls it, so it is
+// needed only to drop the read-only handles while the store stays open.
+// Safe to call when never opened.
 func (s *Store) CloseRO() error {
 	var first error
-	for _, handles := range []*sync.Map{&roHandles, &metricROHandles} {
+	for _, handles := range []*sync.Map{&roHandles, &metricROHandles, &readHandles} {
 		if h, ok := handles.LoadAndDelete(s); ok {
 			if err := h.(*sql.DB).Close(); err != nil && first == nil {
 				first = err
