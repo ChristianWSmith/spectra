@@ -65,8 +65,15 @@ func applyRecordAvatarRequest(tx *sql.Tx, p *recordAvatarRequestPayload) error {
 // CLASS (step 2.8): Derived (plan 2.1 — a lost request just fetches the
 // picture again). Keyed by player, so a queue of attempts for one player
 // collapses to the newest stamp, which is the one the due-check reads.
+//
+// Write-back (plan 6.7): the enqueue does not wait for the commit — the
+// due-check (AvatarSteamIDsDue) fences on player_avatars when it reads —
+// and no producer reads the stamp back, so nothing else observes it.
 func (s *Store) RecordAvatarRequest(steamID string, at int64, status string) error {
 	p := &recordAvatarRequestPayload{steamID: steamID, at: at, status: status}
-	return s.runOp(writeback.Derived("couldn't record the picture request",
-		"avatar:"+steamID, []string{"player_avatars"}, p, applyRecordAvatarRequest))
+	if _, err := s.enqueue(writeback.Derived("couldn't record the picture request",
+		"avatar:"+steamID, []string{"player_avatars"}, p, applyRecordAvatarRequest)); err != nil {
+		return fmt.Errorf("couldn't record the picture request: %w", err)
+	}
+	return nil
 }
