@@ -2111,7 +2111,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('profile_window_matches', 'Profile window match ids', '',
  'WITH {{PROFILE_WINDOW_MINE}} SELECT :steam_id AS subject_key, CAST(match_id AS TEXT) AS dim, 1.0 AS value FROM mine WHERE rn <= {{PROFILE_WINDOW_LIMIT}}',
- 'int', 'The selected profile window''s matches: one row per match, dim is the match id (most recent in the window, after the map and side filters). Ranking: profileLiveRanked.', 'builtin', CURRENT_TIMESTAMP);
+ 'int', 'Formula: the selected profile window''s matches: one row per match, dim is the match id (most recent in the window, after the map and side filters). Ranking: profileLiveRanked.', 'builtin', CURRENT_TIMESTAMP);
 -- Partition addendum (metrics expansion §8 M5/M6 rows, 2026-11-17):
 -- TEN profile-scope builtins whose addressing is WRITTEN explicitly —
 -- five side-partitioned (the Sides table's stored twins) and five
@@ -2659,7 +2659,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('match_side_plus_minus', 'Plus-minus by side', '',
  'WITH {{KILLS_CTE}}, kd AS (SELECT round, attacker AS steam_id, 1 AS s FROM k WHERE counts_as_kill = 1 UNION ALL SELECT round, victim AS steam_id, -1 AS s FROM k WHERE counts_as_death = 1) SELECT r.steam_id AS subject_key, r.side AS dim, SUM(COALESCE(f.s, 0)) AS value FROM player_round_stats r LEFT JOIN (SELECT round, steam_id, SUM(s) AS s FROM kd GROUP BY round, steam_id) f ON f.round = r.round AND f.steam_id = r.steam_id WHERE r.match_id = :match_id AND {{HUMAN:r.steam_id}} GROUP BY r.steam_id, r.side',
  'int',
- 'Kills minus deaths in the rounds addressed per player on each side (dim = side).',
+ 'Formula: kills minus deaths in the rounds addressed per player on each side (dim = side).',
  'builtin', CURRENT_TIMESTAMP),
 ('match_side_dmg', 'Capped damage by side', '', 'WITH edmg AS (SELECT e.round, e.attacker, dc.capped_dmg FROM events e JOIN damage_credit AS dc ON dc.match_id = e.match_id AND dc.seq = e.seq WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:damage}} AND dc.counts = 1), f AS (SELECT round, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY round, attacker) SELECT r.steam_id AS subject_key, r.side AS dim, SUM(COALESCE(f.n, 0)) AS value FROM player_round_stats r LEFT JOIN f ON f.round = r.round AND f.steam_id = r.steam_id WHERE r.match_id = :match_id AND {{HUMAN:r.steam_id}} GROUP BY r.steam_id, r.side', 'int', 'Formula: sum(damage_credit.capped_dmg) partitioned by side — HP-capped enemy damage this player dealt on that side in this match, addressed per player, dim = the side.', 'builtin', CURRENT_TIMESTAMP),
 ('match_side_adr', 'ADR by side', '',
