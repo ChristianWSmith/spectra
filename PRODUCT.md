@@ -100,7 +100,7 @@ differentiators:
   guide, which carries the full detailed explanation.
 - **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): every chip's text is lowercase. Two exceptions are ratified:
   T and CT side chips, and player and team names, which keep their own case. Kill-flag codes, W/L, round
-  labels and SQL types are not exceptions. The rule and its audit live in AGENTS.md (Style) and
+  labels and SQL types are not exceptions. The rule and its audit live in AGENTS.md (Conventions) and
   `src/frontend/src/lib/chipcase.test.js`.
 - **Input hints speak in actions:** an input's placeholder tells the user
   what to do — an imperative ("Search players…"), never a bare example
@@ -278,8 +278,9 @@ confidence concepts and stay.
   extracts or derives lives in the database. Files hold only bulk data
   streams — the replay's positions, state, grenade tracks, smoke, fires,
   doors and voice, the feed row streams (rows, events, sounds, generic),
-  and the analysis sidecar's frames and raw facts, read by the analysis
-  build — plus media (radar images, icons, sounds, avatars), geometry
+  and the analysis sidecar's frames and raw facts, read by analysis:
+  the encounter build, floor learning and the presence/heatmap raster —
+  plus media (radar images, icons, sounds, avatars), geometry
   consumed by renderers and occluders, managed demo copies, and plugin
   bundles. Configuration (preferences, demo folders) is not data.
 
