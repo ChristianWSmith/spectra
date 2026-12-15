@@ -1081,6 +1081,14 @@ func (w *Writer) DurablePending() int {
 // durable arrives with Phase 3.
 func (w *Writer) Close() error {
 	w.Seal()
+	// The quit path's summary (plan 4.6): a close that drained Durable
+	// work or halted reports what the writer held — the occupancy
+	// histogram the batch budget is tuned from, the commit time and the
+	// outcome counts. A quiet close (nothing pending, no halt) logs
+	// nothing, so the line always means "this shutdown moved data or
+	// stopped early".
+	durPending := w.DurablePending()
+	defer w.logCloseSummary(durPending)
 	w.mu.Lock()
 	if w.halted {
 		err := w.haltErr
@@ -1116,11 +1124,47 @@ func (w *Writer) Close() error {
 	return nil
 }
 
-// HaltErr returns the error the writer halted with, or nil.
-func (w *Writer) HaltErr() error {
+// logCloseSummary prints the writer's final counters when a close is
+// worth reporting: a halt (plan 4.2's fail-stop, which the quit gate
+// surfaces as a saving error) or a drain of Durable ops (plan 4.6's
+// shutdown flush, where the line makes the wait visible). It runs from
+// Close's defer, after every lock the function holds has been released.
+func (w *Writer) logCloseSummary(durPending int) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.haltErr
+	halted := w.halted
+	w.mu.Unlock()
+	if !halted && durPending == 0 {
+		return
+	}
+	st := w.Stats()
+	reason := fmt.Sprintf("drained %d durable op(s)", durPending)
+	if halted {
+		reason = "halted"
+		if durPending > 0 {
+			reason = fmt.Sprintf("halted with %d durable op(s) pending", durPending)
+		}
+	}
+	log.Printf("writeback: writer closed (%s): applied=%d superseded=%d dropped=%d rejected=%d batches=%d occupancy=%s commit=%s",
+		reason, st.Applied, st.Superseded, st.Dropped, st.RejectedClosing, st.Batches,
+		histogramSummary(st.Occupancy), histogramSummary(st.Commit))
+}
+
+// histogramSummary renders one histogram for the close line: every
+// non-empty bucket as its upper bound and count, then the total time
+// and the worst single sample.
+func histogramSummary(h Histogram) string {
+	var parts []string
+	for i, c := range h.Counts() {
+		if c == 0 {
+			continue
+		}
+		label := "over"
+		if i < len(DurationBounds) {
+			label = DurationBounds[i].String()
+		}
+		parts = append(parts, label+":"+strconv.FormatInt(c, 10))
+	}
+	return fmt.Sprintf("[%s] sum=%s max=%s", strings.Join(parts, " "), h.Sum(), h.Max())
 }
 
 // Stats returns a point-in-time copy of the writer's counters.
@@ -1336,13 +1380,6 @@ func (w *Writer) outcomeOf(e *entry) error {
 	default:
 		return nil
 	}
-}
-
-// stateOf reads an entry's current state under the lock (Ticket.State).
-func (w *Writer) stateOf(e *entry) State {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return e.state
 }
 
 // ---- the in-apply marker (plan 4.0, step 2.4) ----

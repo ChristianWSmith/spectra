@@ -115,15 +115,15 @@ func TestFenceSupersedeWhileWaiting(t *testing.T) {
 	started, release := rec.hold(2)
 	defer release()
 	h.enqueue(derived(2, "gate", "x", payload{ID: 2, Row: true}))
-	a := h.enqueue(derived(3, "waiter", "k", payload{ID: 3, Row: true}))
+	h.enqueue(derived(3, "waiter", "k", payload{ID: 3, Row: true}))
 
 	fenceDone := make(chan error, 1)
 	go func() { fenceDone <- h.w.Fence(context.Background(), []string{"ops"}, nil) }()
 	<-started // only the fence triggers Manual mode: A was collected
 
 	b := h.enqueue(derived(4, "waiter", "k", payload{ID: 4, Row: true}))
-	if a.State() != StateSuperseded {
-		t.Fatalf("A state = %s, want superseded while the fence waited", a.State())
+	if st := h.w.Stats(); st.Superseded != 1 {
+		t.Fatalf("superseded = %d, want 1 (A replaced while the fence waited)", st.Superseded)
 	}
 	release()
 
@@ -142,8 +142,8 @@ func TestFenceSupersedeWhileWaiting(t *testing.T) {
 	if !rows[4] {
 		t.Fatalf("rows = %v, want B applied before the fence returned", rows)
 	}
-	if b.State() != StateApplied {
-		t.Fatalf("B state = %s, want applied", b.State())
+	if err := b.Wait(); err != nil {
+		t.Fatalf("wait B: %v, want nil (applied)", err)
 	}
 	if st := h.w.Stats(); st.Superseded != 1 {
 		t.Fatalf("superseded = %d, want 1", st.Superseded)
@@ -163,12 +163,14 @@ func TestFenceOnRunningOpDoesNotWaitForLaterOnes(t *testing.T) {
 	go func() { fenceDone <- h.w.Fence(context.Background(), []string{"ops"}, nil) }()
 	<-started // the fence collected A and asked for it
 
-	b := h.enqueue(derived(2, "t", "k", payload{ID: 2, Row: true}))
-	if a.State() != StateStarted {
-		t.Fatalf("A state = %s, want started (so not superseded)", a.State())
+	h.enqueue(derived(2, "t", "k", payload{ID: 2, Row: true}))
+	// <-started above proves A is inside its apply; B's arrival must
+	// not supersede it, and B must not have applied yet.
+	if st := h.w.Stats(); st.Superseded != 0 {
+		t.Fatalf("superseded = %d, want 0 (the running A was not superseded)", st.Superseded)
 	}
-	if b.State() != StatePending {
-		t.Fatalf("B state = %s, want pending", b.State())
+	if h.rows()[2] {
+		t.Fatal("B applied while A holds the batch")
 	}
 	release()
 
@@ -180,13 +182,13 @@ func TestFenceOnRunningOpDoesNotWaitForLaterOnes(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("fence did not return when A committed")
 	}
-	if a.State() != StateApplied {
-		t.Fatalf("A state = %s, want applied", a.State())
+	if err := a.Wait(); err != nil {
+		t.Fatalf("wait A: %v, want nil (applied)", err)
 	}
 	// B was enqueued after the fence's call: the fence need not have
 	// waited for it, and in Manual mode it has not been asked for.
-	if b.State() != StatePending {
-		t.Fatalf("B state = %s, want still pending when the fence returned", b.State())
+	if h.rows()[2] {
+		t.Fatal("B applied when the fence returned (it was queued after the call)")
 	}
 	// The stats prove the writer did not supersede the running A.
 	if st := h.w.Stats(); st.Superseded != 0 {
@@ -203,8 +205,8 @@ func TestFenceReturnsAfterDrop(t *testing.T) {
 	if err := h.w.Fence(context.Background(), []string{"ops"}, nil); err != nil {
 		t.Fatalf("fence over a dropped op = %v, want nil", err)
 	}
-	if tk.State() != StateDropped {
-		t.Fatalf("state = %s, want dropped", tk.State())
+	if err := tk.Wait(); !errors.Is(err, ErrDropped) {
+		t.Fatalf("wait = %v, want ErrDropped", err)
 	}
 	if st := h.w.Stats(); st.Dropped != 1 || st.Pending != 0 {
 		t.Fatalf("stats = %+v, want Dropped=1 Pending=0", st)

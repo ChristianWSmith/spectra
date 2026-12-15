@@ -210,15 +210,6 @@ func (t Ticket) Seq() uint64 {
 	return t.e.seq
 }
 
-// State returns the op's current state (StateRejected for a rejected
-// enqueue).
-func (t Ticket) State() State {
-	if t.e == nil {
-		return StateRejected
-	}
-	return t.w.stateOf(t.e)
-}
-
 // Wait blocks until the op resolves and returns its outcome: nil when it
 // applied (or was superseded and its replacement applied), ErrDropped when
 // it was dropped, ErrHalted when it or its replacement is halted, and the
