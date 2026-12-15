@@ -358,7 +358,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 225 match.
 	// 2026-12-14: + round_counted_kills, match scope (it binds :match_id and :round): 226 match.
 	// 2026-12-14, the deadscan display-root follow-up: −21 team_* seeds with
-	// no shipped reader, all match scope: 204 match.
+	// no shipped reader, all match scope: 205 match.
 	if scopes["match"] != 205 || scopes["profile"] != 104 || scopes["map"] != 25 {
 		t.Errorf("scope split = %d match / %d profile / %d map, want 205 / 104 / 25", scopes["match"], scopes["profile"], scopes["map"])
 	}
