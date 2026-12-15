@@ -335,7 +335,8 @@ into this document:
   the encounter build, floor learning and the presence/heatmap raster —
   plus media (radar images, icons, sounds, avatars), geometry
   consumed by renderers and occluders, managed demo copies, and plugin
-  bundles. Configuration (preferences, demo folders) is not data.
+  bundles. This list is illustrative — real categories, not a closed
+  inventory. Configuration (preferences, demo folders) is not data.
 
 ### Preferences
 

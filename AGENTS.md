@@ -613,7 +613,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   Each mounted component receives one read API as the `spectra` prop
   (`componentruntime/readapi.js`): `metric(name, binds)` (stored values
   with their state word), `query(sql, binds)` (a live read-only read with no
-  freshness), `navigate`, `guard(fn)` for event and async work, `report(error)`
+  freshness; a component's query() refuses cross-scope reads — owner-ruled), `navigate`, `guard(fn)` for event and async work, `report(error)`
   for a failed load's frame banner, and `loadForMatch(getMatchId, load, apply, failed?)` (the
   effect body of a match load, failures to the frame banner; the convention is in `lib/current.js`),
   `isHuman` and `listedPlayers`, `liveMetrics()` (a panel's metric progress and
