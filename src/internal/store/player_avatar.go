@@ -9,7 +9,7 @@ import (
 // request was made at or before before (Unix seconds). Bots are excluded in
 // SQL; the 64-bit id check is the caller's (internal/avatars).
 func (s *Store) AvatarSteamIDsDue(matchID, before int64) ([]string, error) {
-	rows, err := s.db.Query(
+	rows, err := s.rdb().Query(
 		`SELECT p.steam_id FROM players p
 		  LEFT JOIN player_avatars pa ON pa.steam_id = p.steam_id
 		 WHERE p.match_id = ? AND p.is_bot = 0
