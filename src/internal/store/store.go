@@ -119,6 +119,8 @@ func Open(path string) (*Store, error) {
 	// an inline copy of its mark breadth here would fork it. That re-enables
 	// Reprocess/Delete on the row instead of stranding it behind a queue that
 	// no longer exists.
+	// These reads run before the read pool exists, so they stay on the
+	// write handle (rdb falls back to it until Open has opened the pool).
 	rows, err := s.db.Query(
 		`SELECT id FROM matches
 		 WHERE status IN (?, ?)
