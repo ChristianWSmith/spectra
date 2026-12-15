@@ -279,14 +279,6 @@ func (w *Writer) closeChainLocked(e *entry) {
 	}
 }
 
-func isTerminal(s State) bool {
-	switch s {
-	case StateApplied, StateDropped, StateRejected:
-		return true
-	}
-	return false
-}
-
 // haltLocked is the fail-stop (plan 4.2): the loop stops, Enqueue
 // returns ErrHalted, and every pending op's done channel closes so
 // fences return ErrHalted instead of hanging. There is no Unblock —
@@ -1068,7 +1060,7 @@ func copyInto(dst, src reflect.Value) bool {
 		reflect.Float32, reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.String:
 		dst.Set(src)
 		return true
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if src.IsNil() {
 			dst.Set(reflect.Zero(src.Type()))
 			return true

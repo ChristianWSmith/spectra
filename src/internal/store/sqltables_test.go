@@ -59,14 +59,24 @@ func TestEveryStoreQueryResolves(t *testing.T) {
 func sourceSQLQueries(t *testing.T, dir string) []string {
 	t.Helper()
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, dir, func(fi os.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("parse %s: %v", dir, err)
+		t.Fatalf("read %s: %v", dir, err)
 	}
-	if len(pkgs) == 0 {
-		t.Fatalf("no packages in %s", dir)
+	files := map[string]*ast.File{}
+	for _, de := range entries {
+		name := de.Name()
+		if de.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, perr := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		if perr != nil {
+			t.Fatalf("parse %s: %v", name, perr)
+		}
+		files[name] = f
+	}
+	if len(files) == 0 {
+		t.Fatalf("no production go files in %s", dir)
 	}
 
 	var out []string
@@ -78,8 +88,8 @@ func sourceSQLQueries(t *testing.T, dir string) []string {
 		}
 	}
 
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
+	{
+		for _, file := range files {
 			handled := map[*ast.BasicLit]bool{}
 			parent := map[ast.Node]ast.Node{}
 			// Parent map: one depth-first walk with an explicit stack;
