@@ -111,8 +111,9 @@ var tableClasses = map[string]tableClass{
 	// Analysis writes outside the rule axis: each says why it needs none.
 	"utility_flash_blinds": {Kind: kindAnalysis, Readable: true, Producers: []string{"FlashBlinds"},
 		Reason: "the flash → blind pairs fold the fixed 5 s flash window (analytics' utilFlashWindowS), a code constant, never a rule value, so no rule edit rewrites its rows; the read-time floor and cap are the rule-axis-free metric constants"},
-	// Aim metrics (DESIGN 4.8). The knob-free facts (AimFacts) and the rule outcomes
-	// interpreted with the five aim settings (AimRules). Each table has ONE producer.
+	// Aim metrics (DESIGN 4.8). The knob-free analysis outputs (AimFacts) and the
+	// rule outcomes interpreted with the five aim settings (AimRules). Each table
+	// has ONE producer.
 	"aim_shots":           {Kind: kindAnalysis, Readable: true, Producers: []string{"AimFacts"}, Reason: "the knob-free aim facts (AimFacts): the raw events, the encounter tables and the game constants (counter-strafe fraction, default tick rate) and the weapons' max run speeds (InWeaponSpeeds) only, never an aim setting, so no rule edit rewrites its rows"},
 	"aim_hits":            {Kind: kindAnalysis, Readable: true, Producers: []string{"AimFacts"}, Reason: "the knob-free aim facts (AimFacts): the raw events, the encounter tables and the game constants (counter-strafe fraction, default tick rate) and the weapons' max run speeds (InWeaponSpeeds) only, never an aim setting, so no rule edit rewrites its rows"},
 	"aim_encounters":      {Kind: kindAnalysis, Readable: true, Producers: []string{"AimFacts"}, Reason: "the knob-free aim facts (AimFacts): the raw events, the encounter tables and the game constants (counter-strafe fraction, default tick rate) and the weapons' max run speeds (InWeaponSpeeds) only, never an aim setting, so no rule edit rewrites its rows"},
