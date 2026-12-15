@@ -31,14 +31,14 @@ func DeathDrops(cfg Config, kills []models.Event, inv []models.DeathInventoryIte
 			continue
 		}
 		items := byKill[key{e.Round, e.Tick, e.Victim}]
-		var pack []InventoryItem
+		var pack []models.InventoryItem
 		hasKit := false
 		for _, it := range items {
 			if it.Kind == "kit" {
 				hasKit = true
 				continue
 			}
-			pack = append(pack, InventoryItem{Name: it.Item, Mag: it.Mag, Reserve: it.Reserve})
+			pack = append(pack, models.InventoryItem{Name: it.Item, Mag: it.Mag, Reserve: it.Reserve})
 		}
 		for _, d := range InferDeathDrops(pack, held[e.Seq], hasKit, cfg.UtilityPrices) {
 			row := models.DeathDrop{

@@ -670,6 +670,20 @@ type DeathPosition struct {
 	Alive   bool     `json:"alive"`
 }
 
+// InventoryItem is one entry of a player's inventory as the death-drop
+// rule reads it: canonical name (EquipmentType.String() — the same
+// spelling events.weapon carries) plus the gun's magazine/reserve ammo
+// AT DEATH ("dropped weapons track their ammo/mag state" — authoritative
+// on the weapon_drop row; util carries no ammo, so its fields stay 0).
+// It is the rule's INPUT face (extract converts the dispatch-time
+// inventory into it, analytics.InferDeathDrops consumes it);
+// DeathInventoryItem is the stored per-item row.
+type InventoryItem struct {
+	Name    string
+	Mag     int
+	Reserve int
+}
+
 // DeathInventoryItem is one item the victim held at the kill tick — the
 // full inventory a player carried at death, one row per item at the kill
 // grain (the inferred weapon_drop events are a separate, unchanged fact).

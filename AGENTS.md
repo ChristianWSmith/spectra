@@ -870,9 +870,9 @@ Documented exceptions (owner rulings, 2026-12-13). These are the ONLY non-sideca
 Not exceptions. These go INTO the replay sidecar:
 - match facts written at import;
 - floors (learned floors and confirmed floor spots);
-- the attributed rounds of the four round-carrying feed documents (`rows`/`events`/`sounds`/`generic`): the import writes `observed_round`, analysis owns `round`, rewritten after every analysis commit (`library.RewriteReplayRounds` from `PublishAnalysis`, owner ruling 2026-12-14); Replay refreshes these documents in place when a recompute for the open match publishes (`spectra:analysis-done`, the live-refresh wave).
+- the attributed rounds of the four round-carrying feed documents (`rows`/`events`/`sounds`/`generic`): the import writes `observed_round`, analysis owns `round`, rewritten after every analysis commit (`library.RewriteReplayRounds` from `PublishAnalysis`, owner ruling 2026-12-14); Replay refreshes these documents in place when `spectra:analysis-done` names the open match from EITHER announcer — a recompute (`analyticservice.go`) or an import/reprocess publish (`internal/library/library.go`, after `PublishAnalysis`) — the live-refresh wave.
 - analysis results Replay shows (encounter windows, kill credit, death drops, the smoke cells, the door destroyed and damaged spans). The producer rewrites a small replay-owned analysis stream atomically after each analysis DB commit, and `meta.json` carries `analysis: pending|current`.
-- canonical rules (the K/D/A/ADR fold, kit matching), which are computed by the producer and re-applied in the frontend only by Replay's playhead-bounded live values (PRODUCT.md **Replay exemption** — bounded by the playhead, never stored); no other surface folds them again.
+- canonical rules (the K/D/A/ADR fold, kit matching, DropWindows the drop ground-visibility window), which are computed by the producer — the fold and kit matching re-applied in the frontend only by Replay's playhead-bounded live values (PRODUCT.md **Replay exemption** — bounded by the playhead, never stored), DropWindows stored on the stream's `drops` block (`internal/analytics/dropwindows.go`); no other surface folds them again.
 
 The replay analysis stream fingerprint (`internal/library/replayanalysis.go`, `streamInputs.fingerprint`) covers: the live fingerprints of `KillCredit`, `DamageCredit`, `DeathDrops`, `EncounterBuild`, `TeamSides` and `AliveCounts` (every derivation whose rows the stream reads, `analysisFingerprintDerivations`); the match's tick rate; the kit thresholds `KIT_LAMBDA` and `KIT_MATCH_MAX` (`analysisStreamThresholds`); the map's floor file hash; `sidecar.AnalysisStreamVersion` (the stream format and producer rule version); `floorlearn.ElevationBuildVersion` (the floor builder); and `smokerule.RuleVersion` and `doorrule.RuleVersion` (the smoke cell and door state rules, applied on the raw facts). Bump the version constants when a block's producer code or shape changes, and the rule version when its rule changes — POST-RELEASE; until the first release these values are frozen (see the versioning freeze). A new store read in `buildAnalysisDoc` needs its derivation added to the list.
 
@@ -1057,12 +1057,17 @@ Canonical homes (extend these, don't fork them):
   `### Defaults`): `MapPackPrompt.maybePrompt` opens whenever any kind is
   missing — Map data (map packs AND `Shapes` from `MapPackStatus`: at least
   one map is complete, pack plus render geometry), `icons.extracted`,
-  `sounds.extracted` — OR an extracted map pack is stale
+  `sounds.extracted`, Weapon data (the CS2 weapon stats the analysis reads
+  — `kinds.weapons`, `assetgate.go`'s `Weapons`) — OR an extracted map pack is stale
   (`MapPackStatus.stalePacks`, the pack state the content notices read;
   `stalePacks` in `src/packstate.go` keeps the packs a read refreshes) —
+  OR the last extraction's database update was never applied
+  (`assetgate.go`'s `Applied`, `store.MarkExtractionPending`; both fold
+  into `MapPackStatus.complete`) —
   every launch, and it cannot be dismissed (no
   "Not now", no Escape, no backdrop). It stays open until reading ends
-  with all kinds present and no pack stale; App's `setupActive` binding hides the work pill
+  with all kinds present, no pack stale, and the extraction applied;
+  App's `setupActive` binding hides the work pill
   meanwhile. No suppression pref exists (`mappack_prompt_state` is
   retired, pinned gone by `TestRetiredPromptSuppressionPrefGone`). **Asset extractors serialize:** `internal/mappack.extractMu`
   is locked at the entry of every public extractor — `ExtractMapPacksAndGeometry`,

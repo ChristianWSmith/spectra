@@ -288,8 +288,10 @@ func (d *doorTimeline) tracks() []encounter.DoorTrack {
 // at parse end (sidecar.Writer.AddDoors — doors.json, the stream the
 // replay draws the animated leaves from). It carries the POSE runs only:
 // no door state rule runs at import (doorrule.Derive is analysis's, run on
-// read over the facts the analysis sink receives), so the stored stream
-// and the occluder read one timeline. An error
+// read over the facts the analysis sink receives), so the analysis sink
+// and this stream carry one timeline — and the sight-line occluder reads
+// the ANALYSIS sidecar's raw facts with the rule applied on read
+// (encbuild's ruleFacts), never this stream (sidecar/doors.go). An error
 // returned from AddDoors fails the parse (a match whose timeline could
 // not be stored must not ship half a sidecar).
 //

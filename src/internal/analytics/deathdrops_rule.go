@@ -5,17 +5,9 @@ import "github.com/ChristianWSmith/spectra/internal/models"
 // The death-drop rule (the pure inference, moved verbatim from extract/drops.go):
 // the DeathDrops derivation runs it over the stored death facts.
 
-// InventoryItem is one entry of the victim's inventory as the drop rule
-// reads it: canonical name (EquipmentType.String() — the same spelling
-// events.weapon carries) plus the gun's magazine/reserve ammo AT DEATH
-// ("dropped weapons track their ammo/mag state" — authoritative on the
-// weapon_drop row; util carries no ammo, so its fields stay 0).
-type InventoryItem struct {
-	Name    string
-	Mag     int
-	Reserve int
-}
-
+// The rule's inventory input is models.InventoryItem (the extract/store
+// contract type — extract converts the dispatch-time inventory into it).
+//
 // DropDecision is one inferred drop: the canonical weapon name, its
 // detail_json cat ("gun"|"util"|"kit"), and the gun's ammo (0/0 for
 // util and kit — neither carries ammo).
@@ -35,7 +27,7 @@ type DropDecision struct {
 // header). Returns 0–3 decisions: a gun (first primary → first
 // secondary → none), at most one util, and a kit when the victim had
 // one. Pure — unit-tested by drops_test.go.
-func InferDeathDrops(inv []InventoryItem, lastHeldUtil string, hasKit bool, prices map[string]int) []DropDecision {
+func InferDeathDrops(inv []models.InventoryItem, lastHeldUtil string, hasKit bool, prices map[string]int) []DropDecision {
 	var out []DropDecision
 
 	// Gun: same first-primary / first-secondary scan semantics as
@@ -74,7 +66,7 @@ func InferDeathDrops(inv []InventoryItem, lastHeldUtil string, hasKit bool, pric
 	// Last-held wins if it is among them; else the most expensive
 	// (inventory order breaks price ties); else nothing — a victim with
 	// no util drops none.
-	var utils []InventoryItem
+	var utils []models.InventoryItem
 	for _, it := range inv {
 		if models.IsUtilityWeapon(it.Name) {
 			utils = append(utils, it)
