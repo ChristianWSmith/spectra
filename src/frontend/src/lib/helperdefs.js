@@ -32,10 +32,10 @@ import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
-import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
+import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags } from './rounds.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
-export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, synthTeamName, teamNames, teamClass, roundCutClasses, scoreline };
+export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags, synthTeamName, teamNames, teamClass, roundCutClasses, scoreline };
 // mapPath is the route of one map's page (#/map/:name), null for a name with
 // no valid map id — the map cell of a match row links through it.
 export { mapPath } from './maps.js';

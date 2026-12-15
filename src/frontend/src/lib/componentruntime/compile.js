@@ -171,7 +171,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     chatTag: 'a chat line’s speaker tag ([ALL], [CT], [T])',
     hashOf: 'a route hash from a path and its query',
     isSteam: 'a SteamID64 (17 digits): a link target, else not one',
-    scoreThrough: 'the scoreline through a round',
     isKnife: 'whether a weapon name is a knife',
     isKnifeWeapon: 'whether a weapon name is the stored knife (every knife model is one name)',
     lossPips: 'the loss-bonus pips of a stored loss bonus (null when not stored)',
