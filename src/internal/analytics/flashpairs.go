@@ -10,8 +10,9 @@ import (
 )
 
 // utilFlashWindowS bounds blind attribution after a flash detonation: a blind
-// the flash's thrower applies in [detonation, detonation + 5 s] (inclusive)
-// pairs with that flash. The window is a code constant (seconds, converted
+// the flash's thrower applies in [detonation, detonation + 5 s] (inclusive) is
+// a candidate for that flash (the pairing takes each blind's nearest candidate,
+// see PairFlashes). The window is a code constant (seconds, converted
 // with cfg.ticks); the metric floor and cap are read-time (damage_sql.go).
 const utilFlashWindowS = thresholds.UtilFlashWindowS
 
@@ -80,13 +81,15 @@ func matchedThrows(events []models.Event, cfg Config, grenades []models.GrenadeE
 	return out
 }
 
-// FlashPairs is THE flash → blind pairing (utility_flash_blinds): every flash
-// detonation paired with each blind its thrower applied in the same round
-// inside [detonation tick, detonation tick + 5 s]. The thrower is the paired
-// throw's attacker (the detonation's own attacker when unpaired). Its FlashSeq
-// is the detonation's events.seq here; FlashBlindRows maps it to the stored
-// utility seq. It runs BEFORE Utility, which reads the same pairs for
-// utility_events flash_ms and affected — one implementation for both.
+// FlashPairs is THE flash → blind pairing (utility_flash_blinds): each blind
+// is paired with AT MOST ONE flash detonation — the nearest same-thrower flash
+// detonation at or before the blind's tick, in the same round, whose
+// [detonation tick, detonation tick + 5 s] window (inclusive) still covers the
+// blind. The thrower is the paired throw's attacker (the detonation's own
+// attacker when unpaired). Its FlashSeq is the detonation's events.seq here;
+// FlashBlindRows maps it to the stored utility seq. It runs BEFORE Utility,
+// which reads the same pairs for utility_events flash_ms and affected — one
+// implementation for both, and a blind's duration is never counted twice.
 func FlashPairs(events []models.Event, cfg Config, blindDetails map[int]string, grenades []models.GrenadeEntity) []models.FlashBlind {
 	matched := matchedThrows(events, cfg, grenades)
 	var dets, blinds []models.Event
@@ -106,30 +109,56 @@ func FlashPairs(events []models.Event, cfg Config, blindDetails map[int]string, 
 
 // PairFlashes is the pairing rule itself, over already-resolved inputs: dets are
 // flash detonations (Seq, Tick, Round, and Attacker = the thrower), blinds are
-// blind events (Seq, Tick, Round, Attacker, Victim). Each (detonation, blind) of
-// the same round and thrower with the blind inside [detonation tick, detonation
-// tick + 5 s] (inclusive) is one row. Victim ” blinds are kept (the read-side
-// filter drops them); DurMs is nil when the blind's flashDurationMs is absent.
-// FlashPairs and the stored-fixture helpers both call it.
+// blind events (Seq, Tick, Round, Attacker, Victim). Each blind pairs with AT
+// MOST ONE detonation: the nearest same-thrower detonation at or before the
+// blind's tick whose [detonation tick, detonation tick + 5 s] window (inclusive)
+// covers it — the maximum detonation tick among the candidate dets of the
+// blind's round. Three facts make this exact rather than a heuristic:
+//   - a blind fires ON its flash's detonation tick (demoinfocs dispatches
+//     PlayerFlashed at the end of the detonation frame; observed 1235/1235
+//     offset 0 in the golden library), so the blind's own flash is always a
+//     candidate and "nearest at or before" is the engine's own attribution;
+//   - two same-thrower same-tick flash detonations cannot both exist — the
+//     import dedupes detonations by (tick, thrower, weapon)
+//     (extract/agg.go blastSeen);
+//   - the thrower and round gates keep a teammate's flash and the other
+//     round's flashes out of the candidate set.
+//
+// Residual edge: a same-tick merge would leave such a blind unmatched rather than misattributed — fail closed.
+// Victim ” blinds are kept (the read-side filter drops them); DurMs is nil
+// when the blind's flashDurationMs is absent. FlashPairs and the stored-fixture
+// helpers both call it.
 func PairFlashes(dets, blinds []models.Event, blindDetails map[int]string, cfg Config) []models.FlashBlind {
 	durs := flashDurations(blindDetails)
 	window := cfg.ticks(utilFlashWindowS)
-	blindsByRound := map[int][]models.Event{}
-	for _, b := range blinds {
-		blindsByRound[b.Round] = append(blindsByRound[b.Round], b)
+	detsByRound := map[int][]models.Event{}
+	for _, d := range dets {
+		detsByRound[d.Round] = append(detsByRound[d.Round], d)
 	}
 	var out []models.FlashBlind
-	for _, det := range dets {
-		end := det.Tick + window
-		for _, b := range blindsByRound[det.Round] {
-			if b.Attacker != det.Attacker || b.Tick < det.Tick || b.Tick > end {
+	for _, b := range blinds {
+		var best *models.Event
+		tied := false
+		for i := range detsByRound[b.Round] {
+			d := &detsByRound[b.Round][i]
+			if d.Attacker != b.Attacker || b.Tick < d.Tick || b.Tick > d.Tick+window {
 				continue
 			}
-			out = append(out, models.FlashBlind{
-				FlashSeq: det.Seq, BlindSeq: b.Seq, Round: det.Round, Thrower: det.Attacker, Victim: b.Victim,
-				BlindTick: b.Tick, FlashTick: det.Tick, FlashEndTick: end, DurMs: durs[b.Seq],
-			})
+			switch {
+			case best == nil || d.Tick > best.Tick:
+				best, tied = d, false
+			case d.Tick == best.Tick:
+				tied = true
+			}
 		}
+		if best == nil || tied {
+			continue
+		}
+		end := best.Tick + window
+		out = append(out, models.FlashBlind{
+			FlashSeq: best.Seq, BlindSeq: b.Seq, Round: best.Round, Thrower: best.Attacker, Victim: b.Victim,
+			BlindTick: b.Tick, FlashTick: best.Tick, FlashEndTick: end, DurMs: durs[b.Seq],
+		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].FlashSeq != out[j].FlashSeq {

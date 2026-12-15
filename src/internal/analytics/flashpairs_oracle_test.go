@@ -10,13 +10,19 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// legacyFlashPairRowsSQL is the pre-table flash → blind pairing (the SQL flashPairCTE as it
-// was before utility_flash_blinds): the oracle the stored pairs must equal. It pairs each
-// flash (utility_events kind flash) with the blinds its thrower applied in its round in the
-// inclusive window [detonation tick, detonation tick + 5 s], and reads a missing duration as 0.
-const legacyFlashPairRowsSQL = `WITH fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id WHERE u.match_id = 1 AND u.kind = 'flash'),
-bn AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur FROM events AS e WHERE e.match_id = 1 AND e.kind = 'blind')
-SELECT fl.fseq, bn.tick, bn.victim, bn.dur FROM fl JOIN bn ON bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend ORDER BY fl.fseq, bn.tick, bn.victim`
+// nearestFlashPairRowsSQL is the flash → blind pairing stated in SQL: the oracle
+// the stored pairs must equal. It is THE nearest rule — each blind joins AT MOST
+// ONE flash detonation (utility_events kind flash): same thrower, same round, at
+// or before the blind's tick, whose inclusive [detonation, detonation + 5 s]
+// window covers the blind, and the MAXIMUM detonation tick among those candidates
+// (candidates tied at that maximum keep no row: fail closed, the same tie rule
+// PairFlashes applies). A missing duration reads as 0.
+const nearestFlashPairRowsSQL = `WITH fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id WHERE u.match_id = 1 AND u.kind = 'flash'),
+bn AS (SELECT e.seq AS brid, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur FROM events AS e WHERE e.match_id = 1 AND e.kind = 'blind'),
+cand AS (SELECT bn.brid AS brid, fl.fseq AS fseq, fl.dtick AS dtick FROM bn JOIN fl ON fl.round = bn.round AND fl.thrower = bn.attacker AND bn.tick >= fl.dtick AND bn.tick <= fl.dend),
+best AS (SELECT brid, MAX(dtick) AS dtick FROM cand GROUP BY brid),
+one AS (SELECT c.brid AS brid, c.fseq AS fseq FROM cand c JOIN best b ON b.brid = c.brid AND b.dtick = c.dtick GROUP BY c.brid HAVING COUNT(*) = 1)
+SELECT one.fseq, bn.tick, bn.victim, bn.dur FROM one JOIN bn ON bn.brid = one.brid ORDER BY one.fseq, bn.tick, bn.victim`
 
 type pairRow struct {
 	Seq    int
@@ -26,9 +32,10 @@ type pairRow struct {
 }
 
 // TestFlashPairsStoredMatchesSQLCTE: the stored utility_flash_blinds rows, written by the one
-// Go pairing rule, equal the old SQL CTE's pairing on fixtures covering overlapping flashes
-// (one blind, two flashes), a blind at the exact window end, a missing duration, a bot
-// victim (kept), a self-blind, a team-blind, a victim ” blind, a blind before detonation,
+// Go pairing rule, equal the nearest-detonation SQL pairing (nearestFlashPairRowsSQL) on
+// fixtures covering overlapping flashes (one blind inside two windows pairs with exactly the
+// nearer one), a blind at the exact window end, a missing duration, a bot victim (kept), a
+// self-blind, a team-blind, a victim ” blind, a blind before detonation,
 // and a blind by the other team's thrower.
 func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "flashpairs.db")
@@ -68,7 +75,7 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 		detail           string
 	}{
 		{10, 1150, 1, "A", "E1", `{"flashDurationMs":2000}`},  // flash 1 only
-		{11, 1320, 1, "A", "E2", `{"flashDurationMs":500}`},   // exact end of flash 1, inside flash 2 (overlap)
+		{11, 1320, 1, "A", "E2", `{"flashDurationMs":500}`},   // exact end of flash 1, inside flash 2 (overlap): nearest pairs it with flash 2 only
 		{12, 1321, 1, "A", "E3", `{"flashDurationMs":900}`},   // just past flash 1, inside flash 2
 		{13, 1010, 1, "A", "E4", ``},                          // missing duration -> NULL
 		{14, 1030, 1, "A", "", `{"flashDurationMs":800}`},     // victim '' (stored, dropped at read)
@@ -84,16 +91,16 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 			b.seq, b.tick, b.round, b.attacker, b.victim, b.detail)
 	}
 
-	// The legacy SQL pairing (the oracle).
-	rows, err := db.Query(legacyFlashPairRowsSQL)
+	// The nearest-rule SQL pairing (the oracle).
+	rows, err := db.Query(nearestFlashPairRowsSQL)
 	if err != nil {
-		t.Fatalf("legacy CTE: %v", err)
+		t.Fatalf("nearest-rule CTE: %v", err)
 	}
 	var want []pairRow
 	for rows.Next() {
 		var r pairRow
 		if err := rows.Scan(&r.Seq, &r.Tick, &r.Victim, &r.Dur); err != nil {
-			t.Fatalf("scan legacy: %v", err)
+			t.Fatalf("scan oracle: %v", err)
 		}
 		want = append(want, r)
 	}
@@ -130,10 +137,20 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 	_ = srows.Close()
 
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("stored pairs != legacy SQL CTE\n got  %+v\n want %+v", got, want)
+		t.Fatalf("stored pairs != nearest-rule SQL pairing\n got  %+v\n want %+v", got, want)
 	}
 	if len(want) < 10 {
 		t.Fatalf("fixture produced only %d pairs; the oracle is not exercising the cases", len(want))
+	}
+	// One row per qualifying blind: no blind event may appear under two flashes
+	// (the wide join's defect this rule fixes — the overlapping fixture would
+	// have doubled blind 11 across flashes 1 and 2).
+	var doubled int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM (SELECT blind_seq FROM utility_flash_blinds WHERE match_id = 1 GROUP BY blind_seq HAVING COUNT(*) > 1)`).Scan(&doubled); err != nil {
+		t.Fatalf("count doubled blinds: %v", err)
+	}
+	if doubled != 0 {
+		t.Errorf("blinds paired with more than one flash = %d, want 0 (one row per blind)", doubled)
 	}
 	var nulls int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM utility_flash_blinds WHERE match_id = 1 AND dur_ms IS NULL`).Scan(&nulls); err != nil {
