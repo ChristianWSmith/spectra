@@ -845,7 +845,7 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 				Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,
 				Zone: "seed", ZoneKey: 0,
 			}}
-			if err := s.ReplaceEventZones(matchID, linkage, hash); err != nil {
+			if err := s.WriteDerivation(matchID, "ZoneLinks", hash, linkage, Stamped(ReplaceEventZonesTx)); err != nil {
 				t.Fatalf("ReplaceEventZones: %v", err)
 			}
 			metric := saveZoneReadMetric(t, s, "zone_write_path_metric", "event_zones")
@@ -908,7 +908,7 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 		Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,
 		Zone: "seed", ZoneKey: 0,
 	}}
-	if err := s.ReplaceEventZones(matchID, linkage, hash); err != nil {
+	if err := s.WriteDerivation(matchID, "ZoneLinks", hash, linkage, Stamped(ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
 	defZones := saveZoneReadMetric(t, s, "definition_zone_set_zones", "zone_set_zones")

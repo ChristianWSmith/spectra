@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"database/sql"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
@@ -320,9 +319,7 @@ func TestRoundCountedKillsMatchesOracle(t *testing.T) {
 		}
 		sides[rs.Round][rs.SteamID] = rs.Side
 	}
-	if err := st.WriteDerivation(id, "KillCredit", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceKillCreditTx(tx, id, analytics.KillCredit(em.Events, sides))
-	}); err != nil {
+	if err := st.WriteDerivation(id, "KillCredit", "seed", analytics.KillCredit(em.Events, sides), store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
 	runRoundCounted(t, st, m)

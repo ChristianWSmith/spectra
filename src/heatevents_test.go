@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"reflect"
 	"testing"
@@ -351,19 +350,15 @@ func TestHeatEventsGrenadePairing(t *testing.T) {
 		{Tick: 150, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Flashbang",
 			PosX: pf(70), PosY: pf(70), PosZ: pf(5), DetailJSON: `{"entity":7}`},
 	})
-	if err := st.WriteDerivation(id, "Utility", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceUtilityTx(tx, id, []models.UtilityEvent{{
-			MatchID: id, Seq: 0, Tick: 150, ThrowTick: 102, Round: 1, Thrower: "100", ThrowerName: "alpha",
-			Kind: "flash", ThrowX: pf(80), ThrowY: pf(80), DetX: pf(70), DetY: pf(70),
-			FlashMs: 600, Affected: `["200"]`,
-		}})
-	}); err != nil {
+	if err := st.WriteDerivation(id, "Utility", "seed", []models.UtilityEvent{{
+		MatchID: id, Seq: 0, Tick: 150, ThrowTick: 102, Round: 1, Thrower: "100", ThrowerName: "alpha",
+		Kind: "flash", ThrowX: pf(80), ThrowY: pf(80), DetX: pf(70), DetY: pf(70),
+		FlashMs: 600, Affected: `["200"]`,
+	}}, store.Stamped(store.ReplaceUtilityTx)); err != nil {
 		t.Fatalf("seed utility: %v", err)
 	}
 	// The throw at seq 0 links the detonation at seq 2: the stored link the read takes.
-	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 0, DetSeq: 2}})
-	}); err != nil {
+	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", []models.GrenadeLink{{ThrowSeq: 0, DetSeq: 2}}, store.Stamped(store.ReplaceGrenadeLinksTx)); err != nil {
 		t.Fatalf("store links: %v", err)
 	}
 	storetest.StampAnalyzed(t, st, id)
@@ -420,9 +415,7 @@ func TestHeatEventsStoredGrenadeLinkWins(t *testing.T) {
 			PosX: pf(70), PosY: pf(70), PosZ: pf(5), DetailJSON: `{"entity":1}`},
 	})
 	// seq 1 is the second throw (102): the stored table says so, against the entity rule.
-	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 2}})
-	}); err != nil {
+	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 2}}, store.Stamped(store.ReplaceGrenadeLinksTx)); err != nil {
 		t.Fatalf("store links: %v", err)
 	}
 	storetest.StampAnalyzed(t, st, id)
@@ -474,9 +467,7 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 			PosX: pf(350), PosY: pf(350), PosZ: pf(5), DetailJSON: `{"entity":7}`},
 	})
 	// The throw at seq 2 links the detonation at seq 3: the stored link the zone roles read.
-	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 3}})
-	}); err != nil {
+	if err := st.WriteDerivation(id, "GrenadeLinks", "seed", []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 3}}, store.Stamped(store.ReplaceGrenadeLinksTx)); err != nil {
 		t.Fatalf("store links: %v", err)
 	}
 	if _, err := st.UpsertExtractedZoneSet("de_test", heatEventZoneSquares()); err != nil {
@@ -691,13 +682,11 @@ func flashPairingFixture(t *testing.T, sha string) (*store.Store, int64) {
 		{Tick: 150, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Flashbang",
 			PosX: pf(70), PosY: pf(70), PosZ: pf(5), DetailJSON: `{"entity":7}`},
 	})
-	if err := st.WriteDerivation(id, "Utility", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceUtilityTx(tx, id, []models.UtilityEvent{{
-			MatchID: id, Seq: 0, Tick: 150, ThrowTick: 102, Round: 1, Thrower: "100", ThrowerName: "alpha",
-			Kind: "flash", ThrowX: pf(80), ThrowY: pf(80), DetX: pf(70), DetY: pf(70),
-			FlashMs: 600, Affected: `["200"]`,
-		}})
-	}); err != nil {
+	if err := st.WriteDerivation(id, "Utility", "seed", []models.UtilityEvent{{
+		MatchID: id, Seq: 0, Tick: 150, ThrowTick: 102, Round: 1, Thrower: "100", ThrowerName: "alpha",
+		Kind: "flash", ThrowX: pf(80), ThrowY: pf(80), DetX: pf(70), DetY: pf(70),
+		FlashMs: 600, Affected: `["200"]`,
+	}}, store.Stamped(store.ReplaceUtilityTx)); err != nil {
 		t.Fatalf("seed utility: %v", err)
 	}
 	return st, id
@@ -736,7 +725,7 @@ func TestHeatEventsGrenadeLinksAreStoredOnly(t *testing.T) {
 		st, id := flashPairingFixture(t, "ev-stale")
 		storetest.StampAnalyzed(t, st, id)
 		// A stamp under an older fingerprint: the GrenadeLinks row is no longer current.
-		if err := st.WriteDerivation(id, "GrenadeLinks", "stale", func(*sql.Tx) error { return nil }); err != nil {
+		if err := st.WriteDerivation(id, "GrenadeLinks", "stale", struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 			t.Fatalf("stale stamp: %v", err)
 		}
 		got, err := heatEventList(st, []int64{id}, "flash_thrown", filter, all, 10, 0)

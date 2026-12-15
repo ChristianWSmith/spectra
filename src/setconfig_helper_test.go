@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"strings"
 
@@ -49,7 +48,7 @@ func stampMatchLive(st *store.Store, matchID int64) error {
 		if d == store.EncounterBuildDerivation {
 			stamp += ":" + testMapGeometryHash
 		}
-		if err := st.WriteDerivation(matchID, d, stamp, func(*sql.Tx) error { return nil }); err != nil {
+		if err := st.WriteDerivation(matchID, d, stamp, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 			return err
 		}
 	}
@@ -68,7 +67,7 @@ func stampMatchStale(st *store.Store, matchID int64) error {
 		return err
 	}
 	for d := range fps {
-		if err := st.WriteDerivation(matchID, d, "stale-"+d, func(*sql.Tx) error { return nil }); err != nil {
+		if err := st.WriteDerivation(matchID, d, "stale-"+d, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 			return err
 		}
 	}

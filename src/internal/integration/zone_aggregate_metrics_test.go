@@ -16,7 +16,6 @@ package integration_test
 //      per-player map columns.
 
 import (
-	"database/sql"
 	"math"
 	"path/filepath"
 	"testing"
@@ -93,17 +92,17 @@ func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed in
 			dcs = append(dcs, models.DamageCredit{Seq: i, Counts: true})
 		}
 	}
-	if err := st.WriteDerivation(id, "KillCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceKillCreditTx(tx, id, kcs) }); err != nil {
+	if err := st.WriteDerivation(id, "KillCredit", "seed", kcs, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit(%s): %v", path, err)
 	}
-	if err := st.WriteDerivation(id, "DamageCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceDamageCreditTx(tx, id, dcs) }); err != nil {
+	if err := st.WriteDerivation(id, "DamageCredit", "seed", dcs, store.Stamped(store.ReplaceDamageCreditTx)); err != nil {
 		t.Fatalf("ReplaceDamageCredit(%s): %v", path, err)
 	}
 	storetest.StampAnalyzed(t, st, id)
 	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(%s): %v", path, err)
 	}
-	if err := st.ReplaceEventZones(id, links, zoneLinksStampOf(t, st, id)); err != nil {
+	if err := st.WriteDerivation(id, "ZoneLinks", zoneLinksStampOf(t, st, id), links, store.Stamped(store.ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones(%s): %v", path, err)
 	}
 	return id

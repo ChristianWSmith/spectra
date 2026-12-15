@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -42,11 +41,9 @@ func TestReadGateStoreSkipsAMarkThatLandedDuringTheCompute(t *testing.T) {
 		runs++
 		// A write to the match's analysis rows lands between the gate's
 		// freshness check and the store: it marks this unit behind.
-		if err := s.WriteDerivation(sc.MatchID, "Classify", "seed", func(tx *sql.Tx) error {
-			return store.ReplaceRoundClassificationsTx(tx, sc.MatchID, []models.RoundClassification{
-				{Round: 1, Label: "test", Confidence: 1},
-			})
-		}); err != nil {
+		if err := s.WriteDerivation(sc.MatchID, "Classify", "seed", []models.RoundClassification{
+			{Round: 1, Label: "test", Confidence: 1},
+		}, store.Stamped(store.ReplaceRoundClassificationsTx)); err != nil {
 			return err
 		}
 		return inner(ctx, s, id, v, expr, sc)
@@ -102,11 +99,9 @@ func TestReadGateStoreSkipsAMarkOnAUnitWithNoRunRecord(t *testing.T) {
 		// A write to the match's analysis rows lands between the gate's
 		// stamp and the store: it marks this unit behind, but there is no
 		// run record for it to zero.
-		if err := s.WriteDerivation(sc.MatchID, "Classify", "seed", func(tx *sql.Tx) error {
-			return store.ReplaceRoundClassificationsTx(tx, sc.MatchID, []models.RoundClassification{
-				{Round: 1, Label: "test", Confidence: 1},
-			})
-		}); err != nil {
+		if err := s.WriteDerivation(sc.MatchID, "Classify", "seed", []models.RoundClassification{
+			{Round: 1, Label: "test", Confidence: 1},
+		}, store.Stamped(store.ReplaceRoundClassificationsTx)); err != nil {
 			return err
 		}
 		return inner(ctx, s, id, v, expr, sc)
@@ -152,11 +147,9 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 	if err := st.ReplaceRawMetricValues(m.ID, m.Version, scope, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if err := st.WriteDerivation(m1, "Classify", "seed", func(tx *sql.Tx) error {
-		return store.ReplaceRoundClassificationsTx(tx, m1, []models.RoundClassification{
-			{Round: 1, Label: "seed", Confidence: 1},
-		})
-	}); err != nil {
+	if err := st.WriteDerivation(m1, "Classify", "seed", []models.RoundClassification{
+		{Round: 1, Label: "seed", Confidence: 1},
+	}, store.Stamped(store.ReplaceRoundClassificationsTx)); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
 	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
@@ -169,11 +162,9 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 		runs++
 		// A second write lands mid-compute: its mark sets the already
 		// zeroed record to zero again — no run-record change to see.
-		if err := s.WriteDerivation(sc.MatchID, "Classify", "seed", func(tx *sql.Tx) error {
-			return store.ReplaceRoundClassificationsTx(tx, sc.MatchID, []models.RoundClassification{
-				{Round: 2, Label: "test", Confidence: 1},
-			})
-		}); err != nil {
+		if err := s.WriteDerivation(sc.MatchID, "Classify", "seed", []models.RoundClassification{
+			{Round: 2, Label: "test", Confidence: 1},
+		}, store.Stamped(store.ReplaceRoundClassificationsTx)); err != nil {
 			return err
 		}
 		return inner(ctx, s, id, v, expr, sc)

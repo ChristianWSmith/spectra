@@ -47,46 +47,72 @@ func (s *Store) inTx(op string, fn func(tx *sql.Tx) error) error {
 }
 
 // WriteDerivation is the ONE writer of a derivation's output for one match:
-// write runs its Replace*Tx writers and the match_derivation_stamps row for
-// (matchID, derivation) is upserted with inputHash in the SAME transaction, so
-// a stamp exists exactly when every output row of that derivation committed
-// (a failing write leaves neither). The stamp is what the freshness readers
+// apply writes its Replace*Tx rows AND the match_derivation_stamps row for
+// (matchID, derivation) with inputHash, in the SAME transaction — Stamped,
+// StampedWith andStamped[struct{}](nil) are the applies that do both, so a stamp
+// exists exactly when every output row of that derivation committed (a
+// failing write leaves neither). The stamp is what the freshness readers
 // compare against the published fingerprints: the behind facet and the metric
 // freshness predicates (stampCurrentSQL / stampsCurrentSQL in
 // derivation_freshness.go), DerivationsCurrent (the replay analysis stream's
 // currency check and the heat-event reads) and encbuild.Stale's
 // DerivationStamp comparison.
 //
+// The rows travel in the payload (StampedRows) and apply is a NAMED
+// function — Stamped adapts a table writer, or a package-level apply for
+// a writer that is not one table — so no function is captured by the op
+// and the writer's payload-mutation check covers the rows (plan 4.4).
+//
 // It is one Derived op keyed by (match, derivation): the writer replaces
 // that derivation's rows for that match wholesale, so a newer pending
 // write supersedes an older one and the last write wins — exactly what
 // two sequential transactions would leave behind.
-func (s *Store) WriteDerivation(matchID int64, derivation, inputHash string, write func(tx *sql.Tx) error) error {
+func (s *Store) WriteDerivation[T any](matchID int64, derivation, inputHash string, rows T, apply func(tx *sql.Tx, p StampedRows[T]) error) error {
 	const op = "couldn't save the derivation"
-	p := &writeDerivationPayload{matchID: matchID, derivation: derivation, inputHash: inputHash, write: write}
 	key := fmt.Sprintf("%d:%s", matchID, derivation)
-	return s.runOp(writeback.Derived(op, key, derivationWrites(derivation), p, applyWriteDerivation))
+	p := StampedRows[T]{MatchID: matchID, Derivation: derivation, InputHash: inputHash, Rows: rows}
+	return s.runOp(writeback.Derived(op, key, derivationWrites(derivation), p, apply))
 }
 
-// writeDerivationPayload is WriteDerivation's op payload: the stamp key
-// and the writer that runs beside it. The writer is built at the call
-// site and owned by the op from enqueue on — the apply captures nothing.
-type writeDerivationPayload struct {
-	matchID    int64
-	derivation string
-	inputHash  string
-	write      func(tx *sql.Tx) error
+// StampedRows is one derivation write's op payload: the rows the writer
+// replaces and the stamp key. It is data only — no function travels in
+// it — so the writer's snapshot covers every value the apply reads.
+type StampedRows[T any] struct {
+	MatchID    int64
+	Derivation string
+	InputHash  string
+	Rows       T
 }
 
-// applyWriteDerivation runs the payload's writer and upserts the stamp in
-// the same transaction (writeStampTx is the one spelling of a stamp row,
-// shared with the derivations written outside ComputeContextProgress —
-// the EncounterBuild step).
-func applyWriteDerivation(tx *sql.Tx, p *writeDerivationPayload) error {
-	if err := p.write(tx); err != nil {
-		return err
+// Stamped adapts a table writer — the *Tx writers' (tx, matchID, rows)
+// shape — into the apply that writes the rows and upserts the derivation
+// stamp in ONE transaction. What the returned function captures is the
+// writer itself, a package-level function that never changes; every
+// value the apply touches arrives in StampedRows.
+// A nil write is the no-rows case: the stamp only (a fixture that needs
+// the freshness stamp and has no row set of its own).
+func Stamped[T any](write func(tx *sql.Tx, matchID int64, rows T) error) func(tx *sql.Tx, p StampedRows[T]) error {
+	return func(tx *sql.Tx, p StampedRows[T]) error {
+		if write != nil {
+			if err := write(tx, p.MatchID, p.Rows); err != nil {
+				return err
+			}
+		}
+		return writeStampTx(tx, p.MatchID, p.Derivation, p.InputHash)
 	}
-	return writeStampTx(tx, p.matchID, p.derivation, p.inputHash)
+}
+
+// StampedWith is Stamped for a row write that is not one table: write
+// runs first, then the stamp, in the transaction — the guarantee
+// WriteDerivation exists for (a stamp exists exactly when the rows
+// committed) stays with the helper, so a custom apply writes rows only.
+func StampedWith[T any](write func(tx *sql.Tx, p StampedRows[T]) error) func(tx *sql.Tx, p StampedRows[T]) error {
+	return func(tx *sql.Tx, p StampedRows[T]) error {
+		if err := write(tx, p); err != nil {
+			return err
+		}
+		return writeStampTx(tx, p.MatchID, p.Derivation, p.InputHash)
+	}
 }
 
 // derivationWrites is WriteDerivation's table set: the tables the

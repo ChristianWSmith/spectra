@@ -1,7 +1,6 @@
 package encbuild
 
 import (
-	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -141,5 +140,5 @@ func EncounterBuildRunStamp(st *store.Store, matchID int64, geometryHash string)
 	if err != nil {
 		return err
 	}
-	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, stamp, func(*sql.Tx) error { return nil })
+	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, stamp, struct{}{}, store.Stamped[struct{}](nil))
 }

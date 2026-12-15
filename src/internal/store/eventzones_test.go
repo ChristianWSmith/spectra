@@ -91,10 +91,10 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 		t.Fatalf("effectiveZoneSetHash(dust2): %v", err)
 	}
 	linkage := []models.EventZone{{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "A", ZoneKey: 0}}
-	if err := s.ReplaceEventZones(id, linkage, hash); err != nil {
+	if err := s.WriteDerivation(id, "ZoneLinks", hash, linkage, Stamped(ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
-	if err := s.ReplaceEventZones(otherID, linkage, otherHash); err != nil {
+	if err := s.WriteDerivation(otherID, "ZoneLinks", otherHash, linkage, Stamped(ReplaceEventZonesTx)); err != nil {
 		t.Fatalf("ReplaceEventZones(other): %v", err)
 	}
 	zoneBefore, plainBefore := metricVersion(t, s, zoneMetric.ID), metricVersion(t, s, plainMetric.ID)

@@ -154,7 +154,7 @@ func TestKillCreditEquivalence(t *testing.T) {
 	}
 
 	// 2. Stored rows equal the Go output, and join back to the event row by seq.
-	if err := st.WriteDerivation(matchID, "KillCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceKillCreditTx(tx, matchID, credits) }); err != nil {
+	if err := st.WriteDerivation(matchID, "KillCredit", "seed", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
 	stored := map[int]models.KillCredit{}

@@ -185,7 +185,7 @@ func clSeedFixture(t *testing.T) clFixture {
 		t.Fatalf("GetRoundPlayerSides: %v", err)
 	}
 	credits := KillCredit(evs, sides)
-	if err := st.WriteDerivation(matchID, "KillCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceKillCreditTx(tx, matchID, credits) }); err != nil {
+	if err := st.WriteDerivation(matchID, "KillCredit", "seed", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
 	infos, err := st.GetRoundInfos(matchID)
@@ -204,7 +204,7 @@ func TestClutchEquivalence(t *testing.T) {
 	st, db, matchID := fx.st, fx.db, fx.matchID
 	evs, sides, credits, infos, players := fx.evs, fx.sides, fx.credits, fx.infos, fx.players
 	derived := Clutches(evs, credits, sides, infos, players)
-	if err := st.WriteDerivation(matchID, "Clutches", "seed", func(tx *sql.Tx) error { return store.ReplaceClutchesTx(tx, matchID, derived) }); err != nil {
+	if err := st.WriteDerivation(matchID, "Clutches", "seed", derived, store.Stamped(store.ReplaceClutchesTx)); err != nil {
 		t.Fatalf("ReplaceClutches: %v", err)
 	}
 

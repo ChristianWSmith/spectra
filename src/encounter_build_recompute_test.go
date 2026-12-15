@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -38,7 +37,7 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	if err := st.PublishMapGeometryHash(m.Map, testMapGeometryHash); err != nil {
 		t.Fatalf("PublishMapGeometryHash: %v", err)
 	}
-	if err := st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp+":"+testMapGeometryHash, func(*sql.Tx) error { return nil }); err != nil {
+	if err := st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp+":"+testMapGeometryHash, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("stamp the encounter build: %v", err)
 	}
 }
@@ -271,7 +270,7 @@ func TestRecomputeBatchClassifiesAReexportedMapAsVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprintFor: %v", err)
 	}
-	if err := st.WriteDerivation(id, store.EncounterBuildDerivation, fp+":geometry-before-reexport", func(*sql.Tx) error { return nil }); err != nil {
+	if err := st.WriteDerivation(id, store.EncounterBuildDerivation, fp+":geometry-before-reexport", struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("stamp the encounter build: %v", err)
 	}
 	// THE MISCLASSIFICATION, pinned as the setup: the SQL-only probe reads
