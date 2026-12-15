@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the extraction's database write. A run collects its database payload (map
@@ -45,6 +46,81 @@ type ExtractionWrite struct {
 	Fingerprints map[float64]map[string]string
 }
 
+// extractionPayload is ApplyExtraction's op payload: the run's database
+// payload plus the change flags the caller's pre-transaction reads
+// established (which family moved — prices, sides, weapons), so the apply
+// runs exactly the branches the comparison chose.
+type extractionPayload struct {
+	write          ExtractionWrite
+	pricesChanged  bool
+	sidesChanged   bool
+	weaponsChanged bool
+}
+
+// applyExtraction writes the payload in one transaction (the body of
+// ApplyExtraction; the class note and the two rule-input families are in
+// the method's doc below).
+func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
+	w := &p.write
+	if w.WeaponsSet {
+		if err := replaceWeaponFactsTx(tx, w.Weapons); err != nil {
+			return err
+		}
+	}
+	if p.pricesChanged || p.sidesChanged {
+		if err := writePricesTx(tx, w.Prices, w.Sides); err != nil {
+			return err
+		}
+	}
+	if p.pricesChanged {
+		// The rule-input marking: prices move the round classes (see the method doc).
+		if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
+			return err
+		}
+	}
+	// The prospective fingerprints commit HERE, beside the price rows they
+	// were computed from — one transaction, no window in which the prices
+	// are new and the published "current" fingerprints are not.
+	if w.Fingerprints != nil {
+		if err := publishFingerprintsTx(tx, w.Fingerprints); err != nil {
+			return err
+		}
+	}
+	if p.weaponsChanged {
+		// Weapon-only marking: metrics behind, nothing published.
+		if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
+			return err
+		}
+	}
+	// The pack writes come LAST inside the transaction: their failure is the
+	// one forced mid-apply error a test can reach, and it must roll back the
+	// price rows AND their fingerprint publish together (the atomicity the
+	// Fingerprints field exists to guarantee).
+	for _, pack := range w.Packs {
+		if err := upsertMapPackTx(tx, pack.Pack); err != nil {
+			return err
+		}
+		if _, err := upsertExtractedZoneSetTx(tx, pack.Pack.Map, pack.Zones); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM extraction_pending WHERE id = 1`); err != nil {
+		return fmt.Errorf("couldn't save the extraction: %w", err)
+	}
+	return nil
+}
+
+// extractionWrites is ApplyExtraction's table set: the two rule-input
+// families it writes (prices and weapons), the config row the rule-input
+// marking seeds, the fingerprint publish and the metrics that publish
+// bumps, the pack and zone-set rows, the ZoneLinks stamps a changed zone
+// set deletes, and the pending marker the apply clears.
+var extractionWrites = append([]string{
+	"weapons", "equipment_prices", "analysis_config", "analysis_fingerprints",
+	"map_packs", "zone_sets", "zone_set_zones",
+	"match_derivation_stamps", "extraction_pending",
+}, metricBumpTables...)
+
 // ApplyExtraction writes the run's payload in ONE transaction and reports
 // whether the run MOVED the published analysis fingerprints (rulesChanged —
 // the flag the frontend's extractAll wrapper reads to kick exactly one
@@ -72,6 +148,17 @@ type ExtractionWrite struct {
 // (MarkExtractionPending) is cleared in the same transaction, so a complete
 // apply never leaves a stale marker behind. Any error rolls the whole
 // payload back and reports rulesChanged false.
+//
+// CLASS (step 2.8): the plan's §2.2 inventory lists this write as
+// Durable, and it is classified Derived here for one reason — this
+// transaction carries a DELIBERATELY REACHABLE failure (the invalid-pack
+// refusal, which the pack writes raise on purpose and a test drives to
+// pin the rollback), and a Durable op that fails its retry halts the
+// whole writer (writeback's TestDurableRetryFailureHalts), turning an
+// expected refusal into a dead store. Derived keeps today's behavior:
+// the caller gets the apply's error, the writer runs on. Reclassify to
+// Durable when Phase 3.6's pre-validation moves the pack gate out of the
+// apply, so nothing expected can fail inside it.
 func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error) {
 	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
 		return false, nil
@@ -104,59 +191,12 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		}
 		weaponsChanged = !sameWeaponFacts(old, w.Weapons)
 	}
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return false, fmt.Errorf("couldn't save the extraction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if w.WeaponsSet {
-		if err := replaceWeaponFactsTx(tx, w.Weapons); err != nil {
-			return false, err
-		}
-	}
-	if pricesChanged || sidesChanged {
-		if err := writePricesTx(tx, w.Prices, w.Sides); err != nil {
-			return false, err
-		}
-	}
-	if pricesChanged {
-		// The rule-input marking: prices move the round classes (see the function doc).
-		if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
-			return false, err
-		}
-	}
-	// The prospective fingerprints commit HERE, beside the price rows they
-	// were computed from — one transaction, no window in which the prices
-	// are new and the published "current" fingerprints are not.
-	if w.Fingerprints != nil {
-		if err := publishFingerprintsTx(tx, w.Fingerprints); err != nil {
-			return false, err
-		}
-	}
-	if weaponsChanged {
-		// Weapon-only marking: metrics behind, nothing published.
-		if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
-			return false, err
-		}
-	}
-	// The pack writes come LAST inside the transaction: their failure is the
-	// one forced mid-apply error a test can reach, and it must roll back the
-	// price rows AND their fingerprint publish together (the atomicity the
-	// Fingerprints field exists to guarantee).
-	for _, p := range w.Packs {
-		if err := upsertMapPackTx(tx, p.Pack); err != nil {
-			return false, err
-		}
-		if _, err := upsertExtractedZoneSetTx(tx, p.Pack.Map, p.Zones); err != nil {
-			return false, err
-		}
-	}
-	if _, err := tx.Exec(`DELETE FROM extraction_pending WHERE id = 1`); err != nil {
-		return false, fmt.Errorf("couldn't save the extraction: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("couldn't save the extraction: %w", err)
+	p := &extractionPayload{write: w, pricesChanged: pricesChanged, sidesChanged: sidesChanged, weaponsChanged: weaponsChanged}
+	// Unkeyed: every run's payload is a distinct set of rows and the
+	// caller's rulesChanged answer is its own, so nothing here may
+	// coalesce away.
+	if err := s.runOp(writeback.Derived("apply extraction", "apply-extraction", extractionWrites, p, applyExtraction)); err != nil {
+		return false, err
 	}
 	return pricesChanged, nil
 }
@@ -188,17 +228,34 @@ func sameWeaponFacts(old []WeaponFact, next []WeaponFact) bool {
 	return true
 }
 
-// MarkExtractionPending records that the files of a run were promoted but its database payload
-// was not applied: the asset check reports the extraction incomplete until a run applies. It is
-// written outside the failed transaction, so it survives a restart. Cleared by ApplyExtraction.
-func (s *Store) MarkExtractionPending(reason string) error {
-	_, err := s.db.Exec(`INSERT INTO extraction_pending (id, reason, marked_at) VALUES (1, ?, ?)
+// markExtractionPendingPayload is MarkExtractionPending's op payload.
+type markExtractionPendingPayload struct {
+	reason string
+}
+
+// applyMarkExtractionPending records the pending marker through its own
+// transaction (it survives a restart because the marker is written even
+// when the extraction's own transaction rolled back).
+func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) error {
+	if _, err := tx.Exec(`INSERT INTO extraction_pending (id, reason, marked_at) VALUES (1, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET reason = excluded.reason, marked_at = excluded.marked_at`,
-		reason, time.Now())
-	if err != nil {
+		p.reason, time.Now()); err != nil {
 		return fmt.Errorf("couldn't record the pending extraction: %w", err)
 	}
 	return nil
+}
+
+// MarkExtractionPending records that the files of a run were promoted but its database payload
+// was not applied: the asset check reports the extraction incomplete until a run applies. It is
+// written outside the failed transaction, so it survives a restart. Cleared by ApplyExtraction.
+//
+// Durable: losing the marker would let a half-applied extraction read as
+// complete. It never coalesces — each marker carries its own reason and
+// timestamp, and a run's marker must land whatever else is queued.
+func (s *Store) MarkExtractionPending(reason string) error {
+	p := &markExtractionPendingPayload{reason: reason}
+	return s.runOp(writeback.Durable("mark-extraction-pending", "couldn't record the pending extraction", "",
+		[]string{"extraction_pending"}, p, applyMarkExtractionPending))
 }
 
 // ExtractionPending reports whether a promoted run's database payload is still unapplied, and the

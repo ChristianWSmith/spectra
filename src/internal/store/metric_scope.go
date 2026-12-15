@@ -498,6 +498,11 @@ func touchesAnyOf(touched string, tables []string) bool {
 // declares them in its op's Writes — the read fence trusts that list.
 var metricMarkTables = []string{"metrics", "metric_values", "metric_runs", "metric_mark_seq"}
 
+// metricBumpTables is the narrower set bumpRuleAffectedMetrics reaches:
+// it bumps metrics.version (and its dependents' through metric_deps) and
+// writes nothing else — the unit stores are untouched by a rule bump.
+var metricBumpTables = []string{"metrics"}
+
 // markMatchWritesBehind is the write-side freshness hook (03-QUERIES §4, B4):
 // a write that changed tables of one match marks behind every metric whose
 // touched set holds one of them. A library-wide metric goes behind as a whole;
