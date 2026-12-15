@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // SetMetricEnabled turns one metric on or off. Disabling is a soft delete: the row, its stored
@@ -12,72 +14,135 @@ import (
 // A metric can be disabled only where a delete would be allowed, with one difference: a disabled
 // metric that reads it does not block, since it is not computed either. Components always block.
 // It can be enabled only when every metric it reads is enabled. A refusal writes nothing.
+//
+// The rules run twice: pre-enqueue on the fence (metricToggleGate over
+// fencedReads), so a refusal returns before any op exists and an
+// already-final switch returns without enqueueing anything, and again
+// inside the apply on the transaction as the race backstop — the same
+// gate either way (plan 4.5 item 1; admission locks are Phase 3.9).
 func (s *Store) SetMetricEnabled(id int64, enabled bool) error {
-	tx, err := s.db.Begin()
+	changed, err := metricToggleGate(fencedReads{s}, id, enabled)
+	if err != nil {
+		return err
+	}
+	if !changed {
+		return nil
+	}
+	p := metricEnableOp{ID: id, Enabled: enabled, out: &metricEnableResult{}}
+	tk, err := s.enqueue(writeback.Durable(
+		"metric.enable", "metric.enable", fmt.Sprintf("%d", id), []string{"metrics"}, p, applyMetricEnable,
+	))
 	if err != nil {
 		return fmt.Errorf("couldn't change the metric: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	if werr := tk.Wait(); werr != nil {
+		// The apply wrote its error inside the apply that resolved the
+		// ticket, so this read is ordered after it; a failure with no
+		// recorded apply error wears the writer's error.
+		if p.out.Err != nil {
+			return p.out.Err
+		}
+		return fmt.Errorf("couldn't change the metric: %w", werr)
+	}
+	return nil
+}
+
+// metricEnableOp is SetMetricEnabled's payload: the switch's target
+// state, owned by the op from enqueue on.
+type metricEnableOp struct {
+	ID      int64
+	Enabled bool
+	out     *metricEnableResult
+}
+
+// metricEnableResult carries the apply's own error back to the caller,
+// returned unwrapped (the inTx rule).
+type metricEnableResult struct {
+	Err error
+}
+
+// metricToggleGate reads the switch's current state and enforces the
+// enable/disable rules over an arbitrary read surface. It reports
+// changed=false when the row is already in the requested state (a
+// no-op, nothing to write) and returns ErrNotFound for an unknown id;
+// every refusal names what keeps the switch from moving.
+func metricToggleGate(q rowQuerier, id int64, enabled bool) (bool, error) {
 	var name string
 	var cur int
-	if err := tx.QueryRow(`SELECT name, enabled FROM metrics WHERE id = ?`, id).Scan(&name, &cur); err != nil {
+	if err := q.QueryRow(`SELECT name, enabled FROM metrics WHERE id = ?`, id).Scan(&name, &cur); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
+			return false, ErrNotFound
 		}
-		return fmt.Errorf("couldn't change the metric: %w", err)
+		return false, fmt.Errorf("couldn't change the metric: %w", err)
 	}
 	if (cur != 0) == enabled {
-		return nil
+		return false, nil
 	}
 	if enabled {
-		blockers, err := namesOf(tx,
+		blockers, err := namesOf(q,
 			`SELECT d.dep_name FROM metric_deps d
 				WHERE d.metric_id = ? AND EXISTS (SELECT 1 FROM metrics x WHERE x.name = d.dep_name AND x.enabled = 0)
 				ORDER BY d.dep_name`, id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if len(blockers) > 0 {
-			return fmt.Errorf("can't enable %q: it reads the disabled metric %s — enable that first", name, strings.Join(blockers, ", "))
+			return false, fmt.Errorf("can't enable %q: it reads the disabled metric %s — enable that first", name, strings.Join(blockers, ", "))
 		}
 	} else {
-		readers, err := namesOf(tx,
+		readers, err := namesOf(q,
 			`SELECT m.name FROM metric_deps d JOIN metrics m ON m.id = d.metric_id
 				WHERE d.dep_name = ? AND m.enabled = 1 ORDER BY m.name`, name)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if len(readers) > 0 {
-			return fmt.Errorf("can't disable %q: %s read it — edit or disable those first", name, strings.Join(readers, ", "))
+			return false, fmt.Errorf("can't disable %q: %s read it — edit or disable those first", name, strings.Join(readers, ", "))
 		}
-		comps, err := referrersOf(tx, "metric", name, "")
+		comps, err := referrersOf(q, "metric", name, "")
 		if err != nil {
-			return err
+			return false, err
 		}
 		if len(comps) > 0 {
-			return fmt.Errorf("can't disable %q: the components %s use it", name, strings.Join(comps, ", "))
+			return false, fmt.Errorf("can't disable %q: the components %s use it", name, strings.Join(comps, ", "))
 		}
 	}
-	on := 0
-	if enabled {
-		on = 1
-	}
-	if _, err := tx.Exec(`UPDATE metrics SET enabled = ? WHERE id = ?`, on, id); err != nil {
-		return fmt.Errorf("couldn't change the metric: %w", err)
-	}
-	// Enabling marks the metric and its dependents behind, so the next read
-	// recomputes whatever changed while it was off (no compute happens here).
-	if enabled {
-		if err := bumpMetricAndDependents(tx, id); err != nil {
-			return err
+	return true, nil
+}
+
+// applyMetricEnable is the switch's write: the gate on the
+// transaction's own view, then the UPDATE — and, when enabling, the
+// version bump that marks the metric and its dependents behind (so the
+// next read recomputes whatever changed while it was off; no compute
+// happens here). It reads only through tx.
+func applyMetricEnable(tx *sql.Tx, p metricEnableOp) error {
+	var err error
+	changed, gerr := metricToggleGate(tx, p.ID, p.Enabled)
+	switch {
+	case gerr != nil:
+		err = gerr
+	case !changed:
+		// Someone else's write already settled the switch; nothing to do.
+	default:
+		on := 0
+		if p.Enabled {
+			on = 1
+		}
+		if _, e := tx.Exec(`UPDATE metrics SET enabled = ? WHERE id = ?`, on, p.ID); e != nil {
+			err = fmt.Errorf("couldn't change the metric: %w", e)
+		} else if p.Enabled {
+			err = bumpMetricAndDependents(tx, p.ID)
 		}
 	}
-	return tx.Commit()
+	if p.out != nil {
+		p.out.Err = err
+	}
+	return err
 }
 
 // namesOf runs a one-column text query and returns its values in row order.
-func namesOf(tx *sql.Tx, q string, args ...any) ([]string, error) {
-	rows, err := tx.Query(q, args...)
+func namesOf(q rowQuerier, query string, args ...any) ([]string, error) {
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't check the metric: %w", err)
 	}
