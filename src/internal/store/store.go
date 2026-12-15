@@ -157,7 +157,7 @@ func Open(path string) (*Store, error) {
 	s.w = writeback.New(db, writeback.Options{
 		Mode:      writebackMode(),
 		OnApplied: s.overlay.onApplied,
-		OnDrop:    s.overlay.onDrop,
+		OnDrop:    s.droppedOp,
 	})
 	// fail closes everything Open has created so far, in Close's order —
 	// the writer first (it seals admission and drains through the write

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"log"
 	"math/rand"
 	"os"
 	"strconv"
@@ -40,6 +41,16 @@ const testDropEnv = "SPECTRA_TEST_DROP_OPS"
 // keeps the rows it had before the attempt.
 func failInjectedApply(_ *sql.Tx, _ any) error {
 	return errors.New("injected write failure")
+}
+
+// droppedOp is the writer's OnDrop hook (store.go wires it): it logs
+// every dropped Derived op — the one line a lost write leaves in
+// production, and what the derived-drop differential test reads back to
+// name the ops its seed injected (plan 6.8) — then hands the op to the
+// metric tenant's overlay, which only cares about its own.
+func (s *Store) droppedOp(op writeback.Op, seq uint64, err error) {
+	log.Printf("writeback: dropped op tenant=%q key=%q: %v", op.Tenant, op.Key, err)
+	s.overlay.onDrop(op, seq, err)
 }
 
 // dropFault is the process-wide selector state: tests set and clear the

@@ -1391,7 +1391,7 @@ func applyRebuildCareer(tx *sql.Tx, p *rebuildCareerPayload) error {
 // the career-grain metric rows and marks it clears beside it
 // (invalidateCareerValues — it moves no metric's version, only the unit
 // stores and the mark axis).
-var careerWrites = []string{"player_career", "metric_values", "metric_runs", "metric_mark_seq"}
+var careerWrites = []string{careerTable, "metric_values", "metric_runs", "metric_mark_seq"}
 
 // rebuildCareer runs the rollup rebuild as one Derived op: the rollup is
 // recomputable from the stored rows at any time, so a pending rebuild is
@@ -1407,7 +1407,7 @@ var careerWrites = []string{"player_career", "metric_values", "metric_runs", "me
 // write stops the rollup instead of folding rows it never replaced.
 func (s *Store) rebuildCareer(steamIDs []string) error {
 	p := &rebuildCareerPayload{steamIDs: steamIDs}
-	if _, err := s.enqueue(writeback.Derived("rebuild career", "", careerWrites, p, applyRebuildCareer)); err != nil {
+	if _, err := s.enqueue(writeback.Derived(careerRebuildOp, "", careerWrites, p, applyRebuildCareer)); err != nil {
 		return fmt.Errorf("rebuild career: %w", err)
 	}
 	return nil

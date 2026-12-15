@@ -367,6 +367,17 @@ func unitStampFrom(ctx context.Context) (store.UnitStamp, bool) {
 // stores the rows through StoreRawMetricValuesBack; RunRaw keeps the
 // synchronous store for the sweep and the eager test reference.
 func ComputeRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) ([]store.RawMetricRow, error) {
+	// §4.4's career chain: a statement that reads the career rollup
+	// builds on rebuildCareer's write. Fence it before anything runs —
+	// a pending rebuild must commit first (read-your-writes, which the
+	// synchronous path used to give for free), and a rebuild that was
+	// LOST stops the compute with ErrDropped instead of letting the
+	// statement store values fresh over rows it never refreshed. The
+	// fence is table-driven from the statement, so a metric that does
+	// not read the rollup pays only the memoized extraction.
+	if err := st.FenceCareerRollup(ctx, expr); err != nil {
+		return nil, fmt.Errorf("the career rollup: %w", err)
+	}
 	supplied := rawSuppliedFor(scope)
 	g, perr, err := GateSQL(expr, rawExists(st), supplied)
 	if err != nil {
