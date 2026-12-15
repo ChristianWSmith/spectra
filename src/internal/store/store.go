@@ -75,6 +75,13 @@ type Store struct {
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
 	gate ValueReadGate
+	// ids is the app-side id allocator (plan 4.5 item 2, step 3.6): every
+	// create that returns a generated integer id takes it from here before
+	// its op is enqueued, and the apply inserts that explicit id. Seeded in
+	// Open after the journal replay and before the restart repair, so a
+	// replayed row's id is already counted. nil only for a Store that
+	// failed before Open seeded it — when nothing can create a row.
+	ids *idAlloc
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database
@@ -131,7 +138,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
-	s := &Store{db: db, inMem: path == ":memory:"}
+	s := &Store{db: db, inMem: path == ":memory:", ids: newIDAlloc()}
 	// The writer exists first: from here it is the only thing that begins
 	// transactions on s.db for the writes below (plan 2.8), and every op
 	// Open admits is waited for before the next one is queued.
@@ -162,6 +169,13 @@ func Open(path string) (*Store, error) {
 	// prefix and seed the sequence counter — before the repair and the
 	// backfill (see startJournal for the ordering choice).
 	if err := s.startJournal(pre, path); err != nil {
+		return fail(err)
+	}
+	// Plan 3.5 step 8 — the id counters, seeded from the tables' MAX(id)
+	// now that replay has applied every record that carries an id: the
+	// repair below and every later create take their ids from here, never
+	// from AUTOINCREMENT (plan 4.5 item 2, ids.go).
+	if err := s.seedIDs(); err != nil {
 		return fail(err)
 	}
 	if err := s.repairInterruptedJobs(); err != nil {

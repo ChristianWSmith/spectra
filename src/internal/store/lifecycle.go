@@ -52,8 +52,9 @@ func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 	return p.id, p.found, nil
 }
 
-// createMatchRowPayload is CreateMatchRow's op payload; id is filled by
-// the apply (the inserted row's id is only known inside its transaction).
+// createMatchRowPayload is CreateMatchRow's op payload; ID is the id the
+// allocator handed out at enqueue (plan 4.5 item 2), so the apply inserts
+// it explicitly instead of asking AUTOINCREMENT for one.
 type createMatchRowPayload struct {
 	Path string
 	SHA  string
@@ -65,12 +66,15 @@ type createMatchRowPayload struct {
 // that read the match header behind, in its own transaction.
 func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 	res, err := tx.Exec(
-		`INSERT INTO matches (path, sha256, size, status, imported_at) VALUES (?, ?, ?, ?, ?)`,
-		scrub(p.Path), scrub(p.SHA), p.Size, models.StatusQueued, time.Now(),
+		`INSERT INTO matches (id, path, sha256, size, status, imported_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		idArg(p.ID), scrub(p.Path), scrub(p.SHA), p.Size, models.StatusQueued, time.Now(),
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't create the match: %w", err)
 	}
+	// The row's own id: the allocator's when the payload carries one, and
+	// SQLite's own for a replayed record written before ids moved into the
+	// app — either way the mark must name the row that now exists.
 	id, err := res.LastInsertId()
 	if err != nil {
 		return fmt.Errorf("couldn't create the match: %w", err)
@@ -78,7 +82,6 @@ func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 	if err := markTableWriteBehind(tx, id, "matches"); err != nil {
 		return fmt.Errorf("couldn't create the match: %w", err)
 	}
-	p.ID = id
 	return nil
 }
 
@@ -91,7 +94,7 @@ var createMatchRowWrites = append([]string{"matches"}, metricMarkTables...)
 // marks the metrics that read that header behind — a metric counting or
 // aggregating matches must not keep serving a library without the new row.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
-	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size}
+	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size, ID: s.ids.next("matches")}
 	if err := s.runOp(writeback.Durable("create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow)); err != nil {
 		return 0, err
 	}
@@ -208,7 +211,8 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	return s.RebuildCareerFor(p.players)
 }
 
-// createJobPayload is CreateJob's op payload (id filled by the apply).
+// createJobPayload is CreateJob's op payload: the id the allocator
+// handed out at enqueue (plan 4.5 item 2), inserted explicitly by the apply.
 type createJobPayload struct {
 	Kind string
 	Path string
@@ -217,25 +221,20 @@ type createJobPayload struct {
 
 // applyCreateJob inserts the queued job row through its own transaction.
 func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
-	res, err := tx.Exec(
-		`INSERT INTO jobs (kind, path, status, stage, progress, error, created_at, match_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		scrub(p.Kind), scrub(p.Path), models.JobQueued, models.StageQueued, 0.0, "", time.Now(), int64(0),
+	_, err := tx.Exec(
+		`INSERT INTO jobs (id, kind, path, status, stage, progress, error, created_at, match_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		idArg(p.ID), scrub(p.Kind), scrub(p.Path), models.JobQueued, models.StageQueued, 0.0, "", time.Now(), int64(0),
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't create the job: %w", err)
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return fmt.Errorf("couldn't create the job: %w", err)
-	}
-	p.ID = id
 	return nil
 }
 
 // CreateJob inserts a queued job for path and returns its id.
 func (s *Store) CreateJob(kind, path string) (int64, error) {
-	p := &createJobPayload{Kind: kind, Path: path}
+	p := &createJobPayload{Kind: kind, Path: path, ID: s.ids.next("jobs")}
 	if err := s.runOp(writeback.Durable("create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob)); err != nil {
 		return 0, err
 	}

@@ -493,11 +493,15 @@ func metricNameFree(q rowQuerier, name string) error {
 // insertMetric is the INSERT of a new definition: it runs on the save's
 // transaction. direction is the catalog's side a larger value favours;
 // the empty one never lands — metricDirection normalizes it to neutral
-// on a create, so the column keeps its vocabulary.
-func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
+// on a create, so the column keeps its vocabulary. id is the row's id,
+// taken from the allocator at enqueue (plan 4.5 item 2); 0 means a
+// record written before ids moved into the app, and SQLite assigns one
+// (see idArg).
+func insertMetric(q metricsExec, m models.MetricRow, id int64) (int64, error) {
 	res, err := q.Exec(
-		`INSERT INTO metrics (name, title, short_name, expr, run_expr, format, doc, direction, origin, plugin_id, touched, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO metrics (id, name, title, short_name, expr, run_expr, format, doc, direction, origin, plugin_id, touched, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		idArg(id),
 		scrub(m.Name), scrub(m.Title), scrub(m.ShortName), scrub(m.Expr), scrub(m.RunExpr),
 		scrub(m.Format), scrub(m.Doc), metricDirection(m.Direction, "neutral"), scrub(m.Origin), scrub(m.PluginID),
 		touchedColumn(m.Touched), time.Now(),
@@ -508,7 +512,7 @@ func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 		}
 		return 0, fmt.Errorf("couldn't save the metric: %w", err)
 	}
-	id, err := res.LastInsertId()
+	id, err = res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("couldn't save the metric: %w", err)
 	}
@@ -759,6 +763,10 @@ type metricSaveOp struct {
 	Deps         []string
 	SemanticBump bool
 	Ov           *MetricOverrideWrite
+	// NewID is the row id the allocator handed out for a CREATE (m.ID is
+	// 0 on a create — it is the update's key, so the new row's id travels
+	// beside it), inserted explicitly by the apply (plan 4.5 item 2).
+	NewID int64
 	// RunExpr and Touched are M's json:"-" inputs: both feed the save's
 	// INSERT/UPDATE but never marshal with MetricRow (they are internal
 	// to the frontend contract), so the record carries them in their own
@@ -805,7 +813,7 @@ func applyMetricSave(tx *sql.Tx, p metricSaveOp) error {
 		err = updateMetric(tx, p.M, p.Ov != nil)
 		id = p.M.ID
 	} else {
-		id, err = insertMetric(tx, p.M)
+		id, err = insertMetric(tx, p.M, p.NewID)
 	}
 	if err == nil {
 		err = replaceMetricDeps(tx, id, p.Deps)
@@ -846,6 +854,12 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 		return models.MetricRow{}, err
 	}
 	p := metricSaveOp{M: m, Deps: deps, SemanticBump: semanticBump, Ov: ov, RunExpr: m.RunExpr, Touched: m.Touched, out: &metricSaveResult{}}
+	if m.ID == 0 {
+		// A create's row id comes from the allocator (plan 4.5 item 2):
+		// m.ID stays 0 — it is the update's key — and the new id travels
+		// in NewID for the apply to insert.
+		p.NewID = s.ids.next("metrics")
+	}
 	tk, err := s.enqueue(writeback.Durable(
 		"metric.save", "metric.save", m.Name, metricSaveWrites(ov), p, applyMetricSave,
 	))

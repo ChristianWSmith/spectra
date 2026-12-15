@@ -180,6 +180,9 @@ type saveComponentPayload struct {
 	Name     string
 	Source   string
 	Refs     ComponentRefs
+	// NewID is the row id the allocator reserved for a create (plan 4.5
+	// item 2); original == "" is what makes this save a create.
+	NewID    int64
 	out      ComponentRow
 	dup      bool
 	notFound bool
@@ -196,7 +199,8 @@ func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 	now := time.Now()
 	if original == "" {
 		if _, err := tx.Exec(
-			`INSERT INTO components (name, source, created_at, updated_at) VALUES (?, ?, ?, ?)`, name, source, now, now,
+			`INSERT INTO components (id, name, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+			idArg(p.NewID), name, source, now, now,
 		); err != nil {
 			if isUniqueErr(err) {
 				p.dup = true
@@ -269,6 +273,9 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 		return ComponentRow{}, err
 	}
 	p := &saveComponentPayload{Original: original, Name: name, Source: source, Refs: refs}
+	if original == "" {
+		p.NewID = s.ids.next("components")
+	}
 	if err := s.runOp(writeback.Durable("save-component", "couldn't save the component", "",
 		saveComponentWrites, p, applySaveComponent)); err != nil {
 		return ComponentRow{}, err

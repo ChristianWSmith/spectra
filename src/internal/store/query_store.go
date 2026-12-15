@@ -638,6 +638,10 @@ const (
 // console run, owned by the op from enqueue on.
 type appendQueryHistoryPayload struct {
 	E models.QueryHistoryRow
+	// NewID is the row id the allocator handed out at enqueue (plan 4.5
+	// item 2); the trim below keeps the newest rows by id, which is
+	// exactly what a monotonic allocation gives it.
+	NewID int64
 }
 
 // applyAppendQueryHistory records one console run and trims the table
@@ -647,7 +651,8 @@ type appendQueryHistoryPayload struct {
 func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
 	e := p.E
 	if _, err := tx.Exec(
-		`INSERT INTO query_history (`+queryHistoryCols+`) VALUES (?, ?, ?, ?, ?)`,
+		`INSERT INTO query_history (id, `+queryHistoryCols+`) VALUES (?, ?, ?, ?, ?, ?)`,
+		idArg(p.NewID),
 		scrub(e.SQL), e.MS, e.Rows, b2i(e.OK), e.RanAt,
 	); err != nil {
 		return fmt.Errorf("couldn't save the query history: %w", err)
@@ -671,7 +676,7 @@ func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 	if e.RanAt.IsZero() {
 		e.RanAt = time.Now()
 	}
-	p := &appendQueryHistoryPayload{E: e}
+	p := &appendQueryHistoryPayload{E: e, NewID: s.ids.next("query_history")}
 	return s.runOp(writeback.Durable("append-query-history", "couldn't save the query history", "",
 		[]string{"query_history"}, p, applyAppendQueryHistory))
 }
@@ -841,7 +846,7 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // description are validated by the QueryService — the store only guards
 // the unique-name constraint and the NOT NULL columns.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
-	p := &saveQueryPayload{Name: name, Query: query, Description: description}
+	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: s.ids.next("saved_queries")}
 	if err := s.runOp(writeback.Durable("save-query", "couldn't save the query", "",
 		[]string{"saved_queries"}, p, applySaveQuery)); err != nil {
 		return models.SavedQueryRow{}, err
@@ -852,13 +857,15 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 	return p.out, nil
 }
 
-// saveQueryPayload is SaveQuery's op payload: the row to insert, whether
-// the name collided (the caller's friendly refusal), and the stored row
-// the apply read back through its own transaction.
+// saveQueryPayload is SaveQuery's op payload: the row to insert, the id
+// the allocator reserved for it (plan 4.5 item 2), whether the name
+// collided (the caller's friendly refusal), and the stored row the apply
+// read back through its own transaction.
 type saveQueryPayload struct {
 	Name        string
 	Query       string
 	Description string
+	NewID       int64
 	dup         bool
 	out         models.SavedQueryRow
 }
@@ -871,7 +878,8 @@ type saveQueryPayload struct {
 // the whole writer (plan 4.2).
 func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
 	res, err := tx.Exec(
-		`INSERT INTO saved_queries (`+savedQueryCols+`) VALUES (?, ?, ?, ?)`,
+		`INSERT INTO saved_queries (id, `+savedQueryCols+`) VALUES (?, ?, ?, ?, ?)`,
+		idArg(p.NewID),
 		scrub(p.Name), scrub(p.Description), scrub(p.Query), time.Now(),
 	)
 	if err != nil {

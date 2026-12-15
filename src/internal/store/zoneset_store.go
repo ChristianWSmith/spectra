@@ -356,11 +356,13 @@ func saveUserZoneSetGate(q rowQuerier, set models.ZoneSet) (zoneSetOrigin, error
 }
 
 // saveUserZoneSetPayload is SaveUserZoneSet's op payload: the validated
-// set to create or replace, and — filled by the apply — the id of the set
-// it wrote (the INSERT mints it inside the transaction).
+// set to create or replace, the id the allocator reserved for a create
+// (set.ID stays 0 — it is the update's key — plan 4.5 item 2), and —
+// filled by the apply — the id of the set it wrote.
 type saveUserZoneSetPayload struct {
-	Set models.ZoneSet
-	ID  int64
+	Set   models.ZoneSet
+	NewID int64
+	ID    int64
 }
 
 // zoneSetOpWrites is the table set of EVERY zone-set write: the five
@@ -422,8 +424,8 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 	}
 	now := time.Now()
 	if set.ID == 0 {
-		res, err := tx.Exec(`INSERT INTO zone_sets (name, map, origin, plugin_id, created_at, updated_at)
-			VALUES (?, ?, 'user', '', ?, ?)`, set.Name, set.Map, now, now)
+		res, err := tx.Exec(`INSERT INTO zone_sets (id, name, map, origin, plugin_id, created_at, updated_at)
+			VALUES (?, ?, ?, 'user', '', ?, ?)`, idArg(p.NewID), set.Name, set.Map, now, now)
 		if err != nil {
 			return fmt.Errorf("couldn't save the zone set: %w", err)
 		}
@@ -478,6 +480,9 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		return models.ZoneSet{}, err
 	}
 	p := &saveUserZoneSetPayload{Set: set}
+	if set.ID == 0 {
+		p.NewID = s.ids.next("zone_sets")
+	}
 	if err := s.runOp(writeback.Durable("save-user-zone-set", "couldn't save the zone set", "",
 		zoneSetOpWrites, p, applySaveUserZoneSet)); err != nil {
 		return models.ZoneSet{}, err
@@ -643,11 +648,13 @@ func (s *Store) DeleteZoneSet(id int64) error {
 }
 
 // upsertExtractedZoneSetPayload is UpsertExtractedZoneSet's op payload:
-// the map's zones, and — filled by the apply — the set id it wrote (the
-// INSERT mints it inside the transaction).
+// the map's zones, the id the allocator reserved for a create (plan 4.5
+// item 2 — a re-extraction that finds the set already there skips it),
+// and — filled by the apply — the set id it wrote.
 type upsertExtractedZoneSetPayload struct {
 	MapName string
 	Zones   []models.Zone
+	NewID   int64
 	ID      int64
 }
 
@@ -655,7 +662,7 @@ type upsertExtractedZoneSetPayload struct {
 // op's own transaction (upsertExtractedZoneSetTx is the body the
 // extraction batch also runs inside its transaction).
 func applyUpsertExtractedZoneSet(tx *sql.Tx, p *upsertExtractedZoneSetPayload) error {
-	id, err := upsertExtractedZoneSetTx(tx, p.MapName, p.Zones)
+	id, err := upsertExtractedZoneSetTx(tx, p.MapName, p.Zones, p.NewID)
 	if err != nil {
 		return err
 	}
@@ -678,7 +685,7 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 	if !mappack.IsMapName(mapName) {
 		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
 	}
-	p := &upsertExtractedZoneSetPayload{MapName: mapName, Zones: zones}
+	p := &upsertExtractedZoneSetPayload{MapName: mapName, Zones: zones, NewID: s.ids.next("zone_sets")}
 	if err := s.runOp(writeback.Durable("upsert-extracted-zone-set", "couldn't save the extracted zones", "",
 		zoneSetOpWrites, p, applyUpsertExtractedZoneSet)); err != nil {
 		return 0, err
@@ -688,7 +695,7 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 
 // upsertExtractedZoneSetTx is UpsertExtractedZoneSet inside the caller's transaction (the
 // extraction batch). The map's name is checked by the caller.
-func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (int64, error) {
+func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone, newID int64) (int64, error) {
 	// Captured before the shipped zones are replaced (zoneSetChanged's contract): a
 	// re-extraction that writes the same zones changes nothing and marks nothing behind.
 	before, err := captureZoneSetSnapshot(tx, mapName)
@@ -704,8 +711,8 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 		if err != nil {
 			return 0, err
 		}
-		res, err := tx.Exec(`INSERT INTO zone_sets (name, map, origin, plugin_id, created_at, updated_at)
-			VALUES (?, ?, 'extracted', '', ?, ?)`, name, mapName, now, now)
+		res, err := tx.Exec(`INSERT INTO zone_sets (id, name, map, origin, plugin_id, created_at, updated_at)
+			VALUES (?, ?, ?, 'extracted', '', ?, ?)`, idArg(newID), name, mapName, now, now)
 		if err != nil {
 			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 		}

@@ -61,7 +61,10 @@ var pluginComponentWrites = []string{"components", "component_refs"}
 type pluginComponentsOp struct {
 	PluginID string
 	Defs     []PluginComponentDef
-	out      *pluginComponentsResult
+	// IDs is the id range the allocator reserved for the defs' rows
+	// (plan 4.5 item 2), aligned with Defs.
+	IDs []int64
+	out *pluginComponentsResult
 }
 
 type pluginComponentsDeleteOp struct {
@@ -81,7 +84,7 @@ func applyReplacePluginComponents(tx *sql.Tx, p pluginComponentsOp) error {
 	if e := checkPluginComponentNames(tx, p.PluginID, p.Defs); e != nil {
 		err = e
 	} else {
-		err = replacePluginComponentsTx(tx, p.PluginID, p.Defs)
+		err = replacePluginComponentsTx(tx, p.PluginID, p.Defs, p.IDs)
 	}
 	if p.out != nil {
 		p.out.Err = err
@@ -92,15 +95,15 @@ func applyReplacePluginComponents(tx *sql.Tx, p pluginComponentsOp) error {
 // replacePluginComponentsTx is ReplacePluginComponents' transactional
 // body (the name check has already run): clear the plugin's rows, then
 // insert the bundle's.
-func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginComponentDef) error {
+func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginComponentDef, ids []int64) error {
 	if err := deletePluginComponentRows(tx, pluginID); err != nil {
 		return err
 	}
 	now := time.Now()
-	for _, d := range defs {
+	for i, d := range defs {
 		if _, err := tx.Exec(
-			`INSERT INTO components (name, source, origin, plugin_id, created_at, updated_at) VALUES (?, ?, 'plugin', ?, ?, ?)`,
-			scrub(d.Name), scrub(d.Source), scrub(pluginID), now, now,
+			`INSERT INTO components (id, name, source, origin, plugin_id, created_at, updated_at) VALUES (?, ?, ?, 'plugin', ?, ?, ?)`,
+			idArgAt(ids, i), scrub(d.Name), scrub(d.Source), scrub(pluginID), now, now,
 		); err != nil {
 			if isUniqueErr(err) {
 				return fmt.Errorf("a component named %q already exists", d.Name)
@@ -119,6 +122,7 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 		return err
 	}
 	p := pluginComponentsOp{PluginID: pluginID, Defs: defs, out: &pluginComponentsResult{}}
+	p.IDs = s.ids.nextN("components", len(defs))
 	tk, err := s.enqueue(writeback.Durable(
 		"plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents,
 	))

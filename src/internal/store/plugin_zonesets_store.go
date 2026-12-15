@@ -65,12 +65,15 @@ var pluginZoneSetWrites = []string{
 }
 
 // pluginZoneSetsOp is ReplacePluginZoneSets' payload: the validated
-// sets (validation is pure and runs before the enqueue), owned by the
+// sets (validation is pure and runs before the enqueue), the id range
+// the allocator reserved for the sets' creates (plan 4.5 item 2,
+// aligned with Sets; a set kept in place skips its id), owned by the
 // op from enqueue on. pluginZoneSetsDeleteOp is DeletePluginZoneSets'.
 // Both carry the apply's own error back through out (the runOp rule).
 type pluginZoneSetsOp struct {
 	PluginID string
 	Sets     []models.ZoneSet
+	IDs      []int64
 	out      *pluginZoneSetsResult
 }
 
@@ -95,7 +98,7 @@ func applyReplacePluginZoneSets(tx *sql.Tx, p pluginZoneSetsOp) error {
 	if e := checkPluginZoneSetNames(tx, p.PluginID, names); e != nil {
 		err = e
 	} else {
-		err = replacePluginZoneSetsTx(tx, p.PluginID, p.Sets)
+		err = replacePluginZoneSetsTx(tx, p.PluginID, p.Sets, p.IDs)
 	}
 	if p.out != nil {
 		p.out.Err = err
@@ -108,7 +111,7 @@ func applyReplacePluginZoneSets(tx *sql.Tx, p pluginZoneSetsOp) error {
 // first, so a name freed by a drop or a map move is free for its new
 // set — the zone rewrite, and the zoneSetChanged hook for every map
 // the bundle can change. It reads only through tx.
-func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet) error {
+func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet, ids []int64) error {
 	want := make(map[string]models.ZoneSet, len(valid))
 	for _, v := range valid {
 		want[v.Name] = v
@@ -169,7 +172,7 @@ func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet
 		}
 	}
 	now := time.Now()
-	for _, v := range valid {
+	for i, v := range valid {
 		if o, kept := held[v.Name]; kept && o.mapName == v.Map {
 			if _, err := tx.Exec(`UPDATE zone_sets SET updated_at = ? WHERE id = ?`, now, heldIDs[v.Name]); err != nil {
 				return fmt.Errorf("couldn't save the plugin's zone sets: %w", err)
@@ -179,8 +182,8 @@ func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet
 			}
 			continue
 		}
-		res, err := tx.Exec(`INSERT INTO zone_sets (name, map, origin, plugin_id, created_at, updated_at)
-			VALUES (?, ?, 'plugin', ?, ?, ?)`, scrub(v.Name), v.Map, scrub(pluginID), now, now)
+		res, err := tx.Exec(`INSERT INTO zone_sets (id, name, map, origin, plugin_id, created_at, updated_at)
+			VALUES (?, ?, ?, 'plugin', ?, ?, ?)`, idArgAt(ids, i), scrub(v.Name), v.Map, scrub(pluginID), now, now)
 		if err != nil {
 			if isUniqueErr(err) {
 				return fmt.Errorf("a zone set named %q already exists", v.Name)
@@ -223,6 +226,7 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 		return err
 	}
 	p := pluginZoneSetsOp{PluginID: pluginID, Sets: valid, out: &pluginZoneSetsResult{}}
+	p.IDs = s.ids.nextN("zone_sets", len(valid))
 	tk, err := s.enqueue(writeback.Durable(
 		"plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets,
 	))

@@ -406,11 +406,15 @@ var pluginMetricReplaceWrites = []string{
 
 // pluginMetricsReplaceOp is ReplacePluginMetrics' payload: the defs and
 // their pre-expanded run forms (the macro expansion is pure and runs
-// before the enqueue), owned by the op from enqueue on.
+// before the enqueue), owned by the op from enqueue on. IDs is the id
+// range the allocator reserved for the defs' new rows (plan 4.5 item 2),
+// aligned with Defs: an upsert that hits an existing name keeps that
+// row's id and the reserved one is skipped.
 type pluginMetricsReplaceOp struct {
 	PluginID string
 	Defs     []PluginMetricDef
 	Runs     []string
+	IDs      []int64
 	out      *pluginMetricsResult
 }
 
@@ -434,7 +438,7 @@ func applyReplacePluginMetrics(tx *sql.Tx, p pluginMetricsReplaceOp) error {
 	if e := checkBuiltinMetricCollisions(tx, p.Defs); e != nil {
 		err = e
 	} else {
-		err = replacePluginMetricsTx(tx, p.PluginID, p.Defs, p.Runs)
+		err = replacePluginMetricsTx(tx, p.PluginID, p.Defs, p.Runs, p.IDs)
 	}
 	if p.out != nil {
 		p.out.Err = err
@@ -446,7 +450,7 @@ func applyReplacePluginMetrics(tx *sql.Tx, p pluginMetricsReplaceOp) error {
 // (the check has already run): the dependent bump, the delete, the
 // by-name upsert and the edge rewrite, all on the caller's
 // transaction.
-func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef, runs []string) error {
+func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef, runs []string, ids []int64) error {
 	// The plugin's names (the stored ones and the incoming ones) lose or
 	// change their upstream rows, so every metric that reads them goes behind.
 	names, err := pluginMetricNames(tx, pluginID)
@@ -463,8 +467,8 @@ func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef,
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
 	}
 	stmt, err := tx.Prepare(
-		`INSERT INTO metrics (name, title, expr, run_expr, format, doc, origin, plugin_id, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, 'plugin', ?, ?)
+		`INSERT INTO metrics (id, name, title, expr, run_expr, format, doc, origin, plugin_id, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 'plugin', ?, ?)
 		 ON CONFLICT(name) DO UPDATE SET
 			title = excluded.title, expr = excluded.expr, run_expr = excluded.run_expr,
 			format = excluded.format, doc = excluded.doc, origin = excluded.origin,
@@ -477,6 +481,7 @@ func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef,
 	defer stmt.Close()
 	for i, d := range defs {
 		if _, err := stmt.Exec(
+			idArgAt(ids, i),
 			scrub(d.Name), scrub(d.Title), scrub(d.Expr), scrub(runs[i]),
 			scrub(d.Format), scrub(d.Doc), scrub(pluginID), time.Now(),
 		); err != nil {
@@ -528,6 +533,7 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 		runs[i] = run
 	}
 	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, Runs: runs, out: &pluginMetricsResult{}}
+	p.IDs = s.ids.nextN("metrics", len(defs))
 	tk, err := s.enqueue(writeback.Durable(
 		"plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics,
 	))
