@@ -125,9 +125,7 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 		t.Fatalf("ready: %v", err)
 	}
 	stampEncounterBuildLive(t, st, id)
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis: %v", err)
-	}
+	queueOne(t, as, id)
 	waitStamp(t, st, id)
 
 	// Identical re-delivery (a re-run over an unchanged install): no bump —
@@ -198,8 +196,6 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	waitUntil(t, "the first analysis run to release its slot", func() bool {
 		return as.rc.inFlight() == 0
 	})
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis (after price change): %v", err)
-	}
+	queueOne(t, as, id)
 	waitStamp(t, st, id)
 }

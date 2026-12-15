@@ -7,6 +7,7 @@ package analytics
 // committed, so the match reads behind and stays retryable.
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"testing"
@@ -96,7 +97,7 @@ func TestComputeLeavesMatchCurrent(t *testing.T) {
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")
 	}
-	if err := Compute(st, id, stampCfg()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if !stampsCurrent(t, st, id) {
@@ -145,8 +146,8 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")
 	}
-	if err := Compute(st, id, stampCfg()); err != nil {
-		t.Fatalf("Compute(zero rounds): %v", err)
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextProgress(zero rounds): %v", err)
 	}
 	if !stampsCurrent(t, st, id) {
 		t.Fatal("match behind after a zero-round compute, want current")
@@ -196,7 +197,7 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 		t.Fatalf("close second connection: %v", err)
 	}
 
-	if err := Compute(st, id, stampCfg()); err == nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err == nil {
 		t.Fatal("Compute succeeded with utility_events dropped, want an error")
 	}
 	// The pass got PAST several replaces before dying (they commit per

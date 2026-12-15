@@ -92,7 +92,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	}
 	// The seeded default is the calibration under test — do not SetConfig.
 	// Production always passes the stored config row into Compute
-	// (library.analyze, RecomputeAnalysis): mirror that here so the
+	// (library.analyze, the recompute batch): mirror that here so the
 	// analyze-time trade-opp gate runs under the seeded radius.
 	seeded, err := st.GetConfig()
 	if err != nil {
@@ -114,8 +114,8 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.Compute(st, id, cfg); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 	// The profile trend reads the STORED match-scope metric rows since
 	// dogfooding W3 (design §3.5's D13 conversion), so the sweep

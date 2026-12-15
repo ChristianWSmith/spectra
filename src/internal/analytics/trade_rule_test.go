@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -120,7 +121,7 @@ func TestPlayerRoundsTeamkillDeathNotTraded(t *testing.T) {
 }
 
 // TestComputeTradeKillsDefaultAndConfigurable pins the stored trade kills
-// under the one trade-kill rule (tradeopps.go): analytics.Compute writes
+// under the one trade-kill rule (tradeopps.go): analytics.ComputeContextProgress writes
 // player_stats.trade_kills from the opportunity count. On the fixture B
 // kills X 4 s after X killed A, with B a living teammate of A within the
 // radius, so B has one trade kill at the default 5 s window and none at 1 s.
@@ -145,8 +146,8 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	base := func(window float64) Config {
 		return Config{TradeWindowS: window, Buy: testBuy(20000, 10000), TradeOppDistance: 1000}
 	}
-	if err := Compute(st, id, base(5.0)); err != nil {
-		t.Fatalf("Compute(5s): %v", err)
+	if err := ComputeContextProgress(context.Background(), st, id, base(5.0), nil); err != nil {
+		t.Fatalf("ComputeContextProgress(5s): %v", err)
 	}
 	at5 := boardTrade(t, st, id)
 	if at5["B"] != 1 || at5["A"] != 0 || at5["X"] != 0 {
@@ -163,8 +164,8 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	}
 
 	// Narrow window: the 4 s gap falls outside 1 s → the value changes.
-	if err := Compute(st, id, base(1.0)); err != nil {
-		t.Fatalf("Compute(1s): %v", err)
+	if err := ComputeContextProgress(context.Background(), st, id, base(1.0), nil); err != nil {
+		t.Fatalf("ComputeContextProgress(1s): %v", err)
 	}
 	at1 := boardTrade(t, st, id)
 	if at1["B"] != 0 {

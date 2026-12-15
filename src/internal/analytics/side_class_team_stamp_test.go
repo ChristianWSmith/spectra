@@ -13,6 +13,7 @@ package analytics
 // teams — is never stamped (pinned by the ingest stamp test).
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -78,7 +79,7 @@ func TestComputeStampsSideClassTeams(t *testing.T) {
 	if err := st.SaveExtracted(id, sideClassTeamFixture()); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if err := Compute(st, id, cfg.config()); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, cfg.config(), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 

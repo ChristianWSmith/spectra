@@ -8,6 +8,7 @@ package analytics
 // stale class behind).
 
 import (
+	"context"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -65,8 +66,8 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow(bare): %v", err)
 	}
-	if err := Compute(st, bare, ecoCfg(20000, 10000).config()); err != nil {
-		t.Fatalf("Compute(zero rounds): %v", err)
+	if err := ComputeContextProgress(context.Background(), st, bare, ecoCfg(20000, 10000).config(), nil); err != nil {
+		t.Fatalf("ComputeContextProgress(zero rounds): %v", err)
 	}
 	rows, _, err := st.GetEconomy(bare)
 	if err != nil {
@@ -96,8 +97,8 @@ func TestComputeSideClassesFollowThresholds(t *testing.T) {
 		{24000, 10000, "full", "eco"},  // CT exactly AT the full line again
 		{20000, 3000, "full", "force"}, // T's 3000 sits exactly ON the narrowed force line
 	} {
-		if err := Compute(st, id, ecoCfg(tc.full, tc.force).config()); err != nil {
-			t.Fatalf("Compute(@%d/%d): %v", tc.full, tc.force, err)
+		if err := ComputeContextProgress(context.Background(), st, id, ecoCfg(tc.full, tc.force).config(), nil); err != nil {
+			t.Fatalf("ComputeContextProgress(@%d/%d): %v", tc.full, tc.force, err)
 		}
 		if ct, tc2 := ecoSideClasses(t, st, id, 3); ct != tc.wantCT || tc2 != tc.wantT {
 			t.Errorf("round 3 classes @%d/%d = %q/%q, want %q/%q (stored rows must follow the thresholds)",

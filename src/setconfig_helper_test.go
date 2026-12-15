@@ -21,7 +21,7 @@ func setConfigFP(st *store.Store, c models.AnalysisConfig, l models.BuyLoadouts)
 }
 
 // stampMatchLive stamps every derivation of one match under the live
-// fingerprints (what analytics.Compute leaves after analyzing it under the
+// fingerprints (what analytics.ComputeContextProgress leaves after analyzing it under the
 // stored rules). The fingerprints are published first, as the service does.
 func stampMatchLive(st *store.Store, matchID int64) error {
 	in, err := st.GetAnalysisInput()

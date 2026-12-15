@@ -112,7 +112,7 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 	seedKillCreditAll(t, db)
 	// The corpus is a library of COMPLETED matches, so it is ANALYZED too:
 	// publish the live fingerprints and stamp every match's derivations the way
-	// analytics.Compute does, or every freshness predicate fails closed and the
+	// analytics.ComputeContextProgress does, or every freshness predicate fails closed and the
 	// reads below serve NULL/empty where the tests want known numbers.
 	storetest.StampAnalyzedMatches(t, st, readyMatchIDs(t, db))
 	_ = db.Close()

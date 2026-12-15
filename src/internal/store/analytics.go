@@ -590,7 +590,7 @@ type TradeCounts struct {
 // ends up with no rows at all; the forced table is sparser still (only a
 // forced opportunity writes a row).
 //
-// CONTRACT: the counts and trades arrive pre-derived from analytics.Compute
+// CONTRACT: the counts and trades arrive pre-derived from analytics.ComputeContextProgress
 // — the ONE writer (tradeOppCounts), which applies cfg.TradeOppDistance, the
 // trade window and the forced-opportunity rule at analyze time (see AGENTS.md
 // "Analysis-rule derived values": every rules-derived value is stored at
@@ -677,7 +677,7 @@ func ReplaceTradeOppsTx(tx *sql.Tx, matchID int64, counts map[string]TradeCounts
 // the per-(round, side) eco classes; a match with no counted rounds
 // ends up with no rows at all.
 //
-// CONTRACT: the classes arrive pre-derived from analytics.Compute — the
+// CONTRACT: the classes arrive pre-derived from analytics.ComputeContextProgress — the
 // ONE writer, which applies cfg.Buy — the four side-specific team
 // thresholds, selected by the round's side — at analyze time
 // (see AGENTS.md "Analysis-rule derived values": every rules-derived

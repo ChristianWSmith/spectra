@@ -1,7 +1,7 @@
 // Package zones resolves a world point to a zone: the point-in-zone rule the frontend's
 // zonefootprint.js zoneAt implements, kept byte-identical in Go so the shared vectors
 // (models/testdata/zone_vectors.json) are the contract both implementations are checked
-// against. Production code resolves HERE, at analyze time — analytics.Compute stores the
+// against. Production code resolves HERE, at analyze time — analytics.ComputeContextProgress stores the
 // result (store event_zones), so nothing resolves a zone at read time — and every consumer
 // reads the stored linkage instead. Changing a constant or a rule here means changing
 // zonefootprint.js to match.

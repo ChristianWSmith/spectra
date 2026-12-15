@@ -10,7 +10,7 @@ import (
 )
 
 // StampAnalyzed stamps ONE fixture match the way the analyze stage does
-// (analytics.Compute): the live analysis fingerprints are published and every
+// (analytics.ComputeContextProgress): the live analysis fingerprints are published and every
 // per-match derivation is stamped with the fingerprint it would have been
 // computed under. A
 // fixture that inserts ANALYSED matches without this leaves every freshness
@@ -71,7 +71,7 @@ const MapGeometryHash = "fixture-geometry"
 
 // matchTickRate is the rate a match's fingerprints are computed under: its
 // recorded tick rate when it has one, else the default (the same fallback
-// Config.tr applies, and the rate analytics.Compute fills in from the row —
+// Config.tr applies, and the rate analytics.ComputeContextProgress fills in from the row —
 // GetMatch is its own read of that row, so it works on an in-memory store
 // too, where a read-only session has no file to reopen).
 func matchTickRate(t testing.TB, st *store.Store, matchID int64) float64 {

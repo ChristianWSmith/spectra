@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -75,7 +76,7 @@ func TestComputeWritesGrenadeLinks(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	for pass := 0; pass < 2; pass++ {
-		if err := Compute(st, id, Config{TickRate: 64}); err != nil {
+		if err := ComputeContextProgress(context.Background(), st, id, Config{TickRate: 64}, nil); err != nil {
 			t.Fatalf("Compute (pass %d): %v", pass, err)
 		}
 		got, err := st.GrenadeLinksOf(id)

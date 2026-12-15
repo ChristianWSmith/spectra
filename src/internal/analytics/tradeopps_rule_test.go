@@ -167,7 +167,7 @@ func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	// every analysis-dependent match row (the metric() input below included)
 	// reads behind instead of fresh.
 	runCfg := tradeRuleCfg(1000)
-	if err := Compute(st, id, runCfg); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, runCfg, nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	ctx := context.Background()
@@ -265,7 +265,7 @@ func checkTrade(t *testing.T, st *store.Store, sid string, want wantTrade) {
 //   - yuri: opportunity for xavier's death (10u), no attempt, no kill.
 func TestTradeRule(t *testing.T) {
 	st, id := seedTradeRule(t)
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	checkTrade(t, st, "100", wantTrade{opps: 1, attempts: 1, kills: 0, traded: 1, mate: 1})
@@ -281,7 +281,7 @@ func TestTradeRule(t *testing.T) {
 // His count stays 0 with a row for his own traded death and mate death.
 func TestTradeDeadTeammateNeverOpportunity(t *testing.T) {
 	st, id := seedTradeRule(t)
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if n := storedTrade(t, st, qOpps, "103"); n != 0 {
@@ -299,7 +299,7 @@ func TestTradeDeadTeammateNeverOpportunity(t *testing.T) {
 // come from radius-model opportunities only).
 func TestTradeRadiusGate(t *testing.T) {
 	st, id := seedTradeRule(t)
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if n := storedTrade(t, st, qOpps, "102"); n != 0 {
@@ -310,7 +310,7 @@ func TestTradeRadiusGate(t *testing.T) {
 	// opportunities, alice (0u) stays. The rows are rewritten, not summed.
 	// Bob's kill of X is out of range for both deaths it answers — forced
 	// opportunities now, never dropped.
-	if err := Compute(st, id, tradeRuleCfg(400)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(400), nil); err != nil {
 		t.Fatalf("Compute at 400u: %v", err)
 	}
 	checkTrade(t, st, "101", wantTrade{opps: 2, attempts: 0, kills: 2, traded: 0, mate: 0})
@@ -333,7 +333,7 @@ func TestTradeBatchTwinWritesSameRows(t *testing.T) {
 // metric runs from the store's own builtin SQL, not a copy of it.
 func TestTradeRateNoMinimum(t *testing.T) {
 	st, id := seedTradeRule(t)
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	m, err := st.GetMetricByName("match_trade_rate")

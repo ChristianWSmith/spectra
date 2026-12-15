@@ -256,7 +256,7 @@ func TestFailedMatchMetricUnitsReportFailedState(t *testing.T) {
 // app was shutting down or the database was unavailable would be wrong
 // data loss (the match would leave the pools while its analysis is fine).
 // Both error values here are REAL: the cancellation error is what
-// analytics.ComputeContext actually returns under a canceled context,
+// analytics.ComputeContextProgress actually returns under a canceled context,
 // and the closed-database error is what a closed store actually returns.
 func TestRecoveryAnalysisInfrastructureFailureKeepsMatchReady(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "recoveryinfra.db"))
@@ -275,9 +275,9 @@ func TestRecoveryAnalysisInfrastructureFailureKeepsMatchReady(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	cerr := analytics.ComputeContext(ctx, st, id, analytics.ConfigFrom(in.Config, in.Buy, 0))
+	cerr := analytics.ComputeContextProgress(ctx, st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil)
 	if !errors.Is(cerr, context.Canceled) {
-		t.Fatalf("ComputeContext under a canceled context = %v, want context.Canceled", cerr)
+		t.Fatalf("pass under a canceled context = %v, want context.Canceled", cerr)
 	}
 	if !analysisFailureIsInfrastructure(cerr) {
 		t.Errorf("analysisFailureIsInfrastructure(%v) = false, want true (a canceled pass is not a verdict)", cerr)
@@ -308,68 +308,4 @@ func TestRecoveryAnalysisInfrastructureFailureKeepsMatchReady(t *testing.T) {
 	if !analysisFailureIsInfrastructure(gerr) {
 		t.Errorf("analysisFailureIsInfrastructure(%v) = false, want true (a closed database is not a verdict)", gerr)
 	}
-}
-
-// The single-match path (RecomputeAnalysis) carries the SAME ruling as the
-// batch (TestRecoveryAnalysisFailureMarksMatchFailed): a pass that fails on
-// the match's stored data flips it to FAILED, so it leaves the behind set and
-// is never re-attempted. The single path used to return the bare error and
-// leave the match ready with its old stamp — the deterministic-failure loop
-// this ruling closes.
-func TestSingleRecomputeAnalysisFailureMarksMatchFailed(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "singlerecoveryanalysisfailure.db")
-	st, err := store.Open(dbPath)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	as := newTestAnalytics(t, st)
-
-	id := seedReadyMatch(t, st, 1)
-	stampEncounterBuildLive(t, st, id)
-
-	// Corrupt THIS match's stored rounds through a second connection — a
-	// permanent, data-shaped failure of the analysis pass (the batch
-	// fixture's own corruption).
-	raw, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	if _, err := raw.Exec(`UPDATE rounds SET number = 'garbage' WHERE match_id = ?`, id); err != nil {
-		t.Fatalf("corrupt the stored rounds: %v", err)
-	}
-	if err := raw.Close(); err != nil {
-		t.Fatalf("close the raw connection: %v", err)
-	}
-
-	if err := as.RecomputeAnalysis(id); err != nil {
-		t.Fatalf("RecomputeAnalysis: %v", err)
-	}
-	waitUntil(t, "the single recompute to drain", func() bool { return as.rc.inFlight() == 0 })
-
-	// THE PIN: the match flipped to failed instead of staying ready with
-	// its old stamp.
-	m, err := st.GetMatch(id)
-	if err != nil {
-		t.Fatalf("GetMatch: %v", err)
-	}
-	if m.Status != models.StatusFailed {
-		t.Errorf("match status after a failed single recompute = %q, want %q", m.Status, models.StatusFailed)
-	}
-	n, err := st.CountMatches("", store.MatchListFilter{Behind: true})
-	if err != nil {
-		t.Fatalf("CountMatches(Behind): %v", err)
-	}
-	if n != 0 {
-		t.Errorf("behind matches after the flip = %d, want 0", n)
-	}
-	// No re-attempt: the bulk path resolves an empty set.
-	again, err := as.RecomputeAll()
-	if err != nil {
-		t.Fatalf("RecomputeAll after the flip: %v", err)
-	}
-	if again.Total != 0 {
-		t.Errorf("RecomputeAll after the flip total = %d, want 0 (the failed match is not re-attempted)", again.Total)
-	}
-	waitFollowUpIdle(t, as)
 }

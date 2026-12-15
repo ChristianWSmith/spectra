@@ -582,7 +582,7 @@ console.log('C. save = recompute: a bumped rules save kicks RecomputeAll in the 
   );
   check('Save disarmed after save (pristine re-snapshotted)', saveBtn() && saveBtn().disabled);
   check(
-    'no per-match RecomputeAnalysis path',
+    'no per-match recompute path (the single-match binding is gone)',
     callCount('RecomputeAnalysis') === 0,
     String(callCount('RecomputeAnalysis')),
   );

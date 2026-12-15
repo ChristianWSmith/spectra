@@ -164,8 +164,6 @@ export const MatchService = {
   GetSoundEventPresence: rec('GetSoundEventPresence'),
 };
 export const AnalyticsService = {
-  // Background recompute (the cache tests pin its completion-driven flush).
-  RecomputeAnalysis: rec('RecomputeAnalysis'),
   // The BULK twin: resolves the behind set server-side, answers
   // {submitted, skipped, total} — kicked by a rules save (Settings'
   // saveCfg, save = recompute).
@@ -178,12 +176,10 @@ export const AnalyticsService = {
   // The extracted equipment price list behind Settings' four loadout
   // threshold cards and the loadout editor's item picker.
   GetEquipmentCatalog: rec('GetEquipmentCatalog'),
-  // The per-match analytics family (the five read-cached wrappers).
-  GetEconomy: rec('GetEconomy'),
+  // The per-match analytics family (the read-cached wrappers).
   GetRoundClasses: rec('GetRoundClasses'),
   GetClutches: rec('GetClutches'),
   GetKillTags: rec('GetKillTags'),
-  GetUtility: rec('GetUtility'),
 };
 export const ProfileService = {
   // Profile reads + the library-wide player list (cached wrappers).

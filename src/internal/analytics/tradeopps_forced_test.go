@@ -12,6 +12,7 @@ package analytics
 // to A's death position.
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,7 +97,7 @@ func seedTradeABC(t *testing.T) (*store.Store, int64) {
 // rows — the tally is deterministic, never summed.
 func TestTradeForcedOpportunityABCScenario(t *testing.T) {
 	st, id := seedTradeABC(t)
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 
@@ -135,7 +136,7 @@ func TestTradeForcedOpportunityABCScenario(t *testing.T) {
 	assertTradeRatesAtMostOne(t, st, id)
 
 	// Determinism: a second Compute rewrites the same rows (replace, not sum).
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
 		t.Fatalf("Compute (second run): %v", err)
 	}
 	checkTrade(t, st, "B", wantTrade{opps: 1, attempts: 0, kills: 1, traded: 0, mate: 0})

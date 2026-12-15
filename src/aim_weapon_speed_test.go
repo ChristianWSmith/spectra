@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -100,7 +101,7 @@ func TestWeaponSpeedChangeReachesCounterStrafeShots(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetAnalysisInput: %v", err)
 		}
-		if err := analytics.Compute(st, id, analytics.ConfigFrom(in.Config, in.Buy, 0)); err != nil {
+		if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
 			t.Fatalf("Compute: %v", err)
 		}
 	}

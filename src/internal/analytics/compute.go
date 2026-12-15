@@ -9,7 +9,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// Compute runs the full analytics pass for one match: read rounds /
+// ComputeContextProgress runs the full analytics pass for one match: read rounds /
 // economy / players / events from the store, derive the M3 rows under cfg,
 // replace the per-match derived tables (one transaction each) and rebuild
 // the player_career rollup (orchestration; the career rebuild
@@ -43,32 +43,26 @@ import (
 // cfg.TickRate is filled from the match row when unset/<= 0. A match with
 // no extracted rounds is a no-op (not an error). Errors name the failing
 // stage.
-// Compute runs one pass without a cancel point (the recompute paths).
-func Compute(st *store.Store, matchID int64, cfg Config) error {
-	return ComputeContext(context.Background(), st, matchID, cfg)
-}
-
-// ComputeContext is Compute with a cancel point: ctx is checked before every write step, so a
-// cancelled pass stops at a step boundary and returns ctx.Err(). Each step commits on its own, and
-// each step's stamp commits with its rows, so a stopped pass never claims a derivation it did not
-// write: the match stays behind for it (retryable).
-func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Config) error {
-	return compute(ctx, st, matchID, cfg, true, nil)
-}
-
-// ComputeContextProgress is ComputeContext with an optional progress callback.
-// progress, when non-nil, receives a fraction in [0,1] that never decreases during
-// one pass: one fraction k/(N+1) after each stamped Replace* step (k = 1..N,
-// N = the unit count compute derives from the registry — see compute's
-// progress note), then N/(N+1) just before the career rebuild, then exactly 1
-// once every step has committed. A
-// failed or cancelled pass stops reporting at the step it stopped at (it never
-// reaches 1). nil is safe and behaves exactly like ComputeContext.
+//
+// ctx is the cancel point: it is checked before every write step, so a
+// cancelled pass stops at a step boundary and returns ctx.Err(). Each step
+// commits on its own, and each step's stamp commits with its rows, so a
+// stopped pass never claims a derivation it did not write: the match stays
+// behind for it (retryable).
+//
+// progress, when non-nil, receives a fraction in [0,1] that never decreases
+// during one pass: one fraction k/(N+1) after each stamped Replace* step
+// (k = 1..N, N = the unit count compute derives from the registry — see
+// compute's progress note), then N/(N+1) just before the career rebuild,
+// then exactly 1 once every step has committed. A failed or cancelled pass
+// stops reporting at the step it stopped at (it never reaches 1). nil is
+// safe: a pass with no callback simply reports nothing (the import pass
+// always supplies one).
 func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
 	return compute(ctx, st, matchID, cfg, true, progress)
 }
 
-// ComputeForBatch is Compute's bulk twin: identical reads, derives,
+// ComputeForBatch is ComputeContextProgress's bulk twin: identical reads, derives,
 // replaces and rule stamp, but it does NOT rebuild player_career — the
 // caller rebuilds career ONCE after the whole batch instead, because a
 // RebuildCareer is a full-library rollup (16-34 s per rebuild at 1,000
@@ -79,7 +73,7 @@ func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64,
 // (AnalyticsService.RecomputeAll wires it through
 // recomputeRunner.submitBatch, which runs it inside the compute slot
 // after the batch's last member); skipping it leaves player_career stale
-// until the next Compute (an import or a single recompute) or a match
+// until the next pass (an import) or a match
 // delete rebuilds it. A batch member whose own pass succeeds IS stamped
 // even if the batch's deferred rebuild later fails (that failure rides
 // the last member's analysis-done event) — the stamp asserts the match's
@@ -88,7 +82,7 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 	return compute(context.Background(), st, matchID, cfg, false, nil)
 }
 
-// compute is the shared body of Compute / ComputeForBatch; the
+// compute is the shared body of ComputeContextProgress / ComputeForBatch; the
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {

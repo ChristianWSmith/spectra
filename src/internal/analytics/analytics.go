@@ -128,9 +128,9 @@ const DefaultTickRate = thresholds.UtilDefaultTickRate
 
 // ConfigFrom builds the analytics rules input from a stored config row
 // (models.AnalysisConfig) — the ONE constructor shared by the import
-// pipeline (library.analyze), AnalyticsService.RecomputeAnalysis and
-// AnalyticsService.RecomputeAll, so a rule field can never be dropped
-// from one call site. The economy READS (AnalyticsService.GetEconomy,
+// pipeline (library.analyze) and AnalyticsService.RecomputeAll, so a
+// rule field can never be dropped
+// from one call site. The economy READS (store.GetEconomy,
 // report.BuildMatchData) no longer construct a Config at all: they fetch
 // the classes Compute already derived under this config. tickRate <= 0
 // means "not known here": Compute then fills Config.TickRate from the

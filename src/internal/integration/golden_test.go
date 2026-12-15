@@ -502,7 +502,7 @@ type analyticsFixture struct {
 }
 
 // runGoldenAnalytics stores the parsed demo through the real pipeline
-// (CreateMatchRow → SaveExtracted → analytics.Compute with default rules),
+// (CreateMatchRow → SaveExtracted → analytics.ComputeContextProgress with default rules),
 // logs the analytics wall-time and projects the stored rows onto the
 // fixture shape. Hard safety nets always run.
 func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store, id int64) analyticsFixture {
@@ -519,8 +519,8 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.Compute(st, id, cfg); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 	analyticsSeconds := time.Since(start).Seconds()
 	t.Logf("analytics pass on golden demo in %.2fs", analyticsSeconds)

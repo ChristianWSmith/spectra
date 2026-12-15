@@ -1,6 +1,7 @@
 package report
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -299,7 +300,7 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0)); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	// The Scoreboard's kill count is a stored metric row, written by the
@@ -694,7 +695,7 @@ func TestRenderPluginTemplate(t *testing.T) {
 // match report's economy rows (behavior change, 2026-11-12 — all-stored
 // eco): BuildMatchData does NO read-time enrichment anymore, it reads the
 // STORED per-side classes (round_side_classes, written by the analyze
-// pass) exactly like AnalyticsService.GetEconomy, so report and Economy
+// pass) exactly like store.GetEconomy, so report and Economy
 // tab agree by construction. The fixture therefore runs the analyze pass
 // itself (it used to stay unanalyzed and leaned on the retired read-time
 // fill, which is what made round 1 read "full" — under the stored rules a
@@ -714,7 +715,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0)); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(cfg, defaultBuy(), 0), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 

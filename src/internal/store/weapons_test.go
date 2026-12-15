@@ -138,7 +138,7 @@ func TestCounterStrafeRateSynthetic(t *testing.T) {
 	insert(32, "Glock-18") // no weapons row: excluded
 	insert(99, "AK-47")    // no window sample at this tick: excluded
 	// The counter-strafe seed reads the aim_shots table (AimFacts), so the shots
-	// are written the way analytics.Compute writes them.
+	// are written the way analytics.ComputeContextProgress writes them.
 	writeAimDerivations(t, s, id)
 
 	got, ok := counterStrafeRun(t, s, "100")

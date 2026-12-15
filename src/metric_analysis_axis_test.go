@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
@@ -110,7 +111,7 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
-	if err := analytics.Compute(f.st, matchID, analytics.ConfigFrom(in.Config, in.Buy, 0)); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), f.st, matchID, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	eagerCompute(t, f.st)

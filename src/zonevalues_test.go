@@ -10,6 +10,7 @@ package main
 // the heatmap by ruling.
 
 import (
+	"context"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -130,7 +131,7 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 	}
 	// The zone counts read the kill and damage credit rows (kill_credit, damage_credit), so the
 	// fixture is analyzed the way an import is: the full Compute writes them.
-	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
 	if err := stampMatchLive(st, id); err != nil {
@@ -550,7 +551,7 @@ func seedZonePoolMatch(t *testing.T, st *store.Store, sha, mapName string, ready
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted(%s): %v", sha, err)
 	}
-	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analyze(%s): %v", sha, err)
 	}
 	if err := stampMatchLive(st, id); err != nil {

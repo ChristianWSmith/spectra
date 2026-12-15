@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestPlayerRoundMoneyColumnsFromSamples(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	cfg := Config{TradeWindowS: 5, Buy: testBuy(20000, 10000), TradeOppDistance: 1000}
-	if err := Compute(st, id, cfg); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 

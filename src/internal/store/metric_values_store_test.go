@@ -56,7 +56,7 @@ func seedReadyMatch(t *testing.T, s *Store, sha string) int64 {
 }
 
 // stampAnalyzedDerivations stands in for the analyze stage, which stamps a
-// match's derivations (analytics.Compute → store.WriteDerivation)
+// match's derivations (analytics.ComputeContextProgress → store.WriteDerivation)
 // before the import flips it to ready: a ready match in production has been
 // analyzed, so a fixture that only flips the status
 // would leave the stamps absent — which every analysis-dependent freshness read

@@ -354,7 +354,7 @@ func (s *Store) EquipmentPrices() (map[string]int, error) {
 // trade-rule row, the loadout definitions, and the buy thresholds DERIVED
 // from the two of them plus the current extracted prices. The ONE read
 // ConfigFrom's callers use, so every analysis path (import pipeline,
-// RecomputeAnalysis, RecomputeAll) classifies under the same rules.
+// RecomputeAll) classifies under the same rules.
 type AnalysisInput struct {
 	Config   models.AnalysisConfig
 	Loadouts models.BuyLoadouts

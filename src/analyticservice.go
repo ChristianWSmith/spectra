@@ -63,31 +63,6 @@ type ClutchRow struct {
 	ReplayAnchor int    `json:"replayAnchorTick"`
 }
 
-// UtilityRow is one grenade with position/impact detail (utility_events).
-// KEPT (not models.UtilityEvent): DetX/DetY/ThrowX/ThrowY are value floats
-// — a missing position reads 0, which the utility grid's coordinate
-// carve-out renders as the dash, while models.UtilityEvent carries
-// *float64 + omitempty, which would drop the key and render NaN in the
-// utility grid. Tick is the detonation tick; ThrowTick is the paired
-// throw's own tick (0 = unpaired — the view falls back to Tick, never an
-// interpolated throw time).
-type UtilityRow struct {
-	Tick        int     `json:"tick"`      // detonation tick
-	ThrowTick   int     `json:"throwTick"` // paired throw's tick; 0 = unpaired
-	Round       int     `json:"round"`
-	Thrower     string  `json:"thrower"`
-	ThrowerName string  `json:"throwerName"`
-	Kind        string  `json:"kind"` // he|flash|smoke|molotov|incendiary|decoy
-	DetX        float64 `json:"detX"`
-	DetY        float64 `json:"detY"`
-	ThrowX      float64 `json:"throwX"` // throw origin (0 = unknown → dash)
-	ThrowY      float64 `json:"throwY"`
-	Damage      int     `json:"damage"`
-	FlashMs     int     `json:"flashMsTotal"`
-	Affected    string  `json:"affected"` // JSON array of steamIDs
-	Site        string  `json:"site"`
-}
-
 // HeatmapFilter selects the sample population for a heatmap.
 //
 // ZMin/ZMax restrict the population to ONE map-pack layer's world-Z band
@@ -436,8 +411,8 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 // When the prices are unavailable the money comparison cannot be made, so
 // it is skipped (the save still lands; Values stays null until extraction).
 //
-// Does NOT recompute — call RecomputeAnalysis per match (or RecomputeAll
-// for the behind set) explicitly, as the Settings save flow does.
+// Does NOT recompute — call RecomputeAll for the behind set explicitly,
+// as the Settings save flow does.
 func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisConfigView, error) {
 	cur, err := s.analysisView()
 	if err != nil {
@@ -720,22 +695,22 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 
 // --- Background recompute ----------------------------------------------------
 //
-// RecomputeAnalysis SUBMITS the compute: analytics.Compute runs on a
-// goroutine, so the binding returns as soon as the run is queued — the
-// Settings dialog can close and the user can navigate away while it
-// continues. The outcome rides events instead of the call's return:
+// RecomputeAll SUBMITS the compute: analytics.ComputeForBatch runs on a
+// goroutine, so the binding returns as soon as the runs are queued — the
+// Settings dialog can close and the user can navigate away while they
+// continue. The outcome rides events instead of the call's return:
 //
 //	spectra:analysis-progress {matchId, stage, done, total} — a submitted
 //	  run actually started. stage is models.StageAnalyze; done/total are
-//	  0/0 (indeterminate): analytics.Compute exposes no cheap per-stage
+//	  0/0 (indeterminate): analytics.ComputeContextProgress exposes no cheap per-stage
 //	  counters, so the indicator is an honest indeterminate bar with a
 //	  truthful stage — never a fabricated percentage.
 //	spectra:analysis-done {matchId, error} — the run REPLACED the match's
 //	  derived rows (error "" on success, the failure text otherwise).
 //	  This is the data-change signal: services.js's listener beside the
-//	  recomputeAnalysis wrapper flushes the read cache HERE, at
-//	  completion — invalidating at submission would let the next read
-//	  re-cache pre-compute rows and serve them stale.
+//	  recomputeAll wrapper flushes the read cache HERE, at completion —
+//	  invalidating at submission would let the next read re-cache
+//	  pre-compute rows and serve them stale.
 //
 // Runs are deduped per match (a second submit while one is in flight is a
 // no-op whose events keep driving the UI), queued FIFO, and drained by ONE
@@ -745,7 +720,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // EncounterBuild stamp is stale (it leases render geometry), takes ONE
 // budget token before the compute slot (see run). Every other run takes
 // only the compute slot below. The runs are SERIALIZED on that slot:
-// analytics.Compute ends in store.RebuildCareer, a read-modify-write over
+// analytics.ComputeContextProgress ends in store.RebuildCareer, a read-modify-write over
 // EVERY match's player_stats — two overlapping Computes could commit a
 // career rollup built from a pre-recompute snapshot (the store is
 // single-connection, but each Compute issues separate transactions). The
@@ -754,17 +729,15 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // background recompute never overlap either (they both end in that same
 // rollup).
 //
-// RecomputeAll is the BULK twin: it resolves the behind set server-side
+// RecomputeAll resolves the behind set server-side
 // (store.MatchListFilter.Behind), reads the config ONCE, and queues one
 // run per id through the same slot and the same per-match events (the UI
 // counts the N analysis-done). Its runs use analytics.ComputeForBatch —
 // no per-match career rebuild; the runner rebuilds career ONCE inside the
 // last batch member's slot hold (see submitBatch). Tradeoff, deliberate:
 // if the process dies mid-batch, that deferred rebuild never happens and
-// player_career stays stale until the next Compute (an import or a single
-// recompute) or a match delete rebuilds it — no crash-recovery machinery
-// is added for it. A single RecomputeAnalysis interleaved with a batch
-// keeps today's per-run rebuild (its own Compute owns it).
+// player_career stays stale until the next Compute (an import) or a match
+// delete rebuilds it — no crash-recovery machinery is added for it.
 //
 // AnalysisProgressEvent / AnalysisDoneEvent are the two payloads; the
 // progress one is progress-only (never a cache flush), the done one is
@@ -775,7 +748,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 type AnalysisProgressEvent struct {
 	MatchID int64  `json:"matchId"`
 	Stage   string `json:"stage"` // models.StageAnalyze
-	Done    int    `json:"done"`  // 0 — indeterminate (see RecomputeAnalysis)
+	Done    int    `json:"done"`  // 0 — indeterminate (see RecomputeAll)
 	Total   int    `json:"total"` // 0 — indeterminate
 }
 
@@ -914,26 +887,9 @@ type careerBatch struct {
 	onDone func()
 }
 
-// markQueued records matchID as queued; false when it is already queued
-// or running (the per-match dedupe — no second run).
-func (r *recomputeRunner) markQueued(matchID int64) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.queued == nil {
-		r.queued = map[int64]bool{}
-	}
-	if r.running == nil {
-		r.running = map[int64]bool{}
-	}
-	if r.queued[matchID] || r.running[matchID] {
-		return false
-	}
-	r.queued[matchID] = true
-	return true
-}
-
 // runJob is one queued run waiting for the drain goroutine: compute is the
-// match's work, batch its shared careerBatch (nil for a single run).
+// match's work, batch its shared careerBatch (every job is a batch
+// member; a batch may hold a single id).
 type runJob struct {
 	matchID int64
 	emit    func(name string, payload any)
@@ -1061,21 +1017,8 @@ func (r *recomputeRunner) run(job runJob) {
 	emit(eventAnalysisDone, AnalysisDoneEvent{MatchID: matchID, Error: msg})
 }
 
-// submit queues one match's run and returns false when that match is already
-// queued or running (dedupe — no second run). visibility marks a run that
-// may rebuild encounter windows (its stamp is stale): it takes a budget
-// token before the compute slot (owner exception, 2026-12-14). It returns
-// as soon as the run is queued; the drain goroutine runs it in FIFO order.
-func (r *recomputeRunner) submit(matchID int64, visibility bool, emit func(name string, payload any), compute func() error) bool {
-	if !r.markQueued(matchID) {
-		return false
-	}
-	r.spawnJob(matchID, emit, compute, nil, visibility)
-	return true
-}
-
 // submitBatch queues every id that is not already in flight as ONE batch
-// (the rest are skipped by the same per-match dedupe as submit) and
+// (the rest are skipped by the per-match dedupe) and
 // returns (submitted, skipped) — RecomputeAll's honest k/N. The accepted
 // members share a careerBatch: career is rebuilt exactly ONCE, after their
 // last compute, inside that member's slot hold (see spawn). The whole id
@@ -1125,71 +1068,6 @@ func (r *recomputeRunner) submitBatch(ids []int64, stale map[int64]bool, emit fu
 	return len(accepted), skipped
 }
 
-// RecomputeAnalysis re-runs classification + analytics for one match under
-// the current rules and refreshes career rollups — IN THE BACKGROUND: it
-// returns as soon as the run is queued (only the config read is
-// synchronous), and the outcome arrives as spectra:analysis-done. A match
-// already queued or running is a no-op. A run that fails on the match's own
-// data flips it to FAILED through markAnalysisFailed — the batch's rule, so
-// a deterministic failure is never re-attempted for ever. See the
-// background-recompute block above for the events and the serialization
-// rule.
-func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
-	in, err := s.st.GetAnalysisInput()
-	if err != nil {
-		return err
-	}
-	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
-	st := s.st
-	src := s.encounters
-	// Visibility: classify with the SAME call the batch uses (encbuild.Stale),
-	// still BEFORE the slot is taken — token-before-slot is the invariant
-	// either way (the owner exception, 2026-12-14). encbuild.Stale
-	// republishes the map's current geometry hash before it compares
-	// (encbuild.mapHashOf), so after a re-export it reports stale where the
-	// SQL-only probe (store.EncounterBuildStale: stamp vs the PUBLISHED
-	// hash) reads "current" and would run the heavy build with NO token. A
-	// probe error is not "current" either: queue the run as visibility (it
-	// may build inside the slot) and let it fail honestly into
-	// markAnalysisFailed, exactly as a batch member does.
-	stale := true
-	if isStale, err := encbuild.Stale(st, matchID, src); err != nil {
-		log.Printf("recompute: probing match %d's encounter build (%v); queueing it as stale", matchID, err)
-	} else {
-		stale = isStale
-	}
-	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
-	s.rc.useBudget(s.budget)           // + ONE machine work token for a visibility run (beside the lock)
-	s.rc.submit(matchID, stale, s.emitEvent, func() error {
-		// The batch's rule, applied to the single run too: a pass that
-		// fails on this match's stored data flips it to FAILED, so a
-		// deterministic failure cannot be re-attempted for ever (the
-		// recovery-path ruling; see markAnalysisFailed).
-		err := analyseMatch(st, matchID, cfg, src)
-		if err != nil {
-			s.markAnalysisFailed(matchID, err)
-		}
-		return err
-	})
-	return nil
-}
-
-// analyseMatch is one match's analysis run under the compute slot: the
-// EncounterBuild step first (when its stamp is stale), then the derivations.
-func analyseMatch(st *store.Store, matchID int64, cfg analytics.Config, src encbuild.EncounterSource) error {
-	if err := library.MarkAnalysisPending(matchID); err != nil {
-		return err
-	}
-	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
-		return err
-	}
-	if err := analytics.Compute(st, matchID, cfg); err != nil {
-		return err
-	}
-	publishReplayAnalysis(st, matchID)
-	return nil
-}
-
 // publishReplayAnalysis publishes the replay analysis stream after an analysis
 // commit (SIDECAR-PLAN S5). A failure leaves the match pending and is logged: it
 // never fails the analysis the DB already committed.
@@ -1214,8 +1092,8 @@ type RecomputeAllResult struct {
 // current rules (store.MatchListFilter.Behind: ready AND an older
 // the match's derivation stamps — 0/never counts as behind). The set is resolved
 // SERVER-SIDE at submission, so the button can never act on a stale
-// client list; every id goes through the same runner as
-// RecomputeAnalysis — per-match dedupe, the single compute slot, and the
+// client list; every id goes through the runner — per-match dedupe, the
+// single compute slot, and the
 // per-match spectra:analysis-progress / spectra:analysis-done events the
 // UI counts its N dones from (nothing about the per-match event contract
 // changes).
@@ -1329,8 +1207,10 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	}, nil
 }
 
-// analyseMatchBatch is analyseMatch for a batch member (ComputeForBatch: the
-// career rollup is the batch's deferred rebuild, not the member's).
+// analyseMatchBatch is one match's analysis run under the compute slot: the
+// EncounterBuild step first (when its stamp is stale), then the derivations
+// (ComputeForBatch — the career rollup is the batch's deferred rebuild, not
+// the member's).
 func analyseMatchBatch(st *store.Store, matchID int64, cfg analytics.Config, src encbuild.EncounterSource) error {
 	if err := library.MarkAnalysisPending(matchID); err != nil {
 		return err
@@ -1490,27 +1370,9 @@ func (s *AnalyticsService) emitEvent(name string, payload any) {
 	s.app.Event.Emit(name, payload)
 }
 
-// GetEconomy returns per-round economy + buy classes. EVERYTHING
-// rule-shaped in the result is a STORED read: the
-// per-side classes come from round_side_classes and the round label from
-// round_classifications (both written by analytics.Compute at analyze
-// time under the run's config), so the rows are uniformly stale until a
-// rules change moves the published fingerprints → behind → RecomputeAll — never a mix
-// of new-threshold side chips against old-threshold round chips (AGENTS.md
-// "Analysis-rule derived values"). The loss bonus is stored as well
-// (round_loss_bonus, the LossBonus derivation's CS2 loss-count walk over
-// code constants — not a config rule) and the inferred flags label it.
-//
-// The second result is the read's behind flag (true = those analysis rows
-// are not current for this match): INFORMATIONAL for callers — this read
-// never refuses — rendered only where a consuming panel exists (none does
-// for this read today).
-func (s *AnalyticsService) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
-	return s.st.GetEconomy(matchID)
-}
-
 // GetRoundClasses returns stored classifications, with the read's behind
-// flag (see GetEconomy): informational, never a refusal.
+// flag (the store read's own touched-set answer): informational, never a
+// refusal.
 func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassification, bool, error) {
 	return s.st.GetRoundClasses(matchID)
 }
@@ -1534,42 +1396,12 @@ func (s *AnalyticsService) GetClutches(matchID int64) ([]ClutchRow, error) {
 }
 
 // GetKillTags returns detected kill tags; kind "" = all, with the read's
-// behind flag (see GetEconomy): informational, never a refusal. This is the
+// behind flag (the store read's own touched-set answer): informational,
+// never a refusal. This is the
 // ONE read of the four that a panel consumes (CombatKillTags), so its flag
 // is the one that reaches a render — the blue pending dot beside the table.
 func (s *AnalyticsService) GetKillTags(matchID int64, kind string) ([]models.KillTag, bool, error) {
 	return s.st.GetKillTags(matchID, kind)
-}
-
-// GetUtility returns per-grenade rows, with the read's behind flag (see
-// GetEconomy): informational, never a refusal.
-func (s *AnalyticsService) GetUtility(matchID int64) ([]UtilityRow, bool, error) {
-	rows, behind, err := s.st.GetUtility(matchID)
-	if err != nil {
-		return nil, false, err
-	}
-	out := make([]UtilityRow, len(rows))
-	for i, r := range rows {
-		u := UtilityRow{
-			Tick: r.Tick, ThrowTick: r.ThrowTick, Round: r.Round, Thrower: r.Thrower,
-			ThrowerName: r.ThrowerName, Kind: r.Kind, Damage: r.Damage, FlashMs: r.FlashMs,
-			Affected: r.Affected, Site: r.Site,
-		}
-		if r.ThrowX != nil {
-			u.ThrowX = *r.ThrowX
-		}
-		if r.ThrowY != nil {
-			u.ThrowY = *r.ThrowY
-		}
-		if r.DetX != nil {
-			u.DetX = *r.DetX
-		}
-		if r.DetY != nil {
-			u.DetY = *r.DetY
-		}
-		out[i] = u
-	}
-	return out, behind, nil
 }
 
 // GetHeatmap computes a raster for kind presence|kills|deaths|damage or

@@ -289,8 +289,8 @@ func TestTradeForcedOpportunitiesOnDemo(t *testing.T) {
 		TradeWindowS:     models.DefaultTradeWindowS,
 		TradeOppDistance: models.DefaultTradeOppDistance,
 		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance}, defaultBuy(), 0)
-	if err := analytics.Compute(st, id, cfg); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 
 	oracle := tradeForcedOracle(t, st, id)

@@ -124,7 +124,7 @@ func toInt64(v any) int64 {
 }
 
 // dmgEquivStore parses one golden demo through the real pipeline and runs
-// analytics.Compute, the same path loadGoldenStore takes for the golden demo.
+// analytics.ComputeContextProgress, the same path loadGoldenStore takes for the golden demo.
 func dmgEquivStore(t *testing.T, path string) (*store.Store, int64) {
 	t.Helper()
 	dir := data.RenderGeometryDir()
@@ -181,8 +181,8 @@ func dmgEquivStore(t *testing.T, path string) (*store.Store, int64) {
 	if err := analytics.PublishLiveFingerprints(gst); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.Compute(gst, gid, cfg); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
+	if err := analytics.ComputeContextProgress(context.Background(), gst, gid, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextProgress: %v", err)
 	}
 	return gst, gid
 }
