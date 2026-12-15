@@ -1,8 +1,8 @@
 {
   "de_ancient.dem.zst": {
     "1": {
-      "flash_blinds": 361,
-      "flash_counted": 361,
+      "flash_blinds": 284,
+      "flash_counted": 284,
       "kast": 209,
       "kt_opening": 29,
       "kt_traded": 45,
@@ -28,8 +28,8 @@
   },
   "de_anubis.dem.zst": {
     "1": {
-      "flash_blinds": 84,
-      "flash_counted": 84,
+      "flash_blinds": 73,
+      "flash_counted": 73,
       "kast": 96,
       "kt_opening": 14,
       "kt_traded": 22,
@@ -55,8 +55,8 @@
   },
   "de_cache.dem.zst": {
     "1": {
-      "flash_blinds": 240,
-      "flash_counted": 240,
+      "flash_blinds": 206,
+      "flash_counted": 206,
       "kast": 168,
       "kt_opening": 23,
       "kt_traded": 35,
@@ -82,8 +82,8 @@
   },
   "de_dust2.dem.zst": {
     "1": {
-      "flash_blinds": 273,
-      "flash_counted": 273,
+      "flash_blinds": 211,
+      "flash_counted": 211,
       "kast": 122,
       "kt_opening": 17,
       "kt_traded": 28,
@@ -109,8 +109,8 @@
   },
   "de_inferno.dem.zst": {
     "1": {
-      "flash_blinds": 260,
-      "flash_counted": 260,
+      "flash_blinds": 231,
+      "flash_counted": 231,
       "kast": 164,
       "kt_opening": 24,
       "kt_traded": 32,
@@ -136,8 +136,8 @@
   },
   "de_mirage.dem.zst": {
     "1": {
-      "flash_blinds": 128,
-      "flash_counted": 128,
+      "flash_blinds": 113,
+      "flash_counted": 113,
       "kast": 119,
       "kt_opening": 18,
       "kt_traded": 21,
@@ -163,8 +163,8 @@
   },
   "de_nuke.dem.zst": {
     "1": {
-      "flash_blinds": 128,
-      "flash_counted": 128,
+      "flash_blinds": 117,
+      "flash_counted": 117,
       "kast": 194,
       "kt_opening": 28,
       "kt_traded": 34,
