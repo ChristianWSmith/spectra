@@ -126,15 +126,24 @@ differentiators:
   direction: the guide tracks working surfaces, not copy that explains
   itself on screen.
 
-### Facts, metrics and records — every number has a class
+### Facts, analysis outputs, metrics and records — every number has a class
 
-Ratified 2026-11-18; revised 2026-11-20. Every number the app renders
-belongs to one of three classes:
+Ratified 2026-11-18; revised 2026-11-20, 2026-12-14. Every number the app renders
+belongs to one of four classes:
 
 - **Fact** — a recorded observation at its declared grain: the minimal
   data the metrics need to work (a player's kill and its tick, a round's
   equipment values, the final scoreline). A fact is not a computation:
   nothing is derived from facts when they are stored or read.
+  **Metadata is not a computation (owner, 2026-12-14):** unit
+  conversions of stored facts and counts of stored rows written with
+  the row are metadata; gameplay statistics are never derived at
+  import.
+- **Analysis output** — a stored rule output produced by an analysis
+  derivation (crediting, pairing, classification, attribution…): a
+  computation, deliberately stored when analysis runs, never derived at
+  read. A surface may render an analysis output directly, or a metric
+  may aggregate it.
 - **Metric** — a stored SQL expression over facts: the gameplay-statistics
   layer. Seeded built-ins and user definitions are the same kind of
   thing. Its stored expression is its formula, and **Freshness** above is
@@ -143,8 +152,9 @@ belongs to one of three classes:
   event rows, chat, buy-class chips, chart series. A record never
   poses as a statistic, and a statistic never hides behind a record.
 
-These classes are the vocabulary for what a number is. Any derived number
-is a metric, whether one surface shows it or several. Views may sort,
+These classes are the vocabulary for what a number is. A derived number
+is an analysis output (stored by analysis) or a metric (stored SQL) —
+never derived at read, whether one surface shows it or several. Views may sort,
 group and format rows they have fetched; they do not compute statistics.
 
 **Where a number may be computed (owner, 2026-11-28).**
@@ -168,15 +178,20 @@ group and format rows they have fetched; they do not compute statistics.
 3. **Cost.** A view computation is proportional to the rows on screen. It
    never runs SQL and never fetches again.
 
+**Two carve-outs (owner, 2026-12-14).** Rule 2's bucketing may run in
+the service: the heatmap raster buckets raw facts server-side for
+display — never stored, never freshness-tracked, and shared with no
+other surface. And a component may read RECORDS through its query read;
+a view never runs SQL for a STATISTIC — a count, sum or rate is a
+metric.
+
 **Replay exemption (owner, 2026-11-28).** The replay's live values are
 exempt: running kills, deaths, assists and damage at the playhead, computed
 from the replay's own event stream. They are bounded by the playhead and
 never stored. A replay value that another surface also shows is not exempt;
 it must be a metric.
 
-A chart series is an instance of rule 2. A section is affected by a filter
-exactly when its metrics take that filter's bind, so "Not affected by"
-headers follow from the metric definitions.
+A chart series is an instance of rule 2.
 
 **No data-confidence concepts (owner, 2026-11-28).** A metric shows its
 computed value whenever its denominator is above zero, even when the
