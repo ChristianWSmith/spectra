@@ -36,6 +36,19 @@ func pattern(n int) []byte {
 	return b
 }
 
+// appendRecord stages rec and waits for its group commit — the
+// append-and-wait the tests need. Production keeps only the two-phase
+// Queue form (the writer stages under its lock and waits after), so the
+// convenience wrapper lives here, in the tests.
+func appendRecord(t *testing.T, j *Journal, seq uint64, tenant string, rec Record) error {
+	t.Helper()
+	wait, err := j.Queue(seq, tenant, rec)
+	if err != nil {
+		return err
+	}
+	return wait()
+}
+
 // nthIndex returns the offset of the nth (0-based) occurrence of sub in
 // b, or -1.
 func nthIndex(b []byte, sub string, n int) int {
@@ -74,17 +87,17 @@ func TestJournalRoundTrip(t *testing.T) {
 		{Kind: "delete", Version: 1, Key: "query:7", Payload: []byte(`{"id":7}`)},
 	}
 	for i, rec := range want {
-		if err := j.Append(uint64(i+1), "tests", rec); err != nil {
+		if err := appendRecord(t, j, uint64(i+1), "tests", rec); err != nil {
 			t.Fatalf("append %d: %v", i+1, err)
 		}
 	}
 	// An out-of-order seq is refused: the file is written in call
 	// order, and replay must read seq order.
-	if err := j.Append(1, "tests", Record{Kind: "rename"}); err == nil {
+	if err := appendRecord(t, j, 1, "tests", Record{Kind: "rename"}); err == nil {
 		t.Error("re-using seq 1 was accepted")
 	}
 	// A record with no kind is refused before it reaches the file.
-	if err := j.Append(4, "tests", Record{}); err == nil {
+	if err := appendRecord(t, j, 4, "tests", Record{}); err == nil {
 		t.Error("a record with no kind was accepted")
 	}
 	if err := j.Close(); err != nil {
@@ -115,7 +128,7 @@ func TestJournalRoundTrip(t *testing.T) {
 	if err := j2.Close(); err != nil {
 		t.Fatalf("second close: %v", err)
 	}
-	if err := j2.Append(4, "tests", Record{Kind: "rename"}); !errors.Is(err, ErrJournalClosed) {
+	if err := appendRecord(t, j2, 4, "tests", Record{Kind: "rename"}); !errors.Is(err, ErrJournalClosed) {
 		t.Errorf("append after close = %v, want ErrJournalClosed", err)
 	}
 }
@@ -126,10 +139,10 @@ func TestJournalTornTailTruncatedAtOpen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if err := j.Append(1, "tests", Record{Kind: "rename", Payload: []byte(`{"a":1}`)}); err != nil {
+	if err := appendRecord(t, j, 1, "tests", Record{Kind: "rename", Payload: []byte(`{"a":1}`)}); err != nil {
 		t.Fatalf("append 1: %v", err)
 	}
-	if err := j.Append(2, "tests", Record{Kind: "rename", Payload: []byte(`{"a":2}`)}); err != nil {
+	if err := appendRecord(t, j, 2, "tests", Record{Kind: "rename", Payload: []byte(`{"a":2}`)}); err != nil {
 		t.Fatalf("append 2: %v", err)
 	}
 	if err := j.Close(); err != nil {
@@ -146,7 +159,7 @@ func TestJournalTornTailTruncatedAtOpen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	if err := j.Append(3, "tests", Record{Kind: "rename", Payload: []byte(`{"a":3}`)}); err != nil {
+	if err := appendRecord(t, j, 3, "tests", Record{Kind: "rename", Payload: []byte(`{"a":3}`)}); err != nil {
 		t.Fatalf("append 3: %v", err)
 	}
 	if err := j.Close(); err != nil {
@@ -179,7 +192,7 @@ func TestJournalTornTailTruncatedAtOpen(t *testing.T) {
 	}
 
 	// The torn record's seq may be reused — nothing of it is left.
-	if err := j2.Append(3, "tests", Record{Kind: "rename", Payload: []byte(`{"a":3,"retry":true}`)}); err != nil {
+	if err := appendRecord(t, j2, 3, "tests", Record{Kind: "rename", Payload: []byte(`{"a":3,"retry":true}`)}); err != nil {
 		t.Fatalf("append reused seq 3: %v", err)
 	}
 	if err := j2.Close(); err != nil {
@@ -208,7 +221,7 @@ func TestJournalCRCMismatchStopsReplay(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	for i := 1; i <= 3; i++ {
-		if err := j.Append(uint64(i), "tests", Record{Kind: "rename", Payload: []byte(`{"n":1}`)}); err != nil {
+		if err := appendRecord(t, j, uint64(i), "tests", Record{Kind: "rename", Payload: []byte(`{"n":1}`)}); err != nil {
 			t.Fatalf("append %d: %v", i, err)
 		}
 	}
@@ -337,16 +350,16 @@ func TestJournalTrimRemovesAppliedPrefix(t *testing.T) {
 	}
 	// 1 inline, 2 spilled (applied), 3 inline, 4 spilled (still
 	// pending): the trim must keep 3 and 4 with their spill files.
-	if err := j.Append(1, "tests", Record{Kind: "rename", Payload: []byte(`{"n":1}`)}); err != nil {
+	if err := appendRecord(t, j, 1, "tests", Record{Kind: "rename", Payload: []byte(`{"n":1}`)}); err != nil {
 		t.Fatalf("append 1: %v", err)
 	}
-	if err := j.Append(2, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
+	if err := appendRecord(t, j, 2, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
 		t.Fatalf("append 2: %v", err)
 	}
-	if err := j.Append(3, "tests", Record{Kind: "rename", Payload: []byte(`{"n":3}`)}); err != nil {
+	if err := appendRecord(t, j, 3, "tests", Record{Kind: "rename", Payload: []byte(`{"n":3}`)}); err != nil {
 		t.Fatalf("append 3: %v", err)
 	}
-	if err := j.Append(4, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
+	if err := appendRecord(t, j, 4, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
 		t.Fatalf("append 4: %v", err)
 	}
 	for _, seq := range []uint64{2, 4} {
@@ -394,7 +407,7 @@ func TestJournalTrimRemovesAppliedPrefix(t *testing.T) {
 	if !bytes.Equal(recs[1].Payload, pattern(SpillThreshold+1)) {
 		t.Error("record 4's spilled payload did not round-trip through the trim")
 	}
-	if err := j2.Append(5, "tests", Record{Kind: "rename", Payload: []byte(`{"n":5}`)}); err != nil {
+	if err := appendRecord(t, j2, 5, "tests", Record{Kind: "rename", Payload: []byte(`{"n":5}`)}); err != nil {
 		t.Fatalf("append after trim: %v", err)
 	}
 	if err := j2.Close(); err != nil {

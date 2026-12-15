@@ -57,12 +57,20 @@ type Store struct {
 	inMem bool
 	// w is the ordered writer that owns s.db for every write admitted
 	// through enqueue (plan 4.1). It is created in Open right after the
-	// handle exists — before the schema, backfill and restart repair ops,
-	// which it applies and Open waits for — and closed first in Close,
-	// before any handle it uses. Reads fenced through it (fenced.go)
-	// see it nil only for a Store that failed before the writer was
-	// created, when there are no pending ops to wait for.
+	// handle exists — before the schema op, the journal replay and the
+	// restart repair ops, which it applies and Open waits for — and
+	// closed first in Close, before any handle it uses. Reads fenced
+	// through it (fenced.go) see it nil only for a Store that failed
+	// before the writer was created, when there are no pending ops to
+	// wait for.
 	w *writeback.Writer
+	// journal is the durable journal (spectra.wbj beside the database),
+	// opened by replayJournalAndSeed after the markers are read and
+	// attached to the writer, so every Durable op stages its record
+	// before its caller is acknowledged (plan 4.5 item 3). nil for an
+	// in-memory store (no file, no crash surface) and for a Store that
+	// failed before the journal opened.
+	journal *writeback.Journal
 	// gate is the read gate the metrics package installs (SetValueReadGate):
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
@@ -85,14 +93,22 @@ type Store struct {
 // and Open waits for each before enqueueing the next, so the sequence is
 // exactly the synchronous one it replaced:
 //
-//	open the handle → create the writer → schema op → backfill op →
-//	restart-repair ops (jobs, then the stuck matches) → open the read pool
+//	open the handle → create the writer → journal guard → schema op →
+//	marker read → journal open → replay → trim → sequence seed →
+//	restart-repair ops (jobs, then the stuck matches) → backfill op →
+//	open the read pool
 //
-// The writer is created before all of them because it owns s.db from then
-// on; every failure after that point closes what Open has built so far,
-// in Close's order (writer, read handles, write handle), through the
-// fail helper below. The special path ":memory:" opens a private
-// in-memory database (no directory is created).
+// The journal half (marker read through sequence seed) is plan 3.5
+// steps 3–7, in the plan's order: the markers and the replay precede
+// both the repair and the backfill, so an acknowledged transition is
+// replayed before a repair could touch the same rows and the backfill
+// sees the replayed state. The writer is created before all of them
+// because it owns s.db from then on; every failure after that point
+// closes what Open has built so far, in Close's order (writer, journal,
+// read handles, write handle), through the fail helper below. The
+// special path ":memory:" opens a private in-memory database (no
+// directory is created) and runs no journal — it has no file to
+// recover.
 func Open(path string) (*Store, error) {
 	if path != ":memory:" {
 		if dir := filepath.Dir(path); dir != "" && dir != "." {
@@ -129,10 +145,23 @@ func Open(path string) (*Store, error) {
 		_ = s.Close()
 		return nil, err
 	}
+	// Phase A — everything whose refusal must leave the database
+	// byte-for-byte unchanged runs BEFORE the schema op can write:
+	// plan 3.4's journal guard, the marker read, the journal's
+	// validations and every decode refusal (journal.go's prepareJournal
+	// explains the split).
+	pre, err := s.prepareJournal(path)
+	if err != nil {
+		return fail(err)
+	}
 	if err := s.applySchema(); err != nil {
 		return fail(err)
 	}
-	if err := s.backfillTouched(); err != nil {
+	// Phase B — plan 3.5 steps 5–7: attach the journal, replay every
+	// decoded record above durable_seq exactly once, trim the applied
+	// prefix and seed the sequence counter — before the repair and the
+	// backfill (see startJournal for the ordering choice).
+	if err := s.startJournal(pre, path); err != nil {
 		return fail(err)
 	}
 	if err := s.repairInterruptedJobs(); err != nil {
@@ -168,6 +197,14 @@ func Open(path string) (*Store, error) {
 		if err := s.RebuildCareerFor(m.players); err != nil {
 			return fail(err)
 		}
+	}
+	// The backfill runs after the repair (plan 3.5's order: restart
+	// repair at 9, backfill at 10): it backfills the touched sets the
+	// builtin rows are missing, over a library whose replayed and
+	// repaired state is already in place. CLASS: Derived — the baseline
+	// backfill is idempotent and a lost one is redone on the next Open.
+	if err := s.backfillTouched(); err != nil {
+		return fail(err)
 	}
 	// The read pool opens last: every read above (and openRO's own PRAGMA
 	// database_list) runs on the write handle, which is the only handle
@@ -256,7 +293,7 @@ func applyRepairMatches(tx *sql.Tx, p *repairMatchesPayload) error {
 	rows.Close()
 	seen := make(map[string]bool, len(p.players))
 	for _, id := range stuck {
-		row := &setMatchStatusPayload{id: id, status: models.StatusFailed, errMsg: interruptedJobErr}
+		row := &setMatchStatusPayload{ID: id, Status: models.StatusFailed, ErrMsg: interruptedJobErr}
 		if err := applySetMatchStatus(tx, row); err != nil {
 			return fmt.Errorf("couldn't restore the interrupted matches: %w", err)
 		}
@@ -274,6 +311,7 @@ func applyRepairMatches(tx *sql.Tx, p *repairMatchesPayload) error {
 // Close releases the store in dependency order: the writer first (it
 // seals admission, discards pending Derived ops and drains through the
 // write handle, so it must stop before any handle closes), then the
+// journal (its appender flushes whatever the drain staged), then the
 // read-only handles, then the write handle — so no read-only handle
 // outlives the store.
 func (s *Store) Close() error {
@@ -281,12 +319,19 @@ func (s *Store) Close() error {
 	if s.w != nil {
 		werr = s.w.Close()
 	}
+	var jerr error
+	if s.journal != nil {
+		jerr = s.journal.Close()
+	}
 	roErr := s.CloseRO()
 	if err := s.db.Close(); err != nil {
 		return err
 	}
 	if werr != nil {
 		return werr
+	}
+	if jerr != nil {
+		return jerr
 	}
 	return roErr
 }

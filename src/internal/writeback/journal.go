@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -300,6 +301,15 @@ func (j *Journal) Queue(seq uint64, tenant string, rec Record) (wait func() erro
 		return nil, err
 	}
 
+	// The version comes from the registry, never the caller (plan 3.3):
+	// a record that does not carry one is stamped here; an intentional
+	// version (a forged old-version record, the upgrade fixture) is
+	// left as given.
+	if rec.Version == 0 {
+		if v, ok := KindVersion(rec.Kind); ok {
+			rec.Version = v
+		}
+	}
 	body := journalBody{Seq: seq, Tenant: tenant, Kind: rec.Kind, Version: rec.Version, Key: rec.Key}
 	spilled := false
 	if len(rec.Payload) > SpillThreshold {
@@ -381,20 +391,6 @@ func (j *Journal) queueCheck(seq uint64) error {
 		return fmt.Errorf("writeback: journal: record seq=%d does not follow seq=%d", seq, j.lastSeq)
 	}
 	return nil
-}
-
-// Append is Queue followed by its wait: it returns only once the record
-// is durable. Callers that already serialize their sequence assignment
-// with the call use it directly; a caller that assigns seq under a lock
-// uses Queue and calls the wait after releasing the lock (see Queue).
-// The journal writes in call order, so concurrent Append calls are only
-// correct in seq order.
-func (j *Journal) Append(seq uint64, tenant string, rec Record) error {
-	wait, err := j.Queue(seq, tenant, rec)
-	if err != nil {
-		return err
-	}
-	return wait()
 }
 
 // Records returns the journal's records in seq order: those read at
@@ -896,6 +892,52 @@ func crcMismatchError(offset int64, body []byte, got, want uint32) error {
 		return fmt.Errorf("writeback: journal: record seq=%d (kind %q) at offset %d fails its crc32c (got %08x, want %08x)", b.Seq, b.Kind, offset, got, want)
 	}
 	return fmt.Errorf("writeback: journal: record at offset %d fails its crc32c (got %08x, want %08x)", offset, got, want)
+}
+
+// PeekJournal reports whether the journal file at path holds at least
+// one valid record, without creating, truncating or sweeping anything.
+// store.Open calls it BEFORE the schema op when writeback_applied is
+// absent (plan 3.4's guard: a journal can only have been written by a
+// version that had the table, so records with no table are refused with
+// both files exactly as they were — the later OpenJournal's validations
+// must not be the first to see this state, or the schema would already
+// have run). A journal that does not exist holds no records; one that
+// fails validation is an error, so the caller refuses before touching
+// the database.
+func PeekJournal(path string) (bool, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY, 0)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("writeback: journal: open %s: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return false, fmt.Errorf("writeback: journal: stat %s: %w", path, err)
+	}
+	if st.Size() < journalHeaderLen {
+		// No complete header, hence no record ever followed it: the
+		// file holds nothing to replay (OpenJournal repairs the
+		// partial header later, once the database says it may).
+		return false, nil
+	}
+	hdr := make([]byte, journalHeaderLen)
+	if _, err := io.ReadFull(f, hdr); err != nil {
+		return false, fmt.Errorf("writeback: journal: read header of %s: %w", path, err)
+	}
+	if !bytes.Equal(hdr[:8], journalMagic[:]) {
+		return false, fmt.Errorf("writeback: journal: %s is not a write-back journal", path)
+	}
+	if v := binary.LittleEndian.Uint32(hdr[8:]); v != journalVersion {
+		return false, fmt.Errorf("writeback: journal: %s has format version %d, this build reads %d", path, v, journalVersion)
+	}
+	recs, _, _, err := readJournalRecords(f)
+	if err != nil {
+		return false, err
+	}
+	return len(recs) > 0, nil
 }
 
 // encodeFrame frames one record body: u32 length | u32 crc32c | body,

@@ -24,10 +24,10 @@ func TestSpillPayloadRoundTrips(t *testing.T) {
 	// compression.
 	inline := pattern(SpillThreshold)
 	big := pattern(SpillThreshold + 1)
-	if err := j.Append(1, "tests", Record{Kind: "import", Payload: inline}); err != nil {
+	if err := appendRecord(t, j, 1, "tests", Record{Kind: "import", Payload: inline}); err != nil {
 		t.Fatalf("append 1: %v", err)
 	}
-	if err := j.Append(2, "tests", Record{Kind: "import", Payload: big}); err != nil {
+	if err := appendRecord(t, j, 2, "tests", Record{Kind: "import", Payload: big}); err != nil {
 		t.Fatalf("append 2: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestSpillFileFaultsStopReplay(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open: %v", err)
 		}
-		if err := j.Append(1, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
+		if err := appendRecord(t, j, 1, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
 			t.Fatalf("append: %v", err)
 		}
 		if err := j.Close(); err != nil {
@@ -154,13 +154,13 @@ func TestOrphanSpillFilesRemovedAtOpen(t *testing.T) {
 	}
 	// seq 1 inline, seq 2 spilled and applied, seq 3 spilled and still
 	// pending (its record is above durable_seq).
-	if err := j.Append(1, "tests", Record{Kind: "import", Payload: []byte(`{"n":1}`)}); err != nil {
+	if err := appendRecord(t, j, 1, "tests", Record{Kind: "import", Payload: []byte(`{"n":1}`)}); err != nil {
 		t.Fatalf("append 1: %v", err)
 	}
-	if err := j.Append(2, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
+	if err := appendRecord(t, j, 2, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
 		t.Fatalf("append 2: %v", err)
 	}
-	if err := j.Append(3, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
+	if err := appendRecord(t, j, 3, "tests", Record{Kind: "import", Payload: pattern(SpillThreshold + 1)}); err != nil {
 		t.Fatalf("append 3: %v", err)
 	}
 	if err := j.Close(); err != nil {

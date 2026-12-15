@@ -166,7 +166,7 @@ func decodeLoadouts(ft, fc, xt, xc string, scanErr error) (models.BuyLoadouts, e
 // price write landing in between can no longer be undone by a comparison
 // made before it).
 type setEquipmentPricesPayload struct {
-	prices  map[string]int
+	Prices  map[string]int
 	changed bool
 }
 
@@ -190,7 +190,7 @@ func applySetEquipmentPrices(tx *sql.Tx, p *setEquipmentPricesPayload) error {
 	if err != nil {
 		return err
 	}
-	if samePrices(old, p.prices) {
+	if samePrices(old, p.Prices) {
 		return nil
 	}
 	// The sides are read inside this transaction (the write path is one
@@ -199,7 +199,7 @@ func applySetEquipmentPrices(tx *sql.Tx, p *setEquipmentPricesPayload) error {
 	if err != nil {
 		return err
 	}
-	if err := writePricesTx(tx, p.prices, sides); err != nil {
+	if err := writePricesTx(tx, p.Prices, sides); err != nil {
 		return err
 	}
 	if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
@@ -225,7 +225,7 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if len(prices) == 0 {
 		return false, nil
 	}
-	p := &setEquipmentPricesPayload{prices: prices}
+	p := &setEquipmentPricesPayload{Prices: prices}
 	if err := s.runOp(writeback.Durable("set-equipment-prices", "couldn't save the equipment prices", "",
 		equipmentPriceWrites, p, applySetEquipmentPrices)); err != nil {
 		return false, err

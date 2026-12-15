@@ -230,7 +230,7 @@ func sameWeaponFacts(old []WeaponFact, next []WeaponFact) bool {
 
 // markExtractionPendingPayload is MarkExtractionPending's op payload.
 type markExtractionPendingPayload struct {
-	reason string
+	Reason string
 }
 
 // applyMarkExtractionPending records the pending marker through its own
@@ -239,7 +239,7 @@ type markExtractionPendingPayload struct {
 func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) error {
 	if _, err := tx.Exec(`INSERT INTO extraction_pending (id, reason, marked_at) VALUES (1, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET reason = excluded.reason, marked_at = excluded.marked_at`,
-		p.reason, time.Now()); err != nil {
+		p.Reason, time.Now()); err != nil {
 		return fmt.Errorf("couldn't record the pending extraction: %w", err)
 	}
 	return nil
@@ -253,7 +253,7 @@ func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) err
 // complete. It never coalesces — each marker carries its own reason and
 // timestamp, and a run's marker must land whatever else is queued.
 func (s *Store) MarkExtractionPending(reason string) error {
-	p := &markExtractionPendingPayload{reason: reason}
+	p := &markExtractionPendingPayload{Reason: reason}
 	return s.runOp(writeback.Durable("mark-extraction-pending", "couldn't record the pending extraction", "",
 		[]string{"extraction_pending"}, p, applyMarkExtractionPending))
 }

@@ -805,6 +805,22 @@ CREATE TABLE IF NOT EXISTS metric_mark_seq (
 	PRIMARY KEY (metric_id)
 );
 
+-- The write-back exactly-once markers (write-back plan 3.4): one row
+-- (CHECK (id = 1)), created EXACTLY ONCE — applySchema inserts (1, 0, 0)
+-- in the same transaction that creates this table and never inserts
+-- again; a table whose row is missing is refused at Open, never
+-- re-seeded. durable_seq is the applied prefix of the Durable sequence:
+-- every record at or below it has been applied, and replay applies the
+-- rest exactly once (plan 4.5 item 4). batch_seq is every committed
+-- batch's highest seq, any class — the value the BUSY commit decision
+-- reads back (plan 4.2). Both move forward only: the writer's updates
+-- carry `column < ?` and require exactly one affected row.
+CREATE TABLE IF NOT EXISTS writeback_applied (
+	id          INTEGER PRIMARY KEY CHECK (id = 1),
+	durable_seq INTEGER NOT NULL,
+	batch_seq   INTEGER NOT NULL
+);
+
 -- Metric→metric dependencies (owner ruling 6): extracted from expr at save
 -- (the metric('name') ref) and stored by the referenced metric's UNIQUE
 -- name — the name IS the expression's identity; ids churn on plugin replace
