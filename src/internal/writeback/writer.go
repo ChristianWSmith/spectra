@@ -1074,7 +1074,17 @@ func copyInto(dst, src reflect.Value) bool {
 		dst.Set(src)
 		for i := 0; i < src.NumField(); i++ {
 			if src.Type().Field(i).PkgPath != "" {
-				continue // unexported: shared, documented above
+				// Unexported: shared with the copy — the documented
+				// edge of reflection-based copying. But a func or
+				// channel among them can never compare equal:
+				// reflect.DeepEqual treats distinct non-nil funcs as
+				// different, so the copy would report a phantom
+				// mutation for a payload that never moved. Refuse the
+				// snapshot instead and the caller skips detection.
+				if !copyable(src.Field(i)) {
+					return false
+				}
+				continue
 			}
 			if !copyable(src.Field(i)) {
 				return false
