@@ -793,6 +793,11 @@ type recomputeRunner struct {
 	// takes one more round before it stops. Protected by mu.
 	followUpRunning bool
 	followUpPending bool
+	// stopped ends the background machinery for shutdown
+	// (AnalyticsService.StopBackground): while set, submitBatch accepts
+	// no member and startFollowUp arms no coordinator, so no analysis
+	// write can start after the quit gate seals. Protected by mu.
+	stopped bool
 }
 
 // gate returns the runner's compute lock, creating the private one on
@@ -855,12 +860,29 @@ func (r *recomputeRunner) inFlight() int {
 func (r *recomputeRunner) startFollowUp() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.stopped {
+		return false // shutdown: no new coordinator
+	}
 	if r.followUpRunning {
 		r.followUpPending = true
 		return false
 	}
 	r.followUpRunning = true
 	return true
+}
+
+// isStopped reports whether stopBackground has run.
+func (r *recomputeRunner) isStopped() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.stopped
+}
+
+// stopBackground ends the background machinery (see stopped).
+func (r *recomputeRunner) stopBackground() {
+	r.mu.Lock()
+	r.stopped = true
+	r.mu.Unlock()
 }
 
 // stopFollowUp releases the coordinator and reports whether a kick arrived
@@ -1035,6 +1057,12 @@ func (r *recomputeRunner) run(job runJob) {
 // (visibility — the owner exception, 2026-12-14); nil = none.
 func (r *recomputeRunner) submitBatch(ids []int64, stale map[int64]bool, emit func(name string, payload any), compute func(id int64) error, rebuild func() error) (submitted, skipped int) {
 	r.mu.Lock()
+	if r.stopped {
+		// Shutdown: nothing enqueues after the quit gate's stop, so the
+		// whole batch reports as skipped.
+		r.mu.Unlock()
+		return 0, len(ids)
+	}
 	if r.queued == nil {
 		r.queued = map[int64]bool{}
 	}
@@ -1299,10 +1327,18 @@ const (
 func (s *AnalyticsService) followUpLoop() {
 	rounds := 0
 	for {
+		if s.rc.isStopped() {
+			s.rc.stopFollowUp(true)
+			return
+		}
 		// Drain first: the members stamped at a captured (now stale)
 		// version are behind, but they must finish before they can be
 		// re-submitted (the per-match dedupe would skip them anyway).
 		for s.rc.inFlight() > 0 {
+			if s.rc.isStopped() {
+				s.rc.stopFollowUp(true)
+				return
+			}
 			time.Sleep(followUpPoll)
 		}
 		ids, err := s.behindIDs()
@@ -1334,6 +1370,35 @@ func (s *AnalyticsService) followUpLoop() {
 			return
 		}
 	}
+}
+
+// StopBackground stops the background recompute machinery for shutdown:
+// it refuses further batches (submitBatch and the follow-up coordinator
+// both stop at the runner's flag), ends a running follow-up coordinator,
+// and waits for every queued and running batch member to finish — so no
+// analysis write starts after the quit gate seals. Idempotent: a second
+// call finds the flag set, the coordinator gone and the queue empty, and
+// returns at once (main's deferred closes run it again after app.Run
+// returns).
+func (s *AnalyticsService) StopBackground() {
+	s.rc.stopBackground()
+	for {
+		s.rc.mu.Lock()
+		coordinatorGone := !s.rc.followUpRunning
+		drained := len(s.rc.queued)+len(s.rc.running) == 0
+		s.rc.mu.Unlock()
+		if coordinatorGone && drained {
+			return
+		}
+		time.Sleep(followUpPoll)
+	}
+}
+
+// backgroundBusy reports whether a recompute batch is queued or running —
+// the quit gate's busy predicate half: StopBackground waits for exactly
+// that to drain, so the fast path must not run its stop while true.
+func (s *AnalyticsService) backgroundBusy() bool {
+	return s.rc.inFlight() > 0
 }
 
 // reconcileBehindAtStartup is the app-close case: matches left behind the

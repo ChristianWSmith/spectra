@@ -1,0 +1,65 @@
+package store
+
+import (
+	"context"
+)
+
+// The store's shutdown drain surface. The app's quit gate (quitgate.go
+// in main) reaches admission sealing and the shutdown flush through
+// these four methods — the durableDrainer interface it defines — and
+// points them at *Store. Nothing here closes a database handle: that
+// stays Close's job, deferred in main, which by then finds an
+// already-drained writer.
+
+// Seal stops admission: it waits for every write already in flight
+// through the admission gate, then refuses later ones with the writer's
+// closing error. A write is therefore either acknowledged before the
+// seal (and drained by Drain) or refused (and its caller told).
+func (s *Store) Seal() {
+	if s.w != nil {
+		s.w.Seal()
+	}
+}
+
+// TrySeal is Seal without the wait: it succeeds only when no admission
+// is in flight, so the quit fast path never blocks the UI thread on a
+// save that is mid-validation. A nil writer (a store not yet Open) has
+// nothing to seal and reports success.
+func (s *Store) TrySeal() bool {
+	if s.w == nil {
+		return true
+	}
+	return s.w.TrySeal()
+}
+
+// DurablePending counts the Durable writes acknowledged but not yet
+// applied — user data or a fact that must reach the database before
+// the process exits. Derived writes are not counted: they are safe to
+// lose and are discarded at shutdown.
+func (s *Store) DurablePending() int {
+	if s.w == nil {
+		return 0
+	}
+	return s.w.DurablePending()
+}
+
+// Drain is the shutdown flush: it seals admission, discards every
+// pending Derived write (safe to lose — the value recomputes) and
+// applies the Durable ones, waiting until the writer has drained. It
+// returns the writer's halt error — the failure the writer's OnError
+// reports, wrapping the first Durable apply that stopped it — or nil
+// once everything durable has committed.
+//
+// The flush itself has no deadline: a shutdown must wait for the data,
+// not race it. ctx is therefore checked once, before anything is sealed
+// or discarded, and a canceled ctx returns without touching the
+// writer; once the flush starts it runs to completion.
+func (s *Store) Drain(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.w == nil {
+		return nil
+	}
+	return s.w.Close()
+}
