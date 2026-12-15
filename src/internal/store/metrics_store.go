@@ -639,7 +639,7 @@ type metricDeleteOp struct {
 }
 
 // metricDeleteResult is what the delete's apply hands back: Err is the
-// apply's own error, returned unwrapped (the inTx rule — callers match
+// apply's own error, returned unwrapped (the runOp rule — callers match
 // on driver text like isUniqueErr).
 type metricDeleteResult struct {
 	Err error

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // TestGrenadeLinksRoundTrip: the link table keeps one match's links, a re-write replaces them, and
@@ -16,14 +17,14 @@ func TestGrenadeLinksRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("match row: %v", err)
 	}
-	if err := st.inTx("couldn't save the grenade links", func(tx *sql.Tx) error {
+	if err := st.runOp(writeback.Op{Tenant: "couldn't save the grenade links", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
 		return ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 3}})
-	}); err != nil {
+	}}); err != nil {
 		t.Fatalf("write links: %v", err)
 	}
-	if err := st.inTx("couldn't save the grenade links", func(tx *sql.Tx) error {
+	if err := st.runOp(writeback.Op{Tenant: "couldn't save the grenade links", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
 		return ReplaceGrenadeLinksTx(tx, id, []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 4}})
-	}); err != nil {
+	}}); err != nil {
 		t.Fatalf("rewrite links: %v", err)
 	}
 	got, err := st.GrenadeLinksOf(id)

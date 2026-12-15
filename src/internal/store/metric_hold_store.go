@@ -32,7 +32,7 @@ type metricReleaseOp struct {
 }
 
 // metricHoldResult / metricReleaseResult carry the apply's own error
-// back to the caller, returned unwrapped (the inTx rule).
+// back to the caller, returned unwrapped (the runOp rule).
 type metricHoldResult struct {
 	Err error
 }
