@@ -3,10 +3,20 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/avatars"
+	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/floorlearn"
+	"github.com/ChristianWSmith/spectra/internal/library"
+	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The quit gate's tests drive it against a fake durableDrainer: every
@@ -421,4 +431,204 @@ func TestQuitGateSkipsFastPathWhileAProducerIsBusy(t *testing.T) {
 	}
 	close(p.drainRelease)
 	waitGateToken(t, p.quitCh, "the quit after the drain")
+}
+
+// The admission race: Durable saves are admitted in a loop against the
+// REAL store while the gate is asked to quit. Every save acknowledged
+// before the seal is applied before the quit, every save behind the seal
+// gets the writer's closing refusal, and Request itself never blocks on
+// an admission — it is bounded by its own TrySeal, which fails instead
+// of waiting for one.
+func TestQuitGateAdmissionRaceAppliesAcknowledgedSaves(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "admission-race.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	p := newGateProbe()                                // the event and quit sinks
+	g := &quitGate{st: st, emit: p.emit, quit: p.quit} // the real store is the drainer
+
+	var (
+		mu       sync.Mutex
+		acked    []string
+		refused  int
+		otherErr []error
+	)
+	var admissions sync.WaitGroup
+	for w := 0; w < 3; w++ {
+		admissions.Add(1)
+		go func(w int) {
+			defer admissions.Done()
+			// Each worker admits until the seal refuses it; there is no
+			// other exit, so every worker must meet ErrClosing.
+			for n := 0; ; n++ {
+				name := fmt.Sprintf("race-%d-%d", w, n)
+				_, err := st.SaveComponent("", name, "source", store.ComponentRefs{})
+				mu.Lock()
+				switch {
+				case err == nil:
+					acked = append(acked, name)
+					mu.Unlock()
+				case errors.Is(err, writeback.ErrClosing):
+					refused++
+					mu.Unlock()
+					return
+				default:
+					otherErr = append(otherErr, err)
+					mu.Unlock()
+					return
+				}
+			}
+		}(w)
+	}
+
+	// Ask for the quit while admissions churn. A request the gate cannot
+	// decide at once returns false and starts the drain (which re-issues
+	// the quit); the loop ends at the first true.
+	var maxRequest time.Duration
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		start := time.Now()
+		if g.Request() {
+			if d := time.Since(start); d > maxRequest {
+				maxRequest = d
+			}
+			break
+		}
+		if d := time.Since(start); d > maxRequest {
+			maxRequest = d
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the gate never opened")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !g.open.Load() {
+		t.Fatal("Request returned true without opening the gate")
+	}
+
+	// Every worker meets the seal and returns; bounded so a stranded
+	// admission fails the test instead of hanging it.
+	workersDone := make(chan struct{})
+	go func() {
+		admissions.Wait()
+		close(workersDone)
+	}()
+	select {
+	case <-workersDone:
+	case <-time.After(30 * time.Second):
+		t.Fatal("an admission never returned after the seal")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(otherErr) > 0 {
+		t.Fatalf("unexpected save errors: %v", otherErr)
+	}
+	if refused == 0 {
+		t.Fatal("no save met the seal: the race never exercised a refusal")
+	}
+	// Every acknowledged save is in the database — applied before the
+	// quit, whichever path the gate took.
+	for _, name := range acked {
+		if _, err := st.GetComponent(name); err != nil {
+			t.Fatalf("acknowledged save %q is not applied: %v", name, err)
+		}
+	}
+	// Request's whole body is its (non-blocking) TrySeal: nothing on
+	// either path waits for an admission or for the drain.
+	if maxRequest > 500*time.Millisecond {
+		t.Fatalf("Request blocked %v — it must never outlast its own TrySeal", maxRequest)
+	}
+}
+
+// Every producer stop the gate runs must be harmless when run twice:
+// the gate itself may run one on the fast path and again in the drain,
+// and main's deferred closes run it again after app.Run returns. Each
+// real stop below is run twice; the analytics stop's wait and the
+// metric stop's interrupt are asserted on the first run.
+func TestQuitGateProducerStopsAreIdempotent(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	st, err := store.Open(filepath.Join(t.TempDir(), "producers.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	imp := library.New(library.Options{Store: st, Parse: extract.Parse, ParserVersion: "test"})
+	avatarSvc := avatars.Start(avatars.NewFetcher(st, data.AvatarsDir()))
+	floorSvc := floorlearn.Start(floorlearn.Options{
+		Store: st, MatchesDir: data.MatchesDir(), FloorsDir: data.RenderGeometryDir(),
+	})
+	analyticsSvc := &AnalyticsService{st: st, computeLock: &sync.Mutex{}}
+	metricsSvc := &MetricsService{st: st}
+
+	// The first stop of the importer, floor service and avatar service,
+	// then again — the second run must be a no-op, not a panic or a hang.
+	imp.Shutdown()
+	imp.Shutdown()
+	floorSvc.Close()
+	floorSvc.Close()
+	avatarSvc.Close()
+	avatarSvc.Close()
+
+	// The analytics stop with a batch member actually running and the
+	// follow-up coordinator armed: the first StopBackground must end the
+	// coordinator and wait for the member; the second returns at once.
+	memberStarted := make(chan struct{})
+	releaseMember := make(chan struct{})
+	if submitted, _ := analyticsSvc.rc.submitBatch([]int64{1}, nil,
+		func(string, any) {},
+		func(int64) error {
+			close(memberStarted)
+			<-releaseMember
+			return nil
+		}, nil); submitted != 1 {
+		t.Fatalf("submitted = %d, want 1", submitted)
+	}
+	<-memberStarted
+	if analyticsSvc.rc.startFollowUp() {
+		go analyticsSvc.followUpLoop()
+	}
+	stopped := make(chan struct{})
+	go func() {
+		analyticsSvc.StopBackground()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+		t.Fatal("StopBackground returned while a batch member was running")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(releaseMember)
+	select {
+	case <-stopped:
+	case <-time.After(30 * time.Second):
+		t.Fatal("StopBackground never returned after the member finished")
+	}
+	if analyticsSvc.rc.inFlight() != 0 {
+		t.Fatalf("in-flight = %d after StopBackground, want 0", analyticsSvc.rc.inFlight())
+	}
+	start := time.Now()
+	analyticsSvc.StopBackground() // second run: immediate, harmless
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("the second StopBackground took %v, want an immediate no-op", d)
+	}
+
+	// The metric stop with a statement registered: the first run
+	// interrupts it, the second is harmless.
+	runCtx, releaseRun := metricsSvc.startRun(context.Background(), 1)
+	metricsSvc.CancelAllRuns()
+	if runCtx.Err() == nil {
+		t.Fatal("CancelAllRuns did not interrupt the running statement")
+	}
+	start = time.Now()
+	metricsSvc.CancelAllRuns()
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("the second CancelAllRuns took %v, want an immediate no-op", d)
+	}
+	releaseRun()
 }

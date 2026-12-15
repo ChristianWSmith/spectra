@@ -143,3 +143,81 @@ func TestDrainReturnsTheFirstHaltFailure(t *testing.T) {
 		t.Fatalf("drain error %q names an op that never ran", err)
 	}
 }
+
+// blockingMarshal is a Durable payload whose JSON encoding blocks until
+// released: Enqueue encodes the payload inside the admission critical
+// section, so an admission carrying one stays in flight — the admission
+// read lock held — for as long as the marshal runs. That is the window
+// the quit fast path's TrySeal must fail in instead of waiting.
+type blockingMarshal struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b blockingMarshal) MarshalJSON() ([]byte, error) {
+	close(b.entered)
+	<-b.release
+	return []byte(`{}`), nil
+}
+
+// An admission in flight when the fast path runs makes TrySeal fail
+// rather than wait for it; the slow path then seals (waiting for that
+// admission), drains it — the op it admitted is applied — and refuses
+// every write behind the seal.
+func TestTrySealFailsWhileAnAdmissionIsInFlight(t *testing.T) {
+	ManualWriteback(t)
+	st, err := Open(filepath.Join(t.TempDir(), "seal-admission.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if _, err := st.db.Exec(`CREATE TABLE drain_probe (kind TEXT PRIMARY KEY)`); err != nil {
+		t.Fatalf("create probe: %v", err)
+	}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	admitted := make(chan error, 1)
+	go func() {
+		_, err := st.enqueue(writeback.Op{
+			Tenant:  "seal-admission",
+			Key:     "blocked",
+			Class:   writeback.ClassDurable,
+			Payload: blockingMarshal{entered: entered, release: release},
+			Apply: func(tx *sql.Tx, _ any) error {
+				_, err := tx.Exec(`INSERT INTO drain_probe(kind) VALUES ('admitted')`)
+				return err
+			},
+		})
+		admitted <- err
+	}()
+	<-entered // the admission holds the read lock inside Enqueue
+
+	if st.TrySeal() {
+		t.Fatal("TrySeal = true while an admission was in flight, want false")
+	}
+
+	close(release)
+	if err := <-admitted; err != nil {
+		t.Fatalf("the in-flight admission was refused: %v", err)
+	}
+	// The slow path: Drain seals (nothing in flight now), applies the
+	// op admitted before the seal, and refuses everything after it.
+	if err := st.Drain(context.Background()); err != nil {
+		t.Fatalf("drain: %v", err)
+	}
+	var n int
+	if err := st.queryRow(`SELECT COUNT(*) FROM drain_probe`).Scan(&n); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("rows = %d, want 1 — the admitted op was not drained", n)
+	}
+	if _, err := st.enqueue(writeback.Op{
+		Tenant: "seal-admission",
+		Class:  writeback.ClassDerived,
+		Apply:  func(tx *sql.Tx, _ any) error { return nil },
+	}); !errors.Is(err, writeback.ErrClosing) {
+		t.Fatalf("enqueue after the drain error = %v, want ErrClosing", err)
+	}
+}
