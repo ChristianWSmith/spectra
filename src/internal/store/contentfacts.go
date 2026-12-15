@@ -16,7 +16,7 @@ import (
 // and post_match = 0 guards keep legacy negative rows and post-match play out.
 func (s *Store) ContentFacts(matchID int64) (models.ContentFacts, error) {
 	var f models.ContentFacts
-	if err := s.rdb().QueryRow(`SELECT map FROM matches WHERE id = ?`, matchID).Scan(&f.Map); err != nil {
+	if err := s.queryRow(`SELECT map FROM matches WHERE id = ?`, matchID).Scan(&f.Map); err != nil {
 		return models.ContentFacts{}, fmt.Errorf("couldn't read the match's map: %w", err)
 	}
 	grenades, err := s.countedWeaponNames(matchID, models.EventGrenadeThrow, false)
@@ -28,7 +28,7 @@ func (s *Store) ContentFacts(matchID int64) (models.ContentFacts, error) {
 		return models.ContentFacts{}, err
 	}
 	f.Guns, f.Grenades = guns, grenades
-	if err := s.rdb().QueryRow(`SELECT EXISTS (SELECT 1 FROM events
+	if err := s.queryRow(`SELECT EXISTS (SELECT 1 FROM events
 		WHERE match_id = ? AND kind IN (?, ?) AND post_match = 0 AND round >= 1
 		AND weapon IN ('Unknown', 'UNKNOWN'))`, matchID, models.EventWeaponFire, models.EventGrenadeThrow).Scan(&f.Unnamed); err != nil {
 		return models.ContentFacts{}, fmt.Errorf("couldn't read the match's weapons: %w", err)
@@ -48,7 +48,7 @@ func (s *Store) countedWeaponNames(matchID int64, kind string, exceptThrown bool
 			WHERE match_id = ? AND kind = ? AND post_match = 0 AND round >= 1)`
 		args = append(args, matchID, models.EventGrenadeThrow)
 	}
-	rows, err := s.rdb().Query(query+` ORDER BY weapon`, args...)
+	rows, err := s.query(query+` ORDER BY weapon`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the match's weapons: %w", err)
 	}

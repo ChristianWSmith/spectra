@@ -41,7 +41,7 @@ const equipmentSideCols = `name, sides`
 func (s *Store) GetLoadouts() (models.BuyLoadouts, error) {
 	read := func() (models.BuyLoadouts, error) {
 		var ft, fc, xt, xc string
-		err := s.rdb().QueryRow(
+		err := s.queryRow(
 			`SELECT `+loadoutCols+` FROM buy_loadouts WHERE id = 1`,
 		).Scan(&ft, &fc, &xt, &xc)
 		return decodeLoadouts(ft, fc, xt, xc, err)
@@ -307,7 +307,7 @@ func samePrices(a, b map[string]int) bool {
 // canonical id: "t" or "ct" for a one-side item, "" for both sides. Empty map before any
 // extraction (no side is known, and the caller treats an unknown side as allowed).
 func (s *Store) EquipmentSides() (map[string]string, error) {
-	rows, err := s.rdb().Query(`SELECT ` + equipmentSideCols + ` FROM equipment_prices`)
+	rows, err := s.query(`SELECT ` + equipmentSideCols + ` FROM equipment_prices`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the equipment sides: %w", err)
 	}
@@ -330,7 +330,7 @@ func (s *Store) EquipmentSides() (map[string]string, error) {
 // equipment id. Empty map when nothing has been extracted yet (never an
 // estimate — callers report "prices unavailable").
 func (s *Store) EquipmentPrices() (map[string]int, error) {
-	rows, err := s.rdb().Query(`SELECT ` + equipmentPriceCols + ` FROM equipment_prices`)
+	rows, err := s.query(`SELECT ` + equipmentPriceCols + ` FROM equipment_prices`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the equipment prices: %w", err)
 	}

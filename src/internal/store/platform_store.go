@@ -138,7 +138,7 @@ func (s *Store) GetPluginRow(id string) (PluginRow, error) {
 		enabled   int64
 		installed time.Time
 	)
-	err := s.rdb().QueryRow(
+	err := s.queryRow(
 		`SELECT `+pluginCols+`
 		 FROM plugins WHERE id = ?`, scrub(id),
 	).Scan(&row.ID, &row.Name, &row.Version, &row.Path, &row.Hash, &enabled, &row.Error, &installed)
@@ -155,7 +155,7 @@ func (s *Store) GetPluginRow(id string) (PluginRow, error) {
 
 // ListPluginRows returns every registry row, id ASC.
 func (s *Store) ListPluginRows() ([]PluginRow, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT ` + pluginCols + `
 		 FROM plugins ORDER BY id ASC`,
 	)

@@ -32,7 +32,7 @@ func (s *Store) ReleaseMetricHold(id int64) (bool, error) {
 
 // HeldMetricIDs returns every held metric's id.
 func (s *Store) HeldMetricIDs() (map[int64]bool, error) {
-	rows, err := s.rdb().Query(`SELECT id FROM metrics WHERE held = 1`)
+	rows, err := s.query(`SELECT id FROM metrics WHERE held = 1`)
 	if err != nil {
 		return nil, err
 	}

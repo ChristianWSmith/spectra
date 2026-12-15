@@ -30,7 +30,7 @@ func WeaponSpeedsOf(facts []WeaponFact) map[string]float64 {
 
 // WeaponFacts returns every weapons row, sorted by key.
 func (s *Store) WeaponFacts() ([]WeaponFact, error) {
-	rows, err := s.rdb().Query(`SELECT weapon_key, max_run_speed, move_inaccuracy FROM weapons ORDER BY weapon_key`)
+	rows, err := s.query(`SELECT weapon_key, max_run_speed, move_inaccuracy FROM weapons ORDER BY weapon_key`)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the weapon facts: %w", err)
 	}

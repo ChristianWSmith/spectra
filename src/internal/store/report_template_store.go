@@ -53,7 +53,7 @@ func scanReportTemplate(row interface{ Scan(...any) error }) (ReportTemplateRow,
 // templates — the metrics origin rank (builtin → user → plugin,
 // store.metricOrder) so every template list in the app shares one order.
 func (s *Store) ListReportTemplates() ([]ReportTemplateRow, error) {
-	rows, err := s.rdb().Query(
+	rows, err := s.query(
 		`SELECT id, ` + reportTemplateCols + ` FROM report_templates ORDER BY title ASC, id ASC`,
 	)
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	// contract the list and the renderer resolve against (and the INSERT
 	// normalized the timestamps itself).
 	var out ReportTemplateRow
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(t.ID),
 	).Scan(&out.ID, &out.Title, &out.Scope, &out.Body, &out.Origin, &out.CreatedAt, &out.UpdatedAt); err != nil {
 		return ReportTemplateRow{}, fmt.Errorf("couldn't save the report template: %w", err)
@@ -127,7 +127,7 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 		return ReportTemplateRow{}, err
 	}
 	var out ReportTemplateRow
-	if err := s.rdb().QueryRow(
+	if err := s.queryRow(
 		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(t.ID),
 	).Scan(&out.ID, &out.Title, &out.Scope, &out.Body, &out.Origin, &out.CreatedAt, &out.UpdatedAt); err != nil {
 		return ReportTemplateRow{}, fmt.Errorf("couldn't update the report template: %w", err)

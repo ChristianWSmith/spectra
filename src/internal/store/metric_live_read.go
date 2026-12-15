@@ -48,7 +48,7 @@ func (s *Store) ReadLiveMetricRows(name string, scope RawScope) ([]RawMetricRow,
 		metricIDs: []int64{m.ID},
 		binds:     binds,
 	})
-	rows, err := s.rdb().Query(q, args...)
+	rows, err := s.query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the metric's values: %w", err)
 	}

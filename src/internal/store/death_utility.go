@@ -38,7 +38,7 @@ func ReplaceDeathUtilityTx(tx *sql.Tx, matchID int64, rows []models.DeathUtility
 // DeathInventory reads a match's death inventories (death_inventory, the raw facts the
 // DeathUtility derivation reads), in primary-key order.
 func (s *Store) DeathInventory(matchID int64) ([]models.DeathInventoryItem, error) {
-	rows, err := s.rdb().Query(`SELECT tick, round, steam_id, slot, kind, item, mag, reserve
+	rows, err := s.query(`SELECT tick, round, steam_id, slot, kind, item, mag, reserve
 		FROM death_inventory WHERE match_id = ? ORDER BY round, steam_id, slot`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the death inventories: %w", err)

@@ -45,7 +45,7 @@ func (s *Store) MatchesInListOrder(matchIDs []int64) ([]MatchListOrder, error) {
 	}
 	// The teams joins are the canonical matchSummaryFrom join (the one
 	// projection shared with GetMatchSummary and GetTeamNames).
-	rows, err := s.rdb().Query(`SELECT m.id, m.map, m.score_ct, m.score_t, COALESCE(m.tick_rate, 0),
+	rows, err := s.query(`SELECT m.id, m.map, m.score_ct, m.score_t, COALESCE(m.tick_rate, 0),
 		m.extracted_at, COALESCE(ct.name, ''), COALESCE(t.name, '')`+matchSummaryFrom+`
 		WHERE m.id IN (`+placeholders+`)
 		ORDER BY (m.patch_version = 0) ASC, m.patch_version ASC, COALESCE(m.extracted_at, m.imported_at) ASC, m.id ASC`, args...)
@@ -74,7 +74,7 @@ func (s *Store) MatchesInListOrder(matchIDs []int64) ([]MatchListOrder, error) {
 // keeps, so the payload is read per returned row, never per scanned row.
 func (s *Store) EventDetailJSON(eventID int64) (string, error) {
 	var d sql.NullString
-	err := s.rdb().QueryRow(`SELECT `+throwDetailMerged+` FROM events e`+throwFactsJoin+` WHERE e.id = ?`, eventID).Scan(&d)
+	err := s.queryRow(`SELECT `+throwDetailMerged+` FROM events e`+throwFactsJoin+` WHERE e.id = ?`, eventID).Scan(&d)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}
@@ -120,7 +120,7 @@ func (s *Store) EventZoneLabels(matchID int64, keys []EventZoneKey) (map[EventZo
 	for _, seq := range seqs {
 		args = append(args, seq)
 	}
-	rows, err := s.rdb().Query(`SELECT seq, role, zone FROM event_zones
+	rows, err := s.query(`SELECT seq, role, zone FROM event_zones
 		WHERE match_id = ? AND src = 'event' AND zone IS NOT NULL
 		AND seq IN (`+strings.TrimSuffix(strings.Repeat("?,", len(seqs)), ",")+`)`, args...)
 	if err != nil {

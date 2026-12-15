@@ -66,7 +66,7 @@ const clutchRowsSQL = `SELECT c.round, c.size, c.steam_id, COALESCE(c.name, '') 
 // ClutchRows returns a match's 1vN clutches by round and start_tick, read from the
 // stored clutches table (analytics.Clutches derives them at analyze time).
 func (s *Store) ClutchRows(matchID int64) ([]models.Clutch, error) {
-	rows, err := s.rdb().Query(clutchRowsSQL, sql.Named("match_id", matchID))
+	rows, err := s.query(clutchRowsSQL, sql.Named("match_id", matchID))
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the clutches: %w", err)
 	}

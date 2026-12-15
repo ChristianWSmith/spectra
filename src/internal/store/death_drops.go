@@ -35,7 +35,7 @@ func (s *Store) ReplaceDeathDrops(matchID int64, rows []models.DeathDrop) error 
 // held_util, "" when the victim held none), keyed by events.seq. The kill payload
 // is read narrowly here — EventRow carries no payload — for the DeathDrops derivation.
 func (s *Store) GetKillHeldUtil(matchID int64) (map[int]string, error) {
-	rows, err := s.rdb().Query(`SELECT seq, COALESCE(json_extract(detail_json, '$.held_util'), '')
+	rows, err := s.query(`SELECT seq, COALESCE(json_extract(detail_json, '$.held_util'), '')
 		FROM events WHERE match_id = ? AND kind = ? AND json_valid(detail_json)`, matchID, models.EventKill)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the kill held utility: %w", err)

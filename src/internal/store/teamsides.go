@@ -109,7 +109,7 @@ func execEach(tx *sql.Tx, op, query string, n int, bind func(stmt *sql.Stmt, i i
 // GetPlayerStatSides returns each player's stored player_stats side (steam_id → side): the final
 // side the TeamSides derivation maps through the switch rule.
 func (s *Store) GetPlayerStatSides(matchID int64) (map[string]string, error) {
-	rows, err := s.rdb().Query(`SELECT steam_id, side FROM player_stats WHERE match_id = ?`, matchID)
+	rows, err := s.query(`SELECT steam_id, side FROM player_stats WHERE match_id = ?`, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the player sides: %w", err)
 	}
