@@ -48,6 +48,34 @@ type Options struct {
 	// writer: (op, seq, the apply error). There is no Unblock: recovery
 	// is a restart, which replays the journal (plan 4.2).
 	OnError func(Op, uint64, error)
+	// OnAuditViolation receives a Writes-audit failure (step 2.9) in
+	// place of the default reporter, which panics on the writer
+	// goroutine with the op named. Set it only in tests that inject a
+	// deliberately wrong declaration and want to assert on the report
+	// instead of taking the binary down.
+	OnAuditViolation func(Op, uint64, []string)
+	// SlowApply delays each Durable apply (never a Derived one) — the
+	// dev-only SPECTRA_WRITEBACK_SLOW_APPLY switch of plan 4.6, so a
+	// shutdown's drain is visible while testing it. Zero (production
+	// and every default) delays nothing; main fills it through
+	// SetSlowApply before store.Open, and New folds the package default
+	// in when the caller leaves it unset.
+	SlowApply time.Duration
+}
+
+// slowApplyDefault is the package-level delay SetSlowApply records for
+// the next writer main's dev switch creates (main computes the value
+// from the environment behind the version gate; this package never
+// reads either). Atomic because a test may set it while another test's
+// writer is being constructed.
+var slowApplyDefault atomic.Int64 // nanoseconds
+
+// SetSlowApply sets the default Durable-apply delay for writers created
+// from now on. It is main's plumbing for the dev-only
+// SPECTRA_WRITEBACK_SLOW_APPLY switch; pass 0 to clear it (tests reset
+// with it in cleanup so no delay leaks into the rest of the suite).
+func SetSlowApply(d time.Duration) {
+	slowApplyDefault.Store(int64(d))
 }
 
 // keyID is a (tenant, key) pair — the coalescing identity.
@@ -103,11 +131,15 @@ type Writer struct {
 	haltErr      error
 	avg          map[string]time.Duration // per-tenant EWMA of apply time
 	stats        Stats
-	applyTarget  uint64        // Manual mode: apply up to this seq
-	soloUntil    uint64        // apply one at a time up to this seq (retries)
-	prevBatchSeq uint64        // marker value as of the last batch known committed
-	applying     atomic.Bool   // a run-goroutine Apply is in flight
-	runGID       atomic.Uint64 // that goroutine's ID (test-build probe)
+	applyTarget  uint64 // Manual mode: apply up to this seq
+	soloUntil    uint64 // apply one at a time up to this seq (retries)
+	prevBatchSeq uint64 // marker value as of the last batch known committed
+	// applying marks that an Apply is in flight (test-build probe for
+	// AssertNotInApply); audit is the Writes audit of test builds (step
+	// 2.9), nil in production.
+	applying atomic.Bool   // a run-goroutine Apply is in flight
+	runGID   atomic.Uint64 // that goroutine's ID (test-build probe)
+	audit    *auditState   // test builds only: the Writes audit (step 2.9)
 
 	// journal stages every Durable record before its caller is
 	// acknowledged (plan 4.5 item 3); nil until store.Open attaches one
@@ -137,6 +169,12 @@ func New(db *sql.DB, opts Options) *Writer {
 	if opts.BatchBudget <= 0 {
 		opts.BatchBudget = 25 * time.Millisecond
 	}
+	if opts.SlowApply == 0 {
+		// The dev switch's package default (SetSlowApply): main fills it
+		// before store.Open, so a caller that sets Options.SlowApply
+		// directly (a test) keeps its own value.
+		opts.SlowApply = time.Duration(slowApplyDefault.Load())
+	}
 	w := &Writer{
 		db:      db,
 		opts:    opts,
@@ -145,6 +183,12 @@ func New(db *sql.DB, opts Options) *Writer {
 		avg:     map[string]time.Duration{},
 		nextSeq: 1,
 		stats:   Stats{Occupancy: newHistogram(), Commit: newHistogram()},
+	}
+	if testing.Testing() {
+		// The Writes audit (step 2.9) runs for the whole suite: every
+		// writer a test build creates watches its applies, so a wrong
+		// Writes declaration fails wherever it lives.
+		w.audit = newAuditState()
 	}
 	w.cond = sync.NewCond(&w.mu)
 	w.wg.Add(1)
@@ -557,7 +601,7 @@ func (w *Writer) runBatch(batch []*entry) {
 	// every statement in it) runs under it, which is part of what makes a
 	// fence from inside an apply detectable (plan 4.0, step 2.4).
 	ctx := withInApply(context.Background())
-	tx, beginStart, err := w.beginWithRetry(ctx)
+	tx, release, beginStart, err := w.beginWithRetry(ctx)
 	if err != nil {
 		w.mu.Lock()
 		w.haltLocked(fmt.Errorf("writeback: begin transaction: %w", err))
@@ -577,9 +621,16 @@ func (w *Writer) runBatch(batch []*entry) {
 			failIdx, failErr = i, err
 			break
 		}
+		if w.opts.SlowApply > 0 && e.op.Class == ClassDurable {
+			// Dev-only slow apply (plan 4.6): hold the batch on a
+			// Durable op so a shutdown's drain is visible while testing
+			// it. Derived ops never wait, and a zero duration (every
+			// production build) never reaches the Sleep.
+			time.Sleep(w.opts.SlowApply)
+		}
 		w.applying.Store(true)
 		t0 := time.Now()
-		aerr := e.op.Apply(tx, e.op.Payload)
+		aerr := w.applyOp(e, tx)
 		dur := time.Since(t0)
 		w.applying.Store(false)
 		w.noteApply(e.op.Tenant, dur)
@@ -624,12 +675,19 @@ func (w *Writer) runBatch(batch []*entry) {
 		}
 		commitDur, commitErr = w.markAndCommit(tx, markerSeq, durableSeq)
 		occupancy = time.Since(beginStart)
+		// The transaction is over (commit or rollback inside
+		// markAndCommit): hand the audit's pinned connection back
+		// BEFORE the marker read below, which needs the pool's only
+		// connection. release is idempotent and noopRelease in
+		// production.
+		release()
 		if commitErr != nil && isBusy(commitErr) {
 			marker, markerOK, markerErr = w.readMarker()
 		}
 	} else {
 		_ = tx.Rollback()
 		occupancy = time.Since(beginStart)
+		release()
 	}
 
 	var after []func()
@@ -695,6 +753,15 @@ func (w *Writer) runBatch(batch []*entry) {
 // Derived op is dropped and a Durable one halts the writer.
 func (w *Writer) runOutsideTx(e *entry) {
 	w.checkMutation(e)
+	if w.opts.SlowApply > 0 && e.op.Class == ClassDurable {
+		// Same dev-only delay as a batched Durable op (plan 4.6): it
+		// holds the writer goroutine in queue position, which is what
+		// makes the drain visible. The audit does NOT watch this path:
+		// an OutsideTx op writes no tables by contract (plan 4.7) and
+		// runs on the pool handle rather than the batch connection the
+		// hook is registered on.
+		time.Sleep(w.opts.SlowApply)
+	}
 	w.applying.Store(true)
 	t0 := time.Now()
 	err := e.op.ApplyDB(w.db, e.op.Payload)
@@ -718,23 +785,57 @@ func (w *Writer) runOutsideTx(e *entry) {
 // beginWithRetry begins the batch transaction, retrying a BUSY begin a
 // bounded number of times (another writer may hold the lock briefly) and
 // failing into a halt for anything else. The returned time is the start
-// of the successful attempt, from which occupancy is measured.
-func (w *Writer) beginWithRetry(ctx context.Context) (*sql.Tx, time.Time, error) {
+// of the successful attempt, from which occupancy is measured. The
+// returned release hands the writer's connection back to the pool (the
+// audit pins one connection for the batch, so BEGIN can register the
+// hook on it); it is noopRelease in production and must be called after
+// the transaction is over — before any other handle use, because the
+// store's write handle is capped at one connection.
+func (w *Writer) beginWithRetry(ctx context.Context) (*sql.Tx, func(), time.Time, error) {
 	backoff := 5 * time.Millisecond
 	for attempt := 0; ; attempt++ {
 		t0 := time.Now()
-		tx, err := w.db.BeginTx(ctx, nil)
+		tx, release, err := w.beginOnce(ctx)
 		if err == nil {
-			return tx, t0, nil
+			return tx, release, t0, nil
 		}
 		if !isBusy(err) || attempt >= 3 {
-			return nil, t0, err
+			return nil, noopRelease, t0, err
 		}
 		time.Sleep(backoff)
 		if backoff < 250*time.Millisecond {
 			backoff *= 2
 		}
 	}
+}
+
+// beginOnce is one begin attempt. In audit builds it checks the
+// batch's connection out of the pool, registers the collection hook on
+// that exact connection (a pool round-trip could otherwise hand the
+// batch a connection nothing watches) and begins the transaction from
+// it; every failure path closes the checkout before returning. In
+// production it is the plain pool begin — no checkout, no hook.
+func (w *Writer) beginOnce(ctx context.Context) (*sql.Tx, func(), error) {
+	if w.audit == nil {
+		tx, err := w.db.BeginTx(ctx, nil)
+		return tx, noopRelease, err
+	}
+	conn, err := w.db.Conn(ctx)
+	if err != nil {
+		return nil, noopRelease, err
+	}
+	var once sync.Once
+	release := func() { once.Do(func() { _ = conn.Close() }) }
+	if err := w.attachAuditHook(conn); err != nil {
+		release()
+		return nil, noopRelease, err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		release()
+		return nil, noopRelease, err
+	}
+	return tx, release, nil
 }
 
 // markAndCommit writes the batch markers — batch_seq to this batch's
@@ -980,6 +1081,14 @@ func (w *Writer) DurablePending() int {
 // durable arrives with Phase 3.
 func (w *Writer) Close() error {
 	w.Seal()
+	// The quit path's summary (plan 4.6): a close that drained Durable
+	// work or halted reports what the writer held — the occupancy
+	// histogram the batch budget is tuned from, the commit time and the
+	// outcome counts. A quiet close (nothing pending, no halt) logs
+	// nothing, so the line always means "this shutdown moved data or
+	// stopped early".
+	durPending := w.DurablePending()
+	defer w.logCloseSummary(durPending)
 	w.mu.Lock()
 	if w.halted {
 		err := w.haltErr
@@ -1015,11 +1124,47 @@ func (w *Writer) Close() error {
 	return nil
 }
 
-// HaltErr returns the error the writer halted with, or nil.
-func (w *Writer) HaltErr() error {
+// logCloseSummary prints the writer's final counters when a close is
+// worth reporting: a halt (plan 4.2's fail-stop, which the quit gate
+// surfaces as a saving error) or a drain of Durable ops (plan 4.6's
+// shutdown flush, where the line makes the wait visible). It runs from
+// Close's defer, after every lock the function holds has been released.
+func (w *Writer) logCloseSummary(durPending int) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.haltErr
+	halted := w.halted
+	w.mu.Unlock()
+	if !halted && durPending == 0 {
+		return
+	}
+	st := w.Stats()
+	reason := fmt.Sprintf("drained %d durable op(s)", durPending)
+	if halted {
+		reason = "halted"
+		if durPending > 0 {
+			reason = fmt.Sprintf("halted with %d durable op(s) pending", durPending)
+		}
+	}
+	log.Printf("writeback: writer closed (%s): applied=%d superseded=%d dropped=%d rejected=%d batches=%d occupancy=%s commit=%s",
+		reason, st.Applied, st.Superseded, st.Dropped, st.RejectedClosing, st.Batches,
+		histogramSummary(st.Occupancy), histogramSummary(st.Commit))
+}
+
+// histogramSummary renders one histogram for the close line: every
+// non-empty bucket as its upper bound and count, then the total time
+// and the worst single sample.
+func histogramSummary(h Histogram) string {
+	var parts []string
+	for i, c := range h.Counts() {
+		if c == 0 {
+			continue
+		}
+		label := "over"
+		if i < len(DurationBounds) {
+			label = DurationBounds[i].String()
+		}
+		parts = append(parts, label+":"+strconv.FormatInt(c, 10))
+	}
+	return fmt.Sprintf("[%s] sum=%s max=%s", strings.Join(parts, " "), h.Sum(), h.Max())
 }
 
 // Stats returns a point-in-time copy of the writer's counters.
@@ -1235,13 +1380,6 @@ func (w *Writer) outcomeOf(e *entry) error {
 	default:
 		return nil
 	}
-}
-
-// stateOf reads an entry's current state under the lock (Ticket.State).
-func (w *Writer) stateOf(e *entry) State {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return e.state
 }
 
 // ---- the in-apply marker (plan 4.0, step 2.4) ----

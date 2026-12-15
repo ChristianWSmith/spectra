@@ -1477,7 +1477,7 @@ func TestDeathDropsReadAsWeaponDropEvents(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	x, y, z := 1.5, 2.5, 3.5
-	if err := s.runOp(writeback.Op{Tenant: "couldn't save the death drops", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+	if err := s.runOp(writeback.Op{Tenant: "couldn't save the death drops", Class: writeback.ClassDerived, Writes: []string{"death_drops"}, Apply: func(tx *sql.Tx, _ any) error {
 		return ReplaceDeathDropsTx(tx, id, []models.DeathDrop{
 			{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "gun", Item: "AK-47", Mag: intPtr(30), Reserve: intPtr(90), X: &x, Y: &y, Z: &z},
 			{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "util", Item: "HE Grenade", X: &x, Y: &y, Z: &z},
@@ -1600,7 +1600,7 @@ func TestEventRowKillCredit(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/a.dem", "sha-killcredit-row", time.Now())
 	// Only seq 0 is analyzed; seq 2 (the other kill) is left unanalyzed.
-	if err := s.runOp(writeback.Op{Tenant: "couldn't save the kill credit", Class: writeback.ClassDerived, Apply: func(tx *sql.Tx, _ any) error {
+	if err := s.runOp(writeback.Op{Tenant: "couldn't save the kill credit", Class: writeback.ClassDerived, Writes: []string{"kill_credit"}, Apply: func(tx *sql.Tx, _ any) error {
 		return ReplaceKillCreditTx(tx, id, []models.KillCredit{{
 			Seq: 0, CountsAsKill: true, TeamKill: false, CountsAsDeath: true,
 			IsLeaverSelfKill: false, AssistKind: models.AssistFlash,

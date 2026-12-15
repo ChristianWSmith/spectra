@@ -30,6 +30,12 @@ func newTestDB(t *testing.T) (*sql.DB, string) {
 	if _, err := db.Exec(`CREATE TABLE ops (id INTEGER PRIMARY KEY)`); err != nil {
 		t.Fatalf("create ops: %v", err)
 	}
+	// `other` is the second table a hand-built op can declare and write
+	// (the fence tests' non-overlapping declaration must be truthful
+	// for the Writes audit, step 2.9).
+	if _, err := db.Exec(`CREATE TABLE other (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatalf("create other: %v", err)
+	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db, dsn
 }
@@ -320,12 +326,12 @@ func TestFIFOOrderAcrossTenants(t *testing.T) {
 // them, so the order is B then C.
 func TestSupersedeLandsAtTail(t *testing.T) {
 	h := newHarness(t, Options{Mode: Manual})
-	a := h.enqueue(derived(1, "t", "k", payload{ID: 1, Row: true}))
+	h.enqueue(derived(1, "t", "k", payload{ID: 1, Row: true}))
 	h.enqueue(derived(2, "t", "other", payload{ID: 2, Row: true}))
 	c := h.enqueue(derived(3, "t", "k", payload{ID: 3, Row: true}))
 
-	if a.State() != StateSuperseded {
-		t.Fatalf("A state = %s, want superseded", a.State())
+	if st := h.w.Stats(); st.Superseded != 1 {
+		t.Fatalf("superseded = %d, want 1 (A replaced by C)", st.Superseded)
 	}
 	if err := h.w.Fence(context.Background(), []string{"ops"}, nil); err != nil {
 		t.Fatalf("fence: %v", err)
@@ -334,8 +340,8 @@ func TestSupersedeLandsAtTail(t *testing.T) {
 	if len(got) != 2 || got[0] != 2 || got[1] != 3 {
 		t.Fatalf("apply order = %v, want [2 3]", got)
 	}
-	if c.State() != StateApplied {
-		t.Fatalf("C state = %s, want applied", c.State())
+	if err := c.Wait(); err != nil {
+		t.Fatalf("wait C: %v, want nil (applied)", err)
 	}
 	st := h.w.Stats()
 	if st.Superseded != 1 || st.Applied != 2 {
@@ -348,10 +354,10 @@ func TestSupersedeLandsAtTail(t *testing.T) {
 func TestSupersedeOnlyPendingDerived(t *testing.T) {
 	t.Run("durable never superseded", func(t *testing.T) {
 		h := newHarness(t, Options{Mode: Manual})
-		d := h.enqueue(durable(1, "t", "k", payload{ID: 1, Row: true}))
+		h.enqueue(durable(1, "t", "k", payload{ID: 1, Row: true}))
 		h.enqueue(derived(2, "t", "k", payload{ID: 2, Row: true}))
-		if d.State() != StatePending {
-			t.Fatalf("durable state = %s, want pending", d.State())
+		if st := h.w.Stats(); st.Pending != 2 {
+			t.Fatalf("pending = %d, want 2 (Manual mode applies nothing before the fence)", st.Pending)
 		}
 		if err := h.w.Fence(context.Background(), []string{"ops"}, nil); err != nil {
 			t.Fatalf("fence: %v", err)
@@ -372,11 +378,14 @@ func TestSupersedeOnlyPendingDerived(t *testing.T) {
 		a := h.enqueue(derived(1, "t", "k", payload{ID: 1, Row: true}))
 		<-started
 		b := h.enqueue(derived(2, "t", "k", payload{ID: 2, Row: true}))
-		if a.State() != StateStarted {
-			t.Fatalf("A state = %s, want started", a.State())
+		// <-started above proves A is inside its apply; what matters
+		// here is that B's arrival did not supersede it and B has not
+		// applied while A holds the batch.
+		if st := h.w.Stats(); st.Superseded != 0 {
+			t.Fatalf("superseded = %d, want 0 (a running op is never superseded)", st.Superseded)
 		}
-		if b.State() != StatePending {
-			t.Fatalf("B state = %s, want pending", b.State())
+		if h.rows()[2] {
+			t.Fatal("B applied while A holds the batch")
 		}
 		release()
 		if err := a.Wait(); err != nil {
@@ -529,8 +538,8 @@ func TestDerivedRetryFailureDrops(t *testing.T) {
 	if err := good.Wait(); err != nil {
 		t.Fatalf("good.Wait = %v, want nil (writer continues)", err)
 	}
-	if bad.State() != StateDropped {
-		t.Fatalf("bad state = %s, want dropped", bad.State())
+	if st := h.w.Stats(); st.Dropped != 1 {
+		t.Fatalf("dropped = %d, want 1", st.Dropped)
 	}
 	if h.dropCount() != 1 || h.errorCount() != 0 {
 		t.Fatalf("drops = %d errors = %d, want 1/0", h.dropCount(), h.errorCount())
@@ -554,8 +563,8 @@ func TestDurableRetryFailureHalts(t *testing.T) {
 	if h.errorCount() != 1 {
 		t.Fatalf("OnError calls = %d, want 1", h.errorCount())
 	}
-	if bad.State() != StateHalted {
-		t.Fatalf("bad state = %s, want halted", bad.State())
+	if err := bad.Wait(); !errors.Is(err, ErrHalted) {
+		t.Fatalf("bad.Wait = %v, want ErrHalted", err)
 	}
 	rows := h.rows()
 	if rows[1] || rows[2] {
@@ -572,9 +581,6 @@ func TestDurableRetryFailureHalts(t *testing.T) {
 	// FenceOps on the halted op reports the halt.
 	if err := h.w.FenceOps(context.Background(), "t", []string{"bad"}); !errors.Is(err, ErrHalted) {
 		t.Fatalf("fenceops = %v, want ErrHalted", err)
-	}
-	if h.w.HaltErr() == nil {
-		t.Fatal("HaltErr = nil, want the halt error")
 	}
 	if err := h.w.Close(); err == nil {
 		t.Fatal("Close = nil on a halted writer, want the halt error")
@@ -656,11 +662,14 @@ func TestSealAndClose(t *testing.T) {
 	}
 	// Derived discarded (dropped, but not as a failure: no OnDrop), the
 	// Durable op drained through the normal loop.
-	if d1.State() != StateDropped || d2.State() != StateDropped {
-		t.Fatalf("derived states = %s/%s, want dropped/dropped", d1.State(), d2.State())
+	if err := d1.Wait(); !errors.Is(err, ErrDropped) {
+		t.Fatalf("d1.Wait = %v, want ErrDropped (discarded at Close)", err)
 	}
-	if u1.State() != StateApplied {
-		t.Fatalf("durable state = %s, want applied", u1.State())
+	if err := d2.Wait(); !errors.Is(err, ErrDropped) {
+		t.Fatalf("d2.Wait = %v, want ErrDropped (discarded at Close)", err)
+	}
+	if err := u1.Wait(); err != nil {
+		t.Fatalf("u1.Wait = %v, want nil (drained at Close)", err)
 	}
 	if h.dropCount() != 0 {
 		t.Fatalf("OnDrop calls = %d, want 0 for discarded-at-close ops", h.dropCount())
@@ -781,16 +790,23 @@ func runRandomScenario(t *testing.T, seed int64) {
 
 	closeErr := h.w.Close()
 
-	// Every acknowledged op is in exactly one state; a rejected enqueue
-	// never got a seq.
-	counts := map[State]int{}
+	// Every acknowledged op resolves to exactly one outcome; a rejected
+	// enqueue never got a seq. Close has resolved everything, so each
+	// Wait returns at once: nil for applied (and for a superseded ticket
+	// whose replacement applied), ErrDropped, ErrHalted — anything else
+	// means the op never reached a terminal state.
+	var nilOut, droppedOut, haltedOut int
 	for i, tk := range tickets {
-		s := tk.State()
-		counts[s]++
-		switch s {
-		case StateApplied, StateSuperseded, StateDropped, StateHalted:
+		err := tk.Wait()
+		switch {
+		case err == nil:
+			nilOut++
+		case errors.Is(err, ErrDropped):
+			droppedOut++
+		case errors.Is(err, ErrHalted):
+			haltedOut++
 		default:
-			t.Fatalf("op #%d (ticket seq %d) ended %s, want a terminal or halted state", i, tk.Seq(), s)
+			t.Fatalf("op #%d (ticket seq %d) resolved with %v, want a terminal outcome", i, tk.Seq(), err)
 		}
 	}
 	if len(tickets)+rejected != total {
@@ -805,16 +821,22 @@ func runRandomScenario(t *testing.T, seed int64) {
 			t.Fatalf("applied seqs not increasing at %d: %v", i, applied)
 		}
 	}
-	if int64(len(applied)) != int64(counts[StateApplied]) {
-		t.Fatalf("OnApplied fired %d times, %d ops are applied", len(applied), counts[StateApplied])
-	}
-
 	st := h.w.Stats()
-	if st.Superseded != int64(counts[StateSuperseded]) {
-		t.Fatalf("Stats.Superseded = %d, states say %d", st.Superseded, counts[StateSuperseded])
+	if int64(len(applied)) != st.Applied {
+		t.Fatalf("OnApplied fired %d times, Stats.Applied = %d", len(applied), st.Applied)
 	}
-	if st.Dropped != int64(counts[StateDropped]) {
-		t.Fatalf("Stats.Dropped = %d, states say %d", st.Dropped, counts[StateDropped])
+	// Every applied op's ticket resolves nil, and so does every
+	// superseded ticket whose replacement applied (the wait follows the
+	// chain), so the nil outcomes sit exactly between those two bounds.
+	if int64(nilOut) < st.Applied || int64(nilOut) > st.Applied+st.Superseded {
+		t.Fatalf("%d nil outcomes, want between %d (applied) and %d (applied+superseded)",
+			nilOut, st.Applied, st.Applied+st.Superseded)
+	}
+	// Every dropped op's own ticket reports ErrDropped; a superseded
+	// ticket whose replacement dropped reports it too, so ticket drops
+	// are at least the stat.
+	if int64(droppedOut) < st.Dropped {
+		t.Fatalf("%d dropped outcomes, Stats.Dropped = %d", droppedOut, st.Dropped)
 	}
 	// OnDrop fires only for failure drops, which always carry the apply
 	// error; ops discarded at Close are dropped without it.
@@ -828,24 +850,23 @@ func runRandomScenario(t *testing.T, seed int64) {
 	}
 
 	if closeErr == nil {
-		if counts[StateHalted] != 0 {
-			t.Fatalf("Close succeeded but %d ops are halted", counts[StateHalted])
+		if haltedOut != 0 {
+			t.Fatalf("Close succeeded but %d ops are halted", haltedOut)
 		}
 		if st.Pending != 0 {
 			t.Fatalf("Pending = %d after a clean Close, want 0", st.Pending)
 		}
-		if int64(counts[StateApplied]+counts[StateSuperseded]+counts[StateDropped]) != int64(len(tickets)) {
-			t.Fatalf("states %v do not account for %d acknowledged ops", counts, len(tickets))
+		if nilOut+droppedOut != len(tickets) {
+			t.Fatalf("%d nil + %d dropped outcomes do not account for %d acknowledged ops",
+				nilOut, droppedOut, len(tickets))
 		}
 	} else {
-		if counts[StateHalted] == 0 {
+		if haltedOut == 0 {
 			t.Fatalf("Close failed (%v) but no op is halted", closeErr)
 		}
 		if _, err := h.w.Enqueue(derived(9999, "t", "k", payload{ID: 9999})); !errors.Is(err, ErrHalted) {
 			t.Fatalf("enqueue after halt = %v, want ErrHalted", err)
 		}
-		// Everything not applied/superseded/dropped is halted — the
-		// counts above already required exactly one state per op.
 	}
 	_ = fmt.Sprintf("%s %s", StateApplied, ClassDerived) // String methods stay exercised
 }
