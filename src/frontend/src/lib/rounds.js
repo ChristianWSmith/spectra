@@ -441,6 +441,7 @@ export function inFreezeTime(rounds, tick) {
 // roundScoreLabel). Pure view aggregate over already-fetched rows: the stored form is the
 // match_round_score metric. Only the Replay exemption (PRODUCT.md) permits this — a plain view may
 // not fold rows into a statistic (AGENTS.md "View aggregates").
+// DATA-BOUNDARY-EXCEPTION-8 — Replay's playhead-bounded live values are computed from the replay's own stream at the playhead — never stored, no other surface shows them; declared in PRODUCT.md Replay exemption.
 export function scoreThrough(rounds, roundNumber, sideSwitches) {
   void sideSwitches;
   const n = Number(roundNumber);

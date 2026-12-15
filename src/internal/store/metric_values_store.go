@@ -422,6 +422,7 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 // unit settles with no error (ReadGate.computeUnit) and clears as soon as
 // the pool's behind matches reanalyze: the recovery paths dispatch exactly
 // this set.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func (s *Store) AnalysisPending(touched []string, scope RawScope) (bool, error) {
 	derivs := derivationsTouching(touchedColumn(touched))
 	if len(derivs) == 0 {

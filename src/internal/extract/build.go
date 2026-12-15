@@ -16,6 +16,9 @@ func (a *agg) build() *models.ExtractedMatch {
 	applyFirstTickMoney(a.roundMoney, a.firstMoney)
 	out := &models.ExtractedMatch{}
 
+	// playbackTimeS is a unit conversion of stored facts (ticks → seconds)
+	// written with the row — metadata under PRODUCT.md's Fact clause
+	// ("Metadata is not a computation"), never a gameplay statistic.
 	playbackTimeS := 0.0
 	if a.meta.tickRate > 0 {
 		playbackTimeS = float64(a.meta.durationTicks) / a.meta.tickRate

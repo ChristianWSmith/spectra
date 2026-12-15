@@ -618,6 +618,7 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 // staleness (renderTemplateDoc's own invariant). Plain user copy — it reaches
 // errText verbatim into the Reports view's error banner and the Builder's
 // draft-preview error slot (no implementation nouns, tier-2 length).
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 var errReportOutOfDate = errors.New("this report's data is out of date — the analysis for it is still updating. Try again once it's ready")
 
 // errReportAnalysisFailed is the refusal a MATCH-scope render answers with
@@ -632,6 +633,7 @@ var errReportOutOfDate = errors.New("this report's data is out of date — the a
 // dash) and its pool reads are ready-pooled — so one failed match keeps
 // rendering the rest rather than refusing the whole report (see
 // renderTemplateDoc).
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 var errReportAnalysisFailed = errors.New("this match's analysis failed — reprocess it, then try again")
 
 // reportScopeBehind resolves a template's scope to the target the behind-set
@@ -670,6 +672,7 @@ func reportScopeBehind(st *store.Store, scope string, matchID int64, steamID str
 // Each scope reads only
 // its own target argument: a scope whose target is missing reports that,
 // never a fallback.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, steamID string, mapName string) (string, error) {
 	behind, err := reportScopeBehind(st, tpl.Scope, matchID, steamID, mapName)
 	if err != nil {

@@ -239,6 +239,9 @@
   // bail-out; its flush listeners are the correctness net either way).
   // App reuses this view across id changes without remounting (see the
   // selection-key comment above), so the effect is keyed on id alone.
+  // Fetching here is LOADING, not parsing: the replay sidecar's one-to-one
+  // rule governs which subsystem parses the data, not which view may
+  // trigger a sanctioned loading-ladder warm.
   $effect(() => {
     preloadReplay(id);
   });

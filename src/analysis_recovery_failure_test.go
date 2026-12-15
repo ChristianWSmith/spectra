@@ -27,6 +27,7 @@ import (
 // The fixture fails deterministically: this match's stored rounds carry a
 // non-numeric number, so the analysis pass's round read fails identically
 // on every attempt — nothing about a retry changes it.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "recoveryanalysisfailure.db")
 	st, err := store.Open(dbPath)

@@ -1,4 +1,5 @@
 // livestats.js — the player card's LIVE K/D/A + ADR at the playhead.
+// DATA-BOUNDARY-EXCEPTION-8 — Replay's playhead-bounded live values are computed from the replay's own stream at the playhead — never stored, no other surface shows them; declared in PRODUCT.md Replay exemption.
 //
 // The rules are the producer's (internal/library/replayanalysis.go
 // buildScoreStats) and arrive in the replay analysis stream as contributions:

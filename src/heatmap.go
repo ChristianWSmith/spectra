@@ -96,6 +96,7 @@ var grenadeHeatmapKinds = map[string]grenadeHeatmapSpec{
 // grid), the precomputed separable kernel taps for this cell size, the
 // row-major heatmapGridSide² delta buffer (add) and the convolved result
 // (grid).
+// DATA-BOUNDARY-EXCEPTION-6 — The presence/heatmap raster buckets raw import facts into cells in the service — never stored, never freshness-tracked, shared with no other surface; declared in PRODUCT.md carve-out 1 (service bucketing).
 type heatmapRaster struct {
 	minX, minY float64
 	maxX, maxY float64

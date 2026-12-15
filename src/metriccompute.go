@@ -51,6 +51,7 @@ const (
 // says what to do. It rides the state entry's error field like
 // metrics.CancelledReason does — user-facing copy, domain wording, no
 // implementation noun, tier-1 length.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 const AnalysisFailedReason = "analysis failed — reprocess this match"
 
 // MetricComputeState is ONE metric's answer from GetMetricComputeState (and
@@ -281,6 +282,7 @@ func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCove
 // hasFresh and analysisFailed are the read's own scope: analysisFailed is the
 // unit's own match verdict (store.UnitCoverage.AnalysisFailed), never another
 // unit's.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func computeState(metricID int64, behind, hasFresh, held, enabled, analysisFailed bool) MetricComputeState {
 	state := MetricComputeState{MetricID: metricID}
 	switch {

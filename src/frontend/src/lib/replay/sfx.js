@@ -1110,6 +1110,7 @@ export function matchPointCues(rows, rounds, teams) {
 // The set is consulted ONLY by this jump path: ordinary non-jump
 // crossings keep their existing re-fire-per-crossing behaviour (loops
 // included). Pure — unit-tested by src/lib/sfx.test.js.
+// Cadence criterion (display transforms): cue timing is display only — it claims no game event.
 export function matchPointJumpCues(cues, fromTick, toTick, fired) {
   const out = [];
   for (const cue of utilCuesInRange(cues, fromTick, toTick)) {
@@ -1476,6 +1477,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // a match-point cue tick that jump-played stays played for the life of
   // this engine, so repeated forward scrubs over one freeze cannot
   // machine-gun the 4.1 s stinger. Ordinary crossings never read it.
+  // Cadence criterion (display transforms): cue timing is display only — it claims no game event.
   const mpJumpFired = new Set();
   let bullets = []; // setBullets — bullets.js rows, tick-sorted
   let decoyShots = []; // setDecoyPlan → decoyCues(plan), tick-sorted
@@ -1873,6 +1875,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // scrubbing back and forth over the same freeze cannot machine-gun the
   // 4.1 s stinger. A cue whose buffer is not decoded yet stays eligible
   // (nothing is recorded unless it actually started).
+  // Cadence criterion (display transforms): cue timing is display only — it claims no game event.
   function playMatchPointJump(fromTick, toTick) {
     for (const cue of matchPointJumpCues(matchPointList, fromTick, toTick, mpJumpFired)) {
       if (playGroupAt(cue.name, cue.bucket || 'announcer', 0)) mpJumpFired.add(cue.tick);
@@ -2122,6 +2125,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       // round's freeze start still plays the stinger (skip_freeze jumps
       // the whole freeze in one step, so no ordinary frame ever crosses
       // its tick). Every OTHER cue list keeps re-seeding here.
+      // Cadence criterion (display transforms): cue timing is display only — it claims no game event.
       playMatchPointJump(prevTick, st.tick);
     }
     // EVERY path advances the compare point: a seek, a loop wrap or a

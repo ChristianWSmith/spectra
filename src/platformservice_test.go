@@ -965,6 +965,7 @@ func TestReportRefusesWhileBehind(t *testing.T) {
 // with the failed copy (they can never disagree), a target the library does
 // not know still reports its own missing-target error, and a reprocess that
 // returns the match to ready renders again.
+// DATA-BOUNDARY-EXCEPTION-1 — non-current analysis is refused or worded failed+reason, never rendered stale; declared in PRODUCT.md Constitution·Freshness.
 func TestReportRefusesOnFailedMatch(t *testing.T) {
 	useTempXDG(t)
 	st, err := store.Open(":memory:")

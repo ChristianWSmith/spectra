@@ -112,6 +112,7 @@ type MetricStatement struct {
 // the caller has already resolved (the expression compiler's own ref
 // joins); a read of the stored values under any other alias — or with
 // refAliases nil — is refused like every denied table.
+// DATA-BOUNDARY-EXCEPTION-2 — the save gate's expression compiler reads metric_values itself, under the alias it generated for an already-resolved metric('…') reference; any other alias (or no alias set) refuses like every denied table; declared in PRODUCT.md Constitution·Power surfaces.
 func AnalyzeMetricSQL(q string, refAliases map[string]bool) (MetricStatement, *GateError) {
 	if err := ValidateReadOnlySQL(q); err != nil {
 		// A statement that is not a read at all (sugar text, a bare
@@ -443,6 +444,7 @@ func (r *tableResolver) item(i int, where string) (int, *GateError) {
 	case r.ctes[name]:
 	case name == "metric_values" && r.refAliases[alias]:
 		// The compiler's own join for a metric() it has already resolved.
+		// DATA-BOUNDARY-EXCEPTION-2 — the save gate's expression compiler reads metric_values itself, under the alias it generated for an already-resolved metric('…') reference; any other alias (or no alias set) refuses like every denied table; declared in PRODUCT.md Constitution·Power surfaces.
 	case !metricReadableTable(name):
 		return i, &GateError{Message: fmt.Sprintf("metrics can't read %q; only match data is readable", name), Pos: r.pos(start)}
 	default:

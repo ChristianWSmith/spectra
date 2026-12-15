@@ -27,6 +27,7 @@ applyTheme(getTheme())
 // theme — the persisted small/medium/large size paints immediately. The
 // kvstore pref is the durable source of truth and reconciles right after
 // mount (never-set / corrupt → "medium").
+// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 applyFontSize(getFontSize())
 
 // Colorblind mode: the same pre-paint cache pattern. The attribute swaps the team/side/win-loss

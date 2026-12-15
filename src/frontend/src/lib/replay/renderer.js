@@ -263,6 +263,7 @@ const SMART_EPS_ZOOM = 0.002; // relative zoom tolerance
 //       recorded early inferno_expire (`areaEndTick`), never this
 //       window — the old fixed 7 s over-drew Incendiaries ~1.5 s and
 //       every smoke-out until the fixed end or the round cut.
+// DATA-BOUNDARY-EXCEPTION-10 — Replay's smoke/fire fallback durations are display estimates over stored rows, single-copy beside the renderer, deliberately unregistered in the threshold catalog; declared in PRODUCT.md data-boundary exceptions list (threshold catalog).
 const SMOKE_AREA_FALLBACK_TICKS = 1412;
 const FIRE_AREA_FALLBACK_TICKS = {
   'Incendiary Grenade': 352,

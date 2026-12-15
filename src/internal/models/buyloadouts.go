@@ -128,6 +128,7 @@ func loadoutValue(items []LoadoutItem, prices map[string]int) (int, bool) {
 // false when ANY of the four cannot be valued (an unknown item, or no
 // prices at all) — the caller then reports "prices unavailable" and shows
 // nothing rather than a half-derived answer.
+// DATA-BOUNDARY-EXCEPTION-4 — A configuration surface's draft is valued against stored prices at read and never persisted — configuration is not data; declared in PRODUCT.md §classes (configuration is not data).
 func DeriveBuyValues(l BuyLoadouts, prices map[string]int) (BuyValues, bool) {
 	var v BuyValues
 	for _, side := range loadoutSides {
@@ -154,6 +155,7 @@ func DeriveBuyValues(l BuyLoadouts, prices map[string]int) (BuyValues, bool) {
 // DeriveBuyThresholds turns loadouts into the team thresholds the
 // classification rule compares a side's freeze-end equip against. Ready is
 // false when any loadout item's price is unknown (see DeriveBuyValues).
+// DATA-BOUNDARY-EXCEPTION-4 — A configuration surface's draft is valued against stored prices at read and never persisted — configuration is not data; declared in PRODUCT.md §classes (configuration is not data).
 func DeriveBuyThresholds(l BuyLoadouts, prices map[string]int) BuyRules {
 	utils := UtilityPrices(prices)
 	v, ok := DeriveBuyValues(l, prices)

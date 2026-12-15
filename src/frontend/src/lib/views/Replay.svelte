@@ -1356,6 +1356,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // same terminators as the death markers (the next round's round_start —
   // the killEndTick fix) — so no rule is ever
   // duplicated here.
+  // DATA-BOUNDARY-EXCEPTION-8 — Replay's playhead-bounded live values are computed from the replay's own stream at the playhead — never stored, no other surface shows them; declared in PRODUCT.md Replay exemption.
   function hudFor(tick) {
     const r = roundAtTick(rounds, tick);
     let ended = 0;
