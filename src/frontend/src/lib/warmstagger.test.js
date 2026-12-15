@@ -12,6 +12,10 @@ import assert from 'node:assert/strict';
 import { staggerWarm, PREMOUNT_ROW_STEP_MS } from './warm.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// setTimeout may fire up to ~2 ms early (libuv's high-resolution clock truncates
+// to milliseconds), so the timing assertions below allow that much scheduling
+// slack: they prove each item WAITED its step, not that the clock is exact.
+const SLACK_MS = 2;
 
 test('(a) the walk applies every item of the queue, in order', async () => {
   const applied = [];
@@ -26,8 +30,8 @@ test('(b) each item waits its own delay (delayOf); stepMs is the flat step', asy
   staggerWarm(['a', 'b'], { stepMs: 30, apply: () => flat.push(Date.now() - t0) });
   await wait(140);
   assert.equal(flat.length, 2, 'both items applied');
-  assert.ok(flat[0] >= 30, `the first item waited the step (${flat[0]} ms)`);
-  assert.ok(flat[1] - flat[0] >= 30, `each next item waited the step (${flat[1] - flat[0]} ms)`);
+  assert.ok(flat[0] >= 30 - SLACK_MS, `the first item waited the step (${flat[0]} ms)`);
+  assert.ok(flat[1] - flat[0] >= 30 - SLACK_MS, `each next item waited the step (${flat[1] - flat[0]} ms)`);
 
   const t1 = Date.now();
   const perItem = [];
@@ -41,8 +45,8 @@ test('(b) each item waits its own delay (delayOf); stepMs is the flat step', asy
     ['tab', 'sub'],
     'the queue applies in order',
   );
-  assert.ok(perItem[0][1] >= 40, `the first item waited its own delay (${perItem[0][1]} ms)`);
-  assert.ok(perItem[1][1] - perItem[0][1] >= 90, `the next item waited the delay named for it (${perItem[1][1] - perItem[0][1]} ms)`);
+  assert.ok(perItem[0][1] >= 40 - SLACK_MS, `the first item waited its own delay (${perItem[0][1]} ms)`);
+  assert.ok(perItem[1][1] - perItem[0][1] >= 90 - SLACK_MS, `the next item waited the delay named for it (${perItem[1][1] - perItem[0][1]} ms)`);
 });
 
 test('(c) cancel clears the pending timer and stops the walk; a false isCurrent stops it too', async () => {
