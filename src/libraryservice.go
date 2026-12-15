@@ -345,6 +345,15 @@ func (s *LibraryService) DeleteMatch(id int64, deleteDemo bool) (bool, error) {
 	if err := s.st.DeleteMatchData(id); err != nil {
 		return false, err
 	}
+	// File side-effect audit (write-back plan §4.7, case 1, DeleteMatchData
+	// then sidecar/demo removal): the removals run after the delete is
+	// acknowledged and take no fence — the delete is Durable (§4.5), so a
+	// crash after the files are gone replays the delete from the journal
+	// and a crash before leaves rows and files together. In-process, a
+	// store read that starts once the files are gone fences on `matches`
+	// (fenced.go) and waits for the pending delete, so it never serves the
+	// row with its sidecar already removed; the sidecar/voice routes never
+	// consult the database at all.
 	_ = os.RemoveAll(filepath.Join(data.MatchesDir(), strconv.FormatInt(id, 10)))
 	if !deleteDemo {
 		return false, nil
@@ -558,6 +567,12 @@ func countManagedDemoFiles(dir string) (int, int64) {
 // afterwards (or hit Reprocess's missing-file pre-check when the source
 // is gone too). Callers gate on pending jobs — an import mid-copy would
 // land its file after the sweep — and a second call reports (0, nil).
+//
+// File side-effect audit (write-back plan §4.7): this sweep pairs with
+// no store write in the same call — it deletes only files under
+// data.DemosDir and every match row keeps its stored source path — so
+// there is no DB/file ordering to fence; the caller's pending-job gate
+// is the ordering that matters.
 func (s *LibraryService) FreeAllDemoCopies() (int64, error) {
 	demosDir := data.DemosDir()
 	entries, err := os.ReadDir(demosDir)

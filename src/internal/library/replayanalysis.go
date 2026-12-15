@@ -196,6 +196,17 @@ func MarkAnalysisPending(matchID int64) error {
 // round-carrying documents first (RewriteReplayRounds — a published stream
 // implies those documents are current too), then analysis.json, then the meta
 // state "current" with the fingerprint. A match with no sidecar is skipped.
+//
+// File side-effect audit (write-back plan §4.7, case 3, the replay stream):
+// every store read on this path (RewriteReplayRounds, BuildAnalysisDoc and
+// the fingerprint/derivation reads behind them) goes through the store's
+// fenced helpers (store/fenced.go), so it waits for the pending derivation
+// ops it reads — kill credit, damage credit, drops, teams, round attribution
+// — exactly as it waits for their commits today. That is what orders the
+// analysis.json write (sidecar's tmp+rename) and the meta state behind the
+// derivations; no explicit Fence call is needed. Every other path that
+// writes these files (RepublishMapFloors, ReconcileAnalysisStreams) funnels
+// through here and inherits the same ordering.
 func PublishAnalysis(st *store.Store, matchID int64) error {
 	dir := analysisStreamDir(matchID)
 	if _, err := os.Stat(filepath.Join(dir, sidecar.MetaName)); errors.Is(err, os.ErrNotExist) {
