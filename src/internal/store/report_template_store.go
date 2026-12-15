@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -77,9 +78,74 @@ func (s *Store) ListReportTemplates() ([]ReportTemplateRow, error) {
 	return out, nil
 }
 
+// reportTemplateScopes is the scope vocabulary schema.sql's CHECK
+// declares (`scope TEXT NOT NULL CHECK (scope IN ('match','profile','map'))`).
+// The store mirrors that fixed domain in Go so a bad value is refused
+// BEFORE the enqueue — a CHECK violation inside a Durable apply would
+// halt the writer (plan 4.2) — while the CHECK stays in the schema as
+// the backstop for a hand-written row.
+var reportTemplateScopes = []string{"match", "profile", "map"}
+
+// checkReportScope refuses a scope outside the manifest's vocabulary and
+// names the value. It depends only on the row being written, so the
+// pre-enqueue check and the copy the apply runs always agree.
+func checkReportScope(scope string) error {
+	for _, s := range reportTemplateScopes {
+		if scope == s {
+			return nil
+		}
+	}
+	return fmt.Errorf("a report template is for a match, a profile or a map (scope %q)", scope)
+}
+
+// reportTemplateTakenError is the duplicate-id refusal, one spelling for
+// the pre-enqueue gate and the caller's flag path.
+func reportTemplateTakenError(title string) error {
+	return fmt.Errorf("a report template named %q already exists", scrub(title))
+}
+
+// createReportTemplateGate is every refusal CreateReportTemplate's write
+// can raise — a scope outside the vocabulary, an id already in play —
+// over an arbitrary read surface. Pre-enqueue on the fence (so it returns
+// before any op exists), again as the apply's first statement on its
+// transaction (the race backstop).
+func createReportTemplateGate(q rowQuerier, t ReportTemplateRow) error {
+	if err := checkReportScope(t.Scope); err != nil {
+		return err
+	}
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM report_templates WHERE id = ?`, scrub(t.ID)).Scan(&hit)
+	if err == nil {
+		return reportTemplateTakenError(t.Title)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("couldn't save the report template: %w", err)
+	}
+	return nil
+}
+
+// updateReportTemplateGate is every refusal UpdateReportTemplate's write
+// can raise — a scope outside the vocabulary, an unknown id — over an
+// arbitrary read surface (see createReportTemplateGate).
+func updateReportTemplateGate(q rowQuerier, t ReportTemplateRow) error {
+	if err := checkReportScope(t.Scope); err != nil {
+		return err
+	}
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM report_templates WHERE id = ?`, scrub(t.ID)).Scan(&hit)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("couldn't update the report template: %w", err)
+	}
+	return nil
+}
+
 // createReportTemplatePayload is CreateReportTemplate's op payload: the
-// row to insert, whether the id collided (the caller's friendly refusal),
-// and the stored row the apply read back through its own transaction.
+// row to insert, whether the id collided (the caller's friendly
+// refusal), and the stored row the apply read back through its own
+// transaction.
 type createReportTemplatePayload struct {
 	t   ReportTemplateRow
 	dup bool
@@ -89,10 +155,14 @@ type createReportTemplatePayload struct {
 // applyCreateReportTemplate inserts one user template and reads the stored
 // row back through the op's own transaction (the INSERT normalized the
 // timestamps itself, and the stored row is the contract the list and the
-// renderer resolve against). A colliding id reports dup instead of failing
-// the op: the caller's refusal, not an I/O failure.
+// renderer resolve against). The gate runs first — the race backstop for
+// a check the caller already passed — and a colliding id that gets past
+// it reports dup instead of failing the op.
 func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error {
 	t := p.t
+	if err := createReportTemplateGate(tx, t); err != nil {
+		return err
+	}
 	now := time.Now()
 	if t.Origin == "" {
 		t.Origin = "user"
@@ -124,23 +194,24 @@ func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error
 // driver's constraint text. origin is written explicitly as 'user' and
 // both timestamps are taken from now.
 //
-// The duplicate-id refusal arrives as the payload's dup flag; but the
-// table's own CHECK on scope is reachable too (a hand-written row outside
-// the manifest's vocabulary — report_template_store_test.go drives it),
-// and a constraint failure inside a Durable apply HALTS the whole writer
-// (plan 4.2), turning a rejected row into a dead store. So this op is
-// Derived, for the reason extraction_batch.go's ApplyExtraction gives: the
-// transaction carries deliberately reachable refusals, and the caller
-// still gets the apply's own error. Reclassify to Durable when Phase
-// 3.9's admission moves the row checks out of the apply.
+// CLASS (step 2.8): Durable (plan 2.2 — an authored template is not
+// re-derivable, so a pending one is journaled and flushed, never
+// discarded at shutdown). Every refusal runs in createReportTemplateGate
+// on the fence BEFORE the enqueue, so it returns with no op in the queue
+// and nothing to halt; the apply runs the same gate as the race
+// backstop — the plan's accepted interim until Phase 3.9's admission
+// locks make the race unreachable.
 func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
+	if err := createReportTemplateGate(fencedQuerier{s}, t); err != nil {
+		return ReportTemplateRow{}, err
+	}
 	p := &createReportTemplatePayload{t: t}
-	if err := s.runOp(writeback.Derived("couldn't save the report template", "",
+	if err := s.runOp(writeback.Durable("create-report-template", "couldn't save the report template", "",
 		[]string{"report_templates"}, p, applyCreateReportTemplate)); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	if p.dup {
-		return ReportTemplateRow{}, fmt.Errorf("a report template named %q already exists", scrub(t.Title))
+		return ReportTemplateRow{}, reportTemplateTakenError(t.Title)
 	}
 	return p.out, nil
 }
@@ -155,11 +226,19 @@ type updateReportTemplatePayload struct {
 }
 
 // applyUpdateReportTemplate rewrites one stored template through the op's
-// own transaction and reads it back; an unknown id writes nothing and
+// own transaction and reads it back. The gate runs first; an id that
+// vanished between the caller's check and this write writes nothing and
 // reports notFound (the caller's ErrNotFound) — an expected answer is not
 // an apply failure.
 func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error {
 	t := p.t
+	if err := updateReportTemplateGate(tx, t); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			p.notFound = true
+			return nil
+		}
+		return err
+	}
 	res, err := tx.Exec(
 		`UPDATE report_templates SET title = ?, scope = ?, body = ?, updated_at = ?
 			WHERE id = ?`,
@@ -189,13 +268,15 @@ func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error
 // ErrNotFound; a title rename does not collide with anything (uniqueness
 // lives on id).
 //
-// CLASS (step 2.8): Derived for the same reason as CreateReportTemplate —
-// the table's CHECK on scope can reject the rewritten row, and a
-// constraint failure inside a Durable apply halts the whole writer (plan
-// 4.2).
+// CLASS (step 2.8): Durable for the reason CreateReportTemplate gives,
+// with updateReportTemplateGate running pre-enqueue on the fence and
+// again inside the apply.
 func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
+	if err := updateReportTemplateGate(fencedQuerier{s}, t); err != nil {
+		return ReportTemplateRow{}, err
+	}
 	p := &updateReportTemplatePayload{t: t}
-	if err := s.runOp(writeback.Derived("couldn't update the report template", "",
+	if err := s.runOp(writeback.Durable("update-report-template", "couldn't update the report template", "",
 		[]string{"report_templates"}, p, applyUpdateReportTemplate)); err != nil {
 		return ReportTemplateRow{}, err
 	}

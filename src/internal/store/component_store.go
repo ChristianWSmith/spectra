@@ -118,36 +118,80 @@ func placementsReferencing(q queryer, name string) ([]Placement, error) {
 	return out, rows.Err()
 }
 
-// saveComponentPayload is SaveComponent's op payload: the arguments the
-// write applies (owner, new name, source and the parsed references) and,
-// filled by the apply, the stored row it read back through its own
-// transaction.
-type saveComponentPayload struct {
-	original string
-	name     string
-	source   string
-	refs     ComponentRefs
-	out      ComponentRow
-}
-
-// applySaveComponent performs SaveComponent's write through the op's own
-// transaction: the builtin-name and placement/reference refusals, the
-// insert or rename, the reference rewrite and the read-back.
-func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
-	original, name, source, refs := p.original, p.name, p.source, p.refs
+// saveComponentGate is every refusal SaveComponent's transaction can
+// raise — the builtin-name refusals, a rename of a placed or referenced
+// component, and a name another row already holds — over an arbitrary
+// read surface. It runs PRE-ENQUEUE on the fence (so a refusal returns
+// before any op exists and can never halt the writer) and again as the
+// apply's first statement on its transaction (the race backstop): the
+// same function, so the same byte-identical error text either way. The
+// order mirrors the synchronous transaction's, so when several refusals
+// apply the caller sees the same one it saw before.
+func saveComponentGate(q rowQuerier, original, name string) error {
 	if original != "" {
-		if builtin, err := isBuiltinNamed(tx, original); err != nil {
+		if builtin, err := isBuiltinNamed(q, original); err != nil {
 			return err
 		} else if builtin {
 			return fmt.Errorf("the built-in component %q can't be renamed or changed here", original)
 		}
 	}
 	if name != original {
-		if builtin, err := isBuiltinNamed(tx, name); err != nil {
+		if builtin, err := isBuiltinNamed(q, name); err != nil {
 			return err
 		} else if builtin {
 			return fmt.Errorf("%q is the name of a built-in component", name)
 		}
+	}
+	// A rename, of a component the old name still owns: the placement and
+	// reference refusals come before the uniqueness the UPDATE enforces.
+	if original != "" && name != original {
+		placed, err := placementsReferencing(q, original)
+		if err != nil {
+			return err
+		}
+		if len(placed) > 0 {
+			return &ComponentInUseError{Name: original, Placements: placed}
+		}
+		if err := refuseIfReferenced(q, "component", original, original); err != nil {
+			return err
+		}
+	}
+	// The name must be free of every row but this component's own (for a
+	// create, original is "" and no name is its own).
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM components WHERE name = ? AND name <> ?`, name, original).Scan(&hit)
+	if err == nil {
+		return fmt.Errorf("a component named %q already exists", name)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("couldn't save the component: %w", err)
+	}
+	return nil
+}
+
+// saveComponentPayload is SaveComponent's op payload: the arguments the
+// write applies (owner, new name, source and the parsed references) and,
+// filled by the apply, the stored row it read back through its own
+// transaction plus the two answers a race can still produce (a name taken
+// between the gate and the write, a row gone in between) — the caller
+// turns them back into the exact errors it returned before.
+type saveComponentPayload struct {
+	original string
+	name     string
+	source   string
+	refs     ComponentRefs
+	out      ComponentRow
+	dup      bool
+	notFound bool
+}
+
+// applySaveComponent performs SaveComponent's write through the op's own
+// transaction: the gate (the race backstop), the insert or rename, the
+// reference rewrite and the read-back. It reads only through tx.
+func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
+	original, name, source, refs := p.original, p.name, p.source, p.refs
+	if err := saveComponentGate(tx, original, name); err != nil {
+		return err
 	}
 	now := time.Now()
 	if original == "" {
@@ -155,32 +199,31 @@ func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 			`INSERT INTO components (name, source, created_at, updated_at) VALUES (?, ?, ?, ?)`, name, source, now, now,
 		); err != nil {
 			if isUniqueErr(err) {
-				return fmt.Errorf("a component named %q already exists", name)
+				p.dup = true
+				return nil
 			}
 			return fmt.Errorf("couldn't save the component: %w", err)
 		}
 	} else {
-		if name != original {
-			placed, err := placementsReferencing(tx, original)
-			if err != nil {
-				return err
-			}
-			if len(placed) > 0 {
-				return &ComponentInUseError{Name: original, Placements: placed}
-			}
-			if err := refuseIfReferenced(tx, "component", original, original); err != nil {
-				return err
-			}
-		}
 		res, err := tx.Exec(`UPDATE components SET name = ?, source = ?, updated_at = ? WHERE name = ? AND origin = 'user'`, name, source, now, original)
 		if err != nil {
 			if isUniqueErr(err) {
-				return fmt.Errorf("a component named %q already exists", name)
+				p.dup = true
+				return nil
 			}
 			return fmt.Errorf("couldn't save the component: %w", err)
 		}
-		if err := affectedOrNotFound(res, "saving the component"); err != nil {
-			return err
+		n, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("couldn't save the component: %w", err)
+		}
+		if n == 0 {
+			// The row the UPDATE rewrites is gone: nothing was written,
+			// so the op commits an empty transaction and the caller
+			// reports ErrNotFound — an expected answer is not an apply
+			// failure (which for a Durable op would halt the writer).
+			p.notFound = true
+			return nil
 		}
 	}
 	if err := replaceComponentRefs(tx, original, name, refs); err != nil {
@@ -207,15 +250,13 @@ var saveComponentWrites = []string{"components", "component_refs"}
 // dangling. The check and the write share one transaction
 // (applySaveComponent).
 //
-// CLASS (step 2.8): plan 2.2 lists this write as Durable, and it is
-// classified Derived here for the reason extraction_batch.go's
-// ApplyExtraction gives — the transaction carries DELIBERATELY REACHABLE
-// refusals (a duplicate name, a placed component, a builtin's name), and
-// a Durable op that fails its retry halts the whole writer (plan 4.2),
-// turning a user's typo into a dead store. Derived keeps today's
-// behavior: the caller gets the apply's error and the writer runs on.
-// Reclassify to Durable when Phase 3.9's admission moves these name and
-// placement checks out of the apply, so nothing expected can fail in it.
+// CLASS (step 2.8): Durable (plan 2.2 — a user's saved component is not
+// re-derivable, so a pending one is journaled and flushed, never
+// discarded at shutdown). Every user-facing refusal runs in
+// saveComponentGate on the fence BEFORE the enqueue, so it returns with
+// no op in the queue and nothing to halt; the apply runs the same gate
+// on its transaction as the race backstop, which is the plan's accepted
+// interim until Phase 3.9's admission locks make the race unreachable.
 func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs) (ComponentRow, error) {
 	name, source, original = scrub(name), scrub(source), scrub(original)
 	if strings.TrimSpace(name) == "" {
@@ -224,54 +265,75 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 	if strings.TrimSpace(source) == "" {
 		return ComponentRow{}, fmt.Errorf("a component needs source")
 	}
-	p := &saveComponentPayload{original: original, name: name, source: source, refs: refs}
-	// Unkeyed: each save's stored row belongs to its own caller, so two
-	// saves must never coalesce into one.
-	if err := s.runOp(writeback.Derived("couldn't save the component", "", saveComponentWrites, p, applySaveComponent)); err != nil {
+	if err := saveComponentGate(fencedQuerier{s}, original, name); err != nil {
 		return ComponentRow{}, err
+	}
+	p := &saveComponentPayload{original: original, name: name, source: source, refs: refs}
+	if err := s.runOp(writeback.Durable("save-component", "couldn't save the component", "",
+		saveComponentWrites, p, applySaveComponent)); err != nil {
+		return ComponentRow{}, err
+	}
+	if p.dup {
+		return ComponentRow{}, fmt.Errorf("a component named %q already exists", name)
+	}
+	if p.notFound {
+		return ComponentRow{}, ErrNotFound
 	}
 	return p.out, nil
 }
 
-// deleteComponentPayload is DeleteComponent's op payload.
-type deleteComponentPayload struct {
-	name string
-}
-
-// applyDeleteComponent removes one user component through the op's own
-// transaction: the builtin and plugin-origin refusals, the
-// placement/reference refusals, then the reference rows and the component
-// itself.
-func applyDeleteComponent(tx *sql.Tx, p *deleteComponentPayload) error {
-	name := p.name
-	if builtin, err := isBuiltinNamed(tx, name); err != nil {
+// deleteComponentGate is every refusal DeleteComponent's transaction can
+// raise — a builtin's name, a plugin's component, a placed or referenced
+// component — over an arbitrary read surface. Pre-enqueue on the fence,
+// again inside the apply on the transaction (see saveComponentGate). It
+// deliberately does NOT answer "no such component": that outcome comes
+// from the DELETE's zero rows, as it always has.
+func deleteComponentGate(q rowQuerier, name string) error {
+	if builtin, err := isBuiltinNamed(q, name); err != nil {
 		return err
 	} else if builtin {
 		return fmt.Errorf("the built-in component %q can't be deleted", name)
 	}
 	var origin, pluginID string
-	err := tx.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, name).Scan(&origin, &pluginID)
+	err := q.QueryRow(`SELECT origin, plugin_id FROM components WHERE name = ?`, name).Scan(&origin, &pluginID)
 	if err == nil && origin == "plugin" {
 		return fmt.Errorf("the component %q comes from the plugin %q; remove or disable that plugin to change it", name, pluginID)
 	}
-	refs, err := placementsReferencing(tx, name)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("couldn't delete the component: %w", err)
+	}
+	refs, err := placementsReferencing(q, name)
 	if err != nil {
 		return err
 	}
 	if len(refs) > 0 {
 		return &ComponentInUseError{Name: name, Placements: refs}
 	}
-	if err := refuseIfReferenced(tx, "component", name, name); err != nil {
+	return refuseIfReferenced(q, "component", name, name)
+}
+
+// deleteComponentPayload is DeleteComponent's op payload: whether the
+// row was already gone (the caller's ErrNotFound).
+type deleteComponentPayload struct {
+	name     string
+	notFound bool
+}
+
+// applyDeleteComponent removes one user component through the op's own
+// transaction: the gate (the race backstop), the reference rows and the
+// component itself. It reads only through tx.
+func applyDeleteComponent(tx *sql.Tx, p *deleteComponentPayload) error {
+	if err := deleteComponentGate(tx, p.name); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM component_refs WHERE referrer = ?`, name); err != nil {
+	if _, err := tx.Exec(`DELETE FROM component_refs WHERE referrer = ?`, p.name); err != nil {
 		return fmt.Errorf("couldn't delete the component: %w", err)
 	}
-	res, err := tx.Exec(`DELETE FROM components WHERE name = ? AND origin = 'user'`, name)
+	res, err := tx.Exec(`DELETE FROM components WHERE name = ? AND origin = 'user'`, p.name)
 	if err != nil {
 		return fmt.Errorf("couldn't delete the component: %w", err)
 	}
-	return affectedOrNotFound(res, "deleting the component")
+	return markNotFound(res, &p.notFound, "deleting the component")
 }
 
 // deleteComponentWrites is DeleteComponent's table set: the reference rows
@@ -283,11 +345,21 @@ var deleteComponentWrites = []string{"component_refs", "components"}
 // deleted); an unknown name yields ErrNotFound. The check and the delete
 // share one transaction (applyDeleteComponent).
 //
-// CLASS (step 2.8): Derived for the same reason as SaveComponent (see
-// there): the transaction carries deliberately reachable refusals, and a
-// Durable apply failure halts the whole writer (plan 4.2).
+// CLASS (step 2.8): Durable (plan 2.2 — a user's delete is not
+// re-derivable), with deleteComponentGate running pre-enqueue on the
+// fence and again inside the apply, exactly as SaveComponent does.
 func (s *Store) DeleteComponent(name string) error {
 	name = scrub(name)
+	if err := deleteComponentGate(fencedQuerier{s}, name); err != nil {
+		return err
+	}
 	p := &deleteComponentPayload{name: name}
-	return s.runOp(writeback.Derived("couldn't delete the component", "", deleteComponentWrites, p, applyDeleteComponent))
+	if err := s.runOp(writeback.Durable("delete-component", "couldn't delete the component", "",
+		deleteComponentWrites, p, applyDeleteComponent)); err != nil {
+		return err
+	}
+	if p.notFound {
+		return ErrNotFound
+	}
+	return nil
 }

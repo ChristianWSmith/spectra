@@ -305,6 +305,56 @@ func scanZone(row interface{ Scan(...any) error }) (models.Zone, error) {
 	return zn, nil
 }
 
+// saveUserZoneSetGate is every refusal SaveUserZoneSet's write can raise
+// over an arbitrary read surface: an unknown set, a read-only origin, a
+// map move the rules refuse, a rename of an extracted set and a name
+// another set already holds. It runs PRE-ENQUEUE on the fence (so a
+// refusal returns before any op exists and can never halt the writer)
+// and again as the apply's first statement on its transaction (the race
+// backstop): the same function, so the same sentinel or text either way.
+// It also hands back the origin and map the write branches on.
+func saveUserZoneSetGate(q rowQuerier, set models.ZoneSet) (zoneSetOrigin, error) {
+	if set.ID == 0 {
+		if err := checkNameFree(q, set.Name, 0); err != nil {
+			return zoneSetOrigin{}, err
+		}
+		return zoneSetOrigin{}, nil
+	}
+	existing, err := getOriginMap(q, set.ID)
+	if err != nil {
+		return zoneSetOrigin{}, err
+	}
+	if existing.origin != "user" && existing.origin != "extracted" {
+		return existing, ErrZoneSetReadOnly
+	}
+	if existing.mapName != set.Map {
+		// What this guard refuses: a map move by an extracted set, or by a user set that
+		// has zones (stored or incoming — they are drawn for that map). It PERMITS a
+		// zoneless user set to move maps, and the pane offers NO map move for a stored
+		// set at all (only a new set's first save carries a chosen map — a saved set
+		// keeps its map, even with every zone of it deleted), so no pane flow reaches
+		// this check. A plugin's save never gets here either: the read-only check above
+		// refuses every non-user, non-extracted origin first.
+		var n int
+		if err := q.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
+			return existing, fmt.Errorf("couldn't save the zone set: %w", err)
+		}
+		if existing.origin != "user" || n > 0 || len(set.Zones) > 0 {
+			return existing, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+		}
+	}
+	if existing.origin == "extracted" {
+		if set.Name != existing.name {
+			return existing, ErrZoneSetRenamed
+		}
+		return existing, nil
+	}
+	if err := checkNameFree(q, set.Name, set.ID); err != nil {
+		return existing, err
+	}
+	return existing, nil
+}
+
 // saveUserZoneSetPayload is SaveUserZoneSet's op payload: the validated
 // set to create or replace, and — filled by the apply — the id of the set
 // it wrote (the INSERT mints it inside the transaction).
@@ -326,11 +376,16 @@ var zoneSetOpWrites = []string{
 }
 
 // applySaveUserZoneSet runs SaveUserZoneSet's write through the op's own
-// transaction: the name/origin/map refusals, the insert or the in-place
+// transaction: the gate (the race backstop), the insert or the in-place
 // edit (an extracted set's override), the zone replacement, and the
-// zone-set write hook for every map whose state the save can move.
+// zone-set write hook for every map whose state the save can move. It
+// reads only through tx.
 func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 	set := p.set
+	existing, err := saveUserZoneSetGate(tx, set)
+	if err != nil {
+		return err
+	}
 	// The maps whose zone-set state this save can change, captured BEFORE
 	// the write (zoneSetChanged's contract): the set's own map, and — a
 	// zone-less set may move maps, and a map may still be selecting it —
@@ -357,11 +412,16 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 	if err := capture(set.Map); err != nil {
 		return fmt.Errorf("couldn't save the zone set: %w", err)
 	}
+	// A zone-less user set MAY move maps (the gate permits exactly that),
+	// and a map may still be selecting it: the map it moved OFF keeps its
+	// own snapshot, so its hook runs too.
+	if set.ID != 0 && existing.mapName != set.Map {
+		if err := capture(existing.mapName); err != nil {
+			return fmt.Errorf("couldn't save the zone set: %w", err)
+		}
+	}
 	now := time.Now()
 	if set.ID == 0 {
-		if err := checkNameFree(tx, set.Name, 0); err != nil {
-			return err
-		}
 		res, err := tx.Exec(`INSERT INTO zone_sets (name, map, origin, plugin_id, created_at, updated_at)
 			VALUES (?, ?, 'user', '', ?, ?)`, set.Name, set.Map, now, now)
 		if err != nil {
@@ -372,49 +432,16 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 			return fmt.Errorf("couldn't save the zone set: %w", err)
 		}
 		set.ID = id
+	} else if existing.origin == "extracted" {
+		if err := writeOverride(tx, set.ID, set.Zones); err != nil {
+			return err
+		}
+		if err := changed(); err != nil {
+			return fmt.Errorf("couldn't save the zone set: %w", err)
+		}
+		p.id = set.ID
+		return nil
 	} else {
-		existing, err := getOriginMap(tx, set.ID)
-		if err != nil {
-			return err
-		}
-		if existing.origin != "user" && existing.origin != "extracted" {
-			return ErrZoneSetReadOnly
-		}
-		if existing.mapName != set.Map {
-			if err := capture(existing.mapName); err != nil {
-				return fmt.Errorf("couldn't save the zone set: %w", err)
-			}
-			// What this guard refuses: a map move by an extracted set, or by a user set that
-			// has zones (stored or incoming — they are drawn for that map). It PERMITS a
-			// zoneless user set to move maps, and the pane offers NO map move for a stored
-			// set at all (only a new set's first save carries a chosen map — a saved set
-			// keeps its map, even with every zone of it deleted), so no pane flow reaches
-			// this check. A plugin's save never gets here either: the read-only check above
-			// refuses every non-user, non-extracted origin first.
-			var n int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
-				return fmt.Errorf("couldn't save the zone set: %w", err)
-			}
-			if existing.origin != "user" || n > 0 || len(set.Zones) > 0 {
-				return fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
-			}
-		}
-		if existing.origin == "extracted" {
-			if set.Name != existing.name {
-				return ErrZoneSetRenamed
-			}
-			if err := writeOverride(tx, set.ID, set.Zones); err != nil {
-				return err
-			}
-			if err := changed(); err != nil {
-				return fmt.Errorf("couldn't save the zone set: %w", err)
-			}
-			p.id = set.ID
-			return nil
-		}
-		if err := checkNameFree(tx, set.Name, set.ID); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, map = ?, updated_at = ? WHERE id = ?`, set.Name, set.Map, now, set.ID); err != nil {
 			return fmt.Errorf("couldn't save the zone set: %w", err)
 		}
@@ -435,24 +462,24 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 // already held by ANY other set is refused; a plugin set is read-only (ErrZoneSetReadOnly). Returns
 // the saved set.
 //
-// CLASS (step 2.8): plan 2.2 lists this write as Durable, and it is
-// classified Derived for the reason extraction_batch.go's ApplyExtraction
-// gives — the transaction carries DELIBERATELY REACHABLE refusals (a name
-// held by another set, a read-only origin, a rename of an extracted set),
-// and a Durable op that fails its retry halts the whole writer (plan 4.2),
-// turning a user's duplicate name into a dead store. Derived keeps today's
-// behavior: the caller gets the apply's error and the writer runs on.
-// Reclassify to Durable when Phase 3.9's admission moves these checks out
-// of the apply, so nothing expected can fail in it.
+// CLASS (step 2.8): Durable (plan 2.2 — a user's zone set is not
+// re-derivable, so a pending one is journaled and flushed, never
+// discarded at shutdown). Every refusal runs in saveUserZoneSetGate on
+// the fence BEFORE the enqueue, so it returns with no op in the queue and
+// nothing to halt; the apply runs the same gate as the race backstop —
+// the plan's accepted interim until Phase 3.9's admission locks make the
+// race unreachable.
 func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	set, err := ValidateZoneSet(set)
 	if err != nil {
 		return models.ZoneSet{}, err
 	}
+	if _, err := saveUserZoneSetGate(fencedQuerier{s}, set); err != nil {
+		return models.ZoneSet{}, err
+	}
 	p := &saveUserZoneSetPayload{set: set}
-	// Unkeyed: each save's stored set belongs to its own caller, so two
-	// saves must never coalesce into one.
-	if err := s.runOp(writeback.Derived("couldn't save the zone set", "", zoneSetOpWrites, p, applySaveUserZoneSet)); err != nil {
+	if err := s.runOp(writeback.Durable("save-user-zone-set", "couldn't save the zone set", "",
+		zoneSetOpWrites, p, applySaveUserZoneSet)); err != nil {
 		return models.ZoneSet{}, err
 	}
 	return s.GetZoneSet(p.id)
@@ -472,21 +499,40 @@ func (s *Store) CopyZoneSet(id int64, newName string) (models.ZoneSet, error) {
 	return s.SaveUserZoneSet(src)
 }
 
+// restoreExtractedZoneSetGate is every refusal
+// RestoreExtractedZoneSet's write can raise — an unknown set, a set that
+// is not extracted, a set with no edits — over an arbitrary read surface
+// (pre-enqueue on the fence, again as the apply's first statement).
+func restoreExtractedZoneSetGate(q rowQuerier, id int64) (zoneSetOrigin, error) {
+	existing, err := getOriginMap(q, id)
+	if err != nil {
+		return zoneSetOrigin{}, err
+	}
+	if existing.origin != "extracted" {
+		return existing, ErrZoneSetNotExtracted
+	}
+	var edited bool
+	if err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM zone_set_overrides WHERE set_id = ?)`, id).Scan(&edited); err != nil {
+		return existing, fmt.Errorf("couldn't restore the zone set: %w", err)
+	}
+	if !edited {
+		return existing, ErrZoneSetNotEdited
+	}
+	return existing, nil
+}
+
 // restoreExtractedZoneSetPayload is RestoreExtractedZoneSet's op payload.
 type restoreExtractedZoneSetPayload struct {
 	id int64
 }
 
 // applyRestoreExtractedZoneSet drops an extracted set's edits through the
-// op's own transaction: the origin refusal, the override row (and its
-// zones, by cascade) and the zone-set write hook.
+// op's own transaction: the gate (the race backstop), the override row
+// (and its zones, by cascade) and the zone-set write hook.
 func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload) error {
-	existing, err := getOriginMap(tx, p.id)
+	existing, err := restoreExtractedZoneSetGate(tx, p.id)
 	if err != nil {
 		return err
-	}
-	if existing.origin != "extracted" {
-		return ErrZoneSetNotExtracted
 	}
 	before, err := captureZoneSetSnapshot(tx, existing.mapName)
 	if err != nil {
@@ -496,6 +542,7 @@ func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload)
 	if err != nil {
 		return fmt.Errorf("couldn't restore the zone set: %w", err)
 	}
+	// Backstop for a set edited away between the gate and this write.
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrZoneSetNotEdited
 	}
@@ -509,13 +556,16 @@ func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload)
 // set reads its shipped zones again. A set with no override is ErrZoneSetNotEdited; a set that is
 // not extracted is ErrZoneSetNotExtracted.
 //
-// CLASS (step 2.8): Derived for the reason SaveUserZoneSet gives — the
-// transaction carries deliberately reachable refusals (a set that is not
-// extracted, a set with no edits), and a Durable apply failure halts the
-// whole writer (plan 4.2).
+// CLASS (step 2.8): Durable (plan 2.2), with
+// restoreExtractedZoneSetGate running pre-enqueue on the fence and again
+// inside the apply — see SaveUserZoneSet.
 func (s *Store) RestoreExtractedZoneSet(id int64) error {
+	if _, err := restoreExtractedZoneSetGate(fencedQuerier{s}, id); err != nil {
+		return err
+	}
 	p := &restoreExtractedZoneSetPayload{id: id}
-	return s.runOp(writeback.Derived("couldn't restore the zone set", "", zoneSetOpWrites, p, applyRestoreExtractedZoneSet))
+	return s.runOp(writeback.Durable("restore-extracted-zone-set", "couldn't restore the zone set", "",
+		zoneSetOpWrites, p, applyRestoreExtractedZoneSet))
 }
 
 // writeOverride stores zones as the override of extracted set id (creating or replacing it) in the
@@ -532,21 +582,35 @@ func writeOverride(tx *sql.Tx, id int64, zones []models.Zone) error {
 	return insertZoneRows(tx, "zone_set_override_zones", id, zones)
 }
 
+// deleteZoneSetGate is every refusal DeleteZoneSet's write can raise —
+// an unknown set, a set that is not the user's — over an arbitrary read
+// surface (pre-enqueue on the fence, again as the apply's first
+// statement). It also hands back the origin and map the write branches
+// on.
+func deleteZoneSetGate(q rowQuerier, id int64) (zoneSetOrigin, error) {
+	existing, err := getOriginMap(q, id)
+	if err != nil {
+		return zoneSetOrigin{}, err
+	}
+	if existing.origin != "user" {
+		return existing, ErrZoneSetReadOnly
+	}
+	return existing, nil
+}
+
 // deleteZoneSetPayload is DeleteZoneSet's op payload.
 type deleteZoneSetPayload struct {
 	id int64
 }
 
 // applyDeleteZoneSet removes a user set through the op's own transaction:
-// the origin refusal, the row itself (its zones, override and the map's
-// selection go with it by cascade), and the zone-set write hook.
+// the gate (the race backstop), the row itself (its zones, override and
+// the map's selection go with it by cascade), and the zone-set write
+// hook.
 func applyDeleteZoneSet(tx *sql.Tx, p *deleteZoneSetPayload) error {
-	existing, err := getOriginMap(tx, p.id)
+	existing, err := deleteZoneSetGate(tx, p.id)
 	if err != nil {
 		return err
-	}
-	if existing.origin != "user" {
-		return ErrZoneSetReadOnly
 	}
 	before, err := captureZoneSetSnapshot(tx, existing.mapName)
 	if err != nil {
@@ -566,13 +630,16 @@ func applyDeleteZoneSet(tx *sql.Tx, p *deleteZoneSetPayload) error {
 // DeleteZoneSet removes a user set and its zones. The map's selection row (if it named this set)
 // goes with it (ON DELETE CASCADE), so the map falls back. Extracted and plugin sets are refused.
 //
-// CLASS (step 2.8): Derived for the reason SaveUserZoneSet gives — the
-// transaction carries deliberately reachable refusals (a set that is not
-// the user's), and a Durable apply failure halts the whole writer (plan
-// 4.2).
+// CLASS (step 2.8): Durable (plan 2.2), with deleteZoneSetGate running
+// pre-enqueue on the fence and again inside the apply — see
+// SaveUserZoneSet.
 func (s *Store) DeleteZoneSet(id int64) error {
+	if _, err := deleteZoneSetGate(fencedQuerier{s}, id); err != nil {
+		return err
+	}
 	p := &deleteZoneSetPayload{id: id}
-	return s.runOp(writeback.Derived("couldn't delete the zone set", "", zoneSetOpWrites, p, applyDeleteZoneSet))
+	return s.runOp(writeback.Durable("delete-zone-set", "couldn't delete the zone set", "",
+		zoneSetOpWrites, p, applyDeleteZoneSet))
 }
 
 // upsertExtractedZoneSetPayload is UpsertExtractedZoneSet's op payload:
@@ -685,6 +752,21 @@ func freeExtractedName(q zoneQueryer, mapName string, self int64) (string, error
 	return "", errors.New("couldn't save the extracted zones: no free set name")
 }
 
+// setActiveZoneSetGate is every refusal SetActiveZoneSet's write can
+// raise — an unknown set, a set that belongs to another map — over an
+// arbitrary read surface (pre-enqueue on the fence, again as the apply's
+// first statement).
+func setActiveZoneSetGate(q rowQuerier, mapName string, id int64) (zoneSetOrigin, error) {
+	existing, err := getOriginMap(q, id)
+	if err != nil {
+		return zoneSetOrigin{}, err
+	}
+	if existing.mapName != mapName {
+		return existing, fmt.Errorf("the zone set %q is for %s, not %s", existing.name, existing.mapName, mapName)
+	}
+	return existing, nil
+}
+
 // setActiveZoneSetPayload is SetActiveZoneSet's op payload.
 type setActiveZoneSetPayload struct {
 	mapName string
@@ -692,15 +774,11 @@ type setActiveZoneSetPayload struct {
 }
 
 // applySetActiveZoneSet makes set p.id the map's zone set through the op's
-// own transaction: the origin/map refusals, the selection row, and the
-// zone-set write hook.
+// own transaction: the gate (the race backstop), the selection row, and
+// the zone-set write hook.
 func applySetActiveZoneSet(tx *sql.Tx, p *setActiveZoneSetPayload) error {
-	existing, err := getOriginMap(tx, p.id)
-	if err != nil {
+	if _, err := setActiveZoneSetGate(tx, p.mapName, p.id); err != nil {
 		return err
-	}
-	if existing.mapName != p.mapName {
-		return fmt.Errorf("the zone set %q is for %s, not %s", existing.name, existing.mapName, p.mapName)
 	}
 	before, err := captureZoneSetSnapshot(tx, p.mapName)
 	if err != nil {
@@ -718,13 +796,16 @@ func applySetActiveZoneSet(tx *sql.Tx, p *setActiveZoneSetPayload) error {
 
 // SetActiveZoneSet makes set id the map's zone set. The set must be on that map.
 //
-// CLASS (step 2.8): Derived for the reason SaveUserZoneSet gives — the
-// transaction carries deliberately reachable refusals (an unknown set, a
-// set on another map), and a Durable apply failure halts the whole writer
-// (plan 4.2).
+// CLASS (step 2.8): Durable (plan 2.2), with setActiveZoneSetGate
+// running pre-enqueue on the fence and again inside the apply — see
+// SaveUserZoneSet.
 func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
+	if _, err := setActiveZoneSetGate(fencedQuerier{s}, mapName, id); err != nil {
+		return err
+	}
 	p := &setActiveZoneSetPayload{mapName: mapName, id: id}
-	return s.runOp(writeback.Derived("couldn't set the zone set", "", zoneSetOpWrites, p, applySetActiveZoneSet))
+	return s.runOp(writeback.Durable("set-active-zone-set", "couldn't set the zone set", "",
+		zoneSetOpWrites, p, applySetActiveZoneSet))
 }
 
 // clearActiveZoneSetPayload is ClearActiveZoneSet's op payload.
