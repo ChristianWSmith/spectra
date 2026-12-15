@@ -8,14 +8,12 @@ package store
 // These pins are the proof the swap changed no number on data where both
 // sides exist, and that a row the store does not have is an honest GAP:
 //
-//  1. legacyTrendPoints — the RETIRED GetTrend query kept verbatim as
-//     the reference oracle (the trade-opps / eco oracle precedent),
-//     spelled with the same expressions trendMetricWhitelist used;
-//  2. GetTrend == that oracle (the conversion's equivalence pin);
-//  3. GetPlayerMetricSeries-derived points == that oracle on the matches
-//     carrying a FRESH row (this half was run against the OLD GetTrend
-//     before the switch — the characterization, 2026-11-14);
-//  4. a match with NO row, or only a STALE-stamped one, is skipped —
+//  1. the RETIRED GetTrend query-time arithmetic (the per-match K/D and
+//     KAST% SQL that trendMetricWhitelist used) is gone — the trend,
+//     history and report read-backs serve stored metric rows, and no
+//     Go oracle survives;
+//  2. GetPlayerHistory reads the stored match-scope rows (below);
+//  3. a match with NO row, or only a STALE-stamped one, is skipped —
 //     the gap the sparkline's ≥2-point requirement renders, never a
 //     fabricated 0 and never a fallback-to-Go recomputation;
 //  5. percent-format metrics keep their 0..100 display scale (the store
@@ -67,12 +65,6 @@ func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID
 	}
 }
 
-// legacyTrendExpr is the RETIRED trendMetricWhitelist, verbatim: the
-// per-match SQL expressions GetTrend used before it read stored metric
-// rows. Identifiers only — no user input ever reaches
-// the oracle's query text either. The kast/kd entries reuse the shared
-// scope consts in queries.go, exactly as the production map did.
-
 // TestGetPlayerHistoryReadsStoredMetricRows pins the history table's three
 // metric-backed cells (design §3.5's D13 for ADR/KAST, the inferred-
 // conversion W3a swap for the K/D/A triple's A half): Assists, ADR and
@@ -80,7 +72,7 @@ func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID
 // ADR in the metric's own units, KAST% scaled ×100 for the 0..100 cell,
 // Assists as the count it is (scale 1) — and a match with no fresh row
 // leaves the cell NIL (the profile's honest "—"), never the retired
-// query-time ps.adr / ps.assists / kastPerMatchSQL arithmetic and never
+// query-time ps.adr / ps.assists arithmetic and never
 // a 0.
 func TestGetPlayerHistoryReadsStoredMetricRows(t *testing.T) {
 	s := openMem(t)
