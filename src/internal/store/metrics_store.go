@@ -759,7 +759,15 @@ type metricSaveOp struct {
 	Deps         []string
 	SemanticBump bool
 	Ov           *MetricOverrideWrite
-	out          *metricSaveResult
+	// RunExpr and Touched are M's json:"-" inputs: both feed the save's
+	// INSERT/UPDATE but never marshal with MetricRow (they are internal
+	// to the frontend contract), so the record carries them in their own
+	// fields and the decoder copies them back onto M (plan 3.3's payload
+	// round-trip — without them a replayed save would write an empty run
+	// form and an empty freshness list).
+	RunExpr string
+	Touched []string
+	out     *metricSaveResult
 }
 
 // metricSaveResult is what the save's apply hands back: Err is the
@@ -837,7 +845,7 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 	if err := validateMetricSave(fencedReads{s}, m, ov != nil); err != nil {
 		return models.MetricRow{}, err
 	}
-	p := metricSaveOp{M: m, Deps: deps, SemanticBump: semanticBump, Ov: ov, out: &metricSaveResult{}}
+	p := metricSaveOp{M: m, Deps: deps, SemanticBump: semanticBump, Ov: ov, RunExpr: m.RunExpr, Touched: m.Touched, out: &metricSaveResult{}}
 	tk, err := s.enqueue(writeback.Durable(
 		"metric.save", "metric.save", m.Name, metricSaveWrites(ov), p, applyMetricSave,
 	))

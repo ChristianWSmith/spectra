@@ -359,8 +359,8 @@ func saveUserZoneSetGate(q rowQuerier, set models.ZoneSet) (zoneSetOrigin, error
 // set to create or replace, and — filled by the apply — the id of the set
 // it wrote (the INSERT mints it inside the transaction).
 type saveUserZoneSetPayload struct {
-	set models.ZoneSet
-	id  int64
+	Set models.ZoneSet
+	ID  int64
 }
 
 // zoneSetOpWrites is the table set of EVERY zone-set write: the five
@@ -381,7 +381,7 @@ var zoneSetOpWrites = []string{
 // zone-set write hook for every map whose state the save can move. It
 // reads only through tx.
 func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
-	set := p.set
+	set := p.Set
 	existing, err := saveUserZoneSetGate(tx, set)
 	if err != nil {
 		return err
@@ -439,7 +439,7 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 		if err := changed(); err != nil {
 			return fmt.Errorf("couldn't save the zone set: %w", err)
 		}
-		p.id = set.ID
+		p.ID = set.ID
 		return nil
 	} else {
 		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, map = ?, updated_at = ? WHERE id = ?`, set.Name, set.Map, now, set.ID); err != nil {
@@ -452,7 +452,7 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 	if err := changed(); err != nil {
 		return fmt.Errorf("couldn't save the zone set: %w", err)
 	}
-	p.id = set.ID
+	p.ID = set.ID
 	return nil
 }
 
@@ -477,12 +477,12 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	if _, err := saveUserZoneSetGate(fencedQuerier{s}, set); err != nil {
 		return models.ZoneSet{}, err
 	}
-	p := &saveUserZoneSetPayload{set: set}
+	p := &saveUserZoneSetPayload{Set: set}
 	if err := s.runOp(writeback.Durable("save-user-zone-set", "couldn't save the zone set", "",
 		zoneSetOpWrites, p, applySaveUserZoneSet)); err != nil {
 		return models.ZoneSet{}, err
 	}
-	return s.GetZoneSet(p.id)
+	return s.GetZoneSet(p.ID)
 }
 
 // CopyZoneSet makes a user set with the zones of set id under newName (the way an extracted or
@@ -523,14 +523,14 @@ func restoreExtractedZoneSetGate(q rowQuerier, id int64) (zoneSetOrigin, error) 
 
 // restoreExtractedZoneSetPayload is RestoreExtractedZoneSet's op payload.
 type restoreExtractedZoneSetPayload struct {
-	id int64
+	ID int64
 }
 
 // applyRestoreExtractedZoneSet drops an extracted set's edits through the
 // op's own transaction: the gate (the race backstop), the override row
 // (and its zones, by cascade) and the zone-set write hook.
 func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload) error {
-	existing, err := restoreExtractedZoneSetGate(tx, p.id)
+	existing, err := restoreExtractedZoneSetGate(tx, p.ID)
 	if err != nil {
 		return err
 	}
@@ -538,7 +538,7 @@ func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload)
 	if err != nil {
 		return err
 	}
-	res, err := tx.Exec(`DELETE FROM zone_set_overrides WHERE set_id = ?`, p.id)
+	res, err := tx.Exec(`DELETE FROM zone_set_overrides WHERE set_id = ?`, p.ID)
 	if err != nil {
 		return fmt.Errorf("couldn't restore the zone set: %w", err)
 	}
@@ -563,7 +563,7 @@ func (s *Store) RestoreExtractedZoneSet(id int64) error {
 	if _, err := restoreExtractedZoneSetGate(fencedQuerier{s}, id); err != nil {
 		return err
 	}
-	p := &restoreExtractedZoneSetPayload{id: id}
+	p := &restoreExtractedZoneSetPayload{ID: id}
 	return s.runOp(writeback.Durable("restore-extracted-zone-set", "couldn't restore the zone set", "",
 		zoneSetOpWrites, p, applyRestoreExtractedZoneSet))
 }
@@ -600,7 +600,7 @@ func deleteZoneSetGate(q rowQuerier, id int64) (zoneSetOrigin, error) {
 
 // deleteZoneSetPayload is DeleteZoneSet's op payload.
 type deleteZoneSetPayload struct {
-	id int64
+	ID int64
 }
 
 // applyDeleteZoneSet removes a user set through the op's own transaction:
@@ -608,7 +608,7 @@ type deleteZoneSetPayload struct {
 // the map's selection go with it by cascade), and the zone-set write
 // hook.
 func applyDeleteZoneSet(tx *sql.Tx, p *deleteZoneSetPayload) error {
-	existing, err := deleteZoneSetGate(tx, p.id)
+	existing, err := deleteZoneSetGate(tx, p.ID)
 	if err != nil {
 		return err
 	}
@@ -616,7 +616,7 @@ func applyDeleteZoneSet(tx *sql.Tx, p *deleteZoneSetPayload) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE id = ?`, p.id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE id = ?`, p.ID); err != nil {
 		return fmt.Errorf("couldn't delete the zone set: %w", err)
 	}
 	// The selection naming it goes with it (ON DELETE CASCADE), so the map falls
@@ -637,7 +637,7 @@ func (s *Store) DeleteZoneSet(id int64) error {
 	if _, err := deleteZoneSetGate(fencedQuerier{s}, id); err != nil {
 		return err
 	}
-	p := &deleteZoneSetPayload{id: id}
+	p := &deleteZoneSetPayload{ID: id}
 	return s.runOp(writeback.Durable("delete-zone-set", "couldn't delete the zone set", "",
 		zoneSetOpWrites, p, applyDeleteZoneSet))
 }
@@ -646,20 +646,20 @@ func (s *Store) DeleteZoneSet(id int64) error {
 // the map's zones, and — filled by the apply — the set id it wrote (the
 // INSERT mints it inside the transaction).
 type upsertExtractedZoneSetPayload struct {
-	mapName string
-	zones   []models.Zone
-	id      int64
+	MapName string
+	Zones   []models.Zone
+	ID      int64
 }
 
 // applyUpsertExtractedZoneSet runs the extracted-set write through the
 // op's own transaction (upsertExtractedZoneSetTx is the body the
 // extraction batch also runs inside its transaction).
 func applyUpsertExtractedZoneSet(tx *sql.Tx, p *upsertExtractedZoneSetPayload) error {
-	id, err := upsertExtractedZoneSetTx(tx, p.mapName, p.zones)
+	id, err := upsertExtractedZoneSetTx(tx, p.MapName, p.Zones)
 	if err != nil {
 		return err
 	}
-	p.id = id
+	p.ID = id
 	return nil
 }
 
@@ -678,12 +678,12 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 	if !mappack.IsMapName(mapName) {
 		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
 	}
-	p := &upsertExtractedZoneSetPayload{mapName: mapName, zones: zones}
+	p := &upsertExtractedZoneSetPayload{MapName: mapName, Zones: zones}
 	if err := s.runOp(writeback.Durable("upsert-extracted-zone-set", "couldn't save the extracted zones", "",
 		zoneSetOpWrites, p, applyUpsertExtractedZoneSet)); err != nil {
 		return 0, err
 	}
-	return p.id, nil
+	return p.ID, nil
 }
 
 // upsertExtractedZoneSetTx is UpsertExtractedZoneSet inside the caller's transaction (the
@@ -769,26 +769,26 @@ func setActiveZoneSetGate(q rowQuerier, mapName string, id int64) (zoneSetOrigin
 
 // setActiveZoneSetPayload is SetActiveZoneSet's op payload.
 type setActiveZoneSetPayload struct {
-	mapName string
-	id      int64
+	MapName string
+	ID      int64
 }
 
 // applySetActiveZoneSet makes set p.id the map's zone set through the op's
 // own transaction: the gate (the race backstop), the selection row, and
 // the zone-set write hook.
 func applySetActiveZoneSet(tx *sql.Tx, p *setActiveZoneSetPayload) error {
-	if _, err := setActiveZoneSetGate(tx, p.mapName, p.id); err != nil {
+	if _, err := setActiveZoneSetGate(tx, p.MapName, p.ID); err != nil {
 		return err
 	}
-	before, err := captureZoneSetSnapshot(tx, p.mapName)
+	before, err := captureZoneSetSnapshot(tx, p.MapName)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO map_zone_selection (map, zone_set_id) VALUES (?, ?)
-		ON CONFLICT(map) DO UPDATE SET zone_set_id = excluded.zone_set_id`, p.mapName, p.id); err != nil {
+		ON CONFLICT(map) DO UPDATE SET zone_set_id = excluded.zone_set_id`, p.MapName, p.ID); err != nil {
 		return fmt.Errorf("couldn't set the zone set: %w", err)
 	}
-	if err := zoneSetChanged(tx, p.mapName, before); err != nil {
+	if err := zoneSetChanged(tx, p.MapName, before); err != nil {
 		return err
 	}
 	return nil
@@ -803,27 +803,27 @@ func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
 	if _, err := setActiveZoneSetGate(fencedQuerier{s}, mapName, id); err != nil {
 		return err
 	}
-	p := &setActiveZoneSetPayload{mapName: mapName, id: id}
+	p := &setActiveZoneSetPayload{MapName: mapName, ID: id}
 	return s.runOp(writeback.Durable("set-active-zone-set", "couldn't set the zone set", "",
 		zoneSetOpWrites, p, applySetActiveZoneSet))
 }
 
 // clearActiveZoneSetPayload is ClearActiveZoneSet's op payload.
 type clearActiveZoneSetPayload struct {
-	mapName string
+	MapName string
 }
 
 // applyClearActiveZoneSet removes the map's selection through the op's own
 // transaction and runs the zone-set write hook.
 func applyClearActiveZoneSet(tx *sql.Tx, p *clearActiveZoneSetPayload) error {
-	before, err := captureZoneSetSnapshot(tx, p.mapName)
+	before, err := captureZoneSetSnapshot(tx, p.MapName)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM map_zone_selection WHERE map = ?`, p.mapName); err != nil {
+	if _, err := tx.Exec(`DELETE FROM map_zone_selection WHERE map = ?`, p.MapName); err != nil {
 		return fmt.Errorf("couldn't clear the zone set: %w", err)
 	}
-	if err := zoneSetChanged(tx, p.mapName, before); err != nil {
+	if err := zoneSetChanged(tx, p.MapName, before); err != nil {
 		return err
 	}
 	return nil
@@ -832,7 +832,7 @@ func applyClearActiveZoneSet(tx *sql.Tx, p *clearActiveZoneSetPayload) error {
 // ClearActiveZoneSet removes the map's selection: the map falls back to its extracted set.
 // Durable (plan 2.2): its apply can only fail on I/O.
 func (s *Store) ClearActiveZoneSet(mapName string) error {
-	p := &clearActiveZoneSetPayload{mapName: mapName}
+	p := &clearActiveZoneSetPayload{MapName: mapName}
 	return s.runOp(writeback.Durable("clear-active-zone-set", "couldn't clear the zone set", "",
 		zoneSetOpWrites, p, applyClearActiveZoneSet))
 }

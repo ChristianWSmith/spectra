@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -99,10 +100,32 @@ func (s *Store) applySchema() error {
 // so one failed step undoes the whole application, as the explicit
 // rollback did before the conversion.
 func applySchemaOp(tx *sql.Tx, _ struct{}) error {
+	// The marker row is created exactly once, in this transaction and
+	// only when this transaction creates its table (plan 3.4): probe
+	// sqlite_master BEFORE the baseline runs — a table that already
+	// exists keeps its row forever (an Open that finds the table
+	// without the row refuses rather than re-seeding, so this probe is
+	// the only thing that ever inserts).
+	var one int
+	err := tx.QueryRow(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'writeback_applied'`).Scan(&one)
+	createMarker := false
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		createMarker = true
+	case err != nil:
+		return fmt.Errorf("couldn't initialize the database: %w", err)
+	}
 	// The seed keeps its metric statements in macro form (expr), the form the editor shows. Every
 	// macro sits inside a metric statement, so nothing else in the seed needs expanding.
 	if _, err := tx.Exec(schemaSQL); err != nil {
 		return fmt.Errorf("couldn't initialize the database: %w", err)
+	}
+	if createMarker {
+		// Same transaction as the CREATE above: a crash between them
+		// cannot leave a table without its row (plan 3.4).
+		if _, err := tx.Exec(`INSERT INTO writeback_applied (id, durable_seq, batch_seq) VALUES (1, 0, 0)`); err != nil {
+			return fmt.Errorf("couldn't initialize the database: %w", err)
+		}
 	}
 	if err := pruneRetiredBuiltins(tx); err != nil {
 		return fmt.Errorf("couldn't initialize the database: %w", err)

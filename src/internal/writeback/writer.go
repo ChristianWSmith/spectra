@@ -109,6 +109,19 @@ type Writer struct {
 	applying     atomic.Bool   // a run-goroutine Apply is in flight
 	runGID       atomic.Uint64 // that goroutine's ID (test-build probe)
 
+	// journal stages every Durable record before its caller is
+	// acknowledged (plan 4.5 item 3); nil until store.Open attaches one
+	// (SetJournal), and always nil for a writer that opens no journal
+	// (:memory: stores, writer tests). Guarded by mu: Enqueue reads it
+	// inside its critical section.
+	journal DurableSink
+	// markersReady is set once store.Open has read writeback_applied
+	// (InitMarkers). Before that the row may not exist — the schema op
+	// runs first on a new library — so markAndCommit updates the
+	// markers only after the read; the schema op is the one batch that
+	// commits without touching them (plan 3.4). Guarded by mu.
+	markersReady bool
+
 	wg sync.WaitGroup
 }
 
@@ -139,11 +152,116 @@ func New(db *sql.DB, opts Options) *Writer {
 	return w
 }
 
+// SetJournal attaches the durable journal the store opened (plan 3.5):
+// Open reads the markers first, then opens the journal with them, then
+// attaches it here — from the next Enqueue on, every Durable op stages
+// its record before its caller is acknowledged (plan 4.5 item 3). It
+// takes the lock so an admission can never see half an attachment: an
+// Enqueue either journals or does not, never both halves.
+func (w *Writer) SetJournal(j DurableSink) {
+	w.mu.Lock()
+	w.journal = j
+	w.mu.Unlock()
+}
+
+// InitMarkers records what store.Open read from writeback_applied
+// (plan 3.5 step 3): batchSeq becomes the BUSY decision's baseline
+// (prevBatchSeq) and turns on the per-batch marker updates (plan 3.4).
+// The schema op — the one batch that runs before the row has been read,
+// because its own transaction is what creates the row on a new library —
+// commits without touching the markers; every batch after this call
+// updates them. durable_seq needs no seeding here: Open reads it for the
+// journal and the sequence counter itself.
+func (w *Writer) InitMarkers(batchSeq uint64) {
+	w.mu.Lock()
+	w.prevBatchSeq = batchSeq
+	w.markersReady = true
+	w.mu.Unlock()
+}
+
+// SeedSeq raises the sequence counter to n (plan 3.5 step 7: seed at
+// max(durable_seq, batch_seq) + 1). It never lowers it: replay has
+// already advanced the counter past every record it applied, and a
+// lower seed would hand a seq back out.
+func (w *Writer) SeedSeq(n uint64) {
+	w.mu.Lock()
+	if n > w.nextSeq {
+		w.nextSeq = n
+	}
+	w.mu.Unlock()
+}
+
+// Replay applies one op at its journal record's sequence number and
+// waits for it — plan 3.5 step 5's replay path. It never stages a
+// journal record (the record it replays IS the one on disk) and takes
+// the seq from that record, so both markers end at or above every
+// record's seq (plan 4.5 item 4, fact 2). It runs inside Open, before
+// the store exists for anyone else: admission cannot be sealed, nothing
+// else enqueues, so it takes no admission lock. A halted writer
+// refuses, and the outcome is the same fail-stop as any batch — the
+// caller stops replay with the error and the journal stays untrimmed.
+func (w *Writer) Replay(seq uint64, op Op) error {
+	if op.OutsideTx {
+		return errors.New("writeback: replay: outside-transaction ops are never journaled")
+	}
+	if op.Apply == nil {
+		return errors.New("writeback: replay: op has no Apply function")
+	}
+	if op.Class != ClassDurable {
+		kind := ""
+		if op.Record != nil {
+			kind = op.Record.Kind
+		}
+		return fmt.Errorf("writeback: replay: op kind %q is %s; only Durable ops are journaled", kind, op.Class)
+	}
+	w.mu.Lock()
+	switch {
+	case w.halted:
+		err := w.haltErr
+		w.mu.Unlock()
+		return err
+	case w.sealed:
+		w.mu.Unlock()
+		return ErrClosing
+	}
+	e := &entry{seq: seq, op: op, state: StatePending, done: make(chan struct{})}
+	if seq+1 > w.nextSeq {
+		w.nextSeq = seq + 1
+	}
+	if testing.Testing() {
+		if snap, ok := deepCopy(op.Payload); ok {
+			e.snapshot, e.snapshotOK = snap, true
+		}
+	}
+	w.queue = append(w.queue, e)
+	for _, t := range op.Writes {
+		m := w.byTable[t]
+		if m == nil {
+			m = map[uint64]*entry{}
+			w.byTable[t] = m
+		}
+		m[e.seq] = e
+	}
+	w.cond.Broadcast()
+	w.mu.Unlock()
+	<-e.done
+	return w.outcomeOf(e)
+}
+
 // Enqueue assigns the op its sequence number (its acknowledgement point),
 // supersedes a pending Derived op with the same (Tenant, Key), indexes
 // the op's Writes into the table index and appends it to the FIFO. It
 // returns ErrClosing after Seal and ErrHalted after a halt; a rejected
 // ticket carries that error and no op.
+//
+// A Durable op is journaled inside the admission: its record is staged
+// (with the queue entry's seq, under the same lock, so the file's order
+// is the seq order) and the returned ticket is only handed out after the
+// record's group commit has fsynced it — plan 4.5 item 3's
+// acknowledgement point. The fsync wait happens with w.mu released but
+// the admission lock still held, which is exactly what lets concurrent
+// acknowledgements collect into one group commit while Seal still waits
+// for every in-flight admission.
 func (w *Writer) Enqueue(op Op) (Ticket, error) {
 	switch {
 	case op.OutsideTx && op.ApplyDB == nil:
@@ -153,28 +271,61 @@ func (w *Writer) Enqueue(op Op) (Ticket, error) {
 	}
 	w.admitMu.RLock()
 	defer w.admitMu.RUnlock()
+	ticket, wait, err := w.enqueueLocked(op)
+	if err != nil {
+		return ticket, err
+	}
+	if wait != nil {
+		if err := wait(); err != nil {
+			// The record never became durable: fail-stop (plan 4.2).
+			// The entry is queued but the writer halts, so it can never
+			// apply unacknowledged; the caller is told the write failed.
+			jerr := fmt.Errorf("writeback: journal record seq=%d: %w", ticket.Seq(), err)
+			w.mu.Lock()
+			w.haltLocked(jerr)
+			w.mu.Unlock()
+			return Ticket{err: jerr}, jerr
+		}
+	}
+	return ticket, nil
+}
+
+// enqueueLocked runs Enqueue's critical section under the writer's lock
+// and returns the ticket, the journal wait to run after the lock is
+// released (nil when there is no journal or the op is Derived), and a
+// rejection error. Holding w.mu across the journal STAGING is what makes
+// the file's order the seq order; never across the wait.
+func (w *Writer) enqueueLocked(op Op) (Ticket, func() error, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	if w.halted {
-		return Ticket{err: ErrHalted}, ErrHalted
+		return Ticket{err: ErrHalted}, nil, ErrHalted
 	}
 	if w.sealed {
 		w.stats.RejectedClosing++
 		if op.Class == ClassDerived {
 			log.Printf("writeback: closing: rejected derived op tenant=%q key=%q", op.Tenant, op.Key)
 		}
-		return Ticket{err: ErrClosing}, ErrClosing
+		return Ticket{err: ErrClosing}, nil, ErrClosing
 	}
 	if op.Class == ClassDurable {
 		// The record is the op's snapshot for the journal (plan 4.5):
-		// encode it now, at the acknowledgement point.
-		if op.Record == nil {
-			op.Record = &Record{Key: op.Key}
+		// encode it now, at the acknowledgement point. Its kind must be
+		// registered — replay has to rebuild this exact op (plan 3.3) —
+		// and the version comes from the registry, so a record and its
+		// decoder can never disagree about the payload shape.
+		if op.Record == nil || op.Record.Kind == "" {
+			return Ticket{}, nil, errors.New("writeback: durable op has no record kind")
 		}
+		def, ok := lookupKind(op.Record.Kind)
+		if !ok {
+			return Ticket{}, nil, fmt.Errorf("writeback: durable op kind %q is not registered; it could not be replayed", op.Record.Kind)
+		}
+		op.Record.Version = def.version
 		b, err := encodePayload(op.Payload)
 		if err != nil {
-			return Ticket{}, err
+			return Ticket{}, nil, err
 		}
 		op.Record.Payload = b
 	}
@@ -184,6 +335,22 @@ func (w *Writer) Enqueue(op Op) (Ticket, error) {
 	if testing.Testing() {
 		if snap, ok := deepCopy(op.Payload); ok {
 			e.snapshot, e.snapshotOK = snap, true
+		}
+	}
+
+	// Stage the journal record while the seq assignment still holds the
+	// lock (plan 4.5 item 3): the file's order becomes the seq order,
+	// and the fsync wait below runs after the lock is released so
+	// concurrent admissions share one group commit. A staging failure
+	// halts the writer before the op is queued — it never applies.
+	var wait func() error
+	if op.Class == ClassDurable && w.journal != nil {
+		var jerr error
+		wait, jerr = w.journal.Queue(e.seq, op.Tenant, *op.Record)
+		if jerr != nil {
+			jerr = fmt.Errorf("writeback: journal record seq=%d: %w", e.seq, jerr)
+			w.haltLocked(jerr)
+			return Ticket{err: jerr}, nil, jerr
 		}
 	}
 
@@ -211,7 +378,7 @@ func (w *Writer) Enqueue(op Op) (Ticket, error) {
 		w.byKey[keyID{op.Tenant, op.Key}] = e
 	}
 	w.cond.Broadcast()
-	return Ticket{w: w, e: e}, nil
+	return Ticket{w: w, e: e}, wait, nil
 }
 
 // supersedeLocked marks old replaced by new: old never applies, is taken
@@ -437,19 +604,25 @@ func (w *Writer) runBatch(batch []*entry) {
 	// needs the batch marker read on the writer's own connection, before
 	// the mutex is taken (that read must not hold up Enqueue).
 	var (
-		occupancy time.Duration
-		commitDur time.Duration
-		commitErr error
-		hasCommit bool
-		markerSeq uint64
-		marker    uint64
-		markerOK  bool
-		markerErr error
+		occupancy  time.Duration
+		commitDur  time.Duration
+		commitErr  error
+		hasCommit  bool
+		markerSeq  uint64
+		durableSeq uint64
+		marker     uint64
+		markerOK   bool
+		markerErr  error
 	)
 	if len(applied) > 0 {
 		hasCommit = true
 		markerSeq = applied[len(applied)-1].seq
-		commitDur, commitErr = w.markAndCommit(tx, markerSeq)
+		for _, e := range applied {
+			if e.op.Class == ClassDurable && e.seq > durableSeq {
+				durableSeq = e.seq
+			}
+		}
+		commitDur, commitErr = w.markAndCommit(tx, markerSeq, durableSeq)
 		occupancy = time.Since(beginStart)
 		if commitErr != nil && isBusy(commitErr) {
 			marker, markerOK, markerErr = w.readMarker()
@@ -564,39 +737,75 @@ func (w *Writer) beginWithRetry(ctx context.Context) (*sql.Tx, time.Time, error)
 	}
 }
 
-// markAndCommit writes the batch marker — the batch's highest seq, the
-// one statement before COMMIT — and commits. The table belongs to the
-// store's schema (plan 3.4); while it is absent the probe finds no table
-// and the update is skipped, which leaves the BUSY decision with nothing
-// to read and so degrades it to the halt branch (the safe one). A marker
-// update that affects zero rows is an integrity failure: rollback and
-// halt, never a no-op.
-func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq uint64) (time.Duration, error) {
+// markAndCommit writes the batch markers — batch_seq to this batch's
+// highest seq (every batch, Derived-only ones included: the BUSY
+// decision reads it back) and durable_seq to the highest DURABLE seq
+// this batch applied (plan 3.4) — as the last statements before COMMIT,
+// and commits. The table belongs to the store's schema (plan 3.4);
+// until store.Open has read the row (InitMarkers) no marker is touched,
+// because on a new library the row does not exist until the schema op's
+// own transaction creates it — that one batch commits without markers,
+// which leaves the BUSY decision with nothing to read and degrades it to
+// the halt branch (the safe one — the same degradation the old
+// table-absent probe produced for writer tests, whose database has no
+// writeback_applied and never calls InitMarkers). Every marker update
+// that RUNS must affect exactly one row: the `id = 1` row, moved only
+// forward by the `< ?` guards. A missing row or a backwards move
+// affects zero rows and is an integrity failure — rollback and halt,
+// never a no-op (plan 3.4).
+func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64) (time.Duration, error) {
 	ctx := context.Background()
-	var one int
-	err := tx.QueryRowContext(ctx, `SELECT 1 FROM sqlite_master WHERE type='table' AND name='writeback_applied'`).Scan(&one)
-	switch {
-	case err == nil:
-		res, uerr := tx.ExecContext(ctx, `UPDATE writeback_applied SET batch_seq = ? WHERE id = 1`, markerSeq)
-		if uerr != nil {
+	w.mu.Lock()
+	ready := w.markersReady
+	w.mu.Unlock()
+	if ready {
+		// Probe first: the markers were readable at Open, so a missing
+		// table now is corruption, not the pre-schema absence the
+		// markersReady skip still tolerates.
+		var one int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM sqlite_master WHERE type='table' AND name='writeback_applied'`).Scan(&one)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
 			_ = tx.Rollback()
-			return 0, markerError{fmt.Errorf("update failed: %w", uerr)}
-		}
-		n, _ := res.RowsAffected()
-		if n != 1 {
+			return 0, markerError{fmt.Errorf("table writeback_applied is missing")}
+		case err != nil:
 			_ = tx.Rollback()
-			return 0, markerError{fmt.Errorf("affected %d rows, want 1", n)}
+			return 0, markerError{fmt.Errorf("probe failed: %w", err)}
 		}
-	case errors.Is(err, sql.ErrNoRows):
-		// Table absent: no marker. Documented degradation — the BUSY
-		// branch halts rather than guessing (step 2.2).
-	default:
-		_ = tx.Rollback()
-		return 0, markerError{fmt.Errorf("probe failed: %w", err)}
+		if uerr := updateMarker(ctx, tx, "batch_seq", markerSeq); uerr != nil {
+			_ = tx.Rollback()
+			return 0, uerr
+		}
+		if durableSeq > 0 {
+			if uerr := updateMarker(ctx, tx, "durable_seq", durableSeq); uerr != nil {
+				_ = tx.Rollback()
+				return 0, uerr
+			}
+		}
 	}
 	t0 := time.Now()
 	cerr := tx.Commit()
 	return time.Since(t0), cerr
+}
+
+// updateMarker moves one marker forward to value and enforces plan 3.4's
+// RowsAffected rule: the `id = 1` primary key picks the single marker
+// row and the `< ?` guard refuses a value that would not move it
+// forward, so a missing row or a backwards move affects zero rows and
+// reports as a markerError naming the column. column is always one of
+// this file's own constants — the markers' names never reach SQL from a
+// caller.
+func updateMarker(ctx context.Context, tx *sql.Tx, column string, value uint64) error {
+	res, err := tx.ExecContext(ctx,
+		`UPDATE writeback_applied SET `+column+` = ? WHERE id = 1 AND `+column+` < ?`, value, value)
+	if err != nil {
+		return markerError{fmt.Errorf("%s update failed: %w", column, err)}
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return markerError{fmt.Errorf("%s update affected %d rows, want 1", column, n)}
+	}
+	return nil
 }
 
 // markerError is a batch-marker integrity failure: the transaction is

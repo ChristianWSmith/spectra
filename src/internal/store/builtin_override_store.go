@@ -86,15 +86,15 @@ func (s *Store) GetBuiltinOverride(id string) (BuiltinOverrideRow, error) {
 
 // saveBuiltinOverridePayload is SaveBuiltinOverride's op payload.
 type saveBuiltinOverridePayload struct {
-	id     string
-	source string
+	ID     string
+	Source string
 }
 
 // applySaveBuiltinOverride writes the override through the op's own
 // transaction (writeBuiltinOverride is the shared upsert a metric save
 // also runs inside its transaction).
 func applySaveBuiltinOverride(tx *sql.Tx, p *saveBuiltinOverridePayload) error {
-	return writeBuiltinOverride(tx, p.id, p.source, "")
+	return writeBuiltinOverride(tx, p.ID, p.Source, "")
 }
 
 // SaveBuiltinOverride writes (or replaces) the override of one builtin key
@@ -112,7 +112,7 @@ func (s *Store) SaveBuiltinOverride(id, source string) (BuiltinOverrideRow, erro
 	if source == "" {
 		return BuiltinOverrideRow{}, fmt.Errorf("an edited builtin needs source")
 	}
-	p := &saveBuiltinOverridePayload{id: id, source: source}
+	p := &saveBuiltinOverridePayload{ID: id, Source: source}
 	if err := s.runOp(writeback.Durable("save-builtin-override", "couldn't save the edited builtin", "",
 		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride)); err != nil {
 		return BuiltinOverrideRow{}, err
@@ -148,14 +148,14 @@ func writeBuiltinOverride(q builtinOverrideExec, id, source, shipped string) err
 
 // deleteBuiltinOverridePayload is DeleteBuiltinOverride's op payload.
 type deleteBuiltinOverridePayload struct {
-	id string
+	ID string
 }
 
 // applyDeleteBuiltinOverride removes the override through the op's own
 // transaction. Deleting a key with no override is not an error: the builtin
 // already renders its shipped text.
 func applyDeleteBuiltinOverride(tx *sql.Tx, p *deleteBuiltinOverridePayload) error {
-	if _, err := tx.Exec(`DELETE FROM builtin_overrides WHERE id = ?`, p.id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM builtin_overrides WHERE id = ?`, p.ID); err != nil {
 		return fmt.Errorf("couldn't restore the builtin: %w", err)
 	}
 	return nil
@@ -167,7 +167,7 @@ func (s *Store) DeleteBuiltinOverride(id string) error {
 	if id == "" {
 		return fmt.Errorf("an edited builtin needs an id")
 	}
-	p := &deleteBuiltinOverridePayload{id: id}
+	p := &deleteBuiltinOverridePayload{ID: id}
 	// Durable (plan 2.2): the apply only ever fails on I/O — the empty-id
 	// refusal above is a fact of the argument, checked before the enqueue.
 	return s.runOp(writeback.Durable("delete-builtin-override", "couldn't restore the builtin", "",

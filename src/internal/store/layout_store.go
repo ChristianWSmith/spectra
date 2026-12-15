@@ -76,25 +76,25 @@ type PlacementRow struct {
 // setPlacementsPayload is SetPlacements's op payload: the surface and the
 // rows that replace its placements, owned by the op from enqueue on.
 type setPlacementsPayload struct {
-	surface string
-	rows    []PlacementRow
+	Surface string
+	Rows    []PlacementRow
 }
 
 // applySetPlacements replaces one surface's rows through the op's own
 // transaction: the surface's old rows are deleted and the new ones
 // inserted, and no other surface is touched.
 func applySetPlacements(tx *sql.Tx, p *setPlacementsPayload) error {
-	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, p.surface); err != nil {
+	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, p.Surface); err != nil {
 		return fmt.Errorf("couldn't save the layout: %w", err)
 	}
-	for i, r := range p.rows {
+	for i, r := range p.Rows {
 		props := r.Props
 		if strings.TrimSpace(props) == "" {
 			props = "{}"
 		}
 		if _, err := tx.Exec(
 			`INSERT INTO layout_placements (`+layoutPlacementCols+`) VALUES (?, ?, ?, ?, ?)`,
-			p.surface, i, r.Component, props, b2i(r.Hidden),
+			p.Surface, i, r.Component, props, b2i(r.Hidden),
 		); err != nil {
 			return fmt.Errorf("couldn't save the layout: %w", err)
 		}
@@ -128,20 +128,20 @@ func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
 			return fmt.Errorf("placement %d: %w", i, err)
 		}
 	}
-	p := &setPlacementsPayload{surface: surface, rows: rows}
+	p := &setPlacementsPayload{Surface: surface, Rows: rows}
 	return s.runOp(writeback.Durable("set-placements", "couldn't save the layout", "",
 		[]string{"layout_placements"}, p, applySetPlacements))
 }
 
 // resetPlacementsPayload is ResetPlacements's op payload.
 type resetPlacementsPayload struct {
-	surface string
+	Surface string
 }
 
 // applyResetPlacements deletes every placement on one surface through the
 // op's own transaction; other surfaces are untouched.
 func applyResetPlacements(tx *sql.Tx, p *resetPlacementsPayload) error {
-	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, p.surface); err != nil {
+	if _, err := tx.Exec(`DELETE FROM layout_placements WHERE surface = ?`, p.Surface); err != nil {
 		return fmt.Errorf("couldn't reset the layout: %w", err)
 	}
 	return nil
@@ -157,7 +157,7 @@ func (s *Store) ResetPlacements(surface string) error {
 	if surface == "" {
 		return fmt.Errorf("a placement needs a surface")
 	}
-	p := &resetPlacementsPayload{surface: surface}
+	p := &resetPlacementsPayload{Surface: surface}
 	return s.runOp(writeback.Durable("reset-placements", "couldn't reset the layout", "",
 		[]string{"layout_placements"}, p, applyResetPlacements))
 }

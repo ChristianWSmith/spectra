@@ -147,7 +147,7 @@ func updateReportTemplateGate(q rowQuerier, t ReportTemplateRow) error {
 // refusal), and the stored row the apply read back through its own
 // transaction.
 type createReportTemplatePayload struct {
-	t   ReportTemplateRow
+	T   ReportTemplateRow
 	dup bool
 	out ReportTemplateRow
 }
@@ -159,7 +159,7 @@ type createReportTemplatePayload struct {
 // a check the caller already passed — and a colliding id that gets past
 // it reports dup instead of failing the op.
 func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error {
-	t := p.t
+	t := p.T
 	if err := createReportTemplateGate(tx, t); err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	if err := createReportTemplateGate(fencedQuerier{s}, t); err != nil {
 		return ReportTemplateRow{}, err
 	}
-	p := &createReportTemplatePayload{t: t}
+	p := &createReportTemplatePayload{T: t}
 	if err := s.runOp(writeback.Durable("create-report-template", "couldn't save the report template", "",
 		[]string{"report_templates"}, p, applyCreateReportTemplate)); err != nil {
 		return ReportTemplateRow{}, err
@@ -220,7 +220,7 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 // row to rewrite, whether the id was unknown (the caller's ErrNotFound),
 // and the stored row the apply read back through its own transaction.
 type updateReportTemplatePayload struct {
-	t        ReportTemplateRow
+	T        ReportTemplateRow
 	notFound bool
 	out      ReportTemplateRow
 }
@@ -231,7 +231,7 @@ type updateReportTemplatePayload struct {
 // reports notFound (the caller's ErrNotFound) — an expected answer is not
 // an apply failure.
 func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error {
-	t := p.t
+	t := p.T
 	if err := updateReportTemplateGate(tx, t); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			p.notFound = true
@@ -275,7 +275,7 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	if err := updateReportTemplateGate(fencedQuerier{s}, t); err != nil {
 		return ReportTemplateRow{}, err
 	}
-	p := &updateReportTemplatePayload{t: t}
+	p := &updateReportTemplatePayload{T: t}
 	if err := s.runOp(writeback.Durable("update-report-template", "couldn't update the report template", "",
 		[]string{"report_templates"}, p, applyUpdateReportTemplate)); err != nil {
 		return ReportTemplateRow{}, err
@@ -288,7 +288,7 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 
 // deleteReportTemplatePayload is DeleteReportTemplate's op payload.
 type deleteReportTemplatePayload struct {
-	id       string
+	ID       string
 	notFound bool
 }
 
@@ -296,7 +296,7 @@ type deleteReportTemplatePayload struct {
 // own transaction; an unknown id writes nothing and reports notFound (the
 // caller's ErrNotFound).
 func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error {
-	res, err := tx.Exec(`DELETE FROM report_templates WHERE id = ?`, p.id)
+	res, err := tx.Exec(`DELETE FROM report_templates WHERE id = ?`, p.ID)
 	if err != nil {
 		return fmt.Errorf("couldn't delete the report template: %w", err)
 	}
@@ -309,7 +309,7 @@ func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error
 // service never routes a builtin or plugin id through this path (they
 // have no row to delete).
 func (s *Store) DeleteReportTemplate(id string) error {
-	p := &deleteReportTemplatePayload{id: scrub(id)}
+	p := &deleteReportTemplatePayload{ID: scrub(id)}
 	if err := s.runOp(writeback.Durable("delete-report-template", "couldn't delete the report template", "",
 		[]string{"report_templates"}, p, applyDeleteReportTemplate)); err != nil {
 		return err

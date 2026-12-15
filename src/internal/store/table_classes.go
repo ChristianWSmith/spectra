@@ -173,6 +173,7 @@ var tableClasses = map[string]tableClass{
 	"warnings":           {Kind: kindApp},
 	"jobs":               {Kind: kindApp},
 	"query_history":      {Kind: kindApp},
+	"writeback_applied":  {Kind: kindApp, Reason: "the writer's exactly-once markers (write-back plan 3.4) — internal bookkeeping, never a metric's input"},
 	"saved_queries":      {Kind: kindApp},
 	"report_templates":   {Kind: kindApp},
 	"plugins":            {Kind: kindApp},

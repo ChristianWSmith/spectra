@@ -176,10 +176,10 @@ func saveComponentGate(q rowQuerier, original, name string) error {
 // between the gate and the write, a row gone in between) — the caller
 // turns them back into the exact errors it returned before.
 type saveComponentPayload struct {
-	original string
-	name     string
-	source   string
-	refs     ComponentRefs
+	Original string
+	Name     string
+	Source   string
+	Refs     ComponentRefs
 	out      ComponentRow
 	dup      bool
 	notFound bool
@@ -189,7 +189,7 @@ type saveComponentPayload struct {
 // transaction: the gate (the race backstop), the insert or rename, the
 // reference rewrite and the read-back. It reads only through tx.
 func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
-	original, name, source, refs := p.original, p.name, p.source, p.refs
+	original, name, source, refs := p.Original, p.Name, p.Source, p.Refs
 	if err := saveComponentGate(tx, original, name); err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 	if err := saveComponentGate(fencedQuerier{s}, original, name); err != nil {
 		return ComponentRow{}, err
 	}
-	p := &saveComponentPayload{original: original, name: name, source: source, refs: refs}
+	p := &saveComponentPayload{Original: original, Name: name, Source: source, Refs: refs}
 	if err := s.runOp(writeback.Durable("save-component", "couldn't save the component", "",
 		saveComponentWrites, p, applySaveComponent)); err != nil {
 		return ComponentRow{}, err
@@ -315,7 +315,7 @@ func deleteComponentGate(q rowQuerier, name string) error {
 // deleteComponentPayload is DeleteComponent's op payload: whether the
 // row was already gone (the caller's ErrNotFound).
 type deleteComponentPayload struct {
-	name     string
+	Name     string
 	notFound bool
 }
 
@@ -323,13 +323,13 @@ type deleteComponentPayload struct {
 // transaction: the gate (the race backstop), the reference rows and the
 // component itself. It reads only through tx.
 func applyDeleteComponent(tx *sql.Tx, p *deleteComponentPayload) error {
-	if err := deleteComponentGate(tx, p.name); err != nil {
+	if err := deleteComponentGate(tx, p.Name); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM component_refs WHERE referrer = ?`, p.name); err != nil {
+	if _, err := tx.Exec(`DELETE FROM component_refs WHERE referrer = ?`, p.Name); err != nil {
 		return fmt.Errorf("couldn't delete the component: %w", err)
 	}
-	res, err := tx.Exec(`DELETE FROM components WHERE name = ? AND origin = 'user'`, p.name)
+	res, err := tx.Exec(`DELETE FROM components WHERE name = ? AND origin = 'user'`, p.Name)
 	if err != nil {
 		return fmt.Errorf("couldn't delete the component: %w", err)
 	}
@@ -353,7 +353,7 @@ func (s *Store) DeleteComponent(name string) error {
 	if err := deleteComponentGate(fencedQuerier{s}, name); err != nil {
 		return err
 	}
-	p := &deleteComponentPayload{name: name}
+	p := &deleteComponentPayload{Name: name}
 	if err := s.runOp(writeback.Durable("delete-component", "couldn't delete the component", "",
 		deleteComponentWrites, p, applyDeleteComponent)); err != nil {
 		return err
