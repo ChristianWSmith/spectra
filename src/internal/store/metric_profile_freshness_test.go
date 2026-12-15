@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -156,9 +157,11 @@ func TestImportMarksOnlyMatchPlayersBehindForProfileMetrics(t *testing.T) {
 
 	// The analysis output for match 2 lands through the store's normal writer,
 	// whose mark-on-write path must mark the analysis-backed names per player.
-	if err := s.ReplaceClutches(m2, []models.ClutchRecord{
-		{Round: 1, SteamID: b, Name: b, Side: "T", Size: 1, StartTick: 100, EndTick: 200, How: "", Won: true},
-		{Round: 1, SteamID: c, Name: c, Side: "CT", Size: 1, StartTick: 100, EndTick: 200, How: "", Won: false},
+	if err := s.inTx("couldn't save the clutches", func(tx *sql.Tx) error {
+		return ReplaceClutchesTx(tx, m2, []models.ClutchRecord{
+			{Round: 1, SteamID: b, Name: b, Side: "T", Size: 1, StartTick: 100, EndTick: 200, How: "", Won: true},
+			{Round: 1, SteamID: c, Name: c, Side: "CT", Size: 1, StartTick: 100, EndTick: 200, How: "", Won: false},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceClutches: %v", err)
 	}

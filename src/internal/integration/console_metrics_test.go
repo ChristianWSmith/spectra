@@ -124,10 +124,12 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 			t.Fatalf("kill_credit sides: %v", err)
 		}
 		credits := analytics.KillCredit(evs, sides)
-		if err := st.ReplaceKillCredit(id, credits); err != nil {
+		if err := st.WriteDerivation(id, "KillCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceKillCreditTx(tx, id, credits) }); err != nil {
 			t.Fatalf("kill_credit replace: %v", err)
 		}
-		if err := st.ReplaceDamageCredit(id, analytics.DamageCredit(evs, sides, credits)); err != nil {
+		if err := st.WriteDerivation(id, "DamageCredit", "seed", func(tx *sql.Tx) error {
+			return store.ReplaceDamageCreditTx(tx, id, analytics.DamageCredit(evs, sides, credits))
+		}); err != nil {
 			t.Fatalf("damage_credit replace: %v", err)
 		}
 		rounds, err := st.GetRoundInfos(id)
@@ -138,10 +140,14 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 		if err != nil {
 			t.Fatalf("clutches players: %v", err)
 		}
-		if err := st.ReplaceClutches(id, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
+		if err := st.WriteDerivation(id, "Clutches", "seed", func(tx *sql.Tx) error {
+			return store.ReplaceClutchesTx(tx, id, analytics.Clutches(evs, credits, sides, rounds, players))
+		}); err != nil {
 			t.Fatalf("clutches replace: %v", err)
 		}
-		if err := st.ReplaceAliveCounts(id, analytics.AliveCounts(evs, credits, sides, rounds)); err != nil {
+		if err := st.WriteDerivation(id, "AliveCounts", "seed", func(tx *sql.Tx) error {
+			return store.ReplaceAliveCountsTx(tx, id, analytics.AliveCounts(evs, credits, sides, rounds))
+		}); err != nil {
 			t.Fatalf("alive counts replace: %v", err)
 		}
 	}

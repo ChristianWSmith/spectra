@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
 	"strings"
@@ -30,10 +31,12 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 		t.Fatalf("GetRoundPlayerSides: %v", err)
 	}
 	credits := analytics.KillCredit(evs, sides)
-	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
+	if err := st.WriteDerivation(matchID, "KillCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceKillCreditTx(tx, matchID, credits) }); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
-	if err := st.ReplaceDamageCredit(matchID, analytics.DamageCredit(evs, sides, credits)); err != nil {
+	if err := st.WriteDerivation(matchID, "DamageCredit", "seed", func(tx *sql.Tx) error {
+		return store.ReplaceDamageCreditTx(tx, matchID, analytics.DamageCredit(evs, sides, credits))
+	}); err != nil {
 		t.Fatalf("ReplaceDamageCredit: %v", err)
 	}
 	rounds, err := st.GetRoundInfos(matchID)
@@ -44,10 +47,14 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 	if err != nil {
 		t.Fatalf("GetPlayerRefs: %v", err)
 	}
-	if err := st.ReplaceClutches(matchID, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
+	if err := st.WriteDerivation(matchID, "Clutches", "seed", func(tx *sql.Tx) error {
+		return store.ReplaceClutchesTx(tx, matchID, analytics.Clutches(evs, credits, sides, rounds, players))
+	}); err != nil {
 		t.Fatalf("ReplaceClutches: %v", err)
 	}
-	if err := st.ReplaceAliveCounts(matchID, analytics.AliveCounts(evs, credits, sides, rounds)); err != nil {
+	if err := st.WriteDerivation(matchID, "AliveCounts", "seed", func(tx *sql.Tx) error {
+		return store.ReplaceAliveCountsTx(tx, matchID, analytics.AliveCounts(evs, credits, sides, rounds))
+	}); err != nil {
 		t.Fatalf("ReplaceAliveCounts: %v", err)
 	}
 }
@@ -156,7 +163,7 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 			KAST:   true, MoneyStart: 800, Equip: 4500, Spent: 4500,
 		})
 	}
-	if err := st.ReplacePlayerRounds(id, prs); err != nil {
+	if err := st.WriteDerivation(id, "PlayerRounds", "seed", func(tx *sql.Tx) error { return store.ReplacePlayerRoundsTx(tx, id, prs) }); err != nil {
 		t.Fatalf("ReplacePlayerRounds: %v", err)
 	}
 	// The analyze stage stamps every derivation's fingerprint beside its rows
@@ -381,9 +388,11 @@ func TestUtilityTickColumnIsEffective(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	id := seedMatch(t, st)
-	if err := st.ReplaceUtility(id, []models.UtilityEvent{
-		{Seq: 0, Tick: 150, ThrowTick: 100, Round: 1, Thrower: "A00", ThrowerName: "player0", Kind: "he"},
-		{Seq: 1, Tick: 250, Round: 1, Thrower: "A00", ThrowerName: "player0", Kind: "smoke"},
+	if err := st.WriteDerivation(id, "Utility", "seed", func(tx *sql.Tx) error {
+		return store.ReplaceUtilityTx(tx, id, []models.UtilityEvent{
+			{Seq: 0, Tick: 150, ThrowTick: 100, Round: 1, Thrower: "A00", ThrowerName: "player0", Kind: "he"},
+			{Seq: 1, Tick: 250, Round: 1, Thrower: "A00", ThrowerName: "player0", Kind: "smoke"},
+		})
 	}); err != nil {
 		t.Fatalf("ReplaceUtility: %v", err)
 	}

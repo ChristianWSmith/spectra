@@ -12,6 +12,7 @@ package integration_test
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -139,7 +140,9 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	}
 	// The kill is counted (kill_credit, the scoreboard's rule): the zone counts
 	// gate on it, and this fixture skips ComputeContextProgress, so it writes the row itself.
-	if err := st.ReplaceKillCredit(nukeID, []models.KillCredit{{Seq: 0, CountsAsKill: true, CountsAsDeath: true}}); err != nil {
+	if err := st.WriteDerivation(nukeID, "KillCredit", "seed", func(tx *sql.Tx) error {
+		return store.ReplaceKillCreditTx(tx, nukeID, []models.KillCredit{{Seq: 0, CountsAsKill: true, CountsAsDeath: true}})
+	}); err != nil {
 		t.Fatalf("ReplaceKillCredit(nuke): %v", err)
 	}
 	// Production stamps each analyzed match's derivations as part of analyze,

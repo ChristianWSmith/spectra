@@ -46,26 +46,6 @@ func (s *Store) inTx(op string, fn func(tx *sql.Tx) error) error {
 	return nil
 }
 
-// replaceRowsPayload carries one match's replacement rows to their apply:
-// T is the model slice, and the apply names the table's Tx writer (the
-// same function the derivation pass runs beside its stamp).
-type replaceRowsPayload[T any] struct {
-	matchID int64
-	rows    T
-}
-
-// replaceRows runs one match's full replacement of table as a single
-// Derived op. The op declares the table plus the freshness marks
-// replaceMatchRowsTx makes beside it, and it keys by (match, table): a
-// replacement writes the whole table's rows for that match, so a newer
-// pending one supersedes an older — the last write wins, which is what
-// two sequential transactions would leave behind.
-func (s *Store) replaceRows[T any](tenant, table string, matchID int64, rows T, apply func(tx *sql.Tx, p replaceRowsPayload[T]) error) error {
-	writes := append([]string{table}, metricMarkTables...)
-	key := fmt.Sprintf("%d:%s", matchID, table)
-	return s.runOp(writeback.Derived(tenant, key, writes, replaceRowsPayload[T]{matchID: matchID, rows: rows}, apply))
-}
-
 // WriteDerivation is the ONE writer of a derivation's output for one match:
 // write runs its Replace*Tx writers and the match_derivation_stamps row for
 // (matchID, derivation) is upserted with inputHash in the SAME transaction, so

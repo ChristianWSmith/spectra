@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -58,10 +59,12 @@ func seedCombatKillCredit(t *testing.T, st *store.Store, matchID int64, em *mode
 		sides[rs.Round][rs.SteamID] = rs.Side
 	}
 	credits := analytics.KillCredit(em.Events, sides)
-	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
+	if err := st.WriteDerivation(matchID, "KillCredit", "seed", func(tx *sql.Tx) error { return store.ReplaceKillCreditTx(tx, matchID, credits) }); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
-	if err := st.ReplaceDamageCredit(matchID, analytics.DamageCredit(em.Events, sides, credits)); err != nil {
+	if err := st.WriteDerivation(matchID, "DamageCredit", "seed", func(tx *sql.Tx) error {
+		return store.ReplaceDamageCreditTx(tx, matchID, analytics.DamageCredit(em.Events, sides, credits))
+	}); err != nil {
 		t.Fatalf("ReplaceDamageCredit: %v", err)
 	}
 }
