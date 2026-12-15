@@ -322,7 +322,15 @@ export const EXPECTED = {
   // (the preview toolbar shows the pending dot for a behind metric and no
   // state chip; the list row of the same metric still draws no chip —
   // owner ruling 10 covers the preview only).
-  'builder.dom.mjs': 150,
+  // 150 → 157 (2026-12-14, direction as a user-editable field): +7 — the
+  // three catalog options in the select, the loaded stored side, the
+  // payload carrying a CHANGED side, the payload carrying an UNTOUCHED
+  // one (no empty overwrite) with the reload showing the stored value
+  // again, the section leaving the document as it found it (section F),
+  // and the style-m3a.css source pin for Doc spanning the Format +
+  // Direction rows with its textarea grown into them (section M, jsdom
+  // has no layout).
+  'builder.dom.mjs': 157,
   // builtins-snapshot 53 (2026-12-11, opt-in): a mount smoke over every built-in
   // registry component (27 ids through the real ComponentFrame). The driver had
   // no EXPECTED entry; 53 is the executed-check count measured by a plain run
