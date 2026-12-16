@@ -274,6 +274,10 @@ func TestOverlayFreshPoolChangeMatchesUnitFresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
+	// The row is an ackOnly admission; this direct UPDATE bypasses the
+	// writer's queue (in Manual mode nothing applies without a fence), so
+	// settle it first — otherwise the map never lands and the pool is empty.
+	settlePendingOps(t, s)
 	// The fixture match carries its map the way an import writes it.
 	if _, err := s.db.Exec(`UPDATE matches SET map = 'de_dust2' WHERE id = ?`, id); err != nil {
 		t.Fatalf("set map: %v", err)

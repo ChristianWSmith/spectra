@@ -16,9 +16,23 @@ import (
 // upsertMapPackTx writes a map's extracted pack record, replacing the map's previous row,
 // on a given handle — the store or a transaction, so an extraction batch writes its packs
 // in the batch's transaction. It is the store's only pack-row write (ApplyExtraction).
+// packMapGate is the map-pack write's ONE name refusal — a pack row is
+// for an official defuse map and nothing else (mappack.IsMapName) —
+// over an arbitrary surface: the extraction's validate step runs it on
+// the payload before the enqueue (ApplyExtraction), the pack write runs
+// it on its transaction as the race backstop (upsertMapPackTx). One
+// function, one wording, so the pre-check and the apply can never
+// disagree about what they refuse.
+func packMapGate(mapName string) error {
+	if !mappack.IsMapName(mapName) {
+		return fmt.Errorf("map packs are for official maps only; %q is not one", mapName)
+	}
+	return nil
+}
+
 func upsertMapPackTx(q queryExec, p models.MapPack) error {
-	if !mappack.IsMapName(p.Map) {
-		return fmt.Errorf("map packs are for official maps only; %q is not one", p.Map)
+	if err := packMapGate(p.Map); err != nil {
+		return err
 	}
 	if p.ExtractedAt.IsZero() {
 		p.ExtractedAt = time.Now()

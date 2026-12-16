@@ -13,6 +13,8 @@ import (
 // Economy rounds expansion's SQL groups per player.
 func readFreezeGear(t *testing.T, s *Store, matchID int64) []models.FreezeGearItem {
 	t.Helper()
+	// Raw read: settle the ackOnly saves that fed it (admit.go).
+	settlePendingOps(t, s)
 	rows, err := s.db.Query(
 		`SELECT round, steam_id, item, qty FROM round_player_freeze_gear
 		 WHERE match_id = ? ORDER BY round, steam_id, item`, matchID)
@@ -62,12 +64,14 @@ func TestRoundFreezeGearRoundTrip(t *testing.T) {
 
 	// A re-import replaces the child rows (SaveExtracted's contract) —
 	// without the childTables entry this insert would collide on the key.
-	em.RoundFreezeGear = em.RoundFreezeGear[:1]
-	if err := s.SaveExtracted(id, em); err != nil {
+	// Its payload is its own copy: the first save's op may still be queued.
+	em2 := *em
+	em2.RoundFreezeGear = em.RoundFreezeGear[:1]
+	if err := s.SaveExtracted(id, &em2); err != nil {
 		t.Fatalf("SaveExtracted (re-import): %v", err)
 	}
-	if got := readFreezeGear(t, s, id); !reflect.DeepEqual(got, em.RoundFreezeGear) {
-		t.Errorf("after re-import round_player_freeze_gear = %+v, want %+v", got, em.RoundFreezeGear)
+	if got := readFreezeGear(t, s, id); !reflect.DeepEqual(got, em2.RoundFreezeGear) {
+		t.Errorf("after re-import round_player_freeze_gear = %+v, want %+v", got, em2.RoundFreezeGear)
 	}
 }
 

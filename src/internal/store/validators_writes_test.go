@@ -33,6 +33,8 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"query history":         queryHistoryReads,
 		"cancel job exists":     jobExistsReads,
 		"match sha free":        matchSHAFreeReads,
+		"match row exists":      matchRowExistsReads,
+		"extraction merge":      extractionReads,
 		"plugin row exists":     pluginRowReads,
 		"plugin metric names":   pluginMetricCollisionReads,
 		"plugin component name": pluginComponentNameReads,
@@ -40,6 +42,11 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 	}
 
 	// Derived tenants (plan 2.1) with the table set their op declares.
+	// Two former members are gone because they became Durable tenants in
+	// plan 7 Phase 7: "analysis rules save" (SetConfig) and "extraction"
+	// (ApplyExtraction). A Durable op is admitted under the same locks a
+	// validation takes, so it can no longer interleave with a check —
+	// which is the whole point of this list.
 	derived := map[string][]string{
 		"metric values":         metricValueOpWrites,
 		"metric touched":        {"metrics"},
@@ -49,10 +56,8 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"floor scan":            {"floor_scans"},
 		"floor elevation":       {"floor_elevations"},
 		"career rollup":         careerWrites,
-		"analysis rules save":   setConfigWrites,
 		"fingerprint publish":   fingerprintPublishWrites,
 		"map geometry hash":     {"map_geometry_hashes"},
-		"extraction":            extractionWrites,
 		"schema op":             schemaWrites,
 		"derivation TeamSides":  derivationWrites("TeamSides"),
 		"derivation KillCredit": derivationWrites("KillCredit"),
@@ -72,6 +77,10 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		// Derived tenant at all (the row insert and every other lifecycle
 		// write go through the admission).
 		"match sha free / derivation TeamSides": "TeamSides writes matches.winner_team only; matchSHAFree reads matches.sha256, which no derivation writes",
+		// The import facts' row-exists check reads whether the row is
+		// there at all; TeamSides writes a column of an existing row and
+		// neither creates nor removes one.
+		"match row exists / derivation TeamSides": "TeamSides writes matches.winner_team on a row that exists; matchRowExists reads the row's existence, which no derivation changes",
 	}
 
 	// A tenant whose writes are only the freshness columns no validator
@@ -80,9 +89,7 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 	justifiedByTenant := map[string]string{
 		"metric values":         "writes metrics.touched (the freshness list) beside its rows; no validator reads touched",
 		"metric touched":        "writes metrics.touched only; no validator reads touched",
-		"analysis rules save":   "writes metrics.version (the rule-input bump) beside its config; no validator reads version",
 		"fingerprint publish":   "writes metrics.version (the publish bump) beside the fingerprints; no validator reads version",
-		"extraction":            "writes metrics.version (the rule-input bump) beside the facts; no validator reads version",
 		"derivation TeamSides":  "the mark writes metrics.version and metrics.touched; no validator reads either column",
 		"derivation KillCredit": "the mark writes metrics.version and metrics.touched; no validator reads either column",
 		"derivation Classify":   "the mark writes metrics.version and metrics.touched; no validator reads either column",
@@ -90,7 +97,6 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"schema op":             "the schema op is Open's FIRST write and Open waits for it before any admission exists, so it can never interleave with a validation",
 		"career rollup":         "writes player_career and the metric-value tables; no validator reads them",
 		"job progress":          "writes jobs.stage and jobs.progress under a status guard; the cancel validation reads only the row's existence (plan 4.5 item 1)",
-		"extraction zone sets":  "the extraction names its set after the map (origin 'extracted'); the fence drains every pending extraction before the gate reads, and the apply's UNIQUE refusal is the backstop for the residual window (TestZoneSetNameClashWithExtracted pins the applied case)",
 	}
 
 	var failures []string
@@ -117,11 +123,6 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 			if _, ok := justifiedByTenant[dname]; ok {
 				continue
 			}
-			if dname == "extraction" && isZoneTable(overlap) {
-				if _, ok := justifiedByTenant["extraction zone sets"]; ok {
-					continue
-				}
-			}
 			failures = append(failures, vname+" / "+dname+": "+strings.Join(overlap, ", "))
 		}
 	}
@@ -133,17 +134,6 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		t.Fatalf("Derived writes that overlap a validator's reads with no written justification:\n\t%s",
 			strings.Join(failures, "\n\t"))
 	}
-}
-
-// isZoneTable reports whether every table is one the zone-set
-// validations read (the extraction's zone-set half of the overlap).
-func isZoneTable(tables []string) bool {
-	for _, t := range tables {
-		if t != "zone_sets" && t != "map_zone_selection" {
-			return false
-		}
-	}
-	return len(tables) > 0
 }
 
 func sortedNames(m map[string][]string) []string {

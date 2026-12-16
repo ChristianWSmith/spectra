@@ -55,8 +55,11 @@ func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 // createMatchRowPayload is CreateMatchRow's op payload; ID is the id the
 // allocator handed out at enqueue (plan 4.5 item 2), so the apply inserts
 // it explicitly instead of asking AUTOINCREMENT for one. dup is filled by
-// the apply when a row with this sha already exists — the race backstop
-// for the admission's matchSHAFree check.
+// the apply when a row with this sha already exists — the residual-window
+// backstop for the admission's matchSHAFree check. Nothing reads it now
+// (ackOnly: the caller is gone when the apply runs), which is exactly why
+// the apply must NOT report it as an error: it commits an empty
+// transaction instead, so a duplicate can never halt the writer.
 type createMatchRowPayload struct {
 	Path string
 	SHA  string
@@ -138,6 +141,26 @@ func matchSHAFree(q rowQuerier, sha string) error {
 	}
 }
 
+// matchRowExists is every save path's row-exists refusal over an
+// arbitrary read surface — the admission's pre-enqueue run of the
+// existence test the apply used to answer, so with ackOnly the refusal
+// returns before any op exists (the componentExists pattern). It runs
+// inside admit, on the fence, under the matches lock: no admitted write
+// to matches can land between this check and the enqueue, so the
+// apply's empty-commit backstop is for the residual window only.
+func matchRowExists(q rowQuerier, matchID int64) error {
+	var one int
+	err := q.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, matchID).Scan(&one)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	default:
+		return fmt.Errorf("saving the match data: %w", err)
+	}
+}
+
 // CreateMatchRow inserts the lifecycle row for a newly accepted demo
 // (status queued) and returns its id. The insert is a write to matches, so it
 // marks the metrics that read that header behind — a metric counting or
@@ -146,7 +169,14 @@ func matchSHAFree(q rowQuerier, sha string) error {
 // A duplicate sha is refused in the admission (matchSHAFree), not in the
 // apply: the check and the enqueue are one critical section, so two
 // callers racing the same content produce exactly one row and one
-// user-facing refusal.
+// user-facing refusal. It is an ackOnly admission (admit.go): the caller
+// returns at the acknowledgement with the id the allocator handed out at
+// enqueue, so nothing here reads the apply's result — the row-exists
+// proof is the admission's, and no read-back is needed for an id that
+// never came from the row. The apply's dup flag keeps the residual
+// window (a matches writer outside the admission, of which there is
+// none today) committing an empty transaction instead of failing the
+// Durable op; it is the backstop, not an answer.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size, ID: s.ids.next(fencedReads{s}, "matches")}
 	if err := s.admit(admitLocks(createMatchRowWrites, matchSHAFreeReads...), func() (writeback.Op, error) {
@@ -154,11 +184,8 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return 0, err
-	}
-	if p.dup {
-		return 0, errMatchSHATaken()
 	}
 	return p.ID, nil
 }
@@ -671,11 +698,13 @@ const (
 
 // saveExtractedPayload is SaveExtracted's op payload: the match's
 // extract output, owned by the op from enqueue on (the writer applies it
-// after the importer has moved on).
+// after the importer has moved on). It carries no not-found out-flag:
+// the row-exists refusal is the admission's (SaveExtracted below), so
+// nothing the apply could report travels with a payload whose caller is
+// already gone (ackOnly, admit.go).
 type saveExtractedPayload struct {
-	MatchID  int64
-	EM       *models.ExtractedMatch
-	notFound bool
+	MatchID int64
+	EM      *models.ExtractedMatch
 }
 
 // applySaveExtracted persists a complete extract output for one match in
@@ -684,14 +713,15 @@ type saveExtractedPayload struct {
 // header is updated from the extract with status set to parsing (the
 // analyze stage makes it ready). Lifecycle columns path/sha256/size are
 // kept, and the first extracted_at stamp is kept. A second call replaces
-// the first. An unknown match id writes nothing and reports notFound (the
-// caller's ErrNotFound) — an expected answer is not an apply failure.
+// the first. An unknown match id writes nothing: the admission proved the
+// row exists (SaveExtracted), so a residual miss commits an EMPTY
+// transaction rather than fail a Durable op (which would halt the whole
+// writer) — and, with ackOnly, report to nobody anyway.
 func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 	matchID, em := p.MatchID, p.EM
 	var exists int
 	if err := tx.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, matchID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			p.notFound = true
 			return nil
 		}
 		return fmt.Errorf("saving the match data: %w", err)
@@ -1024,29 +1054,43 @@ var saveExtractedWrites = func() []string {
 // single transaction (applySaveExtracted). It is Durable: a lost extract
 // loses the demo's rows, which nothing else can rebuild without a
 // reprocess.
+//
+// CLASS (plan 7 Phase 7): an ackOnly admission — the caller returns once
+// the journal record has fsynced, so the import pipeline moves on and
+// the rows land behind it (every later read of these tables fences on
+// this op, which is what ReplayRows/ReplayDetails already rely on). Its
+// ONE refusal — an unknown match id, ErrNotFound — runs inside the
+// admission on the fenced surface (matchRowExists over matches, under
+// the matches lock, so no delete of the row can land between the check
+// and the enqueue); the apply keeps the same empty-commit backstop for
+// the residual window rather than failing a Durable op.
 func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	p := &saveExtractedPayload{MatchID: matchID, EM: em}
-	if err := admitOp(s, "save-extracted", "saving the match data", "", saveExtractedWrites, p, applySaveExtracted); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks(saveExtractedWrites, matchRowExistsReads...), func() (writeback.Op, error) {
+		if err := matchRowExists(fencedQuerier{s}, matchID); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("save-extracted", "saving the match data", "", saveExtractedWrites, p, applySaveExtracted), nil
+	}, ackOnly)
 }
 
-// setPositionMetaPayload is SetPositionMeta's op payload.
+// setPositionMetaPayload is SetPositionMeta's op payload. It carries no
+// not-found out-flag: the row-exists refusal is the admission's
+// (SetPositionMeta below), so nothing the apply could report travels
+// with a payload whose caller is already gone (ackOnly, admit.go).
 type setPositionMetaPayload struct {
 	MatchID    int64
 	SampleRate int
 	Frames     int
 	Encoding   string
-	notFound   bool
 }
 
 // applySetPositionMeta records the sidecar's mirror columns on the match
 // row through its own transaction, and marks the metrics that read the
-// header behind; an unknown id writes nothing and reports notFound.
+// header behind; an unknown id writes nothing. The admission proved the
+// row exists, so a residual miss commits an EMPTY transaction rather
+// than fail a Durable op (which would halt the whole writer) — and, with
+// ackOnly, reports to nobody anyway.
 func applySetPositionMeta(tx *sql.Tx, p *setPositionMetaPayload) error {
 	res, err := tx.Exec(
 		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
@@ -1055,10 +1099,11 @@ func applySetPositionMeta(tx *sql.Tx, p *setPositionMetaPayload) error {
 	if err != nil {
 		return fmt.Errorf("couldn't save the position data: %w", err)
 	}
-	if err := markNotFound(res, &p.notFound, "recording the position data"); err != nil {
-		return err
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("recording the position data: %w", err)
 	}
-	if p.notFound {
+	if n == 0 {
 		return nil
 	}
 	// A match-header write: metrics that read matches go behind for it.
@@ -1075,16 +1120,19 @@ var setPositionMetaWrites = append([]string{"matches"}, metricMarkTables...)
 // SetPositionMeta records the position sidecar's mirror columns on the
 // match row (sample rate, frame count, encoding). Callers write it
 // from sidecar.Writer.Close's meta after a successful parse; 0 values and an
-// empty encoding mean "no sidecar". Unknown ids return ErrNotFound.
+// empty encoding mean "no sidecar". Unknown ids return ErrNotFound —
+// the admission's refusal (matchRowExists), which is why this is an
+// ackOnly admission (admit.go): the caller returns at the journal
+// record's fsync, never reading the apply's result, and every later
+// read of matches fences on this op.
 func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding string) error {
 	p := &setPositionMetaPayload{MatchID: matchID, SampleRate: sampleRate, Frames: frames, Encoding: encoding}
-	if err := admitOp(s, "set-position-meta", "couldn't save the position data", "", setPositionMetaWrites, p, applySetPositionMeta); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks(setPositionMetaWrites, matchRowExistsReads...), func() (writeback.Op, error) {
+		if err := matchRowExists(fencedQuerier{s}, matchID); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("set-position-meta", "couldn't save the position data", "", setPositionMetaWrites, p, applySetPositionMeta), nil
+	}, ackOnly)
 }
 
 // deleteMatchDataPayload is DeleteMatchData's op payload: steamIDs is

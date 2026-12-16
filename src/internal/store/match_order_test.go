@@ -32,6 +32,9 @@ func TestQueuedRowSortsByImportTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
+	// The row is an ackOnly admission; the raw read below bypasses the
+	// fence, so settle it first.
+	settlePendingOps(t, s)
 	var key string
 	if err := s.db.QueryRow(`SELECT COALESCE(extracted_at, imported_at) FROM matches WHERE id = ?`, id).Scan(&key); err != nil || key == "" {
 		t.Fatalf("sort key = %q, %v; want the import time", key, err)
