@@ -670,17 +670,17 @@ func deleteMetricGate(q rowQuerier, id int64) (models.MetricRow, error) {
 }
 
 // metricDeleteOp is DeleteMetric's payload: the row it deletes is
-// re-checked inside the apply (deleteMetricGate on the transaction),
-// and the apply's own error is carried back through out so the caller
-// matches it exactly as it matched the synchronous transaction's.
+// re-checked inside the apply (deleteMetricGate on the transaction) as
+// the race backstop. Its out slot is the runOp rule's record of the
+// apply's own error (never read here: DeleteMetric is ackOnly, so the
+// refusal it can still raise is the one its admission raised).
 type metricDeleteOp struct {
 	ID  int64
 	out *metricDeleteResult
 }
 
-// metricDeleteResult is what the delete's apply hands back: Err is the
-// apply's own error, returned unwrapped (the runOp rule — callers match
-// on driver text like isUniqueErr).
+// metricDeleteResult is the delete's apply-side record: Err is the
+// apply's own error (unwrapped — the runOp rule).
 type metricDeleteResult struct {
 	Err error
 }
@@ -718,7 +718,12 @@ func applyMetricDelete(tx *sql.Tx, p metricDeleteOp) error {
 // "builtin protected"), unknown ids yield ErrNotFound. Plugin rows are
 // removable by the API — the plugin host re-seeds them on enable. The
 // refusals run INSIDE the admission (plan 4.5 item 1); the apply
-// re-runs the same gate on its transaction as the race backstop.
+// re-runs the same gate on its transaction as the race backstop. The
+// admission is ackOnly (plan 7 Phase 7(e)): the gate's tables are
+// admitLocks' lock set, so nothing can move them between the check and
+// the commit and the apply's copy cannot refuse — the caller returns
+// once the journal record is fsynced, and a reader of metrics (or of the
+// cascade's four tables) fences on the delete.
 func (s *Store) DeleteMetric(id int64) error {
 	p := metricDeleteOp{ID: id, out: &metricDeleteResult{}}
 	if err := s.admit(admitLocks(metricDeleteWrites, metricDeleteReads...), func() (writeback.Op, error) {
@@ -726,7 +731,7 @@ func (s *Store) DeleteMetric(id int64) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("metric.delete", "metric.delete", fmt.Sprintf("%d", id), metricDeleteWrites, p, applyMetricDelete), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return err
 	}
 	return nil
@@ -804,10 +809,10 @@ type metricSaveOp struct {
 	out     *metricSaveResult
 }
 
-// metricSaveResult is what the save's apply hands back: Err is the
-// apply's own error (returned unwrapped — callers match on driver text
-// like isUniqueErr), and ID is the saved row's id, so the caller can
-// read the row back after the wait.
+// metricSaveResult is the save's apply-side record: Err is the apply's
+// own error and ID the row it wrote. Neither reaches the caller — the
+// save is ackOnly and reads the row back through the fence instead
+// (see saveMetricWithOverride) — the slot is the runOp rule's record.
 type metricSaveResult struct {
 	Err error
 	ID  int64
@@ -877,7 +882,12 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 	// are one critical section, so nothing can be admitted between a
 	// passed check and this save. A Durable apply that refused would
 	// halt the writer (plan 4.2), so the refusal has to come back here;
-	// the apply re-runs the same gates as the race backstop.
+	// the apply re-runs the same gates as the race backstop. The
+	// admission is ackOnly (plan 7 Phase 7(e)): it returns once the
+	// journal record is fsynced, so those gates inside it are the
+	// refusals the caller sees — admitLocks' fence on metricSaveReads
+	// (metrics, metric_deps, component_refs — every table a save gate
+	// reads) is what keeps the apply's copies from ever disagreeing.
 	p := metricSaveOp{M: m, Deps: deps, SemanticBump: semanticBump, Ov: ov, RunExpr: m.RunExpr, Touched: m.Touched, out: &metricSaveResult{}}
 	if m.ID == 0 {
 		// A create's row id comes from the allocator (plan 4.5 item 2):
@@ -891,10 +901,21 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("metric.save", "metric.save", m.Name, writes, p, applyMetricSave), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return models.MetricRow{}, err
 	}
-	return s.GetMetric(p.out.ID)
+	// Read the row back through the fence, never from the apply's out
+	// slot: with ackOnly the apply has not run when admit returns, so
+	// p.out.ID would be zero. The id is the payload's own (the update's
+	// key, or the allocator's for a create), and GetMetric's fence on
+	// metrics waits for this very save — read-your-writes holds, and a
+	// save that never commits surfaces here as ErrHalted instead of a
+	// half-written row.
+	id := m.ID
+	if id == 0 {
+		id = p.NewID
+	}
+	return s.GetMetric(id)
 }
 
 // writeMetricOverride keeps builtin_overrides in step with a builtin
