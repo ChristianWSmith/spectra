@@ -29,6 +29,7 @@ package integration_test
 // target-kind journal record with no manifest entry is a surprise.
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -103,6 +104,22 @@ func TestCrashRecovery(t *testing.T) {
 	}
 }
 
+// settleDrain waits for every op acknowledged so far to resolve.
+//
+// This exists because ackOnly writes return at their ACKNOWLEDGEMENT:
+// "the call returned" no longer implies "the writer is idle". Arming an
+// injection point while earlier ops are still in flight lets THEIR batch
+// fire it, killing the child before the op under test ever enqueues -
+// which is exactly how the mid-batch scenario started failing once
+// CreateJob stopped waiting. Drain first, so the point is armed over an
+// idle writer and the scenario's own batch is the one that fires.
+func settleDrain(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle pending ops before proceeding: %v", err)
+	}
+}
+
 // TestCrashChild is the child half: it does nothing (skips) unless
 // TestCrashRecovery re-executed this binary with the protocol env set,
 // so a plain `go test` never runs it standalone.
@@ -169,6 +186,9 @@ func TestCrashChild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
+	// Open's own repair writes are ackOnly now too, so they may still be
+	// in flight here; drain them before anything arms a point.
+	settleDrain(t, st)
 
 	switch scenario {
 	case "after-journal":
@@ -177,6 +197,10 @@ func TestCrashChild(t *testing.T) {
 		if _, err := st.CreateJob("import", ops[0].Key); err != nil {
 			t.Fatalf("pre-crash job: %v", err)
 		}
+		// CreateJob returns at its acknowledgement, so the pre-job may
+		// still be pending: drain it, or the next batch to run is the
+		// pre-job's and the point fires for the wrong op.
+		settleDrain(t, st)
 		t.Setenv(writeback.CrashPointEnv, writeback.CrashAfterJournal)
 		// Dies inside the enqueue, right after this job's journal fsync
 		// and before anything applies it.
@@ -192,6 +216,11 @@ func TestCrashChild(t *testing.T) {
 		if _, err := st.CreateJob("import", ops[0].Key); err != nil {
 			t.Fatalf("pre-crash job: %v", err)
 		}
+		// Same drain as after-journal: the pre-job is ackOnly, so without
+		// this the armed point fires on the pre-job's (or Open's repair)
+		// batch and the child dies before any of the three targets
+		// enqueues - each target then reports "never acknowledged".
+		settleDrain(t, st)
 		t.Setenv(writeback.CrashPointEnv, writeback.CrashMidBatch)
 		// Three concurrent targets: the writer admits the first alone
 		// (Manual mode, idle writer) and its slow apply is the window
