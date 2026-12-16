@@ -71,7 +71,7 @@ func (a *idAlloc) seed(q rowQuerier, tables []string) error {
 		}
 		var next int64
 		if err := q.QueryRow(`SELECT COALESCE(MAX(id),0)+1 FROM ` + table).Scan(&next); err != nil {
-			return fmt.Errorf("couldn't seed the %s id counter: %w", table, err)
+			return fmt.Errorf("couldn't initialize the %s id counter: %w", table, err)
 		}
 		a.counters[table] = next
 	}

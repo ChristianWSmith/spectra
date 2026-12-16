@@ -33,9 +33,10 @@
 // non-test Go is package vocabulary that reaches errText verbatim. Since
 // store-B (2026-11-15) that check fires on EVERY literal of EVERY non-test
 // Go file — any file, any position — with two structural carve-outs only:
-// log call sites (never rendered; cut in goScan) and PREFIX_EXEMPT's frozen
-// playerJobError tokens. Its exemptions and liveness run through the same
-// ledger test as DENYLIST_EXEMPT's.
+// never-rendered positions (log call sites, panic arguments and strings
+// predicate needles — cut in goScan, and cut from the denylist too) and
+// PREFIX_EXEMPT's frozen playerJobError tokens. Its exemptions and liveness
+// run through the same ledger test as DENYLIST_EXEMPT's.
 //
 // Run: node --test src/lib/strings-audit.test.js   (from frontend/)
 import test from 'node:test';
@@ -494,8 +495,9 @@ const EXPRESSION_CONTEXT = /^\s*(?:Formula:|from\s+[<&])/;
 // bullet, "Must NOT name"). Contract since store-B (2026-11-15): checked
 // over EVERY literal of EVERY non-test Go file — any file, any position —
 // because the thin-delegate services pass these strings to errText
-// unwrapped. The only carve-outs are structural: log call sites (never
-// rendered; goScan) and PREFIX_EXEMPT's frozen mechanism tokens.
+// unwrapped. The only carve-outs are structural: never-rendered positions
+// (log call sites, panic arguments, strings predicate needles — goScan) and
+// PREFIX_EXEMPT's frozen mechanism tokens.
 const PREFIX_RE = /^(store|metrics|query|dialogs|platform|analytics|plugin|library|report|sidecar): /;
 
 // The service layer — top-level *service.go files plus dialogs.go. The
@@ -656,34 +658,122 @@ function jsLiterals(file) {
 
 // ---------------------------------------------------------------------------
 // Medium 3 — Go (non-test; comments and import declarations stripped;
-// denylist over every literal; table-in-prose at error-construction
-// positions; the package prefix over EVERY literal — store-B's ratchet:
-// a layering prefix anywhere in non-test Go is error copy that reaches
-// errText verbatim, so the position + service-file gate is gone).
+// denylist over every RENDERED literal; table-in-prose at error-construction
+// positions; the package prefix over EVERY rendered literal — store-B's
+// ratchet: a layering prefix anywhere in non-test Go is error copy that
+// reaches errText verbatim, so the position + service-file gate is gone).
 // ---------------------------------------------------------------------------
+
+// argSpan returns the index just past the ')' that matches the '(' at openAt,
+// skipping string and rune literals (comments are already stripped). An
+// unbalanced span falls back to the end of the line — never wider than the
+// statement, so a malformed file can only under-exempt (still scanned).
+function argSpan(code, openAt) {
+  let depth = 0;
+  for (let i = openAt; i < code.length; i++) {
+    const c = code[i];
+    if (c === '"' || c === '`' || c === "'") {
+      const q = c;
+      i++;
+      while (i < code.length && code[i] !== q) {
+        if (code[i] === '\\') i++;
+        i++;
+      }
+      if (i >= code.length) break;
+      continue;
+    }
+    if (c === '(') depth++;
+    else if (c === ')') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  const nl = code.indexOf('\n', openAt);
+  return nl < 0 ? openAt : nl;
+}
+
+// maskStrings returns a same-length copy of src with every string and rune
+// literal's CONTENT blanked (the quotes stay), so a position scan cannot
+// match code that only appears inside a string — `fmt.Errorf("don't
+// panic(x)")` must not open a panic range. Indices line up with src, so the
+// ranges found on the mask apply to the original.
+function maskStrings(src) {
+  const out = src.split('');
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '"' || c === '`' || c === "'") {
+      const q = c;
+      const raw = q === '`'; // a raw string has no backslash escapes
+      i++;
+      while (i < src.length && src[i] !== q) {
+        if (!raw && src[i] === '\\' && i + 1 < src.length) {
+          out[i] = ' ';
+          i++;
+        }
+        out[i] = ' ';
+        i++;
+      }
+      i++; // the closing quote (or the end of a truncated file)
+      continue;
+    }
+    i++;
+  }
+  return out.join('');
+}
+
+// Never-rendered positions — the criterion for BOTH Go rules (the denylist
+// and the prefix rule) is APP-RENDERED copy, so a literal that can only reach
+// a developer's screen is out of scope. Three structural shapes; no file,
+// package, path or symbol-name list anywhere, and no entry that depends on
+// which repo the scanner runs in (AGENTS.md: a false positive is a scanner
+// bug, fixed with a general rule):
+//   (1) the first argument of a log./slog. call — stderr / the log file.
+//       The prefix rule has cut these since store-B (2026-11-15). The
+//       denylist joins them here (2026-12-15): a log line is not rendered by
+//       the app either, so scanning it "everywhere" carried the copy rule
+//       past its own criterion — its first false positive was a SQL commit
+//       histogram field in the writer's shutdown summary.
+//   (2) the argument of panic(...) — a crash trace, the same developer sink.
+//       The range is that call's own balanced parentheses, so nothing else on
+//       the line is swept in.
+//   (3) the needle argument of a strings predicate (HasPrefix, Contains,
+//       Equal, …) — a comparison/parse token: it is matched against, never
+//       displayed (`strings.HasPrefix(p, "seed=")` names an env-var key).
+// Anything not in one of these positions stays scanned — an fmt.Errorf/
+// errors.New string, a const label, a plain literal. The search runs on the
+// string-masked source, so a code shape that only occurs inside a string
+// never opens a range.
+function neverRenderedRanges(code) {
+  const mask = maskStrings(code);
+  const ranges = [];
+  for (const m of mask.matchAll(/\b(?:log|slog)\.\w+\(\s*"((?:[^"\\\n]|\\.)*)"/g)) {
+    ranges.push([m.index, m.index + m[0].length]);
+  }
+  for (const m of mask.matchAll(/\bpanic\(/g)) {
+    ranges.push([m.index, argSpan(code, m.index + m[0].length - 1)]);
+  }
+  for (const m of mask.matchAll(
+    /\bstrings\.(?:HasPrefix|HasSuffix|Contains|ContainsAny|ContainsRune|Equal|EqualFold|Index|IndexAny|Compare|Count)\(\s*[^,()]*,\s*"((?:[^"\\\n]|\\.)*)"/g,
+  )) {
+    ranges.push([m.index, m.index + m[0].length]);
+  }
+  return ranges;
+}
+
 function goScan(file) {
   let code = stripComments(readFileSync(file, 'utf8'));
   code = code
     .replace(/^[ \t]*import\s*\(([\s\S]*?)^[ \t]*\)/gm, '')
     .replace(/^[ \t]*import\s+(?:[\w.]+\s+)?"[^"]*"/gm, '')
     .replace(/^[ \t]*import\s+(?:[\w.]+\s+)?`[^`]*`/gm, '');
-  // Log call sites — the first argument of log.*/slog.* — are developer
-  // output (stderr / the log file only, never errText), so they sit OUTSIDE
-  // the prefix rule. Criterion-based rather than a ledger entry: a new
-  // prefixed log line is not user copy and must never need an exemption.
-  // The denylist still scans them (it bans the words everywhere).
-  const logRanges = [];
-  for (const m of code.matchAll(/\b(?:log|slog)\.\w+\(\s*"((?:[^"\\\n]|\\.)*)"/g)) {
-    logRanges.push([m.index, m.index + m[0].length]);
-  }
-  const inLog = (m) => logRanges.some(([a, b]) => m.index >= a && m.index + m[0].length <= b);
-  const all = [];
-  const allNoLogs = [];
+  const devRanges = neverRenderedRanges(code);
+  const inDev = (m) => devRanges.some(([a, b]) => m.index >= a && m.index + m[0].length <= b);
+  const scanned = [];
   for (const m of code.matchAll(/"((?:[^"\\\n]|\\.)*)"|`([^`]*)`/g)) {
     const v = m[1] ?? m[2] ?? '';
-    if (!v) continue;
-    all.push(v);
-    if (!inLog(m)) allNoLogs.push(v);
+    if (!v || inDev(m)) continue;
+    scanned.push(v);
   }
   const errors = [];
   for (const m of code.matchAll(/\b(?:fmt\.Errorf|errors\.New)\(\s*"((?:[^"\\\n]|\\.)*)"/g)) errors.push(m[1]);
@@ -693,7 +783,7 @@ function goScan(file) {
   const labels = [];
   for (const m of code.matchAll(/\bconst\s+op\s*=\s*"((?:[^"\\\n]|\\.)*)"/g)) labels.push(m[1]);
   for (const m of code.matchAll(/\baffectedOrNotFound\([^,)]*,\s*"((?:[^"\\\n]|\\.)*)"/g)) labels.push(m[1]);
-  return { all, allNoLogs, errors, labels };
+  return { scanned, errors, labels };
 }
 
 // ---------------------------------------------------------------------------
@@ -886,15 +976,16 @@ for (const f of jsFiles) {
 for (const f of goFiles) {
   const file = rel(f);
   if (isPower(file)) continue;
-  const { all, allNoLogs, errors, labels } = goScan(f);
-  for (const text of all) if (DENYLIST.some((d) => d.re.test(text))) add(file, text);
-  // The package-prefix rule over EVERY literal of EVERY non-test Go file
-  // (store-B, 2026-11-15: the SVC_FILE-gated error-position path is gone —
-  // thin-delegate services hand these strings to errText unwrapped, so any
-  // layering prefix anywhere is user-facing copy). Log call sites are cut
-  // in goScan (never rendered); PREFIX_EXEMPT below holds the tokens of the
-  // one mechanism that still reads prefixes on purpose.
-  for (const text of allNoLogs) if (PREFIX_RE.test(text)) add(file, text);
+  const { scanned, errors, labels } = goScan(f);
+  // Both Go rules run over the same set — every literal that is not at a
+  // never-rendered position (neverRenderedRanges above): the denylist over
+  // it, and the package-prefix rule over it (store-B's ratchet: a layering
+  // prefix anywhere in non-test Go is error copy that reaches errText
+  // verbatim, so the position + service-file gate is gone).
+  for (const text of scanned) {
+    if (DENYLIST.some((d) => d.re.test(text))) add(file, text);
+    if (PREFIX_RE.test(text)) add(file, text);
+  }
   // Table-in-prose stays exactly where it was: error-construction positions.
   for (const text of errors) {
     const tableHit = TABLE_TERMS.some((t) => new RegExp(`\\b${t}\\b`).test(text)) && !EXPRESSION_CONTEXT.test(text);

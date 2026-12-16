@@ -751,7 +751,7 @@ func (w *Writer) runBatch(batch []*entry) {
 		// pending, the Durable ones in the journal.
 		w.stats.Batches++
 		w.stats.Commit.record(commitDur)
-		w.haltLocked(fmt.Errorf("writeback: commit of batch (seq %d) failed, outcome uncertain: %w", markerSeq, commitErr))
+		w.haltLocked(fmt.Errorf("writeback: the batch (seq %d) transaction failed, outcome uncertain: %w", markerSeq, commitErr))
 	}
 
 	// The savepoint failure: the batch ends at the failed op — the ops
@@ -897,7 +897,7 @@ func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64) (time.D
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			_ = tx.Rollback()
-			return 0, markerError{fmt.Errorf("table writeback_applied is missing")}
+			return 0, markerError{fmt.Errorf("the marker table is missing from the schema")}
 		case err != nil:
 			_ = tx.Rollback()
 			return 0, markerError{fmt.Errorf("probe failed: %w", err)}
@@ -957,9 +957,9 @@ func (e markerError) Unwrap() error { return e.err }
 func (w *Writer) classifyBusyLocked(ops []*entry, batchSeq, marker uint64, markerOK bool, markerErr error) []func() {
 	switch {
 	case markerErr != nil:
-		w.haltLocked(fmt.Errorf("writeback: commit of batch (seq %d) returned BUSY and the batch marker could not be read: %w", batchSeq, markerErr))
+		w.haltLocked(fmt.Errorf("writeback: the batch (seq %d) transaction hit BUSY and the batch marker could not be read: %w", batchSeq, markerErr))
 	case !markerOK:
-		w.haltLocked(fmt.Errorf("writeback: commit of batch (seq %d) returned BUSY and the batch marker row is missing", batchSeq))
+		w.haltLocked(fmt.Errorf("writeback: the batch (seq %d) transaction hit BUSY and the batch marker row is missing", batchSeq))
 	case marker == batchSeq:
 		// The batch committed: its ops are applied and never retried.
 		for _, e := range ops {
@@ -974,7 +974,7 @@ func (w *Writer) classifyBusyLocked(ops []*entry, batchSeq, marker uint64, marke
 			w.soloUntil = batchSeq
 		}
 	default:
-		w.haltLocked(fmt.Errorf("writeback: commit of batch (seq %d) returned BUSY and the batch marker reads %d (want %d or %d)", batchSeq, marker, batchSeq, w.prevBatchSeq))
+		w.haltLocked(fmt.Errorf("writeback: the batch (seq %d) transaction hit BUSY and the batch marker reads %d (want %d or %d)", batchSeq, marker, batchSeq, w.prevBatchSeq))
 	}
 	return nil
 }
