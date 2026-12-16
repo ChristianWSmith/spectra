@@ -213,7 +213,10 @@ All runtime state lives in three XDG dirs, resolved exactly like the app
 
 - `~/.config/spectra/` — `prefs.json` (the only file).
 - `~/.local/share/spectra/` — `spectra.db` + `-wal`/`-shm` = **the imported
-  library, IRRECOVERABLE**; `demos/` (managed demo copies), `matches/<id>/`
+  library, IRRECOVERABLE**; `spectra.wbj` + `wbj/` = the write-back journal
+  and its spill files, beside the DB and **IRRECOVERABLE too** (losing them
+  loses acknowledged-but-unapplied Durable writes; the DB alone is still
+  consistent); `demos/` (managed demo copies), `matches/<id>/`
   sidecars, `plugins/`, `tmp/`, `render/` (map render geometry),
   `probe/` (frame-probe reports, see the probe session below), `avatars/`
   (Steam profile pictures, fetched after an import), WebKitGTK
@@ -309,7 +312,8 @@ paths (everything else) — resolve project paths against `src/`.
 | `componentservice.go` | `ComponentService` — user components, placements (`layout_placements`) and builtin overrides (`builtin_overrides`) |
 | `internal/metrics` | the metric gate (`GateSQL`, `CheckRawSave`), the raw-SQL run path (`RunRaw`) and the read gate (`ReadGate`, installed by `main.go`: a value read computes exactly the units it is missing or behind); `eagertest` keeps the sweep-era eager full compute for tests only |
 | `internal/models` | normalized domain types + read DTOs — the contract between extract, store, and the bindings |
-| `internal/store` | SQLite (modernc, single-writer, WAL) + embedded baseline schema (`schema.sql`, applied on every Open) + batch writers/queries; scrubs NUL bytes on every write |
+| `internal/store` | SQLite (modernc, single-writer, WAL) + embedded baseline schema (`schema.sql`, applied on every Open) + batch writers/queries; scrubs NUL bytes on every write. Every write is an op on the ordered writer and every read takes the read fence first — see "Write-back (every write is an op)" under Conventions |
+| `internal/writeback` | the ordered writer itself: the FIFO op queue, batching and the fail-stop rules, the read fence (`Fence`/`FenceOps`), the record-kind registry and the journal (`spectra.wbj` + `wbj/`); the store depends on it, never the other way round |
 | `internal/extract` | demoinfocs v6 engine: handlers → `models.ExtractedMatch`; `Parse(ctx, r, progress)`; unit-tested accumulator |
 | `internal/library` | import pipeline: hash/dedupe, zstd sniff, bounded worker pool (FIFO claims; the admission bound reads the shared budget's LIVE size — the `parallel_work` pref via `budget.Size`, so a resize applies to jobs already queued, and `Importer.Wake` pokes parked workers on a grow; every claimed job also takes ONE machine-wide work token from `internal/budget` for its whole body), cancellation, `spectra:*` events |
 | `internal/floors` | the floor map: standable heights on the 16u lattice from the collision meshes/hulls (`Build`), the zstd `<map>.floors` file (`Encode`/`Decode`/`WriteFile`, bounds-checked reader). Written beside `.render`/`.doors` in the map's geometry job |
@@ -771,6 +775,203 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   counts) and code-cited — verify each claim against its cited source
   before wording it. Surface→section coverage is pinned by
   `frontend/src/lib/docslockstep.test.js` (run from `frontend/`).
+
+### Write-back (every write is an op)
+
+**The rule.** Every write to SQLite is an op on ONE ordered writer
+(`internal/writeback`: a FIFO queue applied by a single goroutine in
+batches; the store's admission points are `s.enqueue` and `s.admit`).
+**There is no synchronous write API** — nothing writes the database on
+the caller's goroutine. Every `s.db` use is pinned by the guard tests in
+`internal/store/writer_guard_test.go`
+(`TestNoWriteHandleEscapeOutsideWriterAndReadPool` over its explicit
+exception list, `TestNoReadPoolAccessOutsideFencedHelpers`,
+`TestNoSQLOpenOutsideOpenAndOpenRO`) plus `TestNoSQLOpenOutsideStore` in
+package main: the sanctioned sites are `writer.go` and `readpool.go`,
+`Open`'s pre-writer reads, `openRO`'s pragma read, `Close` and the four
+listed pre-fence read leftovers (kept on the list as reported debt, so a
+NEW use fails). Reads take the read fence FIRST — `s.query`, `s.queryRow`
+and `s.queryCtx` in `internal/store/fenced.go` — so no read ever observes
+a table that has a pending op writing to it; a read's table set comes
+from the statement text itself (`sqlTables`, memoized per statement,
+`AllTables` for a statement it cannot resolve, which fails closed by
+waiting on everything). An op's apply must never reach those helpers: it
+reads through its own transaction only, because a fence inside the writer
+goroutine would wait on itself (`AssertNotInApply` panics on the attempt;
+in test builds it also recognizes the writer's own apply goroutine). Some
+write sites still wait for their own op's commit before returning
+(`runOp`, `admit`); that wait is being retired tenant by tenant, so
+`Ticket.Wait` is not a contract to build on — never reintroduce a direct
+write to get a synchronous one.
+
+**The two classes.** Every op is one of two classes (`writeback.Class`),
+chosen at the call site (`writeback.Derived` / `writeback.Durable`), and
+the class is a promise about what a PENDING op survives:
+
+- **Derived — safe to lose.** The value recomputes from data the
+  database keeps, so a pending Derived op is never journaled, is
+  DISCARDED at shutdown (`Store.Drain`, reached through the quit gate),
+  and a crash with ops pending loses nothing the DB recorded as fresh —
+  the value recomputes on its next read. Choose Derived for a stored
+  value, an analysis derivation, a progress update or a publish: anything
+  whose loss costs only a recompute. A dropped Derived op leaves its
+  tables exactly as they were before the attempt, so ordinary reads may
+  serve them.
+- **Durable — cannot be recomputed.** Losing it loses user data or a
+  fact: an edit, a create, a lifecycle transition. Its journal record is
+  fsynced BEFORE the caller is acknowledged, and shutdown FLUSHES pending
+  Durable ops with no deadline (`Store.Seal` / `TrySeal` / `Drain`,
+  `src/quitgate.go`'s one hook over every quit path, behind the modal
+  **Saving** popup). Choose Durable only when a recompute cannot produce
+  the write again — a Durable op that fails after its acknowledgement
+  halts the writer fail-stop, so it is a commitment, not a safety net.
+
+**How to add a tenant.** A Derived tenant only builds an op with an
+honest `Writes` set and a named apply. A DURABLE tenant, **as it is
+converted**, follows this five-part pattern; the parts all exist in the
+tree today, but the conversion of the remaining write sites to the
+pattern is not finished, so do not assume an existing site already
+follows it:
+
+1. **Register the record kind** — `writeback.RegisterKind` from
+   `internal/store/kinds.go`'s `init`, through `registerKind` (or
+   `registerSlotKind` for a payload carrying output slots): kind name,
+   record version, the `Writes` set, and a decoder that rebuilds the op
+   from the JSON payload. Enqueue refuses a Durable op whose kind is not
+   registered (it could not be replayed), and `Open` refuses a journal
+   record with an unknown kind or another version — never skipped: the
+   refusal stops `Open` with the journal intact.
+2. **Validate inside `admit`** — `s.admit(lockTables, build)`
+   (`internal/store/admit.go`) runs the validation and the enqueue as ONE
+   critical section: the per-table admission mutexes in sorted order, the
+   store-wide admission gate (its write side is `Seal`/`TrySeal`, so a
+   seal waits for a validation in flight), then a fence on `lockTables`
+   (every op admitted earlier on those tables has APPLIED, so the
+   validation sees its effects), then `build` — the validation on the
+   fenced read surface, whose error is the user-facing refusal and comes
+   back unchanged — then the enqueue. Everything that can reject the
+   write happens here, before the caller is acknowledged; after that the
+   apply can fail only on I/O or a bug. `admitLocks(writes, reads...)`
+   composes the lock set, and every table a validation reads is declared
+   in `validationReadTables`. A Durable write with no validation of its
+   own goes through `admitOp`. A conditional write (`CancelJob`'s
+   `WHERE status IN (…)`) is not a validation: it decides what the apply
+   writes and stays inside it.
+3. **Rebuild the apply from the record only** — the decoder starts from
+   the zero value (or the kind's out-slot allocator) and the JSON fills
+   every exported input; the apply takes `*sql.Tx` and that payload, and
+   reads nothing else mutable. `Apply` must be a NAMED function: the
+   `applycheck` analyzer (`cmd/applycheck`, wired into `make lint`)
+   rejects a func literal or a method value passed to
+   `writeback.Derived`/`writeback.Durable`, so nothing is captured
+   implicitly.
+4. **Ids from the allocator** — a create that returns an integer id takes
+   it from `idAlloc` (`internal/store/ids.go`) at enqueue, and the apply
+   inserts that explicit id, so replay inserts the same row instead of
+   asking SQLite for a new one. The counters seed from `MAX(id)` at
+   `Open`, after journal replay and before the restart repair. A create
+   on an `idTables` table never falls back to AUTOINCREMENT: the two
+   hand out the same ids and would collide.
+5. **Tests** — the validation's coverage test
+   (`TestValidatorsVsDerivedWrites` pins each validator's declared read
+   tables against every Derived tenant's declared writes and fails on an
+   overlap with no written justification), a two-caller race test
+   (barrier-released callers: exactly one admitted, the loser carries
+   the refusal the single-threaded flow has always produced, the writer
+   still accepting afterwards — `TestConcurrentCreatesRefuseTheSameName`,
+   `TestConcurrentMetricSavesCannotCloseACycle`), and a crash-replay case
+   for the record (`internal/store/open_replay_seq_test.go`: an
+   unapplied record replays once, a committed one is skipped, a torn tail
+   is truncated), beside the round trip every registered kind must pass
+   (`TestDurablePayloadsRoundTripThroughTheJournal`).
+
+Three rules go with every op, both classes:
+
+- **Declare `Writes` honestly** — every table the apply writes, side
+  effects included: a metric store declares all four of
+  `metricValueOpWrites` (`metric_values`, `metric_runs`, `metrics`,
+  `metric_mark_seq`), not just its rows. In test builds the writer
+  records what each apply ACTUALLY changed through SQLite's pre-update
+  hook (`internal/writeback/audit.go`) and fails the run naming the op
+  (tenant, key, seq) on an under-declaration, so a wrong declaration
+  cannot survive a green run. A fence decides from `Writes` whether a
+  read may pass: a table left out is a read that runs too early.
+- **No func literals in `Apply`** — same analyzer; everything the apply
+  reads arrives through the payload, which is owned by the op from
+  enqueue on (test builds deep-copy it at enqueue and fail the test if it
+  changes before the apply runs — `TestPayloadMutationDetected`).
+- **Payloads must be JSON-round-trippable** — a Durable payload is
+  encoded into the record at enqueue and decoded at replay, so only
+  exported inputs may matter; outputs stay unexported and are recomputed
+  by the apply (`registerSlotKind` allocates the out-slots at decode).
+
+**The fence and its guarantee.** `Fence(ctx, tables, skip)` returns only
+when every op that meets all three conditions has RESOLVED: it was
+acknowledged BEFORE the call, its declared `Writes` overlap `tables`, and
+`skip` does not exclude it — plus every op queued before the newest of
+those, which must apply first anyway. "Resolved" means one of the four
+terminal states — `applied`, `superseded`, `dropped`, `rejected` — or
+superseded with its REPLACEMENT resolved. It returns `nil` when
+everything resolved, `ErrHalted` when anything it waits on is halted, and
+the context's error on cancel. Ops acknowledged after the call may or may
+not be visible (either order is a valid serialization) and are never
+added to the wait set, so a stream of new work cannot starve a fence.
+`FenceOps(tenant, keys)` makes the same guarantee for one tenant's keys
+and additionally returns `ErrDropped` when one of ITS ops was dropped.
+`halted` is the one non-terminal state: a Durable op that failed its
+retry and every op behind it — it never applies in this process, a fence
+waiting on it returns `ErrHalted` instead of hanging, and reads of its
+tables fail visibly while other reads keep working. `skip` is how the
+metric read fence gives a just-computed unit its early return
+(`metric_overlay.go`) without weakening anyone else's wait.
+
+**Superseding** is Derived-only: a newer op with the same `(Tenant, Key)`
+replaces a pending one, which never applies; the replacement takes a NEW
+seq at the TAIL of the queue, so it is never moved ahead of ops queued in
+between, and an op that has already STARTED is never superseded. The old
+entry's `done` channel closes only when its replacement's does
+(`supersedeLocked` / `closeChainLocked`), so a fence already waiting on
+the old op follows the chain however many times the key is replaced.
+
+**Chaining producers** — a producer that writes and then reads back what
+it wrote cannot trust the plain table fence: a dropped op leaves its
+tables exactly as they were before the attempt, so the read would return
+the OLD rows and the producer would build on them and stamp the result
+fresh. Such a producer fences its own ops with `FenceOps` and STOPS on
+`ErrDropped`, exactly as it stops on the write's own failure today; the
+store keeps the ticket of every chaining tenant's op at enqueue so a drop
+that resolved BEFORE the fence call is still reported, and the report
+stays until a newer write under the key replaces it
+(`internal/store/chainfence.go`: `FenceDerivations`, `FenceFloorScans`,
+`FenceMapGeometryHash`, `FenceCareerRollup`).
+
+**The journal files.** `<data dir>/spectra.wbj` and its spill directory
+`<data dir>/wbj/` sit beside `spectra.db` (`journalPath` in
+`internal/store/journal.go`; the format is `writeback.OpenJournal`). A
+Durable op's record — kind, version, tenant, key, payload, sequence
+number, crc32c — is appended and fsynced BEFORE the caller is
+acknowledged, with concurrent acknowledgements sharing one group commit.
+A payload over
+`SpillThreshold` (256 KiB, in practice the import payloads) goes to
+`wbj/<seq>.bin` (zstd), written and made durable before the record that
+names it, which carries the file's length and CRC. Replay at `Open` is
+EXACTLY-ONCE through `writeback_applied`: `durable_seq` (written inside
+each batch's own transaction, to the highest Durable seq that batch
+applied) covers what the database holds, `batch_seq` the highest seq of
+the batch. Records at or below `durable_seq` are skipped, the rest apply
+in `seq` order BEFORE the restart repair and the backfill, both markers
+are re-checked, the applied prefix and its spill files are trimmed, and
+the sequence counter seeds above both markers. What refuses instead of
+guessing — each with an error and BOTH files left intact — is an unknown
+kind or record version, a payload that will not decode, a record that
+decodes to a non-Durable op, a record with `durable_seq < seq ≤
+batch_seq`, a missing or unreadable marker row, a spill file whose
+length/CRC does not match, and a record that fails during replay. A TORN
+tail — an append that never completed, so it was never acknowledged — is
+the one case that is not a refusal: `Open` truncates it back to the last
+valid record and deletes its spill file before any append can follow the
+garbage, which is why its seq may be reused. An in-memory library has no
+file and runs no journal.
 
 ### Where does a value live?
 

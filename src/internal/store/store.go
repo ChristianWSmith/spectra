@@ -2,6 +2,12 @@
 // frontend-facing queries. The database is opened with WAL, a busy timeout
 // and foreign keys enabled, capped at a single connection; every string
 // bound into SQL is scrubbed of NUL bytes (demo names contain them).
+//
+// Every write is an op on the ordered writer and every read takes the read
+// fence first — there is no synchronous write API. The rule, the two op
+// classes, the fence's guarantee, the journal files and how to add a
+// Durable tenant are stated in AGENTS.md "Write-back (every write is an
+// op)" (Conventions); this package is the half that implements them.
 package store
 
 import (
