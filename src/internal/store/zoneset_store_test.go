@@ -430,11 +430,11 @@ func TestZoneSetHashAgreesWithTheLoadedSet(t *testing.T) {
 	s := openMem(t)
 	agree := func(t *testing.T, mapName, wantMovedFrom string) string {
 		t.Helper()
-		eff, err := effectiveZoneSetHash(s.db, mapName)
+		eff, err := effectiveZoneSetHash(fencedQuerier{s}, mapName)
 		if err != nil {
 			t.Fatalf("effectiveZoneSetHash: %v", err)
 		}
-		id, ok, err := activeZoneSetID(s.db, mapName)
+		id, ok, err := activeZoneSetID(fencedQuerier{s}, mapName)
 		if err != nil {
 			t.Fatalf("activeZoneSetID: %v", err)
 		}
@@ -837,7 +837,7 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 			mapName, matchID, write := tc.build(t, s)
 			// The world's current fingerprint and a zone metric at its
 			// current version — both are what the hook must (or must not) move.
-			hash, err := effectiveZoneSetHash(s.db, mapName)
+			hash, err := effectiveZoneSetHash(fencedQuerier{s}, mapName)
 			if err != nil {
 				t.Fatalf("effectiveZoneSetHash: %v", err)
 			}
@@ -859,7 +859,7 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 				if err != nil || ok {
 					t.Fatalf("fingerprint after a changing write = (%q, %v, %v); want deleted", got, ok, err)
 				}
-				if now, err := effectiveZoneSetHash(s.db, mapName); err != nil || now == hash {
+				if now, err := effectiveZoneSetHash(fencedQuerier{s}, mapName); err != nil || now == hash {
 					t.Fatalf("effective hash after a changing write = (%q, %v); want it moved off the stamp", now, err)
 				}
 				if v := metricVersion(t, s, metric.ID); v <= before {
@@ -900,7 +900,7 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 		return sets[0].ID
 	}()
 	// Seed the map's fingerprint beside a linkage, the write-path table's shape.
-	hash, err := effectiveZoneSetHash(s.db, "de_mirage")
+	hash, err := effectiveZoneSetHash(fencedQuerier{s}, "de_mirage")
 	if err != nil {
 		t.Fatalf("effectiveZoneSetHash: %v", err)
 	}
