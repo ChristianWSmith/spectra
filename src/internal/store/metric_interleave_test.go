@@ -181,6 +181,13 @@ func newInterleaveFixture(t *testing.T, s *Store, kind interleaveMark, mode inte
 		if err != nil {
 			t.Fatalf("CreateMatchRow(match 2): %v", err)
 		}
+		// CreateMatchRow returns at its acknowledgement: in Manual mode
+		// the row applies only at a fence, and the direct players insert
+		// below (and its FK) needs it present — no read has fenced on
+		// `matches` between the two calls.
+		if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+			t.Fatalf("settle the match rows: %v", err)
+		}
 		insertPlayer(t, s, id2, interleaveSubject)
 		// Analyzed before it flips, so the pool growth is the only thing
 		// the mark changes (no analysis-pending refusal behind it).
