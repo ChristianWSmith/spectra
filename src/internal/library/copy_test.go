@@ -645,7 +645,10 @@ func TestAnalyzeFailureKeepsCopyAndMatch(t *testing.T) {
 	if _, err := st.GetConfig(); err != nil {
 		t.Fatalf("seed config: %v", err)
 	}
-	db, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open side connection: %v", err)
 	}

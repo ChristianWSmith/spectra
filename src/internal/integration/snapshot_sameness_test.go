@@ -138,7 +138,10 @@ func TestSnapshotMetricSameness(t *testing.T) {
 
 	// Mark every stored value behind (bump every metric's version),
 	// then recompute them all through the eager reference.
-	raw, err := sql.Open("sqlite", dst+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	raw, err := sql.Open("sqlite", dst+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open copy: %v", err)
 	}
@@ -231,7 +234,10 @@ func sameRefreshBuiltins(t *testing.T, dir, dst string) {
 	if err != nil {
 		t.Fatalf("list fresh metrics: %v", err)
 	}
-	raw, err := sql.Open("sqlite", dst+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	raw, err := sql.Open("sqlite", dst+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open copy: %v", err)
 	}

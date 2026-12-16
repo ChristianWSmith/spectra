@@ -55,7 +55,10 @@ func TestDevSlowApplySwitch(t *testing.T) {
 	writeback.SetSlowApply(devSlowApply())
 	t.Cleanup(func() { writeback.SetSlowApply(0) })
 	writeback.RegisterKind("slow-apply-switch", 1, decodeSlowApplyRecord)
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "slow.db")+"?_txlock=immediate")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "slow.db")+"?_txlock=immediate&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

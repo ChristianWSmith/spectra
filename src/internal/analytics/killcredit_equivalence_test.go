@@ -86,7 +86,10 @@ func TestKillCreditEquivalence(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open write conn: %v", err)
 	}
@@ -96,9 +99,22 @@ func TestKillCreditEquivalence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
+	// One transaction for the whole seed (the metrics.LoadSeed pattern): the
+	// seed used to autocommit one statement per row on this ad-hoc
+	// connection, and at FULL each of those commits cost one WAL fsync
+	// apiece (~150 ms on this disk) — the per-row sync trap
+	// killcredit_fixture_test.go documents. One commit for the whole seed,
+	// and the deferred rollback keeps the fixture all-or-nothing: a partial
+	// fixture is worse than none. The tx commits before any store write
+	// below, so the writer never waits on an open seed tx.
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	mustExec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := tx.Exec(q, args...); err != nil {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
@@ -125,6 +141,9 @@ func TestKillCreditEquivalence(t *testing.T) {
 	// A post-match kill (post_match = 1) that must produce no row and no credit.
 	mustExec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, post_match)
 		VALUES (?, 15, 900, 1, 'kill', ?, ?, 'ak47', 1)`, matchID, kcT1, kcCT1)
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
+	}
 
 	// The Go side reads the live events exactly as ComputeContextProgress does.
 	rows, err := loadLiveEvents(st, matchID)

@@ -135,7 +135,10 @@ func TestLibraryMapNamesReadsTheLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	db, err := sql.Open("sqlite", path)
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db, err := sql.Open("sqlite", path+"?_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatal(err)
 	}
