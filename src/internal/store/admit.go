@@ -163,6 +163,10 @@ var noWaitKinds = map[string]bool{
 	"append-query-history": true,
 	"delete-query-history": true,
 	"clear-query-history":  true,
+	// Saved queries.
+	"save-query":   true,
+	"update-query": true,
+	"delete-query": true,
 }
 
 // waitsForApply reports whether admit waits for this op to commit before

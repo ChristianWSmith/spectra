@@ -75,6 +75,21 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 			},
 			read: func(s *Store) error { _, err := s.ListQueryHistory(0); return err },
 		},
+		{
+			name: "delete a saved query",
+			seed: func(s *Store) error {
+				_, err := s.SaveQuery("to-delete", "SELECT 1", "")
+				return err
+			},
+			write: func(s *Store) error {
+				page, err := s.ListSavedQueriesPage("", "", 0)
+				if err != nil || len(page.Rows) != 1 {
+					return fmt.Errorf("saved queries = %v (%v), want the seeded one", page, err)
+				}
+				return s.DeleteQuery(page.Rows[0].ID)
+			},
+			read: func(s *Store) error { _, err := s.ListSavedQueriesPage("", "", 0); return err },
+		},
 	}
 
 	for _, tc := range cases {
