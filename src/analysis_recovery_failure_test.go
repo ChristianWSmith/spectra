@@ -13,6 +13,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The owner ruling on a recovery-path analysis failure: analysis is
@@ -47,6 +48,11 @@ func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 
 	// Corrupt THIS match's stored rounds through a second connection — a
 	// permanent, data-shaped failure of the analysis pass.
+	// The fixture's writes are ops now; this direct write bypasses the
+	// writer's queue, so wait for the pending ones to settle first.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
+	}
 	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
@@ -161,6 +167,11 @@ func TestFailedMatchMetricUnitsReportFailedState(t *testing.T) {
 	stampEncounterBuildLive(t, st, failedID)
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	// The fixture's writes are ops now; this direct write bypasses the
+	// writer's queue, so wait for the pending ones to settle first.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
 	}
 	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {

@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // nearestFlashPairRowsSQL is the flash → blind pairing stated in SQL: the oracle
@@ -121,6 +123,11 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 	pairs := PairFlashes(dets, blindEvs, details, testCfg)
 	if err := st.WriteDerivation(1, "FlashBlinds", "seed", pairs, store.Stamped(store.ReplaceFlashBlindsTx)); err != nil {
 		t.Fatalf("ReplaceFlashBlinds: %v", err)
+	}
+	// The write is an op now; the reads below go through the raw fixture
+	// connection and bypass the fence, so wait for it.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
 	}
 	srows, err := db.Query(`SELECT flash_seq, blind_tick, victim, COALESCE(dur_ms, 0) FROM utility_flash_blinds WHERE match_id = 1 ORDER BY flash_seq, blind_tick, victim`)
 	if err != nil {
