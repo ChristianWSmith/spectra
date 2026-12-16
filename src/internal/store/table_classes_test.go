@@ -202,6 +202,10 @@ var wantMetricReadable = map[string]bool{
 	"metrics":          false,
 	"metric_deps":      false,
 	"component_refs":   false,
+	// The write-back journal's exactly-once markers (writeback_applied):
+	// internal bookkeeping about what the writer has applied, never a
+	// fact a metric reads — denied like the rest of app state.
+	"writeback_applied": false,
 	// The career rollup (CareerRebuild): readable by owner ruling
 	// (2026-12-14), so the career win-streak record reads the stored column
 	// instead of re-running the run-length walk at read time. Still no rule

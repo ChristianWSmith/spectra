@@ -340,10 +340,11 @@ func TestBumpMetricAndDependentsCascade(t *testing.T) {
 	}, []string{"bump_other"}, false); err != nil {
 		t.Fatalf("wire cycle edge: %v", err)
 	}
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{
-		ID: other.ID, Name: other.Name, Title: other.Title, Expr: other.Expr,
-		Origin: "user",
-	}, []string{"bump_up"}, false); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO metric_deps (metric_id, dep_name) VALUES (?, ?)`, other.ID, "bump_up"); err != nil {
+		// Written straight into metric_deps: the save gate refuses a
+		// cycle at admission now (pinned by the concurrent-save cycle
+		// test), and this test needs the cyclic graph itself to prove
+		// the cascade walk terminates inside it.
 		t.Fatalf("wire cycle edge 2: %v", err)
 	}
 	tx2, err := s.db.Begin()

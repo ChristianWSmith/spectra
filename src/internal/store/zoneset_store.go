@@ -478,7 +478,7 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	}
 	p := &saveUserZoneSetPayload{Set: set}
 	if set.ID == 0 {
-		p.NewID = s.ids.next("zone_sets")
+		p.NewID = s.ids.next(fencedReads{s}, "zone_sets")
 	}
 	if err := s.admit(admitLocks(zoneSetOpWrites, zoneSetSaveReads...), func() (writeback.Op, error) {
 		// The gate inside the admission (plan 4.5 item 1): the name

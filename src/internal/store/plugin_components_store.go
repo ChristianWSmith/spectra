@@ -120,7 +120,7 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 		return err
 	}
 	p := pluginComponentsOp{PluginID: pluginID, Defs: defs, out: &pluginComponentsResult{}}
-	p.IDs = s.ids.nextN("components", len(defs))
+	p.IDs = s.ids.nextN(fencedReads{s}, "components", len(defs))
 	if err := admitOp(s, "plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents); err != nil {
 		return err
 	}

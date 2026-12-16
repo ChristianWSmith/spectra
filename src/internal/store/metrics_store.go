@@ -883,7 +883,7 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 		// A create's row id comes from the allocator (plan 4.5 item 2):
 		// m.ID stays 0 — it is the update's key — and the new id travels
 		// in NewID for the apply to insert.
-		p.NewID = s.ids.next("metrics")
+		p.NewID = s.ids.next(fencedReads{s}, "metrics")
 	}
 	writes := metricSaveWrites(ov)
 	if err := s.admit(admitLocks(writes, metricSaveReads...), func() (writeback.Op, error) {

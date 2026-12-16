@@ -79,19 +79,38 @@ func (a *idAlloc) seed(q rowQuerier, tables []string) error {
 }
 
 // next hands out one id on table. The table must have been seeded.
-func (a *idAlloc) next(table string) int64 {
-	return a.nextN(table, 1)[0]
+//
+// The counter alone is not enough: a writer that inserts id-carrying
+// rows OUT-OF-BAND — the synthetic seed fixture, a test's direct INSERT,
+// anything that bypasses the store — advances the table past what the
+// counter last saw, and the next create would then hand out an id that
+// already exists (SQLite refuses it with a UNIQUE error the caller
+// reports as a name clash). So every allocation re-reads MAX(id) and
+// takes the larger of the two. The read runs inside the mutex, so two
+// concurrent creates can never both take the same id, and the counter
+// never moves DOWN when rows are deleted (MAX falls, the counter does
+// not — gaps stay unused, which ids.go's header already promises).
+//
+// A failed read keeps the counter rather than failing the create: the
+// same database is about to run the insert, which surfaces any real
+// problem with its own error.
+func (a *idAlloc) next(q rowQuerier, table string) int64 {
+	return a.nextN(q, table, 1)[0]
 }
 
 // nextN hands out n consecutive ids on table (the range a multi-row
 // replace needs: one per definition, aligned with the defs, so the apply
 // can insert each row with the id the enqueue reserved for it).
-func (a *idAlloc) nextN(table string, n int) []int64 {
+func (a *idAlloc) nextN(q rowQuerier, table string, n int) []int64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	start, ok := a.counters[table]
 	if !ok {
 		panic(fmt.Sprintf("store: id counter for table %q was never seeded", table))
+	}
+	var max int64
+	if err := q.QueryRow(`SELECT COALESCE(MAX(id),0) FROM ` + table).Scan(&max); err == nil && max >= start {
+		start = max + 1
 	}
 	a.counters[table] = start + int64(n)
 	ids := make([]int64, n)

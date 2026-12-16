@@ -271,7 +271,7 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 	}
 	p := &saveComponentPayload{Original: original, Name: name, Source: source, Refs: refs}
 	if original == "" {
-		p.NewID = s.ids.next("components")
+		p.NewID = s.ids.next(fencedReads{s}, "components")
 	}
 	if err := s.admit(admitLocks(saveComponentWrites, componentSaveReads...), func() (writeback.Op, error) {
 		// The gate moves INSIDE the admission (plan 4.5 item 1): its

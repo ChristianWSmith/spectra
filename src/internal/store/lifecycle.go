@@ -94,7 +94,7 @@ var createMatchRowWrites = append([]string{"matches"}, metricMarkTables...)
 // marks the metrics that read that header behind — a metric counting or
 // aggregating matches must not keep serving a library without the new row.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
-	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size, ID: s.ids.next("matches")}
+	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size, ID: s.ids.next(fencedReads{s}, "matches")}
 	if err := admitOp(s, "create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow); err != nil {
 		return 0, err
 	}
@@ -234,7 +234,7 @@ func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
 
 // CreateJob inserts a queued job for path and returns its id.
 func (s *Store) CreateJob(kind, path string) (int64, error) {
-	p := &createJobPayload{Kind: kind, Path: path, ID: s.ids.next("jobs")}
+	p := &createJobPayload{Kind: kind, Path: path, ID: s.ids.next(fencedReads{s}, "jobs")}
 	if err := admitOp(s, "create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob); err != nil {
 		return 0, err
 	}

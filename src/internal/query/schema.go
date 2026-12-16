@@ -91,6 +91,7 @@ var tableNotes = map[string]string{
 	"components":        "user components: Svelte 5 source stored by name (builtin components are code, not rows)",
 	"layout_placements": "per-surface component placements (surface, position, component, props JSON, hidden); a surface with no rows renders its builtin",
 	"builtin_overrides": "in-place edits of builtin components (builtin id, source); a builtin with no row renders its shipped source",
+	"writeback_applied": "single row (id 1): how far the durable write-ahead journal has been applied — durable_seq is the highest journal record already in the database, batch_seq the highest op of the last committed batch; a crash replays anything above durable_seq at the next start, so these two are what make that replay exactly-once",
 
 	// Trade provenance: the forced subset of the stored trade counts.
 	"match_trade_forced_opps": "per-match FORCED trade opportunities (a teammate's window kill the position model could not credit — out of range or no death position); provenance only, the count is already inside match_trade_opps.opps",

@@ -20,8 +20,22 @@ var seedSQL string
 // The store schema must already be applied (store.Open) and db must be
 // able to write — loaders open a second short-lived connection next to the
 // store handle, which WAL tolerates.
+//
+// The script runs inside ONE transaction: it is ~3,400 statements, and
+// autocommitting them individually costs one WAL sync apiece — on a slow
+// disk that is minutes of fixture setup, which presented as a hang in
+// every suite that seeds. Seeded all-or-nothing is also the right
+// semantics: a partial corpus is worse than none.
 func LoadSeed(db *sql.DB) error {
-	if _, err := db.Exec(seedSQL); err != nil {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't load the sample match data: %w", err)
+	}
+	if _, err := tx.Exec(seedSQL); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("couldn't load the sample match data: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("couldn't load the sample match data: %w", err)
 	}
 	return nil

@@ -493,7 +493,7 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 		runs[i] = run
 	}
 	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, Runs: runs, out: &pluginMetricsResult{}}
-	p.IDs = s.ids.nextN("metrics", len(defs))
+	p.IDs = s.ids.nextN(fencedReads{s}, "metrics", len(defs))
 	if err := admitOp(s, "plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics); err != nil {
 		return err
 	}

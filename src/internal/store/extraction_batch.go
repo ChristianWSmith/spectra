@@ -199,7 +199,7 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 	// One reserved zone-set id per pack (plan 4.5 item 2): a pack whose
 	// extracted set already exists skips its id, so the range may leave
 	// gaps — never a collision.
-	p.ZoneSetIDs = s.ids.nextN("zone_sets", len(w.Packs))
+	p.ZoneSetIDs = s.ids.nextN(fencedReads{s}, "zone_sets", len(w.Packs))
 	// Unkeyed: every run's payload is a distinct set of rows and the
 	// caller's rulesChanged answer is its own, so nothing here may
 	// coalesce away.

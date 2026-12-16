@@ -676,7 +676,7 @@ func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 	if e.RanAt.IsZero() {
 		e.RanAt = time.Now()
 	}
-	p := &appendQueryHistoryPayload{E: e, NewID: s.ids.next("query_history")}
+	p := &appendQueryHistoryPayload{E: e, NewID: s.ids.next(fencedReads{s}, "query_history")}
 	return admitOp(s, "append-query-history", "couldn't save the query history", "",
 		[]string{"query_history"}, p, applyAppendQueryHistory)
 }
@@ -846,7 +846,7 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // description are validated by the QueryService — the store only guards
 // the unique-name constraint and the NOT NULL columns.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
-	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: s.ids.next("saved_queries")}
+	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: s.ids.next(fencedReads{s}, "saved_queries")}
 	if err := s.admit(admitLocks([]string{"saved_queries"}, savedQueryReads...), func() (writeback.Op, error) {
 		// The UNIQUE check runs here, inside the admission (plan 4.5
 		// item 1): the refusal's text is the apply's own dup message, so

@@ -228,9 +228,14 @@ func (s *Store) OverlayFresh(e overlayEntry, touched []string) (bool, error) {
 		unitRunRecordSQL, markSeqSQL, metricVersionSQL,
 		readyMatchForPlayerSQL, readyMatchForMapSQL,
 		// The stamp clause's tables, for both stamp shapes: the plain
-		// derivations and EncounterBuild's geometry join.
-		stampsCurrentSQL("0", []string{"TeamSides"}),
-		stampsCurrentSQL("0", []string{EncounterBuildDerivation}),
+		// derivations and EncounterBuild's geometry join. sqlTables takes
+		// a STATEMENT, not a bare boolean expression, so each clause is
+		// wrapped in one — unwrapped it fails closed to every table (safe,
+		// but coarser than the clause's own four) and records itself in
+		// unresolvedQueries, which the store's query-resolve sweep then
+		// reports as an unresolvable statement.
+		"SELECT 1 WHERE " + stampsCurrentSQL("0", []string{"TeamSides"}),
+		"SELECT 1 WHERE " + stampsCurrentSQL("0", []string{EncounterBuildDerivation}),
 	} {
 		tables = append(tables, sqlTables(qs)...)
 	}

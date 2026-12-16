@@ -225,7 +225,7 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 		return err
 	}
 	p := pluginZoneSetsOp{PluginID: pluginID, Sets: valid, out: &pluginZoneSetsResult{}}
-	p.IDs = s.ids.nextN("zone_sets", len(valid))
+	p.IDs = s.ids.nextN(fencedReads{s}, "zone_sets", len(valid))
 	if err := admitOp(s, "plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets); err != nil {
 		return err
 	}
