@@ -30,15 +30,27 @@ func openMetricStore(t *testing.T, metrics map[string]string) *store.Store {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
+	// One transaction for the whole seed: this ad-hoc connection carries no
+	// synchronous pragma, so an autocommit INSERT per row costs one full WAL
+	// fsync apiece — the trap seedKillCreditAll documents
+	// (killcredit_fixture_test.go).
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	for i, mp := range []string{"de_mirage", "de_dust2"} {
-		if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, i+1, "live-refs-"+mp+".dem", "live-refs-sha-"+mp, mp); err != nil {
+		if _, err := tx.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, i+1, "live-refs-"+mp+".dem", "live-refs-sha-"+mp, mp); err != nil {
 			t.Fatalf("seed match: %v", err)
 		}
 	}
 	for name, runExpr := range metrics {
-		if _, err := db.Exec(`INSERT INTO metrics (name, title, expr, run_expr, origin) VALUES (?, ?, ?, ?, 'user')`, name, name, runExpr, runExpr); err != nil {
+		if _, err := tx.Exec(`INSERT INTO metrics (name, title, expr, run_expr, origin) VALUES (?, ?, ?, ?, 'user')`, name, name, runExpr, runExpr); err != nil {
 			t.Fatalf("seed metric %s: %v", name, err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
 	}
 	return st
 }

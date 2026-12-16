@@ -27,6 +27,15 @@ func TestProfileScopeMatchIDs(t *testing.T) {
 		_ = st.Close()
 	})
 	InstallReadGate(st)
+	// One transaction for the whole seed: this ad-hoc connection carries no
+	// synchronous pragma, so an autocommit INSERT per row costs one full WAL
+	// fsync apiece — the trap seedKillCreditAll documents
+	// (killcredit_fixture_test.go).
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	seeds := []struct {
 		id       int
 		mp, side string
@@ -35,12 +44,15 @@ func TestProfileScopeMatchIDs(t *testing.T) {
 		{4, "de_mirage", "ct"}, {5, "de_dust2", "t"}, {6, "de_dust2", "ct"},
 	}
 	for _, s := range seeds {
-		if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, s.id, "ids-"+string(rune('0'+s.id))+".dem", "ids-sha-"+string(rune('0'+s.id)), s.mp); err != nil {
+		if _, err := tx.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, s.id, "ids-"+string(rune('0'+s.id))+".dem", "ids-sha-"+string(rune('0'+s.id)), s.mp); err != nil {
 			t.Fatalf("seed match: %v", err)
 		}
-		if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won) VALUES (?, ?, ?, 1)`, s.id, steam, s.side); err != nil {
+		if _, err := tx.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won) VALUES (?, ?, ?, 1)`, s.id, steam, s.side); err != nil {
 			t.Fatalf("seed player_stats: %v", err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
 	}
 	_ = db.Close()
 

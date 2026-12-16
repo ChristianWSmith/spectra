@@ -137,9 +137,18 @@ func seedClutchFixture(t *testing.T, path string) {
 		t.Fatalf("open seed conn: %v", err)
 	}
 	defer func() { _ = db.Close() }()
+	// One transaction for the whole seed: this ad-hoc connection carries no
+	// synchronous pragma, so an autocommit INSERT per row costs one full WAL
+	// fsync apiece — the trap seedKillCreditAll documents
+	// (killcredit_fixture_test.go).
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := tx.Exec(q, args...); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
@@ -182,6 +191,9 @@ func seedClutchFixture(t *testing.T, path string) {
 					m.id, seq, seq*10, number, k.att, k.vic)
 			}
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
 	}
 	seedKillCreditAll(t, db)
 }

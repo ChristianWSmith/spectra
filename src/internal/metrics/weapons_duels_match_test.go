@@ -70,9 +70,18 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 		t.Fatalf("open seed conn: %v", err)
 	}
 	defer func() { _ = db.Close() }()
+	// One transaction for the whole seed: this ad-hoc connection carries no
+	// synchronous pragma, so an autocommit INSERT per row costs one full WAL
+	// fsync apiece — the trap seedKillCreditAll documents
+	// (killcredit_fixture_test.go).
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := tx.Exec(q, args...); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
@@ -159,6 +168,9 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 	kill(2000, 2, wdA, wdB, "AK-47", 1)
 	kill(2100, 2, wdA, wdB, "AK-47", 0)
 	kill(2200, 2, wdB, wdC, "Glock", 1)
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
+	}
 	seedKillCreditAll(t, db)
 	seedAimDerivations(t, db, 1)
 }

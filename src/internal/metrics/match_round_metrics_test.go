@@ -51,8 +51,20 @@ func matchRoundStoreWith(t *testing.T, extra string) *store.Store {
 		t.Fatalf("open fixture conn: %v", err)
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.Exec(roundGridSQL + matchRoundExtraSQL + extra); err != nil {
+	// One transaction for the whole fixture (seedKillCreditAll opens its own
+	// once this one commits): the ad-hoc connection carries no synchronous
+	// pragma, so an autocommit statement per row costs one full WAL fsync
+	// apiece — see killcredit_fixture_test.go.
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("fixture begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(roundGridSQL + matchRoundExtraSQL + extra); err != nil {
 		t.Fatalf("load match round fixture: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("fixture commit: %v", err)
 	}
 	seedKillCreditAll(t, db)
 	return st

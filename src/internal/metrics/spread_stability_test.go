@@ -42,6 +42,15 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 		t.Fatalf("open conn: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	// Two seed phases around the stamp, one transaction each: this ad-hoc
+	// connection carries no synchronous pragma, so an autocommit INSERT per
+	// row costs one full WAL fsync apiece — the trap seedKillCreditAll
+	// documents (killcredit_fixture_test.go).
+	txA, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = txA.Rollback() }()
 
 	players := map[string]string{
 		"A": "76561198000000011",
@@ -63,13 +72,16 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 	}
 	for i := range entries {
 		id := int64(1000 + i)
-		if _, err := db.Exec(
+		if _, err := txA.Exec(
 			`INSERT INTO matches (id, path, sha256, size, map, patch_version, extracted_at, status)
 			 VALUES (?, '', ?, 0, 'de_mirage', 1, '2026-11-20 12:00:00', 'ready')`,
 			id, fmt.Sprintf("spreadstab%04d", id),
 		); err != nil {
 			t.Fatalf("insert match %d: %v", id, err)
 		}
+	}
+	if err := txA.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
 	}
 	// The matches are completed ones (the analyze stage's stamp), so the
 	// analysis-dependent metric below reads fresh instead of behind. The stamp
@@ -80,19 +92,27 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName(adr): %v", err)
 	}
+	txB, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed values begin: %v", err)
+	}
+	defer func() { _ = txB.Rollback() }()
 	for i, e := range entries {
 		id := int64(1000 + i)
 		var arg any
 		if e.value != nil {
 			arg = *e.value
 		}
-		if _, err := db.Exec(
+		if _, err := txB.Exec(
 			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version)
 			 VALUES (?, ?, ?, '', ?, ?)`,
 			adr.ID, id, players[e.player], arg, adr.Version,
 		); err != nil {
 			t.Fatalf("insert adr value for %s: %v", e.player, err)
 		}
+	}
+	if err := txB.Commit(); err != nil {
+		t.Fatalf("seed values commit: %v", err)
 	}
 
 	sigma, err := st.GetMetricByName("career_adr_sigma")

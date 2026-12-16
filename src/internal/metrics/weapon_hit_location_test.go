@@ -30,9 +30,18 @@ func weaponHitLocationStore(t *testing.T) *store.Store {
 		t.Fatalf("open write conn: %v", err)
 	}
 	defer func() { _ = db.Close() }()
+	// One transaction for the whole seed: this ad-hoc connection carries no
+	// synchronous pragma, so an autocommit INSERT per row costs one full WAL
+	// fsync apiece — the trap seedKillCreditAll documents
+	// (killcredit_fixture_test.go).
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	must := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := tx.Exec(q, args...); err != nil {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
@@ -56,6 +65,9 @@ func weaponHitLocationStore(t *testing.T) *store.Store {
 	for i, h := range hits {
 		must(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, hitgroup, post_match) VALUES (1, ?, ?, 1, 'damage', ?, ?, ?, ?, ?)`,
 			i+1, (i+1)*10, weaponHitSteam(h.attacker), weaponHitSteam(h.victim), h.weapon, h.hitgroup, h.postMatch)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
 	}
 	seedKillCreditAll(t, db)
 	return st
