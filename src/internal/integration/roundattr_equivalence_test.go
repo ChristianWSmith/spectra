@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -256,11 +255,11 @@ func storedRounds(t *testing.T, m *models.ExtractedMatch) map[string][]int {
 	if err := analytics.AttributeRounds(st, gid); err != nil {
 		t.Fatalf("AttributeRounds: %v", err)
 	}
-	db, err := sql.Open("sqlite", dbPath+"?mode=ro&_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatalf("open the store read-only: %v", err)
-	}
-	defer func() { _ = db.Close() }()
+	// The fenced read: AttributeRounds reaches WriteDerivation, whose enqueue
+	// does not wait for the commit, and it writes exactly these four tables —
+	// a read below the store's abstraction could observe the pending write as
+	// absent (the pre-attribution rounds). RunReadOnly takes the read fence
+	// first and replaces the test's own read-only connection.
 	out := make(map[string][]int, len(roundAttrTables))
 	for _, table := range roundAttrTables {
 		key := map[string]string{"events": "seq", "chat": "id"}[table]
@@ -271,35 +270,35 @@ func storedRounds(t *testing.T, m *models.ExtractedMatch) map[string][]int {
 		if table == "events" {
 			cols = "round, kind, detail_json"
 		}
-		rows, err := db.Query(`SELECT `+cols+` FROM `+table+` WHERE match_id = ? ORDER BY `+key, gid)
+		res, err := st.RunReadOnly(`SELECT `+cols+` FROM `+table+` WHERE match_id = ? ORDER BY `+key, []any{gid}, -1, 60000)
 		if err != nil {
 			t.Fatalf("read %s.round: %v", table, err)
 		}
 		var rounds []int
 		outside := 0
-		for rows.Next() {
-			var r int
+		for _, row := range res.Rows {
+			n, ok := row[0].(int64)
+			if !ok {
+				t.Fatalf("scan %s.round: %v", table, fmt.Errorf("round = %T %v, want an integer", row[0], row[0]))
+			}
 			if table != "events" {
-				if err := rows.Scan(&r); err != nil {
-					t.Fatalf("scan %s.round: %v", table, err)
-				}
-				rounds = append(rounds, r)
+				rounds = append(rounds, int(n))
 				continue
 			}
-			var kind, detail string
-			if err := rows.Scan(&r, &kind, &detail); err != nil {
-				t.Fatalf("scan %s row: %v", table, err)
+			kind, ok := row[1].(string)
+			if !ok {
+				t.Fatalf("scan %s row: %v", table, fmt.Errorf("kind = %T %v, want a string", row[1], row[1]))
+			}
+			detail, ok := row[2].(string)
+			if !ok {
+				t.Fatalf("scan %s row: %v", table, fmt.Errorf("detail_json = %T %v, want a string", row[2], row[2]))
 			}
 			if !roundAttrInFixture(t, kind, detail) {
 				outside++
 				continue
 			}
-			rounds = append(rounds, r)
+			rounds = append(rounds, int(n))
 		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("read %s.round: %v", table, err)
-		}
-		_ = rows.Close()
 		if outside > 0 {
 			t.Logf("%s: %d rows outside the fixture's universe (the stored pickups the capture's import dropped)", table, outside)
 		}

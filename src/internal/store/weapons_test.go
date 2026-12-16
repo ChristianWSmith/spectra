@@ -206,10 +206,7 @@ func TestMatchCounterStrafeRateSynthetic(t *testing.T) {
 	// The match-scope seed reads the aim_shots table (AimFacts).
 	writeAimDerivations(t, s, id)
 
-	var run string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'match_counter_strafe_rate'`).Scan(&run); err != nil {
-		t.Fatalf("read match_counter_strafe_rate: %v", err)
-	}
+	run := recordRunExpr(t, s, "match_counter_strafe_rate")
 	rows, err := s.db.Query(run, sql.Named("match_id", id))
 	if err != nil {
 		t.Fatalf("run match_counter_strafe_rate: %v", err)

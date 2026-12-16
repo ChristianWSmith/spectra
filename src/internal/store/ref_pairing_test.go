@@ -126,7 +126,9 @@ func TestRefScopeServesExactlyThePairingMatrix(t *testing.T) {
 		})
 		// The scopeRef builder returns the reference as an expression
 		// (production embeds it as a subquery); wrap it to run standalone.
-		rows, err := s.db.Query("SELECT * FROM "+q, args...)
+		// s.query is the fenced read (SetMetricTouched above enqueues
+		// without waiting): the fresh-value predicate reads metrics.version.
+		rows, err := s.query("SELECT * FROM "+q, args...)
 		if err != nil {
 			t.Fatalf("reference read (%s): %v", down.name, err)
 		}
