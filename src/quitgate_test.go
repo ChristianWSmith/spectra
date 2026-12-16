@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -302,21 +306,34 @@ func TestQuitGateIgnoresSecondRequestWhileDraining(t *testing.T) {
 	}
 }
 
-// A halted flush reports its message and keeps the gate shut; the
-// escape hatch then opens it and quits.
+// A halted flush reports the user-domain message and keeps the gate shut;
+// the escape hatch then opens it and quits. The writer's own halt error is
+// developer detail: it must land in the log, never in the dialog payload
+// (AGENTS.md — user-facing text speaks the user's domain).
 func TestQuitGateReportsDrainErrorAndQuitsAnyway(t *testing.T) {
 	p := newGateProbe()
 	p.pending = 1
 	p.drainErr = errors.New("journal write failed")
 	g := newTestGate(p, stopFunc(p, 0))
 
+	// Capture the gate's log line: the technical detail goes there.
+	var logBuf bytes.Buffer
+	log.SetOutput(&logBuf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
 	if g.Request() {
 		t.Fatal("Request = true with a Durable write pending, want false")
 	}
 	ev := waitGateEvent(t, p, eventSavingError)
 	msg, ok := ev.payload.(savingErrorEvent)
-	if !ok || msg.Message != p.drainErr.Error() {
-		t.Fatalf("saving-error payload = %#v, want the drain's message", ev.payload)
+	if !ok || msg.Message != savingFailedMessage {
+		t.Fatalf("saving-error payload = %#v, want the user-domain message %q", ev.payload, savingFailedMessage)
+	}
+	if strings.Contains(msg.Message, p.drainErr.Error()) {
+		t.Fatalf("the dialog message leaks the technical halt error: %q", msg.Message)
+	}
+	if !strings.Contains(logBuf.String(), p.drainErr.Error()) {
+		t.Fatalf("the halt error was not logged; log = %q", logBuf.String())
 	}
 	if p.quitN != 0 {
 		t.Fatalf("quit() ran %d times although the flush failed, want 0", p.quitN)

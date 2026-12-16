@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"sync/atomic"
 )
 
@@ -33,9 +34,16 @@ type durableDrainer interface {
 	Drain(ctx context.Context) error
 }
 
-// savingErrorEvent is the payload of eventSavingError: the halted
-// writer's message, which the dialog shows above its "Quit anyway"
-// button.
+// savingFailedMessage is the Saving dialog's halted-writer copy: what the
+// user reads when the shutdown flush cannot finish. User-domain words only
+// (AGENTS.md — user-facing text speaks the user's domain): the writer's own
+// halt error names batches, sequences and tables, so it goes to the log from
+// drain() and never reaches the frontend.
+const savingFailedMessage = "Spectra couldn't finish saving. Your changes are kept and will be retried when Spectra starts again."
+
+// savingErrorEvent is the payload of eventSavingError: the message the
+// dialog shows above its "Quit anyway" button. It carries the user-domain
+// line above, never the writer's technical halt error.
 type savingErrorEvent struct {
 	Message string `json:"message"`
 }
@@ -107,8 +115,9 @@ func (g *quitGate) startDrain() {
 // drain is the slow path: announce the popup, stop every producer in
 // order (waiting for each), seal admission — which waits for
 // admissions already in flight — flush the Durable writes, and
-// re-issue the quit. A halted flush reports its message instead; the
-// gate stays shut and the popup offers Quit anyway.
+// re-issue the quit. A halted flush logs the writer's halt error and
+// reports the user-domain message instead; the gate stays shut and the
+// popup offers Quit anyway.
 func (g *quitGate) drain() {
 	g.emitEvent(eventSaving, nil)
 	for _, stop := range g.producers {
@@ -116,7 +125,13 @@ func (g *quitGate) drain() {
 	}
 	g.st.Seal()
 	if err := g.st.Drain(context.Background()); err != nil {
-		g.emitEvent(eventSavingError, savingErrorEvent{Message: err.Error()})
+		// The halt error is developer detail — batch sequences, marker
+		// rows, SQLite codes — so it is logged with its context here,
+		// and the dialog gets the user-domain line instead (the dialog
+		// is the Saving popup's audience, and it renders what this
+		// event carries).
+		log.Printf("spectra: shutdown save did not finish: %v", err)
+		g.emitEvent(eventSavingError, savingErrorEvent{Message: savingFailedMessage})
 		return
 	}
 	if g.open.CompareAndSwap(false, true) {
