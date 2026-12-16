@@ -333,6 +333,7 @@ func TestSaveExtractedWritesVictimHealth(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	settlePendingOps(t, s) // the raw read below bypasses the fence
 	rows, err := s.db.Query(`SELECT seq, dmg, victim_health, victim_armor FROM events WHERE match_id = ? ORDER BY seq`, id)
 	if err != nil {
 		t.Fatalf("query victim facts: %v", err)
@@ -665,9 +666,12 @@ func TestGetWarningsCapsWindowAndReportsTotal(t *testing.T) {
 			page.Messages[0], page.Messages[WarningsFetchLimit-1], WarningsFetchLimit)
 	}
 
-	// An under-cap match carries every row — the limit never bites.
-	em.Warnings = []string{"only one", "only two"}
-	if err := s.SaveExtracted(id, em); err != nil {
+	// An under-cap match carries every row — the limit never bites. The
+	// payload belongs to the queued op, so the second save carries its
+	// own copy (ackOnly: the first may not have applied yet).
+	em2 := *em
+	em2.Warnings = []string{"only one", "only two"}
+	if err := s.SaveExtracted(id, &em2); err != nil {
 		t.Fatalf("SaveExtracted (under cap): %v", err)
 	}
 	page, err = s.GetWarnings(id)
@@ -690,8 +694,12 @@ func TestSaveExtractedReplaces(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted #1: %v", err)
 	}
-	em.Match.ScoreCT = 13
-	if err := s.SaveExtracted(id, em); err != nil {
+	// The payload belongs to the op from enqueue on (ackOnly: the first
+	// save may still be queued), so the second save carries its own copy
+	// instead of mutating the first one's payload.
+	em2 := *em
+	em2.Match.ScoreCT = 13
+	if err := s.SaveExtracted(id, &em2); err != nil {
 		t.Fatalf("SaveExtracted #2: %v", err)
 	}
 

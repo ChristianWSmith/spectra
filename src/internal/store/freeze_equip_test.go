@@ -30,8 +30,10 @@ func TestRoundFreezeEquipRoundTrip(t *testing.T) {
 	}
 	// A re-import replaces the child rows (SaveExtracted's contract) —
 	// without the childTables entry this insert would collide on the key.
-	em.RoundFreezeEquip = em.RoundFreezeEquip[:2]
-	if err := s.SaveExtracted(id, em); err != nil {
+	// Its payload is its own copy: the first save's op may still be queued.
+	em2 := *em
+	em2.RoundFreezeEquip = em.RoundFreezeEquip[:2]
+	if err := s.SaveExtracted(id, &em2); err != nil {
 		t.Fatalf("SaveExtracted (re-import): %v", err)
 	}
 

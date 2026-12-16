@@ -206,6 +206,157 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 // result. A case that came back with the op already applied would mean
 // the wait is still there.
 
+// ---------------------------------------------------------------------------
+// The import-fact tenants (plan 7 Phase 7, tenant 11): CreateMatchRow,
+// SaveExtracted, SetPositionMeta, MarkExtractionPending and
+// ApplyExtraction read NOTHING back themselves — every answer they give
+// comes from the admission (the id the allocator handed out, the gates,
+// rulesChanged computed inside build) — so the same manual-mode proof as
+// the metric, zone-set and plugin tenants applies: the write is still
+// queued when the call returns, the raw handle still shows the old
+// state, and the fenced reader that follows both drives the commit and
+// sees the result. A case that came back with the op already applied
+// would mean the wait is still there.
+// ---------------------------------------------------------------------------
+
+func TestImportWritesReturnBeforeTheCommit(t *testing.T) {
+	ManualWriteback(t)
+
+	// seedMatch creates the match row a save writes to and settles it,
+	// so each case's baseline is an empty queue.
+	seedMatch := func(t *testing.T, s *Store, sha string) int64 {
+		t.Helper()
+		id, err := s.CreateMatchRow("/d/"+sha+".dem", sha, 1)
+		if err != nil {
+			t.Fatalf("CreateMatchRow: %v", err)
+		}
+		if err := s.queryRow(`SELECT id FROM matches WHERE id = ?`, id).Scan(new(int64)); err != nil {
+			t.Fatalf("seed read-back: %v", err)
+		}
+		return id
+	}
+
+	t.Run("create match row", func(t *testing.T) {
+		s := openMem(t)
+		before := pendingAfter(t, s)
+		id, err := s.CreateMatchRow("/d/ack-new.dem", "sha-ack-new", 1)
+		if err != nil {
+			t.Fatalf("CreateMatchRow: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after CreateMatchRow, want %d (the op is still queued)", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM matches WHERE sha256 = ?`, "sha-ack-new"); n != 0 {
+			t.Fatalf("raw match rows = %d, want 0 (the commit has not run)", n)
+		}
+		// The id came from the allocator, so it is correct without a
+		// read-back; this fenced read is what drives the commit.
+		var got int64
+		if err := s.queryRow(`SELECT id FROM matches WHERE id = ?`, id).Scan(&got); err != nil || got != id {
+			t.Fatalf("row after the fenced read = %d (%v), want %d", got, err, id)
+		}
+		if n := pendingAfter(t, s); n != before {
+			t.Fatalf("pending = %d after the fenced read, want %d (the fence settled it)", n, before)
+		}
+	})
+
+	t.Run("set position meta", func(t *testing.T) {
+		s := openMem(t)
+		id := seedMatch(t, s, "sha-ack-meta")
+		before := pendingAfter(t, s)
+		if err := s.SetPositionMeta(id, 64, 128, "quantized"); err != nil {
+			t.Fatalf("SetPositionMeta: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after SetPositionMeta, want %d", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM matches WHERE id = ? AND sample_rate = 64`, id); n != 0 {
+			t.Fatalf("raw rows with the meta = %d, want 0 (the commit has not run)", n)
+		}
+		var enc string
+		if err := s.queryRow(`SELECT position_encoding FROM matches WHERE id = ?`, id).Scan(&enc); err != nil || enc != "quantized" {
+			t.Fatalf("encoding after the fenced read = %q (%v), want quantized", enc, err)
+		}
+		if n := pendingAfter(t, s); n != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", n, before)
+		}
+	})
+
+	t.Run("save extracted", func(t *testing.T) {
+		s := openMem(t)
+		id := seedMatch(t, s, "sha-ack-extract")
+		before := pendingAfter(t, s)
+		em := &models.ExtractedMatch{Events: []models.Event{
+			{Tick: 10, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200"},
+		}}
+		if err := s.SaveExtracted(id, em); err != nil {
+			t.Fatalf("SaveExtracted: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after SaveExtracted, want %d", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM events WHERE match_id = ?`, id); n != 0 {
+			t.Fatalf("raw event rows = %d, want 0 (the commit has not run)", n)
+		}
+		var n int
+		if err := s.queryRow(`SELECT COUNT(*) FROM events WHERE match_id = ?`, id).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("event rows after the fenced read = %d (%v), want 1", n, err)
+		}
+		if got := pendingAfter(t, s); got != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
+		}
+	})
+
+	t.Run("mark extraction pending", func(t *testing.T) {
+		s := openMem(t)
+		before := pendingAfter(t, s)
+		if err := s.MarkExtractionPending("promoted, not applied"); err != nil {
+			t.Fatalf("MarkExtractionPending: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after MarkExtractionPending, want %d", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM extraction_pending`); n != 0 {
+			t.Fatalf("raw marker rows = %d, want 0 (the commit has not run)", n)
+		}
+		var reason string
+		if err := s.queryRow(`SELECT reason FROM extraction_pending`).Scan(&reason); err != nil || reason != "promoted, not applied" {
+			t.Fatalf("marker after the fenced read = %q (%v)", reason, err)
+		}
+		if got := pendingAfter(t, s); got != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
+		}
+	})
+
+	t.Run("apply extraction", func(t *testing.T) {
+		s := openMem(t)
+		before := pendingAfter(t, s)
+		moved, err := s.ApplyExtraction(ExtractionWrite{
+			WeaponsSet: true,
+			Weapons:    []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}},
+		})
+		if err != nil {
+			t.Fatalf("ApplyExtraction: %v", err)
+		}
+		if moved {
+			t.Error("a first weapon write reported rulesChanged")
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after ApplyExtraction, want %d (the op is still queued)", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM weapons`); n != 0 {
+			t.Fatalf("raw weapon rows = %d, want 0 (the commit has not run)", n)
+		}
+		var n int
+		if err := s.queryRow(`SELECT COUNT(*) FROM weapons`).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("weapon rows after the fenced read = %d (%v), want 1", n, err)
+		}
+		if got := pendingAfter(t, s); got != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
+		}
+	})
+}
+
 // pendingAfter is the store's queue length (0 outside Manual mode's
 // pending window).
 func pendingAfter(t *testing.T, s *Store) int64 {

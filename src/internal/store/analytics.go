@@ -334,19 +334,26 @@ func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 // rules.
 // setConfigPayload is SetConfig's op payload: the rule values, the four
 // loadout definitions and the prospective fingerprints, owned by the op
-// from enqueue on.
+// from enqueue on. Every field is exported because the record carries the
+// payload: a Durable op is journaled and replayed from the JSON alone
+// (kinds.go), so nothing the apply needs may stay unexported.
 type setConfigPayload struct {
-	c         models.AnalysisConfig
-	loadouts  models.BuyLoadouts
-	fpsByRate map[float64]map[string]string
+	C         models.AnalysisConfig
+	Loadouts  models.BuyLoadouts
+	FPSByRate map[float64]map[string]string
 }
 
 // applySetConfig upserts the analysis_config row AND the buy-loadout
 // definitions, publishes the fingerprints and bumps the metrics the rule
 // change reaches — all in one transaction (the method's doc below is the
-// statement of why).
+// statement of why). It reads nothing mutable outside its own
+// transaction: the payload carries every input, so a replayed record
+// writes exactly what the enqueue-time state would have (plan 7 Phase
+// 7(c)). Its only failures are I/O — the user-facing value validation
+// lives in AnalyticsService.SetAnalysisConfig, before the save is ever
+// called — so nothing expected can fail here with ackOnly.
 func applySetConfig(tx *sql.Tx, p *setConfigPayload) error {
-	c, loadouts, fpsByRate := p.c, p.loadouts, p.fpsByRate
+	c, loadouts, fpsByRate := p.C, p.Loadouts, p.FPSByRate
 	if _, err := tx.Exec(
 		`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
 		 VALUES (1, ?, ?)
@@ -356,11 +363,20 @@ func applySetConfig(tx *sql.Tx, p *setConfigPayload) error {
 	); err != nil {
 		return fmt.Errorf("couldn't save the parameters: %w", err)
 	}
-	for key, v := range settingsOf(c) {
+	// Sorted insert order: reproducible writes (the same reasoning as
+	// writePricesTx), so a replayed record writes the settings rows in
+	// the order the enqueue-time save did instead of a map's whim.
+	settings := settingsOf(c)
+	keys := make([]string, 0, len(settings))
+	for key := range settings {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
 		if _, err := tx.Exec(
 			`INSERT INTO analysis_settings (key, value) VALUES (?, ?)
 			 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-			key, v,
+			key, settings[key],
 		); err != nil {
 			return fmt.Errorf("couldn't save the parameters: %w", err)
 		}
@@ -409,12 +425,26 @@ var setConfigWrites = []string{
 // stamp would keep matching the pre-save row and read fresh under the old
 // rules.
 //
-// It is one Derived op (the rule rows are re-derivable from a defaults
-// seed and a re-save), unkeyed: each save's answer is read back by its
-// own caller, so two saves must never coalesce into one.
+// It is one Durable op, unkeyed: a rules save is user input that no
+// recompute can produce again (plan 2.2 — the class note in
+// writeback's rules), so a save pending at shutdown is journaled and
+// flushed, never discarded. Each save's answer is read back by its own
+// caller, so two saves must never coalesce into one.
+//
+// CLASS (plan 7 Phase 7): admitted through admit with ackOnly — the
+// caller returns once the journal record has fsynced instead of waiting
+// on the op's ticket. There is no store-side validation to move into
+// the admission: every user-facing refusal on this path (the value
+// bounds, the loadout thresholds and sides, the carry caps) runs in
+// AnalyticsService.SetAnalysisConfig BEFORE the save is called, so
+// build constructs the op and the enqueue is the whole admission. What
+// the caller reads back — the stored pair this returns — comes from the
+// fenced reads below (read-your-writes, the SaveComponent pattern), so
+// this call still observes its own commit even though the admission
+// does not wait for it.
 func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
-	p := &setConfigPayload{c: c, loadouts: loadouts, fpsByRate: fpsByRate}
-	if err := s.runOp(writeback.Derived("couldn't save the parameters", "", setConfigWrites, p, applySetConfig)); err != nil {
+	p := &setConfigPayload{C: c, Loadouts: loadouts, FPSByRate: fpsByRate}
+	if err := admitOp(s, "set-config", "couldn't save the parameters", "", setConfigWrites, p, applySetConfig, ackOnly); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
 	cfg, err := s.GetConfig()

@@ -54,8 +54,11 @@ import (
 //	zone_sets        zone set name free (checkNameFree)
 //	map_zone_selection a zone-set select (set/clear active)
 //	jobs             the job-exists refusal (CancelJob, UpdateJob, SetJobMatch)
-//	matches          match sha256 UNIQUE (matchSHAFree) and the
-//	                 match-exists refusal (SetMatchStatus, DeleteMatchData)
+//	matches          match sha256 UNIQUE (matchSHAFree), the match-exists
+//	                 refusal (SetMatchStatus, DeleteMatchData) and the
+//	                 row-exists refusals of the import facts (matchExistsGate)
+//	equipment_prices ApplyExtraction's merge read (the price/side compare)
+//	weapons          ApplyExtraction's merge read (the weapon-fact compare)
 //
 // NOT on this list: plugins. The plan's row for "plugin name UNIQUE"
 // cites a `name TEXT UNIQUE` column schema.sql does not have (the
@@ -72,10 +75,10 @@ import (
 // columns Derived writes that a validator reads are the written
 // justifications in TestValidatorsVsDerivedWrites.
 var validationReadTables = []string{
-	"components", "component_refs", "jobs", "layout_placements",
-	"map_zone_selection", "matches", "metric_deps", "metrics",
-	"query_history", "plugins", "report_templates", "saved_queries",
-	"zone_sets",
+	"components", "component_refs", "equipment_prices", "jobs",
+	"layout_placements", "map_zone_selection", "matches", "metric_deps",
+	"metrics", "query_history", "plugins", "report_templates",
+	"saved_queries", "weapons", "zone_sets",
 }
 
 // admitLocks is an admission's lock set: the tables its validation reads
@@ -135,10 +138,17 @@ var (
 	jobExistsReads = []string{"jobs"}
 	// CreateMatchRow's match sha256 UNIQUE refusal (matchSHAFree).
 	matchSHAFreeReads = []string{"matches"}
-	// The match-exists refusal of SetMatchStatus and DeleteMatchData —
-	// the same reason as jobExistsReads: their applies report an unknown
-	// id as notFound, which with ackOnly has no caller to reach.
+	// The match row-exists refusal, served by the one matchExistsGate:
+	// SetMatchStatus and DeleteMatchData (lifecycle transitions) and
+	// SaveExtracted and SetPositionMeta (import facts) all answer an
+	// unknown id from inside the admission, because with ackOnly their
+	// applies' not-found answers have no caller to reach.
 	matchExistsReads = []string{"matches"}
+	// ApplyExtraction's merge reads: the stored price/side and weapon facts
+	// the run compares against — the read half of its read-modify-write,
+	// answered on the fenced surface inside the admission so the "it
+	// differs" decision and the enqueue are one critical section.
+	extractionReads = []string{"equipment_prices", "weapons"}
 )
 
 // isValidationReadTable reports whether any validation reads table.
