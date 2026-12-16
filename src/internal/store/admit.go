@@ -53,8 +53,9 @@ import (
 //	report_templates report template title UNIQUE and the row-exists refusal
 //	zone_sets        zone set name free (checkNameFree)
 //	map_zone_selection a zone-set select (set/clear active)
-//	jobs             CancelJob's job-exists refusal
-//	matches          match sha256 UNIQUE (matchSHAFree)
+//	jobs             the job-exists refusal (CancelJob, UpdateJob, SetJobMatch)
+//	matches          match sha256 UNIQUE (matchSHAFree) and the
+//	                 match-exists refusal (SetMatchStatus, DeleteMatchData)
 //
 // NOT on this list: plugins. The plan's row for "plugin name UNIQUE"
 // cites a `name TEXT UNIQUE` column schema.sql does not have (the
@@ -127,10 +128,17 @@ var (
 	savedQueryReads = []string{"saved_queries"}
 	// DeleteQueryHistory's row-exists refusal.
 	queryHistoryReads = []string{"query_history"}
-	// CancelJob's job-exists refusal.
+	// The job-exists refusal of the three lifecycle transitions that
+	// answer from inside the admission (CancelJob, UpdateJob,
+	// SetJobMatch): the apply's notFound cannot reach an ackOnly caller,
+	// so an unknown id is refused before the op exists.
 	jobExistsReads = []string{"jobs"}
 	// CreateMatchRow's match sha256 UNIQUE refusal (matchSHAFree).
 	matchSHAFreeReads = []string{"matches"}
+	// The match-exists refusal of SetMatchStatus and DeleteMatchData —
+	// the same reason as jobExistsReads: their applies report an unknown
+	// id as notFound, which with ackOnly has no caller to reach.
+	matchExistsReads = []string{"matches"}
 )
 
 // isValidationReadTable reports whether any validation reads table.
