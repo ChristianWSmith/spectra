@@ -170,6 +170,11 @@ var noWaitKinds = map[string]bool{
 	// Layout placements.
 	"set-placements":   true,
 	"reset-placements": true,
+	// User components and the edited-builtin overrides.
+	"save-component":          true,
+	"delete-component":        true,
+	"save-builtin-override":   true,
+	"delete-builtin-override": true,
 }
 
 // waitsForApply reports whether admit waits for this op to commit before

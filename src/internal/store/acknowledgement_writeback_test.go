@@ -105,6 +105,30 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 			},
 		},
 		{
+			name: "delete a component",
+			seed: func(s *Store) error {
+				if _, err := s.SaveComponent("", "to-delete", "<p>x</p>", ComponentRefs{}); err != nil {
+					return err
+				}
+				_, err := s.GetComponent("to-delete")
+				return err
+			},
+			write: func(s *Store) error { return s.DeleteComponent("to-delete") },
+			read:  func(s *Store) error { _, err := s.ListComponents(); return err },
+		},
+		{
+			name: "restore a builtin override",
+			seed: func(s *Store) error {
+				if _, err := s.SaveBuiltinOverride("builtin-panel", "<p>edited</p>"); err != nil {
+					return err
+				}
+				_, err := s.GetBuiltinOverride("builtin-panel")
+				return err
+			},
+			write: func(s *Store) error { return s.DeleteBuiltinOverride("builtin-panel") },
+			read:  func(s *Store) error { _, err := s.ListBuiltinOverrides(); return err },
+		},
+		{
 			name: "delete a saved query",
 			seed: func(s *Store) error {
 				_, err := s.SaveQuery("to-delete", "SELECT 1", "")
