@@ -12,6 +12,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Metrics are raw SQL.
@@ -345,7 +346,8 @@ func RawScopes(st *store.Store, binds []string) ([]store.RawScope, error) {
 // The run seam (ReadGate.run) passes a context and nothing else, so the
 // stamp rides the context: the gate takes it after the unit's inputs are
 // fresh and just before the statement runs, and the store re-reads it inside
-// its own transaction (ReplaceRawMetricValuesIfUnmoved) before it writes. A
+// its own transaction (the stamped apply of EnqueueRawMetricValues) before
+// it writes. A
 // RunRaw called without it (the eager test reference) simply stores as it
 // always did.
 type unitStampKey struct{}
@@ -430,30 +432,52 @@ func ComputeRaw(ctx context.Context, st *store.Store, metricID int64, version in
 }
 
 // RunRaw executes one raw statement for one scope and replaces that scope's
-// stored rows: ComputeRaw's rows, then the synchronous store. A stamp that
-// has moved since the read gate took it also writes nothing: the write that
-// moved it (a mark behind, a match joining the unit's pool) has already
-// invalidated this result, so the unit stays behind for its next read. The
-// moved check runs inside the store's own transaction, so no write can slip
-// between the check and the store.
+// stored rows: EnqueueRunRaw's compute-and-enqueue, then the wait that makes
+// it synchronous. A stamp that has moved since the read gate took it also
+// writes nothing: the write that moved it (a mark behind, a match joining the
+// unit's pool) has already invalidated this result, so the unit stays behind
+// for its next read. The moved check runs inside the store's own transaction,
+// so no write can slip between the check and the store.
 //
-// The sweep, the eager test reference and the gate's tests keep calling
-// this synchronous form (plan 5.1); the read gate's own run path (plan
-// 5.6/5.8) stores through StoreRawMetricValuesBack instead and does not
-// wait for the commit.
+// The sweep and the gate's tests keep calling this synchronous form
+// (plan 5.1); the read gate's own run path (plan 5.6/5.8) stores through
+// StoreRawMetricValuesBack instead and does not wait for the commit, and
+// the eager test reference takes EnqueueRunRaw and waits its tickets in
+// one place at the end.
 func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error {
-	rows, err := ComputeRaw(ctx, st, metricID, version, expr, scope)
+	tk, err := EnqueueRunRaw(ctx, st, metricID, version, expr, scope)
 	if err != nil {
 		return err
 	}
+	if werr := tk.Wait(); werr != nil {
+		return fmt.Errorf("couldn't save the metric values: %w", werr)
+	}
+	return nil
+}
+
+// EnqueueRunRaw is RunRaw with the commit wait factored out (the shared
+// non-waiting path the two take): ComputeRaw's rows, then the store
+// enqueued as a Derived op and returned as its ticket. RunRaw waits on
+// that ticket, so its store precedes its return; a caller that stores a
+// metric's units in a row (the eager test reference) collects the tickets
+// and waits once at the end, which lets the writer batch their commits
+// instead of paying one WAL fsync per unit. Nothing else is split: the
+// compute — gate, career-rollup fence, statement, moved check — is the
+// same call, and the ticket's Wait returns the store failure with the
+// same wording RunRaw returns, so a deferred wait loses no error.
+func EnqueueRunRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) (writeback.Ticket, error) {
+	rows, err := ComputeRaw(ctx, st, metricID, version, expr, scope)
+	if err != nil {
+		return writeback.Ticket{}, err
+	}
 	if stamp, ok := unitStampFrom(ctx); ok {
-		// The moved check runs INSIDE the store's transaction (see
-		// ReplaceRawMetricValuesIfUnmoved): a write that landed while the
+		// The moved check runs INSIDE the store's transaction (the
+		// stamp field of replaceRawValuesPayload): a write that landed while the
 		// statement ran has already invalidated this result, so nothing is
 		// stored and the unit reads behind for its next read.
-		return st.ReplaceRawMetricValuesIfUnmoved(metricID, version, scope, rows, stamp)
+		return st.EnqueueRawMetricValues(metricID, version, scope, rows, &stamp)
 	}
-	return st.ReplaceRawMetricValues(metricID, version, scope, rows)
+	return st.EnqueueRawMetricValues(metricID, version, scope, rows, nil)
 }
 
 // runRawBack is the read gate's DEFAULT run (plan 5.6 and 5.8): the rows

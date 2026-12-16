@@ -141,6 +141,61 @@ func (s *scan) markTestInfra() {
 			s.infra[k] = true
 		}
 	}
+	// A test-support function that only DELEGATES to infrastructure is
+	// infrastructure too: the synchronous wrapper over a batched path, whose
+	// body is a call into already-classified test support and production
+	// calls. Marking it re-seeds the forward reach — what it calls becomes
+	// infrastructure as well (the moved-checked store the wrapper used to
+	// reach directly) — so iterate to a fixpoint. A wrapper with no
+	// delegated call is not covered, and classify still reports an
+	// unreached or test-only function on its own callers, so nothing dead
+	// hides here.
+	for {
+		changed := false
+		for fn := range s.testRes.CallGraph.Nodes {
+			k, ok := s.fnKey(fn)
+			if !ok || s.prodSet[k] || s.infra[k] {
+				continue
+			}
+			delegated := 0
+			wrapped := true
+			node := s.testRes.CallGraph.Nodes[fn]
+			if node == nil {
+				continue
+			}
+			for _, e := range node.Out {
+				if e.Site == nil {
+					continue
+				}
+				callee := e.Site.Common().StaticCallee()
+				if callee == nil {
+					continue
+				}
+				ck, ok := s.fnKey(callee)
+				if !ok || s.prodSet[ck] {
+					continue // untracked or production: not delegation
+				}
+				if !s.infra[ck] {
+					wrapped = false
+					break
+				}
+				delegated++
+			}
+			if !wrapped || delegated == 0 {
+				continue
+			}
+			s.infra[k] = true
+			changed = true
+			for r := range staticReach(s.testRes.CallGraph, []*ssa.Function{fn}) {
+				if rk, ok := s.fnKey(r); ok {
+					s.infra[rk] = true
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
 }
 
 var byteSliceType = types.NewSlice(types.Typ[types.Byte])

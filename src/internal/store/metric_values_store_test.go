@@ -422,7 +422,7 @@ func TestWholeVersionBumpDuringStoreReadsBehind(t *testing.T) {
 	one := 1.0
 	rows := []RawMetricRow{{SubjectKey: "76561198000000003", Value: &one}}
 	// Store under the plan's pre-bump version, the way RunRaw does.
-	if err := s.ReplaceRawMetricValuesIfUnmoved(m.ID, m.Version, scope, rows, stamp); err != nil {
+	if err := s.replaceRawMetricValues(m.ID, m.Version, scope, rows, &stamp); err != nil {
 		t.Fatalf("store: %v", err)
 	}
 	if n := storedCount(t, s, m.ID); n != 1 {
