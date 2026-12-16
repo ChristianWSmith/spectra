@@ -1,8 +1,11 @@
 package store
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // TestReadPoolServesDuringWrite pins why the read pool exists: the write
@@ -19,6 +22,13 @@ func TestReadPoolServesDuringWrite(t *testing.T) {
 	id, err := s.CreateMatchRow("readpool.dem", "deadbeef", 42)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	// CreateMatchRow is ack-only: settle it (Manual mode) so the reads'
+	// fences below have no pending op to wait on — the point of the
+	// test is that reads never queue behind the held transaction, not
+	// that they wait for a seed the held transaction blocks.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle the seed: %v", err)
 	}
 
 	tx, err := s.db.Begin()

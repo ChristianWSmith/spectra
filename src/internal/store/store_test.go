@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -133,6 +134,12 @@ func saveTestMatch(t *testing.T, s *Store, path, sha string, at time.Time) int64
 	// analyzed match stamps it itself — see stampAnalyzedDerivations.
 	if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
+	}
+	// SaveExtracted and the status flip are ack-only ops (Manual mode):
+	// settle them so every direct fixture write below (and the metric
+	// SQL the assertions run) sees the extracted rows and roster.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle the seed: %v", err)
 	}
 	return id
 }

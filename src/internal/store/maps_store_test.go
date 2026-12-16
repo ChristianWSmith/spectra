@@ -1,8 +1,11 @@
 package store
 
 import (
+	"context"
 	"slices"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // seedMapMatch inserts a match row with the given raw map, round count and
@@ -12,6 +15,11 @@ func seedMapMatch(t *testing.T, s *Store, sha, mapName string, rounds int, statu
 	id, err := s.CreateMatchRow("/demos/"+sha+".dem", sha, 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	// CreateMatchRow is ack-only: the row applies at a fence (Manual
+	// mode), and the direct UPDATE below must see it.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle the match row: %v", err)
 	}
 	if _, err := s.db.Exec(`UPDATE matches SET map = ?, real_rounds = ? WHERE id = ?`, mapName, rounds, id); err != nil {
 		t.Fatalf("seed map: %v", err)

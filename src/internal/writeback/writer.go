@@ -277,6 +277,13 @@ func (w *Writer) Replay(seq uint64, op Op) error {
 			e.snapshot, e.snapshotOK = snap, true
 		}
 	}
+	// Manual mode: Replay waits on this entry below, so raise the apply
+	// target to its seq — Replay IS the ask (plan 3.5 step 5's wait),
+	// and without it the loop never runs the record and Open deadlocks
+	// (found by the plan 5.9 manual-mode suite pass).
+	if w.opts.Mode == Manual && w.applyTarget < seq {
+		w.applyTarget = seq
+	}
 	w.queue = append(w.queue, e)
 	for _, t := range op.Writes {
 		m := w.byTable[t]
@@ -936,6 +943,12 @@ func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64) (time.D
 		}
 	}
 	t0 := time.Now()
+	// Crash injection (plan 5.9 scenario 3, "killed during commit"):
+	// with SPECTRA_TEST_CRASH_POINT=inside-commit armed, the process
+	// stops while COMMIT runs — the one point none of the three
+	// synchronous stops can reach (they fire before it or after it).
+	// Inert in production: one testing.Testing() read.
+	crashDuringCommit()
 	cerr := tx.Commit()
 	return time.Since(t0), cerr
 }

@@ -92,6 +92,12 @@ jobs:
         run: |
           make vet
           make test
+          # Second pass (write-back plan 5.9): the same suite with the
+          # write-back writer in Manual mode — pending ops apply only when
+          # a read fences on them, so a test that passes only because a
+          # write happened to be persisted fails here. Opt-in locally
+          # (`make test WRITEBACK=manual`); CI always runs both passes.
+          make test WRITEBACK=manual
 
       - name: Artifact name
         id: artifact

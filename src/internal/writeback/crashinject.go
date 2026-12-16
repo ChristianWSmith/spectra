@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
 // The crash-injection seam (write-back plan 7, step 3.7): an env-gated
@@ -22,7 +23,7 @@ import (
 // in a shipped binary, so production cost is one bool read per check —
 // the hook returns before the environment is ever touched.
 //
-// The three points (the values SPECTRA_TEST_CRASH_POINT takes):
+// The points (the values SPECTRA_TEST_CRASH_POINT takes):
 //
 //	CrashAfterJournal  writer.enqueueGated, right after the journal fsync
 //	                   that acknowledges a Durable op and before anything
@@ -36,6 +37,9 @@ import (
 //	                   durable_seq commits — the rows and the markers are
 //	                   durable and the journal still holds the records
 //	                   (truncation happens at the next Open).
+//	CrashInsideCommit  writer.markAndCommit, while tx.Commit runs — the
+//	                   stop is asynchronous (crashDuringCommit), the one
+//	                   shape no synchronous stop at that site can take.
 //
 // On the stop itself: the hook prints one marker line and then kills
 // the process — SIGKILL on unix (crashstop_unix.go), and on Windows it
@@ -56,6 +60,12 @@ const (
 	// CrashAfterCommit stops right after a durable batch's commit,
 	// before any journal truncation (writer.runBatch, post-commit).
 	CrashAfterCommit = "after-commit"
+	// CrashInsideCommit stops WHILE a batch's COMMIT runs
+	// (writer.markAndCommit, before tx.Commit): the one point the
+	// synchronous stops above cannot reach — they fire before the
+	// commit starts (mid-batch) or after it returns (after-commit).
+	// Plan 5.9 scenario 3, "killed during commit".
+	CrashInsideCommit = "inside-commit"
 )
 
 // crashMarker is the line the hook prints before it stops, so the
@@ -79,4 +89,34 @@ func crashAt(point string) {
 	// SIGKILL right after it cannot lose the line.
 	_, _ = fmt.Fprintf(os.Stdout, "%s %s\n", crashMarker, point)
 	stopForCrash()
+}
+
+// commitCrashDelay is how long CrashInsideCommit waits after its marker
+// before stopping. tx.Commit starts within microseconds of the hook
+// returning, so a delay of this size lands the stop inside the commit's
+// write when the batch is sized for it (a commit of several
+// milliseconds' worth of frames), and just after it for an unsized
+// batch — the all-in outcome the scenario accepts either way.
+const commitCrashDelay = time.Millisecond
+
+// crashDuringCommit arms the inside-COMMIT stop for the batch
+// markAndCommit is about to commit: the SAME guards as crashAt
+// (testing.Testing() first — one bool read in production — then the
+// keyed env read), then the marker line, then an ASYNCHRONOUS stop.
+// The asynchrony is the point: a stop fired synchronously at this site
+// would land before tx.Commit runs or after it returns, never inside
+// it, and only a kill while COMMIT is in flight can leave SQLite to
+// settle a torn transaction (plan 5.9 scenario 3).
+func crashDuringCommit() {
+	if !testing.Testing() {
+		return
+	}
+	if os.Getenv(CrashPointEnv) != CrashInsideCommit {
+		return
+	}
+	_, _ = fmt.Fprintf(os.Stdout, "%s %s\n", crashMarker, CrashInsideCommit)
+	go func() {
+		time.Sleep(commitCrashDelay)
+		stopForCrash()
+	}()
 }

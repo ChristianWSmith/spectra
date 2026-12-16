@@ -12,12 +12,14 @@ package store
 // below read it as the reference order.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // seedListRow inserts a bare lifecycle row — status queued, no teams, no
@@ -29,6 +31,12 @@ func seedListRow(t *testing.T, s *Store, n int, at *time.Time) int64 {
 	id, err := s.CreateMatchRow(fmt.Sprintf("/d/pg/%04d.dem", n), fmt.Sprintf("sha-pg-%06d", n), 1024)
 	if err != nil {
 		t.Fatalf("CreateMatchRow(%d): %v", n, err)
+	}
+	// CreateMatchRow is ack-only: the row applies at a fence (Manual
+	// mode), and every direct UPDATE below (and in the callers) must
+	// see it.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle the match row: %v", err)
 	}
 	if at != nil {
 		if _, err := s.db.Exec(
