@@ -21,17 +21,21 @@ import (
 // audit (step 2.9, built separately) is the dynamic twin of this rule.
 func TestValidatorsVsDerivedWrites(t *testing.T) {
 	validators := map[string][]string{
-		"metric save":       metricSaveReads,
-		"metric delete":     metricDeleteReads,
-		"metric enable":     metricEnableReads,
-		"metric hold":       metricHoldReads,
-		"component save":    componentSaveReads,
-		"zone set save":     zoneSetSaveReads,
-		"zone set select":   zoneSetSelectReads,
-		"report template":   reportTemplateReads,
-		"saved query":       savedQueryReads,
-		"cancel job exists": jobExistsReads,
-		"match sha free":    matchSHAFreeReads,
+		"metric save":           metricSaveReads,
+		"metric delete":         metricDeleteReads,
+		"metric enable":         metricEnableReads,
+		"metric hold":           metricHoldReads,
+		"component save":        componentSaveReads,
+		"zone set save":         zoneSetSaveReads,
+		"zone set select":       zoneSetSelectReads,
+		"report template":       reportTemplateReads,
+		"saved query":           savedQueryReads,
+		"cancel job exists":     jobExistsReads,
+		"match sha free":        matchSHAFreeReads,
+		"plugin row exists":     pluginRowReads,
+		"plugin metric names":   pluginMetricCollisionReads,
+		"plugin component name": pluginComponentNameReads,
+		"plugin component refs": pluginRefsReads,
 	}
 
 	// Derived tenants (plan 2.1) with the table set their op declares.

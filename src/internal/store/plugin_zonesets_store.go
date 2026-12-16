@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file writes a plugin's zone sets (origin 'plugin', plugin_id = the plugin). They follow the
@@ -23,7 +24,8 @@ func (s *Store) CheckPluginZoneSetNames(pluginID string, names []string) error {
 }
 
 // checkPluginZoneSetNames is the name check over an arbitrary read
-// surface: the fence before the enqueue, the batch's transaction inside
+// surface: the admission's fenced surface (ReplacePluginZoneSets runs it
+// inside its admission, plan 4.5 item 1), the batch's transaction inside
 // the apply.
 func checkPluginZoneSetNames(q rowQuerier, pluginID string, names []string) error {
 	for _, name := range names {
@@ -206,8 +208,11 @@ func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet
 // set whose name and map the plugin already held keeps its id, so a map that selected it keeps the
 // selection across a reinstall. A set the new bundle drops (or moves to another map) is deleted, and
 // its selection goes with it (ON DELETE CASCADE), so its map falls back. It runs in one op.
-// Run it after CheckPluginZoneSetNames — it runs that check itself, on the fence, before the write is
-// enqueued.
+// The name check runs INSIDE the admission (plan 4.5 item 1): the refusal and the enqueue are one
+// critical section, so a name taken in between can never clobber a foreign set — admitLocks' fence on
+// zone_sets is what keeps the apply's own copy of the check from disagreeing. The admission is
+// ackOnly (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets, at the journal record's
+// fsync.
 func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) error {
 	valid := make([]models.ZoneSet, 0, len(sets))
 	for _, set := range sets {
@@ -217,26 +222,26 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 		}
 		valid = append(valid, v)
 	}
-	names := make([]string, len(valid))
-	for i, v := range valid {
-		names[i] = v.Name
-	}
-	if err := s.CheckPluginZoneSetNames(pluginID, names); err != nil {
-		return err
-	}
 	p := pluginZoneSetsOp{PluginID: pluginID, Sets: valid, out: &pluginZoneSetsResult{}}
 	p.IDs = s.ids.nextN(fencedReads{s}, "zone_sets", len(valid))
-	if err := admitOp(s, "plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets); err != nil {
-		return err
-	}
-	return nil
+	return s.admit(admitLocks(pluginZoneSetWrites, zoneSetSaveReads...), func() (writeback.Op, error) {
+		names := make([]string, len(valid))
+		for i, v := range valid {
+			names[i] = v.Name
+		}
+		if err := checkPluginZoneSetNames(fencedReads{s}, pluginID, names); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets), nil
+	}, ackOnly)
 }
 
 // DeletePluginZoneSets removes every zone set a plugin supplied (its disable and its remove). The
 // maps that selected one fall back to their extracted set (the selection cascades).
+// ackOnly (plan 7 Phase 7(e)): its apply has no refusal to raise.
 func (s *Store) DeletePluginZoneSets(pluginID string) error {
 	p := pluginZoneSetsDeleteOp{PluginID: pluginID, out: &pluginZoneSetsResult{}}
-	if err := admitOp(s, "plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets); err != nil {
+	if err := admitOp(s, "plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets, ackOnly); err != nil {
 		return err
 	}
 	return nil

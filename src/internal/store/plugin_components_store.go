@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // PluginComponentDef is one component a plugin supplies: its name and its Svelte source. The source is
@@ -18,15 +20,16 @@ type PluginComponentDef struct {
 // CheckPluginComponentNames refuses an install whose component names clash with a built-in component,
 // with one of yours, or with a component another plugin supplies. A name the same plugin already holds is
 // its own (a reinstall replaces it). Nothing is written. The read runs on the fence, and
-// ReplacePluginComponents' apply re-runs the same check on its own transaction (the RMW read moved into
+// ReplacePluginComponents runs the same check inside its admission (plan 4.5 item 1), and its
+// apply re-runs the same check on its own transaction (the RMW read moved into
 // the op), so a name taken between the check and the apply can never clobber a foreign component.
 func (s *Store) CheckPluginComponentNames(pluginID string, defs []PluginComponentDef) error {
 	return checkPluginComponentNames(fencedReads{s}, pluginID, defs)
 }
 
 // checkPluginComponentNames is the name check over an arbitrary read
-// surface: the fence before the enqueue, the batch's transaction inside
-// the apply.
+// surface: the admission's fenced surface, the batch's transaction
+// inside the apply.
 func checkPluginComponentNames(q rowQuerier, pluginID string, defs []PluginComponentDef) error {
 	for _, d := range defs {
 		var origin, owner string
@@ -52,6 +55,10 @@ func checkPluginComponentNames(q rowQuerier, pluginID string, defs []PluginCompo
 // pluginComponentWrites is every table the replace and the delete write:
 // the component rows and the reference rows recorded against them.
 var pluginComponentWrites = []string{"components", "component_refs"}
+
+// pluginComponentNameReads is the install name gate's read set (admit.go's
+// naming): the component rows a bundled name must not land on.
+var pluginComponentNameReads = []string{"components"}
 
 // pluginComponentsOp is ReplacePluginComponents' payload;
 // pluginComponentsDeleteOp is DeletePluginComponents'. Both carry the
@@ -113,24 +120,29 @@ func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginCompone
 }
 
 // ReplacePluginComponents writes one plugin's component rows, replacing whatever the plugin held before.
-// Run it after CheckPluginComponentNames — it runs that check itself, on the fence, before the write is
-// enqueued.
+// The name check runs INSIDE the admission (plan 4.5 item 1): the refusal and the enqueue are one
+// critical section, so a name taken in between can never clobber a foreign component — admitLocks'
+// fence on components is what keeps the apply's own copy of the check from ever disagreeing. The
+// admission is ackOnly (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets, at the
+// journal record's fsync.
 func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentDef) error {
-	if err := s.CheckPluginComponentNames(pluginID, defs); err != nil {
-		return err
-	}
 	p := pluginComponentsOp{PluginID: pluginID, Defs: defs, out: &pluginComponentsResult{}}
 	p.IDs = s.ids.nextN(fencedReads{s}, "components", len(defs))
-	if err := admitOp(s, "plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents); err != nil {
-		return err
-	}
-	return nil
+	return s.admit(admitLocks(pluginComponentWrites, pluginComponentNameReads...), func() (writeback.Op, error) {
+		if err := checkPluginComponentNames(fencedReads{s}, pluginID, defs); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents), nil
+	}, ackOnly)
 }
 
 // DeletePluginComponents removes every component a plugin supplied (its disable and its remove).
+// ackOnly (plan 7 Phase 7(e)): its apply has no refusal to raise — the
+// deletes key on the plugin id alone — so the call returns at the
+// acknowledgement.
 func (s *Store) DeletePluginComponents(pluginID string) error {
 	p := pluginComponentsDeleteOp{PluginID: pluginID, out: &pluginComponentsResult{}}
-	if err := admitOp(s, "plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents); err != nil {
+	if err := admitOp(s, "plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents, ackOnly); err != nil {
 		return err
 	}
 	return nil
@@ -167,8 +179,8 @@ type PluginComponentRefRow struct {
 }
 
 // pluginComponentRefsGate refuses any name that is not a component the
-// plugin supplies, over an arbitrary read surface: the fence before the
-// enqueue, the batch's transaction inside the apply.
+// plugin supplies, over an arbitrary read surface: the admission's
+// fenced surface, the batch's transaction inside the apply.
 func pluginComponentRefsGate(q rowQuerier, pluginID string, rows []PluginComponentRefRow) error {
 	for _, r := range rows {
 		var origin, owner string
@@ -189,6 +201,13 @@ type pluginComponentRefsOp struct {
 	Rows     []PluginComponentRefRow
 	out      *pluginComponentRefsResult
 }
+
+// pluginRefsReads is the refs gate's read set (admit.go's naming): the
+// component rows the ownership rule reads. The op itself writes only
+// component_refs, so without naming components here its admission would
+// not fence on it — and the gate's answer (a name the plugin no longer
+// supplies) is exactly what a concurrent component write can move.
+var pluginRefsReads = []string{"components"}
 
 type pluginComponentRefsResult struct {
 	Err error
@@ -216,15 +235,16 @@ func applySetPluginComponentRefs(tx *sql.Tx, p pluginComponentRefsOp) error {
 }
 
 // SetPluginComponentRefs records the references of a plugin's components. Every name must be a component
-// that plugin supplies; any other name refuses the whole write. The gate runs on the fence before the
-// write is enqueued, and again inside the apply.
+// that plugin supplies; any other name refuses the whole write. The gate runs INSIDE the admission
+// (plan 4.5 item 1), so the refusal returns with no op in the queue and no concurrent component write
+// can land between the check and the enqueue (admitLocks fences on components); it runs again inside
+// the apply as the race backstop. ackOnly (plan 7 Phase 7(e)): the gate's refusal is the caller's.
 func (s *Store) SetPluginComponentRefs(pluginID string, rows []PluginComponentRefRow) error {
-	if err := pluginComponentRefsGate(fencedReads{s}, pluginID, rows); err != nil {
-		return err
-	}
 	p := pluginComponentRefsOp{PluginID: pluginID, Rows: rows, out: &pluginComponentRefsResult{}}
-	if err := admitOp(s, "plugin.components.refs", "plugin.components.refs", pluginID, []string{"component_refs"}, p, applySetPluginComponentRefs); err != nil {
-		return err
-	}
-	return nil
+	return s.admit(admitLocks([]string{"component_refs"}, pluginRefsReads...), func() (writeback.Op, error) {
+		if err := pluginComponentRefsGate(fencedReads{s}, pluginID, rows); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("plugin.components.refs", "plugin.components.refs", pluginID, []string{"component_refs"}, p, applySetPluginComponentRefs), nil
+	}, ackOnly)
 }

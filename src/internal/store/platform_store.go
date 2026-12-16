@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // This file is the M5 platform persistence surface: the declarative-plugin
@@ -141,9 +143,12 @@ const pluginCols = `id, name, version, path, hash, enabled, error, installed_at`
 
 // UpsertPlugin inserts or replaces one plugins-registry row keyed by id.
 // installed_at is refreshed on every upsert (reinstall time).
+// ackOnly (plan 7 Phase 7(e)): there is no refusal to lose — the
+// upsert's ON CONFLICT(id) is the only identity rule it answers to — so
+// the call returns at the journal record's fsync.
 func (s *Store) UpsertPlugin(row PluginRow) error {
 	p := pluginUpsertOp{Row: row, out: &pluginUpsertResult{}}
-	if err := admitOp(s, "plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert); err != nil {
+	if err := admitOp(s, "plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert, ackOnly); err != nil {
 		return err
 	}
 	return nil
@@ -239,30 +244,53 @@ func (s *Store) ListPluginRows() ([]PluginRow, error) {
 }
 
 // SetPluginEnabledRow toggles one registry row (ErrNotFound when absent).
-// The row's existence is checked on the fence before the op is
-// enqueued, so an unknown id returns ErrNotFound without touching the
-// writer; the apply's zero-row check is the race backstop.
+// The row's existence is the gate INSIDE the admission (plan 4.5 item
+// 1), so an unknown id returns ErrNotFound with no op in the queue and
+// a concurrent delete cannot slip between the check and this write —
+// the admission locks plugins and fences on it; the apply's zero-row
+// check (affectedOrNotFound) is the race backstop. ackOnly (plan 7
+// Phase 7(e)): the refusal the caller gets is the gate's.
 func (s *Store) SetPluginEnabledRow(id string, enabled bool) error {
-	if _, err := s.GetPluginRow(id); err != nil {
-		return err
-	}
 	p := pluginEnableOp{ID: id, Enabled: enabled, out: &pluginRowResult{}}
-	if err := admitOp(s, "plugin.enable", "plugin.enable", id, []string{"plugins"}, p, applyPluginEnable); err != nil {
-		return err
-	}
-	return nil
+	return s.admit(admitLocks([]string{"plugins"}, pluginRowReads...), func() (writeback.Op, error) {
+		if err := pluginRowExistsGate(fencedReads{s}, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("plugin.enable", "plugin.enable", id, []string{"plugins"}, p, applyPluginEnable), nil
+	}, ackOnly)
 }
 
 // DeletePluginRow removes one registry row (ErrNotFound when absent).
-// The row's existence is checked on the fence first (see
-// SetPluginEnabledRow).
+// The gate and the class are SetPluginEnabledRow's, inside the
+// admission and ackOnly (plan 7 Phase 7(e)).
 func (s *Store) DeletePluginRow(id string) error {
-	if _, err := s.GetPluginRow(id); err != nil {
-		return err
-	}
 	p := pluginDeleteOp{ID: id, out: &pluginRowResult{}}
-	if err := admitOp(s, "plugin.delete", "plugin.delete", id, []string{"plugins"}, p, applyPluginDelete); err != nil {
-		return err
+	return s.admit(admitLocks([]string{"plugins"}, pluginRowReads...), func() (writeback.Op, error) {
+		if err := pluginRowExistsGate(fencedReads{s}, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("plugin.delete", "plugin.delete", id, []string{"plugins"}, p, applyPluginDelete), nil
+	}, ackOnly)
+}
+
+// pluginRowReads is the registry row gate's read set (admit.go's
+// naming): the row an enable or a delete must find. plugins is not in
+// admit.go's validationReadTables — it carries no name UNIQUE and no
+// other validation reads it — so these admissions name it themselves.
+var pluginRowReads = []string{"plugins"}
+
+// pluginRowExistsGate is the registry row gate over an arbitrary read
+// surface: ErrNotFound when no row holds the id, the same wording the
+// apply's affectedOrNotFound backstop produces. It runs inside the
+// admission (the caller's refusal) and inside the apply.
+func pluginRowExistsGate(q rowQuerier, id string) error {
+	var one int
+	err := q.QueryRow(`SELECT 1 FROM plugins WHERE id = ?`, scrub(id)).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("couldn't load the plugin: %w", err)
 	}
 	return nil
 }
@@ -321,14 +349,15 @@ func applyPluginDelete(tx *sql.Tx, p pluginDeleteOp) error {
 // (it only comes back on a wipe) on the recipient's machine. The check is
 // the install-side guard for that one origin — user-vs-plugin name
 // collisions keep the upsert's existing behavior (pre-existing, out of
-// scope here). It is called BEFORE any write by ReplacePluginMetrics (the
-// choke point Install and SetEnabled both funnel through) and ahead of the
-// bundle copy by plugin.Manager.Install, so a refused install mutates
-// nothing; the error is user copy surfaced through errText verbatim.
-// The read runs on the fence, and ReplacePluginMetrics' apply re-runs
-// the same check on its own transaction (the RMW read moved into the
-// op), so a name taken between the check and the apply can never
-// overwrite a built-in.
+// scope here). It runs inside ReplacePluginMetrics' ADMISSION (the
+// choke point Install and SetEnabled both funnel through — plan 4.5
+// item 1, so the check and the enqueue are one critical section), and
+// plugin.Manager.Install calls this method ahead of the bundle copy, so
+// a refused install mutates nothing; the error is user copy surfaced
+// through errText verbatim. ReplacePluginMetrics' apply re-runs the
+// same check on its own transaction (the RMW read moved into the op),
+// and admitLocks' fence on pluginMetricCollisionReads is what keeps a
+// name taken in between from ever overwriting a built-in.
 func (s *Store) CheckBuiltinMetricCollisions(defs []PluginMetricDef) error {
 	if err := s.ensureMetricsTable(); err != nil {
 		return err
@@ -336,8 +365,12 @@ func (s *Store) CheckBuiltinMetricCollisions(defs []PluginMetricDef) error {
 	return checkBuiltinMetricCollisions(fencedReads{s}, defs)
 }
 
+// pluginMetricCollisionReads is the builtin-collision gate's read set
+// (admit.go's naming): the metrics rows a bundled name must not land on.
+var pluginMetricCollisionReads = []string{"metrics"}
+
 // checkBuiltinMetricCollisions is the collision check over an arbitrary
-// read surface: the fence before the enqueue, the batch's transaction
+// read surface: the admission's fenced surface, the batch's transaction
 // inside the apply.
 func checkBuiltinMetricCollisions(q rowQuerier, defs []PluginMetricDef) error {
 	for _, d := range defs {
@@ -479,31 +512,43 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 	if err := s.ensureMetricsTable(); err != nil {
 		return err
 	}
-	if err := s.CheckBuiltinMetricCollisions(defs); err != nil {
-		return err
-	}
-	// The run form is the expanded statement, the same one the save path stores: a macro
-	// metric that ran unexpanded would fail the gate at every run.
-	runs := make([]string, len(defs))
-	for i, d := range defs {
-		run, err := ExpandMetricMacros(d.Expr)
-		if err != nil {
-			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
-		}
-		runs[i] = run
-	}
-	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, Runs: runs, out: &pluginMetricsResult{}}
+	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, out: &pluginMetricsResult{}}
 	p.IDs = s.ids.nextN(fencedReads{s}, "metrics", len(defs))
-	if err := admitOp(s, "plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics); err != nil {
-		return err
-	}
-	return nil
+	// Both user-facing refusals run INSIDE the admission (plan 4.5 item
+	// 1), in the order the caller has always seen them: the builtin-
+	// collision check first (the upsert is keyed by name, so a bundled
+	// metric naming a BUILT-IN would silently overwrite the immutable
+	// built-in row), then the macro expansion that produces the run
+	// form. The apply re-runs the collision check on its transaction as
+	// the race backstop; admitLocks' fence on metrics is what keeps the
+	// two from disagreeing. ackOnly (plan 7 Phase 7(e)): the gate's
+	// refusal is the one the caller gets, at the journal record's fsync.
+	return s.admit(admitLocks(pluginMetricReplaceWrites, pluginMetricCollisionReads...), func() (writeback.Op, error) {
+		if err := checkBuiltinMetricCollisions(fencedReads{s}, defs); err != nil {
+			return writeback.Op{}, err
+		}
+		// The run form is the expanded statement, the same one the save path stores: a macro
+		// metric that ran unexpanded would fail the gate at every run.
+		runs := make([]string, len(defs))
+		for i, d := range defs {
+			run, err := ExpandMetricMacros(d.Expr)
+			if err != nil {
+				return writeback.Op{}, fmt.Errorf("couldn't save the plugin's metrics: %w", err)
+			}
+			runs[i] = run
+		}
+		p.Runs = runs
+		return writeback.Durable("plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics), nil
+	}, ackOnly)
 }
 
 // DeletePluginMetrics removes one plugin's metric rows (disable/remove).
+// ackOnly (plan 7 Phase 7(e)): its apply reads and writes only — no
+// refusal can come out of it — so the call returns at the
+// acknowledgement and the fence carries the delete to every reader.
 func (s *Store) DeletePluginMetrics(pluginID string) error {
 	p := pluginMetricsDeleteOp{PluginID: pluginID, out: &pluginMetricsResult{}}
-	if err := admitOp(s, "plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics); err != nil {
+	if err := admitOp(s, "plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics, ackOnly); err != nil {
 		return err
 	}
 	return nil
