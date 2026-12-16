@@ -6,6 +6,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // A metric statement runs on the read-only connection, so a write commits
@@ -222,6 +223,14 @@ func TestReadGateStoresAComputeWithNoWrite(t *testing.T) {
 	}
 	if len(rows) == 0 {
 		t.Fatalf("the read served no row(s) for a fact-only compute with no write, want the stored value")
+	}
+	// The compute's store op may still be pending (Manual mode): drive
+	// it before probing the PERSISTED freshness — UnitFresh deliberately
+	// skips the metric's own pending op (fenceMetricRead's upstream-
+	// closure exclusion), so the probe answers against the rows the
+	// store leaves behind, which the fence below makes exist.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence the compute's store: %v", err)
 	}
 	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || !fresh {
 		t.Fatalf("unit fresh = %v, %v after an untouched compute; want fresh", fresh, err)

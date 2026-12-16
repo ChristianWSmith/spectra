@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -102,6 +103,12 @@ func TestOpenReplaysUnappliedRecordsAndSeedsAboveEveryMarker(t *testing.T) {
 	if _, err := s.CreateJob("import", "/demos/next.dem"); err != nil {
 		t.Fatalf("create job: %v", err)
 	}
+	// CreateJob returns at its acknowledgement: batch_seq is written
+	// when the batch commits, so drive the pending op first (Manual
+	// mode) — the allocation under test happened at enqueue either way.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence: %v", err)
+	}
 	var after uint64
 	if err := s.db.QueryRow(`SELECT batch_seq FROM writeback_applied`).Scan(&after); err != nil {
 		t.Fatalf("batch_seq: %v", err)
@@ -138,6 +145,9 @@ func TestOpenReplaysUnappliedRecordsAndSeedsAboveEveryMarker(t *testing.T) {
 	}
 	if _, err := s2.CreateJob("import", "/demos/next2.dem"); err != nil {
 		t.Fatalf("create job: %v", err)
+	}
+	if err := s2.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence: %v", err)
 	}
 	var second uint64
 	if err := s2.db.QueryRow(`SELECT batch_seq FROM writeback_applied`).Scan(&second); err != nil {
@@ -218,6 +228,12 @@ func TestOpenTrimsAFullyAppliedUntrimmedJournal(t *testing.T) {
 	}
 	if _, err := s.CreateJob("import", "/demos/next.dem"); err != nil {
 		t.Fatalf("create job: %v", err)
+	}
+	// CreateJob returns at its acknowledgement: batch_seq is written
+	// when the batch commits, so drive the pending op first (Manual
+	// mode) — the allocation under test happened at enqueue either way.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence: %v", err)
 	}
 	var after uint64
 	if err := s.db.QueryRow(`SELECT batch_seq FROM writeback_applied`).Scan(&after); err != nil {

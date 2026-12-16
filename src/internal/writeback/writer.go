@@ -277,6 +277,13 @@ func (w *Writer) Replay(seq uint64, op Op) error {
 			e.snapshot, e.snapshotOK = snap, true
 		}
 	}
+	// Manual mode: Replay waits on this entry below, so raise the apply
+	// target to its seq — Replay IS the ask (plan 3.5 step 5's wait),
+	// and without it the loop never runs the record and Open deadlocks
+	// (found by the plan 5.9 manual-mode suite pass).
+	if w.opts.Mode == Manual && w.applyTarget < seq {
+		w.applyTarget = seq
+	}
 	w.queue = append(w.queue, e)
 	for _, t := range op.Writes {
 		m := w.byTable[t]
