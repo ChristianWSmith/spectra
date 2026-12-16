@@ -1,11 +1,13 @@
 package store
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // libraryUnitAnswer is the per-unit answer the library coverage gives one unit:
@@ -28,6 +30,11 @@ func TestUnitCoverageMatchesLibrary(t *testing.T) {
 	unready, err := s.CreateMatchRow("/d/uc-q.dem", "uc-q", 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	// CreateMatchRow is ack-only: the row applies at a fence (Manual
+	// mode), and the players insert below has a foreign key to it.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle the match row: %v", err)
 	}
 	for _, p := range []struct {
 		match int64

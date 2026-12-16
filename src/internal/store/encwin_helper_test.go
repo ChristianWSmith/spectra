@@ -1,7 +1,10 @@
 package store
 
 import (
+	"context"
+
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // testGeometryHash is the map geometry hash the test helper publishes and folds
@@ -20,5 +23,11 @@ func saveEncounterWindowsForTest(s *Store, matchID int64, wins []models.Encounte
 	if err := s.PublishMapGeometryHash(m.Map, testGeometryHash); err != nil {
 		return err
 	}
-	return s.WriteDerivation(matchID, EncounterBuildDerivation, fp+":"+testGeometryHash, wins, Stamped(ReplaceEncounterWindowsTx))
+	if err := s.WriteDerivation(matchID, EncounterBuildDerivation, fp+":"+testGeometryHash, wins, Stamped(ReplaceEncounterWindowsTx)); err != nil {
+		return err
+	}
+	// The derivation write is an op (Manual mode): settle it so a
+	// fixture deriving from the encounter rows in the same test (the
+	// aim facts' writer) sees them.
+	return s.Fence(context.Background(), writeback.AllTables)
 }

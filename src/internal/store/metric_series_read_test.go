@@ -21,10 +21,12 @@ package store
 //     denominators) surface as the metric semantics, not the SQL ones.
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // seedFreshMetricValue inserts ONE fresh stored value for a SEED metric —
@@ -192,6 +194,12 @@ func TestPlayerSeriesCountsOnlyReadyMatches(t *testing.T) {
 	// analyze stage leaves it, or there is nothing to serve.
 	if err := s.SetMatchStatus(outside, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	// The flip is ack-only (Manual mode): let its mark land BEFORE the
+	// refresh below, or the pending mark re-marks the row behind after
+	// the UPDATE and the recompute the comment describes never shows.
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence the flip: %v", err)
 	}
 	// The row a completed recompute writes for the ready match: fresh again,
 	// so the point is back — and only now that the match counts again.

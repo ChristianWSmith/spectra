@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"maps"
 	"math"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // counterStrafeRun returns the stored counter_strafe_rate statement's run form and
@@ -32,6 +34,12 @@ func seedWeaponFacts(t *testing.T, s *Store, facts []WeaponFact) {
 	t.Helper()
 	if _, err := s.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: facts}); err != nil {
 		t.Fatalf("apply weapon facts: %v", err)
+	}
+	// ApplyExtraction returns at its acknowledgement (Manual mode): the
+	// version-bump marking it performs must land before the assertions
+	// below read the metric's version (a raw read takes no fence).
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle the weapons import: %v", err)
 	}
 }
 
