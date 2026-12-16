@@ -359,6 +359,11 @@ func (w *Writer) enqueueGated(op Op) (Ticket, error) {
 			w.mu.Unlock()
 			return Ticket{err: jerr}, jerr
 		}
+		// Crash injection (plan 7, step 3.7): wait returned nil, so the
+		// record just landed fsynced — the acknowledgement point — and
+		// nothing has applied the op yet (Manual mode: the apply only
+		// starts at the Wait/Fence that follows this return).
+		crashAt(CrashAfterJournal)
 	}
 	return ticket, nil
 }
@@ -677,6 +682,14 @@ func (w *Writer) runBatch(batch []*entry) {
 			break
 		}
 		applied = append(applied, e)
+		// Crash injection (plan 7, step 3.7, "in the middle of a
+		// batch"): this op has applied inside the open transaction and
+		// ops of the SAME batch are still un-applied — the tx commits
+		// only after the loop, so a stop here loses it entirely and
+		// replay owes exactly these ops.
+		if len(applied) < len(batch) {
+			crashAt(CrashMidBatch)
+		}
 	}
 
 	// Commit the prefix that ran; with no prefix there is nothing to
@@ -703,6 +716,15 @@ func (w *Writer) runBatch(batch []*entry) {
 			}
 		}
 		commitDur, commitErr = w.markAndCommit(tx, markerSeq, durableSeq)
+		// Crash injection (plan 7, step 3.7, "after the commit and
+		// before truncation"): the rows and both markers are durable
+		// (markAndCommit returned nil) and the journal still holds this
+		// batch's records — truncation only ever runs at the next Open.
+		// A stop here must leave replay skipping every record of this
+		// batch via durable_seq, never applying one twice.
+		if commitErr == nil && durableSeq > 0 {
+			crashAt(CrashAfterCommit)
+		}
 		occupancy = time.Since(beginStart)
 		// The transaction is over (commit or rollback inside
 		// markAndCommit): hand the audit's pinned connection back
