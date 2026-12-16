@@ -670,7 +670,7 @@ func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
 // AppendQueryHistory records one console run (success or error) and trims
 // the table back to QueryHistoryCap newest entries. Durable (plan 2.2):
 // the history is persisted user data and its apply can only fail on I/O.
-// A no-wait tenant (admit.go's noWaitKinds): the caller returns once
+// An ackOnly admission (admit.go): the caller returns once
 // the record has fsynced, so an apply failure never reaches it — it
 // halts the writer and surfaces through the next fence on query_history
 // (the console's own history read) instead.
@@ -680,7 +680,7 @@ func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 	}
 	p := &appendQueryHistoryPayload{E: e, NewID: s.ids.next(fencedReads{s}, "query_history")}
 	return admitOp(s, "append-query-history", "couldn't save the query history", "",
-		[]string{"query_history"}, p, applyAppendQueryHistory)
+		[]string{"query_history"}, p, applyAppendQueryHistory, ackOnly)
 }
 
 // ListQueryHistory returns runs newest-first (limit ≤0 → cap).
@@ -761,7 +761,7 @@ func queryHistoryEntryExists(q rowQuerier, id int64) error {
 // this op is enqueued, so the row it deletes cannot disappear between
 // the check and the apply — which is what lets the caller's answer come
 // from the validate step now that the op no longer waits for its commit
-// (admit.go's noWaitKinds).
+// (admit.go).
 func (s *Store) DeleteQueryHistory(id int64) error {
 	p := &deleteQueryHistoryPayload{ID: id}
 	return s.admit(admitLocks([]string{"query_history"}, queryHistoryReads...), func() (writeback.Op, error) {
@@ -770,7 +770,7 @@ func (s *Store) DeleteQueryHistory(id int64) error {
 		}
 		return writeback.Durable("delete-query-history", "couldn't delete the query history entry", "",
 			[]string{"query_history"}, p, applyDeleteQueryHistory), nil
-	})
+	}, ackOnly)
 }
 
 // applyClearHistory wipes the console history through the op's own
@@ -786,7 +786,7 @@ func applyClearHistory(tx *sql.Tx, _ struct{}) error {
 // persisted user data and its apply can only fail on I/O.
 func (s *Store) ClearHistory() error {
 	return admitOp(s, "clear-query-history", "couldn't clear the query history", "",
-		[]string{"query_history"}, struct{}{}, applyClearHistory)
+		[]string{"query_history"}, struct{}{}, applyClearHistory, ackOnly)
 }
 
 // ---- saved queries (write handle; unique names) ----
@@ -877,8 +877,8 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // The name check runs inside the admission (plan 4.5 item 1), so the
 // refusal returns before any op exists; the stored row comes back from a
 // fenced read of the id the allocator reserved, which waits for this op
-// (read-your-writes) — the op itself is a no-wait tenant
-// (admit.go's noWaitKinds), so nothing here waits on its ticket.
+// (read-your-writes) — the op itself is an ackOnly admission
+// (admit.go), so nothing here waits on its ticket.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
 	newID := s.ids.next(fencedReads{s}, "saved_queries")
 	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: newID}
@@ -896,7 +896,7 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 		}
 		return writeback.Durable("save-query", "couldn't save the query", "",
 			[]string{"saved_queries"}, p, applySaveQuery), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return models.SavedQueryRow{}, err
 	}
 	return s.savedQueryByID(newID, "couldn't save the query")
@@ -974,8 +974,8 @@ func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
 //
 // Both refusals run inside the admission: the name check and the
 // row-exists check answer on the fence under the saved_queries lock, so
-// they are the caller's whole answer — a no-wait tenant
-// (admit.go's noWaitKinds) reads nothing out of the apply. The stored
+// they are the caller's whole answer — an ackOnly admission
+// (admit.go) reads nothing out of the apply. The stored
 // row comes back from the fenced read-back (read-your-writes).
 func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error) {
 	p := &updateQueryPayload{Q: q}
@@ -994,7 +994,7 @@ func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error
 		}
 		return writeback.Durable("update-query", "couldn't update the query", "",
 			[]string{"saved_queries"}, p, applyUpdateQuery), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return models.SavedQueryRow{}, err
 	}
 	return s.savedQueryByID(q.ID, "couldn't update the query")
@@ -1048,7 +1048,7 @@ func applyUpdateQuery(tx *sql.Tx, p *updateQueryPayload) error {
 //
 // The row-exists refusal runs inside the admission (plan 4.5 item 1),
 // on the fence under the saved_queries lock, so it is the caller's
-// whole answer: the op is a no-wait tenant (admit.go's noWaitKinds)
+// whole answer: the op is an ackOnly admission (admit.go)
 // and nothing here reads the apply's result.
 func (s *Store) DeleteQuery(id int64) error {
 	p := &deleteQueryPayload{ID: id}
@@ -1058,7 +1058,7 @@ func (s *Store) DeleteQuery(id int64) error {
 		}
 		return writeback.Durable("delete-query", "couldn't delete the query", "",
 			[]string{"saved_queries"}, p, applyDeleteQuery), nil
-	})
+	}, ackOnly)
 }
 
 // deleteQueryPayload is DeleteQuery's op payload: the id to remove. The

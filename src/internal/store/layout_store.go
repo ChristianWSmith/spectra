@@ -109,8 +109,8 @@ func applySetPlacements(tx *sql.Tx, p *setPlacementsPayload) error {
 //
 // The refusals are facts of the arguments, checked BEFORE the enqueue, so
 // the apply can only fail on I/O: Durable (plan 2.2), where an apply
-// failure halts the whole writer (plan 4.2). A no-wait tenant
-// (admit.go's noWaitKinds): this returns at the op's acknowledgement —
+// failure halts the whole writer (plan 4.2). An ackOnly admission
+// (admit.go): this returns at the op's acknowledgement —
 // its journal record fsynced — and the commit follows behind the writer;
 // a later read of layout_placements fences on it.
 func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
@@ -131,7 +131,7 @@ func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
 	}
 	p := &setPlacementsPayload{Surface: surface, Rows: rows}
 	return admitOp(s, "set-placements", "couldn't save the layout", "",
-		[]string{"layout_placements"}, p, applySetPlacements)
+		[]string{"layout_placements"}, p, applySetPlacements, ackOnly)
 }
 
 // resetPlacementsPayload is ResetPlacements's op payload.
@@ -152,8 +152,8 @@ func applyResetPlacements(tx *sql.Tx, p *resetPlacementsPayload) error {
 // renders its builtin again. Resetting a surface with no rows is not an
 // error; other surfaces are untouched. Durable (plan 2.2): its apply can
 // only fail on I/O — the empty-surface refusal is checked before the
-// enqueue — and, like every layout write, it is a no-wait tenant
-// (admit.go's noWaitKinds): the call returns at the acknowledgement.
+// enqueue — and, like every layout write, it is an ackOnly admission
+// (admit.go): the call returns at the acknowledgement.
 func (s *Store) ResetPlacements(surface string) error {
 	surface = scrub(surface)
 	if surface == "" {
@@ -161,7 +161,7 @@ func (s *Store) ResetPlacements(surface string) error {
 	}
 	p := &resetPlacementsPayload{Surface: surface}
 	return admitOp(s, "reset-placements", "couldn't reset the layout", "",
-		[]string{"layout_placements"}, p, applyResetPlacements)
+		[]string{"layout_placements"}, p, applyResetPlacements, ackOnly)
 }
 
 // checkPlacementProps accepts an empty string (stored as "{}") or a JSON

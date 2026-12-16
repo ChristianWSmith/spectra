@@ -208,7 +208,7 @@ func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error
 // discarded at shutdown). Every refusal runs in createReportTemplateGate
 // INSIDE the admission (plan 4.5 item 1), so the check and the enqueue
 // are one critical section; the apply runs the same gate as the race
-// backstop. It is a no-wait tenant (admit.go's noWaitKinds): the
+// backstop. It is an ackOnly admission (admit.go): the
 // caller returns at the acknowledgement, so that gate is its whole
 // answer, and the stored row comes back from the fenced read below
 // (read-your-writes).
@@ -220,7 +220,7 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 		}
 		return writeback.Durable("create-report-template", "couldn't save the report template", "",
 			[]string{"report_templates"}, p, applyCreateReportTemplate), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	return s.reportTemplateByID(t.ID, "couldn't save the report template")
@@ -269,8 +269,8 @@ func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error
 //
 // CLASS (step 2.8): Durable for the reason CreateReportTemplate gives,
 // with updateReportTemplateGate inside the admission and again inside
-// the apply as the race backstop. It is a no-wait tenant
-// (admit.go's noWaitKinds): the gate's ErrNotFound is the caller's
+// the apply as the race backstop. It is an ackOnly admission
+// (admit.go): the gate's ErrNotFound is the caller's
 // whole answer, and the stored row comes back from the fenced read below
 // (read-your-writes).
 func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
@@ -281,7 +281,7 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 		}
 		return writeback.Durable("update-report-template", "couldn't update the report template", "",
 			[]string{"report_templates"}, p, applyUpdateReportTemplate), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	return s.reportTemplateByID(t.ID, "couldn't update the report template")
@@ -333,8 +333,8 @@ func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error
 // the fence has drained every earlier op on report_templates and the
 // lock keeps later ones out until this op is enqueued, so the row cannot
 // disappear between the check and the apply. That is what lets the
-// caller's ErrNotFound come from here — the op is a no-wait tenant
-// (admit.go's noWaitKinds) and never reads the apply's result.
+// caller's ErrNotFound come from here — the op is an ackOnly admission
+// (admit.go) and never reads the apply's result.
 func (s *Store) DeleteReportTemplate(id string) error {
 	p := &deleteReportTemplatePayload{ID: scrub(id)}
 	return s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {
@@ -343,5 +343,5 @@ func (s *Store) DeleteReportTemplate(id string) error {
 		}
 		return writeback.Durable("delete-report-template", "couldn't delete the report template", "",
 			[]string{"report_templates"}, p, applyDeleteReportTemplate), nil
-	})
+	}, ackOnly)
 }

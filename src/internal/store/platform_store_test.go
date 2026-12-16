@@ -102,7 +102,7 @@ func TestPluginMetricsRows(t *testing.T) {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = 'p1' AND origin = 'plugin'`).Scan(&n); err != nil {
+	if err := s.queryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = 'p1' AND origin = 'plugin'`).Scan(&n); err != nil {
 		t.Fatalf("count metrics: %v", err)
 	}
 	if n != 2 {
@@ -125,7 +125,7 @@ func TestPluginMetricsRows(t *testing.T) {
 		t.Errorf("plug_dmg scope = %q, want match (derived from :match_id)", byName["plug_dmg"])
 	}
 	var version int
-	if err := s.db.QueryRow(`SELECT version FROM metrics WHERE name = 'plug_count'`).Scan(&version); err != nil {
+	if err := s.queryRow(`SELECT version FROM metrics WHERE name = 'plug_count'`).Scan(&version); err != nil {
 		t.Fatalf("select version: %v", err)
 	}
 	if version != 1 {
@@ -138,14 +138,14 @@ func TestPluginMetricsRows(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics(replace): %v", err)
 	}
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = 'p1'`).Scan(&n); err != nil {
+	if err := s.queryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = 'p1'`).Scan(&n); err != nil {
 		t.Fatalf("count metrics: %v", err)
 	}
 	if n != 2 {
 		t.Fatalf("after replace rows = %d, want 2 (upsert by name)", n)
 	}
 	var title string
-	if err := s.db.QueryRow(`SELECT title FROM metrics WHERE name = 'plug_count'`).Scan(&title); err != nil {
+	if err := s.queryRow(`SELECT title FROM metrics WHERE name = 'plug_count'`).Scan(&title); err != nil {
 		t.Fatalf("select title: %v", err)
 	}
 	if title != "Plug count v2" {
@@ -155,7 +155,7 @@ func TestPluginMetricsRows(t *testing.T) {
 	if err := s.DeletePluginMetrics("p1"); err != nil {
 		t.Fatalf("DeletePluginMetrics: %v", err)
 	}
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = 'p1'`).Scan(&n); err != nil {
+	if err := s.queryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = 'p1'`).Scan(&n); err != nil {
 		t.Fatalf("count metrics: %v", err)
 	}
 	if n != 0 {
@@ -220,6 +220,6 @@ func TestReplacePluginMetricsRefusesBuiltinCollision(t *testing.T) {
 // pluginRowCount counts the metrics rows one plugin owns.
 func pluginRowCount(s *Store, pluginID string) (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = ?`, pluginID).Scan(&n)
+	err := s.queryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = ?`, pluginID).Scan(&n)
 	return n, err
 }

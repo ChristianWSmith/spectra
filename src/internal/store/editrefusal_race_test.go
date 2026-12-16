@@ -10,7 +10,7 @@ import (
 // The row-exists refusals of the user-edit tenants (query history,
 // saved queries, components, report templates): they answer from inside
 // the admission now, because those ops no longer wait for their commit
-// (admit.go's noWaitKinds) and a refusal left in the apply would never
+// (admit.go) and a refusal left in the apply would never
 // reach the caller. Two callers released together therefore race the
 // CHECK, not the write: exactly one delete lands, the loser carries the
 // ErrNotFound it has always seen, the row is gone, and the writer is

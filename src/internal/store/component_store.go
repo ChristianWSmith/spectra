@@ -236,7 +236,7 @@ func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 // DELETE match (`name = ? AND origin = 'user'`), so the validate step's
 // answer cannot differ from the zero-row outcome the apply used to
 // report after the commit — which is what lets the caller see it now
-// that the op no longer waits (admit.go's noWaitKinds). op words a
+// that the op no longer waits (admit.go). op words a
 // database failure of the check itself.
 func componentExists(q rowQuerier, name, op string) error {
 	var hit int
@@ -270,7 +270,7 @@ var saveComponentWrites = []string{"components", "component_refs"}
 // the admission (plan 4.5 item 1), so the check and the enqueue are one
 // critical section and a refusal returns with no op in the queue and
 // nothing to halt; the apply runs the same gate on its transaction as
-// the race backstop. It is a no-wait tenant (admit.go's noWaitKinds):
+// the race backstop. It is an ackOnly admission (admit.go):
 // the caller returns at the acknowledgement, so those validate-step
 // refusals are its ONLY answers, and the stored row comes back from the
 // fenced read below (read-your-writes).
@@ -306,7 +306,7 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 		}
 		return writeback.Durable("save-component", "couldn't save the component", "",
 			saveComponentWrites, p, applySaveComponent), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return ComponentRow{}, err
 	}
 	// The read-back fences on components, so it waits for this very op
@@ -387,7 +387,7 @@ var deleteComponentWrites = []string{"component_refs", "components"}
 // (plan 4.5 item 1) and again inside the apply as the race backstop,
 // exactly as SaveComponent does. The unknown-name answer used to come
 // out of the apply's zero-row DELETE; it is proved in the admission now,
-// because the op is a no-wait tenant (admit.go's noWaitKinds) and the
+// because the op is an ackOnly admission (admit.go) and the
 // caller never sees the apply's result.
 func (s *Store) DeleteComponent(name string) error {
 	name = scrub(name)
@@ -404,5 +404,5 @@ func (s *Store) DeleteComponent(name string) error {
 		}
 		return writeback.Durable("delete-component", "couldn't delete the component", "",
 			deleteComponentWrites, p, applyDeleteComponent), nil
-	})
+	}, ackOnly)
 }

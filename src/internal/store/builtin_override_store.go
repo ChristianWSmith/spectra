@@ -112,14 +112,13 @@ func (s *Store) SaveBuiltinOverride(id, source string) (BuiltinOverrideRow, erro
 	}
 	p := &saveBuiltinOverridePayload{ID: id, Source: source}
 	if err := admitOp(s, "save-builtin-override", "couldn't save the edited builtin", "",
-		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride); err != nil {
+		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride, ackOnly); err != nil {
 		return BuiltinOverrideRow{}, err
 	}
 	// Read back through the fence, which waits for this op before it
 	// reads (read-your-writes) — the call itself returned at the
-	// acknowledgement, since this is a no-wait tenant (admit.go's
-	// noWaitKinds). The row is the contract the list and the renderer
-	// resolve against.
+	// acknowledgement, since this is an ackOnly admission (admit.go).
+	// The row is the contract the list and the renderer resolve against.
 	return s.GetBuiltinOverride(id)
 }
 
@@ -163,7 +162,7 @@ func applyDeleteBuiltinOverride(tx *sql.Tx, p *deleteBuiltinOverridePayload) err
 }
 
 // DeleteBuiltinOverride removes one builtin's override (restore to default).
-// A no-wait tenant (admit.go's noWaitKinds): the empty-id refusal runs
+// An ackOnly admission (admit.go): the empty-id refusal runs
 // before the enqueue and the apply can only fail on I/O, so the call
 // returns at the acknowledgement; a later read of builtin_overrides
 // fences on the op.
@@ -176,5 +175,5 @@ func (s *Store) DeleteBuiltinOverride(id string) error {
 	// Durable (plan 2.2): the apply only ever fails on I/O — the empty-id
 	// refusal above is a fact of the argument, checked before the enqueue.
 	return admitOp(s, "delete-builtin-override", "couldn't restore the builtin", "",
-		[]string{"builtin_overrides"}, p, applyDeleteBuiltinOverride)
+		[]string{"builtin_overrides"}, p, applyDeleteBuiltinOverride, ackOnly)
 }

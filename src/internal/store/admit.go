@@ -30,9 +30,8 @@ import (
 // The gate and the table locks are released after the enqueue; the wait
 // for the op's apply happens outside them, so the next admission on the
 // same tables waits for this op through its own fence instead of
-// through a held lock. A no-wait tenant (noWaitKinds) has no such
-// wait: admit returns at the acknowledgement, once the op's journal
-// record has fsynced, and the commit follows behind the writer.
+// through a held lock. With ackOnly there is no wait and no apply error
+// to bring back: the call ends at the acknowledgement (see the option).
 //
 // The writer never takes an admission lock: writeback.Writer's run loop
 // only ever takes its own queue mutex, and the store installs no
@@ -74,7 +73,8 @@ import (
 var validationReadTables = []string{
 	"components", "component_refs", "jobs", "layout_placements",
 	"map_zone_selection", "matches", "metric_deps", "metrics",
-	"query_history", "report_templates", "saved_queries", "zone_sets",
+	"query_history", "plugins", "report_templates", "saved_queries",
+	"zone_sets",
 }
 
 // admitLocks is an admission's lock set: the tables its validation reads
@@ -107,8 +107,14 @@ var (
 	metricSaveReads = []string{"metrics", "metric_deps", "component_refs"}
 	// the delete gate: the row, its origin and what still references it.
 	metricDeleteReads = []string{"metrics", "component_refs"}
-	// the enable/disable gate: the row and its current state.
-	metricEnableReads = []string{"metrics"}
+	// the enable/disable gate: the row and its current state, plus the
+	// edges and component references the gate's blockers/readers answers
+	// come from — the gate re-runs in the apply, so its three read
+	// tables must be locked here too or a write landing between the
+	// check and the commit could make the apply refuse (with ackOnly the
+	// caller would never see that refusal, and the Durable failure would
+	// halt the writer).
+	metricEnableReads = []string{"metrics", "metric_deps", "component_refs"}
 	// component name UNIQUE, the builtin guards, the rename refusals
 	// (placementsReferencing, refuseIfReferenced).
 	componentSaveReads = []string{"components", "component_refs", "layout_placements"}
@@ -135,61 +141,6 @@ func isValidationReadTable(table string) bool {
 		}
 	}
 	return false
-}
-
-// noWaitKinds are the journal record kinds whose caller returns at the
-// op's ACKNOWLEDGEMENT instead of waiting for its commit (plan §7 Phase
-// 7 (e)). The acknowledgement point is the ticket Enqueue hands out, and
-// a Durable op's journal record has fsynced by then (writeback's Enqueue
-// documents that group commit as the acknowledgement point), so what a
-// caller gives up by not waiting is only the commit's timing — never the
-// write's durability.
-//
-// The key is the record KIND, not the tenant label: a kind is unique by
-// construction (it names the registered decoder) and names exactly one
-// write site, while the label is user-facing error text. A kind may join
-// this set only AFTER every user-facing refusal its apply could raise
-// has moved into admit's validate step: with no wait the apply's error
-// is never read (reading it would race the writer) and neither is a
-// payload out-flag the apply fills, so an error left behind would simply
-// vanish from the caller. What such an apply still reports is an I/O
-// failure: that halts the writer and surfaces through the next fence on
-// the table, never through this return.
-//
-// The set shrinks as the remaining tenants convert, and goes away with
-// the wait when the last one does.
-var noWaitKinds = map[string]bool{
-	// Query history (the SQL console's persisted runs).
-	"append-query-history": true,
-	"delete-query-history": true,
-	"clear-query-history":  true,
-	// Saved queries.
-	"save-query":   true,
-	"update-query": true,
-	"delete-query": true,
-	// Layout placements.
-	"set-placements":   true,
-	"reset-placements": true,
-	// User components and the edited-builtin overrides.
-	"save-component":          true,
-	"delete-component":        true,
-	"save-builtin-override":   true,
-	"delete-builtin-override": true,
-	// Report templates.
-	"create-report-template": true,
-	"update-report-template": true,
-	"delete-report-template": true,
-}
-
-// waitsForApply reports whether admit waits for this op to commit before
-// returning (the default) — see noWaitKinds. A kind no record carries
-// (a build that failed before construction) waits: the conservative
-// answer, unreachable anyway because such a call returns its build error.
-func waitsForApply(op writeback.Op) bool {
-	if op.Record == nil {
-		return true
-	}
-	return !noWaitKinds[op.Record.Kind]
 }
 
 // tableLocks is the process-wide registry: the mutexes are shared by
@@ -235,11 +186,37 @@ func takeTableLocks(names []string) (unlock func()) {
 	}
 }
 
+// admitOpts are admit's options (plan 7 Phase 7(e)).
+type admitOpts struct {
+	// ackOnly returns from admit as soon as the op is ACKNOWLEDGED —
+	// for a Durable op that is writeback's own acknowledgement point,
+	// the journal record's fsync — instead of waiting for its commit
+	// (the ticket's Wait, which is what this option drops). The commit
+	// then follows asynchronously; every read of the op's tables still
+	// goes through the fence, so read-your-writes is the fence's job
+	// and a caller that needs the row back reads it back there.
+	ackOnly bool
+}
+
+// admitOpt configures one admission.
+type admitOpt func(*admitOpts)
+
+// ackOnly is the admission option that drops the wait for the op's
+// commit: the caller returns after the acknowledgement (plan 7 Phase
+// 7(e)). It is legal ONLY where every user-facing refusal the apply
+// could raise already runs inside build — once the wait is gone an
+// apply-level refusal has no caller to reach, and for a Durable op it
+// would halt the writer with nobody told. A gate that still refuses in
+// the apply therefore belongs in build first (the same gate, the same
+// text), and an apply output a caller reads (a saved row's id, a
+// "was held" flag) must be read on the fenced surface instead.
+var ackOnly admitOpt = func(o *admitOpts) { o.ackOnly = true }
+
 // admit runs build under the admission locks and enqueues the op it
 // returns (plan 4.5 item 1). lockTables names the tables the validation
 // reads plus the ones the op writes that any validation reads — see
 // admitLocks; pass nil for an op that validates nothing on no table any
-// validation reads.
+// validation reads. opts carries the admission options (ackOnly).
 //
 // build runs after the fence on lockTables, so it sees the effects of
 // every op admitted before it on those tables, and no op on them can be
@@ -249,10 +226,14 @@ func takeTableLocks(names []string) (unlock func()) {
 // comes back unwrapped too (the runOp rule); only a writer outcome with
 // no apply error (a seal, a halt) is labeled with the op's tenant.
 //
-// For a no-wait tenant (noWaitKinds) admit stops at the
-// acknowledgement: the apply wrapper is never installed and the ticket
-// is never waited on, so the caller's answer is entirely build's.
-func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) error {
+// With ackOnly the caller's answer is entirely build's: the apply-error
+// wrapper is not installed and the ticket is not waited on, because the
+// apply runs after this returns.
+func (s *Store) admit(lockTables []string, build func() (writeback.Op, error), opts ...admitOpt) error {
+	var o admitOpts
+	for _, opt := range opts {
+		opt(&o)
+	}
 	unlock := takeTableLocks(lockTables)
 	defer unlock()
 
@@ -260,12 +241,6 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) e
 		buildErr error
 		applyErr error
 		tenant   string
-		// wait is admit's answer for THIS op: false for a noWaitKinds
-		// kind, which skips both the apply wrapper and the ticket wait.
-		// It is written inside the callback (the caller's goroutine) and
-		// read after it, so there is no race; the default only matters
-		// when the build failed, and then buildErr is returned first.
-		wait = true
 	)
 	tk, err := s.w.Admit(func() (writeback.Op, error) {
 		if len(lockTables) > 0 {
@@ -280,20 +255,19 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) e
 			return writeback.Op{}, err
 		}
 		tenant = op.Tenant
-		wait = waitsForApply(op)
-		if wait {
-			// The apply's own error reaches the caller unwrapped, exactly
-			// as runOp's wrapper made it (the caller matches on the
-			// refusal's text). The writer resolves the ticket after this
-			// returns, so reading applyErr after Wait is ordered after
-			// the apply. A no-wait tenant installs no wrapper at all:
-			// without the Wait the read would race the writer, and its
-			// refusals all ran in build above.
-			inner := op.Apply
-			op.Apply = func(tx *sql.Tx, payload any) error {
-				applyErr = inner(tx, payload)
-				return applyErr
-			}
+		if o.ackOnly {
+			// No apply-error capture: with the wait gone nobody reads
+			// it, and the apply runs after this caller has returned.
+			return op, nil
+		}
+		// The apply's own error reaches the caller unwrapped, exactly as
+		// runOp's wrapper made it (the caller matches on the refusal's
+		// text). The writer resolves the ticket after this returns, so
+		// reading applyErr after Wait is ordered after the apply.
+		inner := op.Apply
+		op.Apply = func(tx *sql.Tx, payload any) error {
+			applyErr = inner(tx, payload)
+			return applyErr
 		}
 		return op, nil
 	})
@@ -303,12 +277,10 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) e
 	case err != nil:
 		return fmt.Errorf("%s: %w", tenant, err)
 	}
-	if !wait {
-		// The acknowledgement point: Enqueue handed this ticket out only
-		// after the op's journal record was fsynced, so the caller's
-		// write is durable and the commit now follows behind the writer.
-		// Nothing here may read the apply's result — a fence on the
-		// op's tables is what settles it (noWaitKinds).
+	if o.ackOnly {
+		// The op is acknowledged (its journal record is fsynced — the
+		// queue holds it, and every read of its tables fences on it);
+		// the commit follows asynchronously.
 		return nil
 	}
 	if werr := tk.Wait(); werr != nil && applyErr == nil {
@@ -319,9 +291,10 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) e
 
 // admitOp admits one Durable op that needs no validation of its own: the
 // build callback just constructs the op, and the lock set is the op's
-// own writes' intersection with validationReadTables (admitLocks).
-func admitOp[T any](s *Store, kind, label, key string, writes []string, p T, apply func(tx *sql.Tx, payload T) error) error {
+// own writes' intersection with validationReadTables (admitLocks). opts
+// carries the admission options (ackOnly).
+func admitOp[T any](s *Store, kind, label, key string, writes []string, p T, apply func(tx *sql.Tx, payload T) error, opts ...admitOpt) error {
 	return s.admit(admitLocks(writes), func() (writeback.Op, error) {
 		return writeback.Durable(kind, label, key, writes, p, apply), nil
-	})
+	}, opts...)
 }
