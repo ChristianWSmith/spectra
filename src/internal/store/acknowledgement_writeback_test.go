@@ -76,6 +76,35 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 			read: func(s *Store) error { _, err := s.ListQueryHistory(0); return err },
 		},
 		{
+			name: "replace a surface's layout",
+			write: func(s *Store) error {
+				return s.SetPlacements("match-view", []PlacementRow{
+					{Component: "builtin-panel", Props: "{}"},
+				})
+			},
+			read: func(s *Store) error {
+				_, err := s.ListPlacements("match-view", func(string) bool { return true })
+				return err
+			},
+		},
+		{
+			name: "reset a surface's layout",
+			seed: func(s *Store) error {
+				if err := s.SetPlacements("profile-view", []PlacementRow{
+					{Component: "builtin-panel", Props: "{}"},
+				}); err != nil {
+					return err
+				}
+				_, err := s.ListPlacements("profile-view", func(string) bool { return true })
+				return err
+			},
+			write: func(s *Store) error { return s.ResetPlacements("profile-view") },
+			read: func(s *Store) error {
+				_, err := s.ListPlacements("profile-view", func(string) bool { return true })
+				return err
+			},
+		},
+		{
 			name: "delete a saved query",
 			seed: func(s *Store) error {
 				_, err := s.SaveQuery("to-delete", "SELECT 1", "")

@@ -167,6 +167,9 @@ var noWaitKinds = map[string]bool{
 	"save-query":   true,
 	"update-query": true,
 	"delete-query": true,
+	// Layout placements.
+	"set-placements":   true,
+	"reset-placements": true,
 }
 
 // waitsForApply reports whether admit waits for this op to commit before
