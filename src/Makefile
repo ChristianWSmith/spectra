@@ -256,6 +256,7 @@ deep-clean: clean
 	    printf '  %-40s %s\n' "$$d" "$$(du -sh "$$d" 2>/dev/null | cut -f1 || true)"; \
 	  done; \
 	  echo "  * $(APP_DATA)/spectra.db = the imported library (IRRECOVERABLE)"; \
+	  echo "  * $(APP_DATA)/spectra.wbj + $(APP_DATA)/wbj/ = the write-back journal and its spill files (IRRECOVERABLE)"; \
 	  echo "  * maps/icons/sounds re-extract from the CS2 install (minutes)"; \
 	  echo "Re-run with CONFIRM=1 (add PERSONAL=1 to target the personal install)."; \
 	  exit 1; \
