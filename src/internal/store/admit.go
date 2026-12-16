@@ -52,6 +52,7 @@ import (
 //	zone_sets        zone set name free (checkNameFree)
 //	map_zone_selection a zone-set select (set/clear active)
 //	jobs             CancelJob's job-exists refusal
+//	matches          match sha256 UNIQUE (matchSHAFree)
 //
 // NOT on this list: plugins. The plan's row for "plugin name UNIQUE"
 // cites a `name TEXT UNIQUE` column schema.sql does not have (the
@@ -69,8 +70,8 @@ import (
 // justifications in TestValidatorsVsDerivedWrites.
 var validationReadTables = []string{
 	"components", "component_refs", "jobs", "layout_placements",
-	"map_zone_selection", "metric_deps", "metrics", "report_templates",
-	"saved_queries", "zone_sets",
+	"map_zone_selection", "matches", "metric_deps", "metrics",
+	"report_templates", "saved_queries", "zone_sets",
 }
 
 // admitLocks is an admission's lock set: the tables its validation reads
@@ -117,6 +118,8 @@ var (
 	savedQueryReads = []string{"saved_queries"}
 	// CancelJob's job-exists refusal.
 	jobExistsReads = []string{"jobs"}
+	// CreateMatchRow's match sha256 UNIQUE refusal (matchSHAFree).
+	matchSHAFreeReads = []string{"matches"}
 )
 
 // isValidationReadTable reports whether any validation reads table.

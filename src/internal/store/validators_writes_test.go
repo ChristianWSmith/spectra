@@ -30,6 +30,7 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"report template":   reportTemplateReads,
 		"saved query":       savedQueryReads,
 		"cancel job exists": jobExistsReads,
+		"match sha free":    matchSHAFreeReads,
 	}
 
 	// Derived tenants (plan 2.1) with the table set their op declares.
@@ -57,7 +58,15 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 	// overlap cannot change the validator's answer. An overlap missing
 	// here fails; deleting an entry that the code still produces is a
 	// failure too, so this table has to be kept in step with the gates.
-	justified := map[string]string{}
+	justified := map[string]string{
+		// TeamSides is the one derivation that produces a matches column
+		// (matches.winner_team, the side-switch team key); a winner_team
+		// write never changes whether a content hash is taken, and
+		// matchSHAFree reads matches.sha256 alone — no sha256 writer is a
+		// Derived tenant at all (the row insert and every other lifecycle
+		// write go through the admission).
+		"match sha free / derivation TeamSides": "TeamSides writes matches.winner_team only; matchSHAFree reads matches.sha256, which no derivation writes",
+	}
 
 	// A tenant whose writes are only the freshness columns no validator
 	// reads applies to every validator, so it is declared once here

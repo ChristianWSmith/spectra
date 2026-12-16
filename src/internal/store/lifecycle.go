@@ -54,12 +54,15 @@ func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 
 // createMatchRowPayload is CreateMatchRow's op payload; ID is the id the
 // allocator handed out at enqueue (plan 4.5 item 2), so the apply inserts
-// it explicitly instead of asking AUTOINCREMENT for one.
+// it explicitly instead of asking AUTOINCREMENT for one. dup is filled by
+// the apply when a row with this sha already exists — the race backstop
+// for the admission's matchSHAFree check.
 type createMatchRowPayload struct {
 	Path string
 	SHA  string
 	Size int64
 	ID   int64
+	dup  bool
 }
 
 // applyCreateMatchRow inserts the lifecycle row and marks the metrics
@@ -70,6 +73,19 @@ func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 		idArg(p.ID), scrub(p.Path), scrub(p.SHA), p.Size, models.StatusQueued, time.Now(),
 	)
 	if err != nil {
+		// A row with this sha already exists: an EXPECTED answer, not an
+		// apply failure — the op commits an empty transaction and the
+		// caller reports the same refusal the admission's pre-check
+		// returns (p.dup → errMatchSHATaken), exactly as markNotFound
+		// does for an unknown id. Returning it instead would halt the
+		// whole writer (a Durable apply failure is fail-stop), turning a
+		// plain refusal into a dead store. The admission's matchSHAFree
+		// check closes this window; the flag keeps the residual one
+		// correct if a duplicate still slips through.
+		if isUniqueErr(err) {
+			p.dup = true
+			return nil
+		}
 		return fmt.Errorf("couldn't create the match: %w", err)
 	}
 	// The row's own id: the allocator's when the payload carries one, and
@@ -89,14 +105,60 @@ func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 // insert plus the freshness marks it makes beside it.
 var createMatchRowWrites = append([]string{"matches"}, metricMarkTables...)
 
+// errMatchSHATaken is the friendly form of the matches.sha256 UNIQUE
+// constraint — ONE spelling for the admission's pre-check (matchSHAFree)
+// and the apply's backstop (createMatchRowPayload.dup), so a refusal
+// reads the same wherever it is caught (the errMetricNameTaken pattern).
+// The sha itself never reaches the player: it is an implementation
+// artifact, and the importer's dedupe path already names the match
+// ("already imported (match N)") before it ever gets here.
+func errMatchSHATaken() error {
+	return errors.New("this demo is already in the library")
+}
+
+// matchSHAFree refuses a sha another match row already holds. It is the
+// pre-enqueue run of the UNIQUE check: it runs inside the admission, on
+// the fenced read surface (matchSHAFreeReads over matches), so the
+// refusal returns before any op exists and the writer never sees a
+// failing apply — a Durable apply failure halts the whole writer, which
+// for an expected outcome would turn a plain refusal into a dead store.
+// applyCreateMatchRow's dup flag stays as the backstop for the residual
+// window between this check and the insert, mapping it to this same
+// refusal.
+func matchSHAFree(q rowQuerier, sha string) error {
+	var id int64
+	err := q.QueryRow(`SELECT id FROM matches WHERE sha256 = ?`, scrub(sha)).Scan(&id)
+	switch {
+	case err == nil:
+		return errMatchSHATaken()
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	default:
+		return fmt.Errorf("couldn't create the match: %w", err)
+	}
+}
+
 // CreateMatchRow inserts the lifecycle row for a newly accepted demo
 // (status queued) and returns its id. The insert is a write to matches, so it
 // marks the metrics that read that header behind — a metric counting or
 // aggregating matches must not keep serving a library without the new row.
+//
+// A duplicate sha is refused in the admission (matchSHAFree), not in the
+// apply: the check and the enqueue are one critical section, so two
+// callers racing the same content produce exactly one row and one
+// user-facing refusal.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size, ID: s.ids.next(fencedReads{s}, "matches")}
-	if err := admitOp(s, "create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow); err != nil {
+	if err := s.admit(admitLocks(createMatchRowWrites, matchSHAFreeReads...), func() (writeback.Op, error) {
+		if err := matchSHAFree(fencedReads{s}, sha); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow), nil
+	}); err != nil {
 		return 0, err
+	}
+	if p.dup {
+		return 0, errMatchSHATaken()
 	}
 	return p.ID, nil
 }

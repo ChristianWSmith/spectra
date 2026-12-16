@@ -32,12 +32,13 @@ func admitRace(t *testing.T, a, b func() error) (error, error) {
 	return errs[0], errs[1]
 }
 
-// TestConcurrentCreatesRefuseTheSameName pins the name validations'
+// TestConcurrentCreatesRefuseTheSameName pins the validations'
 // critical section (plan 4.5 item 1's table): two callers released
-// together create the same name, and exactly ONE is admitted — the
-// other gets the user-facing refusal, no second row exists, and the
-// writer never sees an apply error (a Durable apply failure would halt
-// it, so every later write in this test would fail too).
+// together create the same name — or, for the match row, the same content
+// hash — and exactly ONE is admitted, the other gets the user-facing
+// refusal, no second row exists, and the writer never sees an apply error
+// (a Durable apply failure would halt it, so every later write in this
+// test would fail too).
 func TestConcurrentCreatesRefuseTheSameName(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -113,6 +114,23 @@ func TestConcurrentCreatesRefuseTheSameName(t *testing.T) {
 			exists: func(s *Store, name string) (bool, error) {
 				var n int
 				err := s.queryRow(`SELECT COUNT(*) FROM zone_sets WHERE name = ?`, name).Scan(&n)
+				return n > 0, err
+			},
+		},
+		{
+			// The match row's sha is the content hash: a duplicate is the
+			// import pipeline's row-create race, and its refusal is a
+			// plain refusal — never a UNIQUE error out of the apply (which
+			// for a Durable op would halt the writer).
+			name:  "match sha",
+			loser: `already in the library`,
+			create: func(s *Store, sha string) error {
+				_, err := s.CreateMatchRow("/race/"+sha+".dem", sha, 1)
+				return err
+			},
+			exists: func(s *Store, sha string) (bool, error) {
+				var n int
+				err := s.queryRow(`SELECT COUNT(*) FROM matches WHERE sha256 = ?`, sha).Scan(&n)
 				return n > 0, err
 			},
 		},
