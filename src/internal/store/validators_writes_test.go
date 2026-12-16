@@ -24,6 +24,7 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"metric save":       metricSaveReads,
 		"metric delete":     metricDeleteReads,
 		"metric enable":     metricEnableReads,
+		"metric hold":       metricHoldReads,
 		"component save":    componentSaveReads,
 		"zone set save":     zoneSetSaveReads,
 		"zone set select":   zoneSetSelectReads,

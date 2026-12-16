@@ -19,7 +19,12 @@ import (
 // fencedReads, plan 4.5 item 1), so a refusal returns before any op
 // exists and an already-final switch returns without enqueueing
 // anything, and again inside the apply on the transaction as the race
-// backstop — the same gate either way.
+// backstop — the same gate either way. The admission is ackOnly (plan 7
+// Phase 7(e)): it returns once the journal record is fsynced, so the
+// gate inside it is the refusal the caller gets — the apply's copy can
+// only fire if a write moved the gate's three read tables in between,
+// and admitLocks' fence on metricEnableReads is what keeps that from
+// happening.
 // errMetricToggleNoop is the gate's "already in that state" answer: no
 // write is due, so the admission builds no op and the caller reports
 // success — a no-op is neither an error nor a refusal.
@@ -39,7 +44,7 @@ func (s *Store) SetMetricEnabled(id int64, enabled bool) error {
 			return writeback.Op{}, errMetricToggleNoop
 		}
 		return writeback.Durable("metric.enable", "metric.enable", fmt.Sprintf("%d", id), []string{"metrics"}, p, applyMetricEnable), nil
-	})
+	}, ackOnly)
 	if errors.Is(err, errMetricToggleNoop) {
 		return nil
 	}

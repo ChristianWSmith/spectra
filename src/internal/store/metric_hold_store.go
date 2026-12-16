@@ -2,7 +2,10 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The user-cancel hold (metrics.held, schema.sql): a metric whose stored
@@ -13,7 +16,9 @@ import (
 // writers. The hold is deliberately not part of models.MetricRow: it is
 // compute state, not definition, and no definition read or write touches
 // it. Each writer is one Durable op (plan 4.2) with no refusal to
-// pre-check: an unknown id simply matches no row.
+// pre-check: an unknown id simply matches no row — and both are ackOnly
+// (plan 7 Phase 7(e)), so the release's own answer is read inside its
+// admission, see ReleaseMetricHold.
 
 // metricHoldOp is HoldMetric's payload.
 type metricHoldOp struct {
@@ -43,6 +48,11 @@ type metricReleaseResult struct {
 // metricHoldWrites is every table either hold op writes: the column on
 // the metrics row.
 var metricHoldWrites = []string{"metrics"}
+
+// metricHoldReads is the release gate's read set (admit.go's naming): the
+// row and its held column, read inside the admission for the answer the
+// caller takes back (ReleaseMetricHold).
+var metricHoldReads = []string{"metrics"}
 
 // applyMetricHold sets the hold. It reads only through tx.
 func applyMetricHold(tx *sql.Tx, p metricHoldOp) error {
@@ -75,10 +85,13 @@ func applyMetricReleaseHold(tx *sql.Tx, p metricReleaseOp) error {
 }
 
 // HoldMetric marks one metric held (its stored run was cancelled by the
-// user). Unknown ids are a no-op.
+// user). Unknown ids are a no-op. It is ackOnly (plan 7 Phase 7(e)): the
+// apply can fail only on I/O — there is no refusal to lose — so the call
+// returns once the journal record is fsynced, and every reader of the
+// column fences on it (HeldMetricIDs goes through the fence).
 func (s *Store) HoldMetric(id int64) error {
 	p := metricHoldOp{ID: id, out: &metricHoldResult{}}
-	if err := admitOp(s, "metric.hold.set", "metric.hold.set", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricHold); err != nil {
+	if err := admitOp(s, "metric.hold.set", "metric.hold.set", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricHold, ackOnly); err != nil {
 		return err
 	}
 	return nil
@@ -86,12 +99,31 @@ func (s *Store) HoldMetric(id int64) error {
 
 // ReleaseMetricHold clears one metric's hold and reports whether it was
 // held. Unknown or unheld ids return false.
+//
+// WasHeld is read INSIDE the admission (plan 7 Phase 7(e)) rather than
+// from the apply: with ackOnly the caller returns before the apply runs,
+// so the apply's own answer would not be there to read. The two can
+// never disagree — the column is written only by these two hold ops,
+// both admitted under the metrics lock, so nothing can change it between
+// this read and this op's commit (a Derived write touches metrics.version
+// / metrics.touched only).
 func (s *Store) ReleaseMetricHold(id int64) (bool, error) {
 	p := metricReleaseOp{ID: id, out: &metricReleaseResult{}}
-	if err := admitOp(s, "metric.hold.clear", "metric.hold.clear", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricReleaseHold); err != nil {
-		return false, err
-	}
-	return p.out.WasHeld, nil
+	var wasHeld bool
+	err := s.admit(admitLocks(metricHoldWrites, metricHoldReads...), func() (writeback.Op, error) {
+		q := fencedReads{s}
+		var held int
+		switch e := q.QueryRow(`SELECT held FROM metrics WHERE id = ?`, id).Scan(&held); {
+		case errors.Is(e, sql.ErrNoRows):
+			// Unknown id: false, exactly what the apply reports.
+		case e != nil:
+			return writeback.Op{}, fmt.Errorf("couldn't clear the metric hold: %w", e)
+		default:
+			wasHeld = held != 0
+		}
+		return writeback.Durable("metric.hold.clear", "metric.hold.clear", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricReleaseHold), nil
+	}, ackOnly)
+	return wasHeld, err
 }
 
 // HeldMetricIDs returns every held metric's id.
