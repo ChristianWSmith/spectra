@@ -104,8 +104,20 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 	// every one of them (the seed SQL predates the stamps), and every
 	// analysis-dependent freshness read gates on them.
 	if extra != "" {
-		if _, err := db.Exec(extra); err != nil {
+		// One transaction for the extra fixture rows: they are plain
+		// INSERTs on the ad-hoc seed connection (no synchronous pragma),
+		// and an autocommit per statement costs one WAL fsync apiece —
+		// the same per-row sync trap seedKillCreditAll hit (see there).
+		etx, err := db.Begin()
+		if err != nil {
+			t.Fatalf("seed extra begin: %v", err)
+		}
+		if _, err := etx.Exec(extra); err != nil {
+			_ = etx.Rollback()
 			t.Fatalf("seed extra: %v", err)
+		}
+		if err := etx.Commit(); err != nil {
+			t.Fatalf("seed extra commit: %v", err)
 		}
 	}
 	// The seed SQL predates kill_credit (ingest writes it after the events), so the

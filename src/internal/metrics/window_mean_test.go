@@ -51,13 +51,23 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 		t.Fatalf("open conn: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	// Two seed phases around the stamp, one transaction each: this ad-hoc
+	// connection carries no synchronous pragma, so an autocommit INSERT per
+	// row costs one full WAL fsync apiece — the trap seedKillCreditAll
+	// documents (killcredit_fixture_test.go).
+	txA, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = txA.Rollback() }()
+	var txB *sql.Tx // the value phase, opened after the stamp below
 
 	const steam = "76561198000000001"
 
 	// insertMatch writes match id with the given patch and extracted day.
 	insertMatch := func(id int64, patch, day int) {
 		t.Helper()
-		if _, err := db.Exec(
+		if _, err := txA.Exec(
 			`INSERT INTO matches (id, path, sha256, size, map, patch_version, extracted_at, status)
 			 VALUES (?, '', ?, 0, 'de_mirage', ?, ?, 'ready')`,
 			id, fmt.Sprintf("windowmean%04d", id), patch, fmt.Sprintf("2026-11-%02d 12:00:00", day),
@@ -77,7 +87,7 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 			if v := value(i); v != nil {
 				arg = *v
 			}
-			if _, err := db.Exec(
+			if _, err := txB.Exec(
 				`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version)
 				 VALUES (?, ?, ?, '', ?, ?)`,
 				def.ID, matchOf(i), steam, arg, def.Version,
@@ -111,11 +121,22 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 	// runs BEFORE the values are stored: the publish the stamp does bumps the
 	// metrics a changed derivation reaches, and a value stored under the
 	// pre-bump version would read as stale.
+	if err := txA.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
+	}
 	stampReadyAnalyzed(t, st, db)
+	txB, err = db.Begin()
+	if err != nil {
+		t.Fatalf("seed values begin: %v", err)
+	}
+	defer func() { _ = txB.Rollback() }()
 
 	seed("match_kpr", func(i int) int64 { return int64(200 - i) }, plain)
 	seed("match_kd", func(i int) int64 { return int64(200 - i) }, nullAt)
 	seed("match_adr", func(i int) int64 { return int64(300 - i) }, plain)
+	if err := txB.Commit(); err != nil {
+		t.Fatalf("seed values commit: %v", err)
+	}
 
 	def, err := st.GetMetricByName("career_profile_window_mean_20")
 	if err != nil {
