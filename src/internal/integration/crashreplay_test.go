@@ -65,12 +65,42 @@ package integration_test
 // after-commit on its commit, both before the replace enqueues — the
 // kind is still covered as the settled seed of plugin-metrics-delete,
 // where its record is acknowledged, decoded at Open and skipped via
-// durable_seq), and every kind × point combination outside the table
-// (the covered combinations already run each decoder and apply from a
-// record).
+// durable_seq), `set-equipment-prices` of tenant 11 (the same
+// replay-only shape: no live enqueue path anywhere in the tree, its
+// payload pinned by the kinds round trip — tenant 11 is covered by its
+// other five kinds), and every kind × point combination outside the
+// table (the covered combinations already run each decoder and apply
+// from a record).
+//
+// `create-job` is not re-targeted below: crash_test.go's original
+// after-journal and mid-batch scenarios already carry it as a target.
+// Tenant 12 reuses it as the SETTLED SEED of its job-shaped targets —
+// its record acknowledged, decoded at Open and skipped via durable_seq
+// — the same reuse plugin.metrics.replace gets above.
+//
+// Preludes (the plugin.metrics.replace pattern): none of the new
+// targets enqueues something else BEFORE its own record. Two enqueue a
+// second op AFTER their own, and neither reaches it at after-journal —
+// SetMatchStatus's career refresh runs only for a match with a roster
+// AND a built rollup (never in these scenarios: a fresh library's
+// match has neither), and DeleteMatchData's runs after its enqueue
+// returns, which is exactly where the child dies (the refresh is
+// Derived, so even when it runs it carries no journal record).
+// ApplyExtraction's admission reads (the price and weapon comparisons,
+// the pack gate) all run BEFORE its enqueue, over the queue the seeds
+// have already settled. SetConfig's own read-back is the opposite: it
+// IS the after-commit drive — GetConfig's ticket wait asks Manual mode
+// to apply and commit the batch — so that case carries drive = nil,
+// the metric-save pattern. The seed-less scenarios settle the queue
+// through settleDrain first (crashDrainSetup), because Open's own
+// ackOnly repair writes may still be in flight when the point is armed:
+// arming over a non-idle writer lets an earlier op's batch trip the
+// point for the wrong op (the bug da1c7054 fixed).
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -100,6 +130,10 @@ type crashState struct {
 	queryID   int64
 	metricID  int64
 	zoneSetID int64
+	// matchID and jobID seed the tenants 10–12 targets (the match
+	// header the import facts write, the job the lifecycle ops move).
+	matchID int64
+	jobID   int64
 }
 
 // crashTarget is one target op: the manifest entry it is counted by and
@@ -468,6 +502,124 @@ func crashSeedPluginZoneSets(t *testing.T, st *store.Store, id string, want *int
 		crashSettleZoneSets)
 }
 
+// ---- tenants 10–12: the settle, the seeds and the drives ----
+
+// crashSettleQueue settles a seed by draining the WHOLE queue — the
+// settleDrain fence (crash_test.go) in crashSeed's settle shape. An
+// ackOnly seed returns at its ACKNOWLEDGEMENT, so "the call returned"
+// never means "the writer is idle": arming over a non-idle writer lets
+// an earlier op's batch trip the point for the wrong op, which is
+// exactly the bug settleDrain exists for. Every tenant 10–12 seed
+// settles through this, so each seed is applied AND committed before
+// the point is armed and takes the reopen's skip path.
+func crashSettleQueue(st *store.Store) error {
+	return st.Fence(context.Background(), writeback.AllTables)
+}
+
+// crashDrainSetup is a seed-less scenario's setup: Open's own ackOnly
+// repair writes may still be in flight when the point would be armed,
+// so drain them first — the writer must be idle before the target
+// fires (settleDrain, crash_test.go). Returns no state and no entries:
+// there is nothing to seed.
+func crashDrainSetup(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+	t.Helper()
+	settleDrain(t, st)
+	return nil, nil
+}
+
+// crashSeedJob creates a queued job row and settles the whole queue.
+// It is the seed of the job-shaped targets (set-job-match, update-job,
+// cancel-job): create-job itself is a target in crash_test.go's
+// original scenarios, so here it is the settled seed — its record
+// acknowledged, decoded at Open and skipped via durable_seq.
+func crashSeedJob(t *testing.T, st *store.Store, path string, want *int) (crashOp, int64) {
+	t.Helper()
+	id, err := st.CreateJob("import", path)
+	if err != nil {
+		t.Fatalf("seed create-job %q: %v", path, err)
+	}
+	if err := crashSettleQueue(st); err != nil {
+		t.Fatalf("seed create-job %q settle: %v", path, err)
+	}
+	return crashOp{Kind: "create-job", Key: path, Want: want}, id
+}
+
+// crashSeedMatch creates a match header row and settles the whole
+// queue. It is the seed of the match-shaped targets (save-extracted,
+// set-position-meta, set-match-status, delete-match-data, and the row
+// set-job-match links to); its manifest entry carries the id the
+// allocator handed out, stringified the way crashPayloadKey reads a
+// create-match-row payload's ID back.
+func crashSeedMatch(t *testing.T, st *store.Store, path, sha string, want *int) (crashOp, int64) {
+	t.Helper()
+	id, err := st.CreateMatchRow(path, sha, 4096)
+	if err != nil {
+		t.Fatalf("seed create-match-row %q: %v", path, err)
+	}
+	if err := crashSettleQueue(st); err != nil {
+		t.Fatalf("seed create-match-row %q settle: %v", path, err)
+	}
+	return crashOp{Kind: "create-match-row", Key: strconv.FormatInt(id, 10), Want: want}, id
+}
+
+// The settle/drive reads of the tenants 10–12 after-commit cases: each
+// fences its target's own tables, so in Manual mode it asks the writer
+// to apply AND commit the pending batch — the commit that fires the
+// armed point. Methods that read their row back inside the call
+// (SetConfig) pass nil instead and drive the commit themselves.
+func crashSettleJobs(st *store.Store) error {
+	_, err := st.ListJobs()
+	return err
+}
+
+func crashSettleExtractionPending(st *store.Store) error {
+	_, _, err := st.ExtractionPending()
+	return err
+}
+
+// crashSettleMatchSHA drives on the matches header through the derived
+// GetMatchBySHA read: its ticket wait asks Manual mode to apply up to
+// its own seq, so the pending set-position-meta batch commits under it.
+func crashSettleMatchSHA(sha string) func(*store.Store) error {
+	return func(st *store.Store) error {
+		_, _, err := st.GetMatchBySHA(sha)
+		return err
+	}
+}
+
+// crashSpilledExtract builds the save-extracted target's payload: an
+// ExtractedMatch whose JSON clears writeback.SpillThreshold (256 KiB),
+// so the record's payload leaves the journal file for wbj/<seq>.bin
+// and the scenario exercises the spill path end to end — the spill
+// file's durability before the record's fsync, its validation and
+// decompression when the parent reads the journal, and the decode of
+// the spilled payload at the reopen's replay. The warnings carry the
+// bulk (one inserted row each), so the reopen's count for the op is an
+// exact row count, not just presence. The size is pinned here: a
+// payload that stopped spilling would silently test the inline path
+// instead.
+func crashSpilledExtract(t *testing.T) *models.ExtractedMatch {
+	t.Helper()
+	const n = 11000
+	em := &models.ExtractedMatch{
+		Match: models.Match{Path: "/crash/tenant11/save.dem", SHA256: "crash-save-sha", Map: "de_dust2"},
+	}
+	em.Warnings = make([]string, n)
+	for i := range em.Warnings {
+		em.Warnings[i] = fmt.Sprintf("crash spill warning %05d — payload bulk for the journal spill file", i)
+	}
+	b, err := json.Marshal(em)
+	if err != nil {
+		t.Fatalf("marshal the spilled extract payload: %v", err)
+	}
+	if len(b) <= writeback.SpillThreshold {
+		t.Fatalf("the save-extracted payload is %d bytes, must exceed SpillThreshold %d to spill",
+			len(b), writeback.SpillThreshold)
+	}
+	t.Logf("save-extracted payload: %d bytes (SpillThreshold %d): the record spills", len(b), writeback.SpillThreshold)
+	return em
+}
+
 // crashRawExtractedSet writes an extracted zone set with an edited
 // override straight into the database — the fixture the restore gate
 // demands (origin 'extracted' + an override row) has no live enqueue
@@ -552,6 +704,24 @@ var tenantCountSQL = map[string]string{
 	"plugin.components.refs":    `SELECT COUNT(*) FROM component_refs WHERE referrer IN (SELECT name FROM components WHERE plugin_id = ?)`,
 	"plugin.zonesets.replace":   `SELECT COUNT(*) FROM zone_sets WHERE plugin_id = ?`,
 	"plugin.zonesets.delete":    `SELECT COUNT(*) FROM zone_sets WHERE plugin_id = ?`,
+	// Tenant 10 — analysis rules: set-config is keyless (its payload
+	// carries no scalar key), so the count pins the VALUE the save
+	// writes — trade_window_s = 13 is the target's, never the default's.
+	"set-config": `SELECT COUNT(*) FROM analysis_config WHERE trade_window_s = 13`,
+	// Tenant 11 — import facts and the extraction marker.
+	"create-match-row":        `SELECT COUNT(*) FROM matches WHERE id = ?`,
+	"save-extracted":          `SELECT COUNT(*) FROM warnings WHERE match_id = ?`,
+	"apply-extraction":        `SELECT COUNT(*) FROM map_packs`,
+	"mark-extraction-pending": `SELECT COUNT(*) FROM extraction_pending WHERE reason = ?`,
+	"set-position-meta":       `SELECT COUNT(*) FROM matches WHERE position_frames = ?`,
+	// Tenant 12 — jobs and the match lifecycle: each job op counts the
+	// state its apply writes (done, cancelled, linked), never the row's
+	// mere presence, so a lost apply reads as 0.
+	"update-job":        `SELECT COUNT(*) FROM jobs WHERE id = ? AND status = 'done'`,
+	"set-job-match":     `SELECT COUNT(*) FROM jobs WHERE id = ? AND match_id > 0`,
+	"cancel-job":        `SELECT COUNT(*) FROM jobs WHERE id = ? AND status = 'cancelled'`,
+	"set-match-status":  `SELECT COUNT(*) FROM matches WHERE status = ?`,
+	"delete-match-data": `SELECT COUNT(*) FROM matches WHERE id = ?`,
 }
 
 // tenantKeyField is the payload field of each converted tenant's kind
@@ -595,6 +765,21 @@ var tenantKeyField = map[string]string{
 	"plugin.components.refs":     "PluginID",
 	"plugin.zonesets.replace":    "PluginID",
 	"plugin.zonesets.delete":     "PluginID",
+	// Tenants 10–12: "" marks the two keyless payloads (set-config's
+	// value is pinned by its count, apply-extraction's pack write
+	// carries no scalar key); the rest name the payload field
+	// crashPayloadKey must read back.
+	"set-config":              "",
+	"create-match-row":        "ID",
+	"save-extracted":          "MatchID",
+	"apply-extraction":        "",
+	"mark-extraction-pending": "Reason",
+	"set-position-meta":       "Frames",
+	"update-job":              "ID",
+	"set-job-match":           "JobID",
+	"cancel-job":              "ID",
+	"set-match-status":        "Status",
+	"delete-match-data":       "ID",
 }
 
 // ---- the scenario table ----
@@ -1080,6 +1265,201 @@ var tenantCrashScenarios = []tenantCrashCase{
 		})),
 	}},
 
+	// Tenant 10 — analysis rules: set-config as the SKIP path. SetConfig
+	// reads its own answer back (GetConfig's ticket wait), so the call
+	// itself asks Manual mode to apply and commit the batch — drive is
+	// nil, the metric-save pattern — and the reopen must skip the
+	// committed record via durable_seq. The count pins the value the
+	// save writes (trade_window_s = 13), because the payload is keyless
+	// and an upsert's row would exist under the default anyway.
+	{"config-set", &tenantScenario{
+		point: writeback.CrashAfterCommit,
+		setup: crashDrainSetup,
+		build: crashAfterCommit(crashFixed(crashTarget{
+			entry: crashOp{Kind: "set-config"}, // keyless: Key stays ""
+			enqueue: func(st *store.Store) error {
+				c := store.DefaultConfig
+				c.TradeWindowS = 13
+				_, _, err := st.SetConfig(c, models.DefaultBuyLoadouts(), map[float64]map[string]string{})
+				return err // the read-back inside the call drives the commit
+			},
+		}), nil),
+	}},
+
+	// Tenant 11 — import facts and the extraction marker: the match
+	// header create and the extracted save (both replay; the save's
+	// payload SPILLS, see crashSpilledExtract), the pending marker
+	// (replay), the pack apply (skip, drive read) and the position
+	// mirror (skip, drive read). set-equipment-prices is skipped — see
+	// the file comment.
+	{"match-row-create", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: crashDrainSetup,
+		build: crashAfterJournal(crashFixed(crashTarget{
+			// The allocator hands out id 1 in a fresh library: nothing
+			// writes matches before this target (no seeds in this
+			// scenario, no repair row on an empty directory), so the
+			// payload ID the record carries — and crashPayloadKey reads
+			// back — is 1, and the manifest spells the same value.
+			entry: crashOp{Kind: "create-match-row", Key: "1"},
+			enqueue: func(st *store.Store) error {
+				_, err := st.CreateMatchRow("/crash/tenant11/new.dem", "crash-new-sha", 4096)
+				return err
+			},
+		})),
+	}},
+	{"match-extract-save", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			entry, id := crashSeedMatch(t, st, "/crash/tenant11/save.dem", "crash-save-sha", nil)
+			return &crashState{matchID: id}, []crashOp{entry}
+		},
+		build: crashAfterJournal(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			em := crashSpilledExtract(t) // > SpillThreshold: the record spills
+			return crashTarget{
+				entry: crashOp{
+					Kind: "save-extracted",
+					Key:  strconv.FormatInt(state.matchID, 10),
+					Want: crashWant(len(em.Warnings)), // an exact row count, not just presence
+				},
+				enqueue: func(st *store.Store) error {
+					return st.SaveExtracted(state.matchID, em)
+				},
+			}
+		}),
+	}},
+	{"extraction-apply", &tenantScenario{
+		point: writeback.CrashAfterCommit,
+		setup: crashDrainSetup,
+		build: crashAfterCommit(crashFixed(crashTarget{
+			entry: crashOp{Kind: "apply-extraction"}, // keyless: Key stays ""
+			enqueue: func(st *store.Store) error {
+				_, err := st.ApplyExtraction(store.ExtractionWrite{
+					Packs: []store.MapPackWrite{{
+						Pack:  models.MapPack{Map: "de_dust2", Radar: "overview"},
+						Zones: []models.Zone{{Name: "crash-a", Label: "A", Polygon: [][2]float64{{0, 0}, {1024, 1024}}}},
+					}},
+				})
+				return err
+			},
+		}), crashSettleExtractionPending), // the fenced read that commits the batch
+	}},
+	{"extraction-pending-mark", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: crashDrainSetup,
+		build: crashAfterJournal(crashFixed(crashTarget{
+			entry: crashOp{Kind: "mark-extraction-pending", Key: "crash pending weapons"},
+			enqueue: func(st *store.Store) error {
+				return st.MarkExtractionPending("crash pending weapons")
+			},
+		})),
+	}},
+	{"position-meta-set", &tenantScenario{
+		point: writeback.CrashAfterCommit,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			entry, id := crashSeedMatch(t, st, "/crash/tenant11/meta.dem", "crash-meta-sha", nil)
+			return &crashState{matchID: id}, []crashOp{entry}
+		},
+		build: crashAfterCommit(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			return crashTarget{
+				entry: crashOp{Kind: "set-position-meta", Key: "128"}, // the Frames the payload carries
+				enqueue: func(st *store.Store) error {
+					return st.SetPositionMeta(state.matchID, 64, 128, "quantized")
+				},
+			}
+		}, crashSettleMatchSHA("crash-meta-sha")), // the fenced read that commits the batch
+	}},
+
+	// Tenant 12 — jobs and the match lifecycle: set-job-match and
+	// update-job (replay), cancel-job (skip, drive read),
+	// set-match-status (replay) and delete-match-data (replay — the
+	// delete-shaped payload whose decoder and apply must run from the
+	// record alone). create-job is not a target here: crash_test.go's
+	// original scenarios carry it, and these five reuse it as the
+	// settled seed instead.
+	{"job-set-match", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			job, jobID := crashSeedJob(t, st, "/crash/tenant12/link-job.dem", nil)
+			match, matchID := crashSeedMatch(t, st, "/crash/tenant12/link-match.dem", "crash-link-sha", nil)
+			return &crashState{jobID: jobID, matchID: matchID}, []crashOp{job, match}
+		},
+		build: crashAfterJournal(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			return crashTarget{
+				entry: crashOp{Kind: "set-job-match", Key: strconv.FormatInt(state.jobID, 10)},
+				enqueue: func(st *store.Store) error {
+					return st.SetJobMatch(state.jobID, state.matchID)
+				},
+			}
+		}),
+	}},
+	{"job-update", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			entry, id := crashSeedJob(t, st, "/crash/tenant12/update.dem", nil)
+			return &crashState{jobID: id}, []crashOp{entry}
+		},
+		build: crashAfterJournal(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			return crashTarget{
+				entry: crashOp{Kind: "update-job", Key: strconv.FormatInt(state.jobID, 10)},
+				enqueue: func(st *store.Store) error {
+					return st.UpdateJob(state.jobID, models.JobDone, "parse", 1.0, "")
+				},
+			}
+		}),
+	}},
+	{"job-cancel", &tenantScenario{
+		point: writeback.CrashAfterCommit,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			entry, id := crashSeedJob(t, st, "/crash/tenant12/cancel.dem", nil)
+			return &crashState{jobID: id}, []crashOp{entry}
+		},
+		build: crashAfterCommit(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			return crashTarget{
+				entry: crashOp{Kind: "cancel-job", Key: strconv.FormatInt(state.jobID, 10)},
+				enqueue: func(st *store.Store) error {
+					return st.CancelJob(state.jobID)
+				},
+			}
+		}, crashSettleJobs), // the fenced read that commits the batch
+	}},
+	{"match-status-set", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			entry, id := crashSeedMatch(t, st, "/crash/tenant12/status.dem", "crash-status-sha", nil)
+			return &crashState{matchID: id}, []crashOp{entry}
+		},
+		build: crashAfterJournal(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			return crashTarget{
+				entry: crashOp{Kind: "set-match-status", Key: models.StatusReady}, // the Status the payload carries
+				enqueue: func(st *store.Store) error {
+					return st.SetMatchStatus(state.matchID, models.StatusReady, "")
+				},
+			}
+		}),
+	}},
+	{"match-data-delete", &tenantScenario{
+		point: writeback.CrashAfterJournal,
+		setup: func(t *testing.T, st *store.Store, _ string) (*crashState, []crashOp) {
+			// want 0: the target's delete removes this row, so the seed's
+			// effect present exactly once reads as the row's absence too.
+			entry, id := crashSeedMatch(t, st, "/crash/tenant12/delete.dem", "crash-delete-sha", crashWant(0))
+			return &crashState{matchID: id}, []crashOp{entry}
+		},
+		build: crashAfterJournal(func(t *testing.T, st *store.Store, state *crashState) crashTarget {
+			return crashTarget{
+				entry: crashOp{
+					Kind: "delete-match-data",
+					Key:  strconv.FormatInt(state.matchID, 10),
+					Want: crashWant(0),
+				},
+				enqueue: func(st *store.Store) error {
+					return st.DeleteMatchData(state.matchID)
+				},
+			}
+		}),
+	}},
+
 	// Batch replay: three concurrent targets per case on distinct
 	// tables, ≥2 of them asking Manual mode to apply, so the kill
 	// lands inside a batch that holds several of them.
@@ -1206,6 +1586,45 @@ var tenantCrashScenarios = []tenantCrashCase{
 					_, err := st.CreateReportTemplate(store.ReportTemplateRow{
 						ID: "batch-override-report", Title: "Crash Batch", Scope: "match", Body: "{}",
 					})
+					return err
+				},
+			}),
+		),
+	}},
+	{"batch-lifecycle", &tenantScenario{
+		point: writeback.CrashMidBatch,
+		setup: crashDrainSetup,
+		// The tenants 10–12 kinds in one batch: three concurrent
+		// targets whose admission fence table sets are pairwise
+		// disjoint — {analysis_config, analysis_settings, buy_loadouts,
+		// analysis_fingerprints, metrics}, {extraction_pending},
+		// {builtin_overrides} — so no target can block behind a peer's
+		// pending batch and miss the kill, and no zone-set or metric
+		// target sits beside set-config's `metrics` write set. Two of
+		// the three askers: SetConfig's own read-back and
+		// SaveBuiltinOverride's, so whichever asker fires first, the
+		// batch that dies holds at least two of them (the timing
+		// assumption every batch case shares).
+		build: crashMidBatch(
+			crashFixed(crashTarget{ // an asker
+				entry: crashOp{Kind: "set-config"}, // keyless: Key stays ""
+				enqueue: func(st *store.Store) error {
+					c := store.DefaultConfig
+					c.TradeWindowS = 13
+					_, _, err := st.SetConfig(c, models.DefaultBuyLoadouts(), map[float64]map[string]string{})
+					return err
+				},
+			}),
+			crashFixed(crashTarget{
+				entry: crashOp{Kind: "mark-extraction-pending", Key: "crash batch marker"},
+				enqueue: func(st *store.Store) error {
+					return st.MarkExtractionPending("crash batch marker")
+				},
+			}),
+			crashFixed(crashTarget{ // a second asker
+				entry: crashOp{Kind: "save-builtin-override", Key: "batch-lifecycle-override"},
+				enqueue: func(st *store.Store) error {
+					_, err := st.SaveBuiltinOverride("batch-lifecycle-override", "<p>crash batch</p>")
 					return err
 				},
 			}),
