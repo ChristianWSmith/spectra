@@ -46,14 +46,31 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	defer func() { _ = st.Close() }()
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open fixture conn: %v", err)
 	}
 	defer func() { _ = db.Close() }()
+	// One transaction for the whole seed (the metrics.LoadSeed pattern): the
+	// seed used to autocommit one statement per row on this ad-hoc
+	// connection, and at FULL each of those commits cost one WAL fsync
+	// apiece (~150 ms on this disk) — the per-row sync trap
+	// killcredit_fixture_test.go documents. One commit for the whole seed,
+	// and the deferred rollback keeps the fixture all-or-nothing: a partial
+	// fixture is worse than none. The tx commits before the oracle query
+	// below (a pooled reader would not see uncommitted rows) and before any
+	// store write, so the writer never waits on an open seed tx.
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("seed begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := tx.Exec(q, args...); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
@@ -91,6 +108,9 @@ func TestFlashPairsStoredMatchesSQLCTE(t *testing.T) {
 	for _, b := range blinds {
 		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, detail_json) VALUES (1, ?, ?, ?, 'blind', ?, ?, ?)`,
 			b.seq, b.tick, b.round, b.attacker, b.victim, b.detail)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("seed commit: %v", err)
 	}
 
 	// The nearest-rule SQL pairing (the oracle).

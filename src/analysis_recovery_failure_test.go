@@ -53,7 +53,10 @@ func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
 		t.Fatalf("fence pending writes: %v", err)
 	}
-	raw, err := sql.Open("sqlite", dbPath)
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	raw, err := sql.Open("sqlite", dbPath+"?_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}
@@ -173,7 +176,10 @@ func TestFailedMatchMetricUnitsReportFailedState(t *testing.T) {
 	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
 		t.Fatalf("fence pending writes: %v", err)
 	}
-	raw, err := sql.Open("sqlite", dbPath)
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	raw, err := sql.Open("sqlite", dbPath+"?_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}

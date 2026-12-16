@@ -29,7 +29,10 @@ func seededStore(t *testing.T) *store.Store {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("open seed conn: %v", err)
 	}
