@@ -1,9 +1,11 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -204,6 +206,157 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 // result. A case that came back with the op already applied would mean
 // the wait is still there.
 
+// ---------------------------------------------------------------------------
+// The import-fact tenants (plan 7 Phase 7, tenant 11): CreateMatchRow,
+// SaveExtracted, SetPositionMeta, MarkExtractionPending and
+// ApplyExtraction read NOTHING back themselves — every answer they give
+// comes from the admission (the id the allocator handed out, the gates,
+// rulesChanged computed inside build) — so the same manual-mode proof as
+// the metric, zone-set and plugin tenants applies: the write is still
+// queued when the call returns, the raw handle still shows the old
+// state, and the fenced reader that follows both drives the commit and
+// sees the result. A case that came back with the op already applied
+// would mean the wait is still there.
+// ---------------------------------------------------------------------------
+
+func TestImportWritesReturnBeforeTheCommit(t *testing.T) {
+	ManualWriteback(t)
+
+	// seedMatch creates the match row a save writes to and settles it,
+	// so each case's baseline is an empty queue.
+	seedMatch := func(t *testing.T, s *Store, sha string) int64 {
+		t.Helper()
+		id, err := s.CreateMatchRow("/d/"+sha+".dem", sha, 1)
+		if err != nil {
+			t.Fatalf("CreateMatchRow: %v", err)
+		}
+		if err := s.queryRow(`SELECT id FROM matches WHERE id = ?`, id).Scan(new(int64)); err != nil {
+			t.Fatalf("seed read-back: %v", err)
+		}
+		return id
+	}
+
+	t.Run("create match row", func(t *testing.T) {
+		s := openMem(t)
+		before := pendingAfter(t, s)
+		id, err := s.CreateMatchRow("/d/ack-new.dem", "sha-ack-new", 1)
+		if err != nil {
+			t.Fatalf("CreateMatchRow: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after CreateMatchRow, want %d (the op is still queued)", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM matches WHERE sha256 = ?`, "sha-ack-new"); n != 0 {
+			t.Fatalf("raw match rows = %d, want 0 (the commit has not run)", n)
+		}
+		// The id came from the allocator, so it is correct without a
+		// read-back; this fenced read is what drives the commit.
+		var got int64
+		if err := s.queryRow(`SELECT id FROM matches WHERE id = ?`, id).Scan(&got); err != nil || got != id {
+			t.Fatalf("row after the fenced read = %d (%v), want %d", got, err, id)
+		}
+		if n := pendingAfter(t, s); n != before {
+			t.Fatalf("pending = %d after the fenced read, want %d (the fence settled it)", n, before)
+		}
+	})
+
+	t.Run("set position meta", func(t *testing.T) {
+		s := openMem(t)
+		id := seedMatch(t, s, "sha-ack-meta")
+		before := pendingAfter(t, s)
+		if err := s.SetPositionMeta(id, 64, 128, "quantized"); err != nil {
+			t.Fatalf("SetPositionMeta: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after SetPositionMeta, want %d", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM matches WHERE id = ? AND sample_rate = 64`, id); n != 0 {
+			t.Fatalf("raw rows with the meta = %d, want 0 (the commit has not run)", n)
+		}
+		var enc string
+		if err := s.queryRow(`SELECT position_encoding FROM matches WHERE id = ?`, id).Scan(&enc); err != nil || enc != "quantized" {
+			t.Fatalf("encoding after the fenced read = %q (%v), want quantized", enc, err)
+		}
+		if n := pendingAfter(t, s); n != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", n, before)
+		}
+	})
+
+	t.Run("save extracted", func(t *testing.T) {
+		s := openMem(t)
+		id := seedMatch(t, s, "sha-ack-extract")
+		before := pendingAfter(t, s)
+		em := &models.ExtractedMatch{Events: []models.Event{
+			{Tick: 10, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200"},
+		}}
+		if err := s.SaveExtracted(id, em); err != nil {
+			t.Fatalf("SaveExtracted: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after SaveExtracted, want %d", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM events WHERE match_id = ?`, id); n != 0 {
+			t.Fatalf("raw event rows = %d, want 0 (the commit has not run)", n)
+		}
+		var n int
+		if err := s.queryRow(`SELECT COUNT(*) FROM events WHERE match_id = ?`, id).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("event rows after the fenced read = %d (%v), want 1", n, err)
+		}
+		if got := pendingAfter(t, s); got != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
+		}
+	})
+
+	t.Run("mark extraction pending", func(t *testing.T) {
+		s := openMem(t)
+		before := pendingAfter(t, s)
+		if err := s.MarkExtractionPending("promoted, not applied"); err != nil {
+			t.Fatalf("MarkExtractionPending: %v", err)
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after MarkExtractionPending, want %d", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM extraction_pending`); n != 0 {
+			t.Fatalf("raw marker rows = %d, want 0 (the commit has not run)", n)
+		}
+		var reason string
+		if err := s.queryRow(`SELECT reason FROM extraction_pending`).Scan(&reason); err != nil || reason != "promoted, not applied" {
+			t.Fatalf("marker after the fenced read = %q (%v)", reason, err)
+		}
+		if got := pendingAfter(t, s); got != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
+		}
+	})
+
+	t.Run("apply extraction", func(t *testing.T) {
+		s := openMem(t)
+		before := pendingAfter(t, s)
+		moved, err := s.ApplyExtraction(ExtractionWrite{
+			WeaponsSet: true,
+			Weapons:    []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}},
+		})
+		if err != nil {
+			t.Fatalf("ApplyExtraction: %v", err)
+		}
+		if moved {
+			t.Error("a first weapon write reported rulesChanged")
+		}
+		if got := pendingAfter(t, s); got != before+1 {
+			t.Fatalf("pending = %d after ApplyExtraction, want %d (the op is still queued)", got, before+1)
+		}
+		if n := rawCount(t, s, `SELECT COUNT(*) FROM weapons`); n != 0 {
+			t.Fatalf("raw weapon rows = %d, want 0 (the commit has not run)", n)
+		}
+		var n int
+		if err := s.queryRow(`SELECT COUNT(*) FROM weapons`).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("weapon rows after the fenced read = %d (%v), want 1", n, err)
+		}
+		if got := pendingAfter(t, s); got != before {
+			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
+		}
+	})
+}
+
 // pendingAfter is the store's queue length (0 outside Manual mode's
 // pending window).
 func pendingAfter(t *testing.T, s *Store) int64 {
@@ -363,4 +516,265 @@ func TestUserEditWritesReturnBeforeTheCommit(t *testing.T) {
 			t.Fatalf("pending = %d after the fenced read, want %d", got, before)
 		}
 	})
+}
+
+// ---------------------------------------------------------------------------
+// The same proof for the job and match LIFECYCLE transitions (plan 7 Phase
+// 7, tenant 12): CreateJob, UpdateJob, SetJobMatch, CancelJob,
+// SetMatchStatus and DeleteMatchData are ackOnly admissions too. Manual
+// mode is the mechanism again — nothing applies until a fence asks — so
+// each case shows its transition still queued when the call returns (the
+// raw handle still shows the state before it), then a fenced reader that
+// both drives the commit and sees the result. A case that came back with
+// the op already applied would mean the wait is still there.
+// ---------------------------------------------------------------------------
+
+func TestLifecycleTransitionReturnsBeforeItsCommit(t *testing.T) {
+	ManualWriteback(t)
+
+	// settleJobs fences on jobs (the reader drives the commit) and checks
+	// the one job the store holds through check.
+	settleJobs := func(t *testing.T, s *Store, check func(models.Job)) {
+		t.Helper()
+		jobs, err := s.ListJobs()
+		if err != nil {
+			t.Fatalf("ListJobs: %v", err)
+		}
+		if len(jobs) != 1 {
+			t.Fatalf("ListJobs len = %d, want 1", len(jobs))
+		}
+		check(jobs[0])
+		if n := pendingAfter(t, s); n != 0 {
+			t.Fatalf("pending = %d after the fenced read, want 0", n)
+		}
+	}
+
+	cases := []struct {
+		name string
+		// seed leaves the queue empty (it settles with a fenced read).
+		seed func(*testing.T, *Store)
+		// write is the transition under test.
+		write func(*testing.T, *Store)
+		// pending is how many ops the write leaves queued.
+		pending int64
+		// raw checks the raw write handle BEFORE any fence: the
+		// transition has not run yet.
+		raw func(*testing.T, *Store)
+		// settle fences on the transition's table and checks the result.
+		settle func(*testing.T, *Store)
+	}{
+		{
+			name: "create a job",
+			write: func(t *testing.T, s *Store) {
+				if _, err := s.CreateJob("import", "/p/ack-create.dem"); err != nil {
+					t.Fatalf("CreateJob: %v", err)
+				}
+			},
+			pending: 1,
+			raw: func(t *testing.T, s *Store) {
+				if n := rawCount(t, s, `SELECT COUNT(*) FROM jobs`); n != 0 {
+					t.Fatalf("raw job rows = %d, want 0 (the insert has not run)", n)
+				}
+			},
+			settle: func(t *testing.T, s *Store) {
+				settleJobs(t, s, func(j models.Job) {
+					if j.Status != models.JobQueued || j.Path != "/p/ack-create.dem" {
+						t.Errorf("job = %q/%q, want queued /p/ack-create.dem", j.Status, j.Path)
+					}
+				})
+			},
+		},
+		{
+			name: "update a job",
+			seed: func(t *testing.T, s *Store) {
+				if _, err := s.CreateJob("import", "/p/ack-update.dem"); err != nil {
+					t.Fatalf("seed CreateJob: %v", err)
+				}
+				if _, err := s.ListJobs(); err != nil {
+					t.Fatalf("seed settle: %v", err)
+				}
+			},
+			write: func(t *testing.T, s *Store) {
+				id := onlyJobID(t, s)
+				if err := s.UpdateJob(id, models.JobRunning, models.StageParse, 0.5, ""); err != nil {
+					t.Fatalf("UpdateJob: %v", err)
+				}
+			},
+			pending: 1,
+			raw: func(t *testing.T, s *Store) {
+				if st := rawCount(t, s, `SELECT COUNT(*) FROM jobs WHERE status = ?`, models.JobQueued); st != 1 {
+					t.Fatalf("raw queued jobs = %d, want 1 (the transition has not run)", st)
+				}
+			},
+			settle: func(t *testing.T, s *Store) {
+				settleJobs(t, s, func(j models.Job) {
+					if j.Status != models.JobRunning || j.Stage != models.StageParse || j.Progress != 0.5 {
+						t.Errorf("job = %q/%q/%v, want running/parse/0.5", j.Status, j.Stage, j.Progress)
+					}
+					if j.StartedAt == nil {
+						t.Error("running job has no started_at")
+					}
+				})
+			},
+		},
+		{
+			name: "link a job to a match",
+			seed: func(t *testing.T, s *Store) {
+				if _, err := s.CreateJob("reprocess", "/p/ack-link.dem"); err != nil {
+					t.Fatalf("seed CreateJob: %v", err)
+				}
+				if _, err := s.ListJobs(); err != nil {
+					t.Fatalf("seed settle: %v", err)
+				}
+			},
+			write: func(t *testing.T, s *Store) {
+				if err := s.SetJobMatch(onlyJobID(t, s), 7); err != nil {
+					t.Fatalf("SetJobMatch: %v", err)
+				}
+			},
+			pending: 1,
+			raw: func(t *testing.T, s *Store) {
+				if n := rawCount(t, s, `SELECT COUNT(*) FROM jobs WHERE match_id = 7`); n != 0 {
+					t.Fatalf("raw linked jobs = %d, want 0 (the link has not run)", n)
+				}
+			},
+			settle: func(t *testing.T, s *Store) {
+				settleJobs(t, s, func(j models.Job) {
+					if j.MatchID != 7 {
+						t.Errorf("match_id = %d, want 7", j.MatchID)
+					}
+				})
+			},
+		},
+		{
+			name: "cancel a job",
+			seed: func(t *testing.T, s *Store) {
+				if _, err := s.CreateJob("import", "/p/ack-cancel.dem"); err != nil {
+					t.Fatalf("seed CreateJob: %v", err)
+				}
+				if _, err := s.ListJobs(); err != nil {
+					t.Fatalf("seed settle: %v", err)
+				}
+			},
+			write: func(t *testing.T, s *Store) {
+				if err := s.CancelJob(onlyJobID(t, s)); err != nil {
+					t.Fatalf("CancelJob: %v", err)
+				}
+			},
+			pending: 1,
+			raw: func(t *testing.T, s *Store) {
+				if n := rawCount(t, s, `SELECT COUNT(*) FROM jobs WHERE status = ?`, models.JobCancelled); n != 0 {
+					t.Fatalf("raw cancelled jobs = %d, want 0 (the cancel has not run)", n)
+				}
+			},
+			settle: func(t *testing.T, s *Store) {
+				settleJobs(t, s, func(j models.Job) {
+					if j.Status != models.JobCancelled || j.FinishedAt == nil {
+						t.Errorf("job = %q (finished %v), want cancelled with finished_at", j.Status, j.FinishedAt)
+					}
+				})
+			},
+		},
+		{
+			name: "flip a match's status",
+			seed: func(t *testing.T, s *Store) {
+				id, err := s.CreateMatchRow("/d/ack-status.dem", "sha-ack-status", 1)
+				if err != nil {
+					t.Fatalf("seed CreateMatchRow: %v", err)
+				}
+				if _, err := s.GetMatch(id); err != nil {
+					t.Fatalf("seed settle: %v", err)
+				}
+			},
+			write: func(t *testing.T, s *Store) {
+				if err := s.SetMatchStatus(onlyMatchID(t, s), models.StatusParsing, ""); err != nil {
+					t.Fatalf("SetMatchStatus: %v", err)
+				}
+			},
+			// The seeded match has no roster, so the flip enqueues no
+			// career refresh: one op, the flip itself.
+			pending: 1,
+			raw: func(t *testing.T, s *Store) {
+				if n := rawCount(t, s, `SELECT COUNT(*) FROM matches WHERE status = ?`, models.StatusParsing); n != 0 {
+					t.Fatalf("raw parsing matches = %d, want 0 (the flip has not run)", n)
+				}
+			},
+			settle: func(t *testing.T, s *Store) {
+				m, err := s.GetMatch(onlyMatchID(t, s))
+				if err != nil {
+					t.Fatalf("GetMatch: %v", err)
+				}
+				if m.Status != models.StatusParsing {
+					t.Errorf("status = %q, want parsing", m.Status)
+				}
+				if n := pendingAfter(t, s); n != 0 {
+					t.Fatalf("pending = %d after the fenced read, want 0", n)
+				}
+			},
+		},
+		{
+			name: "delete a match",
+			seed: func(t *testing.T, s *Store) {
+				saveTestMatch(t, s, "/d/ack-delete.dem", "sha-ack-delete", time.Now())
+				if _, err := s.ListMatches("", "", false); err != nil {
+					t.Fatalf("seed settle: %v", err)
+				}
+			},
+			write: func(t *testing.T, s *Store) {
+				if err := s.DeleteMatchData(onlyMatchID(t, s)); err != nil {
+					t.Fatalf("DeleteMatchData: %v", err)
+				}
+			},
+			// The delete and the career-rollup refresh it enqueues behind
+			// itself: two ops, neither applied when the call returns.
+			pending: 2,
+			raw: func(t *testing.T, s *Store) {
+				if n := rawCount(t, s, `SELECT COUNT(*) FROM matches`); n != 1 {
+					t.Fatalf("raw match rows = %d, want 1 (the delete has not run)", n)
+				}
+			},
+			settle: func(t *testing.T, s *Store) {
+				if sums, err := s.ListMatches("", "", false); err != nil || len(sums) != 0 {
+					t.Fatalf("ListMatches = %v (%v), want none", sums, err)
+				}
+				// The delete's fence settled the delete; the refresh it
+				// left behind writes player_career, so it takes its own.
+				if err := s.Fence(context.Background(), "player_career"); err != nil {
+					t.Fatalf("fence on the career rollup: %v", err)
+				}
+				if n := pendingAfter(t, s); n != 0 {
+					t.Fatalf("pending = %d after the career fence, want 0", n)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openMem(t)
+			if tc.seed != nil {
+				tc.seed(t, s)
+				if n := pendingAfter(t, s); n != 0 {
+					t.Fatalf("pending = %d after the seed, want 0 (a seed must settle before the case runs)", n)
+				}
+			}
+			tc.write(t, s)
+			if n := pendingAfter(t, s); n != tc.pending {
+				t.Fatalf("pending = %d after the write returned, want %d: the call waited for its commit", n, tc.pending)
+			}
+			tc.raw(t, s)
+			tc.settle(t, s)
+		})
+	}
+}
+
+// onlyJobID is the id of the store's one job (the cases here hold a
+// single seeded job).
+func onlyJobID(t *testing.T, s *Store) int64 {
+	t.Helper()
+	jobs, err := s.ListJobs()
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("ListJobs = %v (%v), want one job", jobs, err)
+	}
+	return jobs[0].ID
 }

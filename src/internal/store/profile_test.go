@@ -97,14 +97,16 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 		t.Errorf("assists = %v, want 4 (the stored `match_assists` metric row)", rows[0].Assists)
 	}
 
-	// No stored samples at all → StartSide stays "" (no guess).
-	em.RoundSides = nil
-	em.Match.SHA256 = "sha-startside2"
+	// No stored samples at all → StartSide stays "" (no guess). The copy
+	// keeps the first save's queued payload untouched (ackOnly).
+	em2 := *em
+	em2.RoundSides = nil
+	em2.Match.SHA256 = "sha-startside2"
 	id2, err := s.CreateMatchRow("/d/startside2.dem", "sha-startside2", 7)
 	if err != nil {
 		t.Fatalf("CreateMatchRow #2: %v", err)
 	}
-	if err := s.SaveExtracted(id2, em); err != nil {
+	if err := s.SaveExtracted(id2, &em2); err != nil {
 		t.Fatalf("SaveExtracted #2: %v", err)
 	}
 	rows, err = s.GetPlayerHistory("100")

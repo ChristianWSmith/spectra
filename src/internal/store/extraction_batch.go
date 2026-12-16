@@ -47,17 +47,21 @@ type ExtractionWrite struct {
 }
 
 // extractionPayload is ApplyExtraction's op payload: the run's database
-// payload plus the change flags the caller's pre-transaction reads
-// established (which family moved — prices, sides, weapons), so the apply
-// runs exactly the branches the comparison chose, and the zone-set ids
-// the allocator reserved for the packs' creates (plan 4.5 item 2 — one
-// per pack, aligned with write.Packs; a pack whose set already exists
-// skips its id).
+// payload plus the change flags the validate step's reads established
+// (which family moved — prices, sides, weapons), so the apply runs
+// exactly the branches the comparison chose, and the zone-set ids the
+// allocator reserved for the packs' creates (plan 4.5 item 2 — one per
+// pack, aligned with Write.Packs; a pack whose set already exists skips
+// its id). Every field is exported because the record carries the
+// payload: a Durable op is journaled and replayed from the JSON alone
+// (kinds.go), so nothing the apply needs may stay unexported. The flags
+// are set inside the admission, before the enqueue, so the caller's
+// rulesChanged answer never depends on the apply (ackOnly, admit.go).
 type extractionPayload struct {
-	write          ExtractionWrite
-	pricesChanged  bool
-	sidesChanged   bool
-	weaponsChanged bool
+	Write          ExtractionWrite
+	PricesChanged  bool
+	SidesChanged   bool
+	WeaponsChanged bool
 	ZoneSetIDs     []int64
 }
 
@@ -65,18 +69,18 @@ type extractionPayload struct {
 // ApplyExtraction; the class note and the two rule-input families are in
 // the method's doc below).
 func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
-	w := &p.write
+	w := &p.Write
 	if w.WeaponsSet {
 		if err := replaceWeaponFactsTx(tx, w.Weapons); err != nil {
 			return err
 		}
 	}
-	if p.pricesChanged || p.sidesChanged {
+	if p.PricesChanged || p.SidesChanged {
 		if err := writePricesTx(tx, w.Prices, w.Sides); err != nil {
 			return err
 		}
 	}
-	if p.pricesChanged {
+	if p.PricesChanged {
 		// The rule-input marking: prices move the round classes (see the method doc).
 		if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
 			return err
@@ -90,16 +94,17 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 			return err
 		}
 	}
-	if p.weaponsChanged {
+	if p.WeaponsChanged {
 		// Weapon-only marking: metrics behind, nothing published.
 		if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
 			return err
 		}
 	}
-	// The pack writes come LAST inside the transaction: their failure is the
-	// one forced mid-apply error a test can reach, and it must roll back the
-	// price rows AND their fingerprint publish together (the atomicity the
-	// Fingerprints field exists to guarantee).
+	// The pack writes come LAST inside the transaction: their failure is
+	// an I/O failure now (the pack-name gate ran in the admission, see
+	// ApplyExtraction), and it must roll back the price rows AND their
+	// fingerprint publish together (the atomicity the Fingerprints field
+	// exists to guarantee).
 	for i, pack := range w.Packs {
 		if err := upsertMapPackTx(tx, pack.Pack); err != nil {
 			return err
@@ -153,60 +158,79 @@ var extractionWrites = append([]string{
 // apply never leaves a stale marker behind. Any error rolls the whole
 // payload back and reports rulesChanged false.
 //
-// CLASS (step 2.8): the plan's §2.2 inventory lists this write as
-// Durable, and it is classified Derived here for one reason — this
-// transaction carries a DELIBERATELY REACHABLE failure (the invalid-pack
-// refusal, which the pack writes raise on purpose and a test drives to
-// pin the rollback), and a Durable op that fails its retry halts the
-// whole writer (writeback's TestDurableRetryFailureHalts), turning an
-// expected refusal into a dead store. Derived keeps today's behavior:
-// the caller gets the apply's error, the writer runs on. Reclassify to
-// Durable when Phase 3.6's pre-validation moves the pack gate out of the
-// apply, so nothing expected can fail inside it.
+// CLASS (plan 7 Phase 7): Durable, admitted with ackOnly. The class note
+// that used to sit here is discharged: this transaction carried a
+// DELIBERATELY REACHABLE failure (the invalid-pack refusal, which the
+// pack writes raised on purpose and a test drove to pin the rollback),
+// so it stayed Derived — a Durable apply failure halts the whole writer
+// (writeback's TestDurableRetryFailureHalts), turning an expected
+// refusal into a dead store. The pack gate now runs in the admission
+// (packMapGate, inside build — one function and one wording with the
+// apply's backstop), so nothing expected can fail inside the
+// transaction and only I/O or a bug can stop it. What reaches the
+// caller is therefore exactly what the admission answered: the pack
+// gate, the missing-fingerprints refusal, and the merge reads' I/O
+// errors — all inside build, on the fenced surface, before the enqueue.
+// The apply's own failure has no caller to reach (ackOnly): for a
+// Durable op it halts the writer instead, the fail-stop every converted
+// tenant accepts. The caller's rulesChanged answer is set inside the
+// admission (p.PricesChanged), so it never depends on the apply.
 func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error) {
 	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
 		return false, nil
 	}
-	// Every read happens before the transaction opens: the write path is one
-	// connection.
-	pricesChanged, sidesChanged := false, false
-	if w.PricesSet && len(w.Prices) > 0 {
-		old, err := s.EquipmentPrices()
-		if err != nil {
-			return false, err
-		}
-		pricesChanged = !samePrices(old, w.Prices)
-		oldSides, err := s.EquipmentSides()
-		if err != nil {
-			return false, err
-		}
-		sidesChanged = !sameSides(oldSides, w.Sides)
-	}
-	if pricesChanged && w.Fingerprints == nil {
-		// The crash window this parameter exists for: price rows without
-		// their publish would leave the old fingerprints looking current.
-		return false, errors.New("a price-changing extraction must carry the fingerprints to publish with it")
-	}
-	weaponsChanged := false
-	if w.WeaponsSet {
-		old, err := s.WeaponFacts()
-		if err != nil {
-			return false, err
-		}
-		weaponsChanged = !sameWeaponFacts(old, w.Weapons)
-	}
-	p := &extractionPayload{write: w, pricesChanged: pricesChanged, sidesChanged: sidesChanged, weaponsChanged: weaponsChanged}
+	p := &extractionPayload{Write: w}
 	// One reserved zone-set id per pack (plan 4.5 item 2): a pack whose
 	// extracted set already exists skips its id, so the range may leave
 	// gaps — never a collision.
 	p.ZoneSetIDs = s.ids.nextN(fencedReads{s}, "zone_sets", len(w.Packs))
-	// Unkeyed: every run's payload is a distinct set of rows and the
-	// caller's rulesChanged answer is its own, so nothing here may
-	// coalesce away.
-	if err := s.runOp(writeback.Derived("apply extraction", "apply-extraction", extractionWrites, p, applyExtraction)); err != nil {
+	if err := s.admit(admitLocks(extractionWrites, extractionReads...), func() (writeback.Op, error) {
+		// Every read happens inside the admission now: the fence has
+		// drained every op admitted before this one on the tables below,
+		// so the "it differs" decision and the enqueue are one critical
+		// section (a price or weapon write landing in between can no
+		// longer be undone by a comparison made before it).
+		if w.PricesSet && len(w.Prices) > 0 {
+			old, err := s.EquipmentPrices()
+			if err != nil {
+				return writeback.Op{}, err
+			}
+			p.PricesChanged = !samePrices(old, w.Prices)
+			oldSides, err := s.EquipmentSides()
+			if err != nil {
+				return writeback.Op{}, err
+			}
+			p.SidesChanged = !sameSides(oldSides, w.Sides)
+		}
+		if p.PricesChanged && w.Fingerprints == nil {
+			// The crash window this parameter exists for: price rows without
+			// their publish would leave the old fingerprints looking current.
+			return writeback.Op{}, errors.New("a price-changing extraction must carry the fingerprints to publish with it")
+		}
+		if w.WeaponsSet {
+			old, err := s.WeaponFacts()
+			if err != nil {
+				return writeback.Op{}, err
+			}
+			p.WeaponsChanged = !sameWeaponFacts(old, w.Weapons)
+		}
+		// The pack gate, on the payload, before anything is queued: the
+		// refusal the old apply raised (and the test that pins the
+		// whole-payload rollback) now returns with no op in the queue,
+		// and the apply keeps the same gate as its race backstop.
+		for _, pack := range w.Packs {
+			if err := packMapGate(pack.Pack.Map); err != nil {
+				return writeback.Op{}, err
+			}
+		}
+		// Unkeyed: every run's payload is a distinct set of rows and the
+		// caller's rulesChanged answer is its own, so nothing here may
+		// coalesce away.
+		return writeback.Durable("apply-extraction", "apply extraction", "", extractionWrites, p, applyExtraction), nil
+	}, ackOnly); err != nil {
 		return false, err
 	}
-	return pricesChanged, nil
+	return p.PricesChanged, nil
 }
 
 // weaponRuleTables are the tables a changed weapon-stat set marks stale: a
@@ -260,10 +284,15 @@ func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) err
 // Durable: losing the marker would let a half-applied extraction read as
 // complete. It never coalesces — each marker carries its own reason and
 // timestamp, and a run's marker must land whatever else is queued.
+//
+// ackOnly (admit.go): the marker's only refusals are I/O, and its caller
+// (the failed-apply path in cs2extract.go) reads nothing back — the
+// status probe that follows fences on extraction_pending, exactly as it
+// would have waited for this op's commit.
 func (s *Store) MarkExtractionPending(reason string) error {
 	p := &markExtractionPendingPayload{Reason: reason}
 	return admitOp(s, "mark-extraction-pending", "couldn't record the pending extraction", "",
-		[]string{"extraction_pending"}, p, applyMarkExtractionPending)
+		[]string{"extraction_pending"}, p, applyMarkExtractionPending, ackOnly)
 }
 
 // ExtractionPending reports whether a promoted run's database payload is still unapplied, and the

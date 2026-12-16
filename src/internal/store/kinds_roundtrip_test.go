@@ -37,7 +37,9 @@ var durablePayloads = map[string]any{
 	"repair-jobs":             struct{}{},
 	"repair-matches":          &repairMatchesPayload{},
 	"mark-extraction-pending": &markExtractionPendingPayload{Reason: "weapon data"},
+	"apply-extraction":        &extractionPayload{Write: ExtractionWrite{Packs: []MapPackWrite{{Pack: models.MapPack{Map: "de_dust2", Radar: "overhead"}, Zones: []models.Zone{{Name: "a", Label: "A", Polygon: [][2]float64{{0, 0}, {1, 1}}}}}}, WeaponsSet: true, Weapons: []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}}}, PricesChanged: true},
 	// User edits.
+	"set-config":                 &setConfigPayload{C: models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, BlindFloorMS: 300}, Loadouts: models.DefaultBuyLoadouts(), FPSByRate: map[float64]map[string]string{64: {"KillCredit": "kc-v1"}}},
 	"save-component":             &saveComponentPayload{Original: "old", Name: "new", Source: "<div/>", Refs: ComponentRefs{Components: []string{"a"}, Metrics: []string{"m"}}},
 	"delete-component":           &deleteComponentPayload{Name: "comp"},
 	"set-placements":             &setPlacementsPayload{Surface: "match-view", Rows: []PlacementRow{{Component: "builtin-rounds", Props: "{}", Hidden: true}}},

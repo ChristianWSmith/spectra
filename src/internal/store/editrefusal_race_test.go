@@ -154,6 +154,48 @@ func TestConcurrentMissingRowEditsRefuseBothCallers(t *testing.T) {
 				assertWriterAlive(t, s)
 			},
 		},
+		// The import facts' row-exists refusal (matchExistsGate, lifecycle.go):
+		// SaveExtracted and SetPositionMeta answer it from the admission
+		// now, so a save over a match the library does not hold is refused
+		// twice over with nothing queued — the same shape as the edits
+		// above (plan 7 Phase 7(e), tenant 11).
+		{
+			name: "extract save",
+			run: func(t *testing.T, s *Store) {
+				save := func() error {
+					return s.SaveExtracted(999999, &models.ExtractedMatch{
+						Events: []models.Event{{Tick: 1, Kind: models.EventKill}},
+					})
+				}
+				e1, e2 := admitRace(t, save, save)
+				for i, err := range []error{e1, e2} {
+					if !errors.Is(err, ErrNotFound) {
+						t.Fatalf("caller %d error = %v, want ErrNotFound", i+1, err)
+					}
+				}
+				var n int
+				if err := s.queryRow(`SELECT COUNT(*) FROM events WHERE match_id = 999999`).Scan(&n); err != nil {
+					t.Fatalf("count events: %v", err)
+				}
+				if n != 0 {
+					t.Fatalf("refused save wrote %d event rows, want 0", n)
+				}
+				assertWriterAlive(t, s)
+			},
+		},
+		{
+			name: "position meta",
+			run: func(t *testing.T, s *Store) {
+				meta := func() error { return s.SetPositionMeta(999999, 64, 1, "q16") }
+				e1, e2 := admitRace(t, meta, meta)
+				for i, err := range []error{e1, e2} {
+					if !errors.Is(err, ErrNotFound) {
+						t.Fatalf("caller %d error = %v, want ErrNotFound", i+1, err)
+					}
+				}
+				assertWriterAlive(t, s)
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

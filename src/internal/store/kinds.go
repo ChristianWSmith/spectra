@@ -61,9 +61,11 @@ func init() {
 	// The extraction marker (it survives a restart because the marker is
 	// written even when the extraction's own transaction rolled back).
 	registerKind("mark-extraction-pending", 1, []string{"extraction_pending"}, applyMarkExtractionPending)
+	registerKind("apply-extraction", 1, extractionWrites, applyExtraction)
 
 	// User edits: components, layout, queries, reports, zone sets,
 	// equipment prices and the edited-builtin overrides.
+	registerKind("set-config", 1, setConfigWrites, applySetConfig)
 	registerKind("save-component", 1, saveComponentWrites, applySaveComponent)
 	registerKind("delete-component", 1, deleteComponentWrites, applyDeleteComponent)
 	registerKind("set-placements", 1, []string{"layout_placements"}, applySetPlacements)

@@ -55,8 +55,11 @@ func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 // createMatchRowPayload is CreateMatchRow's op payload; ID is the id the
 // allocator handed out at enqueue (plan 4.5 item 2), so the apply inserts
 // it explicitly instead of asking AUTOINCREMENT for one. dup is filled by
-// the apply when a row with this sha already exists — the race backstop
-// for the admission's matchSHAFree check.
+// the apply when a row with this sha already exists — the residual-window
+// backstop for the admission's matchSHAFree check. Nothing reads it now
+// (ackOnly: the caller is gone when the apply runs), which is exactly why
+// the apply must NOT report it as an error: it commits an empty
+// transaction instead, so a duplicate can never halt the writer.
 type createMatchRowPayload struct {
 	Path string
 	SHA  string
@@ -76,7 +79,7 @@ func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 		// A row with this sha already exists: an EXPECTED answer, not an
 		// apply failure — the op commits an empty transaction and the
 		// caller reports the same refusal the admission's pre-check
-		// returns (p.dup → errMatchSHATaken), exactly as markNotFound
+		// returns (p.dup → errMatchSHATaken), exactly as matchExistsGate
 		// does for an unknown id. Returning it instead would halt the
 		// whole writer (a Durable apply failure is fail-stop), turning a
 		// plain refusal into a dead store. The admission's matchSHAFree
@@ -138,6 +141,48 @@ func matchSHAFree(q rowQuerier, sha string) error {
 	}
 }
 
+// matchExists reports whether the matches row is present, through the
+// caller's read surface (the fenced surface the lifecycle validations
+// read): false for an unknown id, the raw driver error otherwise
+// (callers wrap it with their own op label). It is the same row read
+// applySaveExtracted and applyDeleteMatchData make inside their own
+// transactions — one query shape, every call site.
+func matchExists(q rowQuerier, id int64) (bool, error) {
+	var one int
+	err := q.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// matchExistsGate is every match row-exists refusal in one place —
+// jobExistsGate's twin and for the same reason: with ackOnly an apply's
+// not-found answer has no caller to reach, so an unknown id is refused
+// before any op exists, on the fence under the matches lock (so no
+// earlier op on the header is still pending when the answer is read,
+// and no later one can be admitted before this op is enqueued).
+//
+// It serves both families: SetMatchStatus and DeleteMatchData label the
+// driver error with their own op label, and the import facts'
+// SaveExtracted / SetPositionMeta pass "saving the match data" — the
+// exact wording their apply's backstop used, so the pre-check and the
+// backstop stay byte-identical. Two call sites once carried this as a
+// second, label-less helper; one canonical gate instead.
+func matchExistsGate(q rowQuerier, id int64, label string) error {
+	ok, err := matchExists(q, id)
+	if err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // CreateMatchRow inserts the lifecycle row for a newly accepted demo
 // (status queued) and returns its id. The insert is a write to matches, so it
 // marks the metrics that read that header behind — a metric counting or
@@ -146,7 +191,14 @@ func matchSHAFree(q rowQuerier, sha string) error {
 // A duplicate sha is refused in the admission (matchSHAFree), not in the
 // apply: the check and the enqueue are one critical section, so two
 // callers racing the same content produce exactly one row and one
-// user-facing refusal.
+// user-facing refusal. It is an ackOnly admission (admit.go): the caller
+// returns at the acknowledgement with the id the allocator handed out at
+// enqueue, so nothing here reads the apply's result — the row-exists
+// proof is the admission's, and no read-back is needed for an id that
+// never came from the row. The apply's dup flag keeps the residual
+// window (a matches writer outside the admission, of which there is
+// none today) committing an empty transaction instead of failing the
+// Durable op; it is the backstop, not an answer.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 	p := &createMatchRowPayload{Path: path, SHA: sha, Size: size, ID: s.ids.next(fencedReads{s}, "matches")}
 	if err := s.admit(admitLocks(createMatchRowWrites, matchSHAFreeReads...), func() (writeback.Op, error) {
@@ -154,32 +206,34 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow), nil
-	}); err != nil {
+	}, ackOnly); err != nil {
 		return 0, err
-	}
-	if p.dup {
-		return 0, errMatchSHATaken()
 	}
 	return p.ID, nil
 }
 
-// setMatchStatusPayload is SetMatchStatus's op payload. The apply fills
-// the roster the mark reached (players) and whether a career rollup
-// exists to refresh (built) — the read-modify-write decision of the
-// status flip, read through the apply's own transaction.
+// setMatchStatusPayload is SetMatchStatus's op payload: the flip
+// itself, owned by the op from enqueue on. The apply also fills the two
+// answers the Open-time repair reads back from it (players, built —
+// store.go's applyRepairMatches reuses this apply as its canonical
+// flip); SetMatchStatus's own caller reads its answers inside the
+// admission instead, because the call is ackOnly and the apply runs
+// after it returns.
 type setMatchStatusPayload struct {
-	ID       int64
-	Status   string
-	ErrMsg   string
-	players  []string
-	built    bool
-	notFound bool
+	ID     int64
+	Status string
+	ErrMsg string
+	// players is the roster the mark reached, and built whether a career
+	// rollup exists to refresh: the repair's record of what the flip
+	// touched.
+	players []string
+	built   bool
 }
 
-// applySetMatchStatus updates the status and error, marks the metrics the
-// header write reaches (matches plus every pool the flip moves the match
-// in or out of, and its map's ready count), and reads whether the career
-// rollup is built — all through its own transaction.
+// applySetMatchStatus updates the status and error, marks the metrics
+// the header write reaches (matches plus every pool the flip moves the
+// match in or out of, and its map's ready count), and reads whether the
+// career rollup is built — all through its own transaction.
 func applySetMatchStatus(tx *sql.Tx, p *setMatchStatusPayload) error {
 	res, err := tx.Exec(
 		`UPDATE matches SET status = ?, error = ? WHERE id = ?`,
@@ -193,11 +247,10 @@ func applySetMatchStatus(tx *sql.Tx, p *setMatchStatusPayload) error {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
 	if n == 0 {
-		// Unknown id: nothing was written, so the transaction commits an
-		// empty one and the caller reports ErrNotFound (the outcome the
-		// old rollback reported) without failing the op — an expected
-		// answer is not an apply failure.
-		p.notFound = true
+		// An unknown id is the admission's refusal (matchExistsGate), so
+		// nothing was written and the transaction commits an empty one:
+		// an expected answer is not an apply failure, which for a
+		// Durable op would halt the whole writer.
 		return nil
 	}
 	// The status column is a match-header write: a metric that reads matches
@@ -226,9 +279,10 @@ func applySetMatchStatus(tx *sql.Tx, p *setMatchStatusPayload) error {
 	if len(players) == 0 {
 		return nil
 	}
-	// RMW read (step 1.2): whether the rollup exists decides whether the
-	// flip refreshes it, so the read belongs to THIS transaction — it can
-	// no longer race a rebuild that has not committed yet.
+	// Whether a rollup exists decides whether this flip refreshes it; the
+	// repair reads the answer back from the payload (store.go's
+	// applyRepairMatches), so it is recorded here, in the flip's own
+	// transaction.
 	var built bool
 	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
 		return fmt.Errorf("couldn't refresh the career: %w", err)
@@ -237,9 +291,9 @@ func applySetMatchStatus(tx *sql.Tx, p *setMatchStatusPayload) error {
 	return nil
 }
 
-// setMatchStatusWrites is SetMatchStatus's table set: the header, the
-// freshness marks of both kinds it makes, and the career rollup the
-// caller refreshes once the flip has committed.
+// setMatchStatusWrites is SetMatchStatus's table set: the header and the
+// freshness marks of both kinds it makes. The career rollup refresh the
+// caller enqueues behind the flip writes player_career, not these.
 var setMatchStatusWrites = append([]string{"matches"}, metricMarkTables...)
 
 // SetMatchStatus updates the lifecycle status and error of a match row.
@@ -248,16 +302,47 @@ var setMatchStatusWrites = append([]string{"matches"}, metricMarkTables...)
 // rollup's stored win streak folds ready matches only.
 //
 // The status write and its marks are one op (Durable: a lost flip strands
-// the row in the wrong lifecycle state); the rollup refresh runs after
-// that op commits, the way it always has — a second transaction, so a
-// failed refresh still leaves the flip applied.
+// the row in the wrong lifecycle state), admitted ackOnly (plan 7 Phase
+// 7(e)): the call returns once the journal record is fsynced, so every
+// answer it needs is read INSIDE the admission, on the fenced read
+// surface —
+//
+//   - the match's existence, the refusal the apply's notFound used to
+//     hand back (it has no caller to reach now): matchExistsGate, the
+//     same gate and wording DeleteMatchData uses;
+//   - the roster and the rollup's state, the inputs of the refresh
+//     below. Each read takes its own statement's fence (matches,
+//     players, player_career), so a queued match-data write or career
+//     rebuild has applied before these answers are read — and the
+//     admission's own fence on matches has drained every earlier op on
+//     the header.
+//
+// The refresh itself is enqueued AFTER the flip, so the writer applies
+// it behind the flip whatever the two ops' timing is — a second op, so
+// a failed refresh still leaves the flip applied.
 func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	p := &setMatchStatusPayload{ID: id, Status: status, ErrMsg: errMsg}
-	if err := admitOp(s, "set-match-status", "couldn't update the match status", "", setMatchStatusWrites, p, applySetMatchStatus); err != nil {
+	var (
+		players []string
+		built   bool
+	)
+	err := s.admit(admitLocks(setMatchStatusWrites, matchExistsReads...), func() (writeback.Op, error) {
+		if err := matchExistsGate(fencedReads{s}, id, "couldn't update the match status"); err != nil {
+			return writeback.Op{}, err
+		}
+		q := fencedReads{s}
+		roster, rerr := playerIDsOf(q, []int64{id})
+		if rerr != nil {
+			return writeback.Op{}, fmt.Errorf("couldn't update the match status: %w", rerr)
+		}
+		if err := q.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
+			return writeback.Op{}, fmt.Errorf("couldn't refresh the career: %w", err)
+		}
+		players = roster
+		return writeback.Durable("set-match-status", "couldn't update the match status", "", setMatchStatusWrites, p, applySetMatchStatus), nil
+	}, ackOnly)
+	if err != nil {
 		return err
-	}
-	if p.notFound {
-		return ErrNotFound
 	}
 	// The flip moved the match in or out of every ready pool, and the career
 	// rollup's stored win streak folds READY matches only (CareerRebuild):
@@ -266,11 +351,12 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	// some later analysis happens to rebuild the career. Two guards keep
 	// this a no-op where there is nothing to refresh: a match with no roster
 	// contributes no rollup row, and an EMPTY rollup has not been built yet
-	// (the analysis that builds it runs the rebuild itself).
-	if len(p.players) == 0 || !p.built {
+	// (the analysis that builds it runs the rebuild itself). The refresh is
+	// enqueued behind the flip, so it applies after it.
+	if len(players) == 0 || !built {
 		return nil
 	}
-	return s.RebuildCareerFor(p.players)
+	return s.RebuildCareerFor(players)
 }
 
 // createJobPayload is CreateJob's op payload: the id the allocator
@@ -295,9 +381,16 @@ func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
 }
 
 // CreateJob inserts a queued job for path and returns its id.
+//
+// It is ackOnly (plan 7 Phase 7(e)): the insert raises no refusal and
+// the id is the allocator's own, so nothing the apply could learn is
+// the caller's answer — the call returns once the journal record has
+// fsynced. Every reader of jobs fences on the table (ListJobs, the
+// pending-job lookups, the job-exists gates), so a caller that reads the
+// row back still sees it.
 func (s *Store) CreateJob(kind, path string) (int64, error) {
 	p := &createJobPayload{Kind: kind, Path: path, ID: s.ids.next(fencedReads{s}, "jobs")}
-	if err := admitOp(s, "create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob); err != nil {
+	if err := admitOp(s, "create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob, ackOnly); err != nil {
 		return 0, err
 	}
 	return p.ID, nil
@@ -307,47 +400,62 @@ func (s *Store) CreateJob(kind, path string) (int64, error) {
 // job lifecycle writes nothing else — no freshness mark rides them).
 var jobWrites = []string{"jobs"}
 
-// setJobMatchPayload is SetJobMatch's op payload.
+// setJobMatchPayload is SetJobMatch's op payload: the link itself. Its
+// not-found answer is the admission's, so no out-flag travels with it.
 type setJobMatchPayload struct {
-	JobID    int64
-	MatchID  int64
-	notFound bool
+	JobID   int64
+	MatchID int64
 }
 
-// applySetJobMatch links the job to its match through its own transaction.
+// applySetJobMatch links the job to its match through its own
+// transaction. An unknown id is unreachable — the admission's
+// jobExistsGate refused it before any op existed — so a zero-row UPDATE
+// commits empty rather than fail a Durable op (which would halt the
+// writer, plan 4.2).
 func applySetJobMatch(tx *sql.Tx, p *setJobMatchPayload) error {
 	res, err := tx.Exec(`UPDATE jobs SET match_id = ? WHERE id = ?`, p.MatchID, p.JobID)
 	if err != nil {
 		return fmt.Errorf("couldn't link the job to the match: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "linking the job to the match")
-}
-
-// SetJobMatch links a job to its match row.
-func (s *Store) SetJobMatch(jobID, matchID int64) error {
-	p := &setJobMatchPayload{JobID: jobID, MatchID: matchID}
-	if err := admitOp(s, "set-job-match", "couldn't link the job to the match", "", jobWrites, p, applySetJobMatch); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
+	if _, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("linking the job to the match: %w", err)
 	}
 	return nil
 }
 
-// updateJobPayload is UpdateJob's op payload.
+// SetJobMatch links a job to its match row (unknown job id →
+// ErrNotFound).
+//
+// The job-exists refusal runs inside the admission (plan 4.5 item 1),
+// on the fence under the jobs lock, and is the caller's whole answer:
+// the op is an ackOnly admission (admit.go) and never reads the apply's
+// result. The link's own write is unconditional — the match id is the
+// caller's fact, not a state the store checks.
+func (s *Store) SetJobMatch(jobID, matchID int64) error {
+	p := &setJobMatchPayload{JobID: jobID, MatchID: matchID}
+	return s.admit(admitLocks(jobWrites, jobExistsReads...), func() (writeback.Op, error) {
+		if err := jobExistsGate(fencedReads{s}, jobID, "couldn't link the job to the match"); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("set-job-match", "couldn't link the job to the match", "", jobWrites, p, applySetJobMatch), nil
+	}, ackOnly)
+}
+
+// updateJobPayload is UpdateJob's op payload: the transition itself.
+// Its not-found answer is the admission's, so no out-flag travels with
+// it.
 type updateJobPayload struct {
 	ID       int64
 	Status   string
 	Stage    string
 	Progress float64
 	ErrMsg   string
-	notFound bool
 }
 
 // applyUpdateJob stamps the job's lifecycle columns through its own
-// transaction; an unknown id writes nothing and reports notFound (the
-// caller's ErrNotFound), never an apply failure.
+// transaction. An unknown id is unreachable (the admission's
+// jobExistsGate), so a zero-row UPDATE commits empty — never an apply
+// failure.
 func applyUpdateJob(tx *sql.Tx, p *updateJobPayload) error {
 	now := time.Now()
 	res, err := tx.Exec(
@@ -363,72 +471,53 @@ func applyUpdateJob(tx *sql.Tx, p *updateJobPayload) error {
 	if err != nil {
 		return fmt.Errorf("couldn't update the job: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "updating the job")
+	if _, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("updating the job: %w", err)
+	}
+	return nil
 }
 
 // UpdateJob stamps a job's status/stage/progress/error. Transitioning to
 // running stamps started_at (once); done/failed/cancelled stamp
 // finished_at. Unknown ids return ErrNotFound.
+//
+// The job-exists refusal is the admission's (plan 4.5 item 1), the same
+// gate and wording CancelJob uses, so it is the caller's whole answer —
+// the op is an ackOnly admission (admit.go). UpdateJob is the explicit
+// lifecycle writer: its transition is unconditional, while the guarded
+// writers (UpdateJobProgress, CancelJob) keep their status guard in the
+// apply, where it decides what the write does.
 func (s *Store) UpdateJob(id int64, status, stage string, progress float64, errMsg string) error {
 	p := &updateJobPayload{ID: id, Status: status, Stage: stage, Progress: progress, ErrMsg: errMsg}
-	if err := admitOp(s, "update-job", "couldn't update the job", "", jobWrites, p, applyUpdateJob); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks(jobWrites, jobExistsReads...), func() (writeback.Op, error) {
+		if err := jobExistsGate(fencedReads{s}, id, "couldn't update the job"); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("update-job", "couldn't update the job", "", jobWrites, p, applyUpdateJob), nil
+	}, ackOnly)
 }
 
-// markNotFound records a zero-row UPDATE as the caller's not-found
-// outcome: the write changed nothing, so the op commits an empty
-// transaction and the caller returns ErrNotFound — an expected answer
-// (an unknown id) is not an apply failure, which for a Durable op would
-// halt the whole writer.
-func markNotFound(res sql.Result, notFound *bool, op string) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if n == 0 {
-		*notFound = true
-	}
-	return nil
-}
-
-// cancelJobPayload is CancelJob's op payload.
+// cancelJobPayload is CancelJob's op payload: the id to cancel. Its
+// not-found answer is the admission's, so no out-flag travels with it.
 type cancelJobPayload struct {
-	ID       int64
-	notFound bool
+	ID int64
 }
 
 // applyCancelJob cancels a non-terminal job through its own transaction;
-// an already-terminal job is left untouched (notFound stays false) and an
-// unknown id reports notFound.
+// an already-terminal job is left untouched (the guard matches no row).
+//
+// The status guard is a CONDITIONAL WRITE and stays here (plan 7 (b)):
+// it decides what the write does — cancel, or leave a terminal job
+// alone — never whether the op errors. An unknown id cannot reach it:
+// jobs are never deleted and jobExistsGate admitted this op over an
+// existing row, so a zero-row update is a terminal job, not a missing
+// one.
 func applyCancelJob(tx *sql.Tx, p *cancelJobPayload) error {
-	res, err := tx.Exec(
+	if _, err := tx.Exec(
 		`UPDATE jobs SET status = ?, finished_at = ? WHERE id = ? AND status IN (?, ?)`,
 		models.JobCancelled, time.Now(), p.ID, models.JobQueued, models.JobRunning,
-	)
-	if err != nil {
+	); err != nil {
 		return fmt.Errorf("couldn't cancel the job: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("couldn't cancel the job: %w", err)
-	}
-	if n > 0 {
-		return nil
-	}
-	// RMW read: the update matched no row, so the read decides WHICH
-	// outcome it is — a terminal job (nothing to do) or no job at all
-	// (ErrNotFound) — through the same transaction.
-	ok, err := jobExists(tx, p.ID)
-	if err != nil {
-		return fmt.Errorf("couldn't cancel the job: %w", err)
-	}
-	if !ok {
-		p.notFound = true
 	}
 	return nil
 }
@@ -438,27 +527,19 @@ func applyCancelJob(tx *sql.Tx, p *cancelJobPayload) error {
 //
 // The job's existence is the validation (plan 4.5 item 1): it runs
 // inside the admission, on the fence, so the refusal returns before any
-// op exists. The WHERE status IN (…) guard stays INSIDE the apply — it
-// decides what the write does (cancel or leave a terminal job alone),
-// never whether the op errors.
+// op exists — which is what lets the call be ackOnly (plan 7 Phase
+// 7(e)): the gate's refusal is the caller's whole answer and the apply
+// has no result to hand back. The WHERE status IN (…) guard stays
+// INSIDE the apply — it decides what the write does (cancel or leave a
+// terminal job alone), never whether the op errors.
 func (s *Store) CancelJob(id int64) error {
 	p := &cancelJobPayload{ID: id}
-	if err := s.admit(admitLocks(jobWrites, jobExistsReads...), func() (writeback.Op, error) {
-		ok, err := jobExists(fencedReads{s}, id)
-		if err != nil {
+	return s.admit(admitLocks(jobWrites, jobExistsReads...), func() (writeback.Op, error) {
+		if err := jobExistsGate(fencedReads{s}, id, "couldn't cancel the job"); err != nil {
 			return writeback.Op{}, err
 		}
-		if !ok {
-			return writeback.Op{}, ErrNotFound
-		}
 		return writeback.Durable("cancel-job", "couldn't cancel the job", "", jobWrites, p, applyCancelJob), nil
-	}); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	}, ackOnly)
 }
 
 // FindPendingJobByPath returns the newest non-terminal (queued/running)
@@ -526,9 +607,9 @@ func (s *Store) findPendingJob(where string, args ...any) (models.Job, bool, err
 }
 
 // jobExists reports whether the jobs row is present, through the
-// caller's read surface (the apply's transaction, or the fenced surface
-// CancelJob's validation reads): false for an unknown id, the raw driver
-// error otherwise (callers wrap it with their own op label).
+// caller's read surface (the fenced surface the lifecycle validations
+// read): false for an unknown id, the raw driver error otherwise
+// (callers wrap it with their own op label).
 func jobExists(q rowQuerier, id int64) (bool, error) {
 	var one int
 	err := q.QueryRow(`SELECT 1 FROM jobs WHERE id = ?`, id).Scan(&one)
@@ -539,6 +620,25 @@ func jobExists(q rowQuerier, id int64) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// jobExistsGate is the job-exists refusal of the three lifecycle
+// admissions that answer from inside admit (CancelJob, UpdateJob,
+// SetJobMatch — plan 4.5 item 1): with ackOnly the apply has no
+// not-found answer to hand back, so an unknown id is refused before any
+// op exists. jobExists is the ONE row read the answer comes from — the
+// applies need no copy of it, because an admitted op's row cannot
+// disappear (jobs are never deleted) — and ErrNotFound is the refusal
+// itself, byte-identical to what the old apply reported.
+func jobExistsGate(q rowQuerier, id int64, label string) error {
+	ok, err := jobExists(q, id)
+	if err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // updateJobProgressPayload is UpdateJobProgress's op payload.
@@ -671,11 +771,13 @@ const (
 
 // saveExtractedPayload is SaveExtracted's op payload: the match's
 // extract output, owned by the op from enqueue on (the writer applies it
-// after the importer has moved on).
+// after the importer has moved on). It carries no not-found out-flag:
+// the row-exists refusal is the admission's (SaveExtracted below), so
+// nothing the apply could report travels with a payload whose caller is
+// already gone (ackOnly, admit.go).
 type saveExtractedPayload struct {
-	MatchID  int64
-	EM       *models.ExtractedMatch
-	notFound bool
+	MatchID int64
+	EM      *models.ExtractedMatch
 }
 
 // applySaveExtracted persists a complete extract output for one match in
@@ -684,14 +786,15 @@ type saveExtractedPayload struct {
 // header is updated from the extract with status set to parsing (the
 // analyze stage makes it ready). Lifecycle columns path/sha256/size are
 // kept, and the first extracted_at stamp is kept. A second call replaces
-// the first. An unknown match id writes nothing and reports notFound (the
-// caller's ErrNotFound) — an expected answer is not an apply failure.
+// the first. An unknown match id writes nothing: the admission proved the
+// row exists (SaveExtracted), so a residual miss commits an EMPTY
+// transaction rather than fail a Durable op (which would halt the whole
+// writer) — and, with ackOnly, report to nobody anyway.
 func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 	matchID, em := p.MatchID, p.EM
 	var exists int
 	if err := tx.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, matchID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			p.notFound = true
 			return nil
 		}
 		return fmt.Errorf("saving the match data: %w", err)
@@ -1024,29 +1127,43 @@ var saveExtractedWrites = func() []string {
 // single transaction (applySaveExtracted). It is Durable: a lost extract
 // loses the demo's rows, which nothing else can rebuild without a
 // reprocess.
+//
+// CLASS (plan 7 Phase 7): an ackOnly admission — the caller returns once
+// the journal record has fsynced, so the import pipeline moves on and
+// the rows land behind it (every later read of these tables fences on
+// this op, which is what ReplayRows/ReplayDetails already rely on). Its
+// ONE refusal — an unknown match id, ErrNotFound — runs inside the
+// admission on the fenced surface (matchRowExists over matches, under
+// the matches lock, so no delete of the row can land between the check
+// and the enqueue); the apply keeps the same empty-commit backstop for
+// the residual window rather than failing a Durable op.
 func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	p := &saveExtractedPayload{MatchID: matchID, EM: em}
-	if err := admitOp(s, "save-extracted", "saving the match data", "", saveExtractedWrites, p, applySaveExtracted); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks(saveExtractedWrites, matchExistsReads...), func() (writeback.Op, error) {
+		if err := matchExistsGate(fencedQuerier{s}, matchID, "saving the match data"); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("save-extracted", "saving the match data", "", saveExtractedWrites, p, applySaveExtracted), nil
+	}, ackOnly)
 }
 
-// setPositionMetaPayload is SetPositionMeta's op payload.
+// setPositionMetaPayload is SetPositionMeta's op payload. It carries no
+// not-found out-flag: the row-exists refusal is the admission's
+// (SetPositionMeta below), so nothing the apply could report travels
+// with a payload whose caller is already gone (ackOnly, admit.go).
 type setPositionMetaPayload struct {
 	MatchID    int64
 	SampleRate int
 	Frames     int
 	Encoding   string
-	notFound   bool
 }
 
 // applySetPositionMeta records the sidecar's mirror columns on the match
 // row through its own transaction, and marks the metrics that read the
-// header behind; an unknown id writes nothing and reports notFound.
+// header behind; an unknown id writes nothing. The admission proved the
+// row exists, so a residual miss commits an EMPTY transaction rather
+// than fail a Durable op (which would halt the whole writer) — and, with
+// ackOnly, reports to nobody anyway.
 func applySetPositionMeta(tx *sql.Tx, p *setPositionMetaPayload) error {
 	res, err := tx.Exec(
 		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
@@ -1055,10 +1172,11 @@ func applySetPositionMeta(tx *sql.Tx, p *setPositionMetaPayload) error {
 	if err != nil {
 		return fmt.Errorf("couldn't save the position data: %w", err)
 	}
-	if err := markNotFound(res, &p.notFound, "recording the position data"); err != nil {
-		return err
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("recording the position data: %w", err)
 	}
-	if p.notFound {
+	if n == 0 {
 		return nil
 	}
 	// A match-header write: metrics that read matches go behind for it.
@@ -1075,26 +1193,27 @@ var setPositionMetaWrites = append([]string{"matches"}, metricMarkTables...)
 // SetPositionMeta records the position sidecar's mirror columns on the
 // match row (sample rate, frame count, encoding). Callers write it
 // from sidecar.Writer.Close's meta after a successful parse; 0 values and an
-// empty encoding mean "no sidecar". Unknown ids return ErrNotFound.
+// empty encoding mean "no sidecar". Unknown ids return ErrNotFound —
+// the admission's refusal (matchRowExists), which is why this is an
+// ackOnly admission (admit.go): the caller returns at the journal
+// record's fsync, never reading the apply's result, and every later
+// read of matches fences on this op.
 func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding string) error {
 	p := &setPositionMetaPayload{MatchID: matchID, SampleRate: sampleRate, Frames: frames, Encoding: encoding}
-	if err := admitOp(s, "set-position-meta", "couldn't save the position data", "", setPositionMetaWrites, p, applySetPositionMeta); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks(setPositionMetaWrites, matchExistsReads...), func() (writeback.Op, error) {
+		if err := matchExistsGate(fencedQuerier{s}, matchID, "saving the match data"); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("set-position-meta", "couldn't save the position data", "", setPositionMetaWrites, p, applySetPositionMeta), nil
+	}, ackOnly)
 }
 
-// deleteMatchDataPayload is DeleteMatchData's op payload: steamIDs is
-// filled by the apply with the roster whose career the delete changes
-// (read before their rows go), for the rollup refresh the caller runs
-// once the delete has committed.
+// deleteMatchDataPayload is DeleteMatchData's op payload: the match to
+// remove. Its not-found answer and the roster the caller refreshes are
+// the admission's — the call is ackOnly, so the apply runs after it
+// returns.
 type deleteMatchDataPayload struct {
-	ID       int64
-	steamIDs []string
-	notFound bool
+	ID int64
 }
 
 // applyDeleteMatchData removes a match row and all of its child data in
@@ -1105,7 +1224,10 @@ func applyDeleteMatchData(tx *sql.Tx, p *deleteMatchDataPayload) error {
 	var one int
 	if err := tx.QueryRow(`SELECT 1 FROM matches WHERE id = ?`, id).Scan(&one); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			p.notFound = true
+			// An unknown id is the admission's refusal (matchExistsGate),
+			// so nothing was written and the transaction commits an empty
+			// one: an expected answer is not an apply failure, which for
+			// a Durable op would halt the whole writer.
 			return nil
 		}
 		return fmt.Errorf("couldn't delete the match data: %w", err)
@@ -1115,7 +1237,6 @@ func applyDeleteMatchData(tx *sql.Tx, p *deleteMatchDataPayload) error {
 	if err != nil {
 		return err
 	}
-	p.steamIDs = steamIDs
 	// The deleted match's data leaves: every metric it fed goes behind (a
 	// library-wide one as a whole, a per-match one for this match only).
 	if err := markMatchWritesBehind(tx, id, matchDataTables(), steamIDs); err != nil {
@@ -1153,24 +1274,39 @@ var deleteMatchDataWrites = func() []string {
 // childTables) in one transaction. Returns ErrNotFound when no such match exists.
 //
 // The delete is Durable: a lost delete leaves a demo the user removed
-// sitting in the library. The career rollup refresh runs after it has
-// committed, as it always has — a second transaction.
+// sitting in the library. It is an ackOnly admission (plan 7 Phase
+// 7(e)): the match-exists refusal (matchExistsGate) and the roster the
+// career refresh needs are read inside it, on the fenced read surface —
+// the roster read takes its own statement's fence on players, so a
+// queued write to the match's rows has applied before the answer is
+// read, and the admission's fence on matches has drained every earlier
+// op on the header. The refresh is then enqueued BEHIND the delete, so
+// the writer applies it after the rows are gone (a second op, so a
+// failed refresh still leaves the delete applied).
 func (s *Store) DeleteMatchData(id int64) error {
 	p := &deleteMatchDataPayload{ID: id}
-	if err := admitOp(s, "delete-match-data", "couldn't delete the match data", "", deleteMatchDataWrites, p, applyDeleteMatchData); err != nil {
+	var roster []string
+	err := s.admit(admitLocks(deleteMatchDataWrites, matchExistsReads...), func() (writeback.Op, error) {
+		if err := matchExistsGate(fencedReads{s}, id, "couldn't delete the match data"); err != nil {
+			return writeback.Op{}, err
+		}
+		// Read BEFORE the enqueue: the delete's own apply removes these
+		// rows, and with ackOnly there is no apply answer to read back.
+		ids, rerr := playerIDsOf(fencedReads{s}, []int64{id})
+		if rerr != nil {
+			return writeback.Op{}, rerr
+		}
+		roster = ids
+		return writeback.Durable("delete-match-data", "couldn't delete the match data", "", deleteMatchDataWrites, p, applyDeleteMatchData), nil
+	}, ackOnly)
+	if err != nil {
 		return err
 	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	// The deleted match's rows no longer exist — refresh the career rollup
-	// so profiles stay correct (M3: LibraryService.DeleteMatch → rebuild).
-	// Only the career values of metrics that read a table this delete changed
-	// are cleared (invalidateCareerValues).
-	if err := s.RebuildCareerFor(p.steamIDs); err != nil {
-		return err
-	}
-	return nil
+	// The deleted match's rows leave the library — refresh the career
+	// rollup so profiles stay correct (M3: LibraryService.DeleteMatch →
+	// rebuild). Only the career values of metrics that read a table this
+	// delete changed are cleared (invalidateCareerValues).
+	return s.RebuildCareerFor(roster)
 }
 
 // affectedOrNotFound turns a zero-row UPDATE into ErrNotFound.

@@ -53,7 +53,10 @@ func execRaw(t *testing.T, dbPath, query string) {
 // writer, no fence — the store is closed; the sqlite driver is already
 // registered by the package's own import).
 func openRaw(dbPath string) (*sql.DB, error) {
-	return sql.Open("sqlite", dbPath)
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	return sql.Open("sqlite", dbPath+"?_pragma=synchronous(NORMAL)")
 }
 
 // fileBytes reads a file for the byte-for-byte comparisons; a missing
