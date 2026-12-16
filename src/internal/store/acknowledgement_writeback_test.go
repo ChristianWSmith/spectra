@@ -143,6 +143,17 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 			},
 			read: func(s *Store) error { _, err := s.ListSavedQueriesPage("", "", 0); return err },
 		},
+		{
+			name: "delete a report template",
+			seed: func(s *Store) error {
+				_, err := s.CreateReportTemplate(ReportTemplateRow{
+					ID: "to-delete", Title: "Seed", Scope: "match", Body: "{}",
+				})
+				return err
+			},
+			write: func(s *Store) error { return s.DeleteReportTemplate("to-delete") },
+			read:  func(s *Store) error { _, err := s.ListReportTemplates(); return err },
+		},
 	}
 
 	for _, tc := range cases {

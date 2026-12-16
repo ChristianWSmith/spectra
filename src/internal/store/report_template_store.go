@@ -142,22 +142,37 @@ func updateReportTemplateGate(q rowQuerier, t ReportTemplateRow) error {
 	return nil
 }
 
-// createReportTemplatePayload is CreateReportTemplate's op payload: the
-// row to insert, whether the id collided (the caller's friendly
-// refusal), and the stored row the apply read back through its own
-// transaction.
-type createReportTemplatePayload struct {
-	T   ReportTemplateRow
-	dup bool
-	out ReportTemplateRow
+// reportTemplateByID reads one report template back through the read
+// fence. It is the caller's read-your-writes after a no-wait create or
+// update: the fence waits for this op (and every earlier one on
+// report_templates) before the SELECT runs, so the row it returns is the
+// one the apply wrote. op words a failure of that read.
+func (s *Store) reportTemplateByID(id, op string) (ReportTemplateRow, error) {
+	r, err := scanReportTemplate(s.queryRow(
+		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(id)))
+	if err != nil {
+		return ReportTemplateRow{}, fmt.Errorf("%s: %w", op, err)
+	}
+	return r, nil
 }
 
-// applyCreateReportTemplate inserts one user template and reads the stored
-// row back through the op's own transaction (the INSERT normalized the
-// timestamps itself, and the stored row is the contract the list and the
-// renderer resolve against). The gate runs first — the race backstop for
-// a check the caller already passed — and a colliding id that gets past
-// it reports dup instead of failing the op.
+// createReportTemplatePayload is CreateReportTemplate's op payload: the
+// row to insert. The duplicate-id refusal and the stored row belong to
+// the admission and the fenced read-back now — a no-wait op's payload
+// carries no out-flag, because nothing may read one after the caller has
+// its acknowledgement.
+type createReportTemplatePayload struct {
+	T ReportTemplateRow
+}
+
+// applyCreateReportTemplate inserts one user template through the op's
+// own transaction (the INSERT normalized the timestamps itself). The
+// gate runs first — the race backstop for a check the caller already
+// passed — and a colliding id that got past it commits nothing rather
+// than failing the op: unreachable (the admission held the
+// report_templates lock while it checked), and a Durable apply failure
+// halts the whole writer (plan 4.2) while a no-wait caller could no
+// longer be told about it.
 func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error {
 	t := p.T
 	if err := createReportTemplateGate(tx, t); err != nil {
@@ -173,14 +188,8 @@ func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error
 		scrub(t.ID), scrub(t.Title), t.Scope, scrub(t.Body), t.Origin, now, now,
 	); err != nil {
 		if isUniqueErr(err) {
-			p.dup = true
 			return nil
 		}
-		return fmt.Errorf("couldn't save the report template: %w", err)
-	}
-	if err := tx.QueryRow(
-		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(t.ID),
-	).Scan(&p.out.ID, &p.out.Title, &p.out.Scope, &p.out.Body, &p.out.Origin, &p.out.CreatedAt, &p.out.UpdatedAt); err != nil {
 		return fmt.Errorf("couldn't save the report template: %w", err)
 	}
 	return nil
@@ -199,7 +208,10 @@ func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error
 // discarded at shutdown). Every refusal runs in createReportTemplateGate
 // INSIDE the admission (plan 4.5 item 1), so the check and the enqueue
 // are one critical section; the apply runs the same gate as the race
-// backstop.
+// backstop. It is a no-wait tenant (admit.go's noWaitKinds): the
+// caller returns at the acknowledgement, so that gate is its whole
+// answer, and the stored row comes back from the fenced read below
+// (read-your-writes).
 func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
 	p := &createReportTemplatePayload{T: t}
 	if err := s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {
@@ -211,52 +223,38 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	}); err != nil {
 		return ReportTemplateRow{}, err
 	}
-	if p.dup {
-		return ReportTemplateRow{}, reportTemplateTakenError(t.Title)
-	}
-	return p.out, nil
+	return s.reportTemplateByID(t.ID, "couldn't save the report template")
 }
 
 // updateReportTemplatePayload is UpdateReportTemplate's op payload: the
-// row to rewrite, whether the id was unknown (the caller's ErrNotFound),
-// and the stored row the apply read back through its own transaction.
+// row to rewrite. Its not-found answer is the admission's
+// (updateReportTemplateGate), so no out-flag travels with it.
 type updateReportTemplatePayload struct {
-	T        ReportTemplateRow
-	notFound bool
-	out      ReportTemplateRow
+	T ReportTemplateRow
 }
 
-// applyUpdateReportTemplate rewrites one stored template through the op's
-// own transaction and reads it back. The gate runs first; an id that
-// vanished between the caller's check and this write writes nothing and
-// reports notFound (the caller's ErrNotFound) — an expected answer is not
-// an apply failure.
+// applyUpdateReportTemplate rewrites one stored template through the
+// op's own transaction. The gate runs first: its not-found answer —
+// unreachable, the admission proved the id on the fence under the
+// report_templates lock — commits an empty transaction rather than
+// failing a Durable op (which would halt the writer, plan 4.2, and could
+// no longer be reported to a no-wait caller); any other gate error is
+// the same argument refusal the admission already made, so it stays an
+// op failure for the writer's own fail-stop, never a caller-visible
+// answer.
 func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error {
 	t := p.T
 	if err := updateReportTemplateGate(tx, t); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			p.notFound = true
 			return nil
 		}
 		return err
 	}
-	res, err := tx.Exec(
+	if _, err := tx.Exec(
 		`UPDATE report_templates SET title = ?, scope = ?, body = ?, updated_at = ?
 			WHERE id = ?`,
 		scrub(t.Title), t.Scope, scrub(t.Body), time.Now(), scrub(t.ID),
-	)
-	if err != nil {
-		return fmt.Errorf("couldn't update the report template: %w", err)
-	}
-	if err := markNotFound(res, &p.notFound, "updating the report template"); err != nil {
-		return err
-	}
-	if p.notFound {
-		return nil
-	}
-	if err := tx.QueryRow(
-		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(t.ID),
-	).Scan(&p.out.ID, &p.out.Title, &p.out.Scope, &p.out.Body, &p.out.Origin, &p.out.CreatedAt, &p.out.UpdatedAt); err != nil {
+	); err != nil {
 		return fmt.Errorf("couldn't update the report template: %w", err)
 	}
 	return nil
@@ -271,7 +269,10 @@ func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error
 //
 // CLASS (step 2.8): Durable for the reason CreateReportTemplate gives,
 // with updateReportTemplateGate inside the admission and again inside
-// the apply as the race backstop.
+// the apply as the race backstop. It is a no-wait tenant
+// (admit.go's noWaitKinds): the gate's ErrNotFound is the caller's
+// whole answer, and the stored row comes back from the fenced read below
+// (read-your-writes).
 func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
 	p := &updateReportTemplatePayload{T: t}
 	if err := s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {
@@ -283,27 +284,43 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	}); err != nil {
 		return ReportTemplateRow{}, err
 	}
-	if p.notFound {
-		return ReportTemplateRow{}, ErrNotFound
-	}
-	return p.out, nil
+	return s.reportTemplateByID(t.ID, "couldn't update the report template")
 }
 
-// deleteReportTemplatePayload is DeleteReportTemplate's op payload.
+// reportTemplateExists is DeleteReportTemplate's row-exists refusal:
+// ErrNotFound for an id no template holds — the answer the apply's
+// zero-row DELETE used to give after the commit, now proved on the fence
+// inside the admission (see queryHistoryEntryExists). op words a
+// database failure of the check itself.
+func reportTemplateExists(q rowQuerier, id, op string) error {
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM report_templates WHERE id = ?`, scrub(id)).Scan(&hit)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	default:
+		return fmt.Errorf("%s: %w", op, err)
+	}
+}
+
+// deleteReportTemplatePayload is DeleteReportTemplate's op payload: the
+// id to remove. Its not-found answer is the admission's, so no out-flag
+// travels with it.
 type deleteReportTemplatePayload struct {
-	ID       string
-	notFound bool
+	ID string
 }
 
 // applyDeleteReportTemplate removes one stored template through the op's
-// own transaction; an unknown id writes nothing and reports notFound (the
-// caller's ErrNotFound).
+// own transaction. Its id's existence is the admission's refusal, so a
+// zero-row DELETE is unreachable; it commits empty rather than fail a
+// Durable op (which halts the writer, plan 4.2).
 func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error {
-	res, err := tx.Exec(`DELETE FROM report_templates WHERE id = ?`, p.ID)
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM report_templates WHERE id = ?`, p.ID); err != nil {
 		return fmt.Errorf("couldn't delete the report template: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "deleting the report template")
+	return nil
 }
 
 // DeleteReportTemplate removes one stored template (unknown id →
@@ -311,14 +328,20 @@ func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error
 // there is no builtin/plugin guard to mirror from DeleteMetric — the
 // service never routes a builtin or plugin id through this path (they
 // have no row to delete).
+//
+// The unknown-id refusal runs inside the admission (plan 4.5 item 1):
+// the fence has drained every earlier op on report_templates and the
+// lock keeps later ones out until this op is enqueued, so the row cannot
+// disappear between the check and the apply. That is what lets the
+// caller's ErrNotFound come from here — the op is a no-wait tenant
+// (admit.go's noWaitKinds) and never reads the apply's result.
 func (s *Store) DeleteReportTemplate(id string) error {
 	p := &deleteReportTemplatePayload{ID: scrub(id)}
-	if err := admitOp(s, "delete-report-template", "couldn't delete the report template", "",
-		[]string{"report_templates"}, p, applyDeleteReportTemplate); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {
+		if err := reportTemplateExists(fencedQuerier{s}, id, "couldn't delete the report template"); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("delete-report-template", "couldn't delete the report template", "",
+			[]string{"report_templates"}, p, applyDeleteReportTemplate), nil
+	})
 }

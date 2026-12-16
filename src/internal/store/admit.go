@@ -175,6 +175,10 @@ var noWaitKinds = map[string]bool{
 	"delete-component":        true,
 	"save-builtin-override":   true,
 	"delete-builtin-override": true,
+	// Report templates.
+	"create-report-template": true,
+	"update-report-template": true,
+	"delete-report-template": true,
 }
 
 // waitsForApply reports whether admit waits for this op to commit before
