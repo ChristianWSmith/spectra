@@ -81,7 +81,8 @@ func TestRoundGridRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := runRawMetric(context.Background(), st, m); err != nil {
+	stores, err := runRawMetric(context.Background(), st, m)
+	if err := finishRawStores(context.Background(), st, stores, err); err != nil {
 		t.Fatalf("runRawMetric: %v", err)
 	}
 	res, err := st.RunReadOnly(
