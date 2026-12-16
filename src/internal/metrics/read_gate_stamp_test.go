@@ -147,7 +147,7 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 	if err := st.ReplaceRawMetricValues(m.ID, m.Version, scope, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if err := st.WriteDerivation(m1, "Classify", "seed", []models.RoundClassification{
+	if err := st.WriteDerivation(m1, "Classify", currentStampHash(t, st, m1, "Classify"), []models.RoundClassification{
 		{Round: 1, Label: "seed", Confidence: 1},
 	}, store.Stamped(store.ReplaceRoundClassificationsTx)); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
@@ -226,4 +226,30 @@ func TestReadGateStoresAComputeWithNoWrite(t *testing.T) {
 	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || !fresh {
 		t.Fatalf("unit fresh = %v, %v after an untouched compute; want fresh", fresh, err)
 	}
+}
+
+// currentStampHash reads the input hash the match's derivation stamp
+// currently carries. A fixture ROW write stamps with it rather than with the
+// "seed" sentinel: the sentinel OVERWRITES the analyzed stamp, which leaves
+// the match's analysis looking pending — and AnalysisPending then refuses the
+// read the test exists to make happen. A production derivation write always
+// carries the fingerprint it was computed under, so reading the real one keeps
+// the fixture faithful; the metric mark the write makes is unaffected, which
+// is the mark this test is actually about.
+func currentStampHash(t *testing.T, st *store.Store, matchID int64, deriv string) string {
+	t.Helper()
+	res, err := st.RunReadOnly(
+		`SELECT input_hash FROM match_derivation_stamps WHERE match_id = ? AND derivation = ?`,
+		[]any{matchID, deriv}, 1, 5000)
+	if err != nil {
+		t.Fatalf("read %s stamp: %v", deriv, err)
+	}
+	if len(res.Rows) == 0 {
+		t.Fatalf("no %s stamp for match %d", deriv, matchID)
+	}
+	h, ok := res.Rows[0][0].(string)
+	if !ok {
+		t.Fatalf("%s stamp hash is %T, want string", deriv, res.Rows[0][0])
+	}
+	return h
 }

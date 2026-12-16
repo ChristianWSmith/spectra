@@ -100,8 +100,12 @@ build-assets: deps
 frontend/dist:
 	mkdir -p frontend/dist && touch frontend/dist/index.html
 
+# 60m, not 30m: measured on the slowest supported dev disk (an old laptop
+# with ~100-200ms fsyncs), the root package alone takes 41.7m - a 30m budget
+# fails it while every assertion passes. CI's faster disk finishes well under.
+# The budget is still a hang bound: a wedged test surfaces within an hour.
 test: | frontend/dist
-	go test -short -timeout 30m ./...
+	go test -short -timeout 60m ./...
 
 lint: | frontend/dist
 	go tool golangci-lint run ./...
