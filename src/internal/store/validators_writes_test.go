@@ -31,8 +31,9 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"report template":       reportTemplateReads,
 		"saved query":           savedQueryReads,
 		"query history":         queryHistoryReads,
-		"cancel job exists":     jobExistsReads,
+		"job exists":            jobExistsReads,
 		"match sha free":        matchSHAFreeReads,
+		"match exists":          matchExistsReads,
 		"plugin row exists":     pluginRowReads,
 		"plugin metric names":   pluginMetricCollisionReads,
 		"plugin component name": pluginComponentNameReads,
@@ -89,7 +90,7 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"derivation Career":     "the mark writes metrics.version and metrics.touched; no validator reads either column",
 		"schema op":             "the schema op is Open's FIRST write and Open waits for it before any admission exists, so it can never interleave with a validation",
 		"career rollup":         "writes player_career and the metric-value tables; no validator reads them",
-		"job progress":          "writes jobs.stage and jobs.progress under a status guard; the cancel validation reads only the row's existence (plan 4.5 item 1)",
+		"job progress":          "writes jobs.stage and jobs.progress under a status guard; the job-exists validation reads only the row's existence (plan 4.5 item 1)",
 		"extraction zone sets":  "the extraction names its set after the map (origin 'extracted'); the fence drains every pending extraction before the gate reads, and the apply's UNIQUE refusal is the backstop for the residual window (TestZoneSetNameClashWithExtracted pins the applied case)",
 	}
 
