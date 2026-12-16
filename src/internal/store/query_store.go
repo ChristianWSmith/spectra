@@ -670,8 +670,10 @@ func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
 // AppendQueryHistory records one console run (success or error) and trims
 // the table back to QueryHistoryCap newest entries. Durable (plan 2.2):
 // the history is persisted user data and its apply can only fail on I/O.
-// An apply failure is reported to the caller (the console's run path),
-// which the plan's §2.2 note asks for — the write no longer swallows it.
+// A no-wait kind (admit.go's noWaitKinds): the caller returns once
+// the record has fsynced, so an apply failure never reaches it — it
+// halts the writer and surfaces through the next fence on query_history
+// (the console's own history read) instead.
 func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 	if e.RanAt.IsZero() {
 		e.RanAt = time.Now()
@@ -712,37 +714,63 @@ func (s *Store) ListQueryHistory(limit int) ([]models.QueryHistoryRow, error) {
 	return out, nil
 }
 
-// deleteQueryHistoryPayload is DeleteQueryHistory's op payload.
+// deleteQueryHistoryPayload is DeleteQueryHistory's op payload: the id
+// to remove. The row-exists refusal is the admission's (below), so the
+// payload carries no out-flag — a no-wait caller never reads one.
 type deleteQueryHistoryPayload struct {
-	ID       int64
-	notFound bool
+	ID int64
 }
 
 // applyDeleteQueryHistory removes ONE history line through the op's own
-// transaction; an unknown id writes nothing and reports notFound (the
-// caller's ErrNotFound).
+// transaction. The id's existence is the admission's refusal, proved on
+// the fence under the query_history lock, so the row cannot be gone by
+// the time this runs; a zero-row DELETE would be a bug, and it commits
+// empty rather than fail a Durable op (which would halt the writer).
 func applyDeleteQueryHistory(tx *sql.Tx, p *deleteQueryHistoryPayload) error {
-	res, err := tx.Exec(`DELETE FROM query_history WHERE id = ?`, p.ID)
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM query_history WHERE id = ?`, p.ID); err != nil {
 		return fmt.Errorf("couldn't delete the query history entry: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "deleting the query history entry")
+	return nil
+}
+
+// queryHistoryEntryExists is DeleteQueryHistory's row-exists refusal
+// (plan 4.5 item 1): ErrNotFound for an id no history line holds — the
+// exact answer the apply's zero-row DELETE used to hand back after the
+// commit, now returned from inside the admission, where a no-wait
+// caller can still see it.
+func queryHistoryEntryExists(q rowQuerier, id int64) error {
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM query_history WHERE id = ?`, id).Scan(&hit)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	default:
+		return fmt.Errorf("couldn't delete the query history entry: %w", err)
+	}
 }
 
 // DeleteQueryHistory removes ONE history line (the console's per-line
 // Remove — history is persisted, so the frontend cannot splice a row and
 // have it stay gone). Unknown ids → ErrNotFound; the FIFO trim is
 // untouched (it runs on append).
+//
+// The refusal runs inside the admission: the fence has drained every
+// earlier op on query_history and the lock keeps later ones out until
+// this op is enqueued, so the row it deletes cannot disappear between
+// the check and the apply — which is what lets the caller's answer come
+// from the validate step now that the op no longer waits for its commit
+// (admit.go's noWaitKinds).
 func (s *Store) DeleteQueryHistory(id int64) error {
 	p := &deleteQueryHistoryPayload{ID: id}
-	if err := admitOp(s, "delete-query-history", "couldn't delete the query history entry", "",
-		[]string{"query_history"}, p, applyDeleteQueryHistory); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks([]string{"query_history"}, queryHistoryReads...), func() (writeback.Op, error) {
+		if err := queryHistoryEntryExists(fencedReads{s}, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("delete-query-history", "couldn't delete the query history entry", "",
+			[]string{"query_history"}, p, applyDeleteQueryHistory), nil
+	})
 }
 
 // applyClearHistory wipes the console history through the op's own
