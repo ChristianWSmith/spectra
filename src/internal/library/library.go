@@ -498,7 +498,9 @@ func (im *Importer) Enqueue(paths []string) []int64 {
 // importer stopping) as failed immediately, announcing the same event
 // pair a worker-side failure does so every view refreshes.
 func (im *Importer) failNewJob(jobID, matchID int64, msg string) {
-	_ = im.st.UpdateJob(jobID, models.JobFailed, models.StageQueued, 0, msg)
+	if err := im.st.UpdateJob(jobID, models.JobFailed, models.StageQueued, 0, msg); err != nil {
+		terminalWrite("job failed", jobID, matchID, models.StageQueued, err)
+	}
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: models.JobFailed, Error: msg})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 }
@@ -912,7 +914,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		}
 		if found {
 			msg := fmt.Sprintf("already imported (match %d)", existing)
-			_ = im.st.UpdateJob(jobID, models.JobFailed, models.StageQueued, 0, msg)
+			if err := im.st.UpdateJob(jobID, models.JobFailed, models.StageQueued, 0, msg); err != nil {
+				terminalWrite("job failed", jobID, existing, models.StageQueued, err)
+			}
 			im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: existing, Status: models.JobFailed, Error: msg})
 			im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 			return
@@ -1302,8 +1306,12 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			return
 		}
 		msg := playerJobError(models.StageAnalyze, aerr.Error())
-		_ = im.st.UpdateJob(jobID, models.JobFailed, models.StageAnalyze, 0, msg)
-		_ = im.st.SetMatchStatus(matchID, models.StatusFailed, msg)
+		if err := im.st.UpdateJob(jobID, models.JobFailed, models.StageAnalyze, 0, msg); err != nil {
+			terminalWrite("job failed", jobID, matchID, models.StageAnalyze, err)
+		}
+		if err := im.st.SetMatchStatus(matchID, models.StatusFailed, msg); err != nil {
+			terminalWrite("match failed", jobID, matchID, models.StageAnalyze, err)
+		}
 		im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: models.JobFailed, Error: msg})
 		im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 		return
@@ -1329,7 +1337,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 
 	rep.emit(models.StageAnalyze, 1)
-	_ = im.st.UpdateJob(jobID, models.JobDone, models.StageDone, 1, "")
+	if err := im.st.UpdateJob(jobID, models.JobDone, models.StageDone, 1, ""); err != nil {
+		terminalWrite("job done", jobID, matchID, models.StageDone, err)
+	}
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: models.JobDone})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 }
@@ -1490,11 +1500,27 @@ func (im *Importer) failJob(jobID, matchID int64, stage, errMsg string, cancelle
 	// writes are separate statements on separate connections from any
 	// reader. The events below still fire after both.
 	if matchID != 0 {
-		_ = im.st.SetMatchStatus(matchID, models.StatusFailed, errMsg)
+		if err := im.st.SetMatchStatus(matchID, models.StatusFailed, errMsg); err != nil {
+			terminalWrite("match failed", jobID, matchID, stage, err)
+		}
 	}
-	_ = im.st.UpdateJob(jobID, status, stage, 0, errMsg)
+	if err := im.st.UpdateJob(jobID, status, stage, 0, errMsg); err != nil {
+		terminalWrite(status, jobID, matchID, stage, err)
+	}
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: status, Error: errMsg})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
+}
+
+// terminalWrite records a terminal job/match status write the store
+// refused. Only a halted writer (fail-stop) can refuse one, so the row
+// keeps its previous state: the discarded error is logged with the job,
+// match and stage that never landed instead of dropped silently, so a
+// row stuck mid-lifecycle can be traced to the failure that halted the
+// store. The event pair still fires — a second write path around the
+// writer would break the one-writer rule, so logging is the whole
+// treatment here.
+func terminalWrite(write string, jobID, matchID int64, stage string, err error) {
+	slog.Error("library: terminal write refused", "write", write, "job", jobID, "match", matchID, "stage", stage, "error", err)
 }
 
 // emitEvent forwards to the injected Emit hook (nil-safe).
