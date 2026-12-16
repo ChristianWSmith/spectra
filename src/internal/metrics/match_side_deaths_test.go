@@ -15,7 +15,8 @@ func TestMatchRoundSideDeathsMatchesOracle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := runRawMetric(t.Context(), st, m); err != nil {
+	stores, err := runRawMetric(t.Context(), st, m)
+	if err := finishRawStores(t.Context(), st, stores, err); err != nil {
 		t.Fatalf("runRawMetric: %v", err)
 	}
 	keys, err := st.ReadyRounds()
