@@ -104,8 +104,14 @@ frontend/dist:
 # with ~100-200ms fsyncs), the root package alone takes 41.7m - a 30m budget
 # fails it while every assertion passes. CI's faster disk finishes well under.
 # The budget is still a hang bound: a wedged test surfaces within an hour.
+#
+# WRITEBACK=manual runs the SAME suite with the write-back writer in Manual
+# mode (plan 5.9): pending ops apply only when a read fences on them, so a
+# test that passes only because a write happened to be persisted fails here.
+# It is OPT-IN — plain `make test` is unchanged (one pass) — and CI's test
+# job runs it as the second pass (`make test WRITEBACK=manual`).
 test: | frontend/dist
-	go test -short -timeout 60m ./...
+	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) go test -short -timeout 60m ./...
 
 lint: | frontend/dist
 	go tool golangci-lint run ./...

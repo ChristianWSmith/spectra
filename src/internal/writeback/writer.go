@@ -936,6 +936,12 @@ func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64) (time.D
 		}
 	}
 	t0 := time.Now()
+	// Crash injection (plan 5.9 scenario 3, "killed during commit"):
+	// with SPECTRA_TEST_CRASH_POINT=inside-commit armed, the process
+	// stops while COMMIT runs — the one point none of the three
+	// synchronous stops can reach (they fire before it or after it).
+	// Inert in production: one testing.Testing() read.
+	crashDuringCommit()
 	cerr := tx.Commit()
 	return time.Since(t0), cerr
 }
