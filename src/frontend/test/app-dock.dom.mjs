@@ -258,6 +258,14 @@ writeStub(
 `,
 );
 
+// SavingDialog — App mounts it once, always; this driver stubs it the same
+// way (the dialog's own contract lives in test/saving-dialog.dom.mjs).
+writeStub(
+  'lib/components/SavingDialog.svelte',
+  `<div class="stub-savingdialog" />
+`,
+);
+
 // App.svelte → its ./lib/**/*.svelte imports resolve to the stubs above
 // (rewritten to .js like every other harness); everything else (svelte,
 // the bindings, the real pure lib files) resolves through the hooks /

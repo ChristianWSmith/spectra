@@ -47,6 +47,9 @@ const ACTIONS = [
   'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
   'deletePref',
+  // The Saving dialog's "Quit anyway": a deliberate direct call, not a
+  // lazy route read — it exists to force a quit the drain refused.
+  'quitAnyway',
   // A kvstore read, uncached on purpose: prefs are a JSON file, not the store, and
   // Replay's saved filters re-list right after a save (lib/replay/prefs.js).
   'getPrefFresh',
