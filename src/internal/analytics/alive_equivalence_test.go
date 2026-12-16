@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Alive-count equivalence (round_alive_counts, AliveCounts): the rows the Go
@@ -36,6 +38,12 @@ func TestAliveCountsEquivalence(t *testing.T) {
 	derived := AliveCounts(fx.evs, fx.credits, fx.sides, fx.infos)
 	if err := fx.st.WriteDerivation(fx.matchID, "AliveCounts", "seed", derived, store.Stamped(store.ReplaceAliveCountsTx)); err != nil {
 		t.Fatalf("ReplaceAliveCounts: %v", err)
+	}
+	// The write is an op now; the reads below go through the raw fixture
+	// connection and bypass the fence, so wait for it (and the fixture's
+	// earlier KillCredit write).
+	if err := fx.st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
 	}
 
 	// The verbatim HEAD alive CTE, read per kill tick and side, with the seq of

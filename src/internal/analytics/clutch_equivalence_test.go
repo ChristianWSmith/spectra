@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Clutch equivalence (clutches, Clutches): the Go derivation's rows must equal
@@ -188,6 +190,11 @@ func clSeedFixture(t *testing.T) clFixture {
 	if err := st.WriteDerivation(matchID, "KillCredit", "seed", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
+	// The write is an op now; the fixture hands consumers a raw connection
+	// that bypasses the fence, so settle every pending write before return.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
+	}
 	infos, err := st.GetRoundInfos(matchID)
 	if err != nil {
 		t.Fatalf("GetRoundInfos: %v", err)
@@ -206,6 +213,11 @@ func TestClutchEquivalence(t *testing.T) {
 	derived := Clutches(evs, credits, sides, infos, players)
 	if err := st.WriteDerivation(matchID, "Clutches", "seed", derived, store.Stamped(store.ReplaceClutchesTx)); err != nil {
 		t.Fatalf("ReplaceClutches: %v", err)
+	}
+	// The write is an op now; the oracle reads through the raw fixture
+	// connection and bypasses the fence, so wait for it.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
 	}
 
 	oracle := queryClutchOracle(t, db, matchID)

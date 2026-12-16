@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Damage-credit equivalence (damage_credit, DamageCredit): one vector per rule
@@ -118,6 +120,11 @@ func TestDamageCreditEquivalence(t *testing.T) {
 	if err := st.WriteDerivation(matchID, "KillCredit", "seed", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
+	// The write is an op now; the oracle below reads kill_credit through
+	// the raw connection and bypasses the fence, so wait for it.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
+	}
 
 	// 1. Flags: one row per live damage, equal to the pinned vector; no post-match row.
 	byseq := map[int]models.DamageCredit{}
@@ -169,6 +176,11 @@ func TestDamageCreditEquivalence(t *testing.T) {
 	// 3. Stored rows equal the Go output.
 	if err := st.WriteDerivation(matchID, "DamageCredit", "seed", dmgs, store.Stamped(store.ReplaceDamageCreditTx)); err != nil {
 		t.Fatalf("ReplaceDamageCredit: %v", err)
+	}
+	// The write is an op now; the read below goes through the raw
+	// connection and bypasses the fence, so wait for it.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
 	}
 	stored := map[int]models.DamageCredit{}
 	srows, err := db.Query(`SELECT seq, counts, team_damage, self_damage, converted FROM damage_credit WHERE match_id = ?`, matchID)

@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // Kill-credit equivalence (kill_credit, KillCredit): one vector per rule
@@ -156,6 +158,11 @@ func TestKillCreditEquivalence(t *testing.T) {
 	// 2. Stored rows equal the Go output, and join back to the event row by seq.
 	if err := st.WriteDerivation(matchID, "KillCredit", "seed", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+	// The write is an op now; the reads below go through the raw fixture
+	// connection and bypass the fence, so wait for it.
+	if err := st.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("fence pending writes: %v", err)
 	}
 	stored := map[int]models.KillCredit{}
 	srows, err := db.Query(`SELECT seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind
