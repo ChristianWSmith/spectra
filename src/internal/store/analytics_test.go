@@ -360,7 +360,10 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 	// Simulate the pre-change schema: drop the table an old build never
 	// had (second raw connection to the same file — the standard surgery
 	// pattern in this repo's tests).
-	db2, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	// synchronous(NORMAL): skips the per-commit fsync but still writes the
+	// WAL, so SIGKILL stays recoverable (the next open replays it); only
+	// power loss loses the last commits, and no test survives that.
+	db2, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		t.Fatalf("second connection: %v", err)
 	}
