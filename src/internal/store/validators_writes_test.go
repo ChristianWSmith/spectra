@@ -29,6 +29,7 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 		"zone set select":   zoneSetSelectReads,
 		"report template":   reportTemplateReads,
 		"saved query":       savedQueryReads,
+		"query history":     queryHistoryReads,
 		"cancel job exists": jobExistsReads,
 		"match sha free":    matchSHAFreeReads,
 	}
@@ -88,7 +89,18 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 	}
 
 	var failures []string
+	var unlocked []string
 	for _, vname := range sortedNames(validators) {
+		// Every table a validation reads must also be a locked table
+		// (validationReadTables): the lock is what keeps a later write
+		// to it out between this check and its enqueue, so a read set
+		// missing from the list would be a check with no critical
+		// section behind it.
+		for _, table := range validators[vname] {
+			if !isValidationReadTable(table) {
+				unlocked = append(unlocked, vname+" reads "+table)
+			}
+		}
 		for _, dname := range sortedNames(derived) {
 			overlap := intersect(validators[vname], derived[dname])
 			if len(overlap) == 0 {
@@ -107,6 +119,10 @@ func TestValidatorsVsDerivedWrites(t *testing.T) {
 			}
 			failures = append(failures, vname+" / "+dname+": "+strings.Join(overlap, ", "))
 		}
+	}
+	if len(unlocked) > 0 {
+		t.Fatalf("Validator reads on tables that take no admission lock (validationReadTables):\n\t%s",
+			strings.Join(unlocked, "\n\t"))
 	}
 	if len(failures) > 0 {
 		t.Fatalf("Derived writes that overlap a validator's reads with no written justification:\n\t%s",

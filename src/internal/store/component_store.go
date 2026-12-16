@@ -170,11 +170,11 @@ func saveComponentGate(q rowQuerier, original, name string) error {
 }
 
 // saveComponentPayload is SaveComponent's op payload: the arguments the
-// write applies (owner, new name, source and the parsed references) and,
-// filled by the apply, the stored row it read back through its own
-// transaction plus the two answers a race can still produce (a name taken
-// between the gate and the write, a row gone in between) — the caller
-// turns them back into the exact errors it returned before.
+// write applies (owner, new name, source and the parsed references) and
+// the id the allocator reserved for a create. Every refusal it could
+// once have reported from inside the apply (a name taken, a row gone) is
+// the admission's now, so the payload carries no out-flag — a no-wait
+// caller reads nothing the writer is still filling in.
 type saveComponentPayload struct {
 	Original string
 	Name     string
@@ -182,15 +182,12 @@ type saveComponentPayload struct {
 	Refs     ComponentRefs
 	// NewID is the row id the allocator reserved for a create (plan 4.5
 	// item 2); original == "" is what makes this save a create.
-	NewID    int64
-	out      ComponentRow
-	dup      bool
-	notFound bool
+	NewID int64
 }
 
 // applySaveComponent performs SaveComponent's write through the op's own
-// transaction: the gate (the race backstop), the insert or rename, the
-// reference rewrite and the read-back. It reads only through tx.
+// transaction: the gate (the race backstop), the insert or rename and
+// the reference rewrite. It reads only through tx.
 func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 	original, name, source, refs := p.Original, p.Name, p.Source, p.Refs
 	if err := saveComponentGate(tx, original, name); err != nil {
@@ -203,7 +200,11 @@ func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 			idArg(p.NewID), name, source, now, now,
 		); err != nil {
 			if isUniqueErr(err) {
-				p.dup = true
+				// Unreachable: the admission held the components lock
+				// while it checked the name (SaveComponent). Commit
+				// nothing rather than fail a Durable op — a failure here
+				// would halt the writer and could no longer be reported
+				// to a caller that already has its acknowledgement.
 				return nil
 			}
 			return fmt.Errorf("couldn't save the component: %w", err)
@@ -212,33 +213,42 @@ func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 		res, err := tx.Exec(`UPDATE components SET name = ?, source = ?, updated_at = ? WHERE name = ? AND origin = 'user'`, name, source, now, original)
 		if err != nil {
 			if isUniqueErr(err) {
-				p.dup = true
-				return nil
+				return nil // same unreachable backstop as the insert
 			}
 			return fmt.Errorf("couldn't save the component: %w", err)
 		}
-		n, err := res.RowsAffected()
-		if err != nil {
+		if n, err := res.RowsAffected(); err != nil {
 			return fmt.Errorf("couldn't save the component: %w", err)
-		}
-		if n == 0 {
-			// The row the UPDATE rewrites is gone: nothing was written,
-			// so the op commits an empty transaction and the caller
-			// reports ErrNotFound — an expected answer is not an apply
-			// failure (which for a Durable op would halt the writer).
-			p.notFound = true
+		} else if n == 0 {
+			// The row the UPDATE rewrites is gone — unreachable too: the
+			// admission proved it exists under the components lock
+			// (componentExists). Nothing was written, so the op commits
+			// an empty transaction instead of failing the writer.
 			return nil
 		}
 	}
-	if err := replaceComponentRefs(tx, original, name, refs); err != nil {
-		return err
+	return replaceComponentRefs(tx, original, name, refs)
+}
+
+// componentExists is the row-exists refusal shared by SaveComponent's
+// edit path and DeleteComponent: ErrNotFound when no USER component
+// holds the name. It reads exactly the predicate the writer's UPDATE /
+// DELETE match (`name = ? AND origin = 'user'`), so the validate step's
+// answer cannot differ from the zero-row outcome the apply used to
+// report after the commit — which is what lets the caller see it now
+// that the op no longer waits (admit.go's noWaitKinds). op words a
+// database failure of the check itself.
+func componentExists(q rowQuerier, name, op string) error {
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM components WHERE name = ? AND origin = 'user'`, scrub(name)).Scan(&hit)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	default:
+		return fmt.Errorf("%s: %w", op, err)
 	}
-	out, err := scanComponent(tx.QueryRow(`SELECT `+componentCols+` FROM components WHERE name = ?`, name))
-	if err != nil {
-		return fmt.Errorf("couldn't save the component: %w", err)
-	}
-	p.out = out
-	return nil
 }
 
 // saveComponentWrites is SaveComponent's table set: the component row it
@@ -251,16 +261,19 @@ var saveComponentWrites = []string{"components", "component_refs"}
 // `name` + `source`. A rename (name != original) is refused with
 // *ComponentInUseError while a placement references the old name, because
 // a placement addresses its component by name and would be left
-// dangling. The check and the write share one transaction
-// (applySaveComponent).
+// dangling. The check and the enqueue share one admission.
 //
 // CLASS (step 2.8): Durable (plan 2.2 — a user's saved component is not
 // re-derivable, so a pending one is journaled and flushed, never
 // discarded at shutdown). Every user-facing refusal runs in
-// saveComponentGate INSIDE the admission (plan 4.5 item 1), so the
-// check and the enqueue are one critical section and a refusal returns
-// with no op in the queue and nothing to halt; the apply runs the same
-// gate on its transaction as the race backstop.
+// saveComponentGate — and, for an edit, the row-exists refusal — INSIDE
+// the admission (plan 4.5 item 1), so the check and the enqueue are one
+// critical section and a refusal returns with no op in the queue and
+// nothing to halt; the apply runs the same gate on its transaction as
+// the race backstop. It is a no-wait tenant (admit.go's noWaitKinds):
+// the caller returns at the acknowledgement, so those validate-step
+// refusals are its ONLY answers, and the stored row comes back from the
+// fenced read below (read-your-writes).
 func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs) (ComponentRow, error) {
 	name, source, original = scrub(name), scrub(source), scrub(original)
 	if strings.TrimSpace(name) == "" {
@@ -281,18 +294,28 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 		if err := saveComponentGate(fencedQuerier{s}, original, name); err != nil {
 			return writeback.Op{}, err
 		}
+		if original != "" {
+			// An edit rewrites a row the old name owns; the apply's
+			// zero-row UPDATE used to answer ErrNotFound after the
+			// commit, so the same refusal is proved here first — under
+			// the components lock, where no later op on the table can
+			// take the row away before this one applies.
+			if err := componentExists(fencedQuerier{s}, original, "couldn't save the component"); err != nil {
+				return writeback.Op{}, err
+			}
+		}
 		return writeback.Durable("save-component", "couldn't save the component", "",
 			saveComponentWrites, p, applySaveComponent), nil
 	}); err != nil {
 		return ComponentRow{}, err
 	}
-	if p.dup {
-		return ComponentRow{}, fmt.Errorf("a component named %q already exists", name)
+	// The read-back fences on components, so it waits for this very op
+	// and returns the row the apply wrote.
+	out, err := scanComponent(s.queryRow(`SELECT `+componentCols+` FROM components WHERE name = ?`, name))
+	if err != nil {
+		return ComponentRow{}, fmt.Errorf("couldn't save the component: %w", err)
 	}
-	if p.notFound {
-		return ComponentRow{}, ErrNotFound
-	}
-	return p.out, nil
+	return out, nil
 }
 
 // deleteComponentGate is every refusal DeleteComponent's transaction can
@@ -325,16 +348,18 @@ func deleteComponentGate(q rowQuerier, name string) error {
 	return refuseIfReferenced(q, "component", name, name)
 }
 
-// deleteComponentPayload is DeleteComponent's op payload: whether the
-// row was already gone (the caller's ErrNotFound).
+// deleteComponentPayload is DeleteComponent's op payload: the name to
+// remove. Its not-found answer is the admission's, so no out-flag
+// travels with it.
 type deleteComponentPayload struct {
-	Name     string
-	notFound bool
+	Name string
 }
 
 // applyDeleteComponent removes one user component through the op's own
 // transaction: the gate (the race backstop), the reference rows and the
-// component itself. It reads only through tx.
+// component itself. It reads only through tx. The row's existence is the
+// admission's refusal, so a zero-row DELETE is unreachable; it commits
+// empty rather than fail a Durable op (which halts the writer, plan 4.2).
 func applyDeleteComponent(tx *sql.Tx, p *deleteComponentPayload) error {
 	if err := deleteComponentGate(tx, p.Name); err != nil {
 		return err
@@ -342,11 +367,10 @@ func applyDeleteComponent(tx *sql.Tx, p *deleteComponentPayload) error {
 	if _, err := tx.Exec(`DELETE FROM component_refs WHERE referrer = ?`, p.Name); err != nil {
 		return fmt.Errorf("couldn't delete the component: %w", err)
 	}
-	res, err := tx.Exec(`DELETE FROM components WHERE name = ? AND origin = 'user'`, p.Name)
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM components WHERE name = ? AND origin = 'user'`, p.Name); err != nil {
 		return fmt.Errorf("couldn't delete the component: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "deleting the component")
+	return nil
 }
 
 // deleteComponentWrites is DeleteComponent's table set: the reference rows
@@ -355,27 +379,30 @@ var deleteComponentWrites = []string{"component_refs", "components"}
 
 // DeleteComponent removes one user component. Refused with
 // *ComponentInUseError while any placement references it (nothing is
-// deleted); an unknown name yields ErrNotFound. The check and the delete
-// share one transaction (applyDeleteComponent).
+// deleted); an unknown name yields ErrNotFound. The check, the
+// row-exists refusal and the enqueue share one admission.
 //
 // CLASS (step 2.8): Durable (plan 2.2 — a user's delete is not
 // re-derivable), with deleteComponentGate running inside the admission
 // (plan 4.5 item 1) and again inside the apply as the race backstop,
-// exactly as SaveComponent does.
+// exactly as SaveComponent does. The unknown-name answer used to come
+// out of the apply's zero-row DELETE; it is proved in the admission now,
+// because the op is a no-wait tenant (admit.go's noWaitKinds) and the
+// caller never sees the apply's result.
 func (s *Store) DeleteComponent(name string) error {
 	name = scrub(name)
 	p := &deleteComponentPayload{Name: name}
-	if err := s.admit(admitLocks(deleteComponentWrites, componentSaveReads...), func() (writeback.Op, error) {
+	return s.admit(admitLocks(deleteComponentWrites, componentSaveReads...), func() (writeback.Op, error) {
 		if err := deleteComponentGate(fencedQuerier{s}, name); err != nil {
+			return writeback.Op{}, err
+		}
+		// After the gate, in the order the writer applied them: the
+		// gate's refusals first, then "no such component" — the DELETE's
+		// zero rows, answered on the fence under the components lock.
+		if err := componentExists(fencedQuerier{s}, name, "couldn't delete the component"); err != nil {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("delete-component", "couldn't delete the component", "",
 			deleteComponentWrites, p, applyDeleteComponent), nil
-	}); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	})
 }

@@ -115,8 +115,11 @@ func (s *Store) SaveBuiltinOverride(id, source string) (BuiltinOverrideRow, erro
 		[]string{"builtin_overrides"}, p, applySaveBuiltinOverride); err != nil {
 		return BuiltinOverrideRow{}, err
 	}
-	// Read back after the op has committed (the row is the contract the
-	// list and the renderer resolve against).
+	// Read back through the fence, which waits for this op before it
+	// reads (read-your-writes) — the call itself returned at the
+	// acknowledgement, since this is a no-wait tenant (admit.go's
+	// noWaitKinds). The row is the contract the list and the renderer
+	// resolve against.
 	return s.GetBuiltinOverride(id)
 }
 
@@ -160,6 +163,10 @@ func applyDeleteBuiltinOverride(tx *sql.Tx, p *deleteBuiltinOverridePayload) err
 }
 
 // DeleteBuiltinOverride removes one builtin's override (restore to default).
+// A no-wait tenant (admit.go's noWaitKinds): the empty-id refusal runs
+// before the enqueue and the apply can only fail on I/O, so the call
+// returns at the acknowledgement; a later read of builtin_overrides
+// fences on the op.
 func (s *Store) DeleteBuiltinOverride(id string) error {
 	id = scrub(id)
 	if id == "" {

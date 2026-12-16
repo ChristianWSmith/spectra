@@ -670,8 +670,10 @@ func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
 // AppendQueryHistory records one console run (success or error) and trims
 // the table back to QueryHistoryCap newest entries. Durable (plan 2.2):
 // the history is persisted user data and its apply can only fail on I/O.
-// An apply failure is reported to the caller (the console's run path),
-// which the plan's §2.2 note asks for — the write no longer swallows it.
+// A no-wait tenant (admit.go's noWaitKinds): the caller returns once
+// the record has fsynced, so an apply failure never reaches it — it
+// halts the writer and surfaces through the next fence on query_history
+// (the console's own history read) instead.
 func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 	if e.RanAt.IsZero() {
 		e.RanAt = time.Now()
@@ -712,37 +714,63 @@ func (s *Store) ListQueryHistory(limit int) ([]models.QueryHistoryRow, error) {
 	return out, nil
 }
 
-// deleteQueryHistoryPayload is DeleteQueryHistory's op payload.
+// deleteQueryHistoryPayload is DeleteQueryHistory's op payload: the id
+// to remove. The row-exists refusal is the admission's (below), so the
+// payload carries no out-flag — a no-wait caller never reads one.
 type deleteQueryHistoryPayload struct {
-	ID       int64
-	notFound bool
+	ID int64
 }
 
 // applyDeleteQueryHistory removes ONE history line through the op's own
-// transaction; an unknown id writes nothing and reports notFound (the
-// caller's ErrNotFound).
+// transaction. The id's existence is the admission's refusal, proved on
+// the fence under the query_history lock, so the row cannot be gone by
+// the time this runs; a zero-row DELETE would be a bug, and it commits
+// empty rather than fail a Durable op (which would halt the writer).
 func applyDeleteQueryHistory(tx *sql.Tx, p *deleteQueryHistoryPayload) error {
-	res, err := tx.Exec(`DELETE FROM query_history WHERE id = ?`, p.ID)
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM query_history WHERE id = ?`, p.ID); err != nil {
 		return fmt.Errorf("couldn't delete the query history entry: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "deleting the query history entry")
+	return nil
+}
+
+// queryHistoryEntryExists is DeleteQueryHistory's row-exists refusal
+// (plan 4.5 item 1): ErrNotFound for an id no history line holds — the
+// exact answer the apply's zero-row DELETE used to hand back after the
+// commit, now returned from inside the admission, where a no-wait
+// caller can still see it.
+func queryHistoryEntryExists(q rowQuerier, id int64) error {
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM query_history WHERE id = ?`, id).Scan(&hit)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	default:
+		return fmt.Errorf("couldn't delete the query history entry: %w", err)
+	}
 }
 
 // DeleteQueryHistory removes ONE history line (the console's per-line
 // Remove — history is persisted, so the frontend cannot splice a row and
 // have it stay gone). Unknown ids → ErrNotFound; the FIFO trim is
 // untouched (it runs on append).
+//
+// The refusal runs inside the admission: the fence has drained every
+// earlier op on query_history and the lock keeps later ones out until
+// this op is enqueued, so the row it deletes cannot disappear between
+// the check and the apply — which is what lets the caller's answer come
+// from the validate step now that the op no longer waits for its commit
+// (admit.go's noWaitKinds).
 func (s *Store) DeleteQueryHistory(id int64) error {
 	p := &deleteQueryHistoryPayload{ID: id}
-	if err := admitOp(s, "delete-query-history", "couldn't delete the query history entry", "",
-		[]string{"query_history"}, p, applyDeleteQueryHistory); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks([]string{"query_history"}, queryHistoryReads...), func() (writeback.Op, error) {
+		if err := queryHistoryEntryExists(fencedReads{s}, id); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("delete-query-history", "couldn't delete the query history entry", "",
+			[]string{"query_history"}, p, applyDeleteQueryHistory), nil
+	})
 }
 
 // applyClearHistory wipes the console history through the op's own
@@ -845,14 +873,24 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // yield a user-facing error) and returns the stored row. Name and
 // description are validated by the QueryService — the store only guards
 // the unique-name constraint and the NOT NULL columns.
+//
+// The name check runs inside the admission (plan 4.5 item 1), so the
+// refusal returns before any op exists; the stored row comes back from a
+// fenced read of the id the allocator reserved, which waits for this op
+// (read-your-writes) — the op itself is a no-wait tenant
+// (admit.go's noWaitKinds), so nothing here waits on its ticket.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
-	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: s.ids.next(fencedReads{s}, "saved_queries")}
+	newID := s.ids.next(fencedReads{s}, "saved_queries")
+	p := &saveQueryPayload{Name: name, Query: query, Description: description, NewID: newID}
 	if err := s.admit(admitLocks([]string{"saved_queries"}, savedQueryReads...), func() (writeback.Op, error) {
 		// The UNIQUE check runs here, inside the admission (plan 4.5
 		// item 1): the refusal's text is the apply's own dup message, so
 		// a name taken between the check and the enqueue can no longer
-		// reach the writer — and the apply's isUniqueErr stays as the
-		// backstop.
+		// reach the writer. Under the saved_queries lock no other op on
+		// the table can be admitted between this check and the enqueue,
+		// and none can apply between the enqueue and this op (the writer
+		// is FIFO), so the INSERT's own UNIQUE refusal is unreachable —
+		// which is what lets the caller's answer come from here alone.
 		if err := savedQueryNameFree(fencedReads{s}, name, 0); err != nil {
 			return writeback.Op{}, err
 		}
@@ -861,10 +899,7 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 	}); err != nil {
 		return models.SavedQueryRow{}, err
 	}
-	if p.dup {
-		return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(name))
-	}
-	return p.out, nil
+	return s.savedQueryByID(newID, "couldn't save the query")
 }
 
 // savedQueryNameFree refuses a name another saved query already holds —
@@ -884,45 +919,48 @@ func savedQueryNameFree(q rowQuerier, name string, exceptID int64) error {
 	}
 }
 
-// saveQueryPayload is SaveQuery's op payload: the row to insert, the id
-// the allocator reserved for it (plan 4.5 item 2), whether the name
-// collided (the caller's friendly refusal), and the stored row the apply
-// read back through its own transaction.
+// savedQueryByID reads one saved query back through the read fence. It
+// is the caller's read-your-writes after a no-wait insert or update: the
+// fence waits for this op (and every earlier one on saved_queries)
+// before the SELECT runs, so the row it returns is the one the apply
+// wrote. op words a failure of that read (the path's own message).
+func (s *Store) savedQueryByID(id int64, op string) (models.SavedQueryRow, error) {
+	var r models.SavedQueryRow
+	err := s.queryRow(`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, id).
+		Scan(&r.ID, &r.Name, &r.Description, &r.SQL, &r.CreatedAt)
+	if err != nil {
+		return models.SavedQueryRow{}, fmt.Errorf("%s: %w", op, err)
+	}
+	return r, nil
+}
+
+// saveQueryPayload is SaveQuery's op payload: the row to insert and the
+// id the allocator reserved for it (plan 4.5 item 2). The caller reads
+// the stored row back itself (savedQueryByID) — a no-wait op's payload
+// carries no out-flag, because nothing may read one after the caller has
+// its acknowledgement.
 type saveQueryPayload struct {
 	Name        string
 	Query       string
 	Description string
 	NewID       int64
-	dup         bool
-	out         models.SavedQueryRow
 }
 
-// applySaveQuery inserts one saved query and reads the stored row back
-// through the op's own transaction (the stored row is what the list and
-// the console resolve against). A colliding name reports dup instead of
-// failing the op: the caller's refusal, not an I/O failure — which is
-// what lets this op be Durable (plan 2.2), where an apply failure halts
-// the whole writer (plan 4.2).
+// applySaveQuery inserts one saved query through the op's own
+// transaction. A colliding name is unreachable — the admission checked
+// it under the saved_queries lock (SaveQuery) — and the UNIQUE backstop
+// commits nothing rather than failing the op, because a Durable apply
+// failure halts the whole writer (plan 4.2) and, with no wait, could no
+// longer be reported to the caller anyway.
 func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
-	res, err := tx.Exec(
+	if _, err := tx.Exec(
 		`INSERT INTO saved_queries (id, `+savedQueryCols+`) VALUES (?, ?, ?, ?, ?)`,
 		idArg(p.NewID),
 		scrub(p.Name), scrub(p.Description), scrub(p.Query), time.Now(),
-	)
-	if err != nil {
+	); err != nil {
 		if isUniqueErr(err) {
-			p.dup = true
 			return nil
 		}
-		return fmt.Errorf("couldn't save the query: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return fmt.Errorf("couldn't save the query: %w", err)
-	}
-	if err := tx.QueryRow(
-		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, id,
-	).Scan(&p.out.ID, &p.out.Name, &p.out.Description, &p.out.SQL, &p.out.CreatedAt); err != nil {
 		return fmt.Errorf("couldn't save the query: %w", err)
 	}
 	return nil
@@ -933,12 +971,25 @@ func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
 // row, which INSERT-only SaveQuery could never correct. Unknown ids yield
 // ErrNotFound; a name colliding with a DIFFERENT row yields the same
 // friendly uniqueness error as SaveQuery.
+//
+// Both refusals run inside the admission: the name check and the
+// row-exists check answer on the fence under the saved_queries lock, so
+// they are the caller's whole answer — a no-wait tenant
+// (admit.go's noWaitKinds) reads nothing out of the apply. The stored
+// row comes back from the fenced read-back (read-your-writes).
 func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error) {
 	p := &updateQueryPayload{Q: q}
 	if err := s.admit(admitLocks([]string{"saved_queries"}, savedQueryReads...), func() (writeback.Op, error) {
 		// The same UNIQUE check as SaveQuery, with this row exempt
-		// (renaming a query onto its own name is not a collision).
+		// (renaming a query onto its own name is not a collision). It
+		// runs first, exactly where the caller saw it before: an unknown
+		// id AND a taken name used to report the collision, because the
+		// name check was already in the admission while the not-found
+		// answer still came out of the apply.
 		if err := savedQueryNameFree(fencedReads{s}, q.Name, q.ID); err != nil {
+			return writeback.Op{}, err
+		}
+		if err := savedQueryExists(fencedReads{s}, q.ID, "couldn't update the query"); err != nil {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("update-query", "couldn't update the query", "",
@@ -946,82 +997,83 @@ func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error
 	}); err != nil {
 		return models.SavedQueryRow{}, err
 	}
-	if p.dup {
-		return models.SavedQueryRow{}, fmt.Errorf("a query named %q already exists", scrub(q.Name))
-	}
-	if p.notFound {
-		return models.SavedQueryRow{}, ErrNotFound
-	}
-	return p.out, nil
+	return s.savedQueryByID(q.ID, "couldn't update the query")
 }
 
-// updateQueryPayload is UpdateQuery's op payload: the row to rewrite, the
-// two refusals it can raise (a name held by another row, an unknown id —
-// the caller's own errors), and the stored row the apply read back.
+// savedQueryExists is the saved-query row-exists refusal: ErrNotFound
+// for an id no saved query holds — the answer the apply's zero-row
+// UPDATE/DELETE used to give after the commit, now proved on the fence
+// inside the admission (see queryHistoryEntryExists). op words a
+// database failure of the check itself (the calling path's own message).
+func savedQueryExists(q rowQuerier, id int64, op string) error {
+	var hit int
+	err := q.QueryRow(`SELECT 1 FROM saved_queries WHERE id = ?`, id).Scan(&hit)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	default:
+		return fmt.Errorf("%s: %w", op, err)
+	}
+}
+
+// updateQueryPayload is UpdateQuery's op payload: the row to rewrite.
+// Its refusals (a name held by another row, an unknown id) belong to the
+// admission now, so the payload carries no out-flag for them.
 type updateQueryPayload struct {
-	Q        models.SavedQueryRow
-	dup      bool
-	notFound bool
-	out      models.SavedQueryRow
+	Q models.SavedQueryRow
 }
 
-// applyUpdateQuery rewrites one saved query and reads it back through the
-// op's own transaction. A name held by another row reports dup and an
-// unknown id reports notFound — both are the caller's refusals, written
-// into the payload instead of failing the op (a Durable apply failure
-// halts the whole writer, plan 4.2).
+// applyUpdateQuery rewrites one saved query through the op's own
+// transaction. A name held by another row and an unknown id are both
+// unreachable here — the admission proved them under the saved_queries
+// lock — and the backstops (a UNIQUE refusal, a zero-row UPDATE) commit
+// nothing rather than fail a Durable op, which would halt the writer and
+// could no longer be reported to a caller that has its acknowledgement.
 func applyUpdateQuery(tx *sql.Tx, p *updateQueryPayload) error {
-	res, err := tx.Exec(
+	if _, err := tx.Exec(
 		`UPDATE saved_queries SET name = ?, description = ?, sql = ? WHERE id = ?`,
 		scrub(p.Q.Name), scrub(p.Q.Description), scrub(p.Q.SQL), p.Q.ID,
-	)
-	if err != nil {
+	); err != nil {
 		if isUniqueErr(err) {
-			p.dup = true
 			return nil
 		}
-		return fmt.Errorf("couldn't update the query: %w", err)
-	}
-	if err := markNotFound(res, &p.notFound, "updating the saved query"); err != nil {
-		return err
-	}
-	if p.notFound {
-		return nil
-	}
-	if err := tx.QueryRow(
-		`SELECT id, `+savedQueryCols+` FROM saved_queries WHERE id = ?`, p.Q.ID,
-	).Scan(&p.out.ID, &p.out.Name, &p.out.Description, &p.out.SQL, &p.out.CreatedAt); err != nil {
 		return fmt.Errorf("couldn't update the query: %w", err)
 	}
 	return nil
 }
 
 // DeleteQuery removes one saved query (unknown ids → ErrNotFound).
+//
+// The row-exists refusal runs inside the admission (plan 4.5 item 1),
+// on the fence under the saved_queries lock, so it is the caller's
+// whole answer: the op is a no-wait tenant (admit.go's noWaitKinds)
+// and nothing here reads the apply's result.
 func (s *Store) DeleteQuery(id int64) error {
 	p := &deleteQueryPayload{ID: id}
-	if err := admitOp(s, "delete-query", "couldn't delete the query", "",
-		[]string{"saved_queries"}, p, applyDeleteQuery); err != nil {
-		return err
-	}
-	if p.notFound {
-		return ErrNotFound
-	}
-	return nil
+	return s.admit(admitLocks([]string{"saved_queries"}, savedQueryReads...), func() (writeback.Op, error) {
+		if err := savedQueryExists(fencedReads{s}, id, "couldn't delete the query"); err != nil {
+			return writeback.Op{}, err
+		}
+		return writeback.Durable("delete-query", "couldn't delete the query", "",
+			[]string{"saved_queries"}, p, applyDeleteQuery), nil
+	})
 }
 
-// deleteQueryPayload is DeleteQuery's op payload.
+// deleteQueryPayload is DeleteQuery's op payload: the id to remove. The
+// not-found answer is the admission's, so no out-flag travels with it.
 type deleteQueryPayload struct {
-	ID       int64
-	notFound bool
+	ID int64
 }
 
 // applyDeleteQuery removes one saved query through the op's own
-// transaction; an unknown id writes nothing and reports notFound (the
-// caller's ErrNotFound) — an expected answer is not an apply failure.
+// transaction. Its id's existence is the admission's refusal, so a
+// zero-row DELETE is unreachable; it would commit empty rather than fail
+// a Durable op (which halts the writer, plan 4.2).
 func applyDeleteQuery(tx *sql.Tx, p *deleteQueryPayload) error {
-	res, err := tx.Exec(`DELETE FROM saved_queries WHERE id = ?`, p.ID)
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM saved_queries WHERE id = ?`, p.ID); err != nil {
 		return fmt.Errorf("couldn't delete the query: %w", err)
 	}
-	return markNotFound(res, &p.notFound, "deleting the saved query")
+	return nil
 }
