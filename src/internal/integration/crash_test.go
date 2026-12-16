@@ -35,6 +35,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,16 @@ func TestCrashChild(t *testing.T) {
 		// the writer folds the default at creation — so Open's own
 		// repair writes pay the same delay (two ops, seconds).
 		writeback.SetSlowApply(time.Second)
+	}
+
+	// The converted tenants' scenarios (crashreplay_test.go) run their
+	// own child flow — open, settle their seeds, write the manifest,
+	// arm the point, fire — through the same protocol env keys, the
+	// same manifest and the same parent runner as the three scenarios
+	// below.
+	if spec, ok := tenantScenarios[scenario]; ok {
+		runTenantCrashChild(t, spec, dir)
+		return
 	}
 
 	// The ops this scenario intends to enqueue, recorded before their
@@ -228,10 +239,22 @@ func TestCrashChild(t *testing.T) {
 
 // crashOp is one op the child intended to enqueue: its record kind plus
 // the key its row is counted by (jobs.path, components.name,
-// saved_queries.name).
+// saved_queries.name). Want is the row count the reopen must show for
+// that key — nil means 1 (every create-shaped op); a delete-shaped op
+// records 0, its effect present exactly once reading as the row's
+// absence.
 type crashOp struct {
 	Kind string `json:"kind"`
 	Key  string `json:"key"`
+	Want *int   `json:"want,omitempty"`
+}
+
+// want is the expected count: 1 unless the op says otherwise.
+func (o crashOp) want() int {
+	if o.Want != nil {
+		return *o.Want
+	}
+	return 1
 }
 
 // opResult labels a concurrent op's outcome for the never-fired report.
@@ -298,12 +321,23 @@ func crashCountSQL(kind string) (string, bool) {
 	case "save-query":
 		return `SELECT COUNT(*) FROM saved_queries WHERE name = ?`, true
 	}
+	// The converted tenants' kinds (crashreplay_test.go): each maps to
+	// the table its apply writes, keyed by the column its manifest key
+	// holds — a SQL with no `?` counts whole-table (a keyless op).
+	if q, ok := tenantCountSQL[kind]; ok {
+		return q, true
+	}
 	return "", false
 }
 
 // crashKeyField is the JSON field of a kind's payload that carries the
-// identifying key (createJobPayload.Path; the name-keyed payloads).
+// identifying key (createJobPayload.Path; the name-keyed payloads). A
+// dotted path walks into a nested payload (Q.name); "" marks a keyless
+// payload (struct{}{}), which the cross-check matches by kind alone.
 func crashKeyField(kind string) string {
+	if f, ok := tenantKeyField[kind]; ok {
+		return f
+	}
 	if kind == "create-job" {
 		return "Path"
 	}
@@ -311,18 +345,42 @@ func crashKeyField(kind string) string {
 }
 
 // crashPayloadKey reads a journal record's identifying key out of its
-// raw JSON payload.
+// raw JSON payload: a dotted field path walks into nested payloads, and
+// a numeric id (int64s do not survive JSON) stringifies the way the
+// manifest records it. A keyless kind (crashKeyField "") returns "" and
+// is matched by kind alone.
 func crashPayloadKey(t *testing.T, rec writeback.JournalRecord) string {
 	t.Helper()
+	field := crashKeyField(rec.Kind)
+	if field == "" {
+		return ""
+	}
 	var m map[string]any
 	if err := json.Unmarshal(rec.Payload, &m); err != nil {
 		t.Fatalf("journal record seq=%d (kind %q) payload: %v", rec.Seq, rec.Kind, err)
 	}
-	s, _ := m[crashKeyField(rec.Kind)].(string)
-	if s == "" {
-		t.Fatalf("journal record seq=%d (kind %q) payload carries no %q", rec.Seq, rec.Kind, crashKeyField(rec.Kind))
+	var cur any = m
+	for _, part := range strings.Split(field, ".") {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			t.Fatalf("journal record seq=%d (kind %q) payload carries no %q", rec.Seq, rec.Kind, field)
+		}
+		cur, ok = obj[part]
+		if !ok {
+			t.Fatalf("journal record seq=%d (kind %q) payload carries no %q", rec.Seq, rec.Kind, field)
+		}
 	}
-	return s
+	switch v := cur.(type) {
+	case string:
+		if v == "" {
+			t.Fatalf("journal record seq=%d (kind %q) payload carries an empty %q", rec.Seq, rec.Kind, field)
+		}
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	t.Fatalf("journal record seq=%d (kind %q) payload field %q is neither a string nor a number", rec.Seq, rec.Kind, field)
+	return ""
 }
 
 // lockedBuffer is the child's combined stdout/stderr: written by exec's
@@ -418,28 +476,39 @@ func runCrashScenario(t *testing.T, scenario, point string) {
 	// Journal ↔ manifest: every intended op reached the journal (the
 	// harness enqueues each before it can be killed — a miss means the
 	// timing assumption broke), and every target-kind record was
-	// intended (Open's own repair records carry other kinds).
-	manifestSet := make(map[string]bool, len(manifest))
+	// intended (Open's own repair records carry other kinds). Counted
+	// as multisets: a scenario may enqueue two records of one kind
+	// under one key, and a lost second record must not hide behind the
+	// first's presence.
+	manifestCount := make(map[string]int, len(manifest))
 	targetKinds := make(map[string]bool, len(manifest))
 	for _, op := range manifest {
-		manifestSet[op.Kind+"\x00"+op.Key] = true
+		manifestCount[op.Kind+"\x00"+op.Key]++
 		targetKinds[op.Kind] = true
 	}
-	seen := make(map[string]bool, len(manifest))
+	journalCount := make(map[string]int, len(manifest))
 	for _, r := range crashRecs {
 		if !targetKinds[r.Kind] {
-			continue // repair-jobs / repair-matches: infrastructure
+			continue // repair-jobs / repair-matches / metrics.ensure-table: infrastructure
 		}
-		k := r.Kind + "\x00" + crashPayloadKey(t, r)
-		seen[k] = true
-		if !manifestSet[k] {
-			t.Errorf("the journal holds an acknowledged %s record for %q that the child never intended", r.Kind, crashPayloadKey(t, r))
+		journalCount[r.Kind+"\x00"+crashPayloadKey(t, r)]++
+	}
+	for k, want := range manifestCount {
+		got := journalCount[k]
+		if got == want {
+			continue
+		}
+		kind, key, _ := strings.Cut(k, "\x00")
+		if got == 0 {
+			t.Errorf("the child intended %s %q but its record never reached the journal: it was never acknowledged", kind, key)
+		} else {
+			t.Errorf("the journal holds %d acknowledged %s record(s) for %q, the child intended %d", got, kind, key, want)
 		}
 	}
-	for k := range manifestSet {
-		if !seen[k] {
+	for k, got := range journalCount {
+		if manifestCount[k] == 0 {
 			kind, key, _ := strings.Cut(k, "\x00")
-			t.Errorf("the child intended %s %q but its record never reached the journal: it was never acknowledged", kind, key)
+			t.Errorf("the journal holds %d acknowledged %s record(s) for %q that the child never intended", got, kind, key)
 		}
 	}
 
@@ -464,12 +533,19 @@ func runCrashScenario(t *testing.T, scenario, point string) {
 		if !ok {
 			t.Fatalf("the manifest holds an unknown kind %q", op.Kind)
 		}
+		want := op.want()
 		var n int
-		if err := db.QueryRow(q, op.Key).Scan(&n); err != nil {
-			t.Fatalf("count %s %q: %v", op.Kind, op.Key, err)
+		var countErr error
+		if strings.Contains(q, "?") {
+			countErr = db.QueryRow(q, op.Key).Scan(&n)
+		} else {
+			countErr = db.QueryRow(q).Scan(&n) // keyless op: whole-table count
 		}
-		if n != 1 {
-			t.Errorf("%s %q is present %d time(s) after the reopen, want exactly 1 — every acknowledged op exactly once", op.Kind, op.Key, n)
+		if countErr != nil {
+			t.Fatalf("count %s %q: %v", op.Kind, op.Key, countErr)
+		}
+		if n != want {
+			t.Errorf("%s %q is present %d time(s) after the reopen, want exactly %d — every acknowledged op exactly once", op.Kind, op.Key, n, want)
 		}
 	}
 
