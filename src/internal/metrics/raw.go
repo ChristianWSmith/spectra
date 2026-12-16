@@ -346,7 +346,8 @@ func RawScopes(st *store.Store, binds []string) ([]store.RawScope, error) {
 // The run seam (ReadGate.run) passes a context and nothing else, so the
 // stamp rides the context: the gate takes it after the unit's inputs are
 // fresh and just before the statement runs, and the store re-reads it inside
-// its own transaction (ReplaceRawMetricValuesIfUnmoved) before it writes. A
+// its own transaction (the stamped apply of EnqueueRawMetricValues) before
+// it writes. A
 // RunRaw called without it (the eager test reference) simply stores as it
 // always did.
 type unitStampKey struct{}
@@ -470,8 +471,8 @@ func EnqueueRunRaw(ctx context.Context, st *store.Store, metricID int64, version
 		return writeback.Ticket{}, err
 	}
 	if stamp, ok := unitStampFrom(ctx); ok {
-		// The moved check runs INSIDE the store's transaction (see
-		// ReplaceRawMetricValuesIfUnmoved): a write that landed while the
+		// The moved check runs INSIDE the store's transaction (the
+		// stamp field of replaceRawValuesPayload): a write that landed while the
 		// statement ran has already invalidated this result, so nothing is
 		// stored and the unit reads behind for its next read.
 		return st.EnqueueRawMetricValues(metricID, version, scope, rows, &stamp)

@@ -794,23 +794,10 @@ func unitPool(q rowQuerier, scope RawScope) ([]int64, bool, error) {
 // match 5 leaves match 6's rows alone, and the unbound run replaces the
 // whole unbound result. One transaction, so a failure keeps the previous
 // rows (the caller clears them when the metric as a whole fails). It takes
-// no stamp, so it stores unconditionally — the read gate's path is
-// ReplaceRawMetricValuesIfUnmoved.
+// no stamp, so it stores unconditionally — a stamped store takes the moved
+// check inside its apply (EnqueueRawMetricValues).
 func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow) error {
 	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, nil)
-}
-
-// ReplaceRawMetricValuesIfUnmoved stores one raw run's result exactly like
-// ReplaceRawMetricValues, but only while the stamp taken before the
-// statement ran has not moved — and it re-reads the stamp INSIDE this
-// store's own transaction, so check and store are one critical section: a
-// mark that committed before the transaction opened is seen here, and a mark
-// arriving later waits for this commit and then zeroes the fresh rows. A
-// moved stamp stores nothing and returns nil: nothing is written, the unit
-// stays behind, and its next read recomputes it against the write (no retry,
-// no error).
-func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
-	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, &stamp)
 }
 
 // metricValueOpWrites is every table replaceRawMetricValues' apply writes
@@ -864,8 +851,7 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope 
 // factored out: the SAME Derived op (tenant, unit key, Writes and apply),
 // enqueued and returned as its ticket instead of waited on. A nil stamp
 // stores unconditionally (the ReplaceRawMetricValues path); a stamp takes
-// the moved check inside the apply (the ReplaceRawMetricValuesIfUnmoved
-// path). A caller that stores many units in a row collects the tickets and
+// the moved check inside the apply (the stamped path). A caller that stores many units in a row collects the tickets and
 // waits once at the end, so the writer batches their commits — but the
 // wait is what surfaces the apply's error (ticket.Wait), so a batching
 // caller must not drop it.
