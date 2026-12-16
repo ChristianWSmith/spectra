@@ -11,6 +11,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/store/storetest"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // stampReadyAnalyzed is the analyze stage's stamp for fixtures that seed
@@ -2450,9 +2451,23 @@ func storeMatchMetric(t *testing.T, st *store.Store, name string, matchIDs []int
 	if err != nil {
 		t.Fatalf("GetMetricByName(%s): %v", name, err)
 	}
+	// Each unit's store is ENQUEUED as it is computed (the read gate's
+	// shape) instead of waited on per unit: a sequential wait makes the
+	// writer commit — one WAL fsync — per unit, while its predictive
+	// batching only ever batches concurrently enqueued ops. The tickets
+	// are waited on below, before anything reads these values back, and
+	// that wait is what carries an apply failure into this test, named.
+	stores := make([]writeback.Ticket, 0, len(matchIDs))
 	for _, id := range matchIDs {
-		if err := RunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{MatchID: id}); err != nil {
+		tk, err := EnqueueRunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{MatchID: id})
+		if err != nil {
 			t.Fatalf("RunRaw(%s, match %d): %v", name, id, err)
+		}
+		stores = append(stores, tk)
+	}
+	for _, tk := range stores {
+		if werr := tk.Wait(); werr != nil {
+			t.Fatalf("RunRaw(%s): couldn't save the metric values: %v", name, werr)
 		}
 	}
 }
@@ -2480,6 +2495,13 @@ func storeMatchChain(t *testing.T, st *store.Store, expr string, matchIDs []int6
 		}
 	}
 	visit(expr)
+	// THE CONTRACT at the chain's edge: every store the chain made has
+	// committed before it returns, so a caller may read the chain's values
+	// back at once (each store above waits its own tickets; this fence
+	// states the guarantee for anything else that touched the tables).
+	if err := st.Fence(t.Context(), writeback.AllTables); err != nil {
+		t.Fatalf("fence after the metric chain: %v", err)
+	}
 }
 
 // storeSteamChain is storeMatchChain for a career statement: a reference to a
@@ -2504,15 +2526,30 @@ func storeSteamChain(t *testing.T, st *store.Store, expr string, matchIDs []int6
 				storeMatchMetric(t, st, name, matchIDs)
 				continue
 			}
+			// Enqueue all eight player units first, then wait on their
+			// tickets once — same batching and same named failure as
+			// storeMatchMetric's loop above.
+			stores := make([]writeback.Ticket, 0, 8)
 			for i := 1; i <= 8; i++ {
 				steam := fmt.Sprintf("7656119800000000%d", i)
-				if err := RunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{SteamID: steam}); err != nil {
+				tk, err := EnqueueRunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{SteamID: steam})
+				if err != nil {
 					t.Fatalf("RunRaw(%s, steam %s): %v", name, steam, err)
+				}
+				stores = append(stores, tk)
+			}
+			for _, tk := range stores {
+				if werr := tk.Wait(); werr != nil {
+					t.Fatalf("RunRaw(%s): couldn't save the metric values: %v", name, werr)
 				}
 			}
 		}
 	}
 	visit(expr)
+	// THE CONTRACT at the chain's edge — see storeMatchChain.
+	if err := st.Fence(t.Context(), writeback.AllTables); err != nil {
+		t.Fatalf("fence after the metric chain: %v", err)
+	}
 }
 
 // corpusMatchIDs lists the corpus match ids in ascending order.

@@ -850,6 +850,26 @@ type replaceRawValuesPayload struct {
 // metric-values, keyed by unit — see unitKeyString) and waits for its
 // commit, so the store still precedes the return for every caller.
 func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
+	tk, err := s.EnqueueRawMetricValues(metricID, metricVersion, scope, rows, stamp)
+	if err != nil {
+		return err
+	}
+	if werr := tk.Wait(); werr != nil {
+		return fmt.Errorf("couldn't save the metric values: %w", werr)
+	}
+	return nil
+}
+
+// EnqueueRawMetricValues is replaceRawMetricValues with the commit wait
+// factored out: the SAME Derived op (tenant, unit key, Writes and apply),
+// enqueued and returned as its ticket instead of waited on. A nil stamp
+// stores unconditionally (the ReplaceRawMetricValues path); a stamp takes
+// the moved check inside the apply (the ReplaceRawMetricValuesIfUnmoved
+// path). A caller that stores many units in a row collects the tickets and
+// waits once at the end, so the writer batches their commits — but the
+// wait is what surfaces the apply's error (ticket.Wait), so a batching
+// caller must not drop it.
+func (s *Store) EnqueueRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) (writeback.Ticket, error) {
 	p := &replaceRawValuesPayload{
 		MetricID: metricID, MetricVersion: metricVersion, Scope: scope,
 		Rows: rows, Stamp: stamp,
@@ -859,12 +879,9 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope 
 		applyReplaceRawMetricValues,
 	))
 	if err != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", err)
+		return writeback.Ticket{}, fmt.Errorf("couldn't save the metric values: %w", err)
 	}
-	if werr := tk.Wait(); werr != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", werr)
-	}
-	return nil
+	return tk, nil
 }
 
 // applyReplaceRawMetricValues is the op's apply: the store body against the
