@@ -218,6 +218,34 @@ func TestOpenBaselineSchemaIdempotent(t *testing.T) {
 	}
 }
 
+// TestWriterUsesNormalSyncInTestBuilds pins the writer connection's pragmas
+// under `go test`: synchronous = 1 (NORMAL) — the test-only gate in Open
+// (testing.Testing()), which keeps the suite off the per-commit WAL fsync of
+// SQLite's FULL default — and journal_mode still WAL, the durability mode the
+// writer, fence and journal are built on. A shipped binary never takes the
+// gate, so it runs FULL; this pin fails if the pragma ever reaches
+// production or WAL goes with it.
+func TestWriterUsesNormalSyncInTestBuilds(t *testing.T) {
+	s, _ := openFileStore(t)
+
+	// The pragmas are per-connection and Open caps the write handle at one
+	// connection, so this reads exactly what the writer commits with.
+	var mode string
+	if err := s.db.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil {
+		t.Fatalf("read journal_mode: %v", err)
+	}
+	if mode != "wal" {
+		t.Errorf("journal_mode = %q, want wal", mode)
+	}
+	var sync int
+	if err := s.db.QueryRow(`PRAGMA synchronous`).Scan(&sync); err != nil {
+		t.Fatalf("read synchronous: %v", err)
+	}
+	if sync != 1 {
+		t.Errorf("synchronous = %d, want 1 (NORMAL) in a test build", sync)
+	}
+}
+
 // TestReplayColumnsFreshOpen: a fresh Open creates the tactical-replay
 // columns — match-side position mirrors default to 0 and event world
 // positions to NULL (events written without positions read as nil).

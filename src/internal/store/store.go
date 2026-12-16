@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -144,6 +145,17 @@ func Open(path string) (*Store, error) {
 	// front (plan 4.2): the writer's batches hold the lock from their
 	// first statement, so a COMMIT never discovers a competing writer.
 	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
+	// Test builds only: testing.Testing() is true under `go test` and false
+	// in every shipped binary, so production keeps SQLite's FULL default with
+	// no env var or flag that could turn this on outside the suite. WAL +
+	// NORMAL skips the per-commit fsync of WAL+FULL — the suite's dominant
+	// disk cost — while still writing the WAL, so a process crash (SIGKILL)
+	// stays recoverable: the WAL is in the OS page cache and the next open
+	// replays it. Only power loss can lose the last commits, which no test
+	// survives anyway, so crash-replay tests remain valid under NORMAL.
+	if testing.Testing() {
+		dsn += "&_pragma=synchronous(NORMAL)"
+	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
