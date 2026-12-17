@@ -38,8 +38,8 @@ func (c *parkCtx) Err() error {
 // reports whether it COMMITTED within wait. The statement is released
 // before returning either way.
 //
-// The write's RETURN is not the commit: both admissions are ackOnly
-// (admit.go), so the caller is acknowledged as soon as its journal
+// The write's RETURN is not the commit: both admissions end at the
+// acknowledgement (admit.go), so the caller is acknowledged as soon as its journal
 // record has fsynced, before the writer has applied anything. The
 // commit is observed with a fence on the two ops' declared tables
 // (createMatchRowWrites, jobWrites): the fence settles only once those
@@ -86,8 +86,8 @@ func writeWhileParked(t *testing.T, s *Store, wait time.Duration, exec func(ctx 
 			t.Fatalf("concurrent write: %v", err)
 		}
 		writeReturned = true
-		// The callers returned: acknowledged, not committed (ackOnly,
-		// admit.go). Observe the commit itself — a fence on the ops'
+		// The callers returned: acknowledged, not committed (admit.go).
+		// Observe the commit itself — a fence on the ops'
 		// declared tables settles only when they have applied, which
 		// needs the writer connection the parked statement holds.
 		fenceDone = make(chan error, 1)
@@ -135,7 +135,7 @@ const manyRowsSQL = `WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM
 // The statement runs on the write handle directly (s.db, this package's
 // test), since the exported write-handle reader was removed. What is
 // measured is the write's COMMIT (a fence on its tables), not its
-// return — the admissions are ackOnly and return at the journal fsync.
+// return — the admissions return at the journal fsync.
 func TestWriteHandleHoldsTheWriter(t *testing.T) {
 	s := openROFileStore(t)
 	committed := writeWhileParked(t, s, 300*time.Millisecond, func(ctx context.Context) error {

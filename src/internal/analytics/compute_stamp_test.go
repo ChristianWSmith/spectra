@@ -185,7 +185,7 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	// SaveExtracted is an ackOnly admission and its apply DELETES the
+	// SaveExtracted returns at the acknowledgement and its apply DELETES the
 	// match's child rows — utility_events among them (store.childTables).
 	// The drop below must not race that apply: in Manual mode the seed's
 	// op is still pending here, so without this fence it would be the

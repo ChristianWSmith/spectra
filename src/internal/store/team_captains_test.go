@@ -110,7 +110,7 @@ func TestSaveExtractedWritesTeamCaptains(t *testing.T) {
 // teamCaptainsRow reads one match's stored captains (ok = a row exists).
 func teamCaptainsRow(t *testing.T, s *Store, matchID int64) (a, b string, ok bool) {
 	t.Helper()
-	// Raw read: settle the ackOnly save that wrote the row (admit.go).
+	// Raw read: settle the save that wrote the row (admit.go).
 	settlePendingOps(t, s)
 	var ra, rb string
 	err := s.db.QueryRow(

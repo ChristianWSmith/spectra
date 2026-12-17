@@ -98,7 +98,7 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 	}
 
 	// No stored samples at all → StartSide stays "" (no guess). The copy
-	// keeps the first save's queued payload untouched (ackOnly).
+	// keeps the first save's queued payload untouched.
 	em2 := *em
 	em2.RoundSides = nil
 	em2.Match.SHA256 = "sha-startside2"

@@ -117,7 +117,7 @@ func (s *Store) SaveBuiltinOverride(id, source string) (BuiltinOverrideRow, erro
 	}
 	// Read back through the fence, which waits for this op before it
 	// reads (read-your-writes) — the call itself returned at the
-	// acknowledgement, since this is an ackOnly admission (admit.go).
+	// acknowledgement (admit.go).
 	// The row is the contract the list and the renderer resolve against.
 	return s.GetBuiltinOverride(id)
 }
@@ -162,8 +162,9 @@ func applyDeleteBuiltinOverride(tx *sql.Tx, p *deleteBuiltinOverridePayload) err
 }
 
 // DeleteBuiltinOverride removes one builtin's override (restore to default).
-// An ackOnly admission (admit.go): the empty-id refusal runs
-// before the enqueue and the apply can only fail on I/O, so the call
+// The call ends at the acknowledgement (admit.go): the empty-id
+// refusal runs before the enqueue and the apply can only fail on I/O,
+// so the call
 // returns at the acknowledgement; a later read of builtin_overrides
 // fences on the op.
 func (s *Store) DeleteBuiltinOverride(id string) error {

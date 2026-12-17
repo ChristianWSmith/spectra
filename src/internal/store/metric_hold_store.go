@@ -16,8 +16,9 @@ import (
 // writers. The hold is deliberately not part of models.MetricRow: it is
 // compute state, not definition, and no definition read or write touches
 // it. Each writer is one Durable op (plan 4.2) with no refusal to
-// pre-check: an unknown id simply matches no row — and both are ackOnly
-// (plan 7 Phase 7(e)), so the release's own answer is read inside its
+// pre-check: an unknown id simply matches no row — and both calls
+// end at the journal record's fsync (plan 7 Phase 7(e)), so the
+// release's own answer is read inside its
 // admission, see ReleaseMetricHold.
 
 // metricHoldOp is HoldMetric's payload.
@@ -85,7 +86,8 @@ func applyMetricReleaseHold(tx *sql.Tx, p metricReleaseOp) error {
 }
 
 // HoldMetric marks one metric held (its stored run was cancelled by the
-// user). Unknown ids are a no-op. It is ackOnly (plan 7 Phase 7(e)): the
+// user). Unknown ids are a no-op. The call ends at the journal record's
+// fsync (plan 7 Phase 7(e)): the
 // apply can fail only on I/O — there is no refusal to lose — so the call
 // returns once the journal record is fsynced, and every reader of the
 // column fences on it (HeldMetricIDs goes through the fence).
@@ -101,7 +103,7 @@ func (s *Store) HoldMetric(id int64) error {
 // held. Unknown or unheld ids return false.
 //
 // WasHeld is read INSIDE the admission (plan 7 Phase 7(e)) rather than
-// from the apply: with ackOnly the caller returns before the apply runs,
+// from the apply: the caller returns before the apply runs,
 // so the apply's own answer would not be there to read. The two can
 // never disagree — the column is written only by these two hold ops,
 // both admitted under the metrics lock, so nothing can change it between

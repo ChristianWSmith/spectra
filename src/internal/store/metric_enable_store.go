@@ -19,8 +19,8 @@ import (
 // fencedReads, plan 4.5 item 1), so a refusal returns before any op
 // exists and an already-final switch returns without enqueueing
 // anything, and again inside the apply on the transaction as the race
-// backstop — the same gate either way. The admission is ackOnly (plan 7
-// Phase 7(e)): it returns once the journal record is fsynced, so the
+// backstop — the same gate either way. The admission returns at the
+// journal record's fsync (plan 7 Phase 7(e)), so the
 // gate inside it is the refusal the caller gets — the apply's copy can
 // only fire if a write moved the gate's three read tables in between,
 // and admitLocks' fence on metricEnableReads is what keeps that from

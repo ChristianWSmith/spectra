@@ -208,7 +208,7 @@ func applyCreateReportTemplate(tx *sql.Tx, p *createReportTemplatePayload) error
 // discarded at shutdown). Every refusal runs in createReportTemplateGate
 // INSIDE the admission (plan 4.5 item 1), so the check and the enqueue
 // are one critical section; the apply runs the same gate as the race
-// backstop. It is an ackOnly admission (admit.go): the
+// backstop. The call ends at the acknowledgement (admit.go): the
 // caller returns at the acknowledgement, so that gate is its whole
 // answer, and the stored row comes back from the fenced read below
 // (read-your-writes).
@@ -269,7 +269,7 @@ func applyUpdateReportTemplate(tx *sql.Tx, p *updateReportTemplatePayload) error
 //
 // CLASS (step 2.8): Durable for the reason CreateReportTemplate gives,
 // with updateReportTemplateGate inside the admission and again inside
-// the apply as the race backstop. It is an ackOnly admission
+// the apply as the race backstop. The call ends at the acknowledgement
 // (admit.go): the gate's ErrNotFound is the caller's
 // whole answer, and the stored row comes back from the fenced read below
 // (read-your-writes).
@@ -333,8 +333,8 @@ func applyDeleteReportTemplate(tx *sql.Tx, p *deleteReportTemplatePayload) error
 // the fence has drained every earlier op on report_templates and the
 // lock keeps later ones out until this op is enqueued, so the row cannot
 // disappear between the check and the apply. That is what lets the
-// caller's ErrNotFound come from here — the op is an ackOnly admission
-// (admit.go) and never reads the apply's result.
+// caller's ErrNotFound come from here — the call ends at the
+// acknowledgement (admit.go) and never reads the apply's result.
 func (s *Store) DeleteReportTemplate(id string) error {
 	p := &deleteReportTemplatePayload{ID: scrub(id)}
 	return s.admit(admitLocks([]string{"report_templates"}, reportTemplateReads...), func() (writeback.Op, error) {

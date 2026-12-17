@@ -19,7 +19,7 @@ func TestRebuildCareerReadsThroughFence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	// The row is an ackOnly admission; these direct INSERTs bypass the
+	// The row's save ends at the acknowledgement; these direct INSERTs bypass the
 	// writer's queue, so settle it first (the FK needs the row to exist).
 	settlePendingOps(t, s)
 	if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id, won) VALUES (?, 'F1', 1)`, id); err != nil {
