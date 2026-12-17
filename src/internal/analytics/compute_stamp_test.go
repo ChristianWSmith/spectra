@@ -185,6 +185,17 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// SaveExtracted is an ackOnly admission and its apply DELETES the
+	// match's child rows — utility_events among them (store.childTables).
+	// The drop below must not race that apply: in Manual mode the seed's
+	// op is still pending here, so without this fence it would be the
+	// first thing to touch the dropped table — the writer would halt in
+	// the SEED, before any derivation ran, and the failure would not be
+	// mid-pass at all. Settling first is what makes the injected failure
+	// land on the pass's own writes, where the assertion below looks.
+	if err := st.Fence(context.Background(), "utility_events"); err != nil {
+		t.Fatalf("fence after SaveExtracted: %v", err)
+	}
 
 	// synchronous(NORMAL): skips the per-commit fsync but still writes the
 	// WAL, so SIGKILL stays recoverable (the next open replays it); only
