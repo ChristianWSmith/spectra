@@ -27,11 +27,19 @@ import (
 //     effects), then build() — the validation, on the fenced read
 //     surface — then the enqueue.
 //
-// The gate and the table locks are released after the enqueue; the wait
-// for the op's apply happens outside them, so the next admission on the
-// same tables waits for this op through its own fence instead of
-// through a held lock. With ackOnly there is no wait and no apply error
-// to bring back: the call ends at the acknowledgement (see the option).
+// The gate and the table locks are released after the enqueue. The call
+// ends at the ACKNOWLEDGEMENT — for a Durable op that is writeback's own
+// point, the journal record's fsync (plan 7 Phase 7(e)); the commit
+// follows asynchronously. There is no wait for the apply and no apply
+// error to bring back (plan §7 step 8.1): every read of the op's tables
+// still goes through the fence, so read-your-writes is the fence's job,
+// and every user-facing refusal the apply could raise runs inside build —
+// once the wait is gone an apply-level refusal has no caller to reach,
+// and for a Durable op it would halt the writer with nobody told. A gate
+// that still refuses in the apply therefore belongs in build first (the
+// same gate, the same text), and an apply output a caller reads (a saved
+// row's id, a "was held" flag) is observed after an explicit fence on
+// the op's write tables.
 //
 // The writer never takes an admission lock: writeback.Writer's run loop
 // only ever takes its own queue mutex, and the store installs no
@@ -115,9 +123,9 @@ var (
 	// edges and component references the gate's blockers/readers answers
 	// come from — the gate re-runs in the apply, so its three read
 	// tables must be locked here too or a write landing between the
-	// check and the commit could make the apply refuse (with ackOnly the
-	// caller would never see that refusal, and the Durable failure would
-	// halt the writer).
+	// check and the commit could make the apply refuse (the caller is
+	// gone by then — the refusal would reach nobody, and the Durable
+	// failure would halt the writer).
 	metricEnableReads = []string{"metrics", "metric_deps", "component_refs"}
 	// component name UNIQUE, the builtin guards, the rename refusals
 	// (placementsReferencing, refuseIfReferenced).
@@ -133,16 +141,18 @@ var (
 	queryHistoryReads = []string{"query_history"}
 	// The job-exists refusal of the three lifecycle transitions that
 	// answer from inside the admission (CancelJob, UpdateJob,
-	// SetJobMatch): the apply's notFound cannot reach an ackOnly caller,
-	// so an unknown id is refused before the op exists.
+	// SetJobMatch): the apply runs after the call returns, so its
+	// notFound has no caller to reach — an unknown id is refused before
+	// the op exists.
 	jobExistsReads = []string{"jobs"}
 	// CreateMatchRow's match sha256 UNIQUE refusal (matchSHAFree).
 	matchSHAFreeReads = []string{"matches"}
 	// The match row-exists refusal, served by the one matchExistsGate:
 	// SetMatchStatus and DeleteMatchData (lifecycle transitions) and
 	// SaveExtracted and SetPositionMeta (import facts) all answer an
-	// unknown id from inside the admission, because with ackOnly their
-	// applies' not-found answers have no caller to reach.
+	// unknown id from inside the admission, because their applies'
+	// not-found answers have no caller to reach (the call ends at the
+	// acknowledgement).
 	matchExistsReads = []string{"matches"}
 	// ApplyExtraction's merge reads: the stored price/side and weapon facts
 	// the run compares against — the read half of its read-modify-write,
@@ -204,63 +214,33 @@ func takeTableLocks(names []string) (unlock func()) {
 	}
 }
 
-// admitOpts are admit's options (plan 7 Phase 7(e)).
-type admitOpts struct {
-	// ackOnly returns from admit as soon as the op is ACKNOWLEDGED —
-	// for a Durable op that is writeback's own acknowledgement point,
-	// the journal record's fsync — instead of waiting for its commit
-	// (the ticket's Wait, which is what this option drops). The commit
-	// then follows asynchronously; every read of the op's tables still
-	// goes through the fence, so read-your-writes is the fence's job
-	// and a caller that needs the row back reads it back there.
-	ackOnly bool
-}
-
-// admitOpt configures one admission.
-type admitOpt func(*admitOpts)
-
-// ackOnly is the admission option that drops the wait for the op's
-// commit: the caller returns after the acknowledgement (plan 7 Phase
-// 7(e)). It is legal ONLY where every user-facing refusal the apply
-// could raise already runs inside build — once the wait is gone an
-// apply-level refusal has no caller to reach, and for a Durable op it
-// would halt the writer with nobody told. A gate that still refuses in
-// the apply therefore belongs in build first (the same gate, the same
-// text), and an apply output a caller reads (a saved row's id, a
-// "was held" flag) must be read on the fenced surface instead.
-var ackOnly admitOpt = func(o *admitOpts) { o.ackOnly = true }
-
 // admit runs build under the admission locks and enqueues the op it
 // returns (plan 4.5 item 1). lockTables names the tables the validation
 // reads plus the ones the op writes that any validation reads — see
 // admitLocks; pass nil for an op that validates nothing on no table any
-// validation reads. opts carries the admission options (ackOnly).
+// validation reads.
 //
 // build runs after the fence on lockTables, so it sees the effects of
 // every op admitted before it on those tables, and no op on them can be
 // admitted between build's check and the enqueue. build's error is
 // returned unchanged — it is the user-facing refusal, so its text is
-// exactly what it was before admission existed. The op's own apply error
-// comes back unwrapped too (the runOp rule); only a writer outcome with
-// no apply error (a seal, a halt) is labeled with the op's tenant.
+// exactly what it was before admission existed. An enqueue failure (a
+// seal, a halt) is labeled with the op's tenant.
 //
-// With ackOnly the caller's answer is entirely build's: the apply-error
-// wrapper is not installed and the ticket is not waited on, because the
-// apply runs after this returns.
-func (s *Store) admit(lockTables []string, build func() (writeback.Op, error), opts ...admitOpt) error {
-	var o admitOpts
-	for _, opt := range opts {
-		opt(&o)
-	}
+// The call ends at the acknowledgement (plan 7 Phase 7(e), plan §7 step
+// 8.1): the op's apply runs after this returns, so its result is never
+// this call's answer. A caller that must observe the apply — its
+// out-params, or that the write landed at all — fences on the op's write
+// tables before it reads (repairMatches is the pattern).
+func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) error {
 	unlock := takeTableLocks(lockTables)
 	defer unlock()
 
 	var (
 		buildErr error
-		applyErr error
 		tenant   string
 	)
-	tk, err := s.w.Admit(func() (writeback.Op, error) {
+	_, err := s.w.Admit(func() (writeback.Op, error) {
 		if len(lockTables) > 0 {
 			if err := s.Fence(context.Background(), lockTables...); err != nil {
 				buildErr = err
@@ -273,20 +253,6 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error), o
 			return writeback.Op{}, err
 		}
 		tenant = op.Tenant
-		if o.ackOnly {
-			// No apply-error capture: with the wait gone nobody reads
-			// it, and the apply runs after this caller has returned.
-			return op, nil
-		}
-		// The apply's own error reaches the caller unwrapped, exactly as
-		// runOp's wrapper made it (the caller matches on the refusal's
-		// text). The writer resolves the ticket after this returns, so
-		// reading applyErr after Wait is ordered after the apply.
-		inner := op.Apply
-		op.Apply = func(tx *sql.Tx, payload any) error {
-			applyErr = inner(tx, payload)
-			return applyErr
-		}
 		return op, nil
 	})
 	switch {
@@ -295,24 +261,18 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error), o
 	case err != nil:
 		return fmt.Errorf("%s: %w", tenant, err)
 	}
-	if o.ackOnly {
-		// The op is acknowledged (its journal record is fsynced — the
-		// queue holds it, and every read of its tables fences on it);
-		// the commit follows asynchronously.
-		return nil
-	}
-	if werr := tk.Wait(); werr != nil && applyErr == nil {
-		return fmt.Errorf("%s: %w", tenant, werr)
-	}
-	return applyErr
+	// The op is acknowledged (its journal record is fsynced — the queue
+	// holds it, and every read of its tables fences on it); the commit
+	// follows asynchronously.
+	return nil
 }
 
 // admitOp admits one Durable op that needs no validation of its own: the
 // build callback just constructs the op, and the lock set is the op's
-// own writes' intersection with validationReadTables (admitLocks). opts
-// carries the admission options (ackOnly).
-func admitOp[T any](s *Store, kind, label, key string, writes []string, p T, apply func(tx *sql.Tx, payload T) error, opts ...admitOpt) error {
+// own writes' intersection with validationReadTables (admitLocks). The
+// call returns at the acknowledgement (see admit).
+func admitOp[T any](s *Store, kind, label, key string, writes []string, p T, apply func(tx *sql.Tx, payload T) error) error {
 	return s.admit(admitLocks(writes), func() (writeback.Op, error) {
 		return writeback.Durable(kind, label, key, writes, p, apply), nil
-	}, opts...)
+	})
 }

@@ -227,7 +227,7 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		// caller's rulesChanged answer is its own, so nothing here may
 		// coalesce away.
 		return writeback.Durable("apply-extraction", "apply extraction", "", extractionWrites, p, applyExtraction), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return false, err
 	}
 	return p.PricesChanged, nil
@@ -292,7 +292,7 @@ func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) err
 func (s *Store) MarkExtractionPending(reason string) error {
 	p := &markExtractionPendingPayload{Reason: reason}
 	return admitOp(s, "mark-extraction-pending", "couldn't record the pending extraction", "",
-		[]string{"extraction_pending"}, p, applyMarkExtractionPending, ackOnly)
+		[]string{"extraction_pending"}, p, applyMarkExtractionPending)
 }
 
 // ExtractionPending reports whether a promoted run's database payload is still unapplied, and the

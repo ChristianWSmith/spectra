@@ -133,7 +133,7 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("plugin.components.replace", "plugin.components.replace", pluginID, pluginComponentWrites, p, applyReplacePluginComponents), nil
-	}, ackOnly)
+	})
 }
 
 // DeletePluginComponents removes every component a plugin supplied (its disable and its remove).
@@ -142,7 +142,7 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 // acknowledgement.
 func (s *Store) DeletePluginComponents(pluginID string) error {
 	p := pluginComponentsDeleteOp{PluginID: pluginID, out: &pluginComponentsResult{}}
-	if err := admitOp(s, "plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents, ackOnly); err != nil {
+	if err := admitOp(s, "plugin.components.delete", "plugin.components.delete", pluginID, pluginComponentWrites, p, applyDeletePluginComponents); err != nil {
 		return err
 	}
 	return nil
@@ -246,5 +246,5 @@ func (s *Store) SetPluginComponentRefs(pluginID string, rows []PluginComponentRe
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("plugin.components.refs", "plugin.components.refs", pluginID, []string{"component_refs"}, p, applySetPluginComponentRefs), nil
-	}, ackOnly)
+	})
 }

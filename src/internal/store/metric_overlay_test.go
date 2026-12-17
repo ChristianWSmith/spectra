@@ -500,8 +500,8 @@ func TestStoreFailureSurfaces(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: enqueue: %v", stage, err)
 		}
-		if err := tk.Wait(); !errors.Is(err, writeback.ErrDropped) {
-			t.Fatalf("%s: Wait = %v, want ErrDropped", stage, err)
+		if err := s.SettleRawMetricValues(t.Context(), tk); !errors.Is(err, writeback.ErrDropped) {
+			t.Fatalf("%s: settle = %v, want ErrDropped", stage, err)
 		}
 	}
 	assertFailure := func(stage string) {

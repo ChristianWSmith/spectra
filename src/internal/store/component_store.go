@@ -306,7 +306,7 @@ func (s *Store) SaveComponent(original, name, source string, refs ComponentRefs)
 		}
 		return writeback.Durable("save-component", "couldn't save the component", "",
 			saveComponentWrites, p, applySaveComponent), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return ComponentRow{}, err
 	}
 	// The read-back fences on components, so it waits for this very op
@@ -404,5 +404,5 @@ func (s *Store) DeleteComponent(name string) error {
 		}
 		return writeback.Durable("delete-component", "couldn't delete the component", "",
 			deleteComponentWrites, p, applyDeleteComponent), nil
-	}, ackOnly)
+	})
 }

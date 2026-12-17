@@ -131,7 +131,7 @@ func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
 	}
 	p := &setPlacementsPayload{Surface: surface, Rows: rows}
 	return admitOp(s, "set-placements", "couldn't save the layout", "",
-		[]string{"layout_placements"}, p, applySetPlacements, ackOnly)
+		[]string{"layout_placements"}, p, applySetPlacements)
 }
 
 // resetPlacementsPayload is ResetPlacements's op payload.
@@ -161,7 +161,7 @@ func (s *Store) ResetPlacements(surface string) error {
 	}
 	p := &resetPlacementsPayload{Surface: surface}
 	return admitOp(s, "reset-placements", "couldn't reset the layout", "",
-		[]string{"layout_placements"}, p, applyResetPlacements, ackOnly)
+		[]string{"layout_placements"}, p, applyResetPlacements)
 }
 
 // checkPlacementProps accepts an empty string (stored as "{}") or a JSON

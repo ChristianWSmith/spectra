@@ -220,7 +220,7 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 		}
 		return writeback.Durable("create-report-template", "couldn't save the report template", "",
 			[]string{"report_templates"}, p, applyCreateReportTemplate), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	return s.reportTemplateByID(t.ID, "couldn't save the report template")
@@ -281,7 +281,7 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 		}
 		return writeback.Durable("update-report-template", "couldn't update the report template", "",
 			[]string{"report_templates"}, p, applyUpdateReportTemplate), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return ReportTemplateRow{}, err
 	}
 	return s.reportTemplateByID(t.ID, "couldn't update the report template")
@@ -343,5 +343,5 @@ func (s *Store) DeleteReportTemplate(id string) error {
 		}
 		return writeback.Durable("delete-report-template", "couldn't delete the report template", "",
 			[]string{"report_templates"}, p, applyDeleteReportTemplate), nil
-	}, ackOnly)
+	})
 }

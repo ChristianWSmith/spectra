@@ -1418,23 +1418,6 @@ func (w *Writer) finalOf(e *entry) State {
 	return e.state
 }
 
-// awaitOne is Ticket.Wait: it asks Manual mode to apply up to this op
-// (following its supersede chain, so a replacement behind the target
-// still runs) and waits for the resolution.
-func (w *Writer) awaitOne(e *entry) error {
-	w.mu.Lock()
-	if w.opts.Mode == Manual && !w.closing && !w.halted {
-		t := e
-		for t.replacedBy != nil {
-			t = t.replacedBy
-		}
-		w.requestApplyLocked(t.seq)
-	}
-	w.mu.Unlock()
-	<-e.done
-	return w.outcomeOf(e)
-}
-
 func (w *Writer) outcomeOf(e *entry) error {
 	switch w.finalOf(e) {
 	case StateDropped:

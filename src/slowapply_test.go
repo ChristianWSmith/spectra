@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"testing"
@@ -67,26 +68,29 @@ func TestDevSlowApplySwitch(t *testing.T) {
 	w := writeback.New(db, writeback.Options{Mode: writeback.Deferred})
 
 	// (a) A Durable apply takes at least the delay.
-	tk, err := w.Enqueue(writeback.Durable("slow-apply-switch", "durable", "", nil, 1, slowApplyNoop))
+	_, err = w.Enqueue(writeback.Durable("slow-apply-switch", "durable", "", nil, 1, slowApplyNoop))
 	if err != nil {
 		t.Fatalf("enqueue durable: %v", err)
 	}
 	start := time.Now()
-	if err := tk.Wait(); err != nil {
-		t.Fatalf("wait durable: %v", err)
+	// The settle is a fence on every pending op (plan §7 step 8.1: no
+	// ticket waits outside writeback's test binary) — it waits for this
+	// op exactly as Ticket.Wait did, and drives Manual mode's queue.
+	if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
+		t.Fatalf("fence durable: %v", err)
 	}
 	if d := time.Since(start); d < delay {
 		t.Fatalf("Durable apply took %s, want at least the %s delay", d, delay)
 	}
 
 	// (b) A Derived apply does not wait for it.
-	tk, err = w.Enqueue(writeback.Derived("slow-apply-switch", "derived", nil, 2, slowApplyNoop))
+	_, err = w.Enqueue(writeback.Derived("slow-apply-switch", "derived", nil, 2, slowApplyNoop))
 	if err != nil {
 		t.Fatalf("enqueue derived: %v", err)
 	}
 	start = time.Now()
-	if err := tk.Wait(); err != nil {
-		t.Fatalf("wait derived: %v", err)
+	if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
+		t.Fatalf("fence derived: %v", err)
 	}
 	if d := time.Since(start); d >= delay {
 		t.Fatalf("Derived apply waited %s, want less than the %s delay", d, delay)
@@ -99,13 +103,13 @@ func TestDevSlowApplySwitch(t *testing.T) {
 	// cleared, a fresh writer's Durable apply does not wait.
 	writeback.SetSlowApply(0)
 	w = writeback.New(db, writeback.Options{Mode: writeback.Deferred})
-	tk, err = w.Enqueue(writeback.Durable("slow-apply-switch", "durable-off", "", nil, 3, slowApplyNoop))
+	_, err = w.Enqueue(writeback.Durable("slow-apply-switch", "durable-off", "", nil, 3, slowApplyNoop))
 	if err != nil {
 		t.Fatalf("enqueue durable (switch off): %v", err)
 	}
 	start = time.Now()
-	if err := tk.Wait(); err != nil {
-		t.Fatalf("wait durable (switch off): %v", err)
+	if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
+		t.Fatalf("fence durable (switch off): %v", err)
 	}
 	if d := time.Since(start); d >= delay {
 		t.Fatalf("Durable apply with the switch off waited %s, want less than %s", d, delay)

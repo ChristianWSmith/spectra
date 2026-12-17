@@ -680,7 +680,7 @@ func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
 	}
 	p := &appendQueryHistoryPayload{E: e, NewID: s.ids.next(fencedReads{s}, "query_history")}
 	return admitOp(s, "append-query-history", "couldn't save the query history", "",
-		[]string{"query_history"}, p, applyAppendQueryHistory, ackOnly)
+		[]string{"query_history"}, p, applyAppendQueryHistory)
 }
 
 // ListQueryHistory returns runs newest-first (limit ≤0 → cap).
@@ -770,7 +770,7 @@ func (s *Store) DeleteQueryHistory(id int64) error {
 		}
 		return writeback.Durable("delete-query-history", "couldn't delete the query history entry", "",
 			[]string{"query_history"}, p, applyDeleteQueryHistory), nil
-	}, ackOnly)
+	})
 }
 
 // applyClearHistory wipes the console history through the op's own
@@ -786,7 +786,7 @@ func applyClearHistory(tx *sql.Tx, _ struct{}) error {
 // persisted user data and its apply can only fail on I/O.
 func (s *Store) ClearHistory() error {
 	return admitOp(s, "clear-query-history", "couldn't clear the query history", "",
-		[]string{"query_history"}, struct{}{}, applyClearHistory, ackOnly)
+		[]string{"query_history"}, struct{}{}, applyClearHistory)
 }
 
 // ---- saved queries (write handle; unique names) ----
@@ -896,7 +896,7 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 		}
 		return writeback.Durable("save-query", "couldn't save the query", "",
 			[]string{"saved_queries"}, p, applySaveQuery), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return models.SavedQueryRow{}, err
 	}
 	return s.savedQueryByID(newID, "couldn't save the query")
@@ -994,7 +994,7 @@ func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error
 		}
 		return writeback.Durable("update-query", "couldn't update the query", "",
 			[]string{"saved_queries"}, p, applyUpdateQuery), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return models.SavedQueryRow{}, err
 	}
 	return s.savedQueryByID(q.ID, "couldn't update the query")
@@ -1058,7 +1058,7 @@ func (s *Store) DeleteQuery(id int64) error {
 		}
 		return writeback.Durable("delete-query", "couldn't delete the query", "",
 			[]string{"saved_queries"}, p, applyDeleteQuery), nil
-	}, ackOnly)
+	})
 }
 
 // deleteQueryPayload is DeleteQuery's op payload: the id to remove. The

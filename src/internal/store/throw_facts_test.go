@@ -41,7 +41,7 @@ func TestThrowFactsMergeIntoEventDetail(t *testing.T) {
 		t.Fatalf("ThrowRaws = %d rows; want the 2 grenade_throw rows", len(raws))
 	}
 	speed := 128.0
-	if err := s.runOp(writeback.Op{Tenant: "test", Class: writeback.ClassDerived, Writes: append([]string{"throw_facts"}, metricMarkTables...), Apply: func(tx *sql.Tx, _ any) error {
+	if err := s.runOpSync(writeback.Op{Tenant: "test", Class: writeback.ClassDerived, Writes: append([]string{"throw_facts"}, metricMarkTables...), Apply: func(tx *sql.Tx, _ any) error {
 		return ReplaceThrowFactsTx(tx, id, []ThrowFact{{Seq: raws[0].Seq, Strength: "left", Dir: "fl", Speed: &speed}})
 	}}); err != nil {
 		t.Fatalf("ReplaceThrowFactsTx: %v", err)
@@ -79,7 +79,7 @@ func TestThrowFactsMergeIntoEventDetail(t *testing.T) {
 	}
 
 	// A NULL fact column is an absent key: the row's dir and speed stay out of the detail.
-	if err := s.runOp(writeback.Op{Tenant: "test", Class: writeback.ClassDerived, Writes: append([]string{"throw_facts"}, metricMarkTables...), Apply: func(tx *sql.Tx, _ any) error {
+	if err := s.runOpSync(writeback.Op{Tenant: "test", Class: writeback.ClassDerived, Writes: append([]string{"throw_facts"}, metricMarkTables...), Apply: func(tx *sql.Tx, _ any) error {
 		return ReplaceThrowFactsTx(tx, id, []ThrowFact{{Seq: raws[0].Seq, Strength: "middle"}})
 	}}); err != nil {
 		t.Fatalf("ReplaceThrowFactsTx: %v", err)

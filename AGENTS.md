@@ -798,11 +798,15 @@ from the statement text itself (`sqlTables`, memoized per statement,
 waiting on everything). An op's apply must never reach those helpers: it
 reads through its own transaction only, because a fence inside the writer
 goroutine would wait on itself (`AssertNotInApply` panics on the attempt;
-in test builds it also recognizes the writer's own apply goroutine). Some
-write sites still wait for their own op's commit before returning
-(`runOp`, `admit`); that wait is being retired tenant by tenant, so
-`Ticket.Wait` is not a contract to build on — never reintroduce a direct
-write to get a synchronous one.
+in test builds it also recognizes the writer's own apply goroutine). No
+production code waits on its own op's commit (plan §7 step 8.1:
+`Ticket.Wait` lives in `internal/writeback/export_test.go`, tests only) —
+`runOp` returns at the enqueue and `admit` at the acknowledgement, and a
+caller that must observe its write takes a fence on the op's write
+tables (`s.Fence`/`FenceOps`, with `Ticket.State` for the settled
+outcome) while a caller that reads a row back goes through the fenced
+helpers — never reintroduce a direct write or a ticket wait to get a
+synchronous one.
 
 **The two classes.** Every op is one of two classes (`writeback.Class`),
 chosen at the call site (`writeback.Derived` / `writeback.Durable`), and

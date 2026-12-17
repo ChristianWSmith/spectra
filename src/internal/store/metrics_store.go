@@ -731,7 +731,7 @@ func (s *Store) DeleteMetric(id int64) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("metric.delete", "metric.delete", fmt.Sprintf("%d", id), metricDeleteWrites, p, applyMetricDelete), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return err
 	}
 	return nil
@@ -901,7 +901,7 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semant
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("metric.save", "metric.save", m.Name, writes, p, applyMetricSave), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return models.MetricRow{}, err
 	}
 	// Read the row back through the fence, never from the apply's out

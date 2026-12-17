@@ -233,7 +233,7 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("plugin.zonesets.replace", "plugin.zonesets.replace", pluginID, pluginZoneSetWrites, p, applyReplacePluginZoneSets), nil
-	}, ackOnly)
+	})
 }
 
 // DeletePluginZoneSets removes every zone set a plugin supplied (its disable and its remove). The
@@ -241,7 +241,7 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 // ackOnly (plan 7 Phase 7(e)): its apply has no refusal to raise.
 func (s *Store) DeletePluginZoneSets(pluginID string) error {
 	p := pluginZoneSetsDeleteOp{PluginID: pluginID, out: &pluginZoneSetsResult{}}
-	if err := admitOp(s, "plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets, ackOnly); err != nil {
+	if err := admitOp(s, "plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets); err != nil {
 		return err
 	}
 	return nil

@@ -11,6 +11,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -237,6 +238,16 @@ func Open(path string) (*Store, error) {
 	if err := admitOp(s, "repair-matches", "couldn't restore the interrupted matches", "", setMatchStatusWrites, m, applyRepairMatches); err != nil {
 		return fail(err)
 	}
+	// The admission returns at its journal acknowledgement (plan §7 step
+	// 8.1), so the apply — which fills the payload's two facts — has not
+	// run yet: fence on the flip's own write tables before reading them.
+	// The fence both orders this read after the apply and, in Manual
+	// mode, drives the queue up to the repair; the payload is the
+	// apply's out-param, read here exactly as the waiting admission used
+	// to hand it back.
+	if err := s.Fence(context.Background(), setMatchStatusWrites...); err != nil {
+		return fail(fmt.Errorf("couldn't restore the interrupted matches: %w", err))
+	}
 	// The flip moved matches in or out of the ready pools, so the career
 	// rollup refresh SetMatchStatus runs after its commit runs here too,
 	// once — the same guard (a roster and a built rollup) and the same
@@ -276,11 +287,20 @@ func Open(path string) (*Store, error) {
 // restart's error and finish time. CLASS (step 2.8): Durable — plan 2.2
 // lists the job lifecycle transitions as durable state the Library's
 // buttons depend on, and this is the same transition UpdateJob makes
-// after a crash. Open waits for it before the match pass reads the job
-// table. Its apply reports nothing back: unlike a status flip, a job
-// failure marks no metric, so the op's Writes is the jobs table alone.
+// after a crash. Its apply reports nothing back: unlike a status flip, a
+// job failure marks no metric, so the op's Writes is the jobs table
+// alone. The admission returns at its journal acknowledgement (plan §7
+// step 8.1), so the fence below is what keeps Open's contract — the
+// repair has committed before Open returns and the match pass reads the
+// job table — with every later reader fenced anyway (fenced.go).
 func (s *Store) repairInterruptedJobs() error {
-	return admitOp(s, "repair-jobs", "couldn't restore the interrupted jobs", "", []string{"jobs"}, struct{}{}, applyRepairJobs)
+	if err := admitOp(s, "repair-jobs", "couldn't restore the interrupted jobs", "", jobWrites, struct{}{}, applyRepairJobs); err != nil {
+		return err
+	}
+	if err := s.Fence(context.Background(), jobWrites...); err != nil {
+		return fmt.Errorf("couldn't restore the interrupted jobs: %w", err)
+	}
+	return nil
 }
 
 // applyRepairJobs is the jobs repair's apply: one UPDATE inside the

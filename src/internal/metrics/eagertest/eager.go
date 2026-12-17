@@ -79,19 +79,32 @@ func All(ctx context.Context, st *store.Store) error {
 			break
 		}
 	}
-	// THE CONTRACT of this batch, on every path: wait for every store the
-	// loop enqueued (a ticket's Wait is what surfaces an apply failure — a
-	// plain fence cannot), then fence once. After All returns, every value
-	// it computed is committed and a caller may read it back. A store
-	// failure is what the synchronous RunRaw would have raised at that
-	// unit itself — before any later compute error — so it wins.
+	// THE CONTRACT of this batch, on every path: fence once for every
+	// store the loop enqueued (they were all acknowledged before this
+	// call, so the fence settles them), then read each ticket's outcome.
+	// After All returns, every value it computed is committed and a
+	// caller may read it back. A store failure — a dropped apply — is
+	// what the synchronous RunRaw would have raised at that unit itself,
+	// before any later compute error, so it wins: the fence alone cannot
+	// report it (a drop resolved before the fence's scan is out of the
+	// queue and invisible to it, while the ticket still reports it), so
+	// the outcome comes from Ticket.State — the sanctioned read of a
+	// settled op since Ticket.Wait moved to writeback's test binary
+	// (plan §7 step 8.1).
+	fenceErr := st.Fence(ctx, writeback.AllTables)
 	var waitErr error
 	for _, tk := range stores {
-		if werr := tk.Wait(); werr != nil && waitErr == nil {
-			waitErr = fmt.Errorf("eagertest: storing a metric value: %w", werr)
+		var err error
+		switch tk.State() {
+		case writeback.StateDropped:
+			err = writeback.ErrDropped
+		case writeback.StateHalted:
+			err = writeback.ErrHalted
+		}
+		if err != nil && waitErr == nil {
+			waitErr = fmt.Errorf("eagertest: storing a metric value: %w", err)
 		}
 	}
-	fenceErr := st.Fence(ctx, writeback.AllTables)
 	if waitErr != nil {
 		return waitErr
 	}

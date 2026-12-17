@@ -124,18 +124,13 @@ func applySettings(c *models.AnalysisConfig, vals map[string]float64) {
 	c.VisMaxDistance = int(vals[settingVisMaxDistance])
 }
 
-// readSettingsPayload is readSettings's op payload: the stored values
-// the apply read (after seeding the missing defaults) through its own
-// transaction.
-type readSettingsPayload struct {
-	vals map[string]float64
-}
-
-// applyReadSettings seeds any missing analysis_settings default (ON CONFLICT DO NOTHING,
-// the same concurrent-first-read rule as the config row) and returns every stored value.
-// The seed and the read are one ordered sequence: a first reader can no
-// longer observe the table between them.
-func applyReadSettings(tx *sql.Tx, p *readSettingsPayload) error {
+// applySeedSettings seeds any missing analysis_settings default (ON
+// CONFLICT DO NOTHING, the same concurrent-first-read rule as the config
+// row). The read is not its job anymore (plan §7 step 8.1): readSettings
+// runs it through the fenced surface after this op resolves, which is the
+// same ordering the seed-and-read-in-one-transaction gave — no reader
+// observes the table between the seed and the read.
+func applySeedSettings(tx *sql.Tx, _ struct{}) error {
 	for _, d := range analysisSettingDefaults {
 		if _, err := tx.Exec(
 			`INSERT INTO analysis_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
@@ -144,9 +139,16 @@ func applyReadSettings(tx *sql.Tx, p *readSettingsPayload) error {
 			return fmt.Errorf("couldn't load the analysis settings: %w", err)
 		}
 	}
-	rows, err := tx.Query(`SELECT key, value FROM analysis_settings`)
+	return nil
+}
+
+// readSettingsRows reads every stored analysis_settings value through the
+// fenced surface (the fence on analysis_settings orders it after the
+// seed op and every earlier write to the table).
+func (s *Store) readSettingsRows() (map[string]float64, error) {
+	rows, err := s.query(`SELECT key, value FROM analysis_settings`)
 	if err != nil {
-		return fmt.Errorf("couldn't load the analysis settings: %w", err)
+		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
 	}
 	defer rows.Close()
 	out := map[string]float64{}
@@ -154,28 +156,37 @@ func applyReadSettings(tx *sql.Tx, p *readSettingsPayload) error {
 		var k string
 		var v float64
 		if err := rows.Scan(&k, &v); err != nil {
-			return fmt.Errorf("couldn't load the analysis settings: %w", err)
+			return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
 		}
 		out[k] = v
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("couldn't load the analysis settings: %w", err)
+		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
 	}
-	p.vals = out
-	return nil
+	return out, nil
 }
 
-// readSettings runs the settings seed-and-read as one unkeyed Derived
-// op: the defaults it seeds are re-derivable, and its answer belongs to
-// its own caller (a superseded read would hand one caller another's
-// values).
+// readSettings seeds the analysis_settings defaults (an unkeyed Derived
+// op — the defaults are re-derivable, so a lost seed is redone by the
+// next read) and then reads them back through the fenced surface (plan
+// §7 step 8.1): the fence on analysis_settings waits for that seed and
+// every earlier write to the table, so the read never observes the table
+// between the seed and the read — the ordering the seed-and-read-in-one-
+// transaction used to give. An empty read after the fence means the seed
+// was dropped; the waiting runOp used to report exactly that.
 func (s *Store) readSettings() (map[string]float64, error) {
-	p := &readSettingsPayload{}
 	if err := s.runOp(writeback.Derived("couldn't load the analysis settings", "",
-		[]string{"analysis_settings"}, p, applyReadSettings)); err != nil {
+		[]string{"analysis_settings"}, struct{}{}, applySeedSettings)); err != nil {
 		return nil, err
 	}
-	return p.vals, nil
+	out, err := s.readSettingsRows()
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("couldn't load the analysis settings: %w", writeback.ErrDropped)
+	}
+	return out, nil
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -256,60 +267,49 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 	return c, nil
 }
 
-// configRowPayload is getConfigRow's op payload: the trade fields the
-// apply read (or seeded) through its own transaction — the read-modify-
-// write of the first-use seed, so the SELECT, the INSERT and the re-read
-// are one ordered sequence instead of three statements another seeder
-// could slip between.
-type configRowPayload struct {
-	cfg models.AnalysisConfig
-}
-
-// applyGetConfigRow reads (seeding on first use) the analysis_config row's trade fields.
-// The seed is an UPSERT MISS: concurrent first reads — N import jobs reaching the
-// analyze stage together, or one racing the frontend's GetConfig binding — can all
-// miss the SELECT, so the INSERT must lose gracefully (ON CONFLICT DO NOTHING) and every
-// caller re-reads the row that actually landed; a check-then-insert here
-// would fail all but the first reader with a raw UNIQUE constraint error.
-func applyGetConfigRow(tx *sql.Tx, p *configRowPayload) error {
-	err := tx.QueryRow(
-		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-	).Scan(&p.cfg.TradeWindowS, &p.cfg.TradeOppDistance)
-	if errors.Is(err, sql.ErrNoRows) {
-		if _, err := tx.Exec(
-			`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
-			 VALUES (1, ?, ?)
-			 ON CONFLICT(id) DO NOTHING`,
-			DefaultConfig.TradeWindowS,
-			DefaultConfig.TradeOppDistance,
-		); err != nil {
-			return fmt.Errorf("couldn't load the parameters: %w", err)
-		}
-		// Re-read whatever row is there now: mine (defaults), or a
-		// concurrent seeder's / SetConfig's that won the race.
-		if err := tx.QueryRow(
-			`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-		).Scan(&p.cfg.TradeWindowS, &p.cfg.TradeOppDistance); err != nil {
-			return fmt.Errorf("couldn't load the parameters: %w", err)
-		}
-		return nil
-	}
-	if err != nil {
+// applySeedConfigRow seeds the analysis_config row's trade fields on
+// first use: an UPSERT MISS (ON CONFLICT DO NOTHING), so concurrent
+// first readers — N import jobs reaching the analyze stage together, or
+// one racing the frontend's GetConfig binding — all lose gracefully and
+// every caller re-reads the row that actually landed; a check-then-insert
+// here would fail all but the first reader with a raw UNIQUE constraint
+// error. The read is not its job (plan §7 step 8.1): getConfigRow runs
+// it through the fenced surface after this op resolves.
+func applySeedConfigRow(tx *sql.Tx, _ struct{}) error {
+	if _, err := tx.Exec(
+		`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
+		 VALUES (1, ?, ?)
+		 ON CONFLICT(id) DO NOTHING`,
+		DefaultConfig.TradeWindowS,
+		DefaultConfig.TradeOppDistance,
+	); err != nil {
 		return fmt.Errorf("couldn't load the parameters: %w", err)
 	}
 	return nil
 }
 
 // getConfigRow reads (seeding on first use) the analysis_config row's trade fields.
-// It is an unkeyed Derived op: the seed is trivially re-derivable (the
-// registered defaults), and the answer belongs to its own caller, so
-// nothing here may coalesce away.
+// The seed is an unkeyed Derived op — the seed is trivially re-derivable
+// (the registered defaults) — and the read that follows fences on
+// analysis_config (plan §7 step 8.1): it waits for that seed and every
+// earlier write to the row, so no reader observes the table between the
+// seed and the read. A missing row after the fence means the seed was
+// dropped; the waiting runOp used to report exactly that.
 func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
-	p := &configRowPayload{}
-	if err := s.runOp(writeback.Derived("couldn't load the parameters", "", []string{"analysis_config"}, p, applyGetConfigRow)); err != nil {
+	if err := s.runOp(writeback.Derived("couldn't load the parameters", "", []string{"analysis_config"}, struct{}{}, applySeedConfigRow)); err != nil {
 		return models.AnalysisConfig{}, err
 	}
-	return p.cfg, nil
+	var c models.AnalysisConfig
+	err := s.queryRow(
+		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
+	).Scan(&c.TradeWindowS, &c.TradeOppDistance)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", writeback.ErrDropped)
+	case err != nil:
+		return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
+	}
+	return c, nil
 }
 
 // SetConfig upserts the analysis_config row AND the buy-loadout definitions
@@ -444,7 +444,7 @@ var setConfigWrites = []string{
 // does not wait for it.
 func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
 	p := &setConfigPayload{C: c, Loadouts: loadouts, FPSByRate: fpsByRate}
-	if err := admitOp(s, "set-config", "couldn't save the parameters", "", setConfigWrites, p, applySetConfig, ackOnly); err != nil {
+	if err := admitOp(s, "set-config", "couldn't save the parameters", "", setConfigWrites, p, applySetConfig); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
 	cfg, err := s.GetConfig()

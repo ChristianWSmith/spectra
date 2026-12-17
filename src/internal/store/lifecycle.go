@@ -11,45 +11,23 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
-// matchBySHAPayload is GetMatchBySHA's op payload: the sha to look up,
-// and what the apply found. The lookup runs through the apply's own
-// transaction, so it is ordered with the writer's queue — the read half
-// of the import's read-then-create sequence (the RMW read of step 1.2)
-// can no longer slip past a pending write to matches.
-type matchBySHAPayload struct {
-	sha   string
-	id    int64
-	found bool
-}
-
-// applyGetMatchBySHA reads the match id for p.sha through its own
-// transaction; no row leaves found false with no error (the caller's
-// "not imported yet" answer).
-func applyGetMatchBySHA(tx *sql.Tx, p *matchBySHAPayload) error {
-	var id int64
-	err := tx.QueryRow(`SELECT id FROM matches WHERE sha256 = ?`, scrub(p.sha)).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("couldn't look up the match: %w", err)
-	}
-	p.id, p.found = id, true
-	return nil
-}
-
 // GetMatchBySHA reports the id of the match previously imported from a demo
 // with the given sha256. The bool is false when no such match exists.
+// It is a plain fenced read (plan §7 step 8.1): the fence on `matches`
+// orders it after every write to matches acknowledged before it — the
+// read half of the import's read-then-create sequence (the RMW read of
+// step 1.2) can no longer slip past a pending write — without routing
+// the lookup through the writer as an op.
 func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
-	p := &matchBySHAPayload{sha: sha}
-	// Derived and unkeyed: a read loses nothing (so it is never
-	// journaled), and a read's result belongs to the caller alone (so it
-	// is never superseded — a coalesced read would hand one caller
-	// another's answer).
-	if err := s.runOp(writeback.Derived("couldn't look up the match", "", nil, p, applyGetMatchBySHA)); err != nil {
-		return 0, false, err
+	var id int64
+	err := s.queryRow(`SELECT id FROM matches WHERE sha256 = ?`, scrub(sha)).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, false, nil
+	case err != nil:
+		return 0, false, fmt.Errorf("couldn't look up the match: %w", err)
 	}
-	return p.id, p.found, nil
+	return id, true, nil
 }
 
 // createMatchRowPayload is CreateMatchRow's op payload; ID is the id the
@@ -206,7 +184,7 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("create-match-row", "couldn't create the match", "", createMatchRowWrites, p, applyCreateMatchRow), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return 0, err
 	}
 	return p.ID, nil
@@ -340,7 +318,7 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 		}
 		players = roster
 		return writeback.Durable("set-match-status", "couldn't update the match status", "", setMatchStatusWrites, p, applySetMatchStatus), nil
-	}, ackOnly)
+	})
 	if err != nil {
 		return err
 	}
@@ -390,7 +368,7 @@ func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
 // row back still sees it.
 func (s *Store) CreateJob(kind, path string) (int64, error) {
 	p := &createJobPayload{Kind: kind, Path: path, ID: s.ids.next(fencedReads{s}, "jobs")}
-	if err := admitOp(s, "create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob, ackOnly); err != nil {
+	if err := admitOp(s, "create-job", "couldn't create the job", "", jobWrites, p, applyCreateJob); err != nil {
 		return 0, err
 	}
 	return p.ID, nil
@@ -438,7 +416,7 @@ func (s *Store) SetJobMatch(jobID, matchID int64) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("set-job-match", "couldn't link the job to the match", "", jobWrites, p, applySetJobMatch), nil
-	}, ackOnly)
+	})
 }
 
 // updateJobPayload is UpdateJob's op payload: the transition itself.
@@ -494,7 +472,7 @@ func (s *Store) UpdateJob(id int64, status, stage string, progress float64, errM
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("update-job", "couldn't update the job", "", jobWrites, p, applyUpdateJob), nil
-	}, ackOnly)
+	})
 }
 
 // cancelJobPayload is CancelJob's op payload: the id to cancel. Its
@@ -539,7 +517,7 @@ func (s *Store) CancelJob(id int64) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("cancel-job", "couldn't cancel the job", "", jobWrites, p, applyCancelJob), nil
-	}, ackOnly)
+	})
 }
 
 // FindPendingJobByPath returns the newest non-terminal (queued/running)
@@ -559,51 +537,29 @@ func (s *Store) FindPendingJobByMatch(matchID int64) (models.Job, bool, error) {
 	return s.findPendingJob(`match_id = ?`, matchID)
 }
 
-// pendingJobPayload is findPendingJob's op payload: the lookup key and,
-// filled by the apply, the job it found. The read runs through the
-// apply's own transaction, so the import's read-then-create sequence
-// (the RMW read of step 1.2) is ordered with the writer's queue instead
-// of racing it on the write handle.
-type pendingJobPayload struct {
-	where string
-	args  []any
-	job   models.Job
-	found bool
-}
-
-// applyFindPendingJob reads the newest pending job matching p.where
-// (args bound verbatim, the two exported forms' own shapes) through its
-// own transaction.
-func applyFindPendingJob(tx *sql.Tx, p *pendingJobPayload) error {
-	row := tx.QueryRow(
-		`SELECT `+jobsCols+` FROM jobs
-		 WHERE `+p.where+` AND status IN (?, ?)
-		 ORDER BY created_at DESC, id DESC LIMIT 1`,
-		append(p.args, models.JobQueued, models.JobRunning)...,
-	)
-	job, err := scanJob(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("couldn't look up the pending job: %w", err)
-	}
-	p.job, p.found = job, true
-	return nil
-}
-
 // findPendingJob runs the one-job lookup behind the two exported forms:
 // newest pending job matching where (args bound verbatim), false on no
 // row. Callers label their own errors — the two lookups are one query
-// shape, not one concept. It is an unkeyed Derived op: a read loses
-// nothing, and a read's answer belongs to its own caller (a superseded
-// read would hand one caller another's result).
+// shape, not one concept. It is a plain fenced read (plan §7 step 8.1):
+// the fence on `jobs` orders it after every pending write to jobs, so
+// the import's read-then-create sequence (the RMW read of step 1.2)
+// still cannot slip past one, without routing the lookup through the
+// writer as an op.
 func (s *Store) findPendingJob(where string, args ...any) (models.Job, bool, error) {
-	p := &pendingJobPayload{where: where, args: args}
-	if err := s.runOp(writeback.Derived("couldn't look up the pending job", "", nil, p, applyFindPendingJob)); err != nil {
-		return models.Job{}, false, err
+	row := s.queryRow(
+		`SELECT `+jobsCols+` FROM jobs
+		 WHERE `+where+` AND status IN (?, ?)
+		 ORDER BY created_at DESC, id DESC LIMIT 1`,
+		append(args, models.JobQueued, models.JobRunning)...,
+	)
+	job, err := scanJob(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.Job{}, false, nil
 	}
-	return p.job, p.found, nil
+	if err != nil {
+		return models.Job{}, false, fmt.Errorf("couldn't look up the pending job: %w", err)
+	}
+	return job, true, nil
 }
 
 // jobExists reports whether the jobs row is present, through the
@@ -1144,7 +1100,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("save-extracted", "saving the match data", "", saveExtractedWrites, p, applySaveExtracted), nil
-	}, ackOnly)
+	})
 }
 
 // setPositionMetaPayload is SetPositionMeta's op payload. It carries no
@@ -1205,7 +1161,7 @@ func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding 
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("set-position-meta", "couldn't save the position data", "", setPositionMetaWrites, p, applySetPositionMeta), nil
-	}, ackOnly)
+	})
 }
 
 // deleteMatchDataPayload is DeleteMatchData's op payload: the match to
@@ -1298,7 +1254,7 @@ func (s *Store) DeleteMatchData(id int64) error {
 		}
 		roster = ids
 		return writeback.Durable("delete-match-data", "couldn't delete the match data", "", deleteMatchDataWrites, p, applyDeleteMatchData), nil
-	}, ackOnly)
+	})
 	if err != nil {
 		return err
 	}
