@@ -650,7 +650,7 @@ func playerIDsOf(q rowQuerier, matchIDs []int64) ([]string, error) {
 // RebuildCareerForMatches rebuilds the career rollup after a change to the
 // given matches' analysis: only their players' career values are invalidated.
 func (s *Store) RebuildCareerForMatches(matchIDs []int64) error {
-	steamIDs, err := playerIDsOf(s.db, matchIDs)
+	steamIDs, err := playerIDsOf(fencedQuerier{s}, matchIDs)
 	if err != nil {
 		return err
 	}

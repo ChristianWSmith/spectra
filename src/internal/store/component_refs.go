@@ -96,7 +96,7 @@ func isBuiltinNamed(q interface {
 
 // IsBuiltinComponent reports whether name is a seeded builtin component.
 func (s *Store) IsBuiltinComponent(name string) (bool, error) {
-	return isBuiltinNamed(s.db, name)
+	return isBuiltinNamed(fencedQuerier{s}, name)
 }
 
 // BuiltinComponentNames lists every seeded builtin component name.
