@@ -403,28 +403,6 @@ func (s *Store) upstreamClosure(ctx context.Context, metricIDs []int64) (map[int
 // read above).
 func skipMetricValuesOps(op writeback.Op) bool { return op.Tenant == metricValuesTenant }
 
-// FenceMetricUnits waits for the pending metric-values ops of ONE
-// metric's given units (plan 5.6): the exact upstream unit ops a
-// dependent's metric('…') SQL reads through MetricRefSQL, so its
-// statement never runs against rows whose store is still queued. It
-// returns ErrDropped when one of those ops was dropped — the §4.4
-// chaining rule, which turns into "the dependent fails with the
-// upstream named" in the read gate, exactly like an upstream compute
-// failure.
-func (s *Store) FenceMetricUnits(ctx context.Context, metricID int64, scopes []RawScope) error {
-	if s.w == nil {
-		return nil
-	}
-	keys := make([]string, 0, len(scopes))
-	for _, sc := range scopes {
-		keys = append(keys, unitKeyString(metricID, sc))
-	}
-	if len(keys) == 0 {
-		return nil
-	}
-	return s.w.FenceOps(ctx, metricValuesTenant, keys)
-}
-
 // ---- store-failure surfacing (plan 5.10) ---------------------------------
 
 // MetricStoreFailure returns the recorded store failure for one unit —

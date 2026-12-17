@@ -245,7 +245,10 @@ func refBindArmSQL(b RefBind, lit, scope, param string) string {
 //     derivation-stamp move for the whole execution window).
 func refBindGuardSQL(b RefBind) string {
 	parts := []string{
-		"(" + refRunRecordSQL(b) + ") IS " + strconv.Itoa(b.Stamp.RunVersion),
+		// COALESCE to the -1 stampUnitTx reads for a unit with no run
+		// record: NULL IS -1 is false, and the stamp's -1 must match the
+		// absent record exactly as unitMoved matches it.
+		"COALESCE((" + refRunRecordSQL(b) + "), -1) IS " + strconv.Itoa(b.Stamp.RunVersion),
 		"COALESCE((SELECT seq FROM metric_mark_seq WHERE metric_id = " + strconv.FormatInt(b.MetricID, 10) + "), 0) IS " +
 			strconv.Itoa(b.Stamp.MarkSeq),
 		strconv.Itoa(b.Version) + " >= m.version",

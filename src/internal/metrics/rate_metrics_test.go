@@ -217,7 +217,11 @@ func rateRun(t *testing.T, st *store.Store, name, subject string) map[string]*fl
 			args = append(args, sql.Named("steam_id", subject))
 		}
 	}
-	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
+	q, _, rerr := rewriteRawRefsBound(expr, g, nil)
+	if rerr != nil {
+		t.Fatalf("rewrite %s: %v", name, rerr)
+	}
+	out, err := st.QueryMetric(t.Context(), q, args)
 	if err != nil {
 		t.Fatalf("run %s: %v", name, err)
 	}

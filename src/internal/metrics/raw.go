@@ -194,24 +194,6 @@ func RefNames(g Gate) []string {
 	return out
 }
 
-// rewriteRawRefs replaces every metric('name') construct in expr with the
-// subquery that reads the stored value for the statement's scope (see
-// store.MetricRefSQL). It works from the gate's byte spans, last first, so
-// earlier offsets stay valid. pending (plan 9.1) carries, per referenced
-// metric name, the overlay units to bind: a name with pending rows takes
-// the bound form (store.MetricRefSQLBound) and its JSON parameters ride
-// back out beside the statement's own.
-func rewriteRawRefs(expr string, g Gate) string {
-	out, _, err := rewriteRawRefsBound(expr, g, nil)
-	if err != nil {
-		// Only store.RefBind's JSON encoding can fail, and it cannot for
-		// rows that came out of the database; an unbound rewrite never
-		// reaches it.
-		panic(err)
-	}
-	return out
-}
-
 // maxRefBindUnits caps how many pending upstream units ONE statement
 // binds (plan 9.1). Each bound unit adds a json_each arm, a
 // NOT-exclusion and three or four scalar subqueries, and SQLite refuses
@@ -224,9 +206,16 @@ func rewriteRawRefs(expr string, g Gate) string {
 // how much of the wait the binding removes, never which value is read.
 const maxRefBindUnits = 16
 
-// rewriteRawRefsBound is rewriteRawRefs with the bound form: it returns
-// the rewritten statement and the named parameters (one per reference
-// occurrence and pending unit) to append to the executor's args.
+// rewriteRawRefsBound replaces every metric('name') construct in expr
+// with the subquery that reads the stored value for the statement's
+// scope (see store.MetricRefSQL). It works from the gate's byte spans,
+// last first, so earlier offsets stay valid. pending (plan 9.1) carries,
+// per referenced metric name, the overlay units to bind: a name with
+// pending rows takes the bound form (store.MetricRefSQLBound) and its
+// JSON parameters ride back out beside the statement's own. A nil
+// pending map (the sweep, the preview, the tests) is the plain unbound
+// rewrite. The named parameters are one per reference occurrence and
+// pending unit, so each appears exactly once in the text.
 func rewriteRawRefsBound(expr string, g Gate, pending map[string][]store.RefBind) (string, []any, error) {
 	out := expr
 	var args []any
