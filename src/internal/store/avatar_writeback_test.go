@@ -22,7 +22,7 @@ func TestRecordAvatarRequestReadsThroughFence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	// The row is an ackOnly admission; this direct INSERT bypasses the
+	// The row's save ends at the acknowledgement; this direct INSERT bypasses the
 	// writer's queue, so settle it first (the FK needs the row to exist).
 	settlePendingOps(t, s)
 	if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name, is_bot) VALUES (?, '76561198000000009', 'f', 0)`, id); err != nil {

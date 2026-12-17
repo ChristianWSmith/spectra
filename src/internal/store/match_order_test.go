@@ -32,7 +32,7 @@ func TestQueuedRowSortsByImportTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	// The row is an ackOnly admission; the raw read below bypasses the
+	// The row's save ends at the acknowledgement; the raw read below bypasses the
 	// fence, so settle it first.
 	settlePendingOps(t, s)
 	var key string

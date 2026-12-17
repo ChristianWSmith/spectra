@@ -27,7 +27,7 @@ func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	// The row is an ackOnly admission; the direct INSERTs below bypass
+	// The row's save ends at the acknowledgement; the direct INSERTs below bypass
 	// the writer's queue, so settle it first (the FK needs the row).
 	settlePendingOps(t, s)
 	exec := func(q string, args ...any) {
@@ -106,7 +106,7 @@ func TestLeaverSelfKillGivesNoAssist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	// The row is an ackOnly admission; the direct INSERTs below bypass
+	// The row's save ends at the acknowledgement; the direct INSERTs below bypass
 	// the writer's queue, so settle it first (the FK needs the row).
 	settlePendingOps(t, s)
 	exec := func(q string, args ...any) {

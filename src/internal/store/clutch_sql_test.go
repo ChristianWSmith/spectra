@@ -25,7 +25,7 @@ import (
 // the kill events and the roster only.
 func seedClutchFixture(t *testing.T, s *Store, id int64) {
 	t.Helper()
-	// The caller's CreateMatchRow is an ackOnly admission: settle it
+	// The caller's CreateMatchRow ends at the acknowledgement: settle it
 	// before these direct INSERTs, which bypass the writer's queue.
 	settlePendingOps(t, s)
 	exec := func(q string, args ...any) {
@@ -147,7 +147,7 @@ func TestClutchRowsFixture(t *testing.T) {
 //	  expect alive at tick 2500: CT 1 (Y), T 1 (a naive double count gives CT 0)
 func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 	t.Helper()
-	// The caller's CreateMatchRow is an ackOnly admission: settle it
+	// The caller's CreateMatchRow ends at the acknowledgement: settle it
 	// before these direct INSERTs, which bypass the writer's queue.
 	settlePendingOps(t, s)
 	exec := func(q string, args ...any) {

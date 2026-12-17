@@ -134,7 +134,7 @@ func TestLifecycleTransitionsApplyInOrderWithoutCoalescing(t *testing.T) {
 
 // TestConcurrentLifecycleEditsRefuseTheMissingRow pins the row-exists
 // refusals of the four lifecycle transitions that gained one (plan 4.5
-// item 1): with ackOnly the applies' not-found answers have no caller to
+// item 1): the applies' not-found answers have no caller to
 // reach, so UpdateJob, SetJobMatch, SetMatchStatus and DeleteMatchData
 // answer from inside the admission. Two callers released together on an
 // id no row holds are BOTH refused — there is no row for exactly one of

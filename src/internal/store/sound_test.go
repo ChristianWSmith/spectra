@@ -12,7 +12,7 @@ import (
 // method (the store has no production sound read; replay reads the sidecar).
 func readSoundRowsForTest(t *testing.T, s *Store, matchID int64) []models.SoundEvent {
 	t.Helper()
-	// Raw read: settle the ackOnly saves that fed it (admit.go).
+	// Raw read: settle the saves that fed it (admit.go).
 	settlePendingOps(t, s)
 	rows, err := s.db.Query(`SELECT `+soundEventsCols+` FROM sound_events WHERE match_id = ? ORDER BY tick, rowid`, matchID)
 	if err != nil {
@@ -79,7 +79,7 @@ func TestSoundEventsSaveAndRead(t *testing.T) {
 
 	// A second SaveExtracted REPLACES the rows (childTables delete-first).
 	// Its payload is its own: the first save's op may still be queued, so
-	// the copy keeps that payload untouched (ackOnly, admit.go).
+	// the copy keeps that payload untouched (admit.go).
 	em2 := *em
 	em2.SoundEvents = em.SoundEvents[:1]
 	if err := s.SaveExtracted(id, &em2); err != nil {

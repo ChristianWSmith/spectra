@@ -13,7 +13,7 @@ import (
 // Economy rounds expansion's SQL groups per player.
 func readFreezeGear(t *testing.T, s *Store, matchID int64) []models.FreezeGearItem {
 	t.Helper()
-	// Raw read: settle the ackOnly saves that fed it (admit.go).
+	// Raw read: settle the saves that fed it (admit.go).
 	settlePendingOps(t, s)
 	rows, err := s.db.Query(
 		`SELECT round, steam_id, item, qty FROM round_player_freeze_gear

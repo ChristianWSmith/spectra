@@ -274,7 +274,7 @@ func TestOverlayFreshPoolChangeMatchesUnitFresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	// The row is an ackOnly admission; this direct UPDATE bypasses the
+	// The row's save ends at the acknowledgement; this direct UPDATE bypasses the
 	// writer's queue (in Manual mode nothing applies without a fence), so
 	// settle it first — otherwise the map never lands and the pool is empty.
 	settlePendingOps(t, s)

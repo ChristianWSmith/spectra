@@ -56,7 +56,8 @@ type ExtractionWrite struct {
 // payload: a Durable op is journaled and replayed from the JSON alone
 // (kinds.go), so nothing the apply needs may stay unexported. The flags
 // are set inside the admission, before the enqueue, so the caller's
-// rulesChanged answer never depends on the apply (ackOnly, admit.go).
+// rulesChanged answer never depends on the apply (admit.go: the call
+// ends at the acknowledgement).
 type extractionPayload struct {
 	Write          ExtractionWrite
 	PricesChanged  bool
@@ -158,7 +159,7 @@ var extractionWrites = append([]string{
 // apply never leaves a stale marker behind. Any error rolls the whole
 // payload back and reports rulesChanged false.
 //
-// CLASS (plan 7 Phase 7): Durable, admitted with ackOnly. The class note
+// CLASS (plan 7 Phase 7): Durable, admitted through admit. The class note
 // that used to sit here is discharged: this transaction carried a
 // DELIBERATELY REACHABLE failure (the invalid-pack refusal, which the
 // pack writes raised on purpose and a test drove to pin the rollback),
@@ -171,7 +172,7 @@ var extractionWrites = append([]string{
 // caller is therefore exactly what the admission answered: the pack
 // gate, the missing-fingerprints refusal, and the merge reads' I/O
 // errors — all inside build, on the fenced surface, before the enqueue.
-// The apply's own failure has no caller to reach (ackOnly): for a
+// The apply's own failure has no caller to reach: for a
 // Durable op it halts the writer instead, the fail-stop every converted
 // tenant accepts. The caller's rulesChanged answer is set inside the
 // admission (p.PricesChanged), so it never depends on the apply.
@@ -285,8 +286,9 @@ func applyMarkExtractionPending(tx *sql.Tx, p *markExtractionPendingPayload) err
 // complete. It never coalesces — each marker carries its own reason and
 // timestamp, and a run's marker must land whatever else is queued.
 //
-// ackOnly (admit.go): the marker's only refusals are I/O, and its caller
-// (the failed-apply path in cs2extract.go) reads nothing back — the
+// The call ends at the acknowledgement (admit.go): the marker's only
+// refusals are I/O, and its caller (the failed-apply path in
+// cs2extract.go) reads nothing back — the
 // status probe that follows fences on extraction_pending, exactly as it
 // would have waited for this op's commit.
 func (s *Store) MarkExtractionPending(reason string) error {

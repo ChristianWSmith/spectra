@@ -143,8 +143,9 @@ const pluginCols = `id, name, version, path, hash, enabled, error, installed_at`
 
 // UpsertPlugin inserts or replaces one plugins-registry row keyed by id.
 // installed_at is refreshed on every upsert (reinstall time).
-// ackOnly (plan 7 Phase 7(e)): there is no refusal to lose — the
-// upsert's ON CONFLICT(id) is the only identity rule it answers to — so
+// The call ends at the journal record's fsync (plan 7 Phase 7(e)):
+// there is no refusal to lose — the upsert's ON CONFLICT(id) is the
+// only identity rule it answers to — so
 // the call returns at the journal record's fsync.
 func (s *Store) UpsertPlugin(row PluginRow) error {
 	p := pluginUpsertOp{Row: row, out: &pluginUpsertResult{}}
@@ -248,8 +249,9 @@ func (s *Store) ListPluginRows() ([]PluginRow, error) {
 // 1), so an unknown id returns ErrNotFound with no op in the queue and
 // a concurrent delete cannot slip between the check and this write —
 // the admission locks plugins and fences on it; the apply's zero-row
-// check (affectedOrNotFound) is the race backstop. ackOnly (plan 7
-// Phase 7(e)): the refusal the caller gets is the gate's.
+// check (affectedOrNotFound) is the race backstop. The call ends at
+// the journal record's fsync (plan 7 Phase 7(e)): the refusal the
+// caller gets is the gate's.
 func (s *Store) SetPluginEnabledRow(id string, enabled bool) error {
 	p := pluginEnableOp{ID: id, Enabled: enabled, out: &pluginRowResult{}}
 	return s.admit(admitLocks([]string{"plugins"}, pluginRowReads...), func() (writeback.Op, error) {
@@ -262,7 +264,7 @@ func (s *Store) SetPluginEnabledRow(id string, enabled bool) error {
 
 // DeletePluginRow removes one registry row (ErrNotFound when absent).
 // The gate and the class are SetPluginEnabledRow's, inside the
-// admission and ackOnly (plan 7 Phase 7(e)).
+// admission; the call ends at the journal record's fsync.
 func (s *Store) DeletePluginRow(id string) error {
 	p := pluginDeleteOp{ID: id, out: &pluginRowResult{}}
 	return s.admit(admitLocks([]string{"plugins"}, pluginRowReads...), func() (writeback.Op, error) {
@@ -521,8 +523,8 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 	// built-in row), then the macro expansion that produces the run
 	// form. The apply re-runs the collision check on its transaction as
 	// the race backstop; admitLocks' fence on metrics is what keeps the
-	// two from disagreeing. ackOnly (plan 7 Phase 7(e)): the gate's
-	// refusal is the one the caller gets, at the journal record's fsync.
+	// two from disagreeing. The call ends at the journal record's fsync
+	// (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets.
 	return s.admit(admitLocks(pluginMetricReplaceWrites, pluginMetricCollisionReads...), func() (writeback.Op, error) {
 		if err := checkBuiltinMetricCollisions(fencedReads{s}, defs); err != nil {
 			return writeback.Op{}, err
@@ -543,7 +545,7 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 }
 
 // DeletePluginMetrics removes one plugin's metric rows (disable/remove).
-// ackOnly (plan 7 Phase 7(e)): its apply reads and writes only — no
+// Its apply reads and writes only — no
 // refusal can come out of it — so the call returns at the
 // acknowledgement and the fence carries the delete to every reader.
 func (s *Store) DeletePluginMetrics(pluginID string) error {

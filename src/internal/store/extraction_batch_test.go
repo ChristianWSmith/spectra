@@ -13,7 +13,7 @@ import (
 func publishedFps(t *testing.T, st *Store) map[string]string {
 	t.Helper()
 	// This reads the raw write handle, and the publishes it snapshots
-	// are ops (ApplyExtraction is ackOnly now): settle them first.
+	// are ops (ApplyExtraction returns at the acknowledgement): settle them first.
 	settlePendingOps(t, st)
 	rows, err := st.db.Query(`SELECT derivation, fingerprint FROM analysis_fingerprints WHERE tick_rate = ?`, defaultTickRate)
 	if err != nil {

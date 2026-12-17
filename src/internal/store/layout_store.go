@@ -109,8 +109,8 @@ func applySetPlacements(tx *sql.Tx, p *setPlacementsPayload) error {
 //
 // The refusals are facts of the arguments, checked BEFORE the enqueue, so
 // the apply can only fail on I/O: Durable (plan 2.2), where an apply
-// failure halts the whole writer (plan 4.2). An ackOnly admission
-// (admit.go): this returns at the op's acknowledgement —
+// failure halts the whole writer (plan 4.2). The call ends at the
+// acknowledgement (admit.go) —
 // its journal record fsynced — and the commit follows behind the writer;
 // a later read of layout_placements fences on it.
 func (s *Store) SetPlacements(surface string, rows []PlacementRow) error {
@@ -152,8 +152,8 @@ func applyResetPlacements(tx *sql.Tx, p *resetPlacementsPayload) error {
 // renders its builtin again. Resetting a surface with no rows is not an
 // error; other surfaces are untouched. Durable (plan 2.2): its apply can
 // only fail on I/O — the empty-surface refusal is checked before the
-// enqueue — and, like every layout write, it is an ackOnly admission
-// (admit.go): the call returns at the acknowledgement.
+// enqueue — and, like every layout write, the call returns at the
+// acknowledgement (admit.go).
 func (s *Store) ResetPlacements(surface string) error {
 	surface = scrub(surface)
 	if surface == "" {

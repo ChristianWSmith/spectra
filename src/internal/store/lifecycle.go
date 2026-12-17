@@ -35,7 +35,7 @@ func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 // it explicitly instead of asking AUTOINCREMENT for one. dup is filled by
 // the apply when a row with this sha already exists — the residual-window
 // backstop for the admission's matchSHAFree check. Nothing reads it now
-// (ackOnly: the caller is gone when the apply runs), which is exactly why
+// (the caller is gone when the apply runs), which is exactly why
 // the apply must NOT report it as an error: it commits an empty
 // transaction instead, so a duplicate can never halt the writer.
 type createMatchRowPayload struct {
@@ -138,7 +138,7 @@ func matchExists(q rowQuerier, id int64) (bool, error) {
 }
 
 // matchExistsGate is every match row-exists refusal in one place —
-// jobExistsGate's twin and for the same reason: with ackOnly an apply's
+// jobExistsGate's twin and for the same reason: an apply's
 // not-found answer has no caller to reach, so an unknown id is refused
 // before any op exists, on the fence under the matches lock (so no
 // earlier op on the header is still pending when the answer is read,
@@ -169,8 +169,8 @@ func matchExistsGate(q rowQuerier, id int64, label string) error {
 // A duplicate sha is refused in the admission (matchSHAFree), not in the
 // apply: the check and the enqueue are one critical section, so two
 // callers racing the same content produce exactly one row and one
-// user-facing refusal. It is an ackOnly admission (admit.go): the caller
-// returns at the acknowledgement with the id the allocator handed out at
+// user-facing refusal. The call returns at the journal acknowledgement
+// (admit.go), with the id the allocator handed out at
 // enqueue, so nothing here reads the apply's result — the row-exists
 // proof is the admission's, and no read-back is needed for an id that
 // never came from the row. The apply's dup flag keeps the residual
@@ -195,8 +195,7 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 // answers the Open-time repair reads back from it (players, built —
 // store.go's applyRepairMatches reuses this apply as its canonical
 // flip); SetMatchStatus's own caller reads its answers inside the
-// admission instead, because the call is ackOnly and the apply runs
-// after it returns.
+// admission instead, because the apply runs after the call returns.
 type setMatchStatusPayload struct {
 	ID     int64
 	Status string
@@ -280,7 +279,7 @@ var setMatchStatusWrites = append([]string{"matches"}, metricMarkTables...)
 // rollup's stored win streak folds ready matches only.
 //
 // The status write and its marks are one op (Durable: a lost flip strands
-// the row in the wrong lifecycle state), admitted ackOnly (plan 7 Phase
+// the row in the wrong lifecycle state), admitted (plan 7 Phase
 // 7(e)): the call returns once the journal record is fsynced, so every
 // answer it needs is read INSIDE the admission, on the fenced read
 // surface —
@@ -360,7 +359,7 @@ func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
 
 // CreateJob inserts a queued job for path and returns its id.
 //
-// It is ackOnly (plan 7 Phase 7(e)): the insert raises no refusal and
+// The insert raises no refusal and
 // the id is the allocator's own, so nothing the apply could learn is
 // the caller's answer — the call returns once the journal record has
 // fsynced. Every reader of jobs fences on the table (ListJobs, the
@@ -406,7 +405,7 @@ func applySetJobMatch(tx *sql.Tx, p *setJobMatchPayload) error {
 //
 // The job-exists refusal runs inside the admission (plan 4.5 item 1),
 // on the fence under the jobs lock, and is the caller's whole answer:
-// the op is an ackOnly admission (admit.go) and never reads the apply's
+// the call ends at the acknowledgement (admit.go) and never reads the apply's
 // result. The link's own write is unconditional — the match id is the
 // caller's fact, not a state the store checks.
 func (s *Store) SetJobMatch(jobID, matchID int64) error {
@@ -461,7 +460,7 @@ func applyUpdateJob(tx *sql.Tx, p *updateJobPayload) error {
 //
 // The job-exists refusal is the admission's (plan 4.5 item 1), the same
 // gate and wording CancelJob uses, so it is the caller's whole answer —
-// the op is an ackOnly admission (admit.go). UpdateJob is the explicit
+// the call ends at the acknowledgement (admit.go). UpdateJob is the explicit
 // lifecycle writer: its transition is unconditional, while the guarded
 // writers (UpdateJobProgress, CancelJob) keep their status guard in the
 // apply, where it decides what the write does.
@@ -505,9 +504,8 @@ func applyCancelJob(tx *sql.Tx, p *cancelJobPayload) error {
 //
 // The job's existence is the validation (plan 4.5 item 1): it runs
 // inside the admission, on the fence, so the refusal returns before any
-// op exists — which is what lets the call be ackOnly (plan 7 Phase
-// 7(e)): the gate's refusal is the caller's whole answer and the apply
-// has no result to hand back. The WHERE status IN (…) guard stays
+// op exists — so the gate's refusal is the caller's whole answer
+// (plan 7 Phase 7(e)): the apply has no result to hand back. The WHERE status IN (…) guard stays
 // INSIDE the apply — it decides what the write does (cancel or leave a
 // terminal job alone), never whether the op errors.
 func (s *Store) CancelJob(id int64) error {
@@ -580,7 +578,7 @@ func jobExists(q rowQuerier, id int64) (bool, error) {
 
 // jobExistsGate is the job-exists refusal of the three lifecycle
 // admissions that answer from inside admit (CancelJob, UpdateJob,
-// SetJobMatch — plan 4.5 item 1): with ackOnly the apply has no
+// SetJobMatch — plan 4.5 item 1): the apply has no
 // not-found answer to hand back, so an unknown id is refused before any
 // op exists. jobExists is the ONE row read the answer comes from — the
 // applies need no copy of it, because an admitted op's row cannot
@@ -730,7 +728,7 @@ const (
 // after the importer has moved on). It carries no not-found out-flag:
 // the row-exists refusal is the admission's (SaveExtracted below), so
 // nothing the apply could report travels with a payload whose caller is
-// already gone (ackOnly, admit.go).
+// already gone (admit.go: the call ends at the acknowledgement).
 type saveExtractedPayload struct {
 	MatchID int64
 	EM      *models.ExtractedMatch
@@ -745,7 +743,7 @@ type saveExtractedPayload struct {
 // the first. An unknown match id writes nothing: the admission proved the
 // row exists (SaveExtracted), so a residual miss commits an EMPTY
 // transaction rather than fail a Durable op (which would halt the whole
-// writer) — and, with ackOnly, report to nobody anyway.
+// writer) — and reports to nobody anyway.
 func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 	matchID, em := p.MatchID, p.EM
 	var exists int
@@ -1084,7 +1082,7 @@ var saveExtractedWrites = func() []string {
 // loses the demo's rows, which nothing else can rebuild without a
 // reprocess.
 //
-// CLASS (plan 7 Phase 7): an ackOnly admission — the caller returns once
+// CLASS (plan 7 Phase 7): an admission — the caller returns once
 // the journal record has fsynced, so the import pipeline moves on and
 // the rows land behind it (every later read of these tables fences on
 // this op, which is what ReplayRows/ReplayDetails already rely on). Its
@@ -1106,7 +1104,8 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 // setPositionMetaPayload is SetPositionMeta's op payload. It carries no
 // not-found out-flag: the row-exists refusal is the admission's
 // (SetPositionMeta below), so nothing the apply could report travels
-// with a payload whose caller is already gone (ackOnly, admit.go).
+// with a payload whose caller is already gone (admit.go: the call ends
+// at the acknowledgement).
 type setPositionMetaPayload struct {
 	MatchID    int64
 	SampleRate int
@@ -1118,8 +1117,8 @@ type setPositionMetaPayload struct {
 // row through its own transaction, and marks the metrics that read the
 // header behind; an unknown id writes nothing. The admission proved the
 // row exists, so a residual miss commits an EMPTY transaction rather
-// than fail a Durable op (which would halt the whole writer) — and, with
-// ackOnly, reports to nobody anyway.
+// than fail a Durable op (which would halt the whole writer) — and
+// reports to nobody anyway.
 func applySetPositionMeta(tx *sql.Tx, p *setPositionMetaPayload) error {
 	res, err := tx.Exec(
 		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
@@ -1150,8 +1149,8 @@ var setPositionMetaWrites = append([]string{"matches"}, metricMarkTables...)
 // match row (sample rate, frame count, encoding). Callers write it
 // from sidecar.Writer.Close's meta after a successful parse; 0 values and an
 // empty encoding mean "no sidecar". Unknown ids return ErrNotFound —
-// the admission's refusal (matchRowExists), which is why this is an
-// ackOnly admission (admit.go): the caller returns at the journal
+// the admission's refusal (matchRowExists), which is why the call
+// returns at the journal
 // record's fsync, never reading the apply's result, and every later
 // read of matches fences on this op.
 func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding string) error {
@@ -1166,8 +1165,7 @@ func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding 
 
 // deleteMatchDataPayload is DeleteMatchData's op payload: the match to
 // remove. Its not-found answer and the roster the caller refreshes are
-// the admission's — the call is ackOnly, so the apply runs after it
-// returns.
+// the admission's — the apply runs after the call returns.
 type deleteMatchDataPayload struct {
 	ID int64
 }
@@ -1230,7 +1228,7 @@ var deleteMatchDataWrites = func() []string {
 // childTables) in one transaction. Returns ErrNotFound when no such match exists.
 //
 // The delete is Durable: a lost delete leaves a demo the user removed
-// sitting in the library. It is an ackOnly admission (plan 7 Phase
+// sitting in the library. It is an admission (plan 7 Phase
 // 7(e)): the match-exists refusal (matchExistsGate) and the roster the
 // career refresh needs are read inside it, on the fenced read surface —
 // the roster read takes its own statement's fence on players, so a
@@ -1247,7 +1245,7 @@ func (s *Store) DeleteMatchData(id int64) error {
 			return writeback.Op{}, err
 		}
 		// Read BEFORE the enqueue: the delete's own apply removes these
-		// rows, and with ackOnly there is no apply answer to read back.
+		// rows, and the apply has no answer to read back.
 		ids, rerr := playerIDsOf(fencedReads{s}, []int64{id})
 		if rerr != nil {
 			return writeback.Op{}, rerr

@@ -210,9 +210,8 @@ func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet
 // its selection goes with it (ON DELETE CASCADE), so its map falls back. It runs in one op.
 // The name check runs INSIDE the admission (plan 4.5 item 1): the refusal and the enqueue are one
 // critical section, so a name taken in between can never clobber a foreign set — admitLocks' fence on
-// zone_sets is what keeps the apply's own copy of the check from disagreeing. The admission is
-// ackOnly (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets, at the journal record's
-// fsync.
+// zone_sets is what keeps the apply's own copy of the check from disagreeing. The call ends at
+// the journal record's fsync (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets.
 func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) error {
 	valid := make([]models.ZoneSet, 0, len(sets))
 	for _, set := range sets {
@@ -238,7 +237,7 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 
 // DeletePluginZoneSets removes every zone set a plugin supplied (its disable and its remove). The
 // maps that selected one fall back to their extracted set (the selection cascades).
-// ackOnly (plan 7 Phase 7(e)): its apply has no refusal to raise.
+// The call ends at the journal record's fsync (plan 7 Phase 7(e)): its apply has no refusal to raise.
 func (s *Store) DeletePluginZoneSets(pluginID string) error {
 	p := pluginZoneSetsDeleteOp{PluginID: pluginID, out: &pluginZoneSetsResult{}}
 	if err := admitOp(s, "plugin.zonesets.delete", "plugin.zonesets.delete", pluginID, pluginZoneSetWrites, p, applyDeletePluginZoneSets); err != nil {

@@ -123,7 +123,7 @@ func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginCompone
 // The name check runs INSIDE the admission (plan 4.5 item 1): the refusal and the enqueue are one
 // critical section, so a name taken in between can never clobber a foreign component — admitLocks'
 // fence on components is what keeps the apply's own copy of the check from ever disagreeing. The
-// admission is ackOnly (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets, at the
+// admission ends at the journal record's fsync (plan 7 Phase 7(e)): the gate's refusal is the one the caller gets, at the
 // journal record's fsync.
 func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentDef) error {
 	p := pluginComponentsOp{PluginID: pluginID, Defs: defs, out: &pluginComponentsResult{}}
@@ -137,7 +137,8 @@ func (s *Store) ReplacePluginComponents(pluginID string, defs []PluginComponentD
 }
 
 // DeletePluginComponents removes every component a plugin supplied (its disable and its remove).
-// ackOnly (plan 7 Phase 7(e)): its apply has no refusal to raise — the
+// The call ends at the journal record's fsync (plan 7 Phase 7(e)):
+// its apply has no refusal to raise — the
 // deletes key on the plugin id alone — so the call returns at the
 // acknowledgement.
 func (s *Store) DeletePluginComponents(pluginID string) error {
@@ -238,7 +239,7 @@ func applySetPluginComponentRefs(tx *sql.Tx, p pluginComponentRefsOp) error {
 // that plugin supplies; any other name refuses the whole write. The gate runs INSIDE the admission
 // (plan 4.5 item 1), so the refusal returns with no op in the queue and no concurrent component write
 // can land between the check and the enqueue (admitLocks fences on components); it runs again inside
-// the apply as the race backstop. ackOnly (plan 7 Phase 7(e)): the gate's refusal is the caller's.
+// the apply as the race backstop. The call ends at the journal record's fsync (plan 7 Phase 7(e)): the gate's refusal is the caller's.
 func (s *Store) SetPluginComponentRefs(pluginID string, rows []PluginComponentRefRow) error {
 	p := pluginComponentRefsOp{PluginID: pluginID, Rows: rows, out: &pluginComponentRefsResult{}}
 	return s.admit(admitLocks([]string{"component_refs"}, pluginRefsReads...), func() (writeback.Op, error) {

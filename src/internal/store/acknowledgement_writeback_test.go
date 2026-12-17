@@ -10,7 +10,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// The ackOnly admissions (admit.go) are acknowledged, not
+// Every admission (admit.go) is acknowledged, not
 // completed: a user edit returns as soon as its journal record has
 // fsynced, with the op still queued on the writer, and the commit
 // follows behind it — settled by the next fence on the table, which is
@@ -197,7 +197,7 @@ func TestUserEditReturnsBeforeItsCommit(t *testing.T) {
 // the wait is still there.
 // ---------------------------------------------------------------------------
 
-// The ackOnly admissions (plan 7 Phase 7(e)): a converted Durable write
+// The admissions (plan 7 Phase 7(e)): a converted Durable write
 // returns after its journal record is fsynced, NOT after its commit.
 // Manual mode is the proof — nothing applies until a fence asks — so
 // each case below shows its write still queued when the call returns
@@ -521,7 +521,7 @@ func TestUserEditWritesReturnBeforeTheCommit(t *testing.T) {
 // ---------------------------------------------------------------------------
 // The same proof for the job and match LIFECYCLE transitions (plan 7 Phase
 // 7, tenant 12): CreateJob, UpdateJob, SetJobMatch, CancelJob,
-// SetMatchStatus and DeleteMatchData are ackOnly admissions too. Manual
+// SetMatchStatus and DeleteMatchData end at the acknowledgement too. Manual
 // mode is the mechanism again — nothing applies until a fence asks — so
 // each case shows its transition still queued when the call returns (the
 // raw handle still shows the state before it), then a fenced reader that

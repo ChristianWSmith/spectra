@@ -351,7 +351,7 @@ type setConfigPayload struct {
 // writes exactly what the enqueue-time state would have (plan 7 Phase
 // 7(c)). Its only failures are I/O — the user-facing value validation
 // lives in AnalyticsService.SetAnalysisConfig, before the save is ever
-// called — so nothing expected can fail here with ackOnly.
+// called — so nothing expected can fail here once the call returns.
 func applySetConfig(tx *sql.Tx, p *setConfigPayload) error {
 	c, loadouts, fpsByRate := p.C, p.Loadouts, p.FPSByRate
 	if _, err := tx.Exec(
@@ -431,8 +431,8 @@ var setConfigWrites = []string{
 // flushed, never discarded. Each save's answer is read back by its own
 // caller, so two saves must never coalesce into one.
 //
-// CLASS (plan 7 Phase 7): admitted through admit with ackOnly — the
-// caller returns once the journal record has fsynced instead of waiting
+// CLASS (plan 7 Phase 7): admitted through admit — the caller
+// returns once the journal record has fsynced instead of waiting
 // on the op's ticket. There is no store-side validation to move into
 // the admission: every user-facing refusal on this path (the value
 // bounds, the loadout thresholds and sides, the carry caps) runs in

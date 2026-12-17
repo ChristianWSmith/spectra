@@ -675,7 +675,7 @@ func TestGetWarningsCapsWindowAndReportsTotal(t *testing.T) {
 
 	// An under-cap match carries every row — the limit never bites. The
 	// payload belongs to the queued op, so the second save carries its
-	// own copy (ackOnly: the first may not have applied yet).
+	// own copy (the first may not have applied yet).
 	em2 := *em
 	em2.Warnings = []string{"only one", "only two"}
 	if err := s.SaveExtracted(id, &em2); err != nil {
@@ -701,7 +701,7 @@ func TestSaveExtractedReplaces(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted #1: %v", err)
 	}
-	// The payload belongs to the op from enqueue on (ackOnly: the first
+	// The payload belongs to the op from enqueue on (the first
 	// save may still be queued), so the second save carries its own copy
 	// instead of mutating the first one's payload.
 	em2 := *em

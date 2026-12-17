@@ -670,8 +670,8 @@ func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
 // AppendQueryHistory records one console run (success or error) and trims
 // the table back to QueryHistoryCap newest entries. Durable (plan 2.2):
 // the history is persisted user data and its apply can only fail on I/O.
-// An ackOnly admission (admit.go): the caller returns once
-// the record has fsynced, so an apply failure never reaches it — it
+// An admission (admit.go): the caller returns once the record has
+// fsynced, so an apply failure never reaches it — it
 // halts the writer and surfaces through the next fence on query_history
 // (the console's own history read) instead.
 func (s *Store) AppendQueryHistory(e models.QueryHistoryRow) error {
@@ -877,7 +877,7 @@ func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.Sa
 // The name check runs inside the admission (plan 4.5 item 1), so the
 // refusal returns before any op exists; the stored row comes back from a
 // fenced read of the id the allocator reserved, which waits for this op
-// (read-your-writes) — the op itself is an ackOnly admission
+// (read-your-writes) — the call itself ends at the acknowledgement
 // (admit.go), so nothing here waits on its ticket.
 func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow, error) {
 	newID := s.ids.next(fencedReads{s}, "saved_queries")
@@ -974,7 +974,7 @@ func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
 //
 // Both refusals run inside the admission: the name check and the
 // row-exists check answer on the fence under the saved_queries lock, so
-// they are the caller's whole answer — an ackOnly admission
+// they are the caller's whole answer — the admission
 // (admit.go) reads nothing out of the apply. The stored
 // row comes back from the fenced read-back (read-your-writes).
 func (s *Store) UpdateQuery(q models.SavedQueryRow) (models.SavedQueryRow, error) {
@@ -1048,7 +1048,7 @@ func applyUpdateQuery(tx *sql.Tx, p *updateQueryPayload) error {
 //
 // The row-exists refusal runs inside the admission (plan 4.5 item 1),
 // on the fence under the saved_queries lock, so it is the caller's
-// whole answer: the op is an ackOnly admission (admit.go)
+// whole answer: the call ends at the acknowledgement (admit.go)
 // and nothing here reads the apply's result.
 func (s *Store) DeleteQuery(id int64) error {
 	p := &deleteQueryPayload{ID: id}

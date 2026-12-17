@@ -470,8 +470,9 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 // INSIDE the admission (plan 4.5 item 1), so the check and the enqueue
 // are one critical section and a refusal returns with no op in the queue
 // and nothing to halt; the apply runs the same gate as the race
-// backstop. The admission is ackOnly (plan 7 Phase 7(e)): the gate's
-// tables are admitLocks' lock set, so the apply's copy cannot disagree,
+// backstop. The admission returns at the journal record's fsync (plan
+// 7 Phase 7(e)): the gate's tables are admitLocks' lock set, so the
+// apply's copy cannot disagree,
 // and the saved set is read back through the fence instead of waiting
 // on the op.
 func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
@@ -495,8 +496,8 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	}); err != nil {
 		return models.ZoneSet{}, err
 	}
-	// The id is the payload's, not the apply's (ackOnly — the apply has
-	// not run when admit returns): the update's key, or the allocator's
+	// The id is the payload's, not the apply's (the apply has not run
+	// when admit returns): the update's key, or the allocator's
 	// for a create. GetZoneSet fences on zone_sets, so it waits for this
 	// very save — read-your-writes holds.
 	id := set.ID
@@ -579,7 +580,8 @@ func applyRestoreExtractedZoneSet(tx *sql.Tx, p *restoreExtractedZoneSetPayload)
 //
 // CLASS (step 2.8): Durable (plan 2.2), with
 // restoreExtractedZoneSetGate inside the admission and again inside the
-// apply — see SaveUserZoneSet. ackOnly (plan 7 Phase 7(e)): the gate's
+// apply — see SaveUserZoneSet. The call ends at the journal record's
+// fsync (plan 7 Phase 7(e)): the gate's
 // table (zone_sets) is in the lock set, so the apply's copy cannot
 // disagree and the caller returns at the acknowledgement.
 func (s *Store) RestoreExtractedZoneSet(id int64) error {
@@ -657,7 +659,7 @@ func applyDeleteZoneSet(tx *sql.Tx, p *deleteZoneSetPayload) error {
 //
 // CLASS (step 2.8): Durable (plan 2.2), with deleteZoneSetGate inside
 // the admission and again inside the apply — see SaveUserZoneSet.
-// ackOnly (plan 7 Phase 7(e)) for the same reason.
+// the call ends at the journal record's fsync for the same reason.
 func (s *Store) DeleteZoneSet(id int64) error {
 	p := &deleteZoneSetPayload{ID: id}
 	return s.admit(admitLocks(zoneSetOpWrites, zoneSetSaveReads...), func() (writeback.Op, error) {
@@ -820,7 +822,8 @@ func applySetActiveZoneSet(tx *sql.Tx, p *setActiveZoneSetPayload) error {
 //
 // CLASS (step 2.8): Durable (plan 2.2), with setActiveZoneSetGate
 // inside the admission and again inside the apply — see SaveUserZoneSet.
-// ackOnly (plan 7 Phase 7(e)); the gate's two tables are the lock set.
+// the call ends at the journal record's fsync; the gate's two tables
+// are the lock set.
 func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
 	p := &setActiveZoneSetPayload{MapName: mapName, ID: id}
 	return s.admit(admitLocks(zoneSetOpWrites, zoneSetSelectReads...), func() (writeback.Op, error) {
@@ -855,8 +858,8 @@ func applyClearActiveZoneSet(tx *sql.Tx, p *clearActiveZoneSetPayload) error {
 
 // ClearActiveZoneSet removes the map's selection: the map falls back to its extracted set.
 // Durable (plan 2.2): its apply can only fail on I/O, so there is no
-// refusal to lose and the admission is ackOnly (plan 7 Phase 7(e)) — it
-// returns at the journal record's fsync and the fence carries the write
+// refusal to lose — the call ends at the journal record's fsync
+// (plan 7 Phase 7(e)) and the fence carries the write
 // to every reader.
 func (s *Store) ClearActiveZoneSet(mapName string) error {
 	p := &clearActiveZoneSetPayload{MapName: mapName}
