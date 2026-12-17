@@ -1,0 +1,157 @@
+// Server plugin: the OpenCode counterpart of `.claude/hooks/dispatch-gate.py`
+// and `.claude/hooks/bash-guards.py`, plus the push notification
+// (Claude's PostToolUse half of bash-guards.py).
+//
+// 1. Dispatch gate — `tool.execute.before` on `subagent`: every NEW dispatch
+//    (no sessionID; continuations pass untouched) executes with an absolute
+//    `DEADLINE (wall clock): …` line appended — computed from the brief's
+//    `BUDGET:` marker, or defaulted by agent — and a `work in <path>` that
+//    names a missing path gets a warning appended (OpenCode's tool hook
+//    replaces input but cannot deny; the Claude hook blocks instead).
+// 2. Bash guards — `permission.evaluate` on `shell`: explicit adds of the
+//    session files and removals of live-board worktrees are denied;
+//    force-push / reset --hard / clean -f ask the owner. The hook runs for
+//    allow and ask decisions, so it can flip either to deny/ask with a reason.
+// 3. Push notification — `tool.execute.after` on `shell`: a successful push
+//    that reached `main` sends the owner a phone notification with the
+//    pushed SHA and subject (fire-and-forget; a missing notifier is silent).
+
+import { existsSync, readFileSync, realpathSync } from "node:fs"
+import { homedir } from "node:os"
+import { isAbsolute, join } from "node:path"
+import { spawnSync } from "node:child_process"
+
+import { Plugin } from "@opencode/plugin"
+
+import { BOARD, bashDecision, gateDispatch, pushNotification } from "./guards.ts"
+
+/** Same contract as the Claude hooks' git(): "" on any failure. */
+function git(cwd: string, ...args: string[]): string {
+  try {
+    const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 10_000 })
+    if (r.error || r.status !== 0) return ""
+    return r.stdout.trim()
+  } catch {
+    return ""
+  }
+}
+
+function gitRoot(cwd: string): string {
+  return git(cwd, "rev-parse", "--show-toplevel") || cwd
+}
+
+function expanduser(p: string): string {
+  if (p === "~") return homedir()
+  if (p.startsWith("~/")) return join(homedir(), p.slice(2))
+  return p
+}
+
+/** The one path normalization: ~-expand, root-relative when relative, realpath. */
+function makeResolvePath(root: string): (token: string) => string {
+  return (token) => {
+    const expanded = expanduser(token)
+    const abs = isAbsolute(expanded) ? expanded : join(root, expanded)
+    try {
+      return realpathSync(abs)
+    } catch {
+      return abs // not on disk (e.g. an already-removed worktree) — raw absolute
+    }
+  }
+}
+
+/** Live (queued/running) board items by their normalized worktree path. */
+function liveWorktrees(root: string): Record<string, string> {
+  const resolve = makeResolvePath(root)
+  try {
+    const items: unknown = JSON.parse(readFileSync(join(root, BOARD), "utf8"))
+    if (!Array.isArray(items)) return {}
+    const out: Record<string, string> = {}
+    for (const item of items) {
+      if (
+        item &&
+        typeof item === "object" &&
+        (item as { status?: unknown }).status !== "done" &&
+        typeof (item as { worktree?: unknown }).worktree === "string"
+      ) {
+        const rec = item as { id?: unknown; worktree: string }
+        out[resolve(rec.worktree)] = String(rec.id ?? "?")
+      }
+    }
+    return out
+  } catch {
+    return {} // no board (or invalid) — nothing is protected, git's own errors still apply
+  }
+}
+
+export default Plugin.define({
+  id: "lead-guards",
+  async setup(ctx) {
+    const locationDir = ctx.location.directory
+
+    // 1. Dispatch gate: every new subagent dispatch carries a deadline.
+    await ctx.tool.hook("execute.before", (event) => {
+      if (event.tool !== "subagent") return
+      const input = event.input
+      if (!input || typeof input !== "object" || Array.isArray(input)) return
+      const rec = input as Record<string, unknown>
+      if (typeof rec.prompt !== "string") return
+      const root = gitRoot(locationDir)
+      const gated = gateDispatch(rec, {
+        now: new Date(),
+        resolvePath: makeResolvePath(root),
+        exists: existsSync,
+      })
+      if (gated !== rec.prompt) event.input = { ...rec, prompt: gated }
+    })
+
+    // 2. Bash guards: deny session-file adds and live-worktree removals,
+    //    ask on destructive operations.
+    await ctx.permission.hook("evaluate", (event) => {
+      if (event.action !== "shell") return
+      const cmd = event.resources.map(String).join(" ")
+      const root = gitRoot(locationDir)
+      const decision = bashDecision(cmd, {
+        liveWorktrees: liveWorktrees(root),
+        resolvePath: makeResolvePath(root),
+      })
+      if (decision.decision === "allow") return
+      event.effect = decision.decision
+      if (decision.reason) event.message = decision.reason
+    })
+
+    // 3. Push notification: a successful push that reached main notifies.
+    await ctx.tool.hook("execute.after", (event) => {
+      if (event.tool !== "shell" || event.status !== "completed") return
+      const input = event.input
+      if (!input || typeof input !== "object") return
+      const cmd = String((input as Record<string, unknown>).command ?? "")
+      if (!cmd) return
+      const result = event.result as { content?: Array<{ type?: string; text?: string }> }
+      const output = (result?.content ?? [])
+        .filter((p) => p.type === "text")
+        .map((p) => p.text ?? "")
+        .join("\n")
+      const root = gitRoot(locationDir)
+      const note = pushNotification({
+        cmd,
+        branch: git(root, "branch", "--show-current"),
+        output,
+        remotes: git(root, "remote").split("\n").filter(Boolean),
+        sha: git(root, "rev-parse", "--short", "HEAD"),
+        subject: git(root, "log", "-1", "--format=%s"),
+      })
+      if (!note) return
+      try {
+        const child = spawnSync("spectra-notify-owner", ["-t", note.title, "-m", note.message], {
+          timeout: 15_000,
+          stdio: "ignore",
+        })
+        void child
+      } catch {
+        /* a missing notifier must never surface as a hook failure */
+      }
+    })
+
+    console.log(`[lead-guards] loaded: dispatch gate + bash guards + push notify for ${locationDir}`)
+  },
+})

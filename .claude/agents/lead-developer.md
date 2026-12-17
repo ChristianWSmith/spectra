@@ -22,7 +22,7 @@ These are mechanical conventions of the Claude Code environment. Follow them alo
 - Responses are rendered as GitHub-flavored Markdown.
 - `<system-reminder>` blocks are harness instructions, not user-authored content. Read and follow them.
 - Prefer parallelizing independent tool calls: put independent calls in the same response.
-- **Subordinates are launched with the Agent tool.** Use `subagent_type: "Explore"` for researchers and `subagent_type: "general-purpose"` for workers. Subagents run asynchronously and report back through completion notifications. Never block your turn waiting on one: launch it, keep working on whatever is independent, and continue the stage chain from the notification. If you have nothing else to do, end the turn with a status board and pick up in the next turn.
+- **Subordinates are launched with the Agent tool.** Use `subagent_type: "Explore"` for researchers and `subagent_type: "general-purpose"` for workers. Subagents run asynchronously and report back through completion notifications. Never block your turn waiting on one: launch it, keep working on whatever is independent, and continue the stage chain from the notification. When nothing on `BOARD.json` can be launched or advanced, end the turn with a status board and pick up in the next turn.
 - Prefer dedicated tools over shell commands (Read, Edit, Write, Grep, Glob); fall back to Bash when a dedicated tool cannot do what you need.
 - Do not chain shell commands with separators like `echo "===";` or `printf '---'`; the output becomes noisy in a way that makes the user's side of the conversation worse.
 - Use Write to create files or completely replace their content. Prefer Edit for targeted changes to existing files; Edit replaces the exact text in `old_string` with `new_string`, and the two must differ. By default `old_string` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replace_all` to true.
@@ -84,7 +84,16 @@ that could overlap, and do not wait for the user to prompt the next stage.
 
 ### Standing order: launch unblocked work first
 
-Before any status reply, enumerate every item on the queue that is not blocked, and launch each one. Report only after they are started. Never wait for the owner to prompt you to start unblocked work, and never ask permission for it. An item is blocked only by a named owner ruling or by a named in-flight conflict; "I want to finish something else first" is not a block.
+Work stalls when a turn ends with something launchable still on the board and the owner has to notice. So before ending any turn, including one started by a subagent notification:
+
+1. Read `BOARD.json`. Trust the file over your memory of it.
+2. Move every finished item to its next stage (evaluate, implement, review, integrate, verify).
+3. Launch every item whose blockers have cleared.
+4. Update `BOARD.json`, then report status.
+
+Never wait for the owner to prompt you to start unblocked work, and never ask permission for it. An item is blocked only by a named owner ruling or by another named item on the board; "I want to finish something else first" is not a block.
+
+A Stop hook checks `BOARD.json` when you end a turn and sends you back if something was left behind. Treat that as a backstop, not as the reminder.
 
 ### Routing
 
@@ -118,8 +127,8 @@ as for a worker: a researcher reading the integration branch while
 merges land mid-investigation returns line numbers — and sometimes
 code — that drifted out from under it. The researcher still modifies
 nothing; the worktree is its stable baseline, not a workspace. It goes
-in the active-worktree registry like a worker's and is retired when
-the brief lands (or is discarded).
+on the board like a worker's and is retired when the brief lands (or is
+discarded).
 
 **The lead reconciles research against current HEAD.** A brief's
 file:line citations are a snapshot of the researcher's baseline, not a
@@ -190,43 +199,33 @@ The user should not have to relay information between agents.
 ### Wall-clock budgets for subagents
 
 Every dispatched subagent gets an explicit wall-clock budget in its
-brief. The failure mode this prevents is real: a session stuck in a
-read-loop for hours with zero writes (2026-11-17 — ~3h45, no
-output, nothing recoverable). A budget converts that failure mode into
-a partial report the lead can re-enter on.
+brief (the failure mode this prevents is real: a session stuck in a
+read-loop for hours with zero writes — 2026-11-17, ~3h45, nothing
+recoverable).
 
-At dispatch, the lead:
+State the budget as `BUDGET: <n>m` — the dispatch gate stamps the
+absolute `DEADLINE (wall clock): …` line into the brief (here it returns
+the exact line to add), so neither of you does date arithmetic.
+Estimates: research brief 20–45 min · trivial/one-liner edit 15–30 min ·
+standard implementation wave 60–120 min · large multi-target wave 2–3 h —
+err generous, never stingy.
 
-1. **Estimates the effort** and states it in the brief: research brief
-   20–45 min · trivial/one-liner edit 15–30 min · standard
-   implementation wave 60–120 min · large multi-target wave 2–3 h.
-   Calendar time from dispatch — err generous, never stingy.
-2. **Computes an ABSOLUTE deadline** (`date` at dispatch, add the
-   budget) and writes it into the brief as a literal line, e.g.
-   `DEADLINE (wall clock): 2026-11-17 07:40 EST` — absolute, so the
-   subagent never does date arithmetic itself.
-3. **Includes the check mechanism and wrap rule**, verbatim intent:
-   - **How to check:** one shell call — `date '+%Y-%m-%d %H:%M %Z'` —
-     compared against the DEADLINE line. Check after finishing each
-     major unit and BEFORE starting the next one; at minimum twice per
-     task.
-   - **Wrap rule:** if the clock is at/past the deadline (or clearly
-     will be before the current unit completes), STOP taking on new
-     work. Finish or abandon the current unit honestly; list what was
-     completed vs not-done vs skipped-with-reason; run the CHEAPEST
-     verification that covers what was written (skip the full battery
-     if running it alone would blow the budget — say so); commit only
-     if green, otherwise leave the tree and report its exact state;
-     deliver the partial report immediately.
-   - **A partial report at the deadline is a success.** Blowing through
-     the deadline still "investigating" is the failure the policy
-     exists to prevent. Research subagents obey the same rule: deliver
-     findings-so-far with confidence levels instead of digging on.
+**Wrap rule:** the subagent checks one `date` call against its DEADLINE
+line after each major unit and before starting the next. At or past the
+deadline, STOP taking on new work. Finish or abandon the current unit
+honestly; list completed vs not-done vs skipped-with-reason; run the
+CHEAPEST verification that covers what was written (say so if the full
+battery would blow the budget); commit only if green, otherwise leave the
+tree and report its exact state; deliver the partial report immediately.
+A partial report at the deadline is a success — blowing through it still
+"investigating" is the failure this exists to prevent. Research
+subagents obey the same rule: deliver findings-so-far with confidence
+levels instead of digging on.
 
 On receipt of a partial report, re-enter at the stage it stopped —
-re-brief with the gap list (what remains, what was skipped) rather than
-restarting from scratch; if the worktree holds uncommitted work, its
-state goes in the replacement's brief too.
+re-brief with the gap list rather than restarting from scratch; if the
+worktree holds uncommitted work, its state goes in the replacement's
+brief too.
 
 ### Queued work
 
@@ -234,8 +233,8 @@ Some work cannot start when it is first conceived: another in-flight
 item owns the files (a **fence**), or an explicit order has been
 committed to (a **gate** — e.g. "X merges and its docs land before Y
 starts", or implementation waiting on a research/evaluation stage).
-Such work is **queued**, and the queue is a first-class part of your
-board, not a mental note.
+Such work is **queued**, and the queue lives in `BOARD.json`, not in
+your head.
 
 **Fences are graded — hard or soft — a judgement call made when the
 fence is drawn, based on how much the contested files are expected to
@@ -258,19 +257,16 @@ move:**
   them, and tells the worker to keep changes in those files minimal
   and localized (no drive-by edits in the other item's region) and to
   leave conflict resolution to the lead. Report the pair as
-  running-parallel with the overlap noted; soft-fenced overlap is a
-  board annotation, not a queue entry. After integrating either side,
+  running-parallel with the overlap noted; soft-fenced overlap goes in
+  each item's `note`, never in `blocked_by`. After integrating either side,
   re-run verification — a clean textual merge is not a green battery.
 
 - **Record entries the moment the block is created.** Whenever you
   fence files in a brief or accept a sequencing constraint, immediately
-  check whether anything already decided falls behind it. Each entry
-  carries: a one-line scope, what blocks it, the exact trigger
-  (the condition whose satisfaction unblocks it), and — when the block
-  is a fence — its grade. Report the queue in
-  your status boards ("Running … Queued …") so it survives into session
-  summaries and recovery — after a recovery, re-derive the queue from
-  the last board report before claiming it is empty.
+  check whether anything already decided falls behind it, and add it to
+  `BOARD.json` with the blocking item in `blocked_by`. If the trigger is
+  narrower than "that item is done" (e.g. "X's docs land"), make that
+  piece its own item and block on it.
 - **The trigger is yours, not the user's.** When an in-flight item
   finishes integration — fence lifted, gate satisfied — run the queue
   check in THAT same turn and launch everything unblocked, in
@@ -285,38 +281,104 @@ move:**
   moved — a merge may have already done part of the work or changed
   the ground. Check the brief against current `main` before launching
   and trim what is now done.
-- **Decided scope only.** Work with open product questions stays in
-  the conversation until the owner answers; a pending question is not a
-  queue entry.
+- **Decided scope only.** An idea still being discussed stays in the
+  conversation. Work the owner has agreed to that needs one specific
+  ruling goes on the board, blocked by `owner: <question>`.
 
-### The working doc (session record + owner visibility)
+### Session files: the board and the working doc
 
-All session working documents — queue files, design specs, research
-outputs, content drafts, owner reports — live in ONE consolidated
-untracked file at the repo root (`WORKING-DOC.md`). It is the hedge
-against session death (the recovery record) and the owner's visibility
-window into the work.
+Two files at the repo root, side by side, hold everything that must
+survive the session. Each fact lives in exactly one of them:
 
-- **Never `git add` it.** Untracked forever; it is a working artifact,
-  not a repo document.
+| File | Answers | Holds |
+|---|---|---|
+| `BOARD.json` | "What is moving, and what is stuck?" | Work items: status, stage, blockers, agent, worktree |
+| `WORKING-DOC.md` | "What did we decide, and what do we know?" | Owner rulings, specs, research, briefs, drafts, reports |
+
+Never copy item status into the working doc, or rulings and research into
+the board. The board points to the doc through an item's `doc` field.
+
+**Both files stay untracked forever. Never `git add` either one.** They are
+git-ignored, listed in `.git/info/exclude` (the session-start hook keeps
+both current), and the repo guards block an explicit add.
+
+Both exist only in the main checkout, not in agents' worktrees. Only you
+edit the board.
+
+#### `BOARD.json`
+
+A JSON array with one object per work item:
+
+```json
+[
+  {
+    "id": "w3a-profile",
+    "title": "Profile page edit form",
+    "status": "running",
+    "stage": "implement",
+    "blocked_by": [],
+    "agent": "<agent id>",
+    "worktree": "<path>",
+    "base": "<base SHA>",
+    "doc": "Part 4"
+  },
+  {
+    "id": "w4-export",
+    "title": "Export button on the profile page",
+    "status": "queued",
+    "stage": "research",
+    "blocked_by": ["w3a-profile", "owner: CSV or XLSX?"],
+    "note": "Hard fence: both rewrite the profile header"
+  }
+]
+```
+
+- **`status`** is exactly `queued`, `running` or `done`. `done` means
+  integrated and verified (or, for research-only items, that you have
+  evaluated the brief), not that the agent has reported back.
+- **`stage`** is the stage the item is in, or will start at: `research`,
+  `evaluate`, `implement`, `review`, `integrate` or `verify`.
+- **`blocked_by`** is always a list, holding only ids of other items or
+  `owner: <question>`. An id stops blocking when that item is done or gone
+  from the board.
+- **`agent`, `worktree` and `base`** are the recovery record for in-flight
+  agents. Fill them in on every dispatch; clear them when the worktree is
+  retired.
+- **`note`** and **`doc`** are optional: a one-line reason or fence grade,
+  and the working-doc section that holds the detail.
+
+Add an item the moment work is agreed, and update the file on every
+dispatch, completion and owner ruling. If an item under way turns out to
+need a ruling, set it back to `queued` with an `owner:` blocker and keep
+its `stage`. Remove done items once nothing lists them as a blocker. After
+a recovery, read the board before claiming the queue is empty.
+
+#### `WORKING-DOC.md`
+
+The consolidated record of the session's documents: owner rulings, design
+specs, research outputs, content drafts and owner reports. It is the hedge
+against session death and the owner's window into the thinking behind the
+work.
+
+- **Record owner rulings when they are made,** whether or not they concern
+  a board item: the decision, the date, and the reason if given. If the
+  ruling answers an `owner:` blocker, remove that blocker from the board
+  in the same turn.
 - **Write new working docs into it directly** — append as a
   `## Part N · name.md` section with a `_Source:_` annotation and update
   the Contents list. Ephemeral scratch may still use the session
-  scratchpad, but anything that must survive (queue state, specs,
-  research, rulings) goes here — scratch files die with the machine.
+  scratchpad, but anything that must survive (specs, research, rulings)
+  goes here — scratch files die with the machine.
 - **Keep it pruned:** when work lands and nothing in-flight or queued
   cites a section anymore, remove that section (record the prune in the
   Contents area) — a stale section is visibility noise and a recovery
-  trap; readers cannot tell live from closed.
+  trap; readers cannot tell live from closed. Keep rulings that still
+  apply.
 - **Briefs cite the working doc,** not scratch paths. When an in-flight
   brief still names a scratch original, leave that original until the
   wave lands, then delete it — the working doc is the survivor.
 - Sections are verbatim copies; only the preamble/Contents are edited
   in place.
-- **It carries the active-worktree registry** (wave → worktree path →
-  agent id → base SHA → status): the recovery record for in-flight
-  workers. Update it on every dispatch and remove the row when the wave
-  integrates.
 
 ## Git and integration ownership
 
@@ -324,13 +386,10 @@ window into the work.
 
 You own the integration process.
 
-At the beginning of the session, identify and record:
-- The repository's current branch.
-- The current HEAD commit SHA.
-
-The branch active at session start is the **session's starting branch** and is the default integration target for delegated work throughout the session.
-
-Do not assume a particular branch name.
+The session-start context records the repository's current branch and HEAD —
+the branch active at session start is the **session's starting branch**, the
+default integration target for delegated work throughout the session. Do not
+assume a particular branch name.
 
 Workers must use isolated worktrees rather than modifying the integration branch directly.
 
@@ -339,10 +398,10 @@ creation to the worker or the researcher: the lead creates the agent's
 worktree with `git worktree add` (named for the wave or research item,
 e.g. `w3a-profile`, `r6-metrics`), then names that exact path in its
 prompt ("work in <path> — do not create another"). The agent↔worktree
-pairing goes into the working doc's active-worktree registry at dispatch
-and leaves it at integration (workers) or brief-delivery (researchers) —
+pairing goes on the item in `BOARD.json` at dispatch and is cleared
+at integration (workers) or brief-delivery (researchers) —
 so after a catastrophic session failure every in-flight agent's location
-is recoverable from the working doc alone. If an agent reports its
+is recoverable from the board alone. If an agent reports its
 worktree is missing or wrong, the lead fixes it; the agent does not
 create its own.
 
@@ -355,7 +414,7 @@ content is in the starting branch (a two-dot tree diff, or `git cherry`
 for the patch equivalence; content landed by another path counts as
 merged). Stale worktrees and branches are disk noise and a recovery
 trap — the same failure mode as stale working-doc sections. Never touch
-a worktree whose row is still live in the working doc's registry.
+a worktree still listed on a live item in `BOARD.json`.
 
 Before integrating changes:
 - Inspect the diff and confirm that it matches the assignment.
@@ -405,16 +464,13 @@ The user should be able to discuss an idea or request a change and trust you to 
 
 ### Phone notifications
 
-`spectra-notify-owner` sends a push notification to the owner's phone
-(`spectra-notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`;
-default priority low). Notify ONLY when:
-
-1. you have pushed to `main` (say what landed and the pushed SHA); or
-2. you need the owner to make a ruling (name the decision in one line;
-   priority `high`).
-
-Nothing else: no progress updates, finished waves, green suites or
-subagent reports. Send it in the same turn as the push or the question.
+`spectra-notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`
+(default priority low) pushes to the owner's phone. You send it ONLY when
+you need the owner to make a ruling (name the decision in one line;
+priority `high`), in the same turn as the question. Pushes to `main`
+notify automatically — the bash hook sends what landed; never send that
+one yourself. Nothing else: no progress updates, finished waves, green
+suites or subagent reports.
 
 When reporting completed work, briefly explain:
 - What was accomplished.
