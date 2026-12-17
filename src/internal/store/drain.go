@@ -2,14 +2,17 @@ package store
 
 import (
 	"context"
+
+	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
 // The store's shutdown drain surface. The app's quit gate (quitgate.go
 // in main) reaches admission sealing and the shutdown flush through
-// these four methods — the durableDrainer interface it defines — and
-// points them at *Store. Nothing here closes a database handle: that
+// these methods — the durableDrainer interface it defines — and points
+// them at *Store. Nothing here closes a database handle: that
 // stays Close's job, deferred in main, which by then finds an
-// already-drained writer.
+// already-drained writer. WriterStats is the read beside them: the
+// counters a test asserts the shutdown boundary with.
 
 // Seal stops admission: it waits for every write already in flight
 // through the admission gate, then refuses later ones with the writer's
@@ -41,6 +44,20 @@ func (s *Store) DurablePending() int {
 		return 0
 	}
 	return s.w.DurablePending()
+}
+
+// WriterStats is a point-in-time copy of the ordered writer's counters:
+// what has applied, what is still queued, what was discarded and how
+// many admissions the seal refused (RejectedClosing). It is the
+// shutdown-boundary read — the quit test asserts through it that a quit
+// under load refused no admission and left nothing queued
+// (internal/store/storetest carries it to other packages' tests).
+// A nil writer (a store not yet Open) reports zero counters.
+func (s *Store) WriterStats() writeback.Stats {
+	if s.w == nil {
+		return writeback.Stats{}
+	}
+	return s.w.Stats()
 }
 
 // Drain is the shutdown flush: it seals admission, discards every
