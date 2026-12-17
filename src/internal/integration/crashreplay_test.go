@@ -1,7 +1,7 @@
 package integration_test
 
 // Crash-replay scenarios for the converted tenants (write-back plan §7
-// Phase 7, step (e)): every ackOnly tenant gets at least one case that
+// Phase 7, step (e)): every converted tenant gets at least one case that
 // proves its op — acknowledged, i.e. its record reached the journal —
 // is present EXACTLY ONCE after the reopen: never zero, never twice,
 // never under a reused sequence number. The table drives the SAME
@@ -93,7 +93,7 @@ package integration_test
 // to apply and commit the batch — so that case carries drive = nil,
 // the metric-save pattern. The seed-less scenarios settle the queue
 // through settleDrain first (crashDrainSetup), because Open's own
-// ackOnly repair writes may still be in flight when the point is armed:
+// repair writes may still be in flight when the point is armed:
 // arming over a non-idle writer lets an earlier op's batch trip the
 // point for the wrong op (the bug da1c7054 fixed).
 
@@ -239,7 +239,7 @@ func crashAfterJournal(mk crashTargetMaker) crashBuildFn {
 }
 
 // crashAfterCommit builds a one-target scenario whose batch must COMMIT
-// under the armed point: the target enqueues (its ackOnly call
+// under the armed point: the target enqueues (its call
 // returns), then either the target's own read-back fence drives its
 // batch to commit — drive == nil — or the fenced read named by drive
 // does. The crash lands post-commit, so the reopen must skip the
@@ -506,7 +506,7 @@ func crashSeedPluginZoneSets(t *testing.T, st *store.Store, id string, want *int
 
 // crashSettleQueue settles a seed by draining the WHOLE queue — the
 // settleDrain fence (crash_test.go) in crashSeed's settle shape. An
-// ackOnly seed returns at its ACKNOWLEDGEMENT, so "the call returned"
+// seed returns at its ACKNOWLEDGEMENT, so "the call returned"
 // never means "the writer is idle": arming over a non-idle writer lets
 // an earlier op's batch trip the point for the wrong op, which is
 // exactly the bug settleDrain exists for. Every tenant 10–12 seed
@@ -516,7 +516,7 @@ func crashSettleQueue(st *store.Store) error {
 	return st.Fence(context.Background(), writeback.AllTables)
 }
 
-// crashDrainSetup is a seed-less scenario's setup: Open's own ackOnly
+// crashDrainSetup is a seed-less scenario's setup: Open's own
 // repair writes may still be in flight when the point would be armed,
 // so drain them first — the writer must be idle before the target
 // fires (settleDrain, crash_test.go). Returns no state and no entries:

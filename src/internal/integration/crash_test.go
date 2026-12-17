@@ -106,7 +106,7 @@ func TestCrashRecovery(t *testing.T) {
 
 // settleDrain waits for every op acknowledged so far to resolve.
 //
-// This exists because ackOnly writes return at their ACKNOWLEDGEMENT:
+// This exists because every write returns at its ACKNOWLEDGEMENT:
 // "the call returned" no longer implies "the writer is idle". Arming an
 // injection point while earlier ops are still in flight lets THEIR batch
 // fire it, killing the child before the op under test ever enqueues -
@@ -186,8 +186,9 @@ func TestCrashChild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	// Open's own repair writes are ackOnly now too, so they may still be
-	// in flight here; drain them before anything arms a point.
+	// Open's own repair writes return at their acknowledgement too, so
+	// they may still be in flight here; drain them before anything arms
+	// a point.
 	settleDrain(t, st)
 
 	switch scenario {
@@ -216,10 +217,11 @@ func TestCrashChild(t *testing.T) {
 		if _, err := st.CreateJob("import", ops[0].Key); err != nil {
 			t.Fatalf("pre-crash job: %v", err)
 		}
-		// Same drain as after-journal: the pre-job is ackOnly, so without
-		// this the armed point fires on the pre-job's (or Open's repair)
-		// batch and the child dies before any of the three targets
-		// enqueues - each target then reports "never acknowledged".
+		// Same drain as after-journal: the pre-job returns at its
+		// acknowledgement, so without this the armed point fires on the
+		// pre-job's (or Open's repair) batch and the child dies before any
+		// of the three targets enqueues - each target then reports
+		// "never acknowledged".
 		settleDrain(t, st)
 		t.Setenv(writeback.CrashPointEnv, writeback.CrashMidBatch)
 		// Three concurrent targets: the writer admits the first alone

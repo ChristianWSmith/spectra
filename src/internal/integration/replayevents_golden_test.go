@@ -74,7 +74,7 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		if err := st.SaveExtracted(id, m); err != nil {
 			t.Fatalf("%s: SaveExtracted: %v", name, err)
 		}
-		// SaveExtracted is an ackOnly admission (admit.go): the call
+		// SaveExtracted's admission ends at the acknowledgement (admit.go): the call
 		// returns at its journal fsync, before the rows land. The oracle
 		// reads below go to a raw second connection that never fences, so
 		// settle the write first — in Manual mode the pending write would
