@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
@@ -23,8 +24,17 @@ import (
 const testWritebackEnv = "SPECTRA_TEST_WRITEBACK"
 
 // writebackMode selects the writer's mode at Open.
+//
+// Test builds only: testing.Testing() is true under `go test` and false
+// in every shipped binary, so a production process that happens to carry
+// SPECTRA_TEST_WRITEBACK can never enter Manual mode (writes would then
+// apply only when a read fences on them). Every test seam reads
+// testing.Testing() first — crashinject.go, the audit hook, store.go's
+// synchronous(NORMAL) pragma — and this one follows the same rule.
+// storetest.ManualWriteback and export_test.go's ManualWriteback both
+// set the switch from inside a test, where the guard is true.
 func writebackMode() writeback.Mode {
-	if os.Getenv(testWritebackEnv) == "manual" {
+	if testing.Testing() && os.Getenv(testWritebackEnv) == "manual" {
 		return writeback.Manual
 	}
 	return writeback.Deferred
