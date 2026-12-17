@@ -557,6 +557,16 @@ type prefixPhase struct {
 
 func openPrefixPhase(t *testing.T, paths *prefixPaths, ledger *prefixLedger) *prefixPhase {
 	t.Helper()
+	return openPrefixPhaseMode(t, paths, ledger, writeback.Deferred)
+}
+
+// openPrefixPhaseMode is openPrefixPhase with the writer mode chosen by
+// the caller — Manual lets a test enqueue (its Durable record fsynced
+// at the acknowledgement) before anything applies, which the RLIMIT
+// real-fault test needs to lower the file-size limit between the
+// enqueue and the batch's COMMIT.
+func openPrefixPhaseMode(t *testing.T, paths *prefixPaths, ledger *prefixLedger, mode writeback.Mode) *prefixPhase {
+	t.Helper()
 	db, err := sql.Open("sqlite", paths.dsn)
 	if err != nil {
 		t.Fatalf("open writer handle: %v", err)
@@ -590,7 +600,7 @@ func openPrefixPhase(t *testing.T, paths *prefixPaths, ledger *prefixLedger) *pr
 	}
 	p := &prefixPhase{t: t, paths: paths, ledger: ledger, db: db, reader: reader, j: j, setupMax: setupMax}
 	p.w = writeback.New(db, writeback.Options{
-		Mode: writeback.Deferred,
+		Mode: mode,
 		OnApplied: func(_ writeback.Op, seq uint64, _ error) {
 			p.mu.Lock()
 			p.applied = append(p.applied, seq)
