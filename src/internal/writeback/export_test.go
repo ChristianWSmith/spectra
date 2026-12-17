@@ -38,3 +38,15 @@ func (w *Writer) awaitOne(e *entry) error {
 	<-e.done
 	return w.outcomeOf(e)
 }
+
+// CommitFaultFired reports whether the commit fault armed through
+// SPECTRA_TEST_COMMIT_FAULT has been consulted and fired (plan 3.10's
+// tests assert the one-shot consult happened — a mistyped kind name
+// would otherwise disarm silently and fail later assertions with a
+// misleading message). It reads the seam's own state, so a test must
+// capture it BEFORE disarming the env (disarming resets the state).
+func CommitFaultFired() bool {
+	commitFaultState.mu.Lock()
+	defer commitFaultState.mu.Unlock()
+	return commitFaultState.fired
+}

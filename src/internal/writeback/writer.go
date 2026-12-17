@@ -1348,12 +1348,17 @@ func (w *Writer) Fence(ctx context.Context, tables []string, skip func(Op) bool)
 			// longer be superseded), which leaves an in-flight batch
 			// invisible here. A started op was acknowledged before this
 			// call and has not resolved, so the fence owes it its wait
-			// (plan 4.8). Started ops are always a prefix of the queue
+			// (plan 4.8) — and one whose batch then HALTED is already
+			// unindexed with its state moved to StateHalted
+			// (haltLocked), still owed the same wait, whose outcome is
+			// ErrHalted: a fence over a queue of only started-then-
+			// halted ops must report the halt, never pass the read as
+			// settled. Started ops are always a prefix of the queue
 			// (admission takes from the head, new ops append at the
 			// tail), so when the index DID find a pending op,
 			// collectLocked below already includes every started op.
 			for _, e := range w.queue {
-				if e.state != StateStarted {
+				if e.state != StateStarted && e.state != StateHalted {
 					continue
 				}
 				for _, t := range tables {
