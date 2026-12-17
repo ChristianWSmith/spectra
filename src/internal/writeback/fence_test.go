@@ -373,3 +373,26 @@ func TestFenceAllTablesWaitsOnEverything(t *testing.T) {
 		t.Fatalf("empty wildcard fence = %v, want nil", err)
 	}
 }
+
+// A fence over a queue of only started-then-halted ops reports the
+// halt. Admission unindexes an op as it marks it started, and
+// haltLocked moves a started op's state to StateHalted — so once every
+// remaining queue entry is in that state, the fence's table index
+// holds nothing and its fallback must still find them: the read must
+// fail visibly (ErrHalted), never pass as settled. Found by the
+// journal prefix property test as a nil fence over a halted queue.
+func TestFenceReportsHaltOverStartedOps(t *testing.T) {
+	h := newHarness(t, Options{Mode: Manual})
+	d1 := h.enqueue(durable(1, "t", "", payload{ID: 1, Row: true, Fail: 2}))
+	h.enqueue(derived(2, "t", "", payload{ID: 2, Row: true}))
+	// Driving op 1 admits both into one batch (both still below the
+	// apply target); op 1 fails its savepoint, fails its solo retry,
+	// and halts the writer with both entries started-then-halted and
+	// unindexed from the table index.
+	if err := d1.Wait(); !errors.Is(err, ErrHalted) {
+		t.Fatalf("wait = %v, want ErrHalted", err)
+	}
+	if err := h.w.Fence(context.Background(), []string{"ops"}, nil); !errors.Is(err, ErrHalted) {
+		t.Fatalf("fence over the halted queue = %v, want ErrHalted", err)
+	}
+}

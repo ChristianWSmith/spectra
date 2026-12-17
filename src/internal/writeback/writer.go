@@ -551,6 +551,11 @@ func (w *Writer) haltLocked(err error) {
 		}
 	}
 	w.cond.Broadcast()
+	// Crash injection (plan 3.10, "right after the halt"): the halt is
+	// fully processed — state set, every pending entry closed — and the
+	// fault's on-disk state is what a restart will find. Inert in
+	// production: one testing.Testing() read through crashAt.
+	crashAt(CrashAfterHalt)
 }
 
 // ---- the run loop ----
@@ -772,6 +777,12 @@ func (w *Writer) runBatch(batch []*entry) {
 		occupancy = time.Since(beginStart)
 		release()
 	}
+	// Crash injection (plan 3.10, "right after the fault"): the armed
+	// fault's full choreography is done — the fake commit or rollback,
+	// the marker side effects and the marker read — and the
+	// classification below (the halt) has not run. Inert unless
+	// SPECTRA_TEST_CRASH_POINT names this point.
+	crashAt(CrashAfterFault)
 
 	var after []func()
 	w.mu.Lock()
@@ -1348,12 +1359,17 @@ func (w *Writer) Fence(ctx context.Context, tables []string, skip func(Op) bool)
 			// longer be superseded), which leaves an in-flight batch
 			// invisible here. A started op was acknowledged before this
 			// call and has not resolved, so the fence owes it its wait
-			// (plan 4.8). Started ops are always a prefix of the queue
+			// (plan 4.8) — and one whose batch then HALTED is already
+			// unindexed with its state moved to StateHalted
+			// (haltLocked), still owed the same wait, whose outcome is
+			// ErrHalted: a fence over a queue of only started-then-
+			// halted ops must report the halt, never pass the read as
+			// settled. Started ops are always a prefix of the queue
 			// (admission takes from the head, new ops append at the
 			// tail), so when the index DID find a pending op,
 			// collectLocked below already includes every started op.
 			for _, e := range w.queue {
-				if e.state != StateStarted {
+				if e.state != StateStarted && e.state != StateHalted {
 					continue
 				}
 				for _, t := range tables {
