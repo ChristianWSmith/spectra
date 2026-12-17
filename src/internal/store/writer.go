@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"testing"
@@ -14,8 +13,10 @@ import (
 // writer (plan 4.1) whose goroutine owns s.db, and reads take the fence
 // first (fenced.go) so no read observes a table with a pending op
 // writing to it (plan 4.3). Every write site is an op with an explicit
-// table set (step 2.8), so enqueue is the only admission and runOp the
-// only way a caller waits for its own commit.
+// table set (step 2.8), so enqueue is the only admission — and no write
+// waits for its own commit on the way out (plan §7 step 8.1): a caller
+// that must observe its write takes a fence, and a caller that reads a
+// row back goes through the fenced helpers.
 
 // testWritebackEnv puts a store opened by a test into Manual mode when
 // set to "manual": pending writes then apply only when a read fences on
@@ -61,13 +62,15 @@ func (s *Store) enqueue(op writeback.Op) (writeback.Ticket, error) {
 	return tk, err
 }
 
-// runOp admits op on the store's writer and waits for it: the op is
-// applied before runOp returns, so a converted write site keeps the
-// synchronous behavior its direct write had (plan 4.1, step 2.8). The
-// apply's OWN error is what the caller gets — the error it matched on
-// before the conversion (ErrNotFound, a unique-constraint failure) — and
-// only when no apply ran does the writer's outcome (a seal, a drop, a
-// halt) wear through, labeled with the op's tenant.
+// runOp admits op on the store's writer and returns at the
+// acknowledgement (plan §7 step 8.1): the op is queued — it has NOT
+// applied when runOp returns, and its apply error has no caller to
+// reach. That is enough for the write sites whose consumers observe the
+// write through the fence anyway (a caller that re-reads the row, a
+// seed whose reader fences on the table); a caller that needs the
+// commit before it proceeds takes s.Fence on the op's write tables
+// after this returns (applySchema is the pattern), and a caller that
+// reads a row back uses the fenced helpers instead of an op.
 //
 // The writer exists before the first runOp Open makes (store.go), so
 // there is no path that applies an op on the write handle directly —
@@ -81,25 +84,10 @@ func (s *Store) runOp(op writeback.Op) error {
 	if op.Class == writeback.ClassDurable {
 		return fmt.Errorf("%s: a durable write must be admitted through admit, not runOp", op.Tenant)
 	}
-	apply := op.Apply
-	var applyErr error
-	// The wrapper records the apply's error for the caller. It wraps the
-	// op AFTER the Derived/Durable call site, so nothing about the named
-	// apply changes (applycheck) and the payload still carries every
-	// input; the writer resolves the ticket after this closure returns,
-	// so reading applyErr after Wait is ordered after the apply.
-	op.Apply = func(tx *sql.Tx, payload any) error {
-		applyErr = apply(tx, payload)
-		return applyErr
-	}
-	tk, err := s.enqueue(op)
-	if err != nil {
+	if _, err := s.enqueue(op); err != nil {
 		return fmt.Errorf("%s: %w", op.Tenant, err)
 	}
-	if werr := tk.Wait(); werr != nil && applyErr == nil {
-		return fmt.Errorf("%s: %w", op.Tenant, werr)
-	}
-	return applyErr
+	return nil
 }
 
 // Fence waits until every pending op acknowledged before this call whose

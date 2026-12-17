@@ -492,7 +492,7 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		}
 		return writeback.Durable("save-user-zone-set", "couldn't save the zone set", "",
 			zoneSetOpWrites, p, applySaveUserZoneSet), nil
-	}, ackOnly); err != nil {
+	}); err != nil {
 		return models.ZoneSet{}, err
 	}
 	// The id is the payload's, not the apply's (ackOnly — the apply has
@@ -590,7 +590,7 @@ func (s *Store) RestoreExtractedZoneSet(id int64) error {
 		}
 		return writeback.Durable("restore-extracted-zone-set", "couldn't restore the zone set", "",
 			zoneSetOpWrites, p, applyRestoreExtractedZoneSet), nil
-	}, ackOnly)
+	})
 }
 
 // writeOverride stores zones as the override of extracted set id (creating or replacing it) in the
@@ -666,7 +666,7 @@ func (s *Store) DeleteZoneSet(id int64) error {
 		}
 		return writeback.Durable("delete-zone-set", "couldn't delete the zone set", "",
 			zoneSetOpWrites, p, applyDeleteZoneSet), nil
-	}, ackOnly)
+	})
 }
 
 // upsertExtractedZoneSetPayload is the extracted-set write's op payload:
@@ -829,7 +829,7 @@ func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
 		}
 		return writeback.Durable("set-active-zone-set", "couldn't set the zone set", "",
 			zoneSetOpWrites, p, applySetActiveZoneSet), nil
-	}, ackOnly)
+	})
 }
 
 // clearActiveZoneSetPayload is ClearActiveZoneSet's op payload.
@@ -861,7 +861,7 @@ func applyClearActiveZoneSet(tx *sql.Tx, p *clearActiveZoneSetPayload) error {
 func (s *Store) ClearActiveZoneSet(mapName string) error {
 	p := &clearActiveZoneSetPayload{MapName: mapName}
 	return admitOp(s, "clear-active-zone-set", "couldn't clear the zone set", "",
-		zoneSetOpWrites, p, applyClearActiveZoneSet, ackOnly)
+		zoneSetOpWrites, p, applyClearActiveZoneSet)
 }
 
 // ActiveZoneSet resolves the map's zone set: its selection, else its extracted set, else none

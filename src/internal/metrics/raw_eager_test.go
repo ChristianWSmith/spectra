@@ -77,7 +77,7 @@ func runRawMetric(ctx context.Context, st *store.Store, m models.MetricRow) ([]r
 func finishRawStores(ctx context.Context, st *store.Store, stores []rawStore, computeErr error) error {
 	var waitErr error
 	for _, s := range stores {
-		if werr := s.tk.Wait(); werr != nil && waitErr == nil {
+		if werr := st.SettleRawMetricValues(ctx, s.tk); werr != nil && waitErr == nil {
 			waitErr = fmt.Errorf("RunRaw(%s): couldn't save the metric values: %w", s.metric, werr)
 		}
 	}

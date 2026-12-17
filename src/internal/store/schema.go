@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"errors"
@@ -76,15 +77,26 @@ func spliceFragments(seed string) string {
 // sqlLiteral is sql as it sits inside a single-quoted seed literal.
 func sqlLiteral(sql string) string { return strings.ReplaceAll(sql, "'", "''") }
 
-// applySchema admits the schema op on the store's writer and waits for
-// it, so the baseline lands before Open returns and every caller of this
-// method (Open and the prune tests) sees the applied schema on return.
+// applySchema admits the schema op on the store's writer and FENCES on
+// the schema's tables before returning (plan §7 step 8.1: no write waits
+// on its ticket — a caller that must observe its write fences on it), so
+// the baseline has committed when Open's next, unfenced reads run and
+// every caller of this method (Open and the prune tests) sees the applied
+// schema on return. If the op was dropped (its apply failed), the fence
+// still returns and the unfenced reads below fail on the missing tables
+// instead — a lost baseline is idempotent and redone on the next Open.
 // CLASS (step 2.8): Derived — plan 2.1 lists the Open-time writes as
 // derived: the baseline is idempotent (CREATE ... IF NOT EXISTS, seed
 // INSERT OR IGNORE) and re-runs on every Open, so a lost one is simply
 // redone. Unkeyed: there is nothing to coalesce with.
 func (s *Store) applySchema() error {
-	return s.runOp(writeback.Derived("couldn't initialize the database", "", schemaWrites, struct{}{}, applySchemaOp))
+	if err := s.runOp(writeback.Derived("couldn't initialize the database", "", schemaWrites, struct{}{}, applySchemaOp)); err != nil {
+		return err
+	}
+	if err := s.Fence(context.Background(), schemaWrites...); err != nil {
+		return fmt.Errorf("couldn't initialize the database: %w", err)
+	}
+	return nil
 }
 
 // applySchemaOp runs the baseline schema (schema.sql) inside the writer's

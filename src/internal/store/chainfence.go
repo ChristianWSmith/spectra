@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -159,17 +160,39 @@ func (s *Store) fenceChain(ctx context.Context, tenant string, keys []string) er
 			continue
 		}
 		// The op is resolved by now (FenceOps waited for anything still
-		// queued under this key), so this does not block on a write the
-		// fence has not reached; it reads the outcome the ticket kept,
-		// including a drop that resolved before the FenceOps scan.
-		if err := tk.Wait(); err != nil {
-			// Put the ticket back: a drop is reported on EVERY fence of
-			// this key until a newer write replaces it, so a producer
-			// that retries (the read gate computes a unit per read) keeps
-			// refusing instead of building on the lost write on its
-			// second attempt.
-			s.chainTix.restore(tenant, key, tk)
-			return err
+		// queued under this key), so the State read below does not block
+		// on a write the fence has not reached; it reads the outcome the
+		// ticket kept, including a drop that resolved before the
+		// FenceOps scan — the outcome Ticket.Wait (test-only since plan
+		// §7 step 8.1) used to return here. A non-terminal state means a
+		// newer op under this key superseded the kept ticket after the
+		// scan above; FenceOps waits for it, and the loop re-reads.
+		for {
+			st := tk.State()
+			if st == writeback.StatePending || st == writeback.StateStarted {
+				if err := s.w.FenceOps(ctx, tenant, []string{key}); err != nil && !errors.Is(err, writeback.ErrDropped) {
+					s.chainTix.restore(tenant, key, tk)
+					return err
+				}
+				continue
+			}
+			var err error
+			switch st {
+			case writeback.StateDropped:
+				err = writeback.ErrDropped
+			case writeback.StateHalted:
+				err = writeback.ErrHalted
+			}
+			if err != nil {
+				// Put the ticket back: a drop is reported on EVERY fence of
+				// this key until a newer write replaces it, so a producer
+				// that retries (the read gate computes a unit per read) keeps
+				// refusing instead of building on the lost write on its
+				// second attempt.
+				s.chainTix.restore(tenant, key, tk)
+				return err
+			}
+			break
 		}
 	}
 	return nil

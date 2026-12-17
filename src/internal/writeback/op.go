@@ -181,10 +181,11 @@ func (s State) String() string {
 }
 
 // The writer's terminal errors. Enqueue returns ErrClosing after Seal and
-// ErrHalted after a halt; Fence/FenceOps/Ticket.Wait return ErrHalted when
-// anything they wait on is halted, and FenceOps additionally returns
-// ErrDropped when one of its own ops was dropped — that is how a producer
-// chaining on its own earlier op learns the write it needed was lost.
+// ErrHalted after a halt; Fence/FenceOps (and Ticket.Wait, in tests)
+// return ErrHalted when anything they wait on is halted, and FenceOps
+// additionally returns ErrDropped when one of its own ops was dropped —
+// that is how a producer chaining on its own earlier write learns the
+// write it needed was lost.
 var (
 	ErrClosing = errors.New("writeback: writer is closing")
 	ErrHalted  = errors.New("writeback: writer halted")
@@ -192,10 +193,11 @@ var (
 )
 
 // Ticket is an op's acknowledgement handle: Seq is its position in the
-// order, Wait blocks until the op resolves (applied, or dropped — for a
-// ticket that is how the failure surfaces — or superseded and its
-// replacement resolved) and State reads its current state. A ticket from a
-// rejected Enqueue carries the Enqueue error and no op.
+// order and State reads the op's current (or final) state without
+// blocking. Waiting for an op to resolve is a fence's job — production
+// code never waits on its own commit (plan §7 step 8.1); Ticket.Wait
+// exists only in export_test.go, for tests. A ticket from a rejected
+// Enqueue carries the Enqueue error and no op.
 type Ticket struct {
 	w   *Writer
 	e   *entry
@@ -210,19 +212,20 @@ func (t Ticket) Seq() uint64 {
 	return t.e.seq
 }
 
-// Wait blocks until the op resolves and returns its outcome: nil when it
-// applied (or was superseded and its replacement applied), ErrDropped when
-// it was dropped, ErrHalted when it or its replacement is halted, and the
-// Enqueue error for a rejected ticket. In Manual mode Wait asks the writer
-// to apply up to this op first, the same way a fence does.
-func (t Ticket) Wait() error {
+// State reads the op's current state without blocking: the entry's own
+// state, or — for a superseded op — the state of the replacement chain's
+// last entry (the same resolution Ticket.Wait reported: an op that was
+// replaced has not itself decided anything). A rejected enqueue reads as
+// StateRejected. State is a read of where the op IS: a caller that needs
+// the op resolved first takes a fence (Fence/FenceOps on its tables or
+// its tenant+keys), and only then reads the outcome.
+func (t Ticket) State() State {
 	if t.e == nil {
-		if t.err != nil {
-			return t.err
-		}
-		return ErrClosing
+		return StateRejected
 	}
-	return t.w.awaitOne(t.e)
+	t.w.mu.Lock()
+	defer t.w.mu.Unlock()
+	return t.w.finalOf(t.e)
 }
 
 // AllTables is the sentinel a table list carries for "every table": the

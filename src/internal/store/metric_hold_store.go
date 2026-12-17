@@ -91,7 +91,7 @@ func applyMetricReleaseHold(tx *sql.Tx, p metricReleaseOp) error {
 // column fences on it (HeldMetricIDs goes through the fence).
 func (s *Store) HoldMetric(id int64) error {
 	p := metricHoldOp{ID: id, out: &metricHoldResult{}}
-	if err := admitOp(s, "metric.hold.set", "metric.hold.set", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricHold, ackOnly); err != nil {
+	if err := admitOp(s, "metric.hold.set", "metric.hold.set", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricHold); err != nil {
 		return err
 	}
 	return nil
@@ -122,7 +122,7 @@ func (s *Store) ReleaseMetricHold(id int64) (bool, error) {
 			wasHeld = held != 0
 		}
 		return writeback.Durable("metric.hold.clear", "metric.hold.clear", fmt.Sprintf("%d", id), metricHoldWrites, p, applyMetricReleaseHold), nil
-	}, ackOnly)
+	})
 	return wasHeld, err
 }
 

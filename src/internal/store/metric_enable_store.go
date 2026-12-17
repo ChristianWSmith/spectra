@@ -44,7 +44,7 @@ func (s *Store) SetMetricEnabled(id int64, enabled bool) error {
 			return writeback.Op{}, errMetricToggleNoop
 		}
 		return writeback.Durable("metric.enable", "metric.enable", fmt.Sprintf("%d", id), []string{"metrics"}, p, applyMetricEnable), nil
-	}, ackOnly)
+	})
 	if errors.Is(err, errMetricToggleNoop) {
 		return nil
 	}

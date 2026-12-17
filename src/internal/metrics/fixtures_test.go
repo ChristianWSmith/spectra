@@ -2482,7 +2482,7 @@ func storeMatchMetric(t *testing.T, st *store.Store, name string, matchIDs []int
 		stores = append(stores, tk)
 	}
 	for _, tk := range stores {
-		if werr := tk.Wait(); werr != nil {
+		if werr := st.SettleRawMetricValues(t.Context(), tk); werr != nil {
 			t.Fatalf("RunRaw(%s): couldn't save the metric values: %v", name, werr)
 		}
 	}
@@ -2555,7 +2555,7 @@ func storeSteamChain(t *testing.T, st *store.Store, expr string, matchIDs []int6
 				stores = append(stores, tk)
 			}
 			for _, tk := range stores {
-				if werr := tk.Wait(); werr != nil {
+				if werr := st.SettleRawMetricValues(t.Context(), tk); werr != nil {
 					t.Fatalf("RunRaw(%s): couldn't save the metric values: %v", name, werr)
 				}
 			}

@@ -649,7 +649,11 @@ type UnitStamp struct {
 // apply's own transaction reads, and the writer applies in queue order, so
 // the stamp already sees every write enqueued before it. That is strictly
 // stronger than the metric read fence (which orders against the same ops),
-// so there is nothing to fence here.
+// so there is nothing to fence here. The wait for that op is the fence on
+// its own tenant and key (plan §7 step 8.1: no ticket waits in production —
+// FenceOps drives the queue up to the op, exactly what the old ticket Wait
+// did, and Ticket.State then reads the outcome: a dropped stamp read is the
+// error this used to return through Wait).
 func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	p := &stampUnitPayload{MetricID: metricID, Scope: scope, Stamp: UnitStamp{RunVersion: -1}}
 	tk, err := s.enqueue(writeback.Derived(
@@ -658,10 +662,31 @@ func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	if err != nil {
 		return UnitStamp{}, fmt.Errorf("couldn't read the metric's unit: %w", err)
 	}
-	if werr := tk.Wait(); werr != nil {
-		return UnitStamp{}, fmt.Errorf("couldn't read the metric's unit: %w", werr)
+	if err := s.settleOp(context.Background(), tk, "metric-stamp", ""); err != nil {
+		return UnitStamp{}, fmt.Errorf("couldn't read the metric's unit: %w", err)
 	}
 	return p.Stamp, nil
+}
+
+// settleOp fences on one op's own tenant and keys — FenceOps waits for
+// anything still queued under them (driving Manual mode's queue, as a
+// ticket wait did) — and then reads the op's outcome from its ticket.
+// FenceOps alone is not enough: a drop RESOLVED before the scan is out
+// of the queue and invisible to it, while the ticket still reports its
+// own op's outcome (the same two-window rule chainfence.go keeps tickets
+// for). The State read is ordered after the apply: resolution takes the
+// writer's mutex, which FenceOps took before returning.
+func (s *Store) settleOp(ctx context.Context, tk writeback.Ticket, tenant, key string) error {
+	if err := s.w.FenceOps(ctx, tenant, []string{key}); err != nil && !errors.Is(err, writeback.ErrDropped) {
+		return err
+	}
+	switch tk.State() {
+	case writeback.StateDropped:
+		return writeback.ErrDropped
+	case writeback.StateHalted:
+		return writeback.ErrHalted
+	}
+	return nil
 }
 
 // stampUnitPayload is StampUnit's op data: the unit to observe and — filled
@@ -834,27 +859,55 @@ type replaceRawValuesPayload struct {
 
 // replaceRawMetricValues is the one body both entries share; a nil stamp
 // skips the moved check. It enqueues the store as a Derived op (tenant
-// metric-values, keyed by unit — see unitKeyString) and waits for its
-// commit, so the store still precedes the return for every caller.
+// metric-values, keyed by unit — see unitKeyString) and then settles it
+// through SettleRawMetricValues — a fence on the op's write tables plus
+// the ticket's outcome (plan §7 step 8.1: no ticket wait in production) —
+// so the store still precedes the return for every caller.
 func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
 	tk, err := s.EnqueueRawMetricValues(metricID, metricVersion, scope, rows, stamp)
 	if err != nil {
 		return err
 	}
-	if werr := tk.Wait(); werr != nil {
+	if werr := s.SettleRawMetricValues(context.Background(), tk); werr != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", werr)
 	}
 	return nil
 }
 
-// EnqueueRawMetricValues is replaceRawMetricValues with the commit wait
+// SettleRawMetricValues waits for one enqueued metric-values store to
+// resolve and reports its outcome: it fences on metricValueOpWrites (the
+// op's own write tables — the fence waits for the op, and for every
+// other store to those tables acknowledged before it, which is the
+// batch a synchronous store used to wait out), then reads the ticket's
+// outcome (a drop RESOLVED before the fence's scan is out of the queue
+// and invisible to the fence, while the ticket still reports it —
+// ErrDropped is what the old Ticket.Wait returned for it). This is the
+// sanctioned shape for "observe my write" (plan §7 step 8.1): a fence on
+// the op's tables, never a ticket wait. RunRaw, the eager references and
+// the tests that batch stores take it; the read gate's own run path
+// never settles (plan 5.8).
+func (s *Store) SettleRawMetricValues(ctx context.Context, tk writeback.Ticket) error {
+	if err := s.Fence(ctx, metricValueOpWrites...); err != nil {
+		return err
+	}
+	switch tk.State() {
+	case writeback.StateDropped:
+		return writeback.ErrDropped
+	case writeback.StateHalted:
+		return writeback.ErrHalted
+	}
+	return nil
+}
+
+// EnqueueRawMetricValues is replaceRawMetricValues with the settle
 // factored out: the SAME Derived op (tenant, unit key, Writes and apply),
 // enqueued and returned as its ticket instead of waited on. A nil stamp
 // stores unconditionally (the ReplaceRawMetricValues path); a stamp takes
-// the moved check inside the apply (the stamped path). A caller that stores many units in a row collects the tickets and
-// waits once at the end, so the writer batches their commits — but the
-// wait is what surfaces the apply's error (ticket.Wait), so a batching
-// caller must not drop it.
+// the moved check inside the apply (the stamped path). A caller that
+// stores many units in a row collects the tickets and settles them once
+// at the end (SettleRawMetricValues), so the writer batches their
+// commits — but the settle is what surfaces the apply's outcome (a
+// dropped store), so a batching caller must not drop it.
 func (s *Store) EnqueueRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) (writeback.Ticket, error) {
 	p := &replaceRawValuesPayload{
 		MetricID: metricID, MetricVersion: metricVersion, Scope: scope,
@@ -1775,9 +1828,19 @@ func (s *Store) ReadyRounds() ([]RawRoundKey, error) {
 // The admission is an op (plan 2.8). CLASS: Derived — like every
 // Open-time write (plan 2.1): it re-runs on every Open until it has
 // nothing left to do. Unkeyed: the backfill is one statement sweep, not
-// a per-metric write to coalesce.
+// a per-metric write to coalesce. Like applySchema, the call ends with a
+// fence on the op's tables (plan §7 step 8.1): Open hands back a store
+// whose baseline writes have all committed — an empty queue, which the
+// Manual-mode tests use as their baseline — and a dropped backfill is
+// redone by the next Open.
 func (s *Store) backfillTouched() error {
-	return s.runOp(writeback.Derived("couldn't derive the touched tables", "", []string{"metrics"}, struct{}{}, applyBackfillTouched))
+	if err := s.runOp(writeback.Derived("couldn't derive the touched tables", "", []string{"metrics"}, struct{}{}, applyBackfillTouched)); err != nil {
+		return err
+	}
+	if err := s.Fence(context.Background(), "metrics"); err != nil {
+		return fmt.Errorf("couldn't derive the touched tables: %w", err)
+	}
+	return nil
 }
 
 // applyBackfillTouched derives and stores the touched set inside the

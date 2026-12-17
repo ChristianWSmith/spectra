@@ -148,7 +148,7 @@ const pluginCols = `id, name, version, path, hash, enabled, error, installed_at`
 // the call returns at the journal record's fsync.
 func (s *Store) UpsertPlugin(row PluginRow) error {
 	p := pluginUpsertOp{Row: row, out: &pluginUpsertResult{}}
-	if err := admitOp(s, "plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert, ackOnly); err != nil {
+	if err := admitOp(s, "plugin.upsert", "plugin.upsert", row.ID, []string{"plugins"}, p, applyPluginUpsert); err != nil {
 		return err
 	}
 	return nil
@@ -257,7 +257,7 @@ func (s *Store) SetPluginEnabledRow(id string, enabled bool) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("plugin.enable", "plugin.enable", id, []string{"plugins"}, p, applyPluginEnable), nil
-	}, ackOnly)
+	})
 }
 
 // DeletePluginRow removes one registry row (ErrNotFound when absent).
@@ -270,7 +270,7 @@ func (s *Store) DeletePluginRow(id string) error {
 			return writeback.Op{}, err
 		}
 		return writeback.Durable("plugin.delete", "plugin.delete", id, []string{"plugins"}, p, applyPluginDelete), nil
-	}, ackOnly)
+	})
 }
 
 // pluginRowReads is the registry row gate's read set (admit.go's
@@ -539,7 +539,7 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 		}
 		p.Runs = runs
 		return writeback.Durable("plugin.metrics.replace", "plugin.metrics.replace", pluginID, pluginMetricReplaceWrites, p, applyReplacePluginMetrics), nil
-	}, ackOnly)
+	})
 }
 
 // DeletePluginMetrics removes one plugin's metric rows (disable/remove).
@@ -548,7 +548,7 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 // acknowledgement and the fence carries the delete to every reader.
 func (s *Store) DeletePluginMetrics(pluginID string) error {
 	p := pluginMetricsDeleteOp{PluginID: pluginID, out: &pluginMetricsResult{}}
-	if err := admitOp(s, "plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics, ackOnly); err != nil {
+	if err := admitOp(s, "plugin.metrics.delete", "plugin.metrics.delete", pluginID, pluginMetricReplaceWrites, p, applyDeletePluginMetrics); err != nil {
 		return err
 	}
 	return nil
