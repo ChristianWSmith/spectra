@@ -761,36 +761,7 @@ func freshValueSQL(r freshRead) (string, []any) {
 	case scopeRef:
 		scope = refScopeSQL(r.binds)
 	}
-	// The live-scope tags (phase 4): a read names the window, map, side and
-	// baseline it wants, and every other read names '' for each, so a live
-	// row never reads as a unit of a non-live scope or of another window.
-	// A map-scoped statement's reference names its map as :map_name, which
-	// the reference's scope tags by (the map column), so a library-wide or
-	// other-map value never reads as this map's.
-	mapBind := "map"
-	mapUnitRef := false
-	if r.scope == scopeRef {
-		if _, ok := r.binds["map_name"]; ok {
-			mapBind = "map_name"
-			mapUnitRef = true
-		}
-	}
-	for _, t := range []struct{ col, bind string }{
-		{"window", "window"}, {"map", mapBind}, {"side", "side"}, {"baseline", "baseline"},
-	} {
-		if v, ok := r.binds[t.bind]; ok {
-			if t.col == "map" && mapUnitRef {
-				// A map-bound reference reads BOTH the upstream's own map unit
-				// (scope_map = the map) and the per-match rows it pools, which
-				// carry no map tag — a match row's unit is its match.
-				scope += " AND ((v.scope_map = '' AND v.match_id > 0) OR v.scope_map = " + spell(v) + ")"
-				continue
-			}
-			scope += " AND v.scope_" + t.col + " = " + spell(v)
-		} else {
-			scope += " AND v.scope_" + t.col + " = ''"
-		}
-	}
+	scope += liveTagClause(r.scope, r.binds, spell)
 
 	// The overlay units this read serves from memory instead (plan 5.7):
 	// their stored rows are excluded by FULL unit identity, so only that
@@ -851,6 +822,45 @@ func freshValueSQL(r freshRead) (string, []any) {
 		q += " AND v.metric_id IN (" + strings.Join(ph, ",") + ")"
 	}
 	return q + order, args
+}
+
+// liveTagClause is the live-scope tag conjunct every fresh-value read
+// appends (phase 4): a read names the window, map, side and baseline it
+// wants, and every other read names ” for each, so a live row never
+// reads as a unit of a non-live scope or of another window. A map-bound
+// reference names its map as :map_name, which the reference's scope
+// tags by (the map column), so a library-wide or other-map value never
+// reads as this map's. spell renders one bind (a positional read
+// appends its argument, a reference's named bind carries none); the
+// bound reference (MetricRefSQLBound) reuses this clause verbatim so
+// the two forms cannot drift.
+func liveTagClause(scope valueScope, binds map[string]sqlVal, spell func(sqlVal) string) string {
+	mapBind := "map"
+	mapUnitRef := false
+	if scope == scopeRef {
+		if _, ok := binds["map_name"]; ok {
+			mapBind = "map_name"
+			mapUnitRef = true
+		}
+	}
+	var out string
+	for _, t := range []struct{ col, bind string }{
+		{"window", "window"}, {"map", mapBind}, {"side", "side"}, {"baseline", "baseline"},
+	} {
+		if v, ok := binds[t.bind]; ok {
+			if t.col == "map" && mapUnitRef {
+				// A map-bound reference reads BOTH the upstream's own map unit
+				// (scope_map = the map) and the per-match rows it pools, which
+				// carry no map tag — a match row's unit is its match.
+				out += " AND ((v.scope_map = '' AND v.match_id > 0) OR v.scope_map = " + spell(v) + ")"
+				continue
+			}
+			out += " AND v.scope_" + t.col + " = " + spell(v)
+		} else {
+			out += " AND v.scope_" + t.col + " = ''"
+		}
+	}
+	return out
 }
 
 // refScopeSQL is the scope a metric('name') reference reads under, chosen
