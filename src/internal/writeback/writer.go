@@ -638,6 +638,19 @@ func (w *Writer) runBatch(batch []*entry) {
 		w.runOutsideTx(batch[0])
 		return
 	}
+	// The COMMIT-fault seam (plan 3.10, commitfault.go): consult the
+	// hook ONCE per batch, before BEGIN — the only point
+	// markerUpdateZeroRows can model its "marker row deleted before the
+	// batch begins" precondition (the batch's own transaction could not
+	// run a competing committed transaction while it holds the write
+	// lock). Every other kind choreographs the commit below with the
+	// kind returned here. Test builds only: commitFault costs a
+	// testing.Testing() bool read in production. batchSeq is the
+	// batch's planned marker seq (its last entry's seq).
+	fault := commitFault(batch[len(batch)-1].seq)
+	if fault == markerUpdateZeroRows {
+		w.deleteMarkerRowForFault()
+	}
 	// The apply context carries the in-apply marker: the transaction (and
 	// every statement in it) runs under it, which is part of what makes a
 	// fence from inside an apply detectable (plan 4.0, step 2.4).
@@ -722,7 +735,7 @@ func (w *Writer) runBatch(batch []*entry) {
 				durableSeq = e.seq
 			}
 		}
-		commitDur, commitErr = w.markAndCommit(tx, markerSeq, durableSeq)
+		commitDur, commitErr = w.markAndCommit(tx, markerSeq, durableSeq, fault)
 		// Crash injection (plan 7, step 3.7, "after the commit and
 		// before truncation"): the rows and both markers are durable
 		// (markAndCommit returned nil) and the journal still holds this
@@ -740,7 +753,19 @@ func (w *Writer) runBatch(batch []*entry) {
 		// production.
 		release()
 		if commitErr != nil && isBusy(commitErr) {
-			marker, markerOK, markerErr = w.readMarker()
+			// COMMIT-fault side effects (plan 3.10): the two BUSY
+			// kinds whose fault includes a marker manipulation do it
+			// here — the batch's transaction is already rolled back,
+			// so the pool's connection is free and the manipulation is
+			// its own committed transaction, exactly as the plan's
+			// table describes — and before the marker read they exist
+			// to influence.
+			w.applyMarkerFaultSideEffect(fault)
+			if err := markerReadFault(fault); err != nil {
+				markerErr = err
+			} else {
+				marker, markerOK, markerErr = w.readMarker()
+			}
 		}
 	} else {
 		_ = tx.Rollback()
@@ -912,7 +937,13 @@ func (w *Writer) beginOnce(ctx context.Context) (*sql.Tx, func(), error) {
 // forward by the `< ?` guards. A missing row or a backwards move
 // affects zero rows and is an integrity failure — rollback and halt,
 // never a no-op (plan 3.4).
-func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64) (time.Duration, error) {
+//
+// fault (plan 3.10, commitfault.go) wraps the commit itself when a
+// COMMIT fault is armed: the real COMMIT runs or a ROLLBACK runs in its
+// place, and the returned error is the synthetic one the table names.
+// With no fault armed the switch falls through to the plain tx.Commit()
+// a shipped binary always takes.
+func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64, fault commitFaultKind) (time.Duration, error) {
 	ctx := context.Background()
 	w.mu.Lock()
 	ready := w.markersReady
@@ -949,7 +980,38 @@ func (w *Writer) markAndCommit(tx *sql.Tx, markerSeq, durableSeq uint64) (time.D
 	// synchronous stops can reach (they fire before it or after it).
 	// Inert in production: one testing.Testing() read.
 	crashDuringCommit()
-	cerr := tx.Commit()
+	// The COMMIT-fault seam (plan 3.10): model the outcome the armed
+	// kind names. committedButErr and busyButCommitted run the REAL
+	// commit and then hand back a synthetic error, so the rows and both
+	// markers are durable while the writer sees a failure — the
+	// post-crash view of a WAL sync failure. The rollback kinds never
+	// call Commit at all: ROLLBACK instead, so nothing of the batch
+	// survives. busyMarkerReadFails behaves as busyRolledBack at the
+	// commit site; its marker read fails through the separate
+	// markerReadFault hook (plan 3.10's note).
+	var cerr error
+	switch fault {
+	case committedButErr:
+		cerr = tx.Commit()
+		if cerr == nil {
+			cerr = syntheticIOErrFSYNC()
+		}
+	case busyButCommitted:
+		cerr = tx.Commit()
+		if cerr == nil {
+			cerr = syntheticBusy()
+		}
+	case rolledBackErr:
+		_ = tx.Rollback()
+		cerr = syntheticIOErr()
+	case busyRolledBack, busyMarkerReadFails, busyMarkerMissing, busyMarkerUnexpected:
+		_ = tx.Rollback()
+		cerr = syntheticBusy()
+	default:
+		// commitFaultNone (and markerUpdateZeroRows, whose marker
+		// UPDATE failed before this point): the plain commit.
+		cerr = tx.Commit()
+	}
 	return time.Since(t0), cerr
 }
 
