@@ -3,10 +3,23 @@ package metrics
 // Plan 5.9 scenario 4: the upstream is PENDING in the overlay when the
 // dependent is requested. x's store op has not applied (Manual mode),
 // so y's read has to wait on it — through the metric read fence's
-// upstream-closure exclusion and the gate's FenceMetricUnits — and then
-// compute y against x's PERSISTED rows. The rows both reads serve must
-// equal what a synchronous store (the twin, every op applying as soon
-// as it is enqueued) produces for the same sequence.
+// upstream-closure exclusion (the freshness decision for a y unit waits
+// on every pending op of y's upstream closure, plan §5.1 item 4) — and
+// then compute y against x's PERSISTED rows. The rows both reads serve
+// must equal what a synchronous store (the twin, every op applying as
+// soon as it is enqueued) produces for the same sequence.
+//
+// Phase 9 (plan 9.1) re-ran this with the upstream-overlay binding on:
+// ensureInputs no longer calls FenceMetricUnits — it collects the
+// overlay rows instead — but this scenario's wait is the freshness
+// fence's, which the binding does not touch (a value that is behind
+// still computes; the binding only changes where a pending upstream's
+// rows come from). By the time y's statement runs, x's op has resolved
+// (the fence applied it, and y's StampUnit sits behind it in the
+// writer's queue), so x reads from metric_values exactly as before and
+// the assertions below stand unchanged. The shape where the binding
+// actually carries rows — y's OWN read computing the upstream — is
+// TestRefBindingMatchesPersisted's.
 
 import (
 	"strings"
