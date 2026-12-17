@@ -53,5 +53,8 @@ go.work.sum
 
 # stray `go build .` / `go build ./cmd/cs2find` output — see src/.gitignore
 
-# Session working doc — see AGENTS.md "The working doc"; never committed
+# Session board + working doc — the lead-developer session files (see
+# .claude/agents/lead-developer.md and .opencode/agents/lead-developer.md);
+# never committed, also listed in .git/info/exclude
 WORKING-DOC.md
+BOARD.json
