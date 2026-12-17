@@ -189,6 +189,42 @@ const DENYLIST_EXEMPT = {
     { text: 'the context window the search scans around a seed; the catalog records no measure of context around a fragment', kind: 'dev-tool-cli', why: 'optimizer report derivation text; dev-only tool, never app-rendered' },
     { text: 'parameterized seeds are discovery-round candidates; the catalog keeps no seed inventory', kind: 'dev-tool-cli', why: 'optimizer report derivation text; dev-only tool, never app-rendered' },
   ],
+  // The write-back plan's test-only injection seams (plan 3.7 / 5.9 / 3.10):
+  // the crash-point names are SPECTRA_TEST_CRASH_POINT's values and the
+  // SQLITE_* labels are what an injected COMMIT fault returns. Every hook
+  // reads testing.Testing() FIRST and returns before the env var is even
+  // touched, so in a shipped binary these strings are unreachable — never
+  // rendered by the app or by an export. The denylist match is the word
+  // "commit" (git tooling / SQL keyword), not user copy.
+  'internal/writeback/crashinject.go': [
+    {
+      text: 'after-commit',
+      kind: 'mechanism-token',
+      why: 'SPECTRA_TEST_CRASH_POINT value for the post-commit stop (plan 3.7) — test-only seam, inert in a shipped binary, never app-rendered',
+    },
+    {
+      text: 'inside-commit',
+      kind: 'mechanism-token',
+      why: 'SPECTRA_TEST_CRASH_POINT value for the in-commit stop (plan 5.9 scenario 3) — test-only seam, inert in a shipped binary, never app-rendered',
+    },
+  ],
+  'internal/writeback/commitfault.go': [
+    {
+      text: 'SQLITE_BUSY (injected commit fault)',
+      kind: 'code-syntax',
+      why: 'the synthetic error an injected COMMIT fault returns (plan 3.10) — the hook is testing.Testing()-gated, so this can never reach a caller, let alone a user',
+    },
+    {
+      text: 'SQLITE_IOERR_FSYNC (injected commit fault)',
+      kind: 'code-syntax',
+      why: 'same: a synthetic injected-fault label, unreachable outside tests',
+    },
+    {
+      text: 'SQLITE_IOERR (injected commit fault)',
+      kind: 'code-syntax',
+      why: 'same: a synthetic injected-fault label, unreachable outside tests',
+    },
+  ],
 };
 
 // Check A exemptions for the PREFIX rule (same shape as DENYLIST_EXEMPT): a
