@@ -90,7 +90,7 @@ func (s *Store) IsReadyMatch(matchID int64) (bool, error) {
 // ReadyMatchIDsForPlayer lists the ready matches a human player appears in,
 // ascending. A bot id yields none.
 func (s *Store) ReadyMatchIDsForPlayer(steamID string) ([]int64, error) {
-	return readyMatchIDsForPlayer(s.db, steamID)
+	return readyMatchIDsForPlayer(fencedQuerier{s}, steamID)
 }
 
 // The four "was this unit ever computed" probes below read metric_RUNS, not

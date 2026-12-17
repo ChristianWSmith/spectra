@@ -127,8 +127,15 @@ func writeDemo(t *testing.T, name, content string) string {
 func waitStatus(t *testing.T, st *store.Store, jobID int64, want string) models.Job {
 	t.Helper()
 	// A watchdog, not a speed limit: an import commits many times, and each
-	// commit waits for the disk.
-	deadline := time.Now().Add(60 * time.Second)
+	// commit waits for the disk. The budget is sized for IO SATURATION, not
+	// for an idle box: this test runs ~8.8 s isolated, but under a full
+	// parallel suite (`make test-full`, every package at once — the run
+	// that failed took 70.35 s wall and never reached "done" inside the old
+	// 60 s) the disk is saturated by sibling packages (internal/mappack
+	// alone ran 926 s in that battery) and a single import's commits queue
+	// behind it. 5 minutes clears the measured 60 s+ stall with headroom;
+	// a genuine pipeline hang still fails, just later.
+	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		jobs, err := st.ListJobs()
 		if err != nil {

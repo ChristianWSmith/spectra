@@ -47,7 +47,7 @@ func (s *Store) ReadyMatchMaps() ([]ReadyMatchMap, error) {
 // maps have a match set, and a workshop path such as "workshop/<id>/de_x" is
 // a different map name, not a copy of de_x. An unknown map is also empty.
 func (s *Store) ReadyMatchIDsForMap(mapID string) ([]int64, error) {
-	return readyMatchIDsForMap(s.db, mapID)
+	return readyMatchIDsForMap(fencedQuerier{s}, mapID)
 }
 
 // readyMatchForMapSQL is ReadyMatchIDsForMap's statement: the pool a map

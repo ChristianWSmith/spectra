@@ -128,18 +128,12 @@ var dbHandleExceptions = []dbException{
 	{file: "query_store.go", fn: "openRO", why: "openRO's PRAGMA database_list: reads no table rows (sqlTables gives a PRAGMA an empty set) and runs when the pool opens, before any op exists"},
 	{file: "journal.go", fn: "prepareJournal", why: "Open's pre-writer read: single-goroutine, before the first op is enqueued, on the only handle (the read pool does not exist yet)"},
 	{file: "journal.go", fn: "readMarkers", why: "Open's pre-writer read: same window as prepareJournal — nothing is pending to fence against"},
-	// The four entries below are NOT sanctioned: they pass the write
-	// handle to a shared rowQuerier helper, which is a read that never
-	// takes the fence (the pattern zoneset_store.go's fencedQuerier
-	// exists to avoid). They predate the fence conversion, are outside
-	// this step's footprint, and are reported as debt — listed here so
-	// they are PINNED (any NEW handle use fails) instead of hidden by a
-	// wider scope, and so removing one when it is converted is a
-	// deliberate edit to this list.
-	{file: "component_refs.go", fn: "IsBuiltinComponent", why: "known debt: unfenced read of components on the write handle (pre-fence leftover; convert to fencedQuerier{s})"},
-	{file: "maps_store.go", fn: "ReadyMatchIDsForMap", why: "known debt: unfenced read of matches on the write handle (pre-fence leftover; convert to s.query)"},
-	{file: "metric_read_gate.go", fn: "ReadyMatchIDsForPlayer", why: "known debt: unfenced read of the ready-match set on the write handle (pre-fence leftover; convert to s.query)"},
-	{file: "metric_scope.go", fn: "RebuildCareerForMatches", why: "known debt: the RMW read feeding RebuildCareerFor still runs on the write handle outside the op (step 1.2's marker class; moves into the op with it)"},
+	// The four pre-fence leftovers that used to be listed here as known
+	// debt (IsBuiltinComponent, ReadyMatchIDsForMap,
+	// ReadyMatchIDsForPlayer, RebuildCareerForMatches) were converted to
+	// fencedQuerier{s} — every one of them now takes the read fence
+	// before reading. Any NEW handle use outside the sanctioned sites
+	// above still fails.
 }
 
 // TestNoWriteHandleEscapeOutsideWriterAndReadPool fails on any use of
@@ -153,7 +147,11 @@ func TestNoWriteHandleEscapeOutsideWriterAndReadPool(t *testing.T) {
 	for _, name := range sortedFileNames(src.files) {
 		uses = append(uses, src.uses(src.files[name], name, "db")...)
 	}
-	if len(uses) < 8 {
+	// The floor catches a broken scan (a parser that sees nothing). It
+	// tracks the known sites: six today — openRO's PRAGMA, rdb's two
+	// fallbacks, Close, prepareJournal and readMarkers — after the four
+	// pre-fence leftovers were converted to fencedQuerier{s}.
+	if len(uses) < 6 {
 		t.Fatalf("only %d s.db uses found, want the known sites; the scan is broken", len(uses))
 	}
 	covered := make([]bool, len(dbHandleExceptions))
