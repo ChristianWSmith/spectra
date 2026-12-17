@@ -74,6 +74,14 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		if err := st.SaveExtracted(id, m); err != nil {
 			t.Fatalf("%s: SaveExtracted: %v", name, err)
 		}
+		// SaveExtracted is an ackOnly admission (admit.go): the call
+		// returns at its journal fsync, before the rows land. The oracle
+		// reads below go to a raw second connection that never fences, so
+		// settle the write first — in Manual mode the pending write would
+		// otherwise never apply and every table would read empty.
+		if err := st.Fence(context.Background(), "events", "chat", "sound_events", "generic_events"); err != nil {
+			t.Fatalf("%s: fence after SaveExtracted: %v", name, err)
+		}
 
 		got := library.ReplayEvents(m)
 		sizes, docDir := writeReplaySidecarDocs(t, got, name)
