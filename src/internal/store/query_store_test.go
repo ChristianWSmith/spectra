@@ -250,25 +250,41 @@ func TestRunReadOnlyConnectionIsImmutable(t *testing.T) {
 // TestRunReadOnlyTimeout: the recursive-CTE bomb is interrupted server-side
 // (driver progress handler + sqlite3_interrupt on ctx deadline — see the
 // file doc of query_store.go) around the timeout, far under the +1 s slack.
+// The slack is measured on the MINIMUM of three repetitions: the parallel
+// suite saturates the box, and one sample of "500 ms wall-clock timeout +
+// interrupt latency" can ride that contention; a genuinely broken or slow
+// interrupt is slow on every repetition, so its minimum still busts the
+// budget.
 func TestRunReadOnlyTimeout(t *testing.T) {
 	s := openROFileStore(t)
 	const timeout = 500
-	start := time.Now()
-	_, err := s.RunReadOnly(
-		`WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`,
-		nil, 1, timeout,
-	)
-	el := time.Since(start)
-	if err == nil {
-		t.Fatal("CTE bomb completed, want timeout error")
+	const reps = 3
+	best := time.Duration(1<<63 - 1)
+	samples := make([]string, reps)
+	for i := 0; i < reps; i++ {
+		start := time.Now()
+		_, err := s.RunReadOnly(
+			`WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`,
+			nil, 1, timeout,
+		)
+		el := time.Since(start)
+		if err == nil {
+			t.Fatalf("rep %d: CTE bomb completed, want timeout error", i+1)
+		}
+		if !strings.Contains(err.Error(), "timeout") {
+			t.Errorf("rep %d: err = %v, want timeout message", i+1, err)
+		}
+		samples[i] = el.Round(time.Millisecond).String()
+		if el < best {
+			best = el
+		}
 	}
-	if !strings.Contains(err.Error(), "timeout") {
-		t.Errorf("err = %v, want timeout message", err)
+	if best > timeout+1000*time.Millisecond {
+		t.Errorf("interrupt took %s at best of %d reps (%s), want ≤ %dms + 1s slack",
+			best.Round(time.Millisecond), reps, strings.Join(samples, " "), timeout)
 	}
-	if el > timeout+1000*time.Millisecond {
-		t.Errorf("interrupt took %s, want ≤ %dms + 1s slack", el, timeout)
-	}
-	t.Logf("recursive-CTE bomb interrupted after %s (timeout %dms)", el.Round(time.Millisecond), timeout)
+	t.Logf("recursive-CTE bomb interrupted after %s (timeout %dms, best of %d reps: %s)",
+		best.Round(time.Millisecond), timeout, reps, strings.Join(samples, " "))
 }
 
 // TestRunConsoleCancelInterruptsAndWordsTheFailure: the console's own

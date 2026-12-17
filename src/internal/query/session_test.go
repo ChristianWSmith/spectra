@@ -377,6 +377,29 @@ func TestSessionSchema(t *testing.T) {
 
 // TestConsoleTypicalQuery measures console latency on the seed
 // (target ms-level for typical queries).
+//
+// Statistic: the MINIMUM of three repetitions per query, against the
+// same < 1 s threshold a single wall-clock sample used to carry.
+// Measured, not guessed:
+//
+//   - quiet box: every query lands at 45–113 ms across three
+//     consecutive runs. Measured warm-up effect: the first repetition
+//     of a query is mildly and inconsistently slower when it shows at
+//     all (+7–46 ms across three runs, ties elsewhere) and never near
+//     the threshold — the minimum discards it naturally, so no separate
+//     discarded warm-up sample is needed;
+//   - full-suite load: `make test-full` runs the store and metrics
+//     packages in parallel and saturates the box; the same test then
+//     logged 697 ms (passing) and 1.49–1.96 s (failing) for these very
+//     queries — one sample measured CPU share and writer scheduling
+//     (contention), not the query.
+//
+// Min-of-3 keeps the guard honest: a query that is genuinely slower
+// than 1 s on a quiet machine is slower than 1 s on EVERY repetition,
+// so its minimum is still ≥ 1 s and the test still fails. Only the
+// contention noise — which does not repeat across all three samples —
+// falls out. The log line prints every sample with the winning one
+// marked, so a future failure shows the spread it judged on.
 func TestConsoleTypicalQuery(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
@@ -385,16 +408,30 @@ func TestConsoleTypicalQuery(t *testing.T) {
 		"SELECT p.name, SUM(es.entry_kills) AS k FROM player_streaks es JOIN players p ON p.match_id = es.match_id AND p.steam_id = es.steam_id GROUP BY es.steam_id ORDER BY k DESC",
 		"SELECT round, COUNT(*) FROM kill_tags WHERE kind = 'opening' GROUP BY round ORDER BY round",
 	}
+	const reps = 3
 	for _, q := range queries {
-		start := time.Now()
-		res := runRecorded(s, q)
-		el := time.Since(start)
-		if res.Err != "" {
-			t.Fatalf("query %q: %s", q, res.Err)
+		var best time.Duration
+		var bestRows int
+		bestRep := -1
+		samples := make([]string, reps)
+		for i := 0; i < reps; i++ {
+			start := time.Now()
+			res := runRecorded(s, q)
+			el := time.Since(start)
+			if res.Err != "" {
+				t.Fatalf("query %q (rep %d): %s", q, i+1, res.Err)
+			}
+			samples[i] = el.Round(time.Millisecond).String()
+			if bestRep < 0 || el < best {
+				best, bestRep, bestRows = el, i, res.RowCount
+			}
 		}
-		t.Logf("console query rows=%-4d %s :: %s", res.RowCount, el.Round(time.Millisecond), q)
-		if el >= time.Second {
-			t.Errorf("typical query took %s, want ms-level (< 1s)", el)
+		samples[bestRep] += "*" // the sample the assertion judges on
+		t.Logf("console query rows=%-4d %s :: %s (best of %d reps: %s)",
+			bestRows, best.Round(time.Millisecond), q, reps, strings.Join(samples, " "))
+		if best >= time.Second {
+			t.Errorf("typical query took %s at best of %d reps (%s), want ms-level (< 1s)",
+				best.Round(time.Millisecond), reps, strings.Join(samples, " "))
 		}
 	}
 }

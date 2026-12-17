@@ -83,36 +83,51 @@ func TestDevSlowApplySwitch(t *testing.T) {
 		t.Fatalf("Durable apply took %s, want at least the %s delay", d, delay)
 	}
 
-	// (b) A Derived apply does not wait for it.
-	_, err = w.Enqueue(writeback.Derived("slow-apply-switch", "derived", nil, 2, slowApplyNoop))
-	if err != nil {
-		t.Fatalf("enqueue derived: %v", err)
+	// (b) A Derived apply does not wait for it. Best of three fences: the
+	// parallel suite saturates the box, and one slow sample would measure
+	// that contention (writer scheduling) rather than the switch. A
+	// Derived apply that DID wait the delay is ≥ delay on every
+	// repetition, so the minimum still fails it.
+	bestDerived := time.Duration(1<<63 - 1)
+	for i := 0; i < 3; i++ {
+		if _, err := w.Enqueue(writeback.Derived("slow-apply-switch", "derived", nil, 2, slowApplyNoop)); err != nil {
+			t.Fatalf("enqueue derived: %v", err)
+		}
+		start = time.Now()
+		if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
+			t.Fatalf("fence derived: %v", err)
+		}
+		if d := time.Since(start); d < bestDerived {
+			bestDerived = d
+		}
 	}
-	start = time.Now()
-	if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
-		t.Fatalf("fence derived: %v", err)
-	}
-	if d := time.Since(start); d >= delay {
-		t.Fatalf("Derived apply waited %s, want less than the %s delay", d, delay)
+	if bestDerived >= delay {
+		t.Fatalf("Derived apply waited %s (best of 3), want less than the %s delay", bestDerived, delay)
 	}
 	if err := w.Close(); err != nil {
 		t.Fatalf("close writer: %v", err)
 	}
 
 	// (c) An unset (or invalid) value delays nothing: with the switch
-	// cleared, a fresh writer's Durable apply does not wait.
+	// cleared, a fresh writer's Durable apply does not wait. Best of
+	// three fences — the same contention reasoning as (b).
 	writeback.SetSlowApply(0)
 	w = writeback.New(db, writeback.Options{Mode: writeback.Deferred})
-	_, err = w.Enqueue(writeback.Durable("slow-apply-switch", "durable-off", "", nil, 3, slowApplyNoop))
-	if err != nil {
-		t.Fatalf("enqueue durable (switch off): %v", err)
+	bestOff := time.Duration(1<<63 - 1)
+	for i := 0; i < 3; i++ {
+		if _, err := w.Enqueue(writeback.Durable("slow-apply-switch", "durable-off", "", nil, 3, slowApplyNoop)); err != nil {
+			t.Fatalf("enqueue durable (switch off): %v", err)
+		}
+		start = time.Now()
+		if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
+			t.Fatalf("fence durable (switch off): %v", err)
+		}
+		if d := time.Since(start); d < bestOff {
+			bestOff = d
+		}
 	}
-	start = time.Now()
-	if err := w.Fence(context.Background(), []string{writeback.AllTables}, nil); err != nil {
-		t.Fatalf("fence durable (switch off): %v", err)
-	}
-	if d := time.Since(start); d >= delay {
-		t.Fatalf("Durable apply with the switch off waited %s, want less than %s", d, delay)
+	if bestOff >= delay {
+		t.Fatalf("Durable apply with the switch off waited %s (best of 3), want less than %s", bestOff, delay)
 	}
 	_ = w.Close()
 }
