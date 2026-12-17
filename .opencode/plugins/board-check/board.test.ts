@@ -10,8 +10,9 @@ test("clean board passes with no problems (queue checks ran)", () => {
     tracked: [],
     boardExists: true,
     docExists: true,
-    boardText: json([{ id: "w1", status: "running", blocked_by: [] }]),
+    boardText: json([{ id: "w1", status: "running", worktree: "/wt/w1", blocked_by: [] }]),
     inFlight: 1,
+    worktreeExists: () => true,
   })
   assert.deepStrictEqual(result.problems, [])
   assert.strictEqual(result.queueChecked, true)
@@ -24,6 +25,7 @@ test("neither file present is a silent pass (the hook exits without a nudge)", (
     docExists: false,
     boardText: null,
     inFlight: 0,
+    worktreeExists: () => true,
   })
   assert.deepStrictEqual(result.problems, [])
   assert.strictEqual(result.queueChecked, false)
@@ -36,6 +38,7 @@ test("tracked BOARD.json and WORKING-DOC.md are a problem naming both files", ()
     docExists: true,
     boardText: json([]),
     inFlight: 0,
+    worktreeExists: () => true,
   })
   assert.equal(result.problems.length, 1)
   assert.match(result.problems[0], /BOARD\.json WORKING-DOC\.md must stay untracked/)
@@ -49,6 +52,7 @@ test("WORKING-DOC.md without BOARD.json is a problem", () => {
     docExists: true,
     boardText: null,
     inFlight: 0,
+    worktreeExists: () => true,
   })
   assert.equal(result.problems.length, 1)
   assert.match(result.problems[0], /WORKING-DOC\.md exists but BOARD\.json does not/)
@@ -62,6 +66,7 @@ test("tracked problems accumulate into the missing-board block (no suffix)", () 
     docExists: true,
     boardText: null,
     inFlight: 0,
+    worktreeExists: () => true,
   })
   assert.equal(result.problems.length, 2)
   assert.strictEqual(result.queueChecked, false)
@@ -75,6 +80,7 @@ test("invalid board JSON is reported as an invalid board", () => {
     docExists: true,
     boardText: "not json",
     inFlight: 0,
+    worktreeExists: () => true,
   })
   assert.equal(result.problems.length, 1)
   assert.match(result.problems[0], /^BOARD\.json is invalid: .*\. Fix it, then re-check the board\.$/)
@@ -106,6 +112,7 @@ test("a ready queued item is reported as unblocked but not launched", () => {
     docExists: true,
     boardText: json([{ id: "w1", status: "queued", stage: "research", blocked_by: [] }]),
     inFlight: 0,
+    worktreeExists: () => true,
   })
   assert.equal(result.problems.length, 1)
   assert.match(result.problems[0], /^Unblocked but not launched: w1\. Launch each one now and mark it running\./)
@@ -127,25 +134,71 @@ test("owner questions and open ids block; done ids do not", () => {
     docExists: true,
     boardText: board,
     inFlight: 1,
+    worktreeExists: () => true,
   })
   // w1 blocked by owner, w2 blocked only by a done item → ready, w4 blocked by running
   assert.equal(result.problems.length, 1)
   assert.match(result.problems[0], /^Unblocked but not launched: w2\./)
 })
 
-test("running items beyond the in-flight subagent count are a problem", () => {
+// Direction A: a running item is stale only when its DECLARED worktree is
+// gone from disk. The old `running.length > inFlight` count comparison was
+// removed because a subagent waiting on a long background command is between
+// turns and stops counting as in-flight while its work is live (see the
+// comment at the check in board.ts before ever restoring it).
+
+test("a running item with a live worktree is never stale, even with 0 in flight (the reported false positive)", () => {
   const board = json([
-    { id: "w1", status: "running" },
-    { id: "w2", status: "running" },
+    { id: "w-latency", status: "running", worktree: "/wt/w-latency" },
+    { id: "w-battery", status: "queued", blocked_by: ["w-latency"] },
   ])
-  const tooFew = checkBoard({ tracked: [], boardExists: true, docExists: true, boardText: board, inFlight: 1 })
-  assert.equal(tooFew.problems.length, 1)
+  const result = checkBoard({
+    tracked: [],
+    boardExists: true,
+    docExists: true,
+    boardText: board,
+    inFlight: 0,
+    worktreeExists: () => true,
+  })
+  assert.deepStrictEqual(result.problems, [])
+  assert.strictEqual(result.queueChecked, true)
+})
+
+test("a running item whose declared worktree is gone is stale", () => {
+  const board = json([
+    { id: "w1", status: "running", worktree: "/wt/w1" },
+    { id: "w2", status: "running", worktree: "/wt/gone" },
+  ])
+  const result = checkBoard({
+    tracked: [],
+    boardExists: true,
+    docExists: true,
+    boardText: board,
+    inFlight: 0,
+    worktreeExists: (p) => p === "/wt/w1",
+  })
+  assert.equal(result.problems.length, 1)
   assert.match(
-    tooFew.problems[0],
-    /^2 item\(s\) marked running \(w1, w2\) but only 1 subagent\(s\) in flight\. Move the finished work to its next stage, or mark it done if it is integrated and verified\.$/,
+    result.problems[0],
+    /^w2 marked running but their worktree is gone\. If the work is integrated and verified, mark it done — otherwise the worktree is the recovery record and should exist\.$/,
   )
-  const enough = checkBoard({ tracked: [], boardExists: true, docExists: true, boardText: board, inFlight: 2 })
-  assert.deepStrictEqual(enough.problems, [])
+  // The live-worktree sibling is not named in the message.
+  assert.ok(!result.problems[0].includes("w1"))
+  assert.strictEqual(result.queueChecked, true)
+  assert.match(nudgeText(result), /Update BOARD\.json before ending the turn\.$/)
+})
+
+test("a running item with no worktree field (lead-owned work) is never stale", () => {
+  const board = json([{ id: "w-lead", status: "running" }])
+  const result = checkBoard({
+    tracked: [],
+    boardExists: true,
+    docExists: true,
+    boardText: board,
+    inFlight: 0,
+    worktreeExists: () => false, // even a hostile probe: no declared worktree, no claim
+  })
+  assert.deepStrictEqual(result.problems, [])
 })
 
 test("a deadlock (every queued item blocked by another queued item) is a problem", () => {
@@ -153,7 +206,14 @@ test("a deadlock (every queued item blocked by another queued item) is a problem
     { id: "w1", status: "queued", blocked_by: ["w2"] },
     { id: "w2", status: "queued", blocked_by: ["w1"] },
   ])
-  const result = checkBoard({ tracked: [], boardExists: true, docExists: true, boardText: board, inFlight: 0 })
+  const result = checkBoard({
+    tracked: [],
+    boardExists: true,
+    docExists: true,
+    boardText: board,
+    inFlight: 0,
+    worktreeExists: () => true,
+  })
   assert.equal(result.problems.length, 1)
   assert.match(
     result.problems[0],
@@ -163,7 +223,14 @@ test("a deadlock (every queued item blocked by another queued item) is a problem
 
 test("an owner-blocked queue alone is NOT a deadlock", () => {
   const board = json([{ id: "w1", status: "queued", blocked_by: ["owner: ship it?"] }])
-  const result = checkBoard({ tracked: [], boardExists: true, docExists: true, boardText: board, inFlight: 0 })
+  const result = checkBoard({
+    tracked: [],
+    boardExists: true,
+    docExists: true,
+    boardText: board,
+    inFlight: 0,
+    worktreeExists: () => true,
+  })
   assert.deepStrictEqual(result.problems, [])
 })
 
@@ -181,6 +248,7 @@ test("in-flight subagents with no running item on the board are a problem (rever
     docExists: true,
     boardText: json([]),
     inFlight: 2,
+    worktreeExists: () => true,
   })
   assert.equal(none.problems.length, 1)
   assert.match(none.problems[0], /^2 subagent\(s\) in flight but no item marked running\./)
@@ -191,6 +259,7 @@ test("in-flight subagents with no running item on the board are a problem (rever
     docExists: true,
     boardText: json([{ id: "w1", status: "running" }]),
     inFlight: 2,
+    worktreeExists: () => true,
   })
   assert.equal(partial.problems.length, 1)
   assert.match(
@@ -204,6 +273,7 @@ test("in-flight subagents with no running item on the board are a problem (rever
     docExists: true,
     boardText: json([{ id: "w1", status: "running" }]),
     inFlight: 1,
+    worktreeExists: () => true,
   })
   assert.deepStrictEqual(balanced.problems, [])
 })

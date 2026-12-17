@@ -29,6 +29,11 @@ export interface CheckInput {
   boardText: string | null
   /** Subagent (child) sessions currently in flight for this session. */
   inFlight: number
+  /**
+   * Does a declared worktree path still exist on disk? Supplied by the host
+   * (`index.ts`), because this module stays filesystem-free by contract.
+   */
+  worktreeExists: (path: string) => boolean
 }
 
 export interface CheckResult {
@@ -135,13 +140,46 @@ export function checkBoard(input: CheckInput): CheckResult {
         "record the blocking item id or 'owner: <question>' in blocked_by.",
     )
   }
-  if (running.length > input.inFlight) {
+  // Direction A — a RUNNING item is stale only when the worktree it DECLARES
+  // is gone from disk. The worktree is the recovery record (README), so
+  // "retired the worktree but never marked the item done" is provable, and a
+  // paused agent's still-existing worktree can never false-positive.
+  //
+  // The previous rule compared counts (`running.length > input.inFlight`) and
+  // was wrong: `inFlight` counts child sessions MID-TURN, while `running`
+  // means dispatched-not-yet-reported-done. A subagent that returns a progress
+  // prompt and then waits on a long background command is BETWEEN turns — it
+  // is dropped from the in-flight set and stops counting while its work is
+  // very much in progress (observed live: 3 modified files plus a `go test`
+  // process still running, nudged as "0 subagent(s) in flight"). The two
+  // counts can never be reconciled from the API — measured, do not restore
+  // the comparison:
+  //   1. `opencode api get /api/session` still lists child sessions hours
+  //      after their agents finished — sessions are NOT removed on
+  //      completion, so "the session exists" is not a completion signal;
+  //   2. every one of those sessions — finished or live — reports
+  //      `outcome: "succeeded"` — `outcome` is per-turn, not per-task;
+  //   3. `Session.Info` exposes no task-completion field at all
+  //      (`id, parentID, fork, projectID, agent, model, cost, tokens,
+  //      outcome, time, title, subpath, metadata, permissions, revert,
+  //      location`), and `time.idle`/`updated` look identical for a paused
+  //      and a finished agent.
+  // An item with NO `worktree` field (lead-owned work, e.g. a battery the
+  // lead runs itself with no subagent) is deliberately never nudged by this
+  // direction: the plugin cannot observe lead-owned work — no subagent, no
+  // worktree — and the session-start summary reports board state anyway.
+  const staleRunning = running.filter(
+    (i) => typeof i.worktree === "string" && !input.worktreeExists(i.worktree as string),
+  )
+  if (staleRunning.length > 0) {
     problems.push(
-      `${running.length} item(s) marked running (${running.map((i) => i.id).join(", ")}) but only ` +
-        `${input.inFlight} subagent(s) in flight. Move the finished work to its next stage, ` +
-        "or mark it done if it is integrated and verified.",
+      `${staleRunning.map((i) => i.id).join(", ")} marked running but their worktree is gone. ` +
+        "If the work is integrated and verified, mark it done — otherwise the worktree is the recovery record and should exist.",
     )
   }
+  // Direction B (inFlight > running) stays a plain count comparison: an
+  // executing child session is ground truth — it is mid-turn right now, and
+  // every dispatch must be recorded on the board.
   if (input.inFlight > running.length) {
     const detail =
       running.length > 0

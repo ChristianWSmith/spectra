@@ -221,7 +221,14 @@ export default Plugin.define({
         if ((await sessionFacts(id))?.parent === sessionID) inFlight++
       }
 
-      const result = checkBoard({ tracked, boardExists, docExists, boardText, inFlight })
+      const result = checkBoard({
+        tracked,
+        boardExists,
+        docExists,
+        boardText,
+        inFlight,
+        worktreeExists: (p) => existsSync(p),
+      })
       if (result.problems.length === 0) return
 
       nudgeCycle.set(sessionID, "awaiting")

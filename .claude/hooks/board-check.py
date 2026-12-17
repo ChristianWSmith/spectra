@@ -95,7 +95,8 @@ if error:
 
 open_ids = {i["id"] for i in items if i["status"] != "done"}
 queued = [i for i in items if i["status"] == "queued"]
-running = [i["id"] for i in items if i["status"] == "running"]
+running_items = [i for i in items if i["status"] == "running"]
+running = [i["id"] for i in running_items]
 
 
 def on_owner(item):
@@ -112,11 +113,29 @@ if ready:
         "Unblocked but not launched: " + ", ".join(ready)
         + ". Launch each one now and mark it running. If one really is blocked, "
         "record the blocking item id or 'owner: <question>' in blocked_by.")
-if len(running) > len(agents):
+# Direction A — a running item is stale only when the worktree it DECLARES is
+# gone from disk (the worktree is the recovery record). The old count
+# comparison `len(running) > len(agents)` was a false positive: agents counts
+# subagents MID-TURN, while running means dispatched-not-yet-reported-done —
+# a subagent waiting on a long background command is between turns and stops
+# counting while its work is live. The two counts cannot be reconciled from
+# the API (child sessions persist after their agents finish, every one of them
+# reports outcome "succeeded" because outcome is per-turn, and Session.Info
+# has no task-completion field) — see the comment at the check in
+# .opencode/plugins/board-check/board.ts. An item with no worktree field
+# (lead-owned work) is never nudged here: the hook cannot observe it, and the
+# session-start summary reports board state anyway.
+stale = [i["id"] for i in running_items
+         if isinstance(i.get("worktree"), str)
+         and not os.path.isdir(i["worktree"])]
+if stale:
     problems.append(
-        f"{len(running)} item(s) marked running ({', '.join(running)}) but only "
-        f"{len(agents)} subagent(s) in flight. Move the finished work to its next "
-        "stage, or mark it done if it is integrated and verified.")
+        f"{', '.join(stale)} marked running but their worktree is gone. If the "
+        "work is integrated and verified, mark it done — otherwise the "
+        "worktree is the recovery record and should exist.")
+# Direction B (agents > running) stays a plain count comparison: an executing
+# subagent is ground truth — it is mid-turn right now, and every dispatch must
+# be recorded on the board.
 if len(agents) > len(running):
     detail = (f"only {len(running)} item(s) marked running "
               f"({', '.join(running)})" if running else "no item marked running")

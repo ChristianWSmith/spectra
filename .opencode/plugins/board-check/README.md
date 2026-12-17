@@ -25,8 +25,11 @@ built from the session execution lifecycle:
 | exit 2 / JSON `decision: block` | `ctx.session.synthetic({ sessionID, text })`, logged as `[board-check] nudged …` |
 
 Everything else — the `git ls-files` untracked guard, the missing-board /
-invalid-board / shape checks, the ready · running-vs-in-flight · deadlock
-checks, the reverse dispatch check (subagents in flight with no `running`
+invalid-board / shape checks, the ready · stale-running-worktree · deadlock
+checks (a running item is nudged only when the worktree it declares is gone —
+a paused subagent's live worktree never trips it; see board.ts for why the old
+running-vs-in-flight count comparison was removed), the reverse dispatch
+check (subagents in flight with no `running`
 item on the board — the board is the recovery record), and the exact
 wording of every reason — lives in `board.ts`, a direct port of the
 Python, and is pinned by `board.test.ts`.
