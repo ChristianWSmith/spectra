@@ -39,14 +39,21 @@ type Options struct {
 	BatchBudget time.Duration
 	// OnApplied runs after a batch commits, once per applied op, off the
 	// writer's lock: (op, seq, nil). Overlay compare-and-delete (plan 4.8)
-	// hangs off it.
+	// hangs off it. No fence or ticket wait on that op returns until this
+	// callback has returned (the callback-ordering rule, releaseAfter),
+	// so a callback must not fence the writer itself — it would wait on
+	// the release that follows it.
 	OnApplied func(Op, uint64, error)
 	// OnDrop runs when a Derived op fails its retry (and for an op
 	// discarded at Close, with a nil error): (op, seq, the apply error).
+	// No fence or ticket wait on that op returns until this callback has
+	// returned (the callback-ordering rule, releaseAfter) — a settle
+	// that reports the drop can assume the tenant recorded it.
 	OnDrop func(Op, uint64, error)
 	// OnError runs for the Durable op whose retry failure halts the
 	// writer: (op, seq, the apply error). There is no Unblock: recovery
-	// is a restart, which replays the journal (plan 4.2).
+	// is a restart, which replays the journal (plan 4.2). The failed
+	// op's waiters release after this callback, like OnDrop's.
 	OnError func(Op, uint64, error)
 	// OnAuditViolation receives a Writes-audit failure (step 2.9) in
 	// place of the default reporter, which panics on the writer
@@ -501,13 +508,34 @@ func (w *Writer) unindexLocked(e *entry) {
 	}
 }
 
-// resolveLocked moves an entry to a terminal state, unindexes it, removes
-// it from the queue and closes its done channel plus, transitively, the
-// channels of every op it superseded — a superseded op finishes only when
-// its replacement does (plan 4.8).
+// resolveLocked moves an entry to a terminal state and releases its
+// waiters at once: markLocked followed by releaseLocked. It is for a
+// resolution with NO tenant callback to order against (Close's discard,
+// which fires none). The run paths that fire OnApplied/OnDrop/OnError
+// mark first, run those callbacks off the lock and release only after
+// them (releaseAfter), so no fence can observe the resolution before
+// the tenant recorded it — see releaseAfter.
 func (w *Writer) resolveLocked(e *entry, st State) {
+	if w.markLocked(e, st) {
+		w.releaseLocked(e)
+	}
+}
+
+// markLocked is the state half of a resolution: it moves the entry to
+// its terminal state and counts the stat, leaving the queue and index
+// positions and the open done channel to releaseLocked. Until that
+// release the entry stays visible to every fence and its waiters stay
+// blocked (the callback-ordering rule: a waiter never observes a
+// resolution the tenant has not recorded yet). It reports false for an
+// entry that is closed, already terminal, or superseded — never
+// applies, never re-resolves.
+func (w *Writer) markLocked(e *entry, st State) bool {
 	if e.closed || e.state == StateSuperseded {
-		return // already resolved, or replaced: never applies
+		return false
+	}
+	switch e.state {
+	case StateApplied, StateDropped, StateHalted:
+		return false // already terminal
 	}
 	e.state = st
 	switch st {
@@ -516,9 +544,68 @@ func (w *Writer) resolveLocked(e *entry, st State) {
 	case StateDropped:
 		w.stats.Dropped++
 	}
+	return true
+}
+
+// markAllLocked marks every entry it can and returns the ones it did —
+// the set releaseAfter must release.
+func (w *Writer) markAllLocked(entries []*entry, st State) []*entry {
+	marked := make([]*entry, 0, len(entries))
+	for _, e := range entries {
+		if w.markLocked(e, st) {
+			marked = append(marked, e)
+		}
+	}
+	return marked
+}
+
+// releaseLocked is the waiter-release half of a resolution: unindex,
+// dequeue and close the entry's done channel plus, transitively, the
+// channels of every op it superseded — a superseded op finishes only
+// when its replacement does (plan 4.8). markLocked's counterpart, run
+// exactly once per marked entry, after that resolution's callbacks.
+func (w *Writer) releaseLocked(e *entry) {
+	if e.closed {
+		return
+	}
 	w.unindexLocked(e)
 	w.queue = slices.DeleteFunc(w.queue, func(x *entry) bool { return x == e })
 	w.closeChainLocked(e)
+}
+
+// releaseAfter returns the deferred release of the entries markLocked
+// resolved: it goes into the callback slice AFTER that resolution's
+// callbacks, so when it runs — off the lock, re-taking it for the
+// unindex/dequeue/close — every tenant callback ahead of it has
+// returned. This is what makes Fence/Settle a read-your-writes
+// primitive for the callbacks' side effects: waiters observe the
+// resolution only once the tenant has recorded it (the store reads its
+// own drop record the moment Settle returns). Callbacks run off the
+// lock by contract (Options), so this is the only piece that needs it
+// back — and a callback must not fence the writer itself: it would be
+// waiting on the release that follows it.
+func (w *Writer) releaseAfter(entries []*entry) func() {
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		for _, e := range entries {
+			w.releaseLocked(e)
+		}
+	}
+}
+
+// closeAfter is releaseAfter's sibling for an op whose terminal state is
+// StateHalted: a halted op STAYS in the queue (haltLocked's rule — a
+// later FenceOps still finds it and reports the halt), so only its done
+// channel is deferred until the callbacks ahead of it have run.
+func (w *Writer) closeAfter(entries []*entry) func() {
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		for _, e := range entries {
+			w.closeChainLocked(e)
+		}
+	}
 }
 
 // closeChainLocked closes e's done channel and, transitively, the done
@@ -794,11 +881,10 @@ func (w *Writer) runBatch(batch []*entry) {
 	case commitErr == nil:
 		w.stats.Batches++
 		w.stats.Commit.record(commitDur)
-		for _, e := range applied {
-			w.resolveLocked(e, StateApplied)
-		}
+		marked := w.markAllLocked(applied, StateApplied)
 		w.prevBatchSeq = markerSeq
 		after = append(after, w.appliedCallbacks(applied)...)
+		after = append(after, w.releaseAfter(marked))
 	case errors.As(commitErr, &mk):
 		// The marker update failed or affected no rows: an integrity
 		// failure. The transaction is already rolled back; halt without
@@ -867,8 +953,8 @@ func (w *Writer) runOutsideTx(e *entry) {
 	if err != nil {
 		after = w.handleFailureLocked([]*entry{e}, 0, err)
 	} else {
-		w.resolveLocked(e, StateApplied)
-		after = w.appliedCallbacks([]*entry{e})
+		marked := w.markAllLocked([]*entry{e}, StateApplied)
+		after = append(w.appliedCallbacks([]*entry{e}), w.releaseAfter(marked))
 	}
 	w.mu.Unlock()
 	for _, f := range after {
@@ -1061,7 +1147,8 @@ func (e markerError) Unwrap() error { return e.err }
 // retried one at a time, in order); anything else — a read error, a
 // missing row, an unexpected value — means the outcome was never
 // established, so the writer halts without retrying any op. It returns
-// the OnApplied callbacks to fire off the lock.
+// the OnApplied callbacks to fire off the lock, followed by the deferred
+// waiter release that must run after them.
 func (w *Writer) classifyBusyLocked(ops []*entry, batchSeq, marker uint64, markerOK bool, markerErr error) []func() {
 	switch {
 	case markerErr != nil:
@@ -1070,11 +1157,10 @@ func (w *Writer) classifyBusyLocked(ops []*entry, batchSeq, marker uint64, marke
 		w.haltLocked(fmt.Errorf("writeback: the batch (seq %d) transaction hit BUSY and the batch marker row is missing", batchSeq))
 	case marker == batchSeq:
 		// The batch committed: its ops are applied and never retried.
-		for _, e := range ops {
-			w.resolveLocked(e, StateApplied)
-		}
+		marked := w.markAllLocked(ops, StateApplied)
 		w.prevBatchSeq = batchSeq
-		return w.appliedCallbacks(ops)
+		out := w.appliedCallbacks(ops)
+		return append(out, w.releaseAfter(marked))
 	case marker == w.prevBatchSeq:
 		// The batch rolled back: its ops go back to the head of the
 		// queue and are retried one at a time, in order.
@@ -1090,7 +1176,12 @@ func (w *Writer) classifyBusyLocked(ops []*entry, batchSeq, marker uint64, marke
 // handleFailureLocked ends the batch at a savepoint failure (plan 4.2):
 // the ops before the failure have committed, the failed op is retried
 // once alone before anything behind it runs, and on that retry's failure
-// a Derived op is dropped while a Durable op halts the writer.
+// a Derived op is dropped while a Durable op halts the writer. The
+// failure's callbacks (OnError/OnDrop) are returned to fire off the
+// lock, followed by the failed op's deferred waiter release — its done
+// channel stays open until those have run (the callback-ordering rule),
+// so a settle returns ErrDropped/ErrHalted only after the tenant
+// recorded the outcome.
 func (w *Writer) handleFailureLocked(batch []*entry, failIdx int, failErr error) []func() {
 	failed := batch[failIdx]
 	failed.attempts++
@@ -1098,18 +1189,26 @@ func (w *Writer) handleFailureLocked(batch []*entry, failIdx int, failErr error)
 	if failed.attempts >= 2 {
 		op, seq := failed.op, failed.seq
 		if op.Class == ClassDurable {
+			// Halt the writer, but release this op's waiters only after
+			// OnError below: pre-marking it halted takes it out of
+			// haltLocked's sweep (which closes the OTHER queued ops
+			// outright — they have no callback to order against)
+			// without changing what its ticket or a fence reports.
+			w.markLocked(failed, StateHalted)
 			if w.opts.OnError != nil {
 				f := w.opts.OnError
 				after = append(after, func() { f(op, seq, failErr) })
 			}
 			w.haltLocked(fmt.Errorf("writeback: durable op tenant=%q key=%q seq=%d failed its retry: %w", op.Tenant, op.Key, seq, failErr))
+			after = append(after, w.closeAfter([]*entry{failed}))
 			return after
 		}
-		w.resolveLocked(failed, StateDropped) // counts Stats.Dropped
+		w.markLocked(failed, StateDropped) // counts Stats.Dropped
 		if w.opts.OnDrop != nil {
 			f := w.opts.OnDrop
 			after = append(after, func() { f(op, seq, failErr) })
 		}
+		after = append(after, w.releaseAfter([]*entry{failed}))
 		return after
 	}
 	// First failure: retry alone before anything behind it runs.
@@ -1204,7 +1303,15 @@ func (w *Writer) DurablePending() int {
 	defer w.mu.Unlock()
 	n := 0
 	for _, e := range w.queue {
-		if e.op.Class == ClassDurable {
+		if e.op.Class != ClassDurable {
+			continue
+		}
+		// A resolved-but-not-yet-released entry (its callbacks are
+		// still running) is not pending: only an op short of a
+		// terminal state counts — pending, started, or halted, which
+		// never applies but is acknowledged.
+		switch e.state {
+		case StatePending, StateStarted, StateHalted:
 			n++
 		}
 	}
@@ -1320,13 +1427,17 @@ func (w *Writer) Stats() Stats {
 // Fence waits until every op acknowledged before this call whose Writes
 // overlap tables — and every op queued before the newest of those — has
 // resolved (applied, dropped, or superseded with its replacement
-// resolved). skip may exclude ops from the wait set; ops enqueued after
-// the call are never added, so a steady stream of new work cannot starve
-// the fence. It returns nil when everything resolved, ErrHalted if
-// anything it waits on is halted, and ctx's error on cancel. A dropped
-// op does not fail the plain table fence: its tables are exactly as they
-// were before the attempt, a consistent state an ordinary read may serve.
-// A table list containing AllTables waits on every pending op.
+// resolved). Resolved means the tenant's callbacks for that outcome have
+// returned (releaseAfter): a wait never exposes a resolution the tenant
+// has not recorded yet, which is what makes a fence the read-your-writes
+// primitive for OnApplied/OnDrop side effects. skip may exclude ops from
+// the wait set; ops enqueued after the call are never added, so a steady
+// stream of new work cannot starve the fence. It returns nil when
+// everything resolved, ErrHalted if anything it waits on is halted, and
+// ctx's error on cancel. A dropped op does not fail the plain table
+// fence: its tables are exactly as they were before the attempt, a
+// consistent state an ordinary read may serve. A table list containing
+// AllTables waits on every pending op.
 func (w *Writer) Fence(ctx context.Context, tables []string, skip func(Op) bool) error {
 	w.AssertNotInApply(ctx)
 	w.mu.Lock()
@@ -1354,24 +1465,26 @@ func (w *Writer) Fence(ctx context.Context, tables []string, skip func(Op) bool)
 			}
 		}
 		if !found {
-			// The table index holds only queued ops: admitLocked
+			// The table index holds only PENDING ops: admitLocked
 			// unindexes an op when it marks it started (so it can no
-			// longer be superseded), which leaves an in-flight batch
-			// invisible here. A started op was acknowledged before this
-			// call and has not resolved, so the fence owes it its wait
-			// (plan 4.8) — and one whose batch then HALTED is already
-			// unindexed with its state moved to StateHalted
-			// (haltLocked), still owed the same wait, whose outcome is
-			// ErrHalted: a fence over a queue of only started-then-
-			// halted ops must report the halt, never pass the read as
-			// settled. Started ops are always a prefix of the queue
-			// (admission takes from the head, new ops append at the
-			// tail), so when the index DID find a pending op,
-			// collectLocked below already includes every started op.
+			// longer be superseded), and releaseLocked — which runs
+			// only after the resolution's tenant callbacks — takes a
+			// resolved op out of both the index and the queue. An op
+			// acknowledged before this call but not RELEASED yet is
+			// therefore invisible above and still owed the wait (plan
+			// 4.8): a started one, a halted one (started-then-halted),
+			// or a resolved one whose OnApplied/OnDrop is still
+			// running — its tables are not settled for a reader until
+			// that has returned. Scanning every queue entry
+			// overlapping the tables covers all of them; found == false
+			// already proved no PENDING overlap is missing from the
+			// index, so the scan can only add entries further along,
+			// where waiting is the safe direction. (When the index DID
+			// find a pending op, collectLocked below already includes
+			// every started, halted or marked-unreleased op: admission
+			// takes from the head, so all of them are a prefix of the
+			// queue with seqs below the newest pending one.)
 			for _, e := range w.queue {
-				if e.state != StateStarted && e.state != StateHalted {
-					continue
-				}
 				for _, t := range tables {
 					if slices.Contains(e.op.Writes, t) {
 						consider(e)
