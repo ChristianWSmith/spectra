@@ -694,7 +694,7 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	}
 	rc.stack[key] = true
 	defer delete(rc.stack, key)
-	blocked, err := g.ensureInputs(rc, p, sc)
+	blocked, binds, err := g.ensureInputs(rc, p, sc)
 	if err != nil {
 		f.err = err
 		return err
@@ -713,9 +713,23 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 		f.err = err
 		return err
 	}
+	// Settle the bound upstream rows now that the stamp has taken its
+	// place in the writer's queue (plan 9.1): the upstream's store op was
+	// enqueued before it, so by the time the stamp applied that op has
+	// resolved — its rows are either in metric_values (bind dropped, the
+	// persisted arm reads them), still represented by a newer overlay
+	// entry (re-bound, the replacement's rows), or DROPPED with a store
+	// failure recorded (the §4.4 chaining rule: the dependent fails with
+	// the upstream named, exactly as FenceMetricUnits made it fail).
+	binds, err = g.settleRefBinds(binds)
+	if err != nil {
+		f.err = fmt.Errorf("couldn't compute metric %q: %w", p.row.Name, err)
+		return f.err
+	}
 	ctx, release := g.scope(context.Background(), p.row.ID)
 	defer release()
 	ctx = withUnitStamp(ctx, stamp)
+	ctx = withRefBinds(ctx, binds)
 	// The metric starts computing: report it (its first report is its stage
 	// change, and the read's Done will name it).
 	if !rc.reported[p.row.ID] {
@@ -747,27 +761,37 @@ func (g *ReadGate) overlayFresh(p *unitPlan, sc store.RawScope) (bool, error) {
 }
 
 // ensureInputs makes fresh every upstream unit that p's metric() references
-// read under sc. A failure names both metrics: the dependent is not computed,
+// read under sc, and collects the overlay rows of those units whose store
+// op is still pending (plan 9.1) — the dependent's statement binds them
+// through json_each instead of waiting for their commit, which is what the
+// FenceMetricUnits call here used to do. What provides that wait's
+// ordering guarantee now: the upstream's store op is enqueued before the
+// dependent's StampUnit, the writer applies in queue order and the stamp
+// waits for its own apply, so the statement only ever runs once the
+// upstream's op has resolved; the §4.4 drop detection the fence also
+// carried is settleRefBinds', after the stamp.
+// A failure names both metrics: the dependent is not computed,
 // so nothing is stored for it. It reports blocked=true (no error) when an
 // upstream unit was REFUSED for its analysis — the dependent must not run
 // either, or it would read that unit's stale rows as NULLs and store a
 // partial value stamped fresh.
-func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) (bool, error) {
+func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) (bool, map[string][]store.RefBind, error) {
+	var pending map[string][]store.RefBind
 	for _, name := range p.refs {
 		up, ok := rc.byName[name]
 		if !ok {
-			return false, fmt.Errorf("couldn't compute metric %q: it reads %q, which is not a metric", p.row.Name, name)
+			return false, nil, fmt.Errorf("couldn't compute metric %q: it reads %q, which is not a metric", p.row.Name, name)
 		}
 		if rc.blocked[up.ID] {
-			return false, fmt.Errorf("couldn't compute metric %q: it reads %q, which is held", p.row.Name, name)
+			return false, nil, fmt.Errorf("couldn't compute metric %q: it reads %q, which is held", p.row.Name, name)
 		}
 		upPlan, err := g.plan(rc, up)
 		if err != nil {
-			return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			return false, nil, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
 		}
 		units, err := g.upstreamUnits(upPlan, sc)
 		if err != nil {
-			return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			return false, nil, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
 		}
 		for _, usc := range units {
 			if up.Enabled {
@@ -776,27 +800,97 @@ func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) (bo
 				err = g.requireFresh(rc, upPlan, usc)
 			}
 			if errors.Is(err, errUnitPending) {
-				return true, nil
+				return true, nil, nil
 			}
 			if err != nil {
-				return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+				return false, nil, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
 			}
 			if rc.pending[unitKey(upPlan.row.ID, usc)] {
-				return true, nil
+				return true, nil, nil
 			}
-			// The upstream's rows must be IN THE DATABASE before this
-			// dependent's SQL runs: its metric('…') reference reads
-			// metric_values through SQL (plan §5.1 item 4). The upstream
-			// was just settled, so its store op may still be queued — wait
-			// for that exact unit op now (plan 5.6). ErrDropped fails the
-			// dependent with the upstream named, exactly as an upstream
-			// compute failure does (§4.4's chaining rule).
-			if err := g.st.FenceMetricUnits(context.Background(), up.ID, []store.RawScope{usc}); err != nil {
-				return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			// Bind the unit's rows when a store op for it is still
+			// pending (plan 9.1): the reference reads them from the
+			// bound JSON arm rather than waiting for the commit. A unit
+			// with no entry needs no bind — its rows are already in
+			// metric_values (or it was never computed, and the
+			// persisted arm yields no row, as before).
+			if b, ok := g.st.RefBindFor(up.ID, usc, up.Touched); ok {
+				if pending == nil {
+					pending = map[string][]store.RefBind{}
+				}
+				pending[name] = append(pending[name], b)
 			}
 		}
 	}
-	return false, nil
+	return false, pending, nil
+}
+
+// settleRefBinds re-reads the collected overlay entries once the
+// dependent unit's stamp has taken its place in the writer's queue
+// (plan 9.1). By then the upstream's store op — enqueued before the
+// stamp — has resolved, so each entry is in one of three states:
+//
+//   - still present, or replaced by a newer compute's entry: bind the
+//     CURRENT rows, so a supersede hands the statement the replacement's
+//     rows — but only while RefBindFresh (the canonical single-snapshot
+//     predicate, stamps axis included) still answers them; a stale
+//     entry drops the bind and the unit reads from metric_values;
+//   - gone with a recorded store failure: the op DROPPED and its rows
+//     will never be persisted — the §4.4 chaining rule fails the
+//     dependent with the upstream named, which is exactly what
+//     FenceMetricUnits's ErrDropped did, now carrying the store's own
+//     error instead of only the fact of the drop;
+//   - gone without a failure: the op APPLIED. The bind stays (the
+//     statement's guard decides at its own snapshot whether the bound
+//     rows still answer; when they do not, the persisted arm reads the
+//     committed rows), so the bound form is exercised on the same rows
+//     the persisted path serves either way.
+//
+// A drop that leaves no record (a discard at shutdown) reads like an
+// apply; the dependent's own store is refused by the closing writer
+// there anyway.
+func (g *ReadGate) settleRefBinds(pending map[string][]store.RefBind) (map[string][]store.RefBind, error) {
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	out := make(map[string][]store.RefBind, len(pending))
+	for name, list := range pending {
+		for _, b := range list {
+			cur, ok := g.st.RefBindRefresh(b)
+			if !ok {
+				// The entry is gone: its op resolved. A recorded store
+				// failure means it DROPPED — §4.4: the dependent fails
+				// with the upstream named, as FenceMetricUnits's
+				// ErrDropped did, carrying the store's own error. No
+				// record means it APPLIED: the rows are in
+				// metric_values, and the bind simply stands (the
+				// statement's guard arbitrates at its own snapshot).
+				if err := g.st.MetricStoreFailure(b.MetricID, b.Scope); err != nil {
+					return nil, fmt.Errorf("it reads %q: %w", name, err)
+				}
+				out[name] = append(out[name], b)
+				continue
+			}
+			b = cur
+			// The full single-snapshot freshness check, stamps axis
+			// included (RefBindFresh's doc): a bind whose entry a mark,
+			// a version bump or a stamp move invalidated during the
+			// enqueue window is dropped, so the unit reads from
+			// metric_values — the fence path's answer.
+			fresh, err := g.st.RefBindFresh(b)
+			if err != nil {
+				return nil, fmt.Errorf("it reads %q: %w", name, err)
+			}
+			if !fresh {
+				continue
+			}
+			out[name] = append(out[name], b)
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
 }
 
 // errUnitPending marks the one refusal requireFresh can return instead of an

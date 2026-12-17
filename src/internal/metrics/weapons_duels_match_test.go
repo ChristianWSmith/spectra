@@ -217,7 +217,11 @@ func runWeaponDuelsSeed(t *testing.T, st *store.Store, name string) map[string]*
 			args = append(args, sql.Named("match_id", int64(1)))
 		}
 	}
-	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
+	q, _, rerr := rewriteRawRefsBound(expr, g, nil)
+	if rerr != nil {
+		t.Fatalf("rewrite %s: %v", name, rerr)
+	}
+	out, err := st.QueryMetric(t.Context(), q, args)
 	if err != nil {
 		t.Fatalf("run %s: %v", name, err)
 	}

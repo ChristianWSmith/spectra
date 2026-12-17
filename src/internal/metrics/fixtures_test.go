@@ -2433,7 +2433,11 @@ func rawPreviewSteamRows(t *testing.T, st *store.Store, expr, steam string) []st
 			args = append(args, sql.Named("steam_id", steam))
 		}
 	}
-	res, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
+	q, _, rerr := rewriteRawRefsBound(expr, g, nil)
+	if rerr != nil {
+		t.Fatalf("rewrite %q: %v", expr, rerr)
+	}
+	res, err := st.QueryMetric(t.Context(), q, args)
 	if err != nil {
 		t.Fatalf("run %q (steam %q): %v", expr, steam, err)
 	}

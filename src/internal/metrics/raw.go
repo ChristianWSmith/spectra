@@ -194,17 +194,74 @@ func RefNames(g Gate) []string {
 	return out
 }
 
-// rewriteRawRefs replaces every metric('name') construct in expr with the
-// subquery that reads the stored value for the statement's scope (see
-// store.MetricRefSQL). It works from the gate's byte spans, last first, so
-// earlier offsets stay valid.
-func rewriteRawRefs(expr string, g Gate) string {
+// maxRefBindUnits caps how many pending upstream units ONE statement
+// binds (plan 9.1). Each bound unit adds a json_each arm, a
+// NOT-exclusion and three or four scalar subqueries, and SQLite refuses
+// a statement past its subquery-nesting limit (measured while building
+// this: a dependent with a heavy base statement fails above roughly two
+// hundred subqueries) and its expression depth. Beyond the cap the
+// reference keeps the plain read: the statement's own fence (QueryMetric)
+// resolves the unbound pending ops before it runs, so those units read
+// from metric_values exactly as the unbound path does — the cap changes
+// how much of the wait the binding removes, never which value is read.
+const maxRefBindUnits = 16
+
+// rewriteRawRefsBound replaces every metric('name') construct in expr
+// with the subquery that reads the stored value for the statement's
+// scope (see store.MetricRefSQL). It works from the gate's byte spans,
+// last first, so earlier offsets stay valid. pending (plan 9.1) carries,
+// per referenced metric name, the overlay units to bind: a name with
+// pending rows takes the bound form (store.MetricRefSQLBound) and its
+// JSON parameters ride back out beside the statement's own. A nil
+// pending map (the sweep, the preview, the tests) is the plain unbound
+// rewrite. The named parameters are one per reference occurrence and
+// pending unit, so each appears exactly once in the text.
+func rewriteRawRefsBound(expr string, g Gate, pending map[string][]store.RefBind) (string, []any, error) {
 	out := expr
+	var args []any
+	budget := maxRefBindUnits
+	// Last first, so earlier offsets stay valid. The occurrence index is
+	// the ref's position in the gate's list — stable per statement — and
+	// makes each JSON parameter name unique.
 	for i := len(g.Refs) - 1; i >= 0; i-- {
 		r := g.Refs[i]
-		out = out[:r.Start] + store.MetricRefSQL(r.Name, g.Binds) + out[r.End:]
+		repl := store.MetricRefSQL(r.Name, g.Binds)
+		if binds := pending[r.Name]; len(binds) > 0 && budget > 0 {
+			if len(binds) > budget {
+				binds = binds[:budget]
+			}
+			budget -= len(binds)
+			s, named, err := store.MetricRefSQLBound(r.Name, g.Binds, binds, i)
+			if err != nil {
+				return "", nil, err
+			}
+			repl, args = s, append(named, args...)
+		}
+		out = out[:r.Start] + repl + out[r.End:]
 	}
-	return out
+	return out, args, nil
+}
+
+// refBindsKey carries the read gate's collected upstream overlay rows
+// into ComputeRaw (plan 9.1), the way unitStampKey carries the stamp:
+// the run seam passes a context and nothing else.
+type refBindsKey struct{}
+
+// withRefBinds attaches the pending upstream units' overlay rows to ctx
+// so the reference rewrite binds them.
+func withRefBinds(ctx context.Context, pending map[string][]store.RefBind) context.Context {
+	if len(pending) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, refBindsKey{}, pending)
+}
+
+// refBindsFrom reads the bound upstream units off ctx (nil when the read
+// took none — the sweep, the preview and every unbound run keep the
+// plain reference read).
+func refBindsFrom(ctx context.Context) map[string][]store.RefBind {
+	pending, _ := ctx.Value(refBindsKey{}).(map[string][]store.RefBind)
+	return pending
 }
 
 // MetricNamePattern is the one rule for a metric's name. A plugin manifest, a user save and
@@ -416,7 +473,12 @@ func ComputeRaw(ctx context.Context, st *store.Store, metricID int64, version in
 			args = append(args, sql.Named("baseline", scope.Baseline))
 		}
 	}
-	res, err := st.QueryMetric(ctx, rewriteRawRefs(expr, g), args)
+	q, refArgs, err := rewriteRawRefsBound(expr, g, refBindsFrom(ctx))
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, refArgs...)
+	res, err := st.QueryMetric(ctx, q, args)
 	if err != nil {
 		return nil, err
 	}
