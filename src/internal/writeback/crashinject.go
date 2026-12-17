@@ -66,6 +66,17 @@ const (
 	// commit starts (mid-batch) or after it returns (after-commit).
 	// Plan 5.9 scenario 3, "killed during commit".
 	CrashInsideCommit = "inside-commit"
+	// CrashAfterFault stops right after an armed COMMIT fault has
+	// executed its FULL choreography — the fake commit or rollback,
+	// the marker side effects and the marker read — and before the
+	// writer classifies the outcome: the state the fault left on disk,
+	// with the halt not yet processed (plan 3.10's "a SIGKILL right
+	// after the fault").
+	CrashAfterFault = "after-fault"
+	// CrashAfterHalt stops right after a halt has been processed —
+	// the writer marked halted and every pending entry closed — before
+	// the closing callbacks run (plan 3.10's "right after the halt").
+	CrashAfterHalt = "after-halt"
 )
 
 // crashMarker is the line the hook prints before it stops, so the

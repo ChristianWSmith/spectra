@@ -551,6 +551,11 @@ func (w *Writer) haltLocked(err error) {
 		}
 	}
 	w.cond.Broadcast()
+	// Crash injection (plan 3.10, "right after the halt"): the halt is
+	// fully processed — state set, every pending entry closed — and the
+	// fault's on-disk state is what a restart will find. Inert in
+	// production: one testing.Testing() read through crashAt.
+	crashAt(CrashAfterHalt)
 }
 
 // ---- the run loop ----
@@ -772,6 +777,12 @@ func (w *Writer) runBatch(batch []*entry) {
 		occupancy = time.Since(beginStart)
 		release()
 	}
+	// Crash injection (plan 3.10, "right after the fault"): the armed
+	// fault's full choreography is done — the fake commit or rollback,
+	// the marker side effects and the marker read — and the
+	// classification below (the halt) has not run. Inert unless
+	// SPECTRA_TEST_CRASH_POINT names this point.
+	crashAt(CrashAfterFault)
 
 	var after []func()
 	w.mu.Lock()
