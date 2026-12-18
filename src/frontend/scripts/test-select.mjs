@@ -62,14 +62,15 @@ const posix = (p) => p.split(path.sep).join('/')
 
 // The baseline is the merge point with main unless the caller names one: a
 // branch (or its worktree) plus its working tree is what a developer means by
-// "my changes". Unreadable git state is never read as "nothing changed": the
-// caller turns it into a full run.
+// "my changes". If no baseline can be established at all, that is missing
+// information — the caller turns it into a full run, never into "no changes".
 function resolveBase(repo, explicit) {
   if (explicit) return { base: explicit, ok: true }
-  const r = git(repo, ['merge-base', 'HEAD', 'main'])
-  if (r.status === 0 && r.out.trim()) return { base: r.out.trim(), ok: true }
-  const head = git(repo, ['rev-parse', 'HEAD'])
-  return { base: head.out.trim(), ok: head.status === 0 }
+  for (const candidate of ['main', 'origin/main']) {
+    const r = git(repo, ['merge-base', 'HEAD', candidate])
+    if (r.status === 0 && r.out.trim()) return { base: r.out.trim(), ok: true }
+  }
+  return { base: null, ok: false }
 }
 
 function changeSet(repo, base) {
@@ -272,7 +273,7 @@ function feIndex(frontend) {
   const fsReaders = new Set(
     entries.filter((f) => /(?:readFileSync|readdirSync|readFile|createReadStream|existsSync|openSync)\s*\(/.test(text.get(f))),
   )
-  return { files, text, entries, entrySet, reverse, deps, opaque, fsReaders, repoRoot }
+  return { text, entries, entrySet, reverse, opaque, fsReaders }
 }
 
 // Positive evidence that one test is affected by one changed file:
@@ -474,10 +475,12 @@ function computePlan({ repo = DEFAULT_REPO, profile = 'fast', base, force = fals
   if (go.mode === 'closure') commands.push(`go test -short -timeout 60m ${go.packages.join(' ')}`)
   if (go.mode === 'all') commands.push('go test -short -timeout 60m ./...')
   if (fe.mode === 'selected' || fe.mode === 'all') {
-    const unit = fe.mode === 'all' ? '<all unit tests>' : fe.unit.join(' ')
-    const dom = fe.mode === 'all' ? '<all DOM harnesses>' : fe.dom.join(' ')
-    if (fe.mode === 'all' || fe.unit.length > 0) commands.push(`node scripts/gen-builtin-sources.mjs && node --test ${unit}`)
-    if (fe.mode === 'all' || fe.dom.length > 0) commands.push(`node scripts/test-dom.mjs ${dom}`)
+    // Printed the way they run: the frontend commands with cwd src/frontend.
+    const rel = (list) => list.map((p) => posix(path.relative(frontend, path.join(repo, p))))
+    const unit = fe.mode === 'all' ? '<all unit tests>' : rel(fe.unit).join(' ')
+    const dom = fe.mode === 'all' ? '<all DOM harnesses>' : rel(fe.dom).join(' ')
+    if (fe.mode === 'all' || fe.unit.length > 0) commands.push(`(cd frontend && node scripts/gen-builtin-sources.mjs && node --test ${unit})`)
+    if (fe.mode === 'all' || fe.dom.length > 0) commands.push(`(cd frontend && node scripts/test-dom.mjs ${dom})`)
   }
 
   const fallbacks = []
@@ -636,20 +639,9 @@ function runFullWithoutSelection(repo) {
   return status
 }
 
-export {
-  classify,
-  changeSet,
-  resolveBase,
-  parseGoList,
-  goPlan,
-  feIndex,
-  fePlan,
-  computePlan,
-  renderPlan,
-  isFeTest,
-  coLocated,
-  DEFAULT_REPO,
-}
+// Exported for scripts/test-select.test.mjs; the CLI below is the only
+// production entry point.
+export { classify, parseGoList, goPlan, feIndex, fePlan, renderPlan, isFeTest, coLocated, DEFAULT_REPO }
 
 // ------------------------------------------------------------------ CLI ----
 
@@ -801,11 +793,16 @@ function runSelection(dir, plan) {
         if (m) failures.add(`unit:${m[1].trim()}`)
       }
     }
-    const dom = fe.mode === 'all' ? null : fe.dom.map((p) => feArg(p, dir, frontend))
-    const r = sh('node', ['scripts/test-dom.mjs', ...(dom || [])], { cwd: frontend })
-    for (const line of `${r.out}\n${r.err}`.split('\n')) {
-      const m = line.match(/^\s*FAIL\s+(\S+)/)
-      if (m) failures.add(`dom:${m[1]}`)
+    // Harnesses run directly rather than through scripts/test-dom.mjs: the
+    // audit compares against commits where the runner has no subset form yet,
+    // and a harness's own verdict (exit status, FAIL/UNCAUGHT lines) is what
+    // the runner itself judges on.
+    const domAll = fs.readdirSync(path.join(frontend, 'test')).filter((f) => f.endsWith('.dom.mjs')).sort()
+    const dom = fe.mode === 'all' ? domAll : fe.dom.map((p) => feArg(p, dir, frontend))
+    for (const f of dom) {
+      const r = sh('node', [f], { cwd: frontend })
+      const out = `${r.out}\n${r.err}`
+      if (r.status !== 0 || /^\s*FAIL\b|UNCAUGHT/m.test(out)) failures.add(`dom:${path.basename(f)}`)
     }
   }
   return { failures }

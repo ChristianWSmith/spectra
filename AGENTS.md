@@ -42,7 +42,7 @@ make build-assets   # regenerate platform metadata from build/config.yml
 make test           # go test -short ./...   (CI's test command)
 make test-auto-fast # vet + lint + the tests the change set selects, speed-first profile
 make test-auto      # vet + lint + the tests the change set selects, confidence-first profile
-make test-select    # print that selection plan (PROFILE=fast|normal, JSON=1); runs nothing
+make test-select    # print that selection plan (PROFILE=fast|normal, JSON=1, VERBOSE=1); runs nothing
 make lint           # golangci-lint via go tool; version lives in go.mod
 make fmt            # gofmt -w .
 make vet            # go vet ./...
@@ -143,8 +143,9 @@ nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
   config, docs, manifests, fixtures), unreadable git state, a file outside
   every package, or a source file no edge reaches → that language's full test
   set. Every fallback taken is listed in the plan.
-- **`make test-select [PROFILE=fast|normal] [JSON=1]`** prints the plan and
-  runs nothing (no gates, no tests) — the diagnostic surface. `JSON=1` is the
+- **`make test-select [PROFILE=fast|normal] [JSON=1] [VERBOSE=1]`** prints
+  the plan and runs nothing (no gates, no tests) — the diagnostic surface.
+  `VERBOSE=1` lists every selected and excluded test file; `JSON=1` is the
   machine-readable form for agents: read `fallbacks` and escalate to
   `make test-full` when it is non-empty.
 - **Accuracy is measured, not assumed**: `node frontend/scripts/test-select.mjs --audit 5`

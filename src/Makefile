@@ -144,7 +144,7 @@ test-full: | frontend/dist
 # is information, not missing information. FORCE=1 runs everything, BASE=<ref>
 # re-baselines, JSON=1 on test-select emits the machine-readable plan.
 test-select:
-	node frontend/scripts/test-select.mjs --profile $(if $(PROFILE),$(PROFILE),fast) $(if $(JSON),--json) $(if $(FORCE),--force) $(if $(BASE),--base $(BASE))
+	node frontend/scripts/test-select.mjs --profile $(if $(PROFILE),$(PROFILE),fast) $(if $(JSON),--json) $(if $(FORCE),--force) $(if $(BASE),--base $(BASE)) $(if $(VERBOSE),--verbose)
 
 test-auto-fast: | frontend/dist
 	node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) $(if $(BASE),--base $(BASE))
