@@ -724,6 +724,7 @@ function audit({ audit: n, repo }) {
       const selected = runSelection(dir, plan)
       const everything = runSelection(dir, fullPlanFor(dir, parent))
       const misses = [...everything.failures].filter((f) => !selected.failures.has(f)).sort()
+      const missDetails = Object.fromEntries(misses.map((m) => [m, everything.detail.get(m) ?? '']))
       const row = {
         sha: short,
         subject: git(dir, ['log', '--format=%s', '-1']).out.trim(),
@@ -733,10 +734,11 @@ function audit({ audit: n, repo }) {
         fullFailures: [...everything.failures].sort(),
         selectedFailures: [...selected.failures].sort(),
         misses,
+        missDetails,
       }
       rows.push(row)
       console.log(`\naudit ${short}: full failures=${row.fullFailures.length} selected failures=${row.selectedFailures.length} MISSED=${misses.length}`)
-      for (const m of misses) console.log(`   MISSED: ${m}`)
+      for (const m of misses) console.log(`   MISSED: ${m} — ${missDetails[m] || 'no detail'}`)
     } finally {
       git(repo, ['worktree', 'remove', '--force', dir])
       sh('rm', ['-rf', dir])
@@ -770,16 +772,17 @@ function runSelection(dir, plan) {
   const src = path.join(dir, 'src')
   const frontend = path.join(src, 'frontend')
   const failures = new Set()
+  const detail = new Map() // failure id -> the line that explains it
   // package main embeds frontend/dist; a fresh worktree has none (same stub
   // `make test` creates).
   if (!fs.existsSync(path.join(frontend, 'dist'))) sh('make', ['frontend/dist'], { cwd: src })
 
   if (plan.go.mode === 'closure') {
     const r = sh('go', ['test', '-short', '-timeout', '60m', '-json', ...plan.go.packages], { cwd: src })
-    collectGoFailures(r.out, failures)
+    collectGoFailures(r.out, failures, detail)
   } else if (plan.go.mode === 'all') {
     const r = sh('go', ['test', '-short', '-timeout', '60m', '-json', './...'], { cwd: src })
-    collectGoFailures(r.out, failures)
+    collectGoFailures(r.out, failures, detail)
   }
 
   const fe = plan.frontend
@@ -790,34 +793,57 @@ function runSelection(dir, plan) {
       const r = sh('node', ['--test', '--test-reporter=tap', ...unit], { cwd: frontend })
       for (const line of `${r.out}\n${r.err}`.split('\n')) {
         const m = line.match(/^not ok \d+ - (.*)$/)
-        if (m) failures.add(`unit:${m[1].trim()}`)
+        if (m) {
+          failures.add(`unit:${m[1].trim()}`)
+          detail.set(`unit:${m[1].trim()}`, line.trim().slice(0, 200))
+        }
       }
     }
     // Harnesses run directly rather than through scripts/test-dom.mjs: the
     // audit compares against commits where the runner has no subset form yet,
     // and a harness's own verdict (exit status, FAIL/UNCAUGHT lines) is what
-    // the runner itself judges on.
-    const domAll = fs.readdirSync(path.join(frontend, 'test')).filter((f) => f.endsWith('.dom.mjs')).sort()
+    // the runner itself judges on. The names come from a directory listing, so
+    // they are re-rooted at test/ before they are handed to node.
+    const domAll = fs
+      .readdirSync(path.join(frontend, 'test'))
+      .filter((f) => f.endsWith('.dom.mjs'))
+      .sort()
+      .map((f) => `test/${f}`)
     const dom = fe.mode === 'all' ? domAll : fe.dom.map((p) => feArg(p, dir, frontend))
     for (const f of dom) {
       // The same per-harness bound scripts/test-dom.mjs applies (300 s), so a
       // wedged harness cannot wedge the audit with it.
       const r = sh('node', [f], { cwd: frontend, timeout: 300_000 })
       const out = `${r.out}\n${r.err}`
-      if (r.status !== 0 || /^\s*FAIL\b|UNCAUGHT/m.test(out)) failures.add(`dom:${path.basename(f)}`)
+      if (r.status !== 0 || /^\s*FAIL\b|UNCAUGHT/m.test(out)) {
+        const id = `dom:${path.basename(f)}`
+        failures.add(id)
+        detail.set(id, firstLine(out))
+      }
     }
   }
-  return { failures }
+  return { failures, detail }
 }
 
-function collectGoFailures(out, into) {
+// The line that explains a failure, for the audit report.
+function firstLine(out) {
+  for (const l of out.split('\n')) {
+    if (/FAIL|UNCAUGHT|Error|Cannot|exit/.test(l)) return l.trim().slice(0, 200)
+  }
+  return out.split('\n').filter((l) => l.trim()).slice(-1)[0]?.trim().slice(0, 200) ?? ''
+}
+
+function collectGoFailures(out, into, detail) {
+  let lastOutput = ''
   for (const line of out.split('\n')) {
     if (!line.startsWith('{')) continue
     try {
       const e = JSON.parse(line)
+      if (e.Action === 'output' && e.Output) lastOutput = e.Output.trim()
       if (e.Action !== 'fail') continue
-      if (e.Test) into.add(`go:${e.Package}::${e.Test}`)
-      else into.add(`go:${e.Package}`)
+      const id = e.Test ? `go:${e.Package}::${e.Test}` : `go:${e.Package}`
+      into.add(id)
+      if (detail) detail.set(id, (e.Test ? `${e.Test}: ` : '') + lastOutput.slice(0, 180))
     } catch {
       /* non-JSON noise */
     }
