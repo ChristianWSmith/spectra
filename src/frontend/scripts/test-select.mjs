@@ -800,7 +800,9 @@ function runSelection(dir, plan) {
     const domAll = fs.readdirSync(path.join(frontend, 'test')).filter((f) => f.endsWith('.dom.mjs')).sort()
     const dom = fe.mode === 'all' ? domAll : fe.dom.map((p) => feArg(p, dir, frontend))
     for (const f of dom) {
-      const r = sh('node', [f], { cwd: frontend })
+      // The same per-harness bound scripts/test-dom.mjs applies (300 s), so a
+      // wedged harness cannot wedge the audit with it.
+      const r = sh('node', [f], { cwd: frontend, timeout: 300_000 })
       const out = `${r.out}\n${r.err}`
       if (r.status !== 0 || /^\s*FAIL\b|UNCAUGHT/m.test(out)) failures.add(`dom:${path.basename(f)}`)
     }
