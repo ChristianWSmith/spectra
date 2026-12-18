@@ -34,11 +34,16 @@ action instead of by prompt alone.
    Pure logic: `guards.ts` `bashDecision`.
 
 3. **Push notification** — `ctx.tool.hook("execute.after")` on `shell`: a
-   successful `git push` that reached `main` sends
-   `spectra-notify-owner -t "Pushed to main" -m "<sha> <subject>"`
-   (fire-and-forget; failed, rejected, up-to-date and non-main pushes are
-   silent, and a missing notifier never surfaces as a hook failure).
-   Pure logic: `guards.ts` `pushNotification`.
+   successful `git push` sends
+   `scripts/notify-owner -t "Pushed to <branch>" -m "<sha> <subject>"`
+   (fire-and-forget; failed, rejected and up-to-date pushes are silent, a
+   missing notifier never surfaces as a hook failure, and the notifier
+   itself is silent — still exit 0 — when `SPECTRA_NTFY_TOPIC` is unset in
+   the process environment, which is where the ntfy topic lives: it is
+   never stored in the repo).
+   Pure logic: `guards.ts` `pushNotification` (`pushedBranch` picks the
+   branch: the command's own ref, else the `src -> dst` ref line git
+   printed, else the current branch).
 
 Rules deliberately NOT enforced here (they stay prompt-level judgment):
 the push-to-main test-suite gate, the lead's own trivial one-liner edits,

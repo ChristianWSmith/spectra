@@ -13,8 +13,9 @@
 //    force-push / reset --hard / clean -f ask the owner. The hook runs for
 //    allow and ask decisions, so it can flip either to deny/ask with a reason.
 // 3. Push notification — `tool.execute.after` on `shell`: a successful push
-//    that reached `main` sends the owner a phone notification with the
-//    pushed SHA and subject (fire-and-forget; a missing notifier is silent).
+//    sends the owner a phone notification naming the branch that moved, with
+//    the pushed SHA and subject (fire-and-forget; a missing notifier, or a
+//    machine without SPECTRA_NTFY_TOPIC, is silent).
 
 import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
@@ -119,7 +120,7 @@ export default Plugin.define({
       if (decision.reason) event.message = decision.reason
     })
 
-    // 3. Push notification: a successful push that reached main notifies.
+    // 3. Push notification: a successful push notifies with the branch it moved.
     await ctx.tool.hook("execute.after", (event) => {
       if (event.tool !== "shell" || event.status !== "completed") return
       const input = event.input
@@ -132,17 +133,24 @@ export default Plugin.define({
         .map((p) => p.text ?? "")
         .join("\n")
       const root = gitRoot(locationDir)
+      const rec = input as Record<string, unknown>
+      const cwd = typeof rec.workdir === "string" && rec.workdir ? rec.workdir : root
+      // The push ran in the shell's working directory; the plugin's own
+      // location may be another checkout, so resolve there first.
+      const at = (...args: string[]): string => git(cwd, ...args) || git(root, ...args)
       const note = pushNotification({
         cmd,
-        branch: git(root, "branch", "--show-current"),
+        branch: at("branch", "--show-current"),
         output,
-        remotes: git(root, "remote").split("\n").filter(Boolean),
-        sha: git(root, "rev-parse", "--short", "HEAD"),
-        subject: git(root, "log", "-1", "--format=%s"),
+        remotes: at("remote").split(/\s+/).filter(Boolean),
+        sha: at("rev-parse", "--short", "HEAD"),
+        subject: at("log", "-1", "--format=%s"),
       })
       if (!note) return
+      const notifier = join(root, "scripts", "notify-owner")
+      if (!existsSync(notifier)) return
       try {
-        const child = spawnSync("spectra-notify-owner", ["-t", note.title, "-m", note.message], {
+        const child = spawnSync(notifier, ["-t", note.title, "-m", note.message], {
           timeout: 15_000,
           stdio: "ignore",
         })

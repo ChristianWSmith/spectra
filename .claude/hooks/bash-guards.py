@@ -12,9 +12,11 @@ PreToolUse decisions:
   operations without authorization, so the owner is asked.
 
 PostToolUse:
-- a successful `git push` that reached `main` sends the owner a phone
-  notification (`spectra-notify-owner`) with the pushed SHA and subject —
-  the lead no longer has to remember to do it in the same turn.
+- a successful `git push` sends the owner a phone notification
+  (`scripts/notify-owner`, which reads its ntfy topic from
+  SPECTRA_NTFY_TOPIC and is silent without it) naming the branch that
+  moved, with the pushed SHA and subject — the lead no longer has to
+  remember to do it in the same turn.
 
 Never fails a command: denies use exit 2, asks use the documented JSON
 permissionDecision, everything else exits 0.
@@ -174,13 +176,41 @@ def pre(event):
     sys.exit(0)
 
 
-def notify(title, message):
+def notify(root, title, message):
+    script = root / "scripts" / "notify-owner"
+    if not script.is_file():
+        return  # no notifier in this checkout — never a hook failure
     try:
         subprocess.run(
-            ["spectra-notify-owner", "-t", title, "-m", message],
+            [str(script), "-t", title, "-m", message],
             capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
         pass  # a missing notifier must never surface as a hook failure
+
+
+def branch_from_output(text):
+    """Destination of the last `src -> dst` ref line git printed for the push."""
+    name = ""
+    for line in text.splitlines():
+        m = re.search(r"\s->\s(\S+)\s*$", line)
+        if m:
+            name = m.group(1)
+    return name.split(":")[-1].removeprefix("refs/heads/")
+
+
+def pushed_branch(refs, remotes, text, cwd, root):
+    """Which branch this push moved: the command's own ref, else the ref line
+    git printed (the authority when the hook's cwd is another checkout), else
+    the current branch of the working directory."""
+    rest = [r for r in refs if not r.startswith("-")]
+    if rest and rest[0] in remotes:
+        rest = rest[1:]
+    if rest:
+        return rest[0].split(":")[-1].removeprefix("refs/heads/")
+    from_output = branch_from_output(text)
+    if from_output:
+        return from_output
+    return git(cwd, "branch", "--show-current") or git(root, "branch", "--show-current")
 
 
 def post(event):
@@ -195,15 +225,15 @@ def post(event):
         failed = bool(resp.get("isError"))
     elif isinstance(resp, str):
         out = resp
-    if failed or "Everything up-to-date" in out:
+    if failed or "Everything up-to-date" in out + err:
         sys.exit(0)
     if re.search(r"rejected|non-fast-forward|error:", err + out, re.I):
         sys.exit(0)
 
     cwd = event.get("cwd") or "."
-    branch = git(cwd, "branch", "--show-current")
+    root = Path(git(cwd, "rev-parse", "--show-toplevel") or cwd)
     # What did the push target? No ref (or only a remote name) = the current
-    # branch; an explicit ref must be main (or main:…).
+    # branch; an explicit ref names it (`main`, `HEAD:main`, `feat:feat`).
     tokens = cmd.split()
     gi = tokens.index("git")
     rest = tokens[gi + 1:]
@@ -211,19 +241,13 @@ def post(event):
         sys.exit(0)
     after = rest[rest.index("push") + 1:]
     refs = [t for t in after if not t.startswith("-")]
-    remotes = git(cwd, "remote").split()
-    if not refs:
-        targets_main = branch == "main"
-    elif len(refs) == 1 and refs[0] in remotes:
-        targets_main = branch == "main"
-    else:
-        targets_main = any(r == "main" or r.endswith(":main") for r in refs)
-    if not targets_main:
-        sys.exit(0)
-    sha = git(cwd, "rev-parse", "--short", "HEAD")
-    subject = git(cwd, "log", "-1", "--format=%s")
+    remotes = git(cwd, "remote").split() or git(root, "remote").split()
+    branch = pushed_branch(refs, remotes, out + "\n" + err, cwd, root)
+    sha = git(cwd, "rev-parse", "--short", "HEAD") or git(root, "rev-parse", "--short", "HEAD")
+    subject = git(cwd, "log", "-1", "--format=%s") or git(root, "log", "-1", "--format=%s")
     if sha:
-        notify("Pushed to main", f"{sha} {subject}".strip())
+        title = f"Pushed to {branch}" if branch else "Pushed"
+        notify(root, title, f"{sha} {subject}".strip())
     sys.exit(0)
 
 

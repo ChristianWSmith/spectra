@@ -178,7 +178,29 @@ export interface PushNotifyInput {
   subject: string
 }
 
-/** Port of bash-guards.py's PostToolUse notify decision. */
+/** Destination of the last `src -> dst` ref line git printed for the push. */
+function branchFromOutput(text: string): string {
+  let name = ""
+  for (const line of text.split("\n")) {
+    const m = /\s->\s(\S+)\s*$/.exec(line)
+    if (m) name = m[1]
+  }
+  return name.split(":").pop()!.replace(/^refs\/heads\//, "")
+}
+
+/**
+ * Which branch this push moved: the command's own ref, else the ref line git
+ * printed (the authority when the hook resolves git in another checkout),
+ * else the current branch.
+ */
+export function pushedBranch(refs: string[], remotes: string[], output: string, branch: string): string {
+  let rest = refs.filter((r) => !r.startsWith("-"))
+  if (rest.length > 0 && remotes.includes(rest[0])) rest = rest.slice(1)
+  if (rest.length > 0) return rest[0].split(":").pop()!.replace(/^refs\/heads\//, "")
+  return branchFromOutput(output) || branch
+}
+
+/** Port of bash-guards.py's PostToolUse notify decision: every successful push notifies. */
 export function pushNotification(input: PushNotifyInput): { title: string; message: string } | null {
   const t = input.cmd.split(/\s+/).filter(Boolean)
   const gi = t.indexOf("git")
@@ -189,18 +211,7 @@ export function pushNotification(input: PushNotifyInput): { title: string; messa
   if (/rejected|non-fast-forward|error:/i.test(input.output)) return null
   if (input.output.includes("Everything up-to-date")) return null
 
-  // What did the push target? No ref (or only a remote name) = the current
-  // branch; an explicit ref must be main (or main:…).
-  const refs = rest.slice(pi + 1).filter((x) => !x.startsWith("-"))
-  let targetsMain: boolean
-  if (refs.length === 0) {
-    targetsMain = input.branch === "main"
-  } else if (refs.length === 1 && input.remotes.includes(refs[0])) {
-    targetsMain = input.branch === "main"
-  } else {
-    targetsMain = refs.some((r) => r === "main" || r.endsWith(":main"))
-  }
-  if (!targetsMain) return null
+  const branch = pushedBranch(rest.slice(pi + 1), input.remotes, input.output, input.branch)
   if (!input.sha) return null
-  return { title: "Pushed to main", message: `${input.sha} ${input.subject}`.trim() }
+  return { title: branch ? `Pushed to ${branch}` : "Pushed", message: `${input.sha} ${input.subject}`.trim() }
 }

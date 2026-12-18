@@ -98,20 +98,31 @@ test("bashDecision: a deny in an early segment beats an ask in a later one", () 
   assert.equal(bashDecision("git add BOARD.json && git push -f origin main", opts()).decision, "deny")
 })
 
-test("pushNotification: only a successful push that reached main notifies", () => {
+test("pushNotification: every successful push notifies, naming the branch it moved", () => {
   const base = { branch: "main", output: "main -> main", remotes: ["origin"], sha: "abc1234", subject: "feat: thing" }
   assert.deepEqual(pushNotification({ ...base, cmd: "git push origin main" }), {
     title: "Pushed to main",
     message: "abc1234 feat: thing",
   })
-  // no ref (or only a remote name) = the current branch, which is main
-  assert.ok(pushNotification({ ...base, cmd: "git push" }))
-  assert.ok(pushNotification({ ...base, cmd: "git push -u origin" }))
-  assert.ok(pushNotification({ ...base, cmd: "git push origin HEAD:main" }))
-  // an explicit non-main ref never notifies, even from main
-  assert.equal(pushNotification({ ...base, cmd: "git push origin feature" }), null)
-  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push" }), null)
-  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push origin" }), null)
+  // an explicit ref names the branch, remote first or not
+  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push origin feature" })?.title, "Pushed to feature")
+  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push -u origin feature" })?.title, "Pushed to feature")
+  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push HEAD:main" })?.title, "Pushed to main")
+  // a bare remote name is not a ref — the branch itself still names it
+  assert.equal(pushNotification({ ...base, branch: "feature", output: "", cmd: "git push -u origin" })?.title, "Pushed to feature")
+  // no ref: the ref line git printed is the authority (the hook's own checkout
+  // may be another one), and only then does the current branch fall back
+  assert.equal(
+    pushNotification({ ...base, branch: "main", output: "  a1b2c3d..e4f5a6b  better-ntfy -> better-ntfy", cmd: "git push" })?.title,
+    "Pushed to better-ntfy",
+  )
+  assert.equal(
+    pushNotification({ ...base, branch: "better-ntfy", output: "* [new branch]      better-ntfy -> better-ntfy", cmd: "git push" })?.title,
+    "Pushed to better-ntfy",
+  )
+  assert.equal(pushNotification({ ...base, branch: "feature", output: "", cmd: "git push" })?.title, "Pushed to feature")
+  assert.equal(pushNotification({ ...base, output: "", cmd: "git push" })?.title, "Pushed to main")
+  // nothing pushed, nothing to say
   assert.equal(pushNotification({ ...base, output: "Everything up-to-date", cmd: "git push" }), null)
   assert.equal(
     pushNotification({ ...base, output: "! [rejected] main -> main (non-fast-forward)", cmd: "git push" }),

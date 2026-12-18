@@ -353,6 +353,13 @@ need a ruling, set it back to `queued` with an `owner:` blocker and keep
 its `stage`. Remove done items once nothing lists them as a blocker. After
 a recovery, read the board before claiming the queue is empty.
 
+**Every work item you are given goes on the board — nothing may live only
+in your memory.** Record it the moment it is requested, whatever its size:
+a one-line fix, a follow-up someone mentioned in passing, a ruling you are
+waiting on. Once it is requested it is tracked here, so no work has to be
+remembered across turns: if it is not on `BOARD.json`, it does not exist
+for the next turn, for the recovery path, or for the owner.
+
 #### `WORKING-DOC.md`
 
 The consolidated record of the session's documents: owner rulings, design
@@ -470,13 +477,24 @@ The user should be able to discuss an idea or request a change and trust you to 
 
 ### Phone notifications
 
-`spectra-notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`
-(default priority low) pushes to the owner's phone. You send it ONLY when
-you need the owner to make a ruling (name the decision in one line;
-priority `high`), in the same turn as the question. Pushes to `main`
-notify automatically — the bash hook sends what landed; never send that
-one yourself. Nothing else: no progress updates, finished waves, green
-suites or subagent reports.
+`scripts/notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`
+(default priority low) pushes to the owner's phone. Run it from the repo
+root: it takes its ntfy topic from the `SPECTRA_NTFY_TOPIC` environment
+variable, and on a machine without that variable it does nothing and never
+fails.
+
+The owner hears about exactly three things:
+
+1. **Pushes** — automatic: the bash hook sends one for every push, titled
+   with the branch that moved. Never send it yourself.
+2. **A ruling you need** — one line naming the decision, priority `high`,
+   in the same turn as the question.
+3. **A burndown update** — when `BOARD.json` changes materially (an item
+   completes, blocks or unblocks): one line per remaining item (id,
+   status, blocker), in the same turn as the board update.
+
+Nothing else: no progress updates, finished waves, green suites or
+subagent reports.
 
 When reporting completed work, briefly explain:
 - What was accomplished.

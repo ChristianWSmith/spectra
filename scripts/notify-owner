@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# notify-owner — send a push notification through ntfy (the owner's phone).
+#
+# The topic is NOT stored here: it comes from SPECTRA_NTFY_TOPIC in the
+# environment of the process that runs this script, so every dev machine sets
+# it in its own shell profile. Without it the script prints a note to stderr
+# and exits 0 — a missing topic must never fail a caller (the repo guards and
+# the lead agents run it fire-and-forget).
+
+set -euo pipefail
+
+TOPIC="${SPECTRA_NTFY_TOPIC:-}"
+
+TITLE=""
+PRIORITY="low"
+MESSAGE=""
+
+usage() {
+    cat <<EOF
+Usage: notify-owner [OPTIONS]
+
+Send a push notification through ntfy. The topic comes from the
+SPECTRA_NTFY_TOPIC environment variable; without it nothing is sent
+(and the exit status is still 0).
+
+Options:
+  -h, --help              Show this help message
+  -t, --title TITLE       Notification title
+  -p, --priority LEVEL    Notification priority (default: low)
+  -m, --message MESSAGE   Notification message
+
+Priority levels:
+  min, low, default, high, urgent
+
+Examples:
+  notify-owner --title "Spectra Build" --message "Build completed"
+  notify-owner -t "Agent" -p high -m "Agent needs attention"
+  notify-owner --priority urgent --message "Build failed"
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -t|--title)
+            TITLE="${2:?Missing title argument}"
+            shift 2
+            ;;
+        -p|--priority)
+            PRIORITY="${2:?Missing priority argument}"
+            shift 2
+            ;;
+        -m|--message)
+            MESSAGE="${2:?Missing message argument}"
+            shift 2
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "Error: Unknown option '$1'" >&2
+            echo "Try 'notify-owner --help' for usage." >&2
+            exit 1
+            ;;
+        *)
+            echo "Error: Unexpected argument '$1'" >&2
+            echo "Try 'notify-owner --help' for usage." >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [[ -z "$MESSAGE" ]]; then
+    echo "Error: Message is required." >&2
+    echo "Try 'notify-owner --help' for usage." >&2
+    exit 1
+fi
+
+if [[ -z "$TOPIC" ]]; then
+    echo "notify-owner: SPECTRA_NTFY_TOPIC is not set — notification skipped." >&2
+    exit 0
+fi
+
+curl -fsS \
+    -H "Title: ${TITLE:-Notification}" \
+    -H "Priority: ${PRIORITY}" \
+    -d "${MESSAGE}" \
+    "https://ntfy.sh/${TOPIC}" \
+    >/dev/null
