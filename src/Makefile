@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find macroopt clean deep-clean
+.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find macroopt clean deep-clean test-select test-auto test-auto-fast
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -128,6 +128,29 @@ test-full: | frontend/dist
 	go run ./cmd/deadscan -js frontend/src,frontend/test
 	cd frontend && node scripts/deadscan.mjs
 	cd frontend && npm test && npm run test:dom && npm run build
+
+# Automatic test selection — the three targets below select tests from the
+# change set (vs the merge point with main) and never redefine test-full.
+#   test-select      print the plan only: no gate, no test, ever.
+#   test-auto-fast   prune on positive evidence (Go: the changed packages and
+#                    every dependent, as whole packages; frontend: import,
+#                    textual and stem edges). Exclusions are printed.
+#   test-auto        the same edges plus everything a graph cannot see: tests
+#                    that read the filesystem and tests with unresolvable or
+#                    dynamic imports always run; Go runs ./... and lets the
+#                    native test cache do the impact analysis.
+# Both auto targets run vet + lint first (fail-fast) and then the selected
+# tests, and run NOTHING at all when the change set is empty — "no changes"
+# is information, not missing information. FORCE=1 runs everything, BASE=<ref>
+# re-baselines, JSON=1 on test-select emits the machine-readable plan.
+test-select:
+	node frontend/scripts/test-select.mjs --profile $(if $(PROFILE),$(PROFILE),fast) $(if $(JSON),--json) $(if $(FORCE),--force)
+
+test-auto-fast: | frontend/dist
+	node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force)
+
+test-auto: | frontend/dist
+	node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force)
 
 # deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
 # CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either

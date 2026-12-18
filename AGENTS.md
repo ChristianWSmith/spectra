@@ -40,6 +40,9 @@ make run PERSONAL=1 # same, against the personal install (~/.config, ~/.local/sh
 make dev            # hot reload: wails3 dev (Go rebuilds + Vite dev server), dev instance
 make build-assets   # regenerate platform metadata from build/config.yml
 make test           # go test -short ./...   (CI's test command)
+make test-auto-fast # vet + lint + the tests the change set selects, speed-first profile
+make test-auto      # vet + lint + the tests the change set selects, confidence-first profile
+make test-select    # print that selection plan (PROFILE=fast|normal, JSON=1); runs nothing
 make lint           # golangci-lint via go tool; version lives in go.mod
 make fmt            # gofmt -w .
 make vet            # go vet ./...
@@ -106,6 +109,48 @@ or the frontend, and before any push to main). It runs, in order:
 Not in the suite: `test/browser/*.browser.mjs` (needs a Chromium binary, run locally), and
 the GUI checks (see Visual smoke tests). `npm run test:all` is the frontend half
 (steps 3–5).
+
+### Automatic test selection
+
+`make test-auto-fast`, `make test-auto` and `make test-select` are a
+convenience over the suite above — they select tests from the change set and
+**never redefine `test-full`**, which stays THE complete suite. The selector is
+`frontend/scripts/test-select.mjs`; it is generic (changed files, packages,
+import edges, fallbacks), knows nothing about Spectra's features, and persists
+nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
+
+- **Baseline** = the merge point with `main`, `BASE=<ref>` to re-baseline; the
+  change set is that diff plus untracked, non-ignored files.
+- **Both auto targets** run `make vet` + `make lint` first (fail-fast), then
+  the selected tests — and run **nothing at all** when the change set is empty:
+  "no changes" is information, not missing information. `FORCE=1` runs
+  everything anyway.
+- **`test-auto-fast` prunes on positive evidence only.** Go runs the reverse
+  dependency closure of the changed packages as **whole packages** (dependents
+  are never skipped, and there is no `-run` name filtering). A frontend test
+  runs when an edge reaches it: the import graph (`scripts/modgraph.mjs`,
+  shared with deadscan), a textual reference to the changed path or an
+  ancestor directory (the edge that catches runtime file reads and string-built
+  dynamic imports), or a stem pair (`foo.js` ↔ `foo.test.js`). A test with no
+  edge is excluded with the printed reason `no-edge-found` — never called
+  irrelevant, and never proof that it is unaffected.
+- **`test-auto` adds what a graph cannot see**: tests that read the filesystem
+  and tests with unresolvable or dynamic imports always run, co-located tests
+  run, a selection reaching 80 % of the entries becomes the suite, and Go runs
+  `./...` — the native test cache (content-keyed, and it records file reads)
+  is the impact analysis there, and it is more accurate than any graph.
+- **Fallbacks only broaden.** An unclassifiable changed file (build/test
+  config, docs, manifests, fixtures), unreadable git state, a file outside
+  every package, or a source file no edge reaches → that language's full test
+  set. Every fallback taken is listed in the plan.
+- **`make test-select [PROFILE=fast|normal] [JSON=1]`** prints the plan and
+  runs nothing (no gates, no tests) — the diagnostic surface. `JSON=1` is the
+  machine-readable form for agents: read `fallbacks` and escalate to
+  `make test-full` when it is non-empty.
+- **Accuracy is measured, not assumed**: `node frontend/scripts/test-select.mjs --audit 5`
+  samples recent commits, runs the selected tests AND the whole suite for each
+  in a throwaway worktree, and reports every failure the selection missed. A
+  green selected run alone says nothing about what was excluded.
 
 **DOM harness caches live in `frontend/.dom-cache/<driver>/`, never under
 `node_modules/`.** A harness compiles its mirror files into that directory, relative to
