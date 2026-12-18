@@ -144,13 +144,13 @@ test-full: | frontend/dist
 # is information, not missing information. FORCE=1 runs everything, BASE=<ref>
 # re-baselines, JSON=1 on test-select emits the machine-readable plan.
 test-select:
-	node frontend/scripts/test-select.mjs --profile $(if $(PROFILE),$(PROFILE),fast) $(if $(JSON),--json) $(if $(FORCE),--force)
+	node frontend/scripts/test-select.mjs --profile $(if $(PROFILE),$(PROFILE),fast) $(if $(JSON),--json) $(if $(FORCE),--force) $(if $(BASE),--base $(BASE))
 
 test-auto-fast: | frontend/dist
-	node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force)
+	node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) $(if $(BASE),--base $(BASE))
 
 test-auto: | frontend/dist
-	node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force)
+	node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) $(if $(BASE),--base $(BASE))
 
 # deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
 # CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either
