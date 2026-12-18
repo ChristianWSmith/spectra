@@ -13,11 +13,13 @@
 // the full run — a subset says nothing about harnesses it was not asked to run.
 import { readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { EXPECTED, countChecks } from '../test/driverchecks.mjs';
 
 const all = readdirSync('test').filter((f) => f.endsWith('.dom.mjs')).sort();
-const requested = process.argv.slice(2);
+// Accept a bare harness name or a path to it (the selector hands out
+// frontend-relative paths); anything else is an error, never an empty sweep.
+const requested = process.argv.slice(2).map((f) => (all.includes(f) ? f : basename(f)));
 const unknown = requested.filter((f) => !all.includes(f));
 if (unknown.length) {
   console.error(`unknown harness(es): ${unknown.join(', ')}`);
