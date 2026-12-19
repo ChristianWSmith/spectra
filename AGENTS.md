@@ -149,9 +149,12 @@ nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
   machine-readable form for agents: read `fallbacks` and escalate to
   `make test-full` when it is non-empty.
 - **Accuracy is measured, not assumed**: `node frontend/scripts/test-select.mjs --audit 5`
-  samples recent commits, runs the selected tests AND the whole suite for each
-  in a throwaway worktree, and reports every failure the selection missed. A
-  green selected run alone says nothing about what was excluded.
+  samples recent commits, runs **both profiles' selections and the whole
+  suite** for each in a throwaway worktree, and classifies every failure a
+  selection missed by re-running it at the commit's parent — a **baseline
+  omission** (already failing before the change) is reported, a **regression
+  miss** (introduced by the change) fails the audit. A green selected run
+  alone says nothing about what was excluded.
 
 **DOM harness caches live in `frontend/.dom-cache/<driver>/`, never under
 `node_modules/`.** A harness compiles its mirror files into that directory, relative to

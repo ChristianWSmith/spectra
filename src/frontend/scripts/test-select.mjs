@@ -685,9 +685,31 @@ function main(argv) {
 
 // ---------------------------------------------------------------- audit ----
 // Accuracy check, because a green selected run says nothing about what was
-// excluded: for each sampled commit, compute the selection its diff earns,
-// run the selected tests AND the whole suite in a throwaway worktree at that
-// commit, and report every failure the selection missed.
+// excluded: for each sampled commit, compute what EACH profile selects for
+// its diff, run both selections AND the whole suite in a throwaway worktree at
+// that commit, and report every failure a selection missed. Each miss is then
+// classified by re-running it at the commit's PARENT:
+//   baseline   — it fails there too: the tree was already red before this
+//                change, so the selection omitted a pre-existing failure
+//   regression — it passes there: this change introduced it and the selection
+//                did not run it (the miss that matters)
+//   unknown    — it could not be run at the parent
+// Exit status: 1 only for a REGRESSION miss; baseline omissions are reported
+// but do not fail the audit.
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // '/' stays: go test -run splits subtests on it
+
+// The links scripts/new-worktree makes: demos read-only, the dependency tree
+// shared, the DOM harness cache left per-checkout.
+function linkDeps(repo, dir) {
+  if (fs.existsSync(path.join(repo, 'golden')) && !fs.existsSync(path.join(dir, 'golden'))) {
+    fs.symlinkSync(path.join(repo, 'golden'), path.join(dir, 'golden'))
+  }
+  const fe = path.join(dir, 'src/frontend')
+  if (fs.existsSync(path.join(repo, 'src/frontend/node_modules')) && !fs.existsSync(path.join(fe, 'node_modules'))) {
+    fs.symlinkSync(path.join(repo, 'src/frontend/node_modules'), path.join(fe, 'node_modules'))
+  }
+}
 
 function audit({ audit: n, repo }) {
   const log = git(repo, ['log', '--format=%H', '-n', String(n), 'HEAD'])
@@ -709,36 +731,64 @@ function audit({ audit: n, repo }) {
       continue
     }
     try {
-      // The links scripts/new-worktree makes: demos read-only, the dependency
-      // tree shared, the DOM harness cache left per-checkout.
-      if (fs.existsSync(path.join(repo, 'golden')) && !fs.existsSync(path.join(dir, 'golden'))) {
-        fs.symlinkSync(path.join(repo, 'golden'), path.join(dir, 'golden'))
-      }
-      const feSrc = path.join(dir, 'src/frontend')
-      if (fs.existsSync(path.join(repo, 'src/frontend/node_modules')) && !fs.existsSync(path.join(feSrc, 'node_modules'))) {
-        fs.symlinkSync(path.join(repo, 'src/frontend/node_modules'), path.join(feSrc, 'node_modules'))
-      }
+      linkDeps(repo, dir)
       const parent = git(dir, ['rev-parse', 'HEAD^']).out.trim()
-      const plan = computePlan({ repo: dir, profile: 'fast', base: parent })
-      console.log(renderPlan(plan))
-      const selected = runSelection(dir, plan)
+      const plans = {
+        fast: computePlan({ repo: dir, profile: 'fast', base: parent }),
+        normal: computePlan({ repo: dir, profile: 'normal', base: parent }),
+      }
+      for (const name of ['fast', 'normal']) {
+        console.log(`--- profile ${name}`)
+        console.log(renderPlan(plans[name]))
+      }
       const everything = runSelection(dir, fullPlanFor(dir, parent))
-      const misses = [...everything.failures].filter((f) => !selected.failures.has(f)).sort()
-      const missDetails = Object.fromEntries(misses.map((m) => [m, everything.detail.get(m) ?? '']))
+      const runs = { fast: runSelection(dir, plans.fast), normal: runSelection(dir, plans.normal) }
+      const misses = {}
+      for (const name of ['fast', 'normal']) {
+        misses[name] = [...everything.failures].filter((f) => !runs[name].failures.has(f)).sort()
+      }
+      const union = [...new Set([...misses.fast, ...misses.normal])].sort()
+      // A baseline check that itself fails must not take the audit down with
+      // it: those misses are then reported as 'unknown', never as clean.
+      let kinds = new Map(union.map((m) => [m, 'unknown']))
+      try {
+        kinds = baselineFailures(repo, parent, union)
+      } catch (err) {
+        console.error(`   baseline check failed: ${err?.message ?? err}`)
+      }
       const row = {
         sha: short,
         subject: git(dir, ['log', '--format=%s', '-1']).out.trim(),
-        changed: plan.changed.length,
-        selectedGo: plan.go.mode === 'closure' ? `${plan.go.packages.length} pkgs` : plan.go.mode,
-        selectedFe: plan.frontend ? `${plan.frontend.selected}/${plan.frontend.total}` : '-',
+        changed: plans.fast.changed.length,
         fullFailures: [...everything.failures].sort(),
-        selectedFailures: [...selected.failures].sort(),
-        misses,
-        missDetails,
+        profiles: Object.fromEntries(
+          ['fast', 'normal'].map((name) => [
+            name,
+            {
+              selectedGo: plans[name].go.mode === 'closure' ? `${plans[name].go.packages.length} pkgs` : plans[name].go.mode,
+              selectedFe: plans[name].frontend ? `${plans[name].frontend.selected}/${plans[name].frontend.total}` : '-',
+              selectedFailures: [...runs[name].failures].sort(),
+              misses: misses[name],
+            },
+          ]),
+        ),
+        misses: union,
+        missKinds: Object.fromEntries(union.map((m) => [m, kinds.get(m) ?? 'unknown'])),
+        missDetails: Object.fromEntries(union.map((m) => [m, everything.detail.get(m) ?? ''])),
       }
       rows.push(row)
-      console.log(`\naudit ${short}: full failures=${row.fullFailures.length} selected failures=${row.selectedFailures.length} MISSED=${misses.length}`)
-      for (const m of misses) console.log(`   MISSED: ${m} — ${missDetails[m] || 'no detail'}`)
+      const tally = (name) => {
+        const base = misses[name].filter((m) => kinds.get(m) === 'baseline').length
+        const reg = misses[name].filter((m) => kinds.get(m) === 'regression').length
+        return `fe=${row.profiles[name].selectedFe} missed=${misses[name].length} (baseline ${base}, regression ${reg})`
+      }
+      console.log(
+        `\naudit ${short}: full failures=${row.fullFailures.length} | fast ${tally('fast')} | normal ${tally('normal')}`,
+      )
+      for (const m of union) {
+        const by = ['fast', 'normal'].filter((name) => misses[name].includes(m))
+        console.log(`   MISSED by ${by.join('+')} [${kinds.get(m) ?? 'unknown'}] ${m} — ${row.missDetails[m] || 'no detail'}`)
+      }
     } finally {
       git(repo, ['worktree', 'remove', '--force', dir])
       sh('rm', ['-rf', dir])
@@ -746,15 +796,84 @@ function audit({ audit: n, repo }) {
   }
   console.log('\n==== audit summary ====')
   for (const r of rows) {
-    if (r.error) console.log(`${r.sha}  ERROR ${r.error}`)
-    else console.log(`${r.sha}  changed=${r.changed} go=${r.selectedGo} fe=${r.selectedFe} fullFail=${r.fullFailures.length} miss=${r.misses.length}  ${r.subject}`)
+    if (r.error) {
+      console.log(`${r.sha}  ERROR ${r.error}`)
+      continue
+    }
+    const t = (name) => {
+      const p = r.profiles[name]
+      const base = p.misses.filter((m) => r.missKinds[m] === 'baseline').length
+      const reg = p.misses.filter((m) => r.missKinds[m] === 'regression').length
+      return `${name}: fe=${p.selectedFe} miss=${p.misses.length}(base ${base}/reg ${reg})`
+    }
+    console.log(`${r.sha}  changed=${r.changed} fullFail=${r.fullFailures.length}  ${t('fast')}  ${t('normal')}  ${r.subject}`)
   }
-  const missed = rows.filter((r) => r.misses?.length)
-  console.log(missed.length === 0 ? 'audit: no failure of the full suite was excluded by the selection' : `audit: ${missed.length} commit(s) with missed failures`)
+  const baselineOmissions = rows.filter((r) => r.missKinds && Object.values(r.missKinds).includes('baseline')).length
+  const regressionMisses = rows.filter((r) => r.missKinds && Object.values(r.missKinds).includes('regression')).length
+  console.log(
+    regressionMisses === 0
+      ? `audit: no regression missed — ${baselineOmissions} commit(s) with baseline omissions (already failing at the parent)`
+      : `audit: ${regressionMisses} commit(s) with a REGRESSION the selection missed, ${baselineOmissions} with baseline omissions`,
+  )
   fs.mkdirSync('/tmp/opencode', { recursive: true })
   fs.writeFileSync('/tmp/opencode/test-select-audit.json', JSON.stringify(rows, null, 2))
   console.log('audit report: /tmp/opencode/test-select-audit.json')
-  return missed.length === 0 ? 0 : 1
+  return regressionMisses === 0 ? 0 : 1
+}
+
+// Re-run each missed failure at the commit's parent: a failure that is already
+// there is a baseline omission, one that appears only at this commit is a
+// regression the selection did not run.
+function baselineFailures(repo, parentSha, ids) {
+  const result = new Map(ids.map((id) => [id, 'unknown']))
+  if (ids.length === 0 || !parentSha) return result
+  const dir = path.join('/tmp/opencode/test-select-audit', `base-${parentSha.slice(0, 8)}`)
+  sh('rm', ['-rf', dir])
+  if (git(repo, ['worktree', 'add', '--quiet', '--detach', dir, parentSha]).status !== 0) return result
+  try {
+    linkDeps(repo, dir)
+    const src = path.join(dir, 'src')
+    const frontend = path.join(src, 'frontend')
+    if (!fs.existsSync(path.join(frontend, 'dist'))) sh('make', ['frontend/dist'], { cwd: src })
+
+    const unitIds = ids.filter((i) => i.startsWith('unit:'))
+    if (unitIds.length) {
+      // The same reference run the full plan makes: a unit failure that shows
+      // up here too was already there before this commit.
+      sh('node', ['scripts/gen-builtin-sources.mjs'], { cwd: frontend })
+      const r = sh('node', ['--test', '--test-reporter=tap', 'src/**/*.test.js', 'scripts/*.test.mjs'], { cwd: frontend })
+      const failing = new Set()
+      for (const line of `${r.out}\n${r.err}`.split('\n')) {
+        const m = line.match(/^not ok \d+ - (.*)$/)
+        if (m) failing.add(`unit:${m[1].trim()}`)
+      }
+      for (const id of unitIds) result.set(id, failing.has(id) ? 'baseline' : 'regression')
+    }
+
+    for (const id of ids.filter((i) => i.startsWith('dom:'))) {
+      const r = sh('node', [`test/${id.slice(4)}`], { cwd: frontend, timeout: 300_000 })
+      const out = `${r.out}\n${r.err}`
+      result.set(id, r.status !== 0 || /^\s*FAIL\b|UNCAUGHT/m.test(out) ? 'baseline' : 'regression')
+    }
+
+    for (const id of ids.filter((i) => i.startsWith('go:'))) {
+      const rest = id.slice(3)
+      const at = rest.indexOf('::')
+      const pkg = at < 0 ? rest : rest.slice(0, at)
+      const test = at < 0 ? null : rest.slice(at + 2)
+      const args = ['test', '-short', '-timeout', '10m', '-json']
+      if (test) args.push('-run', `^${test.split('/').map(escapeRe).join('/')}$`)
+      args.push(pkg)
+      const failing = new Set()
+      collectGoFailures(sh('go', args, { cwd: src }).out, failing)
+      const packageFails = [...failing].some((f) => f === `go:${pkg}` || f.startsWith(`go:${pkg}::`))
+      result.set(id, failing.has(id) || (at < 0 && packageFails) ? 'baseline' : 'regression')
+    }
+    return result
+  } finally {
+    git(repo, ['worktree', 'remove', '--force', dir])
+    sh('rm', ['-rf', dir])
+  }
 }
 
 // The reference plan: "everything", for the comparison.
