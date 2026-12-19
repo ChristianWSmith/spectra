@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find macroopt clean deep-clean test-select test-auto test-auto-fast
+.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find macroopt clean deep-clean test-select test-auto test-auto-fast bindings
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -120,10 +120,19 @@ lint: | frontend/dist
 	# runs through its own singlechecker driver over the same pattern.
 	go run ./cmd/applycheck ./...
 
+# bindings — the Wails bindings the frontend imports (gitignored; regenerated
+# by every build/dev run). `npm run build`, the last step of test-full, needs
+# them, so a checkout that has never been built gets them HERE instead of
+# failing after the whole suite has run. Always regenerated, not just created
+# when missing: the 1.8 s is cheaper than shipping a bundle built from stale
+# bindings after a Go service change.
+bindings: deps
+	wails3 generate bindings
+
 # test-full — THE canonical full suite (AGENTS.md "Canonical full suite"): Go vet, lint and tests,
 # then the frontend's test:all (the node unit suite, every DOM harness, the production build).
 # Run it before a commit that touches either side, and before any push to main.
-test-full: | frontend/dist
+test-full: | frontend/dist bindings
 	$(MAKE) vet lint test
 	go run ./cmd/deadscan -js frontend/src,frontend/test
 	cd frontend && node scripts/deadscan.mjs

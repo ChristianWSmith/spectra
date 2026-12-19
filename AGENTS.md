@@ -39,6 +39,7 @@ make run            # build + run the DEV instance (<repo>/.xdg, see "Instance i
 make run PERSONAL=1 # same, against the personal install (~/.config, ~/.local/share, ~/.cache)
 make dev            # hot reload: wails3 dev (Go rebuilds + Vite dev server), dev instance
 make build-assets   # regenerate platform metadata from build/config.yml
+make bindings       # generate the Wails bindings the frontend build imports (gitignored)
 make test           # go test -short ./...   (CI's test command)
 make test-auto-fast # vet + lint + the tests the change set selects, speed-first profile
 make test-auto      # vet + lint + the tests the change set selects, confidence-first profile
@@ -105,6 +106,9 @@ or the frontend, and before any push to main). It runs, in order:
    fails the sweep. `scripts/test-dom.mjs` is the runner; CI calls the same
    script.
 5. `npm run build`: the production build (Svelte compile, Vite, no circular-import errors).
+   The suite generates the Wails bindings first (`make bindings`, ~2 s): they are
+   gitignored and only a `wails3 build`/`dev` produces them, so a checkout that has
+   never been built would otherwise run the whole suite and fail on this last step.
 
 Not in the suite: `test/browser/*.browser.mjs` (needs a Chromium binary, run locally), and
 the GUI checks (see Visual smoke tests). `npm run test:all` is the frontend half
