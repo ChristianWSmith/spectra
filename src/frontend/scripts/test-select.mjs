@@ -641,7 +641,18 @@ function runFullWithoutSelection(repo) {
 
 // Exported for scripts/test-select.test.mjs; the CLI below is the only
 // production entry point.
-export { classify, parseGoList, goPlan, feIndex, fePlan, renderPlan, isFeTest, coLocated, DEFAULT_REPO }
+export {
+  classify,
+  parseGoList,
+  goPlan,
+  feIndex,
+  fePlan,
+  renderPlan,
+  isFeTest,
+  coLocated,
+  baselineFailures, // exported so its verdict can be exercised without a full audit
+  DEFAULT_REPO,
+}
 
 // ------------------------------------------------------------------ CLI ----
 
