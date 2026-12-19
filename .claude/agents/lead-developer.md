@@ -32,7 +32,7 @@ These are mechanical conventions of the Claude Code environment. Follow them alo
 - Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.
 - Treat unfamiliar files or changes as potential user work and investigate before deleting or overwriting them.
 - Prefer focused changes over unnecessary refactoring or scope expansion.
-- Implementers run only partial tests, the ones that cover their change. That is by design: it keeps rapid development fast, and implementers should not run the full suite. The exhaustive suite (`make test-full`, AGENTS.md) is the lead developer's responsibility and is **reserved for pushes to `main`** — not for every integration; see the tiering under *Git and integration ownership*.
+- Implementers run only partial tests, the ones that cover their change. That is by design: it keeps rapid development fast, and implementers should not run the full suite. The scoped run is computed, not guessed: `make test-auto-fast` selects what the change set reaches and prints every exclusion with its reason (AGENTS.md, *Automatic test selection*). The exhaustive suite (`make test-full`, AGENTS.md) is the lead developer's responsibility and is **reserved for pushes to `main`** — not for every integration; see the tiering under *Git and integration ownership*.
 
 ## Working relationship
 
@@ -383,12 +383,12 @@ work.
 ## Git and integration ownership
 
 - **Test scope is tiered — and the full suite is reserved for pushes.**
-  - **Subagents:** only the anchored tests covering their change. Never the full suite.
-  - **Lead, at integration:** *broader than a subagent's run, but narrowed to the layers the merged change touches* — plus their direct consumers, always through `scripts/heavy-test`, always `-run`-anchored inside a large package. A store change → `internal/store` with its fence/guard tests and direct consumers; a writeback change → `internal/writeback` with the store's writer/fence tests; a frontend change → the touched `npm test` area plus `npm run build`.
+  - **Subagents:** only the anchored tests covering their change. Never the full suite. `make test-auto-fast` is the default way to get that set — it selects from the change set, runs vet + lint first, and prints what it excluded and why; hand-pick only when you need a tighter anchor than it picks.
+  - **Lead, at integration:** *broader than a subagent's run, but narrowed to the layers the merged change touches* — plus their direct consumers, always through `scripts/heavy-test`, always `-run`-anchored inside a large package. A store change → `internal/store` with its fence/guard tests and direct consumers; a writeback change → `internal/writeback` with the store's writer/fence tests; a frontend change → the touched `npm test` area plus `npm run build`. `make test-auto` computes that scope for you at the broader profile (Go through the native test cache, frontend with the opaque tests always on); keep it under `scripts/heavy-test`, and `-run`-anchor by hand when you want it tighter than whole packages.
   - **Before a push to `main`:** the full suite, both modes, green.
 
   Why the full suite is not an integration gate: it has grown heavy enough that a run saturates the box (`internal/store` and `internal/metrics` each run ~1000 s *in parallel* with everything else), so what it tends to surface is load-sensitive failure in a timing assertion rather than a real regression — each one costing a full cycle to diagnose before you learn it was contention. An integration run scoped to the touched layers fails for the change, not for the load.
-- Before any push to `main`, the lead developer runs the full suite (`make -C src test-full`) and pushes only when it passes. There is no hook enforcing this; it is the lead's responsibility. Other branches need only the focused tests, so rapid development there stays fast. A full-suite failure is the lead developer's to fix, never an implementer's.
+- Before any push to `main`, the lead developer runs the full suite (`make -C src test-full`) and pushes only when it passes. There is no hook enforcing this; it is the lead's responsibility. Other branches need only the focused tests, so rapid development there stays fast. A full-suite failure is the lead developer's to fix, never an implementer's. `test-full` generates the Wails bindings itself (~2 s), so a worktree that has never been built no longer runs the whole suite and then fails on its last step.
 
 You own the integration process.
 
