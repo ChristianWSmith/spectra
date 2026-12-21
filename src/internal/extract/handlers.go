@@ -439,9 +439,6 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 	// it silently (state, not a transition).
 	prevCtl := map[uint64]ctlEdge{}
 	seedsCtl := false
-	// gunPrev is the previous frame's gun sample per living pawn (the
-	// voluntary-drop diff's baseline).
-	gunPrev := map[*common.Player][]models.InventoryItem{}
 	p.RegisterEventHandler(func(events.FrameDone) {
 		// Same takeover routing as the position/state sinks: the held
 		// util of a life controlled through a bot is read from the
@@ -462,14 +459,14 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			}
 			guns := dropInventory(t.pawn.Weapons())
 			gunCur[t.pawn] = guns
-			if prev, ok := gunPrev[t.pawn]; ok {
+			if prev, ok := a.gunPrev[t.pawn]; ok {
 				for _, g := range removedGuns(prev, guns) {
 					px, py, pz := posPtrs(newRemap(p.GameState()).pos(t.pawn))
 					a.voluntaryDrop(tick, playerKey(t.identity), t.identity.Name, g, px, py, pz)
 				}
 			}
 		}
-		gunPrev = gunCur
+		a.gunPrev = gunCur
 		for _, t := range targetBuf {
 			if !t.pawn.IsAlive() {
 				continue

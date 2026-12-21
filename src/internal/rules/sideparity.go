@@ -62,6 +62,18 @@ func SideSwitchCanonical() string {
 // switch (or with no switch at all) yields no flip — and the result is
 // ascending.
 //
+// IsSwitchRound reports whether the 0-based counted index idx is a side-switch
+// round: the first round played on the new sides after a switch boundary, i.e.
+// one of the b(k) values FlipIndexes produces for any match length (12, then
+// 27, 30, 33, …). It is the online form of the same cadence, usable at
+// RoundStart before the match length is known.
+func IsSwitchRound(idx int) bool {
+	if idx == SwitchFirstRound {
+		return true
+	}
+	return idx >= SwitchOTFirstRound && (idx-SwitchOTFirstRound)%SwitchOTEvery == 0
+}
+
 // Callers map an index back to a round NUMBER themselves (stored round
 // numbers are dense 1..N since the knife/warmup discard — see
 // extract.agg.renumber), e.g. halfSwitchRound = rounds[idx(1)].Number.
