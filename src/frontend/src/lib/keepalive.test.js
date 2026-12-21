@@ -102,8 +102,8 @@ test('the resume rule: an in-flight load or a playing engine resumes; a delibera
   // the return) are covered by this flag plus startEngine's active gate.
   assert.equal(shouldResumeOnReturn(false, false), true);
   assert.equal(shouldResumeOnReturn(false, true), true);
-  // Engine live and playing when the user left → paused on leave,
-  // resumed on return.
+  // Engine live and playing when the user left → keeps playing while
+  // docked (no pause on leave); return resumes (a no-op while playing).
   assert.equal(shouldResumeOnReturn(true, true), true);
   // Engine live and PAUSED → the user's deliberate pause, never resumed.
   assert.equal(shouldResumeOnReturn(true, false), false);

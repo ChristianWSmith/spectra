@@ -4268,7 +4268,7 @@ check(
 // globalThis.__overlays and the last setOverlayLayers into
 // globalThis.__overlayLayers — snapshots are taken around each step, so
 // the earlier sections' play traffic cannot leak into these deltas.
-console.log('J. keep-alive: inactive never autoplays; collapse pauses + world-only frame, expand resumes once, a deliberate pause stays paused');
+console.log('J. keep-alive: inactive never autoplays; collapse keeps playing (no pause) + world-only frame, expand resumes once, a deliberate pause stays paused');
 const playsBase = globalThis.__plays || 0;
 const pausesBase = globalThis.__pauses || 0;
 const target3 = document.createElement('div');
@@ -4375,14 +4375,13 @@ check(
 );
 check('expanded: the player cards are back', !!target3.querySelector('.tc-col'));
 
-// Collapse while PLAYING → pause +1; the caption then offers Play (the
-// engine is paused — the resume intent lives in wasPlaying, applied on
-// expand, not displayed as a marker anymore).
+// Collapse while PLAYING → NO pause: playback (and its audio) keeps
+// running in the dock; the caption shows Pause (the engine is live).
 globalThis.__setActive(false);
 await sleep();
 check(
-  'collapsing a playing replay pauses it (pause +1)',
-  (globalThis.__pauses || 0) === pausesBase + 1,
+  'collapsing a playing replay does NOT pause it (pause count unchanged)',
+  (globalThis.__pauses || 0) === pausesBase,
   `+${(globalThis.__pauses || 0) - pausesBase} pause calls`,
 );
 check(
@@ -4391,18 +4390,20 @@ check(
   `overlays=${globalThis.__overlays}`,
 );
 check(
-  'collapsed after leaving a playing replay: the caption offers Play (engine paused; the intent lives in wasPlaying)',
-  miniGlyph3() === 'play',
+  'collapsed after leaving a playing replay: the caption still offers Pause (engine keeps playing)',
+  miniGlyph3() === 'pause',
   miniGlyph3(),
 );
 
-// Expand resumes, then a DELIBERATE pause: collapse must not double-pause,
-// expand must NOT resume — never resume a user's pause.
+// Expand after a docked play: already playing, so the resume is a no-op
+// (play() returns early and is not counted); then a DELIBERATE pause:
+// collapse must not double-pause, expand must NOT resume — never resume
+// a user's pause.
 globalThis.__setActive(true);
 await sleep();
 check(
-  'expanding resumes the replay (play +2 total)',
-  (globalThis.__plays || 0) === playsBase + 2,
+  'expanding a replay that kept playing adds no play call (play +1 total)',
+  (globalThis.__plays || 0) === playsBase + 1,
   `+${(globalThis.__plays || 0) - playsBase} play calls`,
 );
 check(
@@ -4594,23 +4595,16 @@ const j2Leave = { plays: globalThis.__plays || 0, pauses: globalThis.__pauses ||
 globalThis.__setActive(false);
 await sleep();
 check(
-  'collapsing the dock-playing replay pauses it (pause +1)',
-  (globalThis.__pauses || 0) === j2Leave.pauses + 1,
+  'collapsing the dock-playing replay does NOT pause it (no pause call)',
+  (globalThis.__pauses || 0) === j2Leave.pauses,
   `+${(globalThis.__pauses || 0) - j2Leave.pauses} pause calls`,
 );
-check('the caption offers Play again (engine paused by the leave)', miniGlyph3() === 'play', miniGlyph3());
-click(miniBtn3()); // dock play — the engine must be running to dock-pause it
-await sleep();
-check(
-  'dock play (play +1, glyph → Pause)',
-  (globalThis.__plays || 0) === j2Leave.plays + 1 && miniGlyph3() === 'pause',
-  `plays +${(globalThis.__plays || 0) - j2Leave.plays} glyph=${miniGlyph3()}`,
-);
+check('the caption still offers Pause (the engine keeps playing in the dock)', miniGlyph3() === 'pause', miniGlyph3());
 click(miniBtn3()); // DOCK PAUSE → wasPlaying = false
 await sleep();
 check(
   'DOCK PAUSE (pause +1, glyph → Play)',
-  (globalThis.__pauses || 0) === j2Leave.pauses + 2 && miniGlyph3() === 'play',
+  (globalThis.__pauses || 0) === j2Leave.pauses + 1 && miniGlyph3() === 'play',
   `pauses +${(globalThis.__pauses || 0) - j2Leave.pauses} glyph=${miniGlyph3()}`,
 );
 const playsBeforeDockPauseExpand = globalThis.__plays || 0;
@@ -4905,16 +4899,16 @@ check(
   (globalThis.__plays || 0) === playsK0 + 1 && (globalThis.__pauses || 0) === pausesK0,
   `plays +${(globalThis.__plays || 0) - playsK0}, pauses +${(globalThis.__pauses || 0) - pausesK0}`,
 );
-// The dock leg: collapsing pauses (the resume intent is recorded), and a
-// distinct seed landing while collapsed seeks WITHOUT resuming the
-// user's pause — seeking is a position change only.
+// The dock leg: collapsing keeps a playing replay playing (no pause), and a
+// distinct seed landing while collapsed seeks WITHOUT touching play/pause —
+// seeking is a position change only.
 globalThis.__setActive4(false);
 await sleep();
 const playsAfterCollapse = globalThis.__plays || 0;
 const pausesAfterCollapse = globalThis.__pauses || 0;
 check(
-  'collapsing pauses the instance (the dock records its resume intent)',
-  pausesAfterCollapse === pausesK0 + 1,
+  'collapsing keeps the instance playing (no pause call)',
+  pausesAfterCollapse === pausesK0,
   `pauses +${pausesAfterCollapse - pausesK0}`,
 );
 globalThis.__setQuery({ tick: '64' });
@@ -4929,8 +4923,8 @@ check(
 globalThis.__setActive4(true);
 await sleep();
 check(
-  'expanding resumes exactly once (the seek changed nothing)',
-  (globalThis.__plays || 0) === playsAfterCollapse + 1,
+  'expanding adds no play call (still playing from the dock; the seek changed nothing)',
+  (globalThis.__plays || 0) === playsAfterCollapse,
   `plays +${(globalThis.__plays || 0) - playsAfterCollapse}`,
 );
 
@@ -6222,13 +6216,13 @@ check(
   d9a.resizes === 0 && d9a.pauses === 0 && d9a.plays === 0,
   `resize ${d9a.resizes}, pause ${d9a.pauses}, play ${d9a.plays}`,
 );
-// Collapse while playing: the one expected pause and the world-only resize.
+// Collapse while playing: NO pause — playback continues in the dock; only the world-only resize.
 globalThis.__setActive9(false);
 await sleep();
-check('KA: collapsing a playing replay pauses it', globalThis.__stubEngine.state.playing === false);
-globalThis.__stubEngine.play(); // the dock's own play button
+check('KA: collapsing a playing replay keeps it playing (no pause)', globalThis.__stubEngine.state.playing === true);
+globalThis.__stubEngine.play(); // a redundant play while running is a no-op (the engine's idempotence)
 await sleep();
-check('KA: docked + playing (the dock play button) is running', globalThis.__stubEngine.state.playing === true);
+check('KA: docked + playing is running', globalThis.__stubEngine.state.playing === true);
 const b9b = snap9();
 for (let k = 0; k < 4; k++) {
   globalThis.__stubEngine.seekFrame(liveFrame9 + k); // engine ticks: onChange → setHud → draw → callbacks

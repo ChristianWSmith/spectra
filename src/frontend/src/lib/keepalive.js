@@ -89,7 +89,7 @@ export function miniSizePx(step) {
 //     and a fresh entry AUTOPLAYS, so the load finishing — before OR
 //     after the user returns — must land playing (startEngine never
 //     autoplays while inactive; activation applies this flag);
-//   engine playing       → true: paused on leave, resumed on return;
+//   engine playing       → true: keeps playing while docked; return resumes;
 //   engine paused        → false: the user paused deliberately —
 //     expanding must keep it paused.
 export function shouldResumeOnReturn(engineExists, enginePlaying) {

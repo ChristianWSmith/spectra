@@ -2136,8 +2136,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
         return;
       }
       loopOpen = speedOpen = camOpen = followOpen = volOpen = catsOpen = uiOpen = false;
+      // Remember the intent only: playback (and its audio) keeps running
+      // while docked. engine.play() on return is a no-op when already playing.
       wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
-      if (engine?.state.playing) engine.pause();
       renderer?.setOverlaysVisible(false); // the dock shows the world only
       renderer?.resize();
     });
@@ -3372,8 +3373,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // ONCE per load (in-session filter changes never re-run it), so this
     // fires on first launch only; every later seek/filter keeps the
     // playback position. NEVER while deactivated (keep-alive): a load
-    // chain finishing over the collapsed dock must start PAUSED (audio
-    // over the match view is a bug). Both orders are covered:
+    // chain finishing over the collapsed dock must start PAUSED (no
+    // autoplay from the dock; only the remembered intent in wasPlaying
+    // resumes it). Both orders are covered:
     //   load finishes INACTIVE → stays paused; activation applies
     //     wasPlaying (recorded at leave: no engine yet → "would have
     //     played") and starts it;
