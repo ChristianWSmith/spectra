@@ -1,0 +1,117 @@
+// warmwalkprobe.test.js — the warm-walk measurement: step marks open and close
+// the per-view spans, the rAF gaps inside the walk window become walkJank (>= 25 ms),
+// a background resume is skipped, and a disarmed probe records nothing.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWarmWalkProbe, WALK_JANK_MS } from './warmwalkprobe.js';
+
+// A fake clock and frame source: frames are run by hand, so the gaps are exact.
+function rig({ enabled = true, armed = true } = {}) {
+  const probe = { enabled, armed };
+  let clock = 1000;
+  let nextId = 1;
+  const pending = new Map();
+  let cancelled = 0;
+  const walk = createWarmWalkProbe({
+    probe,
+    now: () => clock,
+    raf: (fn) => {
+      const id = nextId++;
+      pending.set(id, fn);
+      return id;
+    },
+    caf: (id) => {
+      cancelled++;
+      pending.delete(id);
+    },
+  });
+  // Run one frame at time `at`.
+  const frame = (at) => {
+    clock = at;
+    const [id, fn] = [...pending.entries()][0] ?? [];
+    if (id === undefined) return;
+    pending.delete(id);
+    fn();
+  };
+  return { walk, frame, setClock: (t) => (clock = t), pending, cancelled: () => cancelled };
+}
+
+const VIEWS = ['library', 'profiles', 'maps'];
+
+test('disarmed probe records nothing and schedules no frames', () => {
+  const r = rig({ armed: false });
+  r.walk.step(0, VIEWS);
+  r.walk.step(3, VIEWS);
+  assert.equal(r.pending.size, 0);
+  const s = r.walk.summary();
+  assert.equal(s.startMs, null);
+  assert.equal(s.endMs, null);
+  assert.equal(s.steps.length, 0);
+  assert.equal(s.walkJank, 0);
+});
+
+test('step spans open and close per view, and the end mark stops the walk', () => {
+  const r = rig();
+  r.walk.step(0, VIEWS); // t0 = 1000
+  r.setClock(1150);
+  r.walk.step(1, VIEWS); // library closes at 150
+  r.setClock(1300);
+  r.walk.step(2, VIEWS); // profiles closes at 300
+  r.setClock(1450);
+  r.walk.step(3, VIEWS); // maps closes at 450: the walk ends
+  const s = r.walk.summary();
+  assert.equal(s.startMs, 0);
+  assert.equal(s.endMs, 450);
+  assert.deepEqual(
+    s.steps.map((x) => [x.view, x.startMs, x.endMs, x.durMs]),
+    [
+      ['library', 0, 150, 150],
+      ['profiles', 150, 300, 150],
+      ['maps', 300, 450, 150],
+    ],
+  );
+  assert.equal(r.pending.size, 0, 'no frame is pending after the walk ends');
+  r.walk.step(3, VIEWS); // idempotent past the end
+  assert.equal(r.walk.summary().steps.length, 3);
+});
+
+test('walkJank counts frame gaps at or above the 25 ms threshold inside the walk', () => {
+  const r = rig();
+  r.walk.step(0, VIEWS); // first tick at 1000 sets the baseline
+  r.frame(1000);
+  r.frame(1016); // 16 ms
+  r.frame(1032); // 16 ms
+  r.frame(1072); // 40 ms: jank
+  r.frame(1088); // 16 ms
+  r.frame(1113); // 25 ms: at the threshold, counts
+  r.setClock(1113);
+  r.walk.step(3, VIEWS); // walk ends
+  const s = r.walk.summary();
+  assert.equal(WALK_JANK_MS, 25);
+  assert.equal(s.frames, 5);
+  assert.equal(s.walkJank, 2);
+  assert.equal(s.walkJankShare, 0.4);
+  assert.equal(s.p95, 40);
+  assert.equal(s.skipped, 0);
+});
+
+test('a background resume gap is skipped, not counted as a frame', () => {
+  const r = rig();
+  r.walk.step(0, VIEWS);
+  r.frame(1000);
+  r.frame(1016);
+  r.frame(1016 + 900); // a resume: over WALK_GAP_MAX_MS, not a frame
+  r.setClock(2000);
+  r.walk.step(3, VIEWS);
+  const s = r.walk.summary();
+  assert.equal(s.frames, 1);
+  assert.equal(s.skipped, 1);
+  assert.equal(s.walkJank, 0);
+});
+
+test('an empty walk summarizes without dividing by zero', () => {
+  const s = createWarmWalkProbe({ probe: { enabled: true, armed: true } }).summary();
+  assert.equal(s.frames, 0);
+  assert.equal(s.walkJankShare, null);
+  assert.equal(s.p95, null);
+});

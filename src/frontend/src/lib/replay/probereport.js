@@ -32,6 +32,7 @@
 //   markEvents — { cap, dropped, events: [{t, name, ms}] }.
 
 import { frameProbe } from './frameprobe.js';
+import { warmWalkProbe } from '../warmwalkprobe.js';
 
 export const PROBE_REPORT_PATH = '/api/probe/report';
 export const PROBE_CONFIG_PATH = '/api/probe/config';
@@ -63,9 +64,14 @@ export function buildProbeReport({
   playStarted,
   environment,
   probe = frameProbe,
+  walk = warmWalkProbe,
   compact = false,
 }) {
   const snap = probe.timelineSnapshot();
+  const summary = probe.summarize();
+  // The staggered warm walk (warmwalkprobe.js) is page-scoped: it ran at boot,
+  // before any replay open, so it is carried in every report's summary.
+  summary.warmWalk = walk.summary();
   const report = {
     schema: 1,
     reason: String(reason),
@@ -73,7 +79,7 @@ export function buildProbeReport({
     sinceMs: r2(sinceMs),
     playStarted: playStarted === true,
     environment: environment ?? {},
-    summary: probe.summarize(),
+    summary,
   };
   if (compact) {
     report.compact = true;
