@@ -88,12 +88,15 @@
     error = '';
     try {
       await setMapsSelected(cs2Dir, names, selected);
-      await load();
     } catch (e) {
       error = errText(e);
+      return;
     } finally {
       saving = false;
     }
+    // The refresh runs after the save has returned, so the rows and buttons
+    // stay live while it runs (load keeps the rows on screen).
+    await load();
   }
 
   // setSelection makes the offered maps in want (a predicate) selected and the
@@ -108,7 +111,10 @@
     setNames(on, true).then(() => setNames(off, false));
   }
 
-  const busy = $derived(disabled || saving || loading);
+  // Rows stay interactive while a refresh runs (a toggle re-probes, and the
+  // list must not grey out for the length of the probe). They are only held by
+  // the parent's disabled prop. Bulk buttons also wait for a save in flight.
+  const busy = $derived(disabled);
 
   // The popover shows only once the list has loaded (no list, nothing to show).
   const showing = $derived(open && data !== null);
@@ -193,10 +199,10 @@
       style:width="{pos.width}px"
     >
       <div class="maps-tools">
-        <button class="btn small" type="button" disabled={busy} onclick={() => setSelection((m) => m.activeDuty)}>
+        <button class="btn small" type="button" disabled={busy || saving} onclick={() => setSelection((m) => m.activeDuty)}>
           {S.common.mapChoiceActiveOnly}
         </button>
-        <button class="btn small" type="button" disabled={busy} onclick={() => setSelection(() => true)}>
+        <button class="btn small" type="button" disabled={busy || saving} onclick={() => setSelection(() => true)}>
           {S.common.mapChoiceAll}
         </button>
         {#if maps.length > FILTER_MIN}
