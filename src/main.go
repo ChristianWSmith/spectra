@@ -210,6 +210,15 @@ func main() {
 		log.Fatal(err)
 	}
 	st, err := store.Open(data.DBPath())
+	if errors.Is(err, store.ErrLibraryUnrecoverable) {
+		// Damaged library: start without one (degraded.go). Nothing above
+		// has touched the library, and nothing below runs in this mode.
+		log.Printf("spectra: library unrecoverable, starting degraded: %v", err)
+		if err := runDegraded(kvs, width, height, err, data.DBPath()); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -406,6 +415,7 @@ func main() {
 		},
 	})
 
+	app.RegisterService(application.NewService(&LibraryStatusService{dbPath: data.DBPath()}))
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b,
@@ -664,6 +674,10 @@ func runImport(path string) {
 // (metadata only, no radar art ships; a map with neither renders a
 // plain grid — see frontend/public/maps/README.md).
 func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p string) {
+	if ls == nil || ls.st == nil {
+		http.Error(w, ErrLibraryUnavailable.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	st := ls.st
 	if r.Method != http.MethodGet {
 		http.NotFound(w, r)
@@ -1249,6 +1263,10 @@ const voiceMaxWindowSeconds = 60
 // reaches the asset server. (Zip bundle of db + per-match reports is the
 // documented §2.5 v1 deferral.)
 func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p string) {
+	if err := requireStore(st); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	if p == "library.db" {
 		handleExportLibraryDB(st, w, r)
 		return
@@ -1298,6 +1316,10 @@ func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p str
 // anyway, and the streamed file then carries whatever had already
 // settled into it.
 func handleExportLibraryDB(st *store.Store, w http.ResponseWriter, r *http.Request) {
+	if err := requireStore(st); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	if err := st.CheckpointForExport(r.Context()); err != nil {
 		log.Printf("export: wal checkpoint: %v", err)
 	}

@@ -110,4 +110,21 @@ export const library = {
 
   // Builtin panel copy.
 
+  // Degraded start — the library could not be opened (Degraded.svelte).
+  // Each line is a short sentence on its own (tier-1 copy, 70 characters).
+  degradedTitle: 'Library is corrupted',
+  degradedBody: 'Spectra could not open your library.',
+  degradedDamage: 'Its database or import journal is damaged, so matches are hidden.',
+  degradedNothingDeleted: 'Nothing has been deleted.',
+  degradedResetHow: 'Reset renames the damaged files aside and starts an empty library.',
+  degradedKeepDemos: 'Your demo files are not touched.',
+  degradedReimport: 'Matches you imported will need to be imported again.',
+  degradedDetailLabel: 'Technical details',
+  degradedResetButton: 'Reset library…',
+  degradedResetTitle: 'Reset the library?',
+  degradedResetMessage: 'The damaged files are renamed with a .corrupt suffix and kept.',
+  degradedResetKeep: 'A new, empty library is created. Your demo files are not touched.',
+  degradedResetConfirm: 'Reset library',
+  degradedResetFailed: 'The library could not be reset: ',
+  degradedResetDone: 'The library was reset. Restart Spectra to use it.',
 };
