@@ -96,7 +96,7 @@ export const utility = {
   roundLogSuffix: ": show its throws in the throw log",
   openRoundLogAria: "Show the throw log for round ",
   timeIntoRound: " — time into round ",
-  panelLog: "Utility throw log",
+  panelLog: "Thrown",
   titleTotalBlind: "total blind time",
   titleDamageDealt: "damage dealt",
   blindSuffix: " blind time",

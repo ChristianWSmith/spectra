@@ -1548,7 +1548,7 @@ const ROUND_GRID_SOURCE = readFileSync(resolve('src/lib/builtins/match/RoundGrid
 root = await mountPanel({ source: ROUND_GRID_SOURCE, context: MATCH, props: BACK });
 const roundGridHeadRow = [...root.querySelectorAll('thead tr:last-child th')].map((th) => text(th));
 const roundGridTeamHeads = [...root.querySelectorAll('thead tr.team-head th[colspan]')];
-check('R: the grid draws no heading of its own — the Rounds tab’s “Round events” sub-tab is the heading',
+check('R: the grid draws no heading of its own — the Rounds tab’s “Events” sub-tab is the heading',
   root.querySelector('h2') === null && !!root.querySelector('table.round-grid-table'),
   text(root.querySelector('h2')) || 'no h2');
 check('R: one column per player, in team order CT, T, no side (the bot left out), after the round column',

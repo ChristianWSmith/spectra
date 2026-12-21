@@ -226,8 +226,8 @@ Click a row, or press Enter on it, to expand it. The expanded row shows the kill
 victim zone — and the bomb timeline. Each event has its own **▶** to watch it. A dash means the demo does not
 record that fact, such as a bomb site for a round that had none.
 
-The **Round events** sub-tab shows the damage each player dealt in each round, one row per round. Click a
-cell to open that round in **Match rounds**.
+The **Events** sub-tab shows the damage each player dealt in each round, one row per round. Click a
+cell to open that round in **Summary**.
 
 # Changing a view
 
@@ -259,7 +259,7 @@ value Spectra worked out from the demo rather than read from it.
 
 # Economy
 
-- **Curve** shows equipment value or team net worth per round, one line per team. Click a point, or a round in the strip beneath, to open that round in **Economy rounds**.
+- **Curve** shows equipment value or team net worth per round, one line per team. Click a point, or a round in the strip beneath, to open that round in **Rounds**.
 - **Summary** has one card per buy type. Each team's win rate is a bar. Beneath it, the same card shows each team's win rate as favorite, underdog and even.
 - **Rounds** has one row per round: the winner, each team's buy type, its side (CT or T), its loss bonus, and its deaths, shown as skulls. Click a round to see every player's loadout, with each team's equipment value.
 
@@ -272,7 +272,7 @@ A match imported before loadouts were recorded shows no gear. Re-parse records i
 
 - **Summary** counts each kind of grenade thrown, and how well each kind worked: flash success, enemies blinded, blind time per flash, HE damage and the other effect measures. **Waste at death** shows the value of the utility each player still held when they died.
 - **Charts** show the utility damage, blind time and smokes thrown in each round, one bar per team. Each round links to the throws behind it — click a bar or a round in the ribbon beneath.
-- **Utility throw log** lists every throw. It has **Kind** and **Thrower** filters and a count of the grenades that match them.
+- **Thrown** lists every throw. It has **Kind** and **Thrower** filters and a count of the grenades that match them.
 
 Each round in the throw log is one summary row showing the score, the number of throws and the mix of kinds.
 Click it, or press Enter, to expand it. Each throw shows:

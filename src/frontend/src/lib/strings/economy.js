@@ -17,7 +17,7 @@ export const economy = {
   roundSuffix: ' round',
 
   // Economy overview (the curve and the overview cards)
-  panelOverview: 'Economy overview',
+  panelOverview: 'Summary',
   cardFullBuyLabel: 'Full buy',
   cardBuyWinKind: 'Win %',
   cardBuyDoc: "Formula: that team's round win rate for the buy class (dim = class), addressed per team over the joined sources — a percent. A dash where no team value is stored for the class.",
@@ -87,7 +87,7 @@ export const economy = {
   cellWinsBuy: " wins · buy CT ",
   curveAriaEquip: "equipment value",
   cardLostLabel: "Lost equipment",
-  panelRounds: "Economy rounds",
+  panelRounds: "Rounds",
   curveMetricGroup: "Curve metric",
   watchRoundPrefix: "Watch round ",
   curveToggleEquip: "Equip value",

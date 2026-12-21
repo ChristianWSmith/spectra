@@ -299,7 +299,9 @@ const mod = await import(pathToFileURL(harnessOut).href);
 
 // R-SUB: the Economy tab shows one panel per sub-tab. A section clicks the sub-tab it reads.
 const econSub = async (r, label) => {
-  [...r.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === label)?.click();
+  // The Economy tab's own sub-tabs: 'Summary' and 'Rounds' also name Match tab sub-tabs.
+  const scope = r.querySelector('.tab-pane[data-tab="Economy"]') || r;
+  [...scope.querySelectorAll('.subtabs [role="tab"]')].find((b) => b.textContent.trim() === label)?.click();
   await sleep();
 };
 const sleep = async (ms = 40) => {
@@ -1020,8 +1022,8 @@ check(
 
 console.log('D. Economy tab: per-round table — Rounds title, CT/T Deaths columns, watch column, RD header, TEAM names, loss pips');
 root = await showMatch(dataFor(13), { routeTab: 'Economy' });
-// R-SUB: the Economy tab shows one panel per sub-tab; the per-round table is the "Economy rounds" one.
-[...root.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Economy rounds')?.click();
+// R-SUB: the Economy tab shows one panel per sub-tab; the per-round table is the "Rounds" one.
+[...(root.querySelector('.tab-pane[data-tab="Economy"]') || root).querySelectorAll('.subtabs [role="tab"]')].find((b) => b.textContent.trim() === 'Rounds')?.click();
 await sleep();
 table = root.querySelector('.econ-table');
 check('per-round table rendered', !!table);
@@ -1169,7 +1171,7 @@ check(
   splitRows(table).length === 1 && roundOf(splitRows(table)[0]) === '13',
   JSON.stringify(splitRows(table).map(roundOf)),
 );
-await econSub(root, 'Economy overview');
+await econSub(root, 'Summary');
 // The pistol COLUMN bands are gone from the chart (owner, 2026-12-07), and so is
 // the strip buttons' pistol highlight (owner, 2026-12-08).
 check(
@@ -1288,7 +1290,7 @@ check(
 // (round row → why row → line → next round row).
 console.log('D2. Economy overview cards (CR-042, CR-043, CR-044): one card per buy class plus the verdict rates, computed from the stored rows');
 globalThis.__nav = [];
-await econSub(root, 'Economy overview');
+await econSub(root, 'Summary');
 {
   const sumCards = [...root.querySelectorAll('.econ-summary .stat-cell')];
   const norm = (t) => (t || '').replace(/\s+/g, ' ').trim();
@@ -1329,7 +1331,7 @@ await econSub(root, 'Economy overview');
     sumCards.map((c) => c.getAttribute('title')).join(' || '));
 }
 
-await econSub(root, 'Economy rounds');
+await econSub(root, 'Rounds');
 table = root.querySelector('.econ-table');
 console.log('E. Economy tab: an open econ-why-row stays above the split-before line');
 const whyBtn = rowsOf(table)[11].querySelector('.econ-cls');
@@ -1514,7 +1516,7 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   check('clicking the open row collapses it', openGear().length === 0, String(openGear().length));
 }
 
-await econSub(root, 'Economy overview');
+await econSub(root, 'Summary');
 console.log('F. EconCurve: one path per team per MONEY era — gaps at resets, one side color each');
 const paths = [...root.querySelectorAll('.econ-line')];
 check('13 rows × one money reset → 2 teams × 2 eras = 4 paths', paths.length === 4, String(paths.length));
@@ -2010,7 +2012,7 @@ console.log('S. per-round death columns: no stored round rows (or NULL values) �
       ],
     };
     root = await showMatch(withDeaths, { routeTab: 'Economy' });
-    await econSub(root, 'Economy rounds');
+    await econSub(root, 'Rounds');
     const tableS = root.querySelector('.econ-table');
     const trS = tableS ? rowFor(tableS, 1) : null;
     check(
@@ -2093,21 +2095,21 @@ console.log('U. a tab click never records the OLD route’s sub as the new tab�
   };
   const tabBtn = (r, name) => [...r.querySelectorAll('nav.tabs .tab')].find((b) => b.textContent.trim() === name);
 
-  // 1. The user leaves Rounds on its "Round events" sub-tab.
+  // 1. The user leaves Rounds on its "Events" sub-tab.
   root = await showMatch(dataFor(13), { routeTab: 'Rounds', routeSub: 'grid' });
-  check('seed: the Rounds tab opens on its URL sub-tab (Round events)',
-    stripActive(root, 'Rounds') === 'Round events', String(stripActive(root, 'Rounds')));
+  check('seed: the Rounds tab opens on its URL sub-tab (Events)',
+    stripActive(root, 'Rounds') === 'Events', String(stripActive(root, 'Rounds')));
   // 2. The user moves to Economy, whose URL names its own `rounds` sub-tab.
   root = await showMatch(dataFor(13), { routeTab: 'Economy', routeSub: 'rounds' });
   check('the Economy tab opens on its URL sub-tab (Economy rounds)',
-    stripActive(root, 'Economy') === 'Economy rounds', String(stripActive(root, 'Economy')));
+    stripActive(root, 'Economy') === 'Rounds', String(stripActive(root, 'Economy')));
   // 3. The tab click: `tab` flips to Rounds while routeSub still names
   // Economy's `rounds` (the hashchange has not landed). The stale sub must
   // NOT be recorded as Rounds' pick — the strip keeps the remembered one.
   tabBtn(root, 'Rounds')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   await sleep();
   check('the tab switch keeps the remembered Rounds sub-tab (the old route’s sub never lands in picks)',
-    stripActive(root, 'Rounds') === 'Round events', String(stripActive(root, 'Rounds')));
+    stripActive(root, 'Rounds') === 'Events', String(stripActive(root, 'Rounds')));
 }
 
 // ---------------------------------------------------------------------------

@@ -112,7 +112,7 @@ export const match = {
   // builtin list shows, the overview's identity cards, the rosters, the
   // scoreboard's column heads and the rounds table's round column.
   panelScoreboardLabel: 'Match scoreboard',
-  panelRoundsLabel: 'Match rounds',
+  panelRoundsLabel: 'Summary',
   panelDetailsLabel: 'Match details',
   panelFactsLabel: 'Match voice and demo copy',
   summaryTopHead: 'Top players',
@@ -177,8 +177,8 @@ export const match = {
   weaponTypeOther: 'Other',
   aimNoWeapons: 'No weapon aim rows in this match.',
   // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player, one column per round.
-  roundGridHeading: 'Round events',
-  roundGridOpenRound: 'Open round {round} in Match rounds',
+  roundGridHeading: 'Events',
+  roundGridOpenRound: 'Open round {round} in Summary',
   roundGridDamageTitle: 'Damage to enemies in the round',
   roundGridKillsShort: 'K',
   roundGridAssistsShort: 'A',
