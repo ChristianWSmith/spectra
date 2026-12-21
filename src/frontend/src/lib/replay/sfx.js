@@ -2311,6 +2311,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       else if (bucket === 'footsteps') stepMuted = !!m;
       applyGains();
     },
+    // getCtx — the AudioContext (null before it exists). Read-only; the
+    // dev-only close-and-reopen probe (closereopenprobe.js) reads it.
+    getCtx: () => ctx,
     destroy() {
       destroyed = true;
       retry.clear(); // never leak the parked retry listeners

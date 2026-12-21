@@ -239,6 +239,7 @@ func main() {
 	// ?probe=1 handshake; quit wired below once the app exists.
 	probes := newProbeSink(filepath.Join(data.RootDir(), "probe"), probeExitAfterFromEnv())
 	probes.navHash = probeNavFromEnv()
+	probes.closeAt, probes.reopenAt = probeCloseReopenFromEnv()
 	assetsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := strings.TrimPrefix(r.URL.Path, "/api/probe/"); p != r.URL.Path {
 			probes.serve(w, r, p)
