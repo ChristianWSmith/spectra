@@ -80,6 +80,12 @@ export const componentbuilder = {
   mapLabel: 'Map',
   mapPlaceholder: 'Search maps...',
   mapAriaLabel: 'Search maps',
+  mapSelectPlaceholder: 'Select a map',
+  mapFilterPlaceholder: 'Filter maps...',
+  mapFilterLabel: 'Filter maps',
+  mapListLabel: 'Maps',
+  mapEmpty: 'No maps in your library yet.',
+  mapNoMatch: 'No map matches “{q}.”',
   noPreviewYet: 'The preview appears once the source checks out.',
   // The names of the compiled built-in components in the list, keyed by
   // builtin id (every id in the registry, builtins/panels.js, has one:
