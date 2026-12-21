@@ -366,8 +366,12 @@ A JSON array with one object per work item:
 Add an item the moment work is agreed, and update the file on every
 dispatch, completion and owner ruling. If an item under way turns out to
 need a ruling, set it back to `queued` with an `owner:` blocker and keep
-its `stage`. Remove done items once nothing lists them as a blocker. After
-a recovery, read the board before claiming the queue is empty.
+its `stage`. When an item is finished and integrated, mark it `done` (clear
+its `worktree=` first, and for an `integrate`-stage item record
+`verified=<HEAD>`); do not remove it. Done items stay on the board as the
+record of completed work until the owner clears them; `next` and blocker
+checks already ignore them. After a recovery, read the board before claiming
+the queue is empty.
 
 **Every work item you are given goes on the board — nothing may live only
 in your memory.** Record it the moment it is requested, whatever its size:
