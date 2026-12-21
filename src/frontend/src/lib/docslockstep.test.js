@@ -38,7 +38,7 @@
 //   - The sidebar's Help button opens the guide itself — `introduction`
 //     documents it.
 //   - Settings panels are covered INSIDE `settings`: the census
-//     set-compares Settings.svelte's <h2> panels against that section's
+//     set-compares Settings.svelte's <h2> panels against the Settings tab's
 //     `- **Panel** — …` bullets, so a new panel without a bullet fails
 //     and a removed panel's stale bullet fails too.
 // No surface is exempt today; a future one either gets a section (or
@@ -235,9 +235,11 @@ test('lockstep: every Settings panel (Settings.svelte <h2>) is documented in the
   // The guide side: the settings section's `- **Panel** — …` bullets —
   // the section lives in the Settings TAB (a cross-doc lookup through
   // the same resolver the popup's openDocs uses).
-  const sec = findDocBySection('settings')?.sections.find((s) => s.id === 'settings');
-  assert.ok(sec, 'the guide has no settings section (the Settings tab must carry it)');
-  const bullets = [...sec.blocks.matchAll(/^- \*\*(.+?)\*\* — (.+)$/gm)].map((m) => ({
+  // The Settings tab is split into several sections (General, Data and imports,
+  // Plugins and custom CSS), so the bullets are read across all of its sections.
+  const settingsTab = findDocBySection('settings');
+  assert.ok(settingsTab?.sections.some((s) => s.id === 'settings'), 'the guide has no settings section (the Settings tab must carry it)');
+  const bullets = settingsTab.sections.flatMap((s) => [...s.blocks.matchAll(/^- \*\*(.+?)\*\* — (.+)$/gm)]).map((m) => ({
     name: m[1],
     desc: m[2].trim(),
   }));
