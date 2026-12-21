@@ -1,7 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, warmGap, runWhenInputIdle } from 'spectra/helpers';
-  import { flushSync } from 'svelte';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, warmGap, runWhenInputIdle, flushRender } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -339,9 +338,9 @@
     for (let i = 0; i < rs.length; i++) {
       if (gen !== warmGen || !isCurrent() || matchId !== d.id) return;
       await ensureDetail(rs[i].number);
-      // the round's render is the mount cost the gap follows (flushSync times it)
+      // the round's render is the mount cost the gap follows (flushRender times it)
       const t0 = performance.now();
-      flushSync();
+      flushRender();
       if (i + 1 < rs.length && !(await warmStep(gen, performance.now() - t0))) return;
     }
   }

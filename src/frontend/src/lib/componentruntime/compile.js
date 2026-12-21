@@ -408,6 +408,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     staggerWarm: 'the staggered warm walk: apply one item per step over a queue built once by the caller (apply, isCurrent, flush); the gap after each item is adaptive (measured cost, shared frame); returns the cancel the effect cleanup runs',
     warmGap: 'the adaptive warm gap in ms after a step that cost mountMs (the floor in frames, or the share of that cost)',
     runWhenInputIdle: 'run a callback now, or once pending input is handled (the warm walk defers its next step while a click or key waits)',
+    flushRender: 'flush the Svelte render: flushRender(fn) runs fn and flushes the updates it wrote; flushRender() flushes pending updates (the time it takes is a mount cost)',
     ProfileBasis: 'the basis line of a Profile panel: its own text when given, otherwise nothing (a component)',
     ProfileScope: 'the Profile scope controls (window, map, side) and their chips, as a row (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',

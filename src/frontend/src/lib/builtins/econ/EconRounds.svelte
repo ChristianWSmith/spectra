@@ -6,7 +6,6 @@
   import { WinnerCell, SideChip, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
   import { staggerWarm, knownNumber } from 'spectra/helpers';
-  import { flushSync } from 'svelte';
   import {
   fmtInt,
   fmtMoney,
@@ -212,7 +211,6 @@
     if (matchId == null || list.length === 0) return;
     const queue = list.filter((n) => !gearStarted.has(n));
     return staggerWarm(queue, {
-      flush: flushSync,
       apply: warmGear,
       isCurrent: () => gearCurrent(),
     });
