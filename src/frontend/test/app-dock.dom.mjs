@@ -429,18 +429,19 @@ check(
 check('the match view opens with no stuck .load-busy', !document.querySelector('.load-busy'), 'a .load-busy is still shown');
 check('the route landed on the match view', location.hash === '#/match/3', location.hash);
 
-// The warm set (lib/warm.js): one pane mounts per WARM_STEP_MS until every
+// The warm set (lib/warm.js): one pane mounts per adaptive step until every
 // WARM_VIEWS entry has mounted hidden. The stub views count mounts, so the two
 // list views the owner asked about are observable here — the Maps directory and
 // the Analysis primitives view each mounted EXACTLY ONCE (nothing else in this driver
 // routes to them), and, the route being a match, every warm pane is hidden. The
 // stepper runs on real timers, so poll to completion instead of sleeping a fixed
 // budget (a loaded machine stretches every step).
-const { WARM_VIEWS: warmViews, WARM_STEP_MS: warmStepMs } = await import(
+const { WARM_VIEWS: warmViews } = await import(
   pathToFileURL(join(dir, 'lib', 'warm.js')).href
 );
 console.log('Warm set: every view in WARM_VIEWS mounts hidden, one pane per step');
-const warmDeadline = Date.now() + warmViews.length * warmStepMs * 4 + 1000;
+// A test wait budget, not a product timing: the adaptive gap has no fixed ms.
+const warmDeadline = Date.now() + 15000;
 while (
   document.querySelectorAll('.warm-pane').length < warmViews.length &&
   Date.now() < warmDeadline
