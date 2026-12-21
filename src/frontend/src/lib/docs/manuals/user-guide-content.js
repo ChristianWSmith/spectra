@@ -119,29 +119,34 @@ Spectra never changes or deletes your original demo files. Its own copy is what 
 export const librarySections = [
   {
     id: 'library',
-    title: 'The Library',
+    title: 'Summary',
     blocks: `The Library lists every match you have imported. It is the hub for the match views. Click a row
 whose status is **ready** to open that match. Rows that are still importing, or that failed, do not open.
 
-# The table
-
-- **Map**, with the map's icon once Spectra has extracted it.
+When the library is empty, the Library says *No matches yet* and points to **Import…** and drag and drop.`,
+  },
+  {
+    id: 'library-table',
+    title: 'The table',
+    blocks: `- **Map**, with the map's icon once Spectra has extracted it.
 - **Matchup**: the two team names. Until a row has finished importing once, this shows the demo's file name.
 - **W Score** and **L Score**: the winner's and the loser's score, in the team colours.
 - **Rounds**, **Duration**, **Size**, **Imported** (the date Spectra read the file) and **Status**.
 
-Click a column header to sort by Map, W Score, L Score, Rounds, Duration, Size, Imported or Status.
-
-# Filtering
-
-- **Map**: type a map name, such as \`de_mirage\`, or pick a suggestion.
+Click a column header to sort by Map, W Score, L Score, Rounds, Duration, Size, Imported or Status.`,
+  },
+  {
+    id: 'library-filtering',
+    title: 'Filtering',
+    blocks: `- **Map**: type a map name, such as \`de_mirage\`, or pick a suggestion.
 - **Player**: any player in your library.
 
-The two filters combine. **Clear filters** resets both. **Load more** adds the next page of rows.
-
-# Status and actions
-
-The **Status** column shows **ready**, **failed** (hover for the reason), or **queued** or **parsing** with a
+The two filters combine. **Clear filters** resets both. **Load more** adds the next page of rows.`,
+  },
+  {
+    id: 'library-actions',
+    title: 'Status and actions',
+    blocks: `The **Status** column shows **ready**, **failed** (hover for the reason), or **queued** or **parsing** with a
 progress bar and the current step. Each row offers the actions that fit its state:
 
 - **Cancel** or **Remove**, while an import or re-parse is running.
@@ -149,14 +154,13 @@ progress bar and the current step. Each row offers the actions that fit its stat
   when a match has no replay data.
 - **Free copy**, when Spectra has a copy of the demo, deletes that copy after you confirm.
 - **Delete** removes the match's data after you confirm. If Spectra has a copy of the demo, a second prompt
-  offers to delete that copy as well. Your original file is never touched.
-
-# Recent import problems
-
-This panel lists imports and re-parses that failed or were cancelled, with the reason. Dismiss it and it stays
-hidden until something new goes wrong. A problem also leaves the list once a later attempt succeeds.
-
-When the library is empty, the Library says *No matches yet* and points to **Import…** and drag and drop.`,
+  offers to delete that copy as well. Your original file is never touched.`,
+  },
+  {
+    id: 'library-problems',
+    title: 'Recent import problems',
+    blocks: `This panel lists imports and re-parses that failed or were cancelled, with the reason. Dismiss it and it stays
+hidden until something new goes wrong. A problem also leaves the list once a later attempt succeeds.`,
   },
 ];
 
@@ -484,7 +488,7 @@ heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and
 export const profilesSections = [
   {
     id: 'profiles',
-    title: 'Profiles',
+    title: 'Summary',
     blocks: `**Profiles** in the sidebar lists every human player in your library. Use the search box to find someone.
 Click a row to open that player's profile. Each row shows the player's profile picture beside the name. The columns are sortable **Player / Matches played / Last import**.
 
@@ -494,32 +498,36 @@ Each tab shows its own panels, and the address records the tab you are on. Tabs 
 sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
 The scope controls above the panels pick the matches the Trend panel uses: the last 10, 30, 50 or 100 matches, or
-all of them; a map; and a side (both, T or CT). **Clear all** resets them.
-
-# Overview
-
-- **Headline cards** show the same figures for every player, in the same order: kills per round, deaths per round,
+all of them; a map; and a side (both, T or CT). **Clear all** resets them.`,
+  },
+  {
+    id: 'profile-overview',
+    title: 'Overview',
+    blocks: `- **Headline cards** show the same figures for every player, in the same order: kills per round, deaths per round,
   K/D, ADR, win %, KAST, opening success % and clutch win %. The opening and clutch cards open the **Combat** tab.
   The kills, deaths, win and KAST cards scroll to the **Trend** panel.
 - **Trend** plots any match-scope metric across the player's matches, such as ADR, KAST % or HS %. Click a point to open that match.
-- **Sides** has one row for CT and one for T: rounds, round win %, ADR, APR, KAST %, K/D, KPR and DPR.
-
-# Aim
-
-- **Speed** shows the speed cards — time to damage, time to kill and time to first shot — then
+- **Sides** has one row for CT and one for T: rounds, round win %, ADR, APR, KAST %, K/D, KPR and DPR.`,
+  },
+  {
+    id: 'profile-aim',
+    title: 'Aim',
+    blocks: `- **Speed** shows the speed cards — time to damage, time to kill and time to first shot — then
   time to damage and time to kill for each weapon in a table, with more rows loaded on request.
 - **Accuracy** shows the accuracy cards — crosshair placement, accuracy, head accuracy, spotted accuracy,
   spotted head accuracy and counter-strafe rate — then the headshot and accuracy rates, and each weapon's share
-  of hits by body location, for every weapon, with more rows loaded on request.
-
-# Utility
-
-Two groups: **Effect**, with the rates and per-flash and per-round values, and **Mistakes**, with the unused utility
-per round and per death.
-
-# Positioning
-
-This tab has two sub-tabs: **Heatmaps** and **Zones**.
+  of hits by body location, for every weapon, with more rows loaded on request.`,
+  },
+  {
+    id: 'profile-utility',
+    title: 'Utility',
+    blocks: `Two groups: **Effect**, with the rates and per-flash and per-round values, and **Mistakes**, with the unused utility
+per round and per death.`,
+  },
+  {
+    id: 'profile-positioning',
+    title: 'Positioning',
+    blocks: `This tab has two sub-tabs: **Heatmaps** and **Zones**.
 
 **Heatmaps** is the player's career heatmap on one map. This panel has its own map control. A drag on the radar (or a click on a cell)
 lists the events inside that region across the player's matches on the map, in a table of the same rows as the
@@ -537,41 +545,46 @@ labelled with a dash. On a multi-floor map a **Floor** selector picks the floor 
 figures.
 
 Scroll the mouse wheel over a radar to zoom in and out, and hold the middle mouse button and drag to move it around —
-both the heatmap radar and the zones radar pan and zoom this way.
-
-# Combat
-
-- **Openings**: the career opening rates as cards, and the opening rates match by match.
+both the heatmap radar and the zones radar pan and zoom this way.`,
+  },
+  {
+    id: 'profile-combat',
+    title: 'Combat',
+    blocks: `- **Openings**: the career opening rates as cards, and the opening rates match by match.
 - **Trades**: the career trade figures, including the trade rate.
-- **Clutches**: one card per size, from 1v1 to 1v5, with the win rate and the number of situations. Below them, a list of the clutch situations with **won** and **lost** toggles.
-
-# Economy
-
-One card per buy type, in the order pistol, eco, hero, force, full: the round win rate, shown as a ring, with
+- **Clutches**: one card per size, from 1v1 to 1v5, with the win rate and the number of situations. Below them, a list of the clutch situations with **won** and **lost** toggles.`,
+  },
+  {
+    id: 'profile-economy',
+    title: 'Economy',
+    blocks: `One card per buy type, in the order pistol, eco, hero, force, full: the round win rate, shown as a ring, with
 the number of rounds under it. Below them, three cards for the rounds the player was the **favorite**, the
-**underdog** or in an **even** round.
-
-# Others
-
-- **Teammates**: the players the profile's player shared a team with, and the round win rate with and without each one.
-- **Opponents**: the players faced, with the matchup K/D and the round win rate with and without each one.
-
-# Matches
-
-- **History**: matches, most recent first, with the match as the two teams and their score, the map, the import date, K/D, ADR and KAST %. Click a row to open the match, and the map cell to open that map's page. CS2 demos do not record when a match was played, so the date is when Spectra read the file.
+**underdog** or in an **even** round.`,
+  },
+  {
+    id: 'profile-others',
+    title: 'Others',
+    blocks: `- **Teammates**: the players the profile's player shared a team with, and the round win rate with and without each one.
+- **Opponents**: the players faced, with the matchup K/D and the round win rate with and without each one.`,
+  },
+  {
+    id: 'profile-matches',
+    title: 'Matches',
+    blocks: `- **History**: matches, most recent first, with the match as the two teams and their score, the map, the import date, K/D, ADR and KAST %. Click a row to open the match, and the map cell to open that map's page. CS2 demos do not record when a match was played, so the date is when Spectra read the file.
 - **Maps**: matches, win rate, ADR, KPR, DPR, APR and K/D on each map. Click a row to open the Library filtered to that player and map.
-- **Records**: the player's all-time records, each with the score line of the match that set it, that map's page link and the import date.
-
-# Reports
-
-The **Reports** tab makes the **Career report** for this player. See **Reports**.`,
+- **Records**: the player's all-time records, each with the score line of the match that set it, that map's page link and the import date.`,
+  },
+  {
+    id: 'profile-reports',
+    title: 'Reports',
+    blocks: `The **Reports** tab makes the **Career report** for this player. See **Reports**.`,
   },
 ];
 
 export const mapsSections = [
   {
     id: 'maps',
-    title: 'Maps',
+    title: 'Summary',
     blocks: `**Maps** in the sidebar lists every map in your library. Click a map to open its page. The list shows each
 map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
 install (the name alone when it has not), its name, and its match and round counts. Each tile carries that map's own
@@ -583,9 +596,12 @@ A map page opens with a back button to the list, then the map's logo and name, a
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
 
-The page remembers the tab you are on while the app is open.
-
-**Overview** and **Economy** are tabs of cards, each row of cards under its own centred heading.
+The page remembers the tab you are on while the app is open.`,
+  },
+  {
+    id: 'map-overview',
+    title: 'Overview',
+    blocks: `**Overview** and **Economy** are tabs of cards, each row of cards under its own centred heading.
 
 **Overview** holds:
 
@@ -593,22 +609,31 @@ The page remembers the tab you are on while the app is open.
 - the CT and T round win rates;
 - how rounds ended, one card per reason;
 - the bomb: **A Plant** and **B Plant** are each site's share of the planted bombs, and **A Defuse** and **B Defuse** are
-  the share of the rounds planted at that site whose bomb was defused.
-
-**Economy** holds:
+  the share of the rounds planted at that site whose bomb was defused.`,
+  },
+  {
+    id: 'map-economy',
+    title: 'Economy',
+    blocks: `**Economy** holds:
 
 - the win rate of each buy class, for CT and for T, pistol rounds included;
 - the favourite and the underdog win rates, judged by the buy classes of both sides of a round (a side whose buy class
   ties the other side's is in neither card).
 
-A round with no known winner is not counted.
-
-**XvY** is one grid: the T alive players down the rows and the CT alive players across the columns. Each cell's share is
+A round with no known winner is not counted.`,
+  },
+  {
+    id: 'map-xvy',
+    title: 'XvY',
+    blocks: `**XvY** is one grid: the T alive players down the rows and the CT alive players across the columns. Each cell's share is
 the rounds CT won from that state, with the rounds that reached it, and the cell's fill runs from the T colour (0%) to
 the CT colour (100%). A round reaches a state at the freeze end and after each kill. The grid has no 0 CT column, since
-the last CT death always ends the round as a T win.
-
-**Positioning** has two sub-tabs: **Heatmaps** and **Zones**.
+the last CT death always ends the round as a T win.`,
+  },
+  {
+    id: 'map-positioning',
+    title: 'Positioning',
+    blocks: `**Positioning** has two sub-tabs: **Heatmaps** and **Zones**.
 
 **Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
 click on a cell) lists the events inside that region across the matches, with the same table the **Positioning** tab of a
@@ -626,9 +651,12 @@ labelled with a dash. On a multi-floor map a **Floor** selector picks the floor 
 figures.
 
 Scroll the mouse wheel over a radar to zoom in and out, and hold the middle mouse button and drag to move it around —
-both the heatmap radar and the zones radar pan and zoom this way.
-
-**Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
+both the heatmap radar and the zones radar pan and zoom this way.`,
+  },
+  {
+    id: 'map-reports',
+    title: 'Reports',
+    blocks: `**Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
 See **Reports**.
 
 The map name in a match's header also opens that map's page.
@@ -640,17 +668,25 @@ The map name in a match's header also opens that map's page.
 export const settingsSections = [
   {
     id: 'settings',
-    title: 'Settings',
+    title: 'General',
     blocks: `**Settings** sits at the bottom of the sidebar. Each panel is covered below.
 
 - **About** — the version, a one-line description, and **Check for Updates…**, which opens the **Software update** dialog with the result.
 - **Appearance** — **Animate new content** fades new pages, panels and rows in. It follows your system's reduced-motion setting by default, and **On** or **Off** overrides it. The **Theme** is **Match system**, **Dark** or **Light**. **Colorblind mode** adds shapes and labels and changes the colors across the app, the replay and the heatmaps. **UI scale** sets small, medium or large, and each choice applies at once. Small and large are saved and each writes its rule into **Custom CSS**; medium is the default, which clears that rule and stores no size.
-- **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay.
-- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
+- **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay.`,
+  },
+  {
+    id: 'settings-data',
+    title: 'Data and imports',
+    blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
-- **CS2 data** — finds your CS2 install and shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**. **Maps: N selected** opens a list of the maps Spectra reads. **Choose folder…** points Spectra at your install, and **Read CS2 data** reads it again. Re-run it after a CS2 update.
-- **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. The save dialog suggests a file name such as my-plugin-1.0.0.json, from the plugin's id and version. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Each plugin row shows how many metrics, report templates and components it adds. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
+- **CS2 data** — finds your CS2 install and shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**. **Maps: N selected** opens a list of the maps Spectra reads. **Choose folder…** points Spectra at your install, and **Read CS2 data** reads it again. Re-run it after a CS2 update.`,
+  },
+  {
+    id: 'settings-plugins',
+    title: 'Plugins and custom CSS',
+    blocks: `- **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. The save dialog suggests a file name such as my-plugin-1.0.0.json, from the plugin's id and version. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Each plugin row shows how many metrics, report templates and components it adds. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
 - **Custom CSS** — a stylesheet applied on top of the theme and **UI scale**. Changes apply as you type. **Reset overrides** empties it.`,
   },
 ];
@@ -744,32 +780,36 @@ A cancelled metric runs again only when you **save** it. Until then its values s
 export const reportsBuilderSections = [
   {
     id: 'reports-builder',
-    title: 'The Reports builder',
+    title: 'Summary',
     blocks: `**Reports builder** (Power-user tabs) is where report templates are written. The **Reports** page picks a template; this view writes them.
 
 The **left panel** lists every template with its title and a **scope** chip, *match*, *profile* or *map*. A built-in or plugin template
 shows a marker naming its origin. **New** starts a fresh template. The search box matches titles, and the **Filters** dropdown groups
 **Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button. Deleting a template asks you to confirm first.
-Switching to another template while your edits are unsaved asks you to confirm first.
-
-# Editor
-
-The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.
-
-# Preview and saving
-
-The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. The target follows the template's scope: a match for a **match** template, a player for a **profile** template, and a map for a **map** template. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date or has failed, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target, and the target is never a newest-match fallback.
+Switching to another template while your edits are unsaved asks you to confirm first.`,
+  },
+  {
+    id: 'reports-editor',
+    title: 'Editor',
+    blocks: `The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.`,
+  },
+  {
+    id: 'reports-preview',
+    title: 'Preview and saving',
+    blocks: `The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. The target follows the template's scope: a match for a **match** template, a player for a **profile** template, and a map for a **map** template. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date or has failed, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target, and the target is never a newest-match fallback.
 
 The bottom-left corner holds **Copy**, and **Delete** on your own templates. **Copy** stores the template shown as a new one of
-your own — its title carries a \`-copy\` suffix — and opens it; a built-in template has no Copy, because it is edited in place.
-
-# Built-in and plugin templates
-
-**Built-in templates are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Template body** and **Save** keeps the edit, and every report that uses the template shows it. Its title and scope stay as shipped. An edited built-in shows an *edited* chip. **Restore to default** discards the edit. Plugin templates carry a *read-only source* chip, and saving one stores a copy as your own. Only your own templates can be deleted.
-
-# Placeholders
-
-Every \`{{ … }}\` names one value by its path from the top of the data. \`{{.Match.Map}}\` is the match's map, and \`{{.Rounds}}\` is the match's rounds. What sits at the top depends on the template's scope.
+your own — its title carries a \`-copy\` suffix — and opens it; a built-in template has no Copy, because it is edited in place.`,
+  },
+  {
+    id: 'reports-builtins',
+    title: 'Built-in and plugin templates',
+    blocks: `**Built-in templates are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Template body** and **Save** keeps the edit, and every report that uses the template shows it. Its title and scope stay as shipped. An edited built-in shows an *edited* chip. **Restore to default** discards the edit. Plugin templates carry a *read-only source* chip, and saving one stores a copy as your own. Only your own templates can be deleted.`,
+  },
+  {
+    id: 'reports-placeholders',
+    title: 'Placeholders',
+    blocks: `Every \`{{ … }}\` names one value by its path from the top of the data. \`{{.Match.Map}}\` is the match's map, and \`{{.Rounds}}\` is the match's rounds. What sits at the top depends on the template's scope.
 
 - **match**: \`{{.Match}}\` (the match: map, file, score, round count, duration, tick rate, import details), \`{{.CTName}}\` and \`{{.TName}}\` (the team names), \`{{.Scoreboard}}\` (a row per player), \`{{.Rounds}}\` (a row per round), \`{{.Economy}}\` (each round's buys: equipment, money, loss bonus and buy class per side), \`{{.Clutches}}\` (round, player, size, outcome), \`{{.Utility}}\` (each throw: tick, thrower, kind, damage, flash, site), \`{{.Metrics}}\`, and \`{{.GeneratedAt}}\` (when the report was made).
 - **profile**: \`{{.Name}}\`, \`{{.SteamID}}\`, \`{{.Matches}}\` (the match history: imported time, map, win, score, start side, kills, deaths, ADR, KAST), \`{{.Metrics}}\` (the career values by name, such as \`{{index .Metrics "career_adr"}}\`, a dash where a value is not current) and \`{{.GeneratedAt}}\`. A profile report covers every match the player played, so it needs no match.
@@ -782,7 +822,7 @@ To loop over a list, use \`{{range .Scoreboard}} … {{end}}\`. Inside the loop,
 export const componentBuilderSections = [
   {
     id: 'component-builder',
-    title: 'The Component builder',
+    title: 'Summary',
     blocks: `**Component builder** (Power-user tabs) is where components are written. A component is a small piece of a view that shows figures from
 your matches. It reads the stored stats it asks for and shows them the way it is written. **Preview** shows it running on a match, a player or a map you choose.
 
@@ -793,15 +833,17 @@ groups **Origin** (built-in, yours and plugin, as the metric and template lists 
 Switching to another component while your edits are unsaved asks you to confirm first.
 
 A component that a view uses wears a **match view** or **profile view** chip, in the list and in the editor. A built-in wears a **built-in** chip,
-and an edited built-in wears an **edited** chip.
-
-# Built-in components
-
-**Built-in components are edited in place.** Open one, change its source, and **Save** keeps the edit: it replaces the shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version back. It sits beside **Use as my…**. A built-in keeps its name and cannot be deleted.
-
-# Editor and preview
-
-The **editor** has the **Name** and the **Source** of the component. The button at the top right expands it to the full window, and Escape collapses it. Under the source, the check reads **Valid** or names the line to fix. **Save** stays off until the check passes. A name is at most 60 characters, cannot be empty, and cannot match a built-in component's name.
+and an edited built-in wears an **edited** chip.`,
+  },
+  {
+    id: 'component-builtins',
+    title: 'Built-in components',
+    blocks: `**Built-in components are edited in place.** Open one, change its source, and **Save** keeps the edit: it replaces the shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version back. It sits beside **Use as my…**. A built-in keeps its name and cannot be deleted.`,
+  },
+  {
+    id: 'component-editor',
+    title: 'Editor and preview',
+    blocks: `The **editor** has the **Name** and the **Source** of the component. The button at the top right expands it to the full window, and Escape collapses it. Under the source, the check reads **Valid** or names the line to fix. **Save** stays off until the check passes. A name is at most 60 characters, cannot be empty, and cannot match a built-in component's name.
 
 **Preview** sits in the bottom-right corner of the editor and opens the component full screen. It is available once the source checks out, and it keeps the last version that checked out while you type. **Preview with** (**Match**, **Player** or **Map**) chooses what the component runs against. Nothing is chosen for you, so a component that reads a match waits for you to pick one. A **Map** preview gives the component the map alone, with no match and no player: its map-scope reads show the map's aggregates, and its match reads have no match to read.
 
@@ -810,17 +852,19 @@ Checking runs as you type. Saving and loading the preview show progress in the b
 **Delete** removes one of yours, from the red button in the editor or the trash button on the row. A component that a view uses cannot be deleted until that view stops using it, and the message names the view. Deleting asks you to confirm first.
 
 **Copy** sits at the bottom left of the editor, with **Delete**. It saves the component shown as a new one of your own — its name
-carries a \`-copy\` suffix — and opens it; a built-in component has no Copy, because it is edited in place.
+carries a \`-copy\` suffix — and opens it; a built-in component has no Copy, because it is edited in place.`,
+  },
+  {
+    id: 'component-views',
+    title: 'Views',
+    blocks: `**Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view this component already shows. Choosing a view sets it. Choosing the view the component already shows removes the setting, and the view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the profile's panels. A component you have not saved cannot be used as a view.
 
-# Views
-
-**Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view this component already shows. Choosing a view sets it. Choosing the view the component already shows removes the setting, and the view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the profile's panels. A component you have not saved cannot be used as a view.
-
-In a component's markup, \`data-no-animate\` on an element keeps it, and everything inside it, from animating in. The **Animate new content** setting controls the rest.
-
-# Read API
-
-A component reads data through the **\`spectra\`** prop. Its read API is the same one the built-in components use, so anything a built-in can read, your component can read too. The reads come in three kinds: stored statistics (**metric**), live SQL (**query**), and whole records (**getMatch**, **getRounds** and the other stored-data reads). Every read is checked against the owner of the component: once its panel is gone, a read starts nothing and reaches no backend.
+In a component's markup, \`data-no-animate\` on an element keeps it, and everything inside it, from animating in. The **Animate new content** setting controls the rest.`,
+  },
+  {
+    id: 'component-read-api',
+    title: 'Read API',
+    blocks: `A component reads data through the **\`spectra\`** prop. Its read API is the same one the built-in components use, so anything a built-in can read, your component can read too. The reads come in three kinds: stored statistics (**metric**), live SQL (**query**), and whole records (**getMatch**, **getRounds** and the other stored-data reads). Every read is checked against the owner of the component: once its panel is gone, a read starts nothing and reaches no backend.
 
 **\`spectra.metric(name, binds?)\`** reads one saved metric. It resolves to \`{ name, doc, state, value, valueKey, error, rows }\`:
 
@@ -945,15 +989,16 @@ The source editor completes these names as you type: \`spectra.\` for the helper
 
 export const analysisPrimitivesSections = [
   {
-    id: 'zone-sets',
-    title: 'Analysis primitives',
+    id: 'analysis-summary',
+    title: 'Summary',
     blocks: `**Analysis primitives** (Power-user tabs) holds a map's zones and the parameters. The **Zones** sub-tab keeps
 and edits zone sets; the **Parameters** sub-tab sets the trade window, the trade-opportunity distance and the buy
-thresholds the analysis uses.
-
-# Zones
-
-A zone set is a named collection of zones for
+thresholds the analysis uses.`,
+  },
+  {
+    id: 'zone-sets',
+    title: 'Zones',
+    blocks: `A zone set is a named collection of zones for
 one official map. Each zone is an outline on the radar with a label and an optional height range. The radar draws the zones of the
 set the map uses. A map uses exactly one set.
 
@@ -981,9 +1026,12 @@ changing its name and saving.
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
 zones, and the set keeps its name. Re-reading the game's zones (an extraction) replaces the shipped zones and keeps your edits, which
 still win and are not marked as changed. It also refreshes the shipped zone names: a set you have edited keeps the names its zones
-already have.
-
-**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Right-click, or press Enter, closes the
+already have.`,
+  },
+  {
+    id: 'zone-editing',
+    title: 'Editing zones',
+    blocks: `**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Right-click, or press Enter, closes the
 outline once it has at least three corners. Escape cancels it. Scroll the mouse wheel over the radar to zoom in and out, and hold
 the middle mouse button and drag to move the radar around — both stay available while an outline is being drawn. To change an
 outline, drag a corner, select a corner and press
@@ -994,11 +1042,12 @@ others take a direction prefix from that zone, with a number when the direction 
 **Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them
 gives the step heights: a jump is 56 units, a stationary crouch jump 65. A zone from the game has the height of
 its own shape, so its Bottom and Top show that span. Typing either end turns the zone into an outline with those heights. A new drawn
-zone starts with its bottom at its floor and its top one crouch jump up.
-
-# Parameters
-
-The **Trade window (seconds)** is how long after a teammate's death a living teammate's kill of the killer still counts as a
+zone starts with its bottom at its floor and its top one crouch jump up.`,
+  },
+  {
+    id: 'analysis-parameters',
+    title: 'Parameters',
+    blocks: `The **Trade window (seconds)** is how long after a teammate's death a living teammate's kill of the killer still counts as a
 trade. The **Trade-opportunity distance (units)** is how close to the killer a living teammate of the victim had to be at the
 death tick for the death to count as a missed trade opportunity. Both values are set here; changing them recalculates the
 numbers that depend on them.
@@ -1023,28 +1072,33 @@ CS2 data, so read it first if they are missing.`,
 export const sqlConsoleSections = [
   {
     id: 'sql-console',
-    title: 'SQL console',
+    title: 'Summary',
     blocks: `**SQL console** (Power-user tabs) is a read-only query window over your whole library. It runs each statement on a
-separate read-only connection, one at a time. Writes and multi-statement scripts are rejected before they run.
-
-# Schema
-
-The **Schema** list on the left shows every table with a note. Expand one to see its columns, and click a column name to insert it into your statement. The console's completions use the same tables and columns. The stored metric-value tables are not listed: read a metric's values with \`metric('name')\` in a statement.
-
-# Statement
-
-The **Statement** tab is the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. Every run is read-only: the console opens its own read-only connection and runs one statement at a time, and a write or a second statement is rejected before it runs. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself. While a statement runs, **Cancel** appears beside **Run** and stops it; the run then comes back as a canceled error.
-
-# Results
-
-A run that returns rows opens its results full screen, with the query time and the row count. The grid shows one page of 100 rows at a time, and the footer moves through every returned row. **Export** saves every returned row as **JSON** or **CSV**, not only the page on screen. Close the results with the X or Escape; the statement stays in the editor.
-
-# Saved queries
-
-The **Saved queries** tab lists the statements you saved, with a search box that narrows the list by name, description or statement text. Click one to load it into the Statement tab. The ✕ beside a query deletes it, after asking you to confirm. **Load more** fetches the next window of the list.
-
-# History (last 50)
-
-The **History (last 50)** tab shows the statements you have run. The search box keeps only the lines that match your text. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all; both ask you to confirm first.`,
+separate read-only connection, one at a time. Writes and multi-statement scripts are rejected before they run.`,
+  },
+  {
+    id: 'sql-schema',
+    title: 'Schema',
+    blocks: `The **Schema** list on the left shows every table with a note. Expand one to see its columns, and click a column name to insert it into your statement. The console's completions use the same tables and columns. The stored metric-value tables are not listed: read a metric's values with \`metric('name')\` in a statement.`,
+  },
+  {
+    id: 'sql-statement',
+    title: 'Statement',
+    blocks: `The **Statement** tab is the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. Every run is read-only: the console opens its own read-only connection and runs one statement at a time, and a write or a second statement is rejected before it runs. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself. While a statement runs, **Cancel** appears beside **Run** and stops it; the run then comes back as a canceled error.`,
+  },
+  {
+    id: 'sql-results',
+    title: 'Results',
+    blocks: `A run that returns rows opens its results full screen, with the query time and the row count. The grid shows one page of 100 rows at a time, and the footer moves through every returned row. **Export** saves every returned row as **JSON** or **CSV**, not only the page on screen. Close the results with the X or Escape; the statement stays in the editor.`,
+  },
+  {
+    id: 'sql-saved',
+    title: 'Saved queries',
+    blocks: `The **Saved queries** tab lists the statements you saved, with a search box that narrows the list by name, description or statement text. Click one to load it into the Statement tab. The ✕ beside a query deletes it, after asking you to confirm. **Load more** fetches the next window of the list.`,
+  },
+  {
+    id: 'sql-history',
+    title: 'History (last 50)',
+    blocks: `The **History (last 50)** tab shows the statements you have run. The search box keeps only the lines that match your text. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all; both ask you to confirm first.`,
   },
 ];

@@ -184,6 +184,10 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
   // chapter drops the sugar sections (player-anchor, operators,
   // combining-sources, partitions, denominators) and gains save-gate
   // and freshness, so its minors go 14 → 11.
+  // 2026-12-21 (guide pass 2): the tabs that had a single section (Library, Profiles,
+  // Maps, Settings, Reports builder, Analysis primitives, SQL console) and the Component
+  // builder were split at their `#` headings into real sections. Section ids of the first
+  // section in each tab are unchanged (the `?` targets); new sections carry new ids.
   // 2026-12-11 (guide tabs): one document → one per tab — the FLAT order
   // below is the tabs concatenated, so this pins the tab order AND each
   // tab's section order in one list. Two sections moved tab, both
@@ -197,14 +201,40 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
       'getting-started',
       'importing-demos',
       'library',
+      'library-table',
+      'library-filtering',
+      'library-actions',
+      'library-problems',
       'understanding-a-match',
       'match-analysis',
       'replay',
       'reports',
       'profiles',
+      'profile-overview',
+      'profile-aim',
+      'profile-utility',
+      'profile-positioning',
+      'profile-combat',
+      'profile-economy',
+      'profile-others',
+      'profile-matches',
+      'profile-reports',
       'maps',
+      'map-overview',
+      'map-economy',
+      'map-xvy',
+      'map-positioning',
+      'map-reports',
       'reports-builder',
+      'reports-editor',
+      'reports-preview',
+      'reports-builtins',
+      'reports-placeholders',
       'component-builder',
+      'component-builtins',
+      'component-editor',
+      'component-views',
+      'component-read-api',
       'component-helpers',
       'metric-builder',
       'metric-cancel',
@@ -222,15 +252,25 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
       'macros',
       'worked-examples',
       'common-errors',
+      'analysis-summary',
       'zone-sets',
+      'zone-editing',
+      'analysis-parameters',
       'sql-console',
+      'sql-schema',
+      'sql-statement',
+      'sql-results',
+      'sql-saved',
+      'sql-history',
       'settings',
+      'settings-data',
+      'settings-plugins',
     ],
     'the strip order, then each tab\'s sections in order (the old single document\'s order, split at the tab boundaries)',
   );
   const all = tabs.flatMap((d) => d.sections);
   const real = all.filter((s) => !s.placeholder);
-  assert.equal(real.length, 32, 'every section is written since the content onboarding (32 across the eleven tabs)');
+  assert.equal(real.length, 68, 'every section is written (68 across the eleven tabs; 2026-12-21 second guide pass split the single-section tabs into real sections)');
   // The Builder `?` deep target must exist as a section (App's
   // openDocs('metric-language') composes its anchor from this id).
   assert.ok(
@@ -292,9 +332,9 @@ test('every shipped tab is exactly two tiers: majors/minors partition it, every 
       assert.equal(minorIds.has(m.parent), false, `${d.id}: ${m.parent} must not itself be a minor`);
     }
   }
-  // The model's counts, unchanged by the tab split: the 19 majors (16
-  // guide sections (+ the Maps section) + Metric language + Component
-  // helpers + Zone sets) and the metric chapter's 13 minors.
-  assert.equal(majors, 19, 'the guide sections + Metric language + Component helpers + Zone sets');
+  // The model's counts: 55 majors (every guide section, including the
+  // 2026-12-21 splits of the single-section tabs, plus the metric chapter's
+  // `metric-language`) and the metric chapter's 13 minors.
+  assert.equal(majors, 55, 'the guide sections (after the 2026-12-21 tab splits) + Metric language');
   assert.equal(minors, 13, "the metric chapter's other sections");
 });
