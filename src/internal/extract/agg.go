@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -217,6 +218,11 @@ type agg struct {
 	// weapon (handlers.go FrameDone) and reset in roundStart alongside
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string
+
+	// roundStartTick is the tick of the current round's RoundStart event
+	// (set in roundStart). The voluntary-drop recorder ignores gun removals
+	// inside the round-reset window that follows it (see voluntaryDrop).
+	roundStartTick int
 
 	// pendingWorldSelf holds World self-kills awaiting their stat
 	// application: flushWorldSelf counts them at frame end (the victim's
@@ -458,6 +464,7 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 	// it to the round the death happens in) — cleared with the rest of
 	// the per-round state here, the ONE round-reset home.
 	a.lastHeldUtil = make(map[uint64]string)
+	a.roundStartTick = tick
 	if a.discarding {
 		return // no round_start row for a round that does not exist
 	}
@@ -1423,6 +1430,88 @@ func (a *agg) weaponPickedUp(tick int, key uint64, name, weapon, cat string, px,
 		PosZ:       pz,
 		DetailJSON: detailJSON(map[string]any{"player": name, "cat": cat}),
 	}, "item_pickup")
+}
+
+// voluntaryDrop records a weapon_drop row for a gun that left a living
+// player's inventory between two samples with no death in between (the
+// per-frame gun diff in handlers.go FrameDone). The row is an ordinary
+// events row, so the store's drops branch and the replay's drop layer read
+// it like a death drop. Gates:
+//
+//   - the round-reset window: from the round's RoundStart tick for
+//     dropResetTicks, the game rewrites every player's loadout, so removals
+//     there are the reset, not drops. The baseline still advances inside the
+//     window, so a buy after it is diffed against the post-reset state.
+//   - discarded rounds: addEvent already drops their rows.
+//
+// The position is the holder's position on the sample tick; settleDropPositions
+// later moves it to the pickup point when the item is picked up again.
+func (a *agg) voluntaryDrop(tick int, key uint64, name string, item models.InventoryItem, px, py, pz *float64) {
+	if tick < a.roundStartTick+dropResetTicks {
+		return
+	}
+	mag, reserve := item.Mag, item.Reserve
+	a.addEvent(models.Event{
+		Tick:       tick,
+		Kind:       models.EventWeaponDrop,
+		Attacker:   keyStr(key),
+		Weapon:     item.Name,
+		PosX:       px,
+		PosY:       py,
+		PosZ:       pz,
+		DetailJSON: detailJSON(map[string]any{"player": name, "cat": "gun", "source": "inventory", "mag": mag, "reserve": reserve, "pos_rule": "dropper"}),
+	}, "")
+}
+
+// dropResetTicks is the round-reset exclusion window: one second of 64-tick
+// demo time from the RoundStart event (see voluntaryDrop). Golden
+// measurement (de_inferno, 24 rounds): the reset's removals land on the
+// RoundStart tick itself (offset 0.0s, round 13: AK-47 and USP-S); the first
+// removal after it is at 1.7s, so one second excludes the reset and keeps
+// freeze-time buys.
+const dropResetTicks = 64
+
+// settleDropPositions applies the owner's position rule to the voluntary
+// drops (source "inventory"): a dropped gun lies where it was left, so when
+// the same item is next picked up in the same round, the drop takes the
+// pickup's position (rule "pickup"). When it is never picked up, the drop
+// keeps the dropper's position at the drop tick (rule "dropper"). The pickup
+// is the first weapon_pickup of the same weapon at or after the drop tick in
+// the same round; buys also produce weapon_pickup rows, so a buy of the same
+// gun can be matched by mistake (see the report).
+func (a *agg) settleDropPositions() {
+	type pickKey struct {
+		round  int
+		weapon string
+	}
+	// Pickups by (round, weapon), in event order (ticks ascend).
+	pickups := make(map[pickKey][]int)
+	for i, ev := range a.events {
+		if ev.Kind == models.EventWeaponPickup {
+			k := pickKey{ev.Round, ev.Weapon}
+			pickups[k] = append(pickups[k], i)
+		}
+	}
+	for i := range a.events {
+		ev := &a.events[i]
+		if ev.Kind != models.EventWeaponDrop {
+			continue
+		}
+		var detail map[string]any
+		if json.Unmarshal([]byte(ev.DetailJSON), &detail) != nil || detail["source"] != "inventory" {
+			continue // a death drop: its position is the kill's
+		}
+		for _, j := range pickups[pickKey{ev.Round, ev.Weapon}] {
+			pk := a.events[j]
+			if pk.Tick < ev.Tick || pk.PosX == nil {
+				continue
+			}
+			ev.PosX, ev.PosY, ev.PosZ = pk.PosX, pk.PosY, pk.PosZ
+			detail["pos_rule"] = "pickup"
+			ev.DetailJSON = detailJSON(detail)
+			break
+		}
+	}
 }
 
 // ---- people, chat, meta ----

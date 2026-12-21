@@ -94,3 +94,30 @@ func dropInventory(weapons []*common.Equipment) []inventoryItem {
 	}
 	return out
 }
+
+// removedGuns is the voluntary-drop diff: the gun items in prev that are
+// absent from cur, as a multiset (a player holding two of one gun loses one
+// per removal). Only "gun" items count (dropCat): a grenade leaves the
+// inventory by throwing, a kit or knife is never a drop. The returned items
+// carry prev's ammo, the last state before the item left.
+func removedGuns(prev, cur []models.InventoryItem) []models.InventoryItem {
+	var out []models.InventoryItem
+	used := make([]bool, len(cur))
+	for _, p := range prev {
+		if dropCat(p.Name) != "gun" {
+			continue
+		}
+		found := false
+		for j, c := range cur {
+			if !used[j] && c.Name == p.Name {
+				used[j] = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, p)
+		}
+	}
+	return out
+}
