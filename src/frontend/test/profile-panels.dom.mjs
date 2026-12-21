@@ -92,6 +92,8 @@ const DEFS = [
   // carry the catalog direction the schema's UPDATE at Open seeds (the diff tone reads it).
   { id: 120, name: 'career_teammate_win_with', title: 'Round win % with a teammate', scope: 'profile', format: 'percent', doc: 'with formula', direction: 'higher' },
   { id: 121, name: 'career_teammate_win_without', title: 'Round win % without a teammate', scope: 'profile', format: 'percent', doc: 'without formula' },
+  { id: 183, name: 'career_teammate_match_win_with', title: 'Match win % with a teammate', scope: 'profile', format: 'percent', doc: 'match with formula', direction: 'higher' },
+  { id: 184, name: 'career_teammate_match_win_without', title: 'Match win % without a teammate', scope: 'profile', format: 'percent', doc: 'match without formula' },
   { id: 125, name: 'career_teammate_matches', title: 'Matches together with a teammate', scope: 'profile', format: 'int', doc: 'matches doc' },
   { id: 122, name: 'career_matchup_kills', title: 'Kills of opponent', scope: 'profile', format: 'int', doc: 'kills doc' },
   { id: 123, name: 'career_matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
@@ -99,6 +101,8 @@ const DEFS = [
   { id: 126, name: 'career_matchup_matches', title: 'Matches against opponent', scope: 'profile', format: 'int', doc: 'matches doc' },
   { id: 127, name: 'career_opponent_win_with', title: 'Round win % against an opponent', scope: 'profile', format: 'percent', doc: 'opponent with formula', direction: 'higher' },
   { id: 128, name: 'career_opponent_win_without', title: 'Round win % without an opponent', scope: 'profile', format: 'percent', doc: 'opponent without formula' },
+  { id: 185, name: 'career_opponent_match_win_with', title: 'Match win % against an opponent', scope: 'profile', format: 'percent', doc: 'match opponent with formula', direction: 'higher' },
+  { id: 186, name: 'career_opponent_match_win_without', title: 'Match win % without an opponent', scope: 'profile', format: 'percent', doc: 'match opponent without formula' },
   // P13 records (all time, no partition; the value is the record).
   { id: 130, name: 'career_record_most_kills', title: 'Most kills in a match', scope: 'profile', format: 'int', doc: '' },
   { id: 131, name: 'career_record_highest_kd', title: 'Highest K/D in a match', scope: 'profile', format: 'float2', doc: '' },
@@ -395,12 +399,12 @@ const P_ELI = '76561198000000014';
 const O_FOX = '76561198000000021';
 const O_GUS = '76561198000000022';
 const EXTRA = [
-  { metricId: 120, subjectKey: A, dim: P_BEA, value: 0.6, valueKey: '', n: 10 },
-  { metricId: 121, subjectKey: A, dim: P_BEA, value: 0.5, valueKey: '', n: 10 },
-  { metricId: 120, subjectKey: A, dim: P_CAL, value: 0.4, valueKey: '', n: 8 },
-  { metricId: 121, subjectKey: A, dim: P_CAL, value: 0.7, valueKey: '', n: 8 },
-  { metricId: 120, subjectKey: A, dim: P_DEE, value: 0.5, valueKey: '', n: 4 },
-  { metricId: 121, subjectKey: A, dim: P_ELI, value: 0.45, valueKey: '', n: 4 },
+  { metricId: 183, subjectKey: A, dim: P_BEA, value: 0.6, valueKey: '', n: 10 },
+  { metricId: 184, subjectKey: A, dim: P_BEA, value: 0.5, valueKey: '', n: 10 },
+  { metricId: 183, subjectKey: A, dim: P_CAL, value: 0.4, valueKey: '', n: 8 },
+  { metricId: 184, subjectKey: A, dim: P_CAL, value: 0.7, valueKey: '', n: 8 },
+  { metricId: 183, subjectKey: A, dim: P_DEE, value: 0.5, valueKey: '', n: 4 },
+  { metricId: 184, subjectKey: A, dim: P_ELI, value: 0.45, valueKey: '', n: 4 },
   { metricId: 125, subjectKey: A, dim: P_BEA, value: 10, valueKey: '', n: 10 },
   { metricId: 125, subjectKey: A, dim: P_CAL, value: 8, valueKey: '', n: 8 },
   { metricId: 125, subjectKey: A, dim: P_DEE, value: 4, valueKey: '', n: 4 },
@@ -413,10 +417,10 @@ const EXTRA = [
   { metricId: 124, subjectKey: A, dim: O_GUS, value: 0.5, valueKey: '', n: 2 },
   { metricId: 126, subjectKey: A, dim: O_FOX, value: 3, valueKey: '', n: 3 },
   { metricId: 126, subjectKey: A, dim: O_GUS, value: 2, valueKey: '', n: 2 },
-  { metricId: 127, subjectKey: A, dim: O_FOX, value: 0.6, valueKey: '', n: 3 },
-  { metricId: 128, subjectKey: A, dim: O_FOX, value: 0.5, valueKey: '', n: 3 },
-  { metricId: 127, subjectKey: A, dim: O_GUS, value: 0.2, valueKey: '', n: 2 },
-  { metricId: 128, subjectKey: A, dim: O_GUS, value: 0.7, valueKey: '', n: 2 },
+  { metricId: 185, subjectKey: A, dim: O_FOX, value: 0.6, valueKey: '', n: 3 },
+  { metricId: 186, subjectKey: A, dim: O_FOX, value: 0.5, valueKey: '', n: 3 },
+  { metricId: 185, subjectKey: A, dim: O_GUS, value: 0.2, valueKey: '', n: 2 },
+  { metricId: 186, subjectKey: A, dim: O_GUS, value: 0.7, valueKey: '', n: 2 },
   // Records for A; B has its own most-kills record only.
   { metricId: 130, subjectKey: A, dim: '', value: 17, valueKey: '', n: 40 },
   { metricId: 131, subjectKey: A, dim: '', value: 3.5, valueKey: '', n: 40 },
@@ -873,7 +877,7 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
     JSON.stringify(teamRows),
   );
   const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
-  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win % with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
+  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Match win % with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is the yellow no-data dot with no colour', !!diffCell(2).querySelector('.pending-dot-nodata') && !diffCell(2).querySelector('.cmp-good, .cmp-bad'));
   check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));
