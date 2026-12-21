@@ -126,6 +126,8 @@ export function errText(e) { return String((e && e.message) || e); }
 export async function getMapChoices(cs2Dir) {
   const s = stub();
   (s.mapChoiceCalls ||= []).push(cs2Dir);
+  // holdChoices (optional) parks this probe until the test releases it.
+  if (s.holdChoices) await s.holdChoices();
   return s.choices ? s.choices() : { cs2Dir, found: true, selected: 0, maps: [] };
 }
 export async function setMapsSelected(cs2Dir, names, selected) {
@@ -563,6 +565,31 @@ document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape
 await sleep(20);
 check('Escape closes the popover (aria-expanded false)', line().getAttribute('aria-expanded') === 'false' && $('.maps-panel').length === 0);
 check('Escape leaves the dialog open', open());
+
+console.log('L2. a toggle re-probes without greying the rows out');
+// The refresh after a save is held open, so the rows are checked mid-refresh.
+let releaseRefresh;
+globalThis.__stub.holdChoices = () => new Promise((r) => (releaseRefresh = r));
+click(line());
+await sleep();
+const rowBoxes = () => $('.maps-grid input[type=checkbox]');
+const nukeBox = () => rowBoxes().find((i) => i.closest('label').textContent.includes('de_nuke'));
+check('rows open before the toggle', rowBoxes().length === 6 && !nukeBox().disabled);
+click(nukeBox());
+await sleep(30);
+check('the save went through while the refresh is pending', globalThis.__stub.setMapsCalls.at(-1)?.names[0] === 'de_nuke');
+check('the refresh is still pending', typeof releaseRefresh === 'function' && globalThis.__stub.mapChoiceCalls.length >= 2);
+check('rows stay on screen during the refresh', rowBoxes().length === 6);
+check('no row is disabled during the refresh', rowBoxes().filter((i) => i.disabled).length === 1 && rowBoxes().find((i) => i.disabled).closest('label').textContent.includes('de_zeta'), rowBoxes().map((i) => i.disabled).join(','));
+check('the bulk buttons are enabled during the refresh', $('.maps-tools button').every((b) => !b.disabled));
+check('the count still shows the last probed value while pending', line().textContent.includes('Maps: 3 selected'), line().textContent);
+releaseRefresh();
+globalThis.__stub.holdChoices = null;
+await sleep(40);
+check('the count follows the refresh once it arrives (4 selected)', line().textContent.includes('Maps: 4 selected'), line().textContent);
+check('rows still enabled after the refresh', !nukeBox().disabled && nukeBox().checked);
+click(line());
+await sleep(20);
 
 console.log('M. zero selected disables Read and says why');
 globalThis.__stub = allPresent();
