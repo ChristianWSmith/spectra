@@ -1408,7 +1408,13 @@ export const EXPECTED = {
   // CancelQuery binding exactly once, the canceled result rendering as an error
   // row with the results closed, and the controls back to idle once the run
   // settles). Measured at 78 by a plain run of the driver.
-  'sqlconsole.dom.mjs': 78,
+  // sqlconsole 78 → 84 (2026-12-21, ux-sql-console-layout): the right pane is
+  // three tabs (Statement, Saved queries, History) over one shown pane at a
+  // time — +6 the NEW section B2 (the tab labels and order, the Statement tab
+  // selected at first, each click showing only its own pane, no per-pane h2).
+  // The head-note pin now asserts the read-only copy with no row-limit or
+  // timeout wording. Measured at 84 by a plain run of the driver.
+  'sqlconsole.dom.mjs': 84,
   'stat-card.dom.mjs': 12,
   // toggle-switch 8 (2026-12-11, opt-in): the ToggleSwitch contract — the parent
   // owns the value, so a click reports the requested state and the box returns

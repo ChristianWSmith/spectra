@@ -1330,8 +1330,14 @@ canvas.heat-canvas {
 
 .sql-side {
   gap: 8px;
-  max-height: calc(100vh - 150px);
-  overflow-y: auto;
+  min-height: 0;
+  /* A flex column: the header rows stay fixed and only the table list (.sql-tables) scrolls. */
+  display: flex;
+  flex-direction: column;
+}
+
+.sql-side > * {
+  flex-shrink: 0;
 }
 
 .sql-side .chip {
@@ -1346,6 +1352,9 @@ canvas.heat-canvas {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .sql-table-head {
@@ -1414,8 +1423,24 @@ canvas.heat-canvas {
 .sql-main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
   min-width: 0;
+}
+
+/* The right pane's tabs: each pane (Statement, Saved queries, History) fills what the tab strip
+   leaves; its list scrolls inside it. A hidden pane is out of the layout. */
+.sql-pane {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sql-pane[hidden] {
+  display: none;
+}
+
+.sql-pane-tools {
+  justify-content: flex-end;
 }
 
 /* VS Code terminal look: #1f1f1f bg, #cccccc fg, #264f78 selection. */
@@ -1482,22 +1507,12 @@ canvas.heat-canvas {
   opacity: 0.7;
 }
 
-/* One column, saved queries first (SQLConsole): the two lists stack, so a
-   long history row scrolls inside its own list and can never squeeze the
-   saved panel out of view. min-width: 0 keeps the row's own ellipsis
-   working inside the column. */
-.sql-lower {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
 .sql-hist-list {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  max-height: 260px;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -1667,8 +1682,28 @@ canvas.heat-canvas {
     grid-template-columns: 1fr;
   }
 
+  /* Narrow: the panes take their content's height, the page scrolls, and the table list
+     and history lists are capped so one long list cannot push the page apart. */
   .sql-side {
-    max-height: 300px;
+    min-height: auto;
+  }
+
+  .sql-tables {
+    flex: none;
+    overflow: visible;
+  }
+
+  .sql-main > * {
+    flex: none;
+  }
+
+  .sql-pane {
+    min-height: 0;
+  }
+
+  .sql-hist-list {
+    flex: none;
+    max-height: 260px;
   }
 }
 
@@ -1733,26 +1768,9 @@ canvas.heat-canvas {
   gap: 10px 22px;
 }
 
-/* The console fills the content height (fillHeight). The left pane is the schema
-   list and scrolls inside itself. On the right the statement keeps its natural
-   size (the editor takes priority); the results and the saved/history row share
-   what is left, each scrolling inside its own box. */
-.sql-side {
-  max-height: none;
-}
-
-/* The main column fills the content height (fillHeight). The Statement card takes three parts to the
-   saved/history panels' one, and its source box fills the card. */
-.sql-main > :first-child {
-  flex: 3 1 0;
-  min-height: 0;
-}
-
-.sql-main > .sql-lower {
-  flex: 1 1 0;
-  min-height: 240px;
-}
-
+/* The console fills the content height (fillHeight). The left pane is the schema list: its
+   header rows stay fixed and only .sql-tables scrolls. The right pane is the tab strip (SubTabs)
+   over ONE pane at a time (Statement, Saved queries, History), each filling what is left. */
 /* The results grid inside the full-screen results view: it takes the view's height and scrolls. */
 .preview-overlay .sql-results {
   flex: 1 1 0;
@@ -1760,39 +1778,4 @@ canvas.heat-canvas {
   max-height: none;
 }
 
-.sql-lower {
-  min-height: 240px;
-}
-
-.sql-lower > section {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
-}
-
-.sql-lower .sql-hist-list {
-  max-height: none;
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-@media (max-width: 1000px) {
-  .sql-main > * {
-    flex: none;
-    min-height: 0;
-  }
-
-  .sql-lower {
-    min-height: 0;
-  }
-
-  .sql-lower > section {
-    flex: none;
-    overflow: visible;
-  }
-
-  .sql-lower .sql-hist-list {
-    max-height: 260px;
-    flex: none;
-  }
 }
