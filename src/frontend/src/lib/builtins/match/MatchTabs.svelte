@@ -16,7 +16,7 @@
   // Props: `context` (the match), `nav` (the navigation the panels use), and
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
-  import { untrack, flushSync } from 'svelte';
+  import { untrack } from 'svelte';
   import { matchPath, matchTab, S, MATCH_TABS, matchTabSlug, seed, remember, matchKey, matchRecord, SubTabs } from 'spectra/helpers';
   import { withSubHash, staggerWarm } from 'spectra/helpers';
 
@@ -194,7 +194,6 @@
     void matchId;
     const queue = untrack(() => premountQueue());
     return staggerWarm(queue, {
-      flush: flushSync,
       apply: (item) => {
         if (item.id === undefined) {
           if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };

@@ -1,3 +1,5 @@
+import { flushSync } from 'svelte';
+
 // Pre-warming: every warmable view stays mounted (hidden) so its reads have run
 // before the user navigates there. App.svelte owns the reactive state (how many
 // panes have mounted, the placement counter); this module holds the plain parts
@@ -175,13 +177,13 @@ export function inputPending() {
 // setTimeout chain; the gap before each next item is the adaptive gap
 // (nextWarmDelay over this walk's last measured cost and the shared frame), so a
 // heavy tab or row lengthens its own gap and a light one does not wait for a fixed
-// step. flush (flushSync in the components) runs inside the timed section, so the
+// step. flush (flushSync by default) runs inside the timed section, so the
 // cost measured is the apply's render, not only its state write. The walk pauses
 // while input is pending (runWhenInputIdle). isCurrent is the caller's currency
 // guard: false stops the walk where it stands. The return value is cancel(), which
 // the effect's cleanup calls: it clears the pending timer and stops the walk for
 // good.
-export function staggerWarm(items, { apply, isCurrent = () => true, flush = () => {} } = {}) {
+export function staggerWarm(items, { apply, isCurrent = () => true, flush = flushSync } = {}) {
   ensureWarmFrame();
   let mountMs = 0;
   let i = 0;
@@ -204,6 +206,13 @@ export function staggerWarm(items, { apply, isCurrent = () => true, flush = () =
     stopped = true;
     clearTimeout(timer);
   };
+}
+
+// flushRender(fn?) — the render a built-in times as its mount cost. With fn, runs
+// fn and flushes the updates it wrote; with no fn, flushes whatever is pending.
+// Built-ins reach it through spectra/helpers (they may not import 'svelte').
+export function flushRender(fn) {
+  return fn === undefined ? flushSync() : flushSync(fn);
 }
 
 // The order panes are mounted in (after the current route's pane).

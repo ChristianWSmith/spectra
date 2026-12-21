@@ -8,6 +8,7 @@ export * from './helperdefs.js';
 // listed in BUILTIN_HELPERS (componentruntime/compile.js); a name not listed is not importable.
 export { getPref } from './services.js';
 export { staggerWarm, warmGap, runWhenInputIdle } from './warm.js';
+export { flushRender } from './warm.js';
 export { replayHash } from './nav.js';
 export { combatPanel } from './builtins/match/combatpanel.svelte.js';
 export { matchReads } from './builtins/match/matchreads.svelte.js';
