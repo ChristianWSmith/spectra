@@ -164,6 +164,12 @@ func main() {
 	if err != nil {
 		os.Exit(2)
 	}
+	// Checkout-only guard: a raw dev run from a git checkout must not write
+	// to the personal data root. Runs before any data path is touched.
+	if err := data.GuardDevRun(); err != nil {
+		fmt.Fprintln(os.Stderr, "spectra:", err)
+		os.Exit(2)
+	}
 	// Dev-only slow apply (plan 4.6): resolved here — the env and the
 	// version gate live in main — and handed to the writer package
 	// before any store (and therefore any writer) exists. A release
