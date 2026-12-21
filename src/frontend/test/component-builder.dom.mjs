@@ -124,6 +124,7 @@ const deleteCalls = [];
 bindings.handlers.ListComponents = () => COMPONENTS.map((c) => ({ ...c }));
 bindings.handlers.ListMatches = () => [];
 bindings.handlers.ListPlayers = () => [];
+bindings.handlers.ListMapNames = () => [];
 bindings.handlers.SaveComponent = (original, name, source) => {
   saveCalls.push({ original, name, source });
   const saved = { name, source };
@@ -683,11 +684,13 @@ console.log('I. the preview context');
 const CONTEXT_SOURCE = `<script>
   let { context } = $props();
 </script>
-<p class="ctx-match">{context.matchId ?? 'none'}</p>`;
+<p class="ctx-match">{context.matchId ?? 'none'}</p>
+<p class="ctx-map">{context.mapName ?? 'none'}</p>`;
 // The match list is read through the services cache, which holds the empty
 // list the earlier mounts read: clear it so this mount sees the match.
 services.invalidate();
 bindings.handlers.ListMatches = () => [{ id: 42, map: 'de_ctx', scoreCT: 1, scoreT: 0, realRounds: 1, status: 'ready' }];
+bindings.handlers.ListMapNames = () => ['de_ctx_map', 'de_other'];
 COMPONENTS = [];
 await mounted();
 await setText(q('#cb-source'), CONTEXT_SOURCE);
@@ -700,6 +703,21 @@ check('the match picker lists the ready match', !!q('#mp-opt-42'), qa('[id^="mp-
 if (q('#mp-opt-42')) click(q('#mp-opt-42'));
 await settle(10);
 check('a chosen match is the preview context (context.matchId)', document.querySelector('.cb-stage .ctx-match')?.textContent.trim() === '42', document.querySelector('.cb-stage .ctx-match')?.textContent);
+check('the match target leaves context.mapName null', document.querySelector('.cb-stage .ctx-map')?.textContent.trim() === 'none', document.querySelector('.cb-stage .ctx-map')?.textContent);
+// The Map target: pick the option, then a map from the suggestion list.
+const contextSelect = q('#cb-context');
+contextSelect.value = 'map';
+contextSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+flushSync();
+await settle(4);
+check('the Map option shows the map picker', !!q('#cb-map') && !q('#cb-match'), qa('[id^="cb-"]').map((e) => e.id).join(','));
+await setText(q('#cb-map'), 'de_ctx');
+await settle(4);
+check('the map picker lists the library maps', !!q('#cb-map-list-opt-0'), qa('[id^="cb-map-list-opt-"]').map((e) => e.id).join(','));
+if (q('#cb-map-list-opt-0')) click(q('#cb-map-list-opt-0'));
+await settle(10);
+check('a chosen map is the preview context (context.mapName)', document.querySelector('.cb-stage .ctx-map')?.textContent.trim() === 'de_ctx_map', document.querySelector('.cb-stage .ctx-map')?.textContent);
+check('the map target leaves context.matchId and steamId null', document.querySelector('.cb-stage .ctx-match')?.textContent.trim() === 'none', document.querySelector('.cb-stage .ctx-match')?.textContent);
 unmounted();
 
 check('nothing escaped the view', escaped.length === 0, escaped.join(' | '));

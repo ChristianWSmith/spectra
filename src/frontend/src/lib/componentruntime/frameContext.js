@@ -12,8 +12,9 @@ export const MAX_NEST_DEPTH = 8;
 // frozenContext is the one read-only context a frame hands its component:
 // the four fields always present (null when the surface sets none), and
 // the object frozen so a component cannot write it. mapName is the map id
-// of a map surface (the Maps pillar); it is NOT a read bind (readapi.js
-// CONTEXT_TO_BIND has no entry for it: the metric gate accepts no :map_name).
+// of a map surface (the Maps pillar, or a Component Builder map preview); it
+// is a read bind: readapi.js CONTEXT_TO_BIND maps it to :map_name, which
+// metric() routes to the map-scope reads.
 export function frozenContext(c) {
   return Object.freeze({
     matchId: c && c.matchId != null ? c.matchId : null,

@@ -38,8 +38,9 @@
   //     half-typed edit never replaces a working preview (the editor shows
   //     the refusal). Runtime failures show in the preview's own frame;
   //   * the preview context is chosen, never defaulted (04 §6): a chosen
-  //     match sets `context.matchId`, a chosen player `context.steamId`;
-  //     nothing chosen leaves both null;
+  //     match sets `context.matchId`, a chosen player `context.steamId`,
+  //     a chosen map `context.mapName` (map-level aggregates through
+  //     metric() reads with a map context); nothing chosen leaves all null;
   //   * delete is for your components only, and the service refuses it
   //     while a placement references the component, naming the places.
   import * as S from '../strings/index.js';
@@ -50,6 +51,7 @@
     deleteComponent,
     listMatches,
     listPlayers,
+    listMapNames,
     listBuiltinOverrides,
     saveBuiltinOverride,
     deleteBuiltinOverride,
@@ -65,6 +67,7 @@
   import { listedPlayers } from '../players.js';
   import MatchPicker from '../components/MatchPicker.svelte';
   import PlayerPicker from '../components/PlayerPicker.svelte';
+  import SuggestInput from '../components/SuggestInput.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -98,13 +101,19 @@
     contextKind: 'match',
     matchId: 0,
     steamId: '',
+    mapName: '',
   });
   let form = $state(cbSeed.form);
   let baseline = $state(cbSeed.baseline);
   let contextKind = $state(cbSeed.contextKind);
   let matchId = $state(cbSeed.matchId);
   let steamId = $state(cbSeed.steamId);
-  $effect(() => remember('componentbuilder', { form, baseline, contextKind, matchId, steamId }));
+  let mapName = $state(cbSeed.mapName);
+  // The map picker's query is transient; only the chosen map persists.
+  let mapQuery = $state('');
+  $effect(() =>
+    remember('componentbuilder', { form, baseline, contextKind, matchId, steamId, mapName }),
+  );
 
   let components = $state([]);
   // The list's first read is busy; a refresh replaces the rows in place (no spinner over them). Until the first
@@ -579,11 +588,29 @@
       });
   });
 
+  // The map list for the map target: the library's map names (services.listMapNames),
+  // nothing preselected. A remembered map the library no longer holds drops the target.
+  let mapNames = $state([]);
+  $effect(() => {
+    listMapNames()
+      .then((rows) => {
+        mapNames = rows || [];
+        if (mapName && !mapNames.some((m) => m === mapName)) mapName = '';
+      })
+      .catch((e) => {
+        mapNames = [];
+        pickerError = errText(e);
+      });
+  });
+
   // The preview's read-only context (04 §3, ruling 34): only what is chosen.
+  // A map target carries mapName alone (map-level aggregates); the match and
+  // player targets leave mapName null, so their previews do not change.
   const previewContext = $derived.by(() => {
-    if (contextKind === 'match' && matchId > 0) return { matchId, steamId: null, round: null };
-    if (contextKind === 'player' && steamId) return { matchId: null, steamId, round: null };
-    return { matchId: null, steamId: null, round: null };
+    if (contextKind === 'match' && matchId > 0) return { matchId, steamId: null, round: null, mapName: null };
+    if (contextKind === 'player' && steamId) return { matchId: null, steamId, round: null, mapName: null };
+    if (contextKind === 'map' && mapName) return { matchId: null, steamId: null, round: null, mapName };
+    return { matchId: null, steamId: null, round: null, mapName: null };
   });
 </script>
 <!-- Escape collapses whichever card is expanded (each key handler checks its own). -->
@@ -922,9 +949,24 @@
     <select id="cb-context" class="input" aria-label={S.componentbuilder.contextLabel} bind:value={contextKind}>
       <option value="match">{S.componentbuilder.contextMatch}</option>
       <option value="player">{S.componentbuilder.contextPlayer}</option>
+      <option value="map">{S.componentbuilder.contextMap}</option>
     </select>
     {#if contextKind === 'match'}
       <MatchPicker {matches} value={matchId} id="cb-match" onselect={(mid) => (matchId = mid)} />
+    {:else if contextKind === 'map'}
+      <SuggestInput
+        onerror={(e) => (pickerError = errText(e))}
+        id="cb-map"
+        placeholder={S.componentbuilder.mapPlaceholder}
+        ariaLabel={S.componentbuilder.mapAriaLabel}
+        items={mapNames}
+        display={mapName}
+        bind:value={mapQuery}
+        onselect={(m) => {
+          mapQuery = '';
+          mapName = m;
+        }}
+      />
     {:else}
       <PlayerPicker
         {players}
