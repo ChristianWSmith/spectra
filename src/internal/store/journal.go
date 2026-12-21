@@ -72,12 +72,14 @@ func (s *Store) prepareJournal(path string) (*preState, error) {
 		}
 		has, perr := writeback.PeekJournal(journalPath(path))
 		if perr != nil {
-			return nil, perr
+			return nil, unrecoverable(perr)
 		}
 		if has {
-			return nil, errors.New("the library has no write-back marker, but its journal holds records — refusing to open so neither is changed")
+			return nil, unrecoverable(errors.New("the library has no write-back marker, but its journal holds records — refusing to open so neither is changed"))
 		}
 		return pre, nil // fresh: markers, journal and plan come after the schema
+	case isCorruptDatabaseErr(err):
+		return nil, unrecoverable(fmt.Errorf("couldn't open the library: %w", err))
 	case err != nil:
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
@@ -98,7 +100,9 @@ func (s *Store) prepareJournal(path string) (*preState, error) {
 		DurableSeq: pre.durableSeq,
 	})
 	if err != nil {
-		return nil, err // spill faults name the record; nothing was written
+		// Spill faults name the record; nothing was written. A journal
+		// file that fails its own header or record checks is damage.
+		return nil, unrecoverable(err)
 	}
 	pre.journal = j
 	// Decode and check first, apply second: a record this build cannot
@@ -111,12 +115,12 @@ func (s *Store) prepareJournal(path string) (*preState, error) {
 		}
 		if rec.Seq <= pre.batchSeq {
 			_ = j.Close()
-			return nil, fmt.Errorf("the journal holds record seq=%d, at or below batch_seq %d but above durable_seq %d — the markers say a batch covered it yet it was never applied; refusing with the journal intact", rec.Seq, pre.batchSeq, pre.durableSeq)
+			return nil, unrecoverable(fmt.Errorf("the journal holds record seq=%d, at or below batch_seq %d but above durable_seq %d — the markers say a batch covered it yet it was never applied; refusing with the journal intact", rec.Seq, pre.batchSeq, pre.durableSeq))
 		}
 		op, derr := writeback.DecodeRecord(rec)
 		if derr != nil {
 			_ = j.Close()
-			return nil, derr
+			return nil, unrecoverable(derr)
 		}
 		pre.plan = append(pre.plan, replayItem{seq: rec.Seq, kind: rec.Kind, op: op})
 	}
@@ -216,9 +220,9 @@ func (s *Store) readMarkers() (durableSeq, batchSeq uint64, err error) {
 	err = s.db.QueryRow(`SELECT durable_seq, batch_seq FROM writeback_applied WHERE id = 1`).Scan(&durableSeq, &batchSeq)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return 0, 0, errors.New("the library's write-back marker row is missing; refusing to open")
+		return 0, 0, unrecoverable(errors.New("the library's write-back marker row is missing; refusing to open"))
 	case err != nil:
-		return 0, 0, fmt.Errorf("couldn't read the library's write-back markers: %w", err)
+		return 0, 0, unrecoverable(fmt.Errorf("couldn't read the library's write-back markers: %w", err))
 	}
 	return durableSeq, batchSeq, nil
 }

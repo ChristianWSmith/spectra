@@ -165,6 +165,9 @@ func Open(path string) (*Store, error) {
 	db.SetMaxIdleConns(1)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
+		if isCorruptDatabaseErr(err) {
+			return nil, unrecoverable(fmt.Errorf("couldn't open the library: %w", err))
+		}
 		return nil, fmt.Errorf("couldn't open the library: %w", err)
 	}
 	s := &Store{db: db, inMem: path == ":memory:", overlay: newMetricOverlay(), chainTix: newChainTickets(), ids: newIDAlloc()}
