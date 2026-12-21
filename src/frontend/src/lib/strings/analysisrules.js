@@ -42,7 +42,30 @@ export const analysisrules = {
   burstMinLabel: 'Burst minimum shots',
   burstMinHint: 'The shortest run of shots that counts as a burst (default 4).',
   // Encounter visibility (the EncounterBuild rule; the Visibility group)
-  visHeading: 'Visibility',
+  visHeading: 'Visibility Sampling',
+  // Parameters pane groups and subsections (the owner's grouping): Combat Event
+  // Detection holds the Trade, Aim and Burst subsections; Utility holds the flash
+  // blind floor on its own; Buy Classification is the four loadout cards.
+  combatHeading: 'Combat Event Detection',
+  tradeHeading: 'Trade',
+  aimHeading: 'Aim',
+  burstHeading: 'Burst',
+  utilityHeading: 'Utility',
+  buyHeading: 'Buy Classification',
+  // Field help: each long description opens in a popover behind this button;
+  // the unit/range line under the input stays visible.
+  infoAria: 'About {label}',
+  infoTitle: 'What this setting does',
+  unitRangeBetween: '{unit} · {min} to {max}',
+  unitRangeFrom: '{unit} · {min} or more',
+  unitSeconds: 'seconds',
+  unitWorldUnits: 'world units',
+  unitMs: 'ms',
+  unitDegrees: 'degrees',
+  unitShots: 'shots',
+  unitPointsPerEdge: 'points per edge',
+  unitPoints: 'points',
+  unitTicks: 'ticks',
   visCostNote:
     'Cost grows with the grid density squared: a grid of 3 points per edge takes roughly 1.5 to 2 times as long to build as the default 2. Saving recomputes analyzed matches.',
   visGridLabel: 'Visibility grid (points per edge)',

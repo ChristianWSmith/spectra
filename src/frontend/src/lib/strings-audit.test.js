@@ -328,6 +328,7 @@ const HINT_KEYS = {
   'settings.volFootstepsHint': 'hint under the footsteps-volume slider (default state)',
   'settings.soundEffectsNote': 'footnote under sound effects (provenance + playback)',
   'analysisrules.tradeOppHint': 'hint beside the trade-opportunity distance field (what counts)',
+  'analysisrules.tradeOppTitle': 'a tooltip — the trade-opportunity definition on the distance field label, shown on hover',
   'analysisrules.rangeError': 'error shown when a rule value is outside its accepted range (blocks Save)',
   'analysisrules.blindFloorHint': 'hint beside the flash blind floor field (what counts, default, fixed cap)',
   'analysisrules.aimEngageHint': 'hint beside the aim engagement window field (what counts as an engagement, default)',

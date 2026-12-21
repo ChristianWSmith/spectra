@@ -503,12 +503,45 @@ console.log('A. pristine gating + card shape: Save disabled, "No changes", no ve
   {
     const card = rulesCard();
     const btns = card ? [...card.querySelectorAll('button')] : [];
-    const saves = btns.filter((b) => b.textContent.includes('Save parameters'));
+    // The field help buttons (.ap-info, one per field) are icon-only and
+    // counted by the field-help block below, so the card controls are the rest.
+    const ctl = btns.filter((b) => !b.classList.contains('ap-info'));
+    const saves = ctl.filter((b) => b.textContent.includes('Save parameters'));
     check(
       'Save parameters is the card\'s only SAVE (the four Edits are card controls, no re-run controls)',
-      saves.length === 1 && btns.length === 5 &&
+      saves.length === 1 && ctl.length === 5 &&
         !btns.some((b) => /Re-run|Re-running/.test(b.textContent)),
-      btns.map((b) => b.textContent.trim()).join(' | '),
+      ctl.map((b) => b.textContent.trim()).join(' | '),
+    );
+  }
+  {
+    // Field help: each parameter field keeps its long description behind an
+    // accessible About button (a disclosure over components/Popover.svelte).
+    // The description is not drawn until opened; Escape closes it and returns
+    // focus to the button that opened it.
+    const infos = $('.ap-info');
+    check(
+      'every parameter field has a closed About button (13 fields)',
+      infos.length === 13 &&
+        infos.every((b) => b.getAttribute('aria-expanded') === 'false' && /^About /.test(b.getAttribute('aria-label') || '')),
+      String(infos.length),
+    );
+    check('descriptions stay hidden until opened', !body().includes(S.analysisrules.blindFloorHint));
+    const trig = document.getElementById('ap-blind-floor-info');
+    click(trig);
+    await sleep(10);
+    const pop = document.getElementById('ap-blind-floor-pop');
+    check(
+      'About opens the field description in a popover',
+      !!pop && pop.textContent === S.analysisrules.blindFloorHint &&
+        trig.getAttribute('aria-expanded') === 'true' && trig.getAttribute('aria-controls') === 'ap-blind-floor-pop',
+    );
+    check('the popover sits inside its own field head', !!pop && pop.parentElement?.classList.contains('ap-field-head'));
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(10);
+    check(
+      'Escape closes the popover and returns focus to its About button',
+      !document.getElementById('ap-blind-floor-pop') && document.activeElement === trig && trig.getAttribute('aria-expanded') === 'false',
     );
   }
 

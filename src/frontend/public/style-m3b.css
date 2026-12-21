@@ -395,10 +395,105 @@ label.filt-lab {
    rules fields alike, and `.ok-msg` (a success status line, the
    counterpart of `.error`) by Settings' CS2/plugins lines and the rules
    save status — one spelling each, never a prefixed synonym. */
-.ap-rules {
+/* Parameters pane groups: Combat Event Detection (full width, with its
+   Trade / Aim / Burst subsections), then Utility and Visibility Sampling side
+   by side where the width allows, then Buy Classification (full width). */
+.ap-groups {
+  display: grid;
+  gap: 18px;
+}
+
+.ap-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ap-wide {
+  grid-column: 1 / -1;
+}
+
+.ap-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.ap-group-head {
+  margin: 0;
+  padding-bottom: 6px;
+  font-size: 1em;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.ap-subs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ap-sub-head {
+  margin: 0 0 6px;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+.ap-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
+  align-items: start;
+}
+
+.ap-vis-note {
+  margin: 0;
+}
+
+/* One input size everywhere in the pane: full cell width, capped so a wide
+   cell does not stretch a number box across the row. */
+.ap-input {
+  width: 100%;
+  max-width: 12rem;
+  box-sizing: border-box;
+}
+
+.ap-field-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ap-field-head .field-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-info {
+  flex: 0 0 auto;
+  padding: 0 6px;
+}
+
+/* The field description popover (components/Popover.svelte anchors it to the
+   field head). Opaque, so the text reads over the controls beneath it. */
+.ap-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: min(300px, 80vw);
+  padding: 10px 12px;
+  font-size: 0.85em;
+  font-weight: normal;
+  line-height: 1.4;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
 .field-col {

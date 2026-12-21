@@ -53,6 +53,7 @@
     VIS_MAX_DISTANCE,
   } from '../thresholds.generated.js';
   import HelpButton from '../components/HelpButton.svelte';
+  import Popover from '../components/Popover.svelte';
   import LoadBox from '../components/LoadBox.svelte';
   import LoadoutEditor from '../components/LoadoutEditor.svelte';
   import ZoneSetEditor from './ZoneSetEditor.svelte';
@@ -465,7 +466,42 @@
     }
   }
 
+  // Field help popovers: one open at a time, keyed by the field's input id.
+  // Escape hands focus back to the field's info button; a click outside just closes.
+  let infoKey = $state(null);
+  const infoAnchors = {};
+  function closeInfo(id) {
+    infoKey = null;
+    document.getElementById(`${id}-info`)?.focus();
+  }
+  // The always-visible line under each input: its unit, then its accepted range.
+  function unitLine(unit, min, max = null) {
+    return max == null
+      ? S.fill(S.analysisrules.unitRangeFrom, { unit, min })
+      : S.fill(S.analysisrules.unitRangeBetween, { unit, min, max });
+  }
 </script>
+
+{#snippet fieldHead(id, label, text, labelTitle)}
+  <div class="ap-field-head" bind:this={infoAnchors[id]}>
+    <label class="field-label" for={id} title={labelTitle}>{label}</label>
+    <button
+      type="button"
+      class="btn small ap-info"
+      id={`${id}-info`}
+      aria-expanded={infoKey === id}
+      aria-controls={infoKey === id ? `${id}-pop` : undefined}
+      aria-label={S.fill(S.analysisrules.infoAria, { label })}
+      title={S.analysisrules.infoTitle}
+      onclick={() => (infoKey = infoKey === id ? null : id)}
+    >
+      <span class="codicon codicon-info" aria-hidden="true"></span>
+    </button>
+    <Popover open={infoKey === id} anchor={infoAnchors[id]} onClose={() => closeInfo(id)} onOutside={() => (infoKey = null)}>
+      <div class="ap-pop" id={`${id}-pop`}>{text}</div>
+    </Popover>
+  </div>
+{/snippet}
 
 <div class="view ap-view">
   <header class="view-header">
@@ -526,110 +562,114 @@
         <p class="error" role="alert">{cfgError}</p>
       {/if}
       <LoadBox tag="div" class="ap-rules-body" busy={cfgState.busy && cfgState.settled} key={cfgState.key} name="view:analysis-rules">
-      <div class="ap-rules">
-        <div class="field-col">
-          <label class="field-label" for="ap-trade">{S.analysisrules.tradeWindowLabel}</label>
-          <input
-            class="input"
-            id="ap-trade"
-            type="number"
-            min={TRADE_WINDOW_MIN_S}
-            max={TRADE_WINDOW_MAX_S}
-            step="0.5"
-            bind:value={cfg.tradeWindowS}
-          />
-          <span class="muted ap-hint">{S.analysisrules.tradeWindowHint}</span>
+      <div class="ap-groups">
+        <!-- Combat Event Detection: the trade, aim and burst detectors. -->
+        <section class="ap-group ap-wide" aria-labelledby="ap-combat-head">
+          <h3 id="ap-combat-head" class="ap-group-head">{S.analysisrules.combatHeading}</h3>
+          <div class="ap-subs">
+            <div class="ap-sub">
+              <h4 class="ap-sub-head">{S.analysisrules.tradeHeading}</h4>
+              <div class="ap-fields">
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-trade', S.analysisrules.tradeWindowLabel, S.analysisrules.tradeWindowHint)}
+                  <input class="input ap-input" id="ap-trade" type="number" min={TRADE_WINDOW_MIN_S} max={TRADE_WINDOW_MAX_S} step="0.5" bind:value={cfg.tradeWindowS} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitSeconds, TRADE_WINDOW_MIN_S, TRADE_WINDOW_MAX_S)}</span>
+                </div>
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-trade-dist', S.analysisrules.tradeOppLabel, S.analysisrules.tradeOppHint, S.analysisrules.tradeOppTitle)}
+                  <input class="input ap-input" id="ap-trade-dist" type="number" min="0" step="10" bind:value={cfg.tradeOppDistance} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitWorldUnits, 0)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="ap-sub">
+              <h4 class="ap-sub-head">{S.analysisrules.aimHeading}</h4>
+              <div class="ap-fields">
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-aim-engage', S.analysisrules.aimEngageLabel, S.analysisrules.aimEngageHint)}
+                  <input class="input ap-input" id="ap-aim-engage" type="number" min="0" max={AIM_ENGAGE_WINDOW_MAX_MS} step="50" bind:value={cfg.aimEngageWindowMS} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, AIM_ENGAGE_WINDOW_MAX_MS)}</span>
+                </div>
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-aim-cone', S.analysisrules.aimConeLabel, S.analysisrules.aimConeHint)}
+                  <input class="input ap-input" id="ap-aim-cone" type="number" min="0" max={AIM_SHOT_CONE_MAX_DEG} step="1" bind:value={cfg.aimShotConeDeg} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitDegrees, 0, AIM_SHOT_CONE_MAX_DEG)}</span>
+                </div>
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-aim-grace', S.analysisrules.aimGraceLabel, S.analysisrules.aimGraceHint)}
+                  <input class="input ap-input" id="ap-aim-grace" type="number" min="0" max={AIM_TTK_KILL_GRACE_MAX_MS} step="10" bind:value={cfg.aimTTKGraceMS} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, AIM_TTK_KILL_GRACE_MAX_MS)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="ap-sub">
+              <h4 class="ap-sub-head">{S.analysisrules.burstHeading}</h4>
+              <div class="ap-fields">
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-burst-gap', S.analysisrules.burstGapLabel, S.analysisrules.burstGapHint)}
+                  <input class="input ap-input" id="ap-burst-gap" type="number" min="0" max={BURST_GAP_MAX_MS} step="10" bind:value={cfg.burstGapMS} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, BURST_GAP_MAX_MS)}</span>
+                </div>
+                <div class="field-col ap-field">
+                  {@render fieldHead('ap-burst-min', S.analysisrules.burstMinLabel, S.analysisrules.burstMinHint)}
+                  <input class="input ap-input" id="ap-burst-min" type="number" min={BURST_MIN_SHOTS_MIN} max={BURST_MIN_SHOTS_MAX} step="1" bind:value={cfg.burstMinShots} />
+                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitShots, BURST_MIN_SHOTS_MIN, BURST_MIN_SHOTS_MAX)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <div class="ap-pair">
+          <!-- Utility: the flash blind floor, its own group. -->
+          <section class="ap-group" aria-labelledby="ap-utility-head">
+            <h3 id="ap-utility-head" class="ap-group-head">{S.analysisrules.utilityHeading}</h3>
+            <div class="ap-fields">
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-blind-floor', S.analysisrules.blindFloorLabel, S.analysisrules.blindFloorHint)}
+                <input class="input ap-input" id="ap-blind-floor" type="number" min="0" max={UTIL_BLIND_CAP_MS} step="10" bind:value={cfg.blindFloorMS} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, UTIL_BLIND_CAP_MS)}</span>
+              </div>
+            </div>
+          </section>
+          <!-- Visibility Sampling (the EncounterBuild rule): the visible-face grid
+               density and points required, then the timeline rules. Saving moves
+               the EncounterBuild fingerprint, so analyzed matches recompute. The
+               cost note says what a denser grid costs. -->
+          <section class="ap-group ap-vis-group" aria-labelledby="ap-vis-head">
+            <h3 id="ap-vis-head" class="ap-group-head">{S.analysisrules.visHeading}</h3>
+            <p class="muted ap-hint ap-vis-note">{S.analysisrules.visCostNote}</p>
+            <div class="ap-fields">
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-vis-grid', S.analysisrules.visGridLabel, S.analysisrules.visGridHint)}
+                <input class="input ap-input" id="ap-vis-grid" type="number" min={VIS_GRID_N_MIN} max={VIS_GRID_N_MAX} step="1" bind:value={cfg.visGridN} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitPointsPerEdge, VIS_GRID_N_MIN, VIS_GRID_N_MAX)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-vis-required', S.analysisrules.visRequiredLabel, S.analysisrules.visRequiredHint)}
+                <input class="input ap-input" id="ap-vis-required" type="number" min="1" step="1" bind:value={cfg.visRequired} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitPoints, 1)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-vis-min', S.analysisrules.visMinLabel, S.analysisrules.visMinHint)}
+                <input class="input ap-input" id="ap-vis-min" type="number" min="0" step="1" bind:value={cfg.visMinTicks} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitTicks, 0)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-vis-gap', S.analysisrules.visGapLabel, S.analysisrules.visGapHint)}
+                <input class="input ap-input" id="ap-vis-gap" type="number" min="0" step="1" bind:value={cfg.visGapTicks} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitTicks, 0)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-vis-dist', S.analysisrules.visDistLabel, S.analysisrules.visDistHint)}
+                <input class="input ap-input" id="ap-vis-dist" type="number" min="0" step="10" bind:value={cfg.visMaxDistance} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitWorldUnits, 0)}</span>
+              </div>
+            </div>
+          </section>
         </div>
-        <div class="field-col">
-          <label
-            class="field-label"
-            for="ap-trade-dist"
-            title={S.analysisrules.tradeOppTitle}>{S.analysisrules.tradeOppLabel}</label>
-          <input
-            class="input"
-            id="ap-trade-dist"
-            type="number"
-            min="0"
-            step="10"
-            bind:value={cfg.tradeOppDistance}
-          />
-          <span class="muted ap-hint"
-            >{S.analysisrules.tradeOppHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-blind-floor">{S.analysisrules.blindFloorLabel}</label>
-          <input
-            class="input"
-            id="ap-blind-floor"
-            type="number"
-            min="0"
-            max={UTIL_BLIND_CAP_MS}
-            step="10"
-            bind:value={cfg.blindFloorMS}
-          />
-          <span class="muted ap-hint">{S.analysisrules.blindFloorHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-aim-engage">{S.analysisrules.aimEngageLabel}</label>
-          <input class="input" id="ap-aim-engage" type="number" min="0" max={AIM_ENGAGE_WINDOW_MAX_MS} step="50" bind:value={cfg.aimEngageWindowMS} />
-          <span class="muted ap-hint">{S.analysisrules.aimEngageHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-aim-cone">{S.analysisrules.aimConeLabel}</label>
-          <input class="input" id="ap-aim-cone" type="number" min="0" max={AIM_SHOT_CONE_MAX_DEG} step="1" bind:value={cfg.aimShotConeDeg} />
-          <span class="muted ap-hint">{S.analysisrules.aimConeHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-aim-grace">{S.analysisrules.aimGraceLabel}</label>
-          <input class="input" id="ap-aim-grace" type="number" min="0" max={AIM_TTK_KILL_GRACE_MAX_MS} step="10" bind:value={cfg.aimTTKGraceMS} />
-          <span class="muted ap-hint">{S.analysisrules.aimGraceHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-burst-gap">{S.analysisrules.burstGapLabel}</label>
-          <input class="input" id="ap-burst-gap" type="number" min="0" max={BURST_GAP_MAX_MS} step="10" bind:value={cfg.burstGapMS} />
-          <span class="muted ap-hint">{S.analysisrules.burstGapHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-burst-min">{S.analysisrules.burstMinLabel}</label>
-          <input class="input" id="ap-burst-min" type="number" min={BURST_MIN_SHOTS_MIN} max={BURST_MIN_SHOTS_MAX} step="1" bind:value={cfg.burstMinShots} />
-          <span class="muted ap-hint">{S.analysisrules.burstMinHint}</span>
-        </div>
-      </div>
-      <!-- Encounter visibility (the EncounterBuild rule): the visible-face grid
-           density and points required, then the timeline rules. Saving moves
-           the EncounterBuild fingerprint, so analyzed matches recompute. The
-           cost note says what a denser grid costs. -->
-      <section class="ap-vis-group" aria-labelledby="ap-vis-head">
-        <h3 id="ap-vis-head" class="field-label ap-vis-head">{S.analysisrules.visHeading}</h3>
-        <p class="muted ap-hint ap-vis-note">{S.analysisrules.visCostNote}</p>
-        <div class="ap-rules">
-        <div class="field-col">
-          <label class="field-label" for="ap-vis-grid">{S.analysisrules.visGridLabel}</label>
-          <input class="input" id="ap-vis-grid" type="number" min={VIS_GRID_N_MIN} max={VIS_GRID_N_MAX} step="1" bind:value={cfg.visGridN} />
-          <span class="muted ap-hint">{S.analysisrules.visGridHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-vis-required">{S.analysisrules.visRequiredLabel}</label>
-          <input class="input" id="ap-vis-required" type="number" min="1" step="1" bind:value={cfg.visRequired} />
-          <span class="muted ap-hint">{S.analysisrules.visRequiredHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-vis-min">{S.analysisrules.visMinLabel}</label>
-          <input class="input" id="ap-vis-min" type="number" min="0" step="1" bind:value={cfg.visMinTicks} />
-          <span class="muted ap-hint">{S.analysisrules.visMinHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-vis-gap">{S.analysisrules.visGapLabel}</label>
-          <input class="input" id="ap-vis-gap" type="number" min="0" step="1" bind:value={cfg.visGapTicks} />
-          <span class="muted ap-hint">{S.analysisrules.visGapHint}</span>
-        </div>
-        <div class="field-col">
-          <label class="field-label" for="ap-vis-dist">{S.analysisrules.visDistLabel}</label>
-          <input class="input" id="ap-vis-dist" type="number" min="0" step="10" bind:value={cfg.visMaxDistance} />
-          <span class="muted ap-hint">{S.analysisrules.visDistHint}</span>
-        </div>
-        </div>
-      </section>
+        <!-- Buy Classification: the four side-specific buy thresholds, card grid only. -->
+        <section class="ap-group ap-wide" aria-labelledby="ap-buy-head">
+          <h3 id="ap-buy-head" class="ap-group-head">{S.analysisrules.buyHeading}</h3>
       <!-- The four side-specific buy thresholds (T/CT × force/full): each
            card shows the definition's label, its saved/unsaved chip (an
            accepted-but-uncommitted edit reads Unsaved until Save rules
@@ -719,6 +759,8 @@
         {/each}
       </div>
       <p class="muted ap-hint lo-hint">{S.analysisrules.loadoutCardsHint}</p>
+        </section>
+      </div>
       </LoadBox>
       <LoadoutEditor
         open={!!loSlot}
