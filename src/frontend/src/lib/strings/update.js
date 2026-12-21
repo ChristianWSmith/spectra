@@ -19,6 +19,8 @@ export const update = {
   readyBody: 'Restart Spectra to finish the update.',
   errorCheckHeading: 'Could not check for updates',
   errorInstallHeading: 'The update did not install',
+  parserOutdatedBody: 'Newer demo parser {latest} exists; bundled {pinned} may need updating.',
+  parserErrorBody: 'Could not check the demo parser version.',
   devHeading: 'Development build',
   devBody: 'Development builds do not check for updates.',
   install: 'Install',

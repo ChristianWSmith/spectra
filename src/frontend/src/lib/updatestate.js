@@ -58,6 +58,16 @@ export function progressFraction(snap) {
   return Math.min(1, Math.max(0, snap.written / snap.total));
 }
 
+// parserNote is the demo parser notice a manual check attaches ('' when
+// there is none). It is information only: no action is offered for it.
+export function parserNote(snap) {
+  const p = snap && snap.parser;
+  if (!p) return '';
+  if (p.outdated) return fill(U.parserOutdatedBody, { latest: p.latest, pinned: p.pinned });
+  if (p.error) return U.parserErrorBody;
+  return '';
+}
+
 // viewFor maps a snapshot to what the dialog shows: a heading, a body, the
 // buttons (by action name) and whether the panel may be dismissed.
 export function viewFor(snap) {
