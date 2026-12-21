@@ -203,21 +203,17 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // (2026-11-28: + raw_round_score_through and raw_round_kills_total, round-grain raw seeds: this table skips raw_% names, so they are locked by TestRawFoldSeeds (19 raw seeds), the metrics_store_test pins, and round_score_test.go's oracles.)
 //
 // builtinUnfixtured lists catalog builtins that the test reads and checks
-// for existence only: they have no row in builtinSeed yet. The four
-// career_teammate/opponent_match_win_* rows came from d4d3eb2d (Others
-// win % is match-based); the five career_record_*_match companions came from
-// 8a22643b (restored record match companions). Move a name into builtinSeed
-// once its expected values are hand-computed.
+// for existence only: they have no row in builtinSeed yet. Two seeds remain:
+// career_teammate_match_win_with (its doc has no "addressed per player"
+// phrase, which the (a) doc check requires of every builtinSeed row: a
+// schema.sql doc fix is needed first, so the row is not added here), and
+// career_record_most_clutch_wins_match (its clutch rows are derived by
+// analytics.Clutches in Go, not by the seed SQL, so the record match cannot be
+// hand-computed with confidence from the seed alone). Move a name into
+// builtinSeed once its expected values are hand-computed.
 var builtinUnfixtured = []string{
-	"career_opponent_match_win_with",
-	"career_opponent_match_win_without",
-	"career_record_highest_kd_match",
-	"career_record_longest_win_streak_match",
 	"career_record_most_clutch_wins_match",
-	"career_record_most_kills_match",
-	"career_record_opening_success_match",
 	"career_teammate_match_win_with",
-	"career_teammate_match_win_without",
 }
 
 var builtinSeed = []struct {
@@ -916,6 +912,16 @@ var builtinSeed = []struct {
 		wantDims: []string{"76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007"},
 	},
 	{
+		name: "career_teammate_match_win_without", expr: `WITH mw AS (SELECT ps.match_id AS mid, ps.won AS won FROM player_stats AS ps JOIN matches AS mt ON mt.id = ps.match_id AND mt.status = 'ready' WHERE ps.steam_id = :steam_id), pr AS (SELECT DISTINCT me.match_id AS mid, o.steam_id AS partner FROM round_player_sides AS me JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side = me.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 JOIN player_stats AS ps ON ps.match_id = me.match_id AND ps.steam_id = :steam_id WHERE me.steam_id = :steam_id AND me.side <> ''), tot AS (SELECT COUNT(*) AS n, COALESCE(SUM(mw.won), 0) AS w FROM mw), wt AS (SELECT pr.partner AS dim, COUNT(*) AS n, SUM(mw.won) AS w FROM pr JOIN mw ON mw.mid = pr.mid GROUP BY pr.partner) SELECT :steam_id AS subject_key, wt.dim AS dim, 1.0 * (tot.w - wt.w) / (tot.n - wt.n) AS value FROM wt CROSS JOIN tot`,
+		scope: "profile", partition: "partner", format: "percent", shortName: "",
+		interpretation: "match-level win rate without the partner: NULL for every partner, since the subject shared every match with each partner",
+		// Hand-computed: each subject shares a side with each of the 3 human teammates in all 3 matches,
+		// so tot.n = 3 and wt.n = 3 for every partner. All three matches are 12-12 ties, so won = 0 and
+		// tot.w = wt.w = 0. The formula is (0 - 0) / (3 - 3) = 0 / 0, which SQLite returns as NULL.
+		// 8 subjects x 3 teammates = 24 rows, all NULL.
+		rows: 24, wantAll: math.NaN(), wantDims: []string{"76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007"},
+	},
+	{
 		name: "career_teammate_matches", expr: `WITH pr AS (SELECT DISTINCT me.match_id AS mid, me.round AS rnd, me.side AS side FROM round_player_sides AS me JOIN matches AS mt ON mt.id = me.match_id AND mt.status = 'ready' WHERE me.steam_id = :steam_id AND me.side <> ''), wt AS (SELECT o.steam_id AS partner, COUNT(DISTINCT pr.mid) AS n FROM pr JOIN round_player_sides AS o ON o.match_id = pr.mid AND o.round = pr.rnd AND o.side = pr.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 GROUP BY o.steam_id) SELECT :steam_id AS subject_key, wt.partner AS dim, wt.n AS value FROM wt`,
 		scope: "profile", partition: "partner", format: "int", shortName: "",
 		interpretation: "match-level partner rows: the subject shares a side with each corpus partner in all 3 matches, so each value is 3 (bots are never partners)",
@@ -1529,6 +1535,45 @@ var builtinSeed = []struct {
 		wantValues:     []float64{1, 0, 1, 0, 0, 1, 0, 1}, // per player (steam_id ASC): each has 6 openings per match, all won (1) or all lost (0), so the best match is 1 or 0; hand-checked against testdata/seed.sql
 	},
 	{
+		name: "career_record_most_kills_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('match_kills') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "match id of the subject's most-kills match (earliest match on ties); the three matches are identical, so every tie falls to match 1",
+		// Hand-computed: match_kills per player is identical in matches 1, 2 and 3 (kill events credited
+		// to each player: P1 24, P2-P4 12, P5 24, P6-P8 12 in every match), so each player's per-match
+		// values tie. The tie-break (patch_version, extracted_at, id ascending) picks match 1. Every
+		// player's record is match 1: 8 rows, all 1.
+		rows: 8, wantAll: 1,
+	},
+	{
+		name: "career_record_highest_kd_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('match_kd') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "match id of the subject's highest-K/D match (earliest match on ties); the three matches are identical, so every tie falls to match 1",
+		// Hand-computed: match_kd = kills / MAX(deaths, 1). Each player has kills = deaths in every match
+		// (P1 24/24, P2 12/12, ... identical in matches 1-3), so every player-match K/D is 1.0. All ties,
+		// so the earliest match, match 1, wins for each of the 8 players: 8 rows, all 1.
+		rows: 8, wantAll: 1,
+	},
+	{
+		name: "career_record_longest_win_streak_match", expr: `WITH ord AS (SELECT ps.won AS won, mt.id AS mid, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id AND mt.status = 'ready' WHERE ps.steam_id = :steam_id), grp AS (SELECT won, mid, rn, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT g, COUNT(*) AS n, MAX(rn) AS endrn FROM grp WHERE won = 1 GROUP BY g), w AS (SELECT grp.mid AS mid FROM st JOIN grp ON grp.rn = st.endrn ORDER BY st.n DESC, st.endrn LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "match id of the last match of the longest win streak; NULL when the subject won no match (the corpus has no won match)",
+		// Hand-computed: all three corpus matches are 12-12 ties, so won = 0 for every player. The run
+		// CTE st keeps only won = 1 groups, which are empty, so w is empty and the subquery is NULL.
+		// 8 rows, all NULL.
+		rows: 8, wantAll: math.NaN(),
+	},
+	{
+		name: "career_record_opening_success_match", expr: `WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = 'opening' AND a_steam <> '' AND b_steam <> ''), pm AS (SELECT ps.match_id AS mid, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id), w AS (SELECT pm.mid AS mid FROM pm JOIN matches mt ON mt.id = pm.mid AND mt.status = 'ready' WHERE pm.n > 0 ORDER BY 1.0 * pm.w / pm.n DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "match id of the subject's best opening-success match (earliest on ties); the opening pairs repeat identically in each match, so every tie falls to match 1",
+		// Hand-computed: each player is in 6 openings per match (24 openings, 2 players each, over 8
+		// players). The opening pairs repeat in a 4-round cycle, identical in matches 1-3: 1 beats 5,
+		// 6 beats 2, 3 beats 7, 8 beats 4. Killers 1, 3, 6, 8 win 6 of 6 (ratio 1); victims 2, 4, 5, 7
+		// win 0 of 6 (ratio 0). Each ratio is the same in all three matches, so ties go to match 1. All
+		// 8 players have n = 6 > 0, so 8 rows, all 1.
+		rows: 8, wantAll: 1,
+	},
+	{
 		name: "match_round_events_grid", expr: "WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id), ek AS (SELECT * FROM k WHERE counts_as_kill = 1), dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, dc.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side, dc.counts AS dc_counts, dc.team_damage AS dc_team, dc.self_damage AS dc_self, dc.converted AS dc_converted FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.kind = 'damage' AND e.post_match = 0), edmg AS (SELECT * FROM dmg WHERE dc_counts = 1), kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), ra AS (SELECT round, assister AS steam_id, COUNT(*) AS n FROM k WHERE assist_kind = 'plain' GROUP BY round, assister), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), dm AS (SELECT round, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY round, attacker), grid AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(dm.n, 0) AS dmg, COALESCE(kl.n, 0) AS kills, COALESCE(ra.n, 0) AS assists, COALESCE(de.n, 0) AS deaths FROM player_round_stats prs JOIN players p ON p.match_id = prs.match_id AND p.steam_id = prs.steam_id AND p.is_bot = 0 LEFT JOIN dm ON dm.round = prs.round AND dm.steam_id = prs.steam_id LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN ra ON ra.round = prs.round AND ra.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, dmg AS value, kills, assists, deaths FROM grid UNION ALL SELECT '' AS subject_key, 'max' AS dim, MAX(dmg) AS value, NULL AS kills, NULL AS assists, NULL AS deaths FROM grid",
 		scope: "match", format: "int", shortName: "",
 		interpretation: "per player per round: capped damage (value), kills, assists and deaths in row_json; dim = round; absent rounds emit no row; dim max = the match peak (DESIGN 4.15)",
@@ -1948,6 +1993,24 @@ SELECT '' AS subject_key, '' AS dim,
 		scope: "profile", format: "percent", shortName: "",
 		interpretation: "Corpus snapshot: 32 rows, one per player and opponent; there are no rounds without the opponent on the other side, so each is NULL.",
 		rows:           32, wantAll: math.NaN(),
+	},
+	{
+		name: "career_opponent_match_win_with", expr: `WITH mw AS (SELECT ps.match_id AS mid, ps.won AS won FROM player_stats AS ps JOIN matches AS mt ON mt.id = ps.match_id AND mt.status = 'ready' WHERE ps.steam_id = :steam_id), pr AS (SELECT DISTINCT me.match_id AS mid, o.steam_id AS opp FROM round_player_sides AS me JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side <> '' AND o.side <> me.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 JOIN player_stats AS ps ON ps.match_id = me.match_id AND ps.steam_id = :steam_id WHERE me.steam_id = :steam_id AND me.side <> ''), tot AS (SELECT COUNT(*) AS n, COALESCE(SUM(mw.won), 0) AS w FROM mw), wt AS (SELECT pr.opp AS dim, COUNT(*) AS n, SUM(mw.won) AS w FROM pr JOIN mw ON mw.mid = pr.mid GROUP BY pr.opp) SELECT :steam_id AS subject_key, wt.dim AS dim, 1.0 * wt.w / wt.n AS value FROM wt CROSS JOIN tot`,
+		scope: "profile", partition: "opponent", format: "percent", shortName: "",
+		interpretation: "match-level win rate against each opponent: 0 for every opponent, since no match is won",
+		// Hand-computed: each subject meets 4 human opponents on the other side in all 3 matches, so
+		// wt.n = 3 per opponent. Every match is a 12-12 tie, so won = 0 and wt.w = 0, giving 0 / 3 = 0.
+		// 8 subjects x 4 opponents = 32 rows, all 0.
+		rows: 32, wantAll: 0, wantDims: []string{"76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004"},
+	},
+	{
+		name: "career_opponent_match_win_without", expr: `WITH mw AS (SELECT ps.match_id AS mid, ps.won AS won FROM player_stats AS ps JOIN matches AS mt ON mt.id = ps.match_id AND mt.status = 'ready' WHERE ps.steam_id = :steam_id), pr AS (SELECT DISTINCT me.match_id AS mid, o.steam_id AS opp FROM round_player_sides AS me JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side <> '' AND o.side <> me.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 JOIN player_stats AS ps ON ps.match_id = me.match_id AND ps.steam_id = :steam_id WHERE me.steam_id = :steam_id AND me.side <> ''), tot AS (SELECT COUNT(*) AS n, COALESCE(SUM(mw.won), 0) AS w FROM mw), wt AS (SELECT pr.opp AS dim, COUNT(*) AS n, SUM(mw.won) AS w FROM pr JOIN mw ON mw.mid = pr.mid GROUP BY pr.opp) SELECT :steam_id AS subject_key, wt.dim AS dim, 1.0 * (tot.w - wt.w) / (tot.n - wt.n) AS value FROM wt CROSS JOIN tot`,
+		scope: "profile", partition: "opponent", format: "percent", shortName: "",
+		interpretation: "match-level win rate without each opponent: NULL for every opponent, since the subject shared every match with each opponent",
+		// Hand-computed: each opponent is shared in all 3 matches, so tot.n - wt.n = 3 - 3 = 0 and
+		// tot.w - wt.w = 0 - 0 = 0 (every match is a 12-12 tie, won = 0). 0 / 0 is NULL in SQLite.
+		// 8 subjects x 4 opponents = 32 rows, all NULL.
+		rows: 32, wantAll: math.NaN(), wantDims: []string{"76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004"},
 	},
 	{
 		name: "match_weapon_head_accuracy", expr: `SELECT hx.shooter AS subject_key, hx.weapon AS dim, 1.0 * SUM(hx.head) / COUNT(*) AS value FROM aim_hits AS hx WHERE hx.match_id = :match_id AND hx.shooter <> '' AND NOT is_bot_key(hx.shooter) AND hx.weapon <> 'World' GROUP BY hx.shooter, hx.weapon`,
