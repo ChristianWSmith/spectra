@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/rules"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 )
 
 // headerInfo holds the demo header fields captured from the CDemoFileHeader
@@ -219,10 +221,10 @@ type agg struct {
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string
 
-	// roundStartTick is the tick of the current round's RoundStart event
-	// (set in roundStart). The voluntary-drop recorder ignores gun removals
-	// inside the round-reset window that follows it (see voluntaryDrop).
-	roundStartTick int
+	// gunPrev is the previous frame's gun sample per living pawn: the
+	// voluntary-drop diff's baseline (FrameDone). roundStart clears it on a
+	// side-switch round, the only round the game clears a player's guns.
+	gunPrev map[*common.Player][]models.InventoryItem
 
 	// pendingWorldSelf holds World self-kills awaiting their stat
 	// application: flushWorldSelf counts them at frame end (the victim's
@@ -454,6 +456,12 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 	a.currentRound++
 	a.discarding = !counted
 	if counted {
+		if rules.IsSwitchRound(len(a.rounds)) {
+			// A side switch clears every player's guns at round start. Clearing
+			// the baseline makes the FrameDone diff seed silently on this
+			// round's first frame, so the reset is never read as a drop.
+			a.gunPrev = nil
+		}
 		a.realRounds++
 		a.rounds = append(a.rounds, roundInfo{
 			number:    a.currentRound,
@@ -464,7 +472,6 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 	// it to the round the death happens in) — cleared with the rest of
 	// the per-round state here, the ONE round-reset home.
 	a.lastHeldUtil = make(map[uint64]string)
-	a.roundStartTick = tick
 	if a.discarding {
 		return // no round_start row for a round that does not exist
 	}
@@ -1436,20 +1443,13 @@ func (a *agg) weaponPickedUp(tick int, key uint64, name, weapon, cat string, px,
 // player's inventory between two samples with no death in between (the
 // per-frame gun diff in handlers.go FrameDone). The row is an ordinary
 // events row, so the store's drops branch and the replay's drop layer read
-// it like a death drop. Gates:
-//
-//   - the round-reset window: from the round's RoundStart tick for
-//     dropResetTicks, the game rewrites every player's loadout, so removals
-//     there are the reset, not drops. The baseline still advances inside the
-//     window, so a buy after it is diffed against the post-reset state.
-//   - discarded rounds: addEvent already drops their rows.
+// it like a death drop. The round-reset case is handled upstream: roundStart
+// clears the diff baseline on a side-switch round, so the reset never reaches
+// here as a removal. Discarded rounds are dropped by addEvent.
 //
 // The position is the holder's position on the sample tick; settleDropPositions
 // later moves it to the pickup point when the item is picked up again.
 func (a *agg) voluntaryDrop(tick int, key uint64, name string, item models.InventoryItem, px, py, pz *float64) {
-	if tick < a.roundStartTick+dropResetTicks {
-		return
-	}
 	mag, reserve := item.Mag, item.Reserve
 	a.addEvent(models.Event{
 		Tick:       tick,
@@ -1462,14 +1462,6 @@ func (a *agg) voluntaryDrop(tick int, key uint64, name string, item models.Inven
 		DetailJSON: detailJSON(map[string]any{"player": name, "cat": "gun", "source": "inventory", "mag": mag, "reserve": reserve, "pos_rule": "dropper"}),
 	}, "")
 }
-
-// dropResetTicks is the round-reset exclusion window: one second of 64-tick
-// demo time from the RoundStart event (see voluntaryDrop). Golden
-// measurement (de_inferno, 24 rounds): the reset's removals land on the
-// RoundStart tick itself (offset 0.0s, round 13: AK-47 and USP-S); the first
-// removal after it is at 1.7s, so one second excludes the reset and keeps
-// freeze-time buys.
-const dropResetTicks = 64
 
 // settleDropPositions applies the owner's position rule to the voluntary
 // drops (source "inventory"): a dropped gun lies where it was left, so when
