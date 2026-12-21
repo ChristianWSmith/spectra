@@ -201,6 +201,25 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // clutches and no player_round_stats surprises, which is what makes
 // the N values (COUNT(*) behind each aggregate) exact.
 // (2026-11-28: + raw_round_score_through and raw_round_kills_total, round-grain raw seeds: this table skips raw_% names, so they are locked by TestRawFoldSeeds (19 raw seeds), the metrics_store_test pins, and round_score_test.go's oracles.)
+//
+// builtinUnfixtured lists catalog builtins that the test reads and checks
+// for existence only: they have no row in builtinSeed yet. The four
+// career_teammate/opponent_match_win_* rows came from d4d3eb2d (Others
+// win % is match-based); the five career_record_*_match companions came from
+// 8a22643b (restored record match companions). Move a name into builtinSeed
+// once its expected values are hand-computed.
+var builtinUnfixtured = []string{
+	"career_opponent_match_win_with",
+	"career_opponent_match_win_without",
+	"career_record_highest_kd_match",
+	"career_record_longest_win_streak_match",
+	"career_record_most_clutch_wins_match",
+	"career_record_most_kills_match",
+	"career_record_opening_success_match",
+	"career_teammate_match_win_with",
+	"career_teammate_match_win_without",
+}
+
 var builtinSeed = []struct {
 	name           string
 	expr           string
@@ -2256,8 +2275,17 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 			expr: r[1].(string), doc: r[2].(string), format: r[3].(string), shortName: r[4].(string),
 		}
 	}
-	if len(got) != len(builtinSeed) {
-		t.Errorf("builtin count = %d, want %d", len(got), len(builtinSeed))
+	// The catalog rows this test reads (non-raw, non-live) are the fixture
+	// table plus builtinUnfixtured: seeds added after the table was last
+	// extended. Each unfixtured seed must still exist in the catalog; they are
+	// not value-checked here (no hand-computed fixture rows yet).
+	for _, name := range builtinUnfixtured {
+		if _, ok := got[name]; !ok {
+			t.Errorf("unfixtured builtin %q missing from the schema seed", name)
+		}
+	}
+	if want := len(builtinSeed) + len(builtinUnfixtured); len(got) != want {
+		t.Errorf("builtin count = %d, want %d", len(got), want)
 	}
 	for _, f := range builtinSeed {
 		row, ok := got[f.name]
