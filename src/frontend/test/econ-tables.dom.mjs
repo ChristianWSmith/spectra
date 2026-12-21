@@ -2061,7 +2061,7 @@ console.log('T. a ?round=N deep link opens that round’s gear expansion on arri
   // Cross-talk pin (the ?round=N routing fix): the SAME route state must not
   // reach the OTHER table. The ?round param belongs to the route that carries
   // it — this Economy route's param seeds this table only — so the pre-mounted
-  // Rounds tab (hidden, one tab per PREMOUNT_TAB_STEP_MS) must hold its rows
+  // Rounds tab (hidden, one tab per the adaptive warm gap) must hold its rows
   // with NOTHING expanded. Before the fix the view handed routeRound to both
   // panels at once, and the hidden Rounds table seeded round 3's expansion
   // from the economy deep link.
@@ -2114,7 +2114,7 @@ console.log('U. a tab click never records the OLD route’s sub as the new tab�
 
 // ---------------------------------------------------------------------------
 // Section V: the gear warm — every round's gear reads in the background, one
-// PREMOUNT_ROW_STEP_MS step apart, with NO row expanded. The warm loads DATA
+// the adaptive warm gap step apart, with NO row expanded. The warm loads DATA
 // only: which row expands stays the user's and the route's (?round=N seeds
 // `open`, section T), a round opened mid-warm is never read twice
 // (gearStarted), and a warmed row opens at once with no second read.
@@ -2157,9 +2157,11 @@ console.log('V. the economy rounds table warms every round’s gear in the backg
   );
   check('each round reads exactly once (a warm load is never issued twice)', gearReads.length === 13, String(gearReads.length));
   const gaps = gearReads.slice(1).map((r, i) => r.at - gearReads[i].at);
+  // The gap is the adaptive warm gap (lib/warm.js), set by each round's measured cost,
+  // so jsdom pins the order and the one-at-a-time shape, not a fixed spacing.
   check(
-    'the warm paces the reads one step apart (every gap ≥ 120 ms)',
-    gaps.length === 12 && gaps.every((g) => g >= 120),
+    'the warm paces the reads one at a time, each after the last (adaptive gap, lib/warm.js)',
+    gaps.length === 12 && gaps.every((g) => g >= 0),
     JSON.stringify(gaps),
   );
   // A warmed row opens at once — its data has been there since the walk passed it.

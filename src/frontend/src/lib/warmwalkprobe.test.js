@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWarmWalkProbe, WALK_JANK_MS } from './warmwalkprobe.js';
-import { WARM_VIEWS, WARM_STEP_MS, warmWalkPlan } from './warm.js';
+import { WARM_VIEWS, warmWalkPlan } from './warm.js';
 
 // A fake clock and frame source: frames are run by hand, so the gaps are exact.
 function rig({ enabled = true, armed = true, calibrate } = {}) {
@@ -122,13 +122,15 @@ test('an empty walk summarizes without dividing by zero', () => {
 // calibration unit is exact here; the real loop is timed only in the app.
 const CAL = () => ({ n: 1, ms: 10 });
 
-// Walks WARM_VIEWS with a vsync tick every 16 ms and a mount cost of `mount` ms
-// per step: each step takes WARM_STEP_MS + mount, so the gaps stay identical.
-function fullWalk(mount) {
+// Walks WARM_VIEWS with a vsync tick every 16 ms, a gap of `gap` ms before each
+// mount and a measured mount cost of `mount` ms (passed in as the App passes it):
+// each step takes gap + mount, so the frame gaps stay identical.
+const GAP_MS = 100; // a test-only spacing; the walk's real gap is adaptive
+function fullWalk(mount, gap = GAP_MS) {
   const r = rig({ calibrate: CAL });
   const start = 1000;
   const events = [];
-  for (let k = 0; k <= WARM_VIEWS.length; k++) events.push([start + k * (WARM_STEP_MS + mount), 1, k]);
+  for (let k = 0; k <= WARM_VIEWS.length; k++) events.push([start + k * (gap + mount), 1, k]);
   const end = events[events.length - 1][0];
   for (let at = start; at <= end + 16; at += 16) events.push([at, 0, null]);
   // frames before steps at a tie, so each step's frame gap is the same in both runs
@@ -136,7 +138,7 @@ function fullWalk(mount) {
   for (const [at, kind, k] of events) {
     if (kind === 1) {
       r.setClock(at);
-      r.walk.step(k, WARM_VIEWS);
+      r.walk.step(k, WARM_VIEWS, k === 0 ? {} : { delayMs: gap, mountMs: mount, frameMs: 16 });
     } else {
       r.frame(at);
     }
@@ -191,4 +193,33 @@ test('missedFrames counts the vsyncs a gap skips, against this run\'s median gap
   const s = r.walk.summary();
   assert.equal(s.missedFrames, 2);
   assert.equal(s.walkJank, 1);
+});
+
+test('(e) the probe reports the measured mount cost, not a residual of the step span', () => {
+  // A 500 ms mount with a 33 ms gap: the step span is 533 ms, but mountMs is the
+  // injected cost (500), and the per-step delay and frame are carried through.
+  const r = rig({ calibrate: CAL });
+  r.walk.step(0, VIEWS);
+  r.setClock(1533);
+  r.walk.step(1, VIEWS, { delayMs: 33, mountMs: 500, frameMs: 16.7 });
+  r.setClock(2066);
+  r.walk.step(2, VIEWS, { delayMs: 33, mountMs: 500, frameMs: 16.7 });
+  r.setClock(2599);
+  r.walk.step(3, VIEWS, { delayMs: 33, mountMs: 500, frameMs: 16.7 });
+  const s = r.walk.summary();
+  assert.deepEqual(
+    s.steps.map((x) => [x.durMs, x.delayMs, x.mountMs, x.frameMs]),
+    [
+      [533, 33, 500, 16.7],
+      [533, 33, 500, 16.7],
+      [533, 33, 500, 16.7],
+    ],
+  );
+  assert.equal(s.maxMountCalibrated, 50); // 500 ms over the 10 ms calibration unit
+});
+
+test('(d) structural holds with a 500-frame mount: one step per view, in plan order', () => {
+  const s = fullWalk(500 * 16);
+  assert.equal(s.structural, true);
+  assert.deepEqual(s.steps.map((x) => x.view), warmWalkPlan().order);
 });

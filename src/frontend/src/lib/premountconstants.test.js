@@ -1,12 +1,14 @@
-// premountconstants.test.js — the pre-mount steps are constants, defined once (lib/warm.js),
-// with the decided values, reach the builtins through the curated surface, and no surface
-// keeps a copy of its own. The source is read as text (the views need the Wails bindings).
-//   (a) warm.js exports PREMOUNT_TAB_STEP_MS = 150, PREMOUNT_SUBTAB_STEP_MS = 250 and
-//       PREMOUNT_ROW_STEP_MS = 150, plus the shared staggerWarm walk;
-//   (b) the curated surface (builtinhelpers.js, the compile.js allowlist) lists all of them;
-//   (c) MatchTabs and PlayerProfile define no local step, and use the constants;
+// premountconstants.test.js — the pre-mount walks are paced by the adaptive warm gap
+// (lib/warm.js), not by fixed millisecond steps: no PREMOUNT_*_STEP_MS constant is left,
+// the walks reach the builtins through the curated surface, and no surface keeps a
+// copy of its own. The source is read as text (the views need the Wails bindings).
+//   (a) warm.js exports the adaptive pieces (nextWarmDelay, warmGap, staggerWarm) and no
+//       PREMOUNT_* constant;
+//   (b) the curated surface (builtinhelpers.js, the compile.js allowlist) lists them;
+//   (c) MatchTabs and PlayerProfile walk on staggerWarm with flushSync as the flush, and
+//       define no local step;
 //   (d) PlayerProfile's sub-tab ids are ProfileView's ids (SUBS), in order;
-//   (e) the expandable-row tables (MatchRounds, EconRounds) take the row step from warm.js.
+//   (e) the expandable-row tables (MatchRounds, EconRounds) pace on the same gap.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,39 +16,34 @@ import { readFileSync } from 'node:fs';
 const read = (rel) => readFileSync(new URL('./' + rel, import.meta.url), 'utf8');
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('(a) warm.js exports the decided pre-mount steps', () => {
+test('(a) warm.js exports the adaptive gap and no fixed step', () => {
   const warm = read('warm.js');
-  assert.match(warm, /export const PREMOUNT_TAB_STEP_MS = 150;/);
-  assert.match(warm, /export const PREMOUNT_SUBTAB_STEP_MS = 250;/);
-  assert.match(warm, /export const PREMOUNT_ROW_STEP_MS = 150;/);
-  assert.match(warm, /export const WARM_STEP_MS = 150;/);
+  assert.doesNotMatch(warm, /PREMOUNT_\w*STEP_MS/);
+  assert.doesNotMatch(warm, /WARM_STEP_MS/);
+  assert.match(warm, /export function nextWarmDelay\(/);
+  assert.match(warm, /export function warmGap\(/);
   assert.match(warm, /export function staggerWarm\(/);
+  assert.match(warm, /export function runWhenInputIdle\(/);
 });
 
-test('(b) the curated surface lists and exports every step', () => {
+test('(b) the curated surface lists and exports the adaptive walk', () => {
   const barrel = read('builtinhelpers.js');
-  assert.match(
-    barrel,
-    /export \{ PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS, PREMOUNT_ROW_STEP_MS, staggerWarm \} from '\.\/warm\.js';/,
-  );
+  assert.match(barrel, /export \{ staggerWarm, warmGap, runWhenInputIdle \} from '\.\/warm\.js';/);
   const compile = read('componentruntime/compile.js');
-  assert.match(compile, /^\s+PREMOUNT_TAB_STEP_MS: '/m);
-  assert.match(compile, /^\s+PREMOUNT_SUBTAB_STEP_MS: '/m);
-  assert.match(compile, /^\s+PREMOUNT_ROW_STEP_MS: '/m);
   assert.match(compile, /^\s+staggerWarm: '/m);
+  assert.match(compile, /^\s+warmGap: '/m);
+  assert.match(compile, /^\s+runWhenInputIdle: '/m);
+  assert.doesNotMatch(compile, /PREMOUNT_/);
 });
 
-test('(c) MatchTabs and PlayerProfile define no local step; they use the constants', () => {
+test('(c) MatchTabs and PlayerProfile walk on staggerWarm, flushed with flushSync, no local step', () => {
   const match = stripComments(read('builtins/match/MatchTabs.svelte'));
   const profile = stripComments(read('views/PlayerProfile.svelte'));
   for (const [name, src] of [['MatchTabs', match], ['PlayerProfile', profile]]) {
-    assert.ok(!/\bPREMOUNT_STEP_MS\b/.test(src), `${name} still names PREMOUNT_STEP_MS`);
-    assert.ok(!/const\s+PREMOUNT_\w*=\s*\d/.test(src), `${name} defines its own pre-mount step`);
-    assert.ok(/\bPREMOUNT_TAB_STEP_MS\b/.test(src), `${name} does not use PREMOUNT_TAB_STEP_MS`);
-    assert.ok(/\bPREMOUNT_SUBTAB_STEP_MS\b/.test(src), `${name} does not use PREMOUNT_SUBTAB_STEP_MS`);
+    assert.doesNotMatch(src, /PREMOUNT_|delayOf/, `${name} still names a fixed step`);
+    assert.match(src, /staggerWarm\(queue, \{\s*flush: flushSync,/, `${name} walks with the adaptive stagger`);
+    assert.match(src, /import \{[^}]*flushSync[^}]*\} from 'svelte'/, `${name} imports flushSync`);
   }
-  assert.match(match, /PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS \} from 'spectra\/helpers'/);
-  assert.match(profile, /import \{ PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS, staggerWarm \} from '\.\.\/warm\.js'/);
 });
 
 test('(d) PlayerProfile pre-mounts the sub-tab ids ProfileView shows, in its order', () => {
@@ -67,18 +64,14 @@ test('(d) PlayerProfile pre-mounts the sub-tab ids ProfileView shows, in its ord
   assert.deepEqual(profileIds, viewIds);
 });
 
-// The expandable-row tables warm their detail rows at the row step, from the one
-// constant — never a step of their own, and never a second walk implementation.
-test('(e) the expandable-row tables take the row step from warm.js', () => {
-  const tables = [
-    ['MatchRounds', 'builtins/match/MatchRounds.svelte'],
-    ['EconRounds', 'builtins/econ/EconRounds.svelte'],
-  ];
-  for (const [name, rel] of tables) {
-    const src = stripComments(read(rel));
-    assert.ok(/\bPREMOUNT_ROW_STEP_MS\b/.test(src), `${name} does not use PREMOUNT_ROW_STEP_MS`);
-    assert.ok(!/const\s+PREMOUNT_\w*=\s*\d/.test(src), `${name} defines its own pre-mount step`);
-    assert.match(src, /PREMOUNT_ROW_STEP_MS[^}]*\} from 'spectra\/helpers'/, `${name} takes the row step from the curated surface`);
-  }
-  assert.match(stripComments(read('builtins/econ/EconRounds.svelte')), /\bstaggerWarm\b/, 'EconRounds walks every round on the shared stagger walk');
+// The expandable-row tables pace their detail rows on the same adaptive gap, never a
+// step of their own.
+test('(e) the expandable-row tables pace on the shared adaptive gap', () => {
+  const match = stripComments(read('builtins/match/MatchRounds.svelte'));
+  const econ = stripComments(read('builtins/econ/EconRounds.svelte'));
+  assert.doesNotMatch(match, /PREMOUNT_|\bstepMs\b/, 'MatchRounds still names a fixed step');
+  assert.doesNotMatch(econ, /PREMOUNT_|\bstepMs\b/, 'EconRounds still names a fixed step');
+  assert.match(match, /warmGap\(costMs\)/, 'MatchRounds paces its walk with warmGap');
+  assert.match(econ, /\bstaggerWarm\b/, 'EconRounds walks every round on the shared stagger walk');
+  assert.match(econ, /flush: flushSync/, 'EconRounds flushes each row apply inside the timed step');
 });
