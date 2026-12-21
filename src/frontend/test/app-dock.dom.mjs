@@ -225,12 +225,27 @@ writeStub(
 );
 // MapPackPrompt — App calls mapPackPrompt?.maybePrompt() on mount (the
 // real component exports it; the stub's export is a no-op).
+// Each maybePrompt call is counted on globalThis.__maybePromptCalls: section
+// H pins that App makes it exactly once, AFTER the health answer (the
+// prompt is mounted only inside the healthy shell).
 writeStub(
   'lib/components/MapPackPrompt.svelte',
   `<script>
-  export const maybePrompt = () => {};
+  export const maybePrompt = () => {
+    globalThis.__maybePromptCalls = (globalThis.__maybePromptCalls || 0) + 1;
+  };
 </script>
 <div class="stub-mappackprompt" />
+`,
+);
+// Degraded — App mounts it INSTEAD of the shell when the health check
+// reports a damaged library (section H).
+writeStub(
+  'lib/components/Degraded.svelte',
+  `<script>
+  let { health = null } = $props();
+</script>
+<div class="stub-degraded" data-ok={String(health?.ok ?? '')} />
 `,
 );
 // DocsPopup — App mounts it unconditionally with the transient
@@ -316,6 +331,20 @@ const mounts = () => globalThis.__replayMounts || 0;
 const viewHost = () => document.querySelector('.app-views');
 const viewMounts = (name) => (globalThis.__viewMounts || {})[name] || 0;
 
+// Section H drives the library health answer by hand: GetLibraryHealth
+// stays pending until the test resolves it, so the boot order is observable.
+// APP_HEALTH=degraded runs the damaged-library variant (a separate process:
+// the rest of this driver assumes the healthy shell).
+const DEGRADED = process.env.APP_HEALTH === 'degraded';
+const { handlers: bindingHandlers } = await import(
+  pathToFileURL(join('test', 'stubs', 'bindings.mjs')).href
+);
+let answerHealth;
+bindingHandlers.GetLibraryHealth = () =>
+  new Promise((resolve) => {
+    answerHealth = resolve;
+  });
+
 // Compile/link/mount failure below would otherwise be swallowed by the
 // uncaughtException handler and exit 0 — fail loudly instead.
 try {
@@ -328,6 +357,28 @@ try {
   process.exit(1);
 }
 await sleep(); // onMount: the hashchange listener is registered
+
+// H (boot order of the CS2 data screen): the prompt is NOT probed before the
+// health answer (the shell is not mounted yet), then probed exactly once after
+// a healthy answer, or never for a degraded library (no prompt is mounted).
+{
+  const probes = () => globalThis.__maybePromptCalls || 0;
+  check('H: no shell or prompt probe before the health answer', probes() === 0 && !document.querySelector('.shell .sidebar'), `probes=${probes()}`);
+  answerHealth(
+    DEGRADED
+      ? { ok: false, message: 'damaged', detail: '', canReset: true, restart: false }
+      : { ok: true, message: '', detail: '', canReset: false, restart: false },
+  );
+  await sleep();
+  if (DEGRADED) {
+    check('H: degraded library mounts the Degraded panel, not the shell', !!document.querySelector('.stub-degraded') && !document.querySelector('.shell .sidebar'));
+    check('H: degraded library probes no prompt (no MapPackPrompt mounted)', probes() === 0, `probes=${probes()}`);
+    console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
+    process.exit(failures || errors.length ? 1 : 0);
+  }
+  check('H: healthy library probes the prompt exactly once, after the answer', probes() === 1, `probes=${probes()}`);
+  check('H: the shell mounts on the healthy answer', !!document.querySelector('.shell .sidebar'));
+}
 
 // L4 (R2, 2026-11-16): the Match sidebar tab's session memory — pinned at
 // BOOT, the ONE moment the memory is still empty (once a match has been
