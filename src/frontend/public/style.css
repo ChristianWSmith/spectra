@@ -463,17 +463,22 @@ textarea.mono {
 /* Power-user folder (App.svelte .rail-folder): the code button and the
    tabs it reveals stack in one column; expanded, a faint token outline
    frames the whole folder. */
+/* The border and padding are reserved in both states (transparent when
+   collapsed), and the negative margin cancels their 6px, so the toggle
+   sits at the same offset and the rail keeps the same height either way. */
 .rail-folder {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  border: 1px solid transparent;
+  padding: 2px 0;
+  margin: -3px 0;
 }
 
 .rail-folder-open {
-  border: 1px solid var(--border);
+  border-color: var(--border);
   border-radius: var(--radius);
-  padding: 2px 0;
 }
 
 .spacer {
