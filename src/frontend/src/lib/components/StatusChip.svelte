@@ -59,7 +59,7 @@
     // The career rebuild after a recompute batch's last member (RecomputeAll).
     career: 'updating profiles',
     // Waiting for the shared analysis lock (a recompute may hold it).
-    analyze_wait: 'waiting for another analysis',
+    analyze_wait: 'analysis queued',
     queued: 'waiting',
     load: 'reading replay data',
     raster: 'building heatmap',

@@ -80,8 +80,8 @@ const (
 
 	// minWindowWidth / minWindowHeight keep tables/panes usable; the user
 	// can grow the window freely beyond these.
-	minWindowWidth  = 1120
-	minWindowHeight = 920
+	minWindowWidth  = 900
+	minWindowHeight = 600
 )
 
 // cliOptions is the parsed command line (see parseCLIArgs).

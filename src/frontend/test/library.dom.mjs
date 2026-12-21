@@ -3280,7 +3280,7 @@ console.log('R. StatusChip elapsed: any quiet stage past 5 s shows seconds; a ch
     advance(0);
     check(
       'the lock-wait stage has its own label, and the clock restarts',
-      label(el) === 'waiting for another analysis' && timers.size === 1,
+      label(el) === 'analysis queued' && timers.size === 1,
       `${label(el)} timers=${timers.size}`,
     );
 
