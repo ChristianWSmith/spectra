@@ -9,5 +9,12 @@ include scripts/make/shell.mk
 
 .DEFAULT_GOAL := deps
 
+# Read-only dev viewer for BOARD.json (swimlanes, live). Runs in the foreground.
+# Override the port with `make boardview BOARDVIEW_PORT=9000`.
+BOARDVIEW_PORT ?= 8765
+.PHONY: boardview
+boardview:
+	python3 scripts/boardview --port $(BOARDVIEW_PORT)
+
 %:
 	$(MAKE) -C src $@
