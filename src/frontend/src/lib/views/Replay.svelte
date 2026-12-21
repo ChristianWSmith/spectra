@@ -2206,10 +2206,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // teardown releases the engine/input/observer without marking the view dead
   // (startEngine re-runs it on the live path).
   function teardown() {
+    // startProbeReport returns { stop(reason) }: call its stop method. Calling
+    // the object itself threw here and aborted the whole teardown (engine,
+    // audio, and the reporter's timers were left running).
     if (probeStop) {
-      const stopReport = probeStop;
+      const reporter = probeStop;
       probeStop = null;
-      stopReport('close');
+      reporter.stop('close');
     }
     ready = false;
     discardClip();
