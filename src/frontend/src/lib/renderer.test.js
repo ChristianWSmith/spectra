@@ -10367,6 +10367,35 @@ test('sideFromFlags: the frame bits, and nothing for a frame without them', () =
 // resize() with an UNCHANGED stage size keeps the camera (a spurious resize
 // from a keep-alive effect must not zoom the map back out); a real size
 // change still refits it.
+test('dock transition: setOverlaysVisible(x, false) paints nothing; the following resize() is the one paint', () => {
+  const { canvas, r } = followFixture();
+  const before = canvas.log.length;
+  r.setOverlaysVisible(false, false);
+  assert.equal(canvas.log.length, before, 'paint=false skips the draw entirely');
+  r.setOverlaysVisible(true); // default paint: the usual immediate repaint
+  assert.ok(canvas.log.length > before, 'default paint still draws');
+  const mid = canvas.log.length;
+  r.setOverlaysVisible(false, false);
+  r.resize();
+  assert.ok(canvas.log.length > mid, 'resize() paints the new overlay state');
+  r.destroy();
+});
+
+test('resizeIfChanged: an observer fire with the box already laid out does not repaint or realloc', () => {
+  const { canvas, r } = followFixture();
+  canvas.clientWidth = 1000;
+  r.resize();
+  const mid = canvas.log.length;
+  const w = canvas.width;
+  r.resizeIfChanged(); // same box, same DPR: the resize() the caller already ran
+  assert.equal(canvas.log.length, mid, 'no repaint for an unchanged box');
+  assert.equal(canvas.width, w, 'no backing-store change');
+  canvas.clientWidth = 700;
+  r.resizeIfChanged();
+  assert.ok(canvas.log.length > mid, 'a real box change repaints');
+  r.destroy();
+});
+
 test('resize with an unchanged size keeps the camera; a real size change refits it', () => {
   const { canvas, r } = followFixture();
   canvas.clientWidth = 1200;

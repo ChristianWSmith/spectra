@@ -2131,7 +2131,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         if (resume) engine?.play();
         const h = uiHud;
         renderer?.setOverlayLayers({ hud: h.score, feed: h.feed, chat: h.chat }); // the user's per-element flags survive the round trip
-        renderer?.setOverlaysVisible(true); // master = active (expanded)
+        renderer?.setOverlaysVisible(true, false); // master = active (expanded); resize() paints once
         renderer?.resize();
         return;
       }
@@ -2139,7 +2139,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // Remember the intent only: playback (and its audio) keeps running
       // while docked. engine.play() on return is a no-op when already playing.
       wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
-      renderer?.setOverlaysVisible(false); // the dock shows the world only
+      renderer?.setOverlaysVisible(false, false); // the dock shows the world only; resize() paints once
       renderer?.resize();
     });
   });
@@ -3203,7 +3203,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // the console; a cancel settles null and surfaces nothing.
       onSnapshotResult,
     });
-    ro = new ResizeObserver(() => renderer.resize());
+    ro = new ResizeObserver(() => renderer.resizeIfChanged());
     ro.observe(stageEl);
     // M4: voice is ON BY DEFAULT (spec 11). setEnabled(true) starts it
     // by itself — where the platform allows it immediately, otherwise

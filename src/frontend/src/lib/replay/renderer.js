@@ -1752,21 +1752,39 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
 
   // resize() refits the camera only on a real CSS-size change (or the first
   // sizing): fit() puts the smart camera back on the whole map, so a
-  // spurious resize with an unchanged stage must not zoom out. The backing
-  // store and the repaint still run every time.
+  // spurious resize with an unchanged stage must not zoom out. The repaint
+  // still runs every time. The backing store is reallocated ONLY when its
+  // pixel size actually changes (assigning canvas.width/height clears and
+  // reallocates even at the same value); the chat-fit cache is keyed on the
+  // stage width, so it is dropped only on a CSS-size change.
   function resize() {
+    const prevDpr = dpr;
     dpr = window.devicePixelRatio || 1;
     const prevW = cssW;
     const prevH = cssH;
     cssW = canvas.clientWidth;
     cssH = canvas.clientHeight;
     const sizeChanged = !prevW || !prevH || cssW !== prevW || cssH !== prevH;
-    canvas.width = Math.max(1, Math.round(cssW * dpr));
-    canvas.height = Math.max(1, Math.round(cssH * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    chatFitCache.clear(); // the stage width is half of every cache key
+    const bw = Math.max(1, Math.round(cssW * dpr));
+    const bh = Math.max(1, Math.round(cssH * dpr));
+    if (bw !== canvas.width || bh !== canvas.height || dpr !== prevDpr) {
+      canvas.width = bw;
+      canvas.height = bh;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    if (sizeChanged) chatFitCache.clear(); // the stage width is half of every cache key
     if (sizeChanged) fit();
     draw();
+  }
+
+  // resizeIfChanged(): the ResizeObserver entry point. RO fires after a
+  // layout change the caller may already have laid out (the keep-alive
+  // dock flip resizes synchronously, then RO reports the same box): only
+  // a box or DPR that differs from the last layout pays for a resize.
+  function resizeIfChanged() {
+    const dprNow = window.devicePixelRatio || 1;
+    if (dprNow === dpr && canvas.clientWidth === cssW && canvas.clientHeight === cssH) return;
+    resize();
   }
 
   // setPack(meta, image, transform, layerImages): transform is the
@@ -5004,9 +5022,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // frame paints the burst's latest instead of a synchronous draw per
   // event.
   let overlaysVisible = true;
-  function setOverlaysVisible(on) {
+  // paint === false: the caller repaints itself right after (resize() draws
+  // once at the new size), so this call skips its own draw — the dock
+  // transition paints exactly once instead of once at the stale size.
+  function setOverlaysVisible(on, paint = true) {
     overlaysVisible = on !== false;
-    if (drawDirty) return; // the pending frame paints the burst's latest
+    if (!paint || drawDirty) return; // the pending frame paints the burst's latest
     draw();
   }
 
@@ -5853,6 +5874,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw,
     requestDraw,
     resize,
+    resizeIfChanged,
     fit,
     setPack,
     setLandmarks,
