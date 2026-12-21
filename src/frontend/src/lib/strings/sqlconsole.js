@@ -9,9 +9,8 @@
 
 export const sqlconsole = {
   heading: 'SQL console',
-  // The header's note: the console's runs are read-only and unbounded
-  // (store.RunConsole — no row cap, no timeout).
-  headNote: 'read-only · no row limit · no timeout',
+  // The header's note: the console's runs are read-only (store.RunConsole).
+  headNote: 'read-only',
   slowChip: 'running…',
   slowElapsed: '{s} s',
   runningLabel: 'Running…',
@@ -24,6 +23,8 @@ export const sqlconsole = {
   columnTitle: '{name} {type}{note} · click to insert',
   columnNote: ' — {note}',
   statementHeading: 'Statement',
+  // The screen-reader name of the right pane's tab strip.
+  tabsAria: 'SQL console panes',
   statementAria: 'SQL statement',
   namePlaceholder: 'name…',
   nameAria: 'Query name',

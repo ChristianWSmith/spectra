@@ -9,10 +9,18 @@
   const statementPanel = expandable();
   // The run's results open full screen (PreviewOverlay) when a run returns rows.
   let resultsOpen = $state(false);
+  // The right pane's tabs: one of Statement, Saved queries, History fills it at a time.
+  let rightTab = $state('statement');
+  const rightTabs = [
+    { id: 'statement', label: S.sqlconsole.statementHeading },
+    { id: 'saved', label: S.sqlconsole.savedHeading },
+    { id: 'history', label: S.sqlconsole.historyHeading },
+  ];
   import { sqlItems } from '../editor/sqlCompletions.js';
   import { consoleTables } from '../editor/completionSources.js';
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
+  import SubTabs from '../components/SubTabs.svelte';
   import {
     runQuery,
     cancelQuery,
@@ -566,9 +574,10 @@
     </aside>
 
     <div class="sql-main" use:fillHeight>
-      <section class="panel" class:editor-expanded={statementPanel.on}>
-        <div class="row-between">
-          <h2>{S.sqlconsole.statementHeading}</h2>
+      <SubTabs items={rightTabs} selected={rightTab} label={S.sqlconsole.tabsAria} onselect={(id) => (rightTab = id)} />
+
+      <section class="panel sql-pane" class:editor-expanded={statementPanel.on} hidden={rightTab !== 'statement'}>
+        <div class="row-between sql-pane-tools">
           <div class="toolbar">
             <button
               type="button"
@@ -756,131 +765,125 @@
     {/if}
       </PreviewOverlay>
 
-      <!-- Saved queries above history: one column, never side by side — a
-           long history row can only scroll inside its own list, so it can
-           never squeeze the saved panel off the screen. -->
-      <div class="sql-lower">
-        <section class="panel">
-          <!-- The save form moved to the Statement card (owner, 2026-11-15)
-               — this card keeps its heading, search, list and footer. -->
-          <h2>{S.sqlconsole.savedHeading}</h2>
-          <div class="bld-search-row">
-            <input
-              class="input bld-search"
-              type="search"
-              aria-label={S.sqlconsole.savedFilterAria}
-              placeholder={S.sqlconsole.savedFilterPlaceholder}
-              bind:value={savedQuery}
-            />
-          </div>
-          {#if savedError}
-            <p class="error" role="alert">
-              {savedError}
-              <button class="btn small" onclick={() => refreshSaved()}>{S.sqlconsole.retry}</button>
-            </p>
-          {/if}
-          <div class="sql-hist-list">
-            {#each saved as sq (sq.id)}
-              <div class="sql-hist as-row">
-                <button
-                  class="sql-hist-load"
-                  title={short(cellTitle(sq.sql), SQL_TITLE_CAP)}
-                  onclick={() => loadSaved(sq)}
-                >
-                  <span class="sql-saved-main">
-                    <span class="sql-saved-name" title={sq.name}>{sq.name}</span>
-                    {#if sq.description}
-                      <span class="sql-saved-desc" title={sq.description}>{sq.description}</span>
-                    {/if}
-                  </span>
-                  <span class="mono sql-hist-sql">{short(truncateSql(sq.sql), 100)}</span>
-                </button>
-                <button
-                  class="btn small ghost"
-                  title={S.sqlconsole.deleteSavedTitle}
-                  aria-label={S.fill(S.sqlconsole.deleteSavedAria, { name: sq.name })}
-                  onclick={() => removeSaved(sq)}><span class="codicon codicon-close"></span></button
-                >
-              </div>
-            {:else}
-              {#if !savedError}
-                <p class="muted" role="status">
-                  {savedNeedle ? S.sqlconsole.noMatches : S.sqlconsole.savedEmpty}
-                </p>
-              {/if}
-            {/each}
-          </div>
-          <!-- Keyset pagination footer: only while another window exists
-               (backend hasNext). Appends the next SAVED_PAGE rows below
-               the ones already shown. -->
-          {#if savedHasNext}
-            <div class="row-between">
-              <span class="muted" role="status">{S.fill(S.sqlconsole.showingSaved, { count: saved.length })}</span>
-              <button class="btn" disabled={loadingMore} onclick={loadMoreSaved}>
-                {loadingMore ? S.sqlconsole.loading : S.sqlconsole.loadMore}
+    <!-- Saved queries and History are tabs of the same pane as the Statement (one at a
+         time, each filling the pane): the hidden panes stay mounted, so a search or list
+         keeps its state across tab switches. -->
+      <section class="panel sql-pane" hidden={rightTab !== 'saved'}>
+        <!-- The save form lives in the Statement tab (owner, 2026-11-15) — this tab
+             keeps its search, list and footer. -->
+        <div class="bld-search-row">
+          <input
+            class="input bld-search"
+            type="search"
+            aria-label={S.sqlconsole.savedFilterAria}
+            placeholder={S.sqlconsole.savedFilterPlaceholder}
+            bind:value={savedQuery}
+          />
+        </div>
+        {#if savedError}
+          <p class="error" role="alert">
+            {savedError}
+            <button class="btn small" onclick={() => refreshSaved()}>{S.sqlconsole.retry}</button>
+          </p>
+        {/if}
+        <div class="sql-hist-list">
+          {#each saved as sq (sq.id)}
+            <div class="sql-hist as-row">
+              <button
+                class="sql-hist-load"
+                title={short(cellTitle(sq.sql), SQL_TITLE_CAP)}
+                onclick={() => loadSaved(sq)}
+              >
+                <span class="sql-saved-main">
+                  <span class="sql-saved-name" title={sq.name}>{sq.name}</span>
+                  {#if sq.description}
+                    <span class="sql-saved-desc" title={sq.description}>{sq.description}</span>
+                  {/if}
+                </span>
+                <span class="mono sql-hist-sql">{short(truncateSql(sq.sql), 100)}</span>
               </button>
+              <button
+                class="btn small ghost"
+                title={S.sqlconsole.deleteSavedTitle}
+                aria-label={S.fill(S.sqlconsole.deleteSavedAria, { name: sq.name })}
+                onclick={() => removeSaved(sq)}><span class="codicon codicon-close"></span></button
+              >
             </div>
-          {/if}
-        </section>
-
-        <section class="panel">
+          {:else}
+            {#if !savedError}
+              <p class="muted" role="status">
+                {savedNeedle ? S.sqlconsole.noMatches : S.sqlconsole.savedEmpty}
+              </p>
+            {/if}
+          {/each}
+        </div>
+        <!-- Keyset pagination footer: only while another window exists
+             (backend hasNext). Appends the next SAVED_PAGE rows below
+             the ones already shown. -->
+        {#if savedHasNext}
           <div class="row-between">
-            <h2>{S.sqlconsole.historyHeading}</h2>
-            <button class="btn small" onclick={clearHistory} disabled={!history.length}>{S.sqlconsole.clear}</button>
+            <span class="muted" role="status">{S.fill(S.sqlconsole.showingSaved, { count: saved.length })}</span>
+            <button class="btn" disabled={loadingMore} onclick={loadMoreSaved}>
+              {loadingMore ? S.sqlconsole.loading : S.sqlconsole.loadMore}
+            </button>
           </div>
-          <div class="bld-search-row">
-            <input
-              class="input bld-search"
-              type="search"
-              aria-label={S.sqlconsole.historyFilterAria}
-              placeholder={S.sqlconsole.historyFilterPlaceholder}
-              bind:value={historyQuery}
-            />
-          </div>
-          {#if historyError}
-            <p class="error" role="alert">{historyError}</p>
-          {/if}
-          <div class="sql-hist-list">
-            {#each filteredHistory as h (h.id)}
-              <!-- One history line = a ROW plus two buttons (the
-                   saved-queries row pattern): nested <button> is invalid,
-                   so the loadable body is the .sql-hist-load button and
-                   Remove rides beside it as a ghost button. Loading the
-                   line is a click on the body — it lands in the editor as
-                   a FRESH save form (loadHistory), no Save button here. -->
-              <div class="sql-hist as-row">
-                <button
-                  class="sql-hist-load"
-                  title={short(cellTitle(h.sql), SQL_TITLE_CAP)}
-                  onclick={() => loadHistory(h)}
-                >
-                  <span
-                    class="sql-dot"
-                    class:ok={h.ok}
-                    class:bad={!h.ok}
-                    title={h.ok ? S.sqlconsole.okTitle : S.sqlconsole.errorTitle}
-                  ></span>
-                  <span class="mono sql-hist-sql">{short(truncateSql(h.sql), 100)}</span>
-                  <span class="sql-hist-meta num">{S.fill(S.sqlconsole.historyMeta, { ms: h.ms, rows: h.rows })}</span>
-                </button>
-                <button
-                  class="btn small ghost"
-                  title={S.sqlconsole.removeHistoryTitle}
-                  aria-label={S.fill(S.sqlconsole.removeHistoryAria, { sql: short(truncateSql(h.sql), 40) })}
-                  onclick={() => removeHistory(h)}
-                  ><span class="codicon codicon-close"></span></button
-                >
-              </div>
-            {:else}
-              {#if !historyError}
-                <p class="muted" role="status">
-                  {historyNeedle ? S.sqlconsole.noMatches : S.sqlconsole.noRuns}
-                </p>
-              {/if}
-            {/each}
-          </div>
-        </section>
-      </div>
+        {/if}
+      </section>
+
+      <section class="panel sql-pane" hidden={rightTab !== 'history'}>
+        <div class="bld-search-row">
+          <input
+            class="input bld-search"
+            type="search"
+            aria-label={S.sqlconsole.historyFilterAria}
+            placeholder={S.sqlconsole.historyFilterPlaceholder}
+            bind:value={historyQuery}
+          />
+          <button class="btn small" onclick={clearHistory} disabled={!history.length}>{S.sqlconsole.clear}</button>
+        </div>
+        {#if historyError}
+          <p class="error" role="alert">{historyError}</p>
+        {/if}
+        <div class="sql-hist-list">
+          {#each filteredHistory as h (h.id)}
+            <!-- One history line = a ROW plus two buttons (the
+                 saved-queries row pattern): nested <button> is invalid,
+                 so the loadable body is the .sql-hist-load button and
+                 Remove rides beside it as a ghost button. Loading the
+                 line is a click on the body — it lands in the editor as
+                 a FRESH save form (loadHistory), no Save button here. -->
+            <div class="sql-hist as-row">
+              <button
+                class="sql-hist-load"
+                title={short(cellTitle(h.sql), SQL_TITLE_CAP)}
+                onclick={() => loadHistory(h)}
+              >
+                <span
+                  class="sql-dot"
+                  class:ok={h.ok}
+                  class:bad={!h.ok}
+                  title={h.ok ? S.sqlconsole.okTitle : S.sqlconsole.errorTitle}
+                ></span>
+                <span class="mono sql-hist-sql">{short(truncateSql(h.sql), 100)}</span>
+                <span class="sql-hist-meta num">{S.fill(S.sqlconsole.historyMeta, { ms: h.ms, rows: h.rows })}</span>
+              </button>
+              <button
+                class="btn small ghost"
+                title={S.sqlconsole.removeHistoryTitle}
+                aria-label={S.fill(S.sqlconsole.removeHistoryAria, { sql: short(truncateSql(h.sql), 40) })}
+                onclick={() => removeHistory(h)}
+                ><span class="codicon codicon-close"></span></button
+              >
+            </div>
+          {:else}
+            {#if !historyError}
+              <p class="muted" role="status">
+                {historyNeedle ? S.sqlconsole.noMatches : S.sqlconsole.noRuns}
+              </p>
+            {/if}
+          {/each}
+        </div>
+      </section>
     </div>
   </div>
 </div>

@@ -257,6 +257,9 @@ writeFileSync(join(dir, 'expandable.svelte.js'), compileModule(readFileSync('src
 sqlSrc = sqlSrc.replace("from '../expandable.svelte.js'", `from '${fileURL(join(dir, 'expandable.svelte.js'))}'`);
 sqlSrc = sqlSrc.replace("from '../loadstate.svelte.js'", `from '${fileURL(join(dir, 'loadstate.svelte.js'))}'`).replace("from '../components/LoadBox.svelte'", "from './loadbox.js'").replace("from '../components/DataTable.svelte'", "from './datatable.js'");
 svelteCompile(readFileSync('src/lib/components/DataTable.svelte', 'utf8'), 'DataTable.svelte', join(dir, 'datatable.js'));
+// The right pane's tab strip (SubTabs), compiled beside the view.
+svelteCompile(readFileSync('src/lib/components/SubTabs.svelte', 'utf8'), 'SubTabs.svelte', join(dir, 'subtabs.js'));
+sqlSrc = sqlSrc.split("from '../components/SubTabs.svelte'").join("from './subtabs.js'");
 svelteCompile(sqlSrc, 'SqlConsole.svelte', join(dir, 'sqlconsole-bundle.js'));
 
 const { mount, unmount } = await import('svelte');
@@ -298,10 +301,15 @@ const type = (el, v) => {
   el.value = v;
   el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 };
-const panelByHeading = (title) =>
-  [...document.querySelectorAll('section.panel')].find(
-    (s) => s.querySelector('h2')?.textContent.trim() === title,
-  );
+// The right pane is three tabs (SubTabs) over three panes, one shown at a time. A pane is
+// found by its tab's label (the panes are in tab order); the hidden ones stay in the DOM.
+const TAB_LABELS = ['Statement', 'Saved queries', 'History (last 50)'];
+const paneByTab = (label) => document.querySelectorAll('.sql-main > section.sql-pane')[TAB_LABELS.indexOf(label)];
+const tabButtons = () => [...document.querySelectorAll('.subtabs [role="tab"]')];
+const openTab = async (label) => {
+  click(tabButtons().find((b) => b.textContent.trim() === label));
+  await sleep();
+};
 
 console.log('A. the header `?` renders as the header’s last element (help-buttons)');
 const hdr = document.querySelector('.view-header');
@@ -315,9 +323,9 @@ check(
   hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
 );
 check(
-  'the header keeps its own note (read-only, unbounded) and the view stays mounted',
+  'the header keeps its own note (read-only, no row-limit copy) and the view stays mounted',
   !!document.querySelector('.view.sql-view') &&
-    /no row limit/.test(document.querySelector('.sql-head-note')?.textContent || '') &&
+    !/no row limit|no timeout/.test(document.querySelector('.sql-head-note')?.textContent || '') &&
     /read-only/.test(document.querySelector('.sql-head-note')?.textContent || ''),
   document.querySelector('.sql-head-note')?.textContent || 'no head note',
 );
@@ -334,8 +342,39 @@ check(
 );
 check('the route did not move (the console stays put behind the sheet)', location.hash === hash0, location.hash);
 
+console.log('B2. the right pane is three tabs; one pane shows at a time');
+{
+  const labels = tabButtons().map((t) => t.textContent.trim());
+  check(
+    'the strip is Statement, Saved queries, History (last 50) — one tablist, the Statement tab selected',
+    labels.join('|') === TAB_LABELS.join('|') &&
+      tabButtons()[0].getAttribute('aria-selected') === 'true' &&
+      !!document.querySelector('.subtabs[role="tablist"]'),
+    labels.join('|'),
+  );
+  check(
+    'Statement is the shown pane at first; the other two are hidden',
+    !paneByTab('Statement').hidden && paneByTab('Saved queries').hidden && paneByTab('History (last 50)').hidden,
+  );
+  check(
+    'no pane carries its own h2 heading in the right pane (the tab names it)',
+    document.querySelectorAll('.sql-main h2').length === 0,
+    String(document.querySelectorAll('.sql-main h2').length),
+  );
+  await openTab('History (last 50)');
+  check(
+    'clicking History shows only the History pane and selects its tab',
+    paneByTab('Statement').hidden && paneByTab('Saved queries').hidden && !paneByTab('History (last 50)').hidden &&
+      tabButtons()[2].getAttribute('aria-selected') === 'true',
+  );
+  await openTab('Saved queries');
+  check('clicking Saved queries shows only the Saved pane', !paneByTab('Saved queries').hidden && paneByTab('History (last 50)').hidden);
+  await openTab('Statement');
+  check('back on Statement, its pane shows again', !paneByTab('Statement').hidden && paneByTab('Saved queries').hidden);
+}
+
 console.log('C. the save form, the Export control and Run share ONE toolbar in the Statement card');
-const stmtCard = panelByHeading('Statement');
+const stmtCard = paneByTab('Statement');
 const editor = document.querySelector('.sql-editor');
 const saveBar = stmtCard?.querySelector('.sql-save-bar');
 const cardToolbars = stmtCard ? [...stmtCard.querySelectorAll(':scope > .toolbar')] : [];
@@ -394,12 +433,12 @@ check(
   !document.querySelector('.sql-pop-host button[aria-haspopup="true"]'),
 );
 check('no .sql-hint shortcut span anywhere (the shortcut is Run’s title)', !document.querySelector('.sql-hint'));
-const savedCard = panelByHeading('Saved queries');
+const savedCard = paneByTab('Saved queries');
 check(
-  'the saved-queries card keeps only its heading, list and footer — no save form',
+  'the saved-queries pane keeps only its search, list and footer — no save form',
   !!savedCard && !savedCard.querySelector('.sql-save-bar') &&
     !savedCard.querySelector('input[aria-label="Query name"]') &&
-    !!savedCard.querySelector('h2'),
+    !savedCard.querySelector('h2'),
   savedCard ? savedCard.className : 'no saved card',
 );
 // The form's error slot travelled with it: an empty-name Save reports
@@ -438,7 +477,8 @@ console.log('C2. the Statement card expands to the window from its top-right tog
 }
 
 console.log('D. each history line is a row: a load body plus Remove');
-const histCard = panelByHeading('History (last 50)');
+await openTab('History (last 50)');
+const histCard = paneByTab('History (last 50)');
 const histRows = () => [...(histCard?.querySelectorAll('.sql-hist.as-row') || [])];
 const savedRows = () => [...(savedCard?.querySelectorAll('.sql-hist.as-row') || [])];
 const ghosts = (r) => [...r.querySelectorAll(':scope > button.btn.ghost')];
@@ -469,7 +509,7 @@ check(
 );
 check(
   'the card keeps its heading and its Clear button',
-  (histCard?.querySelector('h2')?.textContent || '').includes('History') &&
+  !histCard?.querySelector('h2') &&
     [...(histCard?.querySelectorAll('button') || [])].some((b) => b.textContent.trim() === 'Clear'),
 );
 
@@ -713,6 +753,7 @@ click([...tables[0].querySelectorAll('.sql-col')].find((c) => c.querySelector('.
 await sleep();
 check('a column click inserts its name into the statement', editor.value.includes('id'), editor.value);
 
+await openTab('Statement');
 console.log('H. the results grid pages its rows — one page at a time, every row reachable');
 bindings.resetCalls();
 click(runBtn);
