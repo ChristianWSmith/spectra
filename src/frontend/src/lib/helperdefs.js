@@ -138,18 +138,17 @@ export function roundWinnerTeam(rounds, roundNumber) {
 // round_side_classes.verdict; nothing is re-derived here.
 export function buildEconRows(ecoRows, sideRows) {
   // A missing economy number is null (rendered as a dash), never 0.
-  const known = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   const rows = ecoRows.map((x) => ({
     round: Number(x[0]),
     winner: x[1] || '',
-    equipCT: known(x[2]),
-    equipT: known(x[3]),
-    moneyCT: known(x[4]),
-    moneyT: known(x[5]),
-    spentCT: known(x[6]),
-    spentT: known(x[7]),
-    freePistolCT: known(x[8]),
-    freePistolT: known(x[9]),
+    equipCT: knownNumber(x[2]),
+    equipT: knownNumber(x[3]),
+    moneyCT: knownNumber(x[4]),
+    moneyT: knownNumber(x[5]),
+    spentCT: knownNumber(x[6]),
+    spentT: knownNumber(x[7]),
+    freePistolCT: knownNumber(x[8]),
+    freePistolT: knownNumber(x[9]),
     label: x[10] || '',
     explanation: x[11] || '',
     classCT: x[12] || '',
@@ -163,10 +162,10 @@ export function buildEconRows(ecoRows, sideRows) {
     wonT: x[1] === 't',
     // The stored loss bonus per side (round_loss_bonus.loss_bonus) and its level (loss_count, the
     // side's loss count before the round, which the pips read); null = not stored.
-    lossBonusCT: known(x[18]),
-    lossBonusT: known(x[19]),
-    lossLevelCT: known(x[20]),
-    lossLevelT: known(x[21]),
+    lossBonusCT: knownNumber(x[18]),
+    lossBonusT: knownNumber(x[19]),
+    lossLevelCT: knownNumber(x[20]),
+    lossLevelT: knownNumber(x[21]),
     // The TEAM behind each side this round (round_economy.team, stamped by the TeamSides derivation).
     teamCT: x[22] || '',
     teamT: x[23] || '',
@@ -174,8 +173,8 @@ export function buildEconRows(ecoRows, sideRows) {
     // The stored money-era start (rounds.money_reset) and the stored net worth per side (round_economy
     // equip_value + money_sampled_sum); the same fields GetEconomy carries.
     moneyReset: Number(x[25]) === 1,
-    netWorthCT: known(x[26]),
-    netWorthT: known(x[27]),
+    netWorthCT: knownNumber(x[26]),
+    netWorthT: knownNumber(x[27]),
   }));
   return rows;
 }
@@ -398,6 +397,12 @@ export function settledValue(slot) {
   return slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 }
 
+// knownNumber is a stored number, or null when it is missing, empty or not a finite number: a missing
+// economy or gear number is a dash, never 0.
+export function knownNumber(v) {
+  return v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+}
+
 // reportSlot is a progressive slot's fail handler: the failure goes to the frame's banner.
 export function reportSlot(spectra) {
   return (_, slot) => spectra.report(slot.cause);
@@ -458,4 +463,4 @@ export { cutClassesOf } from './teams.js';
 export { withSubHash } from './nav.js';
 export { throwsByKey, kindMix } from './throwfacts.js';
 export { onceReporter } from './progressive.js';
-export { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml, fmtDisplayValue, ringPres } from './fmt.js';
+export { signedFmt1, diffTone, directionTone, pairDiff, displayScale, escapeHtml, fmtDisplayValue, ringPres } from './fmt.js';

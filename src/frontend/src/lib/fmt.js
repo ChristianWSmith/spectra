@@ -388,6 +388,14 @@ export function diffTone(v) {
   return v > 0 ? 'cmp-good' : v < 0 ? 'cmp-bad' : '';
 }
 
+// directionTone is a signed value's colour by its metric's catalog direction (metrics.direction): a
+// lower-is-better value flips its sign first, and a metric with no direction (or any other direction)
+// carries no colour. The scoreboard's signed-cell rule, shared by the profile diff columns.
+export function directionTone(direction, v) {
+  if (direction !== 'higher' && direction !== 'lower') return '';
+  return diffTone(direction === 'lower' ? -v : v);
+}
+
 // pairDiff is with minus without, or null when either side is missing.
 export function pairDiff(withValue, withoutValue) {
   return withValue == null || withoutValue == null ? null : withValue - withoutValue;

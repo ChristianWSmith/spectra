@@ -32,7 +32,9 @@ export { default as ZonesRadar } from './components/ZonesRadar.svelte';
 // through (heatmapshared.js is their one home).
 export { KIND_GROUPS, filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneRegion, zoneDrill } from './heatmapshared.js';
 export { default as ZoneEvents } from './components/ZoneEvents.svelte';
-export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_SCORES, SQL_MATCH_TICK_RATE, SQL_ROUND_KILLS, SQL_ROUND_BOMBS, SQL_ROUND_ECONOMY, SQL_ROUND_SIDE_CLASSES, SQL_ROUND_CHAT, STATE_WORD, cellText, kdaText, matchPres, fill, numOf, parseStamp, unitAsReady, metricCatalog, metricHeader, readDimUnitAsReady, zoneUnit, PENDING_UNIT, dimPres, roundOf, teamClass, teamNameOf, weaponTypeLabel } from './builtins/match/panelhelpers.js';
+export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_SCORES, SQL_MATCH_TICK_RATE, SQL_ROUND_KILLS, SQL_ROUND_BOMBS, SQL_ROUND_ECONOMY, SQL_ROUND_SIDE_CLASSES, SQL_ROUND_CHAT, STATE_WORD, cellText, kdaText, matchPres, fill, numOf, parseStamp, unitAsReady, metricCatalog, metricHeader, columnHeader, readDimUnitAsReady, zoneUnit, zoneRasterName, PENDING_UNIT, dimPres, roundOf, teamClass, teamNameOf, weaponTypeLabel } from './builtins/match/panelhelpers.js';
+export { mapCells, nOf, sideName } from './builtins/map/mapcells.js';
+export { withDiff, withDiffTone } from './builtins/profile/shared.js';
 export { PENDING_READ, valueRead, unitRead, metricTitle, dimNumber, scalarOf, unitMax, valueOrNull } from './builtins/match/panelhelpers.js';
 export { default as TeamBlock } from './components/TeamBlock.svelte';
 export { groupWeapons, isWorldWeapon, isKnifeWeapon } from './weapontypes.js';
