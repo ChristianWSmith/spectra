@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -18,15 +19,69 @@ import (
 // HeatmapBBox is the world rectangle a heatmap list read selects. A row is
 // kept when its admitted point (the same point the raster plots) lies inside
 // it, edges included.
+//
+// Loops, when set, narrows the selection to a zone's exact shape: a point is
+// kept when it lies inside an odd number of the loops (even-odd over every
+// ring, the rule frontend zonefootprint.js inPoly applies to a zone's loops:
+// its carved region plus its holes, so a hole drops out). The rectangle is then
+// the loops' bounds, which Normalized fills in; MinX..MaxY are ignored on input.
 type HeatmapBBox struct {
-	MinX float64 `json:"minX"`
-	MinY float64 `json:"minY"`
-	MaxX float64 `json:"maxX"`
-	MaxY float64 `json:"maxY"`
+	MinX  float64        `json:"minX"`
+	MinY  float64        `json:"minY"`
+	MaxX  float64        `json:"maxX"`
+	MaxY  float64        `json:"maxY"`
+	Loops [][][2]float64 `json:"loops,omitempty"`
 }
 
+// Normalized returns the box a list read tests against. With no Loops it is
+// the box itself. With Loops it is the bounds of the loops' vertices, and every
+// loop must be finite with at least one ring of three or more vertices.
+func (b HeatmapBBox) Normalized() (HeatmapBBox, error) {
+	if len(b.Loops) == 0 {
+		return b, nil
+	}
+	out := HeatmapBBox{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
+	usable := false
+	for _, loop := range b.Loops {
+		if len(loop) >= 3 {
+			usable = true
+		}
+		for _, v := range loop {
+			if math.IsNaN(v[0]) || math.IsInf(v[0], 0) || math.IsNaN(v[1]) || math.IsInf(v[1], 0) {
+				return HeatmapBBox{}, errors.New("heatmap loops must hold finite coordinates")
+			}
+			out.MinX = math.Min(out.MinX, v[0])
+			out.MaxX = math.Max(out.MaxX, v[0])
+			out.MinY = math.Min(out.MinY, v[1])
+			out.MaxY = math.Max(out.MaxY, v[1])
+		}
+	}
+	if !usable {
+		return HeatmapBBox{}, errors.New("heatmap loops need a ring of at least three points")
+	}
+	out.Loops = b.Loops
+	return out, nil
+}
+
+// contains reports whether (x, y) is in the box. It expects a Normalized box.
 func (b HeatmapBBox) contains(x, y float64) bool {
-	return x >= b.MinX && x <= b.MaxX && y >= b.MinY && y <= b.MaxY
+	if x < b.MinX || x > b.MaxX || y < b.MinY || y > b.MaxY {
+		return false
+	}
+	if len(b.Loops) == 0 {
+		return true
+	}
+	inside := false
+	for _, loop := range b.Loops {
+		for i, j := 0, len(loop)-1; i < len(loop); j, i = i, i+1 {
+			xi, yi := loop[i][0], loop[i][1]
+			xj, yj := loop[j][0], loop[j][1]
+			if (yi > y) != (yj > y) && x < (xj-xi)*(y-yi)/(yj-yi)+xi {
+				inside = !inside
+			}
+		}
+	}
+	return inside
 }
 
 // heatEventListDefault caps the rows a list read returns when the caller
@@ -183,6 +238,10 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 		return HeatmapEventList{}, errors.New("presence is a sample raster with no events; it has no event list")
 	}
 	if err := validHeatmapKind(kind); err != nil {
+		return HeatmapEventList{}, err
+	}
+	box, err := box.Normalized()
+	if err != nil {
 		return HeatmapEventList{}, err
 	}
 	if _, _, ok := grenadeUtilKind(kind); ok {

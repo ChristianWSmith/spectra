@@ -22,6 +22,7 @@
     subscribeActiveZones, zoneEpoch, seed, remember,
     ZonesRadar, HeatControls, ErrorBanner,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
+    zoneRegion, heatRegionTakesBBox, ZoneEvents,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -119,6 +120,22 @@
     radarCanvas = c;
   };
 
+  // A zone click opens the heat-events list the heatmap's own region click opens for this
+  // region (zoneRegion's bbox, carrying the zone's loops), read over the same controls the
+  // Generate filter uses. The rendered kind decides the rows (K/D lists kills and deaths,
+  // an HE detonation its detonations).
+  let zoneRequest = $state(null);
+  function onZoneRegion(zone, kindNow) {
+    const box = zoneRegion(zone);
+    if (!box || !heatRegionTakesBBox(kindNow)) return;
+    const sel = layer;
+    zoneRequest = {
+      kind: kindNow,
+      box,
+      filter: fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel),
+    };
+  }
+
   // The generate run: one server-side admitted read (GetMapZoneValues) fired
   // ONLY from the button, through the frame's tracker.
   function generateClick() {
@@ -201,7 +218,8 @@
     {#if zoneRows.length === 0}
       <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map: mapName })}</p>
     {:else}
-      <ZonesRadar map={mapName} {zoneMeta} {unit} {subject} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} />
+      <ZonesRadar map={mapName} {zoneMeta} {unit} {subject} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
+      <ZoneEvents spectra={spectra} scope={{ kind: 'map', map: mapName }} request={zoneRequest} />
       <!-- The floating cluster — the heatmap card's own arrangement (Generate
            always, Save image gated on a generated read AND the bridged canvas,
            Clear to its left), with the one status line above the buttons. It is

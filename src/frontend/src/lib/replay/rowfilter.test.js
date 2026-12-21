@@ -59,3 +59,15 @@ test('the matrix covers non-empty and empty answers', () => {
   assert.ok(all.some((c) => c.seqs.length > 0));
   assert.ok(all.some((c) => c.seqs.length === 0));
 });
+
+// A bbox with loops (a zone's shape) keeps only the rows whose endpoint lies inside the
+// shape, not merely inside its bounds: the L-shaped notch of the bounding box is out.
+test('a bbox carrying loops keeps only rows inside the shape', async () => {
+  const { filterEventRows } = await import('./rowfilter.js');
+  const loops = [[[0, 0], [100, 0], [100, 20], [20, 20], [20, 100], [0, 100]]];
+  const bbox = { minX: 0, minY: 0, maxX: 100, maxY: 100, loops };
+  const row = (x, y) => ({ kind: 'kill', round: 1, tick: 1, seq: 1, posX: x, posY: y, attacker: '1', victim: '2' });
+  const rows = [row(10, 10), row(80, 80), row(50, 10)];
+  const out = filterEventRows(rows, { roundFrom: 0, roundTo: 0, cats: [], bbox }, { limit: 10 });
+  assert.deepEqual(out.map((r) => [r.posX, r.posY]), [[10, 10], [50, 10]]);
+});

@@ -31,6 +31,7 @@
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
     seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
+    zoneDrill, heatRegionTakesBBox, openReplay, matchTab,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -104,6 +105,23 @@
 
   // The metric catalog (the figure's format): an empty Map until it lands.
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
+
+  // A zone click opens the replay filtered to that zone's events: the SAME arrival the
+  // Heatmaps tab's region click sends for this region and these settings (zoneDrill =
+  // heatRegionFilter's projection of the rendered kind, no cell pad). The rendered kind
+  // decides the categories: an HE detonation shows no kills, K/D shows no util throws.
+  function onZoneRegion(zone, kindNow) {
+    if (!context.matchId || !heatRegionTakesBBox(kindNow)) return;
+    const drill = zoneDrill(
+      { kind: kindNow, player, team, roundFrom, roundTo, steamIds: teamIdsFor(roster, finalTeam) },
+      zone,
+    );
+    if (!drill) return;
+    openReplay(spectra, context.matchId, {
+      filter: { ...drill.filter, bbox: drill.bbox },
+      back: matchTab(context.matchId, 'positioning') + '/zones',
+    });
+  }
 
   // The map's active zone set: the zones of the radar, in the set's own order. SUBSCRIBED
   // (subscribeActiveZones), never one-shot: a zone-set write that lands while this panel is
@@ -267,7 +285,7 @@
     {#if zoneRows.length === 0}
       <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
     {:else}
-      <ZonesRadar {map} {zoneMeta} {unit} {subject} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} />
+      <ZonesRadar {map} {zoneMeta} {unit} {subject} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
       <!-- The floating cluster — the heatmap card's own arrangement (Generate
            always, Save image gated on a generated read AND the bridged canvas,
            Clear to its left), with the one status line above the buttons. It is

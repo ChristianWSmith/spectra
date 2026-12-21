@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
 
@@ -748,4 +749,96 @@ func TestHeatEventsGrenadeLinksAreStoredOnly(t *testing.T) {
 			t.Fatalf("flash_thrown raster plots a behind match: %+v, want the empty grid %+v", raster, empty)
 		}
 	})
+}
+
+// loopsContain is the test's independent even-odd check over several rings:
+// a point is inside when a horizontal ray crosses an odd number of edges.
+func loopsContain(loops [][][2]float64, x, y float64) bool {
+	n := 0
+	for _, loop := range loops {
+		for i := range loop {
+			a, b := loop[i], loop[(i+1)%len(loop)]
+			if (a[1] <= y && y < b[1]) || (b[1] <= y && y < a[1]) {
+				t := (y - a[1]) / (b[1] - a[1])
+				if x < a[0]+t*(b[0]-a[0]) {
+					n++
+				}
+			}
+		}
+	}
+	return n%2 == 1
+}
+
+// TestHeatEventsLoopsParity: a list read narrowed to a zone's loops keeps
+// exactly the rows whose point is inside the loops (even-odd, so a hole drops
+// out), its Total is the in-shape count, and paging the shape walks every row
+// once.
+func TestHeatEventsLoopsParity(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	all, err := heatEventList(st, ids, "kills", f, huge, 100000, 0)
+	if err != nil {
+		t.Fatalf("all: %v", err)
+	}
+	// Outer square 20..110 with a hole 55..65 cut out; a triangle far away.
+	loops := [][][2]float64{
+		{{20, 20}, {110, 20}, {110, 110}, {20, 110}},
+		{{55, 55}, {65, 55}, {65, 65}, {55, 65}},
+		{{100, 0}, {300, 0}, {200, 300}},
+	}
+	var want []int64
+	for _, r := range all.Rows {
+		if loopsContain(loops, r.Pos.X, r.Pos.Y) {
+			want = append(want, r.EventID)
+		}
+	}
+	if len(want) == 0 {
+		t.Fatal("fixture has no in-shape kill rows; the parity test would prove nothing")
+	}
+	box := HeatmapBBox{Loops: loops}
+	got, err := heatEventList(st, ids, "kills", f, box, 100000, 0)
+	if err != nil {
+		t.Fatalf("loops: %v", err)
+	}
+	if got.Total != len(want) || len(got.Rows) != len(want) {
+		t.Fatalf("loops Total=%d rows=%d, want %d", got.Total, len(got.Rows), len(want))
+	}
+	for i, r := range got.Rows {
+		if r.EventID != want[i] {
+			t.Errorf("row %d: event %d, want %d", i, r.EventID, want[i])
+		}
+	}
+	var paged []int64
+	for off := 0; ; off++ {
+		page, err := heatEventList(st, ids, "kills", f, box, 1, off)
+		if err != nil {
+			t.Fatalf("page %d: %v", off, err)
+		}
+		if page.Total != len(want) {
+			t.Fatalf("page %d Total=%d, want %d", off, page.Total, len(want))
+		}
+		if len(page.Rows) == 0 {
+			break
+		}
+		paged = append(paged, page.Rows[0].EventID)
+	}
+	if !reflect.DeepEqual(paged, want) {
+		t.Errorf("paged walk = %v, want %v", paged, want)
+	}
+}
+
+// TestHeatEventsLoopsValidation: loops with no usable ring or a non-finite
+// coordinate are refused, not silently matched against nothing.
+func TestHeatEventsLoopsValidation(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	for name, loops := range map[string][][][2]float64{
+		"two points": {{{0, 0}, {1, 1}}},
+		"nan":        {{{0, 0}, {1, 0}, {0, math.NaN()}}},
+	} {
+		if _, err := heatEventList(st, ids, "kills", f, HeatmapBBox{Loops: loops}, 10, 0); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
 }
