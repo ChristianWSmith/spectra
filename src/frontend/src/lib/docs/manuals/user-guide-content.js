@@ -668,6 +668,8 @@ not computed. You can switch a metric off only when no enabled metric reads it a
 metric, and **Running metrics** lists the metrics being computed now. Switching to another metric while your
 edits are unsaved asks you to confirm first.
 
+# The editor
+
 The **editor** on the right has:
 
 - **Name**: the identifier other formulas use. It is lowercase letters, digits, \`_\` or \`-\`, starts with a letter or digit, and is at most 64 characters; saving enforces this. **Title**: the label shown. **Short name** (optional): up to thirty characters, for narrow columns.
@@ -681,6 +683,20 @@ The actions line holds **Copy**, the validity check, then **Preview**, then **Sa
 one of your own — its name carries a \`-copy\` suffix — and opens it; a built-in metric has no Copy, because it is edited in place. A
 metric you created has a trash button. Deleting a metric asks you to confirm first.
 
+# Scopes and binds
+
+A saved metric's scope comes from the reserved binds its statement uses. The engine runs the statement once for each unit the binds name, and stores one value per subject for each unit.
+
+| Statement binds | Scope | The engine runs it |
+|---|---|---|
+| none, or \`:match_id\` alone | match | once for each ready match; one row per player or one row for the match |
+| \`:steam_id\` alone | career (profile) | once for each human player, across every match they played |
+| \`:match_id\` and \`:round\` | round | once for each round of each ready match |
+
+Only \`:match_id\`, \`:steam_id\` and \`:round\` are accepted in a saved metric. A career statement cannot also bind \`:match_id\` or \`:round\`, and \`:round\` needs \`:match_id\`. The metric language chapter below has the full rules.
+
+# Expressions and checks
+
 **Raw SQL.** Every expression is one read-only SQL statement, checked when you save. A write, a second statement, a table
 a metric may not read, or a \`metric()\` reference to a metric that does not exist is refused, and nothing is saved.
 A \`metric()\` reference to a saved metric makes it a dependency, so a change to that metric marks this one behind.
@@ -689,6 +705,8 @@ A NULL \`value\` shows as a yellow dot. The binds decide the scope: \`:match_id\
 \`:steam_id\` once per human player, and \`:match_id\` with \`:round\` once per round. A statement can also use macros,
 short names for larger pieces of SQL, which are expanded when the statement is checked. The metric language chapter below
 lists the tables, the checks and the macros.
+
+# Preview
 
 **Preview** opens a full-screen view with the rows sorted highest first. The preview's toolbar also shows the metric's state:
 while its stored values are out of date, a grey pulsing dot there reads **Out of date** on hover. The list rows and the editor
@@ -699,6 +717,8 @@ Saving a changed statement marks its values behind, and they are worked out agai
 
 When you open or save a metric, its expression is laid out in the canonical form: keywords in capitals, one clause per
 line. Macros are left exactly as you wrote them.
+
+# Built-in and plugin metrics
 
 **Built-in metrics are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Expression** and **Save**
 keeps the edit, and the metric's numbers are recomputed with it. Its name, title, format and direction stay as shipped, and an edited
@@ -732,12 +752,18 @@ shows a marker naming its origin. **New** starts a fresh template. The search bo
 **Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button. Deleting a template asks you to confirm first.
 Switching to another template while your edits are unsaved asks you to confirm first.
 
+# Editor
+
 The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.
 
-The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date or has failed, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target.
+# Preview and saving
+
+The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. The target follows the template's scope: a match for a **match** template, a player for a **profile** template, and a map for a **map** template. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date or has failed, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target, and the target is never a newest-match fallback.
 
 The bottom-left corner holds **Copy**, and **Delete** on your own templates. **Copy** stores the template shown as a new one of
 your own — its title carries a \`-copy\` suffix — and opens it; a built-in template has no Copy, because it is edited in place.
+
+# Built-in and plugin templates
 
 **Built-in templates are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Template body** and **Save** keeps the edit, and every report that uses the template shows it. Its title and scope stay as shipped. An edited built-in shows an *edited* chip. **Restore to default** discards the edit. Plugin templates carry a *read-only source* chip, and saving one stores a copy as your own. Only your own templates can be deleted.
 
@@ -758,7 +784,7 @@ export const componentBuilderSections = [
     id: 'component-builder',
     title: 'The Component builder',
     blocks: `**Component builder** (Power-user tabs) is where components are written. A component is a small piece of a view that shows figures from
-your matches. It reads the stored stats it asks for and shows them the way it is written. **Preview** shows it running on a match or a player you choose.
+your matches. It reads the stored stats it asks for and shows them the way it is written. **Preview** shows it running on a match, a player or a map you choose.
 
 The **left panel** lists the components. **Built-in** comes first: the components the app's views are made of, and the examples to copy.
 **Yours** lists the components you saved. **Plugins** lists the components that installed plugins supply. A plugin's component is read-only, so
@@ -769,11 +795,15 @@ Switching to another component while your edits are unsaved asks you to confirm 
 A component that a view uses wears a **match view** or **profile view** chip, in the list and in the editor. A built-in wears a **built-in** chip,
 and an edited built-in wears an **edited** chip.
 
+# Built-in components
+
 **Built-in components are edited in place.** Open one, change its source, and **Save** keeps the edit: it replaces the shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version back. It sits beside **Use as my…**. A built-in keeps its name and cannot be deleted.
+
+# Editor and preview
 
 The **editor** has the **Name** and the **Source** of the component. The button at the top right expands it to the full window, and Escape collapses it. Under the source, the check reads **Valid** or names the line to fix. **Save** stays off until the check passes. A name is at most 60 characters, cannot be empty, and cannot match a built-in component's name.
 
-**Preview** sits in the bottom-right corner of the editor and opens the component full screen. It is available once the source checks out, and it keeps the last version that checked out while you type. **Preview with** (**Match** or **Player**) chooses what the component runs against. Nothing is chosen for you, so a component that reads a match waits for you to pick one.
+**Preview** sits in the bottom-right corner of the editor and opens the component full screen. It is available once the source checks out, and it keeps the last version that checked out while you type. **Preview with** (**Match**, **Player** or **Map**) chooses what the component runs against. Nothing is chosen for you, so a component that reads a match waits for you to pick one. A **Map** preview gives the component the map alone, with no match and no player: its map-scope reads show the map's aggregates, and its match reads have no match to read.
 
 Checking runs as you type. Saving and loading the preview show progress in the background-work indicator at the bottom right. **Cancel** stops a check, a save or a preview load, and nothing is saved. When a component fails while it runs, its own box shows the error and the rest of the screen keeps working. **Try again** redraws a component whose display failed, and the box's ✕ dismisses the error.
 
@@ -782,9 +812,38 @@ Checking runs as you type. Saving and loading the preview show progress in the b
 **Copy** sits at the bottom left of the editor, with **Delete**. It saves the component shown as a new one of your own — its name
 carries a \`-copy\` suffix — and opens it; a built-in component has no Copy, because it is edited in place.
 
+# Views
+
 **Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view this component already shows. Choosing a view sets it. Choosing the view the component already shows removes the setting, and the view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the profile's panels. A component you have not saved cannot be used as a view.
 
 In a component's markup, \`data-no-animate\` on an element keeps it, and everything inside it, from animating in. The **Animate new content** setting controls the rest.
+
+# Read API
+
+A component reads data through the **\`spectra\`** prop. Its read API is the same one the built-in components use, so anything a built-in can read, your component can read too. The reads come in three kinds: stored statistics (**metric**), live SQL (**query**), and whole records (**getMatch**, **getRounds** and the other stored-data reads). Every read is checked against the owner of the component: once its panel is gone, a read starts nothing and reaches no backend.
+
+**\`spectra.metric(name, binds?)\`** reads one saved metric. It resolves to \`{ name, doc, state, value, valueKey, error, rows }\`:
+
+- **Binds.** Left out, the binds come from the context the component is mounted on: its match, player, round or map. Given, they replace that set as a whole. So \`spectra.metric('career_adr', { steamId })\` reads that player's career value even on a match view, and it does not also pick up the match. The keys take either spelling: \`match_id\` or \`matchId\`, \`steam_id\` or \`steamId\`, \`round\`, and \`map_name\` or \`mapName\`. Giving the same bind twice, as \`matchId\` and \`match_id\`, is refused.
+- **Scope.** A metric is read at its own scope. A match metric takes a match (with a \`round\` bind too, for a round); a career metric takes a player alone; a map metric takes a map. A bind of another scope is not applicable: the read resolves with \`state\` \`not-applicable\` and no value. So a career metric read with a match bound is not applicable, not a career value. Saved metrics are match or career metrics; map metrics are the built-in ones.
+- **No unit.** A read with no match, player or map to bind to fails. A \`round\` bind without a match fails too.
+- **State.** \`fresh\` (stored and current), \`no-data\`, \`processing\`, \`behind\` (out of date), \`failed\` or \`not-applicable\`. \`value\` is the number for the bound subject and is \`null\` unless the state is \`fresh\`. \`rows\` is empty unless the state is \`fresh\`. With a player bound it holds that player's row; otherwise it holds every fresh row of the unit, each as \`{ subject, dim, value, valueKey }\`.
+
+\`spectra.readMetrics(names)\` reads several metrics at once, and \`spectra.metricsByMatch(steamId, names, matchIds)\` reads one player's values for several metrics across many matches, in one read.
+
+**\`spectra.query(sql, binds?)\`** runs a read-only SQL statement live, with no freshness check, so it returns what the library holds now. It resolves to \`{ columns, rows }\`. Only the three reserved names are filled in: \`:match_id\`, \`:steam_id\` and \`:round\`. Each is replaced by a literal from the binds (or from the context when none are given), so a named bind that is unset fails. Any other parameter, a \`?\` or a \`:name\` the reads do not fill, is refused. The statement may not read the stored-value tables (\`metric_values\`, \`metric_runs\`, \`metric_deps\`, \`metric_mark_seq\`) or raw database pages; use \`metric()\` for stored values, which leaves out stale rows. A query returns every row it matches, so filter in the SQL itself.
+
+**Stored-data reads.** \`spectra.getMatch(matchId)\`, \`spectra.getRounds(matchId)\`, \`spectra.getScoreboard(matchId, sortKey, desc)\`, \`spectra.getProfile(steamId)\` and the other reads listed under [Component helpers](#component-helpers) take their ids directly, and do not use the context. Each one resolves to the library's rows for that record, and rejects when the library cannot answer.
+
+**Slots.** \`spectra.stateful\` has the same reads as slots. Each call returns at once a slot \`{ name, state, value, error, done }\`, where \`state\` is \`pending\` until it settles to \`value\`, \`nodata\`, \`failed\` or \`not-applicable\`. \`done\` is a promise of the settled slot. A query with no rows is \`nodata\`, and so is a metric read with no data. Use slots when a panel should show each read as it arrives.
+
+**Errors.** A failed \`metric()\` or \`query()\` shows its message in the component's box and rejects, so code after a failed read does not run on bad data. \`spectra.guard(fn)\` wraps an event or async handler: whatever it throws goes to the box, and the error is swallowed. A failure is reported once, however many of these layers it passes through.
+
+\`\`\`js
+// A saved metric read at the context's scope, then a live query over the library.
+const adr = await spectra.metric('adr');
+const total = await spectra.query('SELECT COUNT(*) AS n FROM matches');
+\`\`\`
 
 What a component can use is listed in [Component helpers](#component-helpers).`,
   },
@@ -793,7 +852,7 @@ What a component can use is listed in [Component helpers](#component-helpers).`,
     title: 'Component helpers',
     blocks: `**Component helpers** are what a component can use. Most of what a component needs arrives on the **\`spectra\`** prop, which every component receives, and on its **\`context\`** prop: the match, player and round the component is mounted on. The context is frozen, so read it but do not change it. A component imports named helpers as described under **Imports**. Built-in components use these same helpers, so their source is a worked example.
 
-**Reading stored values and the library**
+# Reading stored values and the library
 
 | Helper | What it does |
 |---|---|
@@ -802,18 +861,20 @@ What a component can use is listed in [Component helpers](#component-helpers).`,
 | \`spectra.metricsByMatch(steamId, names, matchIds)\` | One player's values for several metrics across many matches, in one read. Resolves to a Map from each match id to a Map from metric name to that metric's read, the same shape as \`spectra.metric\`. |
 | \`spectra.query(sql, binds?)\` | A live, read-only statement over the library, with no freshness: it reads now. Resolves to \`{ columns, rows }\`. A failed read rejects, and its error shows in the component's box. |
 
-**Stored data.** These read the library directly and resolve to its rows: \`spectra.getMatch(matchId)\`, \`getScoreboard(matchId, sortKey, desc)\`, \`getRounds(matchId)\`, \`getClutches(matchId)\`, \`getKillTags(matchId, kind)\`, \`getHeatmap(matchId, kind, filter)\`, \`getHeatmapKD(matchId, filter)\`, \`getPlayerRefs(matchId)\`, \`getMetricValuesForMatch(matchId, ids)\`, \`getMetricComputeState(scope, id)\`, \`getProfile(steamId)\`, \`getProfileClutches(steamId)\`, \`getCareerTrend(steamId, metric, scope?)\`, \`getCareerHeatmap(steamId, window, map, side, kind, filter)\`, \`getMapHeatmap(mapName, side, kind, filter)\`, \`getZoneValues(matchId, kind, filter)\`, \`getCareerZoneValues(steamId, map, kind, filter)\`, \`getMapZoneValues(mapName, kind, filter)\`, \`listMetrics()\`, \`listPlayers(query)\`, \`listMapNames()\`, \`listReportTemplates()\` and \`renderReport(templateId, matchId, steamId, mapName)\`. \`getKillTags\` carries a staleness flag: it resolves to \`[rows, behind]\` instead of rows alone — \`behind\` marks the match's stored kill-tag analysis out of date, a marker that never refuses. \`spectra.stateful.getKillTags\` judges an empty list on its rows, so an out-of-date empty list is still nodata. \`spectra.stateful\` has the same reads as slots: \`spectra.stateful.getMatch(matchId)\` returns at once a slot \`{ name, state, value, error, done }\`, with \`state\` pending until it settles to \`value\`, \`nodata\` or \`failed\`.
+# Stored data
+
+These read the library directly and resolve to its rows: \`spectra.getMatch(matchId)\`, \`getScoreboard(matchId, sortKey, desc)\`, \`getRounds(matchId)\`, \`getClutches(matchId)\`, \`getKillTags(matchId, kind)\`, \`getHeatmap(matchId, kind, filter)\`, \`getHeatmapKD(matchId, filter)\`, \`getPlayerRefs(matchId)\`, \`getMetricValuesForMatch(matchId, ids)\`, \`getMetricComputeState(scope, id)\`, \`getProfile(steamId)\`, \`getProfileClutches(steamId)\`, \`getCareerTrend(steamId, metric, scope?)\`, \`getCareerHeatmap(steamId, window, map, side, kind, filter)\`, \`getMapHeatmap(mapName, side, kind, filter)\`, \`getZoneValues(matchId, kind, filter)\`, \`getCareerZoneValues(steamId, map, kind, filter)\`, \`getMapZoneValues(mapName, kind, filter)\`, \`listMetrics()\`, \`listPlayers(query)\`, \`listMapNames()\`, \`listReportTemplates()\` and \`renderReport(templateId, matchId, steamId, mapName)\`. \`getKillTags\` carries a staleness flag: it resolves to \`[rows, behind]\` instead of rows alone — \`behind\` marks the match's stored kill-tag analysis out of date, a marker that never refuses. \`spectra.stateful.getKillTags\` judges an empty list on its rows, so an out-of-date empty list is still nodata. \`spectra.stateful\` has the same reads as slots: \`spectra.stateful.getMatch(matchId)\` returns at once a slot \`{ name, state, value, error, done }\`, with \`state\` pending until it settles to \`value\`, \`nodata\` or \`failed\`.
 
 Three variants draw a panel that fills in piece by piece, without a spinner holding the frame: \`spectra.metricAsReady\` and \`spectra.queryAsReady\` for one read, and \`spectra.readMetricsAsReady(names, onRead)\`, which calls \`onRead(name, read)\` as each read settles.
 
 **Binds.** The \`binds\` argument is an object with \`match_id\`, \`steam_id\` and \`round\`, or with \`matchId\`, \`steamId\` and \`round\`. Left out, it takes the context's set. Given, it replaces that set as a whole, so a read given a steam id does not also take the context's match. Giving one bind twice, as \`matchId\` and \`match_id\`, is refused.
 
-**Players**
+# Players
 
 - **\`spectra.isHuman(row)\`**: true unless the roster row is a bot. The row carries \`steamId\` or \`steam_id\`.
 - **\`spectra.listedPlayers(rows)\`**: the list with the bots taken out, in order. Use it for any list of players.
 
-**Loading and progress**
+# Loading and progress
 
 - **\`spectra.track(promise)\`**: returns the promise unchanged. Reads draw each piece as it arrives, with pending markers, so the component's body is never held behind a spinner. **\`spectra.busy\`** is always false.
 - **\`spectra.whileCurrent(run)\`**: for a load started in an effect. \`run\` receives \`isCurrent()\`, and a late result is dropped once the inputs change or the component unmounts.
@@ -821,11 +882,11 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 - **\`spectra.loadThen(isCurrent, promise, apply, failed?)\`**: a panel load. \`apply\` takes the result while \`isCurrent()\` still holds. A failure goes to \`failed\`, or to the frame banner when it is left out.
 - **\`spectra.latestOnly()\`**: a runner for one kind of load. Create it once, then call \`run(promise, apply, fail?)\` for each load. Only the newest result applies, so a slow earlier load cannot overwrite a later one.
 
-**Remembering choices**
+# Remembering choices
 
 - **\`spectra.state(name, initial)\`**: a persistence cell for the component: \`{ get, set }\`. \`set(value)\` remembers the value and \`get()\` reads it back, so a choice the reader makes — a filter, a sort order — survives the component unmounting and coming back. Anything reading \`get()\` (the display, an effect) re-runs when \`set\` writes. The cell belongs to this component and the match, player or round it is mounted on: another component never shares it, and the same component on another match starts from \`initial\` again. The value lasts for the session only — nothing is written to disk, and closing Spectra forgets it. \`name\` must be a non-empty string, and \`set\` keeps the kind of \`initial\`; anything else is refused.
 
-**Interaction**
+# Interaction
 
 - **\`spectra.openRow(open, { ignore, enterOnly })\`**: spread onto a clickable row (\`<tr {...spectra.openRow(open)}>\`). A click, or Enter (and Space unless \`enterOnly\`), runs \`open\`. \`ignore\` is a selector for controls inside the row that keep their own clicks and keys.
 - **\`spectra.followPlayer(steamId, back?)\`**: opens the replay of the component's match, following this player. \`back\` is the route the replay returns to. It defaults to the match.
@@ -836,7 +897,7 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 - **\`spectra.activateOnKey(fn, { enterOnly })\`**: makes a clickable row work from the keyboard. \`onkeydown={spectra.activateOnKey(open)}\` runs \`open\` on Enter, and on Space unless \`enterOnly\` is set.
 - **\`spectra.Child\`**: mounts another named component inside this one: \`<spectra.Child name="…" props={…} />\`. The child receives this component's context and has its own error box. Nesting has a fixed depth limit.
 
-**Display**
+# Display
 
 - **\`spectra.fmtMetric(value, format)\`**: the text of a stored value, in the metric's format (\`int\`, \`float1\`, \`float2\`, \`percent\`, \`currency\`). A \`percent\` is a 0 to 1 fraction. The \`identity\` format names a player: \`fmtMetric(value, \'identity\', steamId, resolveName)\`.
 - **\`spectra.metricPresentation(state, row, unitHasRows)\`**: maps a read onto what a cell shows, as a value or a dot: grey while a value is being calculated, yellow for no data, red when the calculation failed. \`ui.MetricCell\` takes its result.
@@ -863,7 +924,7 @@ Chips are lowercase, because the global \`chip\` class sets it. Two things keep 
 
 Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile. \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes, and returns an unsubscribe function. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels. \`spectra.freeDemoCopy(matchId)\` frees Spectra's own copy of a match's demo after asking for confirmation, the one write a component can make; it resolves false if you cancel.
 
-**Imports**
+# Imports
 
 A component imports named helpers from \`'spectra/helpers'\`. The helpers are grouped below. Add a name to the group that fits it.
 
@@ -942,6 +1003,14 @@ trade. The **Trade-opportunity distance (units)** is how close to the killer a l
 death tick for the death to count as a missed trade opportunity. Both values are set here; changing them recalculates the
 numbers that depend on them.
 
+The other settings on this sub-tab are read by the analysis when a match is imported or re-analysed:
+
+- **Flash blind floor (ms)** is the shortest flash blind that counts as blinded. The default is 300; the game's cap of 4870 ms is fixed.
+- **Aim** sets the **Aim engagement window** (ms, default 2000), the **Aim shot cone** (degrees, default 10), the **Aim kill grace** (ms, default 250), the **Burst gap** (ms, default 1000) and the **Burst minimum shots** (default 4).
+- **Visibility** sets the **Visibility grid** (points per edge, 2 to 5, default 2), **Points required** (default 1), **Minimum visible duration** (ticks, default 2), **Gap tolerance** (ticks, default 4) and **Maximum distance** (units, default 0, which means unlimited). A finer grid takes longer to build, and saving recomputes the analysed matches.
+
+Saving checks the ranges first: trade window 1 to 30 seconds, blind floor 0 to 4870 ms, aim window 0 to 5000 ms, cone 0 to 90 degrees, and the grace and burst gap 0 to 2000 ms.
+
 The buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full** are the loadouts the Force and Full buy types are
 derived from. Each threshold card shows the gear it covers — the guns and armour first, then the kit, Zeus and grenades — and
 the cost of one player's kit and of five. **Edit** opens a loadout editor. **Accept** keeps your change as **unsaved**, and
@@ -958,10 +1027,24 @@ export const sqlConsoleSections = [
     blocks: `**SQL console** (Power-user tabs) is a read-only query window over your whole library. It runs each statement on a
 separate read-only connection, one at a time. Writes and multi-statement scripts are rejected before they run.
 
-- **Schema** (left): every table with a note. Expand one to see its columns, and click a column name to insert it into your statement.
-- **Statement** (tab): the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. Every run is read-only. While a statement runs, **Cancel** appears beside **Run** and stops it — the run then comes back as a canceled error. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself.
-- **Results**: open full screen, with the query time and the row count. **Export** saves every returned row as **JSON** or **CSV**.
-- **Saved queries** (tab): the search box narrows the list by name, description or statement text. Click one to load it. The ✕ beside a query deletes it, after asking you to confirm.
-- **History (last 50)** (tab): the statements you have run; the search box keeps only the ones matching your text. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all — both ask you to confirm first.`,
+# Schema
+
+The **Schema** list on the left shows every table with a note. Expand one to see its columns, and click a column name to insert it into your statement. The console's completions use the same tables and columns. The stored metric-value tables are not listed: read a metric's values with \`metric('name')\` in a statement.
+
+# Statement
+
+The **Statement** tab is the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. Every run is read-only: the console opens its own read-only connection and runs one statement at a time, and a write or a second statement is rejected before it runs. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself. While a statement runs, **Cancel** appears beside **Run** and stops it; the run then comes back as a canceled error.
+
+# Results
+
+A run that returns rows opens its results full screen, with the query time and the row count. The grid shows one page of 100 rows at a time, and the footer moves through every returned row. **Export** saves every returned row as **JSON** or **CSV**, not only the page on screen. Close the results with the X or Escape; the statement stays in the editor.
+
+# Saved queries
+
+The **Saved queries** tab lists the statements you saved, with a search box that narrows the list by name, description or statement text. Click one to load it into the Statement tab. The ✕ beside a query deletes it, after asking you to confirm. **Load more** fetches the next window of the list.
+
+# History (last 50)
+
+The **History (last 50)** tab shows the statements you have run. The search box keeps only the lines that match your text. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all; both ask you to confirm first.`,
   },
 ];
