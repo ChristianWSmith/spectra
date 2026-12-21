@@ -117,7 +117,7 @@ export const EXPECTED = {
   // plus the round trip: an editor holding unsaved text survives zones → rules → zones as
   // the SAME instance. The three mutually-exclusive-children checks were rewritten
   // deliberately for the audit's finding; do not flip them back.
-  'analysis-primitives.dom.mjs': 127, // measured post-merge: plain run ALL PASS, 127 ok lines
+  'analysis-primitives.dom.mjs': 132, // +5 (2026-12-21, Parameters regrouping): the field-help popover block (the About button count, closed-by-default, open/anchor, Escape close + focus return); plain run ALL PASS, 132 ok lines
   // app-dock 131 → 131 (2026-12-11, the Analysis primitives rename): the
   // folder's POWER_ORDER/label/route pins and the warm-set pin now name
   // the container view (App mounts AnalysisPrimitives, not ZoneSetEditor),
