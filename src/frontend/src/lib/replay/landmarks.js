@@ -958,6 +958,32 @@ export function parseBboxInputs(vals) {
   return { minX: Number(s[0]), minY: Number(s[1]), maxX: Number(s[2]), maxY: Number(s[3]) };
 }
 
+// serializeZoneLoops / parseZoneLoops — a zone's shape in the URL (the `zone`
+// key, beside the rect `bbox` it is bounded by): rings are '|'-separated, the
+// points of a ring ';'-separated, a point's x,y ','-separated. The parse is the
+// strict inverse: a malformed or ring-less value is refused (undefined), never
+// read as a partial shape.
+export function serializeZoneLoops(loops) {
+  return loops.map((loop) => loop.map(([x, y]) => `${x},${y}`).join(';')).join('|');
+}
+export function parseZoneLoops(str) {
+  if (typeof str !== 'string' || str === '') return undefined;
+  const loops = [];
+  for (const ring of str.split('|')) {
+    const pts = [];
+    for (const pt of ring.split(';')) {
+      const xy = pt.split(',');
+      if (xy.length !== 2 || xy.some((v) => v.trim() === '')) return undefined;
+      const [x, y] = xy.map(Number);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+      pts.push([x, y]);
+    }
+    if (pts.length < 3) return undefined;
+    loops.push(pts);
+  }
+  return loops;
+}
+
 // parseLandmarkFilter builds a complete filter from a parsed route
 // query. Unknown/absent keys fall back to DEFAULT_FILTER — a deep link
 // with no params is the sparse default (round starts), never
@@ -984,6 +1010,10 @@ export function parseLandmarkFilter(query) {
     const p = parseBboxInputs(String(q.bbox).split(','));
     if (p !== undefined && p !== null) f.bbox = p;
   }
+  // A zone's shape rides on the rect (its bounds): the loops narrow the rect to
+  // the zone's exact footprint (rowfilter's even-odd test). Malformed loops drop.
+  const loops = parseZoneLoops(q.zone);
+  if (loops && f.bbox) f.bbox = { ...f.bbox, loops };
   f.side = sideVal(q.side);
   f.team = sideVal(q.team);
   return clearInapplicableFields(f, f.cats);
@@ -1015,6 +1045,7 @@ export function serializeLandmarkFilter(filter) {
   if (f.distMax) q.distMax = String(f.distMax);
   if (f.headshotOnly) q.hs = '1';
   if (f.bbox) q.bbox = `${f.bbox.minX},${f.bbox.minY},${f.bbox.maxX},${f.bbox.maxY}`;
+  if (f.bbox && Array.isArray(f.bbox.loops) && f.bbox.loops.length) q.zone = serializeZoneLoops(f.bbox.loops);
   if (f.side) q.side = f.side;
   if (f.team) q.team = f.team;
   return q;

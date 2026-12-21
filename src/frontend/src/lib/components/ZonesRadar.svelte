@@ -36,6 +36,8 @@
   //               caches, so a second loader is a second meta.json read)
   //   onCanvas    the Save bridge: this radar's canvas element (withdrawn as
   //               null on teardown), exactly HeatmapLayer's
+  //   onRegion    (zone, kind) => void: a bare left click on a zone. The panel maps
+  //               it to the same region drill the heatmap's click performs
   //
   // The panels render their own Generate / Regenerate / Save / Clear cluster
   // (the .heat-foot float) at the panel's root, beside this radar: the radar's
@@ -49,7 +51,8 @@
   import { onAssetsChanged } from '../services.js';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
-  import { finalZoneShapes } from './zonefootprint.js';
+  import { finalZoneShapes, zoneAt } from './zonefootprint.js';
+  import { isBareClick } from '../heatselect.js';
   import { placeZoneLabelsCached } from './zonelabel.js';
   import { zoneScale, zoneFill } from './zoneramp.js';
   import { dimPres, valueOrNull, STATE_WORD } from '../builtins/match/panelhelpers.js';
@@ -69,6 +72,11 @@
     layer = 0,
     onLayers = () => {},
     onCanvas = () => {},
+    // A left-button click (a bare click, not a drag) on a zone: onRegion(zone, kind),
+    // where zone is the drawn shape the point falls in ({ key, label, loops }) and
+    // kind the heat kind the radar draws. Nothing fires on a pan, a click off every
+    // zone, or while no map is picked.
+    onRegion = () => {},
   } = $props();
 
   // The pack: radar art, the shared transform and the per-floor panels
@@ -430,7 +438,15 @@
   // gesture the panels own), zoom = the scroll wheel, zoom-to-cursor. Both
   // are view-local working state in the registry (mapKey, above) and are
   // applied at draw time only.
+  // The left press that may become a click: its client point, judged on release
+  // (isBareClick — a drag is never a region).
+  let clickAt = null;
+
   function onPointerDown(e) {
+    if (e.button === 0) {
+      clickAt = map && radarReady ? { x: e.clientX, y: e.clientY } : null;
+      return;
+    }
     if (e.button !== 1) return;
     // preventDefault stops the browser's autoscroll-on-middle-click
     // default (pointerdown is cancelable where the browser allows it).
@@ -465,7 +481,36 @@
     panning = { x: e.clientX, y: e.clientY };
   }
 
+  // The zone under a client point: the canvas px inverted through the draw's own
+  // view (at() in drawZones: image * sx * k + tx), then the transform's toWorld.
+  // Null when the point is off every zone.
+  function zoneAtClient(clientX, clientY) {
+    const c = canvas;
+    if (!c || !baseTf || !zoneShapes.length) return null;
+    const rect = c.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return null;
+    const v = pz;
+    const bx = ((clientX - rect.left) * c.width) / rect.width;
+    const by = ((clientY - rect.top) * c.height) / rect.height;
+    const sx = bw / shownW;
+    const sy = bh / shownH;
+    const world = baseTf.toWorld((bx - v.tx) / (sx * v.z), (by - v.ty) / (sy * v.z));
+    if (!world || !Number.isFinite(world.x) || !Number.isFinite(world.y)) return null;
+    return zoneAt(zoneShapes, [world.x, world.y]);
+  }
+
+  function onPointerCancel() {
+    clickAt = null;
+    if (panning) onPointerUp({ pointerId: undefined, button: 1, clientX: 0, clientY: 0 });
+  }
+
   function onPointerUp(e) {
+    const press = clickAt;
+    clickAt = null;
+    if (press && e.button === 0 && isBareClick(press.x, press.y, e.clientX, e.clientY)) {
+      const zone = zoneAtClient(e.clientX, e.clientY);
+      if (zone) onRegion(zone, kind);
+    }
     if (!panning) return;
     panning = null;
     try {
@@ -697,10 +742,10 @@
 
 <div class="zr" use:fitRadar style="--heat-aspect: {heatAspect}">
   <!-- The stylesheet's crosshair (canvas.heat-canvas) promises a bbox that
-       yields a result; the zones radar NEVER drills — no bbox selection
-       anywhere on it — so its inline default stands over the rule for good.
-       The stylesheet rule itself is unchanged: the heatmap layer's pins hold
-       it, and that layer gates its own cursor inline (HeatmapLayer). -->
+       yields a result. The zones radar has no bbox drag: a click on a zone
+       hands the zone up (onRegion), and the inline default cursor stands over
+       the rule. The stylesheet rule itself is unchanged: the heatmap layer's
+       pins hold it, and that layer gates its own cursor inline (HeatmapLayer). -->
   <div
     class="heat-canvas-wrap zr-wrap {map ? '' : 'heat-radar-reserve'}"
     bind:clientWidth={boxW}
@@ -716,7 +761,7 @@
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={onPointerUp}
-      onpointercancel={onPointerUp}
+      onpointercancel={onPointerCancel}
     ></canvas>
     {#if packNote}
       <!-- The one status line, INSIDE the wrap and out of flow: in flow it

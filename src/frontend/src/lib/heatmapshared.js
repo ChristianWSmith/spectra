@@ -3,6 +3,7 @@
 // (components/HeatmapCard.svelte) owns the state; these functions only compute from it.
 import * as S from './strings/index.js';
 import { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatRegionFilter } from './heatkinds.js';
+import { loopsBounds } from './components/zonefootprint.js';
 
 // The kind registry groups (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds by its
 // test): core kinds, then one option per grenade type in each flavor.
@@ -89,6 +90,25 @@ export function fetchFilter(ctl, band, sel) {
     zMax: band ? band.zMax : null,
     includeUnknownZ: sel === 0,
   };
+}
+
+// zoneRegion(zone) — a zones-radar click's region: the zone's drawn loops (its carved
+// region plus its holes, world space) and their bounds, the bbox every region drill and
+// list read carries. It is the zone's SHAPE, so a hole is not in the region. Null when the
+// zone has no loops.
+export function zoneRegion(zone) {
+  const b = loopsBounds(zone && zone.loops);
+  return b ? { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY, loops: zone.loops } : null;
+}
+
+// zoneDrill(src, zone) — a zone click's drill: the zone's region as the bbox and the
+// arrival filter the heatmap's own click would send for that same region (regionFilter
+// with no value and no cell pad: a zone click names no endpoint, so K/D takes both
+// kills and deaths). Null when the zone has no shape.
+export function zoneDrill(src, zone) {
+  const bbox = zoneRegion(zone);
+  if (!bbox) return null;
+  return { bbox, filter: regionFilter(src, undefined, 'drag', null).filter };
 }
 
 // The region drill's arrival filter from the raster's generating settings `src` and the

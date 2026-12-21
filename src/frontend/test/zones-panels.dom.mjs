@@ -507,6 +507,18 @@ console.log("A. the panels mount with the active set's labels and read nothing u
   check('profile-zones draws no pre-map note while it waits',
     !/Choose a map to see its zones/.test(text(rootOf('.prof-zones'))),
     text(rootOf('.prof-zones')).slice(0, 120));
+  // A zone click is inert while no map is picked: the reserved radar has no zone to hit,
+  // so a bare left click opens no events popup (ZoneEvents renders only on a request).
+  {
+    const pcv = rootOf('.prof-zones').querySelector('canvas.heat-canvas');
+    const at = (type) => new dom.window.PointerEvent(type, { clientX: 5, clientY: 5, bubbles: true, button: 0, pointerId: 7 });
+    pcv.dispatchEvent(at('pointerdown'));
+    pcv.dispatchEvent(at('pointerup'));
+    await settle();
+    check('a bare left click on the no-map zone radar opens no events popup',
+      !dom.window.document.querySelector('.preview-overlay'),
+      'a .preview-overlay opened on a no-map zone click');
+  }
   // …and it RESERVES the radar's frame while it waits (the heatmaps' rule,
   // item: the layout must not jump when the map is picked): the reserve is
   // ZonesRadar's OWN frame in its no-map state — .zr with fitRadar's

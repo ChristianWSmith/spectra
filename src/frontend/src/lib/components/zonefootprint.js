@@ -280,6 +280,42 @@ export function inPoly([x, y], poly) {
   return inside;
 }
 
+// inLoops: a point lies in a zone's shape when it is inside an ODD number of its
+// loops (even-odd over every ring). A zone's loops are its carved region plus its
+// holes (finalizeZones), so a hole counts twice and drops out: this is the exact
+// membership the radar fills, not the raw footprint.
+export function inLoops(pt, loops) {
+  let n = 0;
+  for (const loop of loops || []) if (loop.length >= 3 && inPoly(pt, loop)) n++;
+  return n % 2 === 1;
+}
+
+// zoneAt: the drawn zone a world point falls in (the first shape whose loops hold
+// it), or null. Zones of one floor are disjoint by construction (finalizeZones), so
+// at most one matches; null when the point lies in no zone's shape.
+export function zoneAt(shapes, pt) {
+  for (const g of shapes || []) if (g.loops && g.loops.length && inLoops(pt, g.loops)) return g;
+  return null;
+}
+
+// loopsBounds: the world-space rectangle that holds every vertex of a zone's loops,
+// as { minX, minY, maxX, maxY }; null when there is no vertex.
+export function loopsBounds(loops) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const loop of loops || []) {
+    for (const [x, y] of loop) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return minX === Infinity ? null : { minX, minY, maxX, maxY };
+}
+
 // regionLoops: the outline loops of one zone's carved region pieces (the pieces
 // left after smaller zones are cut out), with no seam between pieces that touch.
 // It only draws a zone's own shape; it never joins two zones.

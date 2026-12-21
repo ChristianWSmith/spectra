@@ -293,3 +293,26 @@ test('zone shapes carry their place index — the zone_key a stored figure is di
   const shapes = finalZoneShapes('test:place-key', meta, null, null);
   assert.deepEqual(shapes.map((s) => [s.key, s.name]), [[1, 'A'], [2, 'B']]);
 });
+
+// The zone hit test reads a zone's loops (region plus holes), so a hole is outside.
+test('inLoops: the region is in, a hole cut out of it is out (even-odd over loops)', async () => {
+  const { inLoops, zoneAt, loopsBounds } = await import('./zonefootprint.js');
+  const outer = [[0, 0], [100, 0], [100, 100], [0, 100]];
+  const hole = [[40, 40], [60, 40], [60, 60], [40, 60]];
+  const loops = [outer, hole];
+  assert.equal(inLoops([10, 10], loops), true);
+  assert.equal(inLoops([50, 50], loops), false, 'inside the hole');
+  assert.equal(inLoops([150, 10], loops), false, 'outside the zone');
+  assert.deepEqual(loopsBounds(loops), { minX: 0, minY: 0, maxX: 100, maxY: 100 });
+  assert.equal(loopsBounds([]), null);
+});
+
+test('zoneAt: the drawn zone a point falls in, or null off every zone', async () => {
+  const { zoneAt } = await import('./zonefootprint.js');
+  const a = { key: 0, label: 'A', loops: [[[0, 0], [10, 0], [10, 10], [0, 10]]] };
+  const b = { key: 1, label: 'B', loops: [[[20, 0], [30, 0], [30, 10], [20, 10]]] };
+  assert.equal(zoneAt([a, b], [5, 5]), a);
+  assert.equal(zoneAt([a, b], [25, 5]), b);
+  assert.equal(zoneAt([a, b], [15, 5]), null);
+  assert.equal(zoneAt([], [5, 5]), null);
+});

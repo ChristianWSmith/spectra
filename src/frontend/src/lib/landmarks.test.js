@@ -1203,3 +1203,19 @@ test('steamIds (the team drill list): round-trips the players key, absent = no l
   assert.equal(cleared.steamIds, undefined);
   assert.equal(serializeLandmarkFilter({ ...defaultFilter(), cats: ['round_wins'], steamIds: ids }).players, undefined);
 });
+
+// A zone's loops ride the URL beside its bounds and parse back to the same shape; a
+// malformed or ring-less value is refused.
+test('zone loops round-trip through the replay URL; malformed loops are refused', async () => {
+  const { serializeLandmarkFilter, parseLandmarkFilter, parseZoneLoops, serializeZoneLoops } = await import('./replay/landmarks.js');
+  const loops = [[[0, 0], [10, 0], [10, 10]], [[2, 2], [4, 2], [4, 4]]];
+  const bbox = { minX: 0, minY: 0, maxX: 10, maxY: 10, loops };
+  const q = serializeLandmarkFilter({ cats: ['kills'], bbox });
+  assert.equal(q.bbox, '0,0,10,10');
+  assert.equal(q.zone, serializeZoneLoops(loops));
+  const back = parseLandmarkFilter(q);
+  assert.deepEqual(back.bbox, bbox);
+  assert.equal(parseZoneLoops('0,0;1,0'), undefined, 'two points is no ring');
+  assert.equal(parseZoneLoops('0,0;1,x;2,2'), undefined, 'non-numeric point');
+  assert.equal(parseZoneLoops(''), undefined);
+});

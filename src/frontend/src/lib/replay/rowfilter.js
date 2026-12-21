@@ -34,6 +34,7 @@
 // limit slice it the way eventWhere's LIMIT/OFFSET do.
 
 import { pickupInLayer } from './drops.js';
+import { inLoops } from '../components/zonefootprint.js';
 
 
 // ROW_KINDS mirrors sidecar.ReplayRowKinds (internal/sidecar/rows.go). The
@@ -102,9 +103,12 @@ function playerScope(f) {
 
 // inRect is the bbox predicate for one endpoint. A missing coordinate is SQL
 // NULL, which never satisfies BETWEEN, so it reads false here.
+// A box with loops (a zone's shape, landmarks.parseZoneLoops) narrows the rect to
+// the shape: the point must also lie inside it (inLoops — the radar's even-odd rule).
 function inRect(x, y, box) {
   if (x == null || y == null) return false;
-  return x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+  if (!(x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY)) return false;
+  return box.loops ? inLoops([x, y], box.loops) : true;
 }
 
 // sideIndexOf reads the meta facts the side clause needs and the teams rows the
@@ -173,7 +177,13 @@ function matcherFor(filter, facts) {
   const headshotOnly = !!f.headshotOnly;
   const box =
     f.bbox && typeof f.bbox === 'object'
-      ? { minX: num(f.bbox.minX), minY: num(f.bbox.minY), maxX: num(f.bbox.maxX), maxY: num(f.bbox.maxY) }
+      ? {
+          minX: num(f.bbox.minX),
+          minY: num(f.bbox.minY),
+          maxX: num(f.bbox.maxX),
+          maxY: num(f.bbox.maxY),
+          loops: Array.isArray(f.bbox.loops) && f.bbox.loops.length ? f.bbox.loops : null,
+        }
       : null;
 
   const ids = player.ids;
