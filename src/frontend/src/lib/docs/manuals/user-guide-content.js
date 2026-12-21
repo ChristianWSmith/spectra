@@ -1046,21 +1046,29 @@ zone starts with its bottom at its floor and its top one crouch jump up.`,
   },
   {
     id: 'analysis-parameters',
-    title: 'Parameters',
+    title: 'Combat',
     blocks: `The **Trade window (seconds)** is how long after a teammate's death a living teammate's kill of the killer still counts as a
 trade. The **Trade-opportunity distance (units)** is how close to the killer a living teammate of the victim had to be at the
 death tick for the death to count as a missed trade opportunity. Both values are set here; changing them recalculates the
 numbers that depend on them.
 
-The other settings on this sub-tab are read by the analysis when a match is imported or re-analysed:
+The other settings in this section are read by the analysis when a match is imported or re-analysed:
 
 - **Flash blind floor (ms)** is the shortest flash blind that counts as blinded. The default is 300; the game's cap of 4870 ms is fixed.
 - **Aim** sets the **Aim engagement window** (ms, default 2000), the **Aim shot cone** (degrees, default 10), the **Aim kill grace** (ms, default 250), the **Burst gap** (ms, default 1000) and the **Burst minimum shots** (default 4).
-- **Visibility** sets the **Visibility grid** (points per edge, 2 to 5, default 2), **Points required** (default 1), **Minimum visible duration** (ticks, default 2), **Gap tolerance** (ticks, default 4) and **Maximum distance** (units, default 0, which means unlimited). A finer grid takes longer to build, and saving recomputes the analysed matches.
-
 Saving checks the ranges first: trade window 1 to 30 seconds, blind floor 0 to 4870 ms, aim window 0 to 5000 ms, cone 0 to 90 degrees, and the grace and burst gap 0 to 2000 ms.
-
-The buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full** are the loadouts the Force and Full buy types are
+`,
+  },
+  {
+    id: 'visibility-sampling',
+    title: 'Visibility sampling',
+    blocks: `The settings in this section are read by the analysis when a match is imported or re-analysed. **Visibility** sets the **Visibility grid** (points per edge, 2 to 5, default 2), **Points required** (default 1), **Minimum visible duration** (ticks, default 2), **Gap tolerance** (ticks, default 4) and **Maximum distance** (units, default 0, which means unlimited). A finer grid takes longer to build, and saving recomputes the analysed matches.
+`,
+  },
+  {
+    id: 'buy-thresholds',
+    title: 'Buy thresholds',
+    blocks: `The buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full** are the loadouts the Force and Full buy types are
 derived from. Each threshold card shows the gear it covers — the guns and armour first, then the kit, Zeus and grenades — and
 the cost of one player's kit and of five. **Edit** opens a loadout editor. **Accept** keeps your change as **unsaved**, and
 **Save parameters** applies every change at once and recalculates the numbers that depend on them — when nothing actually
