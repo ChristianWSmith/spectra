@@ -268,7 +268,7 @@ test("a running item with no agent is an orphan (Stop-hook refusal, same text as
     tracked: [],
     boardExists: true,
     docExists: true,
-    boardText: json([{ id: "lua-sk-wave-a", status: "running", stage: "integrate", blocked_by: [] }]),
+    boardText: json([{ id: "work-sk-wave-a", status: "running", stage: "integrate", blocked_by: [] }]),
     inFlight: 0,
     worktreeExists: () => true,
     mainBranch: "main",
@@ -277,7 +277,7 @@ test("a running item with no agent is an orphan (Stop-hook refusal, same text as
   assert.equal(result.problems.length, 1)
   assert.strictEqual(
     result.problems[0],
-    "Orphaned running item(s): lua-sk-wave-a. Each is marked running with no agent, so nothing can be waiting on it. Re-link it (set agent=<id>) if the work is live, or mark it: `scripts/board returned <id>` if a worker handed back, `scripts/board done <id>` if integrated, `scripts/board set <id> status=queued` if it never started.",
+    "Orphaned running item(s): work-sk-wave-a. Each is marked running with no agent, so nothing can be waiting on it. Re-link it (set agent=<id>) if the work is live, or mark it: `scripts/board returned <id>` if a worker handed back, `scripts/board done <id>` if integrated, `scripts/board set <id> status=queued` if it never started.",
   )
   assert.strictEqual(result.queueChecked, true)
   assert.match(nudgeText(result), /Update BOARD\.json before ending the turn\.$/)
@@ -288,14 +288,14 @@ test("empty-string agent and worktree count as absent (orphan), like the Python 
     tracked: [],
     boardExists: true,
     docExists: true,
-    boardText: json([{ id: "lua-empty", status: "running", agent: "", worktree: "" }]),
+    boardText: json([{ id: "work-empty", status: "running", agent: "", worktree: "" }]),
     inFlight: 0,
     worktreeExists: () => true,
     mainBranch: "main",
     worktreeUnmerged: () => false,
   })
   assert.equal(result.problems.length, 1)
-  assert.match(result.problems[0], /^Orphaned running item\(s\): lua-empty\. /)
+  assert.match(result.problems[0], /^Orphaned running item\(s\): work-empty\. /)
 })
 
 test("orphans are listed together; items with an agent are not orphans, a worktree alone is not enough", () => {
@@ -451,7 +451,7 @@ test("returned item blocks with the integrate instruction (same text as board-ch
     tracked: [],
     boardExists: true,
     docExists: true,
-    boardText: json([{ id: "lua-m-zones-cutover", status: "returned", stage: "integrate", blocked_by: [] }]),
+    boardText: json([{ id: "work-m-zones-cutover", status: "returned", stage: "integrate", blocked_by: [] }]),
     inFlight: 0,
     worktreeExists: () => true,
     mainBranch: "main",
@@ -460,7 +460,7 @@ test("returned item blocks with the integrate instruction (same text as board-ch
   assert.equal(result.problems.length, 1)
   assert.match(
     result.problems[0],
-    /^Handed back but not integrated: lua-m-zones-cutover\. Begin integration now: run `scripts\/board set <id> status=running stage=integrate agent=<id>` \(running needs an agent id\), then merge the branch, run the scoped verification, and integrate or send it back\.$/,
+    /^Handed back but not integrated: work-m-zones-cutover\. Begin integration now: run `scripts\/board set <id> status=running stage=integrate agent=<id>` \(running needs an agent id\), then merge the branch, run the scoped verification, and integrate or send it back\.$/,
   )
   assert.match(nudgeText(result), /Update BOARD\.json before ending the turn\.$/)
 })
@@ -636,12 +636,12 @@ function checkOwnerBoard(items: unknown[], inFlight = 0) {
 }
 
 test("owner-only queued item gets an awaiting note on every check, never a block", () => {
-  const items = [{ id: "lua-main-green", status: "queued", blocked_by: ["owner: how to finish cutover families?"] }]
+  const items = [{ id: "work-main-green", status: "queued", blocked_by: ["owner: how to finish cutover families?"] }]
   for (let turn = 0; turn < 2; turn++) {
     const result = checkOwnerBoard(items)
     assert.deepStrictEqual(result.problems, [])
     assert.deepStrictEqual(result.notes, [
-      "Awaiting owner ruling: lua-main-green (how to finish cutover families?)",
+      "Awaiting owner ruling: work-main-green (how to finish cutover families?)",
     ])
   }
 })

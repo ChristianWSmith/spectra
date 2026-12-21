@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean
+.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean test-select test-auto test-auto-fast bindings
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -120,14 +120,58 @@ lint: | frontend/dist
 	# runs through its own singlechecker driver over the same pattern.
 	go run ./cmd/applycheck ./...
 
+# bindings — the Wails bindings the frontend imports (gitignored; regenerated
+# by every build/dev run). `npm run build`, the last step of test-full, needs
+# them, so a checkout that has never been built gets them HERE instead of
+# failing after the whole suite has run. Always regenerated, not just created
+# when missing: the 1.8 s is cheaper than shipping a bundle built from stale
+# bindings after a Go service change.
+bindings: deps
+	wails3 generate bindings
+
 # test-full — THE canonical full suite (AGENTS.md "Canonical full suite"): Go vet, lint and tests,
 # then the frontend's test:all (the node unit suite, every DOM harness, the production build).
 # Run it before a commit that touches either side, and before any push to main.
-test-full: | frontend/dist
+test-full: | frontend/dist bindings
 	$(MAKE) vet lint test
 	go run ./cmd/deadscan -js frontend/src,frontend/test
 	cd frontend && node scripts/deadscan.mjs
 	cd frontend && npm test && npm run test:dom && npm run build
+
+# Automatic test selection — the three targets below select tests from the
+# change set (vs the merge point with main) and never redefine test-full.
+#   test-select      print the plan only: no gate, no test, ever.
+#   test-auto-fast   prune on positive evidence (Go: the changed packages and
+#                    every dependent, as whole packages; frontend: import,
+#                    textual and stem edges). Exclusions are printed.
+#   test-auto        the same edges plus everything a graph cannot see: tests
+#                    that read the filesystem and tests with unresolvable or
+#                    dynamic imports always run; Go runs ./... and lets the
+#                    native test cache do the impact analysis.
+# Both auto targets REQUIRE BASE=<ref> (the last integrated commit on the target
+# branch): without it they refuse and run nothing, and there is no default
+# merge point. An empty change set, or a BASE equal to HEAD, also refuses with
+# a non-zero exit — a vacuous pass is never verification. Both run vet + lint
+# first (fail-fast) and then the selected tests. FORCE=1 runs everything.
+# test-select is print-only and keeps the merge-point default when BASE is
+# unset (its output says so). JSON=1 on test-select emits the machine-readable plan.
+test-select:
+	node frontend/scripts/test-select.mjs --profile $(if $(PROFILE),$(PROFILE),fast) $(if $(JSON),--json) $(if $(FORCE),--force) $(if $(BASE),--base $(BASE)) $(if $(VERBOSE),--verbose)
+
+# require-auto-base runs first (listed before frontend/dist, and make runs
+# prerequisites in order), so a missing BASE refuses before any build or test.
+.PHONY: require-auto-base
+require-auto-base:
+	@if [ -z "$(strip $(BASE))" ]; then \
+	  echo "test-auto-fast/test-auto need an explicit base: pass BASE=<ref> (the last integrated commit on the target branch)" >&2; \
+	  exit 1; \
+	fi
+
+test-auto-fast: require-auto-base | frontend/dist
+	node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)
+
+test-auto: require-auto-base | frontend/dist
+	node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)
 
 # deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
 # CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either

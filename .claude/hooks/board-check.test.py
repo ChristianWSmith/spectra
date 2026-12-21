@@ -81,12 +81,12 @@ def git(cwd, *args):
 
 class OrphanRunningItem(unittest.TestCase):
     def test_running_with_no_agent_and_no_worktree_blocks(self):
-        decision = run_hook([{"id": "lua-orphan", "title": "t", "status": "running",
+        decision = run_hook([{"id": "work-orphan", "title": "t", "status": "running",
                               "stage": "integrate", "blocked_by": []}])
         self.assertIsNotNone(decision)
         self.assertEqual(decision["decision"], "block")
         reason = decision["reason"]
-        self.assertIn("Orphaned running item(s): lua-orphan.", reason)
+        self.assertIn("Orphaned running item(s): work-orphan.", reason)
         self.assertIn("Re-link it (set agent=<id>)", reason)
         self.assertIn("scripts/board returned <id>", reason)
         self.assertIn("scripts/board done <id>", reason)
@@ -94,11 +94,11 @@ class OrphanRunningItem(unittest.TestCase):
         self.assertTrue(reason.endswith("Update BOARD.json before ending the turn."))
 
     def test_empty_agent_and_empty_worktree_count_as_absent(self):
-        decision = run_hook([{"id": "lua-empty", "title": "t", "status": "running",
+        decision = run_hook([{"id": "work-empty", "title": "t", "status": "running",
                               "stage": "implement", "blocked_by": [],
                               "agent": "", "worktree": ""}])
         self.assertIsNotNone(decision)
-        self.assertIn("Orphaned running item(s): lua-empty.", decision["reason"])
+        self.assertIn("Orphaned running item(s): work-empty.", decision["reason"])
 
     def test_orphans_are_listed_together_and_live_items_are_not(self):
         decision = run_hook([
@@ -247,11 +247,11 @@ class StallCheck(unittest.TestCase):
 
 class ReturnedItem(unittest.TestCase):
     def test_returned_item_blocks_with_integrate_instruction(self):
-        decision = run_hook([{"id": "lua-m-zones-cutover", "title": "t", "status": "returned",
+        decision = run_hook([{"id": "work-m-zones-cutover", "title": "t", "status": "returned",
                               "stage": "integrate", "blocked_by": []}])
         self.assertIsNotNone(decision)
         self.assertEqual(decision["decision"], "block")
-        self.assertIn("Handed back but not integrated: lua-m-zones-cutover.", decision["reason"])
+        self.assertIn("Handed back but not integrated: work-m-zones-cutover.", decision["reason"])
         self.assertIn("scripts/board set <id> status=running stage=integrate", decision["reason"])
         self.assertTrue(decision["reason"].endswith("Update BOARD.json before ending the turn."))
 
@@ -362,7 +362,7 @@ class OwnerRuling(unittest.TestCase):
         return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
 
     def running(self, *blockers, status="running"):
-        return {"id": "lua-m-utility-cutover", "title": "t", "status": status,
+        return {"id": "work-m-utility-cutover", "title": "t", "status": status,
                 "stage": "implement", "agent": "a1", "blocked_by": list(blockers)}
 
     def test_owner_blocker_is_pushed_at_high_priority_with_the_question(self):
@@ -445,13 +445,13 @@ class OwnerOnlyQueuedItem(unittest.TestCase):
                 "agent": "a1", "blocked_by": []}
 
     def test_owner_only_queued_item_gets_awaiting_note_not_block(self):
-        decision = self.stop([self.queued("lua-main-green",
+        decision = self.stop([self.queued("work-main-green",
                                           "owner: how to finish cutover families?")])
         self.assertEqual(decision, {"systemMessage":
-            "Awaiting owner ruling: lua-main-green (how to finish cutover families?)"})
+            "Awaiting owner ruling: work-main-green (how to finish cutover families?)"})
 
     def test_note_is_shown_on_every_turn_end(self):
-        items = [self.queued("lua-main-green", "owner: how to finish?")]
+        items = [self.queued("work-main-green", "owner: how to finish?")]
         self.assertEqual(self.stop(items), self.stop(items))
         self.assertIn("systemMessage", self.stop(items))
 
