@@ -256,6 +256,8 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
       'zone-sets',
       'zone-editing',
       'analysis-parameters',
+      'visibility-sampling',
+      'buy-thresholds',
       'sql-console',
       'sql-schema',
       'sql-statement',
@@ -270,7 +272,7 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
   );
   const all = tabs.flatMap((d) => d.sections);
   const real = all.filter((s) => !s.placeholder);
-  assert.equal(real.length, 68, 'every section is written (68 across the eleven tabs; 2026-12-21 second guide pass split the single-section tabs into real sections)');
+  assert.equal(real.length, 70, 'every section is written (70 across the eleven tabs; 2026-12-21 second guide pass split the single-section tabs into real sections; Analysis primitives: Combat and Visibility sampling and Buy thresholds split out of Parameters)');
   // The Builder `?` deep target must exist as a section (App's
   // openDocs('metric-language') composes its anchor from this id).
   assert.ok(
@@ -332,9 +334,10 @@ test('every shipped tab is exactly two tiers: majors/minors partition it, every 
       assert.equal(minorIds.has(m.parent), false, `${d.id}: ${m.parent} must not itself be a minor`);
     }
   }
-  // The model's counts: 55 majors (every guide section, including the
-  // 2026-12-21 splits of the single-section tabs, plus the metric chapter's
-  // `metric-language`) and the metric chapter's 13 minors.
-  assert.equal(majors, 55, 'the guide sections (after the 2026-12-21 tab splits) + Metric language');
+  // The model's counts: 57 majors (every guide section, including the
+  // 2026-12-21 splits of the single-section tabs and the Analysis primitives
+  // split of Combat / Visibility sampling / Buy thresholds, plus the metric
+  // chapter's `metric-language`) and the metric chapter's 13 minors.
+  assert.equal(majors, 57, 'the guide sections (after the 2026-12-21 tab splits) + Metric language');
   assert.equal(minors, 13, "the metric chapter's other sections");
 });
