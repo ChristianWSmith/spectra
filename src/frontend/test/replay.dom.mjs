@@ -169,6 +169,8 @@ for (const rel of [
   // keepalive.js is the mini-player dock's resume rule
   // (shouldResumeOnReturn) — Replay imports it next to nav.js.
   'keepalive.js',
+  // the warm-walk measurement: probereport.js (replay/) imports it via '../warmwalkprobe.js'
+  'warmwalkprobe.js',
   // the threshold registry's frontend copy (smokevoxels.js imports SMOKE_RADIUS from it)
   'thresholds.generated.js',
 ]) {
@@ -289,6 +291,8 @@ for (const rel of [
   // analysisstream.js is the replay analysis stream reader (meta state, kill
   // credit, windows, floors) the overlay and Replay.svelte read through.
   'analysisstream.js',
+  // the close/reopen probe driver (probereport.js imports it)
+  'closereopenprobe.js',
 ]) {
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib/replay', rel), 'utf8'));
 }
