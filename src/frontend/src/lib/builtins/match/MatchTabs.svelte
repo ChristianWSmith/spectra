@@ -16,8 +16,8 @@
   // Props: `context` (the match), `nav` (the navigation the panels use), and
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
-  import { untrack } from 'svelte';
-  import { matchPath, matchTab, S, MATCH_TABS, matchTabSlug, seed, remember, matchKey, matchRecord, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
+  import { untrack, flushSync } from 'svelte';
+  import { matchPath, matchTab, S, MATCH_TABS, matchTabSlug, seed, remember, matchKey, matchRecord, SubTabs } from 'spectra/helpers';
   import { withSubHash, staggerWarm } from 'spectra/helpers';
 
   let {
@@ -179,22 +179,22 @@
     if (!seen[tab]) seen = { ...seen, [tab]: true };
   });
   // Pre-mount (owner request): the non-overview tabs mount hidden after the
-  // overview, one per PREMOUNT_TAB_STEP_MS, so each tab's reads run before the user
+  // overview, each after the adaptive warm gap (lib/warm.js), so each tab's reads run before the user
   // clicks it. The active tab mounts at once (above). A new match restarts the
   // stagger for the tabs not yet mounted; a mounted tab is never mounted twice;
   // unmount (or the match change) clears the pending timer.
   //
   // Sub-tab panels (owner request) ride the same queue, in route order: each tab is
-  // followed by its own sub-tab panels that are not shown, one per PREMOUNT_SUBTAB_STEP_MS.
-  // A sub-tab panel therefore mounts after its parent tab's first paint, and no two
-  // sub-tab panels are closer than the sub step. The shown sub-tab mounts at once.
+  // followed by its own sub-tab panels that are not shown. A sub-tab panel therefore
+  // mounts after its parent tab's first paint; the gap after each mount follows that
+  // mount's measured cost, so a heavy panel is followed by a longer gap. The shown sub-tab mounts at once.
   // The walk itself is the shared staggerWarm (lib/warm.js): the queue is built
   // untracked at the match change, and the effect's cleanup cancels the pending timer.
   $effect(() => {
     void matchId;
     const queue = untrack(() => premountQueue());
     return staggerWarm(queue, {
-      delayOf: (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS),
+      flush: flushSync,
       apply: (item) => {
         if (item.id === undefined) {
           if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };

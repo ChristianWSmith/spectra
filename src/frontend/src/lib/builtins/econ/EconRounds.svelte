@@ -5,7 +5,8 @@
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, SideChip, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
-  import { staggerWarm, PREMOUNT_ROW_STEP_MS } from 'spectra/helpers';
+  import { staggerWarm } from 'spectra/helpers';
+  import { flushSync } from 'svelte';
   import {
   fmtInt,
   fmtMoney,
@@ -196,7 +197,7 @@
   });
 
   // The background warm (owner request): every round's gear reads one
-  // PREMOUNT_ROW_STEP_MS step after the previous, starting when the rows arrive,
+  // adaptive warm gap after the previous, starting when the rows arrive,
   // so a row the user opens renders at once — in a hidden pre-mounted sub-tab
   // too, which is the point of the warm. It reads DATA ONLY: which row is
   // expanded stays the user's and the route's (?round=N seeds `open` below), so
@@ -211,7 +212,7 @@
     if (matchId == null || list.length === 0) return;
     const queue = list.filter((n) => !gearStarted.has(n));
     return staggerWarm(queue, {
-      stepMs: PREMOUNT_ROW_STEP_MS,
+      flush: flushSync,
       apply: warmGear,
       isCurrent: () => gearCurrent(),
     });

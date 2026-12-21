@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy, flushSync } from 'svelte';
   import { AppService } from '../bindings/github.com/ChristianWSmith/spectra';
   import { getPref, setPref, onAssetsChanged } from './lib/services.js';
   import { scheduleSoundWarm, resetSoundBank } from './lib/replay/soundbank.js';
@@ -47,7 +47,15 @@
   import { listMatchesPage, listJobs } from './lib/services.js';
   import { checkLibraryHealth, shouldWarm, bootLibraryReads } from './lib/libraryhealth.js';
   import Degraded from './lib/components/Degraded.svelte';
-  import { WARM_VIEWS, WARM_STEP_MS, onPlacementsChanged } from './lib/warm.js';
+  import {
+    WARM_VIEWS,
+    onPlacementsChanged,
+    createWarmPacer,
+    ensureWarmFrame,
+    warmFrameMs,
+    runWhenInputIdle,
+    trackInput,
+  } from './lib/warm.js';
   import * as S from './lib/strings/index.js'; // chrome copy (strings-audit Check B)
   // The ?probe=1 operator readout (frameprobe.js — its entry comment is
   // THE 60-second collection procedure). Same module instance the
@@ -261,16 +269,51 @@
   let warmStep = $state(0); // how many WARM_VIEWS panes have mounted
   let warmPlacements = $state(0); // bumped on every "use as my view" change
   $effect(() => onPlacementsChanged(() => (warmPlacements += 1)));
-  // One warm view mounts per WARM_STEP_MS, until every pane is mounted.
-  $effect(() => {
-    if (!shouldWarm(libraryHealth) || warmStep >= WARM_VIEWS.length) return;
-    const t = setTimeout(() => (warmStep += 1), WARM_STEP_MS);
-    return () => clearTimeout(t);
+  // The walk (lib/warm.js): one view mounts per paced gap, until every pane is
+  // mounted. The gap after a mount is max(floor in frames, share * the mount's
+  // measured cost), so a heavy view waits longer and a light one does not wait for
+  // a fixed step. The walk starts once the library health answers, after the frame
+  // sample; a pending click or key defers the next mount (runWhenInputIdle).
+  const warmPacer = createWarmPacer();
+  let warmAlive = true;
+  let warmStarted = false;
+  let warmTimer = 0;
+  function scheduleWarmMount() {
+    warmPacer.setFrameMs(warmFrameMs());
+    const delayMs = warmPacer.nextDelay();
+    warmTimer = setTimeout(() => {
+      warmTimer = 0;
+      runWhenInputIdle(() => mountWarmView(delayMs));
+    }, delayMs);
+  }
+  // mountWarmView times the warm write itself: the pane's mount runs inside
+  // flushSync, so mountMs is the cost of this write, not the walk's wait.
+  function mountWarmView(delayMs) {
+    if (!warmAlive) return;
+    const t0 = performance.now();
+    warmStep += 1;
+    flushSync();
+    const mountMs = performance.now() - t0;
+    warmPacer.recordMount(mountMs);
+    warmWalkProbe.step(warmStep, WARM_VIEWS, { delayMs, mountMs, frameMs: warmPacer.frameMs });
+    if (warmStep < WARM_VIEWS.length) scheduleWarmMount();
+  }
+  onDestroy(() => {
+    warmAlive = false;
+    clearTimeout(warmTimer);
   });
-  // The walk's measurement (warmwalkprobe.js; a no-op without ?probe=1): runs
-  // after each pane has mounted, so a step's span covers its wait and its mount.
   $effect(() => {
-    warmWalkProbe.step(warmStep, WARM_VIEWS);
+    if (!shouldWarm(libraryHealth) || warmStarted) return;
+    warmStarted = true;
+    trackInput();
+    ensureWarmFrame().then(() => {
+      if (warmAlive) scheduleWarmMount();
+    });
+  });
+  // The walk's measurement (warmwalkprobe.js; a no-op without ?probe=1): the walk
+  // starts its record here, and each mount closes its step with the measured cost.
+  $effect(() => {
+    warmWalkProbe.step(0, WARM_VIEWS);
   });
   $effect(() => {
     const r = viewRoute;

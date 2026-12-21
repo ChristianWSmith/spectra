@@ -4,7 +4,7 @@
   // picker) and the profile load stay hardcoded here. The body is the builtin
   // Profile component (lib/builtins/profile/ProfileView.svelte), mounted in its
   // own frame with the player as its read-only context (04 §3, ruling 34).
-  import { untrack } from 'svelte';
+  import { untrack, flushSync } from 'svelte';
   import { getProfile, listPlayers, onLibraryChanged, errText } from '../services.js';
   import { profileBackTarget } from '../nav.js';
   import { listedPlayers } from '../players.js';
@@ -18,7 +18,7 @@
   import LoadBox from '../components/LoadBox.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
-  import { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS, staggerWarm } from '../warm.js';
+  import { staggerWarm } from '../warm.js';
 
   // The named tabs (R-G): Overview, Aim, Utility, Combat, Economy, Playstyle, Matches,
   // Reports. The tab is the route's `tab` query key; an unknown or absent value (an old
@@ -132,10 +132,10 @@
   }
 
   // Pre-mount (owner request): the other profile tabs mount hidden after the
-  // overview, one per PREMOUNT_TAB_STEP_MS (lib/warm.js), so each tab's reads run
+  // overview, each after the adaptive warm gap (lib/warm.js), so each tab's reads run
   // before the user clicks it. The active tab mounts at once.
   // Sub-tab panels ride the same queue (ProfileView renders them): each tab is followed
-  // by its own sub-tab panels that are not shown, one per PREMOUNT_SUBTAB_STEP_MS, so a
+  // by its own sub-tab panels that are not shown, each after its measured mount cost, so a
   // sub-tab panel mounts after its tab's first paint. A new player restarts the stagger
   // for what is not yet mounted; a mounted panel is never mounted twice; a failed profile
   // or unmount clears the pending timer.
@@ -173,7 +173,7 @@
     // setTimeout chain, the queue built once above, and this effect's cleanup
     // cancelling the pending timer (unmount, or a new player's stagger).
     return staggerWarm(queue, {
-      delayOf: (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS),
+      flush: flushSync,
       apply: (item) => {
         if (item.id === undefined) {
           if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };

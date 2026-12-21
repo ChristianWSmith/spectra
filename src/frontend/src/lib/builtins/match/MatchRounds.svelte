@@ -1,6 +1,7 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, PREMOUNT_ROW_STEP_MS } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, warmGap, runWhenInputIdle } from 'spectra/helpers';
+  import { flushSync } from 'svelte';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -144,9 +145,10 @@
     warmResume = null;
     if (resume) resume(false);
   }
-  // One paced step for the walk of generation `gen`: PREMOUNT_ROW_STEP_MS before
-  // the next round's read, resolving false when the walk was superseded.
-  function warmStep(gen) {
+  // One paced step for the walk of generation `gen`: the adaptive warm gap after the
+  // round just applied (costMs, its measured render) before the next round's read,
+  // resolving false when the walk was superseded.
+  function warmStep(gen, costMs) {
     return new Promise((resolve) => {
       if (gen !== warmGen) {
         resolve(false);
@@ -154,9 +156,12 @@
       }
       warmTimer = setTimeout(() => {
         warmTimer = 0;
-        warmResume = null;
-        resolve(true);
-      }, PREMOUNT_ROW_STEP_MS);
+        // a click or key waiting defers the step; a walk superseded meanwhile stops
+        runWhenInputIdle(() => {
+          warmResume = null;
+          resolve(gen === warmGen);
+        });
+      }, warmGap(costMs));
       warmResume = resolve;
     });
   }
@@ -320,8 +325,8 @@
     );
   }
 
-  // Warm every round's details, one read at a time and one PREMOUNT_ROW_STEP_MS
-  // step apart, so an expansion is already there without the walk competing with
+  // Warm every round's details, one read at a time and one adaptive warm gap
+  // apart, so an expansion is already there without the walk competing with
   // the reads the table draws from. isCurrent is the load's guard: a view that has
   // gone (or a match that changed) stops the loop, and the load effect's cleanup
   // cancels the pending step. Only the walk is paced: the on-demand read a click
@@ -334,7 +339,10 @@
     for (let i = 0; i < rs.length; i++) {
       if (gen !== warmGen || !isCurrent() || matchId !== d.id) return;
       await ensureDetail(rs[i].number);
-      if (i + 1 < rs.length && !(await warmStep(gen))) return;
+      // the round's render is the mount cost the gap follows (flushSync times it)
+      const t0 = performance.now();
+      flushSync();
+      if (i + 1 < rs.length && !(await warmStep(gen, performance.now() - t0))) return;
     }
   }
 

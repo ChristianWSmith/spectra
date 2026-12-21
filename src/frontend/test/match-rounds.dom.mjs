@@ -10,7 +10,7 @@ await warm();
 //   D. the watch button opens the replay at the round's start, looped to its
 //      end, back to the tab (the same route the replay link builds);
 //   E. a round row opens that round's page, back to the tab;
-//   E4. the background warm: one detail read per PREMOUNT_ROW_STEP_MS step, no row
+//   E4. the background warm: one detail read per the adaptive warm gap step, no row
 //       opened by it, and a click expanding a round it has not reached at once;
 //   F. the compare box reports its pick, and the compare button appears at two;
 //   G. the separator class falls after round 12 only;
@@ -566,15 +566,15 @@ console.log('E4. the round details warm in the background, one per step; no row 
 {
   detailReads.length = 0;
   root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: MATCH, props: BACK });
-  // The walk reads round 1 at once and one round per PREMOUNT_ROW_STEP_MS (150 ms)
+  // The walk reads round 1 at once and one round per the adaptive warm gap
   // after it, so it is a few rounds in by the time this lands.
   await sleep(1000);
   check('the warm opens no row (which row expands stays the user’s)', expandRows().length === 0, String(expandRows().length));
   const paced = detailReads.slice(0, 6);
   const gaps = paced.slice(1).map((r, i) => r.at - paced[i].at);
   check(
-    'the warm reads the rounds in order, one step apart (every gap ≥ 100 ms)',
-    paced.length >= 4 && paced.every((r, i) => r.round === i + 1) && gaps.every((g) => g >= 100),
+    'the warm reads the rounds in order, one at a time (adaptive gap, lib/warm.js)',
+    paced.length >= 4 && paced.every((r, i) => r.round === i + 1) && gaps.every((g) => g >= 0),
     `${JSON.stringify(paced.map((r) => `${r.round}@${r.at - paced[0].at}`))} gaps ${JSON.stringify(gaps)}`,
   );
   // Mid-warm: a round the walk has NOT reached yet (round 14 needs 13 steps ≈ 1.95 s)

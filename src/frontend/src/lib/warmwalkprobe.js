@@ -1,5 +1,5 @@
 // warmwalkprobe — the probe's MEASUREMENT of the staggered warm walk (lib/warm.js
-// WARM_VIEWS, one pane mounted per WARM_STEP_MS, App.svelte). Armed only with the
+// WARM_VIEWS, one pane mounted per adaptive gap (nextWarmDelay), App.svelte). Armed only with the
 // probe (?probe=1): with it off, step() returns before any clock read or frame
 // callback, so a normal session runs byte-identically.
 //
@@ -12,9 +12,11 @@
 // The walk record:
 //   startMs / endMs — the walk window (startMs is 0 once the walk has begun;
 //     endMs, ms relative to the first step, is null while the walk runs);
-//   steps — one per warmed view: { view, startMs, endMs, durMs }. A step opens
-//     when the previous pane has mounted (the App effect that sees the new
-//     warmStep) and closes at the next one, so durMs = the wait plus the mount;
+//   steps — one per warmed view: { view, startMs, endMs, durMs, delayMs, mountMs,
+//     frameMs }. A step opens when the previous pane has mounted and closes when
+//     this view has mounted, so durMs = the wait plus the mount; delayMs is the gap
+//     the walk scheduled before the mount, mountMs the App's own timing of the
+//     warm write, frameMs the frame the gap was paced against (null without rAF);
 //   frames / walkJank / walkJankShare — rAF gaps inside the walk window, the
 //     frames at or above WALK_JANK_MS (25 ms, the same threshold as the replay's
 //     jank metric). A gap above WALK_GAP_MAX_MS is a background resume, not a
@@ -26,13 +28,13 @@
 //     step each, with ascending step ends (warm.js warmWalkPlan);
 //   calibrationMs / calibrationN — a fixed integer loop, timed once per page before
 //     the walk window opens; the unit that mount costs are divided by;
-//   mountMs (per step) — durMs less WARM_STEP_MS; maxMountCalibrated = max(mountMs)
-//     / calibrationMs;
+//   mountMs (per step) — the measured cost of the mount (not a residual of durMs);
+//     maxMountCalibrated = max(mountMs) / calibrationMs;
 //   missedFrames — sum over the walk's frame gaps of max(0, round(gap / medianGap) - 1),
 //     medianGap being this run's median gap. walkJank stays as the raw count.
 
 import { frameProbe } from './replay/frameprobe.js';
-import { WARM_STEP_MS, warmWalkPlan } from './warm.js';
+import { warmWalkPlan } from './warm.js';
 
 export const WALK_JANK_MS = 25;
 export const WALK_GAP_MAX_MS = 250;
@@ -96,7 +98,7 @@ export function createWarmWalkProbe({
   // many views have mounted). k = 0 starts the walk; k = views.length ends it.
   // Idempotent past the end; a disarmed probe does nothing.
   return {
-    step(k, views) {
+    step(k, views, meta = {}) {
       if (!armed() || t1 !== null) return;
       if (calibration === null) calibration = calibrate(); // before t0: outside the walk window
       const t = now();
@@ -110,6 +112,9 @@ export function createWarmWalkProbe({
       if (open) {
         open.endMs = at;
         open.durMs = at - open.startMs;
+        open.delayMs = meta.delayMs ?? null;
+        open.mountMs = meta.mountMs ?? null;
+        open.frameMs = meta.frameMs ?? null;
         steps.push(open);
         open = null;
       }
@@ -151,11 +156,12 @@ export function createWarmWalkProbe({
             steps.length === plan.count &&
             steps.every((s, i) => s.view === plan.order[i] && (i === 0 || s.endMs >= steps[i - 1].endMs));
 
-      // Mount cost per step: the step's duration less its fixed wait, then the
-      // worst one divided by the calibration unit (machine-relative).
+      // Mount cost per step as the App measured it, then the worst one divided by
+      // the calibration unit (machine-relative).
       const calibrationMs = calibration ? calibration.ms : null;
-      const mounts = steps.map((s) => s.durMs - WARM_STEP_MS);
-      const maxMount = mounts.length ? Math.max(...mounts) : null;
+      const mounts = steps.map((s) => s.mountMs);
+      const measured = mounts.filter((m) => typeof m === 'number');
+      const maxMount = measured.length ? Math.max(...measured) : null;
       const maxMountCalibrated =
         maxMount === null || !calibrationMs ? null : maxMount / calibrationMs;
 
@@ -172,7 +178,9 @@ export function createWarmWalkProbe({
           startMs: r1(s.startMs),
           endMs: r1(s.endMs),
           durMs: r1(s.durMs),
-          mountMs: r1(mounts[i]),
+          delayMs: r1(s.delayMs),
+          mountMs: r1(s.mountMs),
+          frameMs: r1(s.frameMs),
         })),
         frames,
         skipped,

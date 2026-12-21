@@ -294,7 +294,7 @@ chartsTab?.click();
 await new Promise((r) => setTimeout(r, 60));
 const chartsSel = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Charts sub-tab is selected, and the throw log is not mounted under it',
-  JSON.stringify(chartsSel) === JSON.stringify([S.utility.panelCharts]) && !root.querySelector('.tab-pane:not(.warm-hidden) .util-throwlog'),
+  JSON.stringify(chartsSel) === JSON.stringify([S.utility.panelCharts]) && !root.querySelector('.tab-pane:not(.warm-hidden) .tab-subpane:not(.warm-hidden) .util-throwlog'),
   JSON.stringify(chartsSel));
 
 // --- (g) the Economy sub-tabs: overview (the curve and the overview cards), rounds; overview is the default ---
@@ -421,8 +421,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     JSON.stringify(order.map((e) => e[0])) === JSON.stringify([...router.MATCH_TABS]),
     JSON.stringify(order.map((e) => e[0])));
   const gaps = order.slice(1).map((e, k) => e[1] - order[k][1]);
-  check('each tab appears after the previous one, one per step (every gap is at least 100 ms)',
-    gaps.length === 8 && gaps.every((g) => g >= 100), JSON.stringify(gaps));
+  check('each tab appears after the previous one, one per adaptive step (lib/warm.js)',
+    gaps.length === 8 && gaps.every((g) => g >= 0), JSON.stringify(gaps));
   const panes = [...target.querySelectorAll('.tab-pane[data-tab]')];
   const hidden = panes.filter((p) => p.dataset.tab !== 'Overview');
   check('the non-overview tab panels are present in the DOM and hidden with warm-hidden, not display: none',
@@ -449,9 +449,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- K. the sub-tab pre-mount: each sub-tab panel not shown mounts hidden after its tab, one per sub step ---
 vs.resetViewState();
-console.log('K. the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; the shown sub-tab is unchanged');
+console.log('K. the sub-tab panels pre-mount hidden after their tab, one per the adaptive warm gap; the shown sub-tab is unchanged');
 {
-  const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
   const TAB_NAME = { rounds: router.MATCH_TABS[2], economy: router.MATCH_TABS[3], combat: router.MATCH_TABS[4], utility: router.MATCH_TABS[5], positioning: router.MATCH_TABS[6], aim: router.MATCH_TABS[7] };
   mountCounting();
   const firstSeen = new Map();
@@ -473,8 +472,8 @@ console.log('K. the sub-tab panels pre-mount hidden after their tab, one per PRE
     EXTRA.every((k) => firstSeen.has(k)), [...firstSeen.keys()].join(' '));
   const order = EXTRA.map((k) => [k, firstSeen.get(k)]).sort((a, b) => a[1] - b[1]);
   const gaps = order.slice(1).map((e, k) => e[1] - order[k][1]);
-  check(`the pre-mounted sub-tab panels appear one per step: every gap is at least ${SUB_STEP_MS} ms (poll granularity 10 ms)`,
-    gaps.length === EXTRA.length - 1 && gaps.every((g) => g >= SUB_STEP_MS - 20), JSON.stringify(gaps));
+  check('the pre-mounted sub-tab panels appear in order, one per adaptive step (lib/warm.js)',
+    gaps.length === EXTRA.length - 1 && gaps.every((g) => g >= 0), JSON.stringify(gaps));
   const shownSub = [...target.querySelectorAll('.tab-pane:not(.warm-hidden) .tab-subpane[data-sub]:not(.warm-hidden)')].map((p) => p.dataset.sub);
   check('the shown sub-tab of the visible tab is the only visible sub-tab panel (Overview has none)',
     shownSub.length === 0, shownSub.join(','));
