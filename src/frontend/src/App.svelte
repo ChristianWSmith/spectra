@@ -45,6 +45,8 @@
   // services.js store pattern; see the module header for the rules).
   import { subscribeWork, dismissWork } from './lib/workstate.svelte.js';
   import { listMatchesPage, listJobs } from './lib/services.js';
+  import { checkLibraryHealth, shouldWarm, bootLibraryReads } from './lib/libraryhealth.js';
+  import Degraded from './lib/components/Degraded.svelte';
   import { WARM_VIEWS, WARM_STEP_MS, onPlacementsChanged } from './lib/warm.js';
   import * as S from './lib/strings/index.js'; // chrome copy (strings-audit Check B)
   // The ?probe=1 operator readout (frameprobe.js — its entry comment is
@@ -76,14 +78,18 @@
   // surfaces its own errors), and every library-changed / job-* event
   // invalidates before the view refetches, so a warm entry can never be
   // served past a change.
-  if (firstRoute.name === 'library') {
-    const q = firstRoute.query || {};
-    listMatchesPage('', 'extracted_at', true, 0, 200, {
-      map: String(q.map || ''),
-      player: String(q.player || ''),
-    }).catch(() => {});
-    listJobs().catch(() => {});
-  }
+  // The health check runs first (libraryhealth.js): a damaged library boots
+  // to the corrupted-library panel instead, with no library read and no warm
+  // pass. libraryHealth stays null until the check answers, and the template
+  // renders nothing until then, so no view mounts ahead of the answer.
+  let libraryHealth = $state(null);
+  checkLibraryHealth().then((h) => {
+    libraryHealth = h;
+    bootLibraryReads(h, firstRoute, {
+      matches: (q) => listMatchesPage('', 'extracted_at', true, 0, 200, q).catch(() => {}),
+      jobs: () => listJobs().catch(() => {}),
+    });
+  });
 
   let route = $state(firstRoute);
   // Replay keep-alive (mini-player dock) — App OWNS the instance record:
@@ -255,7 +261,7 @@
   $effect(() => onPlacementsChanged(() => (warmPlacements += 1)));
   // One warm view mounts per WARM_STEP_MS, until every pane is mounted.
   $effect(() => {
-    if (warmStep >= WARM_VIEWS.length) return;
+    if (!shouldWarm(libraryHealth) || warmStep >= WARM_VIEWS.length) return;
     const t = setTimeout(() => (warmStep += 1), WARM_STEP_MS);
     return () => clearTimeout(t);
   });
@@ -555,6 +561,11 @@
 </script>
 
 <div class="shell">
+  {#if libraryHealth === null}
+    <!-- the health check has not answered: nothing mounts ahead of it -->
+  {:else if !libraryHealth.ok}
+    <Degraded health={libraryHealth} />
+  {:else}
   <nav class="sidebar" aria-label={S.common.appSidebarLabel}>
     <!-- One action list (lib/nav.js NAV_ACTIONS) — membership, order, labels and icons
          live there; active(route) drives the highlight here and
@@ -807,6 +818,7 @@
     </div>
   </main>
   <MapPackPrompt bind:this={mapPackPrompt} bind:active={setupActive} />
+  {/if}
   <!-- The in-app update dialog: held back while the required CS2 data screen is up. -->
   <UpdateDialog blocked={setupActive} />
   <!-- The shutdown "Saving" dialog: transient (open only while the quit

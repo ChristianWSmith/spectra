@@ -119,6 +119,11 @@ export const PlatformService = {
   SetPluginEnabled: rec('SetPluginEnabled'),
   RemovePlugin: rec('RemovePlugin'),
 };
+// The degraded-start health check and reset (src/degraded.go).
+export const LibraryStatusService = {
+  GetLibraryHealth: rec('GetLibraryHealth'),
+  ResetLibrary: rec('ResetLibrary'),
+};
 export const LibraryService = {
   ImportDialog: rec('ImportDialog'),
   // The map names the Positioning map control lists (services.listMapNames).
