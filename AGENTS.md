@@ -39,7 +39,11 @@ make run            # build + run the DEV instance (<repo>/.xdg, see "Instance i
 make run PERSONAL=1 # same, against the personal install (~/.config, ~/.local/share, ~/.cache)
 make dev            # hot reload: wails3 dev (Go rebuilds + Vite dev server), dev instance
 make build-assets   # regenerate platform metadata from build/config.yml
+make bindings       # generate the Wails bindings the frontend build imports (gitignored)
 make test           # go test -short ./...   (CI's test command)
+make test-auto-fast # vet + lint + the tests the change set selects, speed-first profile
+make test-auto      # vet + lint + the tests the change set selects, confidence-first profile
+make test-select    # print that selection plan (PROFILE=fast|normal, JSON=1, VERBOSE=1); runs nothing
 make lint           # golangci-lint via go tool; version lives in go.mod
 make fmt            # gofmt -w .
 make vet            # go vet ./...
@@ -102,10 +106,59 @@ or the frontend, and before any push to main). It runs, in order:
    fails the sweep. `scripts/test-dom.mjs` is the runner; CI calls the same
    script.
 5. `npm run build`: the production build (Svelte compile, Vite, no circular-import errors).
+   The suite generates the Wails bindings first (`make bindings`, ~2 s): they are
+   gitignored and only a `wails3 build`/`dev` produces them, so a checkout that has
+   never been built would otherwise run the whole suite and fail on this last step.
 
 Not in the suite: `test/browser/*.browser.mjs` (needs a Chromium binary, run locally), and
 the GUI checks (see Visual smoke tests). `npm run test:all` is the frontend half
 (steps 3–5).
+
+### Automatic test selection
+
+`make test-auto-fast`, `make test-auto` and `make test-select` are a
+convenience over the suite above — they select tests from the change set and
+**never redefine `test-full`**, which stays THE complete suite. The selector is
+`frontend/scripts/test-select.mjs`; it is generic (changed files, packages,
+import edges, fallbacks), knows nothing about Spectra's features, and persists
+nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
+
+- **Baseline** = the merge point with `main`, `BASE=<ref>` to re-baseline; the
+  change set is that diff plus untracked, non-ignored files.
+- **Both auto targets** run `make vet` + `make lint` first (fail-fast), then
+  the selected tests — and run **nothing at all** when the change set is empty:
+  "no changes" is information, not missing information. `FORCE=1` runs
+  everything anyway.
+- **`test-auto-fast` prunes on positive evidence only.** Go runs the reverse
+  dependency closure of the changed packages as **whole packages** (dependents
+  are never skipped, and there is no `-run` name filtering). A frontend test
+  runs when an edge reaches it: the import graph (`scripts/modgraph.mjs`,
+  shared with deadscan), a textual reference to the changed path or an
+  ancestor directory (the edge that catches runtime file reads and string-built
+  dynamic imports), or a stem pair (`foo.js` ↔ `foo.test.js`). A test with no
+  edge is excluded with the printed reason `no-edge-found` — never called
+  irrelevant, and never proof that it is unaffected.
+- **`test-auto` adds what a graph cannot see**: tests that read the filesystem
+  and tests with unresolvable or dynamic imports always run, co-located tests
+  run, a selection reaching 80 % of the entries becomes the suite, and Go runs
+  `./...` — the native test cache (content-keyed, and it records file reads)
+  is the impact analysis there, and it is more accurate than any graph.
+- **Fallbacks only broaden.** An unclassifiable changed file (build/test
+  config, docs, manifests, fixtures), unreadable git state, a file outside
+  every package, or a source file no edge reaches → that language's full test
+  set. Every fallback taken is listed in the plan.
+- **`make test-select [PROFILE=fast|normal] [JSON=1] [VERBOSE=1]`** prints
+  the plan and runs nothing (no gates, no tests) — the diagnostic surface.
+  `VERBOSE=1` lists every selected and excluded test file; `JSON=1` is the
+  machine-readable form for agents: read `fallbacks` and escalate to
+  `make test-full` when it is non-empty.
+- **Accuracy is measured, not assumed**: `node frontend/scripts/test-select.mjs --audit 5`
+  samples recent commits, runs **both profiles' selections and the whole
+  suite** for each in a throwaway worktree, and classifies every failure a
+  selection missed by re-running it at the commit's parent — a **baseline
+  omission** (already failing before the change) is reported, a **regression
+  miss** (introduced by the change) fails the audit. A green selected run
+  alone says nothing about what was excluded.
 
 **DOM harness caches live in `frontend/.dom-cache/<driver>/`, never under
 `node_modules/`.** A harness compiles its mirror files into that directory, relative to
@@ -564,8 +617,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   origin filter skips `plugin` too, and unlike user SQL they ship to other
   users, so a plugin's pooled statement carries the identical footgun with
   no author present to add the predicate. Users may read the metric-readable
-  tables on the allowlist, which include `players` and `player_career` (the
-  career rollup, owner ruling 2026-12-14). Every other table is
+  tables on the allowlist, which include `players` (the roster, bots
+  included). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
   `jobs`, `query_history`, `saved_queries`,
@@ -704,14 +757,26 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   The names it may take are registered in `BUILTIN_HELPERS` (`componentruntime/compile.js`).
 - **Builtin edits are in place, with restore.** A builtin component,
   metric or report is edited in place. Save stores one row per edited
-  builtin in `builtin_overrides` (keys `builtin-…`, `metric:<name>`,
-  `report:<id>`), and the Builder shows an Edited chip. **Restore to
+  builtin in `builtin_overrides` (keys `kind:id`, see the next bullet),
+  and the Builder shows an Edited chip. **Restore to
   default** removes the row and returns the shipped source
   (`DeleteBuiltinOverride`, `RestoreBuiltinMetric`, `RestoreBuiltinReport`).
   Duplicate-to-edit is cancelled for builtins (owner ruling 43). The
   Component Builder's leftover builtin Duplicate action was removed;
   `component-builder.dom.mjs` pins that a built-in offers no copy action
   (2026-12-04).
+- **Override keys are `kind:id` (the UGC lifecycle contract).**
+  `builtin_overrides` keys are namespaced by kind — `component:<id>`,
+  `metric:<name>`, `report:<id>` and `analysis:<name>` (accepted from
+  WP-1.3 on: the Analytic Definitions kind exists, the composed catalog
+  owns what that row means); zone-set edits keep
+  their own `zone_set_overrides` table. Build, split and filter keys only
+  through `OverrideKey` / `ParseOverrideKey` / `OverridesOfKind`
+  (`internal/store/builtin_override_store.go`, whose header carries the
+  contract statement); the store's entry points refuse anything else,
+  pinned by `builtin_override_keys_test.go`. There is deliberately no
+  migration: a key written before the contract is a bare key, readers
+  skip it as inert and nothing rewrites it (see **Breaking changes**).
 - **Placements and "use as my view".** A surface renders its stored
   placements (`layout_placements`, read through `ComponentService.ListPlacements`
   and mounted by `components/SurfaceView.svelte`). Two surfaces exist:
@@ -982,7 +1047,7 @@ file and runs no journal.
 Each value lives in exactly one of three layers, and the flow runs one way:
 
 - **Import stores facts only.** `internal/extract` and `store.SaveExtracted` write what the demo and the extracted game data say: events, generic events, chat and sound events (each row keeps the round that was open when it was dispatched: `observed_round`, with `round` seeded to the same value; the attributed `round` is analysis's, see `RoundAttribution` below), positions, inventory samples, equipment prices. The analysis sidecar holds counted positions at full precision, never speed (the speed is derived in analysis, `encounter.TickSpeed`). The raw door facts (the pose runs, entity deletions, model handles, round bounds: `asidecar` `AddDoorFacts`) and the raw smoke facts (every generation with its journal bytes, and every SmokeStart and SmokeExpired event: `AddSmokeFacts`) are facts too; the door state rule (`doorrule.Derive`) and the smoke pairing and reconstruction (`smokerule.Pair`, `smokerule.MaterializeSmokeVoxels`) are applied in analysis, on read. Throw snapshots are stored unpaired: the holder's last snapshot whatever its age or grenade type, with `snapType` and `throwType`, and `analytics.ThrowFacts` (`pairSnapshot`, window `THROW_SNAP_MAX_TICKS`) decides whether it describes the throw. Import records what the parser observed, normalized only for (i) parser-defect repair — engine event ordering, double dispatches, demoinfocs mislabels; (ii) scope decisions — which rounds and rows exist: knife/warmup/pregame discard, discarded-round boundary drops, pre-first-round gates, round-1 renumbering, the post_match eligibility stamp; (iii) naming/precision normalization of observed values — one canonical position among several observed, counter reads (first-tick money, spend-reset baseline, MVP diff), weapon/utility/armour label vocabularies, display-grade quantization written with the stream; (iv) metadata written with the row — unit conversions, row counts, status badges formed by combining stored facts (chat-locked, key-found). None of these touches game meaning: credit, attribution, winners, pairings and thresholds are analysis's. The exceptions are listed below.
-- **Analysis derivations hold every interpretation.** `internal/analytics/derivations.go` is THE registry (`Derivations`, in registry order — the canonical listing and progress order; upstreams are declared, not sorted, so an entry may declare an upstream listed later). The registry holds GAME-BEHAVIOUR interpretations: map-geometry derivations (floor learning's `floor_spots`/`floor_scans`/`floor_elevations`) sit outside it with their own key-based invalidation (`floorlearn.ScanKey`), so they are not a registry deviation — the rule's scope ends at game behaviour. `analytics.ComputeContextProgress` runs the registry's derivations (EncounterBuild instead runs as its own step under the compute slot, before the pass) and stamps each per-match derivation's output (`store.WriteDerivation`, `match_derivation_stamps`) in the same transaction as its rows; `CareerRebuild` is the rollup and is not stamped per match. A derivation's fingerprint (`analytics.Fingerprints`) is a sha256 over its name, its manual `Version`, the canonical value of each declared input, each declared threshold entry, and its upstream fingerprints. A change moves only the matches stamped under the old fingerprint.
+- **Analysis derivations hold every interpretation.** `internal/analytics/derivations.go` is THE registry (`Derivations`, in registry order — the canonical listing and progress order; upstreams are declared, not sorted, so an entry may declare an upstream listed later). The registry holds GAME-BEHAVIOUR interpretations: map-geometry derivations (floor learning's `floor_spots`/`floor_scans`/`floor_elevations`) sit outside it with their own key-based invalidation (`floorlearn.ScanKey`), so they are not a registry deviation — the rule's scope ends at game behaviour. `analytics.ComputeContextProgress` runs the registry's derivations (EncounterBuild instead runs as its own step under the compute slot, before the pass) and stamps each per-match derivation's output (`store.WriteDerivation`, `match_derivation_stamps`) in the same transaction as its rows. (The cross-match career rollup left the registry with M-career: the career statistics are career metrics over the `career_inputs` Analytic's per-match rows.) A derivation's fingerprint (`analytics.Fingerprints`) is a sha256 over its name, its manual `Version`, the canonical value of each declared input, each declared threshold entry, and its upstream fingerprints. A change moves only the matches stamped under the old fingerprint.
 - **Metrics only aggregate.** Metric SQL reads stored rows — facts and derivation rows alike. It never reads a rule value or a setting, and it never thresholds a rule output at read time (see the ownership table row "Analysis-rule derived values" in the Conventions section).
 
 The registry, in registry order, with the tables each one writes:
@@ -996,7 +1061,7 @@ The registry, in registry order, with the tables each one writes:
 - `DamageCredit`: `damage_credit` (the which-damage-counts rule and the HP-capped credit `capped_dmg`, replayed from the stored `victim_health`)
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`
-- `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags` (the ONE trade predicate: `tradeOppCounts` also returns the answered-death set, a death with at least one credited trade row; `PlayerRounds` reads it for KAST "T" and `KillTags` for the traded / untraded rows, so it runs before both)
+- `TradeOpps`: no tables of its own since the M-trades cutover (plan WP-6.1) — the rule runs as the `trade_opps` Analytic Definition, whose typed relations (`lua_trade_opps_counts`, `lua_trade_opps_tags`, `lua_trade_opps_forced`) hold the rows; the entry is the rule's fingerprint identity, which `PlayerRounds` and `KillTags` chain, and the answered-death set reaches them through the hand-off (`compute.go` `loadAnswered`, which fences the definition's publication — so the TradeOpps slot runs BEFORE both consumers)
 - `PlayerRounds`: `player_round_stats` (upstream `KillCredit`, `TradeOpps`; `kill_tier` is the round's stored 2K..5K tier, `analytics.KillTierOf`, and `match_two_k`..`match_five_k` sum it)
 - `KillTags`: `kill_tags` (upstream `TradeOpps`)
 - `DeathUtility`: `death_utility`
@@ -1009,9 +1074,8 @@ The registry, in registry order, with the tables each one writes:
 - `AimRules`: `aim_shot_rules`, `aim_encounter_rules`, `aim_kill_rules` (the interpretation under the five aim settings)
 - `GrenadeLinks`: `grenade_links`
 - `ThrowFacts`: `throw_facts`
-- `ZoneLinks`: `event_zones` (no fingerprint input for the zone set: `zoneSetChanged` deletes the map's stamps instead; reads never re-link)
+- `ZoneLinks`: `lua_event_zones` (no fingerprint input for the zone set: `zoneSetChanged` deletes the map's stamps instead; reads never re-link)
 - `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by `encbuild.EncounterBuildStep` under the compute slot, rows and stamp in one transaction; see the exception below)
-- `CareerRebuild`: `player_career` (a rollup; no per-match stamp; upstream `TeamSides`)
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
@@ -1047,7 +1111,7 @@ Import normalization notes (sanctioned by the rule above; this list is closed fo
 
 Architectural exceptions (declared in PRODUCT.md):
 
-- **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, raw door facts, raw smoke facts). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). The smoke cell rule (journal pairing `smokerule.Pair`, decode, growth and the HE carve `smokerule.MaterializeSmokeVoxels`, `smokerule.HEBlasts`) lives in `internal/smokerule` and is pure: encbuild calls it and does not import `internal/extract`. The replay's smoke cells are the same reconstruction, run by the analysis producer (`encbuild.ReplayRuleFacts`), so the import writes no cells. Its fingerprint is the rule text (`encounter.RuleCanonical`: the sampling method id and parameters, the timeline rules), the `SMOKE_RADIUS` fallback, the tick-speed rule (`encounter.SpeedRuleCanonical`, input `tick_speed_rule`) and `encounter.BuildVersion`. The stamp is the fingerprint plus the content hash of THIS match's map's render and door geometry (`analytics.EncounterBuildStamp`, written as `<fingerprint>:<geometry hash>`; `encounter.GeometryCache.ContentHash`). `encbuild.Stale` compares it with the match's own map's current hash, so a re-exported map's matches go stale; the SQL freshness check (`stampCurrentSQL`) compares the full stamp with the published fingerprint and the match's map's hash in `map_geometry_hashes` (published by `encbuild`'s map-hash read during analysis, `store.PublishMapGeometryHash`, and by the export-time republish after promote — `cs2extract.go` `publishGeometryHashes`, which sets the run's `geometryChanged`), so a re-exported map's matches also read stale for metrics. A map with no published hash fails closed. The speed reads the match's own tick rate (a match fact, not a setting). A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `ComputeContextProgress`, so `AimFacts` reads current rows. Analysis takes no machine work token, only the compute slot — EXCEPT visibility analysis: a run whose `EncounterBuild` stamp is stale (it leases render geometry) takes ONE budget token before the slot (owner, 2026-12-14; `recomputeRunner` `runJob.visibility`, token-before-slot is the lock order), while a current match takes none. A recompute batch with stale builds runs them under that slot like any other member, and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes — POST-RELEASE; until the first release the value is frozen (see the versioning freeze).**
+- **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, raw door facts, raw smoke facts). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). The smoke cell rule (journal pairing `smokerule.Pair`, decode, growth and the HE carve `smokerule.MaterializeSmokeVoxels`, `smokerule.HEBlasts`) lives in `internal/smokerule` and is pure: encbuild calls it and does not import `internal/extract`. The replay's smoke cells are the same reconstruction, run by the analysis producer (`encbuild.ReplayRuleFacts`), so the import writes no cells. Its fingerprint is the `encounter_build` Analytic's composed fingerprint (plan WP-6.3, PD-11: that definition's script and config ARE the rule — its config inputs carry the sampling method id, the grid density and the timeline thresholds, bounds-checked against the registered `VIS_*` entries; `encbuild.LiveRuleSpec` reads the rule from the same catalog entry and `analytics.EncounterRuleFingerprint` composes the root), plus the `SMOKE_RADIUS` fallback, the tick-speed rule (`encounter.SpeedRuleCanonical`, input `tick_speed_rule`) and `encounter.BuildVersion` — `encounter.RuleCanonical` stays the build's round-trip self-description only. The Analysis Primitives visibility section still edits those five values; `AnalyticsService.SetAnalysisConfig` writes them into the Analytic's config through the ordinary definition transition (`saveEncounterRuleConfig`) before it publishes, so an edit stale-marks the built windows through the same stamp path. The stamp is the fingerprint plus the content hash of THIS match's map's render and door geometry (`analytics.EncounterBuildStamp`, written as `<fingerprint>:<geometry hash>`; `encounter.GeometryCache.ContentHash`). `encbuild.Stale` compares it with the match's own map's current hash, so a re-exported map's matches go stale; the SQL freshness check (`stampCurrentSQL`) compares the full stamp with the published fingerprint and the match's map's hash in `map_geometry_hashes` (published by `encbuild`'s map-hash read during analysis, `store.PublishMapGeometryHash`, and by the export-time republish after promote — `cs2extract.go` `publishGeometryHashes`, which sets the run's `geometryChanged`), so a re-exported map's matches also read stale for metrics. A map with no published hash fails closed. The speed reads the match's own tick rate (a match fact, not a setting). A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `ComputeContextProgress`, so `AimFacts` reads current rows. Analysis takes no machine work token, only the compute slot — EXCEPT visibility analysis: a run whose `EncounterBuild` stamp is stale (it leases render geometry) takes ONE budget token before the slot (owner, 2026-12-14; `recomputeRunner` `runJob.visibility`, token-before-slot is the lock order), while a current match takes none. A recompute batch with stale builds runs them under that slot like any other member, and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes — POST-RELEASE; until the first release the value is frozen (see the versioning freeze).**
 
 Bespoke deviation (declared in PRODUCT.md):
 
@@ -1215,7 +1279,7 @@ Canonical homes (extend these, don't fork them):
 | CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — Settings and MapPackPrompt both delegate; views own only their busy/progress/refresh rendering |
 | CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The run's OTHER signals are `rulesChanged` and `geometryChanged` (`ExtractAllOutcome`): `extractAll` kicks exactly one background recompute after the run when either is set — **Freshness**. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
-| Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every run that leases external resources (import jobs, asset map jobs, visibility analysis — any run that loads render geometry or extracts assets) takes ONE work token BEFORE the compute lock; an analysis run that leases nothing takes the compute slot only; token-before-slot is the lock order either way; nil budget = unbudgeted no-op (the test seam) |
+| Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every run that leases external resources (import jobs, asset map jobs, visibility analysis — any run that loads render geometry or extracts assets — and a definition run whose `budget_participates` says or derives ON) takes ONE work token BEFORE the compute lock; an analysis run that leases nothing takes the compute slot only; token-before-slot is the lock order either way; nil budget = unbudgeted no-op (the test seam) |
 | Shared metric SQL fragments | `internal/store/{clutch,kill,damage,player,rollup}_sql.go` + the `schemaFragments` table in `schema.go` — THE one copy of each shared piece of builtin SQL (the clutch CTE, the counted-kill CTE, the counted-damage pair, the player_stats column preamble, the per-match rollup open and close; the counted-kill fold's EK (counted kill), EKR (per-round kill count), AK (counted assist) and ROUND (round-grain kill) CTEs; the round-grain counted-damage pair). A seed expr holds the `{{…}}` placeholder; applySchema splices the text in, so the stored expr is the complete formula. Never re-type a copy in schema.sql |
 | Stored-value cell presentation | `frontend/src/lib/metricstate.js` `metricPresentation` (value, dash or state) — THE one mapping from a read to what a cell shows, used by the profile `cell` and the match `matchPres`; drawn by `components/MetricCell.svelte` as the stored number or a dot (blue pending, yellow no-data, red failed — the `chip` kind it returns is the red one only; a metric's state word is worn by the Builder's `StatusChip`, quantified with `metricProgressFrac`/`metricProgressStage`) |
 | Load that must not apply late | `frontend/src/lib/current.js` `whileCurrent` — the effect body for a load that depends on its inputs; `isCurrent()` gates the result. Never re-add a `let live = true` flag inline |
@@ -1230,7 +1294,7 @@ Canonical homes (extend these, don't fork them):
 | Bot exclusion (frontend twin) | `frontend/src/lib/players.js` — `isHuman` / `listedPlayers` (+ `isBotId` backstop for flagless rows: synthetic 0xFF ids are 20 digits, real SteamID64s 17) |
 | Replay bot presence | `lib/replay/playercard.js` `presentAt` — the ONE card-presence rule; the sole place a bot may list (while covering a disconnected same-side human) |
 | Bot identity | `extract.isBotKey` + `players.is_bot` — never the "Bot " name prefix |
-| Analysis-rule derived values | every rules-derived value is STORED at analyze time by `internal/analytics` ComputeContextProgress — trade kills (`trade_kill_tags`), trade opportunities (`match_trade_opps` + the forced provenance in `match_trade_forced_opps`), kill tags, round and side eco classes (`round_classifications` + `round_side_classes`), `player_round_stats`, `utility_events`, `utility_flash_blinds` (the one flash → blind pairing, `analytics.FlashPairs`), `grenade_links`, `event_zones` (written by the ZoneLinks derivation in ComputeContextProgress, stamped in `match_derivation_stamps`; a zone-set write deletes the map's ZoneLinks stamps so the recompute batch re-links them, and no read writes a linkage), the `player_career` rollup — read-time thresholding of rule outputs is forbidden (owner, 2026-11-12). Editing a rule value moves the published analysis fingerprints and bumps only the metrics whose `touched` holds one of the changed derivation's tables, plus their `metric_deps` dependents (`publishFingerprintsTx` → `tablesProducedBy` → `bumpRuleAffectedMetrics`); a CODE change to a derivation's inputs moves its fingerprint the same way (its `Version` bump is what the golden output pin reads), which sends the matches behind it to `RecomputeAll` and leaves the analysis-touching metrics behind for their next read |
+| Analysis-rule derived values | every rules-derived value is STORED at analyze time by `internal/analytics` ComputeContextProgress — trade kills and trade opportunities (the `trade_opps` definition's `lua_trade_opps_counts` / `lua_trade_opps_tags` / `lua_trade_opps_forced` outputs), kill tags, round and side eco classes (`round_classifications` + `round_side_classes`), `player_round_stats`, `utility_events`, `utility_flash_blinds` (the one flash → blind pairing, `analytics.FlashPairs`), `grenade_links`, `event_zones` (written by the ZoneLinks derivation in ComputeContextProgress, stamped in `match_derivation_stamps`; a zone-set write deletes the map's ZoneLinks stamps so the recompute batch re-links them, and no read writes a linkage) — read-time thresholding of rule outputs is forbidden (owner, 2026-11-12). Editing a rule value moves the published analysis fingerprints and bumps only the metrics whose `touched` holds one of the changed derivation's tables, plus their `metric_deps` dependents (`publishFingerprintsTx` → `tablesProducedBy` → `bumpRuleAffectedMetrics`); a CODE change to a derivation's inputs moves its fingerprint the same way (its `Version` bump is what the golden output pin reads), which sends the matches behind it to `RecomputeAll` and leaves the analysis-touching metrics behind for their next read |
 | Stored metric values | value reads `store.GetMetricValuesForMatch`/`GetMetricValuesForPlayer`/`GetMetricValuesForRound` (the three bound grains: match, career player, round) — THE reads (fresh rows only: a saved, unmodified definition reads stored; a dirty or unsaved draft has no rows — Preview refuses it until it is saved, `metricservice.go` `PreviewMetric`) + behind predicate `store.MetricCoverage` — ONE spelling (the fresh-row read and `GetMetricComputeState` run `metricValueFreshCond` verbatim; the read gate's `UnitFresh` and `LoadUnitCoverage`'s per-unit probes spell the same two axes — metric version and the match's derivation stamps against the published fingerprints) + state vocabulary `frontend/src/lib/metricstate.js` `metricPresentation` + `GetMetricComputeState` — the five Go words (failed, fresh, no-data, behind, disabled), with `processing` supplied by the progress feed, never by Go; stamps internal-only, no version ever reaches a render + save graph `store.SaveMetricWithDeps` — deps re-derived wholesale from the current expr, cycle rejection, rename splice, delete-blocked-while-referenced, cascade version bump. Definitions live in the `metrics` table (one baseline in `schema.sql`; `expr` is the macro form the editor shows and `run_expr` the expanded raw SQL that runs (`store.ExpandMetricMacros`, written by the save gate); result storage is by bound scope (`internal/store/metric_scope.go`); touched tables are derived at save — see **Metric pipeline** in the conventions) |
 | Metric sequence (every metric list) | `frontend/src/lib/metricorder.js` — THE default sequence: `resolveOrder` over the scope's fixed entries (`@Name`, `@Team`, `@Score`) and the catalog's metric names, by `DEFAULT_RANKS` and `FIXED_RANKS`. `inSequence` (metric-only) and `composedSequence` (merged) are its views, `DEFAULT_CARDS.profile` is the shipped career card set, and `rawItems`/`isRawId` derive the recorded-value offers. There is no user-chosen order, pinning, hiding or economy placement (ruling 33): every list composes through this module, and a view shows what its component shows |
 | Metric save gate | `internal/metrics` `CheckRawSave` (over `GateSQL`; `metricservice.go` forwards to it) — THE one validation (one read-only statement, no `CREATE VIEW`, every table on the metric-readable allowlist, touched tables derived), shared by the Builder's live check (`ValidateExpr`), save and preview; no call site re-validates |
@@ -1238,8 +1302,8 @@ Canonical homes (extend these, don't fork them):
 
 - **Domain rules live in one place:** the defuse-map rule (`mappack.IsMapName`,
   `^de_[a-z0-9_]+$`) is the one gate on map names; side-parity arithmetic in
-  `internal/rules` (Go only; pinned by `internal/rules/testdata/sideparity.json`, and Replay has no twin: it reads the stored `teams` rows); the trade window in the analytics pass
-  (`analytics.ComputeContextProgress` recomputes `trade_kill_tags`); the eco
+  `internal/rules` (the Go rule; pinned by `internal/rules/testdata/sideparity.json`; the `team_sides` Analytic Definition carries a Lua port of the same arithmetic, dual-run against the Go writer; Replay has no twin: it reads the stored `teams` rows); the trade window in the analytics pass
+  (`analytics.ComputeContextProgress` fences the `trade_opps` definition's publication); the eco
   buy class in `analytics.buyClass` via `Classify` (stored per round in
   `round_classifications` and per side in `round_side_classes`; the
   retired read-time fill `EconomyRows` survives only as the oracle in

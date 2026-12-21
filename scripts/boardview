@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""boardview - read-only local viewer for BOARD.json (the session work board).
+
+Run from the repo root with `make boardview`, or directly:
+  python3 scripts/boardview [--port N] [--board PATH]
+Then open http://127.0.0.1:8765/
+
+Items are shown in swimlanes (by status, or by stage via the toggle). Clicking
+an item shows its fields; for a queued item it also lists each blocker with
+its current status and whether it is still blocking. Each card shows a depth
+badge (dN): the longest chain of unfinished blockers above the item, computed
+in the page from the board ("d?" for a cycle). The page polls
+/api/board every 2 seconds and re-renders when BOARD.json's content changes.
+
+Board path: --board, else $SPECTRA_BOARD, else BOARD.json at the repo root
+(the checkout this script lives in; if that file is absent, as in a git
+worktree, the main checkout's root is used). Port: --port, else
+$SPECTRA_BOARDVIEW_PORT, else 8765.
+
+Read-only: the server only answers GET; it never writes BOARD.json.
+Stdlib only.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+DEFAULT_PORT = 8765
+
+
+def default_board_path():
+    env = os.environ.get("SPECTRA_BOARD")
+    if env:
+        return Path(env)
+    root = Path(__file__).resolve().parent.parent
+    local = root / "BOARD.json"
+    if local.exists():
+        return local
+    # A git worktree has no untracked session files; use the main checkout's.
+    try:
+        common = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        return Path(common).parent / "BOARD.json"
+    except (OSError, subprocess.CalledProcessError):
+        return local
+
+
+def read_board(path):
+    """Return the payload served at /api/board. Never raises."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        return {"ok": False, "path": str(path), "error": "cannot read board: %s" % e}
+    version = hashlib.sha1(text.encode("utf-8")).hexdigest()
+    try:
+        items = json.loads(text)
+    except json.JSONDecodeError as e:
+        return {"ok": False, "path": str(path), "version": version,
+                "error": "board is not valid JSON: %s" % e}
+    if not isinstance(items, list):
+        return {"ok": False, "path": str(path), "version": version,
+                "error": "board must be a JSON array"}
+    return {"ok": True, "path": str(path), "version": version, "items": items}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "boardview"
+
+    def do_GET(self):
+        route = self.path.split("?", 1)[0]
+        if route == "/":
+            self._send(200, "text/html; charset=utf-8", PAGE.encode("utf-8"))
+        elif route == "/api/board":
+            payload = read_board(self.server.board_path)
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self._send(200, "application/json; charset=utf-8", body)
+        else:
+            self._send(404, "text/plain; charset=utf-8", b"not found\n")
+
+    def _send(self, code, ctype, body):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):  # the 2s poll would flood the terminal
+        pass
+
+
+PAGE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>boardview</title>
+<style>
+:root { --fg:#1d1d1f; --muted:#6b6b70; --line:#d4d4da; --lane:#ededf1; --card:#fff; }
+* { box-sizing: border-box; }
+body { margin:0; font:13px/1.4 system-ui, sans-serif; color:var(--fg); height:100vh;
+       display:flex; flex-direction:column; background:#fafafa; }
+header { display:flex; align-items:center; gap:14px; padding:8px 12px;
+         border-bottom:1px solid var(--line); background:#fff; }
+header h1 { font-size:15px; margin:0; }
+#status { color:var(--muted); }
+#err { color:#b00020; font-weight:bold; }
+#path { color:var(--muted); font-size:11px; margin-left:auto; font-family:monospace; }
+main { display:flex; flex:1; min-height:0; }
+#lanes { flex:1; overflow:auto; padding:12px; display:grid;
+         grid-auto-flow:column; grid-auto-columns:minmax(220px, 1fr);
+         gap:12px; align-items:start; }
+.lane { background:var(--lane); border-radius:6px; padding:8px; }
+.lane h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em;
+           color:var(--muted); margin:0 0 8px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:5px;
+        padding:7px 8px; margin-bottom:6px; cursor:pointer; }
+.card:hover { border-color:#8a8a94; }
+.card.sel { outline:2px solid #2f6fdb; }
+.card .id { font-family:monospace; font-size:11px; color:var(--muted); }
+.card .t { margin-top:2px; }
+.badge { display:inline-block; font-size:11px; padding:0 5px; border-radius:3px;
+         background:#e2e2e8; margin:4px 4px 0 0; }
+.badge.blocked { background:#fde3bd; }
+.badge.owner { background:#f5c9c9; }
+.badge.cleared { background:#cfeed4; }
+.badge.depth { background:#dbe7fb; font-family:monospace; }
+#panel { width:390px; border-left:1px solid var(--line); background:#fff;
+         overflow:auto; padding:12px 14px; }
+#panel h2 { font-size:14px; margin:0 0 4px; }
+#panel h3 { font-size:12px; text-transform:uppercase; letter-spacing:.05em;
+            color:var(--muted); margin:16px 0 6px; }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:10px 0 0; }
+dt { color:var(--muted); }
+dd { margin:0; word-break:break-word; white-space:pre-wrap; }
+.blk { border:1px solid var(--line); border-left-width:4px; border-radius:4px;
+       padding:6px 8px; margin:5px 0; }
+.blk.blocking { border-left-color:#e09a2b; }
+.blk.cleared { border-left-color:#4fa15e; }
+.blk code { font-size:12px; }
+.blk[data-id] { cursor:pointer; }
+.muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>boardview</h1>
+  <label>Lanes
+    <select id="mode">
+      <option value="status">by status</option>
+      <option value="stage">by stage</option>
+    </select>
+  </label>
+  <span id="status">connecting...</span>
+  <span id="err"></span>
+  <span id="path"></span>
+</header>
+<main>
+  <div id="lanes"></div>
+  <aside id="panel"></aside>
+</main>
+<script>
+const LANES = {
+  status: { key: "status", order: ["queued", "running", "returned", "done"] },
+  stage:  { key: "stage",  order: ["research", "evaluate", "implement", "review", "integrate", "verify"] },
+};
+const state = { items: [], byId: {}, depth: {}, version: null, selected: null,
+                mode: localStorage.getItem("boardview.mode") || "status" };
+
+const $ = (id) => document.getElementById(id);
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function isOwner(b) { return typeof b === "string" && b.startsWith("owner:"); }
+
+// Resolve an item's blocked_by entries against the current board.
+// Done blockers are cleared; ids not on the board are treated as cleared
+// (scripts/board next does the same).
+function blockersOf(item) {
+  return (item.blocked_by || []).map((b) => {
+    if (isOwner(b)) {
+      return { raw: b, owner: true, question: b.slice("owner:".length).trim(), blocking: true };
+    }
+    const dep = state.byId[b];
+    if (!dep) return { raw: b, missing: true, blocking: false };
+    return { raw: b, dep, blocking: dep.status !== "done" };
+  });
+}
+
+function blockingCount(item) {
+  return blockersOf(item).filter((x) => x.blocking).length;
+}
+
+// Depth = length of the longest chain of unfinished blockers above an item.
+// No unfinished blockers -> 0; else 1 + max depth of its unfinished blockers.
+// An owner question is an unfinished blocker at depth 0. Ids not on the board
+// and done items are cleared. A cycle gives null ("?"), and so does anything
+// that depends on a cycle. `stack` holds the ids on the current path.
+function depthOf(id, stack) {
+  if (id in state.depth) return state.depth[id];
+  if (stack.has(id)) return null;
+  const it = state.byId[id];
+  stack.add(id);
+  let d = 0;
+  for (const b of it.blocked_by || []) {
+    let sub;
+    if (isOwner(b)) sub = 0;
+    else {
+      const dep = state.byId[b];
+      if (!dep || dep.status === "done") continue;
+      sub = depthOf(b, stack);
+      if (sub === null) { d = null; break; }
+    }
+    if (d !== null) d = Math.max(d, sub + 1);
+  }
+  stack.delete(id);
+  state.depth[id] = d;
+  return d;
+}
+
+function computeDepths() {
+  state.depth = {};
+  for (const id of Object.keys(state.byId)) depthOf(id, new Set());
+}
+
+function depthBadge(id) {
+  const d = state.depth[id];
+  return d === null || d === undefined
+    ? `<span class="badge depth" title="cycle in blocked_by">d?</span>`
+    : `<span class="badge depth">d${d}</span>`;
+}
+
+function render() {
+  const lane = LANES[state.mode] || LANES.status;
+  const groups = {};
+  for (const k of lane.order) groups[k] = [];
+  for (const it of state.items) {
+    const k = it[lane.key];
+    (groups[k] || (groups[k] = [])).push(it);
+  }
+  const keys = Object.keys(groups).filter((k) => lane.order.includes(k) || groups[k].length);
+  $("lanes").innerHTML = keys.map((k) => {
+    const cards = groups[k].map((it) => {
+      const sel = it.id === state.selected ? " sel" : "";
+      let badges = depthBadge(it.id) + `<span class="badge">${esc(it[lane.key === "status" ? "stage" : "status"])}</span>`;
+      if (it.status === "queued") {
+        const n = blockingCount(it);
+        if (n) badges += `<span class="badge blocked">blocked by ${n}</span>`;
+        else badges += `<span class="badge cleared">launchable</span>`;
+      }
+      if ((it.blocked_by || []).some(isOwner)) badges += `<span class="badge owner">owner question</span>`;
+      return `<div class="card${sel}" data-id="${esc(it.id)}">
+        <div class="id">${esc(it.id)}</div>
+        <div class="t">${esc(it.title)}</div>
+        <div>${badges}</div></div>`;
+    }).join("");
+    return `<section class="lane"><h2>${esc(k)} (${groups[k].length})</h2>${cards}</section>`;
+  }).join("");
+  renderPanel();
+}
+
+function blockerHtml(b) {
+  if (b.owner) {
+    return `<div class="blk blocking"><b>owner question</b> (blocking; never clears on its own)<br>${esc(b.question)}</div>`;
+  }
+  if (b.missing) {
+    return `<div class="blk cleared"><code>${esc(b.raw)}</code> is not on the board (cleared)</div>`;
+  }
+  const d = b.dep;
+  const state_ = b.blocking ? "blocking" : "cleared";
+  const label = b.blocking ? "blocking now" : "done, cleared";
+  return `<div class="blk ${state_}" data-id="${esc(d.id)}"><code>${esc(d.id)}</code>
+    <span class="badge">${esc(d.status)}</span> <span class="muted">${label}</span><br>${esc(d.title)}</div>`;
+}
+
+function renderPanel() {
+  const it = state.byId[state.selected];
+  if (!it) {
+    $("panel").innerHTML = `<p class="muted">Click an item to see its details. Queued items show what is blocking them.</p>`;
+    return;
+  }
+  const d = state.depth[it.id];
+  const dText = d === null || d === undefined ? "? (cycle in blocked_by)" : String(d);
+  let h = `<h2>${esc(it.title)}</h2>
+    <div class="muted"><code>${esc(it.id)}</code> · ${esc(it.status)} · ${esc(it.stage)}</div>
+    <p class="muted">Depth ${esc(dText)}: longest chain of unfinished blockers above this item (0 = none; owner questions count as a blocker at depth 0).</p>`;
+  const blks = blockersOf(it);
+  if (blks.length) {
+    const head = it.status === "queued" ? "Blockers" : "Blockers (item is not queued)";
+    h += `<h3>${head}</h3>`;
+    if (it.status === "queued") {
+      const n = blks.filter((b) => b.blocking).length;
+      h += `<p>${n ? n + " blocking now" : "Nothing blocking: launchable"}</p>`;
+    }
+    h += blks.map(blockerHtml).join("");
+  }
+  const rows = [];
+  for (const k of ["note", "doc", "agent", "worktree", "base"]) {
+    if (it[k] !== undefined && it[k] !== null && it[k] !== "") rows.push([k, it[k]]);
+  }
+  if (rows.length) {
+    h += `<h3>Fields</h3><dl>` + rows.map(([k, v]) =>
+      `<dt>${esc(k)}</dt><dd>${esc(typeof v === "string" ? v : JSON.stringify(v))}</dd>`).join("") + `</dl>`;
+  }
+  $("panel").innerHTML = h;
+}
+
+function apply(payload) {
+  state.items = payload.items.filter((it) => it && typeof it === "object");
+  state.byId = {};
+  for (const it of state.items) if (typeof it.id === "string") state.byId[it.id] = it;
+  computeDepths();
+  state.version = payload.version;
+  if (state.selected && !state.byId[state.selected]) state.selected = null;
+  render();
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/board", { cache: "no-store" });
+    const d = await r.json();
+    $("path").textContent = d.path || "";
+    if (!d.ok) {
+      $("err").textContent = d.error;
+      return;
+    }
+    $("err").textContent = "";
+    if (d.version !== state.version) apply(d);
+    $("status").textContent = `live · ${state.items.length} items · checked ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    $("err").textContent = "server unreachable";
+  }
+}
+
+$("mode").value = state.mode;
+$("mode").addEventListener("change", (e) => {
+  state.mode = e.target.value;
+  localStorage.setItem("boardview.mode", state.mode);
+  render();
+});
+function onPick(e) {
+  const el = e.target.closest("[data-id]");
+  if (!el) return;
+  state.selected = el.dataset.id;
+  render();
+}
+$("lanes").addEventListener("click", onPick);
+$("panel").addEventListener("click", onPick);
+
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>
+"""
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Read-only board viewer for BOARD.json.")
+    ap.add_argument("--port", type=int,
+                    default=int(os.environ.get("SPECTRA_BOARDVIEW_PORT", DEFAULT_PORT)))
+    ap.add_argument("--board", type=Path, default=None,
+                    help="BOARD.json path (default: $SPECTRA_BOARD or the repo root)")
+    args = ap.parse_args(argv)
+    board = args.board or default_board_path()
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as e:
+        print("boardview: cannot listen on 127.0.0.1:%d: %s" % (args.port, e), file=sys.stderr)
+        return 1
+    server.board_path = board
+    print("boardview: http://127.0.0.1:%d/  (board: %s)" % (args.port, board), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

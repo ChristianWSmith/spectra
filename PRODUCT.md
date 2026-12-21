@@ -102,6 +102,15 @@ differentiators:
   programming language, no database table or column, no developer
   shorthand. Metric expression text, the expression editor and the SQL
   console are power surfaces: they speak developer by design.
+- **Only ready matches count (owner, 2026-12-17):** a statistic whose
+  population is matches — a career total, a record, any aggregate over
+  the library — counts only matches whose analysis has committed
+  (`ready`). A match still queued, processing, or failed is absent from
+  that population: never a zero contribution, never a partial one. Every
+  such statistic shares one predicate, so the totals and the record can
+  never disagree about which matches count. Surfaces that show matches
+  as records (the library list, event rows) still show them whatever
+  their status — the rule governs statistics, not records.
 - **User-facing text is tiered by length:** common locations stay terse —
   short, but never lying or misleading; hints may run a little longer;
   anything longer than that demands a help button linking to the user

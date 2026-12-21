@@ -32,7 +32,7 @@ These are mechanical conventions of the Claude Code environment. Follow them alo
 - Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.
 - Treat unfamiliar files or changes as potential user work and investigate before deleting or overwriting them.
 - Prefer focused changes over unnecessary refactoring or scope expansion.
-- Implementers run only partial tests, the ones that cover their change. That is by design: it keeps rapid development fast, and implementers should not run the full suite. The exhaustive suite (`make test-full`, AGENTS.md) is the lead developer's responsibility and is **reserved for pushes to `main`** — not for every integration; see the tiering under *Git and integration ownership*.
+- Implementers run only partial tests, the ones that cover their change. That is by design: it keeps rapid development fast, and implementers should not run the full suite. The scoped run is computed, not guessed: `make test-auto-fast` selects what the change set reaches and prints every exclusion with its reason (AGENTS.md, *Automatic test selection*). The exhaustive suite (`make test-full`, AGENTS.md) is the lead developer's responsibility and is **reserved for pushes to `main`** — not for every integration; see the tiering under *Git and integration ownership*.
 
 ## Working relationship
 
@@ -353,6 +353,25 @@ need a ruling, set it back to `queued` with an `owner:` blocker and keep
 its `stage`. Remove done items once nothing lists them as a blocker. After
 a recovery, read the board before claiming the queue is empty.
 
+**Every work item you are given goes on the board — nothing may live only
+in your memory.** Record it the moment it is requested, whatever its size:
+a one-line fix, a follow-up someone mentioned in passing, a ruling you are
+waiting on. Once it is requested it is tracked here, so no work has to be
+remembered across turns: if it is not on `BOARD.json`, it does not exist
+for the next turn, for the recovery path, or for the owner.
+
+Manage the file through **`scripts/board`** rather than hand-editing the
+JSON: every write is validated (status/stage enums, unique ids, blocker
+references) and replaced atomically, so a bad edit cannot corrupt the
+board. High-level surface: `list` (all items), `next` (queued items whose
+blockers are all clear — run it before claiming the queue is empty),
+`show <id>`, `add <id> <title> stage=… [key=val…]`, `set <id> key=val…`
+(empty value clears the field; `blocked_by=a,b` is a comma list), `done`,
+`rm`, and `check` (full validation, exit 1 on errors). `SPECTRA_BOARD=
+<path>` points it at a scratch board for testing. Keep using the edit/
+write tools for the working doc — the script only guards the board's
+shape, not your wording.
+
 #### `WORKING-DOC.md`
 
 The consolidated record of the session's documents: owner rulings, design
@@ -383,12 +402,12 @@ work.
 ## Git and integration ownership
 
 - **Test scope is tiered — and the full suite is reserved for pushes.**
-  - **Subagents:** only the anchored tests covering their change. Never the full suite.
-  - **Lead, at integration:** *broader than a subagent's run, but narrowed to the layers the merged change touches* — plus their direct consumers, always through `scripts/heavy-test`, always `-run`-anchored inside a large package. A store change → `internal/store` with its fence/guard tests and direct consumers; a writeback change → `internal/writeback` with the store's writer/fence tests; a frontend change → the touched `npm test` area plus `npm run build`.
+  - **Subagents:** only the anchored tests covering their change. Never the full suite. `make test-auto-fast` is the default way to get that set — it selects from the change set, runs vet + lint first, and prints what it excluded and why; hand-pick only when you need a tighter anchor than it picks.
+  - **Lead, at integration:** *broader than a subagent's run, but narrowed to the layers the merged change touches* — plus their direct consumers, always through `scripts/heavy-test`, always `-run`-anchored inside a large package. A store change → `internal/store` with its fence/guard tests and direct consumers; a writeback change → `internal/writeback` with the store's writer/fence tests; a frontend change → the touched `npm test` area plus `npm run build`. `make test-auto` computes that scope for you at the broader profile (Go through the native test cache, frontend with the opaque tests always on); keep it under `scripts/heavy-test`, and `-run`-anchor by hand when you want it tighter than whole packages.
   - **Before a push to `main`:** the full suite, both modes, green.
 
   Why the full suite is not an integration gate: it has grown heavy enough that a run saturates the box (`internal/store` and `internal/metrics` each run ~1000 s *in parallel* with everything else), so what it tends to surface is load-sensitive failure in a timing assertion rather than a real regression — each one costing a full cycle to diagnose before you learn it was contention. An integration run scoped to the touched layers fails for the change, not for the load.
-- Before any push to `main`, the lead developer runs the full suite (`make -C src test-full`) and pushes only when it passes. There is no hook enforcing this; it is the lead's responsibility. Other branches need only the focused tests, so rapid development there stays fast. A full-suite failure is the lead developer's to fix, never an implementer's.
+- Before any push to `main`, the lead developer runs the full suite (`make -C src test-full`) and pushes only when it passes. There is no hook enforcing this; it is the lead's responsibility. Other branches need only the focused tests, so rapid development there stays fast. A full-suite failure is the lead developer's to fix, never an implementer's. `test-full` generates the Wails bindings itself (~2 s), so a worktree that has never been built no longer runs the whole suite and then fails on its last step.
 
 You own the integration process.
 
@@ -470,13 +489,24 @@ The user should be able to discuss an idea or request a change and trust you to 
 
 ### Phone notifications
 
-`spectra-notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`
-(default priority low) pushes to the owner's phone. You send it ONLY when
-you need the owner to make a ruling (name the decision in one line;
-priority `high`), in the same turn as the question. Pushes to `main`
-notify automatically — the bash hook sends what landed; never send that
-one yourself. Nothing else: no progress updates, finished waves, green
-suites or subagent reports.
+`scripts/notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`
+(default priority low) pushes to the owner's phone. Run it from the repo
+root: it takes its ntfy topic from the `SPECTRA_NTFY_TOPIC` environment
+variable, and on a machine without that variable it does nothing and never
+fails.
+
+The owner hears about exactly three things:
+
+1. **Pushes** — automatic: the bash hook sends one for every push, titled
+   with the branch that moved. Never send it yourself.
+2. **A ruling you need** — one line naming the decision, priority `high`,
+   in the same turn as the question.
+3. **A burndown update** — when `BOARD.json` changes materially (an item
+   completes, blocks or unblocks): one line per remaining item (id,
+   status, blocker), in the same turn as the board update.
+
+Nothing else: no progress updates, finished waves, green suites or
+subagent reports.
 
 When reporting completed work, briefly explain:
 - What was accomplished.

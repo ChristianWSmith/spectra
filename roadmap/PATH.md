@@ -274,7 +274,7 @@ Extensibility & CLI:
   open question; unscoped parity explicitly out.
   **2026-12-14: not done** — the only CLI is `spectra -import <path>`
   (`src/cli_extract.go`, `main.go`); `src/cmd/` holds dev tools only
-  (cs2find, deadscan, macroopt, thresholdgen), no `-list`/`-query`/
+  (cs2find, deadscan, thresholdgen), no `-list`/`-query`/
   `-report` flags.
 
 Advanced analytics ([stats-advanced](stats-advanced.md), aggregate L;

@@ -903,7 +903,7 @@ at the end of the section.
   (`detail_json.nearDist`, the nearest living teammate of the victim to
   the killer, −1 = nobody measurable) gated by the configured
   trade-opportunity distance — see `analytics.tradeOppCounts` (the
-  stored-count predicate; its counts are stored in `match_trade_opps`
+  stored-count predicate; its counts are stored in the `trade_opps` definition's `lua_trade_opps_counts` output
   and read as the `match_trade_rate` metric row; the former `missed_trades` row was removed).
   **Source** — https://leetify.com/blog/leetify-stats-glossary (2026-11-05).
 - **`weapon_fire` game-event payload (CS2)** — what each shot event

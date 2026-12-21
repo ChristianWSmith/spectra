@@ -51,8 +51,8 @@ today's tree.
 - **The `engagements` table is gone.** Opening/trade/untraded rows
   became `kill_tags` (kind opening|trade|…, with `distance` and
   `won_by`) plus `match_trade_opps` / `match_trade_forced_opps` /
-  `trade_kill_tags` (the `TradeOpps` derivation,
-  `internal/analytics/tradeopps.go` — the one trade predicate, window
+  `trade_kill_tags` (the `TradeOpps` derivation, now the `trade_opps`
+  Analytic Definition in `internal/analysisdefs/manifest.json` — the one trade predicate, window
   from `analysis_config`). Cite those, not `analytics/engagements.go`,
   when this report says "engagements".
 - **Distances:** `events.distance` still exists, and `kill_tags`
@@ -96,7 +96,7 @@ today's tree.
 detector has **already shipped** as `death_utility` (prices from
 extracted `equipment_prices`, not `models.UtilityPrice`); the
 `TradeOppMissed`/`store.GetCombatStats` proxies below are **gone**
-(the trade rule is `analytics/tradeopps.go` + `kill_tags`/
+(the trade rule is the `trade_opps` Analytic Definition + `kill_tags`/
 `match_trade_opps`); `internal/spatial` is **gone**; "new SQL consts
 beside KAST/K-D in `queries.go`" is now "new builtin metric seeds in
 `schema.sql`"; thresholds ride `internal/thresholds` +
@@ -134,8 +134,8 @@ Four detectors, one moments surface:
 ## Existing scaffolding to reuse
 
 **Corrections 2026-12-14:** `store.GetCombatStats` and
-`analytics/engagements.go` are **gone** (trade/opening rules live in
-`analytics/tradeopps.go` + `analytics/kill_tags.go`; the SQL
+`analytics/engagements.go` are **gone** (trade rule: the `trade_opps` Analytic
+Definition; opening/kill tags: `analytics/kill_tags.go`; the SQL
 `kastPerMatchSQL`/`kdPerMatchSQL` consts are retired to test oracles);
 `models.UtilityPrice` is **gone** (prices come from extracted
 `equipment_prices` via `models.UtilityPrices`); `internal/spatial` is

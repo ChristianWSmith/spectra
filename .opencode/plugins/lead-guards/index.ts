@@ -9,21 +9,24 @@
 //    names a missing path gets a warning appended (OpenCode's tool hook
 //    replaces input but cannot deny; the Claude hook blocks instead).
 // 2. Bash guards — `permission.evaluate` on `shell`: explicit adds of the
-//    session files and removals of live-board worktrees are denied;
+//    session files, removals of live-board worktrees, and removals of
+//    worktrees with a live process inside them are denied;
 //    force-push / reset --hard / clean -f ask the owner. The hook runs for
 //    allow and ask decisions, so it can flip either to deny/ask with a reason.
 // 3. Push notification — `tool.execute.after` on `shell`: a successful push
-//    that reached `main` sends the owner a phone notification with the
-//    pushed SHA and subject (fire-and-forget; a missing notifier is silent).
+//    sends the owner a phone notification naming the branch that moved, with
+//    the pushed SHA and subject (fire-and-forget; a missing notifier, or a
+//    machine without SPECTRA_NTFY_TOPIC, is silent).
 
-import { existsSync, readFileSync, realpathSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import { spawnSync } from "node:child_process"
 
 import { Plugin } from "@opencode/plugin"
 
-import { BOARD, bashDecision, gateDispatch, pushNotification } from "./guards.ts"
+import { BOARD, bashDecision, gateDispatch, procsInside, pushNotification } from "./guards.ts"
+import type { Proc } from "./guards.ts"
 
 /** Same contract as the Claude hooks' git(): "" on any failure. */
 function git(cwd: string, ...args: string[]): string {
@@ -83,6 +86,34 @@ function liveWorktrees(root: string): Record<string, string> {
   }
 }
 
+/** One /proc pass: every readable process's pid, cwd (readlink) and command line. Linux only; [] elsewhere. */
+function scanProcs(): Proc[] {
+  let names: string[] = []
+  try {
+    names = readdirSync("/proc")
+  } catch {
+    return []
+  }
+  const out: Proc[] = []
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue
+    let cwd: string
+    try {
+      cwd = readlinkSync(`/proc/${name}/cwd`)
+    } catch {
+      continue // gone, or not ours to read
+    }
+    let cmd = ""
+    try {
+      cmd = readFileSync(`/proc/${name}/cmdline`, "utf8").replace(/\0/g, " ").trim()
+    } catch {
+      /* no cmdline: keep the pid only */
+    }
+    out.push({ pid: Number(name), cwd, cmd: cmd || `[pid ${name}]` })
+  }
+  return out
+}
+
 export default Plugin.define({
   id: "lead-guards",
   async setup(ctx) {
@@ -105,7 +136,8 @@ export default Plugin.define({
     })
 
     // 2. Bash guards: deny session-file adds and live-worktree removals,
-    //    ask on destructive operations.
+    //    ask on destructive operations; a worktree with a live process inside
+    //    it cannot be removed.
     await ctx.permission.hook("evaluate", (event) => {
       if (event.action !== "shell") return
       const cmd = event.resources.map(String).join(" ")
@@ -113,13 +145,14 @@ export default Plugin.define({
       const decision = bashDecision(cmd, {
         liveWorktrees: liveWorktrees(root),
         resolvePath: makeResolvePath(root),
+        procsIn: (path) => procsInside(path, scanProcs(), [process.pid, process.ppid]),
       })
       if (decision.decision === "allow") return
       event.effect = decision.decision
       if (decision.reason) event.message = decision.reason
     })
 
-    // 3. Push notification: a successful push that reached main notifies.
+    // 3. Push notification: a successful push notifies with the branch it moved.
     await ctx.tool.hook("execute.after", (event) => {
       if (event.tool !== "shell" || event.status !== "completed") return
       const input = event.input
@@ -132,17 +165,24 @@ export default Plugin.define({
         .map((p) => p.text ?? "")
         .join("\n")
       const root = gitRoot(locationDir)
+      const rec = input as Record<string, unknown>
+      const cwd = typeof rec.workdir === "string" && rec.workdir ? rec.workdir : root
+      // The push ran in the shell's working directory; the plugin's own
+      // location may be another checkout, so resolve there first.
+      const at = (...args: string[]): string => git(cwd, ...args) || git(root, ...args)
       const note = pushNotification({
         cmd,
-        branch: git(root, "branch", "--show-current"),
+        branch: at("branch", "--show-current"),
         output,
-        remotes: git(root, "remote").split("\n").filter(Boolean),
-        sha: git(root, "rev-parse", "--short", "HEAD"),
-        subject: git(root, "log", "-1", "--format=%s"),
+        remotes: at("remote").split(/\s+/).filter(Boolean),
+        sha: at("rev-parse", "--short", "HEAD"),
+        subject: at("log", "-1", "--format=%s"),
       })
       if (!note) return
+      const notifier = join(root, "scripts", "notify-owner")
+      if (!existsSync(notifier)) return
       try {
-        const child = spawnSync("spectra-notify-owner", ["-t", note.title, "-m", note.message], {
+        const child = spawnSync(notifier, ["-t", note.title, "-m", note.message], {
           timeout: 15_000,
           stdio: "ignore",
         })
@@ -152,6 +192,25 @@ export default Plugin.define({
       }
     })
 
-    console.log(`[lead-guards] loaded: dispatch gate + bash guards + push notify for ${locationDir}`)
+    // 4. Question notification: any question put to the owner pings the phone,
+    //    so a waiting question is never silent (counterpart of the Claude
+    //    PreToolUse hook on AskUserQuestion in .claude/settings.json).
+    await ctx.tool.hook("execute.before", (event) => {
+      if (event.tool !== "question" && event.tool !== "AskUserQuestion") return
+      const root = gitRoot(locationDir)
+      const notifier = join(root, "scripts", "notify-owner")
+      if (!existsSync(notifier)) return
+      try {
+        spawnSync(
+          notifier,
+          ["-t", "Spectra: question waiting", "-m", "The lead has a question for you in the session.", "-p", "high"],
+          { timeout: 15_000, stdio: "ignore" },
+        )
+      } catch {
+        /* a missing notifier must never surface as a hook failure */
+      }
+    })
+
+    console.log(`[lead-guards] loaded: dispatch gate + bash guards + push notify + question notify for ${locationDir}`)
   },
 })

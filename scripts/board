@@ -1,0 +1,612 @@
+#!/usr/bin/env python3
+"""board — manage BOARD.json (the session work board) without hand-editing it.
+
+Usage:
+  scripts/board list                     all items: id, status, stage, blockers, title
+  scripts/board next                     queued items whose blockers are all clear
+  scripts/board show <id>                one item as JSON
+  scripts/board add <id> <title> stage=<s> [key=val ...]   add an item (stage required)
+  scripts/board set <id> key=val ...      update fields (empty val clears the field)
+  scripts/board done <id>                mark an item done (integrate: needs verified=<HEAD>)
+  scripts/board returned <id>            a worker handed back; integration not begun
+  scripts/board rm <id>                  remove an item
+  scripts/board check                    validate the whole file; exit 1 on errors
+  scripts/board reconcile <id> [<id> ...] record the running items the harness reports live
+
+Keys: status queued|running|returned|done · stage research|evaluate|implement|review|
+integrate|verify · blocked_by comma list (owner:… entries allowed) ·
+title note doc agent worktree base verified.
+
+Every write validates the whole board first and replaces the file
+atomically (temp file + os.replace), so a bad argument or a crash can
+never leave BOARD.json malformed. Validation enforces the status/stage
+enums, unique ids, string ids/titles and list-shaped blocked_by, and
+rejects blocked_by cycles among on-board items (self-loops included),
+rejects a running item with no agent (a worktree alone is not a live owner),
+and warns when a blocker id is not on the board (a removed item clears its
+blockers by rule — but a typo would too, so check warns).
+
+BOARD.json itself stays untracked (the repo guards block git add). The only
+git calls are read-only, and only `done` (directly or via set status=done)
+uses them: it refuses when the item's worktree has uncommitted changes or its
+branch is not in the integration branch (the main checkout's branch).
+SPECTRA_BOARD=<path> points it at a scratch file.
+
+Stall check: `reconcile` records which running items the harness reports live
+(the ids from the live-agent list at turn end; no ids = none live) in
+board-reconcile.json under the git common dir, with the board revision it saw.
+Each board write here bumps the revision in board-state.json (same dir); a
+hand edit of BOARD.json is one unrecorded write. A running item with an agent
+that the latest record does not list blocks the Stop hook until the lead
+reconciles again. A running item with no agent is refused by this script and
+reported as an orphan by the Stop hook. Only running item ids are accepted.
+"""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+STATUS = ("queued", "running", "returned", "done")
+STAGE = ("research", "evaluate", "implement", "review", "integrate", "verify")
+FIELDS = ("title", "status", "stage", "blocked_by", "note", "doc", "agent", "worktree", "base",
+          "verified")
+SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+STATE = "board-state.json"
+RECONCILE = "board-reconcile.json"
+
+USAGE = __doc__.split("Usage:\n", 1)[1].split("\n\n", 1)[0]
+
+
+def die(msg, code=2):
+    print("board: %s" % msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def board_file():
+    env = os.environ.get("SPECTRA_BOARD")
+    return Path(env) if env else Path(__file__).resolve().parent.parent / "BOARD.json"
+
+
+def load(path):
+    if not path.exists():
+        die("%s does not exist" % path, 1)
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        die("%s is not valid JSON: %s" % (path, e), 1)
+    if not isinstance(items, list):
+        die("%s must be a JSON array" % path, 1)
+    return items
+
+
+def validate(items):
+    """Return (errors, warnings) — errors block a write, warnings inform."""
+    errs, warns = [], []
+    if not isinstance(items, list):
+        return ["top level must be a JSON array"], []
+    ids = []
+    for i, it in enumerate(items):
+        if not isinstance(it, dict):
+            errs.append("item #%d is not an object" % i)
+            continue
+        ident = it.get("id")
+        if not isinstance(ident, str) or not ident:
+            errs.append("item #%d has no non-empty string id" % i)
+            continue
+        ids.append(ident)
+        if not isinstance(it.get("title"), str) or not it.get("title"):
+            errs.append("%s: missing title" % ident)
+        if it.get("status") not in STATUS:
+            errs.append("%s: bad status %r (want %s)" % (ident, it.get("status"), "|".join(STATUS)))
+        if it.get("stage") not in STAGE:
+            errs.append("%s: bad stage %r (want %s)" % (ident, it.get("stage"), "|".join(STAGE)))
+        bb = it.get("blocked_by")
+        if not isinstance(bb, list):
+            errs.append("%s: blocked_by must be a list" % ident)
+        ver = it.get("verified")
+        if ver not in (None, "") and not (isinstance(ver, str) and SHA_RE.match(ver)):
+            errs.append("%s: verified must be a hex commit SHA of 7-40 characters" % ident)
+        if it.get("status") == "running" and not (
+            isinstance(it.get("agent"), str) and it.get("agent").strip()
+        ):
+            errs.append("%s: status running needs an agent (a worktree alone is not enough)" % ident)
+    seen = set()
+    for ident in ids:
+        if ident in seen:
+            errs.append("duplicate id %r" % ident)
+        seen.add(ident)
+    for it in items:
+        if not isinstance(it, dict) or not isinstance(it.get("id"), str):
+            continue
+        bb = it.get("blocked_by")
+        if not isinstance(bb, list):
+            continue
+        for b in bb:
+            if not isinstance(b, str):
+                errs.append("%s: non-string blocker %r" % (it["id"], b))
+            elif not b.startswith("owner:") and b not in seen:
+                warns.append("%s: blocker %r is not on the board (a removed item clears it; a typo would too)" % (it["id"], b))
+    cycle = find_cycle(items, seen)
+    if cycle:
+        errs.append("blocked_by cycle: %s" % " -> ".join(cycle))
+    return errs, warns
+
+
+def find_cycle(items, on_board):
+    """Return one blocked_by cycle as [A, B, ..., A] (self-loop: [A, A]) or None.
+
+    Only edges between on-board items count: owner: entries and blockers
+    not on the board are not edges.
+    """
+    edges = {}
+    for it in items:
+        if not isinstance(it, dict) or not isinstance(it.get("id"), str):
+            continue
+        bb = it.get("blocked_by")
+        if not isinstance(bb, list):
+            continue
+        edges.setdefault(it["id"], [])
+        for b in bb:
+            if isinstance(b, str) and not b.startswith("owner:") and b in on_board:
+                edges[it["id"]].append(b)
+    done, path, on_path = set(), [], set()
+
+    def dfs(node):
+        path.append(node)
+        on_path.add(node)
+        for nxt in edges.get(node, ()):
+            if nxt in on_path:
+                return path[path.index(nxt):] + [nxt]
+            if nxt not in done:
+                found = dfs(nxt)
+                if found:
+                    return found
+        path.pop()
+        on_path.discard(node)
+        done.add(node)
+        return None
+
+    for start in edges:
+        if start not in done:
+            found = dfs(start)
+            if found:
+                return found
+    return None
+
+
+def write_json_atomic(path, obj, indent=None):
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".board-tmp.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(obj, f, indent=indent, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def common_dir(cwd):
+    """The git common dir for the repo holding cwd, or None outside git."""
+    rc, out = git_run(cwd, "rev-parse", "--git-common-dir")
+    if rc != 0 or not out:
+        return None
+    p = Path(out)
+    return p if p.is_absolute() else Path(cwd) / p
+
+
+def read_json_file(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def board_sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def load_state(common):
+    return read_json_file(common / STATE) or {}
+
+
+def board_revision(common, raw):
+    """Same rule as board-check.py: the recorded revision, plus 1 when the
+    file's bytes differ from the recorded sha (an unrecorded hand edit)."""
+    state = load_state(common)
+    rev = state.get("revision") if isinstance(state.get("revision"), int) else 0
+    if state.get("sha256") == board_sha(raw):
+        return rev
+    return rev + 1
+
+
+def bump_revision(path):
+    """Record one board write: the revision goes up and the sha is the new bytes."""
+    common = common_dir(path.parent)
+    if common is None:
+        return
+    state = load_state(common)
+    rev = state.get("revision") if isinstance(state.get("revision"), int) else 0
+    write_json_atomic(common / STATE, {"revision": rev + 1,
+                                       "sha256": board_sha(path.read_bytes())}, indent=2)
+
+
+def read_items_quietly(path):
+    """The board as it is on disk now, or None if it cannot be read as a list."""
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return items if isinstance(items, list) else None
+
+
+def burndown_lines(before, items):
+    """(lines, urgent) for the material changes from before to items: a status
+    change, a blocked_by change, or an added item that is done or returned."""
+    old = {it["id"]: it for it in before
+           if isinstance(it, dict) and isinstance(it.get("id"), str)}
+    lines, urgent = [], False
+    for it in items:
+        if not isinstance(it, dict) or not isinstance(it.get("id"), str):
+            continue
+        new_status = it.get("status")
+        bb = it.get("blocked_by") if isinstance(it.get("blocked_by"), list) else []
+        prev = old.get(it["id"])
+        if prev is None:
+            if new_status not in ("done", "returned"):
+                continue
+            old_status = "new"
+        else:
+            old_bb = prev.get("blocked_by") if isinstance(prev.get("blocked_by"), list) else []
+            if prev.get("status") == new_status and old_bb == bb:
+                continue
+            old_status = prev.get("status")
+        lines.append("Board: %s %s->%s (blocked_by: %s)"
+                     % (it["id"], old_status, new_status,
+                        ", ".join(str(b) for b in bb) or "none"))
+        if new_status == "returned" or any(str(b).startswith("owner:") for b in bb):
+            urgent = True
+    return lines, urgent
+
+
+def push_burndown(path, before, items):
+    """Best effort: push the material changes of one write through the repo's
+    scripts/notify-owner. Never raises and never changes the command's result."""
+    if before is None:
+        return
+    lines, urgent = burndown_lines(before, items)
+    notifier = path.parent / "scripts" / "notify-owner"
+    if not lines or not notifier.is_file():
+        return
+    try:
+        subprocess.run([str(notifier), "-t", "Spectra board",
+                        "-p", "high" if urgent else "low", "-m", "\n".join(lines)],
+                       cwd=str(path.parent), capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def save(path, items):
+    errs, warns = validate(items)
+    for w in warns:
+        print("board: warn: %s" % w, file=sys.stderr)
+    if errs:
+        for e in errs:
+            print("board: %s" % e, file=sys.stderr)
+        die("refusing to write an invalid board", 1)
+    before = read_items_quietly(path)
+    write_json_atomic(path, items, indent=2)
+    bump_revision(path)
+    push_burndown(path, before, items)
+
+
+def cmd_reconcile(path, ids):
+    items = load(path)
+    running = {it["id"] for it in items
+               if isinstance(it, dict) and it.get("status") == "running"
+               and isinstance(it.get("id"), str)}
+    bad = sorted({i for i in ids if i not in running})
+    if bad:
+        die("not running items on the board: %s" % ", ".join(bad), 1)
+    common = common_dir(path.parent)
+    if common is None:
+        die("reconcile needs the board inside a git repository", 1)
+    raw = path.read_bytes()
+    rev = board_revision(common, raw)
+    state = load_state(common)
+    if state.get("revision") != rev or state.get("sha256") != board_sha(raw):
+        write_json_atomic(common / STATE, {"revision": rev, "sha256": board_sha(raw)}, indent=2)
+    prev = read_json_file(common / RECONCILE) or {}
+    seq = prev.get("seq") if isinstance(prev.get("seq"), int) else 0
+    write_json_atomic(common / RECONCILE,
+                      {"seq": seq + 1, "revision": rev, "live": sorted(set(ids))}, indent=2)
+    print("board: reconciled %d live item(s) at revision %d (seq %d)"
+          % (len(set(ids)), rev, seq + 1))
+
+
+def find(items, ident):
+    for it in items:
+        if isinstance(it, dict) and it.get("id") == ident:
+            return it
+    die("no such item: %s" % ident, 1)
+
+
+def parse_fields(args, require=()):
+    """key=val args -> dict; None means 'clear this field'."""
+    out = {}
+    for a in args:
+        if "=" not in a:
+            die("expected key=val, got %r" % a)
+        k, v = a.split("=", 1)
+        if k not in FIELDS:
+            die("unknown key %r (allowed: %s)" % (k, ", ".join(FIELDS)))
+        if k in ("status", "stage", "title") and v == "":
+            die("%s cannot be empty" % k)
+        if k == "verified" and v != "" and not SHA_RE.match(v):
+            die("verified must be a hex commit SHA of 7-40 characters, got %r" % v)
+        if k == "blocked_by":
+            out[k] = [x.strip() for x in v.split(",") if x.strip()]
+        else:
+            out[k] = v if v != "" else None  # empty clears
+    for k in require:
+        if out.get(k) is None:
+            die("%s= is required" % k)
+    return out
+
+
+def apply_fields(item, fields):
+    for k, v in fields.items():
+        if v is None:
+            item.pop(k, None)
+        else:
+            item[k] = v
+
+
+def print_rows(rows):
+    widths = [max(len(r[i]) for r in rows) for i in range(4)]
+    for r in rows:
+        print("%-*s  %-*s  %-*s  %-*s  %s" % (widths[0], r[0], widths[1], r[1],
+                                              widths[2], r[2], widths[3], r[3], r[4]))
+
+
+def row_of(it):
+    if not isinstance(it, dict):
+        return ("?", "?", "?", "?", json.dumps(it))
+    blockers = ",".join(str(b) for b in (it.get("blocked_by") or [])) or "-"
+    return (str(it.get("id", "?")), str(it.get("status", "?")), str(it.get("stage", "?")),
+            blockers, str(it.get("title", "")))
+
+
+def cmd_list(items):
+    if not items:
+        print("board: empty")
+        return
+    print_rows([row_of(it) for it in items])
+
+
+def cmd_next(items):
+    status_of = {it["id"]: it.get("status") for it in items
+                 if isinstance(it, dict) and isinstance(it.get("id"), str)}
+    launch = []
+    for it in items:
+        if not isinstance(it, dict) or it.get("status") != "queued":
+            continue
+        blocked = False
+        for b in it.get("blocked_by") or []:
+            if not isinstance(b, str) or b.startswith("owner:"):
+                blocked = True  # owner questions never clear on their own
+            elif b in status_of and status_of[b] != "done":
+                blocked = True  # absent ids clear (removed item), done clears
+        if not blocked:
+            launch.append(it)
+    if not launch:
+        print("board: nothing launchable")
+        return
+    print_rows([row_of(it) for it in launch])
+
+
+def cmd_show(items, ident):
+    print(json.dumps(find(items, ident), indent=2, ensure_ascii=False))
+
+
+def cmd_add(path, args):
+    if len(args) < 2:
+        die("add needs <id> <title>")
+    ident, title = args[0], args[1]
+    items = load(path)
+    if any(isinstance(it, dict) and it.get("id") == ident for it in items):
+        die("id already on the board: %s" % ident, 1)
+    fields = parse_fields(args[2:], require=("stage",))
+    fields.setdefault("status", "queued")
+    item = {"id": ident, "title": title, "status": fields.pop("status"),
+            "stage": fields.pop("stage"), "blocked_by": fields.pop("blocked_by", [])}
+    apply_fields(item, fields)
+    if item["status"] == "done":
+        refuse_if_not_integrable(path, item)
+    items.append(item)
+    save(path, items)
+    print("board: added %s (%s/%s)" % (ident, item["status"], item["stage"]))
+
+
+def git_run(cwd, *args):
+    """Read-only git call: (exit code, stripped stdout); (1, "") if git cannot run."""
+    try:
+        r = subprocess.run(["git", "-C", str(cwd), *args],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return r.returncode, r.stdout.strip()
+
+
+def unlanded_reason(path, item):
+    """Why an item that is about to be marked done still has work outside the
+    integration branch, or None. Only an item with a worktree listed is checked:
+    that worktree's uncommitted changes and HEAD commit must both be in the
+    integration branch (the branch checked out in the main checkout)."""
+    wt = item.get("worktree")
+    if not isinstance(wt, str) or not wt.strip():
+        return None
+    if not os.path.isdir(wt):
+        return ("worktree %s is not on disk; restore it, or clear it "
+                "(worktree=) once its branch is verified in the integration branch" % wt)
+    rc, dirty = git_run(wt, "status", "--porcelain")
+    if rc != 0:
+        return "cannot read worktree %s with git status" % wt
+    if dirty:
+        return ("worktree %s has uncommitted changes; commit or discard them first" % wt)
+    rc, main = git_run(path.parent, "worktree", "list", "--porcelain")
+    listed = [l[len("worktree "):] for l in main.splitlines() if l.startswith("worktree ")]
+    rc1, target = git_run(listed[0], "branch", "--show-current") if listed else (1, "")
+    if rc1 != 0 or not target:
+        return "cannot determine the integration branch (the main checkout's branch)"
+    rc, head = git_run(wt, "rev-parse", "HEAD")
+    if rc != 0:
+        return "cannot read the HEAD of worktree %s" % wt
+    rc, _ = git_run(listed[0], "merge-base", "--is-ancestor", head, target)
+    if rc != 0:
+        return ("the branch of worktree %s has commits not in %s; merge it into %s first"
+                % (wt, target, target))
+    return None
+
+
+def refuse_if_unlanded(path, item):
+    reason = unlanded_reason(path, item)
+    if reason:
+        die("refusing to mark %s done: %s" % (item.get("id"), reason), 1)
+
+
+def refuse_if_unverified(item):
+    """An integrate-stage item may be marked done only when `verified` names
+    the HEAD of its worktree (prefix either way): a gate passed on that commit.
+    An item with no worktree has nothing to verify and is not checked."""
+    if item.get("stage") != "integrate":
+        return
+    wt = item.get("worktree")
+    if not isinstance(wt, str) or not wt.strip():
+        return
+    ver = item.get("verified")
+    rc, head = git_run(wt, "rev-parse", "HEAD")
+    head = head.lower()
+    if (rc == 0 and head and isinstance(ver, str) and ver
+            and (head.startswith(ver.lower()) or ver.lower().startswith(head))):
+        return
+    die("refusing to mark %s done: no passing gate recorded for its commit "
+        "(set verified=<sha> after lint and the full suite pass on that commit)"
+        % item.get("id"), 1)
+
+
+def refuse_if_not_integrable(path, item):
+    refuse_if_unlanded(path, item)
+    refuse_if_unverified(item)
+
+
+def cmd_set(path, args):
+    if len(args) < 2:
+        die("set needs <id> key=val ...")
+    items = load(path)
+    item = find(items, args[0])
+    fields = parse_fields(args[1:])
+    if fields.get("status") == "done":
+        candidate = dict(item)
+        apply_fields(candidate, fields)
+        refuse_if_not_integrable(path, candidate)
+    apply_fields(item, fields)
+    save(path, items)
+    print("board: updated %s" % args[0])
+
+
+def cmd_done(path, ident):
+    items = load(path)
+    refuse_if_not_integrable(path, find(items, ident))
+    for it in items:
+        if isinstance(it, dict) and it.get("id") == ident:
+            it["status"] = "done"
+    save(path, items)
+    print("board: %s done" % ident)
+
+
+def cmd_returned(path, ident):
+    items = load(path)
+    find(items, ident)
+    for it in items:
+        if isinstance(it, dict) and it.get("id") == ident:
+            it["status"] = "returned"
+            it["agent"] = ""
+    save(path, items)
+    print("board: %s returned (integration not begun)" % ident)
+
+
+def cmd_rm(path, ident):
+    items = load(path)
+    find(items, ident)
+    referrers = [it.get("id") for it in items
+                 if isinstance(it, dict) and ident in (it.get("blocked_by") or [])]
+    items = [it for it in items if not (isinstance(it, dict) and it.get("id") == ident)]
+    save(path, items)
+    if referrers:
+        print("board: warn: %s still listed as a blocker by %s (they now read as clear)"
+              % (ident, ", ".join(str(r) for r in referrers)), file=sys.stderr)
+    print("board: removed %s" % ident)
+
+
+def cmd_check(items):
+    errs, warns = validate(items)
+    for w in warns:
+        print("board: warn: %s" % w)
+    for e in errs:
+        print("board: %s" % e)
+    if errs:
+        sys.exit(1)
+    print("board: OK (%d items, %d warnings)" % (len(items), len(warns)))
+
+
+def main(argv):
+    if len(argv) < 1 or argv[0] in ("-h", "--help", "help"):
+        print("usage:\n" + USAGE)
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    path = board_file()
+    if cmd == "list":
+        cmd_list(load(path))
+    elif cmd == "next":
+        cmd_next(load(path))
+    elif cmd == "show":
+        if len(rest) != 1:
+            die("show needs <id>")
+        cmd_show(load(path), rest[0])
+    elif cmd == "add":
+        cmd_add(path, rest)
+    elif cmd == "set":
+        cmd_set(path, rest)
+    elif cmd == "done":
+        if len(rest) != 1:
+            die("done needs <id>")
+        cmd_done(path, rest[0])
+    elif cmd == "returned":
+        if len(rest) != 1:
+            die("returned needs <id>")
+        cmd_returned(path, rest[0])
+    elif cmd == "rm":
+        if len(rest) != 1:
+            die("rm needs <id>")
+        cmd_rm(path, rest[0])
+    elif cmd == "reconcile":
+        cmd_reconcile(path, rest)
+    elif cmd == "check":
+        cmd_check(load(path))
+    else:
+        die("unknown command %r (try --help)" % cmd)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

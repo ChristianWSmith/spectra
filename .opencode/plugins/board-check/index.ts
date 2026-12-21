@@ -33,13 +33,31 @@
 // - `background_tasks` (in-flight subagents) becomes: child sessions of this
 //   session currently between `session.execution.started` and its end event.
 
-import { existsSync, readFileSync, appendFileSync, realpathSync } from "node:fs"
-import { join } from "node:path"
+import { createHash } from "node:crypto"
+import { existsSync, readFileSync, appendFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs"
+import { isAbsolute, join } from "node:path"
 import { spawnSync } from "node:child_process"
 
 import { Plugin } from "@opencode/plugin"
 
-import { BOARD, DOC, boardState, checkBoard, nudgeText } from "./board.ts"
+import {
+  BOARD,
+  DOC,
+  OWNER_MARK,
+  OWNER_TITLE,
+  RECONCILE_FILE,
+  STATE_FILE,
+  boardRevision,
+  boardState,
+  checkBoard,
+  liveFromRecord,
+  nudgeText,
+  ownerFailureProblem,
+  ownerPushPlan,
+  ownerQuestions,
+} from "./board.ts"
+import type { BoardItem } from "./board.ts"
+import { procsInside } from "../lead-guards/guards.ts"
 
 /** Same contract as the Python hook's git(): "" on any failure. */
 function git(cwd: string, ...args: string[]): string {
@@ -50,6 +68,142 @@ function git(cwd: string, ...args: string[]): string {
   } catch {
     return ""
   }
+}
+
+/**
+ * Push each owner question not yet pushed through scripts/notify-owner -p high
+ * (port of board-check.py `sync_owner_pushes`). Returns the questions whose push
+ * failed; the marker under the git common dir keeps the pushed ones.
+ */
+function syncOwnerPushes(root: string, boardText: string): string[] {
+  let items: BoardItem[]
+  try {
+    items = JSON.parse(boardText) as BoardItem[]
+  } catch {
+    return [] // an invalid board is reported by checkBoard, not here
+  }
+  if (!Array.isArray(items)) return []
+  const commonDir = git(root, "rev-parse", "--git-common-dir")
+  const mark = commonDir ? join(root, commonDir, OWNER_MARK) : null
+  let pushed: string[] = []
+  if (mark && existsSync(mark)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(mark, "utf8"))
+      if (Array.isArray(parsed)) pushed = parsed.filter((q): q is string => typeof q === "string")
+    } catch {
+      pushed = []
+    }
+  }
+  const { push, keep } = ownerPushPlan(ownerQuestions(items), pushed)
+  const failed: string[] = []
+  const notifier = join(root, "scripts", "notify-owner")
+  for (const text of push) {
+    let ok = false
+    try {
+      const r = spawnSync(notifier, ["-t", OWNER_TITLE, "-p", "high", "-m", text.slice("owner:".length).trim()], {
+        timeout: 20_000,
+        stdio: "ignore",
+      })
+      ok = !r.error && r.status === 0
+    } catch {
+      ok = false
+    }
+    if (ok) keep.push(text)
+    else failed.push(text)
+  }
+  if (mark) {
+    try {
+      writeFileSync(mark, JSON.stringify(keep))
+    } catch {
+      /* an unwritable marker only means the next turn pushes again */
+    }
+  }
+  return failed
+}
+
+/** Same as git() but only the exit status: true when the command exits 0. */
+function gitOk(cwd: string, ...args: string[]): boolean {
+  try {
+    const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 10_000 })
+    return !r.error && r.status === 0
+  } catch {
+    return false
+  }
+}
+
+/** Same as Python's os.path.isdir(): an existing directory, not a file. */
+/** One /proc pass: every readable process's pid, cwd (readlink) and command line. Linux only; [] elsewhere. */
+function scanProcs(): Array<{ pid: number; cwd: string; cmd: string }> {
+  let names: string[] = []
+  try {
+    names = readdirSync("/proc")
+  } catch {
+    return []
+  }
+  const out: Array<{ pid: number; cwd: string; cmd: string }> = []
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue
+    let cwd: string
+    try {
+      cwd = readlinkSync(`/proc/${name}/cwd`)
+    } catch {
+      continue // gone, or not ours to read
+    }
+    let cmd = ""
+    try {
+      cmd = readFileSync(`/proc/${name}/cmdline`, "utf8").replace(/\0/g, " ").trim()
+    } catch {
+      /* no cmdline: keep the pid only */
+    }
+    out.push({ pid: Number(name), cwd, cmd: cmd || `[pid ${name}]` })
+  }
+  return out
+}
+
+/** Realpath-normalized worktree key, as lead-guards/guards.ts procsInside expects. */
+function procKey(p: string): string {
+  try {
+    return realpathSync(p).replace(/\/+$/, "") || "/"
+  } catch {
+    return p.replace(/\/+$/, "") || "/"
+  }
+}
+
+function isDir(p: string): boolean {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** A JSON object read from path, or undefined when absent or unreadable. */
+function readJsonFile(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The ids the latest reconcile record lists as live (port of board-check.py
+ * `live_ids`): the record counts only at the current board revision, computed
+ * from board-state.json and the sha256 of BOARD.json's bytes.
+ */
+function liveIdsFor(root: string, boardPath: string): string[] {
+  let raw: Buffer
+  try {
+    raw = readFileSync(boardPath)
+  } catch {
+    return []
+  }
+  const common = git(root, "rev-parse", "--git-common-dir")
+  if (common === "") return []
+  const dir = isAbsolute(common) ? common : join(root, common)
+  const sha = createHash("sha256").update(raw).digest("hex")
+  const revision = boardRevision(readJsonFile(join(dir, STATE_FILE)), sha)
+  return liveFromRecord(readJsonFile(join(dir, RECONCILE_FILE)), revision)
 }
 
 function gitRoot(cwd: string): string {
@@ -221,15 +375,37 @@ export default Plugin.define({
         if ((await sessionFacts(id))?.parent === sessionID) inFlight++
       }
 
+      const ownerFailed = boardText === null ? [] : syncOwnerPushes(root, boardText)
+
+      const mainCheckout = worktreePaths(root)[0]
       const result = checkBoard({
         tracked,
         boardExists,
         docExists,
         boardText,
         inFlight,
-        worktreeExists: (p) => existsSync(p),
+        worktreeExists: isDir,
+        mainBranch: mainCheckout ? git(mainCheckout, "branch", "--show-current") : "",
+        worktreeUnmerged: (worktree, base) => {
+          const head = git(worktree, "rev-parse", "HEAD")
+          return head !== "" && !gitOk(root, "merge-base", "--is-ancestor", head, base)
+        },
+        worktreeHead: (worktree) => git(worktree, "rev-parse", "HEAD"),
+        liveIds: boardExists ? liveIdsFor(root, boardPath) : [],
+        // One /proc scan, taken only when a done or queued worktree is asked about.
+        procsIn: (() => {
+          let procs: ReturnType<typeof scanProcs> | null = null
+          return (worktree: string) => {
+            procs ??= scanProcs()
+            return procsInside(procKey(worktree), procs, [process.pid, process.ppid])
+          }
+        })(),
       })
-      if (result.problems.length === 0) return
+      if (ownerFailed.length > 0) result.problems.push(ownerFailureProblem(ownerFailed))
+      if (result.problems.length === 0) {
+        if (result.notes.length > 0) console.log(`[board-check] ${result.notes.join(" | ")}`)
+        return
+      }
 
       nudgeCycle.set(sessionID, "awaiting")
       try {

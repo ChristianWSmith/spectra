@@ -5,6 +5,7 @@
  * Mirrors the Claude-side hooks so both harnesses enforce the same rules:
  * - `.claude/hooks/dispatch-gate.py`  → gateDispatch
  * - `.claude/hooks/bash-guards.py`    → bashDecision, pushNotification
+ * - `.claude/hooks/procscan.py`       → procsInside (live-process matching)
  */
 
 export const BOARD = "BOARD.json"
@@ -90,6 +91,35 @@ export interface BashOptions {
   /** realpath-normalized worktree path → live (queued/running) board item id. */
   liveWorktrees: Record<string, string>
   resolvePath: (token: string) => string
+  /**
+   * Live processes whose working directory is inside the given (resolved)
+   * path, as (pid, command line). Supplied by the host from one /proc scan.
+   */
+  procsIn: (path: string) => Array<{ pid: number; cmd: string }>
+}
+
+/** A process from a /proc scan: its pid, its cwd (readlink), and its command line. */
+export interface Proc {
+  pid: number
+  cwd: string
+  cmd: string
+}
+
+/**
+ * The processes whose cwd is `key` or below it, skipping `skip` pids (the
+ * hook's own process and its parent). `key` must already be realpath-normalized
+ * with no trailing slash. Mirror of procscan.py `inside`: a sibling such as
+ * /wt2 does not match /wt.
+ */
+export function procsInside(key: string, procs: Proc[], skip: number[] = []): Array<{ pid: number; cmd: string }> {
+  const prefix = key === "/" ? "/" : `${key}/`
+  const hits: Array<{ pid: number; cmd: string }> = []
+  for (const p of procs) {
+    if (skip.includes(p.pid)) continue
+    const cwd = p.cwd.replace(/\/+$/, "")
+    if (cwd === key || cwd.startsWith(prefix)) hits.push({ pid: p.pid, cmd: p.cmd })
+  }
+  return hits
 }
 
 function segments(cmd: string): string[] {
@@ -127,9 +157,31 @@ function checkWorktreeRemove(seg: string, opts: BashOptions): string | null {
   if (op !== "remove" && op !== "rm") return null // `worktree prune` is harmless
   const path = rest.slice(2).find((t) => !t.startsWith("-"))
   if (!path) return null
-  const id = opts.liveWorktrees[opts.resolvePath(path)]
+  const resolved = opts.resolvePath(path)
+  const id = opts.liveWorktrees[resolved]
   if (id) {
     return `${path} is listed on live board item ${id} — never remove a worktree an item still depends on. Finish the item (integrate and verify) or update ${BOARD} first.`
+  }
+  const hits = opts.procsIn(resolved)
+  if (hits.length > 0) {
+    return `${path} still has a live process inside it: ${hits.map((h) => `pid ${h.pid} (${h.cmd})`).join("; ")}. Stop those processes (or let them finish) before removing the worktree.`
+  }
+  return null
+}
+
+const DETACHED_MSG =
+  "Detached shell launches are blocked. Use the Bash tool's run_in_background option so the harness tracks the process and notifies on exit; do not background with & or nohup/setsid/disown."
+const DETACH_WORDS = ["nohup", "setsid", "disown"]
+
+/** Mirror of bash-guards.py check_detached: `( ... ) &`, a trailing or mid-line
+ *  `&` backgrounding a command, or nohup/setsid/disown as a command. Quoted
+ *  text is blanked first; `&&`, `>&`, `<&`, `&>`, `2>&1` are not standalone `&`. */
+function checkDetached(cmd: string): string | null {
+  const bare = cmd.replace(/'[^']*'|"[^"]*"/g, "''")
+  if (/(?<=[\s)])&(?![&>])/.test(bare)) return DETACHED_MSG
+  for (const seg of segments(cmd)) {
+    const words = seg.replace(/^[({\s]+/, "").split(/\s+/).filter(Boolean)
+    if (words.length > 0 && DETACH_WORDS.includes(words[0])) return DETACHED_MSG
   }
   return null
 }
@@ -160,6 +212,8 @@ export function bashDecision(cmd: string, opts: BashOptions): BashDecision {
     const reason = checkWorktreeRemove(seg, opts)
     if (reason) return { decision: "deny", reason }
   }
+  const detached = checkDetached(cmd)
+  if (detached) return { decision: "deny", reason: detached }
   for (const seg of segs) {
     const reason = checkDestructive(seg)
     if (reason) return { decision: "ask", reason }
@@ -178,7 +232,29 @@ export interface PushNotifyInput {
   subject: string
 }
 
-/** Port of bash-guards.py's PostToolUse notify decision. */
+/** Destination of the last `src -> dst` ref line git printed for the push. */
+function branchFromOutput(text: string): string {
+  let name = ""
+  for (const line of text.split("\n")) {
+    const m = /\s->\s(\S+)\s*$/.exec(line)
+    if (m) name = m[1]
+  }
+  return name.split(":").pop()!.replace(/^refs\/heads\//, "")
+}
+
+/**
+ * Which branch this push moved: the command's own ref, else the ref line git
+ * printed (the authority when the hook resolves git in another checkout),
+ * else the current branch.
+ */
+export function pushedBranch(refs: string[], remotes: string[], output: string, branch: string): string {
+  let rest = refs.filter((r) => !r.startsWith("-"))
+  if (rest.length > 0 && remotes.includes(rest[0])) rest = rest.slice(1)
+  if (rest.length > 0) return rest[0].split(":").pop()!.replace(/^refs\/heads\//, "")
+  return branchFromOutput(output) || branch
+}
+
+/** Port of bash-guards.py's PostToolUse notify decision: every successful push notifies. */
 export function pushNotification(input: PushNotifyInput): { title: string; message: string } | null {
   const t = input.cmd.split(/\s+/).filter(Boolean)
   const gi = t.indexOf("git")
@@ -189,18 +265,7 @@ export function pushNotification(input: PushNotifyInput): { title: string; messa
   if (/rejected|non-fast-forward|error:/i.test(input.output)) return null
   if (input.output.includes("Everything up-to-date")) return null
 
-  // What did the push target? No ref (or only a remote name) = the current
-  // branch; an explicit ref must be main (or main:…).
-  const refs = rest.slice(pi + 1).filter((x) => !x.startsWith("-"))
-  let targetsMain: boolean
-  if (refs.length === 0) {
-    targetsMain = input.branch === "main"
-  } else if (refs.length === 1 && input.remotes.includes(refs[0])) {
-    targetsMain = input.branch === "main"
-  } else {
-    targetsMain = refs.some((r) => r === "main" || r.endsWith(":main"))
-  }
-  if (!targetsMain) return null
+  const branch = pushedBranch(rest.slice(pi + 1), input.remotes, input.output, input.branch)
   if (!input.sha) return null
-  return { title: "Pushed to main", message: `${input.sha} ${input.subject}`.trim() }
+  return { title: branch ? `Pushed to ${branch}` : "Pushed", message: `${input.sha} ${input.subject}`.trim() }
 }

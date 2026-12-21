@@ -28,7 +28,10 @@ Everything else — the `git ls-files` untracked guard, the missing-board /
 invalid-board / shape checks, the ready · stale-running-worktree · deadlock
 checks (a running item is nudged only when the worktree it declares is gone —
 a paused subagent's live worktree never trips it; see board.ts for why the old
-running-vs-in-flight count comparison was removed), the reverse dispatch
+running-vs-in-flight count comparison was removed), running needs a live owner
+(a running item with no agent is an orphan, a running item with an agent that
+the reconcile record does not list is stalled), a done or queued item whose
+worktree still has a live process inside it, the reverse dispatch
 check (subagents in flight with no `running`
 item on the board — the board is the recovery record), and the exact
 wording of every reason — lives in `board.ts`, a direct port of the

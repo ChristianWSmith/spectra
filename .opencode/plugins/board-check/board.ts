@@ -10,8 +10,12 @@
 
 export const BOARD = "BOARD.json"
 export const DOC = "WORKING-DOC.md"
+/** Board revision state, under the git common dir: {"revision": R, "sha256": H}. */
+export const STATE_FILE = "board-state.json"
+/** Reconcile record, under the git common dir: {"seq": N, "revision": R, "live": [ids]}. */
+export const RECONCILE_FILE = "board-reconcile.json"
 
-const STATUSES = ["queued", "running", "done"] as const
+const STATUSES = ["queued", "running", "returned", "done"] as const
 
 export interface BoardItem {
   id?: unknown
@@ -34,10 +38,39 @@ export interface CheckInput {
    * (`index.ts`), because this module stays filesystem-free by contract.
    */
   worktreeExists: (path: string) => boolean
+  /**
+   * The integration branch: the one checked out in the main checkout ("" when
+   * it cannot be determined). Supplied by the host, like worktreeExists.
+   */
+  mainBranch: string
+  /**
+   * Does the worktree's HEAD have commits that are not an ancestor of `base`?
+   * Supplied by the host (read-only git). Only asked for existing worktrees.
+   */
+  worktreeUnmerged: (worktree: string, base: string) => boolean
+  /**
+   * The HEAD commit of a worktree ("" when unreadable). Supplied by the host
+   * (read-only git), like worktreeUnmerged. Only asked for existing worktrees.
+   */
+  worktreeHead: (worktree: string) => string
+  /**
+   * Ids the latest reconcile record lists as live (see liveFromRecord). Empty
+   * when there is no record or it is for an older board revision, so every
+   * running item with an agent is then stalled.
+   */
+  liveIds: string[]
+  /**
+   * Live processes whose working directory is inside the given worktree, as
+   * (pid, command line). Supplied by the host from one /proc scan (guards.ts
+   * procsInside); a host that cannot scan returns [].
+   */
+  procsIn: (worktree: string) => Array<{ pid: number; cmd: string }>
 }
 
 export interface CheckResult {
   problems: string[]
+  /** Non-blocking notes (e.g. owner rulings awaited); they never block the turn. */
+  notes: string[]
   /**
    * True when the final queue checks ran. Only that block appends
    * "Update BOARD.json before ending the turn." — the Claude hook's early
@@ -71,14 +104,44 @@ export function checkShape(items: unknown): string | null {
     seen.add(name)
     const status = (item as BoardItem).status
     if (!(STATUSES as readonly unknown[]).includes(status)) {
-      return `${name} has status ${repr(status)}; use queued, running or done`
+      return `${name} has status ${repr(status)}; use queued, running, returned or done`
     }
-    const blockers = (item as BoardItem).blocked_by ?? []
+    // Python's item.get("blocked_by", []): absent means [], null is an error.
+    const blockers = Object.hasOwn(item, "blocked_by") ? (item as BoardItem).blocked_by : []
     if (!Array.isArray(blockers) || !blockers.every((b) => typeof b === "string")) {
       return `${name}: blocked_by must be a list of strings`
     }
   }
   return null
+}
+
+/**
+ * The current board revision (port of board-check.py `board_revision`): the
+ * revision recorded in board-state.json, plus 1 when BOARD.json's sha256 is
+ * not the recorded one (a write that bypassed scripts/board).
+ */
+export function boardRevision(state: unknown, boardSha256: string): number {
+  const s = typeof state === "object" && state !== null ? (state as Record<string, unknown>) : {}
+  const rev = typeof s.revision === "number" && Number.isInteger(s.revision) ? s.revision : 0
+  return s.sha256 === boardSha256 ? rev : rev + 1
+}
+
+/**
+ * The ids a reconcile record lists as live, only when the record was written at
+ * `revision` (port of board-check.py `live_ids`). Any other record, or a malformed
+ * one, lists nothing.
+ */
+export function liveFromRecord(record: unknown, revision: number): string[] {
+  if (typeof record !== "object" || record === null) return []
+  const r = record as Record<string, unknown>
+  if (r.revision !== revision) return []
+  if (!Array.isArray(r.live) || !r.live.every((x) => typeof x === "string")) return []
+  return r.live as string[]
+}
+
+/** A non-empty string: an agent id or worktree path that is actually set. */
+function hasText(value: unknown): boolean {
+  return typeof value === "string" && value !== ""
 }
 
 function onOwner(item: BoardItem): boolean {
@@ -105,7 +168,7 @@ export function checkBoard(input: CheckInput): CheckResult {
         `${DOC} exists but ${BOARD} does not. Create ${BOARD} next to it and move any queue and worktree entries there (use [] if there are none).`,
       )
     }
-    return { problems, queueChecked: false }
+    return { problems, notes: [], queueChecked: false }
   }
 
   let items: unknown
@@ -118,7 +181,7 @@ export function checkBoard(input: CheckInput): CheckResult {
   }
   if (error) {
     problems.push(`${BOARD} is invalid: ${error}. Fix it, then re-check the board.`)
-    return { problems, queueChecked: false }
+    return { problems, notes: [], queueChecked: false }
   }
 
   const list = items as BoardItem[]
@@ -131,6 +194,48 @@ export function checkBoard(input: CheckInput): CheckResult {
       !onOwner(i) &&
       !(Array.isArray(i.blocked_by) && i.blocked_by.some((b) => openIds.has(b as string))),
   )
+
+  // Handed-back work is lead-owned: the worker has finished, so nothing is
+  // running, and integration must begin before the turn ends. Integration
+  // starts when the item moves to status=running stage=integrate.
+  const returned = list.filter((i) => i.status === "returned")
+  if (returned.length > 0) {
+    problems.push(
+      "Handed back but not integrated: " +
+        returned.map((i) => i.id).join(", ") +
+        ". Begin integration now: run `scripts/board set <id> status=running " +
+        "stage=integrate agent=<id>` (running needs an agent id), then merge the branch, run the scoped verification, " +
+        "and integrate or send it back.",
+    )
+  }
+
+  // Integration in progress but not landed: an item at stage=integrate whose
+  // worktree branch still has commits the integration branch lacks. Checked
+  // against git's own ancestry (read-only), so a merged branch never trips it.
+  // A LIVE integrator (status=running with an agent set) is mid-merge by design,
+  // so it is exempt; running with no agent is an orphan (caught elsewhere) and
+  // queued or returned at integrate still blocks.
+  const landing = list.filter(
+    (i) =>
+      (i.status === "queued" || i.status === "running") &&
+      i.stage === "integrate" &&
+      typeof i.worktree === "string" &&
+      i.worktree !== "" &&
+      input.worktreeExists(i.worktree) &&
+      !(i.status === "running" && hasText(i.agent)),
+  )
+  const base = input.mainBranch
+  const unmerged = base === "" ? [] : landing.filter((i) => input.worktreeUnmerged(i.worktree as string, base))
+  if (unmerged.length > 0) {
+    problems.push(
+      "Integration not merged: " +
+        unmerged.map((i) => i.id).join(", ") +
+        ". Each is at stage=integrate but its worktree branch has commits " +
+        "the integration branch does not have. Merge the branch, run the scoped " +
+        "verification, then mark it done; or send it back to its worker with " +
+        "`scripts/board set <id> status=running stage=implement`.",
+    )
+  }
 
   if (ready.length > 0) {
     problems.push(
@@ -177,6 +282,35 @@ export function checkBoard(input: CheckInput): CheckResult {
         "If the work is integrated and verified, mark it done — otherwise the worktree is the recovery record and should exist.",
     )
   }
+  // Orphan — a running item with no agent id has nothing that can be waiting on
+  // it: no subagent to report back. A worktree alone does not make it live
+  // (running needs a live owner), so it is reported here too. The count check
+  // below cannot see it (it counts subagents, not items).
+  const orphans = running.filter((i) => !hasText(i.agent))
+  if (orphans.length > 0) {
+    problems.push(
+      `Orphaned running item(s): ${orphans.map((i) => i.id).join(", ")}. Each is marked running ` +
+        "with no agent, so nothing can be waiting on it. Re-link it (set " +
+        "agent=<id>) if the work is live, or mark it: " +
+        "`scripts/board returned <id>` if a worker handed back, `scripts/board " +
+        "done <id>` if integrated, `scripts/board set <id> status=queued` if it " +
+        "never started.",
+    )
+  }
+  // Stall — a running item with an agent is stalled unless the latest reconcile
+  // record (written at the current board revision) lists it as live. Items with
+  // no agent are the orphan check's, not counted here.
+  const stalled = running.filter(
+    (i) => hasText(i.agent) && !input.liveIds.includes(i.id as string),
+  )
+  if (stalled.length > 0) {
+    problems.push(
+      `Stalled running item(s): ${stalled.map((i) => i.id).join(", ")}. The harness does not ` +
+        "report them live. Reconcile against the live-agent list, then re-launch the work or " +
+        "send it back with scripts/board set <id> status=running stage=implement, or mark it " +
+        "queued with a blocker.",
+    )
+  }
   // Direction B (inFlight > running) stays a plain count comparison: an
   // executing child session is ground truth — it is mid-turn right now, and
   // every dispatch must be recorded on the board.
@@ -190,6 +324,28 @@ export function checkBoard(input: CheckInput): CheckResult {
         `${BOARD} as a running item (a one-line item is fine) — the board is the recovery record.`,
     )
   }
+  // Live process in a retired or waiting worktree: a done or queued item whose
+  // worktree still has a process with its cwd inside it (the host's one scan).
+  const parked = list.filter(
+    (i) => (i.status === "done" || i.status === "queued") && hasText(i.worktree),
+  )
+  const leftovers: string[] = []
+  for (const i of parked) {
+    const hits = input.procsIn(i.worktree as string)
+    if (hits.length > 0) {
+      leftovers.push(
+        `${i.id} (${i.status}, ${i.worktree}): ` +
+          hits.map((h) => `pid ${h.pid} (${h.cmd})`).join("; "),
+      )
+    }
+  }
+  if (leftovers.length > 0) {
+    problems.push(
+      "Live process(es) still inside the worktree of a done or queued item: " +
+        leftovers.join("; ") +
+        ". Stop them, or wait for them to exit, before the worktree is retired.",
+    )
+  }
   if (queued.length > 0 && ready.length === 0 && running.length === 0 && !queued.some(onOwner)) {
     problems.push(
       "Every queued item is waiting on another queued item, so nothing can start: " +
@@ -197,10 +353,88 @@ export function checkBoard(input: CheckInput): CheckResult {
         ". Correct blocked_by so one of them can launch.",
     )
   }
-  return { problems, queueChecked: true }
+  // A queued item whose ONLY blockers are owner rulings is waiting on the owner:
+  // a note, never a block. Shown on every turn end, so a stale ruling stays visible.
+  const awaiting = queued.filter(
+    (i) => onOwner(i) && (i.blocked_by as string[]).every((b) => b.startsWith("owner:")),
+  )
+  const notes: string[] = []
+  if (awaiting.length > 0) {
+    const questions: string[] = []
+    for (const i of awaiting) {
+      for (const b of i.blocked_by as string[]) {
+        const q = b.slice("owner:".length).trim()
+        if (!questions.includes(q)) questions.push(q)
+      }
+    }
+    notes.push(
+      "Awaiting owner ruling: " + awaiting.map((i) => i.id).join(", ") +
+        " (" + questions.join("; ") + ")",
+    )
+  }
+  // Unverified integration: an item at stage=integrate (not done) with a live
+  // worktree whose HEAD is not the `verified` commit. The gate (lint and the
+  // full suite) has not been recorded on the commit being integrated. A note
+  // only: the integration-not-merged block above still governs blocking.
+  for (const i of list) {
+    if (i.status === "done" || i.stage !== "integrate") continue
+    if (typeof i.worktree !== "string" || i.worktree === "" || !input.worktreeExists(i.worktree)) continue
+    const head = input.worktreeHead(i.worktree).toLowerCase()
+    const ver = typeof i.verified === "string" ? i.verified.toLowerCase() : ""
+    if (head === "") continue
+    if (ver !== "" && (head.startsWith(ver) || ver.startsWith(head))) continue
+    notes.push(
+      `Unverified integration: ${i.id}; run lint and the full suite on ${head}, then set verified=${head}`,
+    )
+  }
+  return { problems, notes, queueChecked: true }
 }
 
 /** The reason pushed back into the session (Claude hook's `reason` field). */
+/** Title of the phone push for an owner ruling (matches board-check.py). */
+export const OWNER_TITLE = "Spectra: ruling needed"
+
+/** Name of the marker file, under the git common dir, that lists pushed rulings. */
+export const OWNER_MARK = "BOARD-OWNER-NOTIFIED.json"
+
+/**
+ * The exact `owner: ...` blocker texts on queued or running items, in board
+ * order (port of board-check.py `owner_questions`). Done and returned items
+ * are not asking the owner anything.
+ */
+export function ownerQuestions(items: BoardItem[]): string[] {
+  const out: string[] = []
+  for (const it of items) {
+    if (it.status !== "queued" && it.status !== "running") continue
+    if (!Array.isArray(it.blocked_by)) continue
+    for (const b of it.blocked_by) {
+      if (typeof b === "string" && b.startsWith("owner:") && !out.includes(b)) out.push(b)
+    }
+  }
+  return out
+}
+
+/**
+ * Split the asked questions by whether they were already pushed. `keep` is the
+ * new marker: pushed questions still asked (pruned to the current asks).
+ */
+export function ownerPushPlan(asked: string[], pushed: string[]): { push: string[]; keep: string[] } {
+  return {
+    push: asked.filter((q) => !pushed.includes(q)),
+    keep: asked.filter((q) => pushed.includes(q)),
+  }
+}
+
+/** The Stop-check problem for owner rulings whose phone push failed ("" = none). */
+export function ownerFailureProblem(failed: string[]): string {
+  if (failed.length === 0) return ""
+  return (
+    "Owner ruling not pushed to the phone: " + failed.join("; ") +
+    `. Run \`scripts/notify-owner -t "${OWNER_TITLE}" -p high -m <question>\` for each ` +
+    "and fix the notifier if it fails."
+  )
+}
+
 export function nudgeText(result: CheckResult): string {
   const head = result.problems.join(" ")
   return result.queueChecked ? `${head} Update ${BOARD} before ending the turn.` : head

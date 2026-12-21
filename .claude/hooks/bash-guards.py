@@ -7,14 +7,22 @@ PreToolUse decisions:
 - deny: `git worktree remove` of a worktree listed on a LIVE board item
   (BOARD.json is the recovery record — the lead retires worktrees at
   integration, never while an item is live);
+- deny: `git worktree remove` of a worktree that still has a live process
+  inside it (cwd in the worktree; the refusal names the PIDs and command
+  lines), so no worker is left running in a directory git is deleting;
+- deny: a detached shell launch (`( ... ) &`, a trailing `&`, nohup / setsid /
+  disown) — background work uses the Bash tool's run_in_background option so
+  the harness tracks it and notifies on exit;
 - ask: destructive repository operations (`git push --force`, `git reset
   --hard`, `git clean -f...`) — the lead may not perform destructive
   operations without authorization, so the owner is asked.
 
 PostToolUse:
-- a successful `git push` that reached `main` sends the owner a phone
-  notification (`spectra-notify-owner`) with the pushed SHA and subject —
-  the lead no longer has to remember to do it in the same turn.
+- a successful `git push` sends the owner a phone notification
+  (`scripts/notify-owner`, which reads its ntfy topic from
+  SPECTRA_NTFY_TOPIC and is silent without it) naming the branch that
+  moved, with the pushed SHA and subject — the lead no longer has to
+  remember to do it in the same turn.
 
 Never fails a command: denies use exit 2, asks use the documented JSON
 permissionDecision, everything else exits 0.
@@ -25,6 +33,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import procscan
 
 BOARD = "BOARD.json"
 DOC = "WORKING-DOC.md"
@@ -130,6 +140,32 @@ def check_worktree_remove(seg, root):
         return (f"{path} is listed on live board item {live[key]} — never "
                 "remove a worktree an item still depends on. Finish the item "
                 "(integrate and verify) or update BOARD.json first.")
+    hits = procscan.inside(key, procscan.scan(), skip=(os.getpid(), os.getppid()))
+    if hits:
+        return (f"{path} still has a live process inside it: "
+                f"{procscan.describe(hits)}. Stop those processes (or let them "
+                "finish) before removing the worktree.")
+    return None
+
+
+DETACHED_MSG = ("Detached shell launches are blocked. Use the Bash tool's "
+                "run_in_background option so the harness tracks the process and "
+                "notifies on exit; do not background with & or nohup/setsid/disown.")
+DETACH_WORDS = ("nohup", "setsid", "disown")
+
+
+def check_detached(cmd):
+    """Deny a detached launch: `( ... ) &`, a trailing or mid-line `&` that
+    backgrounds a command, or nohup/setsid/disown as a command. Quoted text is
+    blanked first so `echo "a & b"` is not a launch; `&&`, `>&`, `<&`, `&>`,
+    `2>&1` are not standalone `&` and pass."""
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", "''", cmd)
+    if re.search(r"(?<=[\s)])&(?![&>])", bare):
+        return DETACHED_MSG
+    for s in segments(cmd):
+        words = s.lstrip("({ ").split()
+        if words and words[0] in DETACH_WORDS:
+            return DETACHED_MSG
     return None
 
 
@@ -167,6 +203,9 @@ def pre(event):
         reason = check_worktree_remove(seg, root)
         if reason:
             deny(reason)
+    reason = check_detached(cmd)
+    if reason:
+        deny(reason)
     for seg in segments(cmd):
         reason = check_destructive(seg)
         if reason:
@@ -174,13 +213,41 @@ def pre(event):
     sys.exit(0)
 
 
-def notify(title, message):
+def notify(root, title, message):
+    script = root / "scripts" / "notify-owner"
+    if not script.is_file():
+        return  # no notifier in this checkout — never a hook failure
     try:
         subprocess.run(
-            ["spectra-notify-owner", "-t", title, "-m", message],
+            [str(script), "-t", title, "-m", message],
             capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
         pass  # a missing notifier must never surface as a hook failure
+
+
+def branch_from_output(text):
+    """Destination of the last `src -> dst` ref line git printed for the push."""
+    name = ""
+    for line in text.splitlines():
+        m = re.search(r"\s->\s(\S+)\s*$", line)
+        if m:
+            name = m.group(1)
+    return name.split(":")[-1].removeprefix("refs/heads/")
+
+
+def pushed_branch(refs, remotes, text, cwd, root):
+    """Which branch this push moved: the command's own ref, else the ref line
+    git printed (the authority when the hook's cwd is another checkout), else
+    the current branch of the working directory."""
+    rest = [r for r in refs if not r.startswith("-")]
+    if rest and rest[0] in remotes:
+        rest = rest[1:]
+    if rest:
+        return rest[0].split(":")[-1].removeprefix("refs/heads/")
+    from_output = branch_from_output(text)
+    if from_output:
+        return from_output
+    return git(cwd, "branch", "--show-current") or git(root, "branch", "--show-current")
 
 
 def post(event):
@@ -195,15 +262,15 @@ def post(event):
         failed = bool(resp.get("isError"))
     elif isinstance(resp, str):
         out = resp
-    if failed or "Everything up-to-date" in out:
+    if failed or "Everything up-to-date" in out + err:
         sys.exit(0)
     if re.search(r"rejected|non-fast-forward|error:", err + out, re.I):
         sys.exit(0)
 
     cwd = event.get("cwd") or "."
-    branch = git(cwd, "branch", "--show-current")
+    root = Path(git(cwd, "rev-parse", "--show-toplevel") or cwd)
     # What did the push target? No ref (or only a remote name) = the current
-    # branch; an explicit ref must be main (or main:…).
+    # branch; an explicit ref names it (`main`, `HEAD:main`, `feat:feat`).
     tokens = cmd.split()
     gi = tokens.index("git")
     rest = tokens[gi + 1:]
@@ -211,19 +278,13 @@ def post(event):
         sys.exit(0)
     after = rest[rest.index("push") + 1:]
     refs = [t for t in after if not t.startswith("-")]
-    remotes = git(cwd, "remote").split()
-    if not refs:
-        targets_main = branch == "main"
-    elif len(refs) == 1 and refs[0] in remotes:
-        targets_main = branch == "main"
-    else:
-        targets_main = any(r == "main" or r.endswith(":main") for r in refs)
-    if not targets_main:
-        sys.exit(0)
-    sha = git(cwd, "rev-parse", "--short", "HEAD")
-    subject = git(cwd, "log", "-1", "--format=%s")
+    remotes = git(cwd, "remote").split() or git(root, "remote").split()
+    branch = pushed_branch(refs, remotes, out + "\n" + err, cwd, root)
+    sha = git(cwd, "rev-parse", "--short", "HEAD") or git(root, "rev-parse", "--short", "HEAD")
+    subject = git(cwd, "log", "-1", "--format=%s") or git(root, "log", "-1", "--format=%s")
     if sha:
-        notify("Pushed to main", f"{sha} {subject}".strip())
+        title = f"Pushed to {branch}" if branch else "Pushed"
+        notify(root, title, f"{sha} {subject}".strip())
     sys.exit(0)
 
 

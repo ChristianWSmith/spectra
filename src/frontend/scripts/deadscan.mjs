@@ -17,6 +17,7 @@
 // to clear one: there is no exception list, allowlist or name list.
 import fs from 'node:fs'
 import path from 'node:path'
+import { walk, readText, resolveSpecIn, depsIn } from './modgraph.mjs'
 
 const root = path.resolve(process.cwd())
 const srcDir = path.join(root, 'src')
@@ -30,53 +31,21 @@ function finding(section, line) {
   findings.set(section, (findings.get(section) ?? 0) + 1)
 }
 
-function walk(dir, out = [], exts = /\.(m?js|svelte|ts)$/) {
-  if (!fs.existsSync(dir)) return out
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', 'bindings'].includes(e.name)) continue
-    const p = path.join(dir, e.name)
-    if (e.isDirectory()) walk(p, out, exts)
-    else if (exts.test(e.name)) out.push(p)
-  }
-  return out
-}
-
 const srcFiles = walk(srcDir)
 // Generated builtin sources embed Svelte text as strings; skip them for import analysis.
 const isGenerated = (f) => f.includes(`${path.sep}generated${path.sep}`)
 const testFiles = walk(testDir)
 const isTest = (f) => testFiles.includes(f) || /\.test\.js$/.test(f)
-const text = new Map([...srcFiles, ...testFiles].map((f) => [f, fs.readFileSync(f, 'utf8')]))
+const text = readText([...srcFiles, ...testFiles])
 const rel = (f) => path.relative(root, f)
 
-function resolveSpec(from, spec) {
-  if (!spec.startsWith('.')) return null
-  const base = path.resolve(path.dirname(from), spec)
-  for (const c of [base, `${base}.js`, `${base}.mjs`, `${base}.svelte`, path.join(base, 'index.js')])
-    if (text.has(c)) return c
-  return null
-}
+// The one resolver lives in modgraph.mjs (shared with test-select.mjs); it
+// closes over this index.
+const resolveSpec = (from, spec) => resolveSpecIn(text, from, spec)
 
 // ---- 1. reachability from the app entry ----
 const edges = new Map()
-const specRes = [
-  /(?:^|[\s;])(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]/gm,
-  /(?:^|[\s;])import\s*['"]([^'"]+)['"]/gm,
-  /import\(\s*['"]([^'"]+)['"]\s*\)/g,
-  /new URL\(\s*['"]([^'"]+)['"]/g,
-]
-for (const f of text.keys()) {
-  const deps = []
-  for (const re of specRes) {
-    let m
-    re.lastIndex = 0
-    while ((m = re.exec(text.get(f)))) {
-      const r = resolveSpec(f, m[1])
-      if (r) deps.push(r)
-    }
-  }
-  edges.set(f, deps)
-}
+for (const f of text.keys()) edges.set(f, depsIn(text, f).resolved)
 const reach = new Set()
 const stack = [path.join(srcDir, 'main.js')]
 while (stack.length) {

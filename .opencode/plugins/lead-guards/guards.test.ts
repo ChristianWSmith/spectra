@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { bashDecision, formatDeadline, gateDispatch, pushNotification } from "./guards.ts"
+import { bashDecision, formatDeadline, gateDispatch, procsInside, pushNotification } from "./guards.ts"
 
 // Local-time construction keeps date/time machine-independent; only the tz
 // abbreviation varies by machine, so it is asserted as non-empty.
@@ -59,9 +59,10 @@ test("gateDispatch: missing worktree warns; existing and placeholder do not", ()
   assert.ok(!placeholder.includes("WARNING"))
 })
 
-const opts = (live: Record<string, string> = {}) => ({
+const opts = (live: Record<string, string> = {}, procs: Array<{ pid: number; cmd: string }> = []) => ({
   liveWorktrees: live,
   resolvePath: (t: string) => t,
+  procsIn: () => procs,
 })
 
 test("bashDecision: session-file adds are denied, ordinary adds allowed", () => {
@@ -84,6 +85,29 @@ test("bashDecision: removing a live-board worktree is denied", () => {
   assert.equal(bashDecision("git worktree list", opts(live)).decision, "allow")
 })
 
+test("bashDecision: a worktree with a live process inside it cannot be removed", () => {
+  const procs = [{ pid: 4242, cmd: "node server.js" }]
+  const d = bashDecision("git worktree remove /wt/c", opts({}, procs))
+  assert.equal(d.decision, "deny")
+  assert.match(d.reason ?? "", /still has a live process inside it: pid 4242 \(node server\.js\)/)
+  assert.equal(bashDecision("git worktree remove /wt/c", opts()).decision, "allow")
+})
+
+test("procsInside: the path and what is below it match; siblings and parents do not", () => {
+  const procs = [
+    { pid: 10, cwd: "/wt", cmd: "vim a.txt" },
+    { pid: 11, cwd: "/wt/sub", cmd: "go test" },
+    { pid: 12, cwd: "/wt2", cmd: "sleep 9" },
+    { pid: 13, cwd: "/main", cmd: "bash" },
+    { pid: 14, cwd: "/wt", cmd: "self" },
+  ]
+  assert.deepEqual(procsInside("/wt", procs, [14]), [
+    { pid: 10, cmd: "vim a.txt" },
+    { pid: 11, cmd: "go test" },
+  ])
+  assert.deepEqual(procsInside("/wt/none", procs), [])
+})
+
 test("bashDecision: destructive operations ask", () => {
   assert.equal(bashDecision("git push -f origin main", opts()).decision, "ask")
   assert.equal(bashDecision("git push --force-with-lease origin main", opts()).decision, "ask")
@@ -94,24 +118,78 @@ test("bashDecision: destructive operations ask", () => {
   assert.equal(bashDecision("rm -rf /", opts()).decision, "allow") // not git's business
 })
 
+test("bashDecision: detached shell launches are denied with the shared message", () => {
+  const msg =
+    "Detached shell launches are blocked. Use the Bash tool's run_in_background option so the harness tracks the process and notifies on exit; do not background with & or nohup/setsid/disown."
+  const denied = [
+    "( sleep 600; ./run-suite.sh ) &",
+    "(sleep 600; ./run-suite.sh)&",
+    "nohup ./run-suite.sh > out.log 2>&1",
+    "setsid ./run-suite.sh",
+    "make test && disown %1",
+    "./run-suite.sh &",
+    "./run-suite.sh > out.log 2>&1 &",
+    "./run-suite.sh &   ",
+    "sleep 9 & echo started",
+  ]
+  for (const cmd of denied) {
+    const d = bashDecision(cmd, opts())
+    assert.equal(d.decision, "deny", cmd)
+    assert.equal(d.reason, msg, cmd)
+  }
+})
+
+test("bashDecision: normal commands, &&, 2>&1, >&, &> and quoted & are allowed", () => {
+  const allowed = [
+    "go test ./...",
+    "make build && make test",
+    "make build || echo failed",
+    "cat file | grep x",
+    "go test ./... 2>&1 | tail -20",
+    "go test ./... >&2",
+    "go test ./... &> out.log",
+    "cat <&3",
+    "git status",
+    'echo "R&D notes"',
+    "echo 'a & b'",
+  ]
+  for (const cmd of allowed) assert.equal(bashDecision(cmd, opts()).decision, "allow", cmd)
+})
+
+test("bashDecision: run_in_background is not a command string, so the sanctioned route passes", () => {
+  // The Bash tool's own flag is not part of the command; the command is plain.
+  assert.equal(bashDecision("./run-suite.sh", opts()).decision, "allow")
+})
+
 test("bashDecision: a deny in an early segment beats an ask in a later one", () => {
   assert.equal(bashDecision("git add BOARD.json && git push -f origin main", opts()).decision, "deny")
 })
 
-test("pushNotification: only a successful push that reached main notifies", () => {
+test("pushNotification: every successful push notifies, naming the branch it moved", () => {
   const base = { branch: "main", output: "main -> main", remotes: ["origin"], sha: "abc1234", subject: "feat: thing" }
   assert.deepEqual(pushNotification({ ...base, cmd: "git push origin main" }), {
     title: "Pushed to main",
     message: "abc1234 feat: thing",
   })
-  // no ref (or only a remote name) = the current branch, which is main
-  assert.ok(pushNotification({ ...base, cmd: "git push" }))
-  assert.ok(pushNotification({ ...base, cmd: "git push -u origin" }))
-  assert.ok(pushNotification({ ...base, cmd: "git push origin HEAD:main" }))
-  // an explicit non-main ref never notifies, even from main
-  assert.equal(pushNotification({ ...base, cmd: "git push origin feature" }), null)
-  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push" }), null)
-  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push origin" }), null)
+  // an explicit ref names the branch, remote first or not
+  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push origin feature" })?.title, "Pushed to feature")
+  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push -u origin feature" })?.title, "Pushed to feature")
+  assert.equal(pushNotification({ ...base, branch: "feature", cmd: "git push HEAD:main" })?.title, "Pushed to main")
+  // a bare remote name is not a ref — the branch itself still names it
+  assert.equal(pushNotification({ ...base, branch: "feature", output: "", cmd: "git push -u origin" })?.title, "Pushed to feature")
+  // no ref: the ref line git printed is the authority (the hook's own checkout
+  // may be another one), and only then does the current branch fall back
+  assert.equal(
+    pushNotification({ ...base, branch: "main", output: "  a1b2c3d..e4f5a6b  better-ntfy -> better-ntfy", cmd: "git push" })?.title,
+    "Pushed to better-ntfy",
+  )
+  assert.equal(
+    pushNotification({ ...base, branch: "better-ntfy", output: "* [new branch]      better-ntfy -> better-ntfy", cmd: "git push" })?.title,
+    "Pushed to better-ntfy",
+  )
+  assert.equal(pushNotification({ ...base, branch: "feature", output: "", cmd: "git push" })?.title, "Pushed to feature")
+  assert.equal(pushNotification({ ...base, output: "", cmd: "git push" })?.title, "Pushed to main")
+  // nothing pushed, nothing to say
   assert.equal(pushNotification({ ...base, output: "Everything up-to-date", cmd: "git push" }), null)
   assert.equal(
     pushNotification({ ...base, output: "! [rejected] main -> main (non-fast-forward)", cmd: "git push" }),

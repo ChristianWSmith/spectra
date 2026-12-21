@@ -58,3 +58,7 @@ go.work.sum
 # never committed, also listed in .git/info/exclude
 WORKING-DOC.md
 BOARD.json
+
+# Python bytecode caches (hook scripts compile on run)
+__pycache__/
+*.pyc
