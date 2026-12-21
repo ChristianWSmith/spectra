@@ -101,6 +101,12 @@ export function metricHeader(def, name) {
   return def ? def.shortName || def.title || def.name || name : name;
 }
 
+// columnHeader is a table column's header: its literal label when the column has one, else its metric's
+// header (metricHeader) once the catalog has landed, else empty.
+export function columnHeader(catalog, c) {
+  return c.label != null ? c.label : catalog ? metricHeader(catalog.get(c.metric), c.metric) : '';
+}
+
 // matchPres is one subject's cell presentation (metricstate.js metricPresentation):
 // the value, the dash, or the state. The read carries rows only when fresh.
 // PENDING_UNIT is the unit of a read still in flight: no rows, every cell pending. A panel seeds its unit maps with it,
@@ -148,11 +154,17 @@ export function zoneUnit(rows) {
   return { state: 'fresh', error: '', doc: '', value: null, rows: list, map };
 }
 
-// dimPres is one (subject, dim) cell's presentation: the value, the dash, or the state.
+// zoneRasterName is the default filename the zone radar's save dialog opens on: "zones-" + the map (or
+// "map" when the map is unknown) + today's date, as a PNG.
+export function zoneRasterName(mapName) {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `zones-${mapName || 'map'}-${stamp}.png`;
+}
+
+// dimPres is one (subject, dim) cell's presentation: matchPres over the (subject, dim) key.
 export function dimPres(u, subject, dim) {
-  if (!u || u.pending) return PENDING_PRES;
-  const key = dimKey(subject, dim);
-  return metricPresentation(u.state, u.map.has(key) ? { value: u.map.get(key) } : null, false);
+  return matchPres(u, dimKey(subject, dim));
 }
 
 

@@ -5,7 +5,7 @@
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, SideChip, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
-  import { staggerWarm, PREMOUNT_ROW_STEP_MS } from 'spectra/helpers';
+  import { staggerWarm, PREMOUNT_ROW_STEP_MS, knownNumber } from 'spectra/helpers';
   import {
   fmtInt,
   fmtMoney,
@@ -248,8 +248,7 @@
   // total is round_economy.equip_value, bots included. A round with no rows at all is
   // nodata: the missing-loadout line, never a fabricated zero.
   function gearState(rs, totals) {
-    // A missing gear number is null (a dash), never 0 or a guessed quantity.
-    const known = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+    // A missing gear number is null (a dash), never 0 or a guessed quantity (knownNumber).
     const bySteam = new Map();
     for (const r of rs) {
       const [steam, name, side, equip, item, qty] = r;
@@ -260,12 +259,12 @@
           name: name || steam,
           // A side that is neither CT nor T stays unknown: it is in neither roster, never a guessed side.
           side: side === 'ct' || side === 't' ? side : '',
-          equip: known(equip),
+          equip: knownNumber(equip),
           items: [],
         };
         bySteam.set(steam, p);
       }
-      if (item) p.items.push({ name: item, qty: known(qty) });
+      if (item) p.items.push({ name: item, qty: knownNumber(qty) });
     }
     const roster = (s) => [...bySteam.values()].filter((p) => p.side === s).sort((a, b) => b.equip - a.equip);
     const ct = roster('ct');

@@ -2,7 +2,7 @@
   import { PendingDot, TeamBlock, ProfileLink, MetricTd } from 'spectra/helpers';
   import { teamNameOf, markBestFn, metricTitle, onceReporter, PENDING_PRES, sortedRoster, teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS, S, fmtMetric, isSteam } from 'spectra/helpers';
-  import { metricCatalog, metricHeader, directionNames } from 'spectra/helpers';
+  import { metricCatalog, columnHeader, directionNames } from 'spectra/helpers';
   import { teamClass, matchPres } from 'spectra/helpers';
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths, traded-death
@@ -15,7 +15,7 @@
   let { spectra, context, back = '' } = $props();
   // The metric catalog by name, read once per match: a header with no literal label reads the metric's own (metricHeader).
   let catalog = $state(null);
-  const headerOf = (c) => (c.label != null ? c.label : catalog ? metricHeader(catalog.get(c.metric), c.metric) : '');
+  const headerOf = (c) => columnHeader(catalog, c);
   const COLUMNS = [
     { metric: 'match_trade_opps', label: S.combat.thTradeOpps, format: 'int' },
     { metric: 'match_trade_kills', label: S.combat.thTradeKills, format: 'int' },

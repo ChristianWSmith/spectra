@@ -1,7 +1,7 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { NODATA_READ } from 'spectra/helpers';
-  import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh, signedFmt1, diffTone, pairDiff } from 'spectra/helpers';
+  import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh, signedFmt1, withDiff, withDiffTone } from 'spectra/helpers';
   // Opponents (builtin profile panel, the Playstyle tab, analogous to the Teammates panel): the
   // players faced, with the matchup K/D and the match win rate with and without each opponent.
   // Every number is a stored metric read for the context's player (the opponent-scope metrics
@@ -43,19 +43,10 @@
   // The header sort the reader picked; it orders the rows shown. Default: matches faced, most first.
   const head = sortHeaders(PICK_RULE, { opponent: false });
 
-  // The difference: with minus without, in percentage points. Both operands are the
-  // fetched (already percent-scaled) values; a missing side is no difference.
-  function diffOf(sid) {
-    return pairDiff(rawValue(WITH, sid), rawValue(WITHOUT, sid));
-  }
-  // The difference's tone reads the catalog direction of the "with" metric
-  // (metrics.direction): a lower-is-better metric flips the sign first, and a metric
-  // with no direction carries no colour — the scoreboard's signed-cell rule.
-  function diffToneOf(d) {
-    const dir = defs.get(WITH)?.direction;
-    if (dir !== 'higher' && dir !== 'lower') return '';
-    return diffTone(dir === 'lower' ? -d : d);
-  }
+  // The difference: with minus without, in percentage points (withDiff); its tone is the catalog
+  // direction's, the scoreboard's signed-cell rule (withDiffTone).
+  const diffOf = (sid) => withDiff(rawValue, WITH, WITHOUT, sid);
+  const diffToneOf = (d) => withDiffTone(defs, WITH, d);
 
   // The sort value of one opponent for a key: the name, the diff, or a stored metric.
   // A missing value sorts last (sortRows).

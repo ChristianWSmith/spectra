@@ -21,7 +21,7 @@
     subscribeActiveZones, zoneEpoch, seed, remember,
     ZonesRadar, HeatControls, ErrorBanner,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
-    zoneRegion, heatRegionTakesBBox, ZoneEvents,
+    zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -195,17 +195,12 @@
   async function saveRadar() {
     if (!radarCanvas) return;
     try {
-      await spectra.saveCanvasPNG(radarCanvas, zoneRasterName());
+      await spectra.saveCanvasPNG(radarCanvas, zoneRasterName(map));
     } catch (e) {
       error = errText(e);
     }
   }
 
-  function zoneRasterName() {
-    const d = new Date();
-    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return `zones-${map || 'map'}-${stamp}.png`;
-  }
 </script>
 
 <!-- T53's map control, the career heatmap's own: the profile scope does not reach it. -->

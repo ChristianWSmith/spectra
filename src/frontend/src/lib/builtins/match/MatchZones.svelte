@@ -31,7 +31,7 @@
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
     seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
-    zoneDrill, heatRegionTakesBBox, openReplay, matchTab,
+    zoneDrill, heatRegionTakesBBox, openReplay, matchTab, zoneRasterName,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -246,19 +246,12 @@
   async function saveRadar() {
     if (!radarCanvas) return;
     try {
-      await spectra.saveCanvasPNG(radarCanvas, zoneRasterName());
+      await spectra.saveCanvasPNG(radarCanvas, zoneRasterName(map));
     } catch (e) {
       error = errText(e);
     }
   }
 
-  // The default filename the save dialog opens on: the map (or "map" when the
-  // match's map is unknown) + today's date.
-  function zoneRasterName() {
-    const d = new Date();
-    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return `zones-${map || 'map'}-${stamp}.png`;
-  }
 </script>
 
 <div class="match-zones">

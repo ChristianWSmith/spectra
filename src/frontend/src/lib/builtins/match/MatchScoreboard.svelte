@@ -1,10 +1,10 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { markBestFn, teamBlocks, TeamBlock, reportSlot, diffTone, toggleSortStack, metricTitle, PENDING_READ, directionNames } from 'spectra/helpers';
+  import { markBestFn, teamBlocks, TeamBlock, reportSlot, directionTone, toggleSortStack, metricTitle, PENDING_READ, directionNames } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
-  import { metricCatalog, metricHeader } from 'spectra/helpers';
+  import { metricCatalog, columnHeader } from 'spectra/helpers';
   import { matchReads, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
@@ -48,7 +48,7 @@
   // The metric catalog by name, read once per match: a header reads the metric's own label (metricHeader).
   let catalog = $state(null);
   // A column's header: the metric's short name, else its title; a column given a literal keeps that text.
-  const headerOf = (c) => (c.label != null ? c.label : catalog ? metricHeader(catalog.get(c.metric), c.metric) : '');
+  const headerOf = (c) => columnHeader(catalog, c);
   // The columns whose catalog direction is lower (metrics.direction): their best value is the lowest.
   const LOWER_IS_BETTER = $derived(directionNames(catalog, 'lower'));
   // The team is the group header of each block, so it has no column.
@@ -208,9 +208,7 @@
   // The tone reads the catalog direction: a lower-is-better signed value flips its sign first.
   function signCls(metric, format, v) {
     if (format !== 'signed') return '';
-    const dir = catalog?.get(metric)?.direction;
-    if (dir !== 'higher' && dir !== 'lower') return '';
-    return diffTone(dir === 'lower' ? -v : v);
+    return directionTone(catalog?.get(metric)?.direction, v);
   }
 
   const follow = (steam) => spectra.followPlayer(steam, back);

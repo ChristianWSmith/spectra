@@ -1,7 +1,7 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { NODATA_READ } from 'spectra/helpers';
-  import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd, signedFmt1, diffTone, pairDiff } from 'spectra/helpers';
+  import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd, signedFmt1, withDiff, withDiffTone } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the match win rate with and without each teammate (keyed by partner).
@@ -31,19 +31,10 @@
   const players = playerNames(() => spectra);
   const nameOf = players.nameOf;
 
-  // The difference: with minus without, in percentage points. Both operands are the
-  // fetched (already percent-scaled) values; a missing side is no difference.
-  function diffOf(sid) {
-    return pairDiff(rawValue(WITH, sid), rawValue(WITHOUT, sid));
-  }
-  // The difference's tone reads the catalog direction of the "with" metric
-  // (metrics.direction): a lower-is-better metric flips the sign first, and a metric
-  // with no direction carries no colour — the scoreboard's signed-cell rule.
-  function diffToneOf(d) {
-    const dir = defs.get(WITH)?.direction;
-    if (dir !== 'higher' && dir !== 'lower') return '';
-    return diffTone(dir === 'lower' ? -d : d);
-  }
+  // The difference: with minus without, in percentage points (withDiff); its tone is the catalog
+  // direction's, the scoreboard's signed-cell rule (withDiffTone).
+  const diffOf = (sid) => withDiff(rawValue, WITH, WITHOUT, sid);
+  const diffToneOf = (d) => withDiffTone(defs, WITH, d);
 
   // The default order: matches together desc (most-played partner first), names
   // asc breaking ties. The header sort (sortHeaders) replaces the primary key, in the

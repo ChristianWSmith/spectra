@@ -1,10 +1,22 @@
-import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, settledValue, PENDING_PRES, displayScale, ringPres } from '../../helperdefs.js';
+import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, settledValue, PENDING_PRES, displayScale, ringPres, pairDiff, directionTone } from '../../helperdefs.js';
 
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
 // dash, or a state dot. NULL is a dash, never a zero (owner ruling 23); only
 // a failed metric draws a dot (the red one; lib/metricstate.js: processing and behind show the grey pending dot).
+
+// withDiff is a subject's difference with minus without, in percentage points: both operands are the
+// fetched (already percent-scaled) values read by rawValue, and a missing side is no difference.
+export function withDiff(rawValue, withName, withoutName, sid) {
+  return pairDiff(rawValue(withName, sid), rawValue(withoutName, sid));
+}
+
+// withDiffTone is a with-minus-without difference's colour: by the catalog direction of the "with"
+// metric (metrics.direction), a lower-is-better metric flipping its sign first; no direction, no colour.
+export function withDiffTone(defs, withName, d) {
+  return directionTone(defs.get(withName)?.direction, d);
+}
 
 // defaultCardDefs: the profile-scope metric definitions of the default selection
 // (DEFAULT_CARDS.profile), in the default sequence. The Career cards and their
