@@ -4,7 +4,7 @@
   import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd, signedFmt1, diffTone, pairDiff } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
-  // player: the round win rate with and without each teammate (keyed by partner).
+  // player: the match win rate with and without each teammate (keyed by partner).
   // The shared match count orders the default list but is not shown (a count).
   // The difference is the one view step PRODUCT.md allows: one subtraction of two
   // fetched values, for a combinatorial pair (teammate by teammate), labelled in the
@@ -15,8 +15,8 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  const WITH = 'career_teammate_win_with';
-  const WITHOUT = 'career_teammate_win_without';
+  const WITH = 'career_teammate_match_win_with';
+  const WITHOUT = 'career_teammate_match_win_without';
   const TOGETHER = 'career_teammate_matches';
   const SEEDS = [WITH, WITHOUT, TOGETHER];
 

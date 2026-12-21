@@ -139,8 +139,8 @@ func profileCareerNames() []string {
 	out = append(out, "career_trade_rate", "career_trade_attempt_rate", "career_trade_involvement_per_round", "career_trade_kill_share", "career_trade_rate_deaths")
 	out = append(out, "career_clutch_situations_by_size", "career_clutch_win_rate_by_size")
 	out = append(out, "career_buy_class_rounds", "career_buy_class_win_rate")
-	out = append(out, "career_teammate_matches", "career_teammate_win_with", "career_teammate_win_without")
-	out = append(out, "career_matchup_matches", "career_matchup_kd", "career_opponent_win_with", "career_opponent_win_without")
+	out = append(out, "career_teammate_matches", "career_teammate_match_win_with", "career_teammate_match_win_without")
+	out = append(out, "career_matchup_matches", "career_matchup_kd", "career_opponent_match_win_with", "career_opponent_match_win_without")
 	out = append(out, "career_map_matches", "career_map_win_pct", "career_map_adr", "career_map_kpr", "career_map_dpr", "career_map_apr", "career_map_kd")
 	out = append(out, profileRecords...)
 	for _, r := range profileRecords {
@@ -453,9 +453,9 @@ func signedCell(d float64) string {
 
 // teammatesSection is the Teammates table: the first page of partners, the
 // most-played first then by name (TeammatesPanel's default order). Difference
-// is the round win rate with the partner minus without.
+// is the match win rate with the partner minus without.
 func teammatesSection(m *metricSet, steamID string, nameOf func(string) string) Section {
-	const with, without, together = "career_teammate_win_with", "career_teammate_win_without", "career_teammate_matches"
+	const with, without, together = "career_teammate_match_win_with", "career_teammate_match_win_without", "career_teammate_matches"
 	dims := m.dims(with, without, together)
 	return pairTable(m, steamID, dims, pairCols{title: "Teammates", label: "Teammate", count: together, with: with, without: without}, nameOf)
 }
@@ -463,13 +463,13 @@ func teammatesSection(m *metricSet, steamID string, nameOf func(string) string) 
 // opponentsSection is the Opponents table: the first page of opponents, the
 // most-met first then by name (OpponentsPanel's pick rule).
 func opponentsSection(m *metricSet, steamID string, nameOf func(string) string) Section {
-	const matches, kd, with, without = "career_matchup_matches", "career_matchup_kd", "career_opponent_win_with", "career_opponent_win_without"
+	const matches, kd, with, without = "career_matchup_matches", "career_matchup_kd", "career_opponent_match_win_with", "career_opponent_match_win_without"
 	dims := m.dims(matches, kd, with, without)
 	return pairTable(m, steamID, dims, pairCols{title: "Opponents", label: "Opponent", count: matches, kd: kd, with: with, without: without}, nameOf)
 }
 
 // pairCols names the columns of a partner table: the count, an optional K/D,
-// and the round win rates with and without the partner.
+// and the match win rates with and without the partner.
 type pairCols struct {
 	title, label, count, kd, with, without string
 }
@@ -486,7 +486,7 @@ func pairTable(m *metricSet, steamID string, dims []string, c pairCols, nameOf f
 	if c.kd != "" {
 		header = append(header, "K/D")
 	}
-	header = append(header, "Round win % with", "Round win % without", "Difference")
+	header = append(header, "Match win % with", "Match win % without", "Difference")
 	var rows [][]string
 	for _, i := range idx {
 		if len(rows) >= profilePagedRows {

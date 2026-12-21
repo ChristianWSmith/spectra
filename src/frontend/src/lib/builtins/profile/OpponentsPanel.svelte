@@ -3,10 +3,10 @@
   import { NODATA_READ } from 'spectra/helpers';
   import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh, signedFmt1, diffTone, pairDiff } from 'spectra/helpers';
   // Opponents (builtin profile panel, the Playstyle tab, analogous to the Teammates panel): the
-  // players faced, with the matchup K/D and the round win rate with and without each opponent.
+  // players faced, with the matchup K/D and the match win rate with and without each opponent.
   // Every number is a stored metric read for the context's player (the opponent-scope metrics
-  // career_matchup_kd and career_matchup_matches, and career_opponent_win_with and
-  // career_opponent_win_without). The difference is one subtraction of two fetched values, as in
+  // career_matchup_kd and career_matchup_matches, and career_opponent_match_win_with and
+  // career_opponent_match_win_without). The difference is one subtraction of two fetched values, as in
   // the Teammates panel, labelled in the title. The matches faced order the list but are not shown
   // (a count). Names come from the player list (listPlayers), the same name source the profile
   // header and the Builder use.
@@ -19,8 +19,8 @@
 
   const MATCHES = 'career_matchup_matches';
   const KD = 'career_matchup_kd';
-  const WITH = 'career_opponent_win_with';
-  const WITHOUT = 'career_opponent_win_without';
+  const WITH = 'career_opponent_match_win_with';
+  const WITHOUT = 'career_opponent_match_win_without';
   const SEEDS = [MATCHES, KD, WITH, WITHOUT];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
