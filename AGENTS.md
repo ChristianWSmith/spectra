@@ -82,7 +82,7 @@ report carries `reason`, `matchId`, `summary` (aggregates, `phases`, `marks`),
 `frontend/src/lib/replay/frameprobe.js`. `EXP=a,b` on probe-run enables dev-only
 experiment switches (`frontend/src/lib/replay/expflags.js`; `summary.jank` is the
 frames-≥25 ms share after 3 s). `NAV=1` starts on `#/?probe=1` and navigates to the
-replay 2 s after boot (the in-app path, via the dev-only `SPECTRA_PROBE_NAV`); `FULLSCREEN=1`
+replay 2 s after boot (the in-app path, via the dev-only `SPECTRA_PROBE_NAV`); the staggered warm walk (lib/warm.js) is measured in every report as `summary.warmWalk` (`steps` per view, `walkJank` = frames >= 25 ms inside the walk; `frontend/src/lib/warmwalkprobe.js`), so a before/after walk run is `make probe-run MATCH=<id> NAV=1`; `FULLSCREEN=1`
 starts the window fullscreen (`SPECTRA_WINDOW_FULLSCREEN=1`, the jank repro switch).
 
 ### The canonical full suite

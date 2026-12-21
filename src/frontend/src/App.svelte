@@ -51,6 +51,7 @@
   // THE 60-second collection procedure). Same module instance the
   // engine/renderer record into; probeEnabled is the ONE gate.
   import { frameProbe, probeEnabled } from './lib/replay/frameprobe.js';
+  import { warmWalkProbe } from './lib/warmwalkprobe.js';
 
   // Hand-rolled hash router: the route table (parseHash) lives in
   // lib/router.js with its own tests; this component owns the hashchange
@@ -258,6 +259,11 @@
     if (warmStep >= WARM_VIEWS.length) return;
     const t = setTimeout(() => (warmStep += 1), WARM_STEP_MS);
     return () => clearTimeout(t);
+  });
+  // The walk's measurement (warmwalkprobe.js; a no-op without ?probe=1): runs
+  // after each pane has mounted, so a step's span covers its wait and its mount.
+  $effect(() => {
+    warmWalkProbe.step(warmStep, WARM_VIEWS);
   });
   $effect(() => {
     const r = viewRoute;
