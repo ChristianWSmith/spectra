@@ -278,10 +278,12 @@ APP_CACHE  := $(EFF_XDG_CACHE_HOME)/$(APP)
 # APP_ENV prefixes a recipe command that starts or wipes the app. Only those
 # recipes get it: exporting the XDG dirs globally would move GOCACHE (derived
 # from XDG_CACHE_HOME) and the go env file for every build and test. In
-# PERSONAL mode nothing is set: the app sees the environment as it is.
+# PERSONAL mode sets no XDG_* variable: the app sees the environment as it is.
+# It sets only the checkout-guard opt-in (internal/data/guard.go), because a
+# PERSONAL run from inside the checkout is deliberate and must not be refused.
 ifeq ($(PERSONAL),1)
 INSTANCE := personal install
-APP_ENV :=
+APP_ENV := SPECTRA_ALLOW_PERSONAL_CHECKOUT=1
 else
 INSTANCE := development instance (PERSONAL=1 for the personal install)
 APP_ENV := XDG_CONFIG_HOME='$(EFF_XDG_CONFIG_HOME)' XDG_DATA_HOME='$(EFF_XDG_DATA_HOME)' XDG_CACHE_HOME='$(EFF_XDG_CACHE_HOME)'
