@@ -51,7 +51,7 @@
     deleteComponent,
     listMatches,
     listPlayers,
-    listMapNames,
+    loadMapNames,
     listBuiltinOverrides,
     saveBuiltinOverride,
     deleteBuiltinOverride,
@@ -67,7 +67,7 @@
   import { listedPlayers } from '../players.js';
   import MatchPicker from '../components/MatchPicker.svelte';
   import PlayerPicker from '../components/PlayerPicker.svelte';
-  import SuggestInput from '../components/SuggestInput.svelte';
+  import MapPicker from '../components/MapPicker.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -110,7 +110,6 @@
   let steamId = $state(cbSeed.steamId);
   let mapName = $state(cbSeed.mapName);
   // The map picker's query is transient; only the chosen map persists.
-  let mapQuery = $state('');
   $effect(() =>
     remember('componentbuilder', { form, baseline, contextKind, matchId, steamId, mapName }),
   );
@@ -588,14 +587,15 @@
       });
   });
 
-  // The map list for the map target: the library's map names (services.listMapNames),
-  // nothing preselected. A remembered map the library no longer holds drops the target.
+  // The map list for the map target: the library's maps with their match counts
+  // (services.loadMapNames → MapService.ListMaps), nothing preselected. A remembered
+  // map the library no longer holds drops the target.
   let mapNames = $state([]);
   $effect(() => {
-    listMapNames()
+    loadMapNames()
       .then((rows) => {
         mapNames = rows || [];
-        if (mapName && !mapNames.some((m) => m === mapName)) mapName = '';
+        if (mapName && !mapNames.some((m) => m.map === mapName)) mapName = '';
       })
       .catch((e) => {
         mapNames = [];
@@ -954,19 +954,7 @@
     {#if contextKind === 'match'}
       <MatchPicker {matches} value={matchId} id="cb-match" onselect={(mid) => (matchId = mid)} />
     {:else if contextKind === 'map'}
-      <SuggestInput
-        onerror={(e) => (pickerError = errText(e))}
-        id="cb-map"
-        placeholder={S.componentbuilder.mapPlaceholder}
-        ariaLabel={S.componentbuilder.mapAriaLabel}
-        items={mapNames}
-        display={mapName}
-        bind:value={mapQuery}
-        onselect={(m) => {
-          mapQuery = '';
-          mapName = m;
-        }}
-      />
+      <MapPicker maps={mapNames} value={mapName} id="cb-map" onselect={(m) => (mapName = m)} />
     {:else}
       <PlayerPicker
         {players}

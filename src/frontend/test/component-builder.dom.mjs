@@ -124,7 +124,7 @@ const deleteCalls = [];
 bindings.handlers.ListComponents = () => COMPONENTS.map((c) => ({ ...c }));
 bindings.handlers.ListMatches = () => [];
 bindings.handlers.ListPlayers = () => [];
-bindings.handlers.ListMapNames = () => [];
+bindings.handlers.ListMaps = () => [];
 bindings.handlers.SaveComponent = (original, name, source) => {
   saveCalls.push({ original, name, source });
   const saved = { name, source };
@@ -690,7 +690,10 @@ const CONTEXT_SOURCE = `<script>
 // list the earlier mounts read: clear it so this mount sees the match.
 services.invalidate();
 bindings.handlers.ListMatches = () => [{ id: 42, map: 'de_ctx', scoreCT: 1, scoreT: 0, realRounds: 1, status: 'ready' }];
-bindings.handlers.ListMapNames = () => ['de_ctx_map', 'de_other'];
+bindings.handlers.ListMaps = () => [
+  { map: 'de_ctx_map', matchCount: 2, roundCount: 30 },
+  { map: 'de_other', matchCount: 1, roundCount: 12 },
+];
 COMPONENTS = [];
 await mounted();
 await setText(q('#cb-source'), CONTEXT_SOURCE);
@@ -711,9 +714,13 @@ contextSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 flushSync();
 await settle(4);
 check('the Map option shows the map picker', !!q('#cb-map') && !q('#cb-match'), qa('[id^="cb-"]').map((e) => e.id).join(','));
-await setText(q('#cb-map'), 'de_ctx');
+// Placement: a trigger near the window's bottom edge opens the list UPWARD (popOpensAbove).
+q('#cb-map').getBoundingClientRect = () => ({ top: window.innerHeight - 60, bottom: window.innerHeight - 40 });
+click(q('#cb-map'));
 await settle(4);
-check('the map picker lists the library maps', !!q('#cb-map-list-opt-0'), qa('[id^="cb-map-list-opt-"]').map((e) => e.id).join(','));
+check('a map list with no room below opens upward', !!q('.mp-pop.up'), q('.mp-pop')?.className);
+check('the map picker lists the library maps', !!q('#cb-map-list-opt-0') && !!q('#cb-map-list-opt-1'), qa('[id^="cb-map-list-opt-"]').map((e) => e.id).join(','));
+check('a map option shows its match count', (q('#cb-map-list-opt-0')?.textContent || '').includes('2 matches'), q('#cb-map-list-opt-0')?.textContent);
 if (q('#cb-map-list-opt-0')) click(q('#cb-map-list-opt-0'));
 await settle(10);
 check('a chosen map is the preview context (context.mapName)', document.querySelector('.cb-stage .ctx-map')?.textContent.trim() === 'de_ctx_map', document.querySelector('.cb-stage .ctx-map')?.textContent);
