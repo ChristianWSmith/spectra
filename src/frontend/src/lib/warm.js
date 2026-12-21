@@ -64,6 +64,13 @@ export const WARM_VIEWS = [
   'zones',
 ];
 
+// warmWalkPlan — the structure a complete walk over WARM_VIEWS must show: one
+// step per view, in this order. The warm-walk probe checks its record against it
+// (summary.warmWalk.structural); the walk itself does not read it.
+export function warmWalkPlan(views = WARM_VIEWS) {
+  return { count: views.length, order: views.slice() };
+}
+
 // Placement listeners: App subscribes, the builder notifies after a change.
 const placementListeners = new Set();
 export function onPlacementsChanged(fn) {

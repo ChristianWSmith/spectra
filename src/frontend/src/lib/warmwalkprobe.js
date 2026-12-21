@@ -20,11 +20,35 @@
 //     jank metric). A gap above WALK_GAP_MAX_MS is a background resume, not a
 //     frame, and is counted in `skipped`.
 //   p95 — nearest-rank p95 of the walk's frame gaps (null with no frames).
+//
+// Machine-independent figures (for a target that must generalize across machines):
+//   structural — true when the walk visited every WARM_VIEWS entry, in order, one
+//     step each, with ascending step ends (warm.js warmWalkPlan);
+//   calibrationMs / calibrationN — a fixed integer loop, timed once per page before
+//     the walk window opens; the unit that mount costs are divided by;
+//   mountMs (per step) — durMs less WARM_STEP_MS; maxMountCalibrated = max(mountMs)
+//     / calibrationMs;
+//   missedFrames — sum over the walk's frame gaps of max(0, round(gap / medianGap) - 1),
+//     medianGap being this run's median gap. walkJank stays as the raw count.
 
 import { frameProbe } from './replay/frameprobe.js';
+import { WARM_STEP_MS, warmWalkPlan } from './warm.js';
 
 export const WALK_JANK_MS = 25;
 export const WALK_GAP_MAX_MS = 250;
+
+// The calibration unit: a fixed integer loop, timed once per page. Its duration
+// on the running machine divides each mount cost, so the per-mount figure is
+// comparable across machines (summary.warmWalk.maxMountCalibrated).
+export const CALIBRATION_N = 6000000; // about 6 to 11 ms on the dev box (node, V8)
+let calibrationSink = 0; // keeps the loop's result live
+export function calibrationUnit(now = () => performance.now()) {
+  const t = now();
+  let x = 0;
+  for (let i = 0; i < CALIBRATION_N; i++) x = (Math.imul(x, 31) + i) | 0;
+  calibrationSink = x;
+  return { n: CALIBRATION_N, ms: now() - t };
+}
 
 const r1 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
 
@@ -35,7 +59,9 @@ export function createWarmWalkProbe({
   raf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : 0),
   caf = (h) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(h) : undefined),
   now = () => performance.now(),
+  calibrate = () => calibrationUnit(now),
 } = {}) {
+  let calibration = null; // { n, ms }, captured once, before the walk's window opens
   let t0 = null; // the walk's start (the first step call)
   let t1 = null; // the walk's end (the step past the last view)
   let open = null; // the step in progress
@@ -72,6 +98,7 @@ export function createWarmWalkProbe({
   return {
     step(k, views) {
       if (!armed() || t1 !== null) return;
+      if (calibration === null) calibration = calibrate(); // before t0: outside the walk window
       const t = now();
       if (t0 === null) {
         t0 = t;
@@ -102,15 +129,56 @@ export function createWarmWalkProbe({
       let walkJank = 0;
       for (const g of ms) if (g >= WALK_JANK_MS) walkJank++;
       const p95 = frames === 0 ? null : ms[Math.min(frames - 1, Math.ceil((95 / 100) * frames) - 1)];
+
+      // Missed frames: a gap of k median frames holds k - 1 missed vsyncs. The
+      // median is this run's own, so the count does not depend on the machine's rate.
+      let missedFrames = null;
+      if (frames > 0) {
+        const median = frames % 2 ? ms[(frames - 1) / 2] : (ms[frames / 2 - 1] + ms[frames / 2]) / 2;
+        if (median > 0) {
+          missedFrames = 0;
+          for (const g of gaps) missedFrames += Math.max(0, Math.round(g / median) - 1);
+        }
+      }
+
+      // Structural gate: a complete walk visited every WARM_VIEWS entry, in order,
+      // with exactly one step each, and the step ends ascend.
+      const plan = warmWalkPlan();
+      const structural =
+        t0 === null
+          ? null
+          : t1 !== null &&
+            steps.length === plan.count &&
+            steps.every((s, i) => s.view === plan.order[i] && (i === 0 || s.endMs >= steps[i - 1].endMs));
+
+      // Mount cost per step: the step's duration less its fixed wait, then the
+      // worst one divided by the calibration unit (machine-relative).
+      const calibrationMs = calibration ? calibration.ms : null;
+      const mounts = steps.map((s) => s.durMs - WARM_STEP_MS);
+      const maxMount = mounts.length ? Math.max(...mounts) : null;
+      const maxMountCalibrated =
+        maxMount === null || !calibrationMs ? null : maxMount / calibrationMs;
+
       return {
         thresholdMs: WALK_JANK_MS,
         startMs: t0 === null ? null : 0,
         endMs: t1 === null ? null : r1(t1),
-        steps: steps.map((s) => ({ view: s.view, startMs: r1(s.startMs), endMs: r1(s.endMs), durMs: r1(s.durMs) })),
+        structural,
+        calibrationN: calibration ? calibration.n : null,
+        calibrationMs: r1(calibrationMs),
+        maxMountCalibrated,
+        steps: steps.map((s, i) => ({
+          view: s.view,
+          startMs: r1(s.startMs),
+          endMs: r1(s.endMs),
+          durMs: r1(s.durMs),
+          mountMs: r1(mounts[i]),
+        })),
         frames,
         skipped,
         walkJank,
         walkJankShare: frames === 0 ? null : walkJank / frames,
+        missedFrames,
         p95: r1(p95),
       };
     },
