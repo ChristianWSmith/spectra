@@ -260,6 +260,12 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_record_most_clutch_wins":   {"profile", "int", ""},
 	"career_record_longest_win_streak": {"profile", "int", ""},
 	"career_record_opening_success":    {"profile", "percent", ""},
+	// P13 match companions, restored (owner ruling, bug-profile-records-matches): value = the match id.
+	"career_record_most_kills_match":         {"profile", "int", ""},
+	"career_record_highest_kd_match":         {"profile", "int", ""},
+	"career_record_most_clutch_wins_match":   {"profile", "int", ""},
+	"career_record_longest_win_streak_match": {"profile", "int", ""},
+	"career_record_opening_success_match":    {"profile", "int", ""},
 	// 2026-11-29 (P13): the match companion of each record (value = the match id), profile scope.
 	"career_profile_window_mean_20": {"profile", "float2", ""},
 	// Lazy metrics phase 4 step 2: the profile window as a live-scope metric (scope profile, binds :steam_id).
@@ -963,13 +969,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 572 { // 339 builtins (2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 572 (339 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 577 { // 344 builtins (2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 577 (344 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 572 rows, so the windows are 100 x5 + 72 (the last window starts at 500).
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 72 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 72] (572 rows; the last window starts at 500)", sizes)
+	// 577 rows, so the windows are 100 x5 + 77 (the last window starts at 500).
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 77 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 77] (577 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1153,19 +1159,20 @@ func TestListMetricsPageSearch(t *testing.T) {
 	// titles — the four K/D builtins (career_kd, kd, side_kd, map_kd —
 	// name-ASC), the 4.12 matchup_kd builtin ("Matchup K/D", 2026-11-28),
 	// the 5.17 record_highest_kd
-	// ("Highest K/D in a match") builtins, the user's "K/D ratio" then the
-	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion record_highest_kd_match
-	// ("Match: highest K/D") and the map zone K/D pool both retired with the
-	// deadscan dead-metric pass (2026-12-14), so the zone K/D pair (match,
-	// career — 2026-12-10) is what the zone family adds now.
+	// ("Highest K/D in a match") builtins, the P13 match companion
+	// record_highest_kd_match ("Match: highest K/D", restored 2026-12-21), the
+	// user's "K/D ratio" then the plugin's "Plugin K/D" (the canonical group
+	// order still holds). The map zone K/D pool retired with the deadscan
+	// dead-metric pass (2026-12-14), so the zone K/D pair (match, career —
+	// 2026-12-10) is what the zone family adds now.
 	// The 2026-12 match-views wave adds match_side_kd ("K/D by side") — one
 	// more title; match_side_kda ("KDA by side") does not contain "K/D".
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 13 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 13 (the zone K/D builtins, all-players included, and match_side_kd)", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 14 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 14 (the zone K/D builtins, all-players included, record_highest_kd_match, and match_side_kd)", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}
@@ -1248,9 +1255,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 339 builtins + 5 user + 2 plugin
-	if len(ref) != 346 {
-		t.Fatalf("reference = %d rows, want 346 (339 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 344 builtins + 5 user + 2 plugin
+	if len(ref) != 351 {
+		t.Fatalf("reference = %d rows, want 351 (344 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

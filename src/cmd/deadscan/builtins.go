@@ -106,6 +106,7 @@ func mentions(text string, names map[string]bool, skipMeta bool) []string {
 // family: a construction that feeds display text names no metric.
 type templateSite struct {
 	head       string
+	suffix     string // a literal tail after the first ${…} of a head-less template (`${name}_match`)
 	metricName bool
 }
 
@@ -209,8 +210,50 @@ func templateSites(src string) []templateSite {
 			if head := body[:k]; head != "" {
 				out = append(out, templateSite{head: head, metricName: inMetricNamePosition(src, i)})
 			}
+		} else if k == 0 {
+			// A head-less construction: the stem is a variable, the tail a literal suffix.
+			if end := strings.Index(body, "}"); end > 0 && end+1 < len(body) && isIdentStart(body[end+1]) {
+				out = append(out, templateSite{suffix: body[end+1:], metricName: inMetricNamePosition(src, i)})
+			}
 		}
 		i = j
+	}
+	return out
+}
+
+// isIdentStart reports whether c can begin the literal tail of a construction.
+func isIdentStart(c byte) bool {
+	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// metricNameSuffixes are the literal tails of every head-less construction
+// that feeds a metric-name position (`${name}_match` read through metric()).
+func metricNameSuffixes(src string) []string {
+	var out []string
+	for _, s := range templateSites(src) {
+		if s.metricName && s.suffix != "" {
+			out = append(out, s.suffix)
+		}
+	}
+	return out
+}
+
+// suffixFamilies maps each seed whose name is another seed plus a protected
+// suffix (`career_record_most_kills_match` = `career_record_most_kills` +
+// `_match`) to that construction, `${name}` + suffix. The stem must itself be
+// a seed, so a suffix protects only the names a stem is actually built into.
+func suffixFamilies(suffixes []string, names []string) map[string]string {
+	known := map[string]bool{}
+	for _, n := range names {
+		known[n] = true
+	}
+	out := map[string]string{}
+	for _, suf := range suffixes {
+		for _, n := range names {
+			if stem := strings.TrimSuffix(n, suf); stem != n && known[stem] {
+				out[n] = "${name}" + suf
+			}
+		}
 	}
 	return out
 }
@@ -555,7 +598,7 @@ func scanBuiltins(root string, jsDirs []string) *builtinScan {
 	// living in it is documentation of user-facing text, docs-class.
 	prodHits := map[string]int{}
 	docFiles := map[string][]string{}
-	var heads []string
+	var heads, suffixes []string
 	for _, f := range prod {
 		roots, docs := rootMentions(f, nameSet)
 		for _, n := range roots {
@@ -567,6 +610,7 @@ func scanBuiltins(root string, jsDirs []string) *builtinScan {
 		if strings.HasSuffix(f.path, ".js") || strings.HasSuffix(f.path, ".svelte") ||
 			strings.HasSuffix(f.path, ".mjs") || strings.HasSuffix(f.path, ".ts") {
 			heads = append(heads, metricNameHeads(f.text)...)
+			suffixes = append(suffixes, metricNameSuffixes(f.text)...)
 		}
 	}
 	testHits := map[string]int{}
@@ -590,6 +634,9 @@ func scanBuiltins(root string, jsDirs []string) *builtinScan {
 	// A family is unenumerable only from a construction that BUILDS a
 	// metric name; heads of display-text constructions are dropped here.
 	families := dynamicFamilies(heads, names)
+	for n, head := range suffixFamilies(suffixes, names) {
+		families[n] = head
+	}
 	for _, n := range names {
 		if head, ok := families[n]; ok {
 			b.familyHeads[head] = append(b.familyHeads[head], n)

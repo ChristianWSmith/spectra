@@ -252,3 +252,29 @@ func TestDynamicFamiliesNeedTwoSeedsUnderOneHead(t *testing.T) {
 		t.Errorf("family has %d members, want 3", len(got))
 	}
 }
+
+// A head-less construction read as a metric name (`${name}_match`) protects the
+// companion of every seed stem it is built from, and nothing else.
+func TestSuffixTemplatesProtectTheCompanionOfEachStem(t *testing.T) {
+	src := "const names = ['career_record_most_kills'];\n" +
+		"const x = $derived(reads.get(`${name}_match`));\n"
+	sufs := metricNameSuffixes(src)
+	if len(sufs) != 1 || sufs[0] != "_match" {
+		t.Fatalf("metricNameSuffixes = %q, want [_match]", sufs)
+	}
+	seeds := []string{"career_record_most_kills", "career_record_most_kills_match", "orphan_match"}
+	fam := suffixFamilies(sufs, seeds)
+	if fam["career_record_most_kills_match"] != "${name}_match" {
+		t.Fatalf("companion not protected: %v", fam)
+	}
+	if _, ok := fam["orphan_match"]; ok {
+		t.Fatalf("a suffix without a seed stem must protect nothing: %v", fam)
+	}
+	if _, ok := fam["career_record_most_kills"]; ok {
+		t.Fatalf("the stem itself is not a suffix family member: %v", fam)
+	}
+	// A display construction (a label, not a metric name) protects nothing.
+	if s := metricNameSuffixes("const label = `${name}_match`;\n"); len(s) != 0 {
+		t.Fatalf("display template protected a suffix: %q", s)
+	}
+}
