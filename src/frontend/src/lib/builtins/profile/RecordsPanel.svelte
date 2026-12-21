@@ -3,6 +3,9 @@
   import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot, Slot, scoreline, mapPath } from 'spectra/helpers';
   import { untrack } from 'svelte';
   import { awaitedCell } from 'spectra/helpers';
+  // A match whose header batch failed is a failed read, not a missing row: its card shows the red dot.
+  const MATCH_FAILED = Object.freeze({ failed: true });
+  const FAILED_READ = Object.freeze({ state: 'failed', value: null, error: '' });
   // A match with no id (or none in the read) is no data: the yellow dot.
 
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
@@ -61,7 +64,7 @@
         },
         fail: () => {
           const next = new Map(matchRows);
-          for (const id of fresh) next.set(id, null);
+          for (const id of fresh) next.set(id, MATCH_FAILED);
           matchRows = next;
         },
       });
@@ -73,6 +76,7 @@
   {#each RECORDS as name (name)}
     {@const def = defs.get(name)}
     {@const mid = matchOf(name)}
+    {@const failed = mid != null && matchRows.get(mid) === MATCH_FAILED}
     <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
       {#snippet valueSlot()}
         {#if def?.format === 'percent'}
@@ -85,7 +89,7 @@
         {#if mid != null && !matchRows.has(mid)}
           <PendingDot />
         {:else if mid != null}
-          {@const m = matchRows.get(mid)}
+          {@const m = failed ? null : matchRows.get(mid)}
           <!-- The three identifying lines of the match standard: the score line
                (which opens the match), the map's own page link, the import date. -->
           <span class="prof-record-lines">
@@ -97,6 +101,8 @@
                   title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
                   onclick={() => openMatch(spectra, mid)}>{scoreline({ ctName: m.ctName, tName: m.tName, scoreCt: m.scoreCT, scoreT: m.scoreT })}</button
                 >
+              {:else if failed}
+                <Slot read={FAILED_READ} />
               {:else}
                 <Slot read={NODATA_READ} />
               {/if}

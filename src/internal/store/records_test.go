@@ -266,3 +266,32 @@ func TestRecordOpeningSuccessPerMatchNoMinimum(t *testing.T) {
 		}
 	}
 }
+
+// The Profile Records panel's five all-time records and each record's _match companion (the match
+// id that sets it, read beside the card). A missing seed row makes its card show no data forever.
+func TestProfileRecordsAndTheirMatchCompanionsAreSeeded(t *testing.T) {
+	records := []string{
+		"career_record_most_kills",
+		"career_record_highest_kd",
+		"career_record_most_clutch_wins",
+		"career_record_longest_win_streak",
+		"career_record_opening_success",
+	}
+	s := openMem(t)
+	all, err := s.ListMetrics()
+	if err != nil {
+		t.Fatalf("ListMetrics: %v", err)
+	}
+	seeded := map[string]bool{}
+	for _, m := range all {
+		seeded[m.Name] = true
+	}
+	for _, r := range records {
+		if !seeded[r] {
+			t.Errorf("record %s is not a seeded metric", r)
+		}
+		if companion := r + "_match"; !seeded[companion] {
+			t.Errorf("record %s has no seeded _match companion %s", r, companion)
+		}
+	}
+}
