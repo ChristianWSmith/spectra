@@ -35,7 +35,7 @@ func devWriteRefusal(inCheckout, xdgSet bool, resolvedRoot, personalRoot string)
 		return nil
 	}
 	return fmt.Errorf(
-		"refusing to write dev data to the personal data folder %s: this binary runs from a git checkout and XDG_DATA_HOME is unset or points there; run through make (it sets XDG_DATA_HOME for the dev instance; use PERSONAL=1 for the personal install) or set XDG_DATA_HOME to a non-default directory",
+		"refusing to write dev data to the personal data folder %s: run from a git checkout with XDG_DATA_HOME unset. Use make, or set XDG_DATA_HOME to another directory",
 		filepath.Clean(personalRoot))
 }
 
