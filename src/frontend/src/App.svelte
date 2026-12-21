@@ -1,5 +1,5 @@
 <script>
-  import { onMount, onDestroy, flushSync } from 'svelte';
+  import { onMount, onDestroy, flushSync, tick } from 'svelte';
   import { AppService } from '../bindings/github.com/ChristianWSmith/spectra';
   import { getPref, setPref, onAssetsChanged } from './lib/services.js';
   import { scheduleSoundWarm, resetSoundBank } from './lib/replay/soundbank.js';
@@ -93,12 +93,20 @@
   // pass. libraryHealth stays null until the check answers, and the template
   // renders nothing until then, so no view mounts ahead of the answer.
   let libraryHealth = $state(null);
-  checkLibraryHealth().then((h) => {
+  checkLibraryHealth().then(async (h) => {
     libraryHealth = h;
     bootLibraryReads(h, firstRoute, {
       matches: (q) => listMatchesPage('', 'extracted_at', true, 0, 200, q).catch(() => {}),
       jobs: () => listJobs().catch(() => {}),
     });
+    // Required CS2 data screen: MapPackPrompt probes the kinds itself and
+    // opens whenever any is missing (every launch). It lives inside the
+    // healthy shell, so it is bound only after this flush; a degraded
+    // library mounts no prompt and the call is a no-op. It cannot be
+    // dismissed and stays open until the read finishes. Never throws,
+    // never blocks startup.
+    await tick();
+    mapPackPrompt?.maybePrompt();
   });
 
   let route = $state(firstRoute);
@@ -572,12 +580,6 @@
       route = next;
     };
     window.addEventListener('hashchange', onChange);
-
-    // Required CS2 data screen: MapPackPrompt probes the kinds itself and
-    // opens whenever any is missing (every launch). It cannot be dismissed
-    // and stays open until the read finishes. Never throws, never blocks
-    // startup.
-    mapPackPrompt?.maybePrompt();
 
     // Report the window size to Go (debounced) whenever the user resizes,
     // so the next launch can restore it. See prefs.go on the Go side.
