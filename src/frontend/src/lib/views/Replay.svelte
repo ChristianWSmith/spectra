@@ -30,6 +30,7 @@
   import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
   import { startProbeReport } from '../replay/probereport.js';
+  import { closeReopenProbe } from '../replay/closereopenprobe.js';
   import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { loadAnalysisStream, refreshAnalysisStream, windowRows, teamRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
@@ -2205,10 +2206,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // teardown releases the engine/input/observer without marking the view dead
   // (startEngine re-runs it on the live path).
   function teardown() {
+    // startProbeReport returns { stop(reason) }: call its stop method. Calling
+    // the object itself threw here and aborted the whole teardown (engine,
+    // audio, and the reporter's timers were left running).
     if (probeStop) {
-      const stopReport = probeStop;
+      const reporter = probeStop;
       probeStop = null;
-      stopReport('close');
+      reporter.stop('close');
     }
     ready = false;
     discardClip();
@@ -3028,6 +3032,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // frameprobe report sink (armed probes only; a no-op otherwise): the
     // sound-bank state at OPEN is captured here, before playback warms it.
     const bankAtOpen = frameProbe.armed ? soundBank.progress() : null;
+    // Dev-only close-and-reopen driver: the live voice and sfx engines (their
+    // AudioContexts are read at the close, before the teardown).
+    if (frameProbe.armed) closeReopenProbe.setAudioSource(() => ({ voice: voiceEngine, sfx }));
     probeStop = startProbeReport({
       engine,
       matchId: id,

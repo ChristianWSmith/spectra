@@ -54,6 +54,7 @@
   // engine/renderer record into; probeEnabled is the ONE gate.
   import { frameProbe, probeEnabled } from './lib/replay/frameprobe.js';
   import { warmWalkProbe } from './lib/warmwalkprobe.js';
+  import { CLOSE_REOPEN_CFG_PATH, closeReopenProbe } from './lib/replay/closereopenprobe.js';
 
   // Hand-rolled hash router: the route table (parseHash) lives in
   // lib/router.js with its own tests; this component owns the hashchange
@@ -455,6 +456,24 @@
         })
         .catch(() => {});
     }, 2000);
+  }
+  // Dev-only close-and-reopen schedule (SPECTRA_PROBE_CLOSE_REOPEN → GET
+  // /api/probe/cycle, closereopenprobe.js): armed here, started by the first
+  // replay's play start. Absent the env the endpoint answers zeros: no-op.
+  if (probeEnabled(firstRoute.query)) {
+    fetch(CLOSE_REOPEN_CFG_PATH)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) =>
+        closeReopenProbe.arm(c, {
+          // The topbar Close's own sequence (Replay.closeInstance): leave the
+          // replay route, then the closeReplay teardown.
+          close: () => {
+            location.hash = '#/';
+            closeReplay({ stopPropagation() {} });
+          },
+        }),
+      )
+      .catch(() => {});
   }
   $effect(() => {
     if (!probeLatched) return; // no ?probe=1 → zero cost, no strip

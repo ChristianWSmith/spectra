@@ -241,3 +241,35 @@ func TestWindowStartState(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeCloseReopenFromEnv(t *testing.T) {
+	cases := map[string][2]int{
+		"":         {0, 0},
+		"8,15":     {8, 15},
+		" 8 , 15 ": {8, 15},
+		"15,8":     {0, 0},
+		"8":        {0, 0},
+		"0,5":      {0, 0},
+		"a,b":      {0, 0},
+		"8,15,20":  {0, 0},
+	}
+	for in, want := range cases {
+		t.Setenv(probeCloseReopenEnv, in)
+		c, r := probeCloseReopenFromEnv()
+		if [2]int{c, r} != want {
+			t.Errorf("probeCloseReopenFromEnv(%q) = %d,%d want %d,%d", in, c, r, want[0], want[1])
+		}
+	}
+}
+
+func TestProbeSinkCycleRoute(t *testing.T) {
+	p := newProbeSink(t.TempDir(), 0)
+	p.closeAt, p.reopenAt = 8, 15
+	w := httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/cycle", nil), "cycle")
+	var got map[string]int
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil ||
+		got["closeAfterSec"] != 8 || got["reopenAfterSec"] != 15 {
+		t.Fatalf("cycle body %q (status %d)", w.Body.String(), w.Code)
+	}
+}

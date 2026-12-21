@@ -17,6 +17,11 @@ package main
 //	                          session, so a scripted run exercises in-app
 //	                          navigation (make probe-run NAV=1), not the start
 //	                          route.
+//	GET  /api/probe/cycle   → {"closeAfterSec": C, "reopenAfterSec": R} from
+//	                          SPECTRA_PROBE_CLOSE_REOPEN=C,R (dev-only; zeros
+//	                          when unset or invalid). The frontend closes the
+//	                          replay C s after play start and reopens it R s
+//	                          after play start (closereopenprobe.js).
 //	POST /api/probe/report  → the JSON report. Refused (409) until armed,
 //	                          413 past probeReportMaxBytes, 400 when not JSON.
 //	                          Writes <dir>/latest.json (overwritten) and
@@ -63,10 +68,16 @@ const probeSinkEnv = "SPECTRA_PROBE_EXIT_AFTER"
 // to after boot (see handleNav).
 const probeNavEnv = "SPECTRA_PROBE_NAV"
 
+// probeCloseReopenEnv names the dev-only env var "C,R": close the replay C
+// seconds after play start and reopen it R seconds after play start.
+const probeCloseReopenEnv = "SPECTRA_PROBE_CLOSE_REOPEN"
+
 type probeSink struct {
 	dir       string // the probe directory (created on first write)
 	exitAfter int    // seconds; 0 = no scripted exit
 	navHash   string // dev-only in-app navigation target ("" = none)
+	closeAt   int    // dev-only close-and-reopen: close after this many seconds (0 = off)
+	reopenAt  int    // dev-only close-and-reopen: reopen after this many seconds
 	quit      func() // quits the app; nil in tests
 
 	mu       sync.Mutex
@@ -118,6 +129,26 @@ func probeNavFromEnv() string {
 	return v
 }
 
+// probeCloseReopenFromEnv reads SPECTRA_PROBE_CLOSE_REOPEN="C,R". Unset or
+// empty → (0, 0). Anything that is not two positive integers with C < R is
+// logged and ignored, never fatal.
+func probeCloseReopenFromEnv() (int, int) {
+	v := strings.TrimSpace(os.Getenv(probeCloseReopenEnv))
+	if v == "" {
+		return 0, 0
+	}
+	parts := strings.Split(v, ",")
+	if len(parts) == 2 {
+		c, errC := strconv.Atoi(strings.TrimSpace(parts[0]))
+		r, errR := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if errC == nil && errR == nil && c > 0 && r > c {
+			return c, r
+		}
+	}
+	log.Printf("probe: %s=%q is not CLOSE,REOPEN (positive seconds, close < reopen); ignored", probeCloseReopenEnv, v)
+	return 0, 0
+}
+
 // serve dispatches /api/probe/<path>.
 func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 	switch path {
@@ -125,6 +156,8 @@ func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 		p.handleConfig(w, r)
 	case "nav":
 		p.handleNav(w, r)
+	case "cycle":
+		p.handleCycle(w, r)
 	case "report":
 		p.handleReport(w, r)
 	default:
@@ -162,6 +195,17 @@ func (p *probeSink) handleNav(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"hash": p.navHash})
+}
+
+// handleCycle answers the dev-only close-and-reopen schedule. Like handleNav it
+// arms nothing: a plain read of the env values captured at start.
+func (p *probeSink) handleCycle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int{"closeAfterSec": p.closeAt, "reopenAfterSec": p.reopenAt})
 }
 
 func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {

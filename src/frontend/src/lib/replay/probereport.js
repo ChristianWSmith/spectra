@@ -33,6 +33,7 @@
 
 import { frameProbe } from './frameprobe.js';
 import { warmWalkProbe } from '../warmwalkprobe.js';
+import { closeReopenProbe } from './closereopenprobe.js';
 
 export const PROBE_REPORT_PATH = '/api/probe/report';
 export const PROBE_CONFIG_PATH = '/api/probe/config';
@@ -150,6 +151,9 @@ export function startProbeReport({
   // the timeline of the previous replay are gone (the previous reporter's
   // 'close' report went out at its teardown, before this call).
   if (typeof probe.reset === 'function') probe.reset();
+  // Dev-only close-and-reopen driver (closereopenprobe.js): a no-op unless
+  // the session armed it; flushes the marks queued across the close.
+  closeReopenProbe.onReplayOpen();
 
   let playAt = null; // clock origin: the first play, or the fallback (engine ready)
   let playStarted = false; // true once the engine was seen playing
@@ -182,6 +186,7 @@ export function startProbeReport({
     if (playAt != null) return;
     playAt = now();
     if (fallbackTimer) clearTimer(fallbackTimer);
+    closeReopenProbe.onPlayStart();
     for (const s of PROBE_REPORT_TIMES_S) schedule(s, `${s}s`);
     scheduleExit();
   };

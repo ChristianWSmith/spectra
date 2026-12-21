@@ -563,6 +563,10 @@ export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateC
       for (const p of players) applyAudible(p.steamId);
       emit();
     },
+    // getCtx — the AudioContext (null before it exists). Read-only; the
+    // dev-only close-and-reopen probe (closereopenprobe.js) reads the state
+    // of the context a closed engine held.
+    getCtx: () => ctx,
     destroy() {
       enabled = false;
       enableWanted = false;
