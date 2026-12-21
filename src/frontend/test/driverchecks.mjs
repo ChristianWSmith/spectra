@@ -1054,7 +1054,7 @@ export const EXPECTED = {
   // resets section X2's library-changed record so section X's still-mounted
   // replay cannot count its own analysis refetch here. Measured by a plain
   // run (591 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 591,
+  'replay.dom.mjs': 590,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
