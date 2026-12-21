@@ -127,6 +127,20 @@ const PENDING_DENYLIST = {};
 // belong in the ledger. Same `file` → literal keying as PENDING_DENYLIST and
 // the same liveness contract (Check A-ledger). Each entry: `kind` + `why`.
 const DENYLIST_EXEMPT = {
+  'updatecheck.go': [
+    {
+      text: 'https://proxy.golang.org',
+      kind: 'module-proxy-url',
+      why: 'the Go module proxy the demo-parser version lookup queries; a request URL, never rendered',
+    },
+  ],
+  'updateparser.go': [
+    {
+      text: 'github.com/markus-wa/demoinfocs-golang/v6',
+      kind: 'module-path',
+      why: 'the parser module path the version lookup requests from the module proxy; a request key, never rendered',
+    },
+  ],
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
       text: 'SELECT side, equip_value FROM round_economy ',

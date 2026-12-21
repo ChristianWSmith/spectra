@@ -17,7 +17,7 @@
     restartForUpdate,
     skipUpdateVersion,
   } from '../services.js';
-  import { initialModel, reduce, viewFor, progressFraction } from '../updatestate.js';
+  import { initialModel, reduce, viewFor, progressFraction, parserNote } from '../updatestate.js';
 
   let { blocked = false } = $props();
 
@@ -96,6 +96,9 @@
     {:else if view.body}
       <p class="muted up-msg">{view.body}</p>
     {/if}
+    {#if parserNote(model.snap)}
+      <p class="muted up-msg up-parser">{parserNote(model.snap)}</p>
+    {/if}
     {#if view.buttons.length}
       <div class="toolbar up-actions">
         {#each view.buttons as name (name)}
@@ -131,6 +134,9 @@
     overflow-y: auto;
     line-height: 1.45;
     padding-right: 6px;
+  }
+  .up-parser {
+    margin-top: 10px;
   }
   .up-actions {
     margin-top: 16px;

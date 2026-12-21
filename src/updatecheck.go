@@ -40,6 +40,8 @@ type UpdateState struct {
 	Total   int64   `json:"total,omitempty"`
 	Rate    float64 `json:"rate,omitempty"`
 	Error   string  `json:"error,omitempty"`
+	// Parser is the demoinfocs lookup; only a manual check sets it.
+	Parser *ParserNotice `json:"parser,omitempty"`
 	// Seq counts the manual checks. A new check is a new state even when its
 	// phase repeats, so the dialog reopens for it after it was dismissed.
 	Seq uint64 `json:"seq"`
@@ -69,16 +71,23 @@ type updateFlow struct {
 	pending *updater.Release
 	cancel  context.CancelFunc
 	seq     uint64
+
+	// parserLister looks up demoinfocs versions (a fake in tests).
+	parserLister moduleLister
 }
+
+// proxyBaseURL is the Go module proxy the parser lookup queries.
+const proxyBaseURL = "https://proxy.golang.org"
 
 // newUpdateFlow wires the flow to the app's updater and event bus. The
 // framework's progress and phase events come back to Go through the bus.
 func newUpdateFlow(app *application.App, current string) *updateFlow {
 	f := &updateFlow{
-		backend: app.Updater,
-		emit:    func(name string, data any) { app.Event.Emit(name, data) },
-		current: current,
-		state:   UpdateState{Phase: updatePhaseIdle, Current: current},
+		backend:      app.Updater,
+		emit:         func(name string, data any) { app.Event.Emit(name, data) },
+		current:      current,
+		state:        UpdateState{Phase: updatePhaseIdle, Current: current},
+		parserLister: newProxyLister(proxyBaseURL).list,
 	}
 	app.Event.On(updater.EventDownloadProgress, func(ev *application.CustomEvent) {
 		if p, ok := ev.Data.(updater.Progress); ok {
@@ -145,6 +154,7 @@ func (f *updateFlow) checkNow() {
 		return
 	}
 	f.check(true)
+	f.checkParser()
 }
 
 func (f *updateFlow) check(manual bool) {

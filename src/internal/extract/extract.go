@@ -25,8 +25,13 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
+// DemoinfocsVersion is the bundled demoinfocs-golang module version. It is
+// the single runtime source: go.mod pins the same version, and a test
+// (updatecheck_test.go) fails when the two drift.
+const DemoinfocsVersion = "v6.0.0-rc.2"
+
 // ParserVersion is recorded per match (matches.parser_version).
-const ParserVersion = "demoinfocs/v6@v6.0.0-rc.2"
+const ParserVersion = "demoinfocs/v6@" + DemoinfocsVersion
 
 // progressEvery throttles the progress callback to ~every 1000 frames
 // (plus the one final call made after the parse ends).
