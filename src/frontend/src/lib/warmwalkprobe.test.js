@@ -4,9 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWarmWalkProbe, WALK_JANK_MS } from './warmwalkprobe.js';
+import { WARM_VIEWS, WARM_STEP_MS, warmWalkPlan } from './warm.js';
 
 // A fake clock and frame source: frames are run by hand, so the gaps are exact.
-function rig({ enabled = true, armed = true } = {}) {
+function rig({ enabled = true, armed = true, calibrate } = {}) {
   const probe = { enabled, armed };
   let clock = 1000;
   let nextId = 1;
@@ -24,6 +25,7 @@ function rig({ enabled = true, armed = true } = {}) {
       cancelled++;
       pending.delete(id);
     },
+    calibrate,
   });
   // Run one frame at time `at`.
   const frame = (at) => {
@@ -114,4 +116,79 @@ test('an empty walk summarizes without dividing by zero', () => {
   assert.equal(s.frames, 0);
   assert.equal(s.walkJankShare, null);
   assert.equal(s.p95, null);
+});
+
+// Structural gate and machine-independent figures. calibrate is fixed so the
+// calibration unit is exact here; the real loop is timed only in the app.
+const CAL = () => ({ n: 1, ms: 10 });
+
+// Walks WARM_VIEWS with a vsync tick every 16 ms and a mount cost of `mount` ms
+// per step: each step takes WARM_STEP_MS + mount, so the gaps stay identical.
+function fullWalk(mount) {
+  const r = rig({ calibrate: CAL });
+  const start = 1000;
+  const events = [];
+  for (let k = 0; k <= WARM_VIEWS.length; k++) events.push([start + k * (WARM_STEP_MS + mount), 1, k]);
+  const end = events[events.length - 1][0];
+  for (let at = start; at <= end + 16; at += 16) events.push([at, 0, null]);
+  // frames before steps at a tie, so each step's frame gap is the same in both runs
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [at, kind, k] of events) {
+    if (kind === 1) {
+      r.setClock(at);
+      r.walk.step(k, WARM_VIEWS);
+    } else {
+      r.frame(at);
+    }
+  }
+  return r.walk.summary();
+}
+
+test('a full walk over WARM_VIEWS is structural: one step per view, in order, ends ascending', () => {
+  const s = fullWalk(0);
+  assert.equal(s.steps.length, WARM_VIEWS.length);
+  assert.deepEqual(
+    s.steps.map((x) => x.view),
+    warmWalkPlan().order,
+  );
+  for (let i = 1; i < s.steps.length; i++) assert.ok(s.steps[i].endMs >= s.steps[i - 1].endMs);
+  assert.equal(s.structural, true);
+});
+
+test('an incomplete walk is not structural', () => {
+  const r = rig({ calibrate: CAL });
+  r.walk.step(0, WARM_VIEWS);
+  r.setClock(1150);
+  r.walk.step(1, WARM_VIEWS);
+  assert.equal(r.walk.summary().structural, false);
+});
+
+test('mount cost at 3x with identical vsync gaps: structural holds, maxMountCalibrated is 3x', () => {
+  const one = fullWalk(10);
+  const three = fullWalk(30);
+  assert.equal(one.structural, true);
+  assert.equal(three.structural, true);
+  assert.deepEqual(one.steps.map((x) => x.mountMs), WARM_VIEWS.map(() => 10));
+  assert.equal(one.p95, 16);
+  assert.equal(three.p95, 16);
+  assert.equal(one.walkJank, three.walkJank);
+  assert.equal(one.missedFrames, three.missedFrames);
+  assert.equal(one.maxMountCalibrated, 1);
+  assert.equal(three.maxMountCalibrated, 3);
+  assert.equal(one.calibrationMs, 10);
+});
+
+test('missedFrames counts the vsyncs a gap skips, against this run\'s median gap', () => {
+  const r = rig({ calibrate: CAL });
+  r.walk.step(0, VIEWS);
+  r.frame(1000);
+  r.frame(1016);
+  r.frame(1032);
+  r.frame(1080); // 48 ms = three frames: two missed
+  r.frame(1096);
+  r.setClock(1096);
+  r.walk.step(3, VIEWS);
+  const s = r.walk.summary();
+  assert.equal(s.missedFrames, 2);
+  assert.equal(s.walkJank, 1);
 });
