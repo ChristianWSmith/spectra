@@ -36,14 +36,17 @@ test('(b) the curated surface lists and exports the adaptive walk', () => {
   assert.doesNotMatch(compile, /PREMOUNT_/);
 });
 
-test('(c) MatchTabs and PlayerProfile walk on staggerWarm, flushed with flushSync, no local step', () => {
+test('(c) MatchTabs and PlayerProfile walk on staggerWarm, no local step', () => {
   const match = stripComments(read('builtins/match/MatchTabs.svelte'));
   const profile = stripComments(read('views/PlayerProfile.svelte'));
   for (const [name, src] of [['MatchTabs', match], ['PlayerProfile', profile]]) {
     assert.doesNotMatch(src, /PREMOUNT_|delayOf/, `${name} still names a fixed step`);
-    assert.match(src, /staggerWarm\(queue, \{\s*flush: flushSync,/, `${name} walks with the adaptive stagger`);
-    assert.match(src, /import \{[^}]*flushSync[^}]*\} from 'svelte'/, `${name} imports flushSync`);
+    assert.match(src, /staggerWarm\(queue, \{/, `${name} walks with the adaptive stagger`);
   }
+  // A built-in imports only spectra/helpers; the default flush lives in warm.js.
+  assert.doesNotMatch(match, /import \{[^}]*flushSync[^}]*\} from 'svelte'/, 'MatchTabs no longer imports flushSync');
+  // PlayerProfile is a view, not a built-in, so it still passes its flush explicitly.
+  assert.match(profile, /staggerWarm\(queue, \{\s*flush: flushSync,/, 'PlayerProfile flushes with flushSync');
 });
 
 test('(d) PlayerProfile pre-mounts the sub-tab ids ProfileView shows, in its order', () => {
@@ -73,5 +76,5 @@ test('(e) the expandable-row tables pace on the shared adaptive gap', () => {
   assert.doesNotMatch(econ, /PREMOUNT_|\bstepMs\b/, 'EconRounds still names a fixed step');
   assert.match(match, /warmGap\(costMs\)/, 'MatchRounds paces its walk with warmGap');
   assert.match(econ, /\bstaggerWarm\b/, 'EconRounds walks every round on the shared stagger walk');
-  assert.match(econ, /flush: flushSync/, 'EconRounds flushes each row apply inside the timed step');
+  assert.doesNotMatch(econ, /from 'svelte'/, 'EconRounds imports nothing from svelte (default flush in warm.js)');
 });
