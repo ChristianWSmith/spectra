@@ -1066,6 +1066,13 @@ export function createRenderer() {
       globalThis.__resizes = (globalThis.__resizes || 0) + 1;
       probeCallbacks();
     },
+    resizeIfChanged() {
+      // The stage ResizeObserver's entry point (the real one resizes only
+      // when the box or DPR moved); the stub treats every RO fire as a
+      // size change, which is what section S drives by hand.
+      globalThis.__resizes = (globalThis.__resizes || 0) + 1;
+      probeCallbacks();
+    },
     draw() {
       // Recorded so the preload pre-warm section can pin that opening a
       // popover fires no renderer call at all (the ruled-out hypothesis):
