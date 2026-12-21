@@ -544,13 +544,13 @@ console.log("A. the panels mount with the active set's labels and read nothing u
   check('the zones radar canvas keeps the default cursor (no crosshair over a surface with no bbox)',
     !!zrCanvas && zrCanvas.style.cursor === 'default',
     zrCanvas ? zrCanvas.style.cursor : 'no canvas');
-  // The render condition (the cluster rides the radar's own branch): with no
-  // radar mounted there is no Generate / Regenerate / Save / Clear cluster
-  // either — the panel gates the render exactly where the wrap-gated render
-  // used to be gated (inside ZonesRadar, which only mounts with the radar).
-  check('the control cluster mounts only with a radar (the unpicked panel offers none)',
-    !rootOf('.prof-zones')?.querySelector('.heat-foot') &&
-      !rootOf('.prof-zones')?.querySelector('.heat-generate'),
+  // The unpicked panel still offers Generate (as Profile → Heatmaps does), disabled
+  // until a map is picked; Clear and Save stay gated on a generated read, so they
+  // are not rendered here.
+  check('the unpicked panel offers Generate, disabled until a map is picked',
+    !!rootOf('.prof-zones')?.querySelector('.heat-foot') &&
+      !!generateBtn('.prof-zones') &&
+      generateBtn('.prof-zones').disabled === true,
     text(rootOf('.prof-zones')).slice(0, 120));
   // THE NO-AUTO-READ property (item 6): mounting is a labels read only — the figures
   // come from the user's Generate, never from a mount effect.
