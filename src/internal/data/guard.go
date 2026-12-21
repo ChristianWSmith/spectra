@@ -42,6 +42,11 @@ func devWriteRefusal(inCheckout, xdgSet bool, resolvedRoot, personalRoot string)
 // hasGitEntry reports whether dir itself contains a .git entry (a directory
 // in a normal clone, a file in a linked worktree).
 func hasGitEntry(dir string) bool {
+	// A home folder that is itself a dotfiles repo is not a dev checkout; the
+	// installed app run from there must still reach its own data root.
+	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(dir) == filepath.Clean(home) {
+		return false
+	}
 	_, err := os.Stat(filepath.Join(dir, ".git"))
 	return err == nil
 }
