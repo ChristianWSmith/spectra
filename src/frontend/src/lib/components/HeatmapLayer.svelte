@@ -141,7 +141,7 @@
   // holes), from the map's active zone set; each zone is drawn as its own outline (no merging). Cached per map and
   // floor band, so a card mount or a floor change is a lookup. Empty for a map with no zones.
   const zoneShapes = $derived(
-    zoneMeta
+    showZones && zoneMeta
       ? finalZoneShapes('zones:' + map, zoneMeta, liveLayer ? liveLayer.zMin : null, liveLayer ? liveLayer.zMax : null)
       : [],
   );
