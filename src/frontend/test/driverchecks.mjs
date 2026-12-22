@@ -1883,7 +1883,10 @@ export const EXPECTED = {
   // the thrower's utility sound rows in the loop window, the saved utility volume and mute apply at
   // start (defaults when absent), and the popup control changes only its own pref (a plain run:
   // 31 ok lines, exit 0, no FAIL/UNCAUGHT).
-  'utility-replay-audio.dom.mjs': 31,
+  // 31 → 42 (decoy in the popup): the loop ends on the decoy's explosion, a decoy with no explosion row
+  // draws no icon but still feeds its rest row and flight track, and a decoy with its explosion gets one
+  // icon at its rest point with no shots (a plain run: 42 ok lines, exit 0, no FAIL/UNCAUGHT).
+  'utility-replay-audio.dom.mjs': 42,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
 };
 
