@@ -874,6 +874,24 @@ check(
   (pill()?.querySelector('.wk-label')?.textContent || '') === 'Background work',
   pill()?.textContent || '',
 );
+check(
+  'the pill names the phase on the LEFT of the bar (not the status word)',
+  (pill()?.querySelector('.chip')?.textContent || '').trimStart().startsWith('reading demo'),
+  pill()?.querySelector('.chip')?.textContent || '',
+);
+check(
+  'the right-hand text of the pill is the percent only (no stage)',
+  !(pill()?.querySelector('.chip-pct')?.textContent || '').includes('reading demo'),
+  pill()?.querySelector('.chip-pct')?.textContent || '',
+);
+fire('spectra:job-progress', { jobId: 901, stage: 'store', progress: 0.9, stagePoint: 0.5 });
+await sleep();
+check(
+  'a new phase shows its own stagePoint, not the job-wide point',
+  (pill()?.querySelector('.chip-pct')?.textContent || '').includes('50%') &&
+    (pill()?.querySelector('.chip')?.textContent || '').trimStart().startsWith('saving'),
+  pill()?.textContent || '',
+);
 
 // The ✕ hides the INDICATOR while the job keeps running (Q1).
 const dismissBtn = pill()?.querySelector('.wk-dismiss');
@@ -925,7 +943,8 @@ check(
   'past the spool the pill shows the indeterminate compute chip (no figure)',
   !!pill() &&
     !pill()?.querySelector('.chip-bar-fill:not(.indeterminate)') &&
-    (pill()?.querySelector('.chip-pct')?.textContent || '') === 'computing',
+    (pill()?.querySelector('.chip')?.textContent || '').trimStart().startsWith('computing') &&
+    (pill()?.querySelector('.chip-pct')?.textContent || '') === '',
   pill()?.textContent || '',
 );
 fire('spectra:metric-done', { metricIds: ['wk2'] });

@@ -522,6 +522,63 @@ func TestJobProgressPerPhase(t *testing.T) {
 	}
 }
 
+// TestJobProgressStagePoint pins the per-phase point of spectra:job-progress
+// (StagePoint) for a copy-on import: every point is within 0..1, and each
+// phase's first point is 0 so the pill's bar restarts at each phase start.
+// Byte phases report a determinate point inside themselves.
+func TestJobProgressStagePoint(t *testing.T) {
+	var mu sync.Mutex
+	var seen []JobProgressEvent
+	im, st := newTestImporterEmit(t, fakeParse, func(name string, data any) {
+		if name != EventJobProgress {
+			return
+		}
+		if ev, ok := data.(JobProgressEvent); ok {
+			mu.Lock()
+			seen = append(seen, ev)
+			mu.Unlock()
+		}
+	})
+	path := writeDemo(t, "stagepoint.dem", strings.Repeat("demo-bytes ", 4096))
+	ids := im.Enqueue([]string{path})
+	if len(ids) != 1 {
+		t.Fatalf("Enqueue returned %d ids, want 1", len(ids))
+	}
+	waitStatus(t, st, ids[0], models.JobDone)
+
+	mu.Lock()
+	defer mu.Unlock()
+	firstOf := map[string]bool{}
+	for _, ev := range seen {
+		if ev.StagePoint < 0 || ev.StagePoint > 1 {
+			t.Errorf("stage %q StagePoint %v outside 0..1", ev.Stage, ev.StagePoint)
+		}
+		switch ev.Stage {
+		case models.StageHash, models.StageCopy, models.StageParse, models.StageStore:
+			if !firstOf[ev.Stage] {
+				firstOf[ev.Stage] = true
+				if ev.StagePoint != 0 {
+					t.Errorf("stage %q starts at StagePoint %v, want 0 (phase reset)", ev.Stage, ev.StagePoint)
+				}
+			}
+		}
+	}
+	for _, stage := range []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore} {
+		if !firstOf[stage] {
+			t.Errorf("stage %q reported no StagePoint events", stage)
+		}
+	}
+	var parseInside bool
+	for _, ev := range seen {
+		if ev.Stage == models.StageParse && ev.StagePoint > 0 && ev.StagePoint < 1 {
+			parseInside = true
+		}
+	}
+	if !parseInside {
+		t.Errorf("parse never reported a StagePoint inside (0,1)")
+	}
+}
+
 // TestJobProgressJobWideAcrossRuns pins the job-wide bar across the job kinds
 // that lay out different stages: an import with copy-on-import on and off, and
 // a reprocess with copy off and with an existing managed copy (its copy stage

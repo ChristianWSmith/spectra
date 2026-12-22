@@ -197,7 +197,7 @@ func (r *progressReporter) emit(stage string, frac float64) {
 	r.lastNano = time.Now().UnixNano()
 	pct := r.mapPoint(stage, frac)
 	r.mu.Unlock()
-	r.im.writeProgress(r.jobID, r.matchID, stage, pct)
+	r.im.writeProgress(r.jobID, r.matchID, stage, pct, clampUnit(frac))
 }
 
 // tick records a byte-derived point, throttled per stage (the first tick
@@ -213,13 +213,26 @@ func (r *progressReporter) tick(stage string, frac float64) {
 	r.lastNano = now
 	pct := r.mapPoint(stage, frac)
 	r.mu.Unlock()
-	r.im.writeProgress(r.jobID, r.matchID, stage, pct)
+	r.im.writeProgress(r.jobID, r.matchID, stage, pct, clampUnit(frac))
 }
 
-// writeProgress stamps the jobs row and announces the point.
-func (im *Importer) writeProgress(jobID, matchID int64, stage string, pct float64) {
+// clampUnit clamps a stage-local point to 0..1.
+func clampUnit(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+// writeProgress stamps the jobs row and announces the point: pct is the
+// monotone job-wide point, stagePoint the stage's own 0..1 point (the bar the
+// pill draws for that phase).
+func (im *Importer) writeProgress(jobID, matchID int64, stage string, pct, stagePoint float64) {
 	_ = im.st.UpdateJobProgress(jobID, stage, pct)
-	im.emitEvent(EventJobProgress, JobProgressEvent{JobID: jobID, Stage: stage, Progress: pct, MatchID: matchID})
+	im.emitEvent(EventJobProgress, JobProgressEvent{JobID: jobID, Stage: stage, Progress: pct, StagePoint: stagePoint, MatchID: matchID})
 }
 
 // zstdMagic is the 4-byte zstd frame magic number (RFC 8878): 28 b5 2f fd.
@@ -229,12 +242,15 @@ var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
 // the job-wide 0..1 point (models.Job — NOT per-stage): 0 means
 // "indeterminate" and the UI draws a moving bar for it, never 0%.
 // Stage names the pipeline step (models stage constants) and is what the
-// chip labels the bar with.
+// chip labels the bar with. StagePoint is the stage's own 0..1 point: it
+// restarts at 0 at each phase start, so a per-phase bar fills once per phase.
+// Stages with no point of their own send 0.
 type JobProgressEvent struct {
-	JobID    int64   `json:"jobId"`
-	Stage    string  `json:"stage"`
-	Progress float64 `json:"progress"`
-	MatchID  int64   `json:"matchId"`
+	JobID      int64   `json:"jobId"`
+	Stage      string  `json:"stage"`
+	Progress   float64 `json:"progress"`
+	StagePoint float64 `json:"stagePoint"`
+	MatchID    int64   `json:"matchId"`
 }
 
 // JobDoneEvent is the payload of spectra:job-done. Status is done, failed

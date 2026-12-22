@@ -916,7 +916,8 @@
        indeterminate bar otherwise; a held failure swaps it for the failed
        chip + the message (never hidden — the ✕ dismisses). The ✕ hides
        the INDICATOR only, never the work. Transient state (never
-       restored). z-index/offsets live in style.css (.wk-pill) — the
+       restored). The pill's bar is per phase: its stage names the phase on
+       the left (stageLeft), and the bar fills once per phase. z-index/offsets live in style.css (.wk-pill) — the
        ladder there: cover 40 < pill 45 < probe HUD 50 < dialogs 60. -->
   {#if work.visible && !setupActive}
     <div class="wk-pill">
@@ -924,7 +925,7 @@
         <StatusChip status="failed" />
         <span class="wk-error" role="alert" title={work.error}>{work.error}</span>
       {:else}
-        <StatusChip status={work.status} progress={work.progress} stage={work.stage} />
+        <StatusChip status={work.status} progress={work.progress} stage={work.stage} stageLeft />
         <span class="wk-label">{S.common.workIndicatorLabel}</span>
         {#if work.hold > 0}
           <!-- The free-memory addendum (owner 2026-12-07): shown ONLY
