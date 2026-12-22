@@ -379,3 +379,44 @@ func TestZoneLinksFallbackIsStored(t *testing.T) {
 		t.Errorf("victim at 10,10 = (%q, %d), want (%q, 0)", vic.Zone, vic.ZoneKey, "Alpha")
 	}
 }
+
+// TestZoneLinkThrowReachesPins: the real writer's utility-side throw linkage (zonelinks, src
+// 'utility') is what a pin reads. A pin made before the zone set exists snapshots the unknown and
+// shows it as a dash; once the link is written the live read names the zone, and a pin made after
+// the link snapshots it too.
+func TestZoneLinkThrowReachesPins(t *testing.T) {
+	st, id := seedZoneLinkMatch(t)
+	ctx := context.Background()
+	if err := ComputeContextDeferCareer(ctx, st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer (no zone set): %v", err)
+	}
+	if err := st.PinUtility(id, 200, "B", "smoke"); err != nil {
+		t.Fatalf("PinUtility before the link: %v", err)
+	}
+	rows, err := st.ListUtilityPins("smoke")
+	if err != nil || len(rows) != 1 || rows[0].Zone != "" {
+		t.Fatalf("pin before the link = %+v err %v, want an empty zone", rows, err)
+	}
+
+	if _, err := seedExtractedZoneSet(t, st, "de_cache", zoneLinkSquares()); err != nil {
+		t.Fatalf("seedExtractedZoneSet: %v", err)
+	}
+	if err := ComputeContextDeferCareer(ctx, st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer (with zone set): %v", err)
+	}
+	rows, err = st.ListUtilityPins("smoke")
+	if err != nil || len(rows) != 1 || rows[0].Zone != "Beta" {
+		t.Fatalf("pin before the link, after it is written = %+v err %v, want live zone Beta", rows, err)
+	}
+
+	if err := st.UnpinUtility(id, 200, "B", "smoke"); err != nil {
+		t.Fatalf("UnpinUtility: %v", err)
+	}
+	if err := st.PinUtility(id, 200, "B", "smoke"); err != nil {
+		t.Fatalf("PinUtility after the link: %v", err)
+	}
+	res, err := st.QueryMetric(ctx, `SELECT zone FROM utility_pins WHERE match_id = ?`, []any{id})
+	if err != nil || len(res.Rows) != 1 || res.Rows[0][0] != "Beta" {
+		t.Errorf("snapshot of a pin after the link = %v err %v, want Beta", res.Rows, err)
+	}
+}

@@ -22,21 +22,23 @@ func seedThrow(t *testing.T, s *Store, matchID, seq int64, tick int, attacker, w
 		VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?)`, matchID, seq, tick, models.EventGrenadeThrow, attacker, weapon, detail); err != nil {
 		t.Fatalf("seed throw: %v", err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO event_zones (match_id, src, seq, role, zone) VALUES (?, 'event', ?, 'throw', 'A Site')`,
-		matchID, seq); err != nil {
-		t.Fatalf("seed throw zone: %v", err)
-	}
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO players (match_id, steam_id, name) VALUES (?, ?, 'Alice')`, matchID, attacker); err != nil {
 		t.Fatalf("seed thrower: %v", err)
 	}
 }
 
-// seedDetonation inserts the utility_events row a throw pairs with (damage, blind and affected).
+// seedDetonation inserts the utility_events row a throw pairs with (damage, blind and affected),
+// and the utility-side throw zone zonelinks writes on that row's seq (src 'utility', role 'throw').
+// The row exists only once the throw has a detonation, as the real writer's does.
 func seedDetonation(t *testing.T, s *Store, matchID int64, throwTick int, thrower, kind string) {
 	t.Helper()
 	if _, err := s.db.Exec(`INSERT INTO utility_events (match_id, seq, tick, throw_tick, round, thrower, kind, damage, flash_ms, affected)
 		VALUES (?, 1, ?, ?, 1, ?, ?, 42, 1500, '["76561198000000002"]')`, matchID, throwTick+100, throwTick, thrower, kind); err != nil {
 		t.Fatalf("seed detonation: %v", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO event_zones (match_id, src, seq, role, zone) VALUES (?, 'utility', 1, 'throw', 'A Site')`,
+		matchID); err != nil {
+		t.Fatalf("seed throw zone: %v", err)
 	}
 }
 
@@ -53,6 +55,7 @@ func TestPinUtilityRoundTripJoinsDetonation(t *testing.T) {
 	s := openMem(t)
 	id := seedMapMatch(t, s, "pin-a", "de_mirage", 20, "ready")
 	seedThrow(t, s, id, 7, 500, testThrower, "Smoke Grenade")
+	seedDetonation(t, s, id, 500, testThrower, "smoke")
 
 	if err := s.PinUtility(id, 500, testThrower, "smoke"); err != nil {
 		t.Fatalf("PinUtility: %v", err)
@@ -72,11 +75,10 @@ func TestPinUtilityRoundTripJoinsDetonation(t *testing.T) {
 	if len(r.Pos) != 3 || r.Pos[0] != 100 || len(r.Ang) != 2 || r.Ang[1] != 90 {
 		t.Errorf("pos/ang = %v / %v", r.Pos, r.Ang)
 	}
-	if r.State != models.UtilityPinCurrent || r.Damage != nil {
-		t.Errorf("state = %q damage = %v, want current with no detonation yet", r.State, r.Damage)
+	if r.State != models.UtilityPinCurrent || r.Damage == nil || *r.Damage != 42 {
+		t.Errorf("state = %q damage = %v, want current with the live detonation", r.State, r.Damage)
 	}
 
-	seedDetonation(t, s, id, 500, testThrower, "smoke")
 	rows, err = s.ListUtilityPins("smoke")
 	if err != nil {
 		t.Fatalf("ListUtilityPins: %v", err)
@@ -84,6 +86,27 @@ func TestPinUtilityRoundTripJoinsDetonation(t *testing.T) {
 	if rows[0].Damage == nil || *rows[0].Damage != 42 || rows[0].FlashMs == nil || *rows[0].FlashMs != 1500 ||
 		rows[0].Affected == nil || *rows[0].Affected != `["76561198000000002"]` {
 		t.Errorf("live join = %+v", rows[0])
+	}
+}
+
+// TestListUtilityPinsZoneResolvesLive: a pin made before its throw had a utility row (the throw
+// zone unlinked, so the snapshot is empty) reads the zone the link wrote once it exists, the live
+// join's COALESCE; the snapshot itself stays empty.
+func TestListUtilityPinsZoneResolvesLive(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-zone-live", "de_cache", 16, "ready")
+	seedThrow(t, s, id, 11, 1000, testThrower, "Flashbang")
+	if err := s.PinUtility(id, 1000, testThrower, "flash"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("flash")
+	if err != nil || len(rows) != 1 || rows[0].Zone != "" {
+		t.Fatalf("unlinked pin = %+v err %v, want an empty zone (the dash)", rows, err)
+	}
+	seedDetonation(t, s, id, 1000, testThrower, "flash")
+	rows, err = s.ListUtilityPins("flash")
+	if err != nil || len(rows) != 1 || rows[0].Zone != "A Site" {
+		t.Errorf("linked pin = %+v err %v, want zone A Site from the live link", rows, err)
 	}
 }
 
@@ -172,6 +195,9 @@ func TestUtilityPinSurvivesDeleteMatch(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("pins after match delete = %d, want 1", len(rows))
 	}
+	if rows[0].Zone != "A Site" {
+		t.Errorf("orphaned pin zone = %q, want the snapshot A Site", rows[0].Zone)
+	}
 	if rows[0].State != models.UtilityPinMissing || rows[0].Map != "de_nuke" || rows[0].Damage != nil {
 		t.Errorf("orphaned pin = %+v, want state missing, snapshot kept, live values dashed", rows[0])
 	}
@@ -226,6 +252,9 @@ func TestListUtilityPinsCarriesDetonationTick(t *testing.T) {
 	}
 	if rows[0].DetTick != nil {
 		t.Errorf("DetTick before the detonation = %d, want nil", *rows[0].DetTick)
+	}
+	if rows[0].State != models.UtilityPinCurrent || rows[0].Damage != nil {
+		t.Errorf("state = %q damage = %v, want current with no detonation yet", rows[0].State, rows[0].Damage)
 	}
 	seedDetonation(t, s, id, 700, testThrower, "flash")
 	rows, err = s.ListUtilityPins("flash")
