@@ -274,11 +274,11 @@ check('a current pin shows its live damage as a dash (no damage stored)', fieldT
 check('there is no Details tab', tabButton('Details') === undefined);
 check('the Replay tab is first and selected by default', tabButton('Replay')?.getAttribute('aria-selected') === 'true');
 const popTabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((b) => b.textContent.trim()).join('|');
-check('the popup has its Replay|Render tab order', dialog() && popTabs() === 'Replay|Render', dialog() ? popTabs() : 'no dialog');
+check('the popup has its Replay|Lineup tab order', dialog() && popTabs() === 'Replay|Lineup', dialog() ? popTabs() : 'no dialog');
 check('the popup has a close X in its header', dialog() && dialog().querySelector('header button[aria-label="Close"]') !== null);
 check('the removed "Live values read as dashes" text is absent',
   dialog() && !dialog().textContent.includes('Live values read as dashes'));
-if (tabButton('Render')) clickEl(tabButton('Render'));
+if (tabButton('Lineup')) clickEl(tabButton('Lineup'));
 await settle();
 check('the Render tab shows a progress indicator, not only text',
   dialog() && dialog().querySelector('.utility-still-pending .chip-ring') !== null && dialog().querySelector('.utility-still-pending .chip-detail') !== null,
@@ -341,7 +341,7 @@ check('a still fetch left pending is aborted when its popup unmounts',
 globalThis.__stillMode = 'png';
 let callsBefore = stillCalls().length;
 await show({ pin: `7:500:${THROWER}` });
-clickEl(tabButton('Render'));
+clickEl(tabButton('Lineup'));
 await settle();
 const stillCall = stillCalls()[callsBefore];
 check('the still is requested from the utility still route with the pin values',
@@ -359,7 +359,7 @@ check('a textured still shows no untextured note', dialog() && !dialog().textCon
 check('the progress indicator is gone once the still is in', dialog() && dialog().querySelector('.utility-still-pending') === null);
 clickEl(tabButton('Replay'));
 await settle();
-clickEl(tabButton('Render'));
+clickEl(tabButton('Lineup'));
 await settle();
 check('re-opening the Render tab reuses the cached still (no second request)',
   stillCalls().length === callsBefore + 1, String(stillCalls().length - callsBefore));
@@ -371,7 +371,7 @@ bindings.handlers.ComponentQuery = (sql) => ({ columns: ['detail_json'], rows: [
 globalThis.__stillMode = 'png';
 callsBefore = stillCalls().length;
 await show({ pin: `7:500:${THROWER}` });
-clickEl(tabButton('Render'));
+clickEl(tabButton('Lineup'));
 await settle();
 const crouchCall = stillCalls()[callsBefore];
 check('a ducked throw row draws the crouched still', crouchCall && crouchCall.url.endsWith('&crouched=1'),
@@ -385,7 +385,7 @@ delete bindings.handlers.ComponentQuery;
 globalThis.__stillMode = 'notfound';
 callsBefore = stillCalls().length;
 await show({ pin: `7:500:${THROWER}` });
-clickEl(tabButton('Render'));
+clickEl(tabButton('Lineup'));
 await settle();
 check('a failed still shows the sentence-case error', dialog() && dialog().textContent.includes(ERR),
   dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
@@ -394,7 +394,7 @@ check('a failed still shows no image', dialog() && dialog().querySelector('img')
 
 globalThis.__stillMode = 'untextured';
 await show({ pin: `7:500:${THROWER}` });
-clickEl(tabButton('Render'));
+clickEl(tabButton('Lineup'));
 await settle();
 check('an untextured still shows the CS2 install note', dialog() && dialog().textContent.includes(UNTEXTURED),
   dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');

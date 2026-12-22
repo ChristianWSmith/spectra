@@ -180,7 +180,7 @@ export const utility = {
   libUnpinTitle: 'Remove this throw from the utility library',
   libOpenMatch: 'Open match',
   libDeletedMatch: 'Match deleted: the pinned snapshot stays.',
-  popTabRender: 'Render',
+  popTabRender: 'Lineup',
   popTabReplay: 'Replay',
   popRenderPending: 'Rendering the still…',
   popStillAlt: 'First-person still of this throw',
