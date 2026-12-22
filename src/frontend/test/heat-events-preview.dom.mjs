@@ -10,7 +10,7 @@
 //   node --conditions browser test/heat-events-preview.dom.mjs
 import './compile-worker-node.mjs';
 import { registerHooks } from 'node:module';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -63,7 +63,18 @@ globalThis.__spectra = { navigate: (h) => navigated.push(h), report: () => {}, t
 
 const dir = join('.dom-cache', 'heat-events-preview');
 mkdirSync(join(dir, 'components'), { recursive: true });
-copyClosure({ dir, entries: ['components/HeatEventsPreview.svelte', 'throwfacts.js', 'strings/index.js'] });
+// The Utility pins reader (reached through the throw-log rows) must answer an array, as the real
+// loadUtilityPins does (`rows || []`); the generic services stub answers null, which refreshUtilPins
+// cannot iterate. Script just that read; every other service name stays the no-op stub.
+const servicesStub = fillServiceStub(
+  'export function loadUtilityPins() { return Promise.resolve([]); }',
+  readFileSync('src/lib/services.js', 'utf8'),
+);
+copyClosure({
+  dir,
+  entries: ['components/HeatEventsPreview.svelte', 'throwfacts.js', 'strings/index.js'],
+  skip: new Map([['services.js', servicesStub]]),
+});
 writeFileSync(
   join(dir, 'harness.js'),
   compile(readFileSync('test/heat-events-preview.harness.svelte', 'utf8'), {
