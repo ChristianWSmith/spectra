@@ -2276,6 +2276,54 @@ test('engine: utility mute silences the bounce and fire cues; the utility fader 
   }
 });
 
+// The utility fader is a plain 0..1 level behind UTILITY_GAIN_SCALE, it
+// touches no other bus, and the utility mute is the only thing that zeroes
+// the bus: a level moved while muted is kept and restored on unmute.
+test('engine: the utility fader scales only the utility bus; the mute keeps the latest level', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, ctx } = await makeSfx();
+    const gunsBefore = ctx.gains[0].gain.value;
+    const c4Before = ctx.gains[2].gain.value;
+    sfx.setUtilityVolume(0.6);
+    assert.equal(ctx.gains[1].gain.value, 0.6 * UTILITY_GAIN_SCALE, 'utility gain = level × UTILITY_GAIN_SCALE');
+    assert.equal(ctx.gains[0].gain.value, gunsBefore, 'the utility fader never moves the guns bus');
+    assert.equal(ctx.gains[2].gain.value, c4Before, 'the utility fader never moves the C4 bus');
+    sfx.setMuted('utility', true);
+    assert.equal(ctx.gains[1].gain.value, 0, 'utility mute zeroes the utility bus');
+    assert.equal(ctx.gains[0].gain.value, gunsBefore, 'utility mute leaves the guns bus alone');
+    assert.equal(ctx.gains[2].gain.value, c4Before, 'utility mute leaves the C4 bus alone');
+    sfx.setUtilityVolume(0.9);
+    assert.equal(ctx.gains[1].gain.value, 0, 'moving the fader while muted stays silent');
+    sfx.setMuted('utility', false);
+    assert.equal(ctx.gains[1].gain.value, 0.9 * UTILITY_GAIN_SCALE, 'unmute restores the latest level');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+// Utility volume input is coerced to 0..1 like the other faders: out of range
+// clamps, junk reads as 0 (silence, never NaN on the bus).
+test('engine: the utility fader clamps to 0..1 and treats junk as silence', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, ctx } = await makeSfx();
+    sfx.setUtilityVolume(7);
+    assert.equal(ctx.gains[1].gain.value, 1 * UTILITY_GAIN_SCALE, 'above 1 clamps to full');
+    sfx.setUtilityVolume(-3);
+    assert.equal(ctx.gains[1].gain.value, 0, 'below 0 clamps to silence');
+    sfx.setUtilityVolume('not a number');
+    assert.equal(ctx.gains[1].gain.value, 0, 'junk is silence, not NaN');
+    assert.ok(Number.isFinite(ctx.gains[1].gain.value));
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
 // The HEADSHOT kill cues through the REAL play path: kill rows with the
 // victimHelmet stamp → rebuildCues → (prevTick, curTick] → playGroup on
 // the GUNS bus, with the unknown-helmet row silent and a forward JUMP
