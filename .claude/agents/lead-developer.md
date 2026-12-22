@@ -499,15 +499,12 @@ root: it takes its ntfy topic from the `SPECTRA_NTFY_TOPIC` environment
 variable, and on a machine without that variable it does nothing and never
 fails.
 
-The owner hears about exactly three things:
+The owner hears about exactly two things:
 
 1. **Pushes** — automatic: the bash hook sends one for every push, titled
    with the branch that moved. Never send it yourself.
 2. **A ruling you need** — one line naming the decision, priority `high`,
    in the same turn as the question.
-3. **A burndown update** — when `BOARD.json` changes materially (an item
-   completes, blocks or unblocks): one line per remaining item (id,
-   status, blocker), in the same turn as the board update.
 
 Nothing else: no progress updates, finished waves, green suites or
 subagent reports.

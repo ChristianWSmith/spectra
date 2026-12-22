@@ -240,61 +240,6 @@ def bump_revision(path):
                                        "sha256": board_sha(path.read_bytes())}, indent=2)
 
 
-def read_items_quietly(path):
-    """The board as it is on disk now, or None if it cannot be read as a list."""
-    try:
-        items = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return items if isinstance(items, list) else None
-
-
-def burndown_lines(before, items):
-    """(lines, urgent) for the material changes from before to items: a status
-    change, a blocked_by change, or an added item that is done or returned."""
-    old = {it["id"]: it for it in before
-           if isinstance(it, dict) and isinstance(it.get("id"), str)}
-    lines, urgent = [], False
-    for it in items:
-        if not isinstance(it, dict) or not isinstance(it.get("id"), str):
-            continue
-        new_status = it.get("status")
-        bb = it.get("blocked_by") if isinstance(it.get("blocked_by"), list) else []
-        prev = old.get(it["id"])
-        if prev is None:
-            if new_status not in ("done", "returned"):
-                continue
-            old_status = "new"
-        else:
-            old_bb = prev.get("blocked_by") if isinstance(prev.get("blocked_by"), list) else []
-            if prev.get("status") == new_status and old_bb == bb:
-                continue
-            old_status = prev.get("status")
-        lines.append("Board: %s %s->%s (blocked_by: %s)"
-                     % (it["id"], old_status, new_status,
-                        ", ".join(str(b) for b in bb) or "none"))
-        if new_status == "returned" or any(str(b).startswith("owner:") for b in bb):
-            urgent = True
-    return lines, urgent
-
-
-def push_burndown(path, before, items):
-    """Best effort: push the material changes of one write through the repo's
-    scripts/notify-owner. Never raises and never changes the command's result."""
-    if before is None:
-        return
-    lines, urgent = burndown_lines(before, items)
-    notifier = path.parent / "scripts" / "notify-owner"
-    if not lines or not notifier.is_file():
-        return
-    try:
-        subprocess.run([str(notifier), "-t", "Spectra board",
-                        "-p", "high" if urgent else "low", "-m", "\n".join(lines)],
-                       cwd=str(path.parent), capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        pass
-
-
 def save(path, items):
     errs, warns = validate(items)
     for w in warns:
@@ -303,10 +248,8 @@ def save(path, items):
         for e in errs:
             print("board: %s" % e, file=sys.stderr)
         die("refusing to write an invalid board", 1)
-    before = read_items_quietly(path)
     write_json_atomic(path, items, indent=2)
     bump_revision(path)
-    push_burndown(path, before, items)
 
 
 def cmd_reconcile(path, ids):

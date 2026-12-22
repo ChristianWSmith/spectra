@@ -648,9 +648,10 @@ class BoardVerifiedGate(unittest.TestCase):
         self.assertEqual(self.status("x2"), "done")
 
 
-class BurndownPush(unittest.TestCase):
-    """scripts/board pushes one burndown line per material write through the
-    repo's scripts/notify-owner. Scratch board, stub notifier that logs argv."""
+class NoBurndownPush(unittest.TestCase):
+    """scripts/board no longer pushes a burndown line per board write: the owner
+    hears only about rulings and pushes. Scratch board, stub notifier that logs argv;
+    material writes must leave the log empty and still succeed."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -688,76 +689,24 @@ class BurndownPush(unittest.TestCase):
             return []
         return [json.loads(l) for l in self.log.read_text(encoding="utf-8").splitlines()]
 
-    def item(self, ident):
-        return next(it for it in json.loads(self.board.read_text(encoding="utf-8"))
-                    if it["id"] == ident)
-
-    def test_status_change_pushes_once_low(self):
+    def test_status_change_does_not_push(self):
         self.install_stub()
         r = self.tool("set", "a1", "status=done")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.pushes(), [[
-            "-t", "Spectra board", "-p", "low",
-            "-m", "Board: a1 queued->done (blocked_by: none)"]])
-
-    def test_note_only_edit_does_not_push(self):
-        self.install_stub()
-        r = self.tool("set", "a1", "note=edited")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.pushes(), [])
 
-    def test_blocked_by_change_pushes(self):
+    def test_blocked_by_change_does_not_push(self):
         self.install_stub()
         r = self.tool("set", "a1", "blocked_by=b1,owner:ruling")
         self.assertEqual(r.returncode, 0, r.stderr)
-        p = self.pushes()
-        self.assertEqual(len(p), 1)
-        self.assertEqual(p[0][-1], "Board: a1 queued->queued (blocked_by: b1, owner:ruling)")
-        self.assertEqual(p[0][p[0].index("-p") + 1], "high")
+        self.assertEqual(self.pushes(), [])
 
-    def test_done_pushes(self):
-        self.install_stub()
-        r = self.tool("set", "b1", "status=done")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        p = self.pushes()
-        self.assertEqual(len(p), 1)
-        self.assertEqual(p[0][-1], "Board: b1 running->done (blocked_by: none)")
-        self.assertEqual(p[0][p[0].index("-p") + 1], "low")
-
-    def test_returned_pushes_high(self):
+    def test_returned_and_add_done_do_not_push(self):
         self.install_stub()
         r = self.tool("returned", "b1")
         self.assertEqual(r.returncode, 0, r.stderr)
-        p = self.pushes()
-        self.assertEqual(len(p), 1)
-        self.assertEqual(p[0][-1], "Board: b1 running->returned (blocked_by: none)")
-        self.assertEqual(p[0][p[0].index("-p") + 1], "high")
-
-    def test_add_done_pushes_and_add_queued_does_not(self):
-        self.install_stub()
         r = self.tool("add", "c1", "t", "stage=implement", "status=done")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.pushes()[0][-1], "Board: c1 new->done (blocked_by: none)")
-        r = self.tool("add", "c2", "t", "stage=implement")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(len(self.pushes()), 1)
-
-    def test_failing_notifier_does_not_fail_command(self):
-        self.install_stub(exit_code=1)
-        r = self.tool("set", "a1", "status=done")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.item("a1")["status"], "done")
-        self.assertEqual(len(self.pushes()), 1)
-
-    def test_missing_notifier_does_not_fail_command(self):
-        r = self.tool("set", "a1", "status=done")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.item("a1")["status"], "done")
-
-    def test_validation_failure_still_exits_and_pushes_nothing(self):
-        self.install_stub()
-        r = self.tool("set", "a1", "status=bogus")
-        self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(self.pushes(), [])
 
 
