@@ -43,8 +43,8 @@ test('isolateWorld keeps only this thrower\'s throw-bucket rows inside the windo
       { steamId: 'T', tick: 510, bucket: 'kill', entity: 10 },
     ],
     tracks: new Map([['7', [{ tick: 500 }]], ['8', [{ tick: 900 }]], ['9', []]]),
-    fires: [1],
-    smokeVoxels: [1],
+    fires: null,
+    smokeVoxels: null,
     doors: [1],
     kitEv: new Map(),
     bombActions: [],
@@ -53,8 +53,44 @@ test('isolateWorld keeps only this thrower\'s throw-bucket rows inside the windo
   const w = isolateWorld(world, { from: 400, to: 600, thrower: 'T' });
   assert.deepEqual(w.rows.map((r) => r.tick), [500, 520]);
   assert.deepEqual([...w.tracks.keys()], ['7']);
-  for (const k of ['fires', 'smokeVoxels', 'doors', 'kitEv', 'bombActions', 'aliveCounts']) assert.equal(w[k], null, k);
+  for (const k of ['doors', 'kitEv', 'bombActions', 'aliveCounts']) assert.equal(w[k], null, k);
   assert.equal(isolateWorld(null, { from: 0, to: 1, thrower: 'T' }), null);
+});
+
+test('isolateWorld keeps this throw\'s fire and smoke cells and drops every other entity\'s', () => {
+  const world = {
+    rows: [
+      { steamId: 'T', tick: 500, bucket: 'smoke', entity: 7, round: 2, smokeEntity: 31 },
+      { steamId: 'T', tick: 520, bucket: 'fire', entity: 8, round: 2, fireEntity: 44 },
+      // another smoke and fire by the same thrower, outside this window
+      { steamId: 'T', tick: 900, bucket: 'smoke', entity: 9, round: 2, smokeEntity: 32 },
+      { steamId: 'T', tick: 910, bucket: 'fire', entity: 10, round: 2, fireEntity: 45 },
+      // a smoke of another player inside the window
+      { steamId: 'X', tick: 510, bucket: 'smoke', entity: 11, round: 2, smokeEntity: 33 },
+      // the same entity number in another round, outside the window: not this throw's cells
+      { steamId: 'T', tick: 100, bucket: 'fire', entity: 12, round: 1, fireEntity: 44 },
+    ],
+    tracks: null,
+    fires: new Map([['2:44', [{ tick: 520 }]], ['2:45', [{ tick: 910 }]], ['1:44', [{ tick: 1 }]]]),
+    smokeVoxels: new Map([['2:31', [{ tick: 500 }]], ['2:32', [{ tick: 900 }]], ['2:33', [{ tick: 510 }]]]),
+    doors: null,
+    kitEv: null,
+    bombActions: null,
+    aliveCounts: null,
+  };
+  const w = isolateWorld(world, { from: 400, to: 600, thrower: 'T' });
+  assert.notEqual(w.fires, null, 'fires is no longer null for a throw that has fire');
+  assert.notEqual(w.smokeVoxels, null, 'smokeVoxels is no longer null for a throw that has smoke');
+  assert.deepEqual([...w.fires.keys()], ['2:44']);
+  assert.deepEqual([...w.smokeVoxels.keys()], ['2:31']);
+  // a throw with no smoke or fire of its own gets an empty stream, not the whole match's
+  const none = isolateWorld({ ...world, rows: [] }, { from: 400, to: 600, thrower: 'T' });
+  assert.equal(none.fires.size, 0);
+  assert.equal(none.smokeVoxels.size, 0);
+  // no stream at all stays null: the renderer's fixed-radius fallback
+  const bare = isolateWorld({ ...world, fires: null, smokeVoxels: null }, { from: 400, to: 600, thrower: 'T' });
+  assert.equal(bare.fires, null);
+  assert.equal(bare.smokeVoxels, null);
 });
 
 test('the flight track is the one whose first sample is nearest the throw', () => {

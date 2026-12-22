@@ -220,6 +220,19 @@ const replayNotice = dialog() ? /Loading the replay|no replay data|could not be 
 check('a current detonated pin mounts the replay pane', replayNotice || dialog().querySelector('canvas') !== null,
   dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
 
+// 7. The replay pane's controls (source contract: the ready state needs a real replay, which this
+// harness does not carry). The play control is the regular replay's: its play/pause labels and
+// codicons, floating bottom-centre over the radar; the loop caption is gone from the pane and the strings.
+const replayPaneSrc = readFileSync(resolve('src/lib/components/UtilityThrowReplay.svelte'), 'utf8');
+const utilityStrings = readFileSync(resolve('src/lib/strings/utility.js'), 'utf8');
+check('the replay play control uses the regular replay labels and codicons',
+  /class="btn primary utility-replay-play"/.test(replayPaneSrc) &&
+  /aria-label=\{playing \? S\.replay\.pause : S\.replay\.play\}/.test(replayPaneSrc) &&
+  /codicon-debug-pause' : 'codicon-play'/.test(replayPaneSrc));
+check('the replay play control floats bottom-centre over the radar',
+  /\.utility-replay-play \{[^}]*position: absolute;[^}]*bottom: 0\.75rem;[^}]*left: 50%;/.test(replayPaneSrc));
+check('the loop caption is absent from the pane and the strings',
+  !/popReplayWindow|Loops 5 s/.test(replayPaneSrc + utilityStrings));
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
