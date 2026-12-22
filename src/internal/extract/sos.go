@@ -133,6 +133,61 @@ var playerSoundByHash = func() map[uint32]playerSoundDef {
 	return m
 }()
 
+// itemLandDef is one item-landing candidate: the exact soundevent name and
+// the category the name spells (Rifle, Pistol, C4, Defuser, ...). The
+// category is the sound's identity; no surface material is in the name.
+type itemLandDef struct {
+	name     string
+	category string
+}
+
+// itemLandDefs is the item-landing vocabulary from the SOS probe (all seven
+// goldens). These are kill-correlated impacts: they cluster just after kills
+// (45% of Rifle impacts fall 0..192 ticks after a kill, base rate near 0),
+// so they are medium-confidence landings. Explicitly NOT here: grenade
+// flight *.Bounce names, the generic world ImpactHard names and the
+// Weapon_Knife.Hit.* fight sounds.
+var itemLandDefs = []itemLandDef{
+	{name: "weapon.Rifle.Impact", category: "Rifle"},
+	{name: "weapon.Pistol.Impact", category: "Pistol"},
+	{name: "weapon.SMG.Impact", category: "SMG"},
+	{name: "weapon.Shotgun.Impact", category: "Shotgun"},
+	{name: "weapon.Sniper.Impact", category: "Sniper"},
+	{name: "weapon.Heavy.Impact", category: "Heavy"},
+	{name: "weapon.Flashbang.Impact", category: "Flashbang"},
+	{name: "weapon.HEGrenade.Impact", category: "HEGrenade"},
+	{name: "weapon.Incendiary.Impact", category: "Incendiary"},
+	{name: "weapon.Molotov.Impact", category: "Molotov"},
+	{name: "weapon.C4.Impact", category: "C4"},
+	{name: "defuser.Impact", category: "Defuser"},
+}
+
+// itemLandByHash resolves a demo SOS hash to its item-landing definition
+// (built once at package init through mappack.SoundEventHash).
+var itemLandByHash = func() map[uint32]itemLandDef {
+	m := make(map[uint32]itemLandDef, len(itemLandDefs))
+	for _, d := range itemLandDefs {
+		m[mappack.SoundEventHash(d.name)] = d
+	}
+	return m
+}()
+
+// classifyItemLand decides whether one SOS message is an item landing. It
+// accepts only a hash in the item-landing vocabulary whose packed_params
+// origin parses (sosOrigin: header, finite, non-zero). ok is false otherwise,
+// and the caller stores nothing: a landing never gets a guessed position.
+func classifyItemLand(hash uint32, packed []byte) (def itemLandDef, x, y, z float64, ok bool) {
+	def, found := itemLandByHash[hash]
+	if !found {
+		return itemLandDef{}, 0, 0, 0, false
+	}
+	x, y, z, hasPos := sosOrigin(packed)
+	if !hasPos {
+		return itemLandDef{}, 0, 0, 0, false
+	}
+	return def, x, y, z, true
+}
+
 // sosOriginHeader is the 7-byte prefix packed_params carries before a
 // grenade bounce's world position (research-validated layout:
 // 4d ce 7c 5a 0a 0c 00, then 3×float32 little-endian). The header check is

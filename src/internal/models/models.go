@@ -283,6 +283,11 @@ const (
 	SoundJump = "jump"
 	// SoundFall is fall damage: `Player.DamageFall*`.
 	SoundFall = "fall"
+	// SoundItemLand is an item landing on a surface: `weapon.<Category>.Impact`
+	// and `defuser.Impact` from the world (CWorld source). Kill-correlated in
+	// the goldens; voluntary drops are not covered by the probe. Not a
+	// death drop (that is the drop kind family).
+	SoundItemLand = "item_land"
 )
 
 // Match is the header/lifecycle row for one imported demo (matches table).

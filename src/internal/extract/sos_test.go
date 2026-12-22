@@ -527,3 +527,65 @@ func TestGrenadeDetailEntityJoin(t *testing.T) {
 		}
 	}
 }
+
+// itemLandPacked builds a packed_params buffer carrying the 7-byte origin
+// header and x/y/z as float32 little-endian (the sosOrigin layout).
+func itemLandPacked(x, y, z float32) []byte {
+	b := append([]byte(nil), sosOriginHeader[:]...)
+	for _, f := range []float32{x, y, z} {
+		v := math.Float32bits(f)
+		b = append(b, byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
+	}
+	return b
+}
+
+// TestItemLandClassifier pins the item-landing candidate table: a weapon
+// Impact soundevent with a parsable origin is accepted as item_land with its
+// category; the grenade flight Bounce names, the generic world ImpactHard
+// names and the knife fight sounds are rejected; and a landing whose origin
+// does not parse is skipped rather than stored with a guessed position.
+func TestItemLandClassifier(t *testing.T) {
+	good := itemLandPacked(100, 200, 50)
+	accept := []struct {
+		name, category string
+	}{
+		{"weapon.Rifle.Impact", "Rifle"},
+		{"weapon.Pistol.Impact", "Pistol"},
+		{"weapon.C4.Impact", "C4"},
+		{"defuser.Impact", "Defuser"},
+	}
+	for _, tc := range accept {
+		def, x, y, z, ok := classifyItemLand(mappack.SoundEventHash(tc.name), good)
+		if !ok {
+			t.Errorf("%q with origin: not accepted as item_land", tc.name)
+			continue
+		}
+		if def.category != tc.category {
+			t.Errorf("%q category = %q, want %q", tc.name, def.category, tc.category)
+		}
+		if x != 100 || y != 200 || z != 50 {
+			t.Errorf("%q origin = (%v,%v,%v), want (100,200,50)", tc.name, x, y, z)
+		}
+	}
+	reject := []string{
+		"HEGrenade.Bounce", "Molotov.Bounce", // grenade flights
+		"Concrete.ImpactHard", "Wood.ImpactHard", // generic world impacts
+		"Weapon_Knife.Hit.Stab", // knife fight sounds
+		"CT_Concrete.StepLeft",  // player footsteps
+	}
+	for _, name := range reject {
+		if _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash(name), good); ok {
+			t.Errorf("%q must not classify as item_land", name)
+		}
+	}
+	// A candidate with no origin (short buffer / zero vector) is skipped.
+	if _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash("weapon.Rifle.Impact"), nil); ok {
+		t.Error("weapon.Rifle.Impact without origin must be skipped")
+	}
+	if _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash("weapon.Rifle.Impact"), itemLandPacked(0, 0, 0)); ok {
+		t.Error("weapon.Rifle.Impact with zero origin must be skipped")
+	}
+	if len(itemLandByHash) != len(itemLandDefs) {
+		t.Errorf("itemLandByHash has %d entries, want %d (hash collision?)", len(itemLandByHash), len(itemLandDefs))
+	}
+}
