@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { completeClosure, copyClosure, flatImports } from './copy-closure.mjs';
 // jsdom driver for MatchPicker: open/close, filtering, keyboard nav,
 // selection, click-outside — and section H's render cap (a 250-match
 // library renders the first 200 rows plus the "type more to narrow" hint;
@@ -89,7 +89,7 @@ copyClosure({
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {
-  const code = compile(src, { filename, generate: 'client' }).js.code;
+  const code = compile(flatImports(src), { filename, generate: 'client' }).js.code;
   writeFileSync(out, code);
   return out;
 };
@@ -124,6 +124,8 @@ const harnessSrc = readFileSync('test/match-picker.harness.svelte', 'utf8');
 const harnessOut = join(dir, 'harness.js');
 svelteCompile(harnessSrc, 'harness.svelte', harnessOut);
 
+// The hand-written files above import their src/lib modules; the closure walk copies what they reach.
+completeClosure({ dir });
 const { mount } = await import('svelte');
 const mod = await import(pathToFileURL(harnessOut).href);
 const target = document.createElement('div');
