@@ -1646,6 +1646,18 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     return panelToScreen(panelForZ(z), wx, wy, out);
   }
 
+  // playerPosAt — a slot's sampled world position at a frame, read-only (the
+  // spatial-audio gunshot position; the same sample the tracers read). null when
+  // there is no sample (dead or absent slot, frame out of range).
+  function playerPosAt(slot, frame) {
+    if (!store || !store.slots || !store.slots[slot]) return null;
+    if (!Number.isInteger(frame) || frame < 0 || frame >= store.frames) return null;
+    if (!(store.masks[frame] & (1 << slot))) return null;
+    const ppos = store.slots[slot].pos;
+    const o = frame * 4;
+    return { x: ppos[o], y: ppos[o + 1], z: ppos[o + 2] };
+  }
+
   function screenToImage(sx, sy) {
     const s = cam.fit * cam.zoom;
     imgPt.x = cam.cx + (sx - cssW / 2) / s;
@@ -5909,6 +5921,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setCameraMode,
     destroy,
     worldToScreen,
+    playerPosAt,
     getCam: () => cam,
   };
 }
