@@ -714,7 +714,7 @@ export const subscribeJobProgress = (cb) => {
 writeFileSync(
   join(dir, 'replay', 'engine.js'),
   `export const SPEEDS = [0.25, 0.5, 1, 2, 4];
-export const parsePositions = (_buf, n = 6) => ({
+const parsePositionsStore = (_buf, n = 6) => ({
   frames: 10,
   ticks: [0, 64, 128, 192, 256, 320, 384, 448, 512, 576],
   // The REAL position store's shape — slot table + per-frame aliveness
@@ -734,7 +734,12 @@ export const parsePositions = (_buf, n = 6) => ({
     f === 4 ? ((1 << n) - 1) & ~(1 << 1) : (1 << n) - 1,
   ),
 });
+// Test switches (section RB): a null store (the positions stage with no data) and
+// a throwing engine constructor (a startEngine failure).
+export const parsePositions = (buf, n = 6) =>
+  globalThis.__positionsNull ? null : parsePositionsStore(buf, n);
 export function createEngine(data, tickRate) {
+  if (globalThis.__engineThrow) throw new Error('harness: engine constructor failed');
   const state = {
     frame: 0,
     tick: 0,
@@ -6538,6 +6543,84 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
   globalThis.__rowsStreamDoc = baseRowsDoc;
   globalThis.__analysisMeta = null;
   targetX2.remove();
+}
+
+// RB. the load's failure paths are visible, never black: a normal load is READY
+// (the play button and the seek buttons enabled, the renderer built and fed); a
+// null positions store shows the positionsMissing message and no canvas; an
+// engine-constructor throw surfaces startFailed instead of an unhandled
+// rejection (the final 'no runtime errors' check is the rejection pin).
+{
+  const rbMount = async (name) => {
+    const tgt = document.createElement('div');
+    document.body.appendChild(tgt);
+    const src = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+    const out = join(dir, `harnessRB${name}.js`);
+    svelteCompile(src, `harnessRB${name}.svelte`, out);
+    const m = await import(pathToFileURL(out).href);
+    resetReplayPreload();
+    mount(m.default, { target: tgt });
+    for (let i = 0; i < 8; i++) await sleep();
+    return tgt;
+  };
+  const playBtn = (t) =>
+    [...t.querySelectorAll('button')].find((b) => /^(Play|Pause)$/.test(b.getAttribute('aria-label') || ''));
+  const rendererCalls0 = globalThis.__rendererCalls || 0;
+  const tA = await rbMount('A');
+  check(
+    'RB-a: a normal load builds and feeds the renderer (calls after mount)',
+    (globalThis.__rendererCalls || 0) > rendererCalls0,
+    String((globalThis.__rendererCalls || 0) - rendererCalls0),
+  );
+  check(
+    'RB-a: the canvas is mounted with no load error shown',
+    !!tA.querySelector('.replay-stage canvas') && !tA.querySelector('.error'),
+    tA.querySelector('.error') ? tA.querySelector('.error').textContent : 'no canvas',
+  );
+  check(
+    'RB-a: the play button exists and is enabled once the engine is ready',
+    !!playBtn(tA) && !playBtn(tA).disabled,
+    playBtn(tA) ? `disabled=${playBtn(tA).disabled}` : 'no play button',
+  );
+  check(
+    'RB-a: the seek buttons (gated on ready too) are enabled',
+    !!tA.querySelector('#rp-seek-back') && !tA.querySelector('#rp-seek-back').disabled,
+    'seek-back disabled=' + String(tA.querySelector('#rp-seek-back')?.disabled),
+  );
+
+  globalThis.__positionsNull = true;
+  const tB = await rbMount('B');
+  globalThis.__positionsNull = false;
+  const errB = tB.querySelector('.error');
+  check(
+    'RB-b: a null positions store shows the positionsMissing message (not a black canvas)',
+    !!errB && /No position data for this match/.test(errB.textContent),
+    errB ? errB.textContent : 'no .error shown',
+  );
+  check(
+    'RB-b: no canvas is left mounted under the error',
+    !tB.querySelector('.replay-stage canvas'),
+    String(!!tB.querySelector('.replay-stage canvas')),
+  );
+
+  globalThis.__engineThrow = true;
+  const tC = await rbMount('C');
+  globalThis.__engineThrow = false;
+  const errC = tC.querySelector('.error');
+  check(
+    'RB-c: an engine constructor throw surfaces the startFailed message',
+    !!errC && /could not start/.test(errC.textContent),
+    errC ? errC.textContent : 'no .error shown',
+  );
+  check(
+    'RB-c: the throw does not leave the play button live',
+    !playBtn(tC) || playBtn(tC).disabled,
+    playBtn(tC) ? `disabled=${playBtn(tC).disabled}` : 'no play button',
+  );
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
