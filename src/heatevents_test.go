@@ -815,3 +815,59 @@ func TestZoneCountEqualsZoneClick(t *testing.T) {
 		}
 	}
 }
+
+// TestHeatZoneBBoxAgreesWithStoredLinkage: a zone click's rows are the ones whose stored linkage
+// names that zone. The fixture puts a throw in the gap between two carved squares, so it
+// takes the nearest-centroid fallback; the click on that zone must return it, and every row a
+// click returns must carry the stored label of the zone it was clicked on.
+func TestHeatZoneBBoxAgreesWithStoredLinkage(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/zonebbox.db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sq := func(label string, x0, y0, x1, y1 float64) models.Zone {
+		return models.Zone{Name: label, Label: label, Polygon: [][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}}
+	}
+	zoneSet := []models.Zone{
+		sq("inner", 0, 0, 100, 100),
+		sq("outer", 300, 300, 500, 500),
+	}
+	throw := func(tick int, x, y float64) models.Event {
+		return models.Event{Tick: tick, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "HE Grenade",
+			PosX: pf(x), PosY: pf(y), PosZ: pf(20), DetailJSON: fmt.Sprintf(`{"entity":%d}`, tick)}
+	}
+	id := seedCareerMatch(t, st, "zone-bbox", []models.Event{
+		throw(10, 50, 50),   // inner's carved region
+		throw(20, 200, 200), // the gap: nearest centroid is inner (50,50)
+		throw(30, 450, 450), // outer's carved region
+		throw(40, 900, 900), // beyond every region: nearest centroid is outer (400,400)
+	})
+	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_test", zoneSet); err != nil {
+		t.Fatalf("zone set: %v", err)
+	}
+	storetest.StampAnalyzedMatches(t, st, []int64{id})
+	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
+		t.Fatalf("analysis pass: %v", err)
+	}
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	want := map[int]int{0: 2, 1: 2}
+	for key, z := range zoneSet {
+		k := key
+		box := huge
+		box.Zone = &k
+		got, err := heatEventList(st, []int64{id}, "he_thrown", filter, box, 100, 0)
+		if err != nil {
+			t.Fatalf("zone %d click: %v", key, err)
+		}
+		if got.Total != want[key] || len(got.Rows) != want[key] {
+			t.Errorf("zone %d (%s) click Total %d rows %d, want %d", key, z.Label, got.Total, len(got.Rows), want[key])
+		}
+		for _, r := range got.Rows {
+			if r.Zone != z.Label {
+				t.Errorf("zone %d (%s) click returned a row stored as %q", key, z.Label, r.Zone)
+			}
+		}
+	}
+}

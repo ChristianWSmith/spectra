@@ -301,3 +301,81 @@ func TestZoneLinksCarryTheEventZ(t *testing.T) {
 		t.Errorf("utility det zone = %q, want %q (its z comes from the detonation event)", got["utility/0/det"], "high")
 	}
 }
+
+// TestResolveZoneLinkNearestCentroidFallback: a point outside every carved region is not
+// NULL when the map has a zone set. It takes the nearest centroid (zones.Membership's
+// fallback), so the stored linkage names the zone the point is closest to.
+func TestResolveZoneLinkNearestCentroidFallback(t *testing.T) {
+	zoneList := zoneLinkSquares() // Alpha 0..100, Beta 150..500; both carved, gap between them
+	rz := zones.NewResolver(zoneList, nil)
+	cases := []struct {
+		name string
+		x, y float64
+		want string
+		idx  int
+	}{
+		// (300,10) sits in the gap, nearer Alpha's centroid (50,50) than Beta's (325,325).
+		{"gap nearer alpha", 300, 10, "Alpha", 0},
+		// (400,400) is outside both regions, nearer Beta's centroid.
+		{"outside nearer beta", 400, 400, "Beta", 1},
+		// Far off the map: still the nearest centroid, never the unknown spelling.
+		{"far outside", -500, -500, "Alpha", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			x, y := c.x, c.y
+			label, idx := resolveZoneLink(rz, zoneList, &x, &y, nil)
+			if idx != c.idx || label != c.want {
+				t.Errorf("resolveZoneLink(%v,%v) = (%q, %d), want (%q, %d)", x, y, label, idx, c.want, c.idx)
+			}
+		})
+	}
+}
+
+// TestResolveZoneLinkUnknownSpellings: a missing x or y, and a map with no zone set, are the
+// honest unknown ("", -1); a zone with no label is named by its name.
+func TestResolveZoneLinkUnknownSpellings(t *testing.T) {
+	zoneList := zoneLinkSquares()
+	rz := zones.NewResolver(zoneList, nil)
+	x, y := 50.0, 50.0
+	if label, idx := resolveZoneLink(rz, zoneList, nil, &y, nil); label != "" || idx != -1 {
+		t.Errorf("nil x = (%q, %d), want unknown", label, idx)
+	}
+	if label, idx := resolveZoneLink(rz, zoneList, &x, nil, nil); label != "" || idx != -1 {
+		t.Errorf("nil y = (%q, %d), want unknown", label, idx)
+	}
+	empty := zones.NewResolver(nil, nil)
+	if label, idx := resolveZoneLink(empty, nil, &x, &y, nil); label != "" || idx != -1 {
+		t.Errorf("no zone set = (%q, %d), want unknown", label, idx)
+	}
+	named := []models.Zone{{Name: "named-only", Polygon: [][2]float64{{0, 0}, {100, 0}, {100, 100}, {0, 100}}}}
+	if label, idx := resolveZoneLink(zones.NewResolver(named, nil), named, &x, &y, nil); label != "named-only" || idx != 0 {
+		t.Errorf("unlabelled zone = (%q, %d), want (%q, 0)", label, idx, "named-only")
+	}
+}
+
+// TestZoneLinksFallbackIsStored: the analyze-time write takes the same fallback. A kill whose
+// attacker stood in the gap between carved regions is stored against the nearest zone, not NULL.
+func TestZoneLinksFallbackIsStored(t *testing.T) {
+	zoneList := zoneLinkSquares()
+	events := []models.Event{
+		{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "X", Victim: "A", Weapon: "ak47",
+			PosX: tradeF(10), PosY: tradeF(10), PosZ: tradeF(5),
+			AttackerPosX: tradeF(300), AttackerPosY: tradeF(10), AttackerPosZ: tradeF(5)},
+	}
+	rows := ZoneLinks(events, nil, zoneList, nil)
+	got := map[string]models.EventZone{}
+	for _, r := range rows {
+		got[zoneLinkKey(r)] = r
+	}
+	att, ok := got["event/0/attacker"]
+	if !ok {
+		t.Fatalf("no attacker linkage; rows = %v", keysOf(got))
+	}
+	if att.Zone != "Alpha" || att.ZoneKey != 0 {
+		t.Errorf("attacker in the gap = (%q, %d), want the nearest zone (%q, 0)", att.Zone, att.ZoneKey, "Alpha")
+	}
+	if vic := got["event/0/victim"]; vic.Zone != "Alpha" || vic.ZoneKey != 0 {
+		t.Errorf("victim at 10,10 = (%q, %d), want (%q, 0)", vic.Zone, vic.ZoneKey, "Alpha")
+	}
+}
