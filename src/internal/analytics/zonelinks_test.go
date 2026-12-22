@@ -14,6 +14,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
 // zoneLinkFixture is a one-round match on de_cache whose events cover every
@@ -269,6 +270,8 @@ func TestZoneLinksCarryTheEventZ(t *testing.T) {
 		}
 	}
 	zoneList := []models.Zone{band("low", -1000, 8), band("high", 9, 1000)}
+	// Two floors: the pack's layer bands pick which zone a point's z can fall into.
+	layers := []zones.LayerBand{{ZMin: tradeF(-1000), ZMax: tradeF(8)}, {ZMin: tradeF(9), ZMax: tradeF(1000)}}
 
 	events := []models.Event{
 		{Seq: 1, Tick: 200, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "B", Weapon: "Smoke Grenade",
@@ -280,7 +283,7 @@ func TestZoneLinksCarryTheEventZ(t *testing.T) {
 		{Seq: 0, Tick: 210, ThrowTick: 200, Round: 1, Thrower: "B", Kind: "smoke",
 			ThrowX: tradeF(300), ThrowY: tradeF(300), DetX: tradeF(400), DetY: tradeF(400)},
 	}
-	rows := ZoneLinks(events, utils, zoneList)
+	rows := ZoneLinks(events, utils, zoneList, layers)
 	got := map[string]string{}
 	for _, r := range rows {
 		got[zoneLinkKey(r)] = r.Zone

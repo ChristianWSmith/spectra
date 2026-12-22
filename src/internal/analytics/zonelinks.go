@@ -5,9 +5,10 @@ package analytics
 // written HERE, at analyze time, beside grenade_links — never at read time. A
 // zone-set write deletes the map's ZoneLinks stamps (store zoneSetChanged), so
 // the next recompute batch re-links those matches; a read only reads the rows.
-// The resolution rule itself is zones.ZoneAt, byte-identical to the frontend's
-// zonefootprint.js zoneAt and pinned by the shared vectors
-// (models/testdata/zone_vectors.json).
+// The resolution rule is zones.Membership over the carved region of the point's
+// floor (zones.Carve, a port of the frontend's zonefootprint.js finalizeZones):
+// the same rule the zone click's heat-list box test applies, so the count and
+// the click agree.
 
 import (
 	"slices"
@@ -35,10 +36,11 @@ func zoneLinkKindsCanonical() string {
 // One event can need BOTH of its parties' rows: a kill is a kill for the
 // attacker and a death for the victim (the kd view shows it both ways), so
 // src + seq + role is the key, never the event alone.
-func ZoneLinks(events []models.Event, utils []models.UtilityEvent, zoneList []models.Zone) []models.EventZone {
+func ZoneLinks(events []models.Event, utils []models.UtilityEvent, zoneList []models.Zone, layers []zones.LayerBand) []models.EventZone {
 	out := make([]models.EventZone, 0, len(events)+2*len(utils))
+	rz := zones.NewResolver(zoneList, layers)
 	add := func(src string, seq int, role string, x, y, z *float64) {
-		zone, key := resolveZoneLink(zoneList, x, y, z)
+		zone, key := resolveZoneLink(rz, zoneList, x, y, z)
 		out = append(out, models.EventZone{
 			Src: src, Seq: seq, Role: role, Zone: zone, ZoneKey: key,
 		})
@@ -76,17 +78,16 @@ func ZoneLinks(events []models.Event, utils []models.UtilityEvent, zoneList []mo
 	return out
 }
 
-// resolveZoneLink names the zone a point sits in: its label and its position in
-// the effective set, or ("", -1) — the unknown spelling, stored as NULL in both
-// columns — when there is no set to resolve against or the row carries no
-// position for that party. The nearest-centroid fallback inside ZoneAt is part
-// of the ratified rule: with a set present and a finite point, a zone is found.
-func resolveZoneLink(zoneList []models.Zone, x, y, z *float64) (string, int) {
-	if len(zoneList) == 0 || x == nil || y == nil {
+// resolveZoneLink names the zone a point sits in: its label and its zone-set
+// index, or ("", -1) — the unknown spelling, stored as NULL in both columns.
+// rz is the map's resolver (zones.NewResolver): the point's floor picks the
+// carved shapes it is tested against.
+func resolveZoneLink(rz *zones.Resolver, zoneList []models.Zone, x, y, z *float64) (string, int) {
+	if x == nil || y == nil {
 		return "", -1
 	}
-	idx, ok := zones.ZoneAt(zoneList, *x, *y, z)
-	if !ok || idx < 0 || idx >= len(zoneList) {
+	idx := rz.Resolve(*x, *y, z)
+	if idx < 0 || idx >= len(zoneList) {
 		return "", -1
 	}
 	label := zoneList[idx].Label

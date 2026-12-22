@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -14,74 +13,56 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
 // HeatmapBBox is the world rectangle a heatmap list read selects. A row is
 // kept when its admitted point (the same point the raster plots) lies inside
 // it, edges included.
 //
-// Loops, when set, narrows the selection to a zone's exact shape: a point is
-// kept when it lies inside an odd number of the loops (even-odd over every
-// ring, the rule frontend zonefootprint.js inPoly applies to a zone's loops:
-// its carved region plus its holes, so a hole drops out). The rectangle is then
-// the loops' bounds, which Normalized fills in; MinX..MaxY are ignored on input.
+// Zone, when set, selects one zone of the map's effective zone set (its
+// zone-set index, the zone key the count and the click both carry) instead of
+// the rectangle: a row is kept when its point resolves to that zone on its own
+// floor (zones.Resolver: the carved region, else the nearest centroid), the
+// same rule the event linkage (event_zones) was written with. MinX..MaxY are
+// ignored then.
 type HeatmapBBox struct {
-	MinX  float64        `json:"minX"`
-	MinY  float64        `json:"minY"`
-	MaxX  float64        `json:"maxX"`
-	MaxY  float64        `json:"maxY"`
-	Loops [][][2]float64 `json:"loops,omitempty"`
+	MinX float64 `json:"minX"`
+	MinY float64 `json:"minY"`
+	MaxX float64 `json:"maxX"`
+	MaxY float64 `json:"maxY"`
+	Zone *int    `json:"zone,omitempty"`
 }
 
-// Normalized returns the box a list read tests against. With no Loops it is
-// the box itself. With Loops it is the bounds of the loops' vertices, and every
-// loop must be finite with at least one ring of three or more vertices.
-func (b HeatmapBBox) Normalized() (HeatmapBBox, error) {
-	if len(b.Loops) == 0 {
-		return b, nil
-	}
-	out := HeatmapBBox{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
-	usable := false
-	for _, loop := range b.Loops {
-		if len(loop) >= 3 {
-			usable = true
-		}
-		for _, v := range loop {
-			if math.IsNaN(v[0]) || math.IsInf(v[0], 0) || math.IsNaN(v[1]) || math.IsInf(v[1], 0) {
-				return HeatmapBBox{}, errors.New("heatmap loops must hold finite coordinates")
-			}
-			out.MinX = math.Min(out.MinX, v[0])
-			out.MaxX = math.Max(out.MaxX, v[0])
-			out.MinY = math.Min(out.MinY, v[1])
-			out.MaxY = math.Max(out.MaxY, v[1])
-		}
-	}
-	if !usable {
-		return HeatmapBBox{}, errors.New("heatmap loops need a ring of at least three points")
-	}
-	out.Loops = b.Loops
-	return out, nil
-}
-
-// contains reports whether (x, y) is in the box. It expects a Normalized box.
+// contains reports whether (x, y) is in the rectangle.
 func (b HeatmapBBox) contains(x, y float64) bool {
-	if x < b.MinX || x > b.MaxX || y < b.MinY || y > b.MaxY {
-		return false
+	return x >= b.MinX && x <= b.MaxX && y >= b.MinY && y <= b.MaxY
+}
+
+// heatZoneResolver is the zone resolver of the matches' map: the map's active
+// zone set and its pack layers, the same inputs ZoneLinks resolved with. The
+// matches are one map's (a map or career list), so the first match names it.
+func heatZoneResolver(st *store.Store, matchIDs []int64) (*zones.Resolver, error) {
+	order, err := st.MatchesInListOrder(matchIDs)
+	if err != nil || len(order) == 0 {
+		return zones.NewResolver(nil, nil), err
 	}
-	if len(b.Loops) == 0 {
-		return true
+	mapName := order[0].Map
+	set, ok, err := st.ActiveZoneSet(mapName)
+	if err != nil || !ok {
+		return zones.NewResolver(nil, nil), err
 	}
-	inside := false
-	for _, loop := range b.Loops {
-		for i, j := 0, len(loop)-1; i < len(loop); j, i = i, i+1 {
-			xi, yi := loop[i][0], loop[i][1]
-			xj, yj := loop[j][0], loop[j][1]
-			if (yi > y) != (yj > y) && x < (xj-xi)*(y-yi)/(yj-yi)+xi {
-				inside = !inside
-			}
+	pack, ok, err := st.MapPack(mapName)
+	if err != nil {
+		return nil, err
+	}
+	var layers []zones.LayerBand
+	if ok {
+		if layers, err = zones.ParseLayerBands(pack.Layers); err != nil {
+			return nil, err
 		}
 	}
-	return inside
+	return zones.NewResolver(set.Zones, layers), nil
 }
 
 // heatEventListDefault caps the rows a list read returns when the caller
@@ -240,9 +221,12 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 	if err := validHeatmapKind(kind); err != nil {
 		return HeatmapEventList{}, err
 	}
-	box, err := box.Normalized()
-	if err != nil {
-		return HeatmapEventList{}, err
+	var zoneOf *zones.Resolver
+	if box.Zone != nil {
+		var err error
+		if zoneOf, err = heatZoneResolver(st, matchIDs); err != nil {
+			return HeatmapEventList{}, err
+		}
 	}
 	if _, _, ok := grenadeUtilKind(kind); ok {
 		var err error
@@ -305,12 +289,20 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 		for _, mr := range batch {
 			for ki, k := range kinds {
 				row, x, y, ok := admitEventPoint(mr, k, f, sideAt)
-				if !ok || !box.contains(x, y) {
+				if !ok {
+					continue
+				}
+				z := pointZ(row, k)
+				if box.Zone != nil {
+					if zoneOf.Resolve(x, y, z) != *box.Zone {
+						continue
+					}
+				} else if !box.contains(x, y) {
 					continue
 				}
 				out.Total++
 				buf = append(buf, heatEventCand{rank: rank[mr.MatchID], kindIdx: ki, mr: mr,
-					pt: HeatmapPoint{X: x, Y: y, Z: pointZ(row, k)}, kind: k})
+					pt: HeatmapPoint{X: x, Y: y, Z: z}, kind: k})
 			}
 		}
 		if len(buf) > 2*keep {

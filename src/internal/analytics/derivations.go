@@ -262,7 +262,7 @@ var Derivations = []Derivation{
 		Inputs:     []string{InTickRate, InThrowSectors},
 		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "THROW_SNAP_MAX_TICKS", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"RoundAttribution"}, Entry: []string{"ThrowFacts"}},
-	{Name: "ZoneLinks", Version: 3, Tables: []string{"event_zones"},
+	{Name: "ZoneLinks", Version: 4, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneLinkKinds}, Upstream: []string{"RoundAttribution", "Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
 	// from the analysis sidecar and the match's events and rounds). Its rows and its
