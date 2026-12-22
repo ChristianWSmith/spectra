@@ -155,6 +155,7 @@
   const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
 import { copyText as copyClipboard } from '../clipboard.js';
 
   // active — App's keep-alive activation flag: false while this instance
@@ -1232,6 +1233,31 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // a saved filter preset — a preset is stored and cannot be restored.
   // Cancel, Escape and a backdrop click delete nothing.
   let confirmDlg = $state(null);
+
+  // --- Export video (settings popup; see components/ExportVideoDialog.svelte) ---
+  // The popup takes its default interval from the loop range (frames → ticks)
+  // or else the current round's span. Export settings are never read from the
+  // live view's toggles; only these two defaults come from it.
+  let exportOpen = $state(false);
+  let exportPending = null; // the last Start payload, for the export driver's seam
+  const exportLoopTicks = $derived.by(() => {
+    if (!data || !data.ticks || uiLoopFrom < 0 || uiLoopTo < uiLoopFrom) return null;
+    const a = data.ticks[uiLoopFrom];
+    const b = data.ticks[uiLoopTo];
+    return Number.isFinite(a) && Number.isFinite(b) && b > a ? { startTick: a, endTick: b } : null;
+  });
+  const exportSpanTicks = $derived.by(() => {
+    const r = roundAtTick(rounds, uiTick);
+    return r && Number.isFinite(r.startTick) && Number.isFinite(r.endTick) && r.endTick > r.startTick
+      ? { startTick: r.startTick, endTick: r.endTick }
+      : null;
+  });
+  // Seam for the export driver: it consumes the settings here and starts the
+  // background job. Until it lands, Start only closes the popup.
+  function onExportStart(settings) {
+    exportOpen = false;
+    exportPending = settings;
+  }
 
   async function removeSaved() {
     const s = saved.find((x) => String(x.id) === savedSel);
@@ -4834,6 +4860,19 @@ import { copyText as copyClipboard } from '../clipboard.js';
             {/if}
           {/if}
 
+          <!-- Export video (beside the snapshot cell): opens the settings popup
+               (ExportVideoDialog). The popup never renders here; the export driver takes the settings
+               on Start (onExportStart). Export settings are not read from
+               the live view. -->
+          <button
+            class="btn"
+            id="rp-export"
+            aria-label={S.exportVideo.buttonAria}
+            title={S.exportVideo.buttonTitle}
+            onclick={() => (exportOpen = true)}
+            ><span class="codicon codicon-file-media" aria-hidden="true"></span></button
+          >
+
           <span class="toolbar-sep" aria-hidden="true"></span>
 
           <!-- Keyboard hints — the toolbar's LAST cell (rightmost): one
@@ -5282,3 +5321,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
 </div>
 
 <ConfirmDialog bind:this={confirmDlg} />
+<ExportVideoDialog
+  open={exportOpen}
+  loop={exportLoopTicks}
+  span={exportSpanTicks}
+  onStart={onExportStart}
+  onClose={() => (exportOpen = false)}
+/>
