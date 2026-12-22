@@ -52,6 +52,8 @@
     listMatches,
     listPlayers,
     loadMapNames,
+    onJobDone,
+    onLibraryChanged,
     listBuiltinOverrides,
     saveBuiltinOverride,
     deleteBuiltinOverride,
@@ -575,7 +577,7 @@
 
   // Bot-filtered through the canonical selection helper (players.js).
   let players = $state([]);
-  $effect(() => {
+  function loadPlayers() {
     listPlayers('')
       .then((rows) => {
         players = listedPlayers(rows) || [];
@@ -585,13 +587,13 @@
         players = [];
         pickerError = errText(e);
       });
-  });
+  }
 
   // The map list for the map target: the library's maps with their match counts
   // (services.loadMapNames → MapService.ListMaps), nothing preselected. A remembered
   // map the library no longer holds drops the target.
   let mapNames = $state([]);
-  $effect(() => {
+  function loadMapList() {
     loadMapNames()
       .then((rows) => {
         mapNames = rows || [];
@@ -601,6 +603,25 @@
         mapNames = [];
         pickerError = errText(e);
       });
+  }
+
+  // The views stay mounted in the warm panes, so a first-run import would leave
+  // both lists empty until a restart: re-read them when an import lands.
+  $effect(() => {
+    loadPlayers();
+    loadMapList();
+    const offJob = onJobDone(() => {
+      loadPlayers();
+      loadMapList();
+    });
+    const offLibrary = onLibraryChanged(() => {
+      loadPlayers();
+      loadMapList();
+    });
+    return () => {
+      offJob();
+      offLibrary();
+    };
   });
 
   // The preview's read-only context (04 §3, ruling 34): only what is chosen.

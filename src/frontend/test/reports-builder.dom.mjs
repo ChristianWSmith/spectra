@@ -835,6 +835,42 @@ console.log('J. the editor card owns the expand toggle; the body box has none');
   check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
 }
 
+// --- Import refresh: a first-run import fills the target lists ----------------
+// The builder stays mounted in the warm panes and reads its player and map lists
+// once per mount. A first run mounts while the library is empty (the cache keeps
+// those empty reads); the demo import then lands, and its job-done event must
+// refill the map and player targets without a restart. No services.invalidate().
+console.log('Import refresh: the map and player targets fill when a first-run import lands');
+{
+  const { fire } = await import(pathToFileURL('test/stubs/wails-runtime.mjs').href);
+  const prevMapNames = bindings.handlers.ListMapNames;
+  const prevPlayers = bindings.handlers.ListPlayers;
+  bindings.handlers.ListMapNames = () => [];
+  bindings.handlers.ListPlayers = () => [];
+  fire('spectra:job-done', { jobId: 1 }); // the cache from earlier mounts is stale
+  await mountRB();
+  bindings.handlers.ListMapNames = () => ['de_imported'];
+  bindings.handlers.ListPlayers = () => [{ steamId: '76561198000000009', name: 'imported', matches: 1, lastSeen: '' }];
+  fire('spectra:job-done', { jobId: 2 });
+  await sleep(100);
+  await setSelect($('#rb-scope')[0], 'map');
+  await setInput($('#rb-map')[0], 'imp');
+  await sleep(60);
+  check('after the import the map target offers the imported map',
+    $('#rb-map-list .sg-opt').length === 1 && $('#rb-map-list .sg-opt')[0].textContent.includes('de_imported'),
+    `${$('#rb-map-list .sg-opt').length} options`);
+  await setSelect($('#rb-scope')[0], 'profile');
+  await sleep(60);
+  click($('#rb-player')[0]);
+  await sleep(60);
+  check('after the import the player target lists the imported player',
+    $('[id^="pp-opt-"]').length === 1 && !!$('#pp-opt-76561198000000009')[0],
+    $('[id^="pp-opt-"]').map((e) => e.id).join(','));
+  bindings.handlers.ListMapNames = prevMapNames;
+  bindings.handlers.ListPlayers = prevPlayers;
+  fire('spectra:job-done', { jobId: 3 }); // leave the cache matching the restored stubs
+}
+
 // --- First paint (owner ruling: nothing holds first paint) --------------------
 // With the template list read held, the frame draws at once with skeleton rows
 // (no rb-hold body, no empty claim), and the rows fill in when the read lands.
