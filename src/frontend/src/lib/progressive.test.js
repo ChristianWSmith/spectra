@@ -208,3 +208,38 @@ test('onceReporter reports only the first failure, and none once the panel is no
   late('m', { cause: 'c' });
   assert.deepEqual(stale, []);
 });
+
+test('onSettle sees every terminal transition, including the paths that skip apply', async () => {
+  // A failed slot with no fail handler, a nodata value and a child settled by its parent's failure:
+  // none of them calls apply on every path, so a gate that re-checks must hang off onSettle.
+  const seen = [];
+  const reads = progressive({ onSettle: (slot) => seen.push(`${slot.name}:${slot.state}`) });
+  const bad = deferred();
+  const ok = reads.add('ok', () => Promise.resolve(3));
+  const failing = reads.add('failing', () => bad.promise);
+  reads.add('afterFail', () => Promise.resolve(1), { after: failing });
+  const nil = reads.add('nil', () => Promise.resolve(null));
+  bad.reject(new Error('boom'));
+  await flush();
+  assert.equal(ok.state, 'value');
+  assert.equal(nil.state, 'nodata');
+  assert.equal(failing.state, 'failed');
+  assert.deepEqual(seen.sort(), ['afterFail:failed', 'failing:failed', 'nil:nodata', 'ok:value']);
+});
+
+test('onSettle runs after the slot apply, and not for a superseded (non-current) result', async () => {
+  const order = [];
+  let current = true;
+  const reads = progressive({
+    isCurrent: () => current,
+    onSettle: (slot) => order.push(`settle ${slot.name}`),
+  });
+  reads.add('a', () => Promise.resolve(1), { apply: () => order.push('apply a') });
+  const late = deferred();
+  reads.add('b', () => late.promise, { apply: () => order.push('apply b') });
+  await flush();
+  current = false;
+  late.resolve(2);
+  await flush();
+  assert.deepEqual(order, ['apply a', 'settle a']);
+});
