@@ -11,9 +11,10 @@ blocking once that item is done or removed from the board.
 
 An "owner: <question>" blocker is a ruling the owner must give, so the owner is
 pushed to the phone for it here, at the turn end: scripts/notify-owner -p high,
-once per exact question text. A queued item whose only blockers are owner
-rulings is reported on every turn end as an "Awaiting owner ruling" note
-(systemMessage), never as a block, so a stale ruling stays visible. The texts already pushed are kept in
+once per exact question text. A queued item with an owner
+blocker blocks the turn end, listing its id, title and owner question, so the
+lead asks the owner with the ask tool instead of leaving the item waiting
+silently. Running and done items with owner blockers do not block. The texts already pushed are kept in
 BOARD-OWNER-NOTIFIED.json under the git common dir (untracked, shared by the
 worktrees); a text leaves that list when no queued or running item asks it any
 more, so a re-asked question is pushed again. A failed push blocks the turn.
@@ -275,21 +276,24 @@ if owner_failed:
 ready = [i["id"] for i in queued
          if not on_owner(i)
          and not any(b in open_ids for b in i.get("blocked_by", []))]
-# A queued item whose ONLY blockers are owner rulings is waiting on the owner,
-# which is legitimate, so it is a note and never a block. It is shown on every
-# turn end, so a stale ruling blocker stays visible instead of hiding the item.
-awaiting = [i for i in queued
-            if on_owner(i) and all(b.startswith("owner:") for b in i["blocked_by"])]
-awaiting_qs = []
-for i in awaiting:
-    for b in i["blocked_by"]:
-        q = b[len("owner:"):].strip()
-        if q not in awaiting_qs:
-            awaiting_qs.append(q)
+# A queued item blocked on an owner ruling cannot start, and nothing may wait
+# silently on the owner: the turn cannot end until the lead asks each question
+# with the ask tool. Only queued items count; running and done items are not
+# affected. Items blocked on other item ids are handled by the ready check.
+owner_waiting = []
+for i in queued:
+    if not on_owner(i):
+        continue
+    qs = [b[len("owner:"):].strip() for b in i["blocked_by"] if b.startswith("owner:")]
+    title = i.get("title") if isinstance(i.get("title"), str) and i.get("title") else ""
+    owner_waiting.append(f'{i["id"]}' + (f' "{title}"' if title else "")
+                         + ": " + "; ".join(qs))
+if owner_waiting:
+    problems.append(
+        "Owner ruling needed for queued item(s): " + " | ".join(owner_waiting)
+        + ". Ask the owner each question with the ask tool and end the turn with "
+        "that ask; do not end the turn while these wait silently on the owner.")
 notes = []
-if awaiting:
-    notes.append("Awaiting owner ruling: " + ", ".join(i["id"] for i in awaiting)
-                 + " (" + "; ".join(awaiting_qs) + ")")
 # Unverified integration: an item at stage=integrate (not done) with a live
 # worktree whose HEAD is not the `verified` commit. The gate (lint and the full
 # suite) has not been recorded on the commit being integrated. A note only:
