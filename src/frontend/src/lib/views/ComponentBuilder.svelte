@@ -772,7 +772,6 @@
         </span>
       </div>
       <div class="cb-scroll">
-      <span class="field-label">{S.componentbuilder.builtinGroup}</span>
       <div class="cb-rows cb-builtins">
         {#each shownBuiltins as b (b.id)}
           {@render row(
@@ -790,7 +789,6 @@
           )}
         {/each}
       </div>
-      <span class="field-label">{S.componentbuilder.yoursGroup}</span>
       <LoadBox tag="div" class="cb-yours-body" busy={listState.busy && listReady} key={listState.key} name="view:componentbuilder">
       {#if !listReady}
         <!-- The list is in flight: its frame is drawn, the rows fill in over these skeleton rows. -->
@@ -813,7 +811,6 @@
         </div>
       {/if}
       {#if pluginComponents.length > 0}
-        <span class="field-label">{S.componentbuilder.pluginsGroup}</span>
         <div class="cb-rows cb-plugins">
           {#each shownPluginComponents as c (c.name)}
             {@render row(
@@ -1110,6 +1107,7 @@
   }
   .cb-row-title {
     overflow-wrap: anywhere;
+    font-weight: 600;
   }
   /* A component that is the user's current match or profile view: an accent chip in the list. */
   .cb-field {

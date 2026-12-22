@@ -375,23 +375,6 @@
     });
   }
 
-  // The left list's group runs: the paged read is origin-contiguous
-  // (store metricOrder — builtin → user → plugin, name ASC), so the
-  // accumulated windows form one run per origin present. The markup
-  // renders ONE header per run, so a window boundary inside a group
-  // never repeats a header — the final look matches the unpaginated
-  // grouped list. Runs derive from the accumulated rows.
-  // The list's origin run headers (2026-11-18, metrics Phase 7): the
-  // strings catalog is THE home for the labels (one spelling per
-  // concept) — the user group's header reads "Custom", the same word
-  // the Origin filter's box uses for exactly those rows (W45's ruling;
-  // it replaced the inline "Yours").
-  const GROUP_LABEL = {
-    builtin: S.builder.groupBuiltins,
-    user: S.builder.groupCustom,
-    plugin: S.builder.groupPlugins,
-  };
-
   const dirty = $derived(snapshot(form) !== baseline);
   // readOnly — a loaded definition the API never updates in place: a
   // PLUGIN row forks on save (payload id 0 → a new user copy), a
@@ -418,16 +401,6 @@
   const originFilter = $derived(
     originFilterWord({ builtin, user: custom, plugin }),
   );
-
-  const runs = $derived.by(() => {
-    const out = [];
-    for (const m of metrics) {
-      const last = out[out.length - 1];
-      if (last && last.origin === m.origin) last.rows.push(m);
-      else out.push({ origin: m.origin, rows: [m] });
-    }
-    return out;
-  });
 
   // formatFilter — the fourth group's (Type) checked-set → server word:
   // unlike the pair-shaped Origin group it is
@@ -1319,15 +1292,8 @@
              the Load-more footer ride the height-capped scroller
              (.bld-rows in style-m3a.css — the .sql-side calc idiom). -->
         <div class="bld-rows">
-          <!-- One header per contiguous origin run (runs above): a window
-               boundary inside a group never repeats the header. -->
-          {#each runs as run (run.origin + ':' + run.rows[0].id)}
-            <div class="bld-group">
-              <h3>{GROUP_LABEL[run.origin] || run.origin}</h3>
-              {#each run.rows as m (m.id)}
-                {@render metricRow(m)}
-              {/each}
-            </div>
+          {#each metrics as m (m.id)}
+            {@render metricRow(m)}
           {/each}
           {#if hasNext}
             <div class="row-between">

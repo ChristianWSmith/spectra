@@ -283,6 +283,19 @@ check('the sample built-in is listed in the Built-in group', !!builtinRow);
 check('the built-in row carries the built-in chip', builtinRow && builtinRow.textContent.includes(S.common.chipBuiltin));
 check('an empty Yours list says so', q('.cb-list')?.textContent.includes(S.componentbuilder.noUserComponents));
 check('no delete control on a built-in row', !builtinRow.parentElement.querySelector('.cb-row-acts'));
+// Owner 2026-12-21: the origin section headers (Built-in / Yours / Plugins) are gone;
+// the rows stay. The list has no field-label header, and its row titles are bold
+// (the weight is pinned in the component's own style block, read from its source).
+check('the list has no origin section header', qa('.cb-list .field-label').length === 0);
+check('the list keeps its rows under the origin groups', qa('.cb-builtins .cb-row-main').length > 0);
+{
+  const cbSrc = readFileSync(resolve('src/lib/views/ComponentBuilder.svelte'), 'utf8');
+  check(
+    'the component builder list titles are bold (.cb-row-title font-weight 600)',
+    /\.cb-row-title\s*\{[^}]*font-weight:\s*600/s.test(cbSrc),
+    'no .cb-row-title { font-weight: 600 } rule',
+  );
+}
 // The Profile view and its six panels are listed (the registry, builtins/panels.js).
 const PROFILE_BUILTINS = [
   'profile',

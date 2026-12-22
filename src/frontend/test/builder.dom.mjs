@@ -560,8 +560,10 @@ const rowsOf = (r) => [...r.querySelectorAll('.bld-row')];
 // the row). The internal name rides the row as data-metric-name, which the
 // helpers read so a row can still be found by its stored name.
 const namesOf = (r) => rowsOf(r).map((x) => x.getAttribute('data-metric-name'));
+// Origin section headers are gone (owner 2026-12-21): the list has no group
+// wrapper and no h3 inside its rows, so this reads [] on every view.
 const headersOf = (r) =>
-  [...r.querySelectorAll('.bld-group h3')].map((h) => h.textContent.trim());
+  [...r.querySelectorAll('.bld-rows h3, .bld-rows .bld-group')].map((h) => h.textContent.trim());
 const rowNamed = (r, name) =>
   rowsOf(r).find((x) => x.getAttribute('data-metric-name') === name);
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
@@ -643,13 +645,13 @@ let r = await mountBuilder();
   check(
     'N1: the rows ride ONE .bld-rows scroller; the header, search and Filters trigger stay outside it',
     !!list && !!rowsWrap &&
-      !!rowsWrap.querySelector('.bld-group') &&
+      !!rowsWrap.querySelector('.bld-row') &&
       !rowsWrap.contains(list.querySelector('h2')) &&
       !rowsWrap.contains(list.querySelector('input[type="search"]')) &&
       !rowsWrap.contains(filterTrigger(r)) &&
       !!list.querySelector(':scope > .bld-search-row .bld-filter-host'),
     list
-      ? `wrap=${!!rowsWrap} groups=${rowsWrap ? rowsWrap.querySelectorAll('.bld-group').length : 0}`
+      ? `wrap=${!!rowsWrap} rows=${rowsWrap ? rowsWrap.querySelectorAll('.bld-row').length : 0}`
       : 'no list',
   );
   check(
@@ -741,12 +743,11 @@ check(
   `panel=${!!panelOf(r)} expanded=${trig?.getAttribute('aria-expanded')}`,
 );
 check(
-  // Re-pinned 2026-11-18 (metrics Phase 7, W45 catalog gap): the user
-  // group's header reads "Custom" — the same word the Origin box uses
-  // for exactly those rows — from the strings catalog.
-  'the default view is unfiltered (Builtins, Custom and Plugins headers, every row)',
+  // Re-pinned 2026-12-21: the origin section headers (Builtins, Custom,
+  // Plugins) are removed; the rows stay, flat, in the same order.
+  'the default view is unfiltered (every row, no origin headers)',
   JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'adr_avg', 'my_kd', 'plug_stat']) &&
-    JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins', 'Custom', 'Plugins']),
+    JSON.stringify(headersOf(r)) === JSON.stringify([]),
   JSON.stringify(namesOf(r)) + ' headers=' + JSON.stringify(headersOf(r)),
 );
 {
@@ -807,10 +808,10 @@ const beforeOn = pageCalls.length;
 await setBox(r, 'Built-in', true); // → the whole catalog again
 await sleep(DEBOUNCE);
 check(
-  'Built-in checked → (query "", origin "", scope "", denominator "", format "", cursor 0, 100) — all four rows with the Builtins header',
+  'Built-in checked → (query "", origin "", scope "", denominator "", format "", cursor 0, 100) — all four rows, no origin header',
   JSON.stringify(pageCalls[beforeOn]) === JSON.stringify(['', '', '', 0, 100]) &&
     JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'adr_avg', 'my_kd', 'plug_stat']) &&
-    JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins', 'Custom', 'Plugins']),
+    JSON.stringify(headersOf(r)) === JSON.stringify([]),
   JSON.stringify(pageCalls[beforeOn]) + ' rows=' + JSON.stringify(namesOf(r)),
 );
 services.invalidate();
@@ -818,10 +819,10 @@ pageCalls.length = 0;
 await setBox(r, 'Custom', false);
 await sleep(DEBOUNCE);
 check(
-  'Custom unchecked → origin "builtin,plugin": the built-in and plugin rows render, no Custom header',
+  'Custom unchecked → origin "builtin,plugin": the built-in and plugin rows render, no origin header',
   JSON.stringify(pageCalls[0]) === JSON.stringify(['', 'builtin,plugin', '', 0, 100]) &&
     JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'plug_stat']) &&
-    JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins', 'Plugins']),
+    JSON.stringify(headersOf(r)) === JSON.stringify([]),
   JSON.stringify(pageCalls[0]) + ' rows=' + JSON.stringify(namesOf(r)),
 );
 services.invalidate();
@@ -832,7 +833,7 @@ check(
   'Built-in unchecked → origin "plugin": only the plugin row renders, and its plugin chip rides beside its scope chip',
   JSON.stringify(pageCalls[0]) === JSON.stringify(['', 'plugin', '', 0, 100]) &&
     JSON.stringify(namesOf(r)) === JSON.stringify(['plug_stat']) &&
-    JSON.stringify(headersOf(r)) === JSON.stringify(['Plugins']) &&
+    JSON.stringify(headersOf(r)) === JSON.stringify([]) &&
     JSON.stringify(chipsOf(r, 'plug_stat')) === JSON.stringify(['int', 'plugin']),
   JSON.stringify(pageCalls[0]) +
     ' rows=' +
@@ -861,10 +862,10 @@ pageCalls.length = 0;
 await setBox(r, 'Custom', true);
 await sleep(DEBOUNCE);
 check(
-  'Custom checked → origin "user": the user rows render under the Custom header',
+  'Custom checked → origin "user": the user rows render, no origin header',
   JSON.stringify(pageCalls[0]) === JSON.stringify(['', 'user', '', 0, 100]) &&
     JSON.stringify(namesOf(r)) === JSON.stringify(['adr_avg', 'my_kd']) &&
-    JSON.stringify(headersOf(r)) === JSON.stringify(['Custom']),
+    JSON.stringify(headersOf(r)) === JSON.stringify([]),
   JSON.stringify(pageCalls[0]) + ' rows=' + JSON.stringify(namesOf(r)),
 );
 services.invalidate();
@@ -1948,7 +1949,7 @@ console.log('K. the Type group offers Identity: an identity metric is selectable
       JSON.stringify(pageCalls[pageCalls.length - 1]) ===
         JSON.stringify(['', '', 'identity', 0, 100]) &&
         JSON.stringify(namesOf(r)) === JSON.stringify(['match_top_fragger']) &&
-        JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins']),
+        JSON.stringify(headersOf(r)) === JSON.stringify([]),
       JSON.stringify(pageCalls[pageCalls.length - 1]) +
         ' rows=' +
         JSON.stringify(namesOf(r)) +
