@@ -1335,7 +1335,10 @@ export const EXPECTED = {
   // G's panel-order pin STAYED: they never referenced the rules panel, and
   // G's expectation lost its 'Analysis rules' entry. Measured by a plain
   // run (ALL PASS, 152 ok lines).
-  'settings.dom.mjs': 152,
+  // settings 152 → 180 (2026-12-22, replay-sidecar batch): the plain run measured 177 before this batch
+  // (the 152 floor had gone stale); +3 now: the mount writes no spatial pref and notifies no listener,
+  // each click notifies the live listener once, a failed write notifies none.
+  'settings.dom.mjs': 180,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
