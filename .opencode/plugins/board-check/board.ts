@@ -69,7 +69,7 @@ export interface CheckInput {
 
 export interface CheckResult {
   problems: string[]
-  /** Non-blocking notes (e.g. owner rulings awaited); they never block the turn. */
+  /** Non-blocking notes (e.g. unverified integration); they never block the turn. */
   notes: string[]
   /**
    * True when the final queue checks ran. Only that block appends
@@ -353,25 +353,26 @@ export function checkBoard(input: CheckInput): CheckResult {
         ". Correct blocked_by so one of them can launch.",
     )
   }
-  // A queued item whose ONLY blockers are owner rulings is waiting on the owner:
-  // a note, never a block. Shown on every turn end, so a stale ruling stays visible.
-  const awaiting = queued.filter(
-    (i) => onOwner(i) && (i.blocked_by as string[]).every((b) => b.startsWith("owner:")),
-  )
-  const notes: string[] = []
-  if (awaiting.length > 0) {
-    const questions: string[] = []
-    for (const i of awaiting) {
-      for (const b of i.blocked_by as string[]) {
-        const q = b.slice("owner:".length).trim()
-        if (!questions.includes(q)) questions.push(q)
-      }
-    }
-    notes.push(
-      "Awaiting owner ruling: " + awaiting.map((i) => i.id).join(", ") +
-        " (" + questions.join("; ") + ")",
+  // A queued item blocked on an owner ruling cannot start, and nothing may wait
+  // silently on the owner: the turn cannot end until the lead asks each question
+  // with the ask tool. Only queued items count (mirrors board-check.py).
+  const ownerWaiting: string[] = []
+  for (const i of queued) {
+    if (!onOwner(i)) continue
+    const qs = (i.blocked_by as string[])
+      .filter((b) => b.startsWith("owner:"))
+      .map((b) => b.slice("owner:".length).trim())
+    const title = typeof i.title === "string" && i.title !== "" ? ` "${i.title}"` : ""
+    ownerWaiting.push(`${i.id}${title}: ${qs.join("; ")}`)
+  }
+  if (ownerWaiting.length > 0) {
+    problems.push(
+      "Owner ruling needed for queued item(s): " + ownerWaiting.join(" | ") +
+        ". Ask the owner each question with the ask tool and end the turn with " +
+        "that ask; do not end the turn while these wait silently on the owner.",
     )
   }
+  const notes: string[] = []
   // Unverified integration: an item at stage=integrate (not done) with a live
   // worktree whose HEAD is not the `verified` commit. The gate (lint and the
   // full suite) has not been recorded on the commit being integrated. A note

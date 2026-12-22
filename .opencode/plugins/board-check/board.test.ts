@@ -18,6 +18,12 @@ import type { CheckInput } from "./board.ts"
 
 const json = (items: unknown): string => JSON.stringify(items)
 
+/** The owner-ruling block text for the given "id[ \"title\"]: questions" entries. */
+const OWNER_NEEDED = (entries: string): string =>
+  "Owner ruling needed for queued item(s): " + entries +
+  ". Ask the owner each question with the ask tool and end the turn with that ask; " +
+  "do not end the turn while these wait silently on the owner."
+
 /** Ids of the running items in a board text: the default "all reconciled live" set. */
 function runningIds(boardText: string | null): string[] {
   try {
@@ -192,9 +198,10 @@ test("owner questions and open ids block; done ids do not", () => {
     mainBranch: "main",
     worktreeUnmerged: () => false,
   })
-  // w1 blocked by owner, w2 blocked only by a done item → ready, w4 blocked by running
-  assert.equal(result.problems.length, 1)
-  assert.match(result.problems[0], /^Unblocked but not launched: w2\./)
+  // w1 blocked by owner (blocks the turn end), w2 blocked only by a done item → ready, w4 blocked by running
+  assert.equal(result.problems.length, 2)
+  assert.ok(result.problems.some((p) => /^Owner ruling needed for queued item\(s\): w1: CSV or XLSX\?\./.test(p)))
+  assert.ok(result.problems.some((p) => /^Unblocked but not launched: w2\./.test(p)))
 })
 
 // Direction A: a running item is stale only when its DECLARED worktree is
@@ -355,7 +362,7 @@ test("a deadlock (every queued item blocked by another queued item) is a problem
   )
 })
 
-test("an owner-blocked queue alone is NOT a deadlock", () => {
+test("an owner-blocked queue alone is NOT a deadlock but blocks the turn end", () => {
   const board = json([{ id: "w1", status: "queued", blocked_by: ["owner: ship it?"] }])
   const result = checkBoard({
     tracked: [],
@@ -367,8 +374,8 @@ test("an owner-blocked queue alone is NOT a deadlock", () => {
     mainBranch: "main",
     worktreeUnmerged: () => false,
   })
-  assert.deepStrictEqual(result.problems, [])
-  assert.deepStrictEqual(result.notes, ["Awaiting owner ruling: w1 (ship it?)"])
+  assert.deepStrictEqual(result.problems, [OWNER_NEEDED("w1: ship it?")])
+  assert.deepStrictEqual(result.notes, [])
 })
 
 test("nudgeText joins problems and suffixes only the queue-checked block", () => {
@@ -635,27 +642,27 @@ function checkOwnerBoard(items: unknown[], inFlight = 0) {
   })
 }
 
-test("owner-only queued item gets an awaiting note on every check, never a block", () => {
-  const items = [{ id: "work-main-green", status: "queued", blocked_by: ["owner: how to finish cutover families?"] }]
+test("owner-only queued item blocks the turn end with its id, title and question", () => {
+  const items = [{ id: "work-main-green", title: "Green main", status: "queued", blocked_by: ["owner: how to finish cutover families?"] }]
   for (let turn = 0; turn < 2; turn++) {
     const result = checkOwnerBoard(items)
-    assert.deepStrictEqual(result.problems, [])
-    assert.deepStrictEqual(result.notes, [
-      "Awaiting owner ruling: work-main-green (how to finish cutover families?)",
+    assert.deepStrictEqual(result.problems, [
+      OWNER_NEEDED('work-main-green "Green main": how to finish cutover families?'),
     ])
+    assert.deepStrictEqual(result.notes, [])
   }
 })
 
-test("several owner-only items share one note with each question once", () => {
+test("several owner-blocked items are each listed with their questions", () => {
   const result = checkOwnerBoard([
     { id: "a", status: "queued", blocked_by: ["owner: which?"] },
     { id: "b", status: "queued", blocked_by: ["owner: which?", "owner: why?"] },
   ])
-  assert.deepStrictEqual(result.problems, [])
-  assert.deepStrictEqual(result.notes, ["Awaiting owner ruling: a, b (which?; why?)"])
+  assert.deepStrictEqual(result.problems, [OWNER_NEEDED("a: which? | b: which?; why?")])
+  assert.deepStrictEqual(result.notes, [])
 })
 
-test("owner-blocked item with a running sibling does not block", () => {
+test("owner-blocked queued item with a running sibling blocks, the running item does not", () => {
   const result = checkOwnerBoard(
     [
       { id: "run", status: "running", agent: "a1", blocked_by: [] },
@@ -663,16 +670,24 @@ test("owner-blocked item with a running sibling does not block", () => {
     ],
     1,
   )
-  assert.deepStrictEqual(result.problems, [])
-  assert.deepStrictEqual(result.notes, ["Awaiting owner ruling: q (which way?)"])
+  assert.deepStrictEqual(result.problems, [OWNER_NEEDED("q: which way?")])
+  assert.deepStrictEqual(result.notes, [])
 })
 
-test("an item also blocked by an open id is not an owner-only note", () => {
+test("running or done items with owner blockers never block", () => {
+  const result = checkOwnerBoard([
+    { id: "r", status: "running", agent: "a1", blocked_by: ["owner: x?"] },
+    { id: "d", status: "done", blocked_by: ["owner: y?"] },
+  ])
+  assert.ok(!result.problems.some((p) => p.startsWith("Owner ruling needed")))
+})
+
+test("an item also blocked by an open id still lists its owner question", () => {
   const result = checkOwnerBoard([
     { id: "dep", status: "queued", blocked_by: [] },
     { id: "q", status: "queued", blocked_by: ["dep", "owner: which way?"] },
   ])
-  assert.deepStrictEqual(result.notes, [])
+  assert.ok(result.problems.includes(OWNER_NEEDED("q: which way?")))
 })
 
 const STALL_TEXT =
@@ -783,8 +798,9 @@ test("a queued item with a live process in its worktree is reported", () => {
     worktreeUnmerged: () => false,
     procsIn: () => [{ pid: 7, cmd: "vim" }],
   })
-  assert.equal(result.problems.length, 1)
+  assert.equal(result.problems.length, 2)
   assert.match(result.problems[0], /^Live process\(es\) still inside the worktree of a done or queued item: q \(queued, \/wt\/q\): pid 7 \(vim\)\./)
+  assert.match(result.problems[1], /^Owner ruling needed for queued item\(s\): q: which way\?\./)
 })
 
 test("a done item with no live process in its worktree is not reported", () => {

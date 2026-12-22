@@ -141,7 +141,7 @@ class OrphanRunningItem(unittest.TestCase):
              "blocked_by": ["owner: which way?"]},
             {"id": "d", "title": "t", "status": "done", "stage": "integrate", "blocked_by": []},
         ])
-        self.assertNotEqual((decision or {}).get("decision"), "block")
+        self.assertNotIn("Orphaned running item", json.dumps(decision or {}))
 
     def test_stop_hook_active_passes_without_checking(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -413,7 +413,7 @@ class OwnerRuling(unittest.TestCase):
 
 
 class OwnerOnlyQueuedItem(unittest.TestCase):
-    """A queued item waiting only on owner rulings is a note, never a block."""
+    """A queued item blocked on an owner ruling blocks the turn end until asked."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -444,34 +444,46 @@ class OwnerOnlyQueuedItem(unittest.TestCase):
         return {"id": "run", "title": "t", "status": "running", "stage": "implement",
                 "agent": "a1", "blocked_by": []}
 
-    def test_owner_only_queued_item_gets_awaiting_note_not_block(self):
-        decision = self.stop([self.queued("work-main-green",
+    def reason(self, items):
+        decision = self.stop(items)
+        self.assertEqual(decision["decision"], "block", decision)
+        return decision["reason"]
+
+    def test_owner_blocked_queued_item_blocks_with_id_title_and_question(self):
+        reason = self.reason([self.queued("work-main-green",
                                           "owner: how to finish cutover families?")])
-        self.assertEqual(decision, {"systemMessage":
-            "Awaiting owner ruling: work-main-green (how to finish cutover families?)"})
+        self.assertIn('Owner ruling needed for queued item(s): work-main-green "t": '
+                      'how to finish cutover families?.', reason)
+        self.assertIn("Ask the owner each question with the ask tool", reason)
 
-    def test_note_is_shown_on_every_turn_end(self):
+    def test_block_repeats_on_every_turn_end(self):
         items = [self.queued("work-main-green", "owner: how to finish?")]
-        self.assertEqual(self.stop(items), self.stop(items))
-        self.assertIn("systemMessage", self.stop(items))
+        self.assertIn("Owner ruling needed", self.reason(items))
+        self.assertIn("Owner ruling needed", self.reason(items))
 
-    def test_several_items_share_one_note_with_each_question_once(self):
-        decision = self.stop([self.queued("a", "owner: which?"),
+    def test_several_items_are_each_listed_with_their_questions(self):
+        reason = self.reason([self.queued("a", "owner: which?"),
                               self.queued("b", "owner: which?", "owner: why?")])
-        self.assertEqual(decision["systemMessage"],
-            "Awaiting owner ruling: a, b (which?; why?)")
+        self.assertIn('a "t": which? | b "t": which?; why?', reason)
 
-    def test_owner_blocked_item_with_running_sibling_does_not_block(self):
-        decision = self.stop([self.running(), self.queued("q", "owner: which way?")])
-        self.assertNotEqual((decision or {}).get("decision"), "block")
-        self.assertEqual(decision["systemMessage"],
-            "Awaiting owner ruling: q (which way?)")
+    def test_owner_blocked_item_with_running_sibling_blocks(self):
+        reason = self.reason([self.running(), self.queued("q", "owner: which way?")])
+        self.assertIn('q "t": which way?.', reason)
+        self.assertNotIn("run", reason.split("Owner ruling needed")[0][-5:])
 
-    def test_item_blocked_by_an_open_id_too_is_not_a_ruling_note(self):
-        decision = self.stop([self.queued("dep"),
+    def test_running_and_done_owner_blockers_do_not_block(self):
+        decision = self.stop([
+            {"id": "r", "title": "t", "status": "running", "stage": "implement",
+             "agent": "a1", "blocked_by": ["owner: x?"]},
+            {"id": "d", "title": "t", "status": "done", "blocked_by": ["owner: y?"]},
+        ])
+        self.assertNotIn("Owner ruling needed", json.dumps(decision or {}))
+
+    def test_item_blocked_by_an_open_id_too_still_lists_its_question(self):
+        reason = self.reason([self.queued("dep"),
                               self.queued("q", "dep", "owner: which way?")])
-        self.assertNotIn("systemMessage", decision or {})
-        self.assertNotIn("Awaiting owner ruling", json.dumps(decision))
+        self.assertIn('q "t": which way?.', reason)
+
 
 
 BOARD_TOOL = Path(__file__).resolve().parent.parent.parent / "scripts" / "board"
