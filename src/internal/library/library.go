@@ -1298,7 +1298,20 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	rep.emit(models.StageStore, 1)
 	// analyze announces its own first stage (the compute-lock wait, then analyze),
 	// so no analyze point is emitted before the wait.
-	if aerr := im.analyze(ctx, matchID, rep); aerr != nil {
+	aerr := im.analyze(ctx, matchID, rep)
+	if aerr == nil {
+		// analyze logs a failed replay-analysis publish and returns nil (the DB
+		// pass committed), so the publish outcome is judged here: a match whose
+		// stream is not current must not flip to ready.
+		current, cerr := AnalysisCurrent(matchID)
+		switch {
+		case cerr != nil:
+			aerr = cerr
+		case !current:
+			aerr = errAnalysisNotPublished
+		}
+	}
+	if aerr != nil {
 		if ctx.Err() != nil {
 			// Cancelled (or shut down) during analysis: the pass stopped at a step boundary and
 			// never stamped the rule version, so the match stays behind and a reprocess redoes it.
@@ -1343,6 +1356,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: models.JobDone})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 }
+
+// errAnalysisNotPublished is the analyze-stage failure for an import whose replay
+// analysis stream did not publish as current (see AnalysisCurrent).
+var errAnalysisNotPublished = errors.New("analysis not published")
 
 // analyze runs analytics.ComputeContextProgress for one match under the stored config,
 // holding the compute lock for the WHOLE pass: ComputeContextProgress ends in

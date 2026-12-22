@@ -229,6 +229,20 @@ func PublishAnalysis(st *store.Store, matchID int64) error {
 	return sidecar.SetAnalysisState(dir, sidecar.AnalysisState{State: sidecar.AnalysisCurrent, Fingerprint: doc.Fingerprint})
 }
 
+// AnalysisCurrent reports whether the match's replay analysis stream is published
+// as current: meta.json's analysis block reads "current". A match with no sidecar
+// (meta.json absent) is not current, so nothing it publishes can be trusted.
+func AnalysisCurrent(matchID int64) (bool, error) {
+	meta, err := sidecar.ReadMeta(analysisStreamDir(matchID))
+	if errors.Is(err, sidecar.ErrNoSidecar) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return meta.Analysis != nil && meta.Analysis.State == sidecar.AnalysisCurrent, nil
+}
+
 // buildAnalysisDoc reads the analysis results the replay shows from the store.
 // The store reads are the oracle: the golden test compares the written stream
 // against them.

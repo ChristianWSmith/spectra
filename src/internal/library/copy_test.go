@@ -41,6 +41,7 @@ func newImporterWithCopyDir(t *testing.T, copyDir string) (*Importer, *store.Sto
 		EncounterMapHash:  noWallsMapHash,
 	})
 	t.Cleanup(im.Shutdown)
+	pointMatchesDirAt(t, im)
 	return im, st
 }
 
@@ -69,6 +70,7 @@ func newCopyTestImporter(t *testing.T, copyDir string, o Options) (*Importer, *s
 	}
 	im := New(o)
 	t.Cleanup(im.Shutdown)
+	pointMatchesDirAt(t, im)
 	return im, st
 }
 
@@ -638,6 +640,7 @@ func TestAnalyzeFailureKeepsCopyAndMatch(t *testing.T) {
 		CopyDir:       copyDir,
 	})
 	t.Cleanup(im.Shutdown)
+	pointMatchesDirAt(t, im)
 
 	// Seed the config row (GetConfig writes the defaults on first read),
 	// then corrupt it: the scan now fails, and im.analyze — the first

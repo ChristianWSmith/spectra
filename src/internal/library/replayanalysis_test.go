@@ -547,3 +547,42 @@ func TestStreamVersionBumpRepublishes(t *testing.T) {
 		t.Fatalf("after the version bump: state %+v, want current under %q (was %q)", s, live, old)
 	}
 }
+
+// TestAnalysisCurrentOnlyAfterPublish: the import's ready gate reads AnalysisCurrent.
+// Only a publish that wrote the stream reads current: a fresh match (no analysis
+// block), a pending mark, and a publish that wrote nothing (no meta.json) all read
+// not current, and the publish that lands flips it.
+func TestAnalysisCurrentOnlyAfterPublish(t *testing.T) {
+	st, id, dir := streamFixture(t)
+	if ok, err := AnalysisCurrent(id); err != nil || ok {
+		t.Fatalf("before any publish: AnalysisCurrent = %v, %v; want false", ok, err)
+	}
+	if err := MarkAnalysisPending(id); err != nil {
+		t.Fatalf("MarkAnalysisPending: %v", err)
+	}
+	if ok, err := AnalysisCurrent(id); err != nil || ok {
+		t.Fatalf("pending: AnalysisCurrent = %v, %v; want false", ok, err)
+	}
+	// A publish with no meta.json writes nothing and returns nil: it must not read current.
+	if err := os.Remove(filepath.Join(dir, sidecar.MetaName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("PublishAnalysis without meta: %v", err)
+	}
+	if ok, err := AnalysisCurrent(id); err != nil || ok {
+		t.Fatalf("publish with no sidecar: AnalysisCurrent = %v, %v; want false", ok, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, sidecar.MetaName), []byte(`{"tickRate":64,"map":"de_test"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkAnalysisPending(id); err != nil {
+		t.Fatalf("MarkAnalysisPending: %v", err)
+	}
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("PublishAnalysis: %v", err)
+	}
+	if ok, err := AnalysisCurrent(id); err != nil || !ok {
+		t.Fatalf("after publish: AnalysisCurrent = %v, %v; want true", ok, err)
+	}
+}
