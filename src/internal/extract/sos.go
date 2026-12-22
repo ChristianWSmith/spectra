@@ -133,6 +133,109 @@ var playerSoundByHash = func() map[uint32]playerSoundDef {
 	return m
 }()
 
+// itemLandDef is one item-landing candidate: the exact soundevent name and
+// the category the name spells (Rifle, Pistol, C4, Defuser, ...). The
+// category is the sound's identity; no surface material is in the name.
+type itemLandDef struct {
+	name     string
+	category string
+}
+
+// itemLandDefs is the item-landing vocabulary from the SOS probe (all seven
+// goldens). These are kill-correlated impacts: they cluster just after kills
+// (45% of Rifle impacts fall 0..192 ticks after a kill, base rate near 0),
+// so they are medium-confidence landings. Explicitly NOT here: grenade
+// flight *.Bounce names, the generic world ImpactHard names and the
+// Weapon_Knife.Hit.* fight sounds.
+var itemLandDefs = []itemLandDef{
+	{name: "weapon.Rifle.Impact", category: "Rifle"},
+	{name: "weapon.Pistol.Impact", category: "Pistol"},
+	{name: "weapon.SMG.Impact", category: "SMG"},
+	{name: "weapon.Shotgun.Impact", category: "Shotgun"},
+	{name: "weapon.Sniper.Impact", category: "Sniper"},
+	{name: "weapon.Heavy.Impact", category: "Heavy"},
+	{name: "weapon.Flashbang.Impact", category: "Flashbang"},
+	{name: "weapon.HEGrenade.Impact", category: "HEGrenade"},
+	{name: "weapon.Incendiary.Impact", category: "Incendiary"},
+	{name: "weapon.Molotov.Impact", category: "Molotov"},
+	{name: "weapon.C4.Impact", category: "C4"},
+	{name: "defuser.Impact", category: "Defuser"},
+}
+
+// itemLandByHash resolves a demo SOS hash to its item-landing definition
+// (built once at package init through mappack.SoundEventHash).
+var itemLandByHash = func() map[uint32]itemLandDef {
+	m := make(map[uint32]itemLandDef, len(itemLandDefs))
+	for _, d := range itemLandDefs {
+		m[mappack.SoundEventHash(d.name)] = d
+	}
+	return m
+}()
+
+// classifyItemLand reports whether one SOS message is in the item-landing
+// vocabulary (ok) and, if so, its packed_params origin (hasPos, via
+// sosOrigin: header, finite, non-zero). A landing whose origin does not
+// parse still claims its dedupe key but stores nothing (see agg.itemLand).
+func classifyItemLand(hash uint32, packed []byte) (def itemLandDef, x, y, z float64, hasPos, ok bool) {
+	def, ok = itemLandByHash[hash]
+	if !ok {
+		return itemLandDef{}, 0, 0, 0, false, false
+	}
+	x, y, z, hasPos = sosOrigin(packed)
+	return def, x, y, z, hasPos, true
+}
+
+// itemLandKey is the item-landing dedupe key: (source entity, tick,
+// soundevent name), the same shape as the bounce and fire-cue keys.
+type itemLandKey struct {
+	entity int
+	tick   int
+	name   string
+}
+
+// itemLandInfo is one item-landing SOS message (see models.EventItemLand).
+type itemLandInfo struct {
+	tick     int
+	entity   int
+	name     string
+	category string
+	hasPos   bool
+	x, y, z  float64
+}
+
+// itemLand stores ONE item_land row per (source entity, tick, name). The
+// first message claims the key; a duplicate dedupes away; a first message
+// whose origin does not parse claims the key and stores nothing; a zero
+// vector is skipped (the posPtrs "no position known" convention). Rows stamp
+// through addEvent like every events row, so the discard gate and round
+// renumbering apply unchanged.
+func (a *agg) itemLand(c itemLandInfo, seen map[itemLandKey]bool) {
+	key := itemLandKey{entity: c.entity, tick: c.tick, name: c.name}
+	if seen[key] {
+		return
+	}
+	seen[key] = true
+	if !c.hasPos {
+		return
+	}
+	px, py, pz := pos3(c.x, c.y, c.z)
+	if px == nil {
+		return
+	}
+	a.addEvent(models.Event{
+		Tick: c.tick,
+		Kind: models.EventItemLand,
+		PosX: px,
+		PosY: py,
+		PosZ: pz,
+		DetailJSON: detailJSON(map[string]any{
+			"entity":     c.entity,
+			"soundevent": c.name,
+			"category":   c.category,
+		}),
+	}, "")
+}
+
 // sosOriginHeader is the 7-byte prefix packed_params carries before a
 // grenade bounce's world position (research-validated layout:
 // 4d ce 7c 5a 0a 0c 00, then 3×float32 little-endian). The header check is
