@@ -14,7 +14,8 @@
 import { readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, basename } from 'node:path';
-import { EXPECTED, countChecks } from '../test/driverchecks.mjs';
+import { EXPECTED } from '../test/driverchecks.mjs';
+import { verdict } from './test-dom-verdict.mjs';
 
 const all = readdirSync('test').filter((f) => f.endsWith('.dom.mjs')).sort();
 // Accept a bare harness name or a path to it (the selector hands out
@@ -33,21 +34,8 @@ for (const f of files) {
   const p = join('test', f);
   const r = spawnSync(process.execPath, [p], { encoding: 'utf8', timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
-  const lines = out.split('\n').filter((l) => /^\s*FAIL\b|UNCAUGHT/.test(l));
-  const checks = countChecks(out);
   const floor = EXPECTED[f];
-  const reasons = [];
-  if (r.status !== 0) reasons.push(`exit ${r.status ?? r.signal}`);
-  reasons.push(...lines.slice(0, 10).map((l) => l.trim().slice(0, 300)));
-  if (floor === undefined) {
-    reasons.push('not pinned in EXPECTED — opt in with its real executed-check count (test/driverchecks.mjs)');
-  } else if (checks < floor) {
-    reasons.push(`${checks} check(s) executed, pinned minimum ${floor} — vacuous run`);
-    // What someone needs to see when a harness reports green but runs short:
-    const tail = out.split('\n').filter((l) => l.trim() !== '').slice(-3);
-    reasons.push(...tail.map((l) => l.trim().slice(0, 300)));
-  }
-  const ok = r.status === 0 && lines.length === 0 && floor !== undefined && checks >= floor;
+  const { ok, checks, reasons } = verdict({ status: r.status, signal: r.signal, out, floor });
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${f} (${checks} checks${floor === undefined ? '' : `, floor ${floor}`})`);
   if (!ok) {
     bad.push(f);
