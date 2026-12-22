@@ -81,8 +81,6 @@ export const reportbuilder = {
   targetHeading: 'Preview target',
   matchLabel: 'Match',
   playerLabel: 'Player',
-  mapPlaceholder: 'Search maps...',
-  mapAriaLabel: 'Search maps',
   targetNeeded: 'Pick a target to preview — nothing is chosen for you.',
   noPreviewYet: 'Nothing previewed yet — press Preview to render the draft.',
 };

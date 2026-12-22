@@ -258,7 +258,10 @@ const draftCalls = [];
 let minted = 0;
 
 bindings.handlers.ListReportTemplates = () => TPLS.map((t) => ({ ...t }));
-bindings.handlers.ListMapNames = () => ['de_ancient', 'de_mirage'];
+bindings.handlers.ListMaps = () => [
+  { map: 'de_ancient', matchCount: 2, roundCount: 10 },
+  { map: 'de_mirage', matchCount: 1, roundCount: 8 },
+];
 bindings.handlers.ListMatches = () => [
   {
     id: 13, status: 'ready', map: 'de_cache', scoreCT: 13, scoreT: 9,
@@ -769,12 +772,14 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
   check('map scope adds a map box and gates Preview until it is chosen',
     !!$('#rb-map')[0] && previewBtn().disabled === true,
     `map=${!!$('#rb-map')[0]} disabled=${previewBtn().disabled}`);
-  await setInput($('#rb-map')[0], 'ancient');
+  click($('#rb-map')[0]);
+  await sleep(60);
+  await setInput($('.mp-search')[0], 'ancient');
   await sleep(60);
   check('the map box offers the library maps',
-    $('#rb-map-list .sg-opt').length === 1 && $('#rb-map-list .sg-opt')[0].textContent.includes('de_ancient'),
-    `${$('#rb-map-list .sg-opt').length} options`);
-  click($('#rb-map-list .sg-opt')[0]);
+    $('#rb-map-list .mp-opt').length === 1 && $('#rb-map-list .mp-opt')[0].textContent.includes('de_ancient'),
+    `${$('#rb-map-list .mp-opt').length} options`);
+  click($('#rb-map-list .mp-opt')[0]);
   await sleep(80);
   check('choosing the map re-enables Preview',
     previewBtn().disabled === false && !!$('#rb-map')[0],
@@ -843,22 +848,35 @@ console.log('J. the editor card owns the expand toggle; the body box has none');
 console.log('Import refresh: the map and player targets fill when a first-run import lands');
 {
   const { fire } = await import(pathToFileURL('test/stubs/wails-runtime.mjs').href);
-  const prevMapNames = bindings.handlers.ListMapNames;
+  const prevMaps = bindings.handlers.ListMaps;
   const prevPlayers = bindings.handlers.ListPlayers;
-  bindings.handlers.ListMapNames = () => [];
+  const prevMatches = bindings.handlers.ListMatches;
+  bindings.handlers.ListMaps = () => [];
   bindings.handlers.ListPlayers = () => [];
+  bindings.handlers.ListMatches = () => [];
   fire('spectra:job-done', { jobId: 1 }); // the cache from earlier mounts is stale
   await mountRB();
-  bindings.handlers.ListMapNames = () => ['de_imported'];
+  bindings.handlers.ListMaps = () => [{ map: 'de_imported', matchCount: 1, roundCount: 9 }];
   bindings.handlers.ListPlayers = () => [{ steamId: '76561198000000009', name: 'imported', matches: 1, lastSeen: '' }];
+  bindings.handlers.ListMatches = () => [
+    { id: 21, status: 'ready', map: 'de_imported', scoreCT: 5, scoreT: 4, realRounds: 9, durationS: 900, ctName: 'Gamma', tName: 'Delta' },
+  ];
   fire('spectra:job-done', { jobId: 2 });
   await sleep(100);
   await setSelect($('#rb-scope')[0], 'map');
-  await setInput($('#rb-map')[0], 'imp');
+  click($('#rb-map')[0]);
+  await sleep(60);
+  await setInput($('.mp-search')[0], 'imp');
   await sleep(60);
   check('after the import the map target offers the imported map',
-    $('#rb-map-list .sg-opt').length === 1 && $('#rb-map-list .sg-opt')[0].textContent.includes('de_imported'),
-    `${$('#rb-map-list .sg-opt').length} options`);
+    $('#rb-map-list .mp-opt').length === 1 && $('#rb-map-list .mp-opt')[0].textContent.includes('de_imported'),
+    `${$('#rb-map-list .mp-opt').length} options`);
+  await setSelect($('#rb-scope')[0], 'match');
+  click($('#rb-match')[0]);
+  await sleep(60);
+  check('after the import the match target lists the imported match',
+    !!$('#mp-opt-21')[0] && $('.mp-opt').length === 1,
+    $('.mp-opt').map((e) => e.id).join(','));
   await setSelect($('#rb-scope')[0], 'profile');
   await sleep(60);
   click($('#rb-player')[0]);
@@ -866,8 +884,9 @@ console.log('Import refresh: the map and player targets fill when a first-run im
   check('after the import the player target lists the imported player',
     $('[id^="pp-opt-"]').length === 1 && !!$('#pp-opt-76561198000000009')[0],
     $('[id^="pp-opt-"]').map((e) => e.id).join(','));
-  bindings.handlers.ListMapNames = prevMapNames;
+  bindings.handlers.ListMaps = prevMaps;
   bindings.handlers.ListPlayers = prevPlayers;
+  bindings.handlers.ListMatches = prevMatches;
   fire('spectra:job-done', { jobId: 3 }); // leave the cache matching the restored stubs
 }
 
