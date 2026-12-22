@@ -237,6 +237,12 @@ export const IconService = {
 export const SoundService = {
   ExtractSounds: rec('ExtractSounds'),
 };
+// The Utility library's pins (lib/services.js loadUtilityPins/pinUtility/unpinUtility).
+export const UtilityService = {
+  ListUtilityPins: rec('ListUtilityPins'),
+  PinUtility: rec('PinUtility'),
+  UnpinUtility: rec('UnpinUtility'),
+};
 export const DialogService = {};
 export const KVStoreService = { Get: rec('GetPref'), Set: rec('SetPref'), Delete: rec('Delete') };
 // The Component builder's service (views/ComponentBuilder.svelte): the list,
