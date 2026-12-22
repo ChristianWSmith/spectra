@@ -1292,15 +1292,20 @@ func (s *Store) RebuildCareerFor(steamIDs []string) error {
 // deleted).
 type rebuildCareerPayload struct {
 	steamIDs []string
+	// full forces applyRebuildCareer over the whole library (a pending full
+	// rebuild that a later flush supersedes keeps its full scope).
+	full bool
 }
 
 // applyRebuildCareer recomputes the whole player_career table — identity, name,
 // match and win counts, all from player_stats ⋈ matches, plus the stored
 // longest win streak (the ONE cross-match fold a metric cannot build from
 // per-match components; owner ruling 2026-12-14, see the streak statement
-// below). Full rebuild in one transaction — at the practice scale (100
-// matches) this is well under the 5 s budget and it is the only writer of
-// the table, so it cannot drift. Every other DERIVED career number (ADR,
+// below). Full rebuild in one transaction, used for the first build, for a
+// scope that names the whole library, and for a pending full rebuild that a
+// later flush supersedes (applyRebuildCareerFlush); a flushed dirty set
+// otherwise takes applyRebuildCareerScoped, which runs the same statements
+// per player. Every other DERIVED career number (ADR,
 // K/D, HS%, KAST%, openings, trades, clutches) is a stored metric row,
 // never a column here: clearing the career metric bucket below (the same
 // transaction) is what makes the sweep re-derive them from the rows this
@@ -1425,6 +1430,118 @@ func applyRebuildCareer(tx *sql.Tx, p *rebuildCareerPayload) error {
 	return nil
 }
 
+// applyRebuildCareerFlush is the writeback apply of a flushed rebuild
+// (flushCareer). It runs the full rebuild when the payload asks for it or
+// when the scope cannot stand for the whole rollup: an empty player_career
+// (first build) or a scope that names every player in the library. Otherwise
+// it is applyRebuildCareerScoped over the dirty set.
+func applyRebuildCareerFlush(tx *sql.Tx, p *rebuildCareerPayload) error {
+	if p.full {
+		return applyRebuildCareer(tx, p)
+	}
+	var built int
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	var library int
+	if err := tx.QueryRow(`SELECT COUNT(DISTINCT steam_id) FROM player_stats`).Scan(&library); err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	if built == 0 || len(p.steamIDs) >= library {
+		return applyRebuildCareer(tx, p)
+	}
+	return applyRebuildCareerScoped(tx, p.steamIDs)
+}
+
+// applyRebuildCareerScoped recomputes the career rollup rows of the given
+// players only, in one transaction, with the same statements as
+// applyRebuildCareer restricted to ps.steam_id IN (the chunk). Every value
+// is per player: the counts and the name group by steam_id, the streak
+// partitions by steam_id, and the HumanOnly join is per row. So the rows
+// the scope rewrites equal the full rebuild's rows, and every other row is
+// left as it was. The caller must pass every player whose rollup inputs
+// changed (the dirty set); a player missing from it keeps a stale row.
+// A player with no remaining rows loses its row (DELETE, no INSERT), the
+// same as the full rebuild. The career metric rows of the scope are
+// invalidated (invalidateCareerValues), and nothing else.
+func applyRebuildCareerScoped(tx *sql.Tx, steamIDs []string) error {
+	if len(steamIDs) == 0 {
+		return nil
+	}
+	for start := 0; start < len(steamIDs); start += inListChunk {
+		if err := rebuildCareerChunk(tx, steamIDs[start:min(start+inListChunk, len(steamIDs))]); err != nil {
+			return err
+		}
+	}
+	return invalidateCareerValues(tx, steamIDs)
+}
+
+// rebuildCareerChunk is applyRebuildCareerScoped's per-chunk body: the
+// delete, the rollup insert, and the streak update of one IN list of players.
+// Its statements mirror applyRebuildCareer's; keep the two in step.
+func rebuildCareerChunk(tx *sql.Tx, ids []string) error {
+	in := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	if _, err := tx.Exec(`DELETE FROM player_career WHERE steam_id IN (`+in+`)`, args...); err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	insArgs := append([]any{time.Now()}, args...)
+	_, err := tx.Exec(
+		`INSERT INTO player_career (`+playerCareerCols+`)
+		SELECT ps.steam_id,
+			COALESCE((SELECT p2.name FROM player_stats p2
+				JOIN matches m2 ON m2.id = p2.match_id
+				WHERE p2.steam_id = ps.steam_id
+				ORDER BY m2.extracted_at DESC, m2.id DESC LIMIT 1), ''),
+			COUNT(*),
+			SUM(CASE WHEN (ps.side = 'ct' AND m.score_ct > m.score_t)
+				OR (ps.side = 't' AND m.score_t > m.score_ct) THEN 1 ELSE 0 END),
+			?
+		FROM player_stats ps
+		JOIN matches m ON m.id = ps.match_id
+		JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
+			AND `+HumanOnly("p")+`
+		WHERE ps.steam_id IN (`+in+`)
+		GROUP BY ps.steam_id`,
+		insArgs...,
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	// The streak, as applyRebuildCareer's statement, over the chunk's rows
+	// only (the partition is per steam_id, so the chunk's streaks are whole).
+	_, err = tx.Exec(
+		`WITH ord AS (
+			SELECT ps.steam_id AS steam_id, ps.won AS won,
+				ROW_NUMBER() OVER (PARTITION BY ps.steam_id
+					ORDER BY (m.patch_version = 0), m.patch_version,
+						COALESCE(m.extracted_at, m.imported_at), m.id) AS rn
+			FROM player_stats ps
+			JOIN matches m ON m.id = ps.match_id AND m.`+readyMatchCond+`
+			WHERE ps.steam_id IN (`+in+`)
+		), grp AS (
+			SELECT steam_id, won,
+				rn - ROW_NUMBER() OVER (PARTITION BY steam_id, won ORDER BY rn) AS g
+			FROM ord
+		), st AS (
+			SELECT steam_id, COUNT(*) AS n
+			FROM grp WHERE won = 1
+			GROUP BY steam_id, g
+		)
+		UPDATE player_career
+		SET longest_win_streak = (SELECT MAX(st.n) FROM st WHERE st.steam_id = player_career.steam_id)
+		WHERE steam_id IN (`+in+`)`,
+		append(append([]any{}, args...), args...)...,
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	return nil
+}
+
 // careerWrites is rebuildCareer's table set: the rollup it recomputes and
 // the career-grain metric rows and marks it clears beside it
 // (invalidateCareerValues — it moves no metric's version, only the unit
@@ -1442,8 +1559,9 @@ const careerRebuildKey = "career"
 // still owes. A superseded op never applies, so the replacement carries the
 // scope it was replacing whenever that op has not started (rebuildCareer).
 type careerPending struct {
-	tk  writeback.Ticket
-	ids []string
+	tk   writeback.Ticket
+	ids  []string
+	full bool
 }
 
 // rebuildCareer marks the given players' career rollup as owed. Nothing is
@@ -1488,15 +1606,17 @@ func (s *Store) flushCareer() error {
 		scope = append(scope, id)
 	}
 	slices.Sort(scope)
+	full := false
 	if s.careerQueue.tk.State() == writeback.StatePending {
 		scope = unionSteamIDs(s.careerQueue.ids, scope)
+		full = s.careerQueue.full
 	}
-	p := &rebuildCareerPayload{steamIDs: scope}
-	tk, err := s.enqueue(writeback.Derived(careerRebuildOp, careerRebuildKey, careerWrites, p, applyRebuildCareer))
+	p := &rebuildCareerPayload{steamIDs: scope, full: full}
+	tk, err := s.enqueue(writeback.Derived(careerRebuildOp, careerRebuildKey, careerWrites, p, applyRebuildCareerFlush))
 	if err != nil {
 		return fmt.Errorf("rebuild career: %w", err)
 	}
-	s.careerQueue = careerPending{tk: tk, ids: scope}
+	s.careerQueue = careerPending{tk: tk, ids: scope, full: full}
 	s.careerDirty = nil
 	return nil
 }
