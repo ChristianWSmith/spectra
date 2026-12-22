@@ -132,7 +132,7 @@ func utilityThrowSeq(q rowQuerier, matchID int64, throwTick int, thrower, kind s
 // duplicate. The snapshot is read inside the admission, so the payload the journal records is the
 // one the refusal checked.
 func (s *Store) PinUtility(matchID int64, throwTick int, thrower, kind string) error {
-	return s.admit(admitLocks([]string{"utility_pins"}, "events", "event_zones", "matches", "utility_pins"), func() (writeback.Op, error) {
+	return s.admit(admitLocks([]string{"utility_pins"}, "events", "utility_events", "event_zones", "matches", "utility_pins"), func() (writeback.Op, error) {
 		q := fencedReads{s}
 		throwSeq, found, err := utilityThrowSeq(q, matchID, throwTick, thrower, kind)
 		if err != nil {
@@ -158,9 +158,16 @@ func (s *Store) PinUtility(matchID int64, throwTick int, thrower, kind string) e
 		if err := q.QueryRow(`SELECT map FROM matches WHERE id = ?`, matchID).Scan(&mapName); err != nil {
 			return writeback.Op{}, fmt.Errorf("couldn't pin the throw: %w", err)
 		}
+		// The throw's zone is the utility-side linkage (zonelinks writes it on the utility_events
+		// seq, src 'utility'); the events-side rows never carry a throw. An unpaired throw has no
+		// utility row, so its zone is the honest unknown ("" in the snapshot).
 		var zone sql.NullString
-		err = q.QueryRow(`SELECT zone FROM event_zones WHERE match_id = ? AND src = 'event' AND seq = ? AND role = 'throw'`,
-			matchID, throwSeq).Scan(&zone)
+		err = q.QueryRow(`SELECT tz.zone FROM utility_events u
+			JOIN event_zones tz ON tz.match_id = u.match_id AND tz.src = 'utility' AND tz.seq = u.seq AND tz.role = 'throw'
+			WHERE u.match_id = ? AND u.seq = (
+				SELECT MIN(u2.seq) FROM utility_events u2
+				WHERE u2.match_id = ? AND u2.throw_tick = ? AND u2.thrower = ? AND u2.kind = ?)`,
+			matchID, matchID, t.Tick, t.Attacker, kind).Scan(&zone)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return writeback.Op{}, fmt.Errorf("couldn't pin the throw: %w", err)
 		}
@@ -254,7 +261,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 	// is the moment it came to rest, the decoy_activated row for the same thrower and round at or
 	// after the throw (the nearest one). No such row keeps the explosion tick.
 	q := `SELECT p.match_id, p.throw_seq, p.throw_tick, p.thrower, p.thrower_name, p.kind, p.map, p.round,
-		p.zone, p.pos_json, p.ang_json, p.pinned_at,
+		COALESCE(tz.zone, p.zone), p.pos_json, p.ang_json, p.pinned_at,
 		m.id IS NOT NULL, ev.tick, ev.attacker, ev.weapon,
 		u.damage, u.flash_ms, u.affected,
 		COALESCE(CASE WHEN p.kind = 'decoy' THEN (
@@ -270,6 +277,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 	LEFT JOIN utility_events u ON u.match_id = p.match_id AND u.seq = (
 		SELECT MIN(u2.seq) FROM utility_events u2
 		WHERE u2.match_id = p.match_id AND u2.throw_tick = p.throw_tick AND u2.thrower = p.thrower AND u2.kind = p.kind)
+	LEFT JOIN event_zones tz ON tz.match_id = p.match_id AND tz.src = 'utility' AND tz.seq = u.seq AND tz.role = 'throw'
 	LEFT JOIN event_zones dz ON dz.match_id = p.match_id AND dz.src = 'utility' AND dz.seq = u.seq AND dz.role = 'det'`
 	kinds, err := utilityKindGroup(kind)
 	if err != nil {
