@@ -149,7 +149,6 @@ const { fire } = await import('./stubs/wails-runtime.mjs');
 // plain resolves so no error slot fills with a "not a function" TypeError.
 bindings.AppService.GetVersion = () => Promise.resolve('test');
 bindings.AppService.CheckForUpdateNow = () => Promise.resolve();
-bindings.AppService.TraceAttenuation = () => Promise.resolve();
 bindings.LibraryService.ListJobs = () => Promise.resolve([]);
 bindings.LibraryService.GetDemoDirs = () => Promise.resolve({ dirs: ['/demos'], custom: false });
 bindings.LibraryService.GetDataInfo = () =>
