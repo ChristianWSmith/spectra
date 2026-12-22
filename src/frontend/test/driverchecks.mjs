@@ -1846,7 +1846,13 @@ export const EXPECTED = {
   // so the match and map panels' waits are untouched. The existing "waits at its map
   // pick" pin passes unchanged. Measured by a plain run
   // (ALL PASS, 118 ok lines).
-  'zones-panels.dom.mjs': 118,
+  // zones-panels 119 → 124 (2026-12-21, the zones crosshair and the generated-kind labels):
+  // (119 ok lines at HEAD, so the 118 floor was already one short) +5 — section A's default-cursor pin now reads before Generate only (1:1); section B2
+  // pins the crosshair (no inline cursor) on the match and map canvases after a bbox kind
+  // (+2); section D2 pins that the second line keeps the generated kind word (K/D) after a
+  // live kind change and that the stale line still shows (+2); section D3 pins the new
+  // kind word (Kills) after Regenerate (+1).
+  'zones-panels.dom.mjs': 124,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

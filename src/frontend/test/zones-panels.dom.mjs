@@ -549,11 +549,11 @@ console.log("A. the panels mount with the active set's labels and read nothing u
       /width:\s*100%/.test(wrapRule[1]),
     wrapRule ? wrapRule[1].replace(/\s+/g, ' ').trim() : 'no .heat-canvas-wrap rule',
   );
-  // The zones radar NEVER takes a bbox (no drill anywhere on it), so its
-  // canvas must not wear the stylesheet's crosshair (canvas.heat-canvas) —
-  // that cursor promises a drag that would yield a result.
+  // Before Generate there is no read to drill, so the zones canvas keeps the
+  // default cursor (no crosshair promising a click that yields a result). The
+  // crosshair arrives with a generated read (section B2).
   const zrCanvas = rootOf('.match-zones')?.querySelector('canvas.heat-canvas');
-  check('the zones radar canvas keeps the default cursor (no crosshair over a surface with no bbox)',
+  check('the zones radar canvas keeps the default cursor before Generate (nothing to drill yet)',
     !!zrCanvas && zrCanvas.style.cursor === 'default',
     zrCanvas ? zrCanvas.style.cursor : 'no canvas');
   // The unpicked panel still offers Generate (as Profile → Heatmaps does), disabled
@@ -650,6 +650,16 @@ console.log('B2. Generate fires exactly one zone read per panel, with the floor 
   check("the all-players fold is READ, never summed: the first zone's figure under the new key",
     cells.length === 2 && cells[0][1] === '1',
     JSON.stringify(cells));
+  // After Generate with a bbox kind (kd) the radar shows the crosshair: no inline
+  // override, so the stylesheet's canvas.heat-canvas crosshair stands (the heatmap's rule).
+  const matchCanvasB2 = rootOf('.match-zones')?.querySelector('canvas.heat-canvas');
+  const mapCanvasB2 = rootOf('.map-zones')?.querySelector('canvas.heat-canvas');
+  check('after Generate with a bbox kind, the match zones canvas shows the crosshair (no inline cursor)',
+    !!matchCanvasB2 && matchCanvasB2.style.cursor === '',
+    matchCanvasB2 ? matchCanvasB2.style.cursor : 'no canvas');
+  check('after Generate with a bbox kind, the map zones canvas shows the crosshair (no inline cursor)',
+    !!mapCanvasB2 && mapCanvasB2.style.cursor === '',
+    mapCanvasB2 ? mapCanvasB2.style.cursor : 'no canvas');
 }
 
 console.log('C. a control change marks the figures out of date; no read fires until Regenerate');
@@ -708,6 +718,15 @@ console.log('D2. a kind change after the write still reads nothing, and keeps th
     JSON.stringify(labelsIn('.prof-zones')));
   check('the kind change reads nothing per panel', globalThis.__valueReads.length === 0,
     JSON.stringify(globalThis.__valueReads));
+  // The labels are the GENERATED kind's: the second line keeps the kd word (K/D) that
+  // the last Generate drew, and no "Kills:" line appears until Regenerate. The live
+  // select moved to Kills, but the drawn zones (and their colours) did not.
+  check("the second line keeps the generated kind word after a kind change (K/D, not the live Kills)",
+    drawn().some((t) => String(t).startsWith('K/D: ')) && !drawn().some((t) => String(t).startsWith('Kills: ')),
+    JSON.stringify(drawn()));
+  check('the stale line still shows after the kind change (the dirty gate reads the live kind)',
+    staleIn('.match-zones') && staleIn('.map-zones') && staleIn('.prof-zones'),
+    `${staleIn('.match-zones')} / ${staleIn('.map-zones')} / ${staleIn('.prof-zones')}`);
 }
 
 console.log('D3. Regenerate after the write reads once per panel and lands the fresh figures');
@@ -729,6 +748,10 @@ console.log('D3. Regenerate after the write reads once per panel and lands the f
   check('the stale line clears once the figures match the controls and the set',
     !staleIn('.match-zones') && !staleIn('.map-zones') && !staleIn('.prof-zones'),
     `${staleIn('.match-zones')} / ${staleIn('.map-zones')} / ${staleIn('.prof-zones')}`);
+  // Regenerate is the moment the labels move to the new kind (the Kills word, not K/D).
+  check('after Regenerate the second line shows the new kind (Kills), and no K/D line remains',
+    drawn().some((t) => String(t).startsWith('Kills: ')) && !drawn().some((t) => String(t).startsWith('K/D: ')),
+    JSON.stringify(drawn()));
 }
 
 console.log('E. a panel with no map picked subscribes to nothing, and a write still reads nothing');

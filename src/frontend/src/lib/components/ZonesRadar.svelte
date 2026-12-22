@@ -25,8 +25,12 @@
   //   zoneMeta    the map's active zone set (the panel's subscription)
   //   unit        the panel's read, partitioned by (subject, dim)
   //   subject     the row's subject ('' = the all-players aggregate)
-  //   kind        the chosen heat kind (its label, and kd's 1.0 split)
-  //   format      the metric catalog's format tag for the figure
+  //   kind        the heat kind the figures were GENERATED under (its label, the
+  //               shape and colour, and the kind a region click drills into).
+  //               The panels pass their snapshot, which moves only on Generate:
+  //               the live kind select never relabels the drawn zones
+  //   format      the metric catalog's format tag for the figure, snapshotted
+  //               with kind at Generate
   //   layer       the LIVE floor index — the panel owns it (viewstate) and
   //               this radar draws the band it names; a clamp on a pack that
   //               has fewer panels is the panel's (it owns the index)
@@ -45,7 +49,7 @@
   // the panel's. This component draws the stage and nothing else.
   import * as S from '../strings/index.js';
   import { DASH, fmtMetric } from '../fmt.js';
-  import { heatKindLabel } from '../heatkinds.js';
+  import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { whileCurrent } from '../current.js';
   import { onAssetsChanged } from '../services.js';
@@ -370,6 +374,10 @@
     return out;
   });
   const scale = $derived(zoneScale(drawnValues, kind));
+  // The drill affordance (HeatmapLayer's rule, minus its raster gate): a
+  // generated read exists AND the drawn kind takes a bbox. Before Generate
+  // there is nothing to drill, so the cursor stays the default arrow.
+  const drillable = $derived(!!unit && heatRegionTakesBBox(kind));
   // The colorblind flag is read by draw(), so the draw effect repaints on a
   // toggle — the same coupling HeatmapLayer keeps.
   const cb = $derived(colorblindOn());
@@ -741,11 +749,11 @@
 </script>
 
 <div class="zr" use:fitRadar style="--heat-aspect: {heatAspect}">
-  <!-- The stylesheet's crosshair (canvas.heat-canvas) promises a bbox that
+  <!-- The stylesheet's crosshair (canvas.heat-canvas) promises a click that
        yields a result. The zones radar has no bbox drag: a click on a zone
-       hands the zone up (onRegion), and the inline default cursor stands over
-       the rule. The stylesheet rule itself is unchanged: the heatmap layer's
-       pins hold it, and that layer gates its own cursor inline (HeatmapLayer). -->
+       hands the zone up (onRegion), so the crosshair shows only once a read
+       is generated AND the kind takes a bbox (drillable). Before that the
+       inline default cursor holds the rule, as HeatmapLayer does. -->
   <div
     class="heat-canvas-wrap zr-wrap {map ? '' : 'heat-radar-reserve'}"
     bind:clientWidth={boxW}
@@ -756,7 +764,7 @@
       class="heat-canvas"
       width={bw}
       height={bh}
-      style="cursor: default"
+      style={drillable ? undefined : 'cursor: default'}
       aria-label={S.heatmaps.zoneRadarLabel}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
