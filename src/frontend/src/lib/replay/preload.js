@@ -231,6 +231,16 @@ for (const evt of [
 // read before the first extraction keeps its missing radar/world data
 // until the memo drops, so the extraction's end drops it too.
 onAssetsChanged(() => memos.clear());
+// spectra:analysis-done is a DATA change the list above does not carry: a
+// recompute replaces the match's analysis stream, but a bundle memoized while
+// the analysis was pending keeps its world (overlay.smokes null → every smoke
+// drawn as the fixed circle) and the analysis memo keeps its pending read. The
+// utility library replay reads this bundle, and nothing else re-reads it, so
+// the event drops both memos. Replay's own live refresh already re-reads.
+onEvent('spectra:analysis-done', () => {
+  memos.clear();
+  forgetAnalysisStream();
+});
 
 // --- The library-job bail-out ------------------------------------------------
 // Every spectra:* data event clears services' readCache, and
