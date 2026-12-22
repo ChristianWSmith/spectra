@@ -67,8 +67,22 @@ test('the catalog names every piece under spectra.ui', () => {
 function propsOf(src) {
   const m = src.match(/let \{([\s\S]*?)\} = \$props\(\);/);
   assert.ok(m, 'the component destructures $props()');
-  return m[1]
-    .split(',')
+  // Comments inside the destructure carry commas of their own: drop them first, then split on the
+  // commas that sit at the top level (a default such as `x = [1, 2]` keeps its own commas).
+  const body = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const parts = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of body) {
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth--;
+    if (ch === ',' && depth === 0) {
+      parts.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  parts.push(cur);
+  return parts
     .map((part) => part.trim().match(/^([\w$]+)/))
     .filter(Boolean)
     .map((x) => x[1]);

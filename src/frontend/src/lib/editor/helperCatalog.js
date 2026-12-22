@@ -93,7 +93,7 @@ export const UI_PIECES = [
   { name: 'Slot', detail: 'spectra.ui.Slot', doc: 'One value from one read, the same at every site: a grey pending dot while it is in flight or behind with nothing stored, the value when fresh, a yellow dot for no data, a red dot when it failed, a red dot for not applicable, and nothing once its owner has gone. Props: read (a spectra.metric read, a progressive slot, or undefined until it arrives), format (applied to the value), fallback (text shown for no data instead of the yellow dot), failed (the error text, in place of the read\'s own), box (the dot in its box form).' },
   { name: 'MetricTd', detail: 'spectra.ui.MetricTd', doc: 'A numeric table cell (td) for one stored value. Props: pres (from metricPresentation), format, title, cls (a class for the cell, such as a best-in-column mark).' },
   { name: 'SortTh', detail: 'spectra.ui.SortTh', doc: 'A sortable table header cell. Props: label, cls, title, active, desc, ariaSort (the header\'s aria-sort state), onclick. The view keeps its own sort state.' },
-  { name: 'StatusChip', detail: 'spectra.ui.StatusChip', doc: 'A status chip, with optional progress. Props: status, progress, stage, block, detail, title.' },
+  { name: 'StatusChip', detail: 'spectra.ui.StatusChip', doc: 'A status chip, with optional progress. Props: status, progress, stage, block, detail, title, stageLeft (the stage named on the left of the bar, in place of the status word).' },
 ];
 
 // The fields of the `context` prop: the match, player and round the component is mounted on.
