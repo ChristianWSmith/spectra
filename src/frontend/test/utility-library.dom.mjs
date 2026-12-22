@@ -78,6 +78,8 @@ process.on('unhandledRejection', (e) => {
 const { mount, unmount, flushSync } = await import('svelte');
 const bindings = await import('./stubs/bindings.mjs');
 const UtilityLibrary = (await import(pathToFileURL(resolve('src/lib/views/UtilityLibrary.svelte')).href)).default;
+const ThrowChips = (await import(pathToFileURL(resolve('src/lib/components/ThrowChips.svelte')).href)).default;
+const { parseThrow, throwChips } = await import(pathToFileURL(resolve('src/lib/throwfacts.js')).href);
 
 const THROWER = '76561198000000001';
 const pin = (over) => ({
@@ -388,6 +390,26 @@ if (inst) unmount(inst);
 inst = null;
 check('the still object URLs are revoked on unmount', globalThis.__revoked.length > revokedBefore,
   String(globalThis.__revoked.length - revokedBefore));
+
+// 9. A pin row carries the throw's full state: its chips are the chips the match view's ThrowChips draws
+// for the same grenade_throw detail (the same component, the same labels), not only the stance chip.
+const fullDetail = JSON.stringify({ strength: 'left', crouch: true, jump: true, speed: 250, dir: 'fl', pos: [1, 2, 3], ang: [0, 90] });
+const chipLabels = (root) => [...root.querySelectorAll('.util-throw-chip, .util-dir')].map((el) => (el.classList.contains('util-dir') ? 'dir:' + el.title : el.textContent.trim()));
+current = [pin({ matchId: 21, throwSeq: 21, throwTick: 800, detail: fullDetail })];
+await show(null);
+const libRow = target.querySelector('tbody tr');
+const libLabels = libRow ? chipLabels(libRow) : [];
+const matchRef = document.createElement('div');
+document.body.appendChild(matchRef);
+const refInst = mount(ThrowChips, { target: matchRef, props: { t: parseThrow(fullDetail) } });
+flushSync();
+const matchLabels = chipLabels(matchRef);
+unmount(refInst);
+matchRef.remove();
+check('a pin row with a full throw detail shows the match view chips', libLabels.length > 0 && JSON.stringify(libLabels) === JSON.stringify(matchLabels),
+  `library ${JSON.stringify(libLabels)} vs match ${JSON.stringify(matchLabels)}`);
+check('the pin chips are more than the stance chip', libLabels.length === throwChips(parseThrow(fullDetail)).length && libLabels.length >= 4,
+  JSON.stringify(libLabels));
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
