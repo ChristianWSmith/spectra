@@ -80,21 +80,26 @@ export function translatePlacements(placed, dx, dy) {
 //   groups    the geometry at translation ZERO (the cache's base)
 //   tx, ty    the current translation — the result is the base
 //             placement translated by exactly (tx, ty)
+//   scale     the current zoom — the base centres are scaled by it BEFORE
+//             the translation, so a zoom moves the labels with the zones
+//             and never re-places them (the groups are built unzoomed)
 //   sig       everything else that can change the placement (the zone
-//             set, the transform, the drawn scale, …) — an ARRAY,
+//             set, the transform, the drawn scale, …) — an ARRAY, NOT the
+//             zoom,
 //             compared elementwise against the cached one (=== for a
 //             non-array); any difference re-places
 //   cache     a caller-owned slot ({ sig, dpr, placed } | null) — a
 //             plain object kept as component state, never rendered.
 //             null degrades to a plain placeZoneLabels call.
 //
-// The groups must be built WITHOUT the translation on purpose: the
-// invariance pin says placing them and then translating equals placing
-// the translated geometry, so the search runs once per (sig, dpr) and a
-// pan only shifts the boxes.
-export function placeZoneLabelsCached(groups, { measure, dpr = 1, tx = 0, ty = 0, sig = null }, cache) {
+// The groups must be built WITHOUT the translation and WITHOUT the zoom on
+// purpose: the invariance pin says placing them and then translating equals
+// placing the translated geometry, so the search runs once per (sig, dpr)
+// and a pan only shifts the boxes. A zoom is the same kind of move for the
+// centres (scale), so it too reuses the placement; only the font stays put.
+export function placeZoneLabelsCached(groups, { measure, dpr = 1, tx = 0, ty = 0, scale = 1, sig = null }, cache) {
   if (cache && cache.dpr === dpr && sameSig(cache.sig, sig)) {
-    return translatePlacements(cache.placed, tx, ty);
+    return translatePlacements(scalePlacements(cache.placed, scale), tx, ty);
   }
   const placed = placeZoneLabels(groups, { measure, dpr });
   if (cache) {
@@ -102,7 +107,15 @@ export function placeZoneLabelsCached(groups, { measure, dpr = 1, tx = 0, ty = 0
     cache.dpr = dpr;
     cache.placed = placed;
   }
-  return translatePlacements(placed, tx, ty);
+  return translatePlacements(scalePlacements(placed, scale), tx, ty);
+}
+
+// scalePlacements — scale the box CENTRES by s (the zoom) about the origin.
+// The font size px is a screen size and does not scale: a zoom moves the
+// labels apart, it never grows them. s === 1 returns the input unchanged.
+export function scalePlacements(placed, s) {
+  if (s === 1) return placed;
+  return placed.map((p) => ({ ...p, x: p.x * s, y: p.y * s }));
 }
 
 // sameSig — an array sig compares elementwise (callers rebuild the array
