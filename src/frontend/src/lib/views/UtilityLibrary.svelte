@@ -14,9 +14,8 @@
   import * as S from '../strings/index.js';
   import { componentQuery, loadUtilityPins, unpinUtility, errText } from '../services.js';
   import { refreshUtilPins, utilPinSet, utilPinKey, utilPinsLoaded } from '../utilitypins.svelte.js';
-  import { DASH, fmtMs, fmtZeroDash } from '../fmt.js';
-  import { utilKindLabel } from '../heatkinds.js';
-  import { parseJsonArray } from '../helperdefs.js';
+  import { DASH } from '../fmt.js';
+  import { utilRowCells } from '../utilcells.js';
   import { UTILITY_KINDS } from '../router.js';
   import { scoreline } from '../teams.js';
   import { copyText } from '../clipboard.js';
@@ -133,8 +132,6 @@
       .catch((e) => (error = errText(e)));
   }
 
-  const affectedCount = (p) => (p.affected == null ? null : parseJsonArray(p.affected).length);
-  const zoneCell = (z) => z || DASH;
 
   // The match name as the library names a match: the score line (scoreline, teams.js).
   const matchNameOf = (p) =>
@@ -255,6 +252,8 @@
 
   // The popup's copy button: the same setpos/setang pair the row's copy button puts on the clipboard.
   const selCmd = $derived(selRow ? setposCommand(selRow.throw?.pos, selRow.throw?.ang) : null);
+  // The popup header's values: the row's own cells (utilRowCells), so the header reads the row exactly.
+  const selCells = $derived(selRow ? utilRowCells(selRow) : null);
   function copySelected() {
     if (selCmd) copyText(selCmd).catch((e) => (error = errText(e)));
   }
@@ -334,12 +333,15 @@
       <header class="utility-pin-head">
         <dl class="utility-pin-fields">
           <div>
-            <dt>{S.utility.colKind}</dt>
-            <dd>{utilKindLabel(selected.kind)}</dd>
+            <dt>{S.utility.libColMatch}</dt>
+            <dd>
+              <span>{matchNameOf(selected)}</span>
+              {#if STATE_LABEL[selected.state]}<span class="chip util-match-note muted">{STATE_LABEL[selected.state]}</span>{/if}
+            </dd>
           </div>
           <div>
-            <dt>{S.utility.libColMatch}</dt>
-            <dd>{matchNameOf(selected)}</dd>
+            <dt>{S.utility.colKind}</dt>
+            <dd><span class="chip util-kind {selected.kind}">{selCells.kind}</span></dd>
           </div>
           <div>
             <dt>{S.utility.colThrower}</dt>
@@ -349,43 +351,31 @@
             </dd>
           </div>
           <div>
-            <dt>{S.utility.popFieldMap}</dt>
-            <dd class="mono">{selected.map || DASH}</dd>
+            <dt>{S.utility.colDamage}</dt>
+            <dd class="num">{selCells.damage}</dd>
           </div>
           <div>
-            <dt>{S.utility.popFieldTick}</dt>
-            <dd class="mono">{selected.throwTick}</dd>
+            <dt>{S.utility.colBlind}</dt>
+            <dd class="num">{selCells.blind}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.colAffected}</dt>
+            <dd class="num">{selCells.affected}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.colDetPosition}</dt>
+            <dd>{selCells.detZone}</dd>
           </div>
           <div>
             <dt>{S.utility.colPosition}</dt>
             <dd class="utility-pin-position">
-              <span>{zoneCell(selected.zone)}</span>
+              <span>{selCells.throwZone}</span>
               {#if selCmd}
                 <button class="btn small ghost" title={S.utility.copySetpos} aria-label={S.utility.copySetpos} onclick={copySelected}>
                   <span class="codicon codicon-copy" aria-hidden="true"></span>
                 </button>
               {/if}
             </dd>
-          </div>
-          <div>
-            <dt>{S.utility.colDetPosition}</dt>
-            <dd>{zoneCell(selected.detZone)}</dd>
-          </div>
-          <div>
-            <dt>{S.utility.colDamage}</dt>
-            <dd class="num">{selected.damage == null ? DASH : fmtZeroDash(selected.damage, S.utility.unitDamage)}</dd>
-          </div>
-          <div>
-            <dt>{S.utility.colBlind}</dt>
-            <dd class="num">{selected.flashMs == null || selected.flashMs <= 0 ? DASH : fmtMs(selected.flashMs)}</dd>
-          </div>
-          <div>
-            <dt>{S.utility.colAffected}</dt>
-            <dd class="num">{affectedCount(selected) == null ? DASH : fmtZeroDash(affectedCount(selected), S.utility.unitAffected)}</dd>
-          </div>
-          <div>
-            <dt>{S.utility.libColState}</dt>
-            <dd>{STATE_LABEL[selected.state] || DASH}</dd>
           </div>
         </dl>
         <button class="btn utility-pin-close" title={S.common.closeLabel} aria-label={S.common.closeLabel} onclick={closePin}>
@@ -549,6 +539,9 @@
   }
   .utility-pin-fields dd {
     margin: 0;
+  }
+  .utility-pin-fields .util-match-note {
+    margin-left: 0.25rem;
   }
   /* The body is a flex column: the notice and the tabs keep their height, the pane below takes the
      rest (both tabs fill the vertical space). */

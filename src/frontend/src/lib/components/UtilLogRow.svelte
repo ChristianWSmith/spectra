@@ -17,10 +17,9 @@
   import MatchCells from './MatchCells.svelte';
   import ThrowChips from './ThrowChips.svelte';
   import * as S from '../strings/index.js';
-  import { DASH, fmtMs, fmtZeroDash, roundClock } from '../fmt.js';
+  import { DASH, roundClock } from '../fmt.js';
   import { roundIndexLabel } from '../rounds.js';
-  import { utilKindLabel } from '../heatkinds.js';
-  import { parseJsonArray } from '../helperdefs.js';
+  import { utilRowCells } from '../utilcells.js';
   import { setposCommand } from '../throwfacts.js';
   import { copyText } from '../clipboard.js';
   import { isUtilPinned, refreshUtilPins, toggleUtilPin, utilPinsLoaded } from '../utilitypins.svelte.js';
@@ -63,7 +62,8 @@
       (e) => report(e),
     );
   }
-  const zoneCell = (zone) => zone || DASH;
+  // The value cells (kind, damage, blind, affected, zones) are shared with the utility library's popup header.
+  const cells = $derived(utilRowCells(r));
 
   // The pin toggle (the utility library): a throw is pinned by its match, tick, thrower and kind.
   // A row with no recorded throw tick, or no match (matchId null), has no pin to name.
@@ -127,7 +127,7 @@
     <MatchCells {...matchLead} {navigate} />
     <td class="mono">{r.round}</td>
   {/if}
-  <td><span class="chip util-kind {r.kind}">{utilKindLabel(r.kind)}</span></td>
+  <td><span class="chip util-kind {r.kind}">{cells.kind}</span></td>
   <td>
     <ProfileLink
       steam={r.thrower}
@@ -148,18 +148,18 @@
   </td>
   {/if}
   <td class="num util-num" title={S.utility.titleDamageDealt}>
-    {fmtZeroDash(r.damage, S.utility.unitDamage)}
+    {cells.damage}
   </td>
   <td class="num util-num muted" title={S.utility.titleTotalBlind}>
-    {r.flashMsTotal > 0 ? fmtMs(r.flashMsTotal) : DASH}
+    {cells.blind}
   </td>
   <td class="num util-num muted" title={S.utility.titleAffected}>
-    {fmtZeroDash(parseJsonArray(r.affected).length, S.utility.unitAffected)}
+    {cells.affected}
   </td>
-  <td class="util-zone muted" title={S.utility.titleDetonation}>{zoneCell(r.detZone)}</td>
+  <td class="util-zone muted" title={S.utility.titleDetonation}>{cells.detZone}</td>
   <td class="util-pos muted" title={S.utility.titlePosition}>
     <span class="util-pos-cell">
-      <span>{zoneCell(r.throwZone)}</span>
+      <span>{cells.throwZone}</span>
       {#if cmd}
         <button
           class="btn small ghost"

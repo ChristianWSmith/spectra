@@ -88,7 +88,7 @@ const pin = (over) => ({
   state: 'current', detTick: 600, damage: null, flashMs: 1500, affected: '["76561198000000002"]', ...over,
 });
 const rows = [
-  pin({ matchId: 7, throwTick: 500, throwSeq: 11 }),
+  pin({ matchId: 7, throwTick: 500, throwSeq: 11, detail: JSON.stringify({ crouch: true, speed: 0, jump: false, dir: 'f', pos: [1, 2, 3], ang: [0, 90] }) }),
   pin({ matchId: 8, throwTick: 900, throwSeq: 12, state: 'stale', detTick: null, flashMs: null, affected: null, zone: '' }),
   pin({ matchId: 9, throwTick: 300, throwSeq: 13, state: 'missing', detTick: null, map: '', throwerName: 'Bob' }),
   pin({ matchId: 10, throwTick: 700, throwSeq: 14, detTick: null, throwerName: 'Carol' }),
@@ -251,10 +251,24 @@ check('the close X closes the popup (navigates to the library without a pin)',
 await show({ pin: `7:500:${THROWER}` });
 const fieldText = dialog() ? dialog().textContent : '';
 const head = dialog() && dialog().querySelector('header');
-check('the header carries the row info: match, thrower, map, zone and throw tick',
-  head && ['Alice', 'de_mirage', 'A Site', '500'].every((t) => head.textContent.includes(t)), head ? head.textContent.slice(0, 200) : 'no header');
+// The header's fields are the row's fields for the same pin, in the row's order and text: the match
+// (with its state note), kind chip, thrower with its throw chips, damage, blind, affected, detonation
+// zone and throw position. Both read the same cells (utilRowCells), so the check compares the texts.
+const normText = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+const pinRow = target.querySelector('tbody tr');
+const rowFields = pinRow ? [...pinRow.children].map(normText) : [];
+const headerFields = head ? [...head.querySelectorAll('dl dd')].map(normText) : [];
+check('the header carries the match, thrower, chips, detonation zone and copy button',
+  head && head.textContent.includes('Alice') && head.textContent.includes('A Site') && head.querySelector('.utility-pin-thrower .util-throw-chip, .utility-pin-thrower .util-dir') !== null
+    && head.querySelector('.utility-pin-position button[aria-label]') !== null,
+  head ? head.textContent.slice(0, 200) : 'no header');
+check('the header fields equal the row fields for the same pin (match, kind, thrower, values, zones)',
+  pinRow && headerFields.length > 0 && JSON.stringify(headerFields) === JSON.stringify(rowFields.slice(0, headerFields.length)) && headerFields.length === 8,
+  JSON.stringify({ rowFields, headerFields }));
+check('the header has no throw tick or map field', head && !/Throw tick|Map/.test(head.textContent));
 check('the popup has no "Pinned throw" title', !fieldText.includes('Pinned throw'));
-check('the popup has no kind chip', dialog() && dialog().querySelector('.chip') === null);
+check('the header kind chip is the row kind chip', dialog() && dialog().querySelector('.utility-pin-fields .util-kind') !== null
+  && normText(dialog().querySelector('.utility-pin-fields .util-kind')) === normText(pinRow && pinRow.querySelector('.util-kind')));
 check('the popup panel is the fullscreen utility-pin panel', dialog() && dialog().classList.contains('utility-pin-panel'));
 check('a current pin shows its live damage as a dash (no damage stored)', fieldText.includes('—'));
 check('there is no Details tab', tabButton('Details') === undefined);
