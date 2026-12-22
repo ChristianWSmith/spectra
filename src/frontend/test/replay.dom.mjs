@@ -1836,7 +1836,7 @@ check(
 );
 // The saved starting mutes seed the popover: guns starts muted, c4 (a non-boolean saved value) starts
 // unmuted, footsteps keep their default. Then the popover's own mute flips this replay only and never
-// writes a mute_ pref (Settings is the only writer).
+// writes its mute_ pref (the bottom-bar toggles persist; the same keys Settings reads).
 const gunsMute = () => controls.querySelector('button[aria-label="Mute guns"]');
 check(
   'saved starting mutes seed the popover: guns muted, c4 unmuted (non-boolean pref), footsteps still muted',
@@ -1848,13 +1848,29 @@ check(
 click(gunsMute());
 await sleep();
 check(
-  'the popover mute unmutes guns for this replay and writes no pref',
-  gunsMute()?.getAttribute('aria-pressed') === 'false' && globalThis.__prefs.mute_guns === true,
+  'the popover mute unmutes guns and persists it under mute_guns (false)',
+  gunsMute()?.getAttribute('aria-pressed') === 'false' && globalThis.__prefs.mute_guns === false,
   `pressed=${gunsMute()?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs.mute_guns)}`,
 );
 click(gunsMute());
 await sleep();
-check('the popover mute toggles back to muted, still no pref write', gunsMute()?.getAttribute('aria-pressed') === 'true' && globalThis.__prefs.mute_guns === true);
+check(
+  'the popover mute toggles back to muted and persists mute_guns (true)',
+  gunsMute()?.getAttribute('aria-pressed') === 'true' && globalThis.__prefs.mute_guns === true,
+  `pressed=${gunsMute()?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs.mute_guns)}`,
+);
+// Utility's bottom-bar mute persists under its own MUTE_PREFS key, then is restored to its entry state.
+const utilMute = () => controls.querySelector('button[aria-label="Mute utility"]');
+click(utilMute());
+await sleep();
+check(
+  'the popover utility mute persists mute_utility (true) when muted',
+  utilMute()?.getAttribute('aria-pressed') === 'true' && globalThis.__prefs.mute_utility === true,
+  `pressed=${utilMute()?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs.mute_utility)}`,
+);
+click(utilMute());
+await sleep();
+check('the popover utility mute restores mute_utility (false)', globalThis.__prefs.mute_utility === false);
 const voiceSlider = controls.querySelector('#rp-vol-voice');
 const voiceMute = controls.querySelector('button[aria-label="Mute voice"]');
 check(
@@ -1879,7 +1895,7 @@ check(
 // look already reads: this fixture has NO voice (so the voice term is
 // satisfied), guns was just re-muted and footsteps ship muted, so
 // muting utility + C4 + announcer is the last of the audible buses.
-// The row mutes are session-only (no pref write), so unmuting the same
+// The bottom-bar row mutes persist (each writes its mute_ key), so unmuting the same
 // three restores the entry state for the checks below.
 const triggerGlyph = () => volBtn.querySelector('.codicon-mute, .codicon-unmute');
 click(controls.querySelector('button[aria-label="Mute utility"]'));
@@ -2965,6 +2981,24 @@ check(
   'unmute restores audibility and keeps the slider level (50)',
   cardMute()?.getAttribute('aria-pressed') === 'false' && cardSlider()?.value === '50',
 );
+// Per-player mute and level are session-only: toggling the card's mute and moving its slider
+// writes no pref at all (only the bottom-bar mutes persist).
+{
+  const cardPrefsBefore = JSON.stringify(globalThis.__prefs);
+  click(cardPop().querySelector('button'));
+  await sleep();
+  inputTo(cardSlider(), 40);
+  await sleep();
+  click(cardPop().querySelector('button'));
+  await sleep();
+  check(
+    'a per-player mute and level write NO pref',
+    JSON.stringify(globalThis.__prefs) === cardPrefsBefore,
+    `${cardPrefsBefore} → ${JSON.stringify(globalThis.__prefs)}`,
+  );
+  inputTo(cardSlider(), 50);
+  await sleep();
+}
 document.body.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 await sleep();
 check('Escape closes the card popover', !cardPop() && cardMute()?.getAttribute('aria-expanded') === 'false');
@@ -3019,6 +3053,18 @@ const teamMuteFromPopover = async () => {
   click(teamBtn());
   await sleep();
 };
+// A team mute is session-only: mute and unmute the left column and the pref store stays untouched.
+{
+  const teamPrefsBefore = JSON.stringify(globalThis.__prefs);
+  await teamMuteFromPopover();
+  const pressed = leftCards[0].querySelector('.pc-mute')?.getAttribute('aria-pressed');
+  await teamMuteFromPopover();
+  check(
+    'a team mute writes NO pref (it toggles the column and is restored)',
+    pressed === 'true' && JSON.stringify(globalThis.__prefs) === teamPrefsBefore,
+    `pressed=${pressed} ${teamPrefsBefore} → ${JSON.stringify(globalThis.__prefs)}`,
+  );
+}
 
 // An absent state stream (the stub's fail-soft loadState) must render
 // silently: no reprocess note — the cards show their state-less
