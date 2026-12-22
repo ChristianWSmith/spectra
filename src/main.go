@@ -34,6 +34,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
+	"github.com/ChristianWSmith/spectra/internal/fpview"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
@@ -255,6 +256,12 @@ func main() {
 	probes := newProbeSink(filepath.Join(data.RootDir(), "probe"), probeExitAfterFromEnv())
 	probes.navHash = probeNavFromEnv()
 	probes.closeAt, probes.reopenAt = probeCloseReopenFromEnv()
+	// The utility still renderer: the CS2 install (the manual pref, else
+	// auto-detected) is its texture source; the render cache is its fallback.
+	stills := fpview.NewService(data.RenderGeometryDir(), func() string {
+		manual, _ := kvs.Get(prefsMapPackCS2PathKey).(string)
+		return mappack.FindCS2(manual)
+	})
 	assetsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := strings.TrimPrefix(r.URL.Path, "/api/probe/"); p != r.URL.Path {
 			probes.serve(w, r, p)
@@ -274,6 +281,10 @@ func main() {
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/doorgeom/"); p != r.URL.Path {
 			handleDoorGeom(w, r, p)
+			return
+		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/utility-still/"); p != r.URL.Path {
+			handleUtilityStill(stills, w, r, p)
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/elevation/"); p != r.URL.Path {
