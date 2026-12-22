@@ -35,10 +35,9 @@ SPECTRA_BOARD=<path> points it at a scratch file.
 Stall check: `reconcile` records which running items the harness reports live
 (the ids from the live-agent list at turn end; no ids = none live) in
 board-reconcile.json under the git common dir, with the board revision it saw.
-Each board write here bumps the revision in board-state.json (same dir); a
-hand edit of BOARD.json is one unrecorded write. A running item with an agent
-that the latest record does not list blocks the Stop hook until the lead
-reconciles again. A running item with no agent is refused by this script and
+The record stays valid until the lead reconciles again: later board writes do
+not make it stale. A running item with an agent that the latest record does not
+list blocks the Stop hook until the lead reconciles again. A running item with no agent is refused by this script and
 reported as an orphan by the Stop hook. Only running item ids are accepted.
 """
 

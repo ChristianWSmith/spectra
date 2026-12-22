@@ -55,8 +55,8 @@ export interface CheckInput {
   worktreeHead: (worktree: string) => string
   /**
    * Ids the latest reconcile record lists as live (see liveFromRecord). Empty
-   * when there is no record or it is for an older board revision, so every
-   * running item with an agent is then stalled.
+   * when there is no record or it is malformed, so every running item with an
+   * agent is then stalled.
    */
   liveIds: string[]
   /**
@@ -127,14 +127,14 @@ export function boardRevision(state: unknown, boardSha256: string): number {
 }
 
 /**
- * The ids a reconcile record lists as live, only when the record was written at
- * `revision` (port of board-check.py `live_ids`). Any other record, or a malformed
- * one, lists nothing.
+ * The ids a reconcile record lists as live (port of board-check.py `live_ids`).
+ * The record stays valid until the lead reconciles again: a later board write
+ * does not invalidate it, so no revision is compared. A malformed record lists
+ * nothing.
  */
-export function liveFromRecord(record: unknown, revision: number): string[] {
+export function liveFromRecord(record: unknown): string[] {
   if (typeof record !== "object" || record === null) return []
   const r = record as Record<string, unknown>
-  if (r.revision !== revision) return []
   if (!Array.isArray(r.live) || !r.live.every((x) => typeof x === "string")) return []
   return r.live as string[]
 }

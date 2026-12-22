@@ -33,7 +33,6 @@
 // - `background_tasks` (in-flight subagents) becomes: child sessions of this
 //   session currently between `session.execution.started` and its end event.
 
-import { createHash } from "node:crypto"
 import { existsSync, readFileSync, appendFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs"
 import { isAbsolute, join } from "node:path"
 import { spawnSync } from "node:child_process"
@@ -46,8 +45,6 @@ import {
   OWNER_MARK,
   OWNER_TITLE,
   RECONCILE_FILE,
-  STATE_FILE,
-  boardRevision,
   boardState,
   checkBoard,
   liveFromRecord,
@@ -188,22 +185,13 @@ function readJsonFile(path: string): unknown {
 
 /**
  * The ids the latest reconcile record lists as live (port of board-check.py
- * `live_ids`): the record counts only at the current board revision, computed
- * from board-state.json and the sha256 of BOARD.json's bytes.
+ * `live_ids`). The record stays valid until the lead reconciles again.
  */
-function liveIdsFor(root: string, boardPath: string): string[] {
-  let raw: Buffer
-  try {
-    raw = readFileSync(boardPath)
-  } catch {
-    return []
-  }
+function liveIdsFor(root: string): string[] {
   const common = git(root, "rev-parse", "--git-common-dir")
   if (common === "") return []
   const dir = isAbsolute(common) ? common : join(root, common)
-  const sha = createHash("sha256").update(raw).digest("hex")
-  const revision = boardRevision(readJsonFile(join(dir, STATE_FILE)), sha)
-  return liveFromRecord(readJsonFile(join(dir, RECONCILE_FILE)), revision)
+  return liveFromRecord(readJsonFile(join(dir, RECONCILE_FILE)))
 }
 
 function gitRoot(cwd: string): string {
@@ -391,7 +379,7 @@ export default Plugin.define({
           return head !== "" && !gitOk(root, "merge-base", "--is-ancestor", head, base)
         },
         worktreeHead: (worktree) => git(worktree, "rev-parse", "HEAD"),
-        liveIds: boardExists ? liveIdsFor(root, boardPath) : [],
+        liveIds: boardExists ? liveIdsFor(root) : [],
         // One /proc scan, taken only when a done or queued worktree is asked about.
         procsIn: (() => {
           let procs: ReturnType<typeof scanProcs> | null = null

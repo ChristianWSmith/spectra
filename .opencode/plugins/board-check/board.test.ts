@@ -747,26 +747,21 @@ test("board revision: the recorded revision while the sha matches, one more when
   assert.equal(boardRevision("junk", "def"), 1)
 })
 
-test("a reconcile record counts only at the revision it was written at", () => {
+test("a reconcile record lists its live ids whatever revision it was written at", () => {
   const record = { seq: 2, revision: 4, live: ["a"] }
-  assert.deepStrictEqual(liveFromRecord(record, 4), ["a"])
-  assert.deepStrictEqual(liveFromRecord(record, 5), [])
-  assert.deepStrictEqual(liveFromRecord(undefined, 4), [])
-  assert.deepStrictEqual(liveFromRecord({ revision: 4, live: [1] }, 4), [])
+  assert.deepStrictEqual(liveFromRecord(record), ["a"])
+  assert.deepStrictEqual(liveFromRecord(undefined), [])
+  assert.deepStrictEqual(liveFromRecord({ revision: 4, live: [1] }), [])
 })
 
-test("a board write after the reconcile makes the item stalled again", () => {
+test("a board write after the reconcile keeps the item live", () => {
   const reconciledAt = { seq: 1, revision: 3, live: ["a"] }
-  const stateAfterWrite = { revision: 4, sha256: "new" }
-  const revision = boardRevision(stateAfterWrite, "new")
-  const live = liveFromRecord(reconciledAt, revision)
-  assert.deepStrictEqual(checkBoardRaw(stallInput([agentA], live)).problems, [STALL_TEXT])
+  const live = liveFromRecord(reconciledAt)
+  assert.deepStrictEqual(checkBoardRaw(stallInput([agentA], live)).problems, [])
 })
 
-test("a hand edit (sha differs from the recorded one) after the reconcile is a write too", () => {
-  const revision = boardRevision({ revision: 3, sha256: "old" }, "edited")
-  assert.equal(revision, 4)
-  assert.deepStrictEqual(liveFromRecord({ seq: 1, revision: 3, live: ["a"] }, revision), [])
+test("a hand edit (sha differs from the recorded one) after the reconcile keeps the item live", () => {
+  assert.deepStrictEqual(liveFromRecord({ seq: 1, revision: 3, live: ["a"] }), ["a"])
 })
 
 test("a done item with a live process in its worktree is reported (same text as board-check.py)", () => {
