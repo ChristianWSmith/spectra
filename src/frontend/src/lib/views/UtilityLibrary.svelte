@@ -507,12 +507,22 @@
                   <figcaption class="muted">{S.utility.popStillUntextured}</figcaption>
                 {/if}
               </figure>
-            {:else if still && still.key === selKey && still.status === 'error'}
-              <p class="error" role="alert">{S.utility.popStillError}</p>
             {:else}
-              <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
-                <StatusChip block detail={S.utility.popRenderPending} />
-              </div>
+              <!-- Pending and error states fill the still box itself (the same frame the image
+                   takes), so the image replaces the overlay in place and nothing below it moves. -->
+              <figure class="utility-still">
+                <div class="utility-still-frame">
+                  <div class="utility-still-overlay">
+                    {#if still && still.key === selKey && still.status === 'error'}
+                      <p class="error" role="alert">{S.utility.popStillError}</p>
+                    {:else}
+                      <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
+                        <StatusChip block detail={S.utility.popRenderPending} />
+                      </div>
+                    {/if}
+                  </div>
+                </div>
+              </figure>
             {/if}
           {:else if replayState === 'replay'}
             {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
@@ -647,10 +657,19 @@
     flex: 0 0 auto;
     margin: 0 0 0.5rem;
   }
+  /* The pending and error states sit in an overlay that fills the still box, centred both ways. */
+  .utility-still-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    box-sizing: border-box;
+  }
   .utility-still-pending {
     display: flex;
     justify-content: center;
-    padding: 2rem 0;
   }
   /* The Render pane fills the popup's height: the figure is a flex column, the frame takes the rest
      and the still (object-fit contain) centres in it. */

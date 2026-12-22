@@ -300,7 +300,7 @@ check('the removed "Live values read as dashes" text is absent',
 if (tabButton('Lineup')) clickEl(tabButton('Lineup'));
 await settle();
 check('the Render tab shows a progress indicator, not only text',
-  dialog() && dialog().querySelector('.utility-still-pending .chip-ring') !== null && dialog().querySelector('.utility-still-pending .chip-detail') !== null,
+  dialog() && dialog().querySelector('.utility-still-frame .utility-still-overlay .chip-ring') !== null && dialog().querySelector('.utility-still-frame .utility-still-overlay .chip-detail') !== null,
   dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
 check('the Render tab progress caption is sentence case',
   dialog() && dialog().querySelector('.chip-detail') && dialog().querySelector('.chip-detail').textContent.trim() === 'Rendering the still…');
@@ -401,7 +401,7 @@ check('Save writes the still bytes (non-empty base64) to the chosen path',
     typeof writeCall.args[1] === 'string' && writeCall.args[1].length > 0,
   JSON.stringify(writeCall && writeCall.args));
 check('a textured still shows no untextured note', dialog() && !dialog().textContent.includes('Drawn without textures'));
-check('the progress indicator is gone once the still is in', dialog() && dialog().querySelector('.utility-still-pending') === null);
+check('the progress indicator is gone once the still is in', dialog() && dialog().querySelector('.utility-still-overlay') === null && dialog().querySelector('.utility-still-frame .utility-still-img') !== null);
 clickEl(tabButton('Replay'));
 await settle();
 clickEl(tabButton('Lineup'));
