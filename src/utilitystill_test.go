@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +13,85 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/fpview"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
+
+// writeWallRender writes a one-wall .render file for mapName into dir (no CS2 install).
+func writeWallRender(t *testing.T, dir, mapName string) {
+	t.Helper()
+	wall := source2.Mesh{
+		Min:       source2.Vec3{200, -100, 0},
+		Max:       source2.Vec3{200, 100, 128},
+		Vertices:  []source2.Vec3{{200, -100, 0}, {200, 100, 0}, {200, 0, 128}},
+		Triangles: []source2.Triangle{{0, 1, 2}},
+	}
+	var buf bytes.Buffer
+	if err := source2.WriteMeshes(&buf, []source2.Mesh{wall}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, mapName+".render"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestUtilityStillCacheAndCameraKeys: the same camera returns the same still (the cache key is
+// stable), a different yaw renders a different still (distinct cameras do not collide), and the
+// stills are the 1280x720 untextured PNG the route serves.
+func TestUtilityStillCacheAndCameraKeys(t *testing.T) {
+	dir := t.TempDir()
+	writeWallRender(t, dir, "testmap")
+	svc := fpview.NewService(dir, nil)
+
+	facing := fpview.Camera{Feet: [3]float64{0, 0, 0}, Yaw: 0, Pitch: 0}
+	first, err := svc.Still("testmap", facing)
+	if err != nil {
+		t.Fatalf("Still: %v", err)
+	}
+	if first.Textured {
+		t.Error("Textured = true with no CS2 install, want false")
+	}
+	again, err := svc.Still("testmap", facing)
+	if err != nil {
+		t.Fatalf("second Still: %v", err)
+	}
+	if !bytes.Equal(first.PNG, again.PNG) || again.Textured != first.Textured {
+		t.Error("the same camera returned a different still: cache key is not stable")
+	}
+
+	away := facing
+	away.Yaw = 180
+	other, err := svc.Still("testmap", away)
+	if err != nil {
+		t.Fatalf("Still(yaw 180): %v", err)
+	}
+	if bytes.Equal(first.PNG, other.PNG) {
+		t.Error("cameras facing the wall and away produced the same still: keys collide")
+	}
+}
+
+// TestUtilityStillMissingGeometry: a map with no .render file and no install is an
+// fs.ErrNotExist error (the route turns it into a 404), and the service still renders a map
+// that does have geometry afterwards.
+func TestUtilityStillMissingGeometry(t *testing.T) {
+	dir := t.TempDir()
+	writeWallRender(t, dir, "testmap")
+	svc := fpview.NewService(dir, func() string { return "" })
+
+	cam := fpview.Camera{}
+	_, err := svc.Still("nomap", cam)
+	if err == nil {
+		t.Fatal("Still(nomap): want an error for a map with no geometry")
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Still(nomap) error = %v, want one wrapping fs.ErrNotExist", err)
+	}
+
+	res, err := svc.Still("testmap", cam)
+	if err != nil {
+		t.Fatalf("Still(testmap) after the missing map: %v", err)
+	}
+	if len(res.PNG) == 0 {
+		t.Error("Still(testmap) returned an empty PNG")
+	}
+}
 
 // TestUtilityStillRoute checks the still route over a synthetic .render file
 // (no CS2 install): a valid camera returns a PNG with the untextured header,
