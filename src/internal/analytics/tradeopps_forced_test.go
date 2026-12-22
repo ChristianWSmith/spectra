@@ -93,12 +93,12 @@ func seedTradeABC(t *testing.T) (*store.Store, int64) {
 // out-of-range kill of C is tallied as BOTH a forced opportunity and a
 // trade success (both tallies exactly 1, forced provenance recorded), the
 // victim side already records A's death as traded, and every trade rate
-// stays ≤ 100% (B's is exactly 1.0). Re-running ComputeContextProgress rewrites the same
+// stays ≤ 100% (B's is exactly 1.0). Re-running ComputeContextDeferCareer rewrites the same
 // rows — the tally is deterministic, never summed.
 func TestTradeForcedOpportunityABCScenario(t *testing.T) {
 	st, id := seedTradeABC(t)
-	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 
 	// B: the forced pair — one opportunity and one success, both counted.
@@ -135,9 +135,9 @@ func TestTradeForcedOpportunityABCScenario(t *testing.T) {
 	// kills ÷ opps is exactly 1.0 for him and 0/NULL for the others.
 	assertTradeRatesAtMostOne(t, st, id)
 
-	// Determinism: a second ComputeContextProgress rewrites the same rows (replace, not sum).
-	if err := ComputeContextProgress(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
-		t.Fatalf("ComputeContextProgress (second run): %v", err)
+	// Determinism: a second ComputeContextDeferCareer rewrites the same rows (replace, not sum).
+	if err := ComputeContextDeferCareer(context.Background(), st, id, tradeRuleCfg(1000), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer (second run): %v", err)
 	}
 	checkTrade(t, st, "B", wantTrade{opps: 1, attempts: 0, kills: 1, traded: 0, mate: 0})
 	if n := len(forcedRows(t, st, id)); n != 1 {

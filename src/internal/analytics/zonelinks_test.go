@@ -1,6 +1,6 @@
 package analytics
 
-// The zone-event linkages (schema.sql event_zones): ComputeContextProgress writes them beside
+// The zone-event linkages (schema.sql event_zones): ComputeContextDeferCareer writes them beside
 // grenade_links, resolved against the map's active zone set. A zone-set write
 // deletes the match's ZoneLinks stamp (store zoneSetChanged), and the recompute
 // batch re-links it; reads only read the stored rows. A map with no zone set
@@ -145,8 +145,8 @@ func mustEventZones(t *testing.T, st *store.Store, id int64) []models.EventZone 
 func TestComputeWritesZoneLinkages(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
 
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 	rows := mustEventZones(t, st, id)
 	wantKeys := []string{
@@ -187,8 +187,8 @@ func TestComputeWritesZoneLinkages(t *testing.T) {
 // matches (the lazy twin does not re-link a fresh match).
 func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 	if _, err := seedExtractedZoneSet(t, st, "de_cache", zoneLinkSquares()); err != nil {
 		t.Fatalf("seedExtractedZoneSet: %v", err)
@@ -198,8 +198,8 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if _, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || ok {
 		t.Fatalf("ZoneLinks stamp after a zone-set change = (ok %v, err %v); want deleted", ok, err)
 	}
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress (recompute): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer (recompute): %v", err)
 	}
 	rows := mustEventZones(t, st, id)
 	want := map[string]string{
@@ -234,8 +234,8 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if err := st.SetActiveZoneSet("de_cache", mine.ID); err != nil {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress (selected set): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer (selected set): %v", err)
 	}
 	rows = mustEventZones(t, st, id)
 	if len(rows) != len(want) {

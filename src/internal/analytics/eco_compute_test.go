@@ -1,7 +1,7 @@
 package analytics
 
 // Write-path contract for the stored per-side buy classes
-// (round_side_classes): ComputeContextProgress writes them on a FRESH pass, the
+// (round_side_classes): ComputeContextDeferCareer writes them on a FRESH pass, the
 // ComputeForBatch twin writes them too (shared body — only the career
 // rebuild differs), a zero-round match writes NO rows, and a re-run under
 // different thresholds rewrites the rows (delete-then-insert leaves no
@@ -40,7 +40,7 @@ func ecoCfg(full, force int) ecoRules {
 	}
 }
 
-// TestComputeWritesSideClasses: a fresh ComputeContextProgress stores both sides of
+// TestComputeWritesSideClasses: a fresh ComputeContextDeferCareer stores both sides of
 // every counted round, the batch twin stores the same rows, and a
 // zero-round match stores none.
 func TestComputeWritesSideClasses(t *testing.T) {
@@ -49,7 +49,7 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	// Fresh compute (seedEcoMatch ran it): round 3 CT is a full buy, T an
 	// eco — the hand-computed pins from the fixture matrix.
 	if ct, tc := ecoSideClasses(t, st, id, 3); ct != "full" || tc != "eco" {
-		t.Errorf("round 3 classes after fresh ComputeContextProgress = %q/%q, want full/eco", ct, tc)
+		t.Errorf("round 3 classes after fresh ComputeContextDeferCareer = %q/%q, want full/eco", ct, tc)
 	}
 	// The batch twin shares the body: re-running through ComputeForBatch
 	// rewrites the same rows (idempotent — replace, never append).
@@ -66,8 +66,8 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow(bare): %v", err)
 	}
-	if err := ComputeContextProgress(context.Background(), st, bare, ecoCfg(20000, 10000).config(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress(zero rounds): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, bare, ecoCfg(20000, 10000).config(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer(zero rounds): %v", err)
 	}
 	rows, _, err := st.GetEconomy(bare)
 	if err != nil {
@@ -97,8 +97,8 @@ func TestComputeSideClassesFollowThresholds(t *testing.T) {
 		{24000, 10000, "full", "eco"},  // CT exactly AT the full line again
 		{20000, 3000, "full", "force"}, // T's 3000 sits exactly ON the narrowed force line
 	} {
-		if err := ComputeContextProgress(context.Background(), st, id, ecoCfg(tc.full, tc.force).config(), nil); err != nil {
-			t.Fatalf("ComputeContextProgress(@%d/%d): %v", tc.full, tc.force, err)
+		if err := ComputeContextDeferCareer(context.Background(), st, id, ecoCfg(tc.full, tc.force).config(), nil); err != nil {
+			t.Fatalf("ComputeContextDeferCareer(@%d/%d): %v", tc.full, tc.force, err)
 		}
 		if ct, tc2 := ecoSideClasses(t, st, id, 3); ct != tc.wantCT || tc2 != tc.wantT {
 			t.Errorf("round 3 classes @%d/%d = %q/%q, want %q/%q (stored rows must follow the thresholds)",

@@ -145,7 +145,7 @@ func TestKillCreditEquivalence(t *testing.T) {
 		t.Fatalf("seed commit: %v", err)
 	}
 
-	// The Go side reads the live events exactly as ComputeContextProgress does.
+	// The Go side reads the live events exactly as ComputeContextDeferCareer does.
 	rows, err := loadLiveEvents(st, matchID)
 	if err != nil {
 		t.Fatalf("loadLiveEvents: %v", err)

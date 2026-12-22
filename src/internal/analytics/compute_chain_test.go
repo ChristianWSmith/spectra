@@ -101,7 +101,7 @@ func TestComputeStopsWhenRoundAttributionWriteDrops(t *testing.T) {
 	st, id := seedChainMatch(t)
 	dropOps(t, chainDrop(id, "RoundAttribution"))
 
-	err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil)
+	err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil)
 	if !errors.Is(err, writeback.ErrDropped) {
 		t.Fatalf("compute with a dropped attribution = %v, want ErrDropped", err)
 	}
@@ -124,7 +124,7 @@ func TestComputeStopsWhenEncounterBuildWriteDrops(t *testing.T) {
 		t.Fatalf("WriteDerivation(EncounterBuild): %v", err)
 	}
 
-	err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil)
+	err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil)
 	if !errors.Is(err, writeback.ErrDropped) {
 		t.Fatalf("compute with a dropped windows write = %v, want ErrDropped", err)
 	}
@@ -142,7 +142,7 @@ func TestComputeStopsWhenAimFactsWriteDrops(t *testing.T) {
 	st, id := seedChainMatch(t)
 	dropOps(t, chainDrop(id, "AimFacts"))
 
-	err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil)
+	err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil)
 	if !errors.Is(err, writeback.ErrDropped) {
 		t.Fatalf("compute with a dropped aim-facts write = %v, want ErrDropped", err)
 	}
@@ -152,6 +152,20 @@ func TestComputeStopsWhenAimFactsWriteDrops(t *testing.T) {
 	if _, ok, err := st.DerivationStamp(id, "AimRules"); err != nil || ok {
 		t.Fatalf("AimRules stamped after its input was lost (ok=%v, err=%v)", ok, err)
 	}
+}
+
+// careerRebuildForTest is the caller-owned career rebuild that
+// ComputeContextDeferCareer hands back (compute.go's compute runs the same
+// two steps when it owns the rebuild): fence the match's derivations, then
+// rebuild the players' career rows. A fence failure names the career rebuild.
+func careerRebuildForTest(ctx context.Context, st *store.Store, id int64) error {
+	if err := FenceMatchDerivations(ctx, st, []int64{id}); err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	if err := st.RebuildCareerForMatches([]int64{id}); err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	return nil
 }
 
 // TestComputeStopsWhenCareerInputDerivationDrops: the career rollup
@@ -165,7 +179,12 @@ func TestComputeStopsWhenCareerInputDerivationDrops(t *testing.T) {
 	st, id := seedStampedMatch(t)
 	dropOps(t, chainDrop(id, "TeamSides"))
 
-	err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil)
+	err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil)
+	if err == nil {
+		// The deferred pass has no rollup of its own: the caller's explicit
+		// rebuild (the same fence + rebuild compute runs) is what must stop.
+		err = careerRebuildForTest(context.Background(), st, id)
+	}
 	if !errors.Is(err, writeback.ErrDropped) {
 		t.Fatalf("compute with a dropped TeamSides write = %v, want ErrDropped", err)
 	}

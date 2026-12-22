@@ -58,7 +58,7 @@ func TestKillTagsTeamkillsNeverTrade(t *testing.T) {
 	}
 }
 
-// allKillTags is the full kill-tag pass of one match, as ComputeContextProgress runs it:
+// allKillTags is the full kill-tag pass of one match, as ComputeContextDeferCareer runs it:
 // the pure kill tags (opening, traded, untraded) plus the trade rows of the
 // trade-kill rule, sorted. The death positions are synthetic: every death
 // tick has the victim dead and every other human alive at one point, so the
@@ -121,11 +121,11 @@ func TestPlayerRoundsTeamkillDeathNotTraded(t *testing.T) {
 }
 
 // TestComputeTradeKillsDefaultAndConfigurable pins the stored trade kills
-// under the one trade-kill rule (tradeopps.go): analytics.ComputeContextProgress writes
+// under the one trade-kill rule (tradeopps.go): analytics.ComputeContextDeferCareer writes
 // player_stats.trade_kills from the opportunity count. On the fixture B
 // kills X 4 s after X killed A, with B a living teammate of A within the
 // radius, so B has one trade kill at the default 5 s window and none at 1 s.
-// The stored column is read directly after each ComputeContextProgress.
+// The stored column is read directly after each ComputeContextDeferCareer.
 func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	// File-backed (not :memory:) so the assertions can read the stored
 	// column through the store's read-only session.
@@ -146,8 +146,8 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	base := func(window float64) Config {
 		return Config{TradeWindowS: window, Buy: testBuy(20000, 10000), TradeOppDistance: 1000}
 	}
-	if err := ComputeContextProgress(context.Background(), st, id, base(5.0), nil); err != nil {
-		t.Fatalf("ComputeContextProgress(5s): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, base(5.0), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer(5s): %v", err)
 	}
 	at5 := boardTrade(t, st, id)
 	if at5["B"] != 1 || at5["A"] != 0 || at5["X"] != 0 {
@@ -164,8 +164,8 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	}
 
 	// Narrow window: the 4 s gap falls outside 1 s → the value changes.
-	if err := ComputeContextProgress(context.Background(), st, id, base(1.0), nil); err != nil {
-		t.Fatalf("ComputeContextProgress(1s): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, base(1.0), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer(1s): %v", err)
 	}
 	at1 := boardTrade(t, st, id)
 	if at1["B"] != 0 {
@@ -254,14 +254,14 @@ func tradeFixture() *models.ExtractedMatch {
 func tradeF(v float64) *float64 { return &v }
 
 // testKillTags is KillTags under the synthetic death positions of
-// testDeathPositions: the answered set comes from tradeOppCounts, as ComputeContextProgress runs it.
+// testDeathPositions: the answered set comes from tradeOppCounts, as ComputeContextDeferCareer runs it.
 func testKillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []PlayerRef, sides map[int]map[string]string) []KillTag {
 	_, _, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
 	return KillTags(events, rounds, players, sides, answered)
 }
 
 // testPlayerRounds is PlayerRounds under the synthetic death positions of
-// testDeathPositions: the answered set comes from tradeOppCounts, as ComputeContextProgress runs it.
+// testDeathPositions: the answered set comes from tradeOppCounts, as ComputeContextDeferCareer runs it.
 func testPlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, cfg Config, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney) []PlayerRound {
 	_, _, answered := tradeOppCounts(events, rounds, sides, testDeathPositions(events, players), players, cfg)
 	return PlayerRounds(events, rounds, players, sides, money, answered)

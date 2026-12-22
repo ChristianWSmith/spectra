@@ -76,8 +76,8 @@ func TestComputeWritesGrenadeLinks(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	for pass := 0; pass < 2; pass++ {
-		if err := ComputeContextProgress(context.Background(), st, id, Config{TickRate: 64}, nil); err != nil {
-			t.Fatalf("ComputeContextProgress (pass %d): %v", pass, err)
+		if err := ComputeContextDeferCareer(context.Background(), st, id, Config{TickRate: 64}, nil); err != nil {
+			t.Fatalf("ComputeContextDeferCareer (pass %d): %v", pass, err)
 		}
 		got, err := st.GrenadeLinksOf(id)
 		if err != nil {
