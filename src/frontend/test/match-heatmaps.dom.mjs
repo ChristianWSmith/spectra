@@ -161,6 +161,15 @@ const recordList = (scope, args) => {
 };
 export const getCareerHeatmapEvents = (...args) => recordList('career', args);
 export const getMapHeatmapEvents = (...args) => recordList('map', args);
+// The Match view's region list (a drag or click on the match card, and a zone click): its own
+// record, so the Maps and Profile counts above stay as they are. The rows are scripted by the
+// driver through __heat.matchRows.
+globalThis.__matchListCalls = globalThis.__matchListCalls || [];
+export const getMatchHeatmapEvents = (...args) => {
+  globalThis.__matchListCalls.push({ args });
+  const rows = d().matchRows || [];
+  return Promise.resolve({ rows, rosters: {}, total: rows.length, truncated: false, limit: 50, offset: 0 });
+};
 // onAssetsChanged is a real registry (the shape services.js keeps): HeatmapCard re-loads
 // its map pack on the extraction announcement, and the driver fires it through
 // globalThis.__assets.
@@ -414,54 +423,71 @@ console.log('E. the team filter: final-side teams, independent of Side and Playe
 // The navigation count before the drill section: mount and generate must not navigate.
 const navsBeforeDrill = navs.length;
 
-console.log('F. a region drill carries the generating team roster into the arrival filter');
+console.log('F. a region drill lists the match events in the results popup, and does not navigate');
 {
   // Give the canvas a box so the press maps to world space (jsdom lays nothing out).
   dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({
     left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0,
   });
+  // One kill row for the popup to list (the match list read returns these rows).
+  globalThis.__heat.matchRows = [
+    {
+      eventId: 1, matchId: 7, kind: 'kills', round: 1, tick: 10, tickRate: 64, weapon: 'AK-47',
+      attacker: { steamId: '76561198000000001', name: 'Alpha', side: 'ct' },
+      victim: { steamId: '76561198000000002', name: 'Bravo', side: 't' },
+    },
+  ];
+  const popupOpen = () => !!document.querySelector('.preview-overlay');
+  const matchCalls = () => globalThis.__matchListCalls;
+  const lastMatchCall = () => matchCalls()[matchCalls().length - 1];
+  const settleFew = async () => {
+    for (let i = 0; i < 10; i++) {
+      await sleep(10);
+      flushSync();
+    }
+  };
   const teamSel = target.querySelector('#heat-team');
+  const drill = async () => {
+    const canvas = target.querySelector('canvas.heat-canvas');
+    const press = (type) => canvas.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: 60, clientY: 60 }));
+    press('pointerdown');
+    press('pointerup');
+    await settleFew();
+  };
   teamSel.value = 'ct';
   teamSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   click(target.querySelector('.heat-generate'));
-  for (let i = 0; i < 10; i++) {
-    await sleep(10);
-    flushSync();
-  }
-  const canvas = target.querySelector('canvas.heat-canvas');
-  const press = (type) => canvas.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: 60, clientY: 60 }));
-  press('pointerdown');
-  press('pointerup');
-  await sleep(500);
+  await settleFew();
+  const before = matchCalls().length;
+  await drill();
+  const call = lastMatchCall();
+  check('the drill reads the match list once, for match 7', matchCalls().length === before + 1 && !!call && call.args[0] === 7,
+    JSON.stringify(matchCalls().map((c) => c.args[0])));
+  check('the match list read gets the kind, the box and the arrival filter',
+    !!call && typeof call.args[1] === 'string' && call.args[1] !== '' && !!call.args[2] && typeof call.args[3] === 'object' && typeof call.args[3].minX === 'number',
+    call ? JSON.stringify(call.args.slice(1, 4)) : 'no read');
+  check('the arrival filter carries the CT roster (the generating team list)',
+    !!call && JSON.stringify(call.args[2].steamIds) === '["76561198000000001"]', call ? JSON.stringify(call.args[2]) : 'no read');
+  check('the full-screen results popup opens with the match rows', popupOpen() && text(document.querySelector('.preview-overlay')).includes('Bravo'),
+    text(document.querySelector('.preview-overlay')).slice(0, 160));
+  check('the drill does not navigate (the replay is not opened)', navs.length === navsBeforeDrill, navs.slice(navsBeforeDrill).join(' | '));
+  click(document.querySelector('.preview-close'));
   flushSync();
-  const hash = navs[navs.length - 1] || '';
-  const q = new URLSearchParams(hash.split('?')[1] || '');
-  check('the drill navigates to the replay', hash.includes('/replay/7'), hash);
-  check('the drill carries the CT roster as the players list', q.get('players') === '76561198000000001', hash);
-  check('the drill keeps the single-player key absent for All players', q.get('player') === null, hash);
-  // The return trip names the tab AND its sub-tab: the retired #/match/:id/heatmaps link
-  // lands on Positioning without naming the Heatmaps sub-tab, so a remembered Zones pick
-  // would swallow the return (the route's own segment is the canonical back-path).
-  check(
-    'the drill returns to the Positioning tab at its Heatmaps sub-tab',
-    q.get('back') === 'match/7/positioning/heatmaps',
-    String(q.get('back')),
-  );
-  // All teams: a fresh raster with no team list drills without the players key.
+  check('closing the popup leaves no overlay open', !popupOpen());
+
+  // All teams: a fresh raster with no team list drills without a steamIds list, and still lists.
   teamSel.value = '';
   teamSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   click(target.querySelector('.heat-generate'));
-  for (let i = 0; i < 10; i++) {
-    await sleep(10);
-    flushSync();
-  }
-  press('pointerdown');
-  press('pointerup');
-  await sleep(500);
+  await settleFew();
+  await drill();
+  const all = lastMatchCall();
+  check('All teams drill carries no steamIds list and still opens the popup',
+    !!all && all.args[2].steamIds === undefined && popupOpen(), all ? JSON.stringify(all.args[2]) : 'no read');
+  check('the All teams drill does not navigate either', navs.length === navsBeforeDrill, navs.slice(navsBeforeDrill).join(' | '));
+  click(document.querySelector('.preview-close'));
   flushSync();
-  const allHash = navs[navs.length - 1] || '';
-  const aq = new URLSearchParams(allHash.split('?')[1] || '');
-  check('All teams drill carries no players list', allHash.includes('/replay/7') && aq.get('players') === null, allHash);
+  globalThis.__heat.matchRows = [];
 }
 
 console.log('D. the panel navigates through the read API only');
@@ -488,6 +514,10 @@ console.log('H. Clear drops the generated raster back to the pre-generate state,
   flushSync();
   check('the Match card drag box starts on a drag', !!target.querySelector('.heat-selbox'));
   cv.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, clientX: 150, clientY: 150 }));
+  flushSync();
+  // The drag lists the box's events in the results popup; close it so the later sections start clean.
+  check('the Match card drag opens the results popup', !!document.querySelector('.preview-overlay'));
+  click(document.querySelector('.preview-close'));
   flushSync();
   click(clr);
   for (let i = 0; i < 4; i++) {

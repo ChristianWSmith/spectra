@@ -784,3 +784,20 @@ func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, 
 	f.SteamID = steamID
 	return heatEventList(s.st, ids, kind, f, box, limit, offset)
 }
+
+// GetMatchHeatmapEvents lists the events inside a box of one match: the rows
+// the match's own heatmap would plot for the same kind, side and filters, with
+// their point inside box. An unanalysed match (not ready) is not an error: it
+// has no rows yet, so the list is empty, as GetMapHeatmapEvents skips a map's
+// unready matches. limit <= 0 means 500 rows; offset skips that many of the
+// ordered rows (the page window).
+func (s *MatchService) GetMatchHeatmapEvents(matchID int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
+	ready, err := s.st.ReadyMatchIDs()
+	if err != nil {
+		return HeatmapEventList{}, err
+	}
+	if !slices.Contains(ready, matchID) {
+		return HeatmapEventList{}, nil
+	}
+	return heatEventList(s.st, []int64{matchID}, kind, f, box, limit, offset)
+}

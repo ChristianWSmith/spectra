@@ -1,11 +1,11 @@
 <script>
-  import { matchTab, openReplay, loadThen, whileCurrent, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
+  import { loadThen, whileCurrent, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
   import { settledValue, readDimUnitAsReady } from 'spectra/helpers';
 
   // The Heatmaps tab: the match's heatmap card. This wrapper reads the match
   // (map, roster, rounds, players), supplies the fetch
   // (getHeatmap, or the signed kd raster on its own Go entry point getHeatmapKD)
-  // and the region drill's navigation. The card (components/HeatmapCard.svelte)
+  // and the region drill's event list. The card (components/HeatmapCard.svelte)
   // holds the controls, the raster, the radar and the drill. It reads its match
   // from the read-only `context` the Heatmaps builtin passes down (`matchId`), and
   // navigates through the read API, so the panel mounts nothing else.
@@ -62,15 +62,9 @@
   const generate = (kind, filter) =>
     runWork('heatmap', settledValue(kind === 'kd' ? spectra.stateful.getHeatmapKD(id, filter) : spectra.stateful.getHeatmap(id, kind, filter)));
 
-  // Region drill: the card hands over the applied bbox and the arrival filter (the raster's
-  // generating settings mirrored, plus the kd endpoint); this opens the canonical event browser
-  // (Replay's landmark feed) scoped to that region, back to this tab's Heatmaps sub-tab — the
-  // Positioning tab's own route segment, not the retired #/match/:id/heatmaps link (whose
-  // legacy redirect lands on the tab without naming the sub-tab). The ACCEPTED EXCEPTION to
-  // "outside-replay buttons seek, never filter" is documented in lib/replay/landmarks.js.
-  function onRegion(bbox, value, source, filter) {
-    openReplay(spectra, id, { filter: { ...filter, bbox }, back: matchTab(id, 'positioning') + '/heatmaps' });
-  }
+  // Region drill: a drag or click lists the region's events in the full-screen popup
+  // (listScope: GetMatchHeatmapEvents for this match), the same as Maps and Profile. Rows in the
+  // popup open the replay at that tick; the click itself does not navigate.
 </script>
 
 <!-- The map select, hidden: the DOM keeps it, its value is the match's map (mapPick), and the card's radar reads it. -->
@@ -94,6 +88,6 @@
   {teamLabels}
   loaded={matchLoaded}
   {generate}
-  {onRegion}
+  listScope={{ kind: 'match', matchId: id }}
   showMap={true}
 />
