@@ -132,18 +132,11 @@ export const replay = {
   gstPluginsGood: 'gst-plugins-good',
   voiceErrTail: '(GStreamer) if audio fails to start.',
 
-  // snapshot + clip
+  // snapshot
   snapshotAria: 'Snapshot',
   snapshotTitle: 'Save a PNG snapshot of the current frame (S)',
   dismissSnapshotErrorAria: 'Dismiss snapshot error',
   dismissLabel: 'Dismiss',
-  stopClip: 'Stop clip',
-  recordClip: 'Record clip',
-  recordClipTitle:
-    'Record a WebM clip — loop range if set, else 10s from the playhead (video only)',
-  encodingState: 'encoding…',
-  savingState: 'saving…',
-  recordingProgress: 'recording · {elapsed} / {length} s',
 
   // mini dock
   playheadTitle: 'Playhead',

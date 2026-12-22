@@ -1235,7 +1235,7 @@ export const loadMapNotice = async () => null;
 );
 
 writeFileSync(join(dir, 'save.js'), `export const saveExportURL = async () => '';\n`);
-// download.js — the save plumbing the view drives (export + clip) and the
+// download.js — the save plumbing the view drives (export + snapshot) and the
 // one input-real.js reaches through. Every helper RECORDS its call and
 // honours ONE staged outcome from globalThis.__stageDownload
 // ({ reject } → a genuine save failure, { path } → a written file);
@@ -1728,13 +1728,6 @@ check(
   'snapshot is icon-only in the cluster (no text label)',
   !!snap && !!snap.querySelector('.codicon-device-camera') && !snap.textContent.trim(),
   snap ? JSON.stringify(snap.textContent) : 'missing',
-);
-const clip = controls.querySelector('.clip-btn');
-check(
-  'record is icon-only in the cluster (no text label)',
-  !!clip && !!clip.querySelector('.codicon-record') && !clip.textContent.trim() &&
-    clip.getAttribute('aria-label') === 'Record clip',
-  clip ? JSON.stringify(clip.textContent) : 'missing',
 );
 check(
   'hints: codicon only, the word "hints" is gone, and it is the LAST cell',
@@ -5648,7 +5641,7 @@ check(
 // (download, ~:931) and input.js's snapshot() (~:14) — and now settle into
 // an EXISTING status slot each: the feed's error line (the p.error under
 // the feed controls, next to the export menu) and the transport's snapshot
-// chip beside the camera button (the clip chip's pattern + ✕). Both go
+// chip beside the camera button (the status-chip pattern + ✕). Both go
 // through save.js's CANCEL contract (resolve "", never reject), so a cancel
 // must stay SILENT in both: nothing surfaces for it, and the snapshot's
 // null settle clears a stale error without ever showing one.
@@ -5753,7 +5746,7 @@ check(
 );
 const snapDismissR = chipR()?.nextElementSibling;
 check(
-  'R4: the chip carries the ✕ dismiss (the clip chip\'s pattern)',
+  'R4: the chip carries the ✕ dismiss (the status-chip pattern)',
   snapDismissR?.getAttribute('aria-label') === 'Dismiss snapshot error',
   snapDismissR?.getAttribute('aria-label') || 'missing',
 );

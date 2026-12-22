@@ -3639,7 +3639,7 @@ test('util flight: the per-tick track replaces the chord, null restores the chor
 // --- HUD, kill feed and chat over the recording context -----------------------
 //
 // The HUD boxes, the kill feed and the in-game chat live ON the canvas
-// (snapshots and clip recordings capture the canvas and nothing else),
+// (snapshots capture the canvas and nothing else),
 // so they are pinned the same way as the world layers: drive draw() and
 // read the recorded ops. measureText reports a FLAT 40px by default,
 // which makes every box geometry assertion exact; the chat's

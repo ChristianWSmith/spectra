@@ -395,7 +395,7 @@ centred, and the smart camera keeps players clear of them. The exit button stays
 - **Skip freeze time** jumps over the pre-round freeze during playback. Your choice is remembered.
 - **Loop range**: set a start and an end, or loop five seconds either side of the playhead. With skip freeze time on, freeze time does not count toward those five seconds, so a loop started on a round's first live tick covers that round's first 10 seconds.
 - Clicking **Loop** while a loop is on turns it off. While it is off, the same button opens the loop range.
-- Camera mode, follow player, overlays, markers, volume, snapshot, clip recording and a keyboard shortcut list.
+- Camera mode, follow player, overlays, markers, volume, snapshot and a keyboard shortcut list.
 
 # Camera
 
@@ -445,7 +445,6 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 # Capturing
 
 - **Snapshot** (\`S\`) saves a PNG of the current frame.
-- **Record clip** saves a WebM clip of the loop range, or of ten seconds from the playhead. The clip has the picture, plus the voice when voice is on. Guns and other sound effects are not recorded. On Linux, WebM needs the GStreamer \`gst-plugins-good\` package.
 
 # The event feed
 

@@ -131,7 +131,7 @@
   // which player cards exist (the card columns' filter below) — plus the
   // reload ring's fill (the ONE reload-progress formula).
   import { presentAt, indexConnections, reloadProgress } from '../replay/playercard.js';
-  import { downloadBlob, downloadText } from '../download.js';
+  import { downloadText } from '../download.js';
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
@@ -545,8 +545,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // fmtClock over tickSeconds measured from the stream's first tick, the
   // SAME basis as scrubTime above (a "1:00" here is the minute the
   // scrubber shows "1:00"). The engine keeps FRAMES (uiLoopFrom/uiLoopTo
-  // stay the mirror of engine.state.loopFrom/loopTo — the clip recorder
-  // and the wrap logic consume those); these two derive the DISPLAYED
+  // stay the mirror of engine.state.loopFrom/loopTo — the wrap logic
+  // consumes those); these two derive the DISPLAYED
   // strings from that mirror, so any engine-side change (toggleLoop's
   // default interval, a setLoop from elsewhere) re-renders them.
   const loopClockOf = (frame) => {
@@ -1920,8 +1920,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // already exists — zero new plumbing. The group replaced three
   // scattered copies of the same state: the stage's follow chip (its
   // dismiss button rides the follow row), the canvas bottom-left readout
-  // (the follow:/loop: lines — snapshots and clips now carry gameplay
-  // only) and the packNote paragraph above the stage (the ONE packNote
+  // (the follow:/loop: lines — snapshots carry gameplay only) and the packNote paragraph above the stage (the ONE packNote
   // is the warning row here). Each kind appears at most once, so the
   // each-key can be the kind.
   const ctrlRows = $derived.by(() => {
@@ -2224,7 +2223,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reporter.stop('close');
     }
     ready = false;
-    discardClip();
     if (voiceEngine) voiceEngine.destroy();
     voiceEngine = null;
     if (sfx) sfx.destroy();
@@ -3219,11 +3217,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // setHud carries the score/round payload AND redraws (one draw per
       // engine change — it replaces the plain draw() that lived here).
       probeTimed('onChange.hud', () => renderer.setHud(hudFor(st.tick)));
-      if (recState === 'recording') {
-        const done = Math.min(recLenSec, Math.max(0, (st.tick - recStartTick) / recTickRate));
-        recElapsed = Math.max(recElapsed, done);
-      }
-      if (recState === 'recording' && recEndFrame >= 0 && st.frame >= recEndFrame) stopClip();
       // svelte.flush: the DOM patch Svelte schedules for this change. Queued
       // after the state writes above, so it runs once the flush has drained.
       if (frameProbe.enabled) {
@@ -3783,7 +3776,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // it imports): an Error to surface, or null when the save settled without
   // one (written, or the native dialog cancelled — cancel stays silent by
   // save.js's contract, and the null clears a stale error on a retry).
-  // The message names WHAT failed (snapshot, not clip/export) and carries
+  // The message names WHAT failed (snapshot, not export) and carries
   // the canonical errText reason; the chip in the transport owns the ✕.
   let snapError = $state('');
   function onSnapshotResult(e) {
@@ -3792,198 +3785,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   function doSnapshot() {
     if (canvasEl && engine) snapshot(canvasEl, id, engine.state.tick, onSnapshotResult);
-  }
-
-  // --- Clip recorder ---------------------------------------------------------
-  // canvas.captureStream(30) → MediaRecorder WebM. Mimetype fallback list is
-  // required: WebKitGTK encoders are gst-plugins-good dependent — without it
-  // video/webm may be absent or encoder-less.
-  // Audio: mixed when the voice engine is live — its getStreamTap() exposes
-  // the AudioContext/master gain for a MediaStreamDestination; otherwise the
-  // clip is video-only.
-  const CLIP_MIMES = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9',
-    'video/webm',
-  ];
-  const CLIP_SEC = 10;
-
-  let recState = $state('idle'); // idle|recording|encoding|saved|error
-  let recNote = $state('');
-  let recEndFrame = -1; // plain local: only read inside the onChange callback
-  let recorder = null;
-  let recChunks = [];
-  let recAudioTap = null;
-  let recStartTick = 0;
-  // Progress of the clip being recorded: game seconds captured so far (never
-  // goes back, so a seek during recording cannot rewind the chip) out of the
-  // clip's game-time length. Both are set in startClip.
-  let recElapsed = $state(0);
-  let recLenSec = $state(0);
-  let recTickRate = 1;
-
-  function pickClipMime() {
-    if (typeof MediaRecorder === 'undefined') return null;
-    for (const m of CLIP_MIMES) {
-      if (MediaRecorder.isTypeSupported(m)) return m;
-    }
-    return '';
-  }
-
-  function toggleRecord() {
-    if (recState === 'recording') stopClip();
-    else startClip();
-  }
-
-  function startClip() {
-    if (!canvasEl || !engine || !data || !data.frames) {
-      recState = 'error';
-      recNote = `clip prerequisites missing (canvas=${!!canvasEl} engine=${!!engine} frames=${data && data.frames})`;
-      return;
-    }
-    try {
-    if (typeof MediaRecorder === 'undefined' || !canvasEl.captureStream) {
-      recState = 'error';
-      recNote =
-        'this webview lacks MediaRecorder/captureStream — clips need a WebM encoder (on Linux install gst-plugins-good)';
-      return;
-    }
-    const loopSet = uiLoopFrom >= 0 && uiLoopTo >= uiLoopFrom;
-    const startFrame = loopSet ? uiLoopFrom : Math.min(uiFrame, data.frames - 1);
-    // engine is non-null above (startClip's guard) and already holds the
-    // normalized tick rate (createEngine → normTickRate).
-    const tr = engine.tickRate;
-    const targetTick = data.ticks[startFrame] + Math.round(CLIP_SEC * tr);
-    let endFrame = data.frames - 1;
-    for (let f = startFrame; f < data.frames; f++) {
-      if (data.ticks[f] >= targetTick) {
-        endFrame = f;
-        break;
-      }
-    }
-    if (endFrame <= startFrame) endFrame = Math.min(data.frames - 1, startFrame + 1);
-    const mime = pickClipMime();
-    if (mime === null) {
-      recState = 'error';
-      recNote = 'MediaRecorder is unavailable in this webview — recording not possible';
-      return;
-    }
-    const stream = canvasEl.captureStream(30);
-    // Mixed voice track (acceptance #5): tap the voice engine's master bus
-    // when voice is enabled; falls back to video-only otherwise.
-    recAudioTap = null;
-    const tap = voiceEngine?.getStreamTap?.();
-    if (tap) {
-      try {
-        const dest = tap.ctx.createMediaStreamDestination();
-        tap.master.connect(dest);
-        for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
-        recAudioTap = { ctx: tap.ctx, master: tap.master, dest };
-      } catch {
-        recAudioTap = null;
-      }
-    }
-    recChunks = [];
-    recStartTick = data.ticks[startFrame];
-    recEndFrame = endFrame;
-    recTickRate = tr;
-    recLenSec = (data.ticks[endFrame] - recStartTick) / tr;
-    recElapsed = 0;
-    try {
-      recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-    } catch (e) {
-      recState = 'error';
-      recNote = `MediaRecorder failed: ${errText(e)} — on Linux install gst-plugins-good for WebM encoders`;
-      recEndFrame = -1;
-      return;
-    }
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size) recChunks.push(e.data);
-    };
-    recorder.onstop = finishClip;
-    recorder.start(250);
-    recState = 'recording';
-    recNote = `${(mime || 'video/webm default').replace('video/', '')} · ${recAudioTap ? 'canvas + voice mix' : 'video only (enable voice for mixed audio)'}`;
-    engine.seekTick(data.ticks[startFrame]);
-    engine.setSpeed(1);
-    engine.play();
-    } catch (e) {
-      recState = 'error';
-      recNote = `clip failed: ${errText(e)}`;
-      recEndFrame = -1;
-      recChunks = [];
-    }
-
-  }
-
-  function stopClip() {
-    if (!recorder || recState !== 'recording') return;
-    recState = 'encoding';
-    engine?.pause();
-    try {
-      recorder.stop();
-    } catch {
-      finishClip();
-    }
-  }
-
-  async function finishClip() {
-    const type = (recorder && recorder.mimeType) || 'video/webm';
-    const blob = new Blob(recChunks, { type });
-    recChunks = [];
-    recorder = null;
-    if (recAudioTap) {
-      try {
-        recAudioTap.master.disconnect(recAudioTap.dest);
-      } catch {
-        /* already torn down */
-      }
-      for (const t of recAudioTap.dest.stream.getAudioTracks()) t.stop();
-      recAudioTap = null;
-    }
-    recEndFrame = -1;
-    if (!blob.size) {
-      recState = 'error';
-      recNote =
-        'recorder produced an empty blob — no WebM encoder available (on Linux install gst-plugins-good)';
-      return;
-    }
-    // Native save dialog (lib/save.js): on cancel the clip is discarded
-    // silently, on write failure the error lands in the status chip. The
-    // dialog can stay open for a while, so the chip says saving until it closes.
-    recState = 'saving';
-    try {
-      const path = await downloadBlob(`clip-${id}-${recStartTick}.webm`, blob);
-      if (path) {
-        recState = 'saved';
-        recNote = `${type.replace('video/', '')} · ${(blob.size / 1024).toFixed(0)} KB`;
-      } else {
-        // Cancel: the chip renders at idle (hidden), so the UI returns to
-        // its pre-record state — a cancel looks like nothing happened.
-        recState = 'idle';
-        recNote = '';
-      }
-    } catch (e) {
-      recState = 'error';
-      recNote = `clip save failed: ${errText(e)}`;
-    }
-  }
-
-  function discardClip() {
-    if (recorder) {
-      recorder.onstop = null;
-      try {
-        if (recorder.state !== 'inactive') recorder.stop();
-      } catch {
-        /* already stopped */
-      }
-    }
-    recorder = null;
-    recChunks = [];
-    recEndFrame = -1;
-    recState = 'idle';
-    recNote = '';
   }
 
   // --- M4 voice controls (kept for the player-card phase) -------------------
@@ -4418,7 +4219,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                (ctrlRows — every state already had a mirror, so this adds
                no plumbing). It is the ONE copy of each line: the
                retired canvas readout's follow:/loop: text (rows 1/2 —
-               snapshots and clips carry gameplay only now) and the
+               snapshots carry gameplay only now) and the
                packNote paragraph that used to sit above the stage (the
                note row). The canvas copy of all three died with the
                readout. DISPLAY-ONLY (the owner's overlay ruling,
@@ -5045,10 +4846,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
               onclick={doSnapshot}
               ><span class="codicon codicon-device-camera" aria-hidden="true"></span></button
             >
-            <!-- The snapshot's own status line (the clip chip's pattern,
-                 minus the recorder state machine): only a FAILED save ever
+            <!-- The snapshot's own status line: only a FAILED save ever
                  renders — cancel and success settle null and clear it — and
-                 the ✕ (the clip chip's dismiss button) clears it in place. -->
+                 the ✕ next to it clears it in place. -->
             {#if snapError}
               <span class="chip bad" role="alert" title={snapError}>{snapError}</span>
               <button
@@ -5058,43 +4858,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
                 onclick={() => (snapError = '')}
                 ><span class="codicon codicon-close" aria-hidden="true"></span></button
               >
-            {/if}
-            <button
-              class="btn clip-btn"
-              class:primary={recState === 'recording'}
-              disabled={recState === 'encoding' || recState === 'saving'}
-              onclick={toggleRecord}
-              aria-label={recState === 'recording' ? S.replay.stopClip : S.replay.recordClip}
-              title={S.replay.recordClipTitle}
-              ><span class="codicon {recState === 'recording' ? 'codicon-debug-stop' : 'codicon-record'}" aria-hidden="true"></span></button
-            >
-            {#if recState !== 'idle'}
-              <span
-                class="chip clip-state {recState === 'recording'
-                  ? 'recording'
-                  : recState === 'encoding' || recState === 'saving'
-                    ? 'busy'
-                    : recState === 'saved'
-                      ? 'ok'
-                      : 'bad'}"
-                title={recNote}
-                role="status"
-                >{#if recState === 'encoding' || recState === 'saving'}<span
-                    class="chip-spin chip-spin-inline"
-                    aria-hidden="true"
-                  ></span>{/if}{recState === 'recording'
-                  ? S.fill(S.replay.recordingProgress, { elapsed: recElapsed.toFixed(1), length: recLenSec.toFixed(1) })
-                  : recState === 'encoding'
-                    ? S.replay.encodingState
-                    : recState === 'saving'
-                      ? S.replay.savingState
-                      : recState === 'saved'
-                        ? `saved · ${recNote}`
-                        : recNote}</span
-              >
-              {#if recState === 'saved' || recState === 'error'}
-                <button class="btn small ghost" onclick={discardClip} title={S.replay.dismissLabel}><span class="codicon codicon-close"></span></button>
-              {/if}
             {/if}
           {/if}
 
