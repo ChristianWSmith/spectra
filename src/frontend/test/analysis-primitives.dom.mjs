@@ -460,6 +460,32 @@ console.log('A. pristine gating + card shape: Save disabled, "No changes", no ve
       .join(','),
   );
   {
+    // Combat Event Detection sits beside Visibility Sampling in one .ap-pair,
+    // has no Trade/Aim/Burst subsection wrappers, and holds the flash blind
+    // floor after the burst fields (the Utility section is gone).
+    const combatHead = document.getElementById('ap-combat-head');
+    const visHead = document.getElementById('ap-vis-head');
+    const combatSec = combatHead?.closest('section');
+    const blind = document.getElementById('ap-blind-floor');
+    const burstMin = document.getElementById('ap-burst-min');
+    const pair = combatHead?.closest('.ap-pair');
+    check(
+      'Combat and Visibility share one .ap-pair parent',
+      !!pair && !!visHead && visHead.closest('.ap-pair') === pair,
+    );
+    check(
+      'Combat has no .ap-sub wrappers',
+      !!combatSec && combatSec.querySelectorAll('.ap-sub').length === 0,
+      combatSec ? String(combatSec.querySelectorAll('.ap-sub').length) : 'no combat section',
+    );
+    check(
+      'flash blind floor is inside Combat and after the burst fields',
+      !!combatSec && !!blind && !!burstMin && combatSec.contains(blind) &&
+        // Node.DOCUMENT_POSITION_FOLLOWING === 4
+        (burstMin.compareDocumentPosition(blind) & 4) === 4,
+    );
+  }
+  {
     // The four side-specific loadout cards replace the raw money inputs:
     // each shows its label, the equipment icons of the current minimum
     // loadout, BOTH dollar figures (one player + the team of five) and

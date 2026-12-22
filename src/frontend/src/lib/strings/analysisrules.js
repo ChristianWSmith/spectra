@@ -43,14 +43,10 @@ export const analysisrules = {
   burstMinHint: 'The shortest run of shots that counts as a burst (default 4).',
   // Encounter visibility (the EncounterBuild rule; the Visibility group)
   visHeading: 'Visibility Sampling',
-  // Parameters pane groups and subsections (the owner's grouping): Combat Event
-  // Detection holds the Trade, Aim and Burst subsections; Utility holds the flash
-  // blind floor on its own; Buy Classification is the four loadout cards.
+  // Parameters pane groups (the owner's grouping): Combat Event Detection holds
+  // the trade, aim and burst detectors and the flash blind floor, side by side
+  // with Visibility Sampling; Buy Classification is the four loadout cards.
   combatHeading: 'Combat Event Detection',
-  tradeHeading: 'Trade',
-  aimHeading: 'Aim',
-  burstHeading: 'Burst',
-  utilityHeading: 'Utility',
   buyHeading: 'Buy Classification',
   // Field help: each long description opens in a popover behind this button;
   // the unit/range line under the input stays visible.
