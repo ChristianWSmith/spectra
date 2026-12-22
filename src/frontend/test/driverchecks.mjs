@@ -1859,6 +1859,11 @@ export const EXPECTED = {
   // 15 → 74 (utility sound popup): the popup volume and mute control's persistence (7 checks)
   // and the rest of the harness's checks (a plain run: 74 ok lines, exit 0, no FAIL/UNCAUGHT).
   'utility-library.dom.mjs': 74,
+  // utility-replay-audio 0 → 31 (2026-12-21, the utility popup's audio): the sound engine is fed only
+  // the thrower's utility sound rows in the loop window, the saved utility volume and mute apply at
+  // start (defaults when absent), and the popup control changes only its own pref (a plain run:
+  // 31 ok lines, exit 0, no FAIL/UNCAUGHT).
+  'utility-replay-audio.dom.mjs': 31,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
