@@ -437,6 +437,9 @@ label.filt-lab {
 }
 
 .ap-fields {
+  /* The one field width: inputs and their label/info rows both cap here, so
+     a field's info button lines up with its input's right edge. */
+  --ap-field-width: 12rem;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
@@ -451,15 +454,19 @@ label.filt-lab {
    cell does not stretch a number box across the row. */
 .ap-input {
   width: 100%;
-  max-width: 12rem;
+  max-width: var(--ap-field-width);
   box-sizing: border-box;
 }
 
+/* The label row spans the same width as its input, so the info button (the
+   row's right-hand item) ends flush with the input's right edge. */
 .ap-field-head {
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  max-width: var(--ap-field-width);
   min-width: 0;
 }
 
