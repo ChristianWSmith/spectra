@@ -61,7 +61,7 @@ func readDemoMapName(path string) (string, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	var src io.Reader = io.LimitReader(f, demoHeaderMaxFileBytes)
+	src := io.LimitReader(f, demoHeaderMaxFileBytes)
 	if n == len(zstdMagic) && bytes.Equal(magic, zstdMagic) {
 		dec, err := zstd.NewReader(src, zstd.WithDecoderConcurrency(1))
 		if err != nil {
