@@ -2710,7 +2710,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
             uiSkipFreeze = skipPref === true;
             // Visibility settings (ui_layers): restored before the first
             // draw — startEngine pushes uiHud + uiTrails to the renderer.
+            overlayDiag('pref raw', typeof uiLayersPref, uiLayersPref);
             restoreUiLayers(uiLayersPref);
+            overlayDiag('parsed', { score: uiHud.score, feed: uiHud.feed });
+            svelteTick().then(() => overlayDiag('popover DOM', [...document.querySelectorAll('.rp-ui-pop label')].map((l) => [l.textContent.trim(), l.querySelector('input')?.checked])));
             // Replay-audio faders: null maps through prefVolume's per-key default.
             uiVoiceVol = prefVolume(vv);
             uiGunsVol = prefVolume(gv);
@@ -3644,6 +3647,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // is OFF. An UNSET pref (null/undefined — the kvstore returns nil for a
   // missing key) takes the defaults. A stored "" is a real choice
   // (everything off).
+  // overlayDiag — TEMPORARY startup diagnostic for the "overlay rows unchecked on
+  // startup" report. Logs only under Vite DEV or a `#/replay/<id>?probe=1` hash
+  // (the existing probe gate); a normal build logs nothing. Reads only, no behaviour.
+  function overlayDiag(...args) {
+    const q = new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '');
+    if (!import.meta.env?.DEV && q.get('probe') !== '1') return;
+    console.info('spectra-replay-overlay', ...args);
+  }
   function restoreUiLayers(v) {
     const s = parseUiLayers(v);
     uiHud = s.hud;
