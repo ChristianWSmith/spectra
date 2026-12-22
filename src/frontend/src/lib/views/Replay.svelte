@@ -110,6 +110,8 @@
     loadSoundManifest,
     prefMute,
     prefVolume,
+    prefSpatial,
+    SPATIAL_PREF,
     // (the victimHelmet stamp's state read lives in world.js, beside
     // the cue predicate it feeds — sfx.js slotAliveHelmetAt)
   } from '../replay/sfx.js';
@@ -292,6 +294,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // starting mutes (startMutes: Settings > Audio & voice, read with the volume prefs in load()).
   // Footsteps start muted by default, as before.
   let startMutes = { ...MUTE_DEFAULTS };
+  // Spatial audio mode (Settings > Audio & voice): 'off' (default, today's audio) or 'attenuated'.
+  // Read with the other audio prefs in load(); applied to the sfx engine when it is constructed.
+  let uiSpatialMode = prefSpatial(null);
   let uiGunsMuted = $state(false);
   let uiUtilMuted = $state(false);
   let uiC4Muted = $state(false);
@@ -2709,10 +2714,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
             getPref('c4_volume').catch(() => null),
             getPref('announcer_volume').catch(() => null),
             getPref('footsteps_volume').catch(() => null),
+            getPref(SPATIAL_PREF).catch(() => null),
             ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
           ]),
         {
-          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, ...mv]) => {
+          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, spPref, ...mv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
             // Visibility settings (ui_layers): restored before the first
@@ -2725,6 +2731,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             uiC4Vol = prefVolume(cv);
             uiAnnouncerVol = prefVolume(av);
             uiStepsVol = prefVolume(sv, FOOTSTEPS_VOL_DEFAULT); // muted by uiStepsMuted
+            uiSpatialMode = prefSpatial(spPref);
             // The starting mutes, set before the first engine starts (maybeStart waits for this read),
             // so no sound plays before its mute arrives.
             startMutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(mv[i], b)]));
@@ -3069,6 +3076,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // (releaseFollow's contract), or the next route write would
       // re-arm it.
       onUserCamera: () => {
+        sfx?.refreshSpatial(); // paused camera moves re-read the viewport (spatial audio)
         camMode = 'free';
         if (engine && engine.state.followSlot != null) engine.setFollow(null);
         if (query.follow) navigateFilter(filter, { keepFollow: false });
@@ -3304,6 +3312,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // fetched them only when the match has any) — the footstep cue
       // list is rebuilt from them, gated against the manifest keys.
       sfx.setSoundEvents(soundRows);
+      // Spatial attenuation (Attenuated mode only): the renderer's own projection,
+      // viewport size and shooter sample, read-only. Off never reads them.
+      sfx.setSpatialView({
+        project: (p) => (renderer ? renderer.worldToScreen(p.x, p.y, p.z) : null),
+        size: () => ({ w: canvasEl ? canvasEl.clientWidth : 0, h: canvasEl ? canvasEl.clientHeight : 0 }),
+        playerPos: (slot, frame) => (renderer ? renderer.playerPosAt(slot, frame) : null),
+      });
+      sfx.setSpatialMode(uiSpatialMode);
       // Gun cues: bullets.js' ONE derivation of the state stream (the
       // renderer's tracers read the same rows) — guns-only and
       // freeze-filtered upstream, so the sound engine just plays them.

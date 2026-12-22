@@ -36,7 +36,16 @@
   } from '../services.js';
   import { extractAllAssets } from '../assets.js';
   import { probeAudio } from '../replay/audio.js';
-  import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
+  import {
+    AUDIO_VOL_DEFAULT,
+    FOOTSTEPS_VOL_DEFAULT,
+    MUTE_DEFAULTS,
+    MUTE_PREFS,
+    SPATIAL_PREF,
+    prefMute,
+    prefSpatial,
+    prefVolume,
+  } from '../replay/sfx.js';
   import { fmtBytes, plural } from '../fmt.js';
   import { getTheme, applyTheme, reconcileTheme, PREF as THEME_PREF } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
@@ -195,6 +204,14 @@
   // The starting mutes: every replay opens with these. The replay's own Volume popover mutes
   // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
   let mutes = $state({ ...MUTE_DEFAULTS });
+
+  // Off-screen sound: 'off' (default, today's audio) or 'attenuated' (replay sounds outside
+  // the view fade and muffle with distance). The same kvstore key Replay reads at load.
+  let spatialMode = $state(prefSpatial(null));
+  function setSpatialMode(v) {
+    spatialMode = prefSpatial(v);
+    setPref(SPATIAL_PREF, spatialMode).catch((e) => (error = errText(e)));
+  }
   // The popover's labels (the replay strings), so the two surfaces read the same.
   const MUTE_ARIA = {
     voice: S.replay.muteVoice,
@@ -745,15 +762,17 @@
       getPref('c4_volume').catch(() => null),
       getPref('announcer_volume').catch(() => null),
       getPref('footsteps_volume').catch(() => null),
+      getPref(SPATIAL_PREF).catch(() => null),
       ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
     ])
-      .then(([v, g, u, c, a, s, ...ms]) => {
+      .then(([v, g, u, c, a, s, sp, ...ms]) => {
         volVoice = prefVolume(v);
         volGuns = prefVolume(g);
         volUtil = prefVolume(u);
         volC4 = prefVolume(c);
         volAnnouncer = prefVolume(a);
         volSteps = prefVolume(s, FOOTSTEPS_VOL_DEFAULT);
+        spatialMode = prefSpatial(sp);
         mutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(ms[i], b)]));
       })
       .catch(() => {
@@ -997,6 +1016,18 @@
         />
         {@render muteButton('footsteps')}
       </div>
+    </div>
+    <div class="row-between">
+      <span class="muted">{S.settings.spatialAudioHint}</span>
+      <select
+        class="input"
+        aria-label={S.settings.spatialAudioLabel}
+        value={spatialMode}
+        onchange={(e) => setSpatialMode(e.currentTarget.value)}
+      >
+        <option value="off">{S.settings.spatialAudioOff}</option>
+        <option value="attenuated">{S.settings.spatialAudioAttenuated}</option>
+      </select>
     </div>
     <p class="muted">{S.settings.audioMuteNote}</p>
     <p class="muted">

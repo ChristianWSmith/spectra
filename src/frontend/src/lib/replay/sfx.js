@@ -136,6 +136,16 @@ import { createResumeRetry } from './audioresume.js';
 import { frameProbe, probeTimed } from './frameprobe.js';
 import { loadSoundManifest } from './soundmanifest.js';
 import { soundBank, manifestSoundUrls } from './soundbank.js';
+import {
+  SPATIAL_CONSTANTS,
+  SPATIAL_MODE,
+  BOMB_SONG_BUCKET,
+  UNITY,
+  attenuationAt,
+  isDiegeticBucket,
+  normalizeSpatialMode,
+  rhoFor,
+} from './spatialgain.js';
 
 // The sound-manifest memo lives in soundmanifest.js; re-exported so existing
 // importers keep their path.
@@ -301,8 +311,31 @@ export const MUTE_PREFS = {
 export const MUTE_DEFAULTS = { voice: false, guns: false, utility: false, c4: false, announcer: false, footsteps: true };
 
 // prefMute reads one saved mute: a boolean is used as stored, anything else is the bucket's default.
+// Spatial audio mode (frontend-owned kvstore key). Off is today's audio and the default.
+export const SPATIAL_PREF = 'spatial_audio';
+export function prefSpatial(v) {
+  return normalizeSpatialMode(v);
+}
+
 export function prefMute(v, bucket) {
   return typeof v === 'boolean' ? v : MUTE_DEFAULTS[bucket];
+}
+
+// cuePosOf — a landmark/bomb row's world position as {x, y[, z]}, or null when
+// the row has no usable x/y. z is left out when absent so the renderer's default
+// panel claims the point (the projection's own rule, never guessed here).
+export function cuePosOf(row) {
+  if (!row || !Number.isFinite(row.x) || !Number.isFinite(row.y)) return null;
+  const p = { x: row.x, y: row.y };
+  if (Number.isFinite(row.z)) p.z = row.z;
+  return p;
+}
+
+// withPos — attach the row's position to a cue object when it has one.
+function withPos(cue, row) {
+  const p = cuePosOf(row);
+  if (p) cue.pos = p;
+  return cue;
 }
 
 // grenadeCues — landmark rows → the tick-sorted detonation cue list
@@ -356,12 +389,12 @@ export function grenadeCues(rows, rounds) {
     const key = `${row.tick}|${weapon}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({
+    out.push(withPos({
       tick: row.tick,
       name: weapon === 'Decoy Grenade' ? 'HE Grenade' : weapon,
       // The bus the cue rides: only the C4 explosion leaves utility.
       bucket: kind === 'bomb_explode' ? 'c4' : 'utility',
-    });
+    }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -392,7 +425,7 @@ export function throwCues(rows, rounds) {
     const key = `${row.tick}|${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ tick: row.tick, name });
+    out.push(withPos({ tick: row.tick, name }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -440,7 +473,7 @@ export function bounceCues(rows, rounds) {
     const key = `${row.tick}|${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ tick: row.tick, name, bucket: 'utility' });
+    out.push(withPos({ tick: row.tick, name, bucket: 'utility' }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -509,7 +542,7 @@ export function fireCues(rows, rounds) {
     const key = `${row.tick}|${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ tick: row.tick, name, bucket: 'utility' });
+    out.push(withPos({ tick: row.tick, name, bucket: 'utility' }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -686,7 +719,7 @@ export function knifeCues(rows, rounds) {
     if (String(row.kind || '') !== 'damage') continue;
     if (String(row.weapon || '') !== 'Knife') continue;
     if (inFreezeTime(rounds, row.tick)) continue;
-    out.push({ tick: row.tick, name: 'Knife' });
+    out.push(withPos({ tick: row.tick, name: 'Knife' }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -823,7 +856,7 @@ export function headshotKillCues(rows, rounds) {
     const key = `${row.tick}|${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ tick: row.tick, name, bucket: 'guns' });
+    out.push(withPos({ tick: row.tick, name, bucket: 'guns' }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -875,7 +908,7 @@ export function bombActionCues(rows, rounds) {
     const key = `${row.tick}|${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ tick: row.tick, name, bucket: 'c4' });
+    out.push(withPos({ tick: row.tick, name, bucket: 'c4' }, row));
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -1455,6 +1488,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   let songKey = '';
   let songSpeed = 0;
   let songGain = null;
+  // Spatial audio (Attenuated mode only — see spatialgain.js). spatialMode is
+  // the user's pref; spatialView is the renderer's read-only projection and
+  // canvas size ({project(pos), size(), playerPos(slot, frame)}); attenLive
+  // holds the live sources that carry an attenuation chain. Off builds none.
+  let spatialMode = SPATIAL_MODE.OFF;
+  let spatialView = null;
+  const attenLive = new Set();
 
   // Cue inputs (pushed by the Replay at its load/engine push sites).
   let landmarkRows = []; // drawNorm — the ONE source of util + knife cues
@@ -1671,6 +1711,77 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     return pickVariant(ready);
   }
 
+  // makeAtten — the per-source attenuation pair between a source and its bus:
+  // a second-order lowpass (Q from the constants block) into a gain. The
+  // values are written by applyAtten, never here.
+  function makeAtten(dest, pos) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = SPATIAL_CONSTANTS.FILTER_Q;
+    const gain = ctx.createGain();
+    filter.connect(gain);
+    gain.connect(dest);
+    return { filter, gain, pos };
+  }
+
+  // releaseAtten — drop a source's attenuation chain once it is stopped or
+  // ended (idempotent: every removal path may call it).
+  function releaseAtten(entry) {
+    const a = entry && entry.atten;
+    if (!a) return;
+    entry.atten = null;
+    attenLive.delete(entry);
+    try {
+      a.filter.disconnect();
+    } catch {
+      /* already detached */
+    }
+    try {
+      a.gain.disconnect();
+    } catch {
+      /* already detached */
+    }
+  }
+
+  // spatialSize — the viewport rectangle's size from the renderer (read-only).
+  function spatialSize() {
+    if (!spatialView) return null;
+    return spatialView.size();
+  }
+
+  // applyAtten — ramp one source's gain and cutoff to the value for its current
+  // projected position. snap (seeks, jumps, a new source) sets the values
+  // directly; otherwise they glide (GLIDE_TAU_S). A missing position, a missing
+  // view, or Off mode all target UNITY — the parameter ramps back, never restarts.
+  function applyAtten(entry, snap, size) {
+    const a = entry.atten;
+    if (!a || !ctx) return;
+    let target = UNITY;
+    if (spatialMode === SPATIAL_MODE.ATTENUATED && spatialView && size) {
+      const p = a.pos ? spatialView.project(a.pos) : null;
+      target = attenuationAt(rhoFor(p, size.w, size.h));
+    }
+    const now = ctx.currentTime;
+    const g = a.gain.gain;
+    const f = a.filter.frequency;
+    if (snap) {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(target.gain, now);
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(target.cutoffHz, now);
+    } else {
+      g.setTargetAtTime(target.gain, now, SPATIAL_CONSTANTS.GLIDE_TAU_S);
+      f.setTargetAtTime(target.cutoffHz, now, SPATIAL_CONSTANTS.GLIDE_TAU_S);
+    }
+  }
+
+  // applyAllAtten — refresh every live attenuated source (one size read per call).
+  function applyAllAtten(snap) {
+    if (!ctx || !attenLive.size) return;
+    const size = spatialSize();
+    for (const entry of attenLive) applyAtten(entry, snap, size);
+  }
+
   // spawnSource — the ONE "new AudioBufferSourceNode onto a bus, cap the
   // fan-out, track its lifecycle" routine behind every sound here (that
   // one-node-per-play IS the Web Audio contract for unlimited
@@ -1688,7 +1799,17 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     if (opts && Number.isFinite(opts.rate) && opts.rate > 0) src.playbackRate.value = opts.rate;
-    src.connect(opts && opts.out ? opts.out : busFor(bucket));
+    const dest = opts && opts.out ? opts.out : busFor(bucket);
+    // The attenuation chain (src → lowpass → gain → bus): only in Attenuated
+    // mode, for a diegetic cue that carries a position, and never for a cue
+    // routed through its own node (the song). Off and flat cues connect straight
+    // to the bus, exactly as before.
+    const atten =
+      spatialMode === SPATIAL_MODE.ATTENUATED && !(opts && opts.out) && isDiegeticBucket(bucket) && opts && opts.pos
+        ? makeAtten(dest, opts.pos)
+        : null;
+    if (atten) src.connect(atten.filter);
+    else src.connect(dest);
     // Cap the fan-out: drop the OLDEST still-playing source so the
     // newest cue always gets through.
     while (track.length >= cap) {
@@ -1703,8 +1824,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       } catch {
         /* already detached */
       }
+      releaseAtten(oldest);
     }
-    const entry = { src, when: when == null ? ctx.currentTime : when };
+    const entry = { src, when: when == null ? ctx.currentTime : when, atten: null };
     src.onended = () => {
       const at = track.indexOf(entry);
       if (at >= 0) track.splice(at, 1);
@@ -1713,6 +1835,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       } catch {
         /* already detached */
       }
+      releaseAtten(entry);
     };
     track.push(entry);
     try {
@@ -1724,7 +1847,21 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       fail(errText(e));
       const at = track.indexOf(entry);
       if (at >= 0) track.splice(at, 1);
+      // The chain was never registered: detach its nodes directly.
+      if (atten) {
+        try {
+          atten.filter.disconnect();
+          atten.gain.disconnect();
+        } catch {
+          /* already detached */
+        }
+      }
       return null;
+    }
+    if (atten) {
+      entry.atten = atten;
+      attenLive.add(entry);
+      applyAtten(entry, true, spatialSize());
     }
     return entry;
   }
@@ -1735,9 +1872,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // (the announcer ordering rule — announcerOrder); it still tracks on
   // the immediate-cue `live` list, which is bounded by LIVE_CAP like any
   // other cue (a window carries at most a handful of announcer lines).
-  function playGroupAt(name, bucket, delay) {
+  function playGroupAt(name, bucket, delay, pos) {
     if (destroyed || !ctx || ctx.state !== 'running') return false;
-    return playBufferAt(pickReady(name), bucket, delay);
+    return playBufferAt(pickReady(name), bucket, delay, pos);
   }
 
   // playBufferAt — the spawn half of playGroupAt for an ALREADY-PICKED
@@ -1745,14 +1882,22 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // variant (playAnnouncerInRange reads the defuse line's own duration)
   // cannot pick twice. Returns false when the buffer is missing or
   // playback is unavailable.
-  function playBufferAt(buf, bucket, delay) {
+  function playBufferAt(buf, bucket, delay, pos) {
     if (destroyed || !ctx || ctx.state !== 'running' || !buf) return false;
     const when = delay > 0 ? ctx.currentTime + delay : null;
-    return !!spawnSource(buf, bucket, when, live, LIVE_CAP);
+    return !!spawnSource(buf, bucket, when, live, LIVE_CAP, pos ? { pos } : null);
   }
 
-  function playGroup(name, bucket) {
-    return playGroupAt(name, bucket, 0);
+  // playGroup — pos (optional, Attenuated mode only) is the cue's world position.
+  function playGroup(name, bucket, pos) {
+    return playGroupAt(name, bucket, 0, pos);
+  }
+
+  // bulletPos — a gunshot row's shooter position at its frame (the renderer's
+  // sample, read-only); null in Off mode, so Off never touches the view.
+  function bulletPos(row) {
+    if (spatialMode !== SPATIAL_MODE.ATTENUATED || !spatialView || !spatialView.playerPos) return null;
+    return spatialView.playerPos(row.slot, row.frame);
   }
 
   // --- clock cues ----------------------------------------------------------
@@ -1760,7 +1905,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     for (const cue of utilCuesInRange(utilCues, fromTick, toTick)) {
       // The cue carries its bus (grenadeCues): only the C4 explosion
       // rides 'c4', every grenade detonation stays on 'utility'.
-      playGroup(cue.name, cue.bucket || 'utility');
+      playGroup(cue.name, cue.bucket || 'utility', cue.pos);
     }
   }
 
@@ -1768,7 +1913,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // on the UTILITY channel (a throw is utility audio, not a gunshot).
   function playThrowInRange(fromTick, toTick) {
     for (const cue of utilCuesInRange(throwHits, fromTick, toTick)) {
-      playGroup(cue.name, 'utility');
+      playGroup(cue.name, 'utility', cue.pos);
     }
   }
 
@@ -1781,7 +1926,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // concurrency bound, exactly as for gunfire.
   function playFootstepInRange(fromTick, toTick) {
     for (const cue of utilCuesInRange(stepCues, fromTick, toTick)) {
-      playGroup(cue.name, cue.bucket || 'footsteps');
+      playGroup(cue.name, cue.bucket || 'footsteps', cue.pos);
     }
   }
 
@@ -1789,7 +1934,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     for (const cue of utilCuesInRange(knifeHits, fromTick, toTick)) {
       // The guns bucket: a knife hit shares the gun fader/mute, and the
       // manifest's "Knife" group is the networked flesh-hit set.
-      playGroup(cue.name, 'guns');
+      playGroup(cue.name, 'guns', cue.pos);
     }
   }
 
@@ -1802,7 +1947,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // kills it crossed).
   function playHeadshotInRange(fromTick, toTick) {
     for (const cue of utilCuesInRange(headshotHits, fromTick, toTick)) {
-      playGroup(cue.name, cue.bucket || 'guns');
+      playGroup(cue.name, cue.bucket || 'guns', cue.pos);
     }
   }
 
@@ -1813,7 +1958,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // instruction 2026-11-09), so nothing filters it out here.
   function playActionInRange(fromTick, toTick) {
     for (const cue of utilCuesInRange(actionCues, fromTick, toTick)) {
-      playGroup(cue.name, 'c4');
+      playGroup(cue.name, 'c4', cue.pos);
     }
   }
 
@@ -1889,7 +2034,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // engine never re-checks either rule.
   function playBulletsInRange(fromTick, toTick) {
     for (const row of bulletCuesInRange(bullets, fromTick, toTick)) {
-      playGroup(row.weapon, 'guns');
+      playGroup(row.weapon, 'guns', bulletPos(row));
     }
   }
 
@@ -1928,6 +2073,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     } catch {
       /* already detached */
     }
+    releaseAtten(entry);
   }
 
   // clearBeeps — stop and drop EVERY tracked beep (ringing and queued):
@@ -2017,7 +2163,8 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // A re-anchor can leave `when` a hair in the past (drift is bounded
     // by BEEP_DRIFT_S) — a beep never starts before now.
     if (when < ctx.currentTime) when = ctx.currentTime;
-    spawnSource(buf, 'c4', when, beepLive, BEEP_TRACK_CAP);
+    const pos = spatialMode === SPATIAL_MODE.ATTENUATED ? cuePosOf(bomb.plant) : null;
+    spawnSource(buf, 'c4', when, beepLive, BEEP_TRACK_CAP, pos ? { pos } : null);
   }
 
   function updateC4Beeps(st, jump, running) {
@@ -2079,11 +2226,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     const offset = bombSongOffset(win, st.tick, tr, buf.duration);
     if (offset === null) return;
     if (!songGain) {
+      // The song is announcer-category (owner ruling): it rides the announcer
+      // bus, flat, with the gain that keeps its level at the old C4-bus level.
       songGain = ctx.createGain();
-      songGain.gain.value = BOMB_SONG_GAIN;
-      songGain.connect(busFor('c4'));
+      songGain.gain.value = BOMB_SONG_GAIN * (C4_GAIN_SCALE / ANNOUNCER_GAIN_SCALE);
+      songGain.connect(busFor(BOMB_SONG_BUCKET));
     }
-    const entry = spawnSource(buf, 'c4', null, songLive, 1, {
+    const entry = spawnSource(buf, BOMB_SONG_BUCKET, null, songLive, 1, {
       offset,
       rate: st.speed,
       out: songGain,
@@ -2110,6 +2259,8 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     if (jump) cancelQueuedAnnouncer();
     updateC4Beeps(st, jump, running);
     updateBombSong(st, jump, running);
+    // Spatial attenuation: glide on camera moves, snap on a seek or jump.
+    applyAllAtten(jump);
     if (st.playing && running && !jump) {
       playUtilInRange(prevTick, st.tick);
       playThrowInRange(prevTick, st.tick);
@@ -2203,6 +2354,22 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   }
 
   return {
+    // setSpatialMode(mode) — Off | Attenuated (anything else is Off). Off ramps
+    // any attenuated source back to unity; sources are never restarted.
+    setSpatialMode(mode) {
+      spatialMode = normalizeSpatialMode(mode);
+      applyAllAtten(false);
+    },
+    // setSpatialView({project, size, playerPos}) — the renderer's read-only
+    // projection, viewport size and shooter-position sample. Replay wires it.
+    setSpatialView(view) {
+      spatialView = view || null;
+      applyAllAtten(false);
+    },
+    // refreshSpatial() — re-read the camera now (paused camera moves).
+    refreshSpatial() {
+      applyAllAtten(false);
+    },
     // prepareCues(tick) — build the cue lists NOW (the deferred step after
     // construction, before play) instead of inside the first engine emit:
     // the first onChange would otherwise pay the whole rebuild (~47 ms on

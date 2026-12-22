@@ -180,6 +180,10 @@ export const settings = {
   volAnnouncerAria: 'Announcer volume',
   volFootstepsHint: 'Footsteps volume — player footsteps and landings in the replay.',
   audioMuteNote: 'Mute buttons set how each replay starts.',
+  spatialAudioLabel: 'Off-screen sound',
+  spatialAudioHint: 'Sounds outside the replay view get quieter and more muffled.',
+  spatialAudioOff: 'Off',
+  spatialAudioAttenuated: 'Attenuated',
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:
     'Sound effects are read from your local CS2 install (see CS2 data\n      below); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',

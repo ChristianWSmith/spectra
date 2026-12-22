@@ -219,6 +219,8 @@ for (const rel of [
   // soundmanifest.js (the manifest memo) and soundbank.js (the session decoded-sound
   // bank) are imported by sfx.js — copy them or the sfx graph fails to link.
   'soundmanifest.js', 'soundbank.js',
+  // spatialgain.js: the viewport attenuation math sfx.js imports (Attenuated mode).
+  'spatialgain.js',
   'sfx.js', 'stretch.js', 'bullets.js', 'decoy.js', 'bomb.js', 'roundcut.js',
   // voicelevel.js is the voice volume sliders' gain math (player slider x
   // team slider) — Replay imports it beside audio.js; copy it or the view
