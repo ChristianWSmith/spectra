@@ -401,6 +401,11 @@ func TestRealDemoConcurrentImportSmoke(t *testing.T) {
 		Parse:       parse,
 		Concurrency: func() int { return 2 },
 	})
+	// newTestImporterWith seeds de_dust2 as extracted; de_cache must be too,
+	// or the early map gate refuses it at admission (the second parse never
+	// starts). Same data home: writeExtractedMap, not seedExtractedMap, which
+	// would swap xdg.DataHome and strand de_dust2's files.
+	writeExtractedMap(t, st, "de_cache")
 
 	wallStart := time.Now()
 	ids := im.Enqueue(demos)
