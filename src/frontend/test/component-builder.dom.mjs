@@ -687,9 +687,11 @@ unmounted();
 console.log('I0. a first-run import fills the target lists');
 const { fire } = await import(pathToFileURL(resolve('test/stubs/wails-runtime.mjs')).href);
 COMPONENTS = [];
+bindings.handlers.ListMatches = () => [];
 await mounted();
 bindings.handlers.ListMaps = () => [{ map: 'de_imported', matchCount: 3, roundCount: 40 }];
 bindings.handlers.ListPlayers = () => [{ steamId: '1234', name: 'Imported Player', isBot: false }];
+bindings.handlers.ListMatches = () => [{ id: 21, map: 'de_imported', scoreCT: 5, scoreT: 4, realRounds: 9, status: 'ready' }];
 fire('spectra:job-done', { jobId: 7 });
 await settle(10);
 const importedSelect = q('#cb-context');
@@ -711,9 +713,14 @@ check('after the import the map target lists the imported map', !!q('#cb-map-lis
 importedSelect.value = 'match';
 importedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 flushSync();
+await settle(4);
+click(q('#cb-match'));
+await settle(4);
+check('after the import the match target lists the imported match', !!q('#mp-opt-21'), qa('[id^="mp-opt-"]').map((e) => e.id).join(','));
 unmounted();
 bindings.handlers.ListPlayers = () => [];
 bindings.handlers.ListMaps = () => [];
+bindings.handlers.ListMatches = () => [];
 
 // --- I. the preview's context ----------------------------------------------------
 console.log('I. the preview context');

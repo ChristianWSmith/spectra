@@ -39,7 +39,7 @@
     renderReportDraft,
     listMatches,
     listPlayers,
-    listMapNames,
+    loadMapNames,
     onJobDone,
     onLibraryChanged,
     errText,
@@ -47,7 +47,7 @@
   import { listedPlayers } from '../players.js';
   import MatchPicker from '../components/MatchPicker.svelte';
   import PlayerPicker from '../components/PlayerPicker.svelte';
-  import SuggestInput from '../components/SuggestInput.svelte';
+  import MapPicker from '../components/MapPicker.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
   import { nextCopyName } from '../copyname.js';
@@ -118,9 +118,6 @@
   let matchId = $state(rbSeed.matchId);
   let steamId = $state(rbSeed.steamId);
   let mapName = $state(rbSeed.mapName);
-  // The map box's own typed filter (never the target): the picked map is
-  // mapName, exactly the profile picker's split of query and target.
-  let mapQuery = $state('');
   $effect(() =>
     remember('reportbuilder', {
       form,
@@ -429,7 +426,7 @@
   // The match list, read the way Reports reads it (ready rows first, the
   // newest first) — but nothing is preselected: the target starts empty.
   let matches = $state([]);
-  $effect(() => {
+  function loadMatches() {
     listMatches('', 'extracted_at', true)
       .then((rows) => {
         const ready = (rows || []).filter((r) => r.status === 'ready' || r.status === '');
@@ -439,7 +436,7 @@
         matches = [];
         pickerError = errText(e);
       });
-  });
+  }
 
   // The player list for the profile-scoped draft, bot-filtered through the
   // canonical selection helper (players.js listedPlayers — every roster
@@ -457,15 +454,16 @@
       });
   }
 
-  // The map list for the map-scoped draft: the library's own map names
-  // (services.listMapNames), nothing preselected. A remembered map the
-  // library no longer holds drops the target, like a vanished player.
+  // The map list for the map-scoped draft: the library's maps with their match
+  // counts (services.loadMapNames → MapService.ListMaps, the MapPicker's rows),
+  // nothing preselected. A remembered map the library no longer holds drops the
+  // target, like a vanished player.
   let mapNames = $state([]);
   function loadMapList() {
-    listMapNames()
+    loadMapNames()
       .then((rows) => {
         mapNames = rows || [];
-        if (mapName && !mapNames.some((m) => m === mapName)) mapName = '';
+        if (mapName && !mapNames.some((m) => m.map === mapName)) mapName = '';
       })
       .catch((e) => {
         mapNames = [];
@@ -474,15 +472,18 @@
   }
 
   // The views stay mounted in the warm panes, so a first-run import would leave
-  // both lists empty until a restart: re-read them when an import lands.
+  // the lists empty until a restart: re-read them when an import lands.
   $effect(() => {
+    loadMatches();
     loadPlayers();
     loadMapList();
     const offJob = onJobDone(() => {
+      loadMatches();
       loadPlayers();
       loadMapList();
     });
     const offLibrary = onLibraryChanged(() => {
+      loadMatches();
       loadPlayers();
       loadMapList();
     });
@@ -797,19 +798,7 @@
         {#if form.scope === 'map'}
           <!-- The map target names itself through its hint, exactly like
                the match and player pickers beside it. -->
-          <SuggestInput
-            onerror={(e) => (pickerError = errText(e))}
-            id="rb-map"
-            placeholder={S.reportbuilder.mapPlaceholder}
-            ariaLabel={S.reportbuilder.mapAriaLabel}
-            items={mapNames}
-            display={mapName}
-            bind:value={mapQuery}
-            onselect={(m) => {
-              mapQuery = '';
-              mapName = m;
-            }}
-          />
+          <MapPicker maps={mapNames} value={mapName} id="rb-map" onselect={(m) => (mapName = m)} />
         {/if}
       </span>
     </span>

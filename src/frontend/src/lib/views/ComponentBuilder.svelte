@@ -563,7 +563,7 @@
   // --- The preview context ---------------------------------------------------------
 
   let matches = $state([]);
-  $effect(() => {
+  function loadMatches() {
     listMatches('', 'extracted_at', true)
       .then((rows) => {
         const ready = (rows || []).filter((r) => r.status === 'ready' || r.status === '');
@@ -573,7 +573,7 @@
         matches = [];
         pickerError = errText(e);
       });
-  });
+  }
 
   // Bot-filtered through the canonical selection helper (players.js).
   let players = $state([]);
@@ -608,13 +608,16 @@
   // The views stay mounted in the warm panes, so a first-run import would leave
   // both lists empty until a restart: re-read them when an import lands.
   $effect(() => {
+    loadMatches();
     loadPlayers();
     loadMapList();
     const offJob = onJobDone(() => {
+      loadMatches();
       loadPlayers();
       loadMapList();
     });
     const offLibrary = onLibraryChanged(() => {
+      loadMatches();
       loadPlayers();
       loadMapList();
     });
