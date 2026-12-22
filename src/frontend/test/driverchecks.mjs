@@ -1054,7 +1054,12 @@ export const EXPECTED = {
   // resets section X2's library-changed record so section X's still-mounted
   // replay cannot count its own analysis refetch here. Measured by a plain
   // run (591 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 590,
+  // replay 590 → 618 (2026-12-22, the late voice index): +10 section VL — the voice
+  // index parked until after every canvas stage, resolved and rejected in turn; the
+  // controls stay disabled while it is outstanding and the replay starts once it
+  // settles (the cold-open hang fix in progressive.js onSettle). Measured by a plain
+  // run (618 executed `ok` lines, ALL PASS).
+  'replay.dom.mjs': 618,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

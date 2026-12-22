@@ -2663,7 +2663,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // Re-arm the progress subscription on THIS entry: the $effect above may
       // have run before load() existed (it would then have found no memo).
       preloadArm++;
-      const reads = progressive({ isCurrent: () => live, errText });
+      // onSettle re-checks the engine start after EVERY slot settles (value,
+      // nodata, failed, or a child settled by its parent). The per-apply
+      // maybeStart calls below cover only the value path: a voice index or a
+      // sound read that settles nodata or fails never reaches them, and a cold
+      // open can leave one of those as the last canvas stage.
+      const reads = progressive({ isCurrent: () => live, errText, onSettle: () => maybeStart() });
       const surface = (msg) => {
         if (!live || loadError) return;
         loadError = msg;

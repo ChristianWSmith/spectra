@@ -20,6 +20,13 @@
 //   reads.each(names, (n) => n, (n) => spectra.metric(n), { apply: (read, slot) => ... });
 //
 // Callers keep their own $state: apply writes it (assign a new Map or value so Svelte sees the change).
+//
+// onSettle(slot) is the one hook that sees EVERY terminal transition, whatever the path: a value, a nodata
+// value, a failure, and a child that settles without a fetch (its parent had no value or failed). apply and
+// fail are per-slot and not called on every path (a failed slot with no fail handler, or a child settled
+// by its parent's failure, never reaches apply), so a gate that must re-check after any settle (Replay's
+// engine start) hangs off onSettle, not off apply. It runs after the slot's own callbacks and its children
+// have been launched or settled, and only while isCurrent() holds.
 
 import { isOwnerGone } from './componentruntime/owner.js';
 
@@ -28,7 +35,7 @@ const defaultErrText = (e) => (e && e.message) || String(e);
 
 // progressive(options) makes a slot set. isCurrent says whether a result still matters (default: always);
 // errText turns a rejection into the failed slot's error string.
-export function progressive({ isCurrent = () => true, errText = defaultErrText } = {}) {
+export function progressive({ isCurrent = () => true, errText = defaultErrText, onSettle = null } = {}) {
   const slots = new Map();
 
   // start runs a slot's fetch with the parent's value (when it has one) and settles the slot. Failure is a
@@ -54,6 +61,7 @@ export function progressive({ isCurrent = () => true, errText = defaultErrText }
     slot.state = slot.nodata(value) ? 'nodata' : 'value';
     slot.apply?.(value, slot);
     launchChildren(slot);
+    onSettle?.(slot);
   }
 
   function fail(slot, e) {
@@ -65,6 +73,7 @@ export function progressive({ isCurrent = () => true, errText = defaultErrText }
     slot.state = 'failed';
     slot.onFail?.(slot.error, slot);
     failChildren(slot);
+    onSettle?.(slot);
   }
 
   // Children of a slot that has settled: a value starts them, a failure or a no-data value settles them.
@@ -102,6 +111,7 @@ export function progressive({ isCurrent = () => true, errText = defaultErrText }
       child.apply?.(null, child);
       launchChildren(child);
     }
+    onSettle?.(child);
   }
 
   // makeSlot builds one slot and attaches it to its parent: a settled parent starts or settles it at once.

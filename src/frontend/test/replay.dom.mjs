@@ -654,7 +654,18 @@ export const getScoreboard = () => Promise.resolve([]);
 export const getVoicePresence = () => Promise.resolve(globalThis.__voicePresence ?? null);
 export const getVoicePlayers = () => Promise.resolve([]);
 export const getVoiceLanes = () => Promise.resolve(null);
-export const getVoiceIndex = () => Promise.resolve(null);
+// Section VL's late-voice fixture: with globalThis.__voiceIndexGate set to
+// true, the read parks until the section releases it (the voice index then
+// settles LAST, after every other canvas stage) and the section decides how
+// it resolves (a value, or a rejection that the view fail-softs).
+export const getVoiceIndex = () => {
+  if (globalThis.__voiceIndexGate === true) {
+    return new Promise((resolve, reject) => {
+      globalThis.__voiceIndexRelease = { resolve, reject };
+    });
+  }
+  return Promise.resolve(null);
+};
 export const voiceWavURL = () => '';
 export const extractIcons = () => Promise.resolve({ ok: false });
 // Saved landmark filters are Replay-owned prefs now (lib/replay/prefs.js): the
@@ -6682,6 +6693,85 @@ console.log('X3. spatial-audio change: the open replay subscribes once and relea
     globalThis.__spatialListeners.length === 0,
     `listeners=${globalThis.__spatialListeners.length}`,
   );
+}
+
+// --- VL. a voice index that settles LAST still starts the engine -------------
+// maybeStart (Replay.svelte) starts the engine once every CANVAS_STAGES slot has
+// settled. The voice index is a canvas stage whose read can settle after all the
+// others (a cold open: no warm memo). Its outcome must re-check the start: the
+// replay is ready (controls enabled, canvas up) whether the read resolves with an
+// index or rejects (the view fail-softs a voice read to no voice, never an error).
+// The read is parked by globalThis.__voiceIndexGate until this section releases it,
+// so it is provably the last settle; before the release the controls stay disabled.
+console.log('VL. a voice index that settles LAST starts the engine (resolve and reject)');
+{
+  const settleVL = async () => {
+    for (let i = 0; i < 10; i++) await sleep();
+  };
+  const mountVL = async (name) => {
+    const tgt = document.createElement('div');
+    document.body.appendChild(tgt);
+    const src = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+    const out = join(dir, `harnessVL${name}.js`);
+    svelteCompile(src, `harnessVL${name}.svelte`, out);
+    const m = await import(pathToFileURL(out).href);
+    resetReplayPreload();
+    const inst = mount(m.default, { target: tgt });
+    return { tgt, inst };
+  };
+  const playVL = (t) =>
+    [...t.querySelectorAll('button')].find((b) => /^(Play|Pause)$/.test(b.getAttribute('aria-label') || ''));
+  const readyVL = (t) => !!playVL(t) && !playVL(t).disabled && !!t.querySelector('#rp-seek-back') && !t.querySelector('#rp-seek-back').disabled;
+
+  for (const outcome of ['resolve', 'reject']) {
+    globalThis.__voicePresence = { hasVoice: true };
+    globalThis.__voiceIndexGate = true;
+    globalThis.__voiceIndexRelease = null;
+    const errVL0 = errors.length;
+    const { tgt, inst } = await mountVL(outcome);
+    await settleVL();
+    check(
+      `VL-${outcome}: the voice index read is issued and still outstanding`,
+      !!globalThis.__voiceIndexRelease,
+      String(!!globalThis.__voiceIndexRelease),
+    );
+    check(
+      `VL-${outcome}: the controls stay disabled while the voice index is outstanding`,
+      !readyVL(tgt),
+      `ready=${readyVL(tgt)}`,
+    );
+    if (outcome === 'resolve') {
+      globalThis.__voiceIndexRelease.resolve({ players: [], windows: null, lanes: null });
+    } else {
+      globalThis.__voiceIndexRelease.reject(new Error('harness: voice index failed'));
+    }
+    await settleVL();
+    check(
+      `VL-${outcome}: the replay starts once the voice index settles last (controls enabled)`,
+      readyVL(tgt),
+      `play=${playVL(tgt) ? playVL(tgt).disabled : 'absent'} seekBack=${tgt.querySelector('#rp-seek-back')?.disabled}`,
+    );
+    check(
+      `VL-${outcome}: the canvas is mounted with no load error shown`,
+      !!tgt.querySelector('.replay-stage canvas') && !tgt.querySelector('.error'),
+      tgt.querySelector('.error') ? tgt.querySelector('.error').textContent : 'no canvas',
+    );
+    check(
+      `VL-${outcome}: no runtime error from the late settle`,
+      errors.length === errVL0,
+      errors.slice(errVL0).map((e) => e.message).join(' | '),
+    );
+    unmount(inst);
+    tgt.remove();
+    await sleep();
+  }
+  globalThis.__voiceIndexGate = false;
+  globalThis.__voiceIndexRelease = null;
+  delete globalThis.__voicePresence;
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
