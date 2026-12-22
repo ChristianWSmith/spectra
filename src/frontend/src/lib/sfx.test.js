@@ -3089,11 +3089,19 @@ test('prefSpatial: an unset key (null or undefined) is Attenuated by default', (
   assert.equal(prefSpatial(undefined), 'attenuated');
 });
 
-test('prefSpatial: a stored value is kept as stored (off stays off, anything else is off)', () => {
+test('prefSpatial: a stored string is kept as stored (off stays off, anything else is off)', () => {
   assert.equal(prefSpatial('attenuated'), 'attenuated');
   assert.equal(prefSpatial('off'), 'off');
   assert.equal(prefSpatial('Attenuated'), 'off');
-  assert.equal(prefSpatial(true), 'off');
+});
+
+// The Wails transport returns {} for a nil Go value, so a missing key can arrive as an object.
+// Only a string is a stored value; every non-string is unset and reads as Attenuated.
+test('prefSpatial: a non-string (an object, a number, a boolean) is unset and reads as Attenuated', () => {
+  assert.equal(prefSpatial({}), 'attenuated');
+  assert.equal(prefSpatial(null), 'attenuated');
+  assert.equal(prefSpatial(true), 'attenuated');
+  assert.equal(prefSpatial(0), 'attenuated');
 });
 
 // --- item landings (the DROPS bus) -------------------------------------------
