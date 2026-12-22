@@ -1494,6 +1494,20 @@ test('c4BeepGroup: deterministic site → tone key — an unknown site is silenc
 // resume() unless the test parks it in 'blocked' (pending promise —
 // the autoplay policy) or 'broken' (REJECTS — a dead audio device).
 let resumeMode = 'running';
+// An AudioParam stand-in: the value plus the scheduling calls sfx.js's attenuation makes.
+function fakeParam() {
+  return {
+    value: 0,
+    cancelScheduledValues() {},
+    setValueAtTime(v) {
+      this.value = v;
+    },
+    setTargetAtTime(v) {
+      this.value = v;
+    },
+  };
+}
+
 class FakeAudioContext {
   constructor() {
     this.state = 'suspended';
@@ -1504,12 +1518,16 @@ class FakeAudioContext {
     FakeAudioContext.last = this;
   }
   createGain() {
-    const g = { gain: { value: 0 }, bus: null };
+    const g = { gain: fakeParam(), bus: null };
     g.connect = (n) => {
       g.bus = n;
     };
     this.gains.push(g);
     return g;
+  }
+  // The attenuation pair's lowpass (replay/sfx.js makeAtten): Attenuated mode builds one per source.
+  createBiquadFilter() {
+    return { type: '', Q: fakeParam(), frequency: fakeParam(), connect() {}, disconnect() {} };
   }
   createBufferSource() {
     const ctx = this;
@@ -3102,6 +3120,58 @@ test('prefSpatial: a non-string (an object, a number, a boolean) is unset and re
   assert.equal(prefSpatial(null), 'attenuated');
   assert.equal(prefSpatial(true), 'attenuated');
   assert.equal(prefSpatial(0), 'attenuated');
+});
+
+// An array is an object to typeof, so it is unset too (the transport never sends one, but the guard is typeof).
+test('prefSpatial: an array (empty or with items) is unset and reads as Attenuated', () => {
+  assert.equal(prefSpatial([]), 'attenuated');
+  assert.equal(prefSpatial(['off']), 'attenuated');
+});
+
+// The empty string IS a string, so it is a stored value, and normalizeSpatialMode's exact match
+// reads it as Off (only the exact 'attenuated' string is Attenuated). Pinned as the code stands.
+test('prefSpatial: an empty stored string is a value, not unset, so it reads as Off', () => {
+  assert.equal(prefSpatial(''), 'off');
+});
+
+// setSpatialMode (the live Settings change) takes the same exact-match rule: anything but
+// 'attenuated' turns the engine's spatial attenuation off, and Off never reads the player sample.
+test('engine: setSpatialMode is exact-match: only "attenuated" reads the player sample; anything else is Off', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine } = await makeSfx();
+    let reads = 0;
+    sfx.setSpatialView({
+      project: () => ({ x: 0, y: 0 }),
+      size: () => ({ w: 100, h: 100 }),
+      playerPos: () => {
+        reads++;
+        return { x: 0, y: 0, z: 0 };
+      },
+      slotOf: () => 0,
+      frameOf: (t) => t,
+    });
+    // Each mode gets its own step at its own tick, so the engine's played-cue bookkeeping never
+    // suppresses a later window.
+    const modes = ['attenuated', 'Attenuated', 'ATTENUATED', 'on', ''];
+    sfx.setSoundEvents(modes.map((_, i) => ({ tick: 1000 + i * 1000, kind: 'step', material: 'Gravel', teamPrefix: '', steamId: 'steamA' })));
+    const playStep = (mode, i) => {
+      sfx.setSpatialMode(mode);
+      reads = 0;
+      const t = 1000 + i * 1000;
+      engine.emit({ playing: true, speed: 1, tick: t - 5 });
+      engine.emit({ playing: true, speed: 1, tick: t + 10 });
+      return reads;
+    };
+    assert.ok(playStep('attenuated', 0) > 0, 'control: Attenuated samples the player position');
+    for (let i = 1; i < modes.length; i++) {
+      assert.equal(playStep(modes[i], i), 0, `${JSON.stringify(modes[i])} never reads the player sample`);
+    }
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
 });
 
 // --- item landings (the DROPS bus) -------------------------------------------
