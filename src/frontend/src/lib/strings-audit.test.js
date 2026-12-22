@@ -334,7 +334,6 @@ const HINT_KEYS = {
   'analysisrules.aimEngageHint': 'hint beside the aim engagement window field (what counts as an engagement, default)',
   'analysisrules.aimConeHint': 'hint beside the aim shot cone field (which shots count toward time to first shot, default)',
   'analysisrules.aimGraceHint': 'hint beside the aim kill grace field (what kill counts inside an encounter, default)',
-  'analysisrules.visCostNote': 'footnote under the Visibility group: what a denser grid costs (the N-squared cost note)',
   'analysisrules.visRequiredHint': 'hint beside the points-required field (what counts, cap per view, default)',
   'analysisrules.visMinHint': 'hint beside the minimum visible duration field (what counts, 0 = off, default)',
   'analysisrules.visGapHint': 'hint beside the gap tolerance field (what merges, 0 = off, default)',

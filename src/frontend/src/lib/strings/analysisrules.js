@@ -62,8 +62,6 @@ export const analysisrules = {
   unitPointsPerEdge: 'points per edge',
   unitPoints: 'points',
   unitTicks: 'ticks',
-  visCostNote:
-    'Cost grows with the grid density squared: a grid of 3 points per edge takes roughly 1.5 to 2 times as long to build as the default 2. Saving recomputes analyzed matches.',
   visGridLabel: 'Visibility grid (points per edge)',
   visGridHint: 'Points on each visible face of a player box, from 2 to 5 (default 2).',
   visRequiredLabel: 'Points required',

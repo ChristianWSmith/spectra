@@ -617,7 +617,6 @@
                cost note says what a denser grid costs. -->
           <section class="ap-group ap-vis-group" aria-labelledby="ap-vis-head">
             <h3 id="ap-vis-head" class="ap-group-head">{S.analysisrules.visHeading}</h3>
-            <p class="muted ap-hint ap-vis-note">{S.analysisrules.visCostNote}</p>
             <div class="ap-fields">
               <div class="field-col ap-field">
                 {@render fieldHead('ap-vis-grid', S.analysisrules.visGridLabel, S.analysisrules.visGridHint)}
