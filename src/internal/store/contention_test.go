@@ -89,7 +89,7 @@ type probeReport struct {
 
 // TestContentionProbe measures the contention on the store's single write
 // handle: one goroutine re-runs the import's analyze pass
-// (analytics.ComputeContextProgress) for every match in turn while
+// (analytics.ComputeContextDeferCareer) for every match in turn while
 // probeReaders reader goroutines loop GetMetricValuesForMatchBatch over
 // every enabled match-grain builtin metric for every match — one metric id
 // per call, so the loop yields a latency distribution instead of a single
@@ -278,10 +278,10 @@ func TestContentionProbe(t *testing.T) {
 			t.Fatalf("round %d SetMatchStatus: %v", rounds, err)
 		}
 		passStart := time.Now()
-		if err := analytics.ComputeContextProgress(context.Background(), st, matchID, cfg, nil); err != nil {
+		if err := analytics.ComputeContextDeferCareer(context.Background(), st, matchID, cfg, nil); err != nil {
 			close(stop)
 			wg.Wait()
-			t.Fatalf("round %d ComputeContextProgress: %v", rounds, err)
+			t.Fatalf("round %d ComputeContextDeferCareer: %v", rounds, err)
 		}
 		passMs = append(passMs, float64(time.Since(passStart).Microseconds())/1000)
 	}
