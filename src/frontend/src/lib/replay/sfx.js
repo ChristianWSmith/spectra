@@ -324,11 +324,13 @@ export const MUTE_DEFAULTS = {
 };
 
 // prefMute reads one saved mute: a boolean is used as stored, anything else is the bucket's default.
-// Spatial audio mode (frontend-owned kvstore key). Attenuated is the default: an unset key (null or
-// undefined) reads as Attenuated; any stored value goes through normalizeSpatialMode.
+// Spatial audio mode (frontend-owned kvstore key). Attenuated is the default. Only a stored string
+// counts as a value: anything else (null, undefined, a number, a boolean, an object) is unset and
+// reads as Attenuated. The Wails transport returns {} for a nil Go value (a missing key), so an
+// object must not fall through to normalizeSpatialMode, which would read it as Off.
 export const SPATIAL_PREF = 'spatial_audio';
 export function prefSpatial(v) {
-  if (v === null || v === undefined) return SPATIAL_MODE.ATTENUATED;
+  if (typeof v !== 'string') return SPATIAL_MODE.ATTENUATED;
   return normalizeSpatialMode(v);
 }
 

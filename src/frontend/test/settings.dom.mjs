@@ -775,6 +775,18 @@ console.log('H0b. row descriptions sit behind info popovers; Attenuation is an O
   spatialBtn('On').click();
   await sleep(20);
   check('choosing On writes spatial_audio = attenuated', spatialBtn('On').getAttribute('aria-pressed') === 'true' && spatialSets().at(-1)?.args[1] === 'attenuated', JSON.stringify(spatialSets()));
+  // A missing key can arrive as {} (the Wails transport's encoding of a nil Go value): it still reads as On.
+  const priorGetPref = bindings.handlers.GetPref;
+  bindings.handlers.GetPref = (key) => (key === 'spatial_audio' ? {} : null);
+  const tSpatial = document.createElement('div');
+  document.body.appendChild(tSpatial);
+  const instSpatial = mount(mod.default, { target: tSpatial, props: { openDocs: () => {} } });
+  await sleep(150);
+  const emptyObjOn = [...tSpatial.querySelectorAll('[role="group"][aria-label="Attenuation"] button')].find((b) => b.textContent.trim() === 'On');
+  check('a missing spatial key that resolves as {} still shows On pressed', emptyObjOn?.getAttribute('aria-pressed') === 'true', String(emptyObjOn?.getAttribute('aria-pressed')));
+  unmount(instSpatial);
+  tSpatial.remove();
+  bindings.handlers.GetPref = priorGetPref;
 }
 
 console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyph, the remove row goes icon-only)');
