@@ -241,9 +241,6 @@ func TestDropCollinear(t *testing.T) {
 
 // TestDropCollinearRepeatedVertex: a repeated consecutive vertex is one corner, not zero.
 func TestDropCollinearRepeatedVertex(t *testing.T) {
-	t.Skip("BUG (not fixed in this batch): dropCollinear drops BOTH copies of a repeated consecutive vertex " +
-		"(each copy's neighbour equals it, so cross == 0). Failing assertion: " +
-		"dropCollinear([(0,0),(0,0),(10,0),(10,10)]) = [(10,0),(10,10)], want the 3 distinct corners (len 3).")
 	got := dropCollinear([][2]float64{{0, 0}, {0, 0}, {10, 0}, {10, 10}})
 	if len(got) != 3 {
 		t.Errorf("repeated (0,0): dropCollinear = %v, want the 3 distinct corners", got)

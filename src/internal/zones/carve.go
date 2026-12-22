@@ -545,6 +545,19 @@ func signedArea(poly [][2]float64) float64 {
 }
 
 func dropCollinear(verts [][2]float64) [][2]float64 {
+	// Collapse repeated consecutive vertices (including a wrap-around repeat) to one copy first;
+	// otherwise each copy's neighbour equals it and the cross product is 0, dropping both.
+	var uniq [][2]float64
+	for _, p := range verts {
+		if len(uniq) > 0 && uniq[len(uniq)-1] == p {
+			continue
+		}
+		uniq = append(uniq, p)
+	}
+	for len(uniq) > 1 && uniq[0] == uniq[len(uniq)-1] {
+		uniq = uniq[:len(uniq)-1]
+	}
+	verts = uniq
 	n := len(verts)
 	var out [][2]float64
 	for i, p := range verts {
