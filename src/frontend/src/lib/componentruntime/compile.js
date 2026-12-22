@@ -395,7 +395,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     KIND_GROUPS: 'the kind selector’s groups: core kinds, then grenade thrown, then detonation',
     zoneRegion: 'a zones-radar click’s region as a bbox: the zone’s drawn loops (region plus holes) and their bounds, or null',
     zoneDrill: 'a zone click’s region drill: { bbox, filter } from the heatmap settings and a zone, or null (the arrival filter a heatmap click would send for that region)',
-    ZoneEvents: 'the heat-events list popup of a zone click: scope (career or map), the request { kind, box, filter } and the close (a component)',
+    ZoneEvents: 'the heat-events list popup of a zone click: scope (career, map or match), the request { kind, box, filter } and the close (a component)',
     filterKey: 'the key a generated raster’s controls are compared under (the dirty gate)',
     teamIdsFor: 'the steamIds of the roster rows on a chosen final side (bots included); undefined when no team is picked',
     fetchFilter: 'the fetch filter for one Generate: round range, player, side, team list and the floor’s z band',

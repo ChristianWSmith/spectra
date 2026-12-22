@@ -6,7 +6,7 @@
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
-  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, onAssetsChanged } from '../services.js';
+  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, getMatchHeatmapEvents, onAssetsChanged } from '../services.js';
   import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
@@ -33,8 +33,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
   //   onRegion      (bbox, value, source, filter) => void, optional (the Match card: the replay)
-  //   listScope     the scope a drag or click lists the events of, optional (Profile and Maps: a popup
-  //                 table, no navigation). {kind:'career', steamId, window, map, side} or {kind:'map', map}
+  //   listScope     the scope a drag or click lists the events of, optional: a popup table, no
+  //                 navigation (Profile, Maps and the Match view). {kind:'career', steamId, window, map, side},
+  //                 {kind:'map', map} or {kind:'match', matchId}
   //   showMap       the radar, the floor selector, the zone outlines and the pack note
   //   showTeam      the team selector; showPlayer the player selector
   //   kindGroups    the kind selector's groups (default: every kind; the Profile
@@ -438,9 +439,11 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     const filter = listFilter();
     try {
       const rows =
-        listScope.kind === 'career'
-          ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box, LIST_PAGE_SIZE, offset)
-          : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box, LIST_PAGE_SIZE, offset);
+        listScope.kind === 'match'
+          ? await getMatchHeatmapEvents(listScope.matchId, kindNow, filter, box, LIST_PAGE_SIZE, offset)
+          : listScope.kind === 'career'
+            ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box, LIST_PAGE_SIZE, offset)
+            : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box, LIST_PAGE_SIZE, offset);
       if (seq === listSeq) listResult = rows;
     } catch (e) {
       if (seq === listSeq) listError = errText(e);

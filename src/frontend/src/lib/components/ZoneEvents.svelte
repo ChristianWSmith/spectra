@@ -1,15 +1,17 @@
 <script>
-  // ZoneEvents — the heat-events list popup a zone click opens on the Profile and
-  // Maps Zones panels. It is the list HeatmapCard's region drill opens (the same
-  // getCareerHeatmapEvents / getMapHeatmapEvents read, paged, HeatEventsPreview as
-  // the popup), fed a zone's region (zoneDrill / zoneRegion) instead of a drawn box.
+  // ZoneEvents — the heat-events list popup a zone click opens on the Profile, Maps and
+  // Match Zones panels. It is the list HeatmapCard's region drill opens (the same
+  // getCareerHeatmapEvents / getMapHeatmapEvents / getMatchHeatmapEvents read, paged,
+  // HeatEventsPreview as the popup), fed a zone's region (zoneDrill / zoneRegion) instead
+  // of a drawn box.
   //
-  //   scope    { kind:'career', steamId, window, map, side } or { kind:'map', map }
+  //   scope    { kind:'career', steamId, window, map, side }, { kind:'map', map } or
+  //            { kind:'match', matchId }
   //   request  { kind, box, filter } of the click; a NEW object opens the popup at
   //            its first page. null = nothing requested, nothing shown.
   //   spectra  the frame's service handle (the popup's own open-replay path)
   import { untrack } from 'svelte';
-  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents } from '../services.js';
+  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, getMatchHeatmapEvents } from '../services.js';
   import HeatEventsPreview from './HeatEventsPreview.svelte';
 
   let { spectra, scope, request = null } = $props();
@@ -36,9 +38,11 @@
     result = null;
     const s = scope;
     const rows =
-      s.kind === 'career'
-        ? getCareerHeatmapEvents(s.steamId, s.window, s.map, s.side, req.kind, req.filter, req.box, PAGE, off)
-        : getMapHeatmapEvents(s.map, req.filter.team || 'all', req.kind, req.filter, req.box, PAGE, off);
+      s.kind === 'match'
+        ? getMatchHeatmapEvents(s.matchId, req.kind, req.filter, req.box, PAGE, off)
+        : s.kind === 'career'
+          ? getCareerHeatmapEvents(s.steamId, s.window, s.map, s.side, req.kind, req.filter, req.box, PAGE, off)
+          : getMapHeatmapEvents(s.map, req.filter.team || 'all', req.kind, req.filter, req.box, PAGE, off);
     rows
       .then((r) => {
         if (id === seq) result = r;

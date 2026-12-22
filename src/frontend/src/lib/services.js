@@ -946,6 +946,19 @@ export function getMapHeatmapEvents(mapName, side, kind, filter, box, limit = 0,
     ),
   );
 }
+// getMatchHeatmapEvents lists the events inside a world box of one match
+// (MatchService.GetMatchHeatmapEvents): the rows the match's own heatmap plots, admitted by
+// the same rule. box is {minX, minY, maxX, maxY}; limit caps the page (backend default when
+// 0), offset skips that many of the ordered rows. An unanalysed match gives an empty list.
+// Drainer-routed (match unit) and runWork('heatmap') like getMapHeatmapEvents.
+export function getMatchHeatmapEvents(matchId, kind, filter, box, limit = 0, offset = 0) {
+  return runWork(
+    'heatmap',
+    metricValues.readRecordIn(`match:${matchId}`, 'GetMatchHeatmapEvents', { kind, filter: filter || {}, box, limit, offset }, () =>
+      MatchService.GetMatchHeatmapEvents(matchId, kind, filter || {}, box, limit, offset),
+    ),
+  );
+}
 // The zone-value reads (zonevalues.go — the Positioning → Zones panels' data
 // layer): mechanism-identical to the heatmap trio above. One HeatmapFilter
 // predicate set admitted SERVER-side (round range, player, side at round,

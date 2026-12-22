@@ -31,7 +31,7 @@
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
     seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
-    zoneDrill, heatRegionTakesBBox, openReplay, matchTab, zoneRasterName,
+    zoneDrill, zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -112,21 +112,21 @@
   // The metric catalog (the figure's format): an empty Map until it lands.
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
 
-  // A zone click opens the replay filtered to that zone's events: the SAME arrival the
-  // Heatmaps tab's region click sends for this region and these settings (zoneDrill =
-  // heatRegionFilter's projection of the rendered kind, no cell pad). The rendered kind
-  // decides the categories: an HE detonation shows no kills, K/D shows no util throws.
+  // A zone click opens the results set (the full-screen list, ZoneEvents) for that zone's events,
+  // the same as the Maps and Profile zone click: the region's box and the filter the heatmap's
+  // region click would send (zoneDrill = heatRegionFilter's projection of the rendered kind, no
+  // cell pad). The rendered kind decides the rows: an HE detonation lists no kills, K/D lists
+  // kills and deaths. A row in the popup opens the replay at its tick; the click does not navigate.
+  let zoneRequest = $state(null);
   function onZoneRegion(zone, kindNow) {
     if (!context.matchId || !heatRegionTakesBBox(kindNow)) return;
+    const box = zoneRegion(zone);
     const drill = zoneDrill(
       { kind: kindNow, player, team, roundFrom, roundTo, steamIds: teamIdsFor(roster, finalTeam) },
       zone,
     );
-    if (!drill) return;
-    openReplay(spectra, context.matchId, {
-      filter: { ...drill.filter, bbox: drill.bbox },
-      back: matchTab(context.matchId, 'positioning') + '/zones',
-    });
+    if (!box || !drill) return;
+    zoneRequest = { kind: kindNow, box, filter: drill.filter };
   }
 
   // The map's active zone set: the zones of the radar, in the set's own order. SUBSCRIBED
@@ -289,6 +289,7 @@
       <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
     {:else}
       <ZonesRadar {map} {zoneMeta} {unit} {subject} kind={shownKind} format={shownFormat} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
+      <ZoneEvents spectra={spectra} scope={{ kind: 'match', matchId: context.matchId }} request={zoneRequest} />
       <!-- The floating cluster — the heatmap card's own arrangement (Generate
            always, Save image gated on a generated read AND the bridged canvas,
            Clear to its left), with the one status line above the buttons. It is
