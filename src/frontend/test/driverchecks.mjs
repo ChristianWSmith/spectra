@@ -1856,7 +1856,9 @@ export const EXPECTED = {
   // utility-library 0 → 15 (2026-12-21, slice 2 of the utility library): the detail popup's
   // Details button, the snapshot fields, the stale and missing notices, the undetonated notice
   // and the Replay tab's mount (a plain run: 15 ok lines, exit 0, no FAIL/UNCAUGHT).
-  'utility-library.dom.mjs': 15,
+  // 15 → 74 (utility sound popup): the popup volume and mute control's persistence (7 checks)
+  // and the rest of the harness's checks (a plain run: 74 ok lines, exit 0, no FAIL/UNCAUGHT).
+  'utility-library.dom.mjs': 74,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

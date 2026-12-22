@@ -12,10 +12,12 @@
   import { createEngine } from '../replay/engine.js';
   import { createRenderer } from '../replay/renderer.js';
   import { pushWorldToRenderer } from '../replay/world.js';
+  import { createSfxEngine, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget, utilityReplayScreenScale } from '../replay/utilitywindow.js';
   import { normTickRate } from '../fmt.js';
-  import { errText } from '../services.js';
+  import { errText, getPref } from '../services.js';
+  import UtilityReplayVolume from './UtilityReplayVolume.svelte';
 
   let { matchId, throwTick, detTick, thrower } = $props();
 
@@ -28,6 +30,8 @@
 
   let engine = null;
   let renderer = null;
+  // The popup's sound: the utility sounds only (sfx.js on the isolated utility rows).
+  let sfx = null;
   // The map's world units per image px (the pack transform's scale): the fixed zoom is derived from it.
   let mapScale = 1;
   // The camera's follow state: the thrower's slot until the throw, then the utility's flight (no
@@ -57,6 +61,8 @@
     renderer = null;
     follow = null;
     followUtility = null;
+    if (sfx) sfx.destroy();
+    sfx = null;
     if (engine) engine.destroy();
     engine = null;
   }
@@ -76,12 +82,14 @@
         status = 'empty';
         return;
       }
-      const [meta, data, pack, world, icons] = await Promise.all([
+      const [meta, data, pack, world, icons, savedVol, savedMute] = await Promise.all([
         stages.meta,
         stages.positions,
         stages.pack,
         stages.world,
         loadIconSet(),
+        getPref('utility_volume').catch(() => null),
+        getPref(MUTE_PREFS.utility).catch(() => null),
       ]);
       if (!live) return;
       if (!meta || !meta.hasSidecar || !data || !data.frames) {
@@ -112,6 +120,15 @@
       mapScale = pack && pack.transform && pack.transform.scale > 0 ? pack.transform.scale : 1;
       const iso = isolateWorld(world, { from: win.from, to: win.to, thrower: String(thrower) });
       pushWorldToRenderer(renderer, iso, null);
+      // The sound: the utility bus only. Only the window's utility sound rows reach the engine (no
+      // setSoundEvents, setBullets, setTeams, setSpatialView or setDecoyPlan), so no gun, footstep,
+      // announcer or C4 cue can play. The volume and mute are the saved utility prefs, the same ones
+      // Settings and the regular replay read; the popup's own control changes them live.
+      sfx = createSfxEngine({ engine, matchId, onError: () => {} });
+      sfx.setLandmarks(iso ? iso.soundRows : []);
+      sfx.setRounds(null);
+      sfx.setUtilityVolume(prefVolume(savedVol));
+      sfx.setMuted('utility', prefMute(savedMute, 'utility'));
       // No flight track for this throw: the thrower stays followed for the whole loop.
       const flight = utilityFlightTrack(iso && iso.tracks, throwTick);
       const loop = { throwTick, to: win.to };
@@ -191,6 +208,9 @@
       aria-label={playing ? S.replay.pause : S.replay.play}
       title={playing ? S.replay.pauseSpace : S.replay.playSpace}
       onclick={toggle}><span class="codicon {playing ? 'codicon-debug-pause' : 'codicon-play'}" aria-hidden="true"></span></button>
+    <div class="utility-replay-volume">
+      <UtilityReplayVolume {sfx} />
+    </div>
   {/if}
 </div>
 
@@ -217,5 +237,11 @@
     bottom: 0.75rem;
     left: 50%;
     transform: translateX(-50%);
+  }
+  /* The popup's utility volume and mute, bottom-right over the radar (small, out of the play control's way). */
+  .utility-replay-volume {
+    position: absolute;
+    bottom: 0.75rem;
+    right: 0.75rem;
   }
 </style>

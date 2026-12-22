@@ -2209,6 +2209,73 @@ test('engine: fire cues play on the utility bus through the guarded window', asy
   }
 });
 
+// The POPUP's utility-only feed (UtilityThrowReplay → isolateWorld's soundRows): the engine gets
+// ONLY the window's utility sound rows, and every cue it plays rides the utility bus (the 2nd gain).
+// Nothing else is fed (no kill, bomb, footstep, round or bullet rows), so no gun, footstep,
+// announcer or C4 source may start. The bounce and the fire-cue pair are in the feed.
+test('engine: a utility-only feed plays the utility bus alone (throw, detonation, bounce, extinguish)', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch(manifestWithUrl('HE Grenade throw', '/api/sounds/he_throw.wav'));
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setLandmarks([
+      { kind: 'grenade_throw', bucket: 'throw', weapon: 'HE Grenade', tick: 995 },
+      { kind: 'grenade', bucket: 'he', weapon: 'HE Grenade', tick: 1000 },
+      { kind: 'grenade_bounce', bucket: 'bounce', weapon: 'HE Grenade', tick: 1002 },
+      { kind: 'extinguish', bucket: '', tick: 1003 },
+      { kind: 'fade_out', bucket: '', tick: 1003 },
+    ]);
+    sfx.setRounds(null);
+    engine.emit({ playing: true, speed: 1, tick: 990 }); // first draw → seed (jump)
+    // Ordinary steps (under the 0.3 s gap-jump bound): the throw and detonation, then the bounce and fire pair.
+    engine.emit({ playing: true, speed: 1, tick: 1000 });
+    engine.emit({ playing: true, speed: 1, tick: 1008 });
+    const urls = ctx.sources.map((s) => s.buffer && s.buffer.url);
+    for (const want of ['/api/sounds/he_throw.wav', '/api/sounds/hegrenade_detonate_02.wav',
+      '/api/sounds/he_bounce-1.wav', '/api/sounds/molotov_extinguish.wav', '/api/sounds/fire_loop_fadeout_01.wav']) {
+      assert.ok(urls.includes(want), `${want} plays`);
+    }
+    assert.ok(ctx.sources.length > 0);
+    assert.ok(ctx.sources.every((s) => s.bus === ctx.gains[1]), 'every started source rides the utility bus only');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+// The utility volume and mute the popup and the regular replay share: setUtilityVolume and
+// setMuted('utility') scale and silence the bounce and fire cues (they ride the utility bus).
+test('engine: utility mute silences the bounce and fire cues; the utility fader scales them', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    const rows = () => [
+      { kind: 'grenade_bounce', bucket: 'bounce', weapon: 'HE Grenade', tick: 1000 },
+      { kind: 'extinguish', bucket: '', tick: 1100 },
+    ];
+    sfx.setLandmarks(rows());
+    sfx.setRounds(null);
+    sfx.setMuted('utility', true);
+    engine.emit({ playing: true, speed: 1, tick: 990 });
+    engine.emit({ playing: true, speed: 1, tick: 1005 });
+    assert.equal(ctx.gains[1].gain.value, 0, 'muted utility bus is silent');
+    const muted = ctx.sources.length;
+    sfx.setMuted('utility', false);
+    sfx.setUtilityVolume(0.8);
+    const loud = ctx.gains[1].gain.value;
+    sfx.setUtilityVolume(0.4);
+    const quiet = ctx.gains[1].gain.value;
+    assert.ok(loud > 0 && Math.abs(loud / quiet - 2) < 1e-9, 'the utility fader scales the bus linearly');
+    // Ordinary steps (under the 0.3 s gap-jump bound): the extinguish at 1100 is crossed in play.
+    for (let t = 1020; t <= 1110; t += 15) engine.emit({ playing: true, speed: 1, tick: t });
+    assert.ok(ctx.sources.length > muted, 'the unmuted extinguish cue plays');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
 // The HEADSHOT kill cues through the REAL play path: kill rows with the
 // victimHelmet stamp → rebuildCues → (prevTick, curTick] → playGroup on
 // the GUNS bus, with the unknown-helmet row silent and a forward JUMP
