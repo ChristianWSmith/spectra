@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"log"
 
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
@@ -20,6 +21,12 @@ import (
 // seal (and drained by Drain) or refused (and its caller told).
 func (s *Store) Seal() {
 	if s.w != nil {
+		// The owed career rebuild is applied before admission closes: a
+		// Derived op still pending at the drain is discarded, and the
+		// dirty players' rollup and invalidation would be lost.
+		if err := s.flushCareerAndWait(); err != nil {
+			log.Printf("store: seal: career rollup not flushed: %v", err)
+		}
 		s.w.Seal()
 	}
 }
@@ -31,6 +38,19 @@ func (s *Store) Seal() {
 func (s *Store) TrySeal() bool {
 	if s.w == nil {
 		return true
+	}
+	// An owed career rebuild must be applied before the seal, and the
+	// fast path cannot wait for it: enqueue it and report not sealed, so
+	// the caller takes the blocking Seal, which waits for it.
+	if err := s.flushCareer(); err != nil {
+		log.Printf("store: try seal: career rollup not flushed: %v", err)
+		return false
+	}
+	s.careerMu.Lock()
+	owed := s.careerQueue.tk.State() == writeback.StatePending
+	s.careerMu.Unlock()
+	if owed {
+		return false
 	}
 	return s.w.TrySeal()
 }

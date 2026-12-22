@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -428,12 +429,20 @@ type metricsExec interface {
 // on the transaction as the race backstop.
 type fencedReads struct{ s *Store }
 
+// The reads of an admission build run inside Admit's gate, so they fence
+// raw: a deferred career flush would re-enter admission (analytics.go).
 func (f fencedReads) Query(query string, args ...any) (*sql.Rows, error) {
-	return f.s.query(query, args...)
+	if err := f.s.fenceRaw(context.Background(), sqlTables(query)...); err != nil {
+		return nil, err
+	}
+	return f.s.rdb().QueryContext(context.Background(), query, args...)
 }
 
 func (f fencedReads) QueryRow(query string, args ...any) *sql.Row {
-	return f.s.queryRow(query, args...)
+	if err := f.s.fenceRaw(context.Background(), sqlTables(query)...); err != nil {
+		return f.s.rdb().QueryRow(`SELECT 1 WHERE 1 = ?`, err)
+	}
+	return f.s.rdb().QueryRow(query, args...)
 }
 
 // getMetricRow is GetMetric over an arbitrary statement surface (an

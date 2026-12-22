@@ -887,7 +887,7 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope 
 // the tests that batch stores take it; the read gate's own run path
 // never settles (plan 5.8).
 func (s *Store) SettleRawMetricValues(ctx context.Context, tk writeback.Ticket) error {
-	if err := s.Fence(ctx, metricValueOpWrites...); err != nil {
+	if err := s.fenceRaw(ctx, metricValueOpWrites...); err != nil {
 		return err
 	}
 	switch tk.State() {
@@ -1837,7 +1837,7 @@ func (s *Store) backfillTouched() error {
 	if err := s.runOp(writeback.Derived("couldn't derive the touched tables", "", []string{"metrics"}, struct{}{}, applyBackfillTouched)); err != nil {
 		return err
 	}
-	if err := s.Fence(context.Background(), "metrics"); err != nil {
+	if err := s.fenceRaw(context.Background(), "metrics"); err != nil {
 		return fmt.Errorf("couldn't derive the touched tables: %w", err)
 	}
 	return nil

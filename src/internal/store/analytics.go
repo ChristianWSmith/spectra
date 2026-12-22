@@ -1,9 +1,11 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1275,6 +1277,12 @@ func (s *Store) GetRoundPlayerMoney(matchID int64) (map[int]map[string]models.Ro
 // disappears in the rebuild is invalidated too. Within those players, only the
 // career values of metrics whose touched set holds a match-data table are
 // cleared (invalidateCareerValues).
+//
+// DEFERRED: the call only marks the players dirty (rebuildCareer). The one
+// rebuild that applies them is enqueued by flushCareer, which every read of
+// the rollup (and of the career metric rows it invalidates) runs first, and
+// by shutdown, so an import never queues a rebuild that a later import's
+// fence would wait behind.
 func (s *Store) RebuildCareerFor(steamIDs []string) error {
 	return s.rebuildCareer(steamIDs)
 }
@@ -1438,31 +1446,50 @@ type careerPending struct {
 	ids []string
 }
 
-// rebuildCareer runs the rollup rebuild as one Derived op: the rollup is
-// recomputable from the stored rows at any time, so a pending rebuild is
-// safe to lose.
-//
-// COALESCED: the op is keyed (careerRebuildKey), so while one rebuild is
-// still pending a new one supersedes it at the tail of the queue. The
-// superseding op's scope is the union of both scopes, so the single merged
-// rebuild invalidates everything the separate rebuilds would have. Each
-// rebuild recomputes the WHOLE rollup when it applies, and the last one
-// queued runs after every write queued before it, so it leaves the rollup
-// the separate rebuilds would have. A rebuild that has started is never
-// superseded: a new one queues behind it with its own scope.
-//
-// Write-back (plan 6.3): the enqueue does not wait for the commit — the
-// rollup's readers are the career metric reads, which fence on
-// player_career — and a producer that rolled up derivations IT wrote
-// fences those first (plan §4.4; the import's analyze pass and the recompute
-// batch call FenceDerivations before this rebuild), so a lost derivation
-// write stops the rollup instead of folding rows it never replaced.
+// rebuildCareer marks the given players' career rollup as owed. Nothing is
+// enqueued here: the dirty set accumulates over an import (or a burst of
+// them), and flushCareer enqueues ONE rebuild over the union when a reader
+// needs the rollup or the store shuts down. The rebuild recomputes the whole
+// rollup when it applies, so one flush over the union of the dirty players
+// leaves the rollup the per-import rebuilds would have (see
+// TestCareerRebuildCoalescedEqualsSequential and
+// TestCareerDeferredFlushEqualsSequential).
 func (s *Store) rebuildCareer(steamIDs []string) error {
 	s.careerMu.Lock()
 	defer s.careerMu.Unlock()
-	scope := steamIDs
+	if s.careerDirty == nil {
+		s.careerDirty = map[string]bool{}
+	}
+	for _, id := range steamIDs {
+		s.careerDirty[id] = true
+	}
+	return nil
+}
+
+// flushCareer enqueues the owed rollup rebuild, if any: one Derived op over
+// the union of the dirty players and the scope of a rebuild still pending
+// (enqueue's superseding rule then replaces that pending op). It is
+// idempotent: with nothing dirty it enqueues nothing. On an enqueue failure
+// the dirty set is kept, so a later flush retries.
+//
+// Trigger choice: readers (flushCareerFor, FenceCareerRollup) and shutdown
+// (Seal, Close). An idle-writer trigger was rejected: the writer is FIFO, so
+// a rebuild enqueued when the writer drains still sits ahead of the next
+// import's derivation writes, and that import's fence would wait the whole
+// rebuild (16-34 s at scale), which is the blocking this change removes.
+func (s *Store) flushCareer() error {
+	s.careerMu.Lock()
+	defer s.careerMu.Unlock()
+	if len(s.careerDirty) == 0 {
+		return nil
+	}
+	scope := make([]string, 0, len(s.careerDirty))
+	for id := range s.careerDirty {
+		scope = append(scope, id)
+	}
+	slices.Sort(scope)
 	if s.careerQueue.tk.State() == writeback.StatePending {
-		scope = unionSteamIDs(s.careerQueue.ids, steamIDs)
+		scope = unionSteamIDs(s.careerQueue.ids, scope)
 	}
 	p := &rebuildCareerPayload{steamIDs: scope}
 	tk, err := s.enqueue(writeback.Derived(careerRebuildOp, careerRebuildKey, careerWrites, p, applyRebuildCareer))
@@ -1470,7 +1497,34 @@ func (s *Store) rebuildCareer(steamIDs []string) error {
 		return fmt.Errorf("rebuild career: %w", err)
 	}
 	s.careerQueue = careerPending{tk: tk, ids: scope}
+	s.careerDirty = nil
 	return nil
+}
+
+// flushCareerFor flushes the owed rebuild before a read of tables the
+// rebuild writes (careerWrites): the rollup itself and the career-grain
+// metric rows it invalidates. Other reads do not wait for it.
+func (s *Store) flushCareerFor(tables []string) error {
+	for _, t := range tables {
+		if t == writeback.AllTables || slices.Contains(careerWrites, t) {
+			return s.flushCareer()
+		}
+	}
+	return nil
+}
+
+// flushCareerAndWait flushes the owed rebuild and waits until it has
+// resolved (applied, or dropped and reported). Shutdown uses it: a Derived
+// op still pending at Close is discarded, so a dirty set must be applied
+// first.
+func (s *Store) flushCareerAndWait() error {
+	if err := s.flushCareer(); err != nil {
+		return err
+	}
+	if s.w == nil {
+		return nil
+	}
+	return s.fenceChain(context.Background(), careerRebuildOp, []string{careerRebuildKey})
 }
 
 // unionSteamIDs returns the union of two scopes in a fresh slice (the

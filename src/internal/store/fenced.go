@@ -48,6 +48,9 @@ func (s *Store) queryCtx(ctx context.Context, q string, args ...any) (*sql.Rows,
 // with the exclusion that gives a just-computed unit its early return
 // (metric_overlay.go); every other read passes no skip.
 func (s *Store) fence(ctx context.Context, skip func(writeback.Op) bool, tables ...string) error {
+	if err := s.flushCareerFor(tables); err != nil {
+		return err
+	}
 	if s.w == nil {
 		return nil
 	}

@@ -151,8 +151,10 @@ func TestCareerRebuildCoalescedEqualsSequential(t *testing.T) {
 			t.Fatalf("coalesced rebuild: %v", err)
 		}
 	}
-	if n := coal.w.Stats().Superseded; n < int64(len(coalesceLibrary)-1) {
-		t.Fatalf("superseded = %d, want the burst to coalesce (>= %d)", n, len(coalesceLibrary)-1)
+	// The burst owes one rebuild over the union of the rosters (the dirty
+	// set), not one queued rebuild per import: nothing has superseded anything.
+	if n := len(coal.careerDirty); n != len(players) {
+		t.Fatalf("dirty players = %d, want the union of the rosters (%d)", n, len(players))
 	}
 	got := coalesceSnapshot(t, coal, coalMetric, players)
 
