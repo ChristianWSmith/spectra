@@ -41,60 +41,12 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 	}
 	defer shared.close()
 	v := chainedVPK{mv, shared}
-	mapData, found, err := mv.read("maps/" + mapName + ".vmap_c")
-	if err != nil || !found {
-		return "", 0, fmt.Errorf("render: map resource: found=%v err=%v", found, err)
-	}
-	blocks, err := source2.ParseResource(mapData)
+	sw, err := buildStaticWorld(mv, v, mapName)
 	if err != nil {
-		return "", 0, fmt.Errorf("render: %w", err)
+		return "", 0, err
 	}
-	red2, ok := source2.FindBlock(blocks, "RED2")
-	if !ok {
-		return "", 0, fmt.Errorf("render: %s has no manifest block", mapName)
-	}
-	manifest, err := source2.Decode(red2)
-	if err != nil {
-		return "", 0, fmt.Errorf("render: manifest: %w", err)
-	}
-	root, _ := manifest.Root.(map[string]any)
-	children, _ := root["m_ChildResourceList"].([]any)
-	rm := &renderMaterials{index: map[string]uint16{}}
-	// The world resource names the world nodes; each node file places its models.
-	nodes, err := worldNodePaths(mv, mapName)
-	if err != nil {
-		return "", 0, fmt.Errorf("render: %w", err)
-	}
-	all, allMats, wst, err := worldNodeGeometry(v, mapName, nodes, rm)
-	if err != nil {
-		return "", 0, fmt.Errorf("render: %w", err)
-	}
-	models := wst.SceneObjects + wst.Aggregates
-	pm, pmats, _, err := placedMeshes(v, mapName, children, rm)
-	if err != nil {
-		return "", 0, fmt.Errorf("render: %w", err)
-	}
-	all = append(all, pm...)
-	allMats = append(allMats, pmats...)
-	// Declarations are read once per distinct material; from them and the
-	// pre-drop geometry the composed-coverage label of every material is
-	// computed (render_alpha.go). Option A's declaration rule takes
-	// precedence, and a material the label calls clear drops like a
-	// declaration drop.
-	decls := materialDecls(rm.table, v)
-	labels := materialLabels(rm.table, decls, all, allMats, v)
-	skip := make([]bool, len(rm.table))
-	for i := range skip {
-		skip[i] = skipByDecl(decls[i], rm.table[i]) || labels[i] == labelClear
-	}
-	// The .render.mats sidecar below records rm.table in full: the material
-	// table is complete at this point (every draw call registered its name
-	// while the meshes were built), and only the triangle lists shrink in
-	// the drop.
-	all, allMats = dropSkippedMaterials(all, allMats, skip)
-	if len(all) == 0 {
-		return "", 0, fmt.Errorf("render: %s has no render meshes", mapName)
-	}
+	all, allMats, labels, models := sw.meshes, sw.mats, sw.labels, sw.models
+	children := sw.children
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, err
 	}
@@ -116,7 +68,7 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 	if err := os.Rename(tmp, out); err != nil {
 		return "", 0, err
 	}
-	if err := writeMaterials(out+".mats", rm.table, allMats, labels); err != nil {
+	if err := writeMaterials(out+".mats", sw.table, allMats, labels); err != nil {
 		return "", 0, err
 	}
 	// The moved geometry: door entities leave the static world above and
@@ -127,6 +79,83 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 		return "", 0, err
 	}
 	return out, models, nil
+}
+
+// staticWorld is the static render world of one map as the extraction builds
+// it: the meshes WITH UV0 (the .render file drops the UVs), the per-triangle
+// material ids, the material name table, the per-material labels and
+// declarations, and the manifest children the door routing reads. The render
+// writer and the in-memory LoadRenderWorld share it, so both see exactly the
+// same geometry.
+type staticWorld struct {
+	meshes   []source2.Mesh
+	mats     [][]uint16
+	table    []string
+	labels   []uint8
+	decls    []*materialDecl
+	children []any
+	models   int
+}
+
+// buildStaticWorld runs the static-world extraction for one map over the
+// chained archives v (mv is the map's own archive, read for the world and
+// node resources).
+func buildStaticWorld(mv *vpk, v resourceReader, mapName string) (*staticWorld, error) {
+	mapData, found, err := mv.read("maps/" + mapName + ".vmap_c")
+	if err != nil || !found {
+		return nil, fmt.Errorf("render: map resource: found=%v err=%v", found, err)
+	}
+	blocks, err := source2.ParseResource(mapData)
+	if err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	red2, ok := source2.FindBlock(blocks, "RED2")
+	if !ok {
+		return nil, fmt.Errorf("render: %s has no manifest block", mapName)
+	}
+	manifest, err := source2.Decode(red2)
+	if err != nil {
+		return nil, fmt.Errorf("render: manifest: %w", err)
+	}
+	root, _ := manifest.Root.(map[string]any)
+	children, _ := root["m_ChildResourceList"].([]any)
+	rm := &renderMaterials{index: map[string]uint16{}}
+	// The world resource names the world nodes; each node file places its models.
+	nodes, err := worldNodePaths(mv, mapName)
+	if err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	all, allMats, wst, err := worldNodeGeometry(v, mapName, nodes, rm)
+	if err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	models := wst.SceneObjects + wst.Aggregates
+	pm, pmats, _, err := placedMeshes(v, mapName, children, rm)
+	if err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	all = append(all, pm...)
+	allMats = append(allMats, pmats...)
+	// Declarations are read once per distinct material; from them and the
+	// pre-drop geometry the composed-coverage label of every material is
+	// computed (render_alpha.go). Option A's declaration rule takes
+	// precedence, and a material the label calls clear drops like a
+	// declaration drop.
+	decls := materialDecls(rm.table, v)
+	labels := materialLabels(rm.table, decls, all, allMats, v)
+	skip := make([]bool, len(rm.table))
+	for i := range skip {
+		skip[i] = skipByDecl(decls[i], rm.table[i]) || labels[i] == labelClear
+	}
+	// The .render.mats sidecar below records rm.table in full: the material
+	// table is complete at this point (every draw call registered its name
+	// while the meshes were built), and only the triangle lists shrink in
+	// the drop.
+	all, allMats = dropSkippedMaterials(all, allMats, skip)
+	if len(all) == 0 {
+		return nil, fmt.Errorf("render: %s has no render meshes", mapName)
+	}
+	return &staticWorld{meshes: all, mats: allMats, table: rm.table, labels: labels, decls: decls, children: children, models: models}, nil
 }
 
 // writeDoorArtifact extracts a map's door entities into outDir/<map>.doors
