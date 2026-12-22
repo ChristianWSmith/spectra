@@ -252,7 +252,7 @@ func probeDemo(t *testing.T, path string) ([]probeOcc, []probeDrop, int) {
 	if _, err := io.ReadFull(f, magic); err != nil {
 		t.Fatal(err)
 	}
-	var r io.Reader = io.MultiReader(magicReader(magic), f)
+	r := io.MultiReader(magicReader(magic), f)
 	if magic[0] == 0x28 && magic[1] == 0xb5 && magic[2] == 0x2f && magic[3] == 0xfd {
 		dec, err := zstd.NewReader(r)
 		if err != nil {
@@ -318,7 +318,9 @@ func probeWriteAll(path string, stats map[string]*probeStat, mapNames []string) 
 	}
 	defer f.Close()
 	w := bufio.NewWriter(f)
-	fmt.Fprintf(w, "name\ttotal\t%s\tnear_kill\tnear_kill_window\tnear_kill_base\tsrc_classes\n", strings.Join(mapNames, "\t"))
+	if _, err := fmt.Fprintf(w, "name\ttotal\t%s\tnear_kill\tnear_kill_window\tnear_kill_base\tsrc_classes\n", strings.Join(mapNames, "\t")); err != nil {
+		return err
+	}
 	names := make([]string, 0, len(stats))
 	for n := range stats {
 		names = append(names, n)
@@ -330,7 +332,9 @@ func probeWriteAll(path string, stats map[string]*probeStat, mapNames []string) 
 		for i, m := range mapNames {
 			cols[i] = fmt.Sprint(s.perMap[m])
 		}
-		fmt.Fprintf(w, "%s\t%d\t%s\t%d\t%d\t%d\t%s\n", n, s.total, strings.Join(cols, "\t"), s.nearKill, s.nearWin, s.nearBase, probeAllClasses(s.classes))
+		if _, err := fmt.Fprintf(w, "%s\t%d\t%s\t%d\t%d\t%d\t%s\n", n, s.total, strings.Join(cols, "\t"), s.nearKill, s.nearWin, s.nearBase, probeAllClasses(s.classes)); err != nil {
+			return err
+		}
 	}
 	return w.Flush()
 }
