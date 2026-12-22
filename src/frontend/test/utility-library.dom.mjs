@@ -221,16 +221,21 @@ delete bindings.handlers.PinUtility;
 // 1c. Live: a pin change elsewhere (the shared set refreshes) adds or removes only that row. The
 // kept rows are the same DOM nodes, so the table is not redrawn.
 const utilPins = await import(pathToFileURL(resolve('src/lib/utilitypins.svelte.js')).href);
+// A pin write flushes the read cache (pinUtility/unpinUtility call services.js invalidate()). The stub
+// changes below stand in for a write elsewhere, so each one flushes the same way before the refresh.
+const { invalidate } = await import(pathToFileURL(resolve('src/lib/services.js')).href);
 await show(undefined);
 {
   const before = [...target.querySelectorAll('tbody tr')];
   current = rows.filter((r) => r.throwSeq !== 12);
+  invalidate();
   utilPins.refreshUtilPins();
   await settle();
   const after = [...target.querySelectorAll('tbody tr')];
   check('a pin removed elsewhere removes only its row', after.length === before.length - 1, `${before.length} -> ${after.length}`);
   check('the kept rows are the same nodes (no redraw)', after.every((tr) => before.includes(tr)));
   current = rows;
+  invalidate();
   utilPins.refreshUtilPins();
   await settle();
   const again = [...target.querySelectorAll('tbody tr')];
@@ -435,6 +440,7 @@ check('the still object URLs are revoked on unmount', globalThis.__revoked.lengt
 const fullDetail = JSON.stringify({ strength: 'left', crouch: true, jump: true, speed: 250, dir: 'fl', pos: [1, 2, 3], ang: [0, 90] });
 const chipLabels = (root) => [...root.querySelectorAll('.util-throw-chip, .util-dir')].map((el) => (el.classList.contains('util-dir') ? 'dir:' + el.title : el.textContent.trim()));
 current = [pin({ matchId: 21, throwSeq: 21, throwTick: 800, detail: fullDetail })];
+invalidate();
 await show(null);
 const libRow = target.querySelector('tbody tr');
 const libLabels = libRow ? chipLabels(libRow) : [];
