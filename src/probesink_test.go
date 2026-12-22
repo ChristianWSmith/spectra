@@ -262,6 +262,51 @@ func TestProbeCloseReopenFromEnv(t *testing.T) {
 	}
 }
 
+func TestProbeSwitchFromEnv(t *testing.T) {
+	cases := map[string]string{
+		"":                      "",
+		"7":                     "7",
+		" 1234 ":                "1234",
+		"7a":                    "",
+		"-7":                    "",
+		"1,2":                   "",
+		"#/match":               "",
+		"123456789012345678901": "",
+	}
+	for in, want := range cases {
+		t.Setenv(probeSwitchEnv, in)
+		if got := probeSwitchFromEnv(); got != want {
+			t.Errorf("probeSwitchFromEnv(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestProbeSinkSwitchRoute(t *testing.T) {
+	p := newProbeSink(t.TempDir(), 0)
+	p.switchID = "7"
+	w := httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/switch", nil), "switch")
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got["matchId"] != "7" {
+		t.Errorf("matchId = %q, want 7", got["matchId"])
+	}
+	// The route only reads: it must not arm the sink.
+	p.mu.Lock()
+	armed := p.armed
+	p.mu.Unlock()
+	if armed {
+		t.Error("switch route armed the sink")
+	}
+	w = httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodPost, "/api/probe/switch", nil), "switch")
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST status = %d, want 405", w.Code)
+	}
+}
+
 func TestProbeSinkCycleRoute(t *testing.T) {
 	p := newProbeSink(t.TempDir(), 0)
 	p.closeAt, p.reopenAt = 8, 15
