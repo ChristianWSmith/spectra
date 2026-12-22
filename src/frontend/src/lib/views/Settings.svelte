@@ -206,7 +206,7 @@
   // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
   let mutes = $state({ ...MUTE_DEFAULTS });
 
-  // Off-screen sound: 'attenuated' (default, set by prefSpatial for an unset key) or 'off' (today's audio; replay sounds outside
+  // Attenuation: 'attenuated' (default, set by prefSpatial for an unset key) or 'off' (today's audio; replay sounds outside
   // the view fade and muffle with distance). The same kvstore key Replay reads at load.
   let spatialMode = $state(prefSpatial(null));
   function setSpatialMode(v) {
@@ -867,15 +867,15 @@
       <div class="sett-seg" role="group" aria-label={S.settings.colorblindLabel}>
         <button
           class="btn"
-          class:primary={!colorblind}
-          aria-pressed={!colorblind}
-          onclick={() => setColorblind(false)}>{S.settings.colorblindOff}</button
-        >
-        <button
-          class="btn"
           class:primary={colorblind}
           aria-pressed={colorblind}
           onclick={() => setColorblind(true)}>{S.settings.colorblindOn}</button
+        >
+        <button
+          class="btn"
+          class:primary={!colorblind}
+          aria-pressed={!colorblind}
+          onclick={() => setColorblind(false)}>{S.settings.colorblindOff}</button
         >
       </div>
     </div>
@@ -1052,17 +1052,23 @@
     </div>
     <div class="row-between">
       <span class="sett-row-head">
-        <label class="filt-check" for="sett-spatial">
-          <input
-            id="sett-spatial"
-            type="checkbox"
-            checked={spatialMode === 'attenuated'}
-            onchange={(e) => setSpatialMode(e.currentTarget.checked ? 'attenuated' : 'off')}
-          />
-          {S.settings.spatialAudioLabel}
-        </label>
+        <span class="muted">{S.settings.spatialAudioLabel}</span>
         <InfoPopover name={S.settings.spatialAudioLabel} text={S.settings.spatialAudioHint} />
       </span>
+      <div class="sett-seg" role="group" aria-label={S.settings.spatialAudioLabel}>
+        <button
+          class="btn"
+          class:primary={spatialMode === 'attenuated'}
+          aria-pressed={spatialMode === 'attenuated'}
+          onclick={() => setSpatialMode('attenuated')}>{S.settings.spatialOn}</button
+        >
+        <button
+          class="btn"
+          class:primary={spatialMode !== 'attenuated'}
+          aria-pressed={spatialMode !== 'attenuated'}
+          onclick={() => setSpatialMode('off')}>{S.settings.spatialOff}</button
+        >
+      </div>
     </div>
     <p class="muted">{S.settings.audioMuteNote}</p>
     <p class="muted">

@@ -690,7 +690,7 @@ console.log('H0. Audio & voice: each fader row has its starting-mute button; a c
   check('the sound-effects note points at the CS2 data panel below', !body().includes('CS2 data above'));
 }
 
-console.log('H0b. row descriptions sit behind info popovers; Off-screen sound is a checkbox, on by default');
+console.log('H0b. row descriptions sit behind info popovers; Attenuation is an On/Off radio pair, on by default');
 {
   const panel = (h) => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === h);
   const infoBtn = (name) => document.querySelector(`button[aria-label="More information about ${name}"]`);
@@ -706,7 +706,7 @@ console.log('H0b. row descriptions sit behind info popovers; Off-screen sound is
     ['C4 volume', "The planted bomb's beeps and its explosion."],
     ['Announcer volume', 'The round-win and bomb voice lines in the replay.'],
     ['Footsteps volume', 'Player footsteps and landings in the replay.'],
-    ['Off-screen sound', 'Sounds outside the replay view get quieter and more muffled.'],
+    ['Attenuation', 'Sounds outside the replay view get quieter and more muffled.'],
   ];
   check(
     'each row carries an info button (aria-label names the row) collapsed by default',
@@ -738,17 +738,20 @@ console.log('H0b. row descriptions sit behind info popovers; Off-screen sound is
   await sleep(20);
   check('a pointerdown outside closes the open popover', infoBtn('Theme').getAttribute('aria-expanded') === 'false' && !body().includes('Match system follows your OS.'));
 
-  const spatial = document.getElementById('sett-spatial');
+  const spatialGroup = () => document.querySelector('[role="group"][aria-label="Attenuation"]');
+  const spatialBtns = () => [...(spatialGroup()?.querySelectorAll('button') ?? [])];
+  const spatialBtn = (label) => spatialBtns().find((b) => b.textContent.trim() === label);
   const spatialSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'spatial_audio');
-  check('Off-screen sound is a checkbox (not a select)', spatial?.tagName === 'INPUT' && spatial.type === 'checkbox' && !document.querySelector('select[aria-label="Off-screen sound"]'));
-  check('Off-screen sound is checked on a fresh load (unset pref = Attenuated)', spatial?.checked === true);
-  check('the checkbox is labelled Off-screen sound', spatial?.closest('label')?.textContent.trim() === 'Off-screen sound');
-  spatial.click();
+  check('Attenuation has a group of two buttons, On then Off', spatialBtns().length === 2 && spatialBtns()[0].textContent.trim() === 'On' && spatialBtns()[1].textContent.trim() === 'Off', spatialBtns().map((b) => b.textContent.trim()).join(' / '));
+  check('Attenuation is no longer a checkbox', !document.getElementById('sett-spatial') && !document.querySelector('input[type="checkbox"][id="sett-spatial"]'));
+  check('the Attenuation label text is "Attenuation" (no Off-screen sound left)', document.body.textContent.includes('Attenuation') && !document.body.textContent.includes('Off-screen sound'));
+  check('Attenuation is On-pressed on a fresh load (unset pref = attenuated)', spatialBtn('On')?.getAttribute('aria-pressed') === 'true' && spatialBtn('Off')?.getAttribute('aria-pressed') === 'false');
+  spatialBtn('Off').click();
   await sleep(20);
-  check('unchecking writes spatial_audio = off', spatial.checked === false && spatialSets().at(-1)?.args[1] === 'off', JSON.stringify(spatialSets()));
-  spatial.click();
+  check('choosing Off writes spatial_audio = off', spatialBtn('Off').getAttribute('aria-pressed') === 'true' && spatialSets().at(-1)?.args[1] === 'off', JSON.stringify(spatialSets()));
+  spatialBtn('On').click();
   await sleep(20);
-  check('checking writes spatial_audio = attenuated', spatial.checked === true && spatialSets().at(-1)?.args[1] === 'attenuated', JSON.stringify(spatialSets()));
+  check('choosing On writes spatial_audio = attenuated', spatialBtn('On').getAttribute('aria-pressed') === 'true' && spatialSets().at(-1)?.args[1] === 'attenuated', JSON.stringify(spatialSets()));
 }
 
 console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyph, the remove row goes icon-only)');
@@ -1402,6 +1405,7 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   const cbBtn = (label) => [...(cbGroup()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
   const overrideTextBefore = ta().value;
   const cbSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'colorblind');
+  check('the colorblind radios are ordered On then Off', cbBtn('On') && cbBtn('Off') && cbGroup().querySelectorAll('button')[0] === cbBtn('On') && cbGroup().querySelectorAll('button')[1] === cbBtn('Off'));
   check('the colorblind choice is Off-pressed by default', !!cbBtn('Off') && cbBtn('Off').getAttribute('aria-pressed') === 'true' && cbBtn('On').getAttribute('aria-pressed') === 'false');
   check('colorblind mode is off: no data-colorblind attribute', !document.documentElement.hasAttribute('data-colorblind'));
   cbBtn('On').click();

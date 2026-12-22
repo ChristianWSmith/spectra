@@ -192,7 +192,9 @@ export const settings = {
   volFootstepsName: 'Footsteps volume',
   volFootstepsHint: 'Player footsteps and landings in the replay.',
   audioMuteNote: 'Mute buttons set how each replay starts.',
-  spatialAudioLabel: 'Off-screen sound',
+  spatialAudioLabel: 'Attenuation',
+  spatialOn: 'On',
+  spatialOff: 'Off',
   spatialAudioHint: 'Sounds outside the replay view get quieter and more muffled.',
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:

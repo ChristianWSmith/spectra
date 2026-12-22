@@ -697,7 +697,7 @@ export const settingsSections = [
 
 - **About** — the version, a one-line description, and **Check for Updates…**, which opens the **Software update** dialog with the result.
 - **Appearance** — **Animate new content** fades new pages, panels and rows in. It follows your system's reduced-motion setting by default, and **On** or **Off** overrides it. The **Theme** is **Match system**, **Dark** or **Light**. **Colorblind mode** adds shapes and labels and changes the colors across the app, the replay and the heatmaps. **UI scale** sets small, medium or large, and each choice applies at once. Small and large are saved and each writes its rule into **Custom CSS**; medium is the default, which clears that rule and stores no size.
-- **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay. **Off-screen sound** is on by default: gunfire, grenades and C4 sounds from outside the replay view are quieter and more muffled. Untick it to turn that off.`,
+- **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay. **Attenuation** is on by default: gunfire, grenades and C4 sounds from outside the replay view are quieter and more muffled. Set it to **Off** to turn that off.`,
   },
   {
     id: 'settings-data',
