@@ -368,7 +368,7 @@ rejected).
   rule in `mappack.IsMapName`). Other maps, such as the `cs_` hostage maps, are
   never offered, read or stored as map data.
 - **3D replay.**
-- **In-engine first-person playback.**
+- **In-engine first-person playback.** Animated or interactive playback is out of scope. A one-time rendered still of a first-person view is allowed.
 - **Anything touching the running CS2 process** — overlays, hooks, live
   sync / tick-jumping into the game client.
 - **Becoming a replay tool for other games** (e.g. Valorant).
