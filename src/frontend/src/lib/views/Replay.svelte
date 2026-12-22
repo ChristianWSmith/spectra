@@ -3304,10 +3304,18 @@ import { copyText as copyClipboard } from '../clipboard.js';
       sfx.setSoundEvents(soundRows);
       // Spatial attenuation (Attenuated mode only): the renderer's own projection,
       // viewport size and shooter sample, read-only. Off never reads them.
+      // slotOf/frameOf resolve a footstep's player (steamId → the sidecar
+      // slot table, meta.players) and its tick (the engine's frame index).
+      const slotOfSteamId = new Map(players.map((p, i) => [String(p?.steamId || ''), i]));
       sfx.setSpatialView({
         project: (p) => (renderer ? renderer.worldToScreen(p.x, p.y, p.z) : null),
         size: () => ({ w: canvasEl ? canvasEl.clientWidth : 0, h: canvasEl ? canvasEl.clientHeight : 0 }),
         playerPos: (slot, frame) => (renderer ? renderer.playerPosAt(slot, frame) : null),
+        slotOf: (steamId) => {
+          const key = String(steamId || '');
+          return key && slotOfSteamId.has(key) ? slotOfSteamId.get(key) : -1;
+        },
+        frameOf: (tick) => startedEngine.frameForTick(Math.max(startedEngine.firstTick, tick)),
       });
       sfx.setSpatialMode(uiSpatialMode);
       // Gun cues: bullets.js' ONE derivation of the state stream (the
