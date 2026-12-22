@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean test-select test-auto test-auto-fast bindings
+.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find demosearch clean deep-clean test-select test-auto test-auto-fast bindings
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -237,6 +237,12 @@ clean:
 # `make cs2find ARGS='find --prefix sounds/weapons/c4/'`.
 cs2find:
 	go run ./cmd/cs2find $(ARGS)
+
+# demosearch is the read-only dev tool that parses ONE demo in memory and
+# prints its sound/game events by name substring and tick range (see
+# demosearch -h), e.g. `make demosearch ARGS='-name bounce ../golden/de_cache.dem.zst'`.
+demosearch:
+	go run ./cmd/demosearch $(ARGS)
 
 # Instance isolation. Runs of the app (run, dev) and deep-clean default to a
 # development instance under <repo>/.xdg/{config,data,cache} (gitignored), so
