@@ -10417,3 +10417,203 @@ test('resize with an unchanged size keeps the camera; a real size change refits 
   assert.equal(r.getCam().zoom, 1, 'a real size change refits (zoom back to 1)');
   r.destroy();
 });
+
+// --- export seams (R1-R4): each default is today's behaviour; each option is used when set ---
+
+// seamFixture: the followFixture harness with the seam options passed straight through.
+function seamFixture(opts = {}, cssW = 800, cssH = 600) {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas(cssW, cssH);
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+    ...opts,
+  });
+  return { canvas, engine, r };
+}
+
+// attachDocumentElement: a documentElement whose attributes are `attrs`; every getAttribute read
+// lands in `reads`. Called AFTER seamFixture (which installs its own headless document).
+function attachDocumentElement(attrs, reads) {
+  globalThis.document.documentElement = {
+    getAttribute(name) {
+      reads.push(name);
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+    },
+  };
+}
+
+test('seam defaults: the viewport is the canvas client box at the window DPR', () => {
+  const { canvas, r } = seamFixture({}, 640, 480);
+  globalThis.window.devicePixelRatio = 2;
+  r.resize();
+  assert.equal(canvas.width, 1280, 'backing store = client width × DPR');
+  assert.equal(canvas.height, 960, 'backing store = client height × DPR');
+  canvas.clientWidth = 500;
+  r.resizeIfChanged();
+  assert.equal(canvas.width, 1000, 'a client-box change is read on resizeIfChanged');
+  r.destroy();
+});
+
+test('seam defaults: the clock is performance.now (read on every draw)', () => {
+  const { r } = seamFixture({}, 800, 600);
+  r.resize();
+  const real = performance.now;
+  let reads = 0;
+  performance.now = () => {
+    reads++;
+    return real.call(performance);
+  };
+  try {
+    r.draw();
+  } finally {
+    performance.now = real;
+  }
+  assert.ok(reads >= 1, 'draw reads performance.now when no clock is injected');
+  r.destroy();
+});
+
+test('seam defaults: draw reads the theme and colorblind mode from documentElement', () => {
+  const { r } = seamFixture({}, 800, 600);
+  const reads = [];
+  attachDocumentElement({ 'data-theme': 'dark', 'data-colorblind': 'on' }, reads);
+  r.resize();
+  reads.length = 0;
+  r.draw();
+  assert.ok(reads.includes('data-theme'), 'the stage-tone key reads data-theme');
+  assert.ok(reads.includes('data-colorblind'), 'the colorblind mode reads data-colorblind');
+  r.destroy();
+});
+
+test('seam viewport: an explicit size sets the backing store; the client box and DPR are ignored', () => {
+  const { canvas, r } = seamFixture({ viewport: () => ({ width: 300, height: 200, dpr: 1 }) }, 800, 600);
+  globalThis.window.devicePixelRatio = 2;
+  r.resize();
+  assert.equal(canvas.width, 300, 'backing store = explicit width × the explicit dpr (1)');
+  assert.equal(canvas.height, 200, 'backing store = explicit height × the explicit dpr (1)');
+  const mark = canvas.log.length;
+  canvas.clientWidth = 1000;
+  r.resizeIfChanged();
+  assert.equal(canvas.width, 300, 'a client-box change is not read when a viewport is set');
+  assert.equal(canvas.log.length, mark, 'an unchanged explicit viewport does not repaint');
+  r.destroy();
+});
+
+test('seam viewport: a missing dpr renders at 1x', () => {
+  const { canvas, r } = seamFixture({ viewport: () => ({ width: 320, height: 240 }) }, 800, 600);
+  globalThis.window.devicePixelRatio = 3;
+  r.resize();
+  assert.equal(canvas.width, 320);
+  assert.equal(canvas.height, 240);
+  r.destroy();
+});
+
+test('seam clock: an injected clock replaces performance.now entirely', () => {
+  let clockReads = 0;
+  const { r } = seamFixture({ clock: () => (clockReads++, 1000) }, 800, 600);
+  // The frame probe is ALWAYS ON by default and its timers read performance.now for diagnostics
+  // only; it is switched off here so the count isolates the draw's own time reads.
+  const probeWas = frameProbe.enabled;
+  frameProbe.enabled = false;
+  const real = performance.now;
+  let perfReads = 0;
+  performance.now = () => {
+    perfReads++;
+    return real.call(performance);
+  };
+  try {
+    r.resize();
+    r.draw();
+  } finally {
+    performance.now = real;
+    frameProbe.enabled = probeWas;
+  }
+  assert.ok(clockReads >= 2, 'draw reads the injected clock');
+  // The probe-disabled count proves the paint never reads performance.now for its OWN timing.
+  assert.equal(perfReads, 0, 'with a clock injected, performance.now is never read by the draw');
+  r.destroy();
+});
+
+test('seam theme: no snapshot reads documentElement; a pinned snapshot reads none', () => {
+  const { r } = seamFixture({ theme: { dataTheme: 'dark', dataColorblind: 'on' } }, 800, 600);
+  const reads = [];
+  attachDocumentElement({ 'data-theme': 'light', 'data-colorblind': 'off' }, reads);
+  r.resize();
+  reads.length = 0;
+  r.draw();
+  assert.equal(reads.length, 0, 'a pinned draw never reads the live document');
+  r.destroy();
+});
+
+test('seam theme: the snapshot decides colorblind mode (pinned on, live off == live on)', () => {
+  const pinned = seamFixture({ theme: { dataTheme: 'dark', dataColorblind: 'on' } }, 800, 600);
+  attachDocumentElement({ 'data-colorblind': 'off' }, []);
+  pinned.r.resize();
+  pinned.canvas.log.length = 0;
+  pinned.r.draw();
+  const pinnedLog = JSON.stringify(pinned.canvas.log);
+
+  const live = seamFixture({}, 800, 600);
+  attachDocumentElement({ 'data-colorblind': 'on' }, []);
+  live.r.resize();
+  live.canvas.log.length = 0;
+  live.r.draw();
+  assert.equal(pinnedLog, JSON.stringify(live.canvas.log), 'the pinned paint equals the live paint with the same mode');
+
+  const off = seamFixture({}, 800, 600);
+  attachDocumentElement({ 'data-colorblind': 'off' }, []);
+  off.r.resize();
+  off.canvas.log.length = 0;
+  off.r.draw();
+  assert.notEqual(pinnedLog, JSON.stringify(off.canvas.log), 'colorblind mode changes the paint (the fixture is sensitive)');
+  pinned.r.destroy();
+  live.r.destroy();
+  off.r.destroy();
+});
+
+test('seam theme: pinned stage tones come from the snapshot, not the document', () => {
+  const stage = { ct: '#123456', t: '#654321', teamA: '#94cd2b', teamB: '#ef3cb3', success: '#4caf7d', danger: '#e05b5b' };
+  const pinned = seamFixture({ theme: { dataTheme: 'dark', dataColorblind: 'off', stage } }, 800, 600);
+  attachDocumentElement({}, []);
+  pinned.r.resize();
+  pinned.canvas.log.length = 0;
+  pinned.r.draw();
+  const text = JSON.stringify(pinned.canvas.log);
+  assert.ok(text.includes('#123456') || text.includes('rgba(18, 52, 86'), 'the pinned CT tone is painted');
+  pinned.r.destroy();
+});
+
+test('seam renderFrame: one synchronous frame for the given tick, no rAF scheduled', () => {
+  const realRaf = globalThis.requestAnimationFrame;
+  let rafCalls = 0;
+  globalThis.requestAnimationFrame = () => {
+    rafCalls++;
+    return 1;
+  };
+  try {
+    const { canvas, engine, r } = seamFixture({}, 800, 600);
+    r.resize();
+    rafCalls = 0;
+    const m0 = canvas.log.length;
+    r.renderFrame(640);
+    assert.equal(engine.state.tick, 640, 'the engine is positioned at the given tick');
+    const first = canvas.log.length - m0;
+    assert.ok(first > 0, 'renderFrame paints');
+    assert.equal(rafCalls, 0, 'renderFrame schedules no animation frame');
+    const m1 = canvas.log.length;
+    r.renderFrame(640);
+    assert.equal(canvas.log.length - m1, first, 'the same tick paints the same number of ops');
+    r.renderFrame(); // no tick: paints the engine's current state
+    assert.equal(engine.state.tick, 640, 'no tick argument leaves the engine where it is');
+    assert.equal(rafCalls, 0);
+    r.destroy();
+  } finally {
+    globalThis.requestAnimationFrame = realRaf;
+  }
+});

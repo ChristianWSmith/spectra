@@ -123,15 +123,32 @@ const STAGE_FALLBACK = {
 };
 let stage = null;
 let stageKey = null;
+// R4 pinned theme: a renderer created with a `theme` snapshot sets this for the duration of its
+// own paint (draw()). Null = today's reads from documentElement.
+let themeScope = null;
+const pinnedStage = new WeakMap(); // snapshot → resolved stage tones (built once per snapshot)
+function buildStage(source) {
+  const out = {};
+  for (const k of Object.keys(STAGE_TOKEN)) {
+    const v = source ? source[k] : chartToken(STAGE_TOKEN[k], '');
+    out[k] = /^#[0-9a-f]{6}$/i.test(v) ? v : STAGE_FALLBACK[k];
+  }
+  return out;
+}
 function stageTones() {
+  const snap = themeScope;
+  if (snap) {
+    let s = pinnedStage.get(snap);
+    if (!s) {
+      s = buildStage(snap.stage);
+      pinnedStage.set(snap, s);
+    }
+    return s;
+  }
   const el = typeof document === 'undefined' ? null : document.documentElement;
   const key = `${el?.getAttribute?.('data-theme') || ''}|${el?.getAttribute?.('data-colorblind') || ''}`;
   if (!stage || key !== stageKey) {
-    stage = {};
-    for (const k of Object.keys(STAGE_TOKEN)) {
-      const v = chartToken(STAGE_TOKEN[k], '');
-      stage[k] = /^#[0-9a-f]{6}$/i.test(v) ? v : STAGE_FALLBACK[k];
-    }
+    stage = buildStage(null);
     stageKey = key;
   }
   return stage;
@@ -141,6 +158,7 @@ function stageTones() {
 // path issues the same canvas calls as before.
 let cbMode = false;
 function readColorblindMode() {
+  if (themeScope) return themeScope.dataColorblind === 'on';
   const el = typeof document === 'undefined' ? null : document.documentElement;
   return el?.getAttribute?.('data-colorblind') === 'on';
 }
@@ -1290,7 +1308,16 @@ function defaultPanel(offsetX, width, height, tf, img) {
   };
 }
 
-export function createRenderer(canvas, { engine, data, players, onUserCamera = null }) {
+// Optional seams (export, R1-R4); each default is today's behaviour:
+//   viewport: () => ({ width, height, dpr? }) | null — an explicit CSS size (dpr defaults to 1)
+//             instead of the canvas client size and window.devicePixelRatio; null/unset = today's reads.
+//   clock:    () => ms — the time source draw() reads; unset = performance.now().
+//   theme:    { dataTheme, dataColorblind, stage? } — a pinned theme snapshot the paint reads
+//             instead of documentElement; unset = today's reads.
+export function createRenderer(
+  canvas,
+  { engine, data, players, onUserCamera = null, viewport = null, clock = null, theme: themeSnapshot = null },
+) {
   const ctx = canvas.getContext('2d');
   let dpr = 1;
   let cssW = 0;
@@ -1568,6 +1595,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   let followPoint = null;
   let easeRaf = 0; // the smart settle loop's pending frame (0 = idle)
   let lastEaseT = 0; // last eased draw, for the dt of the next step
+  // R3: true only while renderFrame() paints — draw() then never arms the settle rAF loop.
+  let syncFrame = false;
   let smartConverged = true;
   // The camera as of the LAST radar draw — drawRadar's motion signal for
   // the smoothing-quality policy (see drawRadar); null until the first
@@ -1773,13 +1802,26 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // pixel size actually changes (assigning canvas.width/height clears and
   // reallocates even at the same value); the chat-fit cache is keyed on the
   // stage width, so it is dropped only on a CSS-size change.
+  // R1: the viewport the renderer lays out against — the explicit provider when set, else the
+  // canvas client box and the window DPR (today's reads).
+  function viewportSize() {
+    const vp = viewport ? viewport() : null;
+    if (vp) return { cssW: vp.width, cssH: vp.height, dpr: vp.dpr || 1 };
+    return {
+      cssW: canvas.clientWidth,
+      cssH: canvas.clientHeight,
+      dpr: window.devicePixelRatio || 1,
+    };
+  }
+
   function resize() {
     const prevDpr = dpr;
-    dpr = window.devicePixelRatio || 1;
+    const vp = viewportSize();
+    dpr = vp.dpr;
     const prevW = cssW;
     const prevH = cssH;
-    cssW = canvas.clientWidth;
-    cssH = canvas.clientHeight;
+    cssW = vp.cssW;
+    cssH = vp.cssH;
     const sizeChanged = !prevW || !prevH || cssW !== prevW || cssH !== prevH;
     const bw = Math.max(1, Math.round(cssW * dpr));
     const bh = Math.max(1, Math.round(cssH * dpr));
@@ -1798,8 +1840,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // dock flip resizes synchronously, then RO reports the same box): only
   // a box or DPR that differs from the last layout pays for a resize.
   function resizeIfChanged() {
-    const dprNow = window.devicePixelRatio || 1;
-    if (dprNow === dpr && canvas.clientWidth === cssW && canvas.clientHeight === cssH) return;
+    const vp = viewportSize();
+    if (vp.dpr === dpr && vp.cssW === cssW && vp.cssH === cssH) return;
     resize();
   }
 
@@ -5724,10 +5766,26 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     return t;
   }
 
+  // draw() paints one frame under the pinned theme when one was given (R4), else reads the
+  // document as before. The scope is restored even if a paint throws.
   function draw() {
+    if (!themeSnapshot) return paintFrame();
+    const prev = themeScope;
+    themeScope = themeSnapshot;
+    try {
+      return paintFrame();
+    } finally {
+      themeScope = prev;
+    }
+  }
+
+  function paintFrame() {
     if (!cssW || !cssH) return;
     cbMode = readColorblindMode();
-    const now = performance.now();
+    // The probe times on performance.now whatever clock drives the paint (an injected export
+    // clock is virtual; subtracting it from performance.now would record nonsense).
+    const probeT0 = frameProbe.enabled ? performance.now() : 0;
+    const now = clock ? clock() : performance.now();
     const st = engine.state;
     // Smart mode eases toward its fitted target BEFORE the frame renders
     // (an explicit follow overrides it — follow is user intent, smart
@@ -5883,17 +5941,17 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // paused seek (or a mode switch) has no other redraw driver. draw()
     // is the single arming point and it checks !easeRaf, so the engine's
     // per-frame draws while playing never double up with the loop.
-    if (camMode === 'smart' && st.followSlot == null && !smartConverged && !easeRaf) {
+    if (camMode === 'smart' && st.followSlot == null && !smartConverged && !easeRaf && !syncFrame) {
       easeRaf = requestAnimationFrame(easeTick);
     }
     // frameprobe — ONE timing read around the whole paint body above:
-    // `now` (already read at entry for the animation clock) is t0, this
-    // is t1, and the delta is the synchronous draw-ms (command emit —
+    // probeT0 (read at entry, probe-gated) is t0, this is t1, and the
+    // delta is the synchronous draw-ms (command emit —
     // raster happens after draw() returns). Gated on `enabled` so a
     // disabled probe skips even this timestamp read; recording emits no
     // canvas ops either way. The zero-size early return above draws
     // nothing and is deliberately not sampled.
-    if (frameProbe.enabled) frameProbe.recordDraw(performance.now() - now);
+    if (frameProbe.enabled) frameProbe.recordDraw(performance.now() - probeT0);
     // raster sync-probe — the raster-vs-DOM split (frameprobe.js documents
     // what it measures and why the alternatives are rejected): every
     // rasterEvery-th draw, the FIRST getImageData forces this frame's
@@ -5913,8 +5971,22 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     }
   }
 
+  // renderFrame(tick): R3 — paint exactly one frame synchronously, with no rAF deferral and no
+  // settle-loop arming. An explicit tick first seeks the engine to it (the export owns its own
+  // engine). The caller sizes the canvas first (resize()); a zero-size viewport paints nothing.
+  function renderFrame(tick) {
+    if (tick != null) engine.seekTick(tick);
+    syncFrame = true;
+    try {
+      draw();
+    } finally {
+      syncFrame = false;
+    }
+  }
+
   return {
     draw,
+    renderFrame,
     requestDraw,
     resize,
     resizeIfChanged,
