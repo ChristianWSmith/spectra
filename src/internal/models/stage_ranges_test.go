@@ -9,7 +9,9 @@ import "testing"
 func TestStageRangesLayOutOverTheCeiling(t *testing.T) {
 	for _, copies := range []bool{true, false} {
 		r := StageRanges(copies)
-		order := []string{StageHash, StageCopy, StageDecompress, StageParse, StageBuild, StageStore, StageAnalyzeWait, StageAnalyze}
+		// The save is three phases (sidecar, store, details), each its own bar;
+		// the list must match jobStageCost's pipeline order.
+		order := []string{StageHash, StageCopy, StageDecompress, StageParse, StageBuild, StageSidecar, StageStore, StageDetails, StageAnalyzeWait, StageAnalyze}
 		prevHi := 0.0
 		last := ""
 		for _, st := range order {

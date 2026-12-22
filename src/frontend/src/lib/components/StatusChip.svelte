@@ -1,5 +1,6 @@
 <script>
   import { DASH } from '../fmt.js';
+  import * as S from '../strings/index.js';
   // Status chip for match/job lifecycle states. progress (0..1) renders a
   // mini bar inside the chip — used for "parsing" match rows. progress is
   // the JOB-WIDE point (models.Job / JobProgressEvent), not a per-stage
@@ -29,9 +30,11 @@
   // Inline mode (the default) is a table cell or row-shaped list item: the
   // compact pill + 44px bar. The sheen is an overlay inside the bar, so it
   // adds no width (the .lib-status-col reserved-width arithmetic in
-  // style.css and library.dom.mjs depend on that shape). `status` means
-  // nothing in block mode (there is no chip label to paint) and is simply
-  // not rendered there.
+  // style.css and library.dom.mjs depend on that shape). The stage text sits
+  // on the LEFT of the bar and the percent on the RIGHT; nothing sits between
+  // the bar and the percent (the silence count rides the tooltip). `status`
+  // means nothing in block mode (there is no chip label to paint) and is
+  // simply not rendered there.
 
   let {
     status = '',
@@ -41,9 +44,9 @@
     block = false,
     detail = '',
     // Pill layout (App's .wk-pill): the stage names the phase on the LEFT of
-    // the bar, in place of the status word, and only the percent (and the
-    // silence count) sits on the right. The Library row chip keeps the
-    // status word on the left and the stage beside the percent on the right.
+    // the bar, in place of the status word, and the percent (and the silence
+    // count) sits on the right. The Library row chip (inline) uses the same
+    // left text, but its right text is the percent alone.
     stageLeft = false,
   } = $props();
 
@@ -61,6 +64,10 @@
     build: 'finishing demo',
     store: 'saving',
     analyze: 'analyzing',
+    // The sidecar write after the build (voice, analysis and replay files close).
+    sidecar: S.library.stageSidecar,
+    // The replay documents written from the saved match (rows and details).
+    details: S.library.stageDetails,
     // The career rebuild after a recompute batch's last member (RecomputeAll).
     career: 'updating profiles',
     // Waiting for the shared analysis lock (a recompute may hold it).
@@ -157,16 +164,6 @@
   // bar needs no number beside it). The stage label shows at every percent.
   let pctShown = $derived(pct != null && pct > 0 && pct < 100 ? pct : null);
 
-  // The inline label: the stage with the percent beside it while the bar
-  // measures something (the stage alone at 0 and 100), and the silence count
-  // after the stage whenever it has been quiet — at a percent too.
-  let inlineHead = $derived(
-    pctShown != null && stage ? stageText + ' ' + pctShown + '%' : pctShown != null ? pctShown + '%' : stageText,
-  );
-  let inlineLabel = $derived(
-    elapsedS > ELAPSED_AFTER_S && inlineHead ? inlineHead + ' · ' + elapsedS + ' s' : inlineHead,
-  );
-
   // The pill's right-hand text: the percent (between 0 and 100) and the
   // silence count, no stage (the stage is on the left in this layout).
   let pillRight = $derived.by(() => {
@@ -175,8 +172,18 @@
     if (elapsedS > ELAPSED_AFTER_S && stage) parts.push(elapsedS + ' s');
     return parts.join(' · ');
   });
-  let rightText = $derived(stageLeft ? pillRight : inlineLabel);
-  let leftText = $derived(stageLeft && stageText ? stageText : LABELS[status] || status || DASH);
+  // The inline (row) chip's right-hand text is the percent alone: nothing
+  // may sit between the bar and the percent, so the silence count is in the
+  // tooltip only.
+  let rightText = $derived(stageLeft ? pillRight : pctShown != null ? pctShown + '%' : '');
+  // The stage is on the left whenever a bar shows it (the pill always; the
+  // inline chip while the bar is drawn). Otherwise the status word stands,
+  // and so does a queued stage: 'queued' says nothing the status word does not.
+  let leftText = $derived(
+    stageText && (stageLeft || (pct != null && stage !== 'queued'))
+      ? stageText
+      : LABELS[status] || status || DASH,
+  );
 
   // The details line under the block indicator: caller text + stage +
   // percent, each only when it has something to say.

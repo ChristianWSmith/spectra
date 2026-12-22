@@ -37,8 +37,10 @@ const (
 //	parse   0 → 1       stream bytes consumed ÷ file size (demoinfocs
 //	                    pulls as it parses; frame totals are unknowable
 //	                    mid-parse for CS2, frames only signal the end)
-//	build   0           the parse ended; the match is being assembled (before store)
-//	store   0 → 1       persisting the extract
+//	build   0           the parse ended; the match is being assembled (before sidecar)
+//	sidecar 0 → 1       closing the replay and analysis sidecars and the match's position meta
+//	store   0 → 1       persisting the extract (SaveExtracted)
+//	details 0 → 1       writing the replay rows and event details documents
 //	analyze_wait 0      waiting for the shared compute lock (before analyze)
 //	analyze 0 → 1       post-import analytics pass (fractions per analytics step)
 //	metrics 0 → 1       post-import metric compute pass (stored-metrics
@@ -61,8 +63,16 @@ const (
 	StageStore      = "store"
 	// StageBuild is the tail of the parse: the frames are read and the
 	// match is being assembled (extract.ParseOptions.OnBuild) before the
-	// save. Indeterminate (progress 0), like store.
+	// save. Indeterminate (progress 0).
 	StageBuild = "build"
+	// StageSidecar is the sidecar write after the build: the voice index,
+	// the analysis file and the replay sidecar close, and the match's
+	// position meta is mirrored onto the row. Its own bar (0 → 1).
+	StageSidecar = "sidecar"
+	// StageDetails is the replay documents written from the saved match:
+	// rows.json and details.json, read back through the store. Its own bar
+	// (0 → 1), after the store stage.
+	StageDetails = "details"
 	// StageAnalyzeWait is the wait for the shared compute lock before an
 	// analyze pass starts (a metric sweep or RecomputeAll may hold it).
 	StageAnalyzeWait = "analyze_wait"
@@ -77,7 +87,7 @@ const (
 
 // StageRange is one stage's span of the job-wide bar: the stage's own 0..1
 // point maps to Lo + point*(Hi-Lo). A stage with no point of its own (build,
-// store, analyze_wait) holds Lo until the next stage begins.
+// analyze_wait) holds Lo until the next stage begins.
 type StageRange struct{ Lo, Hi float64 }
 
 // JobCeiling is the highest job-wide point a running job reaches. The last
@@ -95,6 +105,13 @@ const JobCeiling = 0.98
 // The weights are the rounded midpoints of the two runs; analyze_wait is zero
 // (it only waits when another analysis holds the lock). A copy on a real disk
 // costs more than the RAM figure, so copy is weighted a little above it.
+//
+// The measured store figure (3.7 s midpoint) is split three ways across the
+// sidecar, store and details stages. The split is an ESTIMATE, not a
+// measurement: the three weights sum to the measured 3.7, so the total and
+// every other stage's proportion stay as measured, and only the bar's
+// division inside the save changes. Re-measure when the save path changes.
+//
 // jobStageCost is the table StageRanges lays out.
 var jobStageCost = []struct {
 	stage string
@@ -106,7 +123,9 @@ var jobStageCost = []struct {
 	{StageDecompress, 0, false},
 	{StageParse, 117, false},
 	{StageBuild, 2.4, false},
-	{StageStore, 3.7, false},
+	{StageSidecar, 1.6, false}, // estimate: share of the measured store 3.7
+	{StageStore, 1.4, false},   // estimate: share of the measured store 3.7
+	{StageDetails, 0.7, false}, // estimate: share of the measured store 3.7
 	{StageAnalyzeWait, 0, false},
 	{StageAnalyze, 3.4, false},
 }
