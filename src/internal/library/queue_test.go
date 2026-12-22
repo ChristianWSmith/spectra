@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -413,6 +414,17 @@ func TestRealDemoConcurrentImportSmoke(t *testing.T) {
 		select {
 		case <-entered:
 		case <-time.After(2 * time.Minute):
+			// DIAGNOSTIC (temporary): every goroutine stack and the job rows.
+			buf := make([]byte, 16<<20)
+			buf = buf[:runtime.Stack(buf, true)]
+			t.Logf("DIAG goroutine dump:\n%s", buf)
+			if jobs, err := st.ListJobs(); err != nil {
+				t.Logf("DIAG ListJobs error: %v", err)
+			} else {
+				for _, j := range jobs {
+					t.Logf("DIAG job %d status=%q stage=%q progress=%v error=%q", j.ID, j.Status, j.Stage, j.Progress, j.Error)
+				}
+			}
 			t.Fatalf("parse %d never started — N=2 did not admit both real parses", i+1)
 		}
 	}
