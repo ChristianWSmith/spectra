@@ -1908,6 +1908,30 @@ export function getPref(key) {
 // value the caller writes itself and re-reads at once (Replay's saved filter list).
 export function getPrefFresh(key) { return KVStoreService.Get(key); }
 export function setPref(key, value) { return KVStoreService.Set(key, value); }
+
+// The spatial-audio mode changed (Settings > Audio & voice). Settings calls
+// notifySpatialPrefChanged(mode) after its setPref resolves; every running replay
+// (match and utility) subscribes and applies the new mode to its sound engine
+// without a remount. The mode is the value just written, so a listener needs no
+// re-read. In-app only (same window), like onAssetsChanged. Unsubscribe on teardown.
+const spatialPrefListeners = new Set();
+
+export function onSpatialPrefChanged(callback) {
+  spatialPrefListeners.add(callback);
+  return () => {
+    spatialPrefListeners.delete(callback);
+  };
+}
+
+export function notifySpatialPrefChanged(mode) {
+  for (const cb of [...spatialPrefListeners]) {
+    try {
+      cb(mode);
+    } catch (e) {
+      console.error('onSpatialPrefChanged listener failed', e);
+    }
+  }
+}
 // deletePref removes a pref so every read falls back to the default — a
 // default choice is stored as its ABSENCE (UI scale medium, e.g.).
 export function deletePref(key) { return KVStoreService.Delete(key); }

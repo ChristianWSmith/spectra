@@ -19,6 +19,7 @@
     checkForUpdateNow,
     getPref,
     setPref,
+    notifySpatialPrefChanged,
     deletePref,
     getDemoDirs,
     setDemoDirs,
@@ -207,12 +208,16 @@
   // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
   let mutes = $state({ ...MUTE_DEFAULTS });
 
-  // Attenuation: 'attenuated' (default, set by prefSpatial for an unset key) or 'off' (today's audio; replay sounds outside
-  // the view fade and muffle with distance). The same kvstore key Replay reads at load.
+  // Attenuation: 'attenuated' (the default: prefSpatial maps an unset key to it) or 'off' (today's audio; replay
+  // sounds outside the view fade and muffle with distance). The same kvstore key the replays read at load, and
+  // the replays follow a change live through onSpatialPrefChanged.
   let spatialMode = $state(prefSpatial(null));
   function setSpatialMode(v) {
     spatialMode = prefSpatial(v);
-    setPref(SPATIAL_PREF, spatialMode).catch((e) => (error = errText(e)));
+    // The running replays apply the new mode live: notify only once the write landed.
+    setPref(SPATIAL_PREF, spatialMode)
+      .then(() => notifySpatialPrefChanged(spatialMode))
+      .catch((e) => (error = errText(e)));
   }
   // The popover's labels (the replay strings), so the two surfaces read the same.
   const MUTE_ARIA = {

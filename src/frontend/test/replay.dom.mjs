@@ -708,6 +708,18 @@ export const subscribeJobProgress = (cb) => {
   cb(new Map());
   return () => {};
 };
+// The spatial-audio subscription (Settings > Audio & voice): the callbacks are recorded so section X3 can
+// count the open replays' listeners and fire a Settings change by hand (notifySpatialPrefChanged).
+globalThis.__spatialListeners = [];
+export const onSpatialPrefChanged = (cb) => {
+  globalThis.__spatialListeners.push(cb);
+  return () => {
+    globalThis.__spatialListeners = globalThis.__spatialListeners.filter((f) => f !== cb);
+  };
+};
+export const notifySpatialPrefChanged = (mode) => {
+  for (const cb of [...globalThis.__spatialListeners]) cb(mode);
+};
 `, readFileSync('src/lib/services.js', 'utf8')),
 );
 
@@ -1294,7 +1306,7 @@ svelteCompile(harnessSrc, 'harness.svelte', harnessOut);
 // and any module the app gains later), so the graph loads without a per-file list.
 completeClosure({ dir });
 
-const { mount } = await import('svelte');
+const { mount, unmount } = await import('svelte');
 // The preload memo lives in the copied preload.js module instance — every
 // mount in this file must be a FRESH load (each section's fixtures differ:
 // the roster override, the pref store, the query), so the memo is dropped
@@ -6623,6 +6635,52 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
     'RB-c: the throw does not leave the play button live',
     !playBtn(tC) || playBtn(tC).disabled,
     playBtn(tC) ? `disabled=${playBtn(tC).disabled}` : 'no play button',
+  );
+}
+
+// --- X3. a Settings change reaches the open match replay; teardown drops the listener -------
+// Settings > Audio & voice fires notifySpatialPrefChanged(mode) after it writes the pref. The open
+// replay subscribes in onMount (one listener per mounted view) and must release it on teardown, so a
+// later change never reaches a destroyed view. The sound engine is not built under this harness's
+// empty manifest, so the engine call itself is pinned in the utility-replay harness; here the
+// subscription lifecycle and a live change arriving without an error are checked.
+console.log('X3. spatial-audio change: the open replay subscribes once and releases the listener on teardown');
+{
+  const targetX3 = document.createElement('div');
+  document.body.appendChild(targetX3);
+  const harnessX3Src = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessX3Out = join(dir, 'harnessX3.js');
+  svelteCompile(harnessX3Src, 'harnessX3.svelte', harnessX3Out);
+  const modX3 = await import(pathToFileURL(harnessX3Out).href);
+  const { notifySpatialPrefChanged } = await import(pathToFileURL(join(dir, 'services.js')).href);
+  resetReplayPreload();
+  globalThis.__spatialListeners = [];
+  const instX3 = mount(modX3.default, { target: targetX3 });
+  for (let i = 0; i < 6; i++) await sleep();
+  check(
+    'X3: the open replay holds exactly one spatial-audio listener',
+    globalThis.__spatialListeners.length === 1,
+    `listeners=${globalThis.__spatialListeners.length}`,
+  );
+  const x3Errors = errors.length;
+  notifySpatialPrefChanged('off');
+  await sleep();
+  check(
+    'X3: a live Settings change to off is applied without an error or a remount',
+    errors.length === x3Errors && globalThis.__spatialListeners.length === 1,
+    `errors=${errors.length - x3Errors}`,
+  );
+  unmount(instX3);
+  targetX3.remove();
+  await sleep();
+  check(
+    'X3: teardown removes the spatial-audio listener',
+    globalThis.__spatialListeners.length === 0,
+    `listeners=${globalThis.__spatialListeners.length}`,
   );
 }
 
