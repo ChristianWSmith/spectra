@@ -247,7 +247,7 @@ const BEEP_TRACK_CAP = 256;
 // beeps and the blast (a judgment call, not measured).
 export const BOMB_SONG_GROUP = 'bomb ten seconds';
 export const BOMB_SONG_FALLBACK_S = 12;
-const BOMB_SONG_GAIN = 0.5;
+export const BOMB_SONG_GAIN = 0.5;
 
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
 // detonation sound: every bucket landmarks.js DETONATION_BUCKETS can
@@ -1522,6 +1522,63 @@ export function pickVariant(buffers, rand = Math.random) {
   return buffers[Math.min(Math.max(i, 0), buffers.length - 1)];
 }
 
+// buildSfxCues — every cue list the engine plays, built from the rows it
+// was handed. PURE: the live engine (rebuildCues) and the offline export
+// mixer (exportAudio.js) call this one function, so the two cannot disagree
+// about which sound fires at which tick. Inputs: landmarkRows (drawNorm),
+// rounds (GetRounds), teams (analysis teams rows), soundEvents (sound_events
+// rows), manifestKeys (Set of extracted group names, or null = no gating).
+// Output lists are tick-sorted (bombRows is the C4 beep scheduler's row set).
+export function buildSfxCues({ landmarkRows = [], rounds = null, teams = [], soundEvents = [], manifestKeys = null } = {}) {
+  // The util list merges detonations, BOUNCES and the FIRE CUES
+  // (bounceCues/fireCues carry bucket 'utility') — one tick-sorted list.
+  const utilCues = [
+    ...grenadeCues(landmarkRows, rounds),
+    ...bounceCues(landmarkRows, rounds),
+    ...fireCues(landmarkRows, rounds),
+  ].sort((a, b) => a.tick - b.tick);
+  const throwHits = throwCues(landmarkRows, rounds);
+  const knifeHits = knifeCues(landmarkRows, rounds);
+  const headshotHits = headshotKillCues(landmarkRows, rounds);
+  const actionCues = bombActionCues(landmarkRows, rounds);
+  // The footsteps list is built from the sound_events rows (not landmark
+  // rows) and gated against the manifest keys.
+  const stepCues = footstepCues(soundEvents, manifestKeys);
+  // The item landings are world rows, gated against the manifest keys like
+  // the footsteps: an unextracted impact is silence.
+  const dropCues = itemLandCues(landmarkRows, manifestKeys);
+  // The announcer list merges the three voice-line builders, bomb lines
+  // FIRST so a same-tick bombdef/ctwin pair iterates in the owner-observed
+  // order; matchPointCues rides last. The match-point sub-list is kept
+  // separately for the jump path (deliberate exception #2).
+  const matchPointList = matchPointCues(landmarkRows, rounds, teams);
+  const announcerCues = [
+    ...bombAnnouncerCues(landmarkRows, rounds),
+    ...roundEndCues(landmarkRows, rounds),
+    ...matchPointList,
+  ].sort((a, b) => a.tick - b.tick);
+  const bombRows = c4BeepRows(landmarkRows);
+  return { utilCues, throwHits, knifeHits, headshotHits, actionCues, stepCues, dropCues, matchPointList, announcerCues, bombRows };
+}
+
+// busGain — the linear gain a bucket's bus carries for a fader level and a
+// mute: 0 when muted, else level × the bucket's internal calibration scale
+// (applyGains' formula, exported so the offline mixer reads the same table).
+// Unknown buckets use the utility scale, exactly like busFor's fallback.
+export const BUS_GAIN_SCALE = Object.freeze({
+  guns: GUNS_GAIN_SCALE,
+  utility: UTILITY_GAIN_SCALE,
+  c4: C4_GAIN_SCALE,
+  announcer: ANNOUNCER_GAIN_SCALE,
+  footsteps: STEP_GAIN_SCALE,
+  drops: DROPS_GAIN_SCALE,
+});
+export function busGain(bucket, level, muted) {
+  if (muted) return 0;
+  const scale = BUS_GAIN_SCALE[bucket] ?? UTILITY_GAIN_SCALE;
+  return level * scale;
+}
+
 // createSfxEngine wires the sound-effect mixer to the replay engine.
 // The manifest is read through loadSoundManifest() (memoized — the
 // Replay checks it first and skips construction entirely when nothing
@@ -2444,42 +2501,17 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
 
   function rebuildCues() {
     const cuesT0 = performance.now(); // frameprobe: 'sfx.rebuildCues' span
-    // The util list merges detonations, BOUNCES and the FIRE CUES
-    // (bounceCues/fireCues carry bucket 'utility') — one tick-sorted
-    // list → the ONE window selector (utilCuesInRange) serves all three,
-    // on the same channel.
-    utilCues = [
-      ...grenadeCues(landmarkRows, rounds),
-      ...bounceCues(landmarkRows, rounds),
-      ...fireCues(landmarkRows, rounds),
-    ].sort((a, b) => a.tick - b.tick);
-    throwHits = throwCues(landmarkRows, rounds);
-    knifeHits = knifeCues(landmarkRows, rounds);
-    headshotHits = headshotKillCues(landmarkRows, rounds);
-    actionCues = bombActionCues(landmarkRows, rounds);
-    // The footsteps list is built from the sound_events rows (not
-    // landmark rows) and gated against the manifest keys.
-    stepCues = footstepCues(soundEvents, manifestKeys);
-    // The item landings are world rows (the draw feed), gated against the
-    // manifest keys like the footsteps: an unextracted impact is silence.
-    dropCues = itemLandCues(landmarkRows, manifestKeys);
-    // The announcer list merges the three voice-line builders, bomb lines
-    // FIRST so a same-tick `bombdef`/`ctwin` pair iterates in the
-    // owner-observed order (announcerOrder then adds the explicit delay
-    // to the win line); matchPointCues rides last (its freeze-start tick
-    // marks the next round's start, and it has no ordering rule of its
-    // own). One tick-sorted list → the ONE window selector
-    // (utilCuesInRange) serves it like every other cue list. The
-    // match-point sub-list is kept separately too — the jump path
-    // (deliberate exception #2) selects from it without scanning every
-    // announcer cue.
-    matchPointList = matchPointCues(landmarkRows, rounds, teams);
-    announcerCues = [
-      ...bombAnnouncerCues(landmarkRows, rounds),
-      ...roundEndCues(landmarkRows, rounds),
-      ...matchPointList,
-    ].sort((a, b) => a.tick - b.tick);
-    bombRows = c4BeepRows(landmarkRows);
+    const c = buildSfxCues({ landmarkRows, rounds, teams, soundEvents, manifestKeys });
+    utilCues = c.utilCues;
+    throwHits = c.throwHits;
+    knifeHits = c.knifeHits;
+    headshotHits = c.headshotHits;
+    actionCues = c.actionCues;
+    stepCues = c.stepCues;
+    dropCues = c.dropCues;
+    matchPointList = c.matchPointList;
+    announcerCues = c.announcerCues;
+    bombRows = c.bombRows;
     frameProbe.mark('sfx.rebuildCues', performance.now() - cuesT0);
   }
 

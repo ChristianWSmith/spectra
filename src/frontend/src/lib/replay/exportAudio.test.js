@@ -1,0 +1,253 @@
+// Offline export audio mixer tests (lib/replay/exportAudio.js). DOM-free:
+// the sfx/bank/voice seams are fakes. Same module-hook stubs as sfx.test.js
+// (sfx.js imports services.js, which needs the Wails runtime stubs).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+const stub = (name) => new URL(`../../../test/stubs/${name}`, import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '@wailsio/runtime') return { url: stub('wails-runtime.mjs'), shortCircuit: true };
+    if (specifier.includes('bindings/github.com')) return { url: stub('bindings.mjs'), shortCircuit: true };
+    return nextResolve(specifier, context);
+  },
+});
+
+const { createExportAudio, resampleLinear, EXPORT_AUDIO_RATE } = await import('./exportAudio.js');
+const { AUDIO_VOL_DEFAULT, GUNS_GAIN_SCALE } = await import('./sfx.js');
+const { voiceWindowTicks } = await import('./voicewindows.js');
+
+const SR = EXPORT_AUDIO_RATE;
+const TR = 64;
+const GUN = GUNS_GAIN_SCALE * AUDIO_VOL_DEFAULT; // the guns bus gain at the default fader
+
+// bufferOf — an AudioBuffer-like for a mono Float32Array at the bank rate.
+function bufferOf(data, sampleRate = SR) {
+  return {
+    sampleRate,
+    numberOfChannels: 1,
+    length: data.length,
+    duration: data.length / sampleRate,
+    getChannelData: () => data,
+  };
+}
+
+// bankOf — { name: [Float32Array, ...] } → the bank seam.
+function bankOf(map) {
+  const bufs = new Map(Object.entries(map).map(([k, arrs]) => [k, arrs.map((a) => bufferOf(a))]));
+  return { variants: (name) => bufs.get(name) || null };
+}
+
+// A deterministic LCG for the injected rand.
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// A short click: 0.01 s of ones.
+const CLICK = Float32Array.from({ length: 480 }, () => 1);
+
+function block(from, to, samples = 4800) {
+  return { fromTick: from, toTick: to, samples, sampleRate: SR, channels: 2 };
+}
+
+test('a gunshot at a known tick lands at the expected sample on both channels', async () => {
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: { bullets: [{ tick: 50, weapon: 'AK-47', slot: 0, frame: 0 }] },
+    settings: {},
+    bank: bankOf({ 'AK-47': [CLICK] }),
+    rand: seeded(1),
+  });
+  // 100 ticks over 4800 samples: tick 50 is sample 2400.
+  const planes = await audio.render(block(0, 100));
+  assert.equal(planes.length, 2);
+  assert.equal(planes[0].length, 4800);
+  assert.equal(planes[0][2399], 0);
+  assert.ok(Math.abs(planes[0][2400] - GUN) < 1e-6);
+  assert.ok(Math.abs(planes[1][2400] - GUN) < 1e-6, 'both channels carry the mono source');
+  assert.equal(audio.attenuation, 'absent', 'spatial requested, no projection');
+});
+
+test('a bucket mute silences its cues', async () => {
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: { bullets: [{ tick: 50, weapon: 'AK-47', slot: 0, frame: 0 }] },
+    settings: { mutes: { guns: true } },
+    bank: bankOf({ 'AK-47': [CLICK] }),
+    rand: seeded(1),
+  });
+  const planes = await audio.render(block(0, 100));
+  assert.ok(planes[0].every((v) => v === 0));
+});
+
+test('the bucket fader scales the bus gain', async () => {
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: { bullets: [{ tick: 50, weapon: 'AK-47', slot: 0, frame: 0 }] },
+    settings: { levels: { guns: 0.4 } },
+    bank: bankOf({ 'AK-47': [CLICK] }),
+    rand: seeded(1),
+  });
+  const planes = await audio.render(block(0, 100));
+  assert.ok(Math.abs(planes[0][2400] - GUNS_GAIN_SCALE * 0.4) < 1e-6);
+});
+
+test('a seeded rand gives identical output for two renders of the same span', async () => {
+  const variants = { 'AK-47': [CLICK, CLICK.map((v) => v * 0.5), CLICK.map((v) => v * 0.25)] };
+  const bullets = [10, 90, 170, 250].map((tick) => ({ tick, weapon: 'AK-47', slot: 0, frame: 0 }));
+  const run = async (seed) => {
+    const audio = createExportAudio({
+      matchId: 'm',
+      tickRate: TR,
+      cueInputs: { bullets },
+      settings: {},
+      bank: bankOf(variants),
+      rand: seeded(seed),
+    });
+    const out = [];
+    for (let i = 0; i < 4; i++) out.push(await audio.render(block(i * 64, (i + 1) * 64, 1600)));
+    return out;
+  };
+  const a = await run(42);
+  const b = await run(42);
+  for (let i = 0; i < a.length; i++) {
+    assert.deepEqual(Array.from(a[i][0]), Array.from(b[i][0]));
+  }
+  const c = await run(7);
+  const same = a.every((p, i) => Array.from(p[0]).join() === Array.from(c[i][0]).join());
+  assert.equal(same, false, 'a different seed picks different variants');
+});
+
+test('a span rendered in blocks matches the same span on a fresh instance', async () => {
+  const mk = () =>
+    createExportAudio({
+      matchId: 'm',
+      tickRate: TR,
+      cueInputs: { bullets: [{ tick: 70, weapon: 'AK-47', slot: 0, frame: 0 }] },
+      settings: {},
+      bank: bankOf({ 'AK-47': [CLICK] }),
+      rand: seeded(3),
+    });
+  const one = await mk().render(block(0, 128, 9600));
+  const parts = mk();
+  const first = await parts.render(block(0, 64, 4800));
+  const second = await parts.render(block(64, 128, 4800));
+  const joined = Float32Array.from([...first[0], ...second[0]]);
+  assert.deepEqual(Array.from(joined), Array.from(one[0]));
+});
+
+test('the output length equals the requested span', async () => {
+  const audio = createExportAudio({ matchId: 'm', tickRate: TR, cueInputs: {}, settings: {}, bank: bankOf({}), rand: seeded(1) });
+  const planes = await audio.render(block(0, 37, 1234));
+  assert.equal(planes.length, 2);
+  for (const p of planes) assert.equal(p.length, 1234);
+});
+
+test('projection-driven attenuation lowers an out-of-view cue and reports projection', async () => {
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: { bullets: [{ tick: 50, weapon: 'AK-47', slot: 0, frame: 0 }] },
+    settings: {},
+    bank: bankOf({ 'AK-47': [CLICK] }),
+    rand: seeded(1),
+    projection: {
+      project: () => ({ x: 5000, y: 5000 }),
+      size: () => ({ w: 800, h: 600 }),
+      playerPos: () => ({ x: 1, y: 2 }),
+    },
+  });
+  assert.equal(audio.attenuation, 'projection');
+  const planes = await audio.render(block(0, 100));
+  assert.ok(planes[0][2400] < GUN, 'a source far outside the viewport is attenuated');
+});
+
+test('resampleLinear returns the expected length and interpolates', () => {
+  const up = resampleLinear(new Float32Array(16000), 16000, 48000);
+  assert.equal(up.length, 48000);
+  const ramp = resampleLinear(Float32Array.from([0, 1]), 1, 2);
+  assert.equal(ramp.length, 4);
+  assert.ok(Math.abs(ramp[1] - 0.5) < 1e-6);
+  assert.equal(resampleLinear(new Float32Array(0), 16000, 48000).length, 0);
+});
+
+test('voice: a window is fetched and resampled to the output rate', async () => {
+  const fetched = [];
+  const wt = voiceWindowTicks(TR); // 64
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: {},
+    settings: { players: ['1'], voice: { level: 1 } },
+    bank: bankOf({}),
+    rand: seeded(1),
+    fetchVoicePCM: async (matchId, sid, from, to) => {
+      fetched.push({ sid, from, to });
+      return { sampleRate: 16000, samples: Int16Array.from({ length: 16000 }, () => 16384) };
+    },
+  });
+  const planes = await audio.render(block(0, 64));
+  assert.deepEqual(fetched, [{ sid: '1', from: 0, to: wt }]);
+  assert.ok(planes[0][0] > 0.4 && planes[0][0] < 0.6, 'half-scale voice sample');
+});
+
+test('sparse voice windows skip the fetch when the server index proves them empty', async () => {
+  const fetched = [];
+  const wt = voiceWindowTicks(TR);
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: {},
+    settings: {
+      players: ['1'],
+      voiceWindows: { windowTicks: wt, players: [{ steamId: '1', starts: [0] }] },
+    },
+    bank: bankOf({}),
+    rand: seeded(1),
+    fetchVoicePCM: async (matchId, sid, from) => {
+      fetched.push(from);
+      return { sampleRate: 16000, samples: new Int16Array(160) };
+    },
+  });
+  await audio.render(block(0, 256));
+  assert.deepEqual(fetched, [0], 'only the window the index lists is fetched');
+});
+
+test('a muted or soloed-out player is never fetched', async () => {
+  let calls = 0;
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: {},
+    settings: { players: ['1', '2'], voice: { muted: new Set(['1']), solo: new Set(['2']) } },
+    bank: bankOf({}),
+    rand: seeded(1),
+    fetchVoicePCM: async () => {
+      calls++;
+      return { sampleRate: 16000, samples: new Int16Array(160) };
+    },
+  });
+  await audio.render(block(0, 64));
+  assert.equal(calls, 1, 'solo keeps player 2 only');
+});
+
+test('a cue inside a skipped freeze span is dropped', async () => {
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: { bullets: [{ tick: 50, weapon: 'AK-47', slot: 0, frame: 0 }] },
+    settings: { skipWindows: [{ start: 40, end: 60 }] },
+    bank: bankOf({ 'AK-47': [CLICK] }),
+    rand: seeded(1),
+  });
+  const planes = await audio.render(block(0, 100));
+  assert.ok(planes[0].every((v) => v === 0));
+});
