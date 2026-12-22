@@ -2506,6 +2506,17 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // setFreeScreenScale(s): a fixed free-mode view at screen scale s (canvas px per image px, i.e.
+  // fit * zoom). The smart camera's band (SMART_ZOOM_MIN..ZOOM_MAX) clamps only the smart ease, so
+  // a caller that sets a fixed view owns the number. resize() refits the camera (fit() resets the
+  // zoom), so a caller re-applies this after a size change.
+  function setFreeScreenScale(s) {
+    setCameraMode('free');
+    if (!(s > 0) || !(cam.fit > 0)) return;
+    cam.zoom = s / cam.fit;
+    draw();
+  }
+
   // smartTarget: the bounding box of everything that must stay on
   // screen — ALIVE players (the store only samples alive slots; a dead
   // player has no current position and their last spot would pin the
@@ -5939,6 +5950,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     panBy,
     zoomAt,
     setCameraMode,
+    setFreeScreenScale,
     setFollowPoint,
     destroy,
     worldToScreen,

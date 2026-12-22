@@ -386,6 +386,8 @@ export const PROFILE_FAMILY = new Set(['profiles', 'player']);
 // MAPS_FAMILY — the Maps action's partition, the same shape as PROFILE_FAMILY: the
 // map directory and one map's page. The Maps action remembers the last place in the family.
 export const MAPS_FAMILY = new Set(['maps', 'map']);
+// The Utility library family: the library's one route name (every kind tab is that route).
+export const UTILITY_FAMILY = new Set(['utilitylibrary']);
 
 // resolveNavTarget / isNavEnabled — THE shared decision pair for a nav
 // action's click, consumed by App.svelte's rail so the disabled state and
@@ -510,12 +512,16 @@ export const NAV_ACTIONS = [
     active: (r) => MAPS_FAMILY.has(r.name),
   },
   // The Utility library (a top-level view after Maps): the owner's pinned grenade throws, one kind
-  // tab per path segment (#/utility-library/<kind>). Single-route action: no memory, always enabled.
+  // tab per path segment (#/utility-library/<kind>). Memory-backed like Maps ('fallback'): the tab
+  // returns to the last kind tab the owner visited this session, flash when none.
   {
     label: 'Utility library',
     icon: 'codicon-cloud',
-    hash: '/utility-library/flash',
-    active: (r) => r.name === 'utilitylibrary',
+    hash: '/utility-library/flash', // fallback only — the live target is the remembered hash
+    memory: 'fallback',
+    family: UTILITY_FAMILY,
+    memoryKey: 'lastUtilityHash',
+    active: (r) => UTILITY_FAMILY.has(r.name),
   },
   { label: 'Metric builder', icon: 'codicon-symbol-operator', hash: '/builder', active: (r) => r.name === 'builder' },
   // The Reports builder authors report templates (its own top-level

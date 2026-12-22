@@ -598,25 +598,37 @@ type PlayerStreak struct {
 // (utility_events), nil when the pin is not current or its match is gone (they read as dashes).
 // State is one of UtilityPinCurrent, UtilityPinStale or UtilityPinMissing.
 type UtilityPinRow struct {
-	MatchID     int64     `json:"matchId"`
-	ThrowSeq    int64     `json:"throwSeq"`
-	ThrowTick   int       `json:"throwTick"`
-	Thrower     string    `json:"thrower"`
-	ThrowerName string    `json:"throwerName"`
-	Kind        string    `json:"kind"`
-	Map         string    `json:"map"`
-	Round       int       `json:"round"`
-	Zone        string    `json:"zone"`
-	Pos         []float64 `json:"pos,omitempty"`
-	Ang         []float64 `json:"ang,omitempty"`
-	PinnedAt    time.Time `json:"pinnedAt"`
-	State       string    `json:"state"`
-	Damage      *int      `json:"damage,omitempty"`
-	FlashMs     *int      `json:"flashMs,omitempty"`
-	Affected    *string   `json:"affected,omitempty"`
+	MatchID     int64  `json:"matchId"`
+	ThrowSeq    int64  `json:"throwSeq"`
+	ThrowTick   int    `json:"throwTick"`
+	Thrower     string `json:"thrower"`
+	ThrowerName string `json:"throwerName"`
+	Kind        string `json:"kind"`
+	Map         string `json:"map"`
+	Round       int    `json:"round"`
+	Zone        string `json:"zone"`
+	// CtName and TName are the match's two team names (teams rows; "" when none was recorded),
+	// ScoreCt and ScoreT its final score: the score line a library row names the match with.
+	CtName   string    `json:"ctName"`
+	TName    string    `json:"tName"`
+	ScoreCt  int       `json:"scoreCt"`
+	ScoreT   int       `json:"scoreT"`
+	Pos      []float64 `json:"pos,omitempty"`
+	Ang      []float64 `json:"ang,omitempty"`
+	PinnedAt time.Time `json:"pinnedAt"`
+	State    string    `json:"state"`
+	Damage   *int      `json:"damage,omitempty"`
+	FlashMs  *int      `json:"flashMs,omitempty"`
+	Affected *string   `json:"affected,omitempty"`
 	// DetTick is the detonation's tick (utility_events.tick) of a current pin whose throw
 	// detonated; nil when the pin is stale or missing, or the throw never detonated in the match.
 	DetTick *int `json:"detTick,omitempty"`
+	// DetZone is the detonation's zone name (the utility event's det linkage, event_zones role det);
+	// "" when the pin is not current, the match is gone, or no zone is stored.
+	DetZone string `json:"detZone"`
+	// Detail is the throw's grenade_throw detail_json ("" when the throw has no event row): the
+	// throw contract the throw-state chips read (throwfacts.js parseThrow).
+	Detail string `json:"detail"`
 }
 
 // The UtilityPinRow states.

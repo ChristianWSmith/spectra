@@ -91,7 +91,11 @@ const rows = [
   pin({ matchId: 9, throwTick: 300, throwSeq: 13, state: 'missing', detTick: null, map: '', throwerName: 'Bob' }),
   pin({ matchId: 10, throwTick: 700, throwSeq: 14, detTick: null, throwerName: 'Carol' }),
 ];
-bindings.handlers.ListUtilityPins = (kind) => (kind === 'flash' ? rows : []);
+// The shared set reads every kind ('' = all), so the stub answers the all-kinds read with the same rows.
+// The shared pin set reads every kind ('' = all); `current` is what the store would hold, so a test
+// can change the pins and refresh the shared set the way a toggle does.
+let current = rows;
+bindings.handlers.ListUtilityPins = (kind) => (kind === 'flash' || kind === '' ? current : []);
 
 // The Render tab's still fetch is stubbed per mode: 'pending' never answers (it rejects with an
 // AbortError when its signal aborts), 'png' answers a textured PNG, 'untextured' the same with the
@@ -188,7 +192,7 @@ for (const key of ['Enter', ' ']) {
     JSON.stringify(globalThis.__nav));
 }
 globalThis.__nav = [];
-clickEl([...bodyRows[0].querySelectorAll('button')].find((b) => b.textContent.includes('#7')));
+clickEl(bodyRows[0].querySelector('.util-match button'));
 await settle();
 check('the match button does not open the popup', !globalThis.__nav.some((h) => h.includes('?pin=')),
   JSON.stringify(globalThis.__nav));
@@ -199,7 +203,7 @@ globalThis.__nav = [];
 bindings.handlers.PinUtility = () => Promise.reject(new Error('this throw is already pinned'));
 const unpinBefore = bindings.callCount('UnpinUtility');
 const pinBefore = bindings.callCount('PinUtility');
-clickEl(bodyRows[0].querySelector('button[aria-label]'));
+clickEl(bodyRows[0].querySelector('button.util-pin'));
 await settle();
 check('unpinning from the library calls unpinUtility', bindings.callCount('UnpinUtility') === unpinBefore + 1,
   String(bindings.callCount('UnpinUtility') - unpinBefore));
@@ -211,6 +215,26 @@ check('unpinning from the library shows no "already pinned" error',
 check('the unpin button does not open the popup', !globalThis.__nav.some((h) => h.includes('?pin=')),
   JSON.stringify(globalThis.__nav));
 delete bindings.handlers.PinUtility;
+
+// 1c. Live: a pin change elsewhere (the shared set refreshes) adds or removes only that row. The
+// kept rows are the same DOM nodes, so the table is not redrawn.
+const utilPins = await import(pathToFileURL(resolve('src/lib/utilitypins.svelte.js')).href);
+await show(undefined);
+{
+  const before = [...target.querySelectorAll('tbody tr')];
+  current = rows.filter((r) => r.throwSeq !== 12);
+  utilPins.refreshUtilPins();
+  await settle();
+  const after = [...target.querySelectorAll('tbody tr')];
+  check('a pin removed elsewhere removes only its row', after.length === before.length - 1, `${before.length} -> ${after.length}`);
+  check('the kept rows are the same nodes (no redraw)', after.every((tr) => before.includes(tr)));
+  current = rows;
+  utilPins.refreshUtilPins();
+  await settle();
+  const again = [...target.querySelectorAll('tbody tr')];
+  check('a pin added elsewhere adds only that row', again.length === before.length, `${after.length} -> ${again.length}`);
+  check('the rows kept across the add are the same nodes', after.every((tr) => again.includes(tr)));
+}
 
 // 2. A current pin opens the popup: the clicked row's info is in the header, no Details tab,
 // and the popup is fullscreen (its panel carries the utility-pin-panel class).
@@ -225,7 +249,7 @@ check('the close X closes the popup (navigates to the library without a pin)',
 await show({ pin: `7:500:${THROWER}` });
 const fieldText = dialog() ? dialog().textContent : '';
 const head = dialog() && dialog().querySelector('header');
-check('the header carries the row info: thrower, map, zone, round and throw tick',
+check('the header carries the row info: match, thrower, map, zone and throw tick',
   head && ['Alice', 'de_mirage', 'A Site', '500'].every((t) => head.textContent.includes(t)), head ? head.textContent.slice(0, 200) : 'no header');
 check('the popup has no "Pinned throw" title', !fieldText.includes('Pinned throw'));
 check('the popup has no kind chip', dialog() && dialog().querySelector('.chip') === null);
@@ -234,7 +258,7 @@ check('a current pin shows its live damage as a dash (no damage stored)', fieldT
 check('there is no Details tab', tabButton('Details') === undefined);
 check('the Replay tab is first and selected by default', tabButton('Replay')?.getAttribute('aria-selected') === 'true');
 const popTabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((b) => b.textContent.trim()).join('|');
-check('the popup keeps its Render|Replay tab order', dialog() && popTabs() === 'Render|Replay', dialog() ? popTabs() : 'no dialog');
+check('the popup has its Replay|Render tab order', dialog() && popTabs() === 'Replay|Render', dialog() ? popTabs() : 'no dialog');
 check('the popup has a close X in its header', dialog() && dialog().querySelector('header button[aria-label="Close"]') !== null);
 check('the removed "Live values read as dashes" text is absent',
   dialog() && !dialog().textContent.includes('Live values read as dashes'));
@@ -310,6 +334,11 @@ const stillImg = dialog() && dialog().querySelector('img');
 check('the still shows as an image with the alt text',
   stillImg && stillImg.getAttribute('alt') === ALT && stillImg.getAttribute('src').startsWith('blob:'),
   stillImg ? stillImg.outerHTML : 'no img');
+check('the Render still carries a crosshair over its centre', dialog() && dialog().querySelector('.utility-still-frame .utility-still-cross') !== null);
+const saveBtn = dialog() && dialog().querySelector('.utility-still-save');
+check('the Save button shows a save codicon before its "Save" label',
+  saveBtn && saveBtn.firstElementChild && saveBtn.firstElementChild.classList.contains('codicon-save') && saveBtn.textContent.trim() === 'Save',
+  saveBtn ? saveBtn.textContent : 'no save button');
 check('a textured still shows no untextured note', dialog() && !dialog().textContent.includes('Drawn without textures'));
 check('the progress indicator is gone once the still is in', dialog() && dialog().querySelector('.utility-still-pending') === null);
 clickEl(tabButton('Replay'));

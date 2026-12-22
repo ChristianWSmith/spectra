@@ -692,14 +692,17 @@ test('Maps action: family {maps, map}, fallback memory, active() agrees', () => 
 });
 
 // --- Utility library: a top-level view after Maps, a cloud icon, one path per kind tab ---
-test('Utility library action: after Maps, codicon-cloud, the flash tab by default, active on its own route', () => {
+test('Utility library action: after Maps, codicon-cloud, the flash tab by default, remembered like Maps', () => {
   const action = NAV_ACTIONS.find((a) => a.label === 'Utility library');
   assert.ok(action, 'the Utility library action exists');
   assert.equal(action.icon, 'codicon-cloud');
   assert.equal(action.hash, '/utility-library/flash');
-  assert.equal(action.memory, undefined, 'a single-route action carries no memory');
+  assert.equal(action.memory, 'fallback', 'a memory-backed action: the tab returns to the last kind tab');
+  assert.equal(action.memoryKey, 'lastUtilityHash');
   assert.equal(isNavEnabled(action, {}), true);
   assert.equal(resolveNavTarget(action, {}), '/utility-library/flash');
+  assert.equal(resolveNavTarget(action, { lastUtilityHash: '#/utility-library/smoke' }), '#/utility-library/smoke');
+  assert.equal(resolveNavTarget(action, { lastUtilityHash: '#/maps' }), '/utility-library/flash', 'a non-utility memory falls back');
   const labels = NAV_ACTIONS.map((a) => a.label);
   assert.equal(labels.indexOf('Utility library'), labels.indexOf('Maps') + 1);
   assert.equal(action.active({ name: 'utilitylibrary' }), true);

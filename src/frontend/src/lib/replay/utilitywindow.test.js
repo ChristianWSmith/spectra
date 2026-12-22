@@ -1,7 +1,8 @@
 // Unit tests for the utility library's pinned-throw replay rules (utilitywindow.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { utilityThrowWindow, parsePinQuery, pinQuery, isolateWorld, utilityFlightTrack, utilityFollowTarget } from './utilitywindow.js';
+import { utilityThrowWindow, parsePinQuery, pinQuery, isolateWorld, utilityFlightTrack, utilityFollowTarget, utilityReplayScreenScale, UTILITY_REPLAY_SPAN_WORLD } from './utilitywindow.js';
+import { SMOKE_RADIUS } from '../thresholds.generated.js';
 
 test('the loop runs from 5 s before the throw to 5 s after detonation, at the stored tick rate', () => {
   assert.deepEqual(utilityThrowWindow(10000, 10400, 64), { from: 10000 - 320, to: 10400 + 320 });
@@ -120,4 +121,32 @@ test('the follow target is the thrower before the throw, the utility in flight, 
   assert.deepEqual(utilityFollowTarget(track, w, 1300), { kind: 'point', x: 30, y: 30, z: 5 });
   assert.deepEqual(utilityFollowTarget(track, w, 1400), { kind: 'point', x: 30, y: 30, z: 5 });
   assert.deepEqual(utilityFollowTarget(track, w, 1500), { kind: 'point', x: 30, y: 30, z: 5 });
+});
+
+// The replay's fixed zoom: the canvas is two smoke diameters wide (2 * 2 * SMOKE_RADIUS world units).
+test('the replay width spans two fallback smoke diameters', () => {
+  assert.equal(UTILITY_REPLAY_SPAN_WORLD, 4 * SMOKE_RADIUS);
+  // 1920 px over 576 world units: 1920 / 576 canvas px per world unit (3.333...).
+  const scale = 5; // world units per image px (a map's transform scale)
+  const s = utilityReplayScreenScale(1920, scale);
+  const pxPerWorld = s / scale;
+  assert.ok(Math.abs(pxPerWorld - 1920 / 576) < 1e-9);
+  // A smoke's canvas diameter is its world diameter times canvas px per world: two of them span the width.
+  assert.ok(Math.abs(2 * SMOKE_RADIUS * 2 * pxPerWorld - 1920) < 1e-6);
+});
+
+test('the zoom formula: cam.zoom = screen scale / fit, and it scales with the viewport width', () => {
+  const fit = 0.8;
+  const scale = 5;
+  const zoom = utilityReplayScreenScale(1920, scale) / fit;
+  // The renderer's smoke radius on canvas is SMOKE_RADIUS / scale * fit * zoom: at this zoom it is 480 px.
+  assert.ok(Math.abs((SMOKE_RADIUS / scale) * fit * zoom - 480) < 1e-6);
+  // Half the width, half the scale: the two-diameter span follows the canvas.
+  assert.ok(Math.abs(utilityReplayScreenScale(960, scale) - utilityReplayScreenScale(1920, scale) / 2) < 1e-9);
+});
+
+test('the zoom needs a positive width and map scale', () => {
+  assert.equal(utilityReplayScreenScale(0, 5), null);
+  assert.equal(utilityReplayScreenScale(1920, 0), null);
+  assert.equal(utilityReplayScreenScale(1920, NaN), null);
 });

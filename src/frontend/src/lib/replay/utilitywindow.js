@@ -5,6 +5,7 @@ import { LOOP_SECS } from '../nav.js';
 import { normTickRate } from '../fmt.js';
 import { fireCellKey } from './firecells.js';
 import { smokeVoxKey } from './smokevoxels.js';
+import { SMOKE_RADIUS } from '../thresholds.generated.js';
 
 // Utility rows of the world that belong to a throw's flight and its detonation (the renderer's
 // landmark buckets). Anything else the thrower did in the window (kills, deaths) is not this throw.
@@ -115,4 +116,15 @@ export function isolateWorld(world, { from, to, thrower }) {
 function keyedSubset(map, keys) {
   if (!(map instanceof Map)) return null;
   return new Map([...map].filter(([k]) => keys.has(k)));
+}
+
+// utilityReplayScreenScale(widthPx, mapScale): the canvas px per image px (the renderer's fit * zoom)
+// that spans TWO fallback smoke diameters across a canvas widthPx wide. A smoke diameter is
+// 2 * SMOKE_RADIUS world units, so the width is 4 * SMOKE_RADIUS world units: canvas px per world
+// unit is widthPx / (4 * SMOKE_RADIUS), and one image px is mapScale world units, so canvas px per
+// image px is that times mapScale. At 1920 px the world-per-px is 576/1920 and the scale is exact.
+export const UTILITY_REPLAY_SPAN_WORLD = 4 * SMOKE_RADIUS;
+export function utilityReplayScreenScale(widthPx, mapScale) {
+  if (!(widthPx > 0) || !(mapScale > 0)) return null;
+  return (widthPx / UTILITY_REPLAY_SPAN_WORLD) * mapScale;
 }

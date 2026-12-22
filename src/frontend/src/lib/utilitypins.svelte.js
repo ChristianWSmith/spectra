@@ -16,6 +16,12 @@ export function isUtilPinned(matchId, throwTick, thrower, kind) {
   return !!state.keys[utilPinKey(matchId, throwTick, thrower, kind)];
 }
 
+// utilPinSet is the live pin set (the keys utilPinKey names). It is replaced on every refresh, so a
+// reader that tracks it re-runs when any pin is added or removed, whichever surface wrote it.
+export function utilPinSet() {
+  return state.keys;
+}
+
 // utilPinsLoaded reports whether the pin set has been read at least once.
 export function utilPinsLoaded() {
   return state.loaded;
