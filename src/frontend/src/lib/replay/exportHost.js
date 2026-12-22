@@ -1,0 +1,223 @@
+// exportHost — the job behind "Export video". Takes the export settings and the
+// replay's live data, builds the offline pieces (a separate replay scene at the
+// export viewport and virtual clock, the offline audio source, the session
+// transport), and runs exportDriver.runExport on them.
+//
+// Order of work, and why:
+//   1. The settings are validated, then the destination is chosen with the
+//      native save dialog (chooseDest). A refusal or an empty path returns
+//      { state: 'refused' } before anything is built or any session opens.
+//   2. Scene, audio and clock are built. Nothing touches the Go side yet.
+//   3. runExport opens the session (StartExport) before the first frame.
+//   4. Any render, encode or transport error cancels the session inside
+//      runExport and rejects here. An abort resolves { state: 'cancelled' }.
+//
+// No Svelte runes and no DOM globals here: the save dialog, the canvas factory,
+// the transport and the scene/audio factories are injected, so node --test can
+// drive it with fakes. The production wiring (the save dialog, the real
+// canvas, the bindings) lives in the callers.
+
+import { runExport, planExport } from './exportDriver.js';
+import { createExportClock } from './exportClock.js';
+import { createReplayScene } from './scene.js';
+import { createExportAudio } from './exportAudio.js';
+import { exportPixelSize, validateExportSettings, EXPORT_AUDIO_BUCKETS } from './exportSettings.js';
+import { freezeWindows } from '../rounds.js';
+
+export const EXPORT_SAMPLE_RATE = 48000;
+export const EXPORT_CHANNELS = 2;
+
+// The export's own renderer options: a fixed CSS size at dpr 1, the virtual
+// clock, and a pinned theme. Exported so tests can check the seams are set.
+export function exportRendererOptions({ width, height, clock, theme = null }) {
+  return {
+    viewport: () => ({ width, height, dpr: 1 }),
+    clock: () => clock.now(),
+    theme,
+  };
+}
+
+// The renderer inputs for an export. Camera mode, overlays and skip-freeze come
+// from the export settings, never from the live view. The side insets are zero
+// because the live theater-mode card columns are DOM, not canvas.
+export function exportSceneInputs(settings, viewInputs) {
+  const camMode = settings.camera.mode === 'follow' ? 'smart' : settings.camera.mode;
+  return {
+    ...viewInputs,
+    skipFreeze: settings.skipFreeze === true,
+    sideInsets: () => [0, 0],
+    cameraMode: camMode,
+    dropLayers: { guns: true, util: true, kits: true },
+    overlayLayers: {
+      hud: settings.overlays.score,
+      feed: settings.overlays.feed,
+      chat: settings.overlays.chat,
+    },
+    trails: settings.overlays.trails === true,
+    overlaysVisible: true,
+  };
+}
+
+// The audio settings createExportAudio takes, from the export settings.
+export function exportAudioSettings(settings, { rounds, players = [] }) {
+  const levels = {};
+  const mutes = {};
+  for (const b of EXPORT_AUDIO_BUCKETS) {
+    if (b === 'voice') continue;
+    levels[b] = settings.volume[b];
+    mutes[b] = settings.muted[b] === true;
+  }
+  return {
+    speed: settings.speed,
+    spatial: settings.spatialAudio,
+    skipWindows: settings.skipFreeze ? freezeWindows(rounds) : [],
+    levels,
+    mutes,
+    voice: {
+      level: settings.volume.voice,
+      mutedAll: settings.muted.voice === true,
+    },
+    players: players.map((p) => String(p && typeof p === 'object' ? (p.steamId ?? '') : p)),
+  };
+}
+
+// bankFromManifest(manifest, getBuffer) — the bank exportAudio reads: the
+// decoded buffers of one manifest group, in manifest order. getBuffer(url) is
+// the replay's sound bank lookup (undefined until decoded).
+export function bankFromManifest(manifest, getBuffer) {
+  const sounds = (manifest && manifest.sounds) || {};
+  return {
+    variants(name) {
+      const urls = sounds[name];
+      if (!Array.isArray(urls)) return null;
+      return urls.map((u) => getBuffer(u)).filter(Boolean);
+    },
+  };
+}
+
+// projectionFor(renderer, size) — the spatial-audio projection over the export
+// renderer. Positions are projected with the camera the renderer last painted,
+// so an attenuation gain follows the frame the audio block sits beside.
+export function projectionFor(renderer, size) {
+  return {
+    project: (pos) => renderer.worldToScreen(pos.x, pos.y, pos.z),
+    size: () => ({ w: size.width, h: size.height }),
+    playerPos: (slot, frame) => renderer.playerPosAt(slot, frame),
+  };
+}
+
+// runVideoExport(opts) → Promise<{ state: 'refused' | 'done' | 'cancelled', result? }>
+//   settings      the export settings (lib/replay/exportSettings.js shape)
+//   replay        {
+//     matchId, tickRate, data, players, rounds,
+//     viewInputs:   the renderer inputs the live view pushes (rounds, pack, world,
+//                   blindRows, chatLines, iconObj, … — everything scene.start
+//                   takes except the export overrides), as a value,
+//     cueInputs:    { landmarkRows, teams, soundEvents, bullets, decoyPlan,
+//                     manifestKeys } for createExportAudio,
+//     getBuffer:    url -> decoded buffer | undefined (the sound bank),
+//     prepareAudio: async () => manifest, loads the sound manifest
+//                   ({ sounds: { group: urls[] } }) and decodes its sounds
+//                   before the first audio block,
+//     fetchVoicePCM, rand?, theme?
+//   }
+//   chooseDest    async (defaultName) => string, the native save dialog; ''
+//                 means the user cancelled or the dialog refused
+//   transport     { start, chunk, finish, cancel } (exportTransport.js)
+//   signal?       AbortSignal, aborting cancels the export
+//   onProgress?   ({ frame, frameCount, tick }) per frame
+//   onSession?    (id) once the session has started
+//   createCanvas? () => canvas (default: document.createElement)
+//   makeScene?    scene factory (default createReplayScene)
+//   sinkFactory?  passed to runExport (tests)
+export async function runVideoExport({
+  settings,
+  replay,
+  chooseDest,
+  transport,
+  signal = null,
+  onProgress = null,
+  onSession = null,
+  createCanvas = () => document.createElement('canvas'),
+  makeScene = createReplayScene,
+  sinkFactory,
+}) {
+  const errors = validateExportSettings(settings);
+  if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
+
+  const defaultName = `spectra-${replay.matchId}-${settings.interval.startTick}-${settings.interval.endTick}.webm`;
+  const dest = await chooseDest(defaultName);
+  if (!dest) return { state: 'refused' };
+
+  // The driver reads the interval as top-level startTick/endTick, the settings
+  // dialog keeps it as interval {startTick, endTick}.
+  const driverSettings = {
+    ...settings,
+    startTick: settings.interval.startTick,
+    endTick: settings.interval.endTick,
+    tickRate: replay.tickRate,
+    rounds: replay.rounds,
+  };
+  const plan = planExport(driverSettings);
+  const clock = createExportClock(plan);
+  const size = exportPixelSize(settings);
+  const canvas = createCanvas();
+  canvas.width = size.width;
+  canvas.height = size.height;
+
+  let scene = null;
+  try {
+    scene = makeScene({
+      canvas,
+      data: replay.data,
+      tickRate: replay.tickRate,
+      players: replay.players,
+      rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null }),
+    });
+    const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
+    if (settings.camera.mode === 'follow') scene.engine.setFollow(settings.camera.followSlot);
+
+    const manifest = await replay.prepareAudio();
+    const audio = createExportAudio({
+      matchId: replay.matchId,
+      tickRate: replay.tickRate,
+      cueInputs: { ...replay.cueInputs, rounds: replay.rounds },
+      settings: exportAudioSettings(settings, { rounds: replay.rounds, players: replay.players }),
+      fetchVoicePCM: replay.fetchVoicePCM,
+      bank: bankFromManifest(manifest, replay.getBuffer),
+      projection: projectionFor(started.renderer, size),
+      rand: replay.rand,
+    });
+
+    const wrapped = {
+      start: async () => {
+        const id = await transport.start();
+        if (onSession) onSession(id);
+        return id;
+      },
+      chunk: (id, index, bytes) => transport.chunk(id, index, bytes),
+      finish: (id, path) => transport.finish(id, path),
+      cancel: (id) => transport.cancel(id),
+    };
+
+    const out = await runExport({
+      settings: {
+        ...driverSettings,
+        width: size.width,
+        height: size.height,
+        audio: true,
+        sampleRate: EXPORT_SAMPLE_RATE,
+        channels: EXPORT_CHANNELS,
+      },
+      scene: { renderer: started.renderer, canvas, clock, audio },
+      transport: wrapped,
+      dest,
+      signal,
+      onProgress,
+      ...(sinkFactory ? { sinkFactory } : {}),
+    });
+    return { state: out.state, result: out.result };
+  } finally {
+    if (scene) scene.destroy();
+  }
+}

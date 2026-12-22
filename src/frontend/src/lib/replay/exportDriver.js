@@ -69,8 +69,11 @@ function tickAtSec(plan, tSec) {
   const i0 = Math.floor(idx);
   const frac = idx - i0;
   const last = plan.frameCount - 1;
-  const a = frameTick(plan, Math.min(i0, last));
-  const b = i0 + 1 <= last ? frameTick(plan, i0 + 1) : a + plan.step;
+  // Past the last frame the schedule continues one step per frame, so the map
+  // stays monotonic (the final audio block runs past the last frame).
+  const tickAtIndex = (k) => (k <= last ? frameTick(plan, k) : frameTick(plan, last) + (k - last) * plan.step);
+  const a = tickAtIndex(i0);
+  const b = tickAtIndex(i0 + 1);
   return a + (b - a) * frac;
 }
 
