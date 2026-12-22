@@ -138,6 +138,11 @@ export const onEvent = (name, cb) => {
   };
 };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
+// The Match zone click's results read (ZoneEvents, scope kind match): recorded, and answered with no rows.
+export const getMatchHeatmapEvents = (...args) => {
+  (globalThis.__matchEventReads = globalThis.__matchEventReads || []).push({ args });
+  return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
+};
 // onAssetsChanged is a real registry (the same shape services.js keeps): ZonesRadar
 // re-loads its map pack on the extraction announcement, and the driver fires the
 // announcement through globalThis.__assetsListeners.
@@ -281,7 +286,10 @@ const METRICS = [
 ];
 const spectra = Object.freeze({
   report: (e) => errors.push(e),
-  navigate: () => {},
+  // Recorded, not dropped: a zone click must open the results popup and never navigate.
+  navigate: (...a) => {
+    (globalThis.__navs = globalThis.__navs || []).push(a);
+  },
   track: (p) => p,
   queryAsReady: async (sql) => ({ columns: [], rows: ROWS.map((r) => [...r]) }),
   readMetricsAsReady: (names, onRead) => {
@@ -664,6 +672,45 @@ console.log('B2. Generate fires exactly one zone read per panel, with the floor 
   check('after Generate with a bbox kind, the map zones canvas shows the crosshair (no inline cursor)',
     !!mapCanvasB2 && mapCanvasB2.style.cursor === '',
     mapCanvasB2 ? mapCanvasB2.style.cursor : 'no canvas');
+}
+
+console.log('B3. a bare click on a match zone opens its results popup, keyed by the zone, and never navigates');
+{
+  const cv = rootOf('.match-zones').querySelector('canvas.heat-canvas');
+  // jsdom has no layout: the canvas stands at its own backing size, so client px are backing px.
+  cv.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height, x: 0, y: 0,
+  });
+  // Alpha Zone's label is drawn inside its outline: its last fillText is a point in the zone.
+  // The label block (name, then the figure line) sits on the zone's centroid: its midpoint is the hit.
+  const alphaIdx = textPos.map((t) => t.text).lastIndexOf('Alpha Zone');
+  const alphaName = textPos[alphaIdx];
+  const alphaFig = textPos[alphaIdx + 1];
+  const hit = { x: alphaName.x, y: (alphaName.y + alphaFig.y) / 2 };
+  const at = (type) =>
+    new dom.window.PointerEvent(type, { clientX: hit.x, clientY: hit.y, bubbles: true, button: 0, pointerId: 9 });
+  const navsBefore = (globalThis.__navs || []).length;
+  globalThis.__matchEventReads = [];
+  cv.dispatchEvent(at('pointerdown'));
+  cv.dispatchEvent(at('pointerup'));
+  await settle();
+  const reads = globalThis.__matchEventReads;
+  check('the zone click reads the match results once, for match 7 and the generated kind',
+    reads.length === 1 && reads[0].args[0] === 7 && reads[0].args[1] === 'kd',
+    JSON.stringify(reads.map((r) => r.args.slice(0, 2))));
+  check('the click box carries the zone key (Alpha is the first zone of the set)',
+    reads.length === 1 && reads[0].args[3] && reads[0].args[3].zone === 0 &&
+      reads[0].args[3].minX === 0 && reads[0].args[3].maxX === 10,
+    reads.length === 1 ? JSON.stringify(reads[0].args[3]) : 'no read');
+  check('the click filter is the K/D drill: kills and deaths (no value, no cell pad)',
+    reads.length === 1 && JSON.stringify(reads[0].args[2].cats) === JSON.stringify(['kills', 'deaths']),
+    reads.length === 1 ? JSON.stringify(reads[0].args[2]) : 'no read');
+  check('the results popup opens over the radar', !!dom.window.document.querySelector('.preview-overlay'));
+  check('the zone click does not navigate (the replay is not opened)',
+    (globalThis.__navs || []).length === navsBefore, JSON.stringify((globalThis.__navs || []).slice(navsBefore)));
+  dom.window.document.querySelector('.preview-close')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await settle();
+  check('closing the popup leaves no overlay open', !dom.window.document.querySelector('.preview-overlay'));
 }
 
 console.log('C. a control change marks the figures out of date; no read fires until Regenerate');

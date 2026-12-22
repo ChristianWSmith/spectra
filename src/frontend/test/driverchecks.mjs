@@ -665,7 +665,11 @@ export const EXPECTED = {
   // the paced gaps (adaptive, lib/warm.js), and a warmed row opening at once with no second read.
   // Measured by a plain run of the driver (countChecks): 148 ok lines, exit 0, no
   // FAIL/UNCAUGHT.
-  'econ-tables.dom.mjs': 148,
+  // econ-tables 148 → 153 (2026-12-22, the Match tab's plain return): +5 section W — a fresh
+  // open starts on Overview, a route naming a tab shows it, a leave (routeTab empty) keeps the
+  // tab, a deep link wins, and a plain return restores the tab left on. Measured by a plain
+  // run (countChecks): 153 ok lines, exit 0, no FAIL/UNCAUGHT.
+  'econ-tables.dom.mjs': 153,
   // error-banner 7 (2026-12-11, opt-in): the ErrorBanner contract panels rely on
   // (Retry button after the text when onretry is given — one call on click — no
   // button without it, role="alert" text). The driver had no EXPECTED entry; 7 is
@@ -1866,7 +1870,11 @@ export const EXPECTED = {
   // (+2); section D2 pins that the second line keeps the generated kind word (K/D) after a
   // live kind change and that the stale line still shows (+2); section D3 pins the new
   // kind word (Kills) after Regenerate (+1).
-  'zones-panels.dom.mjs': 124,
+  // zones-panels 124 → 132 (2026-12-22, the Match zone click): +6 section B3 — a bare click on
+  // a match zone reads the results once for match 7 with the zone key in the box and the K/D
+  // kills+deaths filter, opens the results popup, never navigates, and closing leaves no overlay.
+  // Measured by a plain run (countChecks): 132 ok lines, exit 0, no FAIL/UNCAUGHT.
+  'zones-panels.dom.mjs': 132,
   // utility-library 0 → 15 (2026-12-21, slice 2 of the utility library): the detail popup's
   // Details button, the snapshot fields, the stale and missing notices, the undetonated notice
   // and the Replay tab's mount (a plain run: 15 ok lines, exit 0, no FAIL/UNCAUGHT).
