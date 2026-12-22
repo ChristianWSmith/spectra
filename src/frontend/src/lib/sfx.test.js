@@ -106,6 +106,7 @@ const {
   resetSoundManifest,
   cueGroupOrder,
   CUE_PRIORITY_S,
+  footstepCuePos,
 } = await import('./replay/sfx.js');
 const { resetSoundBank, soundBank } = await import('./replay/soundbank.js');
 
@@ -2822,4 +2823,135 @@ test('engine: prepareCues builds the cue lists before play and is a no-op after 
   } finally {
     restoreFetch();
   }
+});
+
+// --- spatial positions: footsteps, decoy shots, the C4 boom -----------------
+// Footsteps fade by the PLAYER who made them (owner ruling); decoy shots by
+// the decoy's REST position; the C4 explosion by its own row, else the
+// round's bomb plant. Positions only reach the mixer in Attenuated mode.
+
+test('footstepCues carry the steamId of the player who stepped', () => {
+  const cues = footstepCues([snd({ tick: 10, steamId: '76561198000000001' })], PLAYER_KEYS);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].steamId, '76561198000000001');
+  assert.equal(cues[0].bucket, 'footsteps');
+});
+
+test('footstepCuePos: the player’s sampled position at the cue tick (slot via steamId, frame via tick)', () => {
+  const seen = [];
+  const view = {
+    slotOf: (id) => (id === 'steamA' ? 3 : -1),
+    frameOf: (tick) => tick - 100,
+    playerPos: (slot, frame) => {
+      seen.push([slot, frame]);
+      return { x: 10, y: 20, z: 30 };
+    },
+  };
+  const pos = footstepCuePos(view, { tick: 150, name: 'step gravel', steamId: 'steamA' });
+  assert.deepEqual(pos, { x: 10, y: 20, z: 30 });
+  assert.deepEqual(seen, [[3, 50]]);
+});
+
+test('footstepCuePos: any missing link means no position (plays inside, no attenuation)', () => {
+  const full = {
+    slotOf: (id) => (id === 'steamA' ? 1 : -1),
+    frameOf: (t) => t,
+    playerPos: () => ({ x: 1, y: 2 }),
+  };
+  assert.equal(footstepCuePos(null, { tick: 5, steamId: 'steamA' }), null, 'no view');
+  assert.equal(footstepCuePos({ ...full, slotOf: undefined }, { tick: 5, steamId: 'steamA' }), null, 'no slot table');
+  assert.equal(footstepCuePos(full, { tick: 5, steamId: 'stranger' }), null, 'unknown steamId');
+  assert.equal(footstepCuePos(full, { tick: 5, steamId: '' }), null, 'empty steamId');
+  assert.equal(footstepCuePos({ ...full, frameOf: () => NaN }, { tick: 5, steamId: 'steamA' }), null, 'no frame');
+  assert.equal(footstepCuePos({ ...full, playerPos: () => null }, { tick: 5, steamId: 'steamA' }), null, 'dead / absent sample');
+});
+
+test('engine: a footstep with no position plays un-attenuated, straight onto the footsteps bus (Attenuated mode)', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setSpatialView({
+      project: () => ({ x: 0, y: 0 }),
+      size: () => ({ w: 100, h: 100 }),
+      playerPos: () => null,
+      slotOf: () => -1,
+      frameOf: (t) => t,
+    });
+    sfx.setSpatialMode('attenuated');
+    sfx.setSoundEvents([{ tick: 1000, kind: 'step', material: 'Gravel', teamPrefix: '', steamId: 'steamA' }]);
+    engine.emit({ playing: true, speed: 1, tick: 995 });
+    engine.emit({ playing: true, speed: 1, tick: 1010 });
+    const step = ctx.sources.find((s) => s.buffer && s.buffer.url === '/api/sounds/gravel_01.wav');
+    assert.ok(step, 'the step played');
+    assert.equal(step.bus, ctx.gains[4], 'no position → connected straight to the footsteps bus');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: Off mode ignores the spatial view entirely (the step connects straight to its bus)', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    let reads = 0;
+    sfx.setSpatialView({
+      project: () => ({ x: 9999, y: 0 }),
+      size: () => ({ w: 100, h: 100 }),
+      playerPos: () => {
+        reads++;
+        return { x: 9999, y: 0, z: 0 };
+      },
+      slotOf: () => 0,
+      frameOf: (t) => t,
+    });
+    sfx.setSpatialMode('off');
+    sfx.setSoundEvents([{ tick: 1000, kind: 'step', material: 'Gravel', teamPrefix: '', steamId: 'steamA' }]);
+    engine.emit({ playing: true, speed: 1, tick: 995 });
+    engine.emit({ playing: true, speed: 1, tick: 1010 });
+    const step = ctx.sources.find((s) => s.buffer && s.buffer.url === '/api/sounds/gravel_01.wav');
+    assert.equal(step.bus, ctx.gains[4]);
+    assert.equal(reads, 0, 'Off never reads the player sample');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('decoyCues keep the decoy REST position on every fake shot (absent when the plan row has none)', () => {
+  const cues = decoyCues([
+    { landTick: 100, weapon: 'AK-47', x: 1, y: 2, z: 3, shots: [{ tick: 140 }, { tick: 300 }] },
+    { landTick: 200, weapon: 'AWP', shots: [{ tick: 260 }] },
+  ]);
+  assert.deepEqual(cues[0], { tick: 140, weapon: 'AK-47', pos: { x: 1, y: 2, z: 3 } });
+  assert.deepEqual(cues[1], { tick: 260, weapon: 'AWP' }, 'no rest position → no pos key');
+  assert.deepEqual(cues[2], { tick: 300, weapon: 'AK-47', pos: { x: 1, y: 2, z: 3 } });
+});
+
+test('grenadeCues: the C4 explosion rides the c4 bucket with its own position', () => {
+  const [cue] = grenadeCues([{ kind: 'bomb_explode', tick: 900, round: 5, x: 4, y: 5, z: 6 }]);
+  assert.equal(cue.bucket, 'c4');
+  assert.deepEqual(cue.pos, { x: 4, y: 5, z: 6 });
+});
+
+test('grenadeCues: a C4 explosion with a null position falls back to the round’s bomb plant', () => {
+  const cues = grenadeCues([
+    { kind: 'bomb_plant', tick: 300, round: 5, x: 40, y: 50 },
+    { kind: 'bomb_explode', tick: 900, round: 5, x: null, y: null },
+  ]);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].bucket, 'c4', 'still the c4 bucket, never flat');
+  assert.deepEqual(cues[0].pos, { x: 40, y: 50 });
+});
+
+test('grenadeCues: a C4 explosion with no position and no plant in its round has no pos (never invented)', () => {
+  const cues = grenadeCues([
+    { kind: 'bomb_plant', tick: 300, round: 4, x: 40, y: 50 },
+    { kind: 'bomb_explode', tick: 900, round: 5 },
+  ]);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].bucket, 'c4');
+  assert.equal('pos' in cues[0], false);
 });

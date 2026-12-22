@@ -370,6 +370,19 @@ function withPos(cue, row) {
 export function grenadeCues(rows, rounds) {
   const seen = new Set();
   const out = [];
+  // The bomb_explode row's own x/y/z can be null (the import passes the
+  // bomb entity's position only when it is known) — fall back to the
+  // round's bomb_plant position so the C4 boom always has a place to
+  // fade from. Nearest plant at/before the explosion of the same round.
+  const plants = (rows || []).filter((r) => r && r.kind === 'bomb_plant' && cuePosOf(r) && Number.isFinite(r.tick));
+  const plantPosFor = (row) => {
+    let best = null;
+    for (const p of plants) {
+      if (p.round !== row.round || p.tick > row.tick) continue;
+      if (!best || p.tick > best.tick) best = p;
+    }
+    return best ? cuePosOf(best) : null;
+  };
   for (const row of rows || []) {
     if (!row || !Number.isFinite(row.tick)) continue;
     const kind = String(row.kind || '');
@@ -389,12 +402,15 @@ export function grenadeCues(rows, rounds) {
     const key = `${row.tick}|${weapon}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(withPos({
+    const cue = {
       tick: row.tick,
       name: weapon === 'Decoy Grenade' ? 'HE Grenade' : weapon,
       // The bus the cue rides: only the C4 explosion leaves utility.
       bucket: kind === 'bomb_explode' ? 'c4' : 'utility',
-    }, row));
+    };
+    const pos = cuePosOf(row) || (kind === 'bomb_explode' ? plantPosFor(row) : null);
+    if (pos) cue.pos = pos;
+    out.push(cue);
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
@@ -684,6 +700,8 @@ export function cueGroupOrder(lists, fromTick, tickRate) {
 // stepping on the same surface in the same tick are ONE cue (the
 // concurrency bound is the engine's LIVE_CAP). NO freeze gate: players
 // move (and land) during freeze time, unlike utility/knife cues.
+// Each cue carries the steamId of the player who made it (footstepCuePos
+// resolves that player's position at the cue's tick).
 // Pure — unit-tested by src/lib/sfx.test.js.
 export function footstepCues(events, keys) {
   const seen = new Set();
@@ -696,10 +714,25 @@ export function footstepCues(events, keys) {
     const key = `${ev.tick}|${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ tick: ev.tick, name, bucket: 'footsteps' });
+    out.push({ tick: ev.tick, name, bucket: 'footsteps', steamId: String(ev.steamId || '') });
   }
   out.sort((a, b) => a.tick - b.tick);
   return out;
+}
+
+// footstepCuePos — the world position a footstep fades by: the PLAYER who
+// made it (owner ruling), read at the cue's tick through the renderer's
+// read-only sample. The view supplies slotOf(steamId) (the sidecar slot
+// table, meta.players) and frameOf(tick) (the replay's frame index); any
+// missing link, an absent view, or a missing sample returns null — the
+// cue then plays as inside the viewport (no attenuation). Pure.
+export function footstepCuePos(view, cue) {
+  if (!view || !cue || !view.slotOf || !view.frameOf || !view.playerPos) return null;
+  const slot = view.slotOf(cue.steamId);
+  if (!Number.isInteger(slot) || slot < 0) return null;
+  const frame = view.frameOf(cue.tick);
+  if (!Number.isInteger(frame) || frame < 0) return null;
+  return view.playerPos(slot, frame) || null;
 }
 
 // knifeCues — the knife's ONLY sound source: DAMAGE rows (kind
@@ -1204,13 +1237,20 @@ export function bulletCuesInRange(rows, fromTick, toTick) {
 // rides the GUNS channel on purpose: these ARE gunshots (the decoy
 // mimics the thrower's weapon), so they share the gun fader, mute and
 // internal gain with real fire — the utility bus is for utility.
+// Each cue carries the decoy's REST position (the plan row's x/y/z — the
+// place the decoy lies, where the fake shots come from) when the plan has
+// one, so the fake shots fade by that spot (owner ruling).
 // Pure — unit-tested by src/lib/sfx.test.js.
 export function decoyCues(plan) {
   const out = [];
   for (const p of plan || []) {
     if (!p || !p.weapon) continue;
+    const pos = cuePosOf(p);
     for (const s of p.shots || []) {
-      if (s && Number.isFinite(s.tick)) out.push({ tick: s.tick, weapon: String(p.weapon) });
+      if (!s || !Number.isFinite(s.tick)) continue;
+      const cue = { tick: s.tick, weapon: String(p.weapon) };
+      if (pos) cue.pos = pos;
+      out.push(cue);
     }
   }
   out.sort((a, b) => a.tick - b.tick);
@@ -1926,7 +1966,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // concurrency bound, exactly as for gunfire.
   function playFootstepInRange(fromTick, toTick) {
     for (const cue of utilCuesInRange(stepCues, fromTick, toTick)) {
-      playGroup(cue.name, cue.bucket || 'footsteps', cue.pos);
+      // The player who stepped (Attenuated mode only — Off returns null).
+      const pos = spatialMode === SPATIAL_MODE.ATTENUATED ? footstepCuePos(spatialView, cue) : null;
+      playGroup(cue.name, cue.bucket || 'footsteps', pos);
     }
   }
 
@@ -2046,7 +2088,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // compare point via cueGapJump like every other cue list.
   function playDecoyInRange(fromTick, toTick) {
     for (const cue of decoyCuesInRange(decoyShots, fromTick, toTick)) {
-      playGroup(cue.weapon, 'guns');
+      // The decoy's rest position (Attenuated mode only — spawnSource
+      // ignores positions in Off).
+      playGroup(cue.weapon, 'guns', spatialMode === SPATIAL_MODE.ATTENUATED ? cue.pos : null);
     }
   }
 
@@ -2360,8 +2404,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       spatialMode = normalizeSpatialMode(mode);
       applyAllAtten(false);
     },
-    // setSpatialView({project, size, playerPos}) — the renderer's read-only
-    // projection, viewport size and shooter-position sample. Replay wires it.
+    // setSpatialView({project, size, playerPos, slotOf, frameOf}) — the renderer's
+    // read-only projection, viewport size and player-position sample, plus the
+    // steamId → slot and tick → frame lookups footsteps need. Replay wires it.
     setSpatialView(view) {
       spatialView = view || null;
       applyAllAtten(false);
