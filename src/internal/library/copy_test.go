@@ -31,6 +31,7 @@ func newImporterWithCopyDir(t *testing.T, copyDir string) (*Importer, *store.Sto
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	seedExtractedMap(t, st, testMap)
 	im := New(Options{
 		Store:             st,
 		Parse:             fakeParse,
@@ -55,6 +56,7 @@ func newCopyTestImporter(t *testing.T, copyDir string, o Options) (*Importer, *s
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	seedExtractedMap(t, st, testMap)
 	if o.Parse == nil {
 		o.Parse = fakeParse
 	}
@@ -632,6 +634,7 @@ func TestAnalyzeFailureKeepsCopyAndMatch(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	seedExtractedMap(t, st, testMap)
 	im := New(Options{
 		Store:         st,
 		Parse:         fakeParse,
