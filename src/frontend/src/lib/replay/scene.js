@@ -1,0 +1,97 @@
+// The replay scene: the engine and the renderer, and the one ordered push
+// that wires them. The live Replay view and the export host both build their
+// scene here, so the two can never drift apart on what the renderer is fed.
+//
+// Two phases, because the view needs the engine before the renderer exists
+// (the probe report and the close/reopen driver read it in between):
+//
+//   const scene = createReplayScene({ canvas, data, tickRate, players, onUserCamera });
+//   ...                      // anything that needs scene.engine
+//   const { bullets } = scene.start({ rounds, skipFreeze, pack, ... });
+//
+// Every input that the view derives from its own state is passed as a value,
+// or as a thunk where the original code evaluated it at a specific point in
+// the push sequence (decoyPlan, sideInsets, bullets). The push order below is
+// the order the live view has always used; the renderer setters are additive,
+// but the sequence is still pinned here so a change is a deliberate one.
+//
+// No DOM access in this module: the canvas and every measurement come in
+// through options.
+
+import { createEngine } from './engine.js';
+import { createRenderer } from './renderer.js';
+import { pushWorldToRenderer } from './world.js';
+
+export function createReplayScene({
+  canvas,
+  data,
+  tickRate,
+  players,
+  onUserCamera = null,
+  // Extra createRenderer options (viewport, clock, theme): the export seams.
+  // The live view passes none, so the renderer keeps its live defaults.
+  rendererOptions = {},
+  // Factories are injectable so the wiring is testable without the real engine
+  // or a canvas. The defaults are the production constructors.
+  engineFactory = createEngine,
+  rendererFactory = createRenderer,
+} = {}) {
+  const engine = engineFactory(data, tickRate);
+  let renderer = null;
+
+  return {
+    engine,
+    get renderer() {
+      return renderer;
+    },
+
+    // Sets the round windows and the skip-freeze choice on the engine, builds
+    // the renderer over the canvas, and pushes the full initial state. Returns
+    // the renderer and the bullet rows (the sfx engine consumes the same array).
+    start(inputs) {
+      engine.setRounds(inputs.rounds);
+      engine.setSkipFreeze(inputs.skipFreeze);
+      renderer = rendererFactory(canvas, {
+        engine,
+        data,
+        players,
+        onUserCamera,
+        ...rendererOptions,
+      });
+      renderer.setPack(inputs.pack, inputs.radarImg, inputs.packTf, inputs.layerImgs);
+      // The map's door geometry and the learned elevation index (fail-soft null).
+      renderer.setDoorGeom(inputs.doorGeom);
+      renderer.setElevation(inputs.elevation);
+      // The world push (landmarks, kit evidence, decoy plan), ONCE per start.
+      pushWorldToRenderer(renderer, inputs.world, inputs.decoyPlan());
+      renderer.setBlinds(inputs.blindRows);
+      renderer.setChat(inputs.chatLines);
+      renderer.setIcons(inputs.iconObj);
+      renderer.setVoices({ colors: inputs.playerColors, speaking: inputs.speaking });
+      // Radar dots and the smart camera use different presence predicates; both
+      // are the view's functions, so the renderer never decides them itself.
+      renderer.setSlotPresence(inputs.radarPresence);
+      renderer.setCameraPresence(inputs.playerConnected);
+      const [insetL, insetR] = inputs.sideInsets();
+      renderer.setSideInsets(insetL, insetR);
+      renderer.setStateIndex(inputs.stateIndex);
+      renderer.setSideIndex(inputs.sideIndex);
+      const bullets = inputs.bullets();
+      renderer.setBullets(bullets);
+      renderer.resize();
+      renderer.setCameraMode(inputs.cameraMode);
+      renderer.setDropLayers(inputs.dropLayers);
+      renderer.setOverlayLayers(inputs.overlayLayers);
+      renderer.setTrails(inputs.trails);
+      renderer.setOverlaysVisible(inputs.overlaysVisible);
+      return { renderer, bullets };
+    },
+
+    // Engine first, then renderer (the renderer cancels its settle loop).
+    destroy() {
+      engine.destroy();
+      if (renderer) renderer.destroy();
+      renderer = null;
+    },
+  };
+}
