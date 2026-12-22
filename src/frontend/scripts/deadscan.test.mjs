@@ -365,6 +365,25 @@ test('a template-literal head with the route as its first segment is a producer'
   assert.deepEqual(ROUTE_LINES(r.stdout), [])
 })
 
+// A hyphenated path segment names the unhyphenated route the parser returns ('/gamma-words'
+// parses to 'gammawords'): the segment is a producer of that route, not an unknown one.
+const HYPHEN_PARSER = PARSER.replace(
+  "  return { name: 'alpha' }",
+  "  if (path.startsWith('/gamma-words')) return { name: 'gammawords' }\n  return { name: 'alpha' }",
+)
+test('a hyphenated path segment that spells a parsed route (hyphens dropped) is a producer', () => {
+  const r = runScan(routeFixture("nav('/beta')\nnav('/gamma-words/flash')\n", { 'src/lib/router.js': HYPHEN_PARSER }))
+  assert.equal(r.status, 0)
+  assert.deepEqual(ROUTE_LINES(r.stdout), [])
+})
+
+test('a hyphenated route with no producer is still flagged', () => {
+  const r = runScan(routeFixture('', { 'src/lib/router.js': HYPHEN_PARSER }))
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 2)
+  assert.ok(lines.some((l) => /route 'gammawords' has no producer/.test(l)))
+})
+
 // ---- sections 7 and 8: the builtin component registry ----
 // The registry, its mount sites and the components seed are checked with the
 // same fixture shape as the rest of the scan, laid out like a checkout: the

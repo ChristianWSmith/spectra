@@ -11,7 +11,7 @@ import './compile-worker-node.mjs';
 // (must be run with frontend/ as the working directory)
 import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { copyClosure } from './copy-closure.mjs';

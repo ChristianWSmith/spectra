@@ -446,10 +446,6 @@ label.filt-lab {
   align-items: start;
 }
 
-.ap-vis-note {
-  margin: 0;
-}
-
 /* One input size everywhere in the pane: full cell width, capped so a wide
    cell does not stretch a number box across the row. */
 .ap-input {

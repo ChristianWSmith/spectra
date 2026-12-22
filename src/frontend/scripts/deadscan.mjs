@@ -712,6 +712,13 @@ function backFormJoined(m, t, fns) {
   return prodFiles.some((g) => call.test(codeOf(g)))
 }
 const producers = new Map([...routes.keys()].map((r) => [r, []]))
+// A path segment names a route when it spells the route name, ignoring hyphens: the router
+// parses '/utility-library' into the route 'utilitylibrary' (path words are hyphenated, route
+// names are not), so the segment and the name differ only by hyphens.
+const routeOfSegment = (seg) => {
+  const bare = seg.replace(/-/g, '')
+  return routes.has(bare) ? bare : null
+}
 for (const f of scanFiles) {
   if (isTestPath(f) && importsParser(f)) continue // a parse test
   const m = codeOf(f)
@@ -721,10 +728,10 @@ for (const f of scanFiles) {
     if (STRING_TEST_BEFORE.test(before) || IMPORT_BEFORE.test(before)) continue
     let name = null
     const direct = /^#?\/([A-Za-z][\w-]*)(?=\/|\?|$)/.exec(t.value)
-    if (direct && routes.has(direct[1])) name = direct[1]
+    if (direct && routeOfSegment(direct[1])) name = routeOfSegment(direct[1])
     else {
       const back = /^([A-Za-z][\w-]*)\//.exec(t.value)
-      if (back && routes.has(back[1]) && backFormJoined(m, t, fns)) name = back[1]
+      if (back && routeOfSegment(back[1]) && backFormJoined(m, t, fns)) name = routeOfSegment(back[1])
     }
     if (name) producers.get(name).push({ file: f, line: lineOf(m, t.pos), test: isTestPath(f) })
   }
