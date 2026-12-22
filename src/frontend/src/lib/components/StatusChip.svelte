@@ -1,6 +1,7 @@
 <script>
   import { DASH } from '../fmt.js';
   import * as S from '../strings/index.js';
+  import { chipStage } from '../jobview.js';
   // Status chip for match/job lifecycle states. progress (0..1) renders a
   // mini bar inside the chip — used for "parsing" match rows. progress is
   // the JOB-WIDE point (models.Job / JobProgressEvent), not a per-stage
@@ -64,6 +65,8 @@
     build: 'finishing demo',
     store: 'saving',
     analyze: 'analyzing',
+    // The analyze pass's 100% point: the import is being closed (jobview.js chipStage).
+    finishing: S.library.stageFinishing,
     // The sidecar write after the build (voice, analysis and replay files close).
     sidecar: S.library.stageSidecar,
     // The replay documents written from the saved match (rows and details).
@@ -79,7 +82,9 @@
     compute: 'computing',
   };
 
-  let stageText = $derived(STAGE_LABELS[stage] || stage);
+  // The stage a bar names: analyze at 100% is the post-analysis dwell ("finishing").
+  let stageKey = $derived(chipStage(stage, progress));
+  let stageText = $derived(STAGE_LABELS[stageKey] || stageKey);
 
   // Silence rule (frontend only, no backend polling): a stage whose point has
   // not changed for ELAPSED_AFTER_S seconds names how long it has been quiet,
