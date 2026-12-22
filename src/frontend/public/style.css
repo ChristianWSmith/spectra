@@ -1345,6 +1345,13 @@ mark {
   transition: width 0.2s;
 }
 
+/* The pill's bar is per phase: a new phase resets the fill to its own point,
+   and that reset must not animate backward. The pill has no transition on
+   the fill (its point moves in steps, so nothing is lost). */
+.wk-pill .chip-bar-fill {
+  transition: none;
+}
+
 .chip-bar-fill.indeterminate {
   width: 100% !important;
   animation: indeterminate 1.2s ease-in-out infinite;

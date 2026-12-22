@@ -374,3 +374,27 @@ test('resetWorkState wipes everything (the cross-test isolation hook)', () => {
   assert.equal(last.error, '');
   assert.equal(last.status, 'running');
 });
+
+test('per-phase point: the pill takes stagePoint, and a stage change resets it to the new phase', () => {
+  fire('spectra:job-progress', { jobId: 1, stage: 'parse', progress: 0.9, stagePoint: 0.9 });
+  assert.equal(last.progress, 0.9, 'the phase point drives the bar, not the job-wide point');
+  assert.equal(last.stage, 'parse');
+  fire('spectra:job-progress', { jobId: 1, stage: 'store', progress: 0.9, stagePoint: 0 });
+  assert.equal(last.progress, 0, 'a new phase starts its bar at 0');
+  assert.equal(last.stage, 'store');
+});
+
+test('fallback: a payload without stagePoint (old payloads) drives the bar with its job-wide progress', () => {
+  fire('spectra:job-progress', { jobId: 1, stage: 'parse', progress: 0.42 });
+  assert.equal(last.progress, 0.42, 'no stagePoint → the job-wide progress');
+  fire('spectra:job-progress', { jobId: 1, stage: 'parse', progress: 0.5, stagePoint: 0.25 });
+  assert.equal(last.progress, 0.25, 'stagePoint wins when present');
+});
+
+test('zero-width stages fold into their phase: decompress reads as parse, analyze_wait as analyze', () => {
+  fire('spectra:job-progress', { jobId: 1, stage: 'decompress', progress: 0.1, stagePoint: 0 });
+  assert.equal(last.stage, 'parse');
+  fire('spectra:job-progress', { jobId: 1, stage: 'analyze_wait', progress: 0.9, stagePoint: 0 });
+  assert.equal(last.stage, 'analyze');
+  assert.equal(last.progress, 0);
+});

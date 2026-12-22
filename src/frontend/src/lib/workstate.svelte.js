@@ -208,6 +208,11 @@ function snapshot() {
 // leaves the job's point intact, and metrics as the ONLY active source
 // return the steady indeterminate bar with the existing "compute" stage
 // label (their k/N belongs to the metric's own cell chip).
+// The zero-width stages the pill does not give a bar of their own: decompress
+// is the head of parse and analyze_wait the head of analyze (the job-row
+// stage names stay as the backend sends them).
+const PILL_PHASE = { decompress: 'parse', analyze_wait: 'analyze' };
+
 function determinate() {
   const activeSources =
     (jobsActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0) + (encounterBuildActive ? 1 : 0);
@@ -215,7 +220,12 @@ function determinate() {
   if (activeSources !== 1) return { progress: 0, stage: '' };
   if (jobsActive && jobsSnap.size === 1) {
     const p = jobsSnap.values().next().value;
-    return { progress: typeof p.progress === 'number' ? p.progress : 0, stage: (p && p.stage) || '' };
+    // stagePoint is the stage's own 0..1 point (restarts at each phase, so the
+    // pill's bar fills once per phase); old payloads without it fall back to
+    // the job-wide point.
+    const point = p && typeof p.stagePoint === 'number' ? p.stagePoint : p && p.progress;
+    const stage = (p && p.stage) || '';
+    return { progress: typeof point === 'number' ? point : 0, stage: PILL_PHASE[stage] || stage };
   }
   return { progress: 0, stage: '' };
 }

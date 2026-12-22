@@ -40,6 +40,11 @@
     stage = '',
     block = false,
     detail = '',
+    // Pill layout (App's .wk-pill): the stage names the phase on the LEFT of
+    // the bar, in place of the status word, and only the percent (and the
+    // silence count) sits on the right. The Library row chip keeps the
+    // status word on the left and the stage beside the percent on the right.
+    stageLeft = false,
   } = $props();
 
   // Stage constants are the Go data contract (models.StageHash … for jobs,
@@ -162,6 +167,17 @@
     elapsedS > ELAPSED_AFTER_S && inlineHead ? inlineHead + ' · ' + elapsedS + ' s' : inlineHead,
   );
 
+  // The pill's right-hand text: the percent (between 0 and 100) and the
+  // silence count, no stage (the stage is on the left in this layout).
+  let pillRight = $derived.by(() => {
+    const parts = [];
+    if (pctShown != null) parts.push(pctShown + '%');
+    if (elapsedS > ELAPSED_AFTER_S && stage) parts.push(elapsedS + ' s');
+    return parts.join(' · ');
+  });
+  let rightText = $derived(stageLeft ? pillRight : inlineLabel);
+  let leftText = $derived(stageLeft && stageText ? stageText : LABELS[status] || status || DASH);
+
   // The details line under the block indicator: caller text + stage +
   // percent, each only when it has something to say.
   let blockDetail = $derived.by(() => {
@@ -218,13 +234,13 @@
   </span>
 {:else}
   <span class="chip status {palette}" title={tip}>
-    {LABELS[status] || status || DASH}
+    {leftText}
     {#if pct != null && status !== 'ready' && status !== 'failed'}
       <span class="chip-bar" aria-hidden="true">
         <span class="chip-bar-fill" class:indeterminate={pct === 0} style="width:{pct || 100}%"></span><span class="chip-bar-sheen"></span>
       </span>
-      {#if inlineLabel}
-        <span class="chip-pct">{inlineLabel}</span>
+      {#if rightText}
+        <span class="chip-pct">{rightText}</span>
       {/if}
     {/if}
   </span>
