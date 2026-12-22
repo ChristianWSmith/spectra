@@ -754,6 +754,21 @@ test("a reconcile record lists its live ids whatever revision it was written at"
   assert.deepStrictEqual(liveFromRecord({ revision: 4, live: [1] }), [])
 })
 
+test("a malformed reconcile record lists nothing, so every running agent item stays stalled", () => {
+  assert.deepStrictEqual(liveFromRecord({ seq: 1 }), [])
+  assert.deepStrictEqual(liveFromRecord({ seq: 1, live: "a" }), [])
+  assert.deepStrictEqual(liveFromRecord({ seq: 1, live: ["a", 2] }), [])
+  assert.deepStrictEqual(liveFromRecord(["a"]), [])
+  assert.deepStrictEqual(liveFromRecord("a"), [])
+  assert.deepStrictEqual(liveFromRecord(null), [])
+  const result = checkBoardRaw(stallInput([agentA], liveFromRecord({ seq: 1, live: ["a", 2] })))
+  assert.deepStrictEqual(result.problems, [STALL_TEXT])
+})
+
+test("a reconcile record with no revision field is still valid", () => {
+  assert.deepStrictEqual(liveFromRecord({ seq: 1, live: ["a"] }), ["a"])
+})
+
 test("a board write after the reconcile keeps the item live", () => {
   const reconciledAt = { seq: 1, revision: 3, live: ["a"] }
   const live = liveFromRecord(reconciledAt)

@@ -247,6 +247,51 @@ class StallCheck(unittest.TestCase):
         self.assertIn("Orphaned running item(s): o.", decision["reason"])
         self.assertNotIn("Stalled", decision["reason"])
 
+    def record_path(self):
+        common = subprocess.run(["git", "-C", str(self.root), "rev-parse", "--git-common-dir"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+        return self.root / common / "board-reconcile.json"
+
+    def write_record(self, obj=None, raw=None):
+        text = raw if raw is not None else json.dumps(obj)
+        self.record_path().write_text(text, encoding="utf-8")
+
+    def test_hand_written_record_without_revision_still_lists_live_items(self):
+        self.write_record({"seq": 1, "live": ["a"]})
+        self.assertIsNone(run_hook_at(self.root, [self.AGENT], reconciled=False))
+
+    def test_record_revision_and_board_state_are_not_compared(self):
+        # The hook no longer reads board-state.json or compares revisions: a
+        # record at revision 999 and a stale board-state.json both still count.
+        self.write_record({"seq": 1, "revision": 999, "live": ["a"]})
+        (self.root / self.record_path().parent / "board-state.json").write_text(
+            json.dumps({"revision": 5, "sha256": "stale"}), encoding="utf-8")
+        self.assertIsNone(run_hook_at(self.root, [self.AGENT], reconciled=False))
+
+    def test_malformed_record_leaves_every_running_item_stalled(self):
+        bad = [
+            {"seq": 1},                      # no live key
+            {"seq": 1, "live": "a"},         # live is not a list
+            {"seq": 1, "live": ["a", 2]},    # a non-string entry
+            ["a"],                           # not an object
+        ]
+        for obj in bad:
+            with self.subTest(record=obj):
+                self.write_record(obj)
+                decision = run_hook_at(self.root, [self.AGENT], reconciled=False)
+                self.assertEqual(decision["decision"], "block")
+                self.assertIn("Stalled running item(s): a.", decision["reason"])
+        self.write_record(raw="{not json")
+        decision = run_hook_at(self.root, [self.AGENT], reconciled=False)
+        self.assertIn("Stalled running item(s): a.", decision["reason"])
+
+    def test_record_listing_an_agentless_item_does_not_clear_its_orphan_report(self):
+        orphan = {"id": "o", "title": "t", "status": "running", "stage": "implement", "blocked_by": []}
+        self.write_record({"seq": 1, "live": ["o"]})
+        decision = run_hook_at(self.root, [orphan], reconciled=False)
+        self.assertIn("Orphaned running item(s): o.", decision["reason"])
+        self.assertNotIn("Stalled", decision["reason"])
+
 
 class ReturnedItem(unittest.TestCase):
     def test_returned_item_blocks_with_integrate_instruction(self):
@@ -649,6 +694,165 @@ class BoardVerifiedGate(unittest.TestCase):
                       "worktree=%s" % self.wt, "verified=%s" % self.head)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status("x2"), "done")
+
+
+class BoardToolValidation(unittest.TestCase):
+    """scripts/board on a scratch board: enum and id validation, blocker warnings
+    and cycles, the next/returned/rm/reconcile commands. A refused write must
+    leave BOARD.json byte-for-byte unchanged."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.board = self.root / "BOARD.json"
+        self.write_board([
+            {"id": "a", "title": "t", "status": "queued", "stage": "implement", "blocked_by": []},
+            {"id": "b", "title": "t", "status": "running", "stage": "implement",
+             "blocked_by": [], "agent": "a2"},
+            {"id": "c", "title": "t", "status": "done", "stage": "implement", "blocked_by": []},
+        ])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_board(self, items):
+        self.board.write_text(json.dumps(items), encoding="utf-8")
+
+    def raw(self):
+        return self.board.read_bytes()
+
+    def items(self):
+        return json.loads(self.board.read_text(encoding="utf-8"))
+
+    def tool(self, *args):
+        env = dict(os.environ, SPECTRA_BOARD=str(self.board))
+        env.pop("SPECTRA_NTFY_TOPIC", None)
+        return subprocess.run([sys.executable, str(BOARD_TOOL), *args],
+                              capture_output=True, text=True, env=env, timeout=30)
+
+    def item(self, ident):
+        return next(it for it in self.items() if it["id"] == ident)
+
+    def test_bad_status_is_refused_and_board_unchanged(self):
+        before = self.raw()
+        r = self.tool("set", "a", "status=bogus")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("bad status 'bogus' (want queued|running|returned|done)", r.stderr)
+        self.assertEqual(self.raw(), before)
+
+    def test_bad_stage_is_refused_and_board_unchanged(self):
+        before = self.raw()
+        r = self.tool("add", "x", "t", "stage=nope")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("bad stage 'nope'", r.stderr)
+        self.assertEqual(self.raw(), before)
+
+    def test_duplicate_id_on_add_is_refused_and_board_unchanged(self):
+        before = self.raw()
+        r = self.tool("add", "a", "t", "stage=implement")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("id already on the board: a", r.stderr)
+        self.assertEqual(self.raw(), before)
+
+    def test_check_reports_duplicate_ids_in_a_hand_written_board(self):
+        self.write_board([
+            {"id": "a", "title": "t", "status": "queued", "stage": "implement", "blocked_by": []},
+            {"id": "a", "title": "t", "status": "done", "stage": "implement", "blocked_by": []},
+        ])
+        r = self.tool("check")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("duplicate id 'a'", r.stdout)
+
+    def test_unknown_key_is_refused(self):
+        r = self.tool("set", "a", "bogus=1")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("unknown key 'bogus'", r.stderr)
+
+    def test_blocker_naming_a_missing_id_warns_and_is_saved(self):
+        r = self.tool("set", "a", "blocked_by=ghost")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("board: warn: a: blocker 'ghost' is not on the board", r.stderr)
+        self.assertEqual(self.item("a")["blocked_by"], ["ghost"])
+
+    def test_owner_blocker_and_on_board_blocker_do_not_warn(self):
+        r = self.tool("set", "a", "blocked_by=owner: which way?,b")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("warn", r.stderr)
+        self.assertEqual(self.item("a")["blocked_by"], ["owner: which way?", "b"])
+
+    def test_blocker_list_is_comma_split_and_trimmed(self):
+        r = self.tool("set", "a", "blocked_by= b , c,")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.item("a")["blocked_by"], ["b", "c"])
+
+    def test_comma_inside_one_hand_written_blocker_warns_as_missing(self):
+        # There is no comma-split warning: a single "b,c" string in a hand-edited
+        # file is one blocker id, and check reports it as not on the board.
+        self.write_board([
+            {"id": "a", "title": "t", "status": "queued", "stage": "implement", "blocked_by": ["b,c"]},
+        ])
+        r = self.tool("check")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("board: warn: a: blocker 'b,c' is not on the board", r.stdout)
+
+    def test_blocked_by_cycle_is_refused_and_board_unchanged(self):
+        self.assertEqual(self.tool("set", "a", "blocked_by=b").returncode, 0)
+        before = self.raw()
+        r = self.tool("set", "b", "blocked_by=a")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("blocked_by cycle: a -> b -> a", r.stderr)
+        self.assertEqual(self.raw(), before)
+
+    def test_self_loop_is_refused(self):
+        r = self.tool("set", "a", "blocked_by=a")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("blocked_by cycle: a -> a", r.stderr)
+
+    def test_owner_entries_are_not_cycle_edges(self):
+        self.assertEqual(self.tool("set", "a", "blocked_by=owner: x").returncode, 0)
+        r = self.tool("set", "b", "blocked_by=a")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_next_lists_only_launchable_queued_items(self):
+        self.write_board([
+            {"id": "owned", "title": "t", "status": "queued", "stage": "implement",
+             "blocked_by": ["owner: x?"]},
+            {"id": "after-done", "title": "t", "status": "queued", "stage": "implement",
+             "blocked_by": ["c"]},
+            {"id": "after-removed", "title": "t", "status": "queued", "stage": "implement",
+             "blocked_by": ["ghost"]},
+            {"id": "after-queued", "title": "t", "status": "queued", "stage": "implement",
+             "blocked_by": ["a"]},
+            {"id": "a", "title": "t", "status": "queued", "stage": "implement", "blocked_by": []},
+            {"id": "c", "title": "t", "status": "done", "stage": "implement", "blocked_by": []},
+        ])
+        r = self.tool("next")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ids = [line.split()[0] for line in r.stdout.splitlines()]
+        self.assertEqual(ids, ["after-done", "after-removed", "a"])
+
+    def test_returned_hands_back_and_clears_the_agent(self):
+        r = self.tool("returned", "b")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.item("b")["status"], "returned")
+        self.assertEqual(self.item("b")["agent"], "")
+
+    def test_rm_warns_about_items_that_still_list_it(self):
+        self.assertEqual(self.tool("set", "a", "blocked_by=b").returncode, 0)
+        r = self.tool("rm", "b")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("board: warn: b still listed as a blocker by a", r.stderr)
+        self.assertNotIn("b", [it["id"] for it in self.items()])
+
+    def test_reconcile_seq_increments_and_lists_the_ids_given(self):
+        record = self.root / ".git" / "board-reconcile.json"
+        self.assertEqual(self.tool("reconcile", "b").returncode, 0)
+        self.assertEqual(self.tool("reconcile", "b").returncode, 0)
+        rec = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(rec["seq"], 2)
+        self.assertEqual(rec["live"], ["b"])
+        self.assertIsInstance(rec["revision"], int)
 
 
 class NoBurndownPush(unittest.TestCase):
