@@ -1562,6 +1562,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // ZOOM is exempt while follow is engaged: it changes only the scale,
   // anchored on the followed player (see zoomAt).
   let camMode = 'free';
+  // Optional point follow (setFollowPoint): a provider (tick) → {x,y,z} world point, or null for
+  // "no point at this tick" (the camera then runs its normal framing). Used only while no slot is
+  // followed; a slot follow always wins. The utility library's replay uses it to follow a flight.
+  let followPoint = null;
   let easeRaf = 0; // the smart settle loop's pending frame (0 = idle)
   let lastEaseT = 0; // last eased draw, for the dt of the next step
   let smartConverged = true;
@@ -2478,6 +2482,15 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function setAliveCounts(rows) {
     aliveRows = rows || [];
     draw();
+  }
+
+  // setFollowPoint(fn | null): the optional point follow. fn(tick) returns the world point {x,y,z}
+  // the camera centres on, or null to fall back to normal framing; null clears it (the loop reset
+  // and the view's unmount). Ignored while a slot is followed (engine.setFollow wins).
+  function setFollowPoint(fn) {
+    followPoint = typeof fn === 'function' ? fn : null;
+    smartConverged = false;
+    requestDraw();
   }
 
   // setCameraMode: 'smart' | 'free' (anything else reads as free).
@@ -5708,8 +5721,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // Smart mode eases toward its fitted target BEFORE the frame renders
     // (an explicit follow overrides it — follow is user intent, smart
     // resumes the moment follow releases).
+    const fp = followPoint && st.followSlot == null ? followPoint(st.tick) : null;
     if (camMode === 'smart') {
-      if (st.followSlot == null && store && store.frames > 0) stepSmart(now);
+      if (fp) smartConverged = true; // the point owns the camera
+      else if (st.followSlot == null && store && store.frames > 0) stepSmart(now);
       else smartConverged = true; // follow owns it / nothing to frame
     }
     // FOLLOW CAMERA — re-centred BEFORE the radar pass, never between the
@@ -5752,6 +5767,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       } else {
         followFor = -1;
       }
+    }
+    if (fp) {
+      worldToImage(fp.x, fp.y, imgPt, fp.z);
+      cam.cx = imgPt.x;
+      cam.cy = imgPt.y;
     }
     // RADAR LAYER CACHE: a key match blits the cached raster (the hit
     // branch performs its own full clear in device space as part of the
@@ -5919,6 +5939,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     panBy,
     zoomAt,
     setCameraMode,
+    setFollowPoint,
     destroy,
     worldToScreen,
     playerPosAt,

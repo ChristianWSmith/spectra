@@ -30,6 +30,49 @@ export function pinQuery(p) {
   return `${p.matchId}:${p.throwTick}:${p.thrower}`;
 }
 
+// utilityFlightTrack(tracks, throwTick): the flight track of this throw out of the isolated
+// world's tracks (isolateWorld keeps only the thrower's throw-bucket entities). The track whose
+// first sample is nearest the throw tick; null when there is none.
+export function utilityFlightTrack(tracks, throwTick) {
+  if (!(tracks instanceof Map) || !tracks.size) return null;
+  let best = null;
+  let bestGap = Infinity;
+  for (const pts of tracks.values()) {
+    if (!Array.isArray(pts) || !pts.length) continue;
+    const gap = Math.abs(pts[0].tick - throwTick);
+    if (gap < bestGap) {
+      best = pts;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+// utilityFollowTarget(track, {throwTick, to}, tick): what the replay camera follows at a tick.
+// { kind: 'player' } before the throw, and whenever there is no flight track (the thrower stays
+// followed). From the throw on, { kind: 'point', x, y, z }: the utility's sample at or before the
+// tick (the first sample before the track starts; the last one once it has come to rest, held to
+// the loop end and past it). Pure: the renderer's point provider reads it per draw.
+export function utilityFollowTarget(track, { throwTick, to }, tick) {
+  if (!Array.isArray(track) || !track.length || !Number.isFinite(tick) || tick < throwTick) {
+    return { kind: 'player' };
+  }
+  let lo = 0;
+  let hi = track.length - 1;
+  let idx = 0; // the last sample with s.tick <= tick, clamped to the track's ends
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (track[mid].tick <= tick) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const s = track[idx];
+  return { kind: 'point', x: s.x, y: s.y, z: s.z };
+}
+
 // isolateWorld narrows a loaded world (replay/world.js loadWorld) to one throw: the thrower's
 // utility rows inside [from, to], their grenade flight tracks, and none of the match-wide streams
 // (fire cells, smoke voxels, doors, kit evidence, bomb actions, alive counts). The result feeds

@@ -1,7 +1,7 @@
 // Unit tests for the utility library's pinned-throw replay rules (utilitywindow.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { utilityThrowWindow, parsePinQuery, pinQuery, isolateWorld } from './utilitywindow.js';
+import { utilityThrowWindow, parsePinQuery, pinQuery, isolateWorld, utilityFlightTrack, utilityFollowTarget } from './utilitywindow.js';
 
 test('the loop runs from 5 s before the throw to 5 s after detonation, at the stored tick rate', () => {
   assert.deepEqual(utilityThrowWindow(10000, 10400, 64), { from: 10000 - 320, to: 10400 + 320 });
@@ -55,4 +55,33 @@ test('isolateWorld keeps only this thrower\'s throw-bucket rows inside the windo
   assert.deepEqual([...w.tracks.keys()], ['7']);
   for (const k of ['fires', 'smokeVoxels', 'doors', 'kitEv', 'bombActions', 'aliveCounts']) assert.equal(w[k], null, k);
   assert.equal(isolateWorld(null, { from: 0, to: 1, thrower: 'T' }), null);
+});
+
+test('the flight track is the one whose first sample is nearest the throw', () => {
+  const near = [{ tick: 1010, x: 1, y: 1, z: 0 }, { tick: 1020, x: 2, y: 2, z: 0 }];
+  const far = [{ tick: 5000, x: 9, y: 9, z: 0 }, { tick: 5010, x: 8, y: 8, z: 0 }];
+  assert.equal(utilityFlightTrack(new Map([['a', far], ['b', near]]), 1000), near);
+  assert.equal(utilityFlightTrack(new Map([['a', []]]), 1000), null);
+  assert.equal(utilityFlightTrack(null, 1000), null);
+});
+
+test('the follow target is the thrower before the throw, the utility in flight, its rest point after, and holds through the loop end', () => {
+  const track = [
+    { tick: 1010, x: 10, y: 10, z: 0 },
+    { tick: 1020, x: 20, y: 20, z: 5 },
+    { tick: 1030, x: 30, y: 30, z: 5 }, // comes to rest here
+  ];
+  const w = { throwTick: 1000, to: 1400 };
+  // before the throw: no point, the view keeps the player
+  assert.deepEqual(utilityFollowTarget(track, w, 999), { kind: 'player' });
+  // no flight track for this throw: keep following the player, never a crash
+  assert.deepEqual(utilityFollowTarget(null, w, 1200), { kind: 'player' });
+  // at the throw and in flight: the sample at or before the tick
+  assert.deepEqual(utilityFollowTarget(track, w, 1000), { kind: 'point', x: 10, y: 10, z: 0 });
+  assert.deepEqual(utilityFollowTarget(track, w, 1015), { kind: 'point', x: 10, y: 10, z: 0 });
+  assert.deepEqual(utilityFollowTarget(track, w, 1020), { kind: 'point', x: 20, y: 20, z: 5 });
+  // after the last sample (rest): hold the last point to the loop end and past it
+  assert.deepEqual(utilityFollowTarget(track, w, 1300), { kind: 'point', x: 30, y: 30, z: 5 });
+  assert.deepEqual(utilityFollowTarget(track, w, 1400), { kind: 'point', x: 30, y: 30, z: 5 });
+  assert.deepEqual(utilityFollowTarget(track, w, 1500), { kind: 'point', x: 30, y: 30, z: 5 });
 });
