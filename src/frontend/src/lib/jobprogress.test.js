@@ -56,3 +56,45 @@ test('subscribeJobProgress: immediate snapshot → live points → job-done clea
   fire('spectra:job-progress', { jobId: 9, stage: 'store', progress: 0.9, matchId: 3 });
   assert.equal(seen.length, 4, 'no snapshot after unsubscribe');
 });
+
+test('a progress payload without a jobId is ignored (no entry, no delivery)', () => {
+  const seen = [];
+  const off = services.subscribeJobProgress((snap) => seen.push(snap));
+  const before = seen.length;
+  fire('spectra:job-progress', { stage: 'parse', progress: 0.5 });
+  fire('spectra:job-progress', null);
+  assert.equal(seen.length, before, 'no snapshot for a payload with no job id');
+  off();
+});
+
+test('the newest payload replaces a job\'s entry whatever its value (the store is last-write-wins, not a monotone merge)', () => {
+  const seen = [];
+  const off = services.subscribeJobProgress((snap) => seen.push(snap));
+  fire('spectra:job-progress', { jobId: 30, stage: 'store', progress: 0.8, stagePoint: 0.8, matchId: 4 });
+  fire('spectra:job-progress', { jobId: 30, stage: 'store', progress: 0.6, stagePoint: 0.6, matchId: 4 });
+  const last = seen[seen.length - 1];
+  assert.equal(last.get(30).progress, 0.6, 'the latest payload is the entry the views read');
+  off();
+});
+
+test('a snapshot is a copy: mutating a delivered Map does not change the store', () => {
+  const first = [];
+  const off1 = services.subscribeJobProgress((snap) => first.push(snap));
+  fire('spectra:job-progress', { jobId: 31, stage: 'hash', progress: 0.1, stagePoint: 0.1, matchId: 0 });
+  first[first.length - 1].delete(31);
+  off1();
+  const second = [];
+  const off2 = services.subscribeJobProgress((snap) => second.push(snap));
+  assert.equal(second[0].has(31), true, 'a fresh subscriber still sees the job');
+  off2();
+});
+
+test('job-done for an unknown job re-delivers the unchanged snapshot (no entry is invented)', () => {
+  const seen = [];
+  const off = services.subscribeJobProgress((snap) => seen.push(snap));
+  const before = seen[seen.length - 1];
+  fire('spectra:job-done', { jobId: 999, matchId: 0, status: 'done', error: '' });
+  assert.equal(seen[seen.length - 1].has(999), false);
+  assert.equal(seen[seen.length - 1].size, before.size, 'the store holds the same jobs');
+  off();
+});
