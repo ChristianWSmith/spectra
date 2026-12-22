@@ -546,6 +546,11 @@ type prefixPhase struct {
 	w        *writeback.Writer
 	j        *writeback.Journal
 	setupMax uint64
+	// syntheticBatch is the one batch_seq value a busyMarkerUnexpected
+	// round may leave behind (0 = none): the fault's own marker write,
+	// prevBatchSeq-1, which can name a seq no batch committed (a dropped
+	// Derived op). See runPrefixProperty.
+	syntheticBatch uint64
 
 	closeOnce sync.Once
 	closeErr  error
@@ -797,7 +802,7 @@ func (p *prefixPhase) checkInvariants(label string) {
 					label, op.id, seq, state, durable, want)
 			}
 		})
-		if batch > p.setupMax {
+		if batch > p.setupMax && batch != p.syntheticBatch {
 			if !p.ledger.isClaimed(batch) {
 				p.t.Errorf("%s: batch_seq %d names a seq this test never committed", label, batch)
 			}
@@ -1589,6 +1594,21 @@ func TestJournalPrefixRandomSequences(t *testing.T) {
 	}
 }
 
+// TestJournalPrefixRegressionSeeds pins seeds that once failed, so they
+// run on every `go test` without SPECTRA_TEST_PREFIX_SEED.
+//
+//   - 1797969482243058486: a busyMarkerUnexpected fault in round 1 leaves
+//     batch_seq at 13, the seq of a Derived op dropped in round 0 (never
+//     committed). The writer halts correctly; the check had required every
+//     batch_seq to name a committed seq.
+func TestJournalPrefixRegressionSeeds(t *testing.T) {
+	for _, seed := range []int64{1797969482243058486} {
+		t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) {
+			runPrefixProperty(t, seed)
+		})
+	}
+}
+
 func runPrefixProperty(t *testing.T, seed int64) {
 	prefixRec.reset()
 	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // determinism, not security
@@ -1604,6 +1624,7 @@ func runPrefixProperty(t *testing.T, seed int64) {
 		halted := false
 		wantRefusal := false
 		for _, round := range phasePlan.rounds {
+			_, batchBefore, _ := p.markers(t)
 			if round.fault != "" {
 				t.Setenv(writeback.CommitFaultEnv, fmt.Sprintf("%s#%d", round.fault, time.Now().UnixNano()))
 			}
@@ -1634,6 +1655,26 @@ func runPrefixProperty(t *testing.T, seed int64) {
 				if errors.Is(ferr, writeback.ErrHalted) && prefixRefusalKinds[round.fault] {
 					wantRefusal = true
 				}
+			}
+			if round.fault == "busyMarkerUnexpected" && errors.Is(ferr, writeback.ErrHalted) {
+				// The fault's side effect writes prevBatchSeq-1, where
+				// prevBatchSeq is the batch_seq the round started from
+				// (the last committed batch). That value may name a seq
+				// no batch committed: a Derived op dropped before its
+				// batch leaves a seq that is assigned but never claimed,
+				// and it can be the one just below the committed marker.
+				// The writer's correct response is to halt and leave the
+				// marker exactly there, so the check allows that one value
+				// and pins it exactly.
+				want := uint64(0)
+				if batchBefore > 0 {
+					want = batchBefore - 1
+				}
+				_, got, _ := p.markers(t)
+				if got != want {
+					t.Errorf("phase %d round fault=%q: batch_seq=%d, want prevBatchSeq-1 = %d", pi, round.fault, got, want)
+				}
+				p.syntheticBatch = want
 			}
 			p.checkInvariants(fmt.Sprintf("phase %d round fault=%q", pi, round.fault))
 			if errors.Is(ferr, writeback.ErrHalted) {
