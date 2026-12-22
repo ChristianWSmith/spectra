@@ -511,7 +511,7 @@ func TestJobProgressPerPhase(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	checkJobWide(t, seen, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore, models.StageAnalyze})
+	checkJobWide(t, seen, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze})
 	for _, stage := range []string{models.StageHash, models.StageCopy, models.StageParse} {
 		if !hasDeterminate(seen, stage) {
 			t.Errorf("stage %q never reported a determinate point inside (0,1)", stage)
@@ -554,7 +554,7 @@ func TestJobProgressStagePoint(t *testing.T) {
 			t.Errorf("stage %q StagePoint %v outside 0..1", ev.Stage, ev.StagePoint)
 		}
 		switch ev.Stage {
-		case models.StageHash, models.StageCopy, models.StageParse, models.StageStore:
+		case models.StageHash, models.StageCopy, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails:
 			if !firstOf[ev.Stage] {
 				firstOf[ev.Stage] = true
 				if ev.StagePoint != 0 {
@@ -563,7 +563,8 @@ func TestJobProgressStagePoint(t *testing.T) {
 			}
 		}
 	}
-	for _, stage := range []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore} {
+	// Every save phase (sidecar, store, details) restarts its own bar.
+	for _, stage := range []string{models.StageHash, models.StageCopy, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails} {
 		if !firstOf[stage] {
 			t.Errorf("stage %q reported no StagePoint events", stage)
 		}
@@ -591,10 +592,10 @@ func TestJobProgressJobWideAcrossRuns(t *testing.T) {
 		reprocess bool
 		want      []string
 	}{
-		{"import copy on", true, false, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore, models.StageAnalyze}},
-		{"import copy off", false, false, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze}},
-		{"reprocess copy off", false, true, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze}},
-		{"reprocess with copy present", true, true, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze}},
+		{"import copy on", true, false, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
+		{"import copy off", false, false, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
+		{"reprocess copy off", false, true, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
+		{"reprocess with copy present", true, true, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

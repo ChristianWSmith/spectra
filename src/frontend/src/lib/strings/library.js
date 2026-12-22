@@ -19,6 +19,10 @@ export const library = {
   encKeyStatus: ' key status is listed under Import details\n            notes above; content is never stored or shown.',
   encNone: 'No encrypted network messages recorded for this match.',
 
+  // Import progress stage labels (StatusChip). Chip text, so lowercase.
+  stageSidecar: 'writing replay files',
+  stageDetails: 'writing details',
+
   // Library — the match list, its filters and the import-dirs panel
   title: 'Library',
   importButton: 'Import…',

@@ -528,8 +528,20 @@
   function jobView(j) {
     const live = jobProgress.get(j.id);
     return live
-      ? { ...j, stage: live.stage || j.stage, progress: live.progress ?? j.progress }
+      ? {
+          ...j,
+          stage: live.stage || j.stage,
+          progress: live.progress ?? j.progress,
+          stagePoint: live.stagePoint,
+        }
       : j;
+  }
+
+  // The row chip's bar is the job's stage-local point (StagePoint restarts at
+  // each phase, so the bar fills once per phase; the percent beside it is that
+  // phase's). Before the first live event (a reload) the job-wide point stands.
+  function rowBarPoint(l) {
+    return typeof l.stagePoint === 'number' ? l.stagePoint : l.progress;
   }
 
   // The row list is libRows (applyRows). A row without a match yet is a pending import; its live
@@ -1255,14 +1267,14 @@
                 {#if !m}
                   <StatusChip
                     status={jobChipStatus(row.job)}
-                    progress={activeJob ? live.progress : null}
+                    progress={activeJob ? rowBarPoint(live) : null}
                     stage={activeJob ? live.stage : ''}
                     title={row.job.error || ''}
                   />
                 {:else if m.status === 'parsing' || m.status === 'queued'}
                   <StatusChip
                     status={m.status}
-                    progress={live ? (live.progress ?? null) : null}
+                    progress={live ? (rowBarPoint(live) ?? null) : null}
                     stage={live ? (live.stage ?? '') : ''}
                     title={m.error || ''}
                   />

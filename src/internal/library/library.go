@@ -94,7 +94,7 @@ const progressMinInterval = 100 * time.Millisecond
 // analytics steps), and the progressReporter maps it into the stage's range on
 // the one job bar (models.StageRanges). The bar never moves backward and never
 // reaches 1 before the job is done. Stages with no point of their own (build,
-// store, analyze_wait) hold their range's start until the next stage begins.
+// analyze_wait) hold their range's start until the next stage begins.
 
 // errShuttingDown is the refusal Reprocess surfaces once Shutdown has
 // begun: no worker will ever claim anything new, so a job created now
@@ -1227,7 +1227,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	// The parse has ended: the save starts now (the sidecar closes and the
 	// one-transaction SaveExtracted below are the "saving" work).
-	rep.emit(models.StageStore, 0)
+	rep.emit(models.StageSidecar, 0)
 
 	// Voice index closes BEFORE the match row is saved — sidecar-first
 	// ordering: ready implies voice/*.idx exists (strictly better than the
@@ -1281,6 +1281,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
 	}
+	rep.emit(models.StageSidecar, 1)
+
+	rep.emit(models.StageStore, 0)
 	// File side-effect audit (write-back plan §4.7, case 2, import): the
 	// sidecar (positions, voice, analysis, meta) was written first and the
 	// save follows — file state ahead of the acknowledged write is this
@@ -1292,6 +1295,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
 	}
+	rep.emit(models.StageStore, 1)
+
+	rep.emit(models.StageDetails, 0)
 	// rows.json: the draw-kind event rows, read from the store now that the
 	// match's events are saved and before analysis writes kill credit. A
 	// failed read leaves no document, which Replay reports as unavailable.
@@ -1314,6 +1320,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	} else if err := sidecar.WriteDetails(sidecarPath, details); err != nil {
 		slog.Error("library: replay details", "match", matchID, "error", err)
 	}
+	rep.emit(models.StageDetails, 1)
 	// Weapon facts and equipment prices do NOT belong to the import: extraction
 	// delivers them straight into the weapons and equipment_prices tables
 	// (store.ApplyExtraction, run by extractdb.go after promote), so
@@ -1327,7 +1334,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// utility rows + career rebuild over the stored events. Failure
 	// here must NOT lose the extracted data: the match stays ready and only
 	// the job is marked failed (with the analytics error prefixed).
-	rep.emit(models.StageStore, 1)
 	// analyze announces its own first stage (the compute-lock wait, then analyze),
 	// so no analyze point is emitted before the wait.
 	aerr := im.analyze(ctx, matchID, rep)

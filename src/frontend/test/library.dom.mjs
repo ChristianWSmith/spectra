@@ -1271,9 +1271,14 @@ const cancelCalls = () => bindings.calls.filter((c) => c.method === 'CancelJob')
   const tr = rows[1];
   const pct = tr.querySelector('.chip-pct');
   check(
-    'determinate bar reads the stage + percentage',
-    !!pct && pct.textContent.trim() === 'reading demo 42%',
+    'determinate bar reads the percentage on the right of the bar',
+    !!pct && pct.textContent.trim() === '42%',
     pct ? pct.textContent.trim() : 'missing',
+  );
+  check(
+    'the stage text sits on the left of the bar',
+    tr.querySelector('.chip.status')?.textContent.trim().startsWith('reading demo') ?? false,
+    tr.querySelector('.chip.status')?.textContent.trim() ?? 'missing',
   );
   const fill = tr.querySelector('.chip-bar-fill');
   check(
@@ -1798,7 +1803,7 @@ await sleep(350); // past the 250 ms debounce
   const pct = tr.querySelector('.chip-pct');
   check(
     'reprocess row still shows the live parse progress',
-    !!pct && pct.textContent.trim() === 'reading demo 42%',
+    !!pct && pct.textContent.trim() === '42%',
     pct ? pct.textContent.trim() : 'missing',
   );
 }
@@ -1820,7 +1825,7 @@ const mountChip = (props) => {
 // next to the new one — the two outerHTML strings match byte for byte).
 // Block mode must never alter it: a diff here means inline mode changed.
 const INLINE_GOLDEN =
-  '<span class="chip status busy" title="reading demo · 42%">parsing <span class="chip-bar" aria-hidden="true"><span class="chip-bar-fill" style="width: 42%;"></span><span class="chip-bar-sheen"></span></span> <span class="chip-pct">reading demo 42%</span><!----><!----></span>';
+  '<span class="chip status busy" title="reading demo · 42%">reading demo <span class="chip-bar" aria-hidden="true"><span class="chip-bar-fill" style="width: 42%;"></span><span class="chip-bar-sheen"></span></span> <span class="chip-pct">42%</span><!----><!----></span>';
 {
   const ind = mountChip({ status: 'parsing', progress: 0, stage: 'hash' });
   const indPct = ind.querySelector('.chip-pct');
@@ -1845,9 +1850,28 @@ const INLINE_GOLDEN =
     fill ? fill.style.width : 'missing',
   );
   check(
-    'progress 0.42 → chip text "reading demo 42%"',
-    !!det.querySelector('.chip-pct') && det.querySelector('.chip-pct').textContent.trim() === 'reading demo 42%',
+    'progress 0.42 → the percent alone on the right; the stage sits on the left',
+    !!det.querySelector('.chip-pct') && det.querySelector('.chip-pct').textContent.trim() === '42%',
     det.querySelector('.chip-pct')?.textContent.trim() ?? 'missing',
+  );
+  // Text order in the inline chip: stage text, bar, percentage, and nothing
+  // between the bar and the percentage (the silence count rides the title).
+  const orderOf = (chipEl) =>
+    [...chipEl.childNodes]
+      .filter((n) => n.nodeType === 3 ? n.textContent.trim() !== '' : n.nodeType === 1)
+      .map((n) =>
+        n.nodeType === 3
+          ? 'text:' + n.textContent.trim()
+          : n.classList.contains('chip-bar')
+            ? 'bar'
+            : n.classList.contains('chip-pct')
+              ? 'pct'
+              : n.nodeName,
+      );
+  check(
+    'inline text order is stage, bar, percentage (nothing between the bar and the percent)',
+    JSON.stringify(orderOf(det.querySelector('.chip.status'))) === JSON.stringify(['text:reading demo', 'bar', 'pct']),
+    JSON.stringify(orderOf(det.querySelector('.chip.status'))),
   );
   check(
     'tooltip carries stage · percent',
@@ -1975,8 +1999,9 @@ console.log('G2. StatusChip at high percent: the label shows and the sheen runs'
 {
   const hi = mountChip({ status: 'parsing', progress: 0.97, stage: 'store' });
   check(
-    'inline at 97%: the stage label and the percent show',
-    hi.querySelector('.chip-pct')?.textContent.trim() === 'saving 97%',
+    'inline at 97%: the percent shows on the right, the stage label on the left',
+    hi.querySelector('.chip-pct')?.textContent.trim() === '97%' &&
+      hi.querySelector('.chip.status')?.textContent.trim().startsWith('saving'),
     hi.querySelector('.chip-pct')?.textContent ?? 'missing',
   );
   check(
@@ -1988,8 +2013,9 @@ console.log('G2. StatusChip at high percent: the label shows and the sheen runs'
   );
   const full = mountChip({ status: 'parsing', progress: 1, stage: 'analyze' });
   check(
-    'inline at 100%: the stage label still shows (no number), the sheen still rides',
-    full.querySelector('.chip-pct')?.textContent.trim() === 'analyzing' &&
+    'inline at 100%: the stage label still shows on the left (no number), the sheen still rides',
+    !full.querySelector('.chip-pct') &&
+      full.querySelector('.chip.status')?.textContent.trim().startsWith('analyzing') &&
       !!full.querySelector('.chip-bar-sheen'),
     full.innerHTML.slice(0, 200),
   );
@@ -3220,7 +3246,9 @@ console.log('R. StatusChip elapsed: any quiet stage past 5 s shows seconds; a ch
     for (const fn of [...timers]) fn();
     flushSync();
   };
-  const label = (el) => el.querySelector('.chip-pct')?.textContent ?? '';
+  // The silence count rides the chip's title (the tooltip), never the visible
+  // text between the bar and the percent: the title reads stage · count · percent.
+  const label = (el) => el.querySelector('.chip')?.getAttribute('title') ?? '';
   // A wrapper that owns the reactive chip props and hands the state object out,
   // so the test can change stage/progress while the chip stays mounted.
   const wrapperSrc = `<script>
@@ -3259,11 +3287,11 @@ console.log('R. StatusChip elapsed: any quiet stage past 5 s shows seconds; a ch
     advance(0);
     check(
       'a new point restarts the clock: the percent shows, no seconds yet',
-      label(el) === 'saving 40%' && timers.size === 1,
+      label(el) === 'saving · 40%' && timers.size === 1,
       `${label(el)} timers=${timers.size}`,
     );
     advance(6000);
-    check('a quiet percent past 5 s keeps the count: "saving 40% · 6 s"', label(el) === 'saving 40% · 6 s', label(el));
+    check('a quiet percent past 5 s keeps the count in the title: "saving · 6 s · 40%"', label(el) === 'saving · 6 s · 40%', label(el));
 
     st.progress = 0;
     st.stage = 'parse';
