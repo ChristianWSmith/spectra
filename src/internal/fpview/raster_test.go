@@ -44,7 +44,10 @@ func TestRenderSyntheticPNG(t *testing.T) {
 		Meshes: []source2.Mesh{wallMesh(false)},
 		Names:  []string{"wall"},
 	}
-	img, st := Render(scene, Camera{})
+	img, st, err := RenderContext(context.Background(), scene, Camera{})
+	if err != nil {
+		t.Fatalf("RenderContext: %v", err)
+	}
 	if st.Triangles != 1 {
 		t.Fatalf("triangles drawn = %d, want 1", st.Triangles)
 	}

@@ -35,14 +35,9 @@ type Stats struct {
 // sunDir is the fixed key light (two-sided Lambert with a 0.42 ambient floor).
 var sunDir = normalize([3]float64{0.45, 0.30, 0.84})
 
-// Render draws the scene from cam at the fixed still size.
-func Render(s Scene, cam Camera) (*image.RGBA, Stats) {
-	img, st, _ := RenderContext(context.Background(), s, cam)
-	return img, st
-}
-
-// RenderContext is Render, abortable: ctx is checked between mesh
-// iterations, and a cancelled ctx returns its error with no frame.
+// RenderContext draws the scene from cam at the fixed still size, abortable:
+// ctx is checked between mesh iterations, and a cancelled ctx returns its
+// error with no frame.
 func RenderContext(ctx context.Context, s Scene, cam Camera) (*image.RGBA, Stats, error) {
 	return renderFrameCtx(ctx, s, cam, Width, Height)
 }
