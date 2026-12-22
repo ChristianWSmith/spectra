@@ -2,6 +2,7 @@ package fpview
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -36,13 +37,26 @@ var sunDir = normalize([3]float64{0.45, 0.30, 0.84})
 
 // Render draws the scene from cam at the fixed still size.
 func Render(s Scene, cam Camera) (*image.RGBA, Stats) {
-	return renderFrame(s, cam, Width, Height)
+	img, st, _ := RenderContext(context.Background(), s, cam)
+	return img, st
 }
+
+// RenderContext is Render, abortable: ctx is checked between mesh
+// iterations, and a cancelled ctx returns its error with no frame.
+func RenderContext(ctx context.Context, s Scene, cam Camera) (*image.RGBA, Stats, error) {
+	return renderFrameCtx(ctx, s, cam, Width, Height)
+}
+
+// pngEncoder is the still's PNG encoder. BestSpeed picks a faster deflate
+// level than the default; the pixels are unchanged (lossless), only the
+// compressed stream differs, so the decoded image is byte-equal to the
+// default encoder's.
+var pngEncoder = png.Encoder{CompressionLevel: png.BestSpeed}
 
 // EncodePNG encodes a frame as PNG bytes.
 func EncodePNG(img *image.RGBA) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := pngEncoder.Encode(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -63,6 +77,12 @@ type matState struct {
 
 // renderFrame is Render at an arbitrary size (tests use small frames).
 func renderFrame(s Scene, cam Camera, w, h int) (*image.RGBA, Stats) {
+	img, st, _ := renderFrameCtx(context.Background(), s, cam, w, h)
+	return img, st
+}
+
+// renderFrameCtx is renderFrame with cancellation between mesh iterations.
+func renderFrameCtx(ctx context.Context, s Scene, cam Camera, w, h int) (*image.RGBA, Stats, error) {
 	b := NewBasis(cam, w, h)
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	depth := make([]float64, w*h) // 1/z; 0 = empty
@@ -92,6 +112,9 @@ func renderFrame(s Scene, cam Camera, w, h int) (*image.RGBA, Stats) {
 
 	var st Stats
 	for mi := range s.Meshes {
+		if err := ctx.Err(); err != nil {
+			return nil, st, err
+		}
 		m := &s.Meshes[mi]
 		for ti, t := range m.Triangles {
 			var world [3][3]float64
@@ -144,7 +167,7 @@ func renderFrame(s Scene, cam Camera, w, h int) (*image.RGBA, Stats) {
 		}
 	}
 	drawCrosshair(img)
-	return img, st
+	return img, st, nil
 }
 
 // Crosshair geometry, in pixels: the mark is centred on the frame centre, which

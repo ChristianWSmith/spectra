@@ -2,6 +2,7 @@ package fpview
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -138,7 +139,7 @@ func TestUntexturedFallbackFromRenderFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := NewService(dir, func() string { return "" })
-	res, err := svc.Still("testmap", Camera{})
+	res, err := svc.Still(context.Background(), "testmap", Camera{})
 	if err != nil {
 		t.Fatalf("Still: %v", err)
 	}
@@ -148,7 +149,7 @@ func TestUntexturedFallbackFromRenderFile(t *testing.T) {
 	if _, err := png.Decode(bytes.NewReader(res.PNG)); err != nil {
 		t.Fatalf("decode still: %v", err)
 	}
-	again, err := svc.Still("testmap", Camera{})
+	again, err := svc.Still(context.Background(), "testmap", Camera{})
 	if err != nil || !bytes.Equal(again.PNG, res.PNG) {
 		t.Fatalf("repeat still differs or failed: %v", err)
 	}
@@ -158,7 +159,7 @@ func TestUntexturedFallbackFromRenderFile(t *testing.T) {
 // reports the missing geometry as a not-exist error (the route's 404).
 func TestStillMissingGeometry(t *testing.T) {
 	svc := NewService(t.TempDir(), nil)
-	_, err := svc.Still("nomap", Camera{})
+	_, err := svc.Still(context.Background(), "nomap", Camera{})
 	if err == nil || !os.IsNotExist(unwrapAll(err)) {
 		t.Fatalf("Still with no geometry: err = %v, want a not-exist error", err)
 	}

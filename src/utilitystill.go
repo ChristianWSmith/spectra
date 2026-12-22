@@ -61,7 +61,7 @@ func handleUtilityStill(svc *fpview.Service, w http.ResponseWriter, r *http.Requ
 		cam.Crouched = crouched
 	}
 
-	res, err := svc.Still(mapName, cam)
+	res, err := svc.Still(r.Context(), mapName, cam)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			http.NotFound(w, r)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -41,14 +42,14 @@ func TestUtilityStillCacheAndCameraKeys(t *testing.T) {
 	svc := fpview.NewService(dir, nil)
 
 	facing := fpview.Camera{Feet: [3]float64{0, 0, 0}, Yaw: 0, Pitch: 0}
-	first, err := svc.Still("testmap", facing)
+	first, err := svc.Still(context.Background(), "testmap", facing)
 	if err != nil {
 		t.Fatalf("Still: %v", err)
 	}
 	if first.Textured {
 		t.Error("Textured = true with no CS2 install, want false")
 	}
-	again, err := svc.Still("testmap", facing)
+	again, err := svc.Still(context.Background(), "testmap", facing)
 	if err != nil {
 		t.Fatalf("second Still: %v", err)
 	}
@@ -58,7 +59,7 @@ func TestUtilityStillCacheAndCameraKeys(t *testing.T) {
 
 	away := facing
 	away.Yaw = 180
-	other, err := svc.Still("testmap", away)
+	other, err := svc.Still(context.Background(), "testmap", away)
 	if err != nil {
 		t.Fatalf("Still(yaw 180): %v", err)
 	}
@@ -76,7 +77,7 @@ func TestUtilityStillMissingGeometry(t *testing.T) {
 	svc := fpview.NewService(dir, func() string { return "" })
 
 	cam := fpview.Camera{}
-	_, err := svc.Still("nomap", cam)
+	_, err := svc.Still(context.Background(), "nomap", cam)
 	if err == nil {
 		t.Fatal("Still(nomap): want an error for a map with no geometry")
 	}
@@ -84,7 +85,7 @@ func TestUtilityStillMissingGeometry(t *testing.T) {
 		t.Errorf("Still(nomap) error = %v, want one wrapping fs.ErrNotExist", err)
 	}
 
-	res, err := svc.Still("testmap", cam)
+	res, err := svc.Still(context.Background(), "testmap", cam)
 	if err != nil {
 		t.Fatalf("Still(testmap) after the missing map: %v", err)
 	}

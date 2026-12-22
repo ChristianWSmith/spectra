@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
+	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
@@ -13,16 +14,29 @@ import (
 // drops, the per-triangle material ids, and the open archives so a material's
 // base color texture can be decoded on demand (for the utility still). It is
 // built from the local CS2 install by LoadRenderWorld; nothing is persisted.
+//
+// A RenderWorld is read-only once loaded and safe for concurrent use: any
+// number of renders may read Meshes, Mats and Table and call Texture at once.
 type RenderWorld struct {
 	Meshes []source2.Mesh
 	Mats   [][]uint16
 	Table  []string
 
-	decls    []*materialDecl
-	index    map[string]int
-	texCache map[string]*image.NRGBA
-	v        resourceReader
-	close    func()
+	decls []*materialDecl
+	index map[string]int
+	v     resourceReader
+	close func()
+
+	texMu    sync.Mutex // guards the texCache map (not the decodes)
+	texCache map[string]*texSlot
+}
+
+// texSlot is one material's decoded texture. once makes the decode happen
+// exactly once even when renders race for the same material; different
+// materials decode in parallel.
+type texSlot struct {
+	once sync.Once
+	img  *image.NRGBA
 }
 
 // LoadRenderWorld runs the production static-world extraction for one map and
@@ -55,7 +69,7 @@ func LoadRenderWorld(cs2Dir, mapName string) (*RenderWorld, error) {
 		Table:    sw.table,
 		decls:    sw.decls,
 		index:    make(map[string]int, len(sw.table)),
-		texCache: map[string]*image.NRGBA{},
+		texCache: map[string]*texSlot{},
 		v:        v,
 		close: func() {
 			mv.close()
@@ -80,15 +94,21 @@ func (w *RenderWorld) Close() {
 // decoder extraction uses. nil means the material declares no color texture
 // or it cannot be decoded; the caller then picks a fallback color, never a
 // guessed texture. Decoded textures are cached for the world's lifetime.
+// Safe for concurrent calls: each material decodes exactly once.
 func (w *RenderWorld) Texture(materialName string) *image.NRGBA {
 	i, ok := w.index[materialName]
 	if !ok || i >= len(w.decls) || w.decls[i] == nil {
 		return nil
 	}
-	if img, ok := w.texCache[materialName]; ok {
-		return img
+	w.texMu.Lock()
+	slot, ok := w.texCache[materialName]
+	if !ok {
+		slot = &texSlot{}
+		w.texCache[materialName] = slot
 	}
-	img := decodeBaseTexture(w.decls[i], w.v)
-	w.texCache[materialName] = img
-	return img
+	w.texMu.Unlock()
+	slot.once.Do(func() {
+		slot.img = decodeBaseTexture(w.decls[i], w.v)
+	})
+	return slot.img
 }
