@@ -256,6 +256,7 @@ func main() {
 	probes := newProbeSink(filepath.Join(data.RootDir(), "probe"), probeExitAfterFromEnv())
 	probes.navHash = probeNavFromEnv()
 	probes.closeAt, probes.reopenAt = probeCloseReopenFromEnv()
+	probes.switchID = probeSwitchFromEnv()
 	// The utility still renderer: the CS2 install (the manual pref, else
 	// auto-detected) is its texture source; the render cache is its fallback.
 	stills := fpview.NewService(data.RenderGeometryDir(), func() string {

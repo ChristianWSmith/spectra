@@ -30,6 +30,11 @@
 //   timeline  — { cap, dropped, markOverflow, frames: [{t, ms, draw, marks,
 //               skip?}] }  (frameprobe.js TIMELINE),
 //   markEvents — { cap, dropped, events: [{t, name, ms}] }.
+//   switches  — ONLY in a top-level switch session (switchprobe.js, make
+//               probe-run SWITCH=1): { steps: [{ name, startMs, endMs,
+//               durationMs, frames: { n, medianMs, p95Ms, maxMs, jank } }],
+//               marks: [{ name, t }] } (ms since the driver armed). Absent
+//               from every other report.
 
 import { frameProbe } from './frameprobe.js';
 import { warmWalkProbe } from '../warmwalkprobe.js';
@@ -67,6 +72,7 @@ export function buildProbeReport({
   probe = frameProbe,
   walk = warmWalkProbe,
   compact = false,
+  switches = null,
 }) {
   const snap = probe.timelineSnapshot();
   const summary = probe.summarize();
@@ -82,6 +88,7 @@ export function buildProbeReport({
     environment: environment ?? {},
     summary,
   };
+  if (switches) report.switches = switches;
   if (compact) {
     report.compact = true;
     report.timeline = { cap: snap.cap, dropped: snap.dropped, markOverflow: snap.markOverflow, frames: [] };

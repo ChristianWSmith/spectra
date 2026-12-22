@@ -85,6 +85,7 @@ frames-≥25 ms share after 3 s). `NAV=1` starts on `#/?probe=1` and navigates t
 replay 2 s after boot (the in-app path, via the dev-only `SPECTRA_PROBE_NAV`); the staggered warm walk (lib/warm.js) is measured in every report as `summary.warmWalk` (`steps` per view, `walkJank` = frames >= 25 ms inside the walk; `frontend/src/lib/warmwalkprobe.js`), so a before/after walk run is `make probe-run MATCH=<id> NAV=1`; `FULLSCREEN=1`
 starts the window fullscreen (`SPECTRA_WINDOW_FULLSCREEN=1`, the jank repro switch).
 `CLOSE_REOPEN=C,R` (dev-only, `SPECTRA_PROBE_CLOSE_REOPEN`) closes the replay C s after play start and reopens it R s after (the demo-close repro; `frontend/src/lib/replay/closereopenprobe.js`): marks `cycle.*` record the AudioContext state and engine presence before and after the close.
+`SWITCH=1` (`make probe-run MATCH=<id> SWITCH=1 [SECS=40]`, dev-only `SPECTRA_PROBE_SWITCH=<id>`, `frontend/src/lib/replay/switchprobe.js`) is a match-only run with no replay: it starts on the library, opens `#/match/<id>`, switches to the library and back, and writes one report at the end whose `switches` section has a frame window per switch (`steps`: `durationMs`, `frames` with `n`, `medianMs`, `p95Ms`, `maxMs`, `jank`) and the `switch.*.start`/`.end` marks. It overrides `NAV`.
 
 ### The canonical full suite
 

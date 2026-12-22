@@ -54,7 +54,7 @@ run: build
 # ?probe=1, autoplays it, and quits by itself SECS seconds after play start
 # (the sink's 'exit' report; a backstop quits at SECS+20 from replay open).
 # The report lands in <dev data dir>/probe/latest.json (and a timestamped copy).
-#   make probe-run MATCH=<match id> [SECS=20] [EXP=noshadow,nofire] [NAV=1] [FULLSCREEN=1] [CLOSE_REOPEN=8,15]
+#   make probe-run MATCH=<match id> [SECS=20] [EXP=noshadow,nofire] [NAV=1] [FULLSCREEN=1] [CLOSE_REOPEN=8,15] [SWITCH=1]
 #                                            (find ids: make probe-matches; EXP = dev
 #                                            experiment switches, frontend expflags.js;
 #                                            NAV=1 starts on #/?probe=1 and navigates to
@@ -62,7 +62,12 @@ run: build
 #                                            FULLSCREEN=1 starts the window fullscreen;
 #                                            CLOSE_REOPEN=C,R closes the replay C s after
 #                                            play start and reopens it R s after, marking
-#                                            AudioContext state and engine presence)
+#                                            AudioContext state and engine presence;
+#                                            SWITCH=1 runs a match-only top-level switch
+#                                            sequence instead of a replay: starts on the
+#                                            library, opens #/match/<id>, switches to the
+#                                            library and back, one frame window per switch,
+#                                            one report at the end; overrides NAV)
 # Two facts for INTERACTIVE probe sessions (clicks via xdotool while the
 # session runs): GDK_BACKEND=x11 is exported below because the stock
 # launch is Wayland-native and invisible to xdotool; and the probe
@@ -73,7 +78,7 @@ run: build
 # exposes a 1×1 helper window whose class matches first.
 probe-run:
 	@test -n "$(MATCH)" || { echo "usage: make probe-run MATCH=<match id> [SECS=20]" >&2; exit 2; }
-	GDK_BACKEND=x11 SPECTRA_START_HASH='$(if $(NAV),#/?probe=1$(if $(EXP),&exp=$(EXP)),#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP)))' SPECTRA_PROBE_NAV='$(if $(NAV),#/replay/$(MATCH))' SPECTRA_WINDOW_FULLSCREEN='$(if $(FULLSCREEN),1)' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' SPECTRA_PROBE_CLOSE_REOPEN='$(CLOSE_REOPEN)' $(MAKE) run
+	GDK_BACKEND=x11 SPECTRA_START_HASH='$(if $(or $(NAV),$(SWITCH)),#/?probe=1$(if $(EXP),&exp=$(EXP)),#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP)))' SPECTRA_PROBE_NAV='$(if $(and $(NAV),$(not $(SWITCH))),#/replay/$(MATCH))' SPECTRA_PROBE_SWITCH='$(if $(SWITCH),$(MATCH))' SPECTRA_WINDOW_FULLSCREEN='$(if $(FULLSCREEN),1)' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' SPECTRA_PROBE_CLOSE_REOPEN='$(CLOSE_REOPEN)' $(MAKE) run
 	@echo "probe report: $(APP_DATA)/probe/latest.json"
 
 # probe-matches — the most recent matches in the dev library (id, map, server,

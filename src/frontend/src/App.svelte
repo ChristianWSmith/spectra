@@ -65,6 +65,7 @@
   import { frameProbe, probeEnabled } from './lib/replay/frameprobe.js';
   import { warmWalkProbe } from './lib/warmwalkprobe.js';
   import { CLOSE_REOPEN_CFG_PATH, closeReopenProbe } from './lib/replay/closereopenprobe.js';
+  import { SWITCH_CFG_PATH, switchProbe } from './lib/replay/switchprobe.js';
 
   // Hand-rolled hash router: the route table (parseHash) lives in
   // lib/router.js with its own tests; this component owns the hashchange
@@ -529,6 +530,16 @@
           },
         }),
       )
+      .catch(() => {});
+  }
+  // Dev-only top-level switch sequence (SPECTRA_PROBE_SWITCH → GET
+  // /api/probe/switch, switchprobe.js): library → match → library → match, with
+  // a frame window per switch and one report at the end (make probe-run
+  // SWITCH=1 MATCH=<id>). Absent the env the endpoint answers "": no-op.
+  if (probeEnabled(firstRoute.query)) {
+    fetch(SWITCH_CFG_PATH)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => switchProbe.arm(c))
       .catch(() => {});
   }
   $effect(() => {

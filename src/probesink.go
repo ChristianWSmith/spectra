@@ -22,6 +22,11 @@ package main
 //	                          when unset or invalid). The frontend closes the
 //	                          replay C s after play start and reopens it R s
 //	                          after play start (closereopenprobe.js).
+//	GET  /api/probe/switch  → {"matchId": "7"} from SPECTRA_PROBE_SWITCH
+//	                          (dev-only; "" when unset or invalid). The frontend
+//	                          switch driver (switchprobe.js) reads it: the
+//	                          match id it opens and returns to in the scripted
+//	                          top-level switch sequence (make probe-run SWITCH=1).
 //	POST /api/probe/report  → the JSON report. Refused (409) until armed,
 //	                          413 past probeReportMaxBytes, 400 when not JSON.
 //	                          Writes <dir>/latest.json (overwritten) and
@@ -68,6 +73,10 @@ const probeSinkEnv = "SPECTRA_PROBE_EXIT_AFTER"
 // to after boot (see handleNav).
 const probeNavEnv = "SPECTRA_PROBE_NAV"
 
+// probeSwitchEnv names the dev-only env var holding the match id for the
+// scripted top-level switch sequence (match → library → match).
+const probeSwitchEnv = "SPECTRA_PROBE_SWITCH"
+
 // probeCloseReopenEnv names the dev-only env var "C,R": close the replay C
 // seconds after play start and reopen it R seconds after play start.
 const probeCloseReopenEnv = "SPECTRA_PROBE_CLOSE_REOPEN"
@@ -76,6 +85,7 @@ type probeSink struct {
 	dir       string // the probe directory (created on first write)
 	exitAfter int    // seconds; 0 = no scripted exit
 	navHash   string // dev-only in-app navigation target ("" = none)
+	switchID  string // dev-only top-level switch sequence match id ("" = off)
 	closeAt   int    // dev-only close-and-reopen: close after this many seconds (0 = off)
 	reopenAt  int    // dev-only close-and-reopen: reopen after this many seconds
 	quit      func() // quits the app; nil in tests
@@ -129,6 +139,27 @@ func probeNavFromEnv() string {
 	return v
 }
 
+// probeSwitchFromEnv reads SPECTRA_PROBE_SWITCH: a match id (decimal digits
+// only, at most 20). Unset or empty → "" (the sequence is off); anything else
+// is logged and ignored, never fatal.
+func probeSwitchFromEnv() string {
+	v := strings.TrimSpace(os.Getenv(probeSwitchEnv))
+	if v == "" {
+		return ""
+	}
+	if len(v) > 20 {
+		log.Printf("probe: %s=%q is not a match id; switch sequence off", probeSwitchEnv, v)
+		return ""
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			log.Printf("probe: %s=%q is not a match id; switch sequence off", probeSwitchEnv, v)
+			return ""
+		}
+	}
+	return v
+}
+
 // probeCloseReopenFromEnv reads SPECTRA_PROBE_CLOSE_REOPEN="C,R". Unset or
 // empty → (0, 0). Anything that is not two positive integers with C < R is
 // logged and ignored, never fatal.
@@ -158,6 +189,8 @@ func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 		p.handleNav(w, r)
 	case "cycle":
 		p.handleCycle(w, r)
+	case "switch":
+		p.handleSwitch(w, r)
 	case "report":
 		p.handleReport(w, r)
 	default:
@@ -206,6 +239,17 @@ func (p *probeSink) handleCycle(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]int{"closeAfterSec": p.closeAt, "reopenAfterSec": p.reopenAt})
+}
+
+// handleSwitch answers the dev-only switch-sequence match id. Like handleNav it
+// arms nothing: a plain read of the env value captured at start.
+func (p *probeSink) handleSwitch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"matchId": p.switchID})
 }
 
 func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {
