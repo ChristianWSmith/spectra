@@ -91,6 +91,36 @@ func TestThrowSnapshotStoresObserved(t *testing.T) {
 	}
 }
 
+// TestThrowSnapshotCrouchFlag pins the posture the utility still's eye height reads: the throw
+// row's detail_json carries crouch as true when the holder was ducked at the snapshot and as
+// false (present, not omitted) when standing.
+func TestThrowSnapshotCrouchFlag(t *testing.T) {
+	cases := []struct {
+		name   string
+		crouch bool
+	}{
+		{"ducked", true},
+		{"standing", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &agg{}
+			const key = uint64(3)
+			a.heldGrenades = map[uint64]heldGrenade{key: {
+				tick: 200, eq: common.EqSmoke, pos: r3.Vector{Z: 5}, crouch: c.crouch,
+			}}
+			f := a.throwSnapshot(key, common.EqSmoke)
+			got, has := f["crouch"]
+			if !has {
+				t.Fatalf("crouch absent from the throw facts: %v", f)
+			}
+			if got != c.crouch {
+				t.Errorf("crouch = %v; want %v", got, c.crouch)
+			}
+		})
+	}
+}
+
 func TestThrowFactsCarriesPreviousSample(t *testing.T) {
 	a := &agg{}
 	const key = uint64(1)
