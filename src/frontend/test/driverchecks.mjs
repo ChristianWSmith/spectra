@@ -1561,7 +1561,10 @@ export const EXPECTED = {
   // Maps heatmaps panel (the third heatmap host) and reads its zones toggle OFF on a fresh
   // mount; section G was RE-POINTED in place (fresh mount reads the toggle off and paints no
   // zone name, then the toggle paints them on and off again — same three checks as before).
-  'match-heatmaps.dom.mjs': 62,
+  // match-heatmaps 62 → 66 (2026-12-22, the Match heat/zone click lists the results set): +4 — section F
+  // asserts the list read (kind, box, arrival filter, the CT roster), the full-screen popup with the match
+  // rows, and no navigation, for a team drill and an All-teams drill; the Match card drag opens the popup (+1 in H).
+  'match-heatmaps.dom.mjs': 66,
   'match-panels.dom.mjs': 260, // 258 → 260 (2026-12-12, the World pseudo-weapon filter pins: +2 the fixture's World row reaches no summary total and renders as no weapon row); 40 → 257 (2026-12-11, floor re-pin); 257 → 258 (2026-12-11, the weapons table's canonical expandable row: +1 the single-open pin — opening a second player collapses the first; the disclosure flows re-pinned to row clicks with per-player snapshots, same counts)
   // match-rounds 36 → 40 (2026-12-11, the round-detail kill zones): +3 — the zone
   // columns' header pair after Victim, the two plain-text zone cells (never chips),
