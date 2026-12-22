@@ -57,6 +57,12 @@
   let lastKey = $state(zoneSeed.lastKey); // the controls the figures were generated under
   let readEpoch = $state(zoneSeed.readEpoch); // the zone-set epoch the figures were generated under
 
+  // The kind and format the generated figures were READ under: the radar's labels,
+  // shape and colours follow these, so they move only on Generate (a live kind
+  // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
+  let shownKind = $state(zoneSeed.kind);
+  let shownFormat = $state('int');
+
   const metricName = $derived(player ? `match_zone_${kind}` : `match_zone_all_${kind}`);
   // The read's subject: the picked player, or '' for the aggregate rows.
   const subject = $derived(player);
@@ -206,6 +212,8 @@
     // flight moves the keys the rows are admitted under, so the figures may only
     // land while the epoch still stands (the labels gate below is the other half).
     const issued = zoneEpoch();
+    const issuedKind = kind;
+    const issuedFormat = format;
     const teamIds = teamIdsFor(roster, finalTeam);
     try {
       // The pack's own z band for the selected floor (fetchFilter), the
@@ -218,6 +226,8 @@
       // epoch the read was generated under is never the moved one.
       if (!labelsStale && issued === zoneEpoch()) {
         unit = zoneUnit(rows);
+        shownKind = issuedKind;
+        shownFormat = issuedFormat;
         lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
         readEpoch = zoneEpoch();
       }
@@ -278,7 +288,7 @@
     {#if zoneRows.length === 0}
       <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
     {:else}
-      <ZonesRadar {map} {zoneMeta} {unit} {subject} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
+      <ZonesRadar {map} {zoneMeta} {unit} {subject} kind={shownKind} format={shownFormat} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
       <!-- The floating cluster — the heatmap card's own arrangement (Generate
            always, Save image gated on a generated read AND the bridged canvas,
            Clear to its left), with the one status line above the buttons. It is

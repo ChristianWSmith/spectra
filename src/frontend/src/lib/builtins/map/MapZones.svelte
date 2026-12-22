@@ -46,6 +46,12 @@
   let lastKey = $state(zoneSeed.lastKey);
   let readEpoch = $state(zoneSeed.readEpoch);
 
+  // The kind and format the generated figures were READ under: the radar's labels,
+  // shape and colours follow these, so they move only on Generate (a live kind
+  // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
+  let shownKind = $state(zoneSeed.kind);
+  let shownFormat = $state('int');
+
   // The aggregate rows carry the empty subject.
   const subject = '';
 
@@ -150,6 +156,8 @@
     // flight moves the keys the rows are admitted under, so the figures may only
     // land while the epoch still stands (the labels gate below is the other half).
     const issued = zoneEpoch();
+    const issuedKind = kind;
+    const issuedFormat = format;
     try {
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel);
       const rows = await settledValue(spectra.stateful.getMapZoneValues(mapName, kind, filter));
@@ -160,6 +168,8 @@
       // figures were admitted under the old set's keys, so they never land.
       if (!labelsStale && issued === zoneEpoch()) {
         unit = zoneUnit(rows);
+        shownKind = issuedKind;
+        shownFormat = issuedFormat;
         lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
         readEpoch = zoneEpoch();
       }
@@ -213,7 +223,7 @@
     {#if zoneRows.length === 0}
       <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map: mapName })}</p>
     {:else}
-      <ZonesRadar map={mapName} {zoneMeta} {unit} {subject} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
+      <ZonesRadar map={mapName} {zoneMeta} {unit} {subject} kind={shownKind} format={shownFormat} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
       <ZoneEvents spectra={spectra} scope={{ kind: 'map', map: mapName }} request={zoneRequest} />
       <!-- The floating cluster — the heatmap card's own arrangement (Generate
            always, Save image gated on a generated read AND the bridged canvas,
