@@ -7,9 +7,11 @@ import { fireCellKey } from './firecells.js';
 import { smokeVoxKey } from './smokevoxels.js';
 import { SMOKE_RADIUS } from '../thresholds.generated.js';
 
-// Utility rows of the world that belong to a throw's flight and its detonation (the renderer's
-// landmark buckets). Anything else the thrower did in the window (kills, deaths) is not this throw.
-const THROW_BUCKETS = new Set(['detonation', 'smoke', 'fire', 'flash', 'he', 'throw']);
+// Utility rows of the world that belong to a throw's flight, its rest and its detonation (the
+// renderer's landmark buckets). 'land' is a decoy's rest: the renderer pairs it with the throw's
+// flight (the trajectory's end point) and draws the rest icon from the decoy plan. Anything else
+// the thrower did in the window (kills, deaths) is not this throw.
+const THROW_BUCKETS = new Set(['detonation', 'smoke', 'fire', 'flash', 'he', 'throw', 'land']);
 
 // The utility SOUND kinds the popup's replay plays (sfx.js's utility bus): the detonation, the
 // flight's throw, the bounce, and the fire cues (extinguish, the air-burst failure, the fade). They

@@ -325,6 +325,62 @@ func TestListUtilityPinsDecoyWithoutActivationKeepsExplosion(t *testing.T) {
 	}
 }
 
+// TestListUtilityPinsDecoyCarriesExplosionTick: a decoy pin carries its explosion (the utility
+// event's tick) in DecoyDetTick, apart from the rest DetTick; with no activation row the two
+// agree. A flash pin's DecoyDetTick stays nil.
+func TestListUtilityPinsDecoyCarriesExplosionTick(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-decoy-explode", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 13, 900, testThrower, "Decoy Grenade")
+	seedDecoyActivation(t, s, id, 43, 950, 1, testThrower)
+	if err := s.PinUtility(id, 900, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	seedDetonation(t, s, id, 900, testThrower, "decoy") // explosion at 1000
+	rows, err := s.ListUtilityPins("decoy")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DetTick == nil || *rows[0].DetTick != 950 {
+		t.Errorf("DetTick = %s, want 950 (the rest)", tickStr(rows[0].DetTick))
+	}
+	if rows[0].DecoyDetTick == nil || *rows[0].DecoyDetTick != 1000 {
+		t.Errorf("DecoyDetTick = %s, want 1000 (the explosion)", tickStr(rows[0].DecoyDetTick))
+	}
+
+	// No activation row: the detonation is the only tick, so both carry it.
+	s2 := openMem(t)
+	id2 := seedMapMatch(t, s2, "pin-decoy-noact", "de_mirage", 20, "ready")
+	seedThrow(t, s2, id2, 14, 900, testThrower, "Decoy Grenade")
+	if err := s2.PinUtility(id2, 900, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	seedDetonation(t, s2, id2, 900, testThrower, "decoy")
+	rows, err = s2.ListUtilityPins("decoy")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DecoyDetTick == nil || *rows[0].DecoyDetTick != 1000 {
+		t.Errorf("DecoyDetTick = %s, want 1000 (no activation)", tickStr(rows[0].DecoyDetTick))
+	}
+
+	// A non-decoy kind never carries the field.
+	s3 := openMem(t)
+	id3 := seedMapMatch(t, s3, "pin-flash-nodecoy", "de_mirage", 20, "ready")
+	seedThrow(t, s3, id3, 15, 700, testThrower, "Flashbang")
+	if err := s3.PinUtility(id3, 700, testThrower, "flash"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	seedDetonation(t, s3, id3, 700, testThrower, "flash")
+	rows, err = s3.ListUtilityPins("flash")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DetTick == nil || *rows[0].DetTick != 800 || rows[0].DecoyDetTick != nil {
+		t.Errorf("flash: DetTick = %s, DecoyDetTick = %s, want 800 and nil", tickStr(rows[0].DetTick), tickStr(rows[0].DecoyDetTick))
+	}
+}
+
 // TestListUtilityPinsCarriesMatchNameScoreDetailAndDetZone: a pin row carries the match's team
 // names and final score, the throw's grenade_throw detail JSON, and the detonation's zone (the
 // utility event's det linkage) once the pin is current and the throw detonated.
