@@ -119,11 +119,11 @@ function keyedSubset(map, keys) {
 }
 
 // utilityReplayScreenScale(widthPx, mapScale): the canvas px per image px (the renderer's fit * zoom)
-// that spans TWO fallback smoke diameters across a canvas widthPx wide. A smoke diameter is
-// 2 * SMOKE_RADIUS world units, so the width is 4 * SMOKE_RADIUS world units: canvas px per world
-// unit is widthPx / (4 * SMOKE_RADIUS), and one image px is mapScale world units, so canvas px per
-// image px is that times mapScale. At 1920 px the world-per-px is 576/1920 and the scale is exact.
-export const UTILITY_REPLAY_SPAN_WORLD = 4 * SMOKE_RADIUS;
+// that spans SIX fallback smoke diameters across a canvas widthPx wide (zoomed out 3x from two). A
+// smoke diameter is 2 * SMOKE_RADIUS world units, so the width is 12 * SMOKE_RADIUS world units:
+// canvas px per world unit is widthPx / (12 * SMOKE_RADIUS), and one image px is mapScale world
+// units, so canvas px per image px is that times mapScale.
+export const UTILITY_REPLAY_SPAN_WORLD = 12 * SMOKE_RADIUS;
 export function utilityReplayScreenScale(widthPx, mapScale) {
   if (!(widthPx > 0) || !(mapScale > 0)) return null;
   return (widthPx / UTILITY_REPLAY_SPAN_WORLD) * mapScale;
