@@ -31,7 +31,7 @@
   let engine = null;
   let renderer = null;
   // The popup's sound: the utility sounds only (sfx.js on the isolated utility rows).
-  let sfx = null;
+  let sfx = $state.raw(null);
   // The map's world units per image px (the pack transform's scale): the fixed zoom is derived from it.
   let mapScale = 1;
   // The camera's follow state: the thrower's slot until the throw, then the utility's flight (no
