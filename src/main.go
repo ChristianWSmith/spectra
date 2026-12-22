@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/binary"
 	"encoding/json"
@@ -32,6 +33,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/exportsession"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/fpview"
@@ -251,6 +253,10 @@ func main() {
 	// frontend never owns a zstd decoder). Everything else falls through
 	// to the bundled frontend.
 	bundled := application.AssetFileServerFS(assets)
+	// The "Export video" sink (exportservice.go): assigned below, once the
+	// machine-wide budget exists. Requests arrive only after app.Run, so the
+	// handler always sees the final value; nil answers 503.
+	var exports *exportsession.Manager
 	// The frame probe's file sink (probesink.go): armed by the frontend's
 	// ?probe=1 handshake; quit wired below once the app exists.
 	probes := newProbeSink(filepath.Join(data.RootDir(), "probe"), probeExitAfterFromEnv())
@@ -270,6 +276,10 @@ func main() {
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/sidecar/"); p != r.URL.Path {
 			handleSidecar(w, r, p)
+			return
+		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/export/session/"); p != r.URL.Path {
+			handleExportChunk(exports, w, r, p)
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/export/"); p != r.URL.Path {
@@ -370,6 +380,23 @@ func main() {
 	wireHeadroom(b, kvs, func(held int) { app.Event.Emit(budget.EventWorkHold, held) })
 	// The utility still renders take one token from the same pool.
 	stills.Budget = b
+	// "Export video" sink: one session per process, holding one token from b
+	// for its whole life (heavy work, exportsession). Progress goes out on its
+	// own event. A failure to create the directory leaves exports nil and the
+	// export surface answers "unavailable"; the rest of the app is unaffected.
+	exportMgr, err := exportsession.NewManager(context.Background(), exportsession.Config{
+		Dir:      filepath.Join(data.RootDir(), "export"),
+		Budget:   b,
+		Progress: func(p exportsession.Progress) { app.Event.Emit(eventExportProgress, p) },
+	})
+	if err != nil {
+		log.Printf("export: %v", err)
+	} else {
+		if _, err := exportMgr.Sweep(); err != nil {
+			log.Printf("export: start-up sweep: %v", err)
+		}
+		exports = exportMgr
+	}
 
 	// Metric service: values are computed by the read gate when a read asks
 	// for them (LAZY-METRICS-PLAN.md), so nothing here starts a background
@@ -463,6 +490,7 @@ func main() {
 	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: onCS2Read, libraryMaps: libraryMapNames(st)}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
+	app.RegisterService(application.NewService(&ExportService{app: app, mgr: exports}))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
 	// downloads (library.db, voice WAVs) never ride the bindings.

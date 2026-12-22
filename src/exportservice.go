@@ -1,0 +1,117 @@
+package main
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/ChristianWSmith/spectra/internal/exportsession"
+)
+
+// eventExportProgress carries the export session's progress reports. Its own
+// name, not spectra:job-progress: an export is not a library job.
+const eventExportProgress = "spectra:export-progress"
+
+// ExportService is the frontend-facing "Export video" surface. The encoded
+// WebM bytes do not cross the bindings: the page POSTs each chunk to
+// /api/export/session/<id>/chunk?index=N (handleExportChunk). This service
+// only starts, finishes and cancels the session.
+type ExportService struct {
+	app *application.App
+	mgr *exportsession.Manager // nil when the export directory could not be created
+}
+
+// errExportUnavailable is returned by every binding when the export sink did
+// not start (main logs the cause).
+var errExportUnavailable = errors.New("export: unavailable")
+
+// StartExport opens the one export session and returns its id. It refuses
+// while another export is live.
+func (s *ExportService) StartExport() (string, error) {
+	if s.mgr == nil {
+		return "", errExportUnavailable
+	}
+	return s.mgr.Start()
+}
+
+// FinishExport atomically moves the session's file to dest (the path the save
+// dialog returned) and reports what was written.
+func (s *ExportService) FinishExport(id, dest string) (exportsession.Result, error) {
+	if s.mgr == nil {
+		return exportsession.Result{}, errExportUnavailable
+	}
+	return s.mgr.Finish(id, dest)
+}
+
+// CancelExport ends the session, removes its temp file, and releases its token.
+func (s *ExportService) CancelExport(id string) error {
+	if s.mgr == nil {
+		return errExportUnavailable
+	}
+	return s.mgr.Cancel(id)
+}
+
+// handleExportChunk serves POST /api/export/session/<id>/chunk?index=N with the
+// raw chunk bytes as the body. p is the path after /api/export/session/. The
+// handler only parses the request and maps errors to statuses; the session
+// type checks order, size and state.
+//
+//	204 accepted · 400 bad index · 404 unknown session · 405 wrong method
+//	409 out of order · 410 session closed · 413 chunk or session too large
+//	503 export unavailable
+func handleExportChunk(mgr *exportsession.Manager, w http.ResponseWriter, r *http.Request, p string) {
+	if mgr == nil {
+		http.Error(w, errExportUnavailable.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	id, rem, ok := strings.Cut(p, "/")
+	if !ok || rem != "chunk" || id == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "export: chunk takes POST", http.StatusMethodNotAllowed)
+		return
+	}
+	index, err := strconv.Atoi(r.URL.Query().Get("index"))
+	if err != nil || index < 0 {
+		http.Error(w, "export: index must be a non-negative integer", http.StatusBadRequest)
+		return
+	}
+	limit := mgr.MaxChunkBytes()
+	if r.ContentLength > int64(limit) {
+		http.Error(w, exportsession.ErrChunkTooLarge.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(limit)))
+	if err != nil {
+		http.Error(w, exportsession.ErrChunkTooLarge.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err := mgr.Append(id, index, body); err != nil {
+		http.Error(w, err.Error(), exportChunkStatus(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// exportChunkStatus maps a session error to the chunk route's HTTP status.
+func exportChunkStatus(err error) int {
+	switch {
+	case errors.Is(err, exportsession.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, exportsession.ErrClosed):
+		return http.StatusGone
+	case errors.Is(err, exportsession.ErrOutOfOrder):
+		return http.StatusConflict
+	case errors.Is(err, exportsession.ErrChunkTooLarge), errors.Is(err, exportsession.ErrSessionTooLarge):
+		return http.StatusRequestEntityTooLarge
+	default:
+		return http.StatusInternalServerError
+	}
+}

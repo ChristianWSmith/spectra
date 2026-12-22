@@ -1,0 +1,467 @@
+// Package exportsession is the backend half of "Export video": a
+// codec-agnostic, one-at-a-time sink that receives an already-encoded
+// container (WebM, from the webview's WebCodecs encoder) in ordered chunks,
+// writes it to a temp file under the app data directory, and atomically
+// renames it to the destination the save dialog chose. Go never encodes and
+// never parses the container.
+//
+// A session holds ONE machine-wide work token (internal/budget) from the
+// moment it is queued until it reaches a terminal state, because rendering
+// is heavy work (owner ruling, 2026-12-22). The token is acquired in the
+// background, so a queued export can still be cancelled. Every path that
+// ends a session (finish, cancel, a fatal write or commit error, and the
+// owning context being cancelled) goes through terminateLocked, which
+// releases the token exactly once and removes the temp file.
+//
+// Lock order: Manager.mu, then session.mu, then the budget's mutex (a leaf).
+// Neither mutex is held while waiting for the token or for a chunk.
+package exportsession
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/budget"
+)
+
+// Defaults for the caps and the progress cadence. A chunk cap of 8 MiB keeps
+// one request bounded; the session cap is a safety bound, not a target.
+const (
+	DefaultMaxChunkBytes  = 8 << 20
+	DefaultMaxTotalBytes  = 8 << 30
+	DefaultProgressMinGap = 100 * time.Millisecond
+
+	tempPattern     = "export-*.part"
+	tempPrefix      = "export-"
+	tempSuffix      = ".part"
+	destTempPattern = ".export-*.part"
+	sessionIDBytes  = 8
+)
+
+// ErrBusy is returned by Start while another export is still live: one
+// export per process.
+var ErrBusy = errors.New("export: another export is already running")
+
+// ErrNotFound is returned for a session id that is not the current session.
+var ErrNotFound = errors.New("export: no such session")
+
+// ErrClosed is returned when a session has already reached a terminal state.
+var ErrClosed = errors.New("export: session is closed")
+
+// ErrOutOfOrder is returned for a chunk whose index is not the next expected
+// one. It is not fatal: the caller may resend the expected chunk.
+var ErrOutOfOrder = errors.New("export: chunk out of order")
+
+// ErrChunkTooLarge is returned for a chunk over the per-chunk cap. Not fatal.
+var ErrChunkTooLarge = errors.New("export: chunk too large")
+
+// ErrSessionTooLarge is returned when a chunk would exceed the session cap.
+// Not fatal: the caller decides whether to finish or cancel.
+var ErrSessionTooLarge = errors.New("export: session exceeds the size cap")
+
+// ErrNoDestination is returned by Finish for an empty destination path.
+var ErrNoDestination = errors.New("export: no destination path")
+
+// State is a session's lifecycle position. Only the last four are terminal.
+type State string
+
+const (
+	StateQueued    State = "queued"    // waiting for the budget token
+	StateActive    State = "active"    // holding the token, accepting chunks
+	StateDone      State = "done"      // finished: the file is at the destination
+	StateCancelled State = "cancelled" // cancelled by the caller
+	StateAborted   State = "aborted"   // the manager's context ended the session
+	StateFailed    State = "failed"    // a write or commit error ended it
+)
+
+func (s State) terminal() bool {
+	switch s {
+	case StateDone, StateCancelled, StateAborted, StateFailed:
+		return true
+	}
+	return false
+}
+
+// Progress is one progress report for the session. Final is true on the
+// terminal report, which is never throttled.
+type Progress struct {
+	ID     string `json:"id"`
+	State  State  `json:"state"`
+	Bytes  int64  `json:"bytes"`
+	Chunks int    `json:"chunks"`
+	Final  bool   `json:"final"`
+}
+
+// Result describes a finished export.
+type Result struct {
+	Path   string `json:"path"`
+	Bytes  int64  `json:"bytes"`
+	Chunks int    `json:"chunks"`
+}
+
+// Config wires a Manager. Zero caps take the defaults above. Budget may be nil
+// (unbudgeted, the test seam). Progress may be nil. Now defaults to time.Now.
+type Config struct {
+	Dir            string
+	Budget         *budget.Budget
+	MaxChunkBytes  int
+	MaxTotalBytes  int64
+	ProgressMinGap time.Duration
+	Progress       func(Progress)
+	Now            func() time.Time
+}
+
+// Manager owns the one live (or most recent) session of this process.
+type Manager struct {
+	ctx context.Context
+	cfg Config
+
+	mu  sync.Mutex
+	cur *session // the current or most recent session; nil before the first Start
+}
+
+// session is one export. Fields below mu are guarded by mu.
+type session struct {
+	m      *Manager
+	id     string
+	ctx    context.Context
+	cancel context.CancelFunc
+	ready  chan struct{} // closed when the token is held and the session is active
+
+	mu       sync.Mutex
+	state    State
+	path     string   // the temp file
+	file     *os.File // nil once closed
+	next     int      // the next chunk index expected
+	bytes    int64
+	chunks   int
+	held     bool // this session holds one budget token
+	lastEmit time.Time
+}
+
+// NewManager creates the export directory and returns a Manager whose sessions
+// all end when ctx is cancelled. Call Sweep at start-up to remove temp files
+// left by a crashed run.
+func NewManager(ctx context.Context, cfg Config) (*Manager, error) {
+	if cfg.Dir == "" {
+		return nil, errors.New("export: no directory")
+	}
+	if cfg.MaxChunkBytes <= 0 {
+		cfg.MaxChunkBytes = DefaultMaxChunkBytes
+	}
+	if cfg.MaxTotalBytes <= 0 {
+		cfg.MaxTotalBytes = DefaultMaxTotalBytes
+	}
+	if cfg.ProgressMinGap <= 0 {
+		cfg.ProgressMinGap = DefaultProgressMinGap
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
+		return nil, fmt.Errorf("export: create dir: %w", err)
+	}
+	return &Manager{ctx: ctx, cfg: cfg}, nil
+}
+
+// MaxChunkBytes reports the per-chunk cap, so the HTTP route can refuse an
+// oversize body before reading it.
+func (m *Manager) MaxChunkBytes() int { return m.cfg.MaxChunkBytes }
+
+// isTempName reports whether name is a temp file this package created.
+func isTempName(name string) bool {
+	return strings.HasPrefix(name, tempPrefix) && strings.HasSuffix(name, tempSuffix)
+}
+
+// Sweep removes temp files left in the export directory by an earlier run
+// that crashed mid-export. It returns how many it removed.
+func (m *Manager) Sweep() (int, error) {
+	entries, err := os.ReadDir(m.cfg.Dir)
+	if err != nil {
+		return 0, fmt.Errorf("export: sweep: %w", err)
+	}
+	removed := 0
+	var firstErr error
+	for _, e := range entries {
+		if e.IsDir() || !isTempName(e.Name()) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(m.cfg.Dir, e.Name())); err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("export: sweep %s: %w", e.Name(), err)
+			}
+			continue
+		}
+		removed++
+	}
+	return removed, firstErr
+}
+
+// Start opens a new session and returns its id. It refuses with ErrBusy while
+// another session is live. The session is queued until it takes the budget
+// token in the background; Append and Finish wait for that.
+func (m *Manager) Start() (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cur != nil && !m.cur.isTerminal() {
+		return "", ErrBusy
+	}
+	f, err := os.CreateTemp(m.cfg.Dir, tempPattern)
+	if err != nil {
+		return "", fmt.Errorf("export: create temp file: %w", err)
+	}
+	idRaw := make([]byte, sessionIDBytes)
+	if _, err := rand.Read(idRaw); err != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("export: session id: %w", err)
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	s := &session{
+		m:      m,
+		id:     hex.EncodeToString(idRaw),
+		ctx:    ctx,
+		cancel: cancel,
+		ready:  make(chan struct{}),
+		state:  StateQueued,
+		path:   f.Name(),
+		file:   f,
+	}
+	m.cur = s
+
+	// Ends the session when the manager's context does. terminateLocked calls
+	// cancel on every path, so this goroutine always exits.
+	go func() {
+		<-ctx.Done()
+		s.mu.Lock()
+		s.terminateLocked(StateAborted)
+		s.mu.Unlock()
+	}()
+	// Takes the token in the background. Cancelling ctx unblocks the wait.
+	go func() {
+		if !m.cfg.Budget.AcquireWait(ctx.Done()) {
+			return // the watcher above ends the session
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.state != StateQueued {
+			// Ended while the grant was in flight: the token is ours, give it back.
+			m.cfg.Budget.Release()
+			return
+		}
+		s.held = true
+		s.state = StateActive
+		close(s.ready)
+		s.emitLocked(false)
+	}()
+
+	s.mu.Lock()
+	s.emitLocked(false)
+	s.mu.Unlock()
+	return s.id, nil
+}
+
+// Append writes chunk index of the session. Chunks must arrive in order from 0.
+// An out-of-order, oversize, or over-cap chunk is refused without ending the
+// session. A write error is fatal: the session fails and the token is released.
+func (m *Manager) Append(id string, index int, data []byte) error {
+	s, err := m.session(id)
+	if err != nil {
+		return err
+	}
+	if err := s.awaitActive(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateActive {
+		return ErrClosed
+	}
+	if index != s.next {
+		return fmt.Errorf("%w: want %d, got %d", ErrOutOfOrder, s.next, index)
+	}
+	if len(data) > m.cfg.MaxChunkBytes {
+		return ErrChunkTooLarge
+	}
+	if s.bytes+int64(len(data)) > m.cfg.MaxTotalBytes {
+		return ErrSessionTooLarge
+	}
+	if _, err := s.file.Write(data); err != nil {
+		s.terminateLocked(StateFailed)
+		return fmt.Errorf("export: write chunk: %w", err)
+	}
+	s.next++
+	s.chunks++
+	s.bytes += int64(len(data))
+	s.emitLocked(false)
+	return nil
+}
+
+// Finish flushes the temp file and atomically moves it to dest, then releases
+// the token. If the rename fails (for example across volumes), it copies the
+// file into dest's directory under a temp name and renames that, so dest only
+// ever appears complete. A commit error fails the session and removes the temp file.
+func (m *Manager) Finish(id, dest string) (Result, error) {
+	if dest == "" {
+		return Result{}, ErrNoDestination
+	}
+	s, err := m.session(id)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := s.awaitActive(); err != nil {
+		return Result{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateActive {
+		return Result{}, ErrClosed
+	}
+	if err := s.commitLocked(dest); err != nil {
+		s.terminateLocked(StateFailed)
+		return Result{}, err
+	}
+	res := Result{Path: dest, Bytes: s.bytes, Chunks: s.chunks}
+	s.terminateLocked(StateDone)
+	return res, nil
+}
+
+// Cancel ends the current session, removes its temp file, and releases the
+// token. It is a no-op on a session already terminal, and reports ErrNotFound
+// for an id that is not the current session.
+func (m *Manager) Cancel(id string) error {
+	s, err := m.session(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.terminateLocked(StateCancelled)
+	return nil
+}
+
+// session returns the session with the given id, which must be the current one.
+func (m *Manager) session(id string) (*session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cur == nil || m.cur.id != id {
+		return nil, ErrNotFound
+	}
+	return m.cur, nil
+}
+
+// awaitActive waits until the session holds the token, or ends first.
+func (s *session) awaitActive() error {
+	select {
+	case <-s.ready:
+		return nil
+	case <-s.ctx.Done():
+		return ErrClosed
+	}
+}
+
+func (s *session) isTerminal() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state.terminal()
+}
+
+// commitLocked closes the temp file and moves it to dest. Called with s.mu held.
+func (s *session) commitLocked(dest string) error {
+	if err := s.file.Sync(); err != nil {
+		return fmt.Errorf("export: flush: %w", err)
+	}
+	if err := s.file.Close(); err != nil {
+		return fmt.Errorf("export: close: %w", err)
+	}
+	s.file = nil
+	if err := os.Rename(s.path, dest); err == nil {
+		return nil
+	}
+	return copyThenRename(s.path, dest)
+}
+
+// copyThenRename is the cross-volume fallback: copy src into dest's directory
+// under a temp name, then rename that onto dest, so dest appears only complete.
+func copyThenRename(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return fmt.Errorf("export: open temp: %w", err)
+	}
+	defer func() { _ = in.Close() }()
+	tmp, err := os.CreateTemp(filepath.Dir(dest), destTempPattern)
+	if err != nil {
+		return fmt.Errorf("export: create destination temp: %w", err)
+	}
+	if _, err := io.Copy(tmp, in); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("export: copy: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("export: flush copy: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("export: close copy: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), dest); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("export: rename into place: %w", err)
+	}
+	return nil
+}
+
+// terminateLocked moves the session to a terminal state exactly once. It
+// cancels the session context (which unblocks a token wait), closes and
+// removes the temp file, releases the token if held, and emits the final
+// progress report. Called with s.mu held.
+func (s *session) terminateLocked(state State) {
+	if s.state.terminal() {
+		return
+	}
+	s.state = state
+	s.cancel()
+	if s.file != nil {
+		_ = s.file.Close()
+		s.file = nil
+	}
+	_ = os.Remove(s.path) // already renamed away on a successful finish: ENOENT is fine
+	if s.held {
+		s.held = false
+		s.m.cfg.Budget.Release()
+	}
+	s.emitLocked(true)
+}
+
+// emitLocked sends a progress report. Non-final reports are throttled to one
+// per ProgressMinGap, except the first, which always goes out. Called with s.mu held.
+func (s *session) emitLocked(final bool) {
+	if s.m.cfg.Progress == nil {
+		return
+	}
+	final = final || s.state.terminal()
+	now := s.m.cfg.Now()
+	if !final && !s.lastEmit.IsZero() && now.Sub(s.lastEmit) < s.m.cfg.ProgressMinGap {
+		return
+	}
+	s.lastEmit = now
+	s.m.cfg.Progress(Progress{
+		ID:     s.id,
+		State:  s.state,
+		Bytes:  s.bytes,
+		Chunks: s.chunks,
+		Final:  final,
+	})
+}

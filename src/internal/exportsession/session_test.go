@@ -1,0 +1,400 @@
+package exportsession
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/budget"
+)
+
+// newBudget returns a one-token pool with the free-memory gate off, so token
+// grants depend only on the count and the test is deterministic.
+func newBudget(t *testing.T) *budget.Budget {
+	t.Helper()
+	b := budget.New(1)
+	b.SetHeadroom(0)
+	return b
+}
+
+// newManager returns a Manager over a fresh temp dir. cfg fields the caller
+// leaves zero take test-friendly values.
+func newManager(t *testing.T, b *budget.Budget, cfg Config) (*Manager, string) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg.Dir = dir
+	cfg.Budget = b
+	m, err := NewManager(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	return m, dir
+}
+
+// waitActive blocks until the current session holds its token.
+func waitActive(t *testing.T, m *Manager) *session {
+	t.Helper()
+	s := m.cur
+	select {
+	case <-s.ready:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("session never became active")
+	}
+	return s
+}
+
+// waitState polls until the session reaches want (the watcher and the token
+// grant run on their own goroutines).
+func waitState(t *testing.T, s *session, want State) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.mu.Lock()
+		got := s.state
+		s.mu.Unlock()
+		if got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("state = %s, want %s", got, want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// tokenFree reports whether the pool has a free token right now. A closed done
+// channel makes AcquireWait take the fast path or fail at once, never park.
+func tokenFree(b *budget.Budget) bool {
+	done := make(chan struct{})
+	close(done)
+	if b.AcquireWait(done) {
+		b.Release()
+		return true
+	}
+	return false
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func TestExportChunkOrderAndBounds(t *testing.T) {
+	m, _ := newManager(t, newBudget(t), Config{MaxChunkBytes: 4, MaxTotalBytes: 8})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+
+	if err := m.Append(id, 1, []byte("x")); !errors.Is(err, ErrOutOfOrder) {
+		t.Fatalf("index 1 before 0: err = %v, want ErrOutOfOrder", err)
+	}
+	if err := m.Append(id, 0, []byte("abc")); err != nil {
+		t.Fatalf("chunk 0: %v", err)
+	}
+	if err := m.Append(id, 0, []byte("x")); !errors.Is(err, ErrOutOfOrder) {
+		t.Fatalf("repeat of chunk 0: err = %v, want ErrOutOfOrder", err)
+	}
+	if err := m.Append(id, 1, []byte("toolong")); !errors.Is(err, ErrChunkTooLarge) {
+		t.Fatalf("oversize chunk: err = %v, want ErrChunkTooLarge", err)
+	}
+	if err := m.Append(id, 1, []byte("defg")); err != nil {
+		t.Fatalf("chunk 1: %v", err)
+	}
+	if err := m.Append(id, 2, []byte("hi")); !errors.Is(err, ErrSessionTooLarge) {
+		t.Fatalf("over the session cap: err = %v, want ErrSessionTooLarge", err)
+	}
+	if err := m.Append(id, 2, []byte("h")); err != nil {
+		t.Fatalf("chunk 2 at the cap: %v", err)
+	}
+	// Refused chunks are not fatal: the session is still active and accepts the next index.
+	s.mu.Lock()
+	state, chunks, bytes := s.state, s.chunks, s.bytes
+	s.mu.Unlock()
+	if state != StateActive || chunks != 3 || bytes != 8 {
+		t.Fatalf("after refusals: state=%s chunks=%d bytes=%d, want active/3/8", state, chunks, bytes)
+	}
+	if err := m.Cancel(id); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+}
+
+func TestExportSecondStartRefused(t *testing.T) {
+	m, _ := newManager(t, newBudget(t), Config{})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if _, err := m.Start(); !errors.Is(err, ErrBusy) {
+		t.Fatalf("second Start while live: err = %v, want ErrBusy", err)
+	}
+	if err := m.Cancel("not-a-session"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Cancel of unknown id: err = %v, want ErrNotFound", err)
+	}
+	if err := m.Cancel(id); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	if _, err := m.Start(); err != nil {
+		t.Fatalf("Start after the previous session ended: %v", err)
+	}
+}
+
+func TestExportFinishAtomicMatchesChunks(t *testing.T) {
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	waitActive(t, m)
+	parts := [][]byte{[]byte("EBML-head-"), []byte("cluster-"), []byte("tail")}
+	for i, p := range parts {
+		if err := m.Append(id, i, p); err != nil {
+			t.Fatalf("Append %d: %v", i, err)
+		}
+	}
+	dest := filepath.Join(t.TempDir(), "clip.webm")
+	res, err := m.Finish(id, dest)
+	if err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	want := []byte("EBML-head-cluster-tail")
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("read destination: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("destination bytes = %q, want %q", got, want)
+	}
+	if res.Path != dest || res.Bytes != int64(len(want)) || res.Chunks != 3 {
+		t.Fatalf("result = %+v", res)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("export dir not empty after finish: %d entries", len(entries))
+	}
+	if !tokenFree(b) {
+		t.Fatalf("token still held after finish")
+	}
+}
+
+func TestExportCancelRemovesTempAndReleasesToken(t *testing.T) {
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+	if err := m.Append(id, 0, []byte("partial")); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	if !exists(s.path) {
+		t.Fatalf("temp file missing before cancel")
+	}
+	if tokenFree(b) {
+		t.Fatalf("token should be held while the session is active")
+	}
+	if err := m.Cancel(id); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	if exists(s.path) {
+		t.Fatalf("temp file survived cancel")
+	}
+	if !tokenFree(b) {
+		t.Fatalf("token not released by cancel")
+	}
+	if err := m.Cancel(id); err != nil {
+		t.Fatalf("second Cancel should be a no-op, got %v", err)
+	}
+	if err := m.Append(id, 1, []byte("x")); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Append after cancel: err = %v, want ErrClosed", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after cancel: %d entries", len(entries))
+	}
+}
+
+func TestExportReleasesTokenOnCommitError(t *testing.T) {
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+	if err := m.Append(id, 0, []byte("data")); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	// A destination in a directory that does not exist fails the rename and the copy.
+	bad := filepath.Join(t.TempDir(), "missing", "clip.webm")
+	if _, err := m.Finish(id, bad); err == nil {
+		t.Fatalf("Finish to an impossible destination succeeded")
+	}
+	waitState(t, s, StateFailed)
+	if exists(s.path) {
+		t.Fatalf("temp file survived a failed commit")
+	}
+	if !tokenFree(b) {
+		t.Fatalf("token not released after a failed commit")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after failed commit: %d entries", len(entries))
+	}
+}
+
+func TestExportReleasesTokenOnContextCancel(t *testing.T) {
+	b := newBudget(t)
+	ctx, stop := context.WithCancel(context.Background())
+	dir := t.TempDir()
+	m, err := NewManager(ctx, Config{Dir: dir, Budget: b})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	if _, err := m.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+	stop()
+	waitState(t, s, StateAborted)
+	if exists(s.path) {
+		t.Fatalf("temp file survived a context abort")
+	}
+	if !tokenFree(b) {
+		t.Fatalf("token not released on context cancel")
+	}
+}
+
+func TestExportQueuedAbortLeaksNoToken(t *testing.T) {
+	b := newBudget(t)
+	// Another job holds the only token, so the session stays queued.
+	b.Acquire()
+	ctx, stop := context.WithCancel(context.Background())
+	dir := t.TempDir()
+	m, err := NewManager(ctx, Config{Dir: dir, Budget: b})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	if _, err := m.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := m.cur
+	stop()
+	waitState(t, s, StateAborted)
+	b.Release() // the other job finishes; the aborted session must not have taken it
+	if !tokenFree(b) {
+		t.Fatalf("aborted queued session left the token held")
+	}
+}
+
+func TestExportSweepRemovesStaleTemp(t *testing.T) {
+	dir := t.TempDir()
+	stale := []string{"export-111.part", "export-222.part"}
+	for _, name := range stale {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "keep.webm"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "export-dir.part"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewManager(context.Background(), Config{Dir: dir})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	n, err := m.Sweep()
+	if err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if n != 2 {
+		t.Fatalf("Sweep removed %d, want 2", n)
+	}
+	for _, name := range stale {
+		if exists(filepath.Join(dir, name)) {
+			t.Fatalf("stale %s survived the sweep", name)
+		}
+	}
+	if !exists(filepath.Join(dir, "keep.webm")) {
+		t.Fatalf("sweep removed a file it does not own")
+	}
+	if !exists(filepath.Join(dir, "export-dir.part")) {
+		t.Fatalf("sweep removed a directory")
+	}
+}
+
+func TestExportProgressThrottle(t *testing.T) {
+	var mu sync.Mutex
+	clock := time.Unix(1000, 0)
+	now := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return clock
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		defer mu.Unlock()
+		clock = clock.Add(d)
+	}
+	var events []Progress
+	var evMu sync.Mutex
+	record := func(p Progress) {
+		evMu.Lock()
+		defer evMu.Unlock()
+		events = append(events, p)
+	}
+	count := func() int {
+		evMu.Lock()
+		defer evMu.Unlock()
+		return len(events)
+	}
+
+	m, _ := newManager(t, newBudget(t), Config{
+		ProgressMinGap: 100 * time.Millisecond,
+		Now:            now,
+		Progress:       record,
+	})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	waitActive(t, m)
+	base := count()
+
+	// Chunks at one instant fall inside the throttle window: none are emitted.
+	for i := 0; i < 5; i++ {
+		if err := m.Append(id, i, []byte("c")); err != nil {
+			t.Fatalf("Append %d: %v", i, err)
+		}
+	}
+	if got := count(); got != base {
+		t.Fatalf("throttled chunks emitted %d events, want 0", got-base)
+	}
+
+	// Once the window has passed, the next chunk is emitted.
+	advance(100 * time.Millisecond)
+	if err := m.Append(id, 5, []byte("c")); err != nil {
+		t.Fatalf("Append 5: %v", err)
+	}
+	if got := count(); got != base+1 {
+		t.Fatalf("after the window: %d events, want %d", got, base+1)
+	}
+
+	// The final report is never throttled, even inside the window.
+	if _, err := m.Finish(id, filepath.Join(t.TempDir(), "out.webm")); err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	evMu.Lock()
+	defer evMu.Unlock()
+	last := events[len(events)-1]
+	if !last.Final || last.State != StateDone || last.Chunks != 6 {
+		t.Fatalf("final event = %+v, want final done with 6 chunks", last)
+	}
+}
