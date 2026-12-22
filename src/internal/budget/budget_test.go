@@ -339,3 +339,44 @@ func TestNilBudgetIsANoOp(t *testing.T) {
 		t.Error("nil Budget.AcquireWait(closed) = false, want true (a nil budget never aborts)")
 	}
 }
+
+// TestParkedAcquiresGrantInArrivalOrder pins FIFO hand-off: with the only token
+// held, waiters parked in arrival order are granted in that order, one per
+// Release, never a later arrival ahead of an earlier one.
+func TestParkedAcquiresGrantInArrivalOrder(t *testing.T) {
+	b := New(1)
+	b.Acquire()
+	const n = 4
+	order := make(chan int, n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			b.Acquire()
+			order <- i
+		}(i)
+		// Park this waiter before the next starts, so arrival order is i.
+		deadline := time.Now().Add(arriveTimeout)
+		for {
+			b.mu.Lock()
+			parked := len(b.waiters)
+			b.mu.Unlock()
+			if parked == i+1 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("waiter %d never parked", i)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	for want := 0; want < n; want++ {
+		b.Release()
+		select {
+		case got := <-order:
+			if got != want {
+				t.Fatalf("grant %d went to waiter %d, want arrival order", want, got)
+			}
+		case <-time.After(arriveTimeout):
+			t.Fatalf("waiter %d never granted", want)
+		}
+	}
+}
