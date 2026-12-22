@@ -24,7 +24,7 @@ func seedThrow(t *testing.T, s *Store, matchID, seq int64, tick int, attacker, w
 		matchID, seq); err != nil {
 		t.Fatalf("seed throw zone: %v", err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name) VALUES (?, ?, 'Alice')`, matchID, attacker); err != nil {
+	if _, err := s.db.Exec(`INSERT OR IGNORE INTO players (match_id, steam_id, name) VALUES (?, ?, 'Alice')`, matchID, attacker); err != nil {
 		t.Fatalf("seed thrower: %v", err)
 	}
 }
@@ -179,19 +179,19 @@ func TestUnpinUtility(t *testing.T) {
 	s := openMem(t)
 	id := seedMapMatch(t, s, "pin-unpin", "de_ancient", 16, "ready")
 	seedThrow(t, s, id, 8, 1200, testThrower, "Incendiary Grenade")
-	if err := s.PinUtility(id, 1200, testThrower, "incendiary"); err != nil {
+	if err := s.PinUtility(id, 1200, testThrower, "molotov"); err != nil {
 		t.Fatalf("PinUtility: %v", err)
 	}
 	if rows, _ := s.ListUtilityPins("fire"); len(rows) != 1 {
 		t.Fatalf("fire tab before unpin = %d, want 1", len(rows))
 	}
-	if err := s.UnpinUtility(id, 1200, testThrower, "incendiary"); err != nil {
+	if err := s.UnpinUtility(id, 1200, testThrower, "molotov"); err != nil {
 		t.Fatalf("UnpinUtility: %v", err)
 	}
 	if rows, _ := s.ListUtilityPins(""); len(rows) != 0 {
 		t.Errorf("pins after unpin = %d, want 0", len(rows))
 	}
-	if err := s.UnpinUtility(id, 1200, testThrower, "incendiary"); !errors.Is(err, ErrNotFound) {
+	if err := s.UnpinUtility(id, 1200, testThrower, "molotov"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second unpin = %v, want ErrNotFound", err)
 	}
 }
@@ -360,5 +360,58 @@ func TestListUtilityPinsCarriesMergedThrowFacts(t *testing.T) {
 		"strength": "left", "dir": "fl", "speed": 128.0}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("pin detail = %v\nwant %v", d, want)
+	}
+}
+
+// TestPinFireFromHeatmapKindPinsIncendiary: the heatmap popup names every fire throw "molotov"
+// (heatkinds union), so a "molotov" pin of an Incendiary Grenade throw must find it and store it.
+func TestPinFireFromHeatmapKindPinsIncendiary(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-heat-inc", "de_inferno", 16, "ready")
+	seedThrow(t, s, id, 9, 700, testThrower, "Incendiary Grenade")
+	if err := s.PinUtility(id, 700, testThrower, "molotov"); err != nil {
+		t.Fatalf("PinUtility(molotov) of an incendiary throw: %v", err)
+	}
+	settle(t, s)
+	rows, err := s.ListUtilityPins("fire")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ThrowSeq != 9 || rows[0].Kind != "molotov" {
+		t.Fatalf("fire tab = %+v, want the incendiary throw as kind molotov", rows)
+	}
+}
+
+// TestPinFireListsMolotovAndIncendiary: a match with one Molotov and one Incendiary throw, both
+// pinned from the match view (kind molotov, the utility_events kind of either), lists both in the
+// fire tab, each with the stored kind, and a refused stale kind never stores a row.
+func TestPinFireListsMolotovAndIncendiary(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-fire-pair", "de_mirage", 16, "ready")
+	seedThrow(t, s, id, 5, 300, testThrower, "Molotov")
+	seedThrow(t, s, id, 6, 900, testThrower, "Incendiary Grenade")
+	if err := s.PinUtility(id, 300, testThrower, "molotov"); err != nil {
+		t.Fatalf("pin molotov: %v", err)
+	}
+	if err := s.PinUtility(id, 900, testThrower, "molotov"); err != nil {
+		t.Fatalf("pin incendiary: %v", err)
+	}
+	if err := s.PinUtility(id, 900, testThrower, "incendiary"); err == nil {
+		t.Errorf("pin incendiary under the retired kind succeeded, want refused")
+	}
+	settle(t, s)
+	rows, err := s.ListUtilityPins("fire")
+	if err != nil {
+		t.Fatalf("ListUtilityPins(fire): %v", err)
+	}
+	got := map[int64]string{}
+	for _, r := range rows {
+		got[r.ThrowSeq] = r.Kind
+	}
+	if len(rows) != 2 || got[5] != "molotov" || got[6] != "molotov" {
+		t.Errorf("fire tab = %v (%d rows), want seq 5 and 6 both molotov", got, len(rows))
+	}
+	if rows, _ := s.ListUtilityPins("molotov"); len(rows) != 0 {
+		t.Errorf("molotov is not a tab; ListUtilityPins(molotov) = %d rows", len(rows))
 	}
 }
