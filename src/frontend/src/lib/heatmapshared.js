@@ -93,12 +93,18 @@ export function fetchFilter(ctl, band, sel) {
 }
 
 // zoneRegion(zone) — a zones-radar click's region: the zone's drawn loops (its carved
-// region plus its holes, world space) and their bounds, the bbox every region drill and
-// list read carries. It is the zone's SHAPE, so a hole is not in the region. Null when the
+// region plus its holes, world space), their bounds, and its zone key, the bbox every region
+// drill and list read carries. It is the zone's SHAPE, so a hole is not in the region. Null when the
 // zone has no loops.
+// The list read (GetMapHeatmapEvents / GetCareerHeatmapEvents) selects the zone by its key
+// (`zone`, the zone-set index the count is stored under): the backend resolves membership with
+// the same carved rule the event linkage used, so the click and the count agree. The bounds and
+// loops stay for the client-side region drills (rowfilter, landmarks).
 export function zoneRegion(zone) {
   const b = loopsBounds(zone && zone.loops);
-  return b ? { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY, loops: zone.loops } : null;
+  return b
+    ? { zone: zone.key, minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY, loops: zone.loops }
+    : null;
 }
 
 // zoneDrill(src, zone) — a zone click's drill: the zone's region as the bbox and the

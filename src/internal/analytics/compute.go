@@ -7,6 +7,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
 // stampEnv is the pass state one derivation stamp runs under: the
@@ -283,6 +284,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't read the zone set: %w", err)
 	}
+	// The map pack's floor bands (layers): an event's floor decides which zones it
+	// can fall into (zones.FloorBand). A map with no pack layers is one floor.
+	var layers []zones.LayerBand
+	if pack, ok, err := st.MapPack(m.Map); err != nil {
+		return fmt.Errorf("couldn't read the map pack: %w", err)
+	} else if ok {
+		if layers, err = zones.ParseLayerBands(pack.Layers); err != nil {
+			return fmt.Errorf("couldn't read the map pack layers: %w", err)
+		}
+	}
 	fps, err := Fingerprints(cfg)
 	if err != nil {
 		return fmt.Errorf("couldn't fingerprint the derivations: %w", err)
@@ -462,7 +473,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// behind until the recompute batch re-links them. A map with no zone set still gets its rows, every zone NULL:
 	// "no set yet" is a recorded fact, and the first zone set then re-links the
 	// match instead of leaving it unwritten.
-	if err := stamp(env, "ZoneLinks", ZoneLinks(evs, utils, zoneSet.Zones), store.Stamped(store.ReplaceEventZonesTx)); err != nil {
+	if err := stamp(env, "ZoneLinks", ZoneLinks(evs, utils, zoneSet.Zones, layers), store.Stamped(store.ReplaceEventZonesTx)); err != nil {
 		return err
 	}
 	if rebuildCareer {
