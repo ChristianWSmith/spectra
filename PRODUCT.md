@@ -327,9 +327,10 @@ into this document:
   otherwise "Read CS2 data". The screen stays open until reading
   finishes with every kind present, every pack current, and the
   extraction applied, and the floating work indicator is
-  hidden while it is up, because the read is foreground work. Import is
-  refused until all CS2 data is present, so the app has no usable state
-  without it. After setup the screen is gone; a missing kind (a CS2
+  hidden while it is up, because the read is foreground work. Importing a
+  demo is refused when its own map has not been extracted from the game
+  files: the import names the map and says to read the CS2 data, and other
+  maps stay importable. After setup the screen is gone; a missing kind (a CS2
   update, a deleted data folder), a pack read by an older version of
   Spectra, or an unapplied extraction brings the same blocking screen
   back.
