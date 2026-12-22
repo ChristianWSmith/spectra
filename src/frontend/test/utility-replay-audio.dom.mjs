@@ -385,6 +385,34 @@ notifySpatialPrefChanged('off');
 check('after teardown a Settings change makes no call on the destroyed sound engine (the listener is removed)',
   callsOf(sfx3, 'setSpatialMode').length === spatialCallsBefore && sfx3.destroyed === true);
 
+// Section 8: a Settings change that lands while start() is still reading the saved spatial pref wins:
+// the stale saved value must not overwrite it (the spatialChanged guard). The read is held open, the
+// change fires, then the old saved value ('attenuated') resolves; the engine must end on the change ('off')
+// and never be handed the stale value.
+{
+  let resolveSpatial;
+  const spatialRead = new Promise((r) => {
+    resolveSpatial = r;
+  });
+  scriptPrefs({});
+  bindings.handlers.GetPref = (key) => (key === 'spatial_audio' ? spatialRead : null);
+  bindings.calls.length = 0;
+  const mounting = mountPane();
+  for (let i = 0; i < 100 && !bindings.calls.some((c) => c.method === 'GetPref' && c.args[0] === 'spatial_audio'); i++) {
+    await settle(5);
+  }
+  notifySpatialPrefChanged('off');
+  resolveSpatial('attenuated');
+  await mounting;
+  await settle(40);
+  const sfxRace = sfxOf();
+  const modes = callsOf(sfxRace, 'setSpatialMode').map(([m]) => m);
+  check('a change made during the start read reaches the engine as the last mode', modes.at(-1) === 'off', JSON.stringify(modes));
+  check('the stale saved value is never handed to the engine after the change', !modes.includes('attenuated'), JSON.stringify(modes));
+  unmountPane();
+  bindings.handlers.GetPref = (key) => null;
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmountPane();
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

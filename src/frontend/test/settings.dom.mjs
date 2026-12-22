@@ -769,12 +769,31 @@ console.log('H0b. row descriptions sit behind info popovers; Attenuation is an O
     'the default (On) Attenuation radio carries the primary style, Off does not',
     spatialBtn('On')?.classList.contains('primary') === true && spatialBtn('Off')?.classList.contains('primary') === false,
   );
+  // The live-change subscription (services.js onSpatialPrefChanged): the open replays hear each
+  // CLICK once with the written value, never a mount, and a failed write notifies nobody.
+  const services = await import(fileURL('src/lib/services.js'));
+  const heardSpatial = [];
+  const offHeard = services.onSpatialPrefChanged((m) => heardSpatial.push(m));
+  check(
+    'mounting writes no spatial_audio pref and notifies no listener',
+    spatialSets().length === 0 && heardSpatial.length === 0,
+    `sets=${spatialSets().length} heard=${JSON.stringify(heardSpatial)}`,
+  );
   spatialBtn('Off').click();
   await sleep(20);
   check('choosing Off writes spatial_audio = off', spatialBtn('Off').getAttribute('aria-pressed') === 'true' && spatialSets().at(-1)?.args[1] === 'off', JSON.stringify(spatialSets()));
   spatialBtn('On').click();
   await sleep(20);
   check('choosing On writes spatial_audio = attenuated', spatialBtn('On').getAttribute('aria-pressed') === 'true' && spatialSets().at(-1)?.args[1] === 'attenuated', JSON.stringify(spatialSets()));
+  check('each click notifies the listener once, with the value written', JSON.stringify(heardSpatial) === '["off","attenuated"]', JSON.stringify(heardSpatial));
+  bindings.handlers.SetPref = (key) => (key === 'spatial_audio' ? Promise.reject(new Error('disk full')) : null);
+  spatialBtn('Off').click();
+  await sleep(20);
+  delete bindings.handlers.SetPref;
+  check('a failed spatial write notifies no listener', JSON.stringify(heardSpatial) === '["off","attenuated"]', JSON.stringify(heardSpatial));
+  offHeard();
+  spatialBtn('On').click();
+  await sleep(20);
   // A missing key can arrive as {} (the Wails transport's encoding of a nil Go value): it still reads as On.
   const priorGetPref = bindings.handlers.GetPref;
   bindings.handlers.GetPref = (key) => (key === 'spatial_audio' ? {} : null);

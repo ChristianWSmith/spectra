@@ -1335,7 +1335,10 @@ export const EXPECTED = {
   // G's panel-order pin STAYED: they never referenced the rules panel, and
   // G's expectation lost its 'Analysis rules' entry. Measured by a plain
   // run (ALL PASS, 152 ok lines).
-  'settings.dom.mjs': 152,
+  // settings 152 → 180 (2026-12-22, replay-sidecar batch): the plain run measured 177 before this batch
+  // (the 152 floor had gone stale); +3 now: the mount writes no spatial pref and notifies no listener,
+  // each click notifies the live listener once, a failed write notifies none.
+  'settings.dom.mjs': 180,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
@@ -1880,7 +1883,9 @@ export const EXPECTED = {
   // the thrower's utility sound rows in the loop window, the saved utility volume and mute apply at
   // start (defaults when absent), and the popup control changes only its own pref (a plain run:
   // 31 ok lines, exit 0, no FAIL/UNCAUGHT).
-  'utility-replay-audio.dom.mjs': 31,
+  // utility-replay-audio 31 → 38 (2026-12-22, replay-sidecar batch): the plain run measured 36 before this
+  // batch (the 31 floor had gone stale); +2 the Settings change made during the start read wins over the stale saved pref.
+  'utility-replay-audio.dom.mjs': 38,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
 };
 
