@@ -102,6 +102,8 @@
   // setSelection makes the offered maps in want (a predicate) selected and the
   // rest not, with at most two saves.
   function setSelection(want) {
+    // A save already in flight: a second bulk click would race it, so it waits.
+    if (saving) return;
     const on = [];
     const off = [];
     for (const m of offered) {
@@ -113,7 +115,8 @@
 
   // Rows stay interactive while a refresh runs (a toggle re-probes, and the
   // list must not grey out for the length of the probe). They are only held by
-  // the parent's disabled prop. Bulk buttons also wait for a save in flight.
+  // the parent's disabled prop. Bulk buttons stay live through a save (setSelection
+  // ignores a click while one is in flight).
   const busy = $derived(disabled);
 
   // The popover shows only once the list has loaded (no list, nothing to show).
@@ -199,10 +202,10 @@
       style:width="{pos.width}px"
     >
       <div class="maps-tools">
-        <button class="btn small" type="button" disabled={busy || saving} onclick={() => setSelection((m) => m.activeDuty)}>
+        <button class="btn small" type="button" disabled={busy} onclick={() => setSelection((m) => m.activeDuty)}>
           {S.common.mapChoiceActiveOnly}
         </button>
-        <button class="btn small" type="button" disabled={busy || saving} onclick={() => setSelection(() => true)}>
+        <button class="btn small" type="button" disabled={busy} onclick={() => setSelection(() => true)}>
           {S.common.mapChoiceAll}
         </button>
         {#if maps.length > FILTER_MIN}
