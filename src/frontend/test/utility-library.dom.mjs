@@ -645,6 +645,27 @@ check('the filter column does not align its rows to the end', /align-items:\s*st
   && !/align-items:\s*flex-end/.test(filtersRule), filtersRule.trim());
 check('each filter row centres its buttons', /justify-content:\s*center\s*;/.test(filterRowRule), filterRowRule.trim());
 
+// 11f. The table fills the height below the controls and scrolls only its content (source contract: jsdom has
+// no layout, so the rules the component sets are read from its source). The root is the height chain's
+// start (its height is the content box; min-height 0), the table wrapper is the one scroller (overflow-y auto,
+// min-height 0, flex 1), and the thead is sticky so the header never scrolls away.
+const scopedRule = (sel) => {
+  const m = libSrc.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
+  return m ? m[1] : '';
+};
+const rootRule = scopedRule('.view.utility-library-view');
+const wrapRule = scopedRule('.view.utility-library-view > :global(.utility-library-results)');
+const theadRule = scopedRule('.view.utility-library-view > :global(.utility-library-results) :global(thead th)');
+check('the view root fills the content height and can shrink (min-height 0)',
+  /height:\s*calc\(100vh - 32px\)\s*;/.test(rootRule) && /min-height:\s*0\s*;/.test(rootRule), rootRule.trim());
+check('the table wrapper takes the remaining height (flex 1, min-height 0)',
+  /flex:\s*1\s+1\s+0\s*;/.test(wrapRule) && /min-height:\s*0\s*;/.test(wrapRule), wrapRule.trim());
+check('the table wrapper is the scroll container (overflow-y auto)', /overflow-y:\s*auto\s*;/.test(wrapRule)
+  && !/max-height:(?!\s*none\s*;)/.test(wrapRule), wrapRule.trim());
+check('the thead is sticky at the top of the scroller, with an opaque background',
+  /position:\s*sticky\s*;/.test(theadRule) && /top:\s*0\s*;/.test(theadRule) && /background:\s*var\(--panel\)\s*;/.test(theadRule),
+  theadRule.trim());
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

@@ -329,7 +329,7 @@
   }
 </script>
 
-<div class="view">
+<div class="view utility-library-view">
   <header class="view-header">
     <h1>{S.utility.libTitle}</h1>
     <span class="muted">{S.utility.libHint}</span>
@@ -534,6 +534,29 @@
 <style>
   :global(.utility-library-results tbody tr) {
     cursor: pointer;
+  }
+  /* The view fills the content area's height. .content (main, style.css) is the scroller with 16px
+     top and bottom padding and its height is the viewport's, but .app-views between it and this
+     root has no height, so a percentage would not resolve: the root takes the content box directly.
+     The root is a flex column: the header and filters keep their height, the table takes the rest. */
+  .view.utility-library-view {
+    height: calc(100vh - 32px);
+    min-height: 0;
+  }
+  /* The table wrapper is the one scroller: the content scrolls under the sticky header, the header
+     never moves. The global .sql-results rule caps it at 44vh; this view takes the remaining height.
+     Its header is the table's own thead (one table, so the column widths stay aligned with the body). */
+  .view.utility-library-view > :global(.utility-library-results) {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .view.utility-library-view > :global(.utility-library-results) :global(thead th) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel);
   }
   :global(.dlg-back.utility-pin-back) {
     justify-content: center;
