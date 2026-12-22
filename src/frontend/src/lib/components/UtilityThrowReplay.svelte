@@ -6,12 +6,13 @@
   // (utilitywindow.js); the renderer's own presence gate draws only the thrower, and the world is
   // narrowed to this throw's rows, so the rest of the match stays hidden. The camera follows the
   // thrower until the throw tick, then the utility's flight until the loop end (utilityFollowTarget).
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import * as S from '../strings/index.js';
   import { replayStages } from '../replay/preload.js';
   import { createEngine } from '../replay/engine.js';
   import { createRenderer } from '../replay/renderer.js';
   import { pushWorldToRenderer } from '../replay/world.js';
+  import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget } from '../replay/utilitywindow.js';
   import { normTickRate } from '../fmt.js';
   import { errText } from '../services.js';
@@ -58,6 +59,14 @@
     engine = null;
   }
 
+  // The equipment icon set (the regular replay's loadIcons): the grenade flights draw their
+  // icon through the renderer's icon map, which stays empty until setIcons. Never rejects.
+  async function loadIconSet() {
+    const m = await loadIconManifest();
+    if (!(m.count > 0)) return null;
+    return Object.fromEntries(await preloadIcons(Object.keys(m.icons)));
+  }
+
   async function start() {
     try {
       const stages = replayStages(matchId, { force: true });
@@ -65,7 +74,13 @@
         status = 'empty';
         return;
       }
-      const [meta, data, pack, world] = await Promise.all([stages.meta, stages.positions, stages.pack, stages.world]);
+      const [meta, data, pack, world, icons] = await Promise.all([
+        stages.meta,
+        stages.positions,
+        stages.pack,
+        stages.world,
+        loadIconSet(),
+      ]);
       if (!live) return;
       if (!meta || !meta.hasSidecar || !data || !data.frames) {
         status = 'empty';
@@ -87,6 +102,7 @@
       engine.seekTick(win.from);
       renderer = createRenderer(canvasEl, { engine, data, players });
       renderer.setPack(pack ? pack.pack : null, pack ? pack.img : null, pack ? pack.transform : null, pack ? pack.layerImgs : null);
+      if (icons) renderer.setIcons(icons);
       renderer.setSlotPresence((s) => s === slot);
       renderer.setCameraPresence((s) => s === slot);
       renderer.setCameraMode('smart');
@@ -106,12 +122,16 @@
         applyFollow(st.tick);
         renderer.requestDraw();
       });
+      status = 'ready';
+      // The stage is display:none until status flips: size the canvas only after the flip lands,
+      // or the first resize reads a zero-size stage (the fit and the backing store are wrong).
+      await tick();
+      if (!live || !renderer) return;
       if (stageEl) {
         ro = new ResizeObserver(() => renderer && renderer.resizeIfChanged());
         ro.observe(stageEl);
       }
       renderer.resize();
-      status = 'ready';
       engine.play();
     } catch (e) {
       if (!live) return;
@@ -147,12 +167,12 @@
 <div class="utility-replay" class:hidden={status !== 'ready'} bind:this={stageEl}>
   <canvas bind:this={canvasEl} aria-label={S.utility.popReplayCanvas}></canvas>
   {#if status === 'ready'}
-    <div class="utility-replay-bar">
-      <button type="button" class="btn small" onclick={toggle}>
-        {playing ? S.utility.popReplayPause : S.utility.popReplayPlay}
-      </button>
-      <span class="muted">{S.utility.popReplayWindow}</span>
-    </div>
+    <button
+      type="button"
+      class="btn primary utility-replay-play"
+      aria-label={playing ? S.replay.pause : S.replay.play}
+      title={playing ? S.replay.pauseSpace : S.replay.playSpace}
+      onclick={toggle}><span class="codicon {playing ? 'codicon-debug-pause' : 'codicon-play'}" aria-hidden="true"></span></button>
   {/if}
 </div>
 
@@ -171,10 +191,11 @@
     height: 100%;
     display: block;
   }
-  .utility-replay-bar {
-    display: flex;
-    gap: 0.75rem;
-    align-items: center;
-    margin-top: 0.5rem;
+  /* The regular replay's play/pause control, floating bottom-centre over the radar. */
+  .utility-replay-play {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 50%;
+    transform: translateX(-50%);
   }
 </style>

@@ -3,6 +3,8 @@
 // match's world to one throw. No DOM, no service reads: the Svelte wrapper feeds these.
 import { LOOP_SECS } from '../nav.js';
 import { normTickRate } from '../fmt.js';
+import { fireCellKey } from './firecells.js';
+import { smokeVoxKey } from './smokevoxels.js';
 
 // Utility rows of the world that belong to a throw's flight and its detonation (the renderer's
 // landmark buckets). Anything else the thrower did in the window (kills, deaths) is not this throw.
@@ -74,9 +76,12 @@ export function utilityFollowTarget(track, { throwTick, to }, tick) {
 }
 
 // isolateWorld narrows a loaded world (replay/world.js loadWorld) to one throw: the thrower's
-// utility rows inside [from, to], their grenade flight tracks, and none of the match-wide streams
-// (fire cells, smoke voxels, doors, kit evidence, bomb actions, alive counts). The result feeds
-// pushWorldToRenderer unchanged, so the renderer draws only this throw.
+// utility rows inside [from, to], their grenade flight tracks, the inferno cell streams and the
+// smoke voxel journals of the fires and smokes those rows name, and none of the other match-wide
+// streams (doors, kit evidence, bomb actions, alive counts). The result feeds pushWorldToRenderer
+// unchanged, so the renderer draws only this throw. A row names its fire or smoke by the
+// `fireEntity` / `smokeEntity` stamp (world.js); the cell maps are keyed `${round}:${entity}`
+// (firecells.js / smokevoxels.js), so the filter takes exactly those keys and nothing else.
 export function isolateWorld(world, { from, to, thrower }) {
   if (!world) return null;
   const rows = (world.rows || []).filter(
@@ -86,14 +91,28 @@ export function isolateWorld(world, { from, to, thrower }) {
   const tracks = world.tracks instanceof Map
     ? new Map([...world.tracks].filter(([id]) => keep.has(String(id))))
     : null;
+  const fireKeys = new Set();
+  const smokeKeys = new Set();
+  for (const r of rows) {
+    if (Number.isFinite(r.fireEntity)) fireKeys.add(fireCellKey(r.round, r.fireEntity));
+    if (Number.isFinite(r.smokeEntity)) smokeKeys.add(smokeVoxKey(r.round, r.smokeEntity));
+  }
   return {
     rows,
     tracks,
-    fires: null,
-    smokeVoxels: null,
+    fires: keyedSubset(world.fires, fireKeys),
+    smokeVoxels: keyedSubset(world.smokeVoxels, smokeKeys),
     doors: null,
     kitEv: null,
     bombActions: null,
     aliveCounts: null,
   };
+}
+
+// keyedSubset(map, keys): the entries of a world stream Map whose key is in `keys`. null stays
+// null (no stream: the renderer's fixed-radius fallback, never a guess); a stream with no matching
+// entry is an empty Map (this throw has no cells of its own in that stream).
+function keyedSubset(map, keys) {
+  if (!(map instanceof Map)) return null;
+  return new Map([...map].filter(([k]) => keys.has(k)));
 }

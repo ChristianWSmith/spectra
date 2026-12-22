@@ -190,8 +190,5 @@ export const utility = {
   popReplayLoading: 'Loading the replay…',
   popReplayEmpty: 'This match has no replay data to play.',
   popReplayError: 'The replay could not be loaded.',
-  popReplayPlay: 'Play',
-  popReplayPause: 'Pause',
   popReplayCanvas: 'Replay of the pinned throw',
-  popReplayWindow: 'Loops 5 s before the throw to 5 s after detonation.',
 };
