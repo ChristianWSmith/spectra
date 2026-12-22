@@ -1,6 +1,6 @@
 package analytics
 
-// The derivation-stamp contract of ComputeContextProgress/ComputeForBatch (the DERIVATION
+// The derivation-stamp contract of ComputeContextDeferCareer/ComputeForBatch (the DERIVATION
 // STAMPS note on ComputeContextProgress): a successful pass leaves the match current for
 // every stamp-checked derivation — including the zero-round no-op — and a
 // pass that fails mid-way leaves only the derivations whose replaces
@@ -51,7 +51,7 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// Import writes the encounter windows and their EncounterBuild stamp;
-	// ComputeContextProgress never does, so the fixture stands in for the import step.
+	// ComputeContextDeferCareer never does, so the fixture stands in for the import step.
 	if err := saveEncounterWindowsForTest(st, id, nil, fps[store.EncounterBuildDerivation]); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
@@ -97,8 +97,8 @@ func TestComputeLeavesMatchCurrent(t *testing.T) {
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")
 	}
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 	if !stampsCurrent(t, st, id) {
 		t.Fatal("match behind after a successful compute, want current")
@@ -115,7 +115,7 @@ func TestComputeLeavesMatchCurrent(t *testing.T) {
 }
 
 // TestComputeZeroRoundNoOpLeavesMatchCurrent: a match with no extracted
-// rounds is a no-op (not an error) but ComputeContextProgress DID run under the live
+// rounds is a no-op (not an error) but ComputeContextDeferCareer DID run under the live
 // fingerprints — it must stamp, otherwise such matches are "behind" forever
 // and every re-run-all churns them again.
 func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
@@ -139,15 +139,15 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus(ready): %v", err)
 	}
-	// Import's EncounterBuild stamp (zero windows still stamp); ComputeContextProgress never writes it.
+	// Import's EncounterBuild stamp (zero windows still stamp); ComputeContextDeferCareer never writes it.
 	if err := saveEncounterWindowsForTest(st, id, nil, fps[store.EncounterBuildDerivation]); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")
 	}
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress(zero rounds): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer(zero rounds): %v", err)
 	}
 	if !stampsCurrent(t, st, id) {
 		t.Fatal("match behind after a zero-round compute, want current")
@@ -211,8 +211,15 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 		t.Fatalf("close second connection: %v", err)
 	}
 
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err == nil {
-		t.Fatal("ComputeContextProgress succeeded with utility_events dropped, want an error")
+	err = ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil)
+	if err == nil {
+		// The import fences a deferred pass's derivations before it flips the
+		// match ready (library.go analyze); that fence is what surfaces the
+		// dropped utility write.
+		err = FenceMatchDerivations(context.Background(), st, []int64{id})
+	}
+	if err == nil {
+		t.Fatal("ComputeContextDeferCareer succeeded with utility_events dropped, want an error")
 	}
 	// The pass got PAST several replaces before dying (they commit per
 	// table) — proof the failure was mid-pass, not at the first write.

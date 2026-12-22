@@ -13,15 +13,15 @@ func TestCancelledAnalysisPassDoesNotStamp(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := ComputeContextProgress(ctx, st, id, stampCfg(), nil)
+	err := ComputeContextDeferCareer(ctx, st, id, stampCfg(), nil)
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("ComputeContextProgress(cancelled) err = %v, want context.Canceled", err)
+		t.Fatalf("ComputeContextDeferCareer(cancelled) err = %v, want context.Canceled", err)
 	}
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current after a cancelled pass, want behind (the match stays retryable)")
 	}
 	// A live context completes the same pass and stamps it: the stopped pass is retryable.
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
 	if !stampsCurrent(t, st, id) {

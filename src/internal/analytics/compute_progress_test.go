@@ -7,15 +7,15 @@ import (
 
 // A supplied progress callback sees fractions in [0,1] that never decrease, and the
 // completed pass ends at exactly 1.
-func TestComputeContextProgressMonotoneAndEndsAtOne(t *testing.T) {
+func TestComputeContextDeferCareerMonotoneAndEndsAtOne(t *testing.T) {
 	st, id := seedStampedMatch(t)
 
 	var fractions []float64
-	err := ComputeContextProgress(context.Background(), st, id, stampCfg(), func(f float64) {
+	err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), func(f float64) {
 		fractions = append(fractions, f)
 	})
 	if err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 	if len(fractions) == 0 {
 		t.Fatal("progress callback was never called")
@@ -39,39 +39,39 @@ func TestComputeContextProgressMonotoneAndEndsAtOne(t *testing.T) {
 }
 
 // A nil callback is safe: the pass completes and stamps like any other pass.
-func TestComputeContextProgressNilCallbackIsSafe(t *testing.T) {
+func TestComputeContextDeferCareerNilCallbackIsSafe(t *testing.T) {
 	st, id := seedStampedMatch(t)
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress(nil): %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer(nil): %v", err)
 	}
 	if !stampsCurrent(t, st, id) {
 		t.Fatal("match behind after the pass, want current")
 	}
 }
 
-// The progress units are the registry's: one per stamped derivation ComputeContextProgress
-// writes, then the career rebuild. A pass reports exactly that many stamps
-// (plus the rebuild announcement and the final 1), so a derivation added to or
-// dropped from the registry without its stamp moving here fails.
+// The progress units are the registry's: one per stamped derivation ComputeContextDeferCareer
+// writes. The deferred pass owns no rebuild, so it has no rebuild announcement:
+// a pass reports exactly that many stamps and then the final 1, so a derivation
+// added to or dropped from the registry without its stamp moving here fails.
 func TestComputeProgressUnitsMatchRegistry(t *testing.T) {
 	st, id := seedStampedMatch(t)
 	var fractions []float64
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), func(f float64) {
+	if err := ComputeContextDeferCareer(context.Background(), st, id, stampCfg(), func(f float64) {
 		fractions = append(fractions, f)
 	}); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 	n := len(computeStampedNames())
 	total := float64(n + 1)
-	if len(fractions) != n+2 {
-		t.Fatalf("progress callbacks = %d, want %d (one per stamped derivation, the rebuild announcement, and 1)", len(fractions), n+2)
+	if len(fractions) != n+1 {
+		t.Fatalf("progress callbacks = %d, want %d (one per stamped derivation, then 1)", len(fractions), n+1)
 	}
 	for i := range n {
 		if want := float64(i+1) / total; fractions[i] != want {
 			t.Fatalf("fraction[%d] = %v, want %v", i, fractions[i], want)
 		}
 	}
-	if fractions[n] != float64(n)/total || fractions[n+1] != 1 {
-		t.Fatalf("tail fractions = %v, %v; want %v then 1", fractions[n], fractions[n+1], float64(n)/total)
+	if fractions[n] != 1 {
+		t.Fatalf("final fraction = %v, want 1", fractions[n])
 	}
 }

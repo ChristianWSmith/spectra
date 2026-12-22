@@ -1,7 +1,7 @@
 package analytics
 
 // Equivalence characterization for the STORED per-side buy classes
-// (round_side_classes): analytics.ComputeContextProgress's derivation (classify.go) must
+// (round_side_classes): analytics.ComputeContextDeferCareer's derivation (classify.go) must
 // reproduce, field for field, the RETIRED read-time fill kept below as a
 // reference oracle — legacy read-time classification, retired 2026-11-12:
 //
@@ -171,7 +171,7 @@ func (r ecoRules) config() Config {
 }
 
 // seedEcoMatch stores ecoFixture, applies the rules (SetConfig for the
-// analysis row — the production shape) and runs ComputeContextProgress, returning the
+// analysis row — the production shape) and runs ComputeContextDeferCareer, returning the
 // store + match id.
 func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 	t.Helper()
@@ -191,8 +191,8 @@ func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 	if err := st.SaveExtracted(id, ecoFixture()); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if err := ComputeContextProgress(context.Background(), st, id, cfg.config(), nil); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, cfg.config(), nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 	return st, id
 }

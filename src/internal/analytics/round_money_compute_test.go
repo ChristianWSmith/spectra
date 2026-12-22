@@ -42,7 +42,7 @@ func playerRoundMoney(t *testing.T, st *store.Store, matchID int64) map[string]m
 // money data"): extractor-shaped round-end samples (models.RoundPlayerMoney,
 // synthetic stand-ins for m_iStartAccount / m_unRoundStartEquipmentValue /
 // m_iCashSpentThisRound) flow through SaveExtracted → round_player_money →
-// ComputeContextProgress → PlayerRounds into player_round_stats and come back through the
+// ComputeContextDeferCareer → PlayerRounds into player_round_stats and come back through the
 // player_round_stats readback UNCHANGED and non-zero — the values the player report's
 // per-round Money start / Equip / Spent columns render. A player-round
 // WITHOUT a sample keeps the absence-as-zero default (Xim below).
@@ -72,8 +72,8 @@ func TestPlayerRoundMoneyColumnsFromSamples(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	cfg := Config{TradeWindowS: 5, Buy: testBuy(20000, 10000), TradeOppDistance: 1000}
-	if err := ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
-		t.Fatalf("ComputeContextProgress: %v", err)
+	if err := ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
 
 	byID := playerRoundMoney(t, st, id)
