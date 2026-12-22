@@ -213,7 +213,7 @@ export const ANNOUNCER_GAIN_SCALE = 1 / 2;
 export const STEP_GAIN_SCALE = 1 / 3;
 // The DROPS bus (item landings — itemLandCues). Muted by default like the
 // footsteps bus; the scale is a provisional mix value, tuned by ear.
-export const DROPS_GAIN_SCALE = 1 / 3;
+export const DROPS_GAIN_SCALE = 0.33;
 
 // Live-source cap: a new AudioBufferSourceNode per play IS the Web Audio
 // contract for unlimited simultaneous instances of one buffer, but a
