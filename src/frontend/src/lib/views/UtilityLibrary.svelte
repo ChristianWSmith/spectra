@@ -1,7 +1,7 @@
 <script>
   // UtilityLibrary: the Utility library view (#/utility-library). It lists the grenades the owner
   // pinned from a match's throw log or the heatmap popup, in ONE table (every kind, every map). Two
-  // filter rows above it: a map filter (one toggle per map that has pins, all on by default) and a
+  // filter rows above it: a map filter (one toggle per extracted map, pinned or not, all on by default) and a
   // kind filter (one icon toggle per kind; fire is molotov and incendiary, and uses the molotov icon).
   // A toggle off hides that map's or kind's rows. Each column header sorts the rows (a second click
   // reverses; missing values sort last, see utilSortValue). Each row is the shared grenade row
@@ -15,7 +15,8 @@
   // looped in isolation) and a Render tab (the first-person still).
   import { untrack } from 'svelte';
   import * as S from '../strings/index.js';
-  import { componentQuery, loadUtilityPins, unpinUtility, errText, onAssetsChanged } from '../services.js';
+  import { componentQuery, loadUtilityPins, unpinUtility, errText, onAssetsChanged, getMapPackStatus } from '../services.js';
+  import { mapIdFromName } from '../maps.js';
   import { refreshUtilPins, utilPinSet, utilPinKey, utilPinsLoaded } from '../utilitypins.svelte.js';
   import { DASH } from '../fmt.js';
   import { downloadBlob } from '../download.js';
@@ -87,9 +88,23 @@
   // The map and kind toggles: a map's art is a file the extraction writes, so the assets announcement
   // bumps the tick that suffixes its URL (the same as the Maps directory).
   let assetsTick = $state(0);
+  // The extracted maps (MapPackStatus.maps): one map button per extracted map, pins or not.
+  let extracted = $state([]);
+  let extractedGen = 0;
+  function loadExtracted() {
+    const my = ++extractedGen;
+    getMapPackStatus().then(
+      (st) => {
+        if (my !== extractedGen) return;
+        extracted = [...new Set((st?.maps ?? []).map(mapIdFromName).filter(Boolean))].sort();
+      },
+      () => {}, // a failed read keeps the last list
+    );
+  }
   $effect(() => {
     const off = onAssetsChanged(() => {
       assetsTick++;
+      loadExtracted();
     });
     return () => off?.();
   });
@@ -118,8 +133,10 @@
   }
   $effect(() => {
     load();
+    loadExtracted();
     return () => {
       gen++;
+      extractedGen++;
     };
   });
 
@@ -289,7 +306,8 @@
   // no map is never hidden by the map filter). The sort is the one column's key, applied through the
   // shared sortRows (missing values last in both directions).
   const toggleIn = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const mapOptions = $derived([...new Set(pins.map((p) => p.map).filter(Boolean))].sort());
+  // The map buttons are the extracted maps (not the pinned maps); the filter still applies to pinned rows only.
+  const mapOptions = $derived(extracted);
   const visible = $derived(
     sortRows(
       pins.filter((p) => (!p.map || !mapOff.includes(p.map)) && !kindOff.includes(utilKindGroup(p.kind))),
@@ -558,6 +576,9 @@
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
+    /* stretch, not the global .util-filters flex-end (style-m3a.css): each row spans the column,
+       so its justify-content: center centres the buttons. */
+    align-items: stretch;
     gap: 0.5rem;
     margin-bottom: 0.75rem;
   }

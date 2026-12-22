@@ -100,6 +100,10 @@ const rows = [
 // can change the pins and refresh the shared set the way a toggle does.
 let current = rows;
 bindings.handlers.ListUtilityPins = (kind) => (kind === 'flash' || kind === '' ? current : []);
+// The map buttons are the EXTRACTED maps (MapPackStatus.maps), not the pinned ones: de_inferno is extracted
+// with no pins in this harness, so it must still get a button.
+let mpStatus = { found: true, path: '/cs2', manual: false, maps: ['de_mirage', 'de_dust2', 'de_inferno'], shapes: true, weapons: true, packs: true, icons: true, sounds: true };
+bindings.MapPackService.GetMapPackStatus = () => Promise.resolve(mpStatus);
 
 // The Render tab's still fetch is stubbed per mode: 'pending' never answers (it rejects with an
 // AbortError when its signal aborts), 'png' answers a textured PNG, 'untextured' the same with the
@@ -553,6 +557,18 @@ check('the toggled-off map tile reads unpressed', mapTile('de_dust2').getAttribu
 clickEl(mapTile('de_dust2'));
 await settle();
 check('toggling the map back on shows its rows', mixedRows().length === 4);
+// (a) An extracted map with NO pins gets a button; toggling it changes no pinned row (the filter applies to pinned rows only).
+check('an extracted map with no pins has a map button, pressed', mapTile('de_inferno') !== undefined
+  && mapTile('de_inferno').getAttribute('aria-pressed') === 'true');
+clickEl(mapTile('de_inferno'));
+await settle();
+check('toggling a map with no pins hides no pinned row', mixedRows().length === 4, String(mixedRows().length));
+clickEl(mapTile('de_inferno'));
+await settle();
+// (c) The map buttons list the extracted maps in sorted order.
+const mapButtonNames = () => [...target.querySelectorAll('.util-map-filter button')].map((b) => (b.getAttribute('aria-label') || '').replace('Show throws on ', ''));
+check('the map filter lists the extracted maps in sorted order', JSON.stringify(mapButtonNames()) === JSON.stringify(['de_dust2', 'de_inferno', 'de_mirage']),
+  JSON.stringify(mapButtonNames()));
 
 // 11b. The kind filter: a kind group with its icon; fire is molotov and incendiary and draws the molotov icon.
 const fireToggle = filterButton('.util-kind-filter', 'Fire');
@@ -614,6 +630,20 @@ await show({ pin: `31:100:${THROWER}` });
 const mapDt = dialog() && dialog().querySelector('.utility-pin-fields dt');
 check('the popup header leads with the map', mapDt && mapDt.textContent.trim() === 'Map'
   && dialog().querySelector('.utility-pin-fields dd').textContent.trim() === 'de_mirage');
+
+// 11e. The filter rows are centred (source contract: jsdom has no layout, and the global .util-filters rule of
+// style-m3a.css is not loaded here). The view's own .util-filters sets align-items: stretch, so the global
+// flex-end does not pin each row to the right; each row centres its buttons.
+const libSrc = readFileSync(resolve('src/lib/views/UtilityLibrary.svelte'), 'utf8');
+const ruleBody = (sel) => {
+  const m = libSrc.match(new RegExp(`(?:^|\\n)\\s*${sel.replace('.', '\\.')} \\{([^}]*)\\}`));
+  return m ? m[1] : '';
+};
+const filtersRule = ruleBody('.util-filters');
+const filterRowRule = ruleBody('.util-filter-row');
+check('the filter column does not align its rows to the end', /align-items:\s*stretch\s*;/.test(filtersRule)
+  && !/align-items:\s*flex-end/.test(filtersRule), filtersRule.trim());
+check('each filter row centres its buttons', /justify-content:\s*center\s*;/.test(filterRowRule), filterRowRule.trim());
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
