@@ -1797,15 +1797,15 @@ click(volBtn);
 await sleep();
 const volRows = [...controls.querySelectorAll('.rp-vol-pop .rp-vol-row')];
 check(
-  'volume popover has six rows: Voice, Guns, Utility, C4, Announcer, Footsteps',
-  volRows.length === 6 &&
+  'volume popover has seven rows: Voice, Guns, Utility, C4, Announcer, Footsteps, Drops',
+  volRows.length === 7 &&
     volRows.map((r) => (r.querySelector('.field-label')?.textContent || '').trim()).join(',') ===
-      'Voice,Guns,Utility,C4,Announcer,Footsteps',
+      'Voice,Guns,Utility,C4,Announcer,Footsteps,Drops',
   volRows.map((r) => (r.querySelector('.field-label')?.textContent || '?').trim()).join(','),
 );
 check(
   'each row has a 0..100 range fader and a mute toggle button',
-  volRows.length === 6 &&
+  volRows.length === 7 &&
     volRows.every((r) => {
       const slider = r.querySelector('input[type="range"]');
       return (
@@ -1833,6 +1833,32 @@ check(
     stepsMute.getAttribute('aria-pressed') === 'true' &&
     stepsMute.classList.contains('warn'),
   `value=${stepsSlider?.value} pref=${JSON.stringify(globalThis.__prefs['footsteps_volume'])} pressed=${stepsMute?.getAttribute('aria-pressed')} warn=${stepsMute?.classList.contains('warn')}`,
+);
+// The DROPS row (item landings, the diegetic drops bus) sits beside Footsteps: its fader starts at
+// 80 % and its mute ships ON (pressed + warn), exactly like footsteps. The popover mute persists
+// under mute_drops (the key Settings reads), and flipping it back restores the saved value.
+const dropsSlider = controls.querySelector('#rp-vol-drops');
+const dropsMute = () => controls.querySelector('button[aria-label="Mute drops"]');
+check(
+  'drops fader starts at 80 with the session mute ON (the drops bus ships muted)',
+  dropsSlider?.value === '80' &&
+    dropsMute()?.getAttribute('aria-pressed') === 'true' &&
+    dropsMute()?.classList.contains('warn'),
+  `value=${dropsSlider?.value} pressed=${dropsMute()?.getAttribute('aria-pressed')}`,
+);
+click(dropsMute());
+await sleep();
+check(
+  'the drops popover mute unmutes and persists mute_drops (false)',
+  dropsMute()?.getAttribute('aria-pressed') === 'false' && globalThis.__prefs.mute_drops === false,
+  `pressed=${dropsMute()?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs.mute_drops)}`,
+);
+click(dropsMute());
+await sleep();
+check(
+  'the drops popover mute toggles back to muted and persists mute_drops (true)',
+  dropsMute()?.getAttribute('aria-pressed') === 'true' && globalThis.__prefs.mute_drops === true,
+  `pressed=${dropsMute()?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs.mute_drops)}`,
 );
 // The saved starting mutes seed the popover: guns starts muted, c4 (a non-boolean saved value) starts
 // unmuted, footsteps keep their default. Then the popover's own mute flips this replay only and never
@@ -1889,7 +1915,9 @@ check(
     controls.querySelector('#rp-vol-announcer')?.disabled === false &&
     controls.querySelector('button[aria-label="Mute announcer"]')?.disabled === false &&
     controls.querySelector('#rp-vol-footsteps')?.disabled === false &&
-    controls.querySelector('button[aria-label="Mute footsteps"]')?.disabled === false,
+    controls.querySelector('button[aria-label="Mute footsteps"]')?.disabled === false &&
+    controls.querySelector('#rp-vol-drops')?.disabled === false &&
+    controls.querySelector('button[aria-label="Mute drops"]')?.disabled === false,
 );
 // The trigger's GLYPH follows audioAllMuted — the very state its warn
 // look already reads: this fixture has NO voice (so the voice term is

@@ -231,6 +231,17 @@ func TestDecodeVSndV5Synthetic(t *testing.T) {
 var internalSoundGroups = map[string]bool{
 	"C4 beep A": true, // site A's planted-C4 beep
 	"C4 beep B": true, // site B's (the lower-pitched, longer one)
+	// The item-landing (drops bus) groups: one per item category (sounds.go soundTable).
+	"Rifle drop":      true,
+	"Pistol drop":     true,
+	"SMG drop":        true,
+	"Shotgun drop":    true,
+	"Sniper drop":     true,
+	"Heavy drop":      true,
+	"Flashbang drop":  true,
+	"HE Grenade drop": true,
+	"Molotov drop":    true,
+	"Defuser drop":    true,
 	// The plant/defuse cue groups — the four lifecycle moments sfx.js's
 	// bombActionCues addresses by literal name (one file each; see the
 	// soundTable entries for the soundevent → file mapping).

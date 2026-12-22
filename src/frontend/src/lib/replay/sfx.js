@@ -211,6 +211,9 @@ export const ANNOUNCER_GAIN_SCALE = 1 / 2;
 // ships MUTED anyway (stepMuted defaults true — the session mute, not a
 // 0 fader), so the scale only shows once the user unmutes it.
 export const STEP_GAIN_SCALE = 1 / 3;
+// The DROPS bus (item landings — itemLandCues). Muted by default like the
+// footsteps bus; the scale is a provisional mix value, tuned by ear.
+export const DROPS_GAIN_SCALE = 1 / 3;
 
 // Live-source cap: a new AudioBufferSourceNode per play IS the Web Audio
 // contract for unlimited simultaneous instances of one buffer, but a
@@ -271,6 +274,7 @@ export const SFX_CUE_KINDS = [
   'grenade_throw', // throwCues
   'grenade', // grenadeCues (detonation) + bombActionCues (plant/defuse begin+complete)
   'grenade_bounce', // bounceCues
+  'item_land', // itemLandCues (the drops bus: weapon/util/kit impacts on the world)
   // The three FIRE-CUE kinds (fireCues below — models.EventExtinguish …
   // EventFadeOut): audio-only cue rows the owner ruled not feed-visible
   // (2026-11-12), fetched through DRAW_KINDS so this engine sees them.
@@ -307,8 +311,17 @@ export const MUTE_PREFS = {
   c4: 'mute_c4',
   announcer: 'mute_announcer',
   footsteps: 'mute_footsteps',
+  drops: 'mute_drops',
 };
-export const MUTE_DEFAULTS = { voice: false, guns: false, utility: false, c4: false, announcer: false, footsteps: true };
+export const MUTE_DEFAULTS = {
+  voice: false,
+  guns: false,
+  utility: false,
+  c4: false,
+  announcer: false,
+  footsteps: true,
+  drops: true,
+};
 
 // prefMute reads one saved mute: a boolean is used as stored, anything else is the bucket's default.
 // Spatial audio mode (frontend-owned kvstore key). Attenuated is the default: an unset key (null or
@@ -689,6 +702,51 @@ export function cueGroupOrder(lists, fromTick, tickRate) {
   return [...first]
     .sort((a, b) => rank(a[1]) - rank(b[1]) || a[1] - b[1])
     .map(([name]) => name);
+}
+
+// DROP_GROUPS — item-landing category (the row's weapon; extract/sos.go
+// itemLandDefs) → the manifest group its impact sound plays. Category
+// sounds, not materials: the game names the impact by item type, so the
+// surface is not in the cue. C4 and Incendiary have NO group on purpose:
+// their impact files are the rifle and incendiary-bounce files (one VPK
+// path, one group — the table's no-collision rule), so they stay silent
+// rather than borrow a sound. Pure.
+export const DROP_GROUPS = Object.freeze({
+  Rifle: 'Rifle drop',
+  Pistol: 'Pistol drop',
+  SMG: 'SMG drop',
+  Shotgun: 'Shotgun drop',
+  Sniper: 'Sniper drop',
+  Heavy: 'Heavy drop',
+  Flashbang: 'Flashbang drop',
+  HEGrenade: 'HE Grenade drop',
+  Molotov: 'Molotov drop',
+  Defuser: 'Defuser drop',
+});
+
+// itemLandCues — item_land rows → [{tick, name, bucket:'drops', pos?}] in
+// tick order. The landing is the world's (no player), so the cue carries the
+// row's own position (withPos) and the DROPS bus is diegetic. No freeze gate:
+// the owner's ruling is to play every landing. `keys` is the extracted
+// manifest's group set: a group not in it is silence. Identical landings
+// (tick, group, position) dedupe. Pure — unit-tested by src/lib/sfx.test.js.
+export function itemLandCues(rows, keys) {
+  const seen = new Set();
+  const out = [];
+  for (const row of rows || []) {
+    if (!row || !Number.isFinite(row.tick)) continue;
+    if (String(row.kind || '') !== 'item_land') continue;
+    const cat = row.weapon == null ? '' : String(row.weapon);
+    if (!Object.prototype.hasOwnProperty.call(DROP_GROUPS, cat)) continue;
+    const name = DROP_GROUPS[cat];
+    if (keys && !keyHas(keys, name)) continue;
+    const key = `${row.tick}|${name}|${row.x}|${row.y}|${row.z}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(withPos({ tick: row.tick, name, bucket: 'drops' }, row));
+  }
+  out.sort((a, b) => a.tick - b.tick);
+  return out;
 }
 
 // footstepCues — the player-sound cue list: sound_events rows →
@@ -1484,6 +1542,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // Creation order pins the test fixture's gain indexes (guns=0,
   // utility=1, C4=2, announcer=3, footsteps=4).
   let stepGain = null;
+  // 6th bus — drops (item landings: itemLandCues). Created after footsteps,
+  // so the five established indexes never move.
+  let dropsGain = null;
   let destroyed = false;
   let error = '';
   let reported = false; // onError fires at most once (first failure)
@@ -1498,11 +1559,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // FOOTSTEPS_VOL_DEFAULT)). Every other fader starts at the shared
   // default.
   let stepVol = FOOTSTEPS_VOL_DEFAULT;
+  let dropsVol = AUDIO_VOL_DEFAULT;
   let gunMuted = false;
   let utilMuted = false;
   let c4Muted = false;
   let annMuted = false;
   let stepMuted = true; // footsteps ship MUTED (the starting mute comes from MUTE_DEFAULTS)
+  let dropsMuted = true; // drops ship MUTED too (MUTE_DEFAULTS.drops)
 
   const buffers = new Map(); // name → AudioBuffer[] (manifest order)
   // The manifest's name → URLs map (set by preload): the cue-order prioritize
@@ -1550,6 +1613,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // surface is silence at CUE-BUILD time (footstepCues).
   let manifestKeys = null;
   let stepCues = []; // footstepCues(soundEvents, manifestKeys) — tick-sorted
+  let dropCues = []; // itemLandCues(landmarkRows, manifestKeys) — tick-sorted
   let knifeHits = []; // knifeCues(landmarkRows, rounds) — tick-sorted
   let headshotHits = []; // headshotKillCues(landmarkRows, rounds) — tick-sorted
   let actionCues = []; // bombActionCues(landmarkRows, rounds) — tick-sorted
@@ -1604,6 +1668,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // but the bus is MUTED (stepMuted), so this reads 0 until a surface
     // unmutes it — the mute, not the fader, is what silences it.
     if (stepGain) stepGain.gain.value = stepMuted ? 0 : stepVol * STEP_GAIN_SCALE;
+    if (dropsGain) dropsGain.gain.value = dropsMuted ? 0 : dropsVol * DROPS_GAIN_SCALE;
   }
 
   // THE resume retry (audioresume.js — THE canonical gesture-retry
@@ -1643,11 +1708,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // 5th bus — footsteps (indexes: …announcer=3, footsteps=4), created
     // AFTER the announcer so the four established indexes never move.
     stepGain = ctx.createGain();
+    dropsGain = ctx.createGain();
     gunGain.connect(ctx.destination);
     utilGain.connect(ctx.destination);
     c4Gain.connect(ctx.destination);
     announcerGain.connect(ctx.destination);
     stepGain.connect(ctx.destination);
+    dropsGain.connect(ctx.destination);
     applyGains();
   } catch (e) {
     fail(errText(e));
@@ -1738,6 +1805,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     if (bucket === 'c4') return c4Gain;
     if (bucket === 'announcer') return announcerGain;
     if (bucket === 'footsteps') return stepGain;
+    if (bucket === 'drops') return dropsGain;
     return utilGain;
   }
 
@@ -1971,6 +2039,15 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       // The player who stepped (Attenuated mode only — Off returns null).
       const pos = spatialMode === SPATIAL_MODE.ATTENUATED ? footstepCuePos(spatialView, cue) : null;
       playGroup(cue.name, cue.bucket || 'footsteps', pos);
+    }
+  }
+
+  // playDropInRange — the item landings (itemLandCues) on the DROPS bus. The
+  // cue carries the landing's own position: Attenuated mode attenuates it
+  // (spawnSource, diegetic bucket); Off plays it straight to the bus.
+  function playDropInRange(fromTick, toTick) {
+    for (const cue of utilCuesInRange(dropCues, fromTick, toTick)) {
+      playGroup(cue.name, 'drops', cue.pos);
     }
   }
 
@@ -2317,6 +2394,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       playActionInRange(prevTick, st.tick);
       playAnnouncerInRange(prevTick, st.tick);
       playFootstepInRange(prevTick, st.tick);
+      playDropInRange(prevTick, st.tick);
     } else if (st.playing && running && jump && prevTick != null && st.tick > prevTick) {
       // DELIBERATE EXCEPTION #2: a FORWARD jump across a match-point
       // round's freeze start still plays the stinger (skip_freeze jumps
@@ -2352,7 +2430,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     if (!manifestSounds) return;
     const urls = [];
     for (const name of cueGroupOrder(
-      [utilCues, throwHits, stepCues, knifeHits, headshotHits, actionCues, announcerCues],
+      [utilCues, throwHits, stepCues, dropCues, knifeHits, headshotHits, actionCues, announcerCues],
       tick,
       tr,
     )) {
@@ -2379,6 +2457,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // The footsteps list is built from the sound_events rows (not
     // landmark rows) and gated against the manifest keys.
     stepCues = footstepCues(soundEvents, manifestKeys);
+    // The item landings are world rows (the draw feed), gated against the
+    // manifest keys like the footsteps: an unextracted impact is silence.
+    dropCues = itemLandCues(landmarkRows, manifestKeys);
     // The announcer list merges the three voice-line builders, bomb lines
     // FIRST so a same-tick `bombdef`/`ctwin` pair iterates in the
     // owner-observed order (announcerOrder then adds the explicit delay
@@ -2511,8 +2592,14 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       stepVol = Math.max(0, Math.min(1, Number(v) || 0));
       applyGains();
     },
+    // setDropsVolume — the DROPS fader (item landings). 0..1, default 0.8; the
+    // bus ships muted (dropsMuted), so the fader alone never makes sound.
+    setDropsVolume(v) {
+      dropsVol = Math.max(0, Math.min(1, Number(v) || 0));
+      applyGains();
+    },
     // setMuted(bucket, m) — 'guns' | 'utility' | 'c4' | 'announcer' |
-    // 'footsteps'. The engine only holds the flag; the popover persists
+    // 'footsteps' | 'drops'. The engine only holds the flag; the popover persists
     // the toggle under its MUTE_PREFS key (like the faders). An
     // unknown bucket is ignored on purpose — it never silently mutes a
     // different bus.
@@ -2522,6 +2609,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       else if (bucket === 'c4') c4Muted = !!m;
       else if (bucket === 'announcer') annMuted = !!m;
       else if (bucket === 'footsteps') stepMuted = !!m;
+      else if (bucket === 'drops') dropsMuted = !!m;
       applyGains();
     },
     // getCtx — the AudioContext (null before it exists). Read-only; the

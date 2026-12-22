@@ -88,12 +88,12 @@ const (
 	// touches the raw key. 0 = the gate is off (never hold work).
 	prefsMemoryHeadroomKey = "memory_headroom"
 
-	// The replay-audio fader levels (voice, guns, utility, C4, announcer and
-	// footsteps; 0..1, default 0.8) are read and written by the frontend directly
+	// The replay-audio fader levels (voice, guns, utility, C4, announcer,
+	// footsteps and drops; 0..1, default 0.8) are read and written by the frontend directly
 	// through the kvstore service; Go never consumes them, so they have no
 	// constant here.
 	// The replay-audio starting mutes (mute_voice, mute_guns, mute_utility, mute_c4,
-	// mute_announcer, mute_footsteps; booleans, footsteps default true) are frontend-owned
+	// mute_announcer, mute_footsteps, mute_drops; booleans, footsteps and drops default true) are frontend-owned
 	// too: every replay opens with them, and Settings writes them.
 	// The Library's dismissed import-problem mark (library_problems_dismissed: {id, at})
 	// is frontend-owned too: read and written through the kvstore service (importproblems.js).

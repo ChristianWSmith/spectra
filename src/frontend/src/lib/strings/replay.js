@@ -95,7 +95,7 @@ export const replay = {
 
   // volume popover
   volumeAria: 'Volume',
-  volumeTitle: 'Volume — voice, guns, utility, C4, announcer and footsteps',
+  volumeTitle: 'Volume — voice, guns, utility, C4, announcer, footsteps and drops',
   volVoiceLabel: 'Voice',
   volVoiceAria: 'Voice volume',
   muteVoice: 'Mute voice',
@@ -120,6 +120,10 @@ export const replay = {
   volFootstepsAria: 'Footsteps volume',
   muteFootsteps: 'Mute footsteps',
   unmuteFootsteps: 'Unmute footsteps',
+  volDropsLabel: 'Drops',
+  volDropsAria: 'Drops volume',
+  muteDrops: 'Mute drops',
+  unmuteDrops: 'Unmute drops',
 
   // voice device error hint
   voiceErrLead: '— install',

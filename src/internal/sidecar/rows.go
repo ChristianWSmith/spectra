@@ -175,7 +175,7 @@ var ReplayRowKinds = []string{
 	"grenade", "grenade_throw", "grenade_bounce", "decoy_activated",
 	"bomb_plant", "bomb_defuse", "bomb_explode", "bomb_drop", "bomb_pickup",
 	"bomb_plant_begin", "bomb_plant_abort", "bomb_defuse_start", "bomb_defuse_abort",
-	"weapon_pickup", "blind",
+	"weapon_pickup", "blind", "item_land",
 	"extinguish", "start_failed", "fade_out",
 	"round_start", "round_end",
 	"player_connect", "player_disconnect", "bot_takeover",

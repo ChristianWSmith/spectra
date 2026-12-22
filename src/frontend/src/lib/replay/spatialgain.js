@@ -36,7 +36,7 @@ export const SPATIAL_MODE = Object.freeze({ OFF: 'off', ATTENUATED: 'attenuated'
 // Category map: which sound buckets are diegetic (they attenuate) and which
 // are flat (they never do). The bomb countdown song is NOT diegetic: it is
 // spawned on the announcer bucket (owner ruling), so it is flat.
-export const DIEGETIC_BUCKETS = Object.freeze(['guns', 'utility', 'footsteps', 'c4']);
+export const DIEGETIC_BUCKETS = Object.freeze(['guns', 'utility', 'footsteps', 'drops', 'c4']);
 export const FLAT_BUCKETS = Object.freeze(['voice', 'announcer']);
 // The C4 10-second countdown music rides the announcer bucket (owner ruling).
 export const BOMB_SONG_BUCKET = 'announcer';

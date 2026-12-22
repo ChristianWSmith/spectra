@@ -201,6 +201,7 @@
   let volC4 = $state(AUDIO_VOL_DEFAULT);
   let volAnnouncer = $state(AUDIO_VOL_DEFAULT);
   let volSteps = $state(FOOTSTEPS_VOL_DEFAULT);
+  let volDrops = $state(AUDIO_VOL_DEFAULT);
 
   // The starting mutes: every replay opens with these. The replay's own Volume popover mutes
   // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
@@ -221,6 +222,7 @@
     c4: S.replay.muteC4Aria,
     announcer: S.replay.muteAnnouncer,
     footsteps: S.replay.muteFootsteps,
+    drops: S.replay.muteDrops,
   };
   const MUTE_TITLE = {
     voice: [S.replay.muteVoice, S.replay.unmuteVoice],
@@ -229,6 +231,7 @@
     c4: [S.replay.muteC4, S.replay.unmuteC4],
     announcer: [S.replay.muteAnnouncer, S.replay.unmuteAnnouncer],
     footsteps: [S.replay.muteFootsteps, S.replay.unmuteFootsteps],
+    drops: [S.replay.muteDrops, S.replay.unmuteDrops],
   };
 
   function setMute(bucket) {
@@ -245,6 +248,7 @@
     else if (bucket === 'c4') volC4 = level;
     else if (bucket === 'announcer') volAnnouncer = level;
     else if (bucket === 'footsteps') volSteps = level;
+    else if (bucket === 'drops') volDrops = level;
     else volUtil = level;
     const key =
       bucket === 'voice'
@@ -257,7 +261,9 @@
               ? 'announcer_volume'
               : bucket === 'footsteps'
                 ? 'footsteps_volume'
-                : 'utility_volume';
+                : bucket === 'drops'
+                  ? 'drops_volume'
+                  : 'utility_volume';
     setPref(key, level).catch((e) => (error = errText(e)));
   }
 
@@ -763,16 +769,18 @@
       getPref('c4_volume').catch(() => null),
       getPref('announcer_volume').catch(() => null),
       getPref('footsteps_volume').catch(() => null),
+      getPref('drops_volume').catch(() => null),
       getPref(SPATIAL_PREF).catch(() => null),
       ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
     ])
-      .then(([v, g, u, c, a, s, sp, ...ms]) => {
+      .then(([v, g, u, c, a, s, dr, sp, ...ms]) => {
         volVoice = prefVolume(v);
         volGuns = prefVolume(g);
         volUtil = prefVolume(u);
         volC4 = prefVolume(c);
         volAnnouncer = prefVolume(a);
         volSteps = prefVolume(s, FOOTSTEPS_VOL_DEFAULT);
+        volDrops = prefVolume(dr);
         spatialMode = prefSpatial(sp);
         mutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(ms[i], b)]));
       })
@@ -939,7 +947,7 @@
         {/if}
       {/if}
     {/if}
-    <!-- The six replay-audio faders: same kvstore keys (and defaults)
+    <!-- The seven replay-audio faders: same kvstore keys (and defaults)
          as the transport's Volume popover — moving one here moves the
          other, and both survive restarts. -->
     <div class="row-between">
@@ -1048,6 +1056,24 @@
           oninput={(e) => setVol('footsteps', e.currentTarget.value)}
         />
         {@render muteButton('footsteps')}
+      </div>
+    </div>
+    <div class="row-between">
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volDropsName}</span>
+        <InfoPopover name={S.settings.volDropsName} text={S.settings.volDropsHint} />
+      </span>
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volDrops * 100)}
+          aria-label={S.settings.volDropsAria}
+          oninput={(e) => setVol('drops', e.currentTarget.value)}
+        />
+        {@render muteButton('drops')}
       </div>
     </div>
     <div class="row-between">

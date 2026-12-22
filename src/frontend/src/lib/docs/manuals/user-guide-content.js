@@ -423,8 +423,9 @@ Mutes and team hiding last only for this replay. They are not saved.
 
 # Sound
 
-The volume button in the transport opens faders for **voice**, **guns**, **utility**, **C4**, **announcer** and
-**footsteps**. Footsteps start muted. The same faders are in **Settings → Audio & voice**, and they are saved.
+The volume button in the transport opens faders for **voice**, **guns**, **utility**, **C4**, **announcer**,
+**footsteps** and **drops**. Footsteps and drops start muted. The same faders are in **Settings → Audio & voice**, and they are saved.
+Drops are the sounds of items landing on the floor (weapons, utility and kits); they are positioned in the world, so they fade with distance when off-screen sound is on.
 Sound effects come from your CS2 install. Voice is decoded as the replay plays. Some demos have no voice.
 
 After a bomb is planted, the bomb countdown plays CS2's default bomb music, timed so it ends on the explosion. Seeking

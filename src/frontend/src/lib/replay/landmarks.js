@@ -91,6 +91,9 @@ export const LANDMARK_KINDS = [
   'extinguish',
   'start_failed',
   'fade_out',
+  // models.EventItemLand (Go const order after EventFadeOut): audio-only
+  // like the fire cues — NO category claims it; sfx.js itemLandCues plays it.
+  'item_land',
   'round_start',
   'round_end',
   'player_connect',
@@ -131,6 +134,11 @@ export const DRAW_KINDS = [
   'bomb_explode',
   'bomb_drop',
   'bomb_pickup',
+  // Item landings (weapon/util/kit impacts on the world; extract/sos.go
+  // itemLandDefs). No landmark category claims the kind and drawBucket gives
+  // it no bucket, so the world layers never draw it; it rides the draw feed for
+  // the audio half only (sfx.js itemLandCues → the drops bus).
+  'item_land',
   // The plant/defuse ATTEMPT lifecycle rides the draw feed so the
   // renderer's progress rings and the sfx cue points see the whole
   // attempt (begin → completion/abort). They bucket into their OWN
