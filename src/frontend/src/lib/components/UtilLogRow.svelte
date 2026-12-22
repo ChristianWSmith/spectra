@@ -181,6 +181,11 @@
     align-items: center;
     gap: 0.25rem;
   }
+  .util-pin.pinned {
+    color: var(--accent);
+    background: var(--accent-12);
+    box-shadow: inset 0 0 0 1px var(--accent-40);
+  }
   .util-dir .codicon {
     display: inline-block;
     font-size: 0.9em;
