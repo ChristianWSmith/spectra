@@ -365,7 +365,8 @@ const stillImg = dialog() && dialog().querySelector('img');
 check('the still shows as an image with the alt text',
   stillImg && stillImg.getAttribute('alt') === ALT && stillImg.getAttribute('src').startsWith('blob:'),
   stillImg ? stillImg.outerHTML : 'no img');
-check('the Render still carries a crosshair over its centre', dialog() && dialog().querySelector('.utility-still-frame .utility-still-cross') !== null);
+// The crosshair is baked into the server's PNG (so saved images carry it), not a DOM overlay.
+check('the Render still has no DOM crosshair overlay (the mark is in the PNG)', dialog() && dialog().querySelector('.utility-still-cross') === null);
 const saveBtn = dialog() && dialog().querySelector('.utility-still-save');
 check('the Save button shows a save codicon before its "Save" label',
   saveBtn && saveBtn.firstElementChild && saveBtn.firstElementChild.classList.contains('codicon-save') && saveBtn.textContent.trim() === 'Save',
