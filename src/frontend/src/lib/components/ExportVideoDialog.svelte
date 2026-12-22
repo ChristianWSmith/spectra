@@ -187,7 +187,6 @@
       <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.score} /><span>{S.exportVideo.overlayScore}</span></label>
       <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.feed} /><span>{S.exportVideo.overlayFeed}</span></label>
       <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.chat} /><span>{S.exportVideo.overlayChat}</span></label>
-      <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.ctrl} /><span>{S.exportVideo.overlayCtrl}</span></label>
       <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.trails} /><span>{S.exportVideo.overlayTrails}</span></label>
     </fieldset>
 

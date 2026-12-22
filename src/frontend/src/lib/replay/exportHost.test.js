@@ -236,7 +236,7 @@ test('the scene takes the export settings, not the live view, and the export vie
   const s = settings({
     skipFreeze: true,
     camera: { mode: 'follow', followSlot: 3 },
-    overlays: { score: false, feed: true, chat: true, ctrl: false, trails: true },
+    overlays: { score: false, feed: true, chat: true, trails: true },
   });
   const h = hostArgs(log, { settings: s, scene: { followCalls } });
   const args = strip(h);

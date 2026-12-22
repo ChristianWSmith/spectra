@@ -12,8 +12,8 @@ import {
   EXPORT_SPEEDS,
   EXPORT_AUDIO_BUCKETS,
   EXPORT_VOLUME_DEFAULT,
+  EXPORT_OVERLAY_TOKENS,
 } from './exportSettings.js';
-import { UI_LAYER_TOKENS } from './uilayers.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
 
 // engine.js and sfx.js pull in the service layer (bindings), so the pins read them through the dir-import hook.
@@ -36,7 +36,7 @@ test('defaults: fps 30, 1080p, skip freeze on, smart camera, cards on, speed 1x'
 
 test('defaults: overlays follow the fresh replay layers (score and feed on, others off)', () => {
   const o = defaultExportSettings().overlays;
-  assert.deepEqual(o, { score: true, feed: true, chat: false, ctrl: false, trails: false });
+  assert.deepEqual(o, { score: true, feed: true, chat: false, trails: false });
 });
 
 test('defaults: audio volume and mutes mirror the replay defaults', () => {
@@ -74,8 +74,8 @@ test('every replay option has a matching export field present in the defaults', 
   for (const { option, path } of REPLAY_OPTION_FIELDS) {
     assert.notEqual(pathGet(s, path), undefined, `${option} -> ${path}`);
   }
-  // Overlays: one field per UI row the replay's popover owns.
-  for (const t of UI_LAYER_TOKENS) {
+  // Overlays: one field per export layer (the control status rows are not exported).
+  for (const t of EXPORT_OVERLAY_TOKENS) {
     assert.ok(REPLAY_OPTION_FIELDS.some((f) => f.path === `overlays.${t}`), `overlay ${t}`);
   }
   // Audio: one volume and one mute per bucket.
@@ -157,7 +157,7 @@ test('serialize writes canonical fields only (drops extras, keeps the overlay to
   const s = { ...defaultExportSettings({ span: { startTick: 0, endTick: 5 } }), extra: 'x' };
   const out = serializeExportSettings(s);
   assert.equal('extra' in out, false);
-  assert.deepEqual(Object.keys(out.overlays), UI_LAYER_TOKENS);
+  assert.deepEqual(Object.keys(out.overlays), EXPORT_OVERLAY_TOKENS);
 });
 
 test('parse falls back per field and never throws on junk', () => {

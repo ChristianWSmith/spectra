@@ -13,7 +13,7 @@
 //   speed        one of EXPORT_SPEEDS (the replay's SPEEDS ladder)
 //   skipFreeze   boolean (default on; the export's own setting)
 //   camera       { mode: 'smart' | 'free' | 'follow', followSlot: int | null }
-//   overlays     { score, feed, chat, ctrl, trails }  booleans (UI_LAYER_TOKENS)
+//   overlays     { score, feed, chat, trails }  booleans (EXPORT_OVERLAY_TOKENS)
 //   playerCards  boolean (theater-mode style card columns)
 //   volume       { voice, guns, utility, c4, announcer, footsteps, drops }
 //                numbers 0..1 (the replay's fader scale)
@@ -25,7 +25,7 @@
 // (empty when valid). It never throws and never returns display text; the
 // dialog maps codes to catalog strings.
 
-import { UI_LAYER_TOKENS, parseUiLayers } from './uilayers.js';
+import { parseUiLayers } from './uilayers.js';
 
 export const EXPORT_RESOLUTIONS = Object.freeze({
   '720p': Object.freeze({ width: 1280, height: 720 }),
@@ -34,6 +34,9 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
 export const EXPORT_FPS = Object.freeze([30, 60]);
 // The replay's transport ladder (engine.js SPEEDS). Pinned equal in the test.
 export const EXPORT_SPEEDS = Object.freeze([0.25, 0.5, 1, 2, 4, 8]);
+// The overlay layers the export draws. The replay's control status rows (the
+// 'ctrl' token) are not drawn by the export, so they have no export setting.
+export const EXPORT_OVERLAY_TOKENS = Object.freeze(['score', 'feed', 'chat', 'trails']);
 export const EXPORT_CAMERA_MODES = Object.freeze(['smart', 'free', 'follow']);
 export const EXPORT_SPATIAL_MODES = Object.freeze(['off', 'attenuated']);
 // The replay's audio buckets, in the volume popover's order. Defaults mirror
@@ -63,14 +66,13 @@ const MUTE_DEFAULT_BY_BUCKET = Object.freeze({
 const MAX_FOLLOW_SLOT = 9;
 
 // Overlay defaults: the replay's fresh-profile layers (score and feed on,
-// chat, ctrl and trails off), read through the same decoder the view uses.
+// chat and trails off), read through the same decoder the view uses.
 function defaultOverlays() {
   const hud = parseUiLayers(null);
   return {
     score: hud.hud.score,
     feed: hud.hud.feed,
     chat: hud.hud.chat,
-    ctrl: hud.hud.ctrl,
     trails: hud.trails,
   };
 }
@@ -116,7 +118,7 @@ export const REPLAY_OPTION_FIELDS = Object.freeze([
   { option: 'skip freeze', path: 'skipFreeze' },
   { option: 'player cards (theater style)', path: 'playerCards' },
   { option: 'spatial audio', path: 'spatialAudio' },
-  ...UI_LAYER_TOKENS.map((t) => ({ option: `overlay: ${t}`, path: `overlays.${t}` })),
+  ...EXPORT_OVERLAY_TOKENS.map((t) => ({ option: `overlay: ${t}`, path: `overlays.${t}` })),
   ...EXPORT_AUDIO_BUCKETS.map((b) => ({ option: `volume: ${b}`, path: `volume.${b}` })),
   ...EXPORT_AUDIO_BUCKETS.map((b) => ({ option: `mute: ${b}`, path: `muted.${b}` })),
 ]);
@@ -156,7 +158,7 @@ export function validateExportSettings(s) {
     bad('camera.followSlot', 'range');
   }
 
-  for (const t of UI_LAYER_TOKENS) {
+  for (const t of EXPORT_OVERLAY_TOKENS) {
     if (!s.overlays || !isBool(s.overlays[t])) bad(`overlays.${t}`);
   }
   for (const b of EXPORT_AUDIO_BUCKETS) {
@@ -177,7 +179,7 @@ export function serializeExportSettings(s) {
       speed: s.speed,
       skipFreeze: s.skipFreeze,
       camera: { mode: s.camera.mode, followSlot: s.camera.followSlot },
-      overlays: Object.fromEntries(UI_LAYER_TOKENS.map((t) => [t, s.overlays[t]])),
+      overlays: Object.fromEntries(EXPORT_OVERLAY_TOKENS.map((t) => [t, s.overlays[t]])),
       playerCards: s.playerCards,
       volume: Object.fromEntries(EXPORT_AUDIO_BUCKETS.map((b) => [b, s.volume[b]])),
       muted: Object.fromEntries(EXPORT_AUDIO_BUCKETS.map((b) => [b, s.muted[b]])),
@@ -219,7 +221,7 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     muted: {},
     spatialAudio: pickOf(r.spatialAudio, (v) => EXPORT_SPATIAL_MODES.includes(v), f.spatialAudio),
   };
-  for (const t of UI_LAYER_TOKENS) out.overlays[t] = pickOf(ov[t], isBool, f.overlays[t]);
+  for (const t of EXPORT_OVERLAY_TOKENS) out.overlays[t] = pickOf(ov[t], isBool, f.overlays[t]);
   for (const b of EXPORT_AUDIO_BUCKETS) {
     out.volume[b] = pickOf(vol[b], isUnit, f.volume[b]);
     out.muted[b] = pickOf(mut[b], isBool, f.muted[b]);
