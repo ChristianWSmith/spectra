@@ -30,7 +30,7 @@ func seedBatchMatch(t *testing.T, f *depsFixture, sha string) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// The analyze stage stamps the match's derivations before the import
-	// flips it to ready (library.go's importer runs analytics.ComputeContextProgress first
+	// flips it to ready (library.go's importer runs analytics.ComputeContextDeferCareer first
 	// and calls SetMatchStatus ready afterwards), so a ready match always
 	// carries current stamps. Without them the read gate refuses the match's
 	// units as AnalysisPending — the events rows' round attribution is
