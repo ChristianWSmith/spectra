@@ -35,6 +35,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { installEsmDirHook } from './esm-dir-hook.mjs';
+import { completeClosure, flatImports } from './copy-closure.mjs';
 
 installEsmDirHook();
 
@@ -182,7 +183,7 @@ const dir = join('.dom-cache', 'sqlconsole');
 mkdirSync(dir, { recursive: true });
 const fileURL = (p) => pathToFileURL(p).href;
 const svelteCompile = (src, filename, out) => {
-  writeFileSync(out, compile(src, { filename, generate: 'client' }).js.code);
+  writeFileSync(out, compile(flatImports(src), { filename, generate: 'client' }).js.code);
 };
 
 // StatusChip is a leaf → local bundle.
@@ -262,6 +263,8 @@ svelteCompile(readFileSync('src/lib/components/SubTabs.svelte', 'utf8'), 'SubTab
 sqlSrc = sqlSrc.split("from '../components/SubTabs.svelte'").join("from './subtabs.js'");
 svelteCompile(sqlSrc, 'SqlConsole.svelte', join(dir, 'sqlconsole-bundle.js'));
 
+// The hand-written files above import their src/lib modules; the closure walk copies what they reach.
+completeClosure({ dir });
 const { mount, unmount } = await import('svelte');
 const mod = await import(pathToFileURL(join(dir, 'sqlconsole-bundle.js')).href);
 const target = document.createElement('div');

@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { completeClosure, copyClosure, flatImports } from './copy-closure.mjs';
 // jsdom driver for the metrics Builder's list UX (owner wave A: the
 // built-in editor load + the origin/format filter groups + the
 // denominator chip; the filter UI is now ONE multi-select; the Type
@@ -379,7 +379,7 @@ copyClosure({
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {
-  const code = compile(src, { filename, generate: 'client' }).js.code;
+  const code = compile(flatImports(src), { filename, generate: 'client' }).js.code;
   writeFileSync(out, code);
   return out;
 };
@@ -518,6 +518,8 @@ svelteCompile(
   join(dir, 'builder-bundle.js'),
 );
 
+// The hand-written files above import their src/lib modules; the closure walk copies what they reach.
+completeClosure({ dir });
 const { mount, unmount } = await import('svelte');
 const mod = await import(pathToFileURL(join(dir, 'builder-bundle.js')).href);
 // The registry the view imports (same URL → same instance — section F

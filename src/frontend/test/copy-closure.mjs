@@ -52,6 +52,15 @@ export function fillServiceStub(scripted, realSrc) {
 
 const outRel = (rel) => (rel.endsWith('.svelte') ? rel.slice(0, -'.svelte'.length) + '.js' : rel);
 
+// flatImports rewrites the src/lib-relative '../' imports of a module the driver compiles into the
+// cache root (dir/<name>.js, not beside its source) to './'. copyClosure keeps each module's src/lib
+// layout under dir, so a root file's '../X' names dir/X: the closure's copy beside it. Left alone,
+// '../X' climbs out of dir to the cache root, where nothing is copied. An import the driver pinned to
+// an absolute URL is not relative and is untouched.
+export function flatImports(text) {
+  return text.replace(/(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])\.\.\/(?!\.\.\/)/g, '$1$2./');
+}
+
 // `present(rel)` (optional) marks a module the driver already wrote into dir: it is left
 // as the driver wrote it and not walked (completeClosure walks every written file itself).
 export function copyClosure({ dir, entries, skip = new Map(), present = () => false }) {
