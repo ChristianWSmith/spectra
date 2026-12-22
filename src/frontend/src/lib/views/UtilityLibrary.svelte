@@ -8,8 +8,8 @@
   // in the route query): the row's fields in the header, and a Render tab and a Replay tab (the
   // Replay tab loops the throw in isolation).
   import * as S from '../strings/index.js';
-  import { loadUtilityPins, errText } from '../services.js';
-  import { toggleUtilPin } from '../utilitypins.svelte.js';
+  import { loadUtilityPins, unpinUtility, errText } from '../services.js';
+  import { refreshUtilPins } from '../utilitypins.svelte.js';
   import { DASH, fmtMs, fmtZeroDash } from '../fmt.js';
   import { utilKindLabel } from '../heatkinds.js';
   import { parseJsonArray } from '../helperdefs.js';
@@ -17,6 +17,7 @@
   import HelpButton from '../components/HelpButton.svelte';
   import DataTable from '../components/DataTable.svelte';
   import Dialog from '../components/Dialog.svelte';
+  import StatusChip from '../components/StatusChip.svelte';
   import UtilityThrowReplay from '../components/UtilityThrowReplay.svelte';
   import { parsePinQuery, pinQuery } from '../replay/utilitywindow.js';
 
@@ -66,9 +67,15 @@
     };
   });
 
+  // Every row here is pinned, so unpin writes the unpin directly (the toggle decides from the shared
+  // set, which this view does not load, and would send an already-pinned row to pin). The shared set
+  // is re-read after, so the throw log rows agree with the store.
   function unpin(p) {
-    toggleUtilPin(p.matchId, p.throwTick, p.thrower, p.kind)
-      .then(() => load(UTILITY_KINDS.includes(kind) ? kind : 'flash'))
+    unpinUtility(p.matchId, p.throwTick, p.thrower, p.kind)
+      .then(() => {
+        refreshUtilPins();
+        load(UTILITY_KINDS.includes(kind) ? kind : 'flash');
+      })
       .catch((e) => (error = errText(e)));
   }
 
@@ -98,10 +105,11 @@
             ? 'undetonated'
             : 'replay',
   );
-  let popTab = $state('render');
+  // The Replay tab is the default: the throw's loop is what the popup is for.
+  let popTab = $state('replay');
 
   function openPin(p) {
-    popTab = 'render';
+    popTab = 'replay';
     nav(`/utility-library/${activeKind}?pin=${pinQuery(p)}`);
   }
   // The row is the open target. Enter and Space open it only when the row itself has focus, so a
@@ -274,12 +282,13 @@
             <dd>{STATE_LABEL[selected.state] || DASH}</dd>
           </div>
         </dl>
+        <button class="btn utility-pin-close" title={S.common.closeLabel} aria-label={S.common.closeLabel} onclick={closePin}>
+          <span class="codicon codicon-close" aria-hidden="true"></span>
+        </button>
       </header>
       <div class="utility-pin-body">
         {#if NOTICE[replayState]}
           <p class="muted" role="status">{NOTICE[replayState]()}</p>
-        {:else if replayState === 'replay'}
-          <p class="muted">{S.utility.popNoLive}</p>
         {/if}
         <div class="tabs" role="tablist" aria-label={S.utility.libTitle}>
           <button type="button" role="tab" class="tab" class:active={popTab === 'render'} aria-selected={popTab === 'render'}
@@ -288,7 +297,9 @@
             onclick={() => (popTab = 'replay')}>{S.utility.popTabReplay}</button>
         </div>
         {#if popTab === 'render'}
-          <p class="muted" role="status">{S.utility.popRenderPending}</p>
+          <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
+            <StatusChip block detail={S.utility.popRenderPending} />
+          </div>
         {:else if replayState === 'replay'}
           {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
             <UtilityThrowReplay
@@ -330,10 +341,24 @@
   }
   .utility-pin-head {
     flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
     padding: 1rem 1.25rem;
     border-bottom: 1px solid var(--border);
   }
+  .utility-pin-close {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .utility-still-pending {
+    display: flex;
+    justify-content: center;
+    padding: 2rem 0;
+  }
   .utility-pin-fields {
+    flex: 1 1 auto;
+    min-width: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: 0.5rem 1rem;

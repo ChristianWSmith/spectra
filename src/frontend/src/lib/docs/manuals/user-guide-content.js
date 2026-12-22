@@ -681,9 +681,10 @@ while it exists; a pin whose match was deleted shows dashes for them.
 A pin reads **Changed since pinned** when a reprocess changed the throw it was made from. Its live values are not joined, so
 they never show a detonation that belongs to a different throw. Unpin a throw with the pin button in the library.
 
-Click a row to open its pinned throw full screen: the row's snapshot and live values sit at the top. The **Render** tab shows a
-still of the throw, and the **Replay** tab loops the throw from 5 seconds before it was thrown to 5 seconds after it detonated,
-with the rest of the match hidden. A stale or deleted pin has no replay.
+Click a row to open its pinned throw full screen: the row's snapshot and live values sit at the top, and **Close** (the X in
+the top right) returns to the library. The **Replay** tab opens first and loops the throw from 5 seconds before it was thrown to
+5 seconds after it detonated, with the rest of the match hidden. The **Render** tab is for a still of the throw, which is being
+prepared. A stale or deleted pin has no replay.
 
 The library has one tab per kind: **Flash**, **Smoke**, **HE**, **Fire** (molotov and incendiary together) and **Decoy**. Each
 tab is its own address (\`#/utility-library/<kind>\`).`,

@@ -1,6 +1,6 @@
 // jsdom driver for the Utility library view (#/utility-library/<kind>) and its pinned-throw
 // detail popup: a row click (or Enter/Space) opens the popup, the popup header carries the row's
-// fields, the Render tab replaces Details, a stale pin shows its notice and no replay, a missing pin shows the snapshot
+// fields, the Replay tab opens first (Render is the still, not yet rendered), a stale pin shows its notice and no replay, a missing pin shows the snapshot
 // with its notice, and a current detonated pin mounts the Replay tab. The view mounts with the
 // real Svelte compiler (the load hook below), and the service is the bindings stand-in.
 //
@@ -161,18 +161,35 @@ check('the match button does not open the popup', !globalThis.__nav.some((h) => 
   JSON.stringify(globalThis.__nav));
 check('the match button still opens its match', globalThis.__nav.includes('/match/7'), JSON.stringify(globalThis.__nav));
 globalThis.__nav = [];
-const writes = () => bindings.callCount('UnpinUtility') + bindings.callCount('PinUtility');
-const writeCalls = writes();
+// Unpin from the library calls UnpinUtility, never PinUtility. The stub refuses a pin the way the
+// store does for an already-pinned throw, so the old toggle path would show that duplicate error.
+bindings.handlers.PinUtility = () => Promise.reject(new Error('this throw is already pinned'));
+const unpinBefore = bindings.callCount('UnpinUtility');
+const pinBefore = bindings.callCount('PinUtility');
 clickEl(bodyRows[0].querySelector('button[aria-label]'));
 await settle();
-check('the unpin button writes through the pin toggle', writes() === writeCalls + 1, String(writes() - writeCalls));
+check('unpinning from the library calls unpinUtility', bindings.callCount('UnpinUtility') === unpinBefore + 1,
+  String(bindings.callCount('UnpinUtility') - unpinBefore));
+check('unpinning from the library never calls pinUtility', bindings.callCount('PinUtility') === pinBefore,
+  String(bindings.callCount('PinUtility') - pinBefore));
+check('unpinning from the library shows no "already pinned" error',
+  !(target.querySelector('.error') && target.querySelector('.error').textContent.includes('already pinned')),
+  target.querySelector('.error') ? target.querySelector('.error').textContent : '');
 check('the unpin button does not open the popup', !globalThis.__nav.some((h) => h.includes('?pin=')),
   JSON.stringify(globalThis.__nav));
+delete bindings.handlers.PinUtility;
 
 // 2. A current pin opens the popup: the clicked row's info is in the header, no Details tab,
 // and the popup is fullscreen (its panel carries the utility-pin-panel class).
 await show({ pin: `7:500:${THROWER}` });
 check('a current pin in the route opens the popup', dialog() !== null);
+const closeBtn = dialog() && dialog().querySelector('header button[aria-label="Close"]');
+globalThis.__nav = [];
+if (closeBtn) clickEl(closeBtn);
+await settle();
+check('the close X closes the popup (navigates to the library without a pin)',
+  globalThis.__nav.includes(`/utility-library/flash`), JSON.stringify(globalThis.__nav));
+await show({ pin: `7:500:${THROWER}` });
 const fieldText = dialog() ? dialog().textContent : '';
 const head = dialog() && dialog().querySelector('header');
 check('the header carries the row info: thrower, map, zone, round and throw tick',
@@ -182,11 +199,19 @@ check('the popup has no kind chip', dialog() && dialog().querySelector('.chip') 
 check('the popup panel is the fullscreen utility-pin panel', dialog() && dialog().classList.contains('utility-pin-panel'));
 check('a current pin shows its live damage as a dash (no damage stored)', fieldText.includes('—'));
 check('there is no Details tab', tabButton('Details') === undefined);
-check('the Render tab is first and selected', tabButton('Render')?.getAttribute('aria-selected') === 'true');
+check('the Replay tab is first and selected by default', tabButton('Replay')?.getAttribute('aria-selected') === 'true');
+const popTabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((b) => b.textContent.trim()).join('|');
+check('the popup keeps its Render|Replay tab order', dialog() && popTabs() === 'Render|Replay', dialog() ? popTabs() : 'no dialog');
+check('the popup has a close X in its header', dialog() && dialog().querySelector('header button[aria-label="Close"]') !== null);
+check('the removed "Live values read as dashes" text is absent',
+  dialog() && !dialog().textContent.includes('Live values read as dashes'));
 if (tabButton('Render')) clickEl(tabButton('Render'));
 await settle();
-check('the Render tab says a still is not available yet',
-  dialog() && dialog().textContent.includes('A still of this throw is not available yet.'), dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
+check('the Render tab shows a progress indicator, not only text',
+  dialog() && dialog().querySelector('.utility-still-pending .chip-ring') !== null && dialog().querySelector('.utility-still-pending .chip-detail') !== null,
+  dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
+check('the Render tab progress caption is sentence case',
+  dialog() && dialog().querySelector('.chip-detail') && dialog().querySelector('.chip-detail').textContent.trim() === 'Rendering the still…');
 check('the Render tab mounts no replay canvas', dialog() && dialog().querySelector('canvas') === null);
 
 // 3. A stale pin shows its notice and no replay.
