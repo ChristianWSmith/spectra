@@ -1500,7 +1500,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   let utilMuted = false;
   let c4Muted = false;
   let annMuted = false;
-  let stepMuted = true; // footsteps ship MUTED (session-only, never persisted)
+  let stepMuted = true; // footsteps ship MUTED (the starting mute comes from MUTE_DEFAULTS)
 
   const buffers = new Map(); // name → AudioBuffer[] (manifest order)
   // The manifest's name → URLs map (set by preload): the cue-order prioritize
@@ -2510,9 +2510,8 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       applyGains();
     },
     // setMuted(bucket, m) — 'guns' | 'utility' | 'c4' | 'announcer' |
-    // 'footsteps';
-    // session-only (the
-    // popover's toggles are not persisted, unlike the faders). An
+    // 'footsteps'. The engine only holds the flag; the popover persists
+    // the toggle under its MUTE_PREFS key (like the faders). An
     // unknown bucket is ignored on purpose — it never silently mutes a
     // different bus.
     setMuted(bucket, m) {

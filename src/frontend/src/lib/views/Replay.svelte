@@ -291,8 +291,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // default its pref read uses). The bus starts muted (startMutes.footsteps), and
   // the mute, never the fader, silences it.
   let uiStepsVol = $state(FOOTSTEPS_VOL_DEFAULT);
-  // The mutes. The popover toggles them for THIS replay only; every engine starts from the saved
-  // starting mutes (startMutes: Settings > Audio & voice, read with the volume prefs in load()).
+  // The bottom-bar mutes (guns, utility, C4, announcer, footsteps, voice mute-all) persist: each
+  // toggle writes its MUTE_PREFS key, the same key Settings > Audio & voice reads, and load() reads
+  // them back as the starting mutes (startMutes). Per-player and team voice mutes stay session-only.
   // Footsteps start muted by default, as before.
   let startMutes = { ...MUTE_DEFAULTS };
   // Spatial audio mode (Settings > Audio & voice): 'off' (default, today's audio) or 'attenuated'.
@@ -4007,7 +4008,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // no-op); the guns/utility/C4/announcer/footsteps rows keep working
   // either way.
   function toggleVoiceMuteAll() {
-    voiceEngine?.setMutedAll(!uiVoiceMutedAll);
+    if (!voiceEngine) return;
+    const next = !uiVoiceMutedAll;
+    voiceEngine.setMutedAll(next);
+    persistMute('voice', next);
   }
 
   // Volume popover faders: `input` applies live (the engine gains follow
@@ -4068,31 +4072,41 @@ import { copyText as copyClipboard } from '../clipboard.js';
     setPref(VOL_KEYS[bucket], level).catch((e) => (sfxErr = errText(e)));
   }
 
-  // The popover's mutes are for this replay only: they live on the sfx engine and
-  // reset to the saved starting mutes with it. Settings is never written here.
+  // The popover's mutes flip the sfx engine and persist the new state under the MUTE_PREFS key
+  // (the same key Settings reads), so the next replay opens with it. Per-player and team mutes
+  // are not on this path.
+  function persistMute(bucket, m) {
+    setPref(MUTE_PREFS[bucket], m).catch((e) => (sfxErr = errText(e)));
+  }
+
   function toggleGunsMute() {
     uiGunsMuted = !uiGunsMuted;
     sfx?.setMuted('guns', uiGunsMuted);
+    persistMute('guns', uiGunsMuted);
   }
 
   function toggleUtilMute() {
     uiUtilMuted = !uiUtilMuted;
     sfx?.setMuted('utility', uiUtilMuted);
+    persistMute('utility', uiUtilMuted);
   }
 
   function toggleC4Mute() {
     uiC4Muted = !uiC4Muted;
     sfx?.setMuted('c4', uiC4Muted);
+    persistMute('c4', uiC4Muted);
   }
 
   function toggleAnnouncerMute() {
     uiAnnouncerMuted = !uiAnnouncerMuted;
     sfx?.setMuted('announcer', uiAnnouncerMuted);
+    persistMute('announcer', uiAnnouncerMuted);
   }
 
   function toggleStepsMute() {
     uiStepsMuted = !uiStepsMuted;
     sfx?.setMuted('footsteps', uiStepsMuted);
+    persistMute('footsteps', uiStepsMuted);
   }
 
   // The trigger reads "warn" only when EVERY audible category is muted —
