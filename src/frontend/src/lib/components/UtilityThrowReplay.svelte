@@ -4,14 +4,15 @@
   // createRenderer, pushWorldToRenderer) over the match's replay stages, read-only: Replay.svelte
   // is not touched. The window is LOOP_SECS before the throw to LOOP_SECS after detonation
   // (utilitywindow.js); the renderer's own presence gate draws only the thrower, and the world is
-  // narrowed to this throw's rows, so the rest of the match stays hidden.
+  // narrowed to this throw's rows, so the rest of the match stays hidden. The camera follows the
+  // thrower until the throw tick, then the utility's flight until the loop end (utilityFollowTarget).
   import { onMount } from 'svelte';
   import * as S from '../strings/index.js';
   import { replayStages } from '../replay/preload.js';
   import { createEngine } from '../replay/engine.js';
   import { createRenderer } from '../replay/renderer.js';
   import { pushWorldToRenderer } from '../replay/world.js';
-  import { utilityThrowWindow, isolateWorld } from '../replay/utilitywindow.js';
+  import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget } from '../replay/utilitywindow.js';
   import { normTickRate } from '../fmt.js';
   import { errText } from '../services.js';
 
@@ -26,6 +27,11 @@
 
   let engine = null;
   let renderer = null;
+  // The camera's follow state: the thrower's slot until the throw, then the utility's flight (no
+  // slot followed, the renderer's point follow). followUtility mirrors which of the two is set;
+  // null until the first applyFollow, so the thrower is always followed from the start.
+  let follow = null;
+  let followUtility = null;
   let offChange = null;
   let ro = null;
   let live = true;
@@ -43,8 +49,11 @@
     offChange = null;
     if (ro) ro.disconnect();
     ro = null;
+    if (renderer) renderer.setFollowPoint(null);
     if (renderer) renderer.destroy();
     renderer = null;
+    follow = null;
+    followUtility = null;
     if (engine) engine.destroy();
     engine = null;
   }
@@ -81,9 +90,20 @@
       renderer.setSlotPresence((s) => s === slot);
       renderer.setCameraPresence((s) => s === slot);
       renderer.setCameraMode('smart');
-      pushWorldToRenderer(renderer, isolateWorld(world, { from: win.from, to: win.to, thrower: String(thrower) }), null);
+      const iso = isolateWorld(world, { from: win.from, to: win.to, thrower: String(thrower) });
+      pushWorldToRenderer(renderer, iso, null);
+      // No flight track for this throw: the thrower stays followed for the whole loop.
+      const flight = utilityFlightTrack(iso && iso.tracks, throwTick);
+      const loop = { throwTick, to: win.to };
+      follow = { slot, flight, loop };
+      if (flight) renderer.setFollowPoint((t) => {
+        const f = utilityFollowTarget(flight, loop, t);
+        return f.kind === 'point' ? f : null;
+      });
+      applyFollow(win.from);
       offChange = engine.onChange((st) => {
         playing = st.playing;
+        applyFollow(st.tick);
         renderer.requestDraw();
       });
       if (stageEl) {
@@ -98,6 +118,17 @@
       errorText = errText(e);
       status = 'error';
     }
+  }
+
+  // applyFollow(tick): the thrower's slot before the throw, the utility's flight from the throw to
+  // the loop end. Switches only on a change (engine.setFollow emits, so the flag is set first).
+  // The loop wrapping back before the throw hands the camera back to the thrower.
+  function applyFollow(tick) {
+    if (!engine || !follow) return;
+    const want = follow.flight ? utilityFollowTarget(follow.flight, follow.loop, tick).kind === 'point' : false;
+    if (want === followUtility) return;
+    followUtility = want;
+    engine.setFollow(want ? null : follow.slot);
   }
 
   function toggle() {
