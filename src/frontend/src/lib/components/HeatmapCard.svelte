@@ -9,7 +9,7 @@
   import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, onAssetsChanged } from '../services.js';
   import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
-  import { loadMapPack } from './mapxform.js';
+  import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
 import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   import { untrack } from 'svelte';
   import { zoneOutlines } from './zonefootprint.js';
@@ -138,7 +138,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // reads the tick, so one bounded meta.json round follows per announcement.
   let packTick = $state(0);
   $effect(() => {
-    const off = onAssetsChanged(() => packTick++);
+    const off = onAssetsChanged(() => {
+      invalidateCachedMapPacks();
+      packTick++;
+    });
     return () => off?.();
   });
   // The map's ACTIVE zone set as zone meta (subscribeActiveZones): the zones come from the set, never the pack.
@@ -185,7 +188,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
         return;
       }
       packTried = false;
-      loadMapPack(m).then((p) => {
+      loadCachedMapPack(m).then((p) => {
         if (isCurrent()) {
           pack = p;
           packTried = true;

@@ -119,3 +119,56 @@ export async function loadMapPack(map) {
   }
   return null;
 }
+
+// Per-map cache of loadMapPack's promise, for the panels that mount often
+// (ZonesRadar, HeatmapCard): a remount of the same map reuses the parsed pack
+// instead of re-reading meta.json. A null or rejected load is dropped at once,
+// so the next call retries. Every consumer calls invalidateCachedMapPacks()
+// from its onAssetsChanged listener (the pack files are written by the
+// extractor and announced there), before it bumps its own packTick.
+const packCache = new Map();
+
+export function loadCachedMapPack(map) {
+  if (!map) return Promise.resolve(null);
+  const hit = packCache.get(map);
+  if (hit) return hit;
+  const p = loadMapPack(map);
+  packCache.set(map, p);
+  const drop = () => {
+    if (packCache.get(map) === p) packCache.delete(map);
+  };
+  p.then((v) => {
+    if (!v) drop();
+  }, drop);
+  return p;
+}
+
+export function invalidateCachedMapPacks() {
+  packCache.clear();
+}
+
+// Decoded radar images, per URL (the same Image source the radar always drew:
+// no resampling, no re-encode). Cleared with the pack cache on the same signal,
+// since an extraction can rewrite the file behind an unchanged URL. A failed
+// decode is dropped so a retry decodes again.
+const radarImages = new Map();
+
+export function loadRadarImage(src) {
+  const hit = radarImages.get(src);
+  if (hit) return hit;
+  const img = new Image();
+  img.src = src;
+  const p = img.decode().then(
+    () => img,
+    (e) => {
+      if (radarImages.get(src) === p) radarImages.delete(src);
+      throw e;
+    },
+  );
+  radarImages.set(src, p);
+  return p;
+}
+
+export function invalidateRadarImages() {
+  radarImages.clear();
+}

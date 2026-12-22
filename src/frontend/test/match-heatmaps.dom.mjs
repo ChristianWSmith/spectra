@@ -827,6 +827,10 @@ console.log('I. a zone-set change re-runs the open region list exactly once; a c
 // pack (the no-event control).
 console.log("J. an assets announcement reloads the card's pack exactly once");
 {
+  // The pack is cached per map (mapxform loadCachedMapPack) and earlier sections
+  // mounted this same map: start from an empty cache so the mount below is a fresh read.
+  const { invalidateCachedMapPacks } = await import(pathToFileURL(join(dir, 'components', 'mapxform.js')).href);
+  invalidateCachedMapPacks();
   const fireAssets = () => {
     for (const cb of [...(globalThis.__assets || [])]) {
       try {
