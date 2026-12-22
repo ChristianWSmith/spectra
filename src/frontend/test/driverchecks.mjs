@@ -850,7 +850,10 @@ export const EXPECTED = {
   // library 200 → 209 (2026-11-18, floor re-pin): measured by a full
   // probe run — the floor had lagged the sections the drivers gained
   // since the last re-pin.
-  'library.dom.mjs': 209,
+  // library 209 → 270 (2026-12-22, job-row section U): the measured count. Section U adds
+  // three pins (a running row on a live queued stage reads parsing, the newest point shows,
+  // analyze_wait keeps its label); the floor had lagged the sections added since 209.
+  'library.dom.mjs': 270,
   // map-pack-prompt 48 → 43 (2026-11-17, w29 — close-on-extract): −5.
   // The accept legs went 24 → 19: the popup's progress-display pins
   // (StatusChip block shown, the per-step details text, the family

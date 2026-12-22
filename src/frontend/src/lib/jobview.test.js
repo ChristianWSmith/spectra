@@ -94,3 +94,80 @@ test('isTerminalJob: done, failed and cancelled are terminal; queued and running
   for (const s of ['done', 'failed', 'cancelled']) assert.equal(isTerminalJob(s), true, s);
   for (const s of ['queued', 'running']) assert.equal(isTerminalJob(s), false, s);
 });
+
+test('liveJobView: a live point without progress keeps the list progress; one without a stage keeps the list stage', () => {
+  const j = listed({ status: 'running', stage: 'parse', progress: 0.3 });
+  const v = liveJobView(j, { stage: '', stagePoint: 0.2 });
+  assert.equal(v.progress, 0.3, 'no live progress → the list progress stands');
+  assert.equal(v.stage, 'parse', 'no live stage → the list stage stands');
+  assert.equal(v.stagePoint, 0.2);
+});
+
+test('liveJobView: a live point with no stage does not promote a queued list row to running', () => {
+  const j = listed({ status: 'queued', stage: 'queued' });
+  assert.equal(liveJobView(j, { stage: '', progress: 0, stagePoint: 0 }).status, 'queued');
+});
+
+test('liveJobView: a live stage of queued on a list-running row keeps running (the list status is not downgraded)', () => {
+  const j = listed({ status: 'running', stage: 'parse' });
+  const v = liveJobView(j, { stage: 'queued', progress: 0, stagePoint: 0 });
+  assert.equal(v.status, 'running');
+  assert.equal(v.stage, 'queued', 'the stage overlay is still the live stage');
+});
+
+test('liveJobView: a terminal list status is never overlaid, live or finished', () => {
+  for (const s of ['done', 'failed', 'cancelled']) {
+    const j = listed({ status: s, stage: 'store' });
+    assert.equal(liveJobView(j, { stage: 'analyze', progress: 0.5, stagePoint: 0.5 }).status, s, `live ${s}`);
+    assert.equal(liveJobView(j, { stage: 'analyze', progress: 0.5, stagePoint: 0.5 }, true).status, s, `finished ${s}`);
+  }
+});
+
+test('liveJobView: the overlay leaves the list row object itself unchanged', () => {
+  const j = listed({ status: 'queued', stage: 'queued' });
+  liveJobView(j, { stage: 'hash', progress: 0.05, stagePoint: 0.1 });
+  assert.equal(j.status, 'queued');
+  assert.equal(j.stage, 'queued');
+});
+
+test('retainFinished: a job that was never in the live snapshot is not retained', () => {
+  const next = retainFinished(new Map(), new Map(), new Map([[5, { stage: 'parse', progress: 0.1, stagePoint: 0.1 }]]));
+  assert.equal(next.size, 0, 'a job that appeared and never left the snapshot is not finished');
+});
+
+test('retainFinished: the last point before job-done is the one kept (the trailing point shows, not an earlier one)', () => {
+  // Two snapshots before the job leaves: the bar must hold the newer point, not the first.
+  let finished = new Map();
+  const s1 = new Map([[7, { stage: 'store', progress: 0.5, stagePoint: 0.2 }]]);
+  const s2 = new Map([[7, { stage: 'store', progress: 0.8, stagePoint: 0.9 }]]);
+  finished = retainFinished(finished, new Map(), s1);
+  finished = retainFinished(finished, s1, s2);
+  finished = retainFinished(finished, s2, new Map());
+  assert.deepEqual(finished.get(7), { stage: 'store', progress: 0.8, stagePoint: 0.9 });
+});
+
+test('retainFinished: a retained point with its job absent from both snapshots is carried unchanged', () => {
+  const kept = { stage: 'analyze', progress: 0.99, stagePoint: 1 };
+  const next = retainFinished(new Map([[7, kept]]), new Map(), new Map());
+  assert.equal(next.get(7), kept);
+});
+
+test('settleFinished: an empty retained set is returned as is (no allocation)', () => {
+  const empty = new Map();
+  assert.equal(settleFinished(empty, [listed({ status: 'running' })]), empty);
+});
+
+test('settleFinished: a failed or cancelled list row settles the retained point too', () => {
+  const finished = new Map([[7, { stage: 'parse', progress: 0.4, stagePoint: 0.4 }]]);
+  assert.equal(settleFinished(finished, [listed({ id: 7, status: 'failed' })]).size, 0);
+  assert.equal(settleFinished(finished, [listed({ id: 7, status: 'cancelled' })]).size, 0);
+});
+
+test('chipStage: a missing or non-numeric point keeps the stage name, even for analyze', () => {
+  assert.equal(chipStage('analyze', null), 'analyze');
+  assert.equal(chipStage('analyze', '1'), 'analyze', 'a string point is not a fraction');
+});
+
+test('chipStage: a point past 1 is still the finishing dwell', () => {
+  assert.equal(chipStage('analyze', 1.5), 'finishing');
+});

@@ -398,3 +398,28 @@ test('zero-width stages fold into their phase: decompress reads as parse, analyz
   assert.equal(last.stage, 'analyze');
   assert.equal(last.progress, 0);
 });
+
+test('a held job beside a running job leaves the running job’s point intact (a hold is not a determinate source)', () => {
+  fire('spectra:job-progress', { jobId: 1, stage: 'store', progress: 0.6, stagePoint: 0.6 });
+  assert.equal(last.progress, 0.6);
+  fire('spectra:work-hold', 1);
+  assert.equal(last.hold, 1, 'the held count rides the snapshot');
+  assert.equal(last.progress, 0.6, 'the running job keeps its determinate point beside the hold');
+  assert.equal(last.stage, 'store');
+  fire('spectra:work-hold', 0);
+  fire('spectra:job-done', { jobId: 1 });
+});
+
+test('analyze_wait folds into analyze with its own point, not only at zero', () => {
+  fire('spectra:job-progress', { jobId: 1, stage: 'analyze_wait', progress: 0.5, stagePoint: 0.5 });
+  assert.equal(last.stage, 'analyze');
+  assert.equal(last.progress, 0.5, 'the fold keeps the stage point');
+  fire('spectra:job-done', { jobId: 1 });
+});
+
+test('decompress folds into parse and, without a stage point, the job-wide progress drives the bar', () => {
+  fire('spectra:job-progress', { jobId: 1, stage: 'decompress', progress: 0.3 });
+  assert.equal(last.stage, 'parse');
+  assert.equal(last.progress, 0.3, 'no stagePoint on an old payload → the job-wide point');
+  fire('spectra:job-done', { jobId: 1 });
+});
