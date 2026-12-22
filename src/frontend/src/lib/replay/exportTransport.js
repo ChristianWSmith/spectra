@@ -1,0 +1,42 @@
+// exportTransport — the real transport for exportDriver.js.
+//
+// Session control goes through the ExportService bindings (StartExport,
+// FinishExport, CancelExport). The WebM bytes do not cross the bindings: each
+// chunk is a raw POST to /api/export/session/<id>/chunk?index=N (the Go route
+// handleExportChunk). The driver calls start() once, chunk() in index order,
+// then finish() or cancel().
+//
+// Kept apart from exportDriver.js so the driver stays testable without the
+// bindings. A failed chunk POST throws with the server's message; the driver
+// then cancels the session.
+
+import { StartExport, FinishExport, CancelExport } from '../../../bindings/github.com/ChristianWSmith/spectra/exportservice.js';
+
+export function createExportTransport({ fetchImpl = globalThis.fetch, bindings = { StartExport, FinishExport, CancelExport } } = {}) {
+  return {
+    start() {
+      return bindings.StartExport();
+    },
+
+    async chunk(id, index, bytes) {
+      const url = `/api/export/session/${encodeURIComponent(id)}/chunk?index=${index}`;
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: bytes,
+      });
+      if (!res.ok) {
+        const msg = (await res.text().catch(() => '')).trim();
+        throw new Error(`export chunk ${index} rejected (${res.status}): ${msg || res.statusText}`);
+      }
+    },
+
+    finish(id, dest) {
+      return bindings.FinishExport(id, dest);
+    },
+
+    cancel(id) {
+      return bindings.CancelExport(id);
+    },
+  };
+}
