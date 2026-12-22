@@ -10,6 +10,7 @@
   //   tick    — the assets tick that suffixes the art's URL (a first-run extraction writes the file)
   //   pressed — null for a plain button; true/false for a toggle's aria-pressed state
   //   counts  — optional snippet under the name (the Maps directory's match and round counts)
+  //   showName — false for a logo-only tile: no visible name, so the button's accessible name is its title
   let {
     map,
     logo = null,
@@ -18,6 +19,7 @@
     title = undefined,
     onclick = () => {},
     counts = null,
+    showName = true,
   } = $props();
 </script>
 
@@ -26,12 +28,13 @@
   class="btn maps-tile"
   class:maps-tile-off={pressed === false}
   aria-pressed={pressed ?? undefined}
+  aria-label={showName ? undefined : title}
   {title}
   style={`background-image: url('/api/mappack/${map}/loading.png?v=${tick}')`}
   {onclick}
 >
   {#if logo}<img src={logo} alt="" class="maps-logo" />{/if}
-  <span class="maps-name">{map}</span>
+  {#if showName}<span class="maps-name">{map}</span>{/if}
   {#if counts}{@render counts()}{/if}
 </button>
 
