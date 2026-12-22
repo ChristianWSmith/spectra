@@ -330,6 +330,51 @@ func TestMapHeatmapEventsMatchesMapRaster(t *testing.T) {
 	}
 }
 
+// TestMatchHeatmapEventsOneMatch: the match list read covers one match only.
+// Its kill rows are the pooled kill rows of the fixture split by match, and an
+// unanalysed (not ready) match gives an empty list, not an error.
+func TestMatchHeatmapEventsOneMatch(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	ms := &MatchService{st: st}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	all := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	pooled, err := heatEventList(st, ids, "kills", all, huge, 1000, 0)
+	if err != nil {
+		t.Fatalf("pooled list: %v", err)
+	}
+	sum := 0
+	for _, id := range ids {
+		list, err := ms.GetMatchHeatmapEvents(id, "kills", all, huge, 1000, 0)
+		if err != nil {
+			t.Fatalf("match %d list: %v", id, err)
+		}
+		if list.Total == 0 {
+			t.Fatalf("match %d: expected kill rows", id)
+		}
+		for _, r := range list.Rows {
+			if r.Kind != "kills" || r.MatchID != id {
+				t.Fatalf("match %d: row %+v", id, r)
+			}
+		}
+		sum += list.Total
+	}
+	if sum != pooled.Total {
+		t.Fatalf("per-match totals sum to %d, pooled kills are %d", sum, pooled.Total)
+	}
+
+	unanalysed, err := st.CreateMatchRow("/d-unanalysed.dem", "unanalysed", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	empty, err := ms.GetMatchHeatmapEvents(unanalysed, "kills", all, huge, 1000, 0)
+	if err != nil {
+		t.Fatalf("unanalysed match must not error: %v", err)
+	}
+	if empty.Total != 0 || len(empty.Rows) != 0 {
+		t.Fatalf("unanalysed match: want an empty list, got total=%d rows=%d", empty.Total, len(empty.Rows))
+	}
+}
+
 // TestHeatEventsGrenadePairing: a grenade row carries the throw log's fields of
 // its paired grenade. A throw row carries its detonation's point and z and the
 // blast stats (flash ms, affected); a detonation row carries the paired throw's
