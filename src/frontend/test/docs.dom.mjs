@@ -123,6 +123,8 @@ const searchBox = () => q('.doc-search');
 const stripSel = '.doc-panel [role="tablist"] .tab';
 const activeIdx = () => $$(stripSel).findIndex((b) => b.classList.contains('active'));
 const curDoc = () => docs[activeIdx()];
+// A tab's strip index, by id: a tab added to the strip (the Utility library, fe5a7d03) shifts every later index.
+const tabAt = (id) => docs.findIndex((d) => d.id === id);
 const tabOf = (sectionId) => docs.find((d) => d.sections.some((s) => s.id === sectionId));
 const titleOf = (sectionId) => tabOf(sectionId).sections.find((s) => s.id === sectionId).title;
 const headingOf = (sectionId) => q('#' + registry.sectionAnchor(tabOf(sectionId).id, sectionId));
@@ -168,10 +170,11 @@ const needle = (() => {
   }
   return '';
 })();
-// The cross-tab needle: matches EXACTLY three tabs — match (2), metric-builder (7),
-// analysis-primitives (8) — so every boundary in section E skips empty tabs, and the open tab
+// The cross-tab needle: matches EXACTLY three tabs — match (2), metric-builder (8),
+// analysis-primitives (9) — so every boundary in section E skips empty tabs, and the open tab
 // (Overview) has none of it, so typing it exercises the query-advance rule.
 const eNeedle = 'threshold';
+// Pinned against the 12-tab strip (the Utility library tab sits at index 5): the hits are at 2, 8 and 9.
 const ePattern = docs
   .map((d) => (d.sections.some((s) => ((s.title || '') + ' ' + (s.blocks || '')).toLowerCase().includes(eNeedle)) ? '1' : '0'))
   .join('');
@@ -247,7 +250,7 @@ check('the Builder ? target opens on the Metric builder tab', curDoc().id === 'm
 layoutHeadings();
 globalThis.__set({ section: 'worked-examples', token: 3 });
 await settle();
-const workedIdx = docs[7].sections.findIndex((s) => s.id === 'worked-examples');
+const workedIdx = docs[tabAt('metric-builder')].sections.findIndex((s) => s.id === 'worked-examples');
 check(
   'a same-tab request re-targets and scrolls to it',
   tocCurrent()?.textContent === titleOf('worked-examples') && body().scrollTop === workedIdx * 500 - 8,
@@ -272,7 +275,7 @@ check('the find buttons are on', !q('.doc-find-btn')?.disabled);
 check('a needle the open tab matches starts in that tab — no advance', activeIdx() === 0, String(activeIdx()));
 
 console.log('E. cross-tab search: one cursor over every tab, empty tabs skipped, both directions');
-check('the cross-tab needle matches exactly three tabs (pinned data)', ePattern === '00100001100', ePattern);
+check('the cross-tab needle matches exactly three tabs (pinned data)', ePattern === '001000001100', ePattern);
 await type(eNeedle);
 check('a needle the open tab does not match advances to the first tab that does', activeIdx() === 2, `tab ${activeIdx()}`);
 check('the first match of that tab is current', currentHit() === 0, String(currentHit()));
@@ -281,13 +284,13 @@ key(searchBox(), 'Enter');
 await settle();
 check(
   'a step past the last match lands on the NEXT matching tab (empty tabs skipped)',
-  activeIdx() === 7 && currentHit() === 0,
+  activeIdx() === tabAt('metric-builder') && currentHit() === 0,
   `tab ${activeIdx()}, match ${currentHit()}`,
 );
-check('the contents list shows the new tab\'s sections', tocItems().length === docs[7].sections.length, String(tocItems().length));
+check('the contents list shows the new tab\'s sections', tocItems().length === docs[tabAt('metric-builder')].sections.length, String(tocItems().length));
 key(searchBox(), 'Enter');
 await settle();
-check('the following boundary keeps walking to the next matching tab', activeIdx() === 8 && currentHit() === 0, `tab ${activeIdx()}`);
+check('the following boundary keeps walking to the next matching tab', activeIdx() === tabAt('analysis-primitives') && currentHit() === 0, `tab ${activeIdx()}`);
 mockMarks();
 const t8 = hitMarks();
 check('the landing tab holds several matches to step through', t8.length > 1, String(t8.length));
@@ -307,7 +310,7 @@ key(searchBox(), 'Enter', true);
 await settle();
 check(
   'a step back past the first match lands on the PREVIOUS matching tab\'s LAST match',
-  activeIdx() === 8 && currentHit() === hitMarks().length - 1,
+  activeIdx() === tabAt('analysis-primitives') && currentHit() === hitMarks().length - 1,
   `tab ${activeIdx()}, match ${currentHit()}/${hitMarks().length}`,
 );
 await stepToEnd(-1);
@@ -316,7 +319,7 @@ key(searchBox(), 'Enter', true);
 await settle();
 check(
   'a step back past the first match wraps to the previous matching tab',
-  activeIdx() === 7 && currentHit() === 0,
+  activeIdx() === tabAt('metric-builder') && currentHit() === 0,
   `tab ${activeIdx()}, match ${currentHit()}`,
 );
 check('the sheet stays open while stepping', !!q('.doc-panel'));
