@@ -28,6 +28,7 @@
   // replay's data bundle, warmed in the BACKGROUND from this screen.
   import { preloadReplay } from '../replay/preload.js';
   import PendingDot from '../components/PendingDot.svelte';
+  import { bumpResizeProbe } from '../resizeprobe.js';
 
   // routeTab: the deep-linked tab from App's route (#/match/:id/<slug> —
   // every tab is deep-linkable, see MATCH_TABS in lib/router.js); '' for
@@ -117,7 +118,10 @@
   }
   $effect(() => {
     if (!headerEl || !logoSlot) return;
-    const ro = new ResizeObserver(() => measureLogo());
+    const ro = new ResizeObserver(() => {
+      bumpResizeProbe('match.observer');
+      measureLogo();
+    });
     ro.observe(headerEl);
     ro.observe(logoSlot);
     window.addEventListener('resize', measureLogo);

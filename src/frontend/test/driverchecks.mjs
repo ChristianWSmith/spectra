@@ -1878,6 +1878,7 @@ export const EXPECTED = {
   // start (defaults when absent), and the popup control changes only its own pref (a plain run:
   // 31 ok lines, exit 0, no FAIL/UNCAUGHT).
   'utility-replay-audio.dom.mjs': 31,
+  'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

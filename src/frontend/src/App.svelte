@@ -829,7 +829,17 @@
       {#key warmPlacements}
       {#if keptMatch > 0}
         {@const onMatch = viewRoute && viewRoute.name === 'match' && viewRoute.id === keptMatch}
-        <div class="kept-match" style:display={onMatch ? 'contents' : 'none'}>
+        <!-- Off the match route the wrapper keeps its layout (warm-hidden: visibility hidden,
+             out of flow, pointer-events none), not display none: a display toggle would take
+             every chart and box in the match to zero size and back on each switch, and each
+             one re-renders. inert + aria-hidden keep its controls out of focus and the a11y tree. -->
+        <div
+          class="kept-match"
+          class:warm-hidden={!onMatch}
+          inert={!onMatch}
+          aria-hidden={onMatch ? undefined : 'true'}
+          style:display={onMatch ? 'contents' : null}
+        >
           <Match id={keptMatch} routeTab={onMatch ? viewRoute.tab || '' : ''} routeSub={onMatch ? viewRoute.sub || '' : ''} routeRound={onMatch && viewRoute.query ? viewRoute.query.round ?? null : null} routeKinds={onMatch && viewRoute.query ? viewRoute.query.kinds ?? null : null} {nav} {openDocs} expandReplay={matchExpand} />
         </div>
       {/if}
