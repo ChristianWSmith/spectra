@@ -725,9 +725,10 @@ func TestLifecycleTransitionReturnsBeforeItsCommit(t *testing.T) {
 					t.Fatalf("DeleteMatchData: %v", err)
 				}
 			},
-			// The delete and the career-rollup refresh it enqueues behind
-			// itself: two ops, neither applied when the call returns.
-			pending: 2,
+			// The delete is the one queued op: its career-rollup refresh is
+			// owed, not enqueued (the dirty set, analytics.go flushCareer),
+			// so the call returns with just the delete pending.
+			pending: 1,
 			raw: func(t *testing.T, s *Store) {
 				if n := rawCount(t, s, `SELECT COUNT(*) FROM matches`); n != 1 {
 					t.Fatalf("raw match rows = %d, want 1 (the delete has not run)", n)
@@ -738,7 +739,7 @@ func TestLifecycleTransitionReturnsBeforeItsCommit(t *testing.T) {
 					t.Fatalf("ListMatches = %v (%v), want none", sums, err)
 				}
 				// The delete's fence settled the delete; the refresh it
-				// left behind writes player_career, so it takes its own.
+				// left owed writes player_career, and this read flushes it.
 				if err := s.Fence(context.Background(), "player_career"); err != nil {
 					t.Fatalf("fence on the career rollup: %v", err)
 				}

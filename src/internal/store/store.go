@@ -108,6 +108,12 @@ type Store struct {
 	// decided together.
 	careerMu    sync.Mutex
 	careerQueue careerPending
+	// careerDirty is the set of players whose career rollup is owed but not
+	// yet enqueued (analytics.go flushCareer). Imports only mark it; the
+	// rebuild is enqueued by the first read that needs the rollup, or by
+	// shutdown, so no import queues a rebuild that a later import's fence
+	// would wait behind.
+	careerDirty map[string]bool
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database
@@ -256,7 +262,7 @@ func Open(path string) (*Store, error) {
 	// mode, drives the queue up to the repair; the payload is the
 	// apply's out-param, read here exactly as the waiting admission used
 	// to hand it back.
-	if err := s.Fence(context.Background(), setMatchStatusWrites...); err != nil {
+	if err := s.fenceRaw(context.Background(), setMatchStatusWrites...); err != nil {
 		return fail(fmt.Errorf("couldn't restore the interrupted matches: %w", err))
 	}
 	// The flip moved matches in or out of the ready pools, so the career
@@ -308,7 +314,7 @@ func (s *Store) repairInterruptedJobs() error {
 	if err := admitOp(s, "repair-jobs", "couldn't restore the interrupted jobs", "", jobWrites, struct{}{}, applyRepairJobs); err != nil {
 		return err
 	}
-	if err := s.Fence(context.Background(), jobWrites...); err != nil {
+	if err := s.fenceRaw(context.Background(), jobWrites...); err != nil {
 		return fmt.Errorf("couldn't restore the interrupted jobs: %w", err)
 	}
 	return nil
@@ -395,8 +401,14 @@ func applyRepairMatches(tx *sql.Tx, p *repairMatchesPayload) error {
 // outlives the store.
 func (s *Store) Close() error {
 	var werr error
+	// The owed career rebuild is applied before the writer drains: Close
+	// discards pending Derived ops, so a dirty set must land first.
+	ferr := s.flushCareerAndWait()
 	if s.w != nil {
 		werr = s.w.Close()
+	}
+	if werr == nil {
+		werr = ferr
 	}
 	var jerr error
 	if s.journal != nil {

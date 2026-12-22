@@ -98,6 +98,17 @@ func (s *Store) runOp(op writeback.Op) error {
 // guard is defensive: a Store with no writer has no queue, so nothing can
 // be pending and the fence resolves at once.
 func (s *Store) Fence(ctx context.Context, tables ...string) error {
+	if err := s.flushCareerFor(tables); err != nil {
+		return err
+	}
+	return s.fenceRaw(ctx, tables...)
+}
+
+// fenceRaw is Fence without the deferred career flush (analytics.go): the
+// admission and write-side fences, which run inside an Admit callback
+// (the flush would re-enter admission) or wait on a write's own tables.
+// Reads go through Fence.
+func (s *Store) fenceRaw(ctx context.Context, tables ...string) error {
 	if s.w == nil {
 		return nil
 	}

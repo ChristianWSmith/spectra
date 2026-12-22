@@ -93,7 +93,7 @@ func (s *Store) applySchema() error {
 	if err := s.runOp(writeback.Derived("couldn't initialize the database", "", schemaWrites, struct{}{}, applySchemaOp)); err != nil {
 		return err
 	}
-	if err := s.Fence(context.Background(), schemaWrites...); err != nil {
+	if err := s.fenceRaw(context.Background(), schemaWrites...); err != nil {
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
 	return nil

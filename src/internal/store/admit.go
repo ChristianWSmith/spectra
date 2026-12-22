@@ -242,7 +242,7 @@ func (s *Store) admit(lockTables []string, build func() (writeback.Op, error)) e
 	)
 	_, err := s.w.Admit(func() (writeback.Op, error) {
 		if len(lockTables) > 0 {
-			if err := s.Fence(context.Background(), lockTables...); err != nil {
+			if err := s.fenceRaw(context.Background(), lockTables...); err != nil {
 				buildErr = err
 				return writeback.Op{}, err
 			}

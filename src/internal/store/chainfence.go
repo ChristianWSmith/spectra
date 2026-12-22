@@ -249,5 +249,10 @@ func (s *Store) FenceCareerRollup(ctx context.Context, stmt string) error {
 	if !slices.Contains(sqlTables(stmt), careerTable) {
 		return nil
 	}
+	// The owed rebuild (analytics.go) is enqueued before the chain fence
+	// waits on it, so a read after an import sees the flushed rollup.
+	if err := s.flushCareer(); err != nil {
+		return err
+	}
 	return s.fenceChain(ctx, careerRebuildOp, []string{careerRebuildKey})
 }
