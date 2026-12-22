@@ -449,7 +449,7 @@ func heatEventZoneSquares() []models.Zone {
 // TestHeatEventsCarryStoredZones: a row's zone is the stored linkage of the role it plots
 // (heatZoneRole) — the attacker's position on a kill, the victim's on damage, and a grenade
 // row's own point plus its paired grenade event's side. The read serves the stored linkage
-// (reads never write one); analysis writes it in ComputeContextProgress.
+// (reads never write one); analysis writes it in ComputeContextDeferCareer.
 func TestHeatEventsCarryStoredZones(t *testing.T) {
 	st, err := store.Open(t.TempDir() + "/heatzones.db")
 	if err != nil {
@@ -474,7 +474,7 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 		t.Fatalf("zone set: %v", err)
 	}
 	// Analysis writes the linkages (reads never do): run the pass over the zone set.
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
@@ -603,7 +603,7 @@ func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
 	if _, err := storetest.UpsertExtractedZoneSet(t, st, "de_test", killerVictimZoneSquares()); err != nil {
 		t.Fatalf("zone set: %v", err)
 	}
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
@@ -783,7 +783,7 @@ func TestZoneCountEqualsZoneClick(t *testing.T) {
 		t.Fatalf("zone set: %v", err)
 	}
 	storetest.StampAnalyzedMatches(t, st, []int64{id})
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
@@ -847,7 +847,7 @@ func TestHeatZoneBBoxAgreesWithStoredLinkage(t *testing.T) {
 		t.Fatalf("zone set: %v", err)
 	}
 	storetest.StampAnalyzedMatches(t, st, []int64{id})
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.Config{}, nil); err != nil {
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}

@@ -707,7 +707,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	// The stored "trade opportunities missed" count the Combat column
 	// read through GetCombatStats until W2b (the column now reads the
 	// missed_trades builtin metric): one index seek over the rows
-	// analytics.ComputeContextProgress stores, never a threshold. RunReadOnly (the
+	// analytics.ComputeContextDeferCareer stores, never a threshold. RunReadOnly (the
 	// read-only path; the fixture is file-backed); COALESCE so an absent row reads 0 exactly
 	// like the retired reader did.
 	missedRow := func(t *testing.T, sid string) int {
@@ -733,7 +733,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	}
 	// The library-wide trade-opportunity SUM the store's
 	// CountPlayerTradeOpportunities used to serve — spelled inline here: one index seek
-	// over the rows analytics.ComputeContextProgress stores, never a threshold.
+	// over the rows analytics.ComputeContextDeferCareer stores, never a threshold.
 	// RunReadOnly (the read-only path; the fixture is file-backed).
 	opps := func(t *testing.T, sid string) int {
 		t.Helper()
@@ -1181,7 +1181,7 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		t.Fatalf("stamp current: %v", err)
 	}
 	// The import stamps the encounter build; these fixtures are behind for
-	// the ComputeContextProgress derivations only (a stale encounter build is rebuilt
+	// the ComputeContextDeferCareer derivations only (a stale encounter build is rebuilt
 	// under the compute slot, not routed anywhere else).
 	for _, id := range []int64{id1, id2, id3} {
 		stampEncounterBuildLive(t, st, id)
