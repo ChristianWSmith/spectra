@@ -191,6 +191,9 @@ export const settings = {
   volAnnouncerAria: 'Announcer volume',
   volFootstepsName: 'Footsteps volume',
   volFootstepsHint: 'Player footsteps and landings in the replay.',
+  volDropsName: 'Drops volume',
+  volDropsHint: 'Items landing on the floor in the replay: weapons, utility and kits.',
+  volDropsAria: 'Drops volume',
   audioMuteNote: 'Mute buttons set how each replay starts.',
   spatialAudioLabel: 'Attenuation',
   spatialOn: 'On',
@@ -198,6 +201,6 @@ export const settings = {
   spatialAudioHint: 'Sounds outside the replay view get quieter and more muffled.',
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:
-    'Sound effects are read from your local CS2 install (see CS2 data\n      below); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
+    'Sound effects are read from your local CS2 install (see CS2 data\n      below); the replay plays gun, utility, C4, announcer, footstep and drop\n      sounds when they are available.',
 
 };

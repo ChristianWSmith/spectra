@@ -51,7 +51,7 @@ import { isCounted } from './rounds.js';
 // UNCLAIMED: putting one behind a feed chip is a product decision, not
 // an accident. (The fourth cue kind, `smash`, was DROPPED by owner
 // ruling 2026-11-12 — see CS2.md "Smoke ⇄ fire interactions".)
-const WORLD_ONLY_KINDS = ['extinguish', 'start_failed', 'fade_out'];
+const WORLD_ONLY_KINDS = ['extinguish', 'start_failed', 'fade_out', 'item_land'];
 
 test('LANDMARK_KINDS is the models.EventKind mirror (order included)', () => {
   assert.deepEqual(LANDMARK_KINDS, [
@@ -81,6 +81,8 @@ test('LANDMARK_KINDS is the models.EventKind mirror (order included)', () => {
     'extinguish',
     'start_failed',
     'fade_out',
+    // EventItemLand (after EventFadeOut in the Go const block): audio-only.
+    'item_land',
     'round_start',
     'round_end',
     'player_connect',
@@ -437,6 +439,7 @@ test('drawBucket buckets every drawable kind (renderer/scrubber contract)', () =
     'grenade_bounce',
     'decoy_activated',
     'grenade_throw',
+    'item_land',
     'kill',
     // the kill feed's disconnect line (own bucket — see drawBucket above;
     // its feed claim stays the default-OFF 'connects' category)
@@ -814,7 +817,7 @@ test('the applicability kind tables partition LANDMARK_KINDS (new kinds must be 
   assert.deepEqual(
     LANDMARK_KINDS.filter((k) => !ENDPOINT_KINDS.includes(k)).sort(),
     [
-      'bomb_explode', 'grenade_bounce', 'extinguish', 'fade_out',
+      'bomb_explode', 'grenade_bounce', 'extinguish', 'fade_out', 'item_land',
       'round_end', 'round_start', 'start_failed',
     ].sort(),
   );
@@ -836,7 +839,7 @@ test('the applicability kind tables partition LANDMARK_KINDS (new kinds must be 
       'blind', 'bomb_plant', 'bomb_defuse', 'bomb_drop', 'bomb_pickup',
       'bomb_plant_begin', 'bomb_plant_abort', 'bomb_defuse_start', 'bomb_defuse_abort',
       'player_connect', 'player_disconnect', 'round_start', 'round_end',
-      'extinguish', 'fade_out',
+      'extinguish', 'fade_out', 'item_land',
     ].sort(),
   );
   // Both positive tables stay closed over the stored vocabulary.

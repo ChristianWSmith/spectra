@@ -22,7 +22,7 @@ func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
 	}
 	var detailIDs []int64
 	for _, r := range rows {
-		if isGrenadeRowKind(r.Kind) || r.Kind == models.EventWeaponPickup {
+		if isGrenadeRowKind(r.Kind) || r.Kind == models.EventWeaponPickup || r.Kind == models.EventItemLand {
 			detailIDs = append(detailIDs, r.ID)
 		}
 	}
@@ -54,6 +54,9 @@ func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
 		}
 		if r.Kind == models.EventWeaponPickup {
 			f.Cat = pickupCat(details[r.ID])
+		}
+		if r.Kind == models.EventItemLand {
+			f.Weapon = itemLandCategory(details[r.ID])
 		}
 		out = append(out, f)
 	}
@@ -92,6 +95,20 @@ func grenadeEntity(detail string) *int {
 	}
 	e := int(n)
 	return &e
+}
+
+// itemLandCategory reads an item_land row's category (detail_json category,
+// extract itemLandDefs: "Rifle", "HEGrenade", "Defuser", …) into rows.json's
+// weapon column, the one string column a landing row has. The frontend's
+// DROP_GROUPS maps it to the impact sound; a missing payload reads "" and
+// plays nothing rather than a guessed group.
+func itemLandCategory(detail string) string {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return ""
+	}
+	cat, _ := p["category"].(string)
+	return cat
 }
 
 // pickupCat reads a weapon_pickup row's stored classification (detail_json

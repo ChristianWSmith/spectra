@@ -109,6 +109,12 @@ const {
   footstepCuePos,
   prefSpatial,
   SPATIAL_PREF,
+  itemLandCues,
+  DROP_GROUPS,
+  DROPS_GAIN_SCALE,
+  MUTE_DEFAULTS,
+  MUTE_PREFS,
+  prefMute,
 } = await import('./replay/sfx.js');
 const { resetSoundBank, soundBank } = await import('./replay/soundbank.js');
 
@@ -2301,7 +2307,7 @@ test('engine: footstep cues play on the 5th (footsteps) bus; unextracted surface
 // FOOTSTEPS scale and the muted-by-default footsteps bus (owner
 // instruction 2026-11-10, A1) reach the mixer while the user-facing
 // fader stays a plain 0..1 level.
-test('engine: applyGains multiplies each fader by its bus scale (five buses, footsteps ships muted)', async () => {
+test('engine: applyGains multiplies each fader by its bus scale (six buses, footsteps and drops ship muted)', async () => {
   resetSoundManifest();
   const restoreFetch = stubManifestFetch();
   try {
@@ -2322,6 +2328,7 @@ test('engine: applyGains multiplies each fader by its bus scale (five buses, foo
         AUDIO_VOL_DEFAULT * C4_GAIN_SCALE,
         AUDIO_VOL_DEFAULT * ANNOUNCER_GAIN_SCALE,
         0,
+        0, // drops: muted by default (6th bus)
       ],
     );
     // Faders are still plain 0..1 levels (untouched ranges): a full C4
@@ -2972,4 +2979,115 @@ test('prefSpatial: a stored value is kept as stored (off stays off, anything els
   assert.equal(prefSpatial('off'), 'off');
   assert.equal(prefSpatial('Attenuated'), 'off');
   assert.equal(prefSpatial(true), 'off');
+});
+
+// --- item landings (the DROPS bus) -------------------------------------------
+// item_land rows (extract/sos.go itemLandDefs; the category rides the row's
+// weapon column) cue their category's impact group on the drops bus. Every
+// category is audible or silent by name, never substituted; the bus ships
+// muted like footsteps.
+
+test('itemLandCues: item_land rows cue `<category> drop` on the DROPS bus, with position', () => {
+  const cues = itemLandCues([
+    { kind: 'item_land', weapon: 'Rifle', tick: 10, x: 1, y: 2, z: 3 },
+    { kind: 'item_land', weapon: 'Pistol', tick: 20, x: 4, y: 5, z: 6 },
+    { kind: 'item_land', weapon: 'Molotov', tick: 30, x: 7, y: 8, z: 9 },
+    { kind: 'item_land', weapon: 'HEGrenade', tick: 40, x: 0, y: 0, z: 0 },
+    { kind: 'item_land', weapon: 'Defuser', tick: 50, x: 1, y: 1 }, // no z → 2-D pos
+    // Silence, never a substitute: C4 and Incendiary share a VPK file with
+    // another group (the no-collision rule), an unknown or missing category
+    // makes no cue, and a non-landing kind is not this list's.
+    { kind: 'item_land', weapon: 'C4', tick: 60, x: 1, y: 1, z: 1 },
+    { kind: 'item_land', weapon: 'Incendiary', tick: 70, x: 1, y: 1, z: 1 },
+    { kind: 'item_land', weapon: 'AK-47', tick: 80, x: 1, y: 1, z: 1 },
+    { kind: 'item_land', weapon: '', tick: 85, x: 1, y: 1, z: 1 },
+    { kind: 'kill', weapon: 'Rifle', tick: 90, x: 1, y: 1, z: 1 },
+    null, // hostile input never throws
+  ]);
+  assert.deepEqual(
+    cues.map((c) => `${c.tick}:${c.name}:${c.bucket}`),
+    [
+      '10:Rifle drop:drops',
+      '20:Pistol drop:drops',
+      '30:Molotov drop:drops',
+      '40:HE Grenade drop:drops',
+      '50:Defuser drop:drops',
+    ],
+  );
+  assert.deepEqual(cues[0].pos, { x: 1, y: 2, z: 3 });
+  assert.deepEqual(cues[4].pos, { x: 1, y: 1 }, 'z left out when absent');
+  assert.equal(DROP_GROUPS.Rifle, 'Rifle drop');
+});
+
+test('itemLandCues: the key gate is the silence rule, identical landings dedupe, output is tick-sorted', () => {
+  const rows = [
+    { kind: 'item_land', weapon: 'Rifle', tick: 30, x: 1, y: 1, z: 1 },
+    { kind: 'item_land', weapon: 'Rifle', tick: 30, x: 1, y: 1, z: 1 }, // same landing twice
+    { kind: 'item_land', weapon: 'Pistol', tick: 10, x: 2, y: 2, z: 2 },
+  ];
+  assert.deepEqual(
+    itemLandCues(rows).map((c) => c.name),
+    ['Pistol drop', 'Rifle drop'],
+  );
+  // An unextracted group is silence: only the keys the manifest carries play.
+  assert.deepEqual(
+    itemLandCues(rows, new Set(['Rifle drop'])).map((c) => `${c.tick}:${c.name}`),
+    ['30:Rifle drop'],
+  );
+  assert.deepEqual(itemLandCues(null), []);
+});
+
+test('drops: the mute persists under mute_drops, ships muted (true) and is diegetic', () => {
+  assert.equal(MUTE_PREFS.drops, 'mute_drops');
+  assert.equal(MUTE_DEFAULTS.drops, true, 'drops ship muted, like footsteps');
+  assert.equal(prefMute(null, 'drops'), true);
+  assert.equal(prefMute(false, 'drops'), false, 'a stored boolean wins');
+  assert.equal(typeof DROPS_GAIN_SCALE, 'number');
+});
+
+test('engine: item landings play on the drops bus; Off mode never reads the spatial view', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch(manifestWithUrl('Rifle drop', '/api/sounds/rifle_drop.wav'));
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    let reads = 0;
+    sfx.setSpatialView({
+      project: () => ({ x: 9999, y: 0 }),
+      size: () => ({ w: 100, h: 100 }),
+      playerPos: () => {
+        reads++;
+        return { x: 1, y: 1, z: 0 };
+      },
+      slotOf: () => 0,
+      frameOf: (t) => t,
+    });
+    sfx.setSpatialMode('off');
+    sfx.setMuted('drops', false);
+    sfx.setLandmarks([{ kind: 'item_land', weapon: 'Rifle', tick: 1000, x: 5, y: 6, z: 7 }]);
+    engine.emit({ playing: true, speed: 1, tick: 995 }); // first draw → seed (jump)
+    engine.emit({ playing: true, speed: 1, tick: 1010 }); // crosses the landing
+    const hit = ctx.sources.filter((s) => s.buffer && s.buffer.url === '/api/sounds/rifle_drop.wav');
+    assert.equal(hit.length, 1, 'the landing plays exactly once');
+    assert.equal(hit[0].bus, ctx.gains[5], 'drops ride the 6th bus');
+    assert.equal(reads, 0, 'Off never reads the spatial view');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: the drops bus ships muted at fader 0.8 and unmutes to 0.8 × DROPS_GAIN_SCALE', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, ctx } = await makeSfx();
+    assert.equal(ctx.gains[5].gain.value, 0, 'muted by default → gain 0');
+    sfx.setMuted('drops', false);
+    assert.equal(ctx.gains[5].gain.value, AUDIO_VOL_DEFAULT * DROPS_GAIN_SCALE);
+    sfx.setMuted('drops', true);
+    assert.equal(ctx.gains[5].gain.value, 0);
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
 });

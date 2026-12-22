@@ -267,13 +267,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   const uiVoiceVolPlayer = $state({}); // steamId → 0..100 (default 100)
   const uiTeamVol = $state({ left: 100, right: 100 }); // column → 0..100
 
-  // --- Replay audio (voice + guns + utility + C4 + announcer + footsteps) ---
+  // --- Replay audio (voice + guns + utility + C4 + announcer + footsteps + drops) ---
   // The volume popover under the scrubber drives SIX independent
   // faders: voice (the voice engine's master), guns, utility, C4 (the
   // sfx engine's four gain buckets — C4 carries the planted bomb's
   // beeps and its explosion), announcer (the round/bomb voice lines) and
   // FOOTSTEPS (the player-sound bus — footsteps/lands/jumps/fall
-  // damage, muted by default).
+  // damage, muted by default) and DROPS (item landings, muted by default).
   // The levels persist in the kvstore
   // (voice_volume / guns_volume / utility_volume / c4_volume /
   // announcer_volume / footsteps_volume — prefs.go;
@@ -291,6 +291,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // default its pref read uses). The bus starts muted (startMutes.footsteps), and
   // the mute, never the fader, silences it.
   let uiStepsVol = $state(FOOTSTEPS_VOL_DEFAULT);
+  // The drops fader (item landings — sfx.js itemLandCues, the diegetic drops bus).
+  // Its default is the shared AUDIO_VOL_DEFAULT; the bus starts muted (startMutes.drops).
+  let uiDropsVol = $state(AUDIO_VOL_DEFAULT);
   // The bottom-bar mutes (guns, utility, C4, announcer, footsteps, voice mute-all) persist: each
   // toggle writes its MUTE_PREFS key, the same key Settings > Audio & voice reads, and load() reads
   // them back as the starting mutes (startMutes). Per-player and team voice mutes stay session-only.
@@ -304,6 +307,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let uiC4Muted = $state(false);
   let uiAnnouncerMuted = $state(false);
   let uiStepsMuted = $state(true);
+  let uiDropsMuted = $state(true);
   let sfx = null;
   // Once-only flag: a failing spatial refresh logs on the first camera move
   // only (a drag fires many moves; the log must not flood).
@@ -2227,6 +2231,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     uiC4Muted = startMutes.c4;
     uiAnnouncerMuted = startMutes.announcer;
     uiStepsMuted = startMutes.footsteps;
+    uiDropsMuted = startMutes.drops;
     sfxErr = '';
     if (input) input.detach();
     if (ro) ro.disconnect();
@@ -2705,11 +2710,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
             getPref('c4_volume').catch(() => null),
             getPref('announcer_volume').catch(() => null),
             getPref('footsteps_volume').catch(() => null),
+            getPref('drops_volume').catch(() => null),
             getPref(SPATIAL_PREF).catch(() => null),
             ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
           ]),
         {
-          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, spPref, ...mv]) => {
+          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, dv, spPref, ...mv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
             // Visibility settings (ui_layers): restored before the first
@@ -2725,6 +2731,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             uiC4Vol = prefVolume(cv);
             uiAnnouncerVol = prefVolume(av);
             uiStepsVol = prefVolume(sv, FOOTSTEPS_VOL_DEFAULT); // muted by uiStepsMuted
+            uiDropsVol = prefVolume(dv);
             uiSpatialMode = prefSpatial(spPref);
             // The starting mutes, set before the first engine starts (maybeStart waits for this read),
             // so no sound plays before its mute arrives.
@@ -2735,6 +2742,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             uiC4Muted = startMutes.c4;
             uiAnnouncerMuted = startMutes.announcer;
             uiStepsMuted = startMutes.footsteps;
+            uiDropsMuted = startMutes.drops;
             maybeStart();
           },
         },
@@ -3343,11 +3351,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // bus ships MUTED — applying both explicitly keeps the engine's
       // own defaults and the UI state in lockstep.
       sfx.setFootstepsVolume(uiStepsVol);
+      sfx.setDropsVolume(uiDropsVol);
       sfx.setMuted('guns', uiGunsMuted);
       sfx.setMuted('utility', uiUtilMuted);
       sfx.setMuted('c4', uiC4Muted);
       sfx.setMuted('announcer', uiAnnouncerMuted);
       sfx.setMuted('footsteps', uiStepsMuted);
+      sfx.setMuted('drops', uiDropsMuted);
       // Cue lists built here, before play, so the first engine emit does
       // not pay sfx.rebuildCues inside the first played frame.
       sfx.prepareCues(startedEngine.state.tick);
@@ -4024,6 +4034,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     c4: 'c4_volume',
     announcer: 'announcer_volume',
     footsteps: 'footsteps_volume',
+    drops: 'drops_volume',
   };
 
   function onVolInput(bucket, e) {
@@ -4050,6 +4061,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // gain) — the fall-through would move utility instead.
       uiStepsVol = v;
       sfx?.setFootstepsVolume(v);
+    } else if (bucket === 'drops') {
+      // …and the drops fader owns the item-landing bus (its own gain).
+      uiDropsVol = v;
+      sfx?.setDropsVolume(v);
     } else {
       uiUtilVol = v;
       sfx?.setUtilityVolume(v);
@@ -4068,7 +4083,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
               ? uiAnnouncerVol
               : bucket === 'footsteps'
                 ? uiStepsVol
-                : uiUtilVol;
+                : bucket === 'drops'
+                  ? uiDropsVol
+                  : uiUtilVol;
     setPref(VOL_KEYS[bucket], level).catch((e) => (sfxErr = errText(e)));
   }
 
@@ -4109,6 +4126,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
     persistMute('footsteps', uiStepsMuted);
   }
 
+  function toggleDropsMute() {
+    uiDropsMuted = !uiDropsMuted;
+    sfx?.setMuted('drops', uiDropsMuted);
+    persistMute('drops', uiDropsMuted);
+  }
+
   // The trigger reads "warn" only when EVERY audible category is muted —
   // without voice in the match the audible set is guns + utility + C4 +
   // announcer. The FOOTSTEPS bus only counts while it can actually make
@@ -4122,7 +4145,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
       uiUtilMuted &&
       uiC4Muted &&
       uiAnnouncerMuted &&
-      (uiStepsVol === 0 || uiStepsMuted),
+      (uiStepsVol === 0 || uiStepsMuted) &&
+      (uiDropsVol === 0 || uiDropsMuted),
   );
   // Keyboard hints — the toolbar's last cell rides these ONE per line in
   // its title tooltip ('\n' makes every browser render them stacked; a
@@ -4941,6 +4965,29 @@ import { copyText as copyClipboard } from '../clipboard.js';
                     title={uiStepsMuted ? S.replay.unmuteFootsteps : S.replay.muteFootsteps}
                     onclick={toggleStepsMute}
                     ><span class="codicon {uiStepsMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
+                  >
+                </div>
+                <div class="rp-vol-row">
+                  <label class="field-label" for="rp-vol-drops">{S.replay.volDropsLabel}</label>
+                  <input
+                    class="rp-vol-range"
+                    id="rp-vol-drops"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={Math.round(uiDropsVol * 100)}
+                    oninput={(e) => onVolInput('drops', e)}
+                    onchange={() => onVolChange('drops')}
+                    aria-label={S.replay.volDropsAria}
+                  />
+                  <button
+                    class="btn small"
+                    class:warn={uiDropsMuted}
+                    aria-pressed={uiDropsMuted}
+                    aria-label={S.replay.muteDrops}
+                    title={uiDropsMuted ? S.replay.unmuteDrops : S.replay.muteDrops}
+                    onclick={toggleDropsMute}
+                    ><span class="codicon {uiDropsMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
                   >
                 </div>
               </div>

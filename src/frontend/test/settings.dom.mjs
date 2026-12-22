@@ -676,10 +676,23 @@ console.log('H0. Audio & voice: each fader row has its starting-mute button; a c
   const muteBtn = (label) => audio()?.querySelector(`button[aria-label="${label}"]`);
   const setsOf = (key) => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === key);
   check(
-    'Audio & voice carries a mute button for each of the six buckets',
-    ['Mute voice', 'Mute guns', 'Mute utility', 'Mute c4', 'Mute announcer', 'Mute footsteps'].every((l) => !!muteBtn(l)),
+    'Audio & voice carries a mute button for each of the seven buckets',
+    ['Mute voice', 'Mute guns', 'Mute utility', 'Mute c4', 'Mute announcer', 'Mute footsteps', 'Mute drops'].every((l) => !!muteBtn(l)),
   );
   check('footsteps start muted by default (pressed)', muteBtn('Mute footsteps')?.getAttribute('aria-pressed') === 'true');
+  check('drops start muted by default (pressed), like footsteps', muteBtn('Mute drops')?.getAttribute('aria-pressed') === 'true');
+  // The Drops row sits DIRECTLY beside Footsteps (its own row-between, right after it).
+  const rowOf = (label) => audio()?.querySelector(`input[aria-label="${label}"]`)?.closest('.row-between');
+  check(
+    'the Drops fader row sits directly after the Footsteps row',
+    !!rowOf('Drops volume') && rowOf('Drops volume').previousElementSibling === rowOf('Footsteps volume'),
+  );
+  muteBtn('Mute drops').click();
+  await sleep(20);
+  check('the drops mute is pressed off and writes mute_drops = false', muteBtn('Mute drops')?.getAttribute('aria-pressed') === 'false' && setsOf('mute_drops').at(-1)?.args[1] === false, JSON.stringify(setsOf('mute_drops')));
+  muteBtn('Mute drops').click();
+  await sleep(20);
+  check('a second drops click writes mute_drops = true', setsOf('mute_drops').at(-1)?.args[1] === true);
   check('guns start unmuted by default (not pressed)', muteBtn('Mute guns')?.getAttribute('aria-pressed') === 'false');
   muteBtn('Mute guns').click();
   await sleep(20);
@@ -706,6 +719,7 @@ console.log('H0b. row descriptions sit behind info popovers; Attenuation is an O
     ['C4 volume', "The planted bomb's beeps and its explosion."],
     ['Announcer volume', 'The round-win and bomb voice lines in the replay.'],
     ['Footsteps volume', 'Player footsteps and landings in the replay.'],
+    ['Drops volume', 'Items landing on the floor in the replay: weapons, utility and kits.'],
     ['Attenuation', 'Sounds outside the replay view get quieter and more muffled.'],
   ];
   check(
@@ -1527,6 +1541,27 @@ console.log('I2. plugin chip counts read singular for one and plural otherwise (
     JSON.stringify(many),
   );
   pluginList = [PLUGIN];
+  unmount(inst);
+}
+
+console.log('N. drops mute and fader on a fresh load: the default is muted at 80 %, a saved unmute is read back');
+{
+  const remount = async () => {
+    unmount(inst);
+    const t = document.createElement('div');
+    document.body.appendChild(t);
+    inst = mount(mod.default, { target: t, props: { openDocs: () => {} } });
+    await sleep(150);
+    return t;
+  };
+  const dropsPressed = (t) => t.querySelector('button[aria-label="Mute drops"]')?.getAttribute('aria-pressed');
+  bindings.handlers.GetPref = (key) => (key === 'mute_drops' ? false : null);
+  let t = await remount();
+  check('a saved drops unmute is read back on a fresh load (not pressed)', dropsPressed(t) === 'false', String(dropsPressed(t)));
+  delete bindings.handlers.GetPref;
+  t = await remount();
+  check('no saved pref: drops start muted on a fresh load (pressed)', dropsPressed(t) === 'true', String(dropsPressed(t)));
+  check('the drops fader reads its 80 % default on a fresh load', t.querySelector('input[aria-label="Drops volume"]')?.value === '80', String(t.querySelector('input[aria-label="Drops volume"]')?.value));
   unmount(inst);
 }
 

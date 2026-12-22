@@ -370,6 +370,76 @@ var soundTable = map[string][]string{
 		"sounds/physics/weapons/weapon_incendiary_impact_03.vsnd_c",
 		"sounds/physics/weapons/weapon_incendiary_impact_04.vsnd_c",
 	},
+	// ---- Item-landing (DROP) sounds: the replay's drops bus (sfx.js itemLandCues) ----
+	// One group per item category, each the category's own impact soundevent's .vsnd set
+	// (cs2find events weapon.<Category>.Impact / defuser.Impact, verified against the local
+	// install). The game names the impact by item type, not surface, so these are category
+	// sounds. C4 and Incendiary are deliberately absent: their impact files are the rifle set
+	// and the incendiary bounce set, and a shared VPK path is a collision this table forbids.
+	"Rifle drop": {
+		"sounds/physics/weapons/weapon_rifle_impact_02.vsnd_c",
+		"sounds/physics/weapons/weapon_rifle_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_rifle_impact_04.vsnd_c",
+		"sounds/physics/weapons/weapon_rifle_impact_07.vsnd_c",
+		"sounds/physics/weapons/weapon_rifle_impact_09.vsnd_c",
+	},
+	"Pistol drop": {
+		"sounds/physics/weapons/weapon_pistol_impact_01.vsnd_c",
+		"sounds/physics/weapons/weapon_pistol_impact_02.vsnd_c",
+		"sounds/physics/weapons/weapon_pistol_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_pistol_impact_04.vsnd_c",
+	},
+	"SMG drop": {
+		"sounds/physics/weapons/weapon_smg_impact_07.vsnd_c",
+		"sounds/physics/weapons/weapon_smg_impact_08.vsnd_c",
+		"sounds/physics/weapons/weapon_smg_impact_12.vsnd_c",
+		"sounds/physics/weapons/weapon_smg_impact_13.vsnd_c",
+		"sounds/physics/weapons/weapon_smg_impact_16.vsnd_c",
+		"sounds/physics/weapons/weapon_smg_impact_18.vsnd_c",
+	},
+	"Shotgun drop": {
+		"sounds/physics/weapons/weapon_shotgun_impact_01.vsnd_c",
+		"sounds/physics/weapons/weapon_shotgun_impact_04.vsnd_c",
+		"sounds/physics/weapons/weapon_shotgun_impact_08.vsnd_c",
+		"sounds/physics/weapons/weapon_shotgun_impact_13.vsnd_c",
+		"sounds/physics/weapons/weapon_shotgun_impact_15.vsnd_c",
+	},
+	"Sniper drop": {
+		"sounds/physics/weapons/weapon_sniper_impact_01.vsnd_c",
+		"sounds/physics/weapons/weapon_sniper_impact_02.vsnd_c",
+		"sounds/physics/weapons/weapon_sniper_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_sniper_impact_04.vsnd_c",
+		"sounds/physics/weapons/weapon_sniper_impact_05.vsnd_c",
+	},
+	"Heavy drop": {
+		"sounds/physics/weapons/weapon_heavy_impact_01.vsnd_c",
+		"sounds/physics/weapons/weapon_heavy_impact_02.vsnd_c",
+		"sounds/physics/weapons/weapon_heavy_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_heavy_impact_04.vsnd_c",
+	},
+	"Flashbang drop": {
+		"sounds/physics/weapons/weapon_flashbang_impact_01.vsnd_c",
+		"sounds/physics/weapons/weapon_flashbang_impact_02.vsnd_c",
+		"sounds/physics/weapons/weapon_flashbang_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_flashbang_impact_04.vsnd_c",
+	},
+	"HE Grenade drop": {
+		"sounds/physics/weapons/weapon_hegrenade_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_hegrenade_impact_04.vsnd_c",
+		"sounds/physics/weapons/weapon_hegrenade_impact_05.vsnd_c",
+	},
+	"Molotov drop": {
+		"sounds/physics/weapons/weapon_molotov_impact_01.vsnd_c",
+		"sounds/physics/weapons/weapon_molotov_impact_02.vsnd_c",
+		"sounds/physics/weapons/weapon_molotov_impact_03.vsnd_c",
+		"sounds/physics/weapons/weapon_molotov_impact_04.vsnd_c",
+	},
+	"Defuser drop": {
+		"sounds/physics/weapons/defuser_impact_01.vsnd_c",
+		"sounds/physics/weapons/defuser_impact_02.vsnd_c",
+		"sounds/physics/weapons/defuser_impact_03.vsnd_c",
+		"sounds/physics/weapons/defuser_impact_04.vsnd_c",
+	},
 	// ---- Fire-cue sounds (the replay's smoke⇄fire / air-burst cues) ----
 	// The asset side of Wave C (extract/sos.go fireCueDefs — the four
 	// fire-family soundevents; name→file from `cs2find events`, existence

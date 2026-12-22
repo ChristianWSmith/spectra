@@ -121,10 +121,10 @@ test('mode normalizes to off unless exactly attenuated', () => {
   assert.equal(normalizeSpatialMode(true), 'off');
 });
 
-test('category map: gunfire, utility, footsteps and C4 are diegetic; voice and announcer are flat', () => {
-  for (const b of ['guns', 'utility', 'footsteps', 'c4']) assert.ok(isDiegeticBucket(b), b);
+test('category map: gunfire, utility, footsteps, drops and C4 are diegetic; voice and announcer are flat', () => {
+  for (const b of ['guns', 'utility', 'footsteps', 'c4', 'drops']) assert.ok(isDiegeticBucket(b), b);
   for (const b of ['voice', 'announcer']) assert.ok(!isDiegeticBucket(b), b);
-  assert.deepEqual([...DIEGETIC_BUCKETS].sort(), ['c4', 'footsteps', 'guns', 'utility']);
+  assert.deepEqual([...DIEGETIC_BUCKETS].sort(), ['c4', 'drops', 'footsteps', 'guns', 'utility']);
   assert.deepEqual([...FLAT_BUCKETS].sort(), ['announcer', 'voice']);
 });
 
