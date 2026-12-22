@@ -25,6 +25,7 @@
   } from 'echarts/components';
   import { SVGRenderer } from 'echarts/renderers';
   import { withHouseStyle, prefersReducedMotion } from '../echartstyle.js';
+  import { bumpResizeProbe } from '../resizeprobe.js';
 
   echarts.use([
     LineChart,
@@ -57,9 +58,25 @@
     chart = echarts.init(host, null, { renderer: 'svg' });
     chart.setOption(withHouseStyle(option, { reducedMotion: prefersReducedMotion() }), true);
     chart.on('click', onChartClick);
-    observer = new ResizeObserver(() => chart && chart.resize());
+    observer = new ResizeObserver(scheduleResize);
     observer.observe(host);
   });
+
+  // A burst of observer callbacks (one layout change reports every observed box, and a
+  // window drag reports each step) does ONE resize: the first callback schedules a frame,
+  // the rest of the burst joins it, and the frame reads the host's size as it is then, so
+  // the size drawn is the final one.
+  let resizeFrame = 0;
+  function scheduleResize() {
+    bumpResizeProbe('echart.observer');
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      if (!chart) return;
+      bumpResizeProbe('echart.resize');
+      chart.resize();
+    });
+  }
 
   // Each new option replaces the chart's option; the update animation is off (7.7).
   $effect(() => {
@@ -69,6 +86,8 @@
 
   onDestroy(() => {
     if (observer) observer.disconnect();
+    if (resizeFrame) cancelAnimationFrame(resizeFrame);
+    resizeFrame = 0;
     if (chart) {
       chart.off('click', onChartClick);
       chart.dispose();

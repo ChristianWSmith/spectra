@@ -9,6 +9,7 @@
   //   - a box remembers its height per content identity, so the next load holds the right space.
   // A refresh of the same content identity is not busy: the old data stays put until the new arrives.
   import { recalledHeight, rememberHeight, onSizesLoaded } from '../componentruntime/sizememory.js';
+  import { bumpResizeProbe } from '../resizeprobe.js';
 
   let {
     busy = false,
@@ -72,6 +73,7 @@
   $effect(() => {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
+      bumpResizeProbe('loadbox.observer');
       if (busy || !shownKey) return;
       if (sizeKey(shownKey)) rememberHeight(sizeKey(shownKey), el.offsetHeight);
       if (name) rememberHeight(name, el.offsetHeight);
