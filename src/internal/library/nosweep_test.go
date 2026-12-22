@@ -22,6 +22,7 @@ func TestNoSweepOnImport(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	seedExtractedMap(t, st, testMap)
 	im := New(Options{
 		Store:             st,
 		Parse:             fakeParse,

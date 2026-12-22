@@ -1193,6 +1193,15 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, msg, false)
 		return
 	}
+	// The map's CS2 data must be extracted before the match is stored: the
+	// viewer, the analysis and the encounter geometry all read it. Checked per
+	// map (the global asset gate only asks that some map is complete). The
+	// message names the map; stale packs pass (the gate is presence only).
+	if name := store.ExtractedMapName(em); name != "" && !mapDataExtracted(im.st, name) {
+		cleanupPartial()
+		im.failJobWith(jobID, matchID, models.StageParse, mapNotExtractedMessage(name), false)
+		return
+	}
 	// The parse has ended: the save starts now (the sidecar closes and the
 	// one-transaction SaveExtracted below are the "saving" work).
 	rep.emit(models.StageStore, 0)
@@ -1525,7 +1534,13 @@ func playerJobError(stage, msg string) string {
 // as job status cancelled and match error "cancelled". The message is
 // framed as player language here — the ONE boundary for job errors.
 func (im *Importer) failJob(jobID, matchID int64, stage, errMsg string, cancelled bool) {
-	errMsg = playerJobError(stage, errMsg)
+	im.failJobWith(jobID, matchID, stage, playerJobError(stage, errMsg), cancelled)
+}
+
+// failJobWith is failJob for a message that is already player language (the
+// map gate's "hasn't been extracted" text): it is recorded as given, with no
+// stage frame added.
+func (im *Importer) failJobWith(jobID, matchID int64, stage, errMsg string, cancelled bool) {
 	status := models.JobFailed
 	if cancelled {
 		status = models.JobCancelled

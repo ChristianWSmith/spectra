@@ -26,6 +26,30 @@ import (
 // goldenDemo is the repo-root golden demo, relative to this package (src/).
 const goldenDemo = "../golden/de_cache.dem.zst"
 
+// seedGoldenMap writes one map's extracted data for the import gate: the pack
+// row, the radar image and the render geometry, under the current data home.
+func seedGoldenMap(t *testing.T, st *store.Store, name string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(data.MapsDir(), name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data.MapsDir(), name, "radar.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(data.RenderGeometryDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data.RenderGeometryDir(), name+".render"), []byte("render"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{Packs: []store.MapPackWrite{{Pack: models.MapPack{
+		Map: name, Radar: `{"file":"radar.png","width":2048,"height":2048}`,
+		Sites: `{}`, Spawns: `{}`, Source: `{}`, ExtractorVersion: 1,
+	}}}}); err != nil {
+		t.Fatalf("seed pack %s: %v", name, err)
+	}
+}
+
 // TestSidecarRouteServesWithEmptyStore imports the golden demo through the
 // real importer, then serves every replay sidecar route through handleSidecar
 // twice: once with the populated store, once after the store's file is
@@ -57,6 +81,9 @@ func TestSidecarRouteServesWithEmptyStore(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	// The import gate refuses a map whose CS2 data is not extracted: seed the
+	// golden demo's map (de_cache) as extracted in this test's data home.
+	seedGoldenMap(t, st, "de_cache")
 
 	im := library.New(library.Options{
 		Store:         st,
@@ -114,6 +141,16 @@ func TestSidecarRouteServesWithEmptyStore(t *testing.T) {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			t.Fatalf("remove populated store file: %v", err)
 		}
+	}
+	// The journal beside the library (and its spill directory) belongs to the
+	// populated library too: the seeded pack wrote through it, and a fresh
+	// library with journal records but no marker is refused as unrecoverable.
+	journal := filepath.Join(filepath.Dir(dbPath), "spectra.wbj")
+	if err := os.Remove(journal); err != nil && !os.IsNotExist(err) {
+		t.Fatalf("remove populated journal: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(filepath.Dir(dbPath), "wbj")); err != nil {
+		t.Fatalf("remove populated journal spill: %v", err)
 	}
 	empty, err := store.Open(dbPath)
 	if err != nil {

@@ -56,6 +56,9 @@ func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 	t.Cleanup(func() { _ = st.Close() })
 	o.Store = st
 	o.ParserVersion = "test"
+	// The test map is seeded as extracted (mapgate_test.go): an import of a
+	// map without its CS2 data is refused.
+	seedExtractedMap(t, st, testMap)
 	// Never the user's real data dir: test matches share the same
 	// numeric ids as real ones (Options doc), and copy-on-import must
 	// land in the test's own temp dir.
@@ -121,7 +124,7 @@ func fakeParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*mo
 		}
 	}
 	return &models.ExtractedMatch{
-		Match:   models.Match{Map: "de_test", TickRate: 64},
+		Match:   models.Match{Map: testMap, TickRate: 64},
 		Players: []models.Player{{SteamID: "100", Name: "tester", Side: "ct"}},
 		Rounds:  []models.Round{{Number: 1, StartTick: 1, EndTick: 64}},
 	}, nil
@@ -440,7 +443,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 			return nil, err
 		}
 		return &models.ExtractedMatch{
-			Match: models.Match{Map: "de_analyze", TickRate: 64},
+			Match: models.Match{Map: testMap, TickRate: 64},
 			Players: []models.Player{
 				{SteamID: "1", Name: "one", Side: "ct"},
 				{SteamID: "2", Name: "two", Side: "t"},
