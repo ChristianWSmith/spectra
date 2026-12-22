@@ -127,3 +127,50 @@ func use() {
 	assertWriters(t, w, "Outer", "In", "nested")
 	assertWriters(t, w, "Outer", "Tag")
 }
+
+// TestWriterIndexAddressStoredThroughPointer proves that a field whose address
+// is taken in production code and stored into memory counts as fed by the
+// function that took it, even when the write happens later through the stored
+// pointer (a deref store in another function). Passing the address to a call
+// is already a write; storing it as a value must be too.
+func TestWriterIndexAddressStoredThroughPointer(t *testing.T) {
+	const src = `package syn
+
+type Cam struct {
+	Yaw   int
+	Feet  [3]int
+	Pitch int
+}
+
+type Slot struct {
+	dst *int
+}
+
+// bind takes the address of c.Yaw and stores it in a slot: a write to Yaw is
+// possible through the slot, so bind is the writer.
+func bind(c *Cam, s *Slot) { s.dst = &c.Yaw }
+
+// bindFeet takes the address of an element of the array field c.Feet: the
+// element address is the field's address, so bindFeet writes Feet.
+func bindFeet(c *Cam, s *Slot) { s.dst = &c.Feet[0] }
+
+// apply writes through the stored pointer.
+func apply(s *Slot, v int) { *s.dst = v }
+
+// unrelated takes no field address and writes nothing.
+func unrelated(c *Cam) int { return c.Pitch }
+
+func use() {
+	var c Cam
+	var s Slot
+	bind(&c, &s)
+	bindFeet(&c, &s)
+	apply(&s, 3)
+	_ = unrelated(&c)
+}
+`
+	w := syntheticWriters(t, src)
+	assertWriters(t, w, "Cam", "Yaw", "bind")
+	assertWriters(t, w, "Cam", "Feet", "bindFeet")
+	assertWriters(t, w, "Cam", "Pitch")
+}

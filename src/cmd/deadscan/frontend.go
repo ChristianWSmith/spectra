@@ -181,13 +181,25 @@ func (s *scan) fieldKey(recv types.Type, idx int) (string, bool) {
 }
 
 // isWriteAddr reports whether the field address fa may be written: stored to,
-// used as the map of a map assignment or delete, or passed to a call (an
-// address handed to a scanner such as sql Rows.Scan is a write).
-func isWriteAddr(fa *ssa.FieldAddr) bool {
+// stored as a value (the address then lives in memory and a later store
+// through it writes the field), used as the map of a map assignment or delete,
+// or passed to a call (an address handed to a scanner such as sql Rows.Scan is
+// a write).
+func isWriteAddr(fa ssa.Value) bool {
 	for _, r := range *fa.Referrers() {
 		switch r := r.(type) {
+		case *ssa.IndexAddr:
+			// &s.F[i] is an element address of the field's array: the same field
+			// is written through it, so follow it.
+			if r.X == fa && isWriteAddr(r) {
+				return true
+			}
 		case *ssa.Store:
-			if r.Addr == fa {
+			// Stored as the address (a write to the field), or stored as a value:
+			// the address now lives in memory, and a later store through the
+			// loaded pointer (*p = v) writes the field. The writer is the function
+			// that took the address, so a production-reached taker counts as a feed.
+			if r.Addr == fa || r.Val == fa {
 				return true
 			}
 		case *ssa.MakeInterface:
