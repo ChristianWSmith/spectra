@@ -19,6 +19,7 @@
     checkForUpdateNow,
     getPref,
     setPref,
+    traceAttenuation,
     notifySpatialPrefChanged,
     deletePref,
     getDemoDirs,
@@ -214,11 +215,16 @@
   let spatialMode = $state(prefSpatial(null));
   function setSpatialMode(v) {
     spatialMode = prefSpatial(v);
+    traceAttenuation(`settings.click write=${JSON.stringify(spatialMode)} spatialMode=${spatialMode}`);
     // The running replays apply the new mode live: notify only once the write landed.
     setPref(SPATIAL_PREF, spatialMode)
       .then(() => notifySpatialPrefChanged(spatialMode))
       .catch((e) => (error = errText(e)));
   }
+  // Dev trace: every change of the mode Settings shows, including the initial value (see traceAttenuation).
+  $effect(() => {
+    traceAttenuation(`settings.spatialMode=${spatialMode}`);
+  });
   // The popover's labels (the replay strings), so the two surfaces read the same.
   const MUTE_ARIA = {
     voice: S.replay.muteVoice,
@@ -786,7 +792,11 @@
         volAnnouncer = prefVolume(a);
         volSteps = prefVolume(s, FOOTSTEPS_VOL_DEFAULT);
         volDrops = prefVolume(dr);
-        spatialMode = prefSpatial(sp);
+        const spMode = prefSpatial(sp);
+        traceAttenuation(
+          `settings.mount raw.type=${typeof sp} raw=${JSON.stringify(sp) ?? 'undefined'} mode=${spMode}`,
+        );
+        spatialMode = spMode;
         mutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(ms[i], b)]));
       })
       .catch(() => {

@@ -1908,6 +1908,12 @@ export function getPref(key) {
 // value the caller writes itself and re-reads at once (Replay's saved filter list).
 export function getPrefFresh(key) { return KVStoreService.Get(key); }
 export function setPref(key, value) { return KVStoreService.Set(key, value); }
+// Dev-only spatial-audio trace (SPECTRA_TRACE_ATTENUATION=1 at app start): the Go side
+// appends the line to <data root>/attenuation-trace.log and does nothing when the flag is off.
+// Never awaited by callers and never surfaces an error.
+export function traceAttenuation(line) {
+  AppService.TraceAttenuation(line).catch(() => {});
+}
 
 // The spatial-audio mode changed (Settings > Audio & voice). Settings calls
 // notifySpatialPrefChanged(mode) after its setPref resolves; every running replay

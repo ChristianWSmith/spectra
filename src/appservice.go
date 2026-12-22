@@ -1,11 +1,23 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 )
+
+// attenuationTraceEnv gates the dev-only spatial-audio trace. Unset (or any
+// value but "1") the trace is off and TraceAttenuation does nothing.
+const attenuationTraceEnv = "SPECTRA_TRACE_ATTENUATION"
+
+// attenuationTraceFile is the trace's name under the app data root.
+const attenuationTraceFile = "attenuation-trace.log"
 
 // AppService is the frontend-facing service: its exported methods become
 // callable from JavaScript through the generated bindings
@@ -45,6 +57,38 @@ func (s *AppService) SaveWindowSize(w, h int) {
 	if err := s.kvs.Set(prefsWindowHeightKey, h); err != nil {
 		slog.Warn("save window size", "error", err)
 	}
+}
+
+// TraceAttenuation appends one line to the dev-only attenuation trace
+// (<data root>/attenuation-trace.log). It does nothing unless the app was
+// started with SPECTRA_TRACE_ATTENUATION=1. Settings calls it to record the
+// spatial-audio value it reads and writes; it changes no state and no UI.
+func (s *AppService) TraceAttenuation(line string) {
+	if !attenuationTraceOn() {
+		return
+	}
+	if err := appendAttenuationTrace(data.RootDir(), line); err != nil {
+		slog.Warn("attenuation trace", "error", err)
+	}
+}
+
+// attenuationTraceOn reports whether SPECTRA_TRACE_ATTENUATION is exactly "1".
+func attenuationTraceOn() bool {
+	return os.Getenv(attenuationTraceEnv) == "1"
+}
+
+// appendAttenuationTrace writes one timestamped line to dir's trace file,
+// creating the file if needed.
+func appendAttenuationTrace(dir, line string) error {
+	f, err := os.OpenFile(filepath.Join(dir, attenuationTraceFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339Nano), line); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // maybeCheckForUpdates runs the silent launch check. Only a found release
