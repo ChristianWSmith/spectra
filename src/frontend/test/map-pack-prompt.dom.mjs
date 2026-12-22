@@ -133,6 +133,8 @@ export async function getMapChoices(cs2Dir) {
 export async function setMapsSelected(cs2Dir, names, selected) {
   const s = stub();
   (s.setMapsCalls ||= []).push({ names: [...names], selected });
+  // holdSave (optional) parks this save until the test releases it.
+  if (s.holdSave) await s.holdSave();
   if (s.applyMaps) s.applyMaps(names, selected);
 }
 `,
@@ -588,6 +590,33 @@ globalThis.__stub.holdChoices = null;
 await sleep(40);
 check('the count follows the refresh once it arrives (4 selected)', line().textContent.includes('Maps: 4 selected'), line().textContent);
 check('rows still enabled after the refresh', !nukeBox().disabled && nukeBox().checked);
+click(line());
+await sleep(20);
+
+console.log('L3. the bulk buttons stay enabled through a save; a bulk click waits for a save in flight');
+// The save itself is held open (the refresh is not), so the buttons are checked mid-save.
+let releaseSave;
+globalThis.__stub.holdSave = () => new Promise((r) => (releaseSave = r));
+const bulk = (t) => $('.maps-tools button').find((b) => b.textContent.trim() === t);
+const saveCount = () => globalThis.__stub.setMapsCalls.length;
+click(line());
+await sleep();
+const beforeToggle = saveCount();
+click(nukeBox());
+await sleep(30);
+check('a single toggle is saving (the save is held)', saveCount() === beforeToggle + 1 && typeof releaseSave === 'function');
+check('Active Duty only stays enabled while the save is pending', bulk('Active Duty only') && !bulk('Active Duty only').disabled);
+check('All stays enabled while the save is pending', bulk('All') && !bulk('All').disabled);
+click(bulk('All'));
+await sleep(30);
+check('a bulk click during a save starts no second save', saveCount() === beforeToggle + 1, JSON.stringify(globalThis.__stub.setMapsCalls.slice(beforeToggle)));
+releaseSave();
+globalThis.__stub.holdSave = null;
+await sleep(40);
+check('the bulk buttons are enabled once the save returns', !bulk('All').disabled && !bulk('Active Duty only').disabled);
+click(bulk('All'));
+await sleep(40);
+check('a bulk click after the save returns runs again', saveCount() > beforeToggle + 1, JSON.stringify(globalThis.__stub.setMapsCalls.slice(beforeToggle)));
 click(line());
 await sleep(20);
 
