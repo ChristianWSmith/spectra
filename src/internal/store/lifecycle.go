@@ -298,6 +298,23 @@ var setMatchStatusWrites = append([]string{"matches"}, metricMarkTables...)
 // it behind the flip whatever the two ops' timing is — a second op, so
 // a failed refresh still leaves the flip applied.
 func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
+	return s.setMatchStatus(id, status, errMsg, false)
+}
+
+// SetMatchStatusAnalyzed is SetMatchStatus for the import's publish point,
+// after its analyze pass. That pass leaves the career rollup to this flip
+// (analytics.ComputeContextDeferCareer), so the refresh is ALWAYS enqueued
+// behind the flip for the match's roster, whether or not a rollup exists yet:
+// the analyze pass no longer builds it. The rollup is the same one the
+// lifecycle refresh below would have built, and it is the only rebuild the
+// import queues here. The admission does not read player_career itself; the
+// writer still applies ops in FIFO order, so the flip queues behind any
+// rebuild already ahead of it.
+func (s *Store) SetMatchStatusAnalyzed(id int64, status, errMsg string) error {
+	return s.setMatchStatus(id, status, errMsg, true)
+}
+
+func (s *Store) setMatchStatus(id int64, status, errMsg string, analyzed bool) error {
 	p := &setMatchStatusPayload{ID: id, Status: status, ErrMsg: errMsg}
 	var (
 		players []string
@@ -312,8 +329,10 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 		if rerr != nil {
 			return writeback.Op{}, fmt.Errorf("couldn't update the match status: %w", rerr)
 		}
-		if err := q.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
-			return writeback.Op{}, fmt.Errorf("couldn't refresh the career: %w", err)
+		if !analyzed {
+			if err := q.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
+				return writeback.Op{}, fmt.Errorf("couldn't refresh the career: %w", err)
+			}
 		}
 		players = roster
 		return writeback.Durable("set-match-status", "couldn't update the match status", "", setMatchStatusWrites, p, applySetMatchStatus), nil
@@ -330,7 +349,7 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	// contributes no rollup row, and an EMPTY rollup has not been built yet
 	// (the analysis that builds it runs the rebuild itself). The refresh is
 	// enqueued behind the flip, so it applies after it.
-	if len(players) == 0 || !built {
+	if len(players) == 0 || (!analyzed && !built) {
 		return nil
 	}
 	return s.RebuildCareerFor(players)

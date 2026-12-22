@@ -1341,7 +1341,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageAnalyze, "cancelled", true)
 		return
 	}
-	if err := im.st.SetMatchStatus(matchID, models.StatusReady, ""); err != nil {
+	if err := im.st.SetMatchStatusAnalyzed(matchID, models.StatusReady, ""); err != nil {
 		im.failJob(jobID, matchID, models.StageAnalyze, err.Error(), false)
 		return
 	}
@@ -1382,6 +1382,37 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 		return err
 	}
 	rep.emit(models.StageAnalyzeWait, 0)
+	if err := im.analyzePass(ctx, matchID, cfg, buy, rep); err != nil {
+		return err
+	}
+	// The pass's derivations must have landed before the match flips ready
+	// and its career rollup is queued behind that flip (SetMatchStatusAnalyzed).
+	// The wait is OUTSIDE computeLock: the lock serializes the pass's own
+	// stamps, and a fence on the writer would hold every other import behind
+	// whatever the writer is still applying.
+	if err := analytics.FenceMatchDerivations(ctx, im.st, []int64{matchID}); err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
+	// Analysis done for THIS match, announced after the publish rewrote the
+	// replay documents (rows/events/sounds/generic and the analysis stream) —
+	// the same completion signal the background recompute emits when its run
+	// lands (analyticservice.go run → eventAnalysisDone). Replay listens for it
+	// to drop its whole-session event-document memo and re-read: spectra:job-done
+	// and spectra:library-changed, the events every job also emits, reach only
+	// the analysis stream, so without this a reprocess of the match open in a
+	// kept-alive Replay would serve pre-reparse documents indefinitely. The
+	// payload's matchId is the listener's guard (an import of another match
+	// refreshes nothing), and the read-cache flush services.js pairs with this
+	// event is harmless after an import, which already fires library-changed.
+	im.emitEvent(EventAnalysisDone, AnalysisDoneEvent{MatchID: matchID})
+	return nil
+}
+
+// analyzePass is the locked part of analyze: one analytics pass for the match
+// under the shared compute lock (see Options.ComputeLock). The career rollup
+// is NOT part of the pass (analytics.ComputeContextDeferCareer): the import
+// queues it behind the ready flip, outside this lock.
+func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.AnalysisConfig, buy models.BuyRules, rep *progressReporter) error {
 	im.computeLock.Lock()
 	defer im.computeLock.Unlock()
 	rep.emit(models.StageAnalyze, 0)
@@ -1402,7 +1433,7 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	if err := MarkAnalysisPending(matchID); err != nil {
 		return err
 	}
-	if err := analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
+	if err := analytics.ComputeContextDeferCareer(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
 		rep.emit(models.StageAnalyze, f)
 	}); err != nil {
 		return err
@@ -1416,18 +1447,6 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 		slog.Error("library: analysis stream", "match", matchID, "error", err)
 		return nil
 	}
-	// Analysis done for THIS match, announced after the publish rewrote the
-	// replay documents (rows/events/sounds/generic and the analysis stream) —
-	// the same completion signal the background recompute emits when its run
-	// lands (analyticservice.go run → eventAnalysisDone). Replay listens for it
-	// to drop its whole-session event-document memo and re-read: spectra:job-done
-	// and spectra:library-changed, the events every job also emits, reach only
-	// the analysis stream, so without this a reprocess of the match open in a
-	// kept-alive Replay would serve pre-reparse documents indefinitely. The
-	// payload's matchId is the listener's guard (an import of another match
-	// refreshes nothing), and the read-cache flush services.js pairs with this
-	// event is harmless after an import, which already fires library-changed.
-	im.emitEvent(EventAnalysisDone, AnalysisDoneEvent{MatchID: matchID})
 	return nil
 }
 
