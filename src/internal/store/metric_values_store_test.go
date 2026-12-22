@@ -56,7 +56,7 @@ func seedReadyMatch(t *testing.T, s *Store, sha string) int64 {
 }
 
 // stampAnalyzedDerivations stands in for the analyze stage, which stamps a
-// match's derivations (analytics.ComputeContextProgress → store.WriteDerivation)
+// match's derivations (analytics.ComputeContextDeferCareer → store.WriteDerivation)
 // before the import flips it to ready: a ready match in production has been
 // analyzed, so a fixture that only flips the status
 // would leave the stamps absent — which every analysis-dependent freshness read
@@ -73,7 +73,7 @@ func stampAnalyzedDerivations(t *testing.T, s *Store, matchID int64) {
 	}
 	// The analyze stage stamps the derivations under the live fingerprints;
 	// publish them first (a fixture's rules are the seeded ones) so the stamps
-	// are current, as ComputeContextProgress would leave them.
+	// are current, as ComputeContextDeferCareer would leave them.
 	fps := testFingerprints(cfg, loadouts)
 	if err := s.PublishFingerprints(fps); err != nil {
 		t.Fatalf("PublishFingerprints: %v", err)

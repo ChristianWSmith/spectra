@@ -1,7 +1,7 @@
 package analytics
 
 // The derivation-stamp contract of ComputeContextDeferCareer/ComputeForBatch (the DERIVATION
-// STAMPS note on ComputeContextProgress): a successful pass leaves the match current for
+// STAMPS note on ComputeContextDeferCareer): a successful pass leaves the match current for
 // every stamp-checked derivation — including the zero-round no-op — and a
 // pass that fails mid-way leaves only the derivations whose replaces
 // committed, so the match reads behind and stays retryable.

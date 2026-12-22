@@ -189,7 +189,7 @@ func b2i(b bool) int {
 	return 0
 }
 
-// seedAimDerivations writes one match's aim_* tables the way analytics.ComputeContextProgress
+// seedAimDerivations writes one match's aim_* tables the way analytics.ComputeContextDeferCareer
 // does: AimFacts, then AimRules under the default settings. The aim seeds read
 // those tables (aim_hits, aim_shots, ...), so a fixture with weapon_fire and
 // damage rows must run this after seedKillCredit.

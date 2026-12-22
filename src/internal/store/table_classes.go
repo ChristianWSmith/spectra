@@ -39,7 +39,7 @@ var tableClasses = map[string]tableClass{
 	"weapons":                  {Kind: kindFact, Readable: true},
 	"sound_events": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
 		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
-	// matches: the match header. analytics.ComputeContextProgress does not write it (the
+	// matches: the match header. analytics.ComputeContextDeferCareer does not write it (the
 	// pass's own outputs are stamped per derivation — match_derivation_stamps),
 	// so it carries no Producers; metrics that read it go behind through the
 	// match-write path (markTableWriteBehind on 'matches').
@@ -52,7 +52,7 @@ var tableClasses = map[string]tableClass{
 		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
 
 	// Analysis-owned tables: the rule axis (RuleAxis) and the rule-input
-	// bump maps (RuleFields). Producers are the ComputeContextProgress derivations that
+	// bump maps (RuleFields). Producers are the ComputeContextDeferCareer derivations that
 	// write them (see analytics compute.go).
 	"kill_tags": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleTradeWindow}, Producers: []string{"KillTags"}},
@@ -102,8 +102,8 @@ var tableClasses = map[string]tableClass{
 	// sidecar). Not facts: their rows are the encounter build rule's output, so
 	// they are stamped by the EncounterBuild derivation (its rule text and
 	// encounter.BuildVersion) in the same transaction. Not
-	// analysis either: no rule value rewrites them (no RuleAxis), and ComputeContextProgress
-	// never writes them. A stale stamp is repaired by Reprocess, not ComputeContextProgress.
+	// analysis either: no rule value rewrites them (no RuleAxis), and ComputeContextDeferCareer
+	// never writes them. A stale stamp is repaired by Reprocess, not ComputeContextDeferCareer.
 	"encounters":               {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
 	"encounter_windows":        {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
 	"encounter_window_samples": {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
@@ -190,7 +190,7 @@ var tableClasses = map[string]tableClass{
 const (
 	kindFact     = "fact"
 	kindAnalysis = "analysis"
-	// kindDerived: written by a build rule (not ComputeContextProgress), stamped
+	// kindDerived: written by a build rule (not ComputeContextDeferCareer), stamped
 	// under a versioned fingerprint of its own (the encounter tables).
 	kindDerived    = "derived"
 	kindProvenance = "provenance"
@@ -227,8 +227,8 @@ type tableClass struct {
 	// ZoneDefinition: a definition-only zone write reaches this table
 	// (zoneSetDefinitionTables).
 	ZoneDefinition bool
-	// Producers name the analytics.ComputeContextProgress derivations that write this table
-	// (compute.go). Empty for tables ComputeContextProgress does not write.
+	// Producers name the analytics.ComputeContextDeferCareer derivations that write this table
+	// (compute.go). Empty for tables ComputeContextDeferCareer does not write.
 	Producers []string
 	// Owned are the columns the Producers write (a fact table's derivation
 	// columns, e.g. a team key). Empty means every column is derivation output.
@@ -287,7 +287,7 @@ var zoneSetTouchedTables = classTablesWhere(func(c tableClass) bool { return c.Z
 var zoneSetDefinitionTables = classTablesWhere(func(c tableClass) bool { return c.ZoneDefinition })
 
 // AnalysisProducers maps every table that names a producer (the analytics
-// derivations ComputeContextProgress writes it through) to those producer names, sorted. The
+// derivations ComputeContextDeferCareer writes it through) to those producer names, sorted. The
 // analytics derivation registry is checked against it.
 func AnalysisProducers() map[string][]string {
 	out := make(map[string][]string)

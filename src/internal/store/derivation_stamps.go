@@ -99,7 +99,7 @@ func derivationWrites(derivation string) []string {
 
 // writeStampTx upserts the (matchID, derivation) stamp in the caller's
 // transaction: the one spelling of a stamp row, shared by WriteDerivation and
-// the derivations written outside ComputeContextProgress (the EncounterBuild step).
+// the derivations written outside ComputeContextDeferCareer (the EncounterBuild step).
 func writeStampTx(tx *sql.Tx, matchID int64, derivation, inputHash string) error {
 	if _, err := tx.Exec(`INSERT INTO match_derivation_stamps (match_id, derivation, input_hash)
 		VALUES (?, ?, ?)

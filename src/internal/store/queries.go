@@ -1232,7 +1232,7 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 // GetBlindFlashDetails returns detail_json for every blind event of a
 // match, keyed by events.seq (UNIQUE (match_id, seq) — one entry per
 // blind row). This is the one payload read outside GetEvent:
-// analytics.ComputeContextProgress needs the extractor's flashDurationMs to fill
+// analytics.ComputeContextDeferCareer needs the extractor's flashDurationMs to fill
 // utility_events.flash_ms, and widening eventRowCols would drag
 // detail_json into every timeline read (the typed-columns boundary —
 // models.EventRow — stays payload-free).
@@ -1263,7 +1263,7 @@ func (s *Store) GetBlindFlashDetails(matchID int64) (map[int]string, error) {
 // GetDeathPositions returns every death_positions row of a match in
 // (round, tick, steam_id) order: the victim (alive false) and each living
 // participant at every counted death tick. NULL coordinates come back as
-// nil. analytics.ComputeContextProgress reads these for the trade-opportunity counts.
+// nil. analytics.ComputeContextDeferCareer reads these for the trade-opportunity counts.
 func (s *Store) GetDeathPositions(matchID int64) ([]models.DeathPosition, error) {
 	rows, err := s.query(
 		`SELECT round, tick, steam_id, x, y, z, alive FROM death_positions

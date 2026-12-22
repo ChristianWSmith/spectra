@@ -466,7 +466,7 @@ type livingPos struct {
 
 // alivePositions returns every participant alive at this death tick, with
 // the position it stood at, for the death_positions rows (the trade
-// opportunity input: analytics.ComputeContextProgress tests each living teammate of the
+// opportunity input: analytics.ComputeContextDeferCareer tests each living teammate of the
 // victim against the victim's death position). The victim is excluded: its
 // own row is written from the kill's death position. Players with no key
 // are skipped; a zero vector is an unknown position (the posPtrs

@@ -34,7 +34,7 @@ var tableNotes = map[string]string{
 
 	// M3 analytics (derived rows).
 	"round_classifications": "per-round buy classification with a human explanation",
-	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.ComputeContextProgress at analyze time, read verbatim by GetEconomy",
+	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.ComputeContextDeferCareer at analyze time, read verbatim by GetEconomy",
 	"round_loss_bonus":      "per-round per-SIDE CS2 loss-bonus level (analytics.LossBonus, the LossBonus derivation): loss_count = the side's team loss count before the round (+1 per loss, -1 per win, floor 0, cap LOSS_BONUS_MAX, start LOSS_BONUS_START per half) and loss_bonus = the bonus that count pays on a loss (LOSS_BONUS_BASE + LOSS_BONUS_STEP × count) — no row = not stored (NULL on read)",
 	"round_free_pistols":    "per-round per-SIDE value of the free spawn-issued default pistols held at freeze-time end (analytics.FreePistols, the FreePistols derivation): FREE_PISTOL_VALUE per held USP-S/P2000/Glock-18 whose recorded original owner is not another player (picked-up pistols excluded; rebought ones count) — granted, not bought; counted inside equipment value",
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
@@ -64,7 +64,7 @@ var tableNotes = map[string]string{
 	"aim_encounter_rules":   "the aim rule outcome per encounter (AimRules, under the aim settings): engaged (damage or fire at the enemy within aim_engage_window_ms of the sighting) and first_shot_in_cone_tick (the earliest in-cone shot in that window, aim_shot_cone_deg)",
 	"aim_kill_rules":        "the aim rule outcome per credited kill (AimRules, under the aim settings): in_grace, an encounter of the pair covers the first damage tick and ends at most aim_ttk_grace_ms before the kill",
 	"event_zones":           "which zone each stored event and grenade row sits in, resolved against the map's active zone set when the match was analyzed: src names the table seq points into (event = events.seq, utility = utility_events.seq), role the party (attacker/victim, throw/det); zone is NULL when it is honestly unknown",
-	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.ComputeContextProgress under the match's rule version",
+	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.ComputeContextDeferCareer under the match's rule version",
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
 	"player_career":         "cross-match career rollup per SteamID64 (rebuilt after imports)",
 	"analysis_config":       "single-row analysis rule thresholds (trade window, trade-opp radius, rule version; buy thresholds are derived, see buy_loadouts)",

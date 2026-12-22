@@ -262,7 +262,7 @@ func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	}
 	// No read-time enrichment here: store.GetEconomy already returns the
 	// STORED per-side buy classes (round_side_classes — written by
-	// analytics.ComputeContextProgress under the run's config; AGENTS.md "Analysis-rule
+	// analytics.ComputeContextDeferCareer under the run's config; AGENTS.md "Analysis-rule
 	// derived values" forbids re-classifying at read time). Report and
 	// Economy tab therefore agree by construction, and a match analyzed
 	// under older rules shows the same honestly-stale classes in both.

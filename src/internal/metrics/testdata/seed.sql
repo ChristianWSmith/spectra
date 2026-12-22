@@ -23,7 +23,7 @@
 --                       Heidi (i=8) NO row (the ABSENT-row case — LEFT
 --                       join yields NULL, sum -> 0 beside N); missed = i
 --                       (0 for Grace); 3 matches x 7 rows = 21 rows.
---                       HUMANS-only and sparse, like analytics.ComputeContextProgress.
+--                       HUMANS-only and sparse, like analytics.ComputeContextDeferCareer.
 INSERT INTO matches (id, path, sha256, size, map, tick_rate, duration_ticks, playback_time_s, frames, server_name, client_name, game_dir, net_proto, real_rounds, score_ct, score_t, half_ct, half_t, side_switches, parser_version, extracted_at, parse_ms, warnings_count, status) VALUES (1, '/seed/match1.dem', 'seed0001', 1024, 'de_mirage', 64.0, 307200, 4800.0, 72000, 'seed-server', 'GOTV', 'csgo', '1374', 24, 12, 12, 12, 12, 0, 'v6.0.0-seed', '2026-01-01T00:00:00Z', 100, 0, 'ready');
 INSERT INTO teams (match_id, side, name, flag, score) VALUES (1, 'ct', 'Alpha', '', 12);
 INSERT INTO teams (match_id, side, name, flag, score) VALUES (1, 't', 'Beta', '', 12);

@@ -172,7 +172,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		k.tick = gs.IngameTick()
 		k.real = realPeriod(gs)
 		// Trade-opportunity input: every living participant's position at
-		// this death tick (death_positions; analytics.ComputeContextProgress gates the
+		// this death tick (death_positions; analytics.ComputeContextDeferCareer gates the
 		// teammates against the radius at analyze time).
 		k.alivePos = alivePositions(gs, e.Victim)
 		a.kill(k)

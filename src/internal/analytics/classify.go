@@ -135,7 +135,7 @@ func pistolRound(idx int, flips []int) bool {
 
 // Classify derives one stored classification per counted round, plus
 // the per-side classes (round_side_classes) of the SAME pass — both are
-// analysis-rule outputs written by ComputeContextProgress under the run's config, never
+// analysis-rule outputs written by ComputeContextDeferCareer under the run's config, never
 // re-derived at read time (AGENTS.md "Analysis-rule derived values").
 // Pistol rounds (pistolRound: round 1 and the first round after the first
 // side switch, overtime never) take the label "pistol" and the pistol class
