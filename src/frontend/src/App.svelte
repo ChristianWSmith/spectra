@@ -24,6 +24,7 @@
   import UpdateDialog from './lib/components/UpdateDialog.svelte';
   import SavingDialog from './lib/components/SavingDialog.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
+  import ExportProgress from './lib/components/ExportProgress.svelte';
   // The floating background-work indicator's chip — App-level inline
   // markup (no wrapper component): StatusChip is THE progress widget
   // (never a second bar), rendered here in its inline mode.
@@ -928,6 +929,9 @@
   <!-- The help side-sheet — transient overlay state (see openDocs
        above), mounted beside the other App-level overlays. -->
   <DocsPopup open={docsOpen} section={docsSection} token={docsToken} onClose={closeDocs} />
+  <!-- The "Export video" job panel (lib/replay/exportjob.js): a background export
+       stays visible and cancellable on every view. Renders nothing while idle. -->
+  <ExportProgress />
   <!-- Floating background-work indicator (the owner's 2026-11-17 item 1):
        ONE aggregated pill at .shell level, so it follows the user across
        every view swap. Inline App markup + lib/workstate.svelte.js — no

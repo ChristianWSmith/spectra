@@ -1195,6 +1195,25 @@ writeFileSync(join(dir, 'replay', 'savedfilters.js'), readFileSync('src/lib/repl
 writeFileSync(join(dir, 'replay', 'eventstream.js'), readFileSync('src/lib/replay/eventstream.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'input-real.js'), readFileSync('src/lib/replay/input.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'sides.js'), readFileSync('src/lib/replay/sides.js', 'utf8'));
+// The export job and its session transport: Replay's Start hands the settings to
+// the job. The job is inert here (its own harness is test/export-video.dom.mjs
+// and the node suite exportHost.test.js); the transport's bindings never load.
+writeFileSync(
+  join(dir, 'replay', 'exportjob.js'),
+  `export const startVideoExportJob = (args) => {
+  globalThis.__exportStarts = (globalThis.__exportStarts || []).concat(args);
+  return { promise: Promise.resolve({ state: 'refused' }), cancel() {} };
+};
+export const cancelVideoExport = () => {};
+export const applyExportProgress = () => {};
+export const dismissExportJob = () => {};
+export const exportJob = { subscribe(fn) { fn({ status: 'idle' }); return () => {}; } };
+`,
+);
+writeFileSync(
+  join(dir, 'replay', 'exportTransport.js'),
+  'export const createExportTransport = () => ({ start() {}, chunk() {}, finish() {}, cancel() {} });\n',
+);
 
 // The voice engine stays INERT (the default fixture never constructs it —
 // the stubbed getVoicePresence resolves null), but replay/sfx.js imports the

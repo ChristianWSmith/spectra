@@ -22,6 +22,7 @@
     getPref,
     setPref,
     errText,
+    saveFile,
     onLibraryChanged,
     onAnalysisDone,
     onSpatialPrefChanged,
@@ -77,6 +78,8 @@
   } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
+  import { startVideoExportJob } from '../replay/exportjob.js';
+  import { createExportTransport } from '../replay/exportTransport.js';
   import { voiceLevel } from '../replay/voicelevel.js';
   // The early-context prime at load() entry (first-load audio timing).
   import { primeAudioContext } from '../replay/audioresume.js';
@@ -99,6 +102,7 @@
   import {
     canDecodeAudio,
     ensureDecoded,
+    getBuffer,
     manifestSoundUrls,
     ENSURE_DECODED_TIMEOUT_MS,
   } from '../replay/soundbank.js';
@@ -1239,7 +1243,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // or else the current round's span. Export settings are never read from the
   // live view's toggles; only these two defaults come from it.
   let exportOpen = $state(false);
-  let exportPending = null; // the last Start payload, for the export driver's seam
   const exportLoopTicks = $derived.by(() => {
     if (!data || !data.ticks || uiLoopFrom < 0 || uiLoopTo < uiLoopFrom) return null;
     const a = data.ticks[uiLoopFrom];
@@ -1252,11 +1255,85 @@ import { copyText as copyClipboard } from '../clipboard.js';
       ? { startTick: r.startTick, endTick: r.endTick }
       : null;
   });
-  // Seam for the export driver: it consumes the settings here and starts the
-  // background job. Until it lands, Start only closes the popup.
+  // The sound decode budget for an export: the replay's load gate uses 8 s, a
+  // whole render's sounds get longer before the first audio block.
+  const EXPORT_DECODE_TIMEOUT_MS = 120000;
+
+  // Start: the export job (lib/replay/exportjob.js) runs in the background. The
+  // host asks for the destination with the native save dialog BEFORE any
+  // session opens; refusing the dialog starts nothing. The job reads the
+  // replay's data through these values only, never the DOM, so it outlives
+  // this view.
   function onExportStart(settings) {
     exportOpen = false;
-    exportPending = settings;
+    try {
+      startVideoExportJob(exportRequest(settings));
+    } catch (e) {
+      feedError = 'Export failed: ' + errText(e);
+    }
+  }
+
+  // The renderer inputs the live push sends (scene.start above), as a value.
+  // Live-only state is left out: the probe, the dock, the measured side insets,
+  // the drop and overlay toggles and the live speaking glow. exportSceneInputs
+  // (lib/replay/exportHost.js) sets those from the export settings.
+  function exportReplayInputs() {
+    return {
+      rounds,
+      pack,
+      radarImg,
+      packTf,
+      layerImgs,
+      doorGeom,
+      elevation,
+      world,
+      decoyPlan: () => decoyPlanFor(),
+      blindRows,
+      chatLines,
+      iconObj,
+      playerColors: playerColorSlots,
+      speaking: null,
+      radarPresence,
+      playerConnected,
+      stateIndex,
+      sideIndex: sideIdx,
+      bullets: () => deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+    };
+  }
+
+  function exportRequest(settings) {
+    return {
+      settings,
+      replay: {
+        matchId: id,
+        tickRate: meta?.tickRate,
+        data,
+        players,
+        rounds,
+        viewInputs: exportReplayInputs(),
+        cueInputs: {
+          landmarkRows: world?.rows || [],
+          teams: analysisTeams,
+          soundEvents: soundRows,
+          bullets: deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+          decoyPlan: decoyPlanFor(),
+          manifestKeys: null,
+        },
+        getBuffer,
+        prepareAudio: async () => {
+          const manifest = await loadSoundManifest();
+          await ensureDecoded(manifestSoundUrls(manifest), { timeoutMs: EXPORT_DECODE_TIMEOUT_MS });
+          return manifest;
+        },
+        fetchVoicePCM: (steamId, fromTick, toTick) => fetchVoicePCM(id, steamId, fromTick, toTick),
+        theme: {
+          dataTheme: document.documentElement.getAttribute('data-theme'),
+          dataColorblind: document.documentElement.getAttribute('data-colorblind'),
+        },
+      },
+      chooseDest: (defaultName) => saveFile(defaultName, ['webm']),
+      transport: createExportTransport(),
+    };
   }
 
   async function removeSaved() {

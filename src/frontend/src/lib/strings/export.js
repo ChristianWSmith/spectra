@@ -73,4 +73,18 @@ export const exportVideo = {
   errorFps: 'Choose 30 or 60 fps.',
   errorResolution: 'Choose 720p or 1080p.',
   errorGeneric: 'Some export settings are not valid.',
+
+  // The export job panel (components/ExportProgress.svelte).
+  jobRegionLabel: 'Video export progress',
+  jobSaving: 'Choose where to save the video…',
+  jobRendering: 'Rendering frame {done} of {total}',
+  jobRenderingOpen: 'Rendering…',
+  jobWritten: '{mb} MB written',
+  jobFinishing: 'Saving the file…',
+  jobCancelling: 'Cancelling…',
+  jobDone: 'Export saved to {path}',
+  jobCancelled: 'Export cancelled. Nothing was saved.',
+  jobError: 'Export failed: {error}',
+  jobCancel: 'Cancel export',
+  jobDismiss: 'Dismiss',
 };

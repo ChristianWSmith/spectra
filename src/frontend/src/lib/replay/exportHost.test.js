@@ -1,0 +1,334 @@
+// exportHost — the export job's wiring, with fakes for the save dialog, the
+// session transport, the replay scene and the WebM sink. The real driver
+// (runExport), the real offline audio (createExportAudio) and the real plan run.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// The host reaches sfx.js and services.js (the Wails runtime and bindings),
+// so the module-hook stubs exportAudio.test.js uses are installed first.
+const stub = (name) => new URL(`../../../test/stubs/${name}`, import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '@wailsio/runtime') return { url: stub('wails-runtime.mjs'), shortCircuit: true };
+    if (specifier.includes('bindings/github.com')) return { url: stub('bindings.mjs'), shortCircuit: true };
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
+  runVideoExport,
+  exportSceneInputs,
+  exportAudioSettings,
+  bankFromManifest,
+  projectionFor,
+  exportRendererOptions,
+} = await import('./exportHost.js');
+const { startVideoExportJob, exportJob, cancelVideoExport } = await import('./exportjob.js');
+const { defaultExportSettings } = await import('./exportSettings.js');
+
+const TICK_RATE = 64;
+
+// 2 s of game time at 1x: 128 ticks, 30 fps, 60 frames.
+function settings(over = {}) {
+  const s = defaultExportSettings({ loop: { startTick: 0, endTick: 128 } });
+  return { ...s, skipFreeze: false, ...over };
+}
+
+function fakeTransport(log, { failFinish = false } = {}) {
+  let n = 0;
+  return {
+    start: async () => {
+      log.push('start');
+      n += 1;
+      return `sess-${n}`;
+    },
+    chunk: async (id, index) => {
+      log.push(`chunk:${index}`);
+    },
+    finish: async (id, dest) => {
+      log.push('finish');
+      if (failFinish) throw new Error('finish refused');
+      return { path: dest, bytes: 3 };
+    },
+    cancel: async (id) => {
+      log.push(`cancel:${id}`);
+    },
+  };
+}
+
+// A scene fake: the renderer records frames and can throw on one frame.
+function fakeScene(log, { throwAtFrame = -1, followCalls = [] } = {}) {
+  let frame = 0;
+  let destroyed = false;
+  const renderer = {
+    renderFrame(tick) {
+      log.push(`frame:${tick}`);
+      if (frame === throwAtFrame) throw new Error('render exploded');
+      frame += 1;
+    },
+    worldToScreen: (x, y) => ({ x, y }),
+    playerPosAt: () => null,
+  };
+  const scene = {
+    engine: { setFollow: (slot) => followCalls.push(slot) },
+    startInputs: null,
+    start(inputs) {
+      scene.startInputs = inputs;
+      log.push('scene.start');
+      return { renderer, bullets: [] };
+    },
+    destroy() {
+      destroyed = true;
+      log.push('scene.destroy');
+    },
+    get destroyed() {
+      return destroyed;
+    },
+  };
+  return { scene, makeScene: () => scene };
+}
+
+// A sink fake: every video frame yields 3 bytes, so the driver streams chunks.
+function fakeSinkFactory() {
+  return async ({ onData }) => ({
+    submitVideo: async (canvas, tsUs, key, signal) => {
+      if (signal && signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      onData(new Uint8Array([1, 2, 3]));
+    },
+    submitAudio: async () => {},
+    flush: async () => {},
+    close: () => {},
+  });
+}
+
+function replayFixture(extra = {}) {
+  return {
+    matchId: 'm1',
+    tickRate: TICK_RATE,
+    data: { ticks: [] },
+    players: [],
+    rounds: [],
+    viewInputs: { rounds: [], world: null, pack: null },
+    cueInputs: {},
+    getBuffer: () => undefined,
+    prepareAudio: async () => ({ sounds: {} }),
+    fetchVoicePCM: null,
+    theme: null,
+    ...extra,
+  };
+}
+
+function hostArgs(log, opts = {}) {
+  const sc = fakeScene(log, opts.scene || {});
+  return {
+    settings: opts.settings || settings(),
+    replay: replayFixture(opts.replay || {}),
+    chooseDest: opts.chooseDest || (async () => '/tmp/out.webm'),
+    transport: opts.transport || fakeTransport(log, opts.transportOpts || {}),
+    makeScene: sc.makeScene,
+    createCanvas: () => ({ width: 0, height: 0 }),
+    sinkFactory: fakeSinkFactory(),
+    ...opts.extra,
+    _scene: sc.scene,
+  };
+}
+
+function strip(args) {
+  const { _scene, ...rest } = args;
+  return rest;
+}
+
+test('StartExport runs before the first frame is rendered', async () => {
+  const log = [];
+  const out = await runVideoExport(strip(hostArgs(log)));
+  assert.equal(out.state, 'done');
+  const startAt = log.indexOf('start');
+  const firstFrame = log.findIndex((e) => e.startsWith('frame:'));
+  assert.ok(startAt >= 0 && firstFrame > startAt, `start at ${startAt}, first frame at ${firstFrame}`);
+  assert.equal(log.filter((e) => e === 'finish').length, 1);
+});
+
+test('a refused save dialog starts nothing and builds nothing', async () => {
+  const log = [];
+  let built = 0;
+  const args = strip(hostArgs(log, { chooseDest: async () => '' }));
+  args.makeScene = () => {
+    built += 1;
+    throw new Error('must not build');
+  };
+  const out = await runVideoExport(args);
+  assert.equal(out.state, 'refused');
+  assert.equal(built, 0);
+  assert.deepEqual(log, []);
+});
+
+test('the save dialog is asked for the path before the session opens', async () => {
+  const log = [];
+  const args = strip(hostArgs(log, { chooseDest: async (name) => { log.push(`dialog:${name}`); return '/x.webm'; } }));
+  await runVideoExport(args);
+  assert.ok(log[0].startsWith('dialog:spectra-m1-'), log[0]);
+  assert.ok(log.indexOf('start') > 0, 'the session opens after the dialog');
+});
+
+test('a render error cancels the session and rejects', async () => {
+  const log = [];
+  const args = strip(hostArgs(log, { scene: { throwAtFrame: 3 } }));
+  await assert.rejects(runVideoExport(args), /render exploded/);
+  assert.ok(log.includes('cancel:sess-1'), log.join(' '));
+  assert.ok(!log.includes('finish'));
+});
+
+test('a finish error cancels the session and rejects', async () => {
+  const log = [];
+  await assert.rejects(runVideoExport(strip(hostArgs(log, { transportOpts: { failFinish: true } }))), /finish refused/);
+  assert.ok(log.includes('cancel:sess-1'));
+});
+
+test('cancel mid-run resolves cancelled and cancels the session', async () => {
+  const log = [];
+  const controller = new AbortController();
+  const out = await runVideoExport(
+    strip(
+      hostArgs(log, {
+        extra: {
+          signal: controller.signal,
+          onProgress: ({ frame }) => {
+            if (frame === 5) controller.abort();
+          },
+        },
+      }),
+    ),
+  );
+  assert.equal(out.state, 'cancelled');
+  assert.ok(log.includes('cancel:sess-1'));
+  assert.ok(!log.includes('finish'));
+});
+
+test('progress is forwarded for every frame, with the plan frame count', async () => {
+  const log = [];
+  const seen = [];
+  await runVideoExport(strip(hostArgs(log, { extra: { onProgress: (p) => seen.push(p) } })));
+  assert.equal(seen.length, 60);
+  assert.equal(seen[0].frame, 1);
+  assert.equal(seen.at(-1).frame, 60);
+  assert.equal(seen.at(-1).frameCount, 60);
+});
+
+test('the export scene is destroyed on success, cancel and error', async () => {
+  for (const scene of [{}, { throwAtFrame: 2 }]) {
+    const log = [];
+    const args = strip(hostArgs(log, { scene }));
+    await runVideoExport(args).catch(() => {});
+    assert.ok(log.includes('scene.destroy'));
+  }
+});
+
+test('the scene takes the export settings, not the live view, and the export viewport and clock', async () => {
+  const log = [];
+  const followCalls = [];
+  const s = settings({
+    skipFreeze: true,
+    camera: { mode: 'follow', followSlot: 3 },
+    overlays: { score: false, feed: true, chat: true, ctrl: false, trails: true },
+  });
+  const h = hostArgs(log, { settings: s, scene: { followCalls } });
+  const args = strip(h);
+  args.makeScene = (opts) => {
+    assert.equal(typeof opts.rendererOptions.viewport, 'function');
+    assert.deepEqual(opts.rendererOptions.viewport(), { width: 1920, height: 1080, dpr: 1 });
+    assert.equal(typeof opts.rendererOptions.clock, 'function');
+    assert.equal(opts.rendererOptions.clock(), 0);
+    return h._scene;
+  };
+  await runVideoExport(args);
+  const inp = h._scene.startInputs;
+  assert.equal(inp.skipFreeze, true);
+  assert.equal(inp.cameraMode, 'smart', 'follow runs the smart camera and follows through the engine');
+  assert.deepEqual(followCalls, [3]);
+  assert.deepEqual(inp.overlayLayers, { hud: false, feed: true, chat: true });
+  assert.equal(inp.trails, true);
+  assert.deepEqual(inp.sideInsets(), [0, 0]);
+});
+
+test('exportSceneInputs keeps view inputs and overrides only export choices', () => {
+  const s = settings({ camera: { mode: 'free', followSlot: null } });
+  const out = exportSceneInputs(s, { rounds: [1], pack: 'p', decoyPlan: () => 'd' });
+  assert.equal(out.pack, 'p');
+  assert.equal(out.cameraMode, 'free');
+  assert.equal(out.overlaysVisible, true);
+});
+
+test('exportAudioSettings maps volumes, mutes and the skip-freeze windows', () => {
+  const s = settings({ skipFreeze: true, spatialAudio: 'off' });
+  const a = exportAudioSettings(s, { rounds: [], players: [{ steamId: '765' }, '7'] });
+  assert.equal(a.spatial, 'off');
+  assert.deepEqual(a.players, ['765', '7']);
+  assert.equal(a.levels.guns, s.volume.guns);
+  assert.equal(a.mutes.footsteps, true);
+  assert.equal(a.voice.level, s.volume.voice);
+  assert.deepEqual(a.skipWindows, []);
+});
+
+test('bankFromManifest returns the decoded buffers of one group, in order', () => {
+  const bank = bankFromManifest({ sounds: { 'AK-47': ['a', 'b', 'c'] } }, (u) => (u === 'b' ? undefined : { u }));
+  assert.deepEqual(bank.variants('AK-47'), [{ u: 'a' }, { u: 'c' }]);
+  assert.equal(bank.variants('none'), null);
+});
+
+test('projectionFor projects through the renderer and reports the export size', () => {
+  const p = projectionFor({ worldToScreen: (x, y) => ({ x, y }), playerPosAt: () => 'pos' }, { width: 1280, height: 720 });
+  assert.deepEqual(p.project({ x: 1, y: 2, z: 0 }), { x: 1, y: 2 });
+  assert.deepEqual(p.size(), { w: 1280, h: 720 });
+  assert.equal(p.playerPos(0, 0), 'pos');
+});
+
+test('exportRendererOptions pins the size, the virtual clock and the theme', () => {
+  const clock = { now: () => 42 };
+  const o = exportRendererOptions({ width: 10, height: 20, clock, theme: { dataTheme: 'dark' } });
+  assert.deepEqual(o.viewport(), { width: 10, height: 20, dpr: 1 });
+  assert.equal(o.clock(), 42);
+  assert.deepEqual(o.theme, { dataTheme: 'dark' });
+});
+
+test('the job store reports done, and a cancelled job resolves cancelled', async () => {
+  const log = [];
+  const h = hostArgs(log);
+  const job = startVideoExportJob({
+    settings: h.settings,
+    replay: h.replay,
+    chooseDest: async () => '/tmp/job.webm',
+    transport: h.transport,
+    makeScene: h.makeScene,
+    createCanvas: h.createCanvas,
+    sinkFactory: h.sinkFactory,
+  });
+  const out = await job.promise;
+  assert.equal(out.state, 'done');
+  let st;
+  const off = exportJob.subscribe((s) => (st = s));
+  assert.equal(st.status, 'done');
+  off();
+
+  const log2 = [];
+  const h2 = hostArgs(log2);
+  const inner = h2.transport;
+  const job2 = startVideoExportJob({
+    settings: h2.settings,
+    replay: h2.replay,
+    chooseDest: async () => '/tmp/job2.webm',
+    transport: {
+      ...inner,
+      chunk: async (id, index, bytes) => {
+        if (index === 2) cancelVideoExport();
+        return inner.chunk(id, index, bytes);
+      },
+    },
+    makeScene: h2.makeScene,
+    createCanvas: h2.createCanvas,
+    sinkFactory: h2.sinkFactory,
+  });
+  const out2 = await job2.promise;
+  assert.equal(out2.state, 'cancelled');
+  assert.ok(log2.includes('cancel:sess-1'));
+});

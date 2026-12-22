@@ -322,6 +322,33 @@ test('audio: blocks of 20 ms cover the whole duration, mapped to game ticks', as
   assert.ok(plan.frameCount > 0);
 });
 
+test('audio: the blocks past the last frame keep the tick map monotonic', async () => {
+  // Regression: the tail of the audio (past the last video frame) used to map
+  // back to the last frame's tick, so a block's toTick could fall below its
+  // fromTick, and the offline mixer refused the render.
+  const log = newLog();
+  const audioCalls = [];
+  const audio = {
+    render: async (req) => {
+      audioCalls.push(req);
+      return [new Float32Array(req.samples), new Float32Array(req.samples)];
+    },
+  };
+  const { scene } = makeScene(log, { audio });
+  await runExport({
+    settings: { ...BASE, endTick: 320, audio: true, sampleRate: 48000 },
+    scene,
+    transport: fakeTransport(log),
+    dest: '/d.webm',
+    sinkFactory: fakeSinkFactory(log),
+  });
+  assert.ok(audioCalls.length > 0);
+  for (let i = 0; i < audioCalls.length; i++) {
+    assert.ok(audioCalls[i].toTick >= audioCalls[i].fromTick, `block ${i} runs backwards`);
+    if (i > 0) assert.equal(audioCalls[i].fromTick, audioCalls[i - 1].toTick, `block ${i} is not contiguous`);
+  }
+});
+
 test('audio export without an audio source is refused up front', async () => {
   const log = newLog();
   const { scene } = makeScene(log);
