@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/writeback"
@@ -413,5 +415,208 @@ func TestPinFireListsMolotovAndIncendiary(t *testing.T) {
 	}
 	if rows, _ := s.ListUtilityPins("molotov"); len(rows) != 0 {
 		t.Errorf("molotov is not a tab; ListUtilityPins(molotov) = %d rows", len(rows))
+	}
+}
+
+func TestUtilityKindGroup(t *testing.T) {
+	cases := []struct {
+		group string
+		want  []string
+	}{
+		{"", nil},
+		{"fire", []string{"molotov", "incendiary"}},
+		{"flash", []string{"flash"}},
+		{"smoke", []string{"smoke"}},
+		{"he", []string{"he"}},
+		{"decoy", []string{"decoy"}},
+	}
+	for _, c := range cases {
+		got, err := utilityKindGroup(c.group)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("utilityKindGroup(%q) = %v, %v; want %v", c.group, got, err, c.want)
+		}
+	}
+	// The fire tab is the only group that names a pair; the kind "molotov" is not a tab.
+	for _, bad := range []string{"molotov", "incendiary", "grenade", "FIRE"} {
+		if _, err := utilityKindGroup(bad); err == nil {
+			t.Errorf("utilityKindGroup(%q): want an unknown-kind error", bad)
+		}
+	}
+}
+
+func TestUtilityKindOfWeapon(t *testing.T) {
+	cases := map[string]string{
+		"Molotov":            "molotov",
+		"Incendiary Grenade": "molotov",
+		"Flashbang":          "flash",
+		"Smoke Grenade":      "smoke",
+		"HE Grenade":         "he",
+		"Decoy Grenade":      "decoy",
+		"AK-47":              "",
+		"World":              "",
+		"":                   "",
+	}
+	for weapon, want := range cases {
+		if got := utilityKindOfWeapon(weapon); got != want {
+			t.Errorf("utilityKindOfWeapon(%q) = %q, want %q", weapon, got, want)
+		}
+	}
+}
+
+func TestParseFloatsEmptyAndMalformed(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want []float64
+	}{
+		{"empty", "", nil},
+		{"truncated array", "[1,2", nil},
+		{"not json", "pos:1,2", nil},
+		{"object instead of array", `{"x":1}`, nil},
+		{"string elements", `["a","b"]`, nil},
+		{"null", "null", nil},
+		{"empty array", "[]", []float64{}},
+		{"numbers", "[1.5,-2,0]", []float64{1.5, -2, 0}},
+	}
+	for _, c := range cases {
+		got := parseFloats(c.in)
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: parseFloats(%q) = %#v, want %#v", c.name, c.in, got, c.want)
+		}
+	}
+}
+
+func TestJSONOrEmpty(t *testing.T) {
+	if got := jsonOrEmpty(nil); got != "" {
+		t.Errorf("jsonOrEmpty(nil) = %q, want empty", got)
+	}
+	if got := jsonOrEmpty([]float64{}); got != "" {
+		t.Errorf("jsonOrEmpty(empty) = %q, want empty", got)
+	}
+	if got := jsonOrEmpty([]float64{1, 2.5}); got != "[1,2.5]" {
+		t.Errorf("jsonOrEmpty([1 2.5]) = %q, want [1,2.5]", got)
+	}
+	// JSON cannot encode NaN: the encoder fails and the value reads as absent, not as a broken array.
+	if got := jsonOrEmpty([]float64{math.NaN()}); got != "" {
+		t.Errorf("jsonOrEmpty(NaN) = %q, want empty", got)
+	}
+	// What jsonOrEmpty writes, parseFloats reads back.
+	in := []float64{100, 200, 30}
+	if out := parseFloats(jsonOrEmpty(in)); !reflect.DeepEqual(out, in) {
+		t.Errorf("round trip = %v, want %v", out, in)
+	}
+}
+
+func TestUtilityPinFreeMissingSeq(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-free", "de_mirage", 16, "ready")
+	seedThrow(t, s, id, 21, 400, testThrower, "Smoke Grenade")
+	if err := utilityPinFree(s.db, id, 21); err != nil {
+		t.Errorf("unpinned seq: utilityPinFree = %v, want nil", err)
+	}
+	// A seq with no pin row (and no event at all) is free too: the check reads the pin table only.
+	if err := utilityPinFree(s.db, id, 999); err != nil {
+		t.Errorf("missing seq: utilityPinFree = %v, want nil", err)
+	}
+	if err := s.PinUtility(id, 400, testThrower, "smoke"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	settle(t, s)
+	if err := utilityPinFree(s.db, id, 21); err == nil {
+		t.Error("pinned seq: utilityPinFree = nil, want an already-pinned refusal")
+	}
+	if err := utilityPinFree(s.db, id, 999); err != nil {
+		t.Errorf("another missing seq after a pin: utilityPinFree = %v, want nil", err)
+	}
+}
+
+func TestUtilityThrowSeqResolution(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "throw-seq", "de_inferno", 16, "ready")
+	// Two throws on the same tick by the same thrower: a smoke and a molotov (seq order decides
+	// only among matching kinds). A fire throw under the incendiary name resolves to kind molotov.
+	seedThrow(t, s, id, 30, 600, testThrower, "Smoke Grenade")
+	seedThrow(t, s, id, 31, 600, testThrower, "Incendiary Grenade")
+	seedThrow(t, s, id, 32, 600, testThrower, "Molotov")
+	seedThrow(t, s, id, 33, 650, testThrower, "Flashbang")
+
+	seq, ok, err := utilityThrowSeq(s.db, id, 600, testThrower, "smoke")
+	if err != nil || !ok || seq != 30 {
+		t.Errorf("smoke at 600: seq=%d ok=%v err=%v, want 30", seq, ok, err)
+	}
+	seq, ok, err = utilityThrowSeq(s.db, id, 600, testThrower, "molotov")
+	if err != nil || !ok || seq != 31 {
+		t.Errorf("molotov at 600: seq=%d ok=%v err=%v, want the first fire throw (31)", seq, ok, err)
+	}
+	if _, ok, err := utilityThrowSeq(s.db, id, 650, testThrower, "smoke"); err != nil || ok {
+		t.Errorf("flash tick read as smoke: ok=%v err=%v, want not found", ok, err)
+	}
+	if _, ok, err := utilityThrowSeq(s.db, id, 601, testThrower, "smoke"); err != nil || ok {
+		t.Errorf("no throw at tick 601: ok=%v err=%v, want not found", ok, err)
+	}
+	if _, ok, err := utilityThrowSeq(s.db, id, 600, "76561198000000009", "smoke"); err != nil || ok {
+		t.Errorf("another thrower: ok=%v err=%v, want not found", ok, err)
+	}
+	if _, ok, err := utilityThrowSeq(s.db, id, 600, testThrower, "decoy"); err != nil || ok {
+		t.Errorf("no decoy at 600: ok=%v err=%v, want not found", ok, err)
+	}
+}
+
+// seedPin inserts a utility_pins row directly, with an explicit pinned_at so the order is fixed.
+func seedPin(t *testing.T, s *Store, matchID, seq int64, tick int, kind string, pinnedAt time.Time, pos, ang string) {
+	t.Helper()
+	if _, err := s.db.Exec(`INSERT INTO utility_pins (match_id, throw_seq, throw_tick, thrower, thrower_name,
+		kind, map, round, zone, pos_json, ang_json, pinned_at) VALUES (?, ?, ?, ?, 'Alice', ?, 'de_mirage', 1, 'A Site', ?, ?, ?)`,
+		matchID, seq, tick, testThrower, kind, pos, ang, pinnedAt); err != nil {
+		t.Fatalf("seed pin: %v", err)
+	}
+}
+
+// TestScanUtilityPinsOrdering: pins read newest first by pinned_at, and equal times fall back to
+// the higher match id, then the higher throw seq.
+func TestScanUtilityPinsOrdering(t *testing.T) {
+	s := openMem(t)
+	m1 := seedMapMatch(t, s, "order-a", "de_mirage", 16, "ready")
+	m2 := seedMapMatch(t, s, "order-b", "de_dust2", 16, "ready")
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	seedPin(t, s, m1, 1, 100, "flash", t0, "[1,2,3]", "[0,0]")                  // A
+	seedPin(t, s, m1, 2, 200, "flash", t0.Add(time.Hour), "[1,2,3]", "[0,0]")   // B: newest
+	seedPin(t, s, m2, 1, 300, "flash", t0, "[1,2,3]", "[0,0]")                  // C: tie, higher match
+	seedPin(t, s, m1, 3, 400, "flash", t0, "[1,2,3]", "[0,0]")                  // D: tie, same match, higher seq
+	seedPin(t, s, m1, 4, 500, "smoke", t0.Add(2*time.Hour), "[1,2,3]", "[0,0]") // other kind, filtered out
+
+	rows, err := s.ListUtilityPins("flash")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	type key struct {
+		match int64
+		seq   int64
+	}
+	got := make([]key, len(rows))
+	for i, r := range rows {
+		got[i] = key{r.MatchID, r.ThrowSeq}
+	}
+	want := []key{{m1, 2}, {m2, 1}, {m1, 3}, {m1, 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("order = %v, want %v (newest, then match id desc, then seq desc)", got, want)
+	}
+}
+
+// TestScanUtilityPinsMalformedJSONReadsAbsent: a pin whose stored position or facing is not a
+// numeric array still lists, with the value absent (nil), not an error.
+func TestScanUtilityPinsMalformedJSONReadsAbsent(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "scan-bad-json", "de_mirage", 16, "ready")
+	seedPin(t, s, id, 1, 100, "flash", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), "[1,", "")
+	rows, err := s.ListUtilityPins("flash")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1 (a malformed pin still lists)", len(rows))
+	}
+	if rows[0].Pos != nil || rows[0].Ang != nil {
+		t.Errorf("pos/ang = %v / %v, want both absent", rows[0].Pos, rows[0].Ang)
 	}
 }
