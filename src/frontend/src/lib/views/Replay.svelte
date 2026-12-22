@@ -24,6 +24,7 @@
     errText,
     onLibraryChanged,
     onAnalysisDone,
+    onSpatialPrefChanged,
   } from '../services.js';
   import { whenCurrent } from '../current.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
@@ -299,8 +300,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // them back as the starting mutes (startMutes). Per-player and team voice mutes stay session-only.
   // Footsteps start muted by default, as before.
   let startMutes = { ...MUTE_DEFAULTS };
-  // Spatial audio mode (Settings > Audio & voice): 'off' (default, today's audio) or 'attenuated'.
-  // Read with the other audio prefs in load(); applied to the sfx engine when it is constructed.
+  // Spatial audio mode (Settings > Audio & voice): 'attenuated' (the default, prefSpatial of an unset key) or
+  // 'off' (today's audio). Read with the other audio prefs in load(); applied to the sfx engine when it is
+  // constructed, and re-applied live when Settings changes it (onSpatialPrefChanged, subscribed in onMount).
   let uiSpatialMode = prefSpatial(null);
   let uiGunsMuted = $state(false);
   let uiUtilMuted = $state(false);
@@ -2082,9 +2084,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // The completion signal for THIS match's recompute (library-changed never
     // carries it): a live viewer sees the rewritten analysis, not stale data.
     const offAnalysisDone = onAnalysisDone(analysisDoneRefresh);
+    // Settings > Audio & voice changed the spatial mode: apply it to the running engine (a
+    // not-yet-built engine takes uiSpatialMode when it is constructed).
+    const offSpatial = onSpatialPrefChanged((mode) => {
+      uiSpatialMode = prefSpatial(mode);
+      sfx?.setSpatialMode(uiSpatialMode);
+    });
     return () => {
       offLibrary?.();
       offAnalysisDone?.();
+      offSpatial?.();
       cleanup();
     };
   });

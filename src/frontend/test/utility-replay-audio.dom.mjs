@@ -43,7 +43,7 @@ const STUBS = {
     export async function preloadIcons() { return []; }
   `),
   sfx: data(`
-    export { MUTE_PREFS, prefMute, prefVolume } from ${JSON.stringify(SFX_REAL)};
+    export { MUTE_PREFS, prefMute, prefVolume, prefSpatial, SPATIAL_PREF } from ${JSON.stringify(SFX_REAL)};
     export function createSfxEngine(opts) { return globalThis.__makeRecorder('sfx', { opts }); }
   `),
 };
@@ -148,7 +148,9 @@ globalThis.__makeRecorder = (kind, extra) => {
 const { mount, unmount, flushSync } = await import('svelte');
 const bindings = await import('./stubs/bindings.mjs');
 const { utilityThrowWindow, isolateWorld } = await import(pathToFileURL(resolve('src/lib/replay/utilitywindow.js')).href);
-const { prefVolume, prefMute, MUTE_PREFS } = await import(SFX_REAL);
+const { prefVolume, prefMute, prefSpatial, MUTE_PREFS } = await import(SFX_REAL);
+// The same module instance the pane imports (services.js is real here): the live-change listener is shared.
+const { notifySpatialPrefChanged } = await import(pathToFileURL(resolve('src/lib/services.js')).href);
 const Pane = (await import(pathToFileURL(resolve('src/lib/components/UtilityThrowReplay.svelte')).href)).default;
 const VolumeControl = (await import(pathToFileURL(resolve('src/lib/components/UtilityReplayVolume.svelte')).href)).default;
 
@@ -285,15 +287,19 @@ check('the fed rows are the window\'s sound rows from isolateWorld (the same fil
   JSON.stringify(fedRows.map((r) => r.tick)) === JSON.stringify(isolateWorld({ rows: WORLD_ROWS, tracks: new Map(), fires: null, smokeVoxels: null },
     { from: WINDOW.from, to: WINDOW.to, thrower: THROWER }).soundRows.map((r) => r.tick)));
 check('the sound engine gets no round set (the popup has no round timeline)', JSON.stringify(callsOf(sfx, 'setRounds')) === JSON.stringify([[null]]));
-const SOUND_ONLY_SETTERS = ['setSoundEvents', 'setBullets', 'setTeams', 'setSpatialView', 'setDecoyPlan', 'setKitEvidence'];
+// The attenuation pair is the one deliberate exception to the utility-only wiring: the spatial mode and the
+// spatial view (the renderer's projection) let a utility sound attenuate by its landmark position, the same
+// as the regular replay. The rest of the match-wide feeds stay out. Everything else about the sound engine
+// (landmarks, rounds, volume, mute) is unchanged.
+const SOUND_ONLY_SETTERS = ['setSoundEvents', 'setBullets', 'setTeams', 'setDecoyPlan', 'setKitEvidence'];
 check('the sound engine is never given the match-wide sound feeds (no gun, announcer, team or decoy setter)',
   !methodsOf(sfx).some((m) => SOUND_ONLY_SETTERS.includes(m)), methodsOf(sfx).join(','));
-check('the sound engine receives exactly the utility wiring (landmarks, rounds, volume, mute)',
-  JSON.stringify(methodsOf(sfx)) === JSON.stringify(['setLandmarks', 'setRounds', 'setUtilityVolume', 'setMuted']),
+check('the sound engine receives the utility wiring plus the spatial pair (landmarks, rounds, volume, mute, view, mode)',
+  JSON.stringify(methodsOf(sfx)) === JSON.stringify(['setLandmarks', 'setRounds', 'setUtilityVolume', 'setMuted', 'setSpatialView', 'setSpatialMode']),
   methodsOf(sfx).join(','));
-check('the pref reads at start are the utility pair only',
+check('the pref reads at start are the utility pair and the spatial mode only',
   JSON.stringify([...new Set(bindings.calls.filter((c) => c.method === 'GetPref').map((c) => c.args[0]))].sort()) ===
-    JSON.stringify(['mute_utility', 'utility_volume']),
+    JSON.stringify(['mute_utility', 'spatial_audio', 'utility_volume']),
   JSON.stringify(bindings.calls.filter((c) => c.method === 'GetPref').map((c) => c.args[0])));
 
 // Section 3: the saved utility volume and mute are honoured at start.
@@ -360,7 +366,24 @@ check('absent prefs start the utility level at the shipped default', JSON.string
   JSON.stringify([[prefVolume(null)]]), JSON.stringify(callsOf(sfx3, 'setUtilityVolume')));
 check('absent prefs start the utility bus at its shipped mute default', JSON.stringify(callsOf(sfx3, 'setMuted')) ===
   JSON.stringify([['utility', prefMute(null, 'utility')]]), JSON.stringify(callsOf(sfx3, 'setMuted')));
+// Attenuation is on by default: an unset spatial_audio key starts the utility engine attenuated.
+check('an unset spatial_audio key starts the utility sound engine attenuated', JSON.stringify(callsOf(sfx3, 'setSpatialMode')) ===
+  JSON.stringify([[prefSpatial(null)]]) && prefSpatial(null) === 'attenuated', JSON.stringify(callsOf(sfx3, 'setSpatialMode')));
+check('the utility spatial view is wired once at start', callsOf(sfx3, 'setSpatialView').length === 1, String(callsOf(sfx3, 'setSpatialView').length));
+
+// Section 7: a Settings change reaches the mounted popup's sound engine without a remount, and teardown
+// removes the listener (a later change touches nothing).
+notifySpatialPrefChanged('off');
+flushSync();
+check('a Settings change to off reaches the mounted utility sound engine live', JSON.stringify(callsOf(sfx3, 'setSpatialMode').at(-1)) ===
+  JSON.stringify(['off']), JSON.stringify(callsOf(sfx3, 'setSpatialMode')));
+notifySpatialPrefChanged('attenuated');
+check('a second Settings change reaches it too', JSON.stringify(callsOf(sfx3, 'setSpatialMode').at(-1)) === JSON.stringify(['attenuated']));
+const spatialCallsBefore = callsOf(sfx3, 'setSpatialMode').length;
 unmountPane();
+notifySpatialPrefChanged('off');
+check('after teardown a Settings change makes no call on the destroyed sound engine (the listener is removed)',
+  callsOf(sfx3, 'setSpatialMode').length === spatialCallsBefore && sfx3.destroyed === true);
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmountPane();

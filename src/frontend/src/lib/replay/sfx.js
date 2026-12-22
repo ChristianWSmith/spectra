@@ -1597,7 +1597,8 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // the user's pref; spatialView is the renderer's read-only projection and
   // canvas size ({project(pos), size(), playerPos(slot, frame)}); attenLive
   // holds the live sources that carry an attenuation chain. Off builds none.
-  let spatialMode = SPATIAL_MODE.OFF;
+  // Attenuated is the default (prefSpatial's unset-key default); the replays set the pref'd mode at construction.
+  let spatialMode = SPATIAL_MODE.ATTENUATED;
   let spatialView = null;
   const attenLive = new Set();
 

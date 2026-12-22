@@ -12,11 +12,11 @@
   import { createEngine } from '../replay/engine.js';
   import { createRenderer } from '../replay/renderer.js';
   import { pushWorldToRenderer } from '../replay/world.js';
-  import { createSfxEngine, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
+  import { createSfxEngine, MUTE_PREFS, prefMute, prefSpatial, prefVolume, SPATIAL_PREF } from '../replay/sfx.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget, utilityReplayScreenScale } from '../replay/utilitywindow.js';
   import { normTickRate } from '../fmt.js';
-  import { errText, getPref } from '../services.js';
+  import { errText, getPref, onSpatialPrefChanged } from '../services.js';
   import UtilityReplayVolume from './UtilityReplayVolume.svelte';
 
   let { matchId, throwTick, detTick, thrower } = $props();
@@ -42,10 +42,20 @@
   let offChange = null;
   let ro = null;
   let live = true;
+  // The attenuation mode (Settings > Audio & voice). Read at start and re-applied live through
+  // onSpatialPrefChanged; the engine takes it when it is built.
+  let spatialMode = prefSpatial(null);
+  let spatialChanged = false; // a change landed while start() was still reading the saved pref
 
   onMount(() => {
     start();
+    const offSpatial = onSpatialPrefChanged((mode) => {
+      spatialChanged = true;
+      spatialMode = prefSpatial(mode);
+      if (sfx) sfx.setSpatialMode(spatialMode);
+    });
     return () => {
+      offSpatial();
       live = false;
       teardown();
     };
@@ -82,7 +92,7 @@
         status = 'empty';
         return;
       }
-      const [meta, data, pack, world, icons, savedVol, savedMute] = await Promise.all([
+      const [meta, data, pack, world, icons, savedVol, savedMute, spatialPref] = await Promise.all([
         stages.meta,
         stages.positions,
         stages.pack,
@@ -90,8 +100,10 @@
         loadIconSet(),
         getPref('utility_volume').catch(() => null),
         getPref(MUTE_PREFS.utility).catch(() => null),
+        getPref(SPATIAL_PREF).catch(() => null),
       ]);
       if (!live) return;
+      if (!spatialChanged) spatialMode = prefSpatial(spatialPref);
       if (!meta || !meta.hasSidecar || !data || !data.frames) {
         status = 'empty';
         return;
@@ -121,14 +133,27 @@
       const iso = isolateWorld(world, { from: win.from, to: win.to, thrower: String(thrower) });
       pushWorldToRenderer(renderer, iso, null);
       // The sound: the utility bus only. Only the window's utility sound rows reach the engine (no
-      // setSoundEvents, setBullets, setTeams, setSpatialView or setDecoyPlan), so no gun, footstep,
-      // announcer or C4 cue can play. The volume and mute are the saved utility prefs, the same ones
-      // Settings and the regular replay read; the popup's own control changes them live.
+      // setSoundEvents, setBullets, setTeams or setDecoyPlan), so no gun, footstep, announcer or C4
+      // cue can play. The volume and mute are the saved utility prefs, the same ones Settings and the
+      // regular replay read; the popup's own control changes them live. The spatial view is the
+      // renderer's own projection (the same wiring as the regular replay), so attenuation targets
+      // the utility's landmark position and the view's own steps; the mode is the saved spatial pref.
       sfx = createSfxEngine({ engine, matchId, onError: () => {} });
       sfx.setLandmarks(iso ? iso.soundRows : []);
       sfx.setRounds(null);
       sfx.setUtilityVolume(prefVolume(savedVol));
       sfx.setMuted('utility', prefMute(savedMute, 'utility'));
+      sfx.setSpatialView({
+        project: (p) => (renderer ? renderer.worldToScreen(p.x, p.y, p.z) : null),
+        size: () => ({ w: canvasEl ? canvasEl.clientWidth : 0, h: canvasEl ? canvasEl.clientHeight : 0 }),
+        playerPos: (slot, frame) => (renderer ? renderer.playerPosAt(slot, frame) : null),
+        slotOf: (steamId) => {
+          const key = String(steamId || '');
+          return key ? players.findIndex((p) => String(p?.steamId || '') === key) : -1;
+        },
+        frameOf: (tick) => engine.frameForTick(Math.max(engine.firstTick, tick)),
+      });
+      sfx.setSpatialMode(spatialMode);
       // No flight track for this throw: the thrower stays followed for the whole loop.
       const flight = utilityFlightTrack(iso && iso.tracks, throwTick);
       const loop = { throwTick, to: win.to };
