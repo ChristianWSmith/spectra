@@ -368,6 +368,8 @@ func main() {
 	// the SetParallelWork wiring precedent, applied here so no restart is
 	// needed for either half.
 	wireHeadroom(b, kvs, func(held int) { app.Event.Emit(budget.EventWorkHold, held) })
+	// The utility still renders take one token from the same pool.
+	stills.Budget = b
 
 	// Metric service: values are computed by the read gate when a read asks
 	// for them (LAZY-METRICS-PLAN.md), so nothing here starts a background
