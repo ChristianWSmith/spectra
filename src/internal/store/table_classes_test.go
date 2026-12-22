@@ -253,4 +253,7 @@ var wantMetricReadable = map[string]bool{
 	// views read, app state from the CS2 install, not match facts.
 	"map_packs":          false,
 	"extraction_pending": false,
+	// The owner's pinned grenade throws (utility library): app state kept
+	// beyond their match, not a metric input — denied like the app tables above.
+	"utility_pins": false,
 }
