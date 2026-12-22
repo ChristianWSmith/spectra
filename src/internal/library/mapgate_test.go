@@ -29,6 +29,14 @@ func seedExtractedMap(t *testing.T, st *store.Store, name string) {
 	prev := xdg.DataHome
 	xdg.DataHome = t.TempDir()
 	t.Cleanup(func() { xdg.DataHome = prev })
+	writeExtractedMap(t, st, name)
+}
+
+// writeExtractedMap writes one map's extracted data into the CURRENT
+// xdg.DataHome (set by an earlier seedExtractedMap, or by the importer
+// helper) without changing it, so several maps can share one data home.
+func writeExtractedMap(t *testing.T, st *store.Store, name string) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Join(data.MapsDir(), name), 0o755); err != nil {
 		t.Fatal(err)
 	}

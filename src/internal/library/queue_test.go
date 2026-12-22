@@ -14,7 +14,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -402,6 +401,11 @@ func TestRealDemoConcurrentImportSmoke(t *testing.T) {
 		Parse:       parse,
 		Concurrency: func() int { return 2 },
 	})
+	// newTestImporterWith seeds de_dust2 as extracted; de_cache must be too,
+	// or the early map gate refuses it at admission (the second parse never
+	// starts). Same data home: writeExtractedMap, not seedExtractedMap, which
+	// would swap xdg.DataHome and strand de_dust2's files.
+	writeExtractedMap(t, st, "de_cache")
 
 	wallStart := time.Now()
 	ids := im.Enqueue(demos)
@@ -414,17 +418,6 @@ func TestRealDemoConcurrentImportSmoke(t *testing.T) {
 		select {
 		case <-entered:
 		case <-time.After(2 * time.Minute):
-			// DIAGNOSTIC (temporary): every goroutine stack and the job rows.
-			buf := make([]byte, 16<<20)
-			buf = buf[:runtime.Stack(buf, true)]
-			t.Logf("DIAG goroutine dump:\n%s", buf)
-			if jobs, err := st.ListJobs(); err != nil {
-				t.Logf("DIAG ListJobs error: %v", err)
-			} else {
-				for _, j := range jobs {
-					t.Logf("DIAG job %d status=%q stage=%q progress=%v error=%q", j.ID, j.Status, j.Stage, j.Progress, j.Error)
-				}
-			}
 			t.Fatalf("parse %d never started — N=2 did not admit both real parses", i+1)
 		}
 	}
