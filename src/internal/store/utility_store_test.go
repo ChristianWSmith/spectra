@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -229,5 +230,64 @@ func TestListUtilityPinsCarriesDetonationTick(t *testing.T) {
 	}
 	if rows[0].DetTick == nil || *rows[0].DetTick != 800 {
 		t.Errorf("DetTick = %v, want 800 (the seeded detonation tick)", rows[0].DetTick)
+	}
+}
+
+// seedDecoyActivation inserts the decoy_activated row (the decoy's rest) for one thrower and round.
+func seedDecoyActivation(t *testing.T, s *Store, matchID, seq int64, tick, round int, thrower string) {
+	t.Helper()
+	if _, err := s.db.Exec(`INSERT INTO events (match_id, seq, tick, observed_round, round, kind, attacker, weapon, detail_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'Decoy Grenade', '{}')`, matchID, seq, tick, round, round, models.EventDecoyActivated, thrower); err != nil {
+		t.Fatalf("seed decoy activation: %v", err)
+	}
+}
+
+// tickStr renders an optional tick for a failure message.
+func tickStr(p *int) string {
+	if p == nil {
+		return "nil"
+	}
+	return fmt.Sprint(*p)
+}
+
+// TestListUtilityPinsDecoyDetonationIsRest: a decoy pin's detonation tick is the decoy_activated
+// row at or after the throw (the rest), not the explosion in utility_events; an earlier activation
+// and another round's are ignored.
+func TestListUtilityPinsDecoyDetonationIsRest(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-decoy-rest", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 11, 900, testThrower, "Decoy Grenade")
+	seedDecoyActivation(t, s, id, 40, 850, 1, testThrower)
+	seedDecoyActivation(t, s, id, 41, 950, 1, testThrower)
+	seedDecoyActivation(t, s, id, 42, 920, 2, testThrower)
+	if err := s.PinUtility(id, 900, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	seedDetonation(t, s, id, 900, testThrower, "decoy") // explosion at 1000
+	rows, err := s.ListUtilityPins("decoy")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DetTick == nil || *rows[0].DetTick != 950 {
+		t.Errorf("DetTick = %s, want 950 (the decoy's rest, not the explosion at 1000)", tickStr(rows[0].DetTick))
+	}
+}
+
+// TestListUtilityPinsDecoyWithoutActivationKeepsExplosion: with no decoy_activated row for the
+// throw, the decoy pin falls back to the detonation tick it had before.
+func TestListUtilityPinsDecoyWithoutActivationKeepsExplosion(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-decoy-fallback", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 12, 900, testThrower, "Decoy Grenade")
+	if err := s.PinUtility(id, 900, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	seedDetonation(t, s, id, 900, testThrower, "decoy")
+	rows, err := s.ListUtilityPins("decoy")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DetTick == nil || *rows[0].DetTick != 1000 {
+		t.Errorf("DetTick = %v, want 1000 (the explosion, no activation)", rows[0].DetTick)
 	}
 }

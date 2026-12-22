@@ -262,10 +262,17 @@ func applyUnpinUtility(tx *sql.Tx, p *utilityUnpinPayload) error {
 // is "current" (the throw still reads as pinned), "stale" (the throw's event changed after a
 // reprocess) or "missing" (the match was deleted; the pin stays, its live values read as dashes).
 func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
+	// A decoy's detonation (utility_events.tick) is the explosion; its "detonation" in the library
+	// is the moment it came to rest, the decoy_activated row for the same thrower and round at or
+	// after the throw (the nearest one). No such row keeps the explosion tick.
 	q := `SELECT p.match_id, p.throw_seq, p.throw_tick, p.thrower, p.thrower_name, p.kind, p.map, p.round,
 		p.zone, p.pos_json, p.ang_json, p.pinned_at,
 		m.id IS NOT NULL, ev.tick, ev.attacker, ev.weapon,
-		u.damage, u.flash_ms, u.affected, u.tick
+		u.damage, u.flash_ms, u.affected,
+		COALESCE(CASE WHEN p.kind = 'decoy' THEN (
+			SELECT MIN(d.tick) FROM events d
+			WHERE d.match_id = p.match_id AND d.kind = ? AND d.round = p.round AND d.attacker = p.thrower AND d.tick >= p.throw_tick
+		) END, u.tick)
 	FROM utility_pins p
 	LEFT JOIN matches m ON m.id = p.match_id
 	LEFT JOIN events ev ON ev.match_id = p.match_id AND ev.seq = p.throw_seq AND ev.kind = ?
@@ -276,7 +283,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []any{models.EventGrenadeThrow}
+	args := []any{models.EventDecoyActivated, models.EventGrenadeThrow}
 	if len(kinds) > 0 {
 		marks := make([]string, len(kinds))
 		for i, k := range kinds {
