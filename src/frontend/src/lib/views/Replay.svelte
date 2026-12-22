@@ -84,7 +84,6 @@
   // The early-context prime at load() entry (first-load audio timing).
   import { primeAudioContext } from '../replay/audioresume.js';
   import { voiceWindowTicks } from '../replay/voicewindows.js';
-  import { slotStateAt } from '../replay/state.js';
   import { deriveBullets } from '../replay/bullets.js';
   import { buildDecoyPlan } from '../replay/decoy.js';
   // THE world dataset (lib/replay/world.js): this view only wires the
@@ -128,13 +127,14 @@
   // Player colors (the card ring + the renderer's dot rim) are the raw
   // m_iCompTeammateColor the sidecar carries, mapped once here; the live
   // K/D/A + ADR fold feeds the cards' stats row.
-  import { colorHexOf, colorSlotsOf, colorRankOf } from '../replay/playercolor.js';
+  import { colorSlotsOf } from '../replay/playercolor.js';
   import { createLiveStatsCursor, liveStatsIncremental, statsFromStream } from '../replay/livestats.js';
   // Card presence (player_connect / player_disconnect): which roster
   // slots are IN the match at the playhead — the ONE rule that decides
   // which player cards exist (the card columns' filter below) — plus the
   // reload ring's fill (the ONE reload-progress formula).
-  import { presentAt, indexConnections, reloadProgress } from '../replay/playercard.js';
+  import { presentAt, indexConnections } from '../replay/playercard.js';
+  import { aliveAtFrame as aliveAtModel, firstPayloadFrames, cardListFor } from '../replay/cardmodel.js';
   import { downloadText } from '../download.js';
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
@@ -1298,6 +1298,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
       stateIndex,
       sideIndex: sideIdx,
       bullets: () => deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+      // The player cards' inputs (replay/cardmodel.js, the canvas card port in
+      // replay/exportCards.js): the column membership, the column names, the
+      // live stats stream, the voice index and the card icons.
+      cardGroups,
+      cardTeamNames: { left: leftTeamName, right: rightTeamName },
+      analysisStats,
+      speakIdx,
+      cardIcons: iconMap,
+      cardIconURLs: iconUrls,
     };
   }
 
@@ -1787,9 +1796,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // disagree; never re-derived any other way. An unloaded mask (no
   // position store yet) → alive: DEAD is never shown without evidence.
   function aliveAtFrame(frame, slot) {
-    const masks = data && data.masks;
-    if (!masks || frame < 0 || frame >= masks.length) return true;
-    return !!(masks[frame] & (1 << slot));
+    return aliveAtModel(data && data.masks, frame, slot);
   }
 
   // The first frame each slot EVER carries a payload for — the line
@@ -1799,24 +1806,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // least once: the demo's opening frames carry no payload at all, and
   // calling those DEAD would report a death the data never showed. One
   // pass per load (data changes only when a match is parsed).
-  const firstPayloadFrame = $derived.by(() => {
-    const masks = data && data.masks;
-    const n = (data && data.slots && data.slots.length) || 0;
-    const first = new Array(n).fill(-1);
-    if (!masks) return first;
-    let left = n;
-    for (let f = 0; f < masks.length && left > 0; f++) {
-      const m = masks[f];
-      if (!m) continue;
-      for (let s = 0; s < n; s++) {
-        if (first[s] < 0 && m & (1 << s)) {
-          first[s] = f;
-          left--;
-        }
-      }
-    }
-    return first;
-  });
+  const firstPayloadFrame = $derived.by(() =>
+    firstPayloadFrames(data && data.masks, (data && data.slots && data.slots.length) || 0),
+  );
 
   // Per-player mute handlers with STABLE identity per steamId — a fresh
   // closure every frame would churn every button's onclick for nothing.
@@ -1906,70 +1898,43 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // rebuilt with the same content comes back as the SAME object (reuseIfEqual),
   // so TeamColumn's each-block keeps every unchanged card's item identity.
   const cardCache = new Map();
+  // The card rows themselves are the pure model's (replay/cardmodel.js — the
+  // export draws the same list). This derived adds the view's handlers and the
+  // identity cache only.
   const cardColumns = $derived.by(() => probeTimed('derive.cardColumns', () => {
-    const frame = uiFrame;
-    const tick = uiTick;
+    const ctx = {
+      players,
+      frame: uiFrame,
+      tick: uiTick,
+      connected: playerConnected,
+      masks: data && data.masks,
+      firstPayload: firstPayloadFrame,
+      stateIndex,
+      kitAt: kitEv ? (sid, t) => kitEv.hasKitAt(sid, t) : null,
+      statsOf: (sid) => statsBySteam.get(sid) ?? null,
+      speakingOf: (sid) => (speakIdx ? speakingAt(speakIdx, sid, uiTick) : false),
+      voiceMutedAll: uiVoiceMutedAll,
+      teamMuted,
+      voiceMute: uiVoiceMute,
+      volumes: uiVoiceVolPlayer,
+      followSlot: uiFollow,
+    };
     const build = (slots, col) =>
-      slots
-        .filter((slot) => playerConnected(slot, tick))
-        // CARD ORDER — the owner's teammate-color ruling (2026-11-11):
-        // each column reads top-to-bottom yellow → purple → green →
-        // blue → orange, mapped from the raw m_iCompTeammateColor by
-        // playercolor.colorRankOf (the ONE color home — the same
-        // validator as the card's ring). A missing/unknown color sorts
-        // LAST, never guessed; Array#sort is STABLE, so equal ranks
-        // (and every unknown color) keep roster/slot order. This reorders
-        // the CARDS only — cardGroups (who belongs to which column) and
-        // columnSideAt are untouched.
-        .sort((a, b) => {
-          const ra = colorRankOf(players[a] ? players[a].color : null);
-          const rb = colorRankOf(players[b] ? players[b].color : null);
-          return (ra ?? Infinity) - (rb ?? Infinity);
-        })
-        .map((slot) => {
-          const p = players[slot] || {};
-          const alive = aliveAtFrame(frame, slot);
-          // Status is only CLAIMED once the stream has sampled this slot
-          // (firstPayloadFrame); before that it is unknown — `alive: null`
-          // is PlayerCard's "no data" state, which renders neither alive
-          // nor DEAD.
-          const sampled = (firstPayloadFrame[slot] ?? -1) >= 0 && frame >= firstPayloadFrame[slot];
-          const sid = p.steamId != null ? String(p.steamId) : '';
-          const card = reuseIfEqual(cardCache.get(slot), {
-            player: players[slot] || {},
-            playerColor: colorHexOf(p.color),
-            speaking: sid && speakIdx ? speakingAt(speakIdx, sid, tick) : false,
-            muted: uiVoiceMutedAll || teamMuted[col] || !!(sid && uiVoiceMute[sid]),
-            alive: sampled ? alive : null,
-            dead: sampled && !alive,
-            follow: uiFollow === slot,
-            state: stateIndex ? slotStateAt(stateIndex, slot, frame) : null,
-            // The gun icon's reload ring: 0..1 fill, or null (no state
-            // stream / not reloading / unknown) which hides it. The
-            // formula — run start, look-ahead end, clamp — lives in
-            // playercard.js; here we only fetch the slot's series.
-            reloadProgress: stateIndex
-              ? reloadProgress(stateIndex.slots[slot]?.reloading, frame)
-              : null,
-            stats: sid ? statsBySteam.get(sid) ?? null : null,
-            icons: iconMap,
-            iconURLs: iconUrls,
-            // Defuse-kit possession at the playhead — lib/replay/kits.js
-            // hasKitAt, a lookup over the analysis stream's kits block (the
-            // producer's rule). TRI-STATE for PlayerCard: true/false from the
-            // block, null while kitEv is not built yet (the analysis is
-            // pending) — an unknown is never drawn as a fact.
-            kit: kitEv ? kitEv.hasKitAt(sid, tick) : null,
-            onToggleMute: muteHandlerFor(sid),
-            volume: uiVoiceVolPlayer[sid] ?? 100,
-            onSetVolume: volumeHandlerFor(sid),
-            // Card click → follow/release that slot (the stable-closure
-            // handler above — TeamColumn spreads it through).
-            onFollow: followHandlerFor(slot),
-          });
-          cardCache.set(slot, card);
-          return card;
+      cardListFor(slots, col, ctx).map(({ slot, ...props }) => {
+        const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
+        const card = reuseIfEqual(cardCache.get(slot), {
+          ...props,
+          icons: iconMap,
+          iconURLs: iconUrls,
+          onToggleMute: muteHandlerFor(sid),
+          onSetVolume: volumeHandlerFor(sid),
+          // Card click → follow/release that slot (the stable-closure
+          // handler above — TeamColumn spreads it through).
+          onFollow: followHandlerFor(slot),
         });
+        cardCache.set(slot, card);
+        return card;
+      });
     return { left: build(cardGroups.left, 'left'), right: build(cardGroups.right, 'right') };
   }));
 

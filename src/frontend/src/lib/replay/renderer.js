@@ -1452,6 +1452,10 @@ export function createRenderer(
   // (theater mode's floating card columns; setSideInsets). The smart fit
   // runs in the band between them. 0/0 = the full canvas, the default.
   const sideInsets = { left: 0, right: 0 };
+  // postPaint: an optional (ctx, info) hook run at the end of every paint, after
+  // the stage and its overlays (the export's canvas player cards, exportCards.js).
+  // info = { frame, tick, cssW, cssH, dpr }. Null (the live view) = no hook.
+  let postPaint = null;
   // stateIndex: lib/replay/state.js buildStateIndex output (or null — an
   // older import with no state stream: the carried-C4 badge degrades to
   // nothing). Consumed through slotStateAt in drawPlayers (the badge);
@@ -2323,6 +2327,11 @@ export function createRenderer(
     sideInsets.right = r;
     if (camMode === 'smart') smartConverged = false;
     draw();
+  }
+
+  // setPostPaint(fn): the paint hook above. fn(ctx, info); null/absent clears it.
+  function setPostPaint(fn) {
+    postPaint = typeof fn === 'function' ? fn : null;
   }
 
   // setBlinds(rows): the flash-white overlay input — [{slot, tick, ms}]
@@ -5944,6 +5953,7 @@ export function createRenderer(
     if (camMode === 'smart' && st.followSlot == null && !smartConverged && !easeRaf && !syncFrame) {
       easeRaf = requestAnimationFrame(easeTick);
     }
+    if (postPaint) postPaint(ctx, { frame: st.frame, tick: st.tick, cssW, cssH, dpr });
     // frameprobe — ONE timing read around the whole paint body above:
     // probeT0 (read at entry, probe-gated) is t0, this is t1, and the
     // delta is the synchronous draw-ms (command emit —
@@ -6002,6 +6012,7 @@ export function createRenderer(
     setSlotPresence,
     setCameraPresence,
     setSideInsets,
+    setPostPaint,
     setBlinds,
     setChat,
     setBullets,
