@@ -325,9 +325,16 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	//     required through the same packed_params header. The seen-set is
 	//     Parse-local (beside this handler); the cues are audio-only (no
 	//     landmark category claims them) and are drawn nowhere.
+	//   - Wave D: the item-landing vocabulary (weapon/defuser Impact) →
+	//     typed models.EventItemLand rows (deduped, origin-required).
 	// Tick reads the live game state; the round is the agg's current round
 	// (evRound), renumbered with every other row in build.renumber.
 	cueSeen := make(map[fireCueKey]bool)
+	// Wave D (item landings): weapon/defuser Impact soundevents from the
+	// world → typed models.EventItemLand rows (deduped per (source entity,
+	// tick, name), origin-required, category in detail_json). Parse-local seen
+	// set, beside the cue set.
+	itemSeen := make(map[itemLandKey]bool)
 	p.RegisterNetMessageHandler(func(m *msg.CMsgSosStartSoundEvent) {
 		gs := p.GameState()
 		hash := m.GetSoundeventHash()
@@ -377,6 +384,18 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				y:      y,
 				z:      z,
 			}, cueSeen)
+		}
+		if def, x, y, z, hasPos, ok := classifyItemLand(hash, m.GetPackedParams()); ok {
+			a.itemLand(itemLandInfo{
+				tick:     gs.IngameTick(),
+				entity:   src,
+				name:     def.name,
+				category: def.category,
+				hasPos:   hasPos,
+				x:        x,
+				y:        y,
+				z:        z,
+			}, itemSeen)
 		}
 	})
 

@@ -237,7 +237,17 @@ const (
 	// (what the demo recorded). Kept because the inventory DOES show it
 	// firing at suppressed landings (the probe's carve-out). Unclaimed:
 	// audio-only cue, no feed entry.
-	EventFadeOut    = "fade_out"
+	EventFadeOut = "fade_out"
+	// EventItemLand marks an item landing on a surface: the SOS
+	// `weapon.<Category>.Impact` / `defuser.Impact` soundevents from the
+	// world (CWorld source). Captured by extract's SOS handler (sos.go
+	// itemLandDefs), deduped per (source entity, tick, name), origin-required
+	// through packed_params. detail_json carries the category and the exact
+	// soundevent name. Kill-correlated in the goldens (medium confidence it is
+	// the landing itself); voluntary drops are not covered. Not a death drop
+	// (that is the bomb/weapon_drop family). Unclaimed by any landmark
+	// category, so it is audio/draw-only until the replay item opts in.
+	EventItemLand   = "item_land"
 	EventRoundStart = "round_start"
 	EventRoundEnd   = "round_end"
 	EventConnect    = "player_connect"
@@ -283,11 +293,6 @@ const (
 	SoundJump = "jump"
 	// SoundFall is fall damage: `Player.DamageFall*`.
 	SoundFall = "fall"
-	// SoundItemLand is an item landing on a surface: `weapon.<Category>.Impact`
-	// and `defuser.Impact` from the world (CWorld source). Kill-correlated in
-	// the goldens; voluntary drops are not covered by the probe. Not a
-	// death drop (that is the drop kind family).
-	SoundItemLand = "item_land"
 )
 
 // Match is the header/lifecycle row for one imported demo (matches table).

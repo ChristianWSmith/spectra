@@ -172,20 +172,68 @@ var itemLandByHash = func() map[uint32]itemLandDef {
 	return m
 }()
 
-// classifyItemLand decides whether one SOS message is an item landing. It
-// accepts only a hash in the item-landing vocabulary whose packed_params
-// origin parses (sosOrigin: header, finite, non-zero). ok is false otherwise,
-// and the caller stores nothing: a landing never gets a guessed position.
-func classifyItemLand(hash uint32, packed []byte) (def itemLandDef, x, y, z float64, ok bool) {
-	def, found := itemLandByHash[hash]
-	if !found {
-		return itemLandDef{}, 0, 0, 0, false
+// classifyItemLand reports whether one SOS message is in the item-landing
+// vocabulary (ok) and, if so, its packed_params origin (hasPos, via
+// sosOrigin: header, finite, non-zero). A landing whose origin does not
+// parse still claims its dedupe key but stores nothing (see agg.itemLand).
+func classifyItemLand(hash uint32, packed []byte) (def itemLandDef, x, y, z float64, hasPos, ok bool) {
+	def, ok = itemLandByHash[hash]
+	if !ok {
+		return itemLandDef{}, 0, 0, 0, false, false
 	}
-	x, y, z, hasPos := sosOrigin(packed)
-	if !hasPos {
-		return itemLandDef{}, 0, 0, 0, false
+	x, y, z, hasPos = sosOrigin(packed)
+	return def, x, y, z, hasPos, true
+}
+
+// itemLandKey is the item-landing dedupe key: (source entity, tick,
+// soundevent name), the same shape as the bounce and fire-cue keys.
+type itemLandKey struct {
+	entity int
+	tick   int
+	name   string
+}
+
+// itemLandInfo is one item-landing SOS message (see models.EventItemLand).
+type itemLandInfo struct {
+	tick     int
+	entity   int
+	name     string
+	category string
+	hasPos   bool
+	x, y, z  float64
+}
+
+// itemLand stores ONE item_land row per (source entity, tick, name). The
+// first message claims the key; a duplicate dedupes away; a first message
+// whose origin does not parse claims the key and stores nothing; a zero
+// vector is skipped (the posPtrs "no position known" convention). Rows stamp
+// through addEvent like every events row, so the discard gate and round
+// renumbering apply unchanged.
+func (a *agg) itemLand(c itemLandInfo, seen map[itemLandKey]bool) {
+	key := itemLandKey{entity: c.entity, tick: c.tick, name: c.name}
+	if seen[key] {
+		return
 	}
-	return def, x, y, z, true
+	seen[key] = true
+	if !c.hasPos {
+		return
+	}
+	px, py, pz := pos3(c.x, c.y, c.z)
+	if px == nil {
+		return
+	}
+	a.addEvent(models.Event{
+		Tick: c.tick,
+		Kind: models.EventItemLand,
+		PosX: px,
+		PosY: py,
+		PosZ: pz,
+		DetailJSON: detailJSON(map[string]any{
+			"entity":     c.entity,
+			"soundevent": c.name,
+			"category":   c.category,
+		}),
+	}, "")
 }
 
 // sosOriginHeader is the 7-byte prefix packed_params carries before a

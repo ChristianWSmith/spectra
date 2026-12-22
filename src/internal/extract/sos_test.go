@@ -540,10 +540,10 @@ func itemLandPacked(x, y, z float32) []byte {
 }
 
 // TestItemLandClassifier pins the item-landing candidate table: a weapon
-// Impact soundevent with a parsable origin is accepted as item_land with its
+// Impact soundevent with a parsable origin is in the vocabulary with its
 // category; the grenade flight Bounce names, the generic world ImpactHard
-// names and the knife fight sounds are rejected; and a landing whose origin
-// does not parse is skipped rather than stored with a guessed position.
+// names and the knife fight sounds are not; and a landing whose origin does
+// not parse reports hasPos=false (agg.itemLand then stores nothing).
 func TestItemLandClassifier(t *testing.T) {
 	good := itemLandPacked(100, 200, 50)
 	accept := []struct {
@@ -555,9 +555,9 @@ func TestItemLandClassifier(t *testing.T) {
 		{"defuser.Impact", "Defuser"},
 	}
 	for _, tc := range accept {
-		def, x, y, z, ok := classifyItemLand(mappack.SoundEventHash(tc.name), good)
-		if !ok {
-			t.Errorf("%q with origin: not accepted as item_land", tc.name)
+		def, x, y, z, hasPos, ok := classifyItemLand(mappack.SoundEventHash(tc.name), good)
+		if !ok || !hasPos {
+			t.Errorf("%q with origin: ok=%v hasPos=%v, want both true", tc.name, ok, hasPos)
 			continue
 		}
 		if def.category != tc.category {
@@ -574,18 +574,55 @@ func TestItemLandClassifier(t *testing.T) {
 		"CT_Concrete.StepLeft",  // player footsteps
 	}
 	for _, name := range reject {
-		if _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash(name), good); ok {
+		if _, _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash(name), good); ok {
 			t.Errorf("%q must not classify as item_land", name)
 		}
 	}
-	// A candidate with no origin (short buffer / zero vector) is skipped.
-	if _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash("weapon.Rifle.Impact"), nil); ok {
-		t.Error("weapon.Rifle.Impact without origin must be skipped")
-	}
-	if _, _, _, _, ok := classifyItemLand(mappack.SoundEventHash("weapon.Rifle.Impact"), itemLandPacked(0, 0, 0)); ok {
-		t.Error("weapon.Rifle.Impact with zero origin must be skipped")
+	// A candidate with no origin (nil buffer / zero vector) is in the
+	// vocabulary but reports hasPos=false.
+	for _, packed := range [][]byte{nil, itemLandPacked(0, 0, 0)} {
+		_, _, _, _, hasPos, ok := classifyItemLand(mappack.SoundEventHash("weapon.Rifle.Impact"), packed)
+		if !ok || hasPos {
+			t.Errorf("weapon.Rifle.Impact without origin: ok=%v hasPos=%v, want ok=true hasPos=false", ok, hasPos)
+		}
 	}
 	if len(itemLandByHash) != len(itemLandDefs) {
 		t.Errorf("itemLandByHash has %d entries, want %d (hash collision?)", len(itemLandByHash), len(itemLandDefs))
+	}
+}
+
+// TestItemLandDedupeAndSkip pins the item_land emit path (agg.itemLand):
+// one row per (source entity, tick, name) with the FIRST origin winning, a
+// different entity or name at the same tick is its own row, an origin-less
+// first message claims the key and stores nothing, and a zero vector is
+// skipped. Stored rows are typed EventItemLand with the category in detail.
+func TestItemLandDedupeAndSkip(t *testing.T) {
+	a := newAgg()
+	seen := map[itemLandKey]bool{}
+	a.itemLand(itemLandInfo{tick: 100, entity: 512, name: "weapon.Rifle.Impact",
+		category: "Rifle", hasPos: true, x: 1, y: 2, z: 3}, seen)
+	a.itemLand(itemLandInfo{tick: 100, entity: 512, name: "weapon.Rifle.Impact",
+		category: "Rifle", hasPos: true, x: 1.4, y: 2.4, z: 3.4}, seen)
+	a.itemLand(itemLandInfo{tick: 100, entity: 513, name: "defuser.Impact",
+		category: "Defuser", hasPos: true, x: 9, y: 9, z: 9}, seen)
+	a.itemLand(itemLandInfo{tick: 200, entity: 600, name: "weapon.Pistol.Impact",
+		category: "Pistol", hasPos: false}, seen)
+	a.itemLand(itemLandInfo{tick: 200, entity: 600, name: "weapon.Pistol.Impact",
+		category: "Pistol", hasPos: true, x: 7, y: 7, z: 7}, seen)
+	a.itemLand(itemLandInfo{tick: 300, entity: 700, name: "weapon.C4.Impact",
+		category: "C4", hasPos: true, x: 0, y: 0, z: 0}, seen)
+
+	if len(a.events) != 2 {
+		t.Fatalf("events = %d, want 2 (first wins; other entity kept; origin-less claims and stores nothing; zero vector skipped)", len(a.events))
+	}
+	first := a.events[0]
+	if first.Kind != models.EventItemLand || first.Tick != 100 {
+		t.Errorf("row 0 kind/tick = %s/%d, want %s/100", first.Kind, first.Tick, models.EventItemLand)
+	}
+	if first.PosX == nil || *first.PosX != 1 || *first.PosY != 2 || *first.PosZ != 3 {
+		t.Errorf("row 0 position not the first message's origin (1,2,3)")
+	}
+	if !strings.Contains(first.DetailJSON, `"category":"Rifle"`) {
+		t.Errorf("row 0 detail_json = %s, want category Rifle", first.DetailJSON)
 	}
 }
