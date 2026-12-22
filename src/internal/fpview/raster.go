@@ -3,6 +3,7 @@ package fpview
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 
@@ -142,7 +143,42 @@ func renderFrame(s Scene, cam Camera, w, h int) (*image.RGBA, Stats) {
 			}
 		}
 	}
+	drawCrosshair(img)
 	return img, st
+}
+
+// Crosshair geometry, in pixels: the mark is centred on the frame centre, which
+// is where the view axis projects. Each horizontal and vertical arm runs from
+// crossReach pixels out to crossGap pixels from the centre, leaving the centre
+// pixel itself clear, and is one pixel wide.
+const (
+	crossReach = 12
+	crossGap   = 4
+)
+
+// crossColour is the mark's colour: opaque green.
+var crossColour = color.RGBA{0, 255, 0, 255}
+
+// drawCrosshair bakes the aim mark into the frame after the scene, so it sits
+// on top of the geometry and is saved with the image. It depends only on the
+// frame size, so it is deterministic for a given camera.
+func drawCrosshair(img *image.RGBA) {
+	b := img.Bounds()
+	cx := b.Min.X + b.Dx()/2
+	cy := b.Min.Y + b.Dy()/2
+	put := func(x, y int) {
+		if x < b.Min.X || x >= b.Max.X || y < b.Min.Y || y >= b.Max.Y {
+			return
+		}
+		o := img.PixOffset(x, y)
+		img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = crossColour.R, crossColour.G, crossColour.B, crossColour.A
+	}
+	for d := crossGap; d <= crossReach; d++ {
+		put(cx-d, cy)
+		put(cx+d, cy)
+		put(cx, cy-d)
+		put(cx, cy+d)
+	}
 }
 
 // outsideFrustum reports whether all three camera-space vertices lie beyond

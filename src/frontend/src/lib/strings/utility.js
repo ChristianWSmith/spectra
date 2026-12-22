@@ -180,7 +180,6 @@ export const utility = {
   libColState: 'State',
   save: 'Save',
   saveStillTitle: 'Save the still as a PNG',
-  crosshairTitle: 'Crosshair',
   libStateStale: 'Changed since pinned',
   libStateMissing: 'Match deleted',
   libUnpin: 'Unpin',

@@ -481,9 +481,6 @@
               <figure class="utility-still">
                 <div class="utility-still-frame">
                   <img class="utility-still-img" src={still.url} alt={S.utility.popStillAlt} />
-                  <svg class="utility-still-cross" width="24" height="24" viewBox="0 0 24 24" aria-label={S.utility.crosshairTitle} role="img">
-                    <path d="M0 12H8M16 12H24M12 0V8M12 16V24" stroke="rgb(0,255,0)" stroke-width="1" fill="none" shape-rendering="crispEdges" />
-                  </svg>
                   <button type="button" class="btn primary utility-still-save" title={S.utility.saveStillTitle} onclick={saveStill}>
                     <span class="codicon codicon-save" aria-hidden="true"></span>{S.utility.save}
                   </button>
@@ -611,8 +608,7 @@
     padding: 2rem 0;
   }
   /* The Render pane fills the popup's height: the figure is a flex column, the frame takes the rest
-     and the still (object-fit contain) centres in it, so the crosshair at the frame's centre is the
-     still's centre. */
+     and the still (object-fit contain) centres in it. */
   .utility-still {
     margin: 0;
     flex: 1 1 0;
@@ -637,14 +633,6 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
-  }
-  .utility-still-cross {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    overflow: visible;
   }
   .utility-still-save {
     position: absolute;
