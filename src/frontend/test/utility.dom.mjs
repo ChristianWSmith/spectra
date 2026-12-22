@@ -571,7 +571,9 @@ check(
     !$('.util-coord'),
   JSON.stringify([throwPos, detPos]),
 );
-check('no setpos copy button without a recorded position and angle', !$('.util-pos button'));
+// The copy button is the .util-pos button that is not the pin (UtilLogRow: the copy button carries the
+// codicon-copy icon and no util-pin class; the pin button is util-pin).
+check('no setpos copy button without a recorded position and angle', !$('.util-pos button:not(.util-pin)'));
 
 console.log('G. the dead site column is gone (markup + CSS)');
 check('no .util-site cell renders (the fixture even carries site values)', !$('.util-site'));
