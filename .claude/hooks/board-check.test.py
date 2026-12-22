@@ -203,21 +203,24 @@ class StallCheck(unittest.TestCase):
         self.assertEqual(reconcile_at(self.root, "a").returncode, 0)
         self.assertIsNone(run_hook_at(self.root, [self.AGENT], reconciled=False))
 
-    def test_board_write_after_reconcile_makes_it_stalled_again(self):
+    def test_board_write_after_reconcile_keeps_the_record_valid(self):
+        # A record written at revision R still counts after a later board write,
+        # but a running item the record does not list is still stalled.
+        other = dict(self.AGENT, id="b", agent="agent-b")
         run_hook_at(self.root, [self.AGENT])
         self.assertIsNone(run_hook_at(self.root, [self.AGENT], reconciled=False))
         env = dict(os.environ, SPECTRA_BOARD=str(self.root / "BOARD.json"))
         r = subprocess.run([sys.executable, str(BOARD_SCRIPT), "set", "a", "note=edited"],
                            capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        decision = run_hook_at(self.root, [dict(self.AGENT, note="edited")], reconciled=False)
-        self.assertIn("Stalled running item(s): a.", decision["reason"])
+        decision = run_hook_at(self.root, [dict(self.AGENT, note="edited"), other], reconciled=False)
+        self.assertIn("Stalled running item(s): b.", decision["reason"])
+        self.assertNotIn("Stalled running item(s): a", decision["reason"])
 
-    def test_hand_edit_after_reconcile_makes_it_stalled_again(self):
+    def test_hand_edit_after_reconcile_keeps_the_record_valid(self):
         run_hook_at(self.root, [self.AGENT])
         edited = [dict(self.AGENT, note="hand")]
-        decision = run_hook_at(self.root, edited, reconciled=False)
-        self.assertIn("Stalled running item(s): a.", decision["reason"])
+        self.assertIsNone(run_hook_at(self.root, edited, reconciled=False))
 
     def test_reconcile_rejects_non_running_ids_and_keeps_the_old_record(self):
         run_hook_at(self.root, [self.AGENT])

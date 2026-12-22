@@ -29,18 +29,17 @@ STALLED unless its id is in the latest reconcile record (`scripts/board reconcil
 the lead with the ids the harness's live-agent list reports). The record lives
 under the git common dir as board-reconcile.json:
   {"seq": N, "revision": R, "live": [ids]}
-R is the board revision the record saw. The board revision lives in
-board-state.json beside it: {"revision": R, "sha256": H}, where H is the sha256
-of BOARD.json's bytes at the last write. A hand edit (bytes differ from H)
-counts as one unrecorded write, so the current revision is state R + 1 then.
-A record whose revision is not the current one is ignored: every running item
-is stalled until the lead reconciles again.
+R is the board revision the record saw, kept for reference (scripts/board
+stamps it; this hook does not compare it). A record stays valid until the lead
+reconciles again, whatever board writes happen in between. A board write does
+not invalidate it, because a write that only clears one field would otherwise
+stall every running item, and the check is deterministic, so a retry cannot
+clear it.
 
 Live processes: a done or queued item whose worktree still has a live process
 inside it (cwd in the worktree; one /proc scan, see procscan.py) is a blocking
 error. OpenCode mirrors this in .opencode/plugins/board-check/board.ts.
 """
-import hashlib
 import json
 import os
 import subprocess
@@ -54,7 +53,6 @@ DOC = "WORKING-DOC.md"
 STATUSES = ("queued", "running", "returned", "done")
 OWNER_MARK = "BOARD-OWNER-NOTIFIED.json"
 OWNER_TITLE = "Spectra: ruling needed"
-STATE = "board-state.json"
 RECONCILE = "board-reconcile.json"
 
 
@@ -106,29 +104,12 @@ def read_json_file(path):
     return data if isinstance(data, dict) else None
 
 
-def board_sha(raw):
-    return hashlib.sha256(raw).hexdigest()
-
-
-def load_state(common):
-    return read_json_file(common / STATE) or {}
-
-
-def board_revision(common, raw):
-    """The current board revision: the recorded one, plus 1 when BOARD.json's
-    bytes differ from the recorded sha (a write that bypassed scripts/board)."""
-    state = load_state(common)
-    rev = state.get("revision") if isinstance(state.get("revision"), int) else 0
-    if state.get("sha256") == board_sha(raw):
-        return rev
-    return rev + 1
-
-
-def live_ids(common, raw):
-    """Ids the latest reconcile record calls live. Empty unless the record was
-    written at the current board revision (any later write makes all stalled)."""
+def live_ids(common):
+    """Ids the latest reconcile record calls live. The record stays valid until
+    the lead reconciles again; a later board write does not invalidate it.
+    Empty when there is no record or it is malformed."""
     rec = read_json_file(common / RECONCILE)
-    if rec is None or rec.get("revision") != board_revision(common, raw):
+    if rec is None:
         return set()
     live = rec.get("live")
     if not isinstance(live, list) or not all(isinstance(x, str) for x in live):
@@ -381,12 +362,12 @@ if orphans:
         "done <id>` if integrated, `scripts/board set <id> status=queued` if it "
         "never started.")
 # Stall — a running item with an agent is stalled unless the latest reconcile
-# record (written at the current board revision) lists it as live. The lead
-# reconciles against the harness's live-agent list; any board write after that
-# makes every running item stalled again. Items with no agent are the orphan
-# check's and are not counted here.
+# record lists it as live. The lead reconciles against the harness's live-agent
+# list; the record stays valid until the lead reconciles again, so later board
+# writes do not stall items. Items with no agent are the orphan check's and are
+# not counted here.
 common_rel = git(root, "rev-parse", "--git-common-dir")
-live = live_ids(root / common_rel, raw) if common_rel else set()
+live = live_ids(root / common_rel) if common_rel else set()
 stalled = [i["id"] for i in running_items
            if has_text(i.get("agent")) and i["id"] not in live]
 if stalled:
