@@ -153,6 +153,7 @@ test('sidebar active(): exactly one action lights up per route', () => {
     'profiles',
     'maps',
     'map',
+    'utilitylibrary',
     'builder',
     'reportbuilder',
     'componentbuilder',
@@ -690,3 +691,17 @@ test('Maps action: family {maps, map}, fallback memory, active() agrees', () => 
   assert.equal(resolveNavTarget(mapsAction, { lastMapsHash: '#/map/de_mirage' }), '#/map/de_mirage');
 });
 
+// --- Utility library: a top-level view after Maps, a cloud icon, one path per kind tab ---
+test('Utility library action: after Maps, codicon-cloud, the flash tab by default, active on its own route', () => {
+  const action = NAV_ACTIONS.find((a) => a.label === 'Utility library');
+  assert.ok(action, 'the Utility library action exists');
+  assert.equal(action.icon, 'codicon-cloud');
+  assert.equal(action.hash, '/utility-library/flash');
+  assert.equal(action.memory, undefined, 'a single-route action carries no memory');
+  assert.equal(isNavEnabled(action, {}), true);
+  assert.equal(resolveNavTarget(action, {}), '/utility-library/flash');
+  const labels = NAV_ACTIONS.map((a) => a.label);
+  assert.equal(labels.indexOf('Utility library'), labels.indexOf('Maps') + 1);
+  assert.equal(action.active({ name: 'utilitylibrary' }), true);
+  assert.equal(action.active({ name: 'maps' }), false);
+});

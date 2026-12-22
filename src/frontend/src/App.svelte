@@ -18,6 +18,7 @@
   import SqlConsole from './lib/views/SqlConsole.svelte';
   import Profiles from './lib/views/Profiles.svelte';
   import Maps from './lib/views/Maps.svelte';
+  import UtilityLibrary from './lib/views/UtilityLibrary.svelte';
   import MapView from './lib/views/MapView.svelte';
   import MapPackPrompt from './lib/components/MapPackPrompt.svelte';
   import UpdateDialog from './lib/components/UpdateDialog.svelte';
@@ -851,6 +852,8 @@
               <Profiles {nav} {openDocs} />
             {:else if name === 'maps'}
               <Maps {nav} {openDocs} />
+            {:else if name === 'utilitylibrary'}
+              <UtilityLibrary {nav} {openDocs} kind={current ? viewRoute.kind : 'flash'} />
             {:else if name === 'settings'}
               <Settings {openDocs} />
             {:else if name === 'sql'}

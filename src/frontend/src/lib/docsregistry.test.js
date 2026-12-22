@@ -119,7 +119,7 @@ test('the placeholder flag survives the round-trip as a boolean', () => {
   assert.equal(sections[1].blocks, '', 'a placeholder carries no blocks');
 });
 
-// The shipped guide's ELEVEN tabs, in strip order (registration order =
+// The shipped guide's TWELVE tabs, in strip order (registration order =
 // tab order; user-guide.js registers them this way).
 const TAB_IDS = [
   'overview',
@@ -127,6 +127,7 @@ const TAB_IDS = [
   'match',
   'profiles',
   'maps',
+  'utility-library',
   'reports-builder',
   'component-builder',
   'metric-builder',
@@ -138,7 +139,7 @@ const TAB_IDS = [
 // register above — the shipped tabs are the ones TAB_IDS names.
 const shipped = () => listDocs().filter((d) => TAB_IDS.includes(d.id));
 
-test('the shipped guide: eleven tabs in strip order, every section real content', () => {
+test('the shipped guide: twelve tabs in strip order, every section real content', () => {
   const tabs = shipped();
   assert.deepEqual(
     tabs.map((d) => d.id),
@@ -153,6 +154,7 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
       'Match',
       'Profiles',
       'Maps',
+      'Utility library',
       'Reports builder',
       'Component builder',
       'Metric builder',
@@ -225,6 +227,7 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
       'map-xvy',
       'map-positioning',
       'map-reports',
+      'utility-library',
       'reports-builder',
       'reports-editor',
       'reports-preview',
@@ -272,7 +275,7 @@ test('the shipped guide: eleven tabs in strip order, every section real content'
   );
   const all = tabs.flatMap((d) => d.sections);
   const real = all.filter((s) => !s.placeholder);
-  assert.equal(real.length, 70, 'every section is written (70 across the eleven tabs; 2026-12-21 second guide pass split the single-section tabs into real sections; Analysis primitives: Combat and Visibility sampling and Buy thresholds split out of Parameters)');
+  assert.equal(real.length, 71, 'every section is written (71 across the twelve tabs; the Utility library tab adds its one section; 2026-12-21 second guide pass split the single-section tabs into real sections; Analysis primitives: Combat and Visibility sampling and Buy thresholds split out of Parameters)');
   // The Builder `?` deep target must exist as a section (App's
   // openDocs('metric-language') composes its anchor from this id).
   assert.ok(
@@ -338,6 +341,6 @@ test('every shipped tab is exactly two tiers: majors/minors partition it, every 
   // 2026-12-21 splits of the single-section tabs and the Analysis primitives
   // split of Combat / Visibility sampling / Buy thresholds, plus the metric
   // chapter's `metric-language`) and the metric chapter's 13 minors.
-  assert.equal(majors, 57, 'the guide sections (after the 2026-12-21 tab splits) + Metric language');
+  assert.equal(majors, 58, 'the guide sections (after the 2026-12-21 tab splits) + Metric language');
   assert.equal(minors, 13, "the metric chapter's other sections");
 });

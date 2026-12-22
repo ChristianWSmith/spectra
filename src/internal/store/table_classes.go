@@ -175,6 +175,7 @@ var tableClasses = map[string]tableClass{
 	"query_history":      {Kind: kindApp},
 	"writeback_applied":  {Kind: kindApp, Reason: "the writer's exactly-once markers (write-back plan 3.4) — internal bookkeeping, never a metric's input"},
 	"saved_queries":      {Kind: kindApp},
+	"utility_pins":       {Kind: kindApp, Reason: "the owner's pinned grenade throws (the utility library): snapshots kept beyond their match"},
 	"report_templates":   {Kind: kindApp},
 	"plugins":            {Kind: kindApp},
 	"player_avatars":     {Kind: kindApp, Reason: "avatar fetch bookkeeping (requested_at, status per steam_id)"},

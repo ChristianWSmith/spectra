@@ -592,3 +592,33 @@ type PlayerStreak struct {
 	EntryDeaths int    `json:"entryDeaths"`
 	BestStreak  int    `json:"bestStreak"`
 }
+
+// UtilityPinRow is one pinned grenade throw of the utility library (utility_pins). The snapshot
+// fields are stored at pin time; Damage, FlashMs and Affected are the detonation's live values
+// (utility_events), nil when the pin is not current or its match is gone (they read as dashes).
+// State is one of UtilityPinCurrent, UtilityPinStale or UtilityPinMissing.
+type UtilityPinRow struct {
+	MatchID     int64     `json:"matchId"`
+	ThrowSeq    int64     `json:"throwSeq"`
+	ThrowTick   int       `json:"throwTick"`
+	Thrower     string    `json:"thrower"`
+	ThrowerName string    `json:"throwerName"`
+	Kind        string    `json:"kind"`
+	Map         string    `json:"map"`
+	Round       int       `json:"round"`
+	Zone        string    `json:"zone"`
+	Pos         []float64 `json:"pos,omitempty"`
+	Ang         []float64 `json:"ang,omitempty"`
+	PinnedAt    time.Time `json:"pinnedAt"`
+	State       string    `json:"state"`
+	Damage      *int      `json:"damage,omitempty"`
+	FlashMs     *int      `json:"flashMs,omitempty"`
+	Affected    *string   `json:"affected,omitempty"`
+}
+
+// The UtilityPinRow states.
+const (
+	UtilityPinCurrent = "current" // the throw's event still carries the pinned triple
+	UtilityPinStale   = "stale"   // the throw's event changed (a reprocess): the pin is not joined
+	UtilityPinMissing = "missing" // the match was deleted: the snapshot stays, the live values read as dashes
+)

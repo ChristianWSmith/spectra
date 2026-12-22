@@ -18,6 +18,7 @@
   import { parseJsonArray } from '../helperdefs.js';
   import { throwChips, dirGlyph, setposCommand } from '../throwfacts.js';
   import { copyText } from '../clipboard.js';
+  import { isUtilPinned, refreshUtilPins, toggleUtilPin, utilPinsLoaded } from '../utilitypins.svelte.js';
 
   let {
     r,
@@ -26,6 +27,7 @@
     cls = '',
     matchLead = null,
     showTime = true,
+    matchId = null,
     navigate = () => {},
     report = () => {},
     onReplay = () => {},
@@ -74,6 +76,18 @@
     );
   }
   const zoneCell = (zone) => zone || DASH;
+
+  // The pin toggle (the utility library): a throw is pinned by its match, tick, thrower and kind.
+  // A row with no recorded throw tick, or no match (matchId null), has no pin to name.
+  const pinnable = $derived(matchId != null && !!r.thrower);
+  const pinned = $derived(pinnable && effTick != null && isUtilPinned(matchId, effTick, r.thrower, r.kind));
+  $effect(() => {
+    if (pinnable && !utilPinsLoaded()) refreshUtilPins();
+  });
+  function togglePin() {
+    if (!pinnable || effTick == null) return;
+    toggleUtilPin(matchId, effTick, r.thrower, r.kind).catch((e) => report(e));
+  }
 </script>
 
 <tr class="util-nade">
@@ -142,6 +156,19 @@
           onclick={copySetup}
         >
           <span class="codicon {copied ? 'codicon-check' : 'codicon-copy'}" aria-hidden="true"></span>
+        </button>
+      {/if}
+      {#if pinnable}
+        <button
+          class="btn small ghost util-pin"
+          class:pinned
+          title={effTick == null ? S.utility.pinUnpaired : pinned ? S.utility.unpinThrow : S.utility.pinThrow}
+          aria-label={effTick == null ? S.utility.pinUnpaired : pinned ? S.utility.unpinThrow : S.utility.pinThrow}
+          aria-pressed={pinned}
+          disabled={effTick == null}
+          onclick={togglePin}
+        >
+          <span class="codicon {pinned ? 'codicon-pinned' : 'codicon-pin'}" aria-hidden="true"></span>
         </button>
       {/if}
     </span>

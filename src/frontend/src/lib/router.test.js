@@ -274,3 +274,14 @@ test('parseHash: an invalid map name or a map sub-path is not a map route', () =
   assert.deepEqual(parseHash('#/map/de_mirage/extra'), { name: 'library' });
   assert.deepEqual(parseHash('#/mapsfoo'), { name: 'library' });
 });
+
+test('the Utility library route: #/utility-library/<kind>, a bare or unknown kind is the flash tab', () => {
+  assert.deepEqual(
+    [parseHash('#/utility-library/smoke').name, parseHash('#/utility-library/smoke').kind],
+    ['utilitylibrary', 'smoke'],
+  );
+  assert.equal(parseHash('#/utility-library').kind, 'flash');
+  assert.equal(parseHash('#/utility-library/grenade').kind, 'flash');
+  assert.equal(parseHash('#/utility-library/fire').kind, 'fire');
+  assert.equal(parseHash('#/utility-library/fire').name, 'utilitylibrary');
+});

@@ -1546,6 +1546,30 @@ CREATE TABLE IF NOT EXISTS saved_queries (
 	created_at DATETIME NOT NULL
 );
 
+-- Utility library pins (internal/store/utility_store.go): one row per grenade throw the owner
+-- pinned, keyed by the throw's events.seq. The row is a SNAPSHOT of the throw taken at pin time
+-- (kind, thrower, map, round, tick, throw zone, origin and facing), so it outlives its match.
+-- throw_tick, thrower and kind are the validation triple: the live detonation values are joined
+-- only while the stored event still carries that triple. There is deliberately NO foreign key to
+-- matches and the row is NOT in the match delete lists (the floor_spots precedent): a pin
+-- survives deleting the match it came from.
+CREATE TABLE IF NOT EXISTS utility_pins (
+	match_id INTEGER NOT NULL DEFAULT 0,
+	throw_seq INTEGER NOT NULL DEFAULT 0,
+	throw_tick INTEGER NOT NULL DEFAULT 0,
+	thrower TEXT NOT NULL DEFAULT '',
+	thrower_name TEXT NOT NULL DEFAULT '',
+	kind TEXT NOT NULL DEFAULT '',
+	map TEXT NOT NULL DEFAULT '',
+	round INTEGER NOT NULL DEFAULT 0,
+	zone TEXT NOT NULL DEFAULT '',
+	pos_json TEXT NOT NULL DEFAULT '',
+	ang_json TEXT NOT NULL DEFAULT '',
+	pinned_at DATETIME NOT NULL,
+	UNIQUE (match_id, throw_seq)
+);
+CREATE INDEX IF NOT EXISTS idx_utility_pins_kind ON utility_pins(kind, pinned_at);
+
 -- User report templates — the Reports Builder's authored documents.
 -- Document-shaped like saved_queries above (one row = one document: a
 -- unique identity + the payload + a timestamp), NOT the metrics origin

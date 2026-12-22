@@ -31,7 +31,7 @@ const EXCLUDED = ['replay'];
 test('(a) WARM_VIEWS is the decided list, with the Maps directory and the Zone sets editor', () => {
   assert.deepEqual(
     [...WARM_VIEWS],
-    ['library', 'profiles', 'maps', 'settings', 'sql', 'builder', 'reportbuilder', 'componentbuilder', 'zones'],
+    ['library', 'profiles', 'maps', 'utilitylibrary', 'settings', 'sql', 'builder', 'reportbuilder', 'componentbuilder', 'zones'],
     'WARM_VIEWS changed — re-decide the order and the exclusions, then re-pin here',
   );
 });

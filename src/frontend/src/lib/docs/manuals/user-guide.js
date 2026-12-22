@@ -37,6 +37,7 @@ import {
   matchSections,
   profilesSections,
   mapsSections,
+  utilityLibrarySections,
   reportsBuilderSections,
   componentBuilderSections,
   metricBuilderSections,
@@ -53,6 +54,7 @@ registerDoc({ id: 'library', title: 'Library', sections: librarySections });
 registerDoc({ id: 'match', title: 'Match', sections: matchSections });
 registerDoc({ id: 'profiles', title: 'Profiles', sections: profilesSections });
 registerDoc({ id: 'maps', title: 'Maps', sections: mapsSections });
+registerDoc({ id: 'utility-library', title: 'Utility library', sections: utilityLibrarySections });
 registerDoc({ id: 'reports-builder', title: 'Reports builder', sections: reportsBuilderSections });
 registerDoc({ id: 'component-builder', title: 'Component builder', sections: componentBuilderSections });
 registerDoc({
