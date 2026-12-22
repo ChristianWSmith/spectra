@@ -158,6 +158,40 @@ test('translation invariance: shifting every input shifts every placement by the
   }
 });
 
+test('placeZoneLabelsCached: a zoom reuses the placement and only scales its centres (no re-search)', () => {
+  const cache = { sig: null, dpr: 0, placed: [] };
+  let measures = 0;
+  const counting = (text, px) => {
+    measures++;
+    return measure(text, px);
+  };
+  const sig = ['set-a', 'tf-1', 1];
+  const base = placeZoneLabelsCached(fixtureAt(0, 0), { measure: counting, dpr: 1, sig }, cache);
+  const placedOnce = measures;
+  // A zoom step: the zoom is NOT in the sig, so no re-place and no re-measure.
+  // The centres scale about the origin, then translate; the font size is a
+  // screen size and comes back unchanged.
+  const z = 1.6;
+  const tx = 31.5;
+  const ty = -12;
+  const zoomed = placeZoneLabelsCached(fixtureAt(0, 0), { measure: counting, dpr: 1, tx, ty, scale: z, sig }, cache);
+  assert.equal(measures, placedOnce, 'a zoom step runs no measureText');
+  assert.equal(zoomed.length, base.length);
+  zoomed.forEach((p, i) => {
+    assert.ok(Math.abs(p.x - (base[i].x * z + tx)) < 1e-9, `label ${i}: x ${p.x} vs ${base[i].x * z + tx}`);
+    assert.ok(Math.abs(p.y - (base[i].y * z + ty)) < 1e-9, `label ${i}: y ${p.y} vs ${base[i].y * z + ty}`);
+    assert.equal(p.px, base[i].px, `label ${i}: the font stays at its screen size`);
+    assert.equal(p.g, base[i].g);
+  });
+  // The cached slot is not mutated by a zoom: the next unzoomed draw is the base.
+  const back = placeZoneLabelsCached(fixtureAt(0, 0), { measure: counting, dpr: 1, sig }, cache);
+  assert.deepEqual(back, base);
+  assert.equal(measures, placedOnce, 'returning to zoom 1 still runs no search');
+  // A zone-shape change (a different sig element) still re-places at any zoom.
+  placeZoneLabelsCached(fixtureAt(0, 0), { measure: counting, dpr: 1, scale: z, sig: ['set-b', 'tf-1', 1] }, cache);
+  assert.ok(measures > placedOnce, 'a zone-set change re-runs the search');
+});
+
 test('placeZoneLabelsCached: a pan-only move reuses the placement and only translates it', () => {
   const cache = { sig: null, dpr: 0, placed: [] };
   let measures = 0;

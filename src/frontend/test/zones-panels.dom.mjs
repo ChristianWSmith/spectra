@@ -368,6 +368,7 @@ const drawn = () => lastDrawn();
 const stageRects = []; // fillRect args — the stage's view rect
 const fontSets = []; // ctx.font = … (label fonts and the placer's measure)
 const textPos = []; // { text, x, y } per fillText
+const measureCalls = []; // measureText texts — the label placer's search (one per font step)
 const xforms = []; // setTransform args
 // Per-canvas clearRect counts (sections A0 and L): a paint always clears the
 // backing store first, so a count per canvas element is "how many frames has
@@ -384,7 +385,10 @@ dom.window.HTMLCanvasElement.prototype.getContext = function () {
         k in t
           ? t[k]
           : k === 'measureText'
-            ? () => ({ width: 0 })
+            ? (...a) => {
+                measureCalls.push(a[0]);
+                return { width: 0 };
+              }
             : (...a) => {
                 if (k === 'clearRect') {
                   frames.push([]);
@@ -1206,9 +1210,18 @@ console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-dr
 
   // --- wheel: zoom-to-cursor, applied to the stage's draw ----------------
   const rectsBefore = stageRects.length;
+  const measuresBeforeZoom = measureCalls.length;
   const ev1 = wheelOn(0.5, 0.5, -100);
   await settle();
   check('wheel: the zoom is preventDefault-ed (the page never scrolls while zooming)', ev1.defaultPrevented);
+  // A zoom step moves the placed labels; it never re-places them (the placer's
+  // grid search + measureText ladder ran once at fit, and runs again only when
+  // the zone set, the transform or the canvas size changes).
+  check(
+    'a zoom step re-places no label (no measureText: the placement is reused and scaled)',
+    measureCalls.length === measuresBeforeZoom,
+    `measureText calls ${measuresBeforeZoom} -> ${measureCalls.length}`,
+  );
   const wantTx = 0.5 - 0.5 * 1.15; // zoomAt about the cursor: ix = 0.5, z 1 → 1.15
   const stage = stageRects[stageRects.length - 1];
   check(
@@ -1264,6 +1277,25 @@ console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-dr
       'labels follow the view (their anchors move with the zoom and pan)',
       !!fitZulu && !!zoomZulu && (fitZulu.x !== zoomZulu.x || fitZulu.y !== zoomZulu.y),
       `fit=${JSON.stringify(fitZulu)} zoomed=${JSON.stringify(zoomZulu)}`,
+    );
+    // The exact mapping: a label's box centre is its unzoomed placement scaled
+    // by the zoom and translated by the stage's translation (the zone draw's
+    // own at() formula), so the label moves WITH the zones. The name is drawn
+    // a fixed screen offset above the centre (gap = 0.6 × its font, never
+    // scaled), so the y check solves for that offset and requires it to be a
+    // real font gap (8–11 px font).
+    const cur = stageRects[stageRects.length - 1];
+    const gapImplied = (zoomZulu.y - (fitZulu.y * cur[3] + cur[1])) / (cur[3] - 1);
+    const fontPx = Math.round(gapImplied / 0.6);
+    check(
+      'labels move with the view: x is the fit x × zoom + translation; y the same up to a screen-px gap',
+      !!fitZulu &&
+        !!zoomZulu &&
+        Math.abs(zoomZulu.x - (fitZulu.x * cur[2] + cur[0])) < 1e-6 &&
+        Math.abs(gapImplied - 0.6 * fontPx) < 1e-6 &&
+        fontPx >= 8 &&
+        fontPx <= 11,
+      `fit=${JSON.stringify(fitZulu)} view=${JSON.stringify(cur)} zoomed=${JSON.stringify(zoomZulu)} gap=${gapImplied}`,
     );
   }
 

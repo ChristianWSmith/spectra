@@ -359,7 +359,7 @@
   //
   // The label placement's pan cache (zonelabel.js placeZoneLabelsCached):
   // component state, never rendered — { sig, dpr, placed }, keyed by
-  // everything but the translation (see the call inside drawZones).
+  // everything but the translation and the zoom (see the call inside drawZones).
   const labelCache = { sig: null, dpr: 0, placed: [] };
 
   function drawZones(ctx, v) {
@@ -372,17 +372,18 @@
     const k = v.z;
     // The view baked into the coordinate math (draw-time application):
     // every point lands where the radar image lands, so the outlines
-    // follow pan and zoom with the art they sit on. at0 is the
+    // follow pan and zoom with the art they sit on. at0 is the UNZOOMED,
     // translation-ZERO form (the label placer's input, below — its
-    // placements come back translated by (v.tx, v.ty)); at is that plus
-    // the view's translation, so the formula exists exactly once.
+    // placements come back scaled by k and translated by (v.tx, v.ty));
+    // at is that plus the zoom and the translation, so the formula exists
+    // exactly once.
     const at0 = (x, y) => {
       const p = baseTf.toImage(x, y);
-      return [p.x * sx * k, p.y * sy * k];
+      return [p.x * sx, p.y * sy];
     };
     const at = (x, y) => {
       const [px, py] = at0(x, y);
-      return [px + v.tx, py + v.ty];
+      return [px * k + v.tx, py * k + v.ty];
     };
     ctx.save();
     ctx.lineWidth = Math.max(1, dpr);
@@ -410,20 +411,17 @@
     // space: the centre with the most room inside its area, clear of the holes
     // and of the names already placed; the font shrinks (11 to 8 css px) when
     // the box does not fit, and a small area that fits nothing gets no name.
-    // Under the view the FONT stays at its screen size while the loops and
-    // the area scale with the drawn zone — so the placer's fit-tests see
-    // the ENLARGED area the label will actually sit in (a zoomed-in zone
-    // has more room for its name, and the placer is told so), and a placed
-    // label never grows with the zoom.
+    // Under the view the FONT stays at its screen size. The placement is
+    // computed ONCE per zone set / transform / canvas size, in unzoomed
+    // space (at0, the groups below), and its box centres are then scaled by
+    // the zoom and translated by the pan — so a zoom step moves the labels
+    // with the zones and never re-runs the grid search + measureText
+    // ladder. Owner decision: a zoomed zone gets no extra room for its
+    // name; the placement is the unzoomed one, only moved.
     //
-    // Through the pan fast path (zonelabel.js): the groups are built at
-    // translation ZERO (at0, above) and the placement comes back
-    // translated by (v.tx, v.ty) — placeZoneLabels is
-    // translation-equivariant (pinned there), so a pan-only draw shifts
-    // the boxes instead of re-running the grid search + the measureText
-    // ladder per pointermove. The sig names every input but the
-    // translation: the zone set, the transform, the drawn scale and the
-    // zoom (dpr rides the options).
+    // The sig names every input the placement reads (the zone set, the
+    // transform, the drawn scale); zoom and pan are not in it (dpr rides
+    // the options).
     const placed = placeZoneLabelsCached(
       zoneShapes.map((g) => ({
         label: g.label,
@@ -431,14 +429,15 @@
         areas: g.areas.map((a) => ({
           loops: a.loops.map((loop) => loop.map(([x, y]) => at0(x, y))),
           anchor: at0(a.anchor[0], a.anchor[1]),
-          size: a.size * sx * sy * k * k,
+          size: a.size * sx * sy,
         })),
       })),
       {
         dpr,
         tx: v.tx,
         ty: v.ty,
-        sig: [zoneShapes, baseTf, sx, sy, k],
+        scale: k,
+        sig: [zoneShapes, baseTf, sx, sy],
         measure: (text, px) => {
           ctx.font = `${px}px "Noto Sans", sans-serif`;
           return ctx.measureText(text).width;
