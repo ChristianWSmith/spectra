@@ -397,7 +397,7 @@
     background: var(--accent-12);
     box-shadow: inset 0 0 0 1px var(--accent-40);
   }
-  .utility-library-results tbody tr {
+  :global(.utility-library-results tbody tr) {
     cursor: pointer;
   }
   :global(.dlg-back.utility-pin-back) {

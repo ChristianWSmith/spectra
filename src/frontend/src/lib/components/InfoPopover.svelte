@@ -12,7 +12,7 @@
   let open = $state(false);
   let wrap = $state(null);
   let button = $state(null);
-  const label = `${S.settings.infoAria} ${name}`;
+  const label = $derived(`${S.settings.infoAria} ${name}`);
   const panelId = `info-${Math.random().toString(36).slice(2, 9)}`;
 
   function close(returnFocus) {
