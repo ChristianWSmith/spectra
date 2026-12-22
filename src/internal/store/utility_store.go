@@ -265,7 +265,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 	q := `SELECT p.match_id, p.throw_seq, p.throw_tick, p.thrower, p.thrower_name, p.kind, p.map, p.round,
 		p.zone, p.pos_json, p.ang_json, p.pinned_at,
 		m.id IS NOT NULL, ev.tick, ev.attacker, ev.weapon,
-		u.damage, u.flash_ms, u.affected
+		u.damage, u.flash_ms, u.affected, u.tick
 	FROM utility_pins p
 	LEFT JOIN matches m ON m.id = p.match_id
 	LEFT JOIN events ev ON ev.match_id = p.match_id AND ev.seq = p.throw_seq AND ev.kind = ?
@@ -320,10 +320,11 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			evAttacker, evWeapon sql.NullString
 			damage, flashMs      sql.NullInt64
 			affected             sql.NullString
+			detTick              sql.NullInt64
 		)
 		if err := rows.Scan(&r.MatchID, &r.ThrowSeq, &r.ThrowTick, &r.Thrower, &r.ThrowerName, &r.Kind, &r.Map,
 			&r.Round, &r.Zone, &posJSON, &angJSON, &pinnedAt, &matchOK, &evTick, &evAttacker, &evWeapon,
-			&damage, &flashMs, &affected); err != nil {
+			&damage, &flashMs, &affected, &detTick); err != nil {
 			return nil, fmt.Errorf("couldn't load the utility library: %w", err)
 		}
 		r.PinnedAt = pinnedAt
@@ -341,6 +342,10 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 		if matchOK && r.State == models.UtilityPinCurrent && damage.Valid {
 			d, f, a := int(damage.Int64), int(flashMs.Int64), affected.String
 			r.Damage, r.FlashMs, r.Affected = &d, &f, &a
+			if detTick.Valid {
+				dt := int(detTick.Int64)
+				r.DetTick = &dt
+			}
 		}
 		out = append(out, r)
 	}
