@@ -180,22 +180,37 @@ export function attachReplayInput({
     canvas.setPointerCapture(e.pointerId);
   }
 
+  // endPan clears the drag and releases the pointer capture. Idempotent:
+  // safe after a failed move, and on a pointerup/cancel with no drag.
+  function endPan(pointerId) {
+    panning = false;
+    try {
+      canvas.releasePointerCapture(pointerId);
+    } catch {
+      /* already released */
+    }
+  }
+
+  // A throw anywhere in the pan path (panBy → onUserCamera → spatial
+  // refresh, or draw) must not leave the drag latched: the catch ends the
+  // pan and releases the capture, so the cursor and clicks recover. The
+  // error is logged, not rethrown, so the listener does not spam uncaught.
   function onPointerMove(e) {
     if (!panning) return;
-    renderer.panBy(e.clientX - lastX, e.clientY - lastY);
-    lastX = e.clientX;
-    lastY = e.clientY;
-    renderer.draw();
+    try {
+      renderer.panBy(e.clientX - lastX, e.clientY - lastY);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      renderer.draw();
+    } catch (err) {
+      endPan(e.pointerId);
+      console.error('replay pan failed; drag ended:', err);
+    }
   }
 
   function onPointerUp(e) {
     if (!panning) return;
-    panning = false;
-    try {
-      canvas.releasePointerCapture(e.pointerId);
-    } catch {
-      /* already released */
-    }
+    endPan(e.pointerId);
   }
 
   function onWheel(e) {
