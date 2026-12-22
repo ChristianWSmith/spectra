@@ -9,6 +9,7 @@
   // first in both shapes); the throw log passes null and keeps its own columns, `showTime` (default
   // true) between the thrower and the numbers — the popup drops the clock (its rows carry a round
   // number instead).
+  // `map` (optional, null by default) adds a leftmost map cell; only the utility library passes it.
   // The utility library reuses this row for its pins (lib/throwfacts.js pinRowOf): `matchName` adds a
   // leading match cell (the score line; `matchHref` makes it a link, `matchNote` a muted note), `showPlay`
   // / `showTime` / `showPin` drop the play, clock and pin cells, and `onopen` makes the row a
@@ -33,6 +34,7 @@
     showTime = true,
     showPlay = true,
     showPin = true,
+    map = null,
     matchId = null,
     matchName = null,
     matchHref = null,
@@ -100,6 +102,9 @@
   onclick={rowClick}
   onkeydown={rowKey}
 >
+  {#if map != null}
+    <td class="util-map">{map || DASH}</td>
+  {/if}
   {#if showPlay}
   <td class="util-actions">
     <button

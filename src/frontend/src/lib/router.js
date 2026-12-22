@@ -49,7 +49,7 @@
 //                            (bounds, then arm), re-armed only for a
 //                            distinct range, and dropped from the URL
 //                            when the user edits a bound.
-//   #/utility-library[/<kind>]  the Utility library (kind: flash|smoke|he|fire|decoy; default flash)
+//   #/utility-library[?pin]  the Utility library (one table; its kind filter is view state)
 //   #/builder | #/sql | #/profiles | #/reportbuilder | #/componentbuilder | #/zones[?map&set] | #/settings
 //
 // Legacy raw-event routes resolve to the canonical Replay landmark feed
@@ -266,8 +266,8 @@ export function parseHash(hash) {
   if (path === '/maps') return withQuery({ name: 'maps' });
   m = path.match(/^\/map\/([^/]+)$/);
   if (m && MAP_RE.test(m[1])) return withQuery({ name: 'map', mapName: m[1] });
-  // The Utility library (a top-level view, not the Match "Utility" tab): one kind tab per path
-  // segment. A bare or unknown segment is the first tab (flash).
+  // The Utility library (a top-level view, not the Match "Utility" tab): one table. An older kind
+  // segment is accepted and ignored (the kind is a filter in the view now).
   m = path.match(/^\/utility-library(?:\/([a-z]+))?$/);
   if (m) return withQuery({ name: 'utilitylibrary', kind: UTILITY_KINDS.includes(m[1]) ? m[1] : 'flash' });
   // The player directory (the sidebar's Profiles entry) — prefix route,

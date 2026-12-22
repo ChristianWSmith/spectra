@@ -511,9 +511,9 @@ export const NAV_ACTIONS = [
     memoryKey: 'lastMapsHash',
     active: (r) => MAPS_FAMILY.has(r.name),
   },
-  // The Utility library (a top-level view after Maps): the owner's pinned grenade throws, one kind
-  // tab per path segment (#/utility-library/<kind>). Memory-backed like Maps ('fallback'): the tab
-  // returns to the last kind tab the owner visited this session, flash when none.
+  // The Utility library (a top-level view after Maps): the owner's pinned grenade throws, one table
+  // with map and kind filters (#/utility-library; an older /<kind> segment is accepted and ignored).
+  // Memory-backed like Maps ('fallback'): the tab returns to the library it last showed this session.
   {
     label: 'Utility library',
     icon: 'codicon-cloud',

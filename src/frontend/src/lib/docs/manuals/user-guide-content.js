@@ -686,8 +686,9 @@ the top right) returns to the library. The **Replay** tab opens first and loops 
 5 seconds after it detonated, with the rest of the match hidden. The **Render** tab is for a still of the throw, which is being
 prepared. A stale or deleted pin has no replay.
 
-The library has one tab per kind: **Flash**, **Smoke**, **HE**, **Fire** (molotov and incendiary together) and **Decoy**. Each
-tab is its own address (\`#/utility-library/<kind>\`).`,
+The library is one table of every pinned throw, with a map column. Above it, the **Maps** buttons show or hide the throws of
+each map, and the **Kind** buttons (each with its grenade's icon; **Fire** is molotov and incendiary together) show or hide each
+kind. Click a column header to sort by it, and click it again to reverse the order; a value the throw does not have sorts last.`,
   },
 ];
 

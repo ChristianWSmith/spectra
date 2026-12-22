@@ -9,6 +9,7 @@
   import { mapIconURL } from '../replay/icons.js';
   import { liveIconManifest } from '../iconmanifest.svelte.js';
   import HelpButton from '../components/HelpButton.svelte';
+  import MapTile from '../components/MapTile.svelte';
 
   let { nav = () => {}, openDocs = () => {} } = $props();
 
@@ -81,21 +82,21 @@
   {:else if maps.length > 0}
     <ul class="maps-list">
       {#each maps as m (m.map)}
-        {@const logo = mapIconURL(m.map, iconManifest)}
         <li>
-          <button
-            class="btn maps-tile"
+          <MapTile
+            map={m.map}
+            logo={mapIconURL(m.map, iconManifest)}
+            tick={assetsTick}
             title={S.fill(S.maps.openMapTitle, { map: m.map })}
-            style={`background-image: url('/api/mappack/${m.map}/loading.png?v=${assetsTick}')`}
             onclick={() => nav(mapPath(m.map))}
           >
-            {#if logo}<img src={logo} alt="" class="maps-logo" />{/if}
-            <span class="maps-name">{m.map}</span>
-            <span class="maps-counts muted">
-              {m.matchCount === 1 ? S.maps.matchesOne : S.fill(S.maps.matchesMany, { n: m.matchCount })}
-              · {m.roundCount === 1 ? S.maps.roundsOne : S.fill(S.maps.roundsMany, { n: m.roundCount })}
-            </span>
-          </button>
+            {#snippet counts()}
+              <span class="maps-counts muted">
+                {m.matchCount === 1 ? S.maps.matchesOne : S.fill(S.maps.matchesMany, { n: m.matchCount })}
+                · {m.roundCount === 1 ? S.maps.roundsOne : S.fill(S.maps.roundsMany, { n: m.roundCount })}
+              </span>
+            {/snippet}
+          </MapTile>
         </li>
       {/each}
     </ul>
@@ -117,39 +118,6 @@
   .maps-list > li {
     flex: 0 0 calc(25% - 9px);
     min-width: 0;
-  }
-  .maps-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-    aspect-ratio: 1;
-    padding: 12px;
-    box-sizing: border-box;
-    text-align: center;
-    /* The map's own loading-screen art, cropped and dimmed by the extractor
-       (no CSS filter — the file ships ready): a missing file 404s and the tile
-       keeps its plain styling. */
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    /* Legibility over that art (its brightest patches are still a background):
-       a soft shadow, inherited by the name and the counts line. */
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
-  }
-  .maps-logo {
-    width: 85%;
-    max-height: 60%;
-    object-fit: contain;
-  }
-  .maps-name {
-    font-family: var(--mono, monospace);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-    white-space: nowrap;
   }
   .maps-counts {
     font-size: 0.85em;

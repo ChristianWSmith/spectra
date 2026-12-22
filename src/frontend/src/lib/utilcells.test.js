@@ -26,7 +26,7 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
-const { utilRowCells } = await import('./utilcells.js');
+const { utilRowCells, utilSortValue, utilKindGroup } = await import('./utilcells.js');
 const { DASH } = await import('./fmt.js');
 
 const base = {
@@ -80,7 +80,29 @@ test('the popup header and the throw-log row both read their cells through utilR
   // Both consumers must import the one helper, so the header and the row cannot format a throw differently.
   for (const file of ['components/UtilLogRow.svelte', 'views/UtilityLibrary.svelte']) {
     const src = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
-    assert.match(src, /import \{ utilRowCells \} from '[./]+utilcells\.js'/, file);
+    assert.match(src, /import \{[^}]*\butilRowCells\b[^}]*\} from '[./]+utilcells\.js'/, file);
     assert.match(src, /utilRowCells\(/, file);
   }
+});
+
+test('the kind filter groups molotov and incendiary as fire', () => {
+  assert.equal(utilKindGroup('molotov'), 'fire');
+  assert.equal(utilKindGroup('incendiary'), 'fire');
+  assert.equal(utilKindGroup('flash'), 'flash');
+});
+
+test('utilSortValue: a value the pin does not have is null, never zero', () => {
+  const pin = { map: 'de_mirage', kind: 'molotov', throwerName: 'Eve', thrower: '7', damage: null, flashMs: 0, affected: null, detZone: '', zone: 'Window', state: 'stale', ctName: 'A', tName: 'B', scoreCt: 1, scoreT: 2 };
+  assert.equal(utilSortValue('damage', pin), null, 'no live damage is missing');
+  assert.equal(utilSortValue('blind', pin), 0, 'a real zero blind time is a value');
+  assert.equal(utilSortValue('affected', pin), null, 'no affected list is missing');
+  assert.equal(utilSortValue('affected', { ...pin, affected: '[]' }), 0, 'an empty affected list is a zero count');
+  assert.equal(utilSortValue('affected', { ...pin, affected: '["a","b"]' }), 2);
+  assert.equal(utilSortValue('detZone', pin), null, 'an empty detonation zone is missing');
+  assert.equal(utilSortValue('throwZone', pin), 'Window');
+  assert.equal(utilSortValue('map', { ...pin, map: '' }), null, 'a pin with no map is missing');
+  assert.equal(utilSortValue('kind', pin), 'fire', 'the kind sorts by its label');
+  assert.equal(utilSortValue('thrower', pin), 'Eve');
+  assert.equal(utilSortValue('match', { ...pin, state: 'missing' }), null, 'a deleted match has no score line to sort by');
+  assert.equal(utilSortValue('match', { ...pin, state: 'current' }), 'A 1\u20132 B', 'a current match sorts by its score line');
 });
