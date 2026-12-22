@@ -1524,12 +1524,9 @@ for (const [name, source, props = BACK] of FREEZE_SOURCES) {
     String(heads.filter((th) => !th.hasAttribute('scope')).length));
 }
 const styleCss = readFileSync(resolve('public/style.css'), 'utf8');
-const motionCss = readFileSync(resolve('public/style-m3b.css'), 'utf8');
 check('Q: the shared stylesheet freezes the first body cell and the header corner of .freeze-first tables',
   styleCss.includes('.data-table.freeze-first > tbody > tr > :first-child:not([colspan])') &&
   styleCss.includes('.data-table.freeze-first > thead > tr:first-child > th:first-child'));
-check('Q: the replay clip pulse is off under prefers-reduced-motion',
-  /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip\.clip-state\.recording \{\s*animation: none;/.test(motionCss));
 check('DESIGN 11: the spinners and the indeterminate bar slow under prefers-reduced-motion',
   /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip-bar-fill\.indeterminate \{\s*animation-duration:/.test(styleCss) &&
   /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip-spin,/.test(styleCss));

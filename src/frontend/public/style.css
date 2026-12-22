@@ -14,7 +14,7 @@
    data-table, nav, tabs, empty/error …), and the M1/M2 components
    styled here (round-, replay-, scrub-, landmark-, lm-, lib-, …).
    style-m3a.css (wave A: econ-/util-/heat-/bld-/sql-/m5-) and
-   style-m3b.css (wave B: comb-/prof-/cmp-/filt-/sett-/voice-/clip-/kv-/
+   style-m3b.css (wave B: comb-/prof-/cmp-/filt-/sett-/voice-/kv-/
    rep-/plugin-/expl-) append component groups; a later file
    may override an equal-specificity base rule (later wins). Rules are not
    moved between files without proving no cascade overlap.
@@ -1210,8 +1210,8 @@ mark {
 }
 
 /* Chip state palette — the ONE {idle/ok/bad/busy} set. Job status, the
-   match header voice/key badges, the replay voice transport and the clip
-   recorder all re-declared these four colours; state-specific extras
+   match header voice/key badges and the replay voice transport all
+   re-declared these four colours; state-specific extras
    (filled background, pulse animation, icons) stay on their own classes.
    The 50%-alpha borders match .chip.side.* — the house rule for a
    coloured chip border. */

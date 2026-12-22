@@ -269,7 +269,7 @@ export function createEngine(data, tickRate) {
   // Exempt by construction, so they carry no flag: the wrap, the
   // end-of-stream clamp and the armed play() restart write tickF
   // directly inside loop()/play(), the entry seeks run BEFORE ?loop=
-  // arms, startClip lands on loopFrom, and the freeze skip's direct
+  // arms, a seek lands on loopFrom, and the freeze skip's direct
   // write already yields to a skip past loopTo.
   function cancelLoopIfOutside(f) {
     if (state.loopEnabled && (f < state.loopFrom || f > state.loopTo)) setLoopEnabled(false);

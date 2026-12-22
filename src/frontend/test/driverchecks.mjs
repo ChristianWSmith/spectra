@@ -1066,7 +1066,7 @@ export const EXPECTED = {
   // controls stay disabled while it is outstanding and the replay starts once it
   // settles (the cold-open hang fix in progressive.js onSettle). Measured by a plain
   // run (618 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 618,
+  'replay.dom.mjs': 617,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

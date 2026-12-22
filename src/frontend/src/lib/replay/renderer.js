@@ -1517,7 +1517,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // change re-emits the full path byte-for-byte as before — the cache only
   // ever SKIPS redundant work, never changes what is drawn. The visible
   // canvas is what toBlob/captureStream read, and the blit writes it
-  // directly, so snapshot/clip consumers stay correct by construction.
+  // directly, so snapshot consumers stay correct by construction.
   // ONE canvas, resized in place when the backing store changes — never
   // accumulated. Grid frames (no pack image — drawRadar draws nothing) are
   // NOT cached: the grid is a few dozen strokes with no resample to save,
@@ -4659,7 +4659,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   //                   The bottom playback readout that used to
   //                   stack above it is gone: follow / loop / skip-freeze
   //                   / camera / packNote are DOM rows of the control
-  //                   group, so snapshots and clips carry gameplay only.
+  //                   group, so snapshots carry gameplay only.
   //   bottom-right  — CONTROL GROUP, DOM (Replay.svelte .rp-ctrl-list):
   //                   right/bottom 8 px, max-width 0.28 × stage — at its
   //                   widest its left edge lands at 72% of the stage,
@@ -5315,7 +5315,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   }
 
   // --- Kill feed -------------------------------------------------------------
-  // Top-right, canvas-drawn (snapshots and clip recordings capture ONLY
+  // Top-right, canvas-drawn (snapshots capture ONLY
   // the canvas): the kills — and the disconnect lines — of the ROUND
   // CONTAINING the playhead that have
   // already happened — round-scoped AND tick ≤ playhead, so a round
@@ -5548,8 +5548,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   }
 
   // --- In-game chat (drawChat — the bottom-left overlay) ----------------------
-  // Bottom-left, canvas-drawn exactly like the kill feed (snapshots and
-  // clip recordings capture ONLY the canvas): the chat lines of the
+  // Bottom-left, canvas-drawn exactly like the kill feed (snapshots
+  // capture ONLY the canvas): the chat lines of the
   // ROUND CONTAINING the playhead that have already happened —
   // round-scoped AND tick ≤ playhead, the same clearing/scrub rule as
   // drawKillFeed, which is also the "clear chat between rounds" rule
