@@ -2176,6 +2176,49 @@ console.log('V. the economy rounds table warms every round’s gear in the backg
   check('opening a warmed row issues no second read', gearReads.length === 13, String(gearReads.length));
 }
 
+console.log('W. a plain return (no tab in the route) keeps the tab the match was left on; a deep link still wins');
+{
+  // A harness whose route tab is reactive: the App's route is the one writer, so a leave
+  // (routeTab empty) and a plain return (routeTab empty again) are the same prop value.
+  const liveSrc = `<script>
+  import Match from './views/Match.js';
+  let live = $state({ tab: '' });
+  globalThis.__live = live;
+</script>
+<Match id={3} routeTab={live.tab} nav={() => {}} openDocs={() => {}} />`;
+  const liveOut = join(dir, 'harness-live.js');
+  svelteCompile(liveSrc, 'harness-live.svelte', liveOut);
+  const liveMod = await import(pathToFileURL(liveOut).href);
+  if (inst) {
+    unmount(inst);
+    inst = null;
+  }
+  globalThis.__svc = dataFor(13);
+  globalThis.__kv = {};
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const liveInst = mount(liveMod.default, { target });
+  await sleep();
+  const active = () => {
+    const b = target.querySelector('nav.tabs .tab.active');
+    return b ? b.textContent.trim() : '';
+  };
+  check('a fresh open with no tab starts on Overview', active() === 'Overview', active());
+  globalThis.__live.tab = 'Economy';
+  await sleep();
+  check('a route naming Economy shows the Economy tab', active() === 'Economy', active());
+  globalThis.__live.tab = '';
+  await sleep();
+  check('leaving the match (routeTab empty) keeps the Economy tab', active() === 'Economy', active());
+  globalThis.__live.tab = 'Rounds';
+  await sleep();
+  check('a deep link to Rounds wins over the remembered Economy', active() === 'Rounds', active());
+  globalThis.__live.tab = '';
+  await sleep();
+  check('a plain return after Rounds restores Rounds, not Overview', active() === 'Rounds', active());
+  unmount(liveInst);
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
