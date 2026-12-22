@@ -308,14 +308,24 @@ export function listMapNames() {
 
 // The utility library's pins (UtilityService, store/utility_store.go). A pin is named by the
 // triple the view listed it with: the match, the throw's tick, thrower and utility kind.
+// The pins are library-wide (one list across every match, filtered by kind only), so the read
+// takes the library record unit. The pin writes emit no spectra:* event, so each write flushes
+// the read cache itself once it lands (the zone-set writes' pattern).
 export function loadUtilityPins(kind) {
-  return UtilityService.ListUtilityPins(kind || '').then((rows) => rows || []);
+  const k = kind || '';
+  return recordIn('library', 'ListUtilityPins', [k], { kind: k }, () => UtilityService.ListUtilityPins(k)).then(
+    (rows) => rows || [],
+  );
 }
-export function pinUtility(matchId, throwTick, thrower, kind) {
-  return UtilityService.PinUtility(matchId, throwTick, thrower, kind);
+export async function pinUtility(matchId, throwTick, thrower, kind) {
+  const out = await UtilityService.PinUtility(matchId, throwTick, thrower, kind);
+  invalidate();
+  return out;
 }
-export function unpinUtility(matchId, throwTick, thrower, kind) {
-  return UtilityService.UnpinUtility(matchId, throwTick, thrower, kind);
+export async function unpinUtility(matchId, throwTick, thrower, kind) {
+  const out = await UtilityService.UnpinUtility(matchId, throwTick, thrower, kind);
+  invalidate();
+  return out;
 }
 
 // loadMapNames is the Maps pillar's map list: MapService.ListMaps, one summary per

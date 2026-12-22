@@ -44,7 +44,7 @@ const ACTIONS = [
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',
   'deleteQueryHistory', 'clearQueryHistory', 'recordHistory', 'cancelQuery', 'installPlugin', 'setPluginEnabled', 'removePlugin',
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
-  'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected',
+  'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected', 'pinUtility', 'unpinUtility',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
   'deletePref',
   // The Saving dialog's "Quit anyway": a deliberate direct call, not a
