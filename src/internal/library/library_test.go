@@ -72,7 +72,19 @@ func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 	}
 	im := New(o)
 	t.Cleanup(im.Shutdown) // registered after st.Close → runs first (LIFO)
+	pointMatchesDirAt(t, im)
 	return im, st
+}
+
+// pointMatchesDirAt points the producer's matches-directory seam (matchesDirFunc,
+// which the replay analysis publish and the ready gate read) at this importer's
+// sidecar root, so an import's analysis stream lands where the import wrote it.
+// The ready flip waits on that publish, so every importer under test needs it.
+func pointMatchesDirAt(t *testing.T, im *Importer) {
+	t.Helper()
+	prev := matchesDirFunc
+	matchesDirFunc = func() string { return im.sidecarDir }
+	t.Cleanup(func() { matchesDirFunc = prev })
 }
 
 // noWallsGeometry is the test render geometry: a map with no occluding
@@ -496,4 +508,26 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 	if err != nil || len(econ) != 1 || econ[0].Label != "pistol" {
 		t.Fatalf("economy = %+v, %v", econ, err)
 	}
+}
+
+// TestImportUnpublishedAnalysisNeverReady: when the replay analysis stream does not
+// publish as current (here the matches directory holds no sidecar, so the publish
+// writes nothing), analyze returns nil but the import must not flip the match to
+// ready. It fails at the analyze stage with the unpublished-analysis message and the
+// match row reads failed, so a reprocess can retry it.
+func TestImportUnpublishedAnalysisNeverReady(t *testing.T) {
+	im, st := newTestImporter(t, fakeParse)
+	prevMatches := matchesDirFunc
+	matchesDirFunc = func() string { return t.TempDir() }
+	t.Cleanup(func() { matchesDirFunc = prevMatches })
+
+	jobID := im.Enqueue([]string{writeDemo(t, "unpublished.dem", strings.Repeat("demo-bytes ", 64))})[0]
+	job := waitStatus(t, st, jobID, models.JobFailed)
+	if job.Stage != models.StageAnalyze {
+		t.Errorf("job stage = %q, want %q", job.Stage, models.StageAnalyze)
+	}
+	if !strings.Contains(job.Error, errAnalysisNotPublished.Error()) {
+		t.Errorf("job error = %q, want it to name %q", job.Error, errAnalysisNotPublished)
+	}
+	waitMatchStatus(t, st, job.MatchID, models.StatusFailed)
 }

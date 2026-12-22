@@ -33,6 +33,7 @@ func TestNoSweepOnImport(t *testing.T) {
 		EncounterMapHash:  noWallsMapHash,
 	})
 	t.Cleanup(im.Shutdown)
+	pointMatchesDirAt(t, im)
 	m, err := createCountMetric(st)
 	if err != nil {
 		t.Fatalf("create metric: %v", err)
