@@ -1,6 +1,6 @@
 // jsdom driver for the Utility library view (#/utility-library/<kind>) and its pinned-throw
-// detail popup: the Details button on a row opens the popup, the popup's snapshot fields come
-// from the row, a stale pin shows its notice and no replay, a missing pin shows the snapshot
+// detail popup: a row click (or Enter/Space) opens the popup, the popup header carries the row's
+// fields, the Render tab replaces Details, a stale pin shows its notice and no replay, a missing pin shows the snapshot
 // with its notice, and a current detonated pin mounts the Replay tab. The view mounts with the
 // real Svelte compiler (the load hook below), and the service is the bindings stand-in.
 //
@@ -66,10 +66,12 @@ dom.window.HTMLCanvasElement.prototype.getContext = () => null;
 const errors = [];
 process.on('uncaughtException', (e) => {
   errors.push(e);
+  process.exitCode = 1;
   console.error('UNCAUGHT: ' + (e && e.stack ? e.stack : e));
 });
 process.on('unhandledRejection', (e) => {
   errors.push(e);
+  process.exitCode = 1;
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
@@ -128,24 +130,64 @@ const dialog = () => document.querySelector('[role="dialog"]');
 const tabButton = (label) => [...document.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === label);
 const clickEl = (el) => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
 
-// 1. The rows render and a Details button navigates to the pin's route.
+// 1. The rows render, no row has a Details button, and the subtitle is the short hint.
 await show(null);
 const detailButtons = [...target.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Details');
-check('the library lists one Details button per pinned row', detailButtons.length === rows.length, String(detailButtons.length));
+check('no row has a Details button', detailButtons.length === 0, String(detailButtons.length));
+const hint = document.querySelector('.view-header .muted');
+check('the subtitle is exactly "Grenades you pinned."', hint && hint.textContent.trim() === 'Grenades you pinned.',
+  hint ? hint.textContent : 'no hint');
+const bodyRows = [...target.querySelectorAll('tbody tr')];
+check('the library lists one row per pin', bodyRows.length === rows.length, String(bodyRows.length));
 check('no popup opens without a pin in the route', dialog() === null);
-clickEl(detailButtons[0]);
+
+// 1b. Clicking a row opens its popup; Enter and Space do too; the match and unpin buttons do not.
+const pinRoute = `/utility-library/flash?pin=7:500:${THROWER}`;
+globalThis.__nav = [];
+clickEl(bodyRows[0]);
 await settle();
-check('Details navigates to the route with the pin triple', globalThis.__nav.includes('/utility-library/flash?pin=7:500:' + THROWER),
+check('clicking a row navigates to its pin route', globalThis.__nav.includes(pinRoute), JSON.stringify(globalThis.__nav));
+for (const key of ['Enter', ' ']) {
+  globalThis.__nav = [];
+  bodyRows[0].dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  await settle();
+  check(`the ${key === ' ' ? 'Space' : key} key on a row opens its popup`, globalThis.__nav.includes(pinRoute),
+    JSON.stringify(globalThis.__nav));
+}
+globalThis.__nav = [];
+clickEl([...bodyRows[0].querySelectorAll('button')].find((b) => b.textContent.includes('#7')));
+await settle();
+check('the match button does not open the popup', !globalThis.__nav.some((h) => h.includes('?pin=')),
+  JSON.stringify(globalThis.__nav));
+check('the match button still opens its match', globalThis.__nav.includes('/match/7'), JSON.stringify(globalThis.__nav));
+globalThis.__nav = [];
+const writes = () => bindings.callCount('UnpinUtility') + bindings.callCount('PinUtility');
+const writeCalls = writes();
+clickEl(bodyRows[0].querySelector('button[aria-label]'));
+await settle();
+check('the unpin button writes through the pin toggle', writes() === writeCalls + 1, String(writes() - writeCalls));
+check('the unpin button does not open the popup', !globalThis.__nav.some((h) => h.includes('?pin=')),
   JSON.stringify(globalThis.__nav));
 
-// 2. A current pin opens the popup with its snapshot fields.
+// 2. A current pin opens the popup: the clicked row's info is in the header, no Details tab,
+// and the popup is fullscreen (its panel carries the utility-pin-panel class).
 await show({ pin: `7:500:${THROWER}` });
 check('a current pin in the route opens the popup', dialog() !== null);
 const fieldText = dialog() ? dialog().textContent : '';
-check('the popup shows the snapshot: thrower, map, round, throw tick and zone',
-  ['Alice', 'de_mirage', 'A Site', '500'].every((t) => fieldText.includes(t)), fieldText.slice(0, 200));
+const head = dialog() && dialog().querySelector('header');
+check('the header carries the row info: thrower, map, zone, round and throw tick',
+  head && ['Alice', 'de_mirage', 'A Site', '500'].every((t) => head.textContent.includes(t)), head ? head.textContent.slice(0, 200) : 'no header');
+check('the popup has no "Pinned throw" title', !fieldText.includes('Pinned throw'));
+check('the popup has no kind chip', dialog() && dialog().querySelector('.chip') === null);
+check('the popup panel is the fullscreen utility-pin panel', dialog() && dialog().classList.contains('utility-pin-panel'));
 check('a current pin shows its live damage as a dash (no damage stored)', fieldText.includes('—'));
-check('the Details tab is selected first', tabButton('Details')?.getAttribute('aria-selected') === 'true');
+check('there is no Details tab', tabButton('Details') === undefined);
+check('the Render tab is first and selected', tabButton('Render')?.getAttribute('aria-selected') === 'true');
+if (tabButton('Render')) clickEl(tabButton('Render'));
+await settle();
+check('the Render tab says a still is not available yet',
+  dialog() && dialog().textContent.includes('A still of this throw is not available yet.'), dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
+check('the Render tab mounts no replay canvas', dialog() && dialog().querySelector('canvas') === null);
 
 // 3. A stale pin shows its notice and no replay.
 await show({ pin: `8:900:${THROWER}` });
@@ -159,7 +201,7 @@ check('a stale pin mounts no replay canvas', dialog().querySelector('canvas') ==
 // 4. A missing pin shows the snapshot with its notice.
 await show({ pin: `9:300:${THROWER}` });
 check('a missing pin shows the snapshot fields', dialog() && dialog().textContent.includes('Bob'));
-check('a missing pin shows the match-deleted notice on Details',
+check('a missing pin shows the match-deleted notice',
   dialog() && dialog().textContent.includes('The match was deleted'));
 
 // 5. A current throw that never detonated has no replay window.

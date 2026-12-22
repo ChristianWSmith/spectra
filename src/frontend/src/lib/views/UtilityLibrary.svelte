@@ -4,8 +4,9 @@
   // (flash, smoke, he, fire, decoy; fire is molotov and incendiary). Each pin shows its stored
   // snapshot; the detonation's damage, blind and affected players are the live join (a dash when
   // the pin is stale or its match was deleted). Unpin writes through the same toggle as the rows.
-  // A row's Details button opens the pin in a dialog (?pin=<match>:<throw tick>:<thrower> in the
-  // route query): its snapshot and live values, and a Replay tab that loops the throw in isolation.
+  // A row click (or Enter / Space) opens the pin in a fullscreen dialog (?pin=<match>:<throw tick>:<thrower>
+  // in the route query): the row's fields in the header, and a Render tab and a Replay tab (the
+  // Replay tab loops the throw in isolation).
   import * as S from '../strings/index.js';
   import { loadUtilityPins, errText } from '../services.js';
   import { toggleUtilPin } from '../utilitypins.svelte.js';
@@ -97,11 +98,20 @@
             ? 'undetonated'
             : 'replay',
   );
-  let popTab = $state('details');
+  let popTab = $state('render');
 
   function openPin(p) {
-    popTab = 'details';
+    popTab = 'render';
     nav(`/utility-library/${activeKind}?pin=${pinQuery(p)}`);
+  }
+  // The row is the open target. Enter and Space open it only when the row itself has focus, so a
+  // key on the match or unpin button does not also open the popup.
+  function rowKey(e, p) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openPin(p);
+    }
   }
   function closePin() {
     nav(`/utility-library/${activeKind}`);
@@ -157,17 +167,29 @@
           <th scope="col" class="num">{S.utility.colBlind}</th>
           <th scope="col" class="num">{S.utility.colAffected}</th>
           <th scope="col">{S.utility.libColState}</th>
-          <th scope="col"><span class="sr-only">{S.utility.libOpenPin}</span></th>
           <th scope="col"><span class="sr-only">{S.utility.libUnpin}</span></th>
         </tr>
       {/snippet}
       {#snippet tbody()}
         {#each pins as p (p.matchId + ':' + p.throwSeq)}
-          <tr>
+          <tr
+            class="util-row"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            onclick={() => openPin(p)}
+            onkeydown={(e) => rowKey(e, p)}
+          >
             <td><span class="chip util-kind {p.kind}">{utilKindLabel(p.kind)}</span></td>
             <td>
               {#if p.state !== 'missing'}
-                <button class="btn small ghost" title={S.utility.libOpenMatch} onclick={() => nav(`/match/${p.matchId}`)}
+                <button
+                  class="btn small ghost"
+                  title={S.utility.libOpenMatch}
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    nav(`/match/${p.matchId}`);
+                  }}
                   >#{p.matchId}</button
                 >
               {:else}
@@ -183,12 +205,15 @@
             <td class="num">{affectedCount(p) == null ? DASH : fmtZeroDash(affectedCount(p), S.utility.unitAffected)}</td>
             <td class="muted">{STATE_LABEL[p.state] || DASH}</td>
             <td>
-              <button class="btn small ghost" title={S.utility.libOpenPinTitle} onclick={() => openPin(p)}
-                >{S.utility.libOpenPin}</button
+              <button
+                class="btn small ghost util-unpin"
+                title={S.utility.libUnpinTitle}
+                aria-label={S.utility.libUnpinTitle}
+                onclick={(e) => {
+                  e.stopPropagation();
+                  unpin(p);
+                }}
               >
-            </td>
-            <td>
-              <button class="btn small ghost" title={S.utility.libUnpinTitle} aria-label={S.utility.libUnpinTitle} onclick={() => unpin(p)}>
                 <span class="codicon codicon-pinned" aria-hidden="true"></span>
               </button>
             </td>
@@ -198,70 +223,138 @@
     </DataTable>
   {/if}
 
-  <Dialog open={!!selected} label={S.utility.popTitle} panelClass="utility-pin-panel" onClose={closePin}>
+  <Dialog
+    open={!!selected}
+    label={S.utility.libTitle}
+    backClass="utility-pin-back"
+    panelClass="utility-pin-panel"
+    onClose={closePin}
+  >
     {#if selected}
-      <header class="dialog-head">
-        <h2>{S.utility.popTitle}</h2>
-        <span class="chip util-kind {selected.kind}">{utilKindLabel(selected.kind)}</span>
+      <header class="utility-pin-head">
+        <dl class="utility-pin-fields">
+          <div>
+            <dt>{S.utility.colKind}</dt>
+            <dd>{utilKindLabel(selected.kind)}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.colThrower}</dt>
+            <dd>{selected.throwerName || selected.thrower || DASH}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.popFieldMap}</dt>
+            <dd class="mono">{selected.map || DASH}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.popFieldRound}</dt>
+            <dd class="mono">{selected.round}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.popFieldTick}</dt>
+            <dd class="mono">{selected.throwTick}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.popFieldZone}</dt>
+            <dd>{zoneCell(selected.zone)}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.colDamage}</dt>
+            <dd class="num">{selected.damage == null ? DASH : fmtZeroDash(selected.damage, S.utility.unitDamage)}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.colBlind}</dt>
+            <dd class="num">{selected.flashMs == null || selected.flashMs <= 0 ? DASH : fmtMs(selected.flashMs)}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.colAffected}</dt>
+            <dd class="num">{affectedCount(selected) == null ? DASH : fmtZeroDash(affectedCount(selected), S.utility.unitAffected)}</dd>
+          </div>
+          <div>
+            <dt>{S.utility.libColState}</dt>
+            <dd>{STATE_LABEL[selected.state] || DASH}</dd>
+          </div>
+        </dl>
       </header>
-      <div class="tabs" role="tablist" aria-label={S.utility.popTitle}>
-        <button type="button" role="tab" class="tab" class:active={popTab === 'details'} aria-selected={popTab === 'details'}
-          onclick={() => (popTab = 'details')}>{S.utility.popTabDetails}</button>
-        <button type="button" role="tab" class="tab" class:active={popTab === 'replay'} aria-selected={popTab === 'replay'}
-          onclick={() => (popTab = 'replay')}>{S.utility.popTabReplay}</button>
-      </div>
-      {#if popTab === 'details'}
+      <div class="utility-pin-body">
         {#if NOTICE[replayState]}
           <p class="muted" role="status">{NOTICE[replayState]()}</p>
         {:else if replayState === 'replay'}
           <p class="muted">{S.utility.popNoLive}</p>
         {/if}
-        <dl class="kv utility-pin-fields">
-          <dt>{S.utility.colKind}</dt>
-          <dd>{utilKindLabel(selected.kind)}</dd>
-          <dt>{S.utility.colThrower}</dt>
-          <dd>{selected.throwerName || selected.thrower || DASH}</dd>
-          <dt>{S.utility.popFieldMap}</dt>
-          <dd class="mono">{selected.map || DASH}</dd>
-          <dt>{S.utility.popFieldRound}</dt>
-          <dd class="mono">{selected.round}</dd>
-          <dt>{S.utility.popFieldTick}</dt>
-          <dd class="mono">{selected.throwTick}</dd>
-          <dt>{S.utility.popFieldZone}</dt>
-          <dd>{zoneCell(selected.zone)}</dd>
-          <dt>{S.utility.colDamage}</dt>
-          <dd class="num">{selected.damage == null ? DASH : fmtZeroDash(selected.damage, S.utility.unitDamage)}</dd>
-          <dt>{S.utility.colBlind}</dt>
-          <dd class="num">{selected.flashMs == null || selected.flashMs <= 0 ? DASH : fmtMs(selected.flashMs)}</dd>
-          <dt>{S.utility.colAffected}</dt>
-          <dd class="num">{affectedCount(selected) == null ? DASH : fmtZeroDash(affectedCount(selected), S.utility.unitAffected)}</dd>
-          <dt>{S.utility.libColState}</dt>
-          <dd>{STATE_LABEL[selected.state] || DASH}</dd>
-        </dl>
-      {:else if replayState === 'replay'}
-        {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
-          <UtilityThrowReplay
-            matchId={selected.matchId}
-            throwTick={selected.throwTick}
-            detTick={selected.detTick}
-            thrower={selected.thrower}
-          />
-        {/key}
-      {:else}
-        <p class="muted" role="status">{NOTICE[replayState] ? NOTICE[replayState]() : ''}</p>
-      {/if}
+        <div class="tabs" role="tablist" aria-label={S.utility.libTitle}>
+          <button type="button" role="tab" class="tab" class:active={popTab === 'render'} aria-selected={popTab === 'render'}
+            onclick={() => (popTab = 'render')}>{S.utility.popTabRender}</button>
+          <button type="button" role="tab" class="tab" class:active={popTab === 'replay'} aria-selected={popTab === 'replay'}
+            onclick={() => (popTab = 'replay')}>{S.utility.popTabReplay}</button>
+        </div>
+        {#if popTab === 'render'}
+          <p class="muted" role="status">{S.utility.popRenderPending}</p>
+        {:else if replayState === 'replay'}
+          {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
+            <UtilityThrowReplay
+              matchId={selected.matchId}
+              throwTick={selected.throwTick}
+              detTick={selected.detTick}
+              thrower={selected.thrower}
+            />
+          {/key}
+        {/if}
+      </div>
     {/if}
   </Dialog>
 </div>
 
 <style>
+  .util-unpin {
+    color: var(--accent);
+    background: var(--accent-12);
+    box-shadow: inset 0 0 0 1px var(--accent-40);
+  }
+  .utility-library-results tbody tr {
+    cursor: pointer;
+  }
+  :global(.dlg-back.utility-pin-back) {
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+  }
+  :global(.dlg-panel.utility-pin-panel) {
+    width: calc(100vw - 32px);
+    height: calc(100vh - 32px);
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+    gap: 0;
+  }
+  .utility-pin-head {
+    flex: 0 0 auto;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
   .utility-pin-fields {
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.25rem 1rem;
-    margin: 0.75rem 0 0;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.5rem 1rem;
+    margin: 0;
+  }
+  .utility-pin-fields > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .utility-pin-fields dt {
+    font-size: 0.85em;
+    color: var(--muted);
   }
   .utility-pin-fields dd {
     margin: 0;
+  }
+  .utility-pin-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 1rem 1.25rem;
   }
 </style>
