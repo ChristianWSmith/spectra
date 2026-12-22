@@ -1698,7 +1698,8 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		if f.RoundFrom >= 0 && round < f.RoundFrom {
 			return false
 		}
-		if f.RoundTo >= 0 && round > f.RoundTo {
+		// RoundTo 0 is open (absent key decodes to 0; rounds start at 1).
+		if f.RoundTo > 0 && round > f.RoundTo {
 			return false
 		}
 		return true

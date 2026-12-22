@@ -128,6 +128,49 @@ func TestHeatEventsParityWithRaster(t *testing.T) {
 	}
 }
 
+// TestHeatEventsAbsentRoundKeysAreOpen: a filter whose round keys are absent
+// from the wire decodes to RoundFrom=0 and RoundTo=0, and must read as open
+// exactly like the -1 sentinels (rounds start at 1, so 0 is never a bound).
+// A real RoundTo still gates: RoundTo 1 drops the fixture's round-2 kill.
+func TestHeatEventsAbsentRoundKeysAreOpen(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	open := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	absent := HeatmapFilter{RoundFrom: 0, RoundTo: 0}
+	for _, kind := range []string{"kills", "deaths", "damage", "smoke_thrown", "smoke_det", "kd"} {
+		want, err := heatEventList(st, ids, kind, open, huge, 100000, 0)
+		if err != nil {
+			t.Fatalf("%s open: %v", kind, err)
+		}
+		got, err := heatEventList(st, ids, kind, absent, huge, 100000, 0)
+		if err != nil {
+			t.Fatalf("%s absent: %v", kind, err)
+		}
+		if got.Total != want.Total || len(got.Rows) != len(want.Rows) {
+			t.Errorf("%s: absent round keys total=%d rows=%d, open total=%d rows=%d",
+				kind, got.Total, len(got.Rows), want.Total, len(want.Rows))
+		}
+		wantGrid, err := matchSetHeatmap(st, ids, kind, open)
+		if err != nil {
+			t.Fatalf("%s open raster: %v", kind, err)
+		}
+		gotGrid, err := matchSetHeatmap(st, ids, kind, absent)
+		if err != nil {
+			t.Fatalf("%s absent raster: %v", kind, err)
+		}
+		if gotGrid.Samples != wantGrid.Samples {
+			t.Errorf("%s: absent round keys raster samples=%d, open=%d", kind, gotGrid.Samples, wantGrid.Samples)
+		}
+	}
+	bounded, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: 0, RoundTo: 1}, huge, 100000, 0)
+	if err != nil {
+		t.Fatalf("bounded: %v", err)
+	}
+	if bounded.Total != 3 {
+		t.Errorf("kills with RoundTo 1: total=%d, want 3 (round-2 kill excluded)", bounded.Total)
+	}
+}
+
 // TestHeatEventsKDRowsCarryTheirKind: kd lists kills and deaths, each row
 // labelled with the kind it was admitted under.
 func TestHeatEventsKDRowsCarryTheirKind(t *testing.T) {
