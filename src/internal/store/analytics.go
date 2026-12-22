@@ -1423,24 +1423,70 @@ func applyRebuildCareer(tx *sql.Tx, p *rebuildCareerPayload) error {
 // stores and the mark axis).
 var careerWrites = []string{careerTable, "metric_values", "metric_runs", "metric_mark_seq"}
 
+// careerRebuildKey is the rebuild op's coalescing key. Every rebuild shares
+// it, so a rebuild still pending when a newer one is enqueued is superseded
+// by it (writeback: a newer Derived op with the same key replaces a pending
+// one that has not started, and lands at the tail) instead of queuing a full
+// library rollup per import.
+const careerRebuildKey = "career"
+
+// careerPending is the newest career rebuild op and the players its scope
+// still owes. A superseded op never applies, so the replacement carries the
+// scope it was replacing whenever that op has not started (rebuildCareer).
+type careerPending struct {
+	tk  writeback.Ticket
+	ids []string
+}
+
 // rebuildCareer runs the rollup rebuild as one Derived op: the rollup is
 // recomputable from the stored rows at any time, so a pending rebuild is
-// safe to lose, and it is unkeyed — each rebuild clears ITS OWN set of
-// players' career values, so a newer one must never supersede an older
-// one's scope.
+// safe to lose.
+//
+// COALESCED: the op is keyed (careerRebuildKey), so while one rebuild is
+// still pending a new one supersedes it at the tail of the queue. The
+// superseding op's scope is the union of both scopes, so the single merged
+// rebuild invalidates everything the separate rebuilds would have. Each
+// rebuild recomputes the WHOLE rollup when it applies, and the last one
+// queued runs after every write queued before it, so it leaves the rollup
+// the separate rebuilds would have. A rebuild that has started is never
+// superseded: a new one queues behind it with its own scope.
 //
 // Write-back (plan 6.3): the enqueue does not wait for the commit — the
 // rollup's readers are the career metric reads, which fence on
 // player_career — and a producer that rolled up derivations IT wrote
-// fences those first (plan §4.4; analytics.compute and the recompute
+// fences those first (plan §4.4; the import's analyze pass and the recompute
 // batch call FenceDerivations before this rebuild), so a lost derivation
 // write stops the rollup instead of folding rows it never replaced.
 func (s *Store) rebuildCareer(steamIDs []string) error {
-	p := &rebuildCareerPayload{steamIDs: steamIDs}
-	if _, err := s.enqueue(writeback.Derived(careerRebuildOp, "", careerWrites, p, applyRebuildCareer)); err != nil {
+	s.careerMu.Lock()
+	defer s.careerMu.Unlock()
+	scope := steamIDs
+	if s.careerQueue.tk.State() == writeback.StatePending {
+		scope = unionSteamIDs(s.careerQueue.ids, steamIDs)
+	}
+	p := &rebuildCareerPayload{steamIDs: scope}
+	tk, err := s.enqueue(writeback.Derived(careerRebuildOp, careerRebuildKey, careerWrites, p, applyRebuildCareer))
+	if err != nil {
 		return fmt.Errorf("rebuild career: %w", err)
 	}
+	s.careerQueue = careerPending{tk: tk, ids: scope}
 	return nil
+}
+
+// unionSteamIDs returns the union of two scopes in a fresh slice (the
+// payload owns its slice from enqueue on, so neither input is aliased).
+func unionSteamIDs(a, b []string) []string {
+	seen := make(map[string]bool, len(a)+len(b))
+	out := make([]string, 0, len(a)+len(b))
+	for _, list := range [][]string{a, b} {
+		for _, id := range list {
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+	}
+	return out
 }
 
 // careerSteamIDs lists the players that have a career row.

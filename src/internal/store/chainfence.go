@@ -249,5 +249,5 @@ func (s *Store) FenceCareerRollup(ctx context.Context, stmt string) error {
 	if !slices.Contains(sqlTables(stmt), careerTable) {
 		return nil
 	}
-	return s.fenceChain(ctx, careerRebuildOp, []string{""})
+	return s.fenceChain(ctx, careerRebuildOp, []string{careerRebuildKey})
 }

@@ -133,6 +133,17 @@ func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64,
 	return compute(ctx, st, matchID, cfg, true, progress)
 }
 
+// ComputeContextDeferCareer is ComputeContextProgress without the career
+// rollup: the same reads, derives, replaces and rule stamp, and no rebuild.
+// The caller owns the rebuild and must (1) FenceMatchDerivations for the match
+// before the rollup reads the derivations this pass wrote, then (2) queue the
+// rebuild itself — the import does both behind its ready flip
+// (store.SetMatchStatusAnalyzed), outside the compute lock, so the rebuild
+// is queued after the flip and the streak counts the match as ready.
+func ComputeContextDeferCareer(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
+	return compute(ctx, st, matchID, cfg, false, progress)
+}
+
 // ComputeForBatch is ComputeContextProgress's bulk twin: identical reads, derives,
 // replaces and rule stamp, but it does NOT rebuild player_career — the
 // caller rebuilds career ONCE after the whole batch instead, because a

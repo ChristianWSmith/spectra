@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,6 +101,13 @@ type Store struct {
 	// replayed row's id is already counted. nil only for a Store that
 	// failed before Open seeded it — when nothing can create a row.
 	ids *idAlloc
+	// careerQueue is the career rollup's pending rebuild: the newest
+	// rebuild op enqueued under careerRebuildKey and the players its
+	// scope still owes (see rebuildCareer). careerMu guards it, and it is
+	// taken across the enqueue so a superseding op and its scope are
+	// decided together.
+	careerMu    sync.Mutex
+	careerQueue careerPending
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database
