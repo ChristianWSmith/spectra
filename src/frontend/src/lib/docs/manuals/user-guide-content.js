@@ -593,7 +593,7 @@ loading-screen art from your CS2 install, blurred and dimmed behind the logo and
 plain tile.
 
 A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
-**XvY**, **Positioning** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
+**Player Advantage**, **Positioning** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
 

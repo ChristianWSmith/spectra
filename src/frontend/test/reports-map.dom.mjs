@@ -141,11 +141,11 @@ async function mountMap() {
 viewstate.resetViewState();
 const r = await mountMap();
 
-console.log('A. the tab strip lists Overview, Economy, XvY, Positioning and Reports, in that order');
+console.log('A. the tab strip lists Overview, Economy, Player Advantage, Positioning and Reports, in that order');
 {
   const labels = tabs(r);
   check('the five tabs render in the view order',
-    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'XvY', 'Positioning', 'Reports']),
+    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'Player Advantage', 'Positioning', 'Reports']),
     JSON.stringify(labels));
   check('Reports is the last tab', labels.at(-1) === 'Reports', JSON.stringify(labels));
   check('Overview is the tab shown first',
@@ -212,13 +212,13 @@ console.log('D. the selection restores under the map key and never writes the ma
 
 console.log('E. the tab pick survives an unmount and a remount (the map record in the view registry)');
 {
-  click(tabButton(r, 'XvY'));
+  click(tabButton(r, 'Player Advantage'));
   await settle(120);
   // A fresh mount of the same map's page — the leave-and-return case a fresh
   // mount would otherwise reset (the pick is the registry's, not the mount's).
   const r2 = await mountMap();
   const active = () => r2.querySelector('[role="tab"].active')?.textContent.trim();
-  check('the XvY tab is the shown one after the remount', active() === 'XvY', String(active()));
+  check('the Player Advantage tab is the shown one after the remount', active() === 'Player Advantage', String(active()));
   check('the map record names the picked tab under the map key',
     viewstate.seed('map:de_mirage:tabs', { tab: 'overview' }).tab === 'xvy',
     JSON.stringify(viewstate.seed('map:de_mirage:tabs', { tab: 'overview' })));
