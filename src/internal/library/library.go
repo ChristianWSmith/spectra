@@ -487,6 +487,13 @@ func (im *Importer) Enqueue(paths []string) []int64 {
 			im.failNewJob(id, 0, msg)
 			continue
 		}
+		// Early map gate: a header that names a map without extracted data is
+		// refused before any hashing, copy or parse (the late gate in process
+		// stays as the backstop for unreadable headers and maps removed later).
+		if msg := im.earlyMapRefusal(p); msg != "" {
+			im.failNewJob(id, 0, msg)
+			continue
+		}
 		if !im.push(queueItem{jobID: id, kind: jobKindImport, path: p}) {
 			im.failNewJob(id, 0, shuttingDownErr)
 		}
