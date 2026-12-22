@@ -93,6 +93,39 @@ const rows = [
 ];
 bindings.handlers.ListUtilityPins = (kind) => (kind === 'flash' ? rows : []);
 
+// The Render tab's still fetch is stubbed per mode: 'pending' never answers (it rejects with an
+// AbortError when its signal aborts), 'png' answers a textured PNG, 'untextured' the same with the
+// header false, and 'notfound' a 404. Every other URL (the Replay tab's sidecar reads) falls through
+// to the real fetch, which fails for a relative URL in Node exactly as before.
+const realFetch = globalThis.fetch;
+globalThis.__stillMode = 'pending';
+globalThis.__stillCalls = [];
+globalThis.__revoked = [];
+let blobSeq = 0;
+URL.createObjectURL = () => `blob:stub/${++blobSeq}`;
+URL.revokeObjectURL = (u) => globalThis.__revoked.push(u);
+globalThis.fetch = (url, init = {}) => {
+  if (!String(url).startsWith('/api/utility-still/')) return realFetch(url, init);
+  const call = { url: String(url), signal: init.signal };
+  globalThis.__stillCalls.push(call);
+  const mode = globalThis.__stillMode;
+  if (mode === 'pending') {
+    return new Promise((_, reject) => {
+      init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    });
+  }
+  if (mode === 'notfound') {
+    return Promise.resolve({ ok: false, status: 404, headers: { get: () => null }, blob: async () => null });
+  }
+  const textured = mode === 'png' ? 'true' : 'false';
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    headers: { get: (h) => (h.toLowerCase() === 'x-utility-still-textured' ? textured : null) },
+    blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+  });
+};
+
 let failures = 0;
 function check(name, cond, detail = '') {
   if (cond) console.log(`  ok   ${name}`);
@@ -258,6 +291,75 @@ check('the replay play control floats bottom-centre over the radar',
   /\.utility-replay-play \{[^}]*position: absolute;[^}]*bottom: 0\.75rem;[^}]*left: 50%;/.test(replayPaneSrc));
 check('the loop caption is absent from the pane and the strings',
   !/popReplayWindow|Loops 5 s/.test(replayPaneSrc + utilityStrings));
+// 8. The Render tab's still: the request, the image, the cache, the abort, the error and the untextured note.
+const ALT = 'First-person still of this throw';
+const ERR = 'The still could not be rendered for this throw.';
+const UNTEXTURED = 'Drawn without textures because the CS2 install was not found.';
+const stillCalls = () => globalThis.__stillCalls;
+check('a still fetch left pending is aborted when its popup unmounts',
+  stillCalls().length > 0 && stillCalls()[0].signal.aborted === true);
+globalThis.__stillMode = 'png';
+let callsBefore = stillCalls().length;
+await show({ pin: `7:500:${THROWER}` });
+clickEl(tabButton('Render'));
+await settle();
+const stillCall = stillCalls()[callsBefore];
+check('the still is requested from the utility still route with the pin values',
+  stillCall && stillCall.url === '/api/utility-still/de_mirage?x=1&y=2&z=3&yaw=90&pitch=0', stillCall ? stillCall.url : 'no request');
+const stillImg = dialog() && dialog().querySelector('img');
+check('the still shows as an image with the alt text',
+  stillImg && stillImg.getAttribute('alt') === ALT && stillImg.getAttribute('src').startsWith('blob:'),
+  stillImg ? stillImg.outerHTML : 'no img');
+check('a textured still shows no untextured note', dialog() && !dialog().textContent.includes('Drawn without textures'));
+check('the progress indicator is gone once the still is in', dialog() && dialog().querySelector('.utility-still-pending') === null);
+clickEl(tabButton('Replay'));
+await settle();
+clickEl(tabButton('Render'));
+await settle();
+check('re-opening the Render tab reuses the cached still (no second request)',
+  stillCalls().length === callsBefore + 1, String(stillCalls().length - callsBefore));
+check('the cached still is shown again', dialog() && dialog().querySelector('img') !== null);
+
+// The crouch state is the throw row's: a ducked row draws the crouched still (crouched=1), and the
+// lookup names the pin's own match and tick.
+bindings.handlers.ComponentQuery = (sql) => ({ columns: ['detail_json'], rows: [['{"crouch":true}']], sql });
+globalThis.__stillMode = 'png';
+callsBefore = stillCalls().length;
+await show({ pin: `7:500:${THROWER}` });
+clickEl(tabButton('Render'));
+await settle();
+const crouchCall = stillCalls()[callsBefore];
+check('a ducked throw row draws the crouched still', crouchCall && crouchCall.url.endsWith('&crouched=1'),
+  crouchCall ? crouchCall.url : 'no request');
+const lookup = bindings.calls.filter((c) => c.method === 'ComponentQuery').pop();
+check('the crouch lookup reads the pin\'s own throw row',
+  lookup && /match_id = 7 AND kind = 'grenade_throw' AND tick = 500/.test(String(lookup.args[0])),
+  lookup ? String(lookup.args[0]) : 'no lookup');
+delete bindings.handlers.ComponentQuery;
+
+globalThis.__stillMode = 'notfound';
+callsBefore = stillCalls().length;
+await show({ pin: `7:500:${THROWER}` });
+clickEl(tabButton('Render'));
+await settle();
+check('a failed still shows the sentence-case error', dialog() && dialog().textContent.includes(ERR),
+  dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
+check('a failed still shows no raw error text', dialog() && !/404|Not Found|HTTP/.test(dialog().textContent));
+check('a failed still shows no image', dialog() && dialog().querySelector('img') === null);
+
+globalThis.__stillMode = 'untextured';
+await show({ pin: `7:500:${THROWER}` });
+clickEl(tabButton('Render'));
+await settle();
+check('an untextured still shows the CS2 install note', dialog() && dialog().textContent.includes(UNTEXTURED),
+  dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
+check('an untextured still still shows the image', dialog() && dialog().querySelector('img') !== null);
+const revokedBefore = globalThis.__revoked.length;
+if (inst) unmount(inst);
+inst = null;
+check('the still object URLs are revoked on unmount', globalThis.__revoked.length > revokedBefore,
+  String(globalThis.__revoked.length - revokedBefore));
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
