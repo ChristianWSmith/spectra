@@ -1010,12 +1010,13 @@ label.filt-lab {
   font-weight: 600;
 }
 
-/* The editor's field grid: Title leads at double width, Scope and
-   Format sit beside it, the Template body spans the full row
-   (minmax(0, …) keeps the shrink honest at the 1120px minimum width). */
+/* The editor's field grid: Title takes the row's remaining width, Scope
+   sizes to its longest option (the map scope), the Template body spans
+   the full row (minmax(0, …) keeps the shrink honest at the 1120px
+   minimum width). */
 .rb-fields {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) max-content;
   /* The field row, then the body takes the card's rest. */
   grid-template-rows: auto minmax(0, 1fr);
   flex: 1 1 auto;
@@ -1031,6 +1032,12 @@ label.filt-lab {
 
 .rb-field.wide {
   grid-column: 1 / -1;
+}
+
+/* The title input fills its track; the scope select keeps its content width. */
+.rb-field > input.input {
+  width: 100%;
+  min-width: 0;
 }
 
 .rb-body {
