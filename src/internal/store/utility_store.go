@@ -47,23 +47,11 @@ type utilityUnpinPayload struct {
 }
 
 // utilityKindOfWeapon maps a grenade_throw weapon name to the utility kind the throw log uses
-// (utility_events.kind). Any other weapon is not a utility throw and maps to "".
+// (utility_events.kind). It is models.UtilityWeaponKind, the one weapon-to-kind table: Molotov and
+// Incendiary Grenade both map to "molotov" (the fire pair the heatmap and the throw log name), and
+// any other weapon is not a utility throw and maps to "".
 func utilityKindOfWeapon(weapon string) string {
-	switch weapon {
-	case "HE Grenade":
-		return "he"
-	case "Flashbang":
-		return "flash"
-	case "Smoke Grenade":
-		return "smoke"
-	case "Molotov":
-		return "molotov"
-	case "Incendiary Grenade":
-		return "incendiary"
-	case "Decoy Grenade":
-		return "decoy"
-	}
-	return ""
+	return models.UtilityWeaponKind(weapon)
 }
 
 // utilityThrowDetail is the throw contract's position and facing, read from grenade_throw detail_json.
