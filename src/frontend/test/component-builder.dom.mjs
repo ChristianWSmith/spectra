@@ -679,6 +679,42 @@ await settle(10);
 check('Try again reloads the list and clears the error', !q('.error'));
 unmounted();
 
+// --- I0. a first-run import fills the target lists ------------------------------
+// The views stay mounted in the warm panes, so the player and map lists read
+// once at mount stay empty after a first-run demo import until a restart. The
+// mount here reads empty lists (the services cache keeps them); the stubs then
+// return rows and the import's job-done event lands: both targets must refill.
+console.log('I0. a first-run import fills the target lists');
+const { fire } = await import(pathToFileURL(resolve('test/stubs/wails-runtime.mjs')).href);
+COMPONENTS = [];
+await mounted();
+bindings.handlers.ListMaps = () => [{ map: 'de_imported', matchCount: 3, roundCount: 40 }];
+bindings.handlers.ListPlayers = () => [{ steamId: '1234', name: 'Imported Player', isBot: false }];
+fire('spectra:job-done', { jobId: 7 });
+await settle(10);
+const importedSelect = q('#cb-context');
+importedSelect.value = 'player';
+importedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+flushSync();
+await settle(4);
+click(q('#cb-player'));
+await settle(4);
+check('after the import the player target lists the imported player', !!q('#pp-opt-1234'), qa('[id^="pp-opt-"]').map((e) => e.id).join(','));
+importedSelect.value = 'map';
+importedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+flushSync();
+await settle(4);
+click(q('#cb-map'));
+await settle(4);
+check('after the import the map target lists the imported map', !!q('#cb-map-list-opt-0'), qa('[id^="cb-map-list-opt-"]').map((e) => e.id).join(','));
+// The context choice is remembered across mounts: put it back to the match target.
+importedSelect.value = 'match';
+importedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+flushSync();
+unmounted();
+bindings.handlers.ListPlayers = () => [];
+bindings.handlers.ListMaps = () => [];
+
 // --- I. the preview's context ----------------------------------------------------
 console.log('I. the preview context');
 const CONTEXT_SOURCE = `<script>
@@ -686,15 +722,16 @@ const CONTEXT_SOURCE = `<script>
 </script>
 <p class="ctx-match">{context.matchId ?? 'none'}</p>
 <p class="ctx-map">{context.mapName ?? 'none'}</p>`;
-// The match list is read through the services cache, which holds the empty
-// list the earlier mounts read: clear it so this mount sees the match.
-services.invalidate();
 bindings.handlers.ListMatches = () => [{ id: 42, map: 'de_ctx', scoreCT: 1, scoreT: 0, realRounds: 1, status: 'ready' }];
 bindings.handlers.ListMaps = () => [
   { map: 'de_ctx_map', matchCount: 2, roundCount: 30 },
   { map: 'de_other', matchCount: 1, roundCount: 12 },
 ];
 COMPONENTS = [];
+// A library change lands before this mount, so the cached reads are stale and
+// this mount reads the stubs above.
+const { fire: fireLibrary } = await import(pathToFileURL(resolve('test/stubs/wails-runtime.mjs')).href);
+fireLibrary('spectra:job-done', { jobId: 8 });
 await mounted();
 await setText(q('#cb-source'), CONTEXT_SOURCE);
 await settle(10);

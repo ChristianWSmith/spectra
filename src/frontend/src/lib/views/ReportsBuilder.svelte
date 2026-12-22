@@ -40,6 +40,8 @@
     listMatches,
     listPlayers,
     listMapNames,
+    onJobDone,
+    onLibraryChanged,
     errText,
   } from '../services.js';
   import { listedPlayers } from '../players.js';
@@ -443,7 +445,7 @@
   // canonical selection helper (players.js listedPlayers — every roster
   // read routes through it).
   let players = $state([]);
-  $effect(() => {
+  function loadPlayers() {
     listPlayers('')
       .then((rows) => {
         players = listedPlayers(rows) || [];
@@ -453,13 +455,13 @@
         players = [];
         pickerError = errText(e);
       });
-  });
+  }
 
   // The map list for the map-scoped draft: the library's own map names
   // (services.listMapNames), nothing preselected. A remembered map the
   // library no longer holds drops the target, like a vanished player.
   let mapNames = $state([]);
-  $effect(() => {
+  function loadMapList() {
     listMapNames()
       .then((rows) => {
         mapNames = rows || [];
@@ -469,6 +471,25 @@
         mapNames = [];
         pickerError = errText(e);
       });
+  }
+
+  // The views stay mounted in the warm panes, so a first-run import would leave
+  // both lists empty until a restart: re-read them when an import lands.
+  $effect(() => {
+    loadPlayers();
+    loadMapList();
+    const offJob = onJobDone(() => {
+      loadPlayers();
+      loadMapList();
+    });
+    const offLibrary = onLibraryChanged(() => {
+      loadPlayers();
+      loadMapList();
+    });
+    return () => {
+      offJob();
+      offLibrary();
+    };
   });
 
   // The body's completions: the template functions and keywords, and the fields of
