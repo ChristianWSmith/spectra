@@ -243,11 +243,14 @@ func (w *Writer) applyMarkerFaultSideEffect(kind commitFaultKind) {
 	case busyMarkerMissing:
 		w.deleteMarkerRowForFault()
 	case busyMarkerUnexpected:
-		// A value below every un-applied record's seq: all records at
-		// or below prevBatchSeq belong to committed batches (they are
-		// covered by durable_seq), so prevBatchSeq-1 can never make the
-		// next Open's durable<seq<=batch consistency check refuse — the
-		// restart must replay, not refuse (plan 3.10's row). It is
+		// A value below every un-applied record's seq: every Durable
+		// record at or below prevBatchSeq is applied (covered by
+		// durable_seq). The value may name a seq no batch committed (a
+		// Derived op dropped before its batch leaves no record), which
+		// the prefix property test allows for exactly this value. So
+		// prevBatchSeq-1 can never make the next Open's
+		// durable<seq<=batch consistency check refuse — the restart
+		// must replay, not refuse (plan 3.10's row). It is
 		// neither this batch's marker seq (larger) nor prevBatchSeq by
 		// construction. prevBatchSeq is 0 only before any batch
 		// committed; 0 would equal prevBatchSeq and classify as a plain
