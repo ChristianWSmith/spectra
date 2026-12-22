@@ -202,3 +202,51 @@ test('arm: an invalid or missing config does nothing', () => {
   assert.deepEqual(hashes, []);
   assert.equal(probe.started, false);
 });
+
+test('parseSwitchCfg: only ASCII decimal digits; anything else is off', () => {
+  assert.equal(parseSwitchCfg({ matchId: '1x' }), null);
+  assert.equal(parseSwitchCfg({ matchId: 'x1' }), null);
+  assert.equal(parseSwitchCfg({ matchId: ' 7' }), null);
+  assert.equal(parseSwitchCfg({ matchId: '\u0663' }), null, 'Arabic-Indic digit is not a match id');
+  assert.equal(parseSwitchCfg({}), null);
+  assert.deepEqual(parseSwitchCfg({ matchId: '0' }), { matchId: '0' });
+});
+
+test('stop() before the open step: no hash change, no report', () => {
+  const clk = fakeClock();
+  const hashes = [];
+  const probe = createSwitchProbe({
+    setHash: (h) => hashes.push(h),
+    setTimer: clk.setTimer,
+    clearTimer: clk.clearTimer,
+    raf: clk.raf,
+    caf: clk.caf,
+    now: clk.now,
+    fetchImpl: () => Promise.resolve({ ok: true }),
+    send: () => assert.fail('no report after stop'),
+  });
+  probe.arm({ matchId: '7' });
+  clk.advance(SWITCH_OPEN_AFTER_MS - 1);
+  probe.stop();
+  clk.advance(20000);
+  assert.deepEqual(hashes, []);
+});
+
+test('arm twice starts the sequence once', () => {
+  const clk = fakeClock();
+  const hashes = [];
+  const probe = createSwitchProbe({
+    setHash: (h) => hashes.push(h),
+    setTimer: clk.setTimer,
+    clearTimer: clk.clearTimer,
+    raf: clk.raf,
+    caf: clk.caf,
+    now: clk.now,
+    fetchImpl: () => Promise.resolve({ ok: true }),
+    send: () => {},
+  });
+  probe.arm({ matchId: '7' });
+  probe.arm({ matchId: '8' });
+  clk.advance(SWITCH_OPEN_AFTER_MS);
+  assert.deepEqual(hashes, ['#/match/7']);
+});

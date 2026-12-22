@@ -281,6 +281,48 @@ func TestProbeSwitchFromEnv(t *testing.T) {
 	}
 }
 
+// The digit gate is strict: only ASCII decimal digits (after trimming spaces),
+// at most 20 of them. Anything else leaves the switch sequence off.
+func TestProbeSwitchDigitGate(t *testing.T) {
+	cases := map[string]string{
+		"1x":                    "",
+		"x1":                    "",
+		"1 2":                   "",
+		"\u0663":                "", // Arabic-Indic digit three
+		"12345678901234567890":  "12345678901234567890",
+		"12345678901234567890 ": "12345678901234567890",
+	}
+	for in, want := range cases {
+		t.Setenv(probeSwitchEnv, in)
+		if got := probeSwitchFromEnv(); got != want {
+			t.Errorf("probeSwitchFromEnv(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Unset is off too: the env var is absent, not merely empty.
+func TestProbeSwitchFromEnvUnset(t *testing.T) {
+	t.Setenv(probeSwitchEnv, "7")
+	if err := os.Unsetenv(probeSwitchEnv); err != nil {
+		t.Fatalf("unset: %v", err)
+	}
+	if got := probeSwitchFromEnv(); got != "" {
+		t.Errorf("unset probeSwitchFromEnv() = %q, want empty", got)
+	}
+}
+
+// With the sequence off the route answers an empty match id (the driver's
+// parseSwitchCfg turns that into null, so nothing runs).
+func TestProbeSinkSwitchRouteOff(t *testing.T) {
+	p := newProbeSink(t.TempDir(), 0)
+	w := httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/switch", nil), "switch")
+	var got map[string]string
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || got["matchId"] != "" {
+		t.Fatalf("off switch body %q (status %d)", w.Body.String(), w.Code)
+	}
+}
+
 func TestProbeSinkSwitchRoute(t *testing.T) {
 	p := newProbeSink(t.TempDir(), 0)
 	p.switchID = "7"
