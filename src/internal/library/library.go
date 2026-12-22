@@ -200,6 +200,17 @@ func (r *progressReporter) emit(stage string, frac float64) {
 	r.im.writeProgress(r.jobID, r.matchID, stage, pct, clampUnit(frac))
 }
 
+// progress is the analyze pass's fraction callback. Intermediate fractions take
+// the byte ticks' time throttle (tick); the stage's start (0) and final (1)
+// points always go through, so the bar starts and lands exactly.
+func (r *progressReporter) progress(stage string, frac float64) {
+	if frac <= 0 || frac >= 1 {
+		r.emit(stage, frac)
+		return
+	}
+	r.tick(stage, frac)
+}
+
 // tick records a byte-derived point, throttled per stage (the first tick
 // of a stage is not).
 func (r *progressReporter) tick(stage string, frac float64) {
@@ -1452,6 +1463,9 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 // is NOT part of the pass (analytics.ComputeContextDeferCareer): the import
 // queues it behind the ready flip, outside this lock.
 func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.AnalysisConfig, buy models.BuyRules, rep *progressReporter) error {
+	// The map's geometry hash is read before the lock (see warmMapHash): the
+	// driver's own call under computeLock then hits the memo.
+	im.warmMapHash(matchID)
 	im.computeLock.Lock()
 	defer im.computeLock.Unlock()
 	rep.emit(models.StageAnalyze, 0)
@@ -1473,7 +1487,7 @@ func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.A
 		return err
 	}
 	if err := analytics.ComputeContextDeferCareer(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
-		rep.emit(models.StageAnalyze, f)
+		rep.progress(models.StageAnalyze, f)
 	}); err != nil {
 		return err
 	}
@@ -1487,6 +1501,22 @@ func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.A
 		return nil
 	}
 	return nil
+}
+
+// warmMapHash computes the match's map geometry hash through the memoized
+// EncounterMapHash source, outside computeLock. The first use per map reads
+// the map's whole render and door files (GeometryCache.ContentHash); the
+// driver's locked call then returns the memo, so only the I/O moves out of the
+// lock. A failure is dropped here: the locked path reports it.
+func (im *Importer) warmMapHash(matchID int64) {
+	if im.encounterMapHash == nil {
+		return
+	}
+	m, err := im.st.GetMatch(matchID)
+	if err != nil {
+		return
+	}
+	_, _ = im.encounterMapHash(m.Map)
 }
 
 // analysisInput reads the rules the pass classifies under — the ONE store

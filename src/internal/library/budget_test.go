@@ -198,3 +198,67 @@ func TestImportWithBudgetOneCompletesEncounterBuild(t *testing.T) {
 		t.Fatal("the import did not return its work token to the pool")
 	}
 }
+
+// TestAnalyzeMapHashOutsideComputeLock pins that the analyze pass reads the
+// match's map geometry hash BEFORE it takes computeLock (warmMapHash): the
+// first read per map is the whole render/door file read, and under the lock it
+// would hold every other analysis behind it. The hash source records whether
+// the lock was free at the call; the driver's own call under the lock reports
+// held, so the pass must produce at least one free call.
+func TestAnalyzeMapHashOutsideComputeLock(t *testing.T) {
+	lock := &sync.Mutex{}
+	var freeCalls atomic.Int32
+	im, st := newTestImporterWith(t, Options{
+		Parse:       fakeParse,
+		Concurrency: func() int { return 1 },
+		ComputeLock: lock,
+		EncounterMapHash: func(string) (string, error) {
+			if lock.TryLock() {
+				lock.Unlock()
+				freeCalls.Add(1)
+			}
+			return "no-walls", nil
+		},
+	})
+	id := im.Enqueue([]string{writeDemo(t, "hash-outside.dem", "x")})[0]
+	waitStatus(t, st, id, models.JobDone)
+	if n := freeCalls.Load(); n == 0 {
+		t.Fatal("the map hash was only read while computeLock was held; it must be warmed before the lock")
+	}
+}
+
+// TestAnalyzeProgressThrottled pins the analyze callback's throttle
+// (progressReporter.progress): the stage's start (0) and final (1) always
+// reach the job row, and a tight run of intermediate fractions collapses to
+// the throttle's time-based sample instead of one write per fraction. The
+// loop is far shorter than progressMinInterval, so the bound holds unless the
+// machine stalls for the whole loop; there is no clock seam to make it exact.
+func TestAnalyzeProgressThrottled(t *testing.T) {
+	var mu sync.Mutex
+	var points []float64
+	im, _ := newTestImporterEmit(t, fakeParse, func(name string, data any) {
+		ev, ok := data.(JobProgressEvent)
+		if !ok || name != EventJobProgress || ev.Stage != models.StageAnalyze {
+			return
+		}
+		mu.Lock()
+		points = append(points, ev.StagePoint)
+		mu.Unlock()
+	})
+	rep := &progressReporter{im: im, plan: models.StageRanges(false)}
+	const steps = 500
+	rep.progress(models.StageAnalyze, 0)
+	for i := 1; i < steps; i++ {
+		rep.progress(models.StageAnalyze, float64(i)/steps)
+	}
+	rep.progress(models.StageAnalyze, 1)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(points) < 2 || points[0] != 0 || points[len(points)-1] != 1 {
+		t.Fatalf("analyze points = %v, want a leading 0 and a final 1", points)
+	}
+	if intermediate := len(points) - 2; intermediate > 10 {
+		t.Errorf("%d intermediate analyze points for %d fractions in one burst; the throttle must collapse them", intermediate, steps)
+	}
+}
