@@ -138,3 +138,42 @@ func TestUtilityStillRoute(t *testing.T) {
 		t.Fatalf("missing map: status %d, want 404", missing.Code)
 	}
 }
+
+// TestUtilityStillRejectsBadRequests: the route refuses before any render. A
+// non-GET is a 404 (the route is GET-only), a map name outside the pack-name
+// alphabet is a 404 (never reaches the render directory), a missing, non-finite
+// or out-of-range coordinate is a 400, and a crouched value that is not a
+// boolean is a 400.
+func TestUtilityStillRejectsBadRequests(t *testing.T) {
+	dir := t.TempDir()
+	writeWallRender(t, dir, "testmap")
+	svc := fpview.NewService(dir, nil)
+	const good = "x=0&y=0&z=0&yaw=0&pitch=0"
+	cases := []struct {
+		name   string
+		method string
+		mapN   string
+		query  string
+		want   int
+	}{
+		{"post", http.MethodPost, "testmap", good, http.StatusNotFound},
+		{"bad map name", http.MethodGet, "Bad-Map", good, http.StatusNotFound},
+		{"path traversal map", http.MethodGet, "../testmap", good, http.StatusNotFound},
+		{"missing x", http.MethodGet, "testmap", "y=0&z=0&yaw=0&pitch=0", http.StatusBadRequest},
+		{"NaN y", http.MethodGet, "testmap", "x=0&y=NaN&z=0&yaw=0&pitch=0", http.StatusBadRequest},
+		{"Inf z", http.MethodGet, "testmap", "x=0&y=0&z=Inf&yaw=0&pitch=0", http.StatusBadRequest},
+		{"out of range yaw", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=1e7&pitch=0", http.StatusBadRequest},
+		{"missing pitch", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0", http.StatusBadRequest},
+		{"crouched not a bool", http.MethodGet, "testmap", good + "&crouched=maybe", http.StatusBadRequest},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(c.method, "/api/utility-still/"+c.mapN+"?"+c.query, nil)
+			handleUtilityStill(svc, w, req, c.mapN)
+			if w.Code != c.want {
+				t.Fatalf("status %d, want %d (body %q)", w.Code, c.want, w.Body.String())
+			}
+		})
+	}
+}
