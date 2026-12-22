@@ -23,6 +23,7 @@ import { createReplayScene } from './scene.js';
 import { createExportAudio } from './exportAudio.js';
 import { exportPixelSize, validateExportSettings, EXPORT_AUDIO_BUCKETS } from './exportSettings.js';
 import { freezeWindows } from '../rounds.js';
+import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
 export const EXPORT_CHANNELS = 2;
@@ -38,14 +39,16 @@ export function exportRendererOptions({ width, height, clock, theme = null }) {
 }
 
 // The renderer inputs for an export. Camera mode, overlays and skip-freeze come
-// from the export settings, never from the live view. The side insets are zero
-// because the live theater-mode card columns are DOM, not canvas.
+// from the export settings, never from the live view. The side insets reserve
+// the card columns' band when playerCards is on (exportCards.js paints them
+// there); off, the stage is the full canvas.
 export function exportSceneInputs(settings, viewInputs) {
   const camMode = settings.camera.mode === 'follow' ? 'smart' : settings.camera.mode;
+  const cards = settings.playerCards === true;
   return {
     ...viewInputs,
     skipFreeze: settings.skipFreeze === true,
-    sideInsets: () => [0, 0],
+    sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
     cameraMode: camMode,
     dropLayers: { guns: true, util: true, kits: true },
     overlayLayers: {
@@ -106,6 +109,13 @@ export function projectionFor(renderer, size) {
   };
 }
 
+// defaultReadCssVar(name) — the live theme token: the document's computed custom
+// property. '' outside a document (tests, node).
+function defaultReadCssVar(name) {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
+  return getComputedStyle(document.documentElement).getPropertyValue(name);
+}
+
 // runVideoExport(opts) → Promise<{ state: 'refused' | 'done' | 'cancelled', result? }>
 //   settings      the export settings (lib/replay/exportSettings.js shape)
 //   replay        {
@@ -130,6 +140,8 @@ export function projectionFor(renderer, size) {
 //   createCanvas? () => canvas (default: document.createElement)
 //   makeScene?    scene factory (default createReplayScene)
 //   sinkFactory?  passed to runExport (tests)
+//   readCssVar?   (name) => string, the theme token source for the player cards
+//                 (default: the document's computed custom properties)
 export async function runVideoExport({
   settings,
   replay,
@@ -141,6 +153,7 @@ export async function runVideoExport({
   createCanvas = () => document.createElement('canvas'),
   makeScene = createReplayScene,
   sinkFactory,
+  readCssVar = defaultReadCssVar,
 }) {
   const errors = validateExportSettings(settings);
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
@@ -176,6 +189,30 @@ export async function runVideoExport({
     });
     const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
     if (settings.camera.mode === 'follow') scene.engine.setFollow(settings.camera.followSlot);
+    if (settings.playerCards === true) {
+      // The card columns are painted after each stage paint, at the frame's own
+      // tick. The tokens are read once here, so the whole export shares one theme.
+      const vi = replay.viewInputs || {};
+      const source = createExportCardSource({
+        data: replay.data,
+        players: replay.players,
+        cardGroups: vi.cardGroups,
+        teamNames: vi.cardTeamNames,
+        sideIndex: vi.sideIndex,
+        connected: vi.playerConnected,
+        stateIndex: vi.stateIndex,
+        world: vi.world,
+        analysisStats: vi.analysisStats,
+        speakIdx: vi.speakIdx,
+        cardIcons: vi.cardIcons,
+        cardIconURLs: vi.cardIconURLs,
+        settings,
+      });
+      const tokens = cardTokens(readCssVar);
+      started.renderer.setPostPaint((c, info) =>
+        paintCardColumns(c, source.at(info.frame, info.tick), { cssW: info.cssW, cssH: info.cssH }, tokens, { dpr: info.dpr }),
+      );
+    }
 
     const manifest = await replay.prepareAudio();
     const audio = createExportAudio({

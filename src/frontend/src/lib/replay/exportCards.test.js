@@ -1,0 +1,214 @@
+// exportCards.js — the export's canvas player cards: the card source (rows at a frame),
+// the column geometry inside the reserved insets, and the paint through a fake 2D context.
+// Run: node --test src/lib/replay/exportCards.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createExportCardSource,
+  columnGeometry,
+  paintCardColumns,
+  cardTokens,
+  mixHex,
+  EXPORT_CARD_COLUMN_INSET,
+  CARD_COLUMN_WIDTH,
+} from './exportCards.js';
+
+const PLAYERS = [
+  { steamId: '100', name: 'Ana', color: 2 },
+  { steamId: '101', name: 'Ben', color: 0 },
+  { steamId: '200', name: 'Cy', color: null },
+];
+
+// Frame 0: all alive. Frame 1: slot 1 (Ben) dead.
+const DATA = {
+  ticks: [1000, 1010],
+  slots: PLAYERS,
+  masks: [0b111, 0b101],
+};
+
+const SIDES = {
+  teamSide: (teamKey) => (teamKey === 'ct' ? 'ct' : 't'),
+  roundOfTick: () => 1,
+};
+
+function source(extra = {}) {
+  return createExportCardSource({
+    data: DATA,
+    players: PLAYERS,
+    cardGroups: { left: [0, 1], right: [2] },
+    teamNames: { left: 'Alpha', right: 'Beta' },
+    sideIndex: SIDES,
+    connected: () => true,
+    stateIndex: null,
+    world: null,
+    analysisStats: null,
+    speakIdx: null,
+    settings: { camera: { mode: 'smart', followSlot: null }, muted: { voice: false } },
+    ...extra,
+  });
+}
+
+test('the export card source builds the two columns of PlayerCard rows at the frame', () => {
+  const layout = source().at(0, 1000);
+  assert.equal(layout.left.teamName, 'Alpha');
+  assert.equal(layout.left.finalSide, 'ct');
+  assert.equal(layout.left.side, 'ct', 'the column side is the side the team held at the playhead');
+  assert.equal(layout.right.side, 't');
+  // Left column in card order: Ana (yellow) before Ben (blue).
+  assert.deepEqual(
+    layout.left.cards.map((c) => c.player.name),
+    ['Ana', 'Ben'],
+  );
+  assert.equal(layout.right.cards.length, 1);
+  assert.equal(layout.left.cards[0].alive, true);
+  assert.equal(layout.left.cards[0].playerColor, '#ECDF41');
+  assert.equal(layout.right.cards[0].playerColor, null, 'an unknown colour draws no ring');
+});
+
+test('the source reads aliveness from the frame, so a dead player turns dead on that frame', () => {
+  const src = source();
+  const dead = src.at(1, 1010).left.cards.find((c) => c.player.name === 'Ben');
+  assert.equal(dead.alive, false);
+  assert.equal(dead.dead, true);
+  const alive = src.at(0, 1000).left.cards.find((c) => c.player.name === 'Ben');
+  assert.equal(alive.dead, false);
+});
+
+test('the follow marker and the voice mute come from the export settings', () => {
+  const src = source({ settings: { camera: { mode: 'follow', followSlot: 1 }, muted: { voice: true } } });
+  const layout = src.at(0, 1000);
+  const ben = layout.left.cards.find((c) => c.player.name === 'Ben');
+  assert.equal(ben.follow, true);
+  assert.equal(layout.left.cards[0].muted, true);
+});
+
+test('columns sit inside the reserved insets on both sides of the frame', () => {
+  const size = { cssW: 1920, cssH: 1080 };
+  const g = columnGeometry(size, 5);
+  assert.equal(g.left.w, CARD_COLUMN_WIDTH);
+  assert.ok(g.left.x >= 0);
+  assert.ok(g.left.x + g.left.w <= EXPORT_CARD_COLUMN_INSET, 'the left column stays in the left inset');
+  assert.ok(g.right.x >= size.cssW - EXPORT_CARD_COLUMN_INSET, 'the right column stays in the right inset');
+  assert.ok(g.right.x + g.right.w <= size.cssW);
+  // Vertically centred: equal space above and below (no clamp at this height).
+  const topGap = g.left.y;
+  const bottomGap = size.cssH - (g.left.y + g.left.h);
+  assert.ok(Math.abs(topGap - bottomGap) < 0.001);
+});
+
+test('the export insets are the theater band: a 214px column with an 8px edge each side', () => {
+  assert.equal(EXPORT_CARD_COLUMN_INSET, 230);
+});
+
+// --- Paint through a fake 2D context -----------------------------------------------
+
+function fakeContext() {
+  const calls = [];
+  const points = []; // every coordinate the painter placed, as {x, y}
+  const at = (x, y) => points.push({ x, y });
+  const ctx = {
+    calls,
+    points,
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    lineWidth: 1,
+    globalAlpha: 1,
+    measureText(text) {
+      return { width: String(text).length * 6 };
+    },
+    save() {},
+    restore() {},
+    setTransform() {},
+    beginPath() {},
+    closePath() {},
+    moveTo(x, y) {
+      at(x, y);
+    },
+    lineTo(x, y) {
+      at(x, y);
+    },
+    arcTo(x1, y1, x2, y2) {
+      at(x1, y1);
+      at(x2, y2);
+    },
+    arc(x, y) {
+      at(x, y);
+    },
+    fill() {
+      calls.push('fill');
+    },
+    stroke() {
+      calls.push('stroke');
+    },
+    fillRect(x, y, w, h) {
+      at(x, y);
+      at(x + w, y + h);
+      calls.push('fillRect');
+    },
+    fillText(text, x, y) {
+      at(x, y);
+      calls.push(`text:${text}`);
+    },
+    drawImage(img, x, y, w, h) {
+      at(x, y);
+      at(x + w, y + h);
+      calls.push('drawImage');
+    },
+  };
+  return ctx;
+}
+
+const TOKENS = cardTokens(() => '');
+
+test('paint draws the columns inside the insets and never outside them (no un-fullscreen button)', () => {
+  const size = { cssW: 1920, cssH: 1080 };
+  const layout = source().at(1, 1010);
+  const c = fakeContext();
+  const geo = paintCardColumns(c, layout, size, TOKENS, { dpr: 1 });
+  assert.ok(c.points.length > 0);
+  const boxes = [geo.left, geo.right].map((col) => ({ x0: col.x, y0: col.y, x1: col.x + col.w, y1: col.y + col.h }));
+  const slack = 2; // the 1px card rings and arc caps sit a hair outside their boxes
+  for (const p of c.points) {
+    const inside = boxes.some((b) => p.x >= b.x0 - slack && p.x <= b.x1 + slack && p.y >= b.y0 - slack && p.y <= b.y1 + slack);
+    assert.ok(inside, `a draw call at (${p.x}, ${p.y}) falls outside both card columns`);
+  }
+  // The theater un-fullscreen button sat at the stage's top-left corner (8px, 8px).
+  // Nothing may be drawn there: the columns are centred, so the corner is clear.
+  assert.ok(geo.left.y > 40, 'the column does not reach the corner the button occupies');
+  for (const p of c.points) assert.ok(!(p.x < 60 && p.y < 60), 'nothing is drawn at the top-left corner');
+});
+
+test('paint writes the card fields: names, the HP value, the money, and the dead chip', () => {
+  const layout = source().at(1, 1010);
+  const c = fakeContext();
+  paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const texts = c.calls.filter((x) => x.startsWith('text:')).map((x) => x.slice(5));
+  assert.ok(texts.includes('Ana'));
+  assert.ok(texts.includes('Ben'));
+  assert.ok(texts.includes('Alpha'), 'the team name heads its column');
+  assert.ok(texts.includes('dead'), 'the DEAD chip is drawn for the dead card');
+  assert.ok(texts.includes('—'), 'unknown values render the dash, never a zero');
+});
+
+test('with no cards the columns paint only their backgrounds and empty team names', () => {
+  const layout = { left: { teamName: '', finalSide: '', side: '', cards: [] }, right: { teamName: '', finalSide: '', side: '', cards: [] } };
+  const c = fakeContext();
+  paintCardColumns(c, layout, { cssW: 800, cssH: 600 }, TOKENS, { dpr: 1 });
+  assert.deepEqual(c.calls.filter((x) => x !== 'fill'), ['text:', 'text:']);
+});
+
+test('mixHex tints the side over the panel at the given share, and falls back to the panel', () => {
+  assert.equal(mixHex('#ffffff', '#000000', 0.5), 'rgb(128, 128, 128)');
+  assert.equal(mixHex('rgba(0,0,0,0.2)', '#181818', 0.14), '#181818', 'a non-hex side never guesses a tint');
+});
+
+test('cardTokens reads the theme variables and falls back to the dark theme', () => {
+  const t = cardTokens((name) => (name === '--ct' ? ' #123456 ' : ''));
+  assert.equal(t.ct, '#123456');
+  assert.equal(t.panel, '#181818');
+  assert.equal(t.replayAmber55, 'rgba(251, 172, 24, 0.55)');
+});

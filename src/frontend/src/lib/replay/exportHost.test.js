@@ -26,6 +26,7 @@ const {
 } = await import('./exportHost.js');
 const { startVideoExportJob, exportJob, cancelVideoExport } = await import('./exportjob.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
+const { EXPORT_CARD_COLUMN_INSET } = await import('./exportCards.js');
 
 const TICK_RATE = 64;
 
@@ -69,6 +70,11 @@ function fakeScene(log, { throwAtFrame = -1, followCalls = [] } = {}) {
     },
     worldToScreen: (x, y) => ({ x, y }),
     playerPosAt: () => null,
+    // The export's card hook (exportCards.js): recorded, and never called by the fake.
+    postPaint: null,
+    setPostPaint(fn) {
+      renderer.postPaint = fn;
+    },
   };
   const scene = {
     engine: { setFollow: (slot) => followCalls.push(slot) },
@@ -248,7 +254,8 @@ test('the scene takes the export settings, not the live view, and the export vie
   assert.deepEqual(followCalls, [3]);
   assert.deepEqual(inp.overlayLayers, { hud: false, feed: true, chat: true });
   assert.equal(inp.trails, true);
-  assert.deepEqual(inp.sideInsets(), [0, 0]);
+  // playerCards is on by default: the export reserves the card columns' band per side.
+  assert.deepEqual(inp.sideInsets(), [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET]);
 });
 
 test('exportSceneInputs keeps view inputs and overrides only export choices', () => {
