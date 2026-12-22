@@ -1200,7 +1200,7 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 			part := group.ids[start:min(start+inListChunk, len(group.ids))]
 			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
 			rows, err := s.query(
-				`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+group.from+throwFactsJoin+
+				`SELECT `+eventRowCols+`, `+throwDetailMergedOf("e")+`, e.raw_json`+group.from+throwFactsJoin+
 					` WHERE e.id IN (`+placeholders+`)`, args64(part)...)
 			if err != nil {
 				return nil, fmt.Errorf("couldn't load the event details: %w", err)

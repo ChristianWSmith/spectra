@@ -71,10 +71,13 @@ func ReplaceThrowFactsTx(tx *sql.Tx, matchID int64, facts []ThrowFact) error {
 		})
 }
 
-// throwDetailMerged is the grenade_throw detail_json with its ThrowFacts values merged in
-// (strength, dir, speed; a NULL value removes the key, so an absent fact stays absent). A
-// row with no throw_facts row, or invalid JSON, reads its stored detail unchanged.
-const throwDetailMerged = `CASE WHEN f.seq IS NULL OR NOT json_valid(e.detail_json) THEN e.detail_json ELSE json_patch(e.detail_json, json_object('strength', f.strength, 'dir', f.dir, 'speed', f.speed)) END`
+// throwDetailMergedOf is the grenade_throw detail_json of the events row aliased alias, with its
+// ThrowFacts values merged in (strength, dir, speed; a NULL value removes the key, so an absent fact
+// stays absent). A row with no throw_facts row, or invalid JSON, reads its stored detail unchanged.
+// The throw_facts join (alias f) is the caller's: throwFactsJoin for alias e, or the same ON clause.
+func throwDetailMergedOf(alias string) string {
+	return fmt.Sprintf(`CASE WHEN f.seq IS NULL OR NOT json_valid(%[1]s.detail_json) THEN %[1]s.detail_json ELSE json_patch(%[1]s.detail_json, json_object('strength', f.strength, 'dir', f.dir, 'speed', f.speed)) END`, alias)
+}
 
 // throwFactsJoin joins a grenade_throw row to its throw_facts row (appended after an events FROM clause, alias f).
 const throwFactsJoin = " LEFT JOIN throw_facts f ON f.match_id = e.match_id AND f.seq = e.seq"

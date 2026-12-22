@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -325,5 +327,38 @@ func TestListUtilityPinsCarriesMatchNameScoreDetailAndDetZone(t *testing.T) {
 	}
 	if r.DetZone != "B Site" {
 		t.Errorf("detZone = %q, want B Site", r.DetZone)
+	}
+}
+
+// TestListUtilityPinsCarriesMergedThrowFacts: a pin's detail is the throw's grenade_throw detail with
+// its throw_facts values merged in (strength, dir, speed), the same read the match throw log uses,
+// so the library's chips match the match view's for the same throw. Raw keys (crouch, jump) stay.
+func TestListUtilityPinsCarriesMergedThrowFacts(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-facts", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 7, 500, testThrower, "Smoke Grenade")
+	seedDetonation(t, s, id, 500, testThrower, "smoke")
+	if _, err := s.db.Exec(`UPDATE events SET detail_json = ? WHERE match_id = ? AND seq = 7`,
+		`{"pos":[100,200,30],"ang":[-5,90],"crouch":true,"jump":false}`, id); err != nil {
+		t.Fatalf("seed detail: %v", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO throw_facts (match_id, seq, strength, dir, speed) VALUES (?, 7, 'left', 'fl', 128)`, id); err != nil {
+		t.Fatalf("seed throw facts: %v", err)
+	}
+	if err := s.PinUtility(id, 500, testThrower, "smoke"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("smoke")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	var d map[string]any
+	if err := json.Unmarshal([]byte(rows[0].Detail), &d); err != nil {
+		t.Fatalf("pin detail is not JSON: %v (%q)", err, rows[0].Detail)
+	}
+	want := map[string]any{"pos": []any{100.0, 200.0, 30.0}, "ang": []any{-5.0, 90.0}, "crouch": true, "jump": false,
+		"strength": "left", "dir": "fl", "speed": 128.0}
+	if !reflect.DeepEqual(d, want) {
+		t.Errorf("pin detail = %v\nwant %v", d, want)
 	}
 }

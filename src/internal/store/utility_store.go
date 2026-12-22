@@ -274,10 +274,11 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 			WHERE d.match_id = p.match_id AND d.kind = ? AND d.round = p.round AND d.attacker = p.thrower AND d.tick >= p.throw_tick
 		) END, u.tick),
 		COALESCE(ct.name, ''), COALESCE(t.name, ''), m.score_ct, m.score_t,
-		COALESCE(ev.detail_json, ''), COALESCE(dz.zone, '')
+		COALESCE(` + throwDetailMergedOf("ev") + `, ''), COALESCE(dz.zone, '')
 	FROM utility_pins p
 	LEFT JOIN matches m ON m.id = p.match_id` + matchTeamsJoin + `
 	LEFT JOIN events ev ON ev.match_id = p.match_id AND ev.seq = p.throw_seq AND ev.kind = ?
+	LEFT JOIN throw_facts f ON f.match_id = ev.match_id AND f.seq = ev.seq
 	LEFT JOIN utility_events u ON u.match_id = p.match_id AND u.seq = (
 		SELECT MIN(u2.seq) FROM utility_events u2
 		WHERE u2.match_id = p.match_id AND u2.throw_tick = p.throw_tick AND u2.thrower = p.thrower AND u2.kind = p.kind)
