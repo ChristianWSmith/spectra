@@ -76,7 +76,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 const testEncounterBuild = "eb-v1"
 
 // stampMatchAt stamps every stamped derivation of one match with the given
-// fingerprints, the way ComputeContextProgress writes them (WriteDerivation, no rows needed
+// fingerprints, the way ComputeContextDeferCareer writes them (WriteDerivation, no rows needed
 // for the freshness check: the stamp alone is what the predicates read).
 func stampMatchAt(t *testing.T, s *Store, matchID int64, fps map[string]string) {
 	t.Helper()

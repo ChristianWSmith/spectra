@@ -106,7 +106,7 @@ func seedAimMatch(t *testing.T, s *Store, wins []aimWindow, evs []aimEvent) {
 	writeAimDerivations(t, s, id)
 }
 
-// writeAimDerivations runs the two aim derivations' writers for one match, as analytics.ComputeContextProgress
+// writeAimDerivations runs the two aim derivations' writers for one match, as analytics.ComputeContextDeferCareer
 // does (AimFacts, then AimRules under the default settings): the aim metrics read their rows.
 func writeAimDerivations(t *testing.T, s *Store, id int64) {
 	t.Helper()

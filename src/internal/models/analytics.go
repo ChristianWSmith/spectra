@@ -9,7 +9,7 @@ import (
 // M3 (Deep Match Analytics) row vocabulary. These types flow between
 // internal/store (persistence), internal/analytics (pure computation) and
 // the frontend services; they live here because analytics imports store
-// (ComputeContextProgress orchestration) so store cannot import analytics — models is the
+// (ComputeContextDeferCareer orchestration) so store cannot import analytics — models is the
 // shared vocabulary both sides may depend on (package docs).
 
 // The trade-kill rule's defaults (tradeopps.go): a teammate of the victim
@@ -59,7 +59,7 @@ type AnalysisConfig struct {
 	// this distance of the victim's death position at the death tick is a
 	// trade opportunity (DESIGN 4.4). The positions are stored at extract
 	// time (death_positions); this threshold is applied at ANALYZE time by
-	// analytics.ComputeContextProgress — the counts are stored per match in
+	// analytics.ComputeContextDeferCareer — the counts are stored per match in
 	// match_trade_opps, so a change moves
 	// the published fingerprints → the match goes behind → RecomputeAll
 	// rewrites them
@@ -149,7 +149,7 @@ type RoundClassification struct {
 // "Analysis-rule derived values": read-time thresholding of rule outputs
 // is forbidden). Side is "ct" | "t". Team (metrics expansion §5) is the
 // sideparity teamKeyAt key of that side in that round — the team's FINAL
-// side, stamped in ComputeContextProgress beside the class that owns it (” for an
+// side, stamped in ComputeContextDeferCareer beside the class that owns it (” for an
 // unknown side: excluded from team-subject grouping, never guessed); a
 // round-grain row would carry both teams and gets no team.
 type RoundSideClass struct {
@@ -357,7 +357,7 @@ func (u UtilityEvent) EffectiveTick() int {
 // EconomyRow is the raw per-round economy view (rounds ⋈ round_economy ⋈
 // round_classifications ⋈ round_side_classes) with loss-bonus
 // reconstruction applied. ClassCT/ClassT/ClassWhy* are the STORED per-side
-// classes (round_side_classes — written by analytics.ComputeContextProgress at analyze
+// classes (round_side_classes — written by analytics.ComputeContextDeferCareer at analyze
 // time and read verbatim by store.GetEconomy; "" = no stored row = an
 // unanalyzed/pre-change match, never a read-time re-classification — the
 // UI renders that as its honest "unknown" chip). PistolRound derives from

@@ -703,7 +703,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 //
 //	spectra:analysis-progress {matchId, stage, done, total} — a submitted
 //	  run actually started. stage is models.StageAnalyze; done/total are
-//	  0/0 (indeterminate): analytics.ComputeContextProgress exposes no cheap per-stage
+//	  0/0 (indeterminate): analytics.ComputeContextDeferCareer exposes no cheap per-stage
 //	  counters, so the indicator is an honest indeterminate bar with a
 //	  truthful stage — never a fabricated percentage.
 //	spectra:analysis-done {matchId, error} — the run REPLACED the match's
@@ -721,10 +721,11 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // EncounterBuild stamp is stale (it leases render geometry), takes ONE
 // budget token before the compute slot (see run). Every other run takes
 // only the compute slot below. The runs are SERIALIZED on that slot:
-// analytics.ComputeContextProgress ends in store.RebuildCareer, a read-modify-write over
+// the career rebuild that ends an analytics pass (store.RebuildCareer, queued by
+// the caller: the batch runner or the import) is a read-modify-write over
 // EVERY match's player_stats — two overlapping Computes could commit a
 // career rollup built from a pre-recompute snapshot (the store is
-// single-connection, but each ComputeContextProgress issues separate transactions). The
+// single-connection, but each analytics pass issues separate transactions). The
 // slot is SHARED with the import pipeline: main wires the same mutex
 // into library.Options.ComputeLock, so an import's analyze pass and a
 // background recompute never overlap either (they both end in that same
@@ -737,7 +738,7 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 // no per-match career rebuild; the runner rebuilds career ONCE inside the
 // last batch member's slot hold (see submitBatch). Tradeoff, deliberate:
 // if the process dies mid-batch, that deferred rebuild never happens and
-// player_career stays stale until the next ComputeContextProgress (an import) or a match
+// player_career stays stale until the next analysis pass (an import) or a match
 // delete rebuilds it — no crash-recovery machinery is added for it.
 //
 // AnalysisProgressEvent / AnalysisDoneEvent are the two payloads; the
@@ -1023,7 +1024,7 @@ func (r *recomputeRunner) run(job runJob) {
 			// run). A failure rides THIS member's analysis-done: the
 			// members' own passes succeeded and are stamped; the
 			// rollup is what lagged (it self-heals on the next
-			// ComputeContextProgress or match delete).
+			// ComputeContextDeferCareer or match delete).
 			if rbErr := batch.rebuild(); rbErr != nil && err == nil {
 				err = fmt.Errorf("rebuild career: %w", rbErr)
 			}

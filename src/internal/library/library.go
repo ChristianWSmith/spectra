@@ -280,7 +280,7 @@ type AnalysisDoneEvent struct {
 // (strictly sequential — the fallback for a construction site with no
 // budget wired). ComputeLock
 // serializes this importer's analytics pass against
-// every other analytics.ComputeContextProgress in the process — main wires ONE lock
+// every other analytics.ComputeContextDeferCareer in the process — main wires ONE lock
 // into the importer and AnalyticsService's background recompute (rationale
 // in im.analyze); nil ⇒ a private lock (Computes still serialize within
 // this importer; only the cross-service sharing needs wiring). Budget
@@ -1339,7 +1339,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 
-	// The analyze stage above already ran analytics.ComputeContextProgress, so every
+	// The analyze stage above already ran analytics.ComputeContextDeferCareer, so every
 	// derivation row and stamp for this match is stored by this point. Metric
 	// SQL is not run here: a stored value is computed when a read asks for it
 	// (LAZY-METRICS-PLAN.md). Marking the match ready is the publish point.
@@ -1370,9 +1370,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 // analysis stream did not publish as current (see AnalysisCurrent).
 var errAnalysisNotPublished = errors.New("analysis not published")
 
-// analyze runs analytics.ComputeContextProgress for one match under the stored config,
-// holding the compute lock for the WHOLE pass: ComputeContextProgress ends in
-// store.RebuildCareer, a read-modify-write over every match's
+// analyze runs analytics.ComputeContextDeferCareer for one match under the stored config,
+// holding the compute lock for the WHOLE pass: the career rebuild that follows
+// the pass (queued by this importer behind its ready flip, see
+// ComputeContextDeferCareer) is store.RebuildCareer, a read-modify-write over every match's
 // player_stats, so two overlapping Computes — this importer's N
 // concurrent jobs, or an import racing AnalyticsService's background
 // recompute — could commit a career rollup built from a pre-recompute
@@ -1383,7 +1384,7 @@ var errAnalysisNotPublished = errors.New("analysis not published")
 // The wait for the lock is its own stage (StageAnalyzeWait) so a busy machine
 // shows the job waiting rather than a silent analyze bar. Once the lock is held
 // the stage returns to analyze, and the pass's fractions (analytics
-// ComputeContextProgress, 0..1, monotone via rep.emit's clamp) are the analyze
+// ComputeContextDeferCareer, 0..1, monotone via rep.emit's clamp) are the analyze
 // bar's progress.
 func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressReporter) error {
 	cfg, buy, err := im.analysisInput()
@@ -1435,7 +1436,7 @@ func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.A
 	// The encounter build runs next, under the import's own budget token (the
 	// import took it before the slot), when the match's EncounterBuild stamp is
 	// stale: a fresh import always is. Its rows and stamp commit together, and
-	// ComputeContextProgress's AimFacts reads them.
+	// ComputeContextDeferCareer's AimFacts reads them.
 	if _, err := encbuild.EncounterBuildStep(im.st, matchID, im.encounterSource()); err != nil {
 		return err
 	}

@@ -9,7 +9,7 @@ import (
 
 // This file is the zone-event linkage surface (schema.sql event_zones). ZoneLinks
 // is an ordinary stamped derivation: its rows are written by analyze
-// (analytics.ComputeContextProgress) through ReplaceEventZonesTx in the same transaction as its
+// (analytics.ComputeContextDeferCareer) through ReplaceEventZonesTx in the same transaction as its
 // stamp. Reads only read the stored rows. A zone-set write deletes the map's
 // ZoneLinks stamps (zoneSetChanged), which marks those matches behind until the
 // next recompute batch re-links them.

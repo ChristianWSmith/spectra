@@ -28,7 +28,7 @@ type stampEnv struct {
 // stamp writes one derivation's rows and its fingerprint stamp in ONE
 // transaction (store.WriteDerivation): a stamp exists only when every row
 // of that derivation committed. Progress: one unit per stamp (see the
-// progress note on ComputeContextProgress).
+// progress note on ComputeContextDeferCareer).
 func stamp[T any](env stampEnv, name string, rows T, apply func(tx *sql.Tx, p store.StampedRows[T]) error) error {
 	if err := env.ctx.Err(); err != nil {
 		return err
@@ -81,11 +81,42 @@ func applyTradeOpps(tx *sql.Tx, p store.StampedRows[tradeOppRows]) error {
 	return store.ReplaceTradeOppsTx(tx, p.MatchID, p.Rows.counts, p.Rows.trades)
 }
 
-// ComputeContextProgress runs the full analytics pass for one match: read rounds /
+// ComputeContextDeferCareer is the per-match analytics pass without the career
+// rollup: the same reads, derives, replaces and rule stamp, and no rebuild.
+// The caller owns the rebuild and must (1) FenceMatchDerivations for the match
+// before the rollup reads the derivations this pass wrote, then (2) queue the
+// rebuild itself — the import does both behind its ready flip
+// (store.SetMatchStatusAnalyzed), outside the compute lock, so the rebuild
+// is queued after the flip and the streak counts the match as ready.
+func ComputeContextDeferCareer(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
+	return compute(ctx, st, matchID, cfg, false, progress)
+}
+
+// ComputeForBatch is ComputeContextDeferCareer's bulk twin: identical reads, derives,
+// replaces and rule stamp, but it does NOT rebuild player_career — the
+// caller rebuilds career ONCE after the whole batch instead, because a
+// RebuildCareer is a full-library rollup (16-34 s per rebuild at 1,000
+// matches — see the schema.sql Tier-1 index note; N per-match rebuilds
+// would make a bulk re-run quadratic in library size).
+//
+// A caller MUST arrange that deferred final rebuild
+// (AnalyticsService.RecomputeAll wires it through
+// recomputeRunner.submitBatch, which runs it inside the compute slot
+// after the batch's last member); skipping it leaves player_career stale
+// until the next pass (an import) or a match
+// delete rebuilds it. A batch member whose own pass succeeds IS stamped
+// even if the batch's deferred rebuild later fails (that failure rides
+// the last member's analysis-done event) — the stamp asserts the match's
+// own rows, not the cross-match rollup.
+func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
+	return compute(context.Background(), st, matchID, cfg, false, nil)
+}
+
+// compute runs the full analytics pass for one match: read rounds /
 // economy / players / events from the store, derive the M3 rows under cfg,
-// replace the per-match derived tables (one transaction each) and rebuild
-// the player_career rollup (orchestration; the career rebuild
-// is the cheap full-aggregate path — see store.RebuildCareer).
+// replace the per-match derived tables (one transaction each) and, when
+// rebuildCareer is set, rebuild the player_career rollup (orchestration; the
+// career rebuild is the cheap full-aggregate path — see store.RebuildCareer).
 //
 // trade_kill_tags is written here from tradeOppCounts (tradeopps.go), the ONE
 // definition of a trade kill: a death is traded when a living human teammate
@@ -130,42 +161,8 @@ func applyTradeOpps(tx *sql.Tx, p store.StampedRows[tradeOppRows]) error {
 // stops reporting at the step it stopped at (it never reaches 1). nil is
 // safe: a pass with no callback simply reports nothing (the import pass
 // always supplies one).
-func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
-	return compute(ctx, st, matchID, cfg, true, progress)
-}
-
-// ComputeContextDeferCareer is ComputeContextProgress without the career
-// rollup: the same reads, derives, replaces and rule stamp, and no rebuild.
-// The caller owns the rebuild and must (1) FenceMatchDerivations for the match
-// before the rollup reads the derivations this pass wrote, then (2) queue the
-// rebuild itself — the import does both behind its ready flip
-// (store.SetMatchStatusAnalyzed), outside the compute lock, so the rebuild
-// is queued after the flip and the streak counts the match as ready.
-func ComputeContextDeferCareer(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
-	return compute(ctx, st, matchID, cfg, false, progress)
-}
-
-// ComputeForBatch is ComputeContextProgress's bulk twin: identical reads, derives,
-// replaces and rule stamp, but it does NOT rebuild player_career — the
-// caller rebuilds career ONCE after the whole batch instead, because a
-// RebuildCareer is a full-library rollup (16-34 s per rebuild at 1,000
-// matches — see the schema.sql Tier-1 index note; N per-match rebuilds
-// would make a bulk re-run quadratic in library size).
 //
-// A caller MUST arrange that deferred final rebuild
-// (AnalyticsService.RecomputeAll wires it through
-// recomputeRunner.submitBatch, which runs it inside the compute slot
-// after the batch's last member); skipping it leaves player_career stale
-// until the next pass (an import) or a match
-// delete rebuilds it. A batch member whose own pass succeeds IS stamped
-// even if the batch's deferred rebuild later fails (that failure rides
-// the last member's analysis-done event) — the stamp asserts the match's
-// own rows, not the cross-match rollup.
-func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
-	return compute(context.Background(), st, matchID, cfg, false, nil)
-}
-
-// compute is the shared body of ComputeContextProgress / ComputeForBatch; the
+// compute is the shared body of ComputeContextDeferCareer and ComputeForBatch; the
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
