@@ -167,7 +167,7 @@ await show({ pin: `10:700:${THROWER}` });
 clickEl(tabButton('Replay'));
 await settle();
 check('an undetonated throw shows the nothing-to-replay notice',
-  dialog() && dialog().textContent.includes('has not detonated'));
+  dialog() && dialog().textContent.includes('never detonated'));
 
 // 6. A current, detonated pin mounts the Replay pane (its data is not in this harness, so the
 // pane settles on its empty or error notice, never on a canvas that would need a real replay).
