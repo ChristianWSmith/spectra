@@ -29,6 +29,7 @@
   import { createEngine, SPEEDS } from '../replay/engine.js';
   import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
+  import { parseUiLayers, UI_LAYER_TOKENS } from '../replay/uilayers.js';
   import { startProbeReport } from '../replay/probereport.js';
   import { closeReopenProbe } from '../replay/closereopenprobe.js';
   import { soundBank } from '../replay/soundbank.js';
@@ -388,23 +389,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // it. The button's armed look (eye-closed + warn) is a SUMMARY of the
   // five UI rows: it wears it only when ALL of them are off (uiAllOff).
   //
-  // ONE source of truth for the defaults: UI_LAYER_DEFAULT_ON is the token
-  // list used whenever no `ui_layers` pref is stored (null/undefined), and
-  // parseUiLayers builds both the initial state and the restore path.
-  const UI_LAYER_TOKENS = ['score', 'feed', 'chat', 'ctrl', 'trails'];
-  const UI_LAYER_DEFAULT_ON = 'score,feed';
-  function parseUiLayers(v) {
-    const on = String(v ?? UI_LAYER_DEFAULT_ON).split(',');
-    return {
-      hud: {
-        score: on.includes('score'),
-        feed: on.includes('feed'),
-        chat: on.includes('chat'),
-        ctrl: on.includes('ctrl'),
-      },
-      trails: on.includes('trails'),
-    };
-  }
+  // The decode (defaults, '' = all off, non-string = unset) lives in
+  // lib/replay/uilayers.js; parseUiLayers builds both the initial state and
+  // the restore path.
   const uiLayersInit = parseUiLayers(null);
   let uiHud = $state(uiLayersInit.hud);
   // The popover itself: same session-only flag + anchor pair as the
@@ -3653,9 +3640,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   // Pref `ui_layers` (frontend-owned kvstore pref, the drop_layers encoding):
   // a comma list of the ON tokens, from score / feed / chat / ctrl / trails
-  // (UI_LAYER_TOKENS, declared with the state above). Any token not listed
+  // (UI_LAYER_TOKENS, from lib/replay/uilayers.js). Any token not listed
   // is OFF. An UNSET pref (null/undefined — the kvstore returns nil for a
-  // missing key) takes UI_LAYER_DEFAULT_ON. A stored "" is a real choice
+  // missing key) takes the defaults. A stored "" is a real choice
   // (everything off).
   function restoreUiLayers(v) {
     const s = parseUiLayers(v);

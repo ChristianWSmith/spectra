@@ -222,6 +222,9 @@ for (const rel of [
   // spatialgain.js: the viewport attenuation math sfx.js imports (Attenuated mode).
   'spatialgain.js',
   'sfx.js', 'stretch.js', 'bullets.js', 'decoy.js', 'bomb.js', 'roundcut.js',
+  // uilayers.js is the ui_layers pref decode (parseUiLayers) Replay.svelte imports
+  // for its overlay defaults; copy it or the view graph fails to link above.
+  'uilayers.js',
   // voicelevel.js is the voice volume sliders' gain math (player slider x
   // team slider) — Replay imports it beside audio.js; copy it or the view
   // graph fails to link above.
@@ -657,18 +660,20 @@ export const extractIcons = () => Promise.resolve({ ok: false });
 // Saved landmark filters are Replay-owned prefs now (lib/replay/prefs.js): the
 // list lives under replay.saved_filters, read uncached through getPrefFresh.
 export const getPrefFresh = (key) => Promise.resolve((globalThis.__prefs || {})[key]);
-// Pref store: a FRESH profile by default (every key unset — undefined,
-// exactly what a fresh kvstore yields), but written through by the view:
-// setPref persists into it and getPref both records the KEYS the view
-// reads (the mount-time drop_layers read IS the reload path) and serves
-// the stored value back. Only the drop-layer test writes here; every
-// other pref read (skip_freeze, ui_layers, the volumes) still resolves
-// undefined on a fresh profile. (Camera mode is session-only: no pref.)
+// Pref store: a FRESH profile by default (every key unset), but written
+// through by the view: setPref persists into it and getPref both records the
+// KEYS the view reads (the mount-time drop_layers read IS the reload path) and
+// serves the stored value back. Only the drop-layer test writes here; every
+// other pref read (skip_freeze, ui_layers, the volumes) resolves NULL on a
+// fresh profile: the REAL shape (the Wails kvstore Get returns nil for a
+// missing key, which reaches the view as null). The defaults test below runs
+// on this shape, so a null-only branch cannot hide behind an undefined stub.
+// (Camera mode is session-only: no pref.)
 const PREFS = (globalThis.__prefs = globalThis.__prefs || {});
 const PREF_READS = (globalThis.__prefReads = globalThis.__prefReads || []);
 export const getPref = (key) => {
   PREF_READS.push(key);
-  return Promise.resolve(PREFS[key]);
+  return Promise.resolve(PREFS[key] ?? null);
 };
 export const setPref = (key, value) => {
   PREFS[key] = value;
@@ -2293,10 +2298,12 @@ const e1Row = (label) =>
 click(e1Ui);
 await sleep();
 check(
-  'defaults: score + feed ON, chat / stage indicators / trails OFF, and the trigger is not armed',
+  'defaults on a NULL pref (fresh profile): score + feed ON, chat / stage indicators / trails OFF, and the trigger is not armed',
   globalThis.__overlayLayers?.hud === true &&
     globalThis.__overlayLayers?.feed === true &&
     globalThis.__overlayLayers?.chat === false &&
+    e1Row('Score/timer')?.checked === true &&
+    e1Row('Kill feed')?.checked === true &&
     e1Row('Chat')?.checked === false &&
     e1Row('Stage indicators')?.checked === false &&
     e1Row('Player trails')?.checked === false &&
