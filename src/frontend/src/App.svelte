@@ -853,7 +853,7 @@
             {:else if name === 'maps'}
               <Maps {nav} {openDocs} />
             {:else if name === 'utilitylibrary'}
-              <UtilityLibrary {nav} {openDocs} kind={current ? viewRoute.kind : 'flash'} />
+              <UtilityLibrary {nav} {openDocs} kind={current ? viewRoute.kind : 'flash'} query={current ? viewRoute.query : null} />
             {:else if name === 'settings'}
               <Settings {openDocs} />
             {:else if name === 'sql'}

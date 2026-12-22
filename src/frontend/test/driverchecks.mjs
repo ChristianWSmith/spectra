@@ -1853,6 +1853,10 @@ export const EXPECTED = {
   // live kind change and that the stale line still shows (+2); section D3 pins the new
   // kind word (Kills) after Regenerate (+1).
   'zones-panels.dom.mjs': 124,
+  // utility-library 0 → 15 (2026-12-21, slice 2 of the utility library): the detail popup's
+  // Details button, the snapshot fields, the stale and missing notices, the undetonated notice
+  // and the Replay tab's mount (a plain run: 15 ok lines, exit 0, no FAIL/UNCAUGHT).
+  'utility-library.dom.mjs': 15,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

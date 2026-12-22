@@ -614,6 +614,9 @@ type UtilityPinRow struct {
 	Damage      *int      `json:"damage,omitempty"`
 	FlashMs     *int      `json:"flashMs,omitempty"`
 	Affected    *string   `json:"affected,omitempty"`
+	// DetTick is the detonation's tick (utility_events.tick) of a current pin whose throw
+	// detonated; nil when the pin is stale or missing, or the throw never detonated in the match.
+	DetTick *int `json:"detTick,omitempty"`
 }
 
 // The UtilityPinRow states.

@@ -205,3 +205,29 @@ func TestListUtilityPinsEmptyAndKindTabs(t *testing.T) {
 		t.Error("an unknown kind tab: want an error")
 	}
 }
+
+// TestListUtilityPinsCarriesDetonationTick: a current pin reads its detonation's tick (the
+// replay window's end) only once the throw has detonated; before that DetTick is nil.
+func TestListUtilityPinsCarriesDetonationTick(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-dettick", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 9, 700, testThrower, "Flashbang")
+	if err := s.PinUtility(id, 700, testThrower, "flash"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("flash")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DetTick != nil {
+		t.Errorf("DetTick before the detonation = %d, want nil", *rows[0].DetTick)
+	}
+	seedDetonation(t, s, id, 700, testThrower, "flash")
+	rows, err = s.ListUtilityPins("flash")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].DetTick == nil || *rows[0].DetTick != 800 {
+		t.Errorf("DetTick = %v, want 800 (the seeded detonation tick)", rows[0].DetTick)
+	}
+}
