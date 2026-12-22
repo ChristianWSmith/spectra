@@ -27,7 +27,8 @@
     onSpatialPrefChanged,
   } from '../services.js';
   import { whenCurrent } from '../current.js';
-  import { createEngine, SPEEDS } from '../replay/engine.js';
+  import { SPEEDS } from '../replay/engine.js';
+  import { createReplayScene } from '../replay/scene.js';
   import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
   import { parseUiLayers, UI_LAYER_TOKENS } from '../replay/uilayers.js';
@@ -41,7 +42,6 @@
   import { contentNoticeText } from '../content.js';
   import { loadMapNotice } from '../components/mapxform.js';
   import {
-    createRenderer,
     sideFromFlags,
     hudTeamNames,
     hudTeamSlots,
@@ -494,6 +494,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // exactly the state the dock was left in — the old ▶-means-will-resume
   // marker display is superseded by that real control.
   let wasPlaying = $state(false);
+  let scene = null; // the shared engine+renderer (lib/replay/scene.js)
   let engine = null;
   // The probe's file reporter for the current engine (probereport.js):
   // null = no reporter. teardown() stops it with reason 'close'.
@@ -2243,8 +2244,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (input) input.detach();
     if (ro) ro.disconnect();
     if (offChange) offChange();
-    if (engine) engine.destroy();
-    if (renderer) renderer.destroy(); // cancels the smart settle loop
+    if (scene) scene.destroy(); // engine, then renderer (cancels the smart settle loop)
+    scene = null;
     input = ro = offChange = engine = renderer = null;
   }
 
@@ -3065,34 +3066,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
       if (!loadError) loadError = S.replay.positionsMissing;
       return;
     }
-    engine = createEngine(data, meta.tickRate);
-    // frameprobe report sink (armed probes only; a no-op otherwise): the
-    // sound-bank state at OPEN is captured here, before playback warms it.
-    const bankAtOpen = frameProbe.armed ? soundBank.progress() : null;
-    // Dev-only close-and-reopen driver: the live voice and sfx engines (their
-    // AudioContexts are read at the close, before the teardown).
-    if (frameProbe.armed) closeReopenProbe.setAudioSource(() => ({ voice: voiceEngine, sfx }));
-    probeStop = startProbeReport({
-      engine,
-      matchId: id,
-      environment: () => ({
-        userAgent: navigator.userAgent,
-        dpr: window.devicePixelRatio,
-        canvas: canvasEl ? { w: canvasEl.width, h: canvasEl.height } : null,
-        soundBankWarmAtOpen: bankAtOpen ? bankAtOpen.ready > 0 : null,
-        soundBankAtOpen: bankAtOpen,
-        soundBank: soundBank.progress(),
-      }),
-    });
-    // Round freeze windows + the skip-freeze choice, pushed BEFORE the
-    // entry seek and the autoplay: the engine consults rounds only inside
-    // loop() (the freeze auto-skip), and rounds loaded in load() are
-    // complete by now — the first played frame already knows every window.
-    engine.setRounds(rounds);
-    engine.setSkipFreeze(uiSkipFreeze);
-    renderer = createRenderer(canvasEl, {
-      engine,
+    // One shared scene (lib/replay/scene.js): the engine now, so the probe
+    // report and the close/reopen driver can read it; the renderer is built
+    // by scene.start below, after the probe setup, in the same order as before.
+    scene = createReplayScene({
+      canvas: canvasEl,
       data,
+      tickRate: meta.tickRate,
       players,
       // Manual pan/zoom: drop to Free for the session (the selector
       // follows; nothing is persisted) — and, per spec
@@ -3121,75 +3101,66 @@ import { copyText as copyClipboard } from '../clipboard.js';
         if (query.follow) navigateFilter(filter, { keepFollow: false });
       },
     });
-    renderer.setPack(pack, radarImg, packTf, layerImgs);
-    // The map's door geometry (pack stage, fail-soft null): the leaves
-    // draw with the timeline pushed just below — either arrival order
-    // recomposes the renderer's draw list.
-    renderer.setDoorGeom(doorGeom);
-    // The learned elevation index (fail-soft null: no marks).
-    renderer.setElevation(elevation);
-    // THE world push for the renderer (landmarks + kit evidence + the decoy
-    // plan) — one call, one world object, ONCE per startEngine (never on a
-    // filter edit: the dataset has no filter dependency). load() always
-    // resolves the whole world BEFORE startEngine, so the rows and the
-    // kit evidence are complete here.
-    pushWorld('renderer');
-    renderer.setBlinds(blindRows); // flash-white overlay rows from load()
-    renderer.setChat(chatLines); // raw chat rows from load() (round -1)
-    // Player-card phase inputs (handoff E): push whatever load() already
-    // has alongside pack/landmarks — icons and the voice lanes (the
-    // SPEAKING half of setVoices; the colors are the player colors, ready
-    // with the meta) may still arrive later and re-push at their
-    // assignment sites; every one of these setters is additive and
-    // tolerates a repeat call.
-    renderer.setIcons(iconObj);
-    renderer.setVoices({ colors: playerColorSlots, speaking: speakIdx ? speakingFor : null });
-    // Marker presence = THE card predicate: the renderer's dots render
-    // through the SAME playerConnected → presentAt call the cards do, so
-    // a covering bot's marker lives in exactly its card's window and
-    // hands off to the controlling human at the takeover (owner ruling
-    // 2026-11-17 — card and marker can never disagree).
-    pushRadarPresence();
-    // The smart camera frames by the card rule ALONE: a radar hide never
-    // changes what it frames (pushRadarPresence is the radar's gate only).
-    renderer.setCameraPresence(playerConnected);
-    syncSideInsets();
-    renderer.setStateIndex(stateIndex);
-    renderer.setSideIndex(sideIdx);
-    // Tracer rows: the ONE bullet derivation (lib/replay/bullets.js —
-    // gun-only, freeze-filtered, `draw` picks the lines) over the
-    // position ticks + rounds already loaded. deriveBullets(null, …)
-    // yields [] — always push, so a match without a state stream clears
-    // any rows from a previous push. The sfx engine gets the SAME array
-    // (sessionBullets, captured by the deferred sfx construction): the
-    // stream is walked once per engine session, never once per consumer.
-    const sessionBullets = probeTimed('bullets.render', () =>
-      deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
-    );
-    renderer.setBullets(sessionBullets);
-    // (The decoy plan rides the pushWorld call above — the SAME
-    // derivation for both consumers, engine exists now so resolveFrame
-    // resolves; always pushed, so a match without decoys/state clears
-    // any rows from a previous push.)
-    renderer.resize();
-    renderer.setCameraMode(rendererCam()); // the session's camera mode (smart on every entry)
-    // Drop-layer visibility (all off unless the pref said otherwise —
-    // the pref effect may have run before the renderer existed, so the
-    // CURRENT state is pushed here like every other setter).
-    renderer.setDropLayers({ guns: dropGuns, util: dropUtil, kits: dropKits });
-    // UI-overlay visibility: the SAME current-state push — the popover
-    // may have flipped an element before the engine rebuilt (or the view
-    // mounted with elements already hidden), so re-push whatever uiHud
-    // says now — EXCEPT over the collapsed dock: a load finishing while
-    // inactive (active false) pushes the dock's world-only view instead
-    // (master off), and the expand leg of the activation effect re-pushes
-    // the session flags. The MASTER is boolean `active` (unchanged
-    // contract — the keep-alive dock rule); the per-element triple rides
-    // beside it, so a load while inactive leaves the flags intact under
-    // the closed master.
-    renderer.setOverlayLayers({ hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat });
-    renderer.setTrails(uiTrails); // the overlays popover's trails row (off by default)
-    renderer.setOverlaysVisible(active);
+    engine = scene.engine;
+    // frameprobe report sink (armed probes only; a no-op otherwise): the
+    // sound-bank state at OPEN is captured here, before playback warms it.
+    const bankAtOpen = frameProbe.armed ? soundBank.progress() : null;
+    // Dev-only close-and-reopen driver: the live voice and sfx engines (their
+    // AudioContexts are read at the close, before the teardown).
+    if (frameProbe.armed) closeReopenProbe.setAudioSource(() => ({ voice: voiceEngine, sfx }));
+    probeStop = startProbeReport({
+      engine,
+      matchId: id,
+      environment: () => ({
+        userAgent: navigator.userAgent,
+        dpr: window.devicePixelRatio,
+        canvas: canvasEl ? { w: canvasEl.width, h: canvasEl.height } : null,
+        soundBankWarmAtOpen: bankAtOpen ? bankAtOpen.ready > 0 : null,
+        soundBankAtOpen: bankAtOpen,
+        soundBank: soundBank.progress(),
+      }),
+    });
+    // Round freeze windows + the skip-freeze choice, pushed BEFORE the
+    // entry seek and the autoplay: the engine consults rounds only inside
+    // loop() (the freeze auto-skip), and rounds loaded in load() are
+    // complete by now — the first played frame already knows every window.
+    // The scene's ordered push: every view-derived input is read at this point,
+    // in the order the renderer has always been fed. The overlay push is the
+    // current-state push (the popover may have flipped an element before the
+    // engine rebuilt), except over the collapsed dock, where active is false.
+    const started = scene.start({
+      rounds,
+      skipFreeze: uiSkipFreeze,
+      pack,
+      radarImg,
+      packTf,
+      layerImgs,
+      doorGeom,
+      elevation,
+      world,
+      decoyPlan: () => decoyPlanFor(),
+      blindRows,
+      chatLines,
+      iconObj,
+      playerColors: playerColorSlots,
+      speaking: speakIdx ? speakingFor : null,
+      radarPresence,
+      playerConnected,
+      sideInsets: measureSideInsets,
+      stateIndex,
+      sideIndex: sideIdx,
+      bullets: () =>
+        probeTimed('bullets.render', () =>
+          deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+        ),
+      cameraMode: rendererCam(), // the session's camera mode (smart on every entry)
+      dropLayers: { guns: dropGuns, util: dropUtil, kits: dropKits },
+      overlayLayers: { hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat },
+      trails: uiTrails,
+      overlaysVisible: active,
+    });
+    renderer = started.renderer;
+    const sessionBullets = started.bullets;
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
       uiTick = st.tick;
@@ -3668,15 +3639,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // renderer. Outside theater, or with the cards unmounted (the collapsed
   // dock), both insets are 0 and the fit is the full canvas again.
   const THEATER_CARD_EDGE = 8; // px — the .tc-col inset from the stage edge (style.css)
-  function syncSideInsets() {
-    if (!renderer) return;
-    if (!theater || !bodyEl) {
-      renderer.setSideInsets(0, 0);
-      return;
-    }
+  // [left, right] insets for the scene push (zeros outside theater).
+  function measureSideInsets() {
+    if (!theater || !bodyEl) return [0, 0];
     const cols = [...bodyEl.children].filter((c) => c.classList.contains('tc-col'));
     const insetOf = (col) => (col ? col.offsetWidth + 2 * THEATER_CARD_EDGE : 0);
-    renderer.setSideInsets(insetOf(cols[0]), insetOf(cols[cols.length - 1]));
+    return [insetOf(cols[0]), insetOf(cols[cols.length - 1])];
+  }
+  function syncSideInsets() {
+    if (!renderer) return;
+    const [insetL, insetR] = measureSideInsets();
+    renderer.setSideInsets(insetL, insetR);
   }
   // Re-measure whenever theater, the card mount (active) or the columns'
   // own widths change; the observer only exists while theater is on.
