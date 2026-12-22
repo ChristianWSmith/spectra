@@ -203,17 +203,13 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // (2026-11-28: + raw_round_score_through and raw_round_kills_total, round-grain raw seeds: this table skips raw_% names, so they are locked by TestRawFoldSeeds (19 raw seeds), the metrics_store_test pins, and round_score_test.go's oracles.)
 //
 // builtinUnfixtured lists catalog builtins that the test reads and checks
-// for existence only: they have no row in builtinSeed yet. Two seeds remain:
-// career_teammate_match_win_with (its doc has no "addressed per player"
-// phrase, which the (a) doc check requires of every builtinSeed row: a
-// schema.sql doc fix is needed first, so the row is not added here), and
+// for existence only: they have no row in builtinSeed yet. One seed remains:
 // career_record_most_clutch_wins_match (its clutch rows are derived by
 // analytics.Clutches in Go, not by the seed SQL, so the record match cannot be
 // hand-computed with confidence from the seed alone). Move a name into
 // builtinSeed once its expected values are hand-computed.
 var builtinUnfixtured = []string{
 	"career_record_most_clutch_wins_match",
-	"career_teammate_match_win_with",
 }
 
 var builtinSeed = []struct {
@@ -920,6 +916,17 @@ var builtinSeed = []struct {
 		// tot.w = wt.w = 0. The formula is (0 - 0) / (3 - 3) = 0 / 0, which SQLite returns as NULL.
 		// 8 subjects x 3 teammates = 24 rows, all NULL.
 		rows: 24, wantAll: math.NaN(), wantDims: []string{"76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007"},
+	},
+	{
+		name: "career_teammate_match_win_with", expr: `WITH mw AS (SELECT ps.match_id AS mid, ps.won AS won FROM player_stats AS ps JOIN matches AS mt ON mt.id = ps.match_id AND mt.status = 'ready' WHERE ps.steam_id = :steam_id), pr AS (SELECT DISTINCT me.match_id AS mid, o.steam_id AS partner FROM round_player_sides AS me JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side = me.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 JOIN player_stats AS ps ON ps.match_id = me.match_id AND ps.steam_id = :steam_id WHERE me.steam_id = :steam_id AND me.side <> ''), tot AS (SELECT COUNT(*) AS n, COALESCE(SUM(mw.won), 0) AS w FROM mw), wt AS (SELECT pr.partner AS dim, COUNT(*) AS n, SUM(mw.won) AS w FROM pr JOIN mw ON mw.mid = pr.mid GROUP BY pr.partner) SELECT :steam_id AS subject_key, wt.dim AS dim, 1.0 * wt.w / wt.n AS value FROM wt CROSS JOIN tot`,
+		scope: "profile", partition: "partner", format: "percent", shortName: "",
+		interpretation: "Formula: matches won ÷ matches played, with the partner on the player's side in at least one round (counted once per match; humans only). addressed per player, by partner.",
+		// Hand-computed against testdata/seed.sql: each subject shares a side with each of the 3 human
+		// teammates in all 3 matches, so wt.n = 3 for every partner (the teammate_matches fixture's 3s).
+		// won is 0 everywhere: all three matches are 12-12 ties (matches.score_ct = score_t = 12), so the
+		// UPDATE player_stats SET won rule gives 0, and wt.w = 0. The formula is 0 / 3 = 0.
+		// 8 subjects x 3 teammates = 24 rows, all 0.
+		rows: 24, wantAll: 0, wantDims: []string{"76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007"},
 	},
 	{
 		name: "career_teammate_matches", expr: `WITH pr AS (SELECT DISTINCT me.match_id AS mid, me.round AS rnd, me.side AS side FROM round_player_sides AS me JOIN matches AS mt ON mt.id = me.match_id AND mt.status = 'ready' WHERE me.steam_id = :steam_id AND me.side <> ''), wt AS (SELECT o.steam_id AS partner, COUNT(DISTINCT pr.mid) AS n FROM pr JOIN round_player_sides AS o ON o.match_id = pr.mid AND o.round = pr.rnd AND o.side = pr.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 GROUP BY o.steam_id) SELECT :steam_id AS subject_key, wt.partner AS dim, wt.n AS value FROM wt`,
