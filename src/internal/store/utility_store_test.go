@@ -291,3 +291,39 @@ func TestListUtilityPinsDecoyWithoutActivationKeepsExplosion(t *testing.T) {
 		t.Errorf("DetTick = %v, want 1000 (the explosion, no activation)", rows[0].DetTick)
 	}
 }
+
+// TestListUtilityPinsCarriesMatchNameScoreDetailAndDetZone: a pin row carries the match's team
+// names and final score, the throw's grenade_throw detail JSON, and the detonation's zone (the
+// utility event's det linkage) once the pin is current and the throw detonated.
+func TestListUtilityPinsCarriesMatchNameScoreDetailAndDetZone(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-names", "de_mirage", 20, "ready")
+	if _, err := s.db.Exec(`UPDATE matches SET score_ct = 13, score_t = 7 WHERE id = ?`, id); err != nil {
+		t.Fatalf("seed score: %v", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO teams (match_id, side, name) VALUES (?, 'ct', 'Alpha'), (?, 't', 'Bravo')`, id, id); err != nil {
+		t.Fatalf("seed teams: %v", err)
+	}
+	seedThrow(t, s, id, 7, 500, testThrower, "Smoke Grenade")
+	seedDetonation(t, s, id, 500, testThrower, "smoke")
+	if _, err := s.db.Exec(`INSERT INTO event_zones (match_id, src, seq, role, zone) VALUES (?, 'utility', 1, 'det', 'B Site')`, id); err != nil {
+		t.Fatalf("seed det zone: %v", err)
+	}
+	if err := s.PinUtility(id, 500, testThrower, "smoke"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("smoke")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	r := rows[0]
+	if r.CtName != "Alpha" || r.TName != "Bravo" || r.ScoreCt != 13 || r.ScoreT != 7 {
+		t.Errorf("match = %q %d-%d %q, want Alpha 13-7 Bravo", r.CtName, r.ScoreCt, r.ScoreT, r.TName)
+	}
+	if r.Detail != `{"pos":[100,200,30],"ang":[-5,90]}` {
+		t.Errorf("detail = %q", r.Detail)
+	}
+	if r.DetZone != "B Site" {
+		t.Errorf("detZone = %q, want B Site", r.DetZone)
+	}
+}

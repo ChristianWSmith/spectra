@@ -9,14 +9,19 @@
   // first in both shapes); the throw log passes null and keeps its own columns, `showTime` (default
   // true) between the thrower and the numbers — the popup drops the clock (its rows carry a round
   // number instead).
+  // The utility library reuses this row for its pins (lib/throwfacts.js pinRowOf): `matchName` adds a
+  // leading match cell (the score line; `matchHref` makes it a link, `matchNote` a muted note), `showPlay`
+  // / `showTime` / `showPin` drop the play, clock and pin cells, and `onopen` makes the row a
+  // button that opens the pin's popup (a click on a control inside the row does not open it).
   import ProfileLink from './ProfileLink.svelte';
   import MatchCells from './MatchCells.svelte';
+  import ThrowChips from './ThrowChips.svelte';
   import * as S from '../strings/index.js';
   import { DASH, fmtMs, fmtZeroDash, roundClock } from '../fmt.js';
   import { roundIndexLabel } from '../rounds.js';
   import { utilKindLabel } from '../heatkinds.js';
   import { parseJsonArray } from '../helperdefs.js';
-  import { throwChips, dirGlyph, setposCommand } from '../throwfacts.js';
+  import { setposCommand } from '../throwfacts.js';
   import { copyText } from '../clipboard.js';
   import { isUtilPinned, refreshUtilPins, toggleUtilPin, utilPinsLoaded } from '../utilitypins.svelte.js';
 
@@ -27,7 +32,13 @@
     cls = '',
     matchLead = null,
     showTime = true,
+    showPlay = true,
+    showPin = true,
     matchId = null,
+    matchName = null,
+    matchHref = null,
+    matchNote = '',
+    onopen = null,
     navigate = () => {},
     report = () => {},
     onReplay = () => {},
@@ -36,30 +47,7 @@
   // The stored throw tick; null when the demo did not record one (the time and replay read a dash, never the detonation tick).
   const effTick = $derived(r.throwTick > 0 ? r.throwTick : null);
   const name = $derived(r.throwerName || r.thrower);
-  const chips = $derived(throwChips(r.throw));
   const cmd = $derived(setposCommand(r.throw?.pos, r.throw?.ang));
-
-  const CHIP_TEXT = {
-    left: S.utility.chipLeft,
-    middle: S.utility.chipMiddle,
-    right: S.utility.chipRight,
-    standing: S.utility.chipStanding,
-    crouching: S.utility.chipCrouching,
-    jumping: S.utility.chipJumping,
-    still: S.utility.chipStill,
-    walking: S.utility.chipWalking,
-    running: S.utility.chipRunning,
-  };
-  const DIR_TEXT = {
-    f: S.utility.dirForward,
-    fl: S.utility.dirForwardLeft,
-    l: S.utility.dirLeft,
-    bl: S.utility.dirBackLeft,
-    b: S.utility.dirBack,
-    br: S.utility.dirBackRight,
-    r: S.utility.dirRight,
-    fr: S.utility.dirForwardRight,
-  };
 
   // The copied state flashes the check on the copy button for a moment, as the throw log did.
   let copied = $state(false);
@@ -88,9 +76,31 @@
     if (!pinnable || effTick == null) return;
     toggleUtilPin(matchId, effTick, r.thrower, r.kind).catch((e) => report(e));
   }
+  // The row opens its pin when it is a button: a click or key on a control inside the row (the
+  // play, copy, pin or name buttons) belongs to that control and does not open the row.
+  function rowClick(e) {
+    if (!onopen || e.target.closest('button, a')) return;
+    onopen();
+  }
+  function rowKey(e) {
+    if (!onopen || e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onopen();
+    }
+  }
 </script>
 
-<tr class="util-nade">
+<tr
+  class="util-nade"
+  class:util-nade-open={!!onopen}
+  role={onopen ? 'button' : undefined}
+  tabindex={onopen ? 0 : undefined}
+  aria-haspopup={onopen ? 'dialog' : undefined}
+  onclick={rowClick}
+  onkeydown={rowKey}
+>
+  {#if showPlay}
   <td class="util-actions">
     <button
       class="btn small ghost"
@@ -102,6 +112,17 @@
       <span class="codicon codicon-play"></span>
     </button>
   </td>
+  {/if}
+  {#if matchName != null}
+    <td class="util-match">
+      {#if matchHref}
+        <button class="btn small ghost" title={S.utility.libOpenMatch} onclick={() => navigate(matchHref)}>{matchName}</button>
+      {:else}
+        <span class="muted">{matchName}</span>
+      {/if}
+      {#if matchNote}<span class="chip util-match-note muted">{matchNote}</span>{/if}
+    </td>
+  {/if}
   {#if matchLead}
     <MatchCells {...matchLead} {navigate} />
     <td class="mono">{r.round}</td>
@@ -116,16 +137,7 @@
       cls="util-thrower {cls}"
       title={S.utility.openPrefix + name + S.utility.profileSuffix}
     />
-    {#each chips as c (c.aspect)}
-      {#if c.aspect === 'direction' && dirGlyph(c.value)}
-        {@const g = dirGlyph(c.value)}
-        <span class="chip util-dir" title={DIR_TEXT[c.value]} aria-label={DIR_TEXT[c.value]}>
-          <span class="codicon codicon-{g.icon}" style:transform={g.transform} aria-hidden="true"></span>
-        </span>
-      {:else if c.aspect !== 'direction'}
-        <span class="chip util-throw-chip">{CHIP_TEXT[c.value]}</span>
-      {/if}
-    {/each}
+    <ThrowChips t={r.throw} />
   </td>
   {#if showTime}
   <td
@@ -158,7 +170,7 @@
           <span class="codicon {copied ? 'codicon-check' : 'codicon-copy'}" aria-hidden="true"></span>
         </button>
       {/if}
-      {#if pinnable}
+      {#if pinnable && showPin}
         <button
           class="btn small ghost util-pin"
           class:pinned
@@ -186,8 +198,10 @@
     background: var(--accent-12);
     box-shadow: inset 0 0 0 1px var(--accent-40);
   }
-  .util-dir .codicon {
-    display: inline-block;
-    font-size: 0.9em;
+  .util-nade-open {
+    cursor: pointer;
+  }
+  .util-match-note {
+    margin-left: 0.25rem;
   }
 </style>

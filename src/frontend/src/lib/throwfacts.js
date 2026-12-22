@@ -162,3 +162,30 @@ export function logRowOf(raw, throwMap) {
     throw: t,
   };
 }
+
+// pinRowOf(p): one utility library pin (ListUtilityPins) read as the throw log's row shape (utilRow),
+// so the shared grenade row (UtilLogRow) draws a pin the way it draws a log row. The pin keeps the
+// stored snapshot: its zone is the throw zone, its detonation zone the live det linkage (empty when
+// the pin is not current), and its throw contract comes from the event's detail JSON. Damage, blind
+// and affected read as zero when the pin has no live detonation (the row draws a dash).
+export function pinRowOf(p) {
+  return {
+    seq: p.throwSeq,
+    tick: p.detTick ?? 0,
+    throwTick: p.throwTick,
+    round: p.round,
+    thrower: p.thrower || '',
+    throwerName: p.throwerName || '',
+    kind: p.kind || '',
+    throwX: null,
+    throwY: null,
+    damage: p.damage ?? 0,
+    flashMsTotal: p.flashMs ?? 0,
+    affected: p.affected ?? '',
+    detX: null,
+    detY: null,
+    throwZone: p.zone || null,
+    detZone: p.detZone || null,
+    throw: parseThrow(p.detail),
+  };
+}

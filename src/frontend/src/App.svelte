@@ -35,6 +35,7 @@
     MATCH_FAMILY,
     PROFILE_FAMILY,
     MAPS_FAMILY,
+    UTILITY_FAMILY,
     expandReplayHash,
     isNavEnabled,
     resolveNavTarget,
@@ -157,6 +158,9 @@
   // The Maps tab's TARGET memory: the exact twin of the Profiles memory above, over the Maps
   // family (the map directory or one map's page). Session-scoped, a 'fallback' policy (lib/nav.js).
   let lastMapsHash = $state(MAPS_FAMILY.has(firstRoute.name) ? location.hash : '');
+  // The Utility library's TARGET memory: the twin of the Maps memory over the utility family (the
+  // last kind tab visited this session). Session-scoped, a 'fallback' policy (lib/nav.js).
+  let lastUtilityHash = $state(UTILITY_FAMILY.has(firstRoute.name) ? location.hash : '');
   let lastHash = location.hash;
   let mapPackPrompt = $state(null); // MapPackPrompt instance (bind:this)
   // The required CS2 data screen is up (MapPackPrompt binds it). While it is,
@@ -466,7 +470,7 @@
   // isNavEnabled/resolveNavTarget): derived so the rail's disabled
   // states, tooltips and targets re-evaluate the moment the memory flips
   // — one object for the rail.
-  const navCtx = $derived({ lastMatchHash, lastProfilesHash, lastMapsHash });
+  const navCtx = $derived({ lastMatchHash, lastProfilesHash, lastMapsHash, lastUtilityHash });
 
   // Frame-probe HUD — the ?probe=1 operator readout (App-level so it
   // shows over whatever view is active; procedure in frameprobe.js).
@@ -578,6 +582,8 @@
       if (PROFILE_FAMILY.has(next.name)) lastProfilesHash = location.hash;
       // The Maps twin: same flush, same rule, over the Maps family.
       if (MAPS_FAMILY.has(next.name)) lastMapsHash = location.hash;
+      // The Utility library twin: same flush, same rule, over the utility family.
+      if (UTILITY_FAMILY.has(next.name)) lastUtilityHash = location.hash;
       route = next;
     };
     window.addEventListener('hashchange', onChange);

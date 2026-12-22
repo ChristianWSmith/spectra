@@ -13,7 +13,7 @@
   import { createRenderer } from '../replay/renderer.js';
   import { pushWorldToRenderer } from '../replay/world.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
-  import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget } from '../replay/utilitywindow.js';
+  import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget, utilityReplayScreenScale } from '../replay/utilitywindow.js';
   import { normTickRate } from '../fmt.js';
   import { errText } from '../services.js';
 
@@ -28,6 +28,8 @@
 
   let engine = null;
   let renderer = null;
+  // The map's world units per image px (the pack transform's scale): the fixed zoom is derived from it.
+  let mapScale = 1;
   // The camera's follow state: the thrower's slot until the throw, then the utility's flight (no
   // slot followed, the renderer's point follow). followUtility mirrors which of the two is set;
   // null until the first applyFollow, so the thrower is always followed from the start.
@@ -105,7 +107,9 @@
       if (icons) renderer.setIcons(icons);
       renderer.setSlotPresence((s) => s === slot);
       renderer.setCameraPresence((s) => s === slot);
-      renderer.setCameraMode('smart');
+      // The fixed view: free mode at the two-smoke-diameter width (applyZoom), not the smart camera.
+      renderer.setCameraMode('free');
+      mapScale = pack && pack.transform && pack.transform.scale > 0 ? pack.transform.scale : 1;
       const iso = isolateWorld(world, { from: win.from, to: win.to, thrower: String(thrower) });
       pushWorldToRenderer(renderer, iso, null);
       // No flight track for this throw: the thrower stays followed for the whole loop.
@@ -128,10 +132,15 @@
       await tick();
       if (!live || !renderer) return;
       if (stageEl) {
-        ro = new ResizeObserver(() => renderer && renderer.resizeIfChanged());
+        ro = new ResizeObserver(() => {
+          if (!renderer) return;
+          renderer.resizeIfChanged();
+          applyZoom();
+        });
         ro.observe(stageEl);
       }
       renderer.resize();
+      applyZoom();
       engine.play();
     } catch (e) {
       if (!live) return;
@@ -149,6 +158,15 @@
     if (want === followUtility) return;
     followUtility = want;
     engine.setFollow(want ? null : follow.slot);
+  }
+
+  // applyZoom: the view spans two fallback smoke diameters across the canvas width (the width is the
+  // canvas's CSS width; 1920 px gives the exact 1920 / 576 px per world unit). resize() refits the
+  // camera, so this runs after every resize too.
+  function applyZoom() {
+    if (!renderer || !canvasEl) return;
+    const s = utilityReplayScreenScale(canvasEl.clientWidth, mapScale);
+    if (s) renderer.setFreeScreenScale(s);
   }
 
   function toggle() {
@@ -179,9 +197,11 @@
 <style>
   .utility-replay {
     position: relative;
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
-    aspect-ratio: 1 / 1;
-    max-height: 60vh;
+    height: 100%;
+    background: #0A0D12;
   }
   .utility-replay.hidden {
     display: none;

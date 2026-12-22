@@ -272,13 +272,16 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 		COALESCE(CASE WHEN p.kind = 'decoy' THEN (
 			SELECT MIN(d.tick) FROM events d
 			WHERE d.match_id = p.match_id AND d.kind = ? AND d.round = p.round AND d.attacker = p.thrower AND d.tick >= p.throw_tick
-		) END, u.tick)
+		) END, u.tick),
+		COALESCE(ct.name, ''), COALESCE(t.name, ''), m.score_ct, m.score_t,
+		COALESCE(ev.detail_json, ''), COALESCE(dz.zone, '')
 	FROM utility_pins p
-	LEFT JOIN matches m ON m.id = p.match_id
+	LEFT JOIN matches m ON m.id = p.match_id` + matchTeamsJoin + `
 	LEFT JOIN events ev ON ev.match_id = p.match_id AND ev.seq = p.throw_seq AND ev.kind = ?
 	LEFT JOIN utility_events u ON u.match_id = p.match_id AND u.seq = (
 		SELECT MIN(u2.seq) FROM utility_events u2
-		WHERE u2.match_id = p.match_id AND u2.throw_tick = p.throw_tick AND u2.thrower = p.thrower AND u2.kind = p.kind)`
+		WHERE u2.match_id = p.match_id AND u2.throw_tick = p.throw_tick AND u2.thrower = p.thrower AND u2.kind = p.kind)
+	LEFT JOIN event_zones dz ON dz.match_id = p.match_id AND dz.src = 'utility' AND dz.seq = u.seq AND dz.role = 'det'`
 	kinds, err := utilityKindGroup(kind)
 	if err != nil {
 		return nil, err
@@ -328,13 +331,18 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			damage, flashMs      sql.NullInt64
 			affected             sql.NullString
 			detTick              sql.NullInt64
+			detZone              sql.NullString
+			ctName, tName        sql.NullString
+			scoreCT, scoreT      sql.NullInt64
 		)
 		if err := rows.Scan(&r.MatchID, &r.ThrowSeq, &r.ThrowTick, &r.Thrower, &r.ThrowerName, &r.Kind, &r.Map,
 			&r.Round, &r.Zone, &posJSON, &angJSON, &pinnedAt, &matchOK, &evTick, &evAttacker, &evWeapon,
-			&damage, &flashMs, &affected, &detTick); err != nil {
+			&damage, &flashMs, &affected, &detTick, &ctName, &tName, &scoreCT, &scoreT, &r.Detail, &detZone); err != nil {
 			return nil, fmt.Errorf("couldn't load the utility library: %w", err)
 		}
 		r.PinnedAt = pinnedAt
+		r.CtName, r.TName = ctName.String, tName.String
+		r.ScoreCt, r.ScoreT = int(scoreCT.Int64), int(scoreT.Int64)
 		r.Pos = parseFloats(posJSON)
 		r.Ang = parseFloats(angJSON)
 		switch {
@@ -353,6 +361,7 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 				dt := int(detTick.Int64)
 				r.DetTick = &dt
 			}
+			r.DetZone = detZone.String
 		}
 		out = append(out, r)
 	}

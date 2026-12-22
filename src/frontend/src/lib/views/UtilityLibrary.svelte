@@ -1,23 +1,32 @@
 <script>
   // UtilityLibrary: the Utility library view (#/utility-library/<kind>). It lists the grenades the
   // owner pinned from a match's throw log or the heatmap popup, one kind tab per path segment
-  // (flash, smoke, he, fire, decoy; fire is molotov and incendiary). Each pin shows its stored
-  // snapshot; the detonation's damage, blind and affected players are the live join (a dash when
-  // the pin is stale or its match was deleted). Unpin writes through the same toggle as the rows.
+  // (flash, smoke, he, fire, decoy; fire is molotov and incendiary). Each row is the shared grenade
+  // row (UtilLogRow) over the pin's snapshot; the detonation's damage, blind and affected players are
+  // the live join (a dash when the pin is stale or its match was deleted).
+  // The rows follow the shared pin set (utilitypins.svelte.js): a pin or unpin anywhere (this view's
+  // row, the match view's throw log) adds or removes only the affected rows, keyed by matchId:throwSeq,
+  // so the rest of the table is not redrawn.
   // A row click (or Enter / Space) opens the pin in a fullscreen dialog (?pin=<match>:<throw tick>:<thrower>
-  // in the route query): the row's fields in the header, and a Render tab and a Replay tab (the
-  // Replay tab loops the throw in isolation).
+  // in the route query): the pin's fields in the header, and a Replay tab (the throw looped in
+  // isolation) and a Render tab (the first-person still).
+  import { untrack } from 'svelte';
   import * as S from '../strings/index.js';
   import { componentQuery, loadUtilityPins, unpinUtility, errText } from '../services.js';
-  import { refreshUtilPins } from '../utilitypins.svelte.js';
+  import { refreshUtilPins, utilPinSet, utilPinKey, utilPinsLoaded } from '../utilitypins.svelte.js';
   import { DASH, fmtMs, fmtZeroDash } from '../fmt.js';
   import { utilKindLabel } from '../heatkinds.js';
   import { parseJsonArray } from '../helperdefs.js';
   import { UTILITY_KINDS } from '../router.js';
+  import { scoreline } from '../teams.js';
+  import { copyText } from '../clipboard.js';
+  import { pinRowOf, setposCommand } from '../throwfacts.js';
   import HelpButton from '../components/HelpButton.svelte';
   import DataTable from '../components/DataTable.svelte';
   import Dialog from '../components/Dialog.svelte';
   import StatusChip from '../components/StatusChip.svelte';
+  import ThrowChips from '../components/ThrowChips.svelte';
+  import UtilLogRow from '../components/UtilLogRow.svelte';
   import UtilityThrowReplay from '../components/UtilityThrowReplay.svelte';
   import { parsePinQuery, pinQuery } from '../replay/utilitywindow.js';
   import { fetchUtilityStill, throwLookupSql, crouchedOf } from '../utilitystill.js';
@@ -31,6 +40,15 @@
     fire: S.utility.libKindFire,
     decoy: S.utility.libKindDecoy,
   };
+  // The kinds each tab lists (fire is the molotov and incendiary pair): the live set's keys of
+  // another tab's kinds never reload this one.
+  const TAB_KINDS = {
+    flash: ['flash'],
+    smoke: ['smoke'],
+    he: ['he'],
+    fire: ['molotov', 'incendiary'],
+    decoy: ['decoy'],
+  };
   const STATE_LABEL = {
     current: '',
     stale: S.utility.libStateStale,
@@ -42,7 +60,9 @@
   let error = $state('');
   let gen = 0;
 
-  // One generation per read: a stale result never lands, and a kind change re-reads.
+  const activeKind = $derived(UTILITY_KINDS.includes(kind) ? kind : 'flash');
+
+  // One generation per read: a stale result never lands, and a kind change re-reads the whole tab.
   function load(k) {
     const my = ++gen;
     loaded = false;
@@ -52,6 +72,8 @@
         pins = rows;
         error = '';
         loaded = true;
+        // The shared set is the live source the rows follow: read it once here if no surface has.
+        if (!utilPinsLoaded()) refreshUtilPins();
       },
       (e) => {
         if (my !== gen) return;
@@ -61,30 +83,65 @@
     );
   }
   $effect(() => {
-    const k = UTILITY_KINDS.includes(kind) ? kind : 'flash';
+    const k = activeKind;
     load(k);
     return () => {
       gen++;
     };
   });
 
-  // Every row here is pinned, so unpin writes the unpin directly (the toggle decides from the shared
-  // set, which this view does not load, and would send an already-pinned row to pin). The shared set
-  // is re-read after, so the throw log rows agree with the store.
+  // The triple a row is named by in the shared set (utilPinKey), and the row key the table keys on.
+  const tripleOf = (p) => utilPinKey(p.matchId, p.throwTick, p.thrower, p.kind);
+  const rowKeyOf = (p) => p.matchId + ':' + p.throwSeq;
+  const kindOfKey = (key) => key.slice(key.lastIndexOf('|') + 1);
+
+  // The live reconcile: the shared pin set changed. Rows whose pin is gone are removed in place;
+  // when a pin of this tab was added, the tab's rows are read once and only the new rows are
+  // inserted (the kept rows are the same objects, so their table rows are not redrawn). A failed
+  // read leaves the rows as they were.
+  let reGen = 0;
+  function reconcile(k) {
+    if (!loaded || !utilPinsLoaded()) return; // the first load of the tab lands the set itself
+    const keys = utilPinSet();
+    const kept = pins.filter((p) => keys[tripleOf(p)]);
+    if (kept.length !== pins.length) pins = kept;
+    const have = new Set(kept.map(tripleOf));
+    const kinds = TAB_KINDS[k] || [];
+    const added = Object.keys(keys).some((key) => !have.has(key) && kinds.includes(kindOfKey(key)));
+    if (!added) return;
+    const my = ++reGen;
+    const myGen = gen;
+    loadUtilityPins(k).then(
+      (rows) => {
+        if (my !== reGen || myGen !== gen || !loaded) return;
+        const byKey = new Map(pins.map((p) => [rowKeyOf(p), p]));
+        pins = rows.map((r) => byKey.get(rowKeyOf(r)) ?? r);
+      },
+      () => {},
+    );
+  }
+  $effect(() => {
+    utilPinSet(); // tracked: a replaced set (any pin change) runs the reconcile
+    untrack(() => reconcile(activeKind));
+  });
+
+  // Unpin writes the unpin directly (the toggle decides from the shared set, and a row of this tab is
+  // always pinned). The shared set is re-read after, and this view's rows follow it through reconcile.
   function unpin(p) {
     unpinUtility(p.matchId, p.throwTick, p.thrower, p.kind)
-      .then(() => {
-        refreshUtilPins();
-        load(UTILITY_KINDS.includes(kind) ? kind : 'flash');
-      })
+      .then(() => refreshUtilPins())
       .catch((e) => (error = errText(e)));
   }
 
   const affectedCount = (p) => (p.affected == null ? null : parseJsonArray(p.affected).length);
   const zoneCell = (z) => z || DASH;
 
-  const activeKind = $derived(UTILITY_KINDS.includes(kind) ? kind : 'flash');
-  // The popup's pin: the route's triple, matched against the loaded rows of this tab.
+  // The match name as the library names a match: the score line (scoreline, teams.js).
+  const matchNameOf = (p) =>
+    p.state === 'missing'
+      ? DASH
+      : scoreline({ ctName: p.ctName, tName: p.tName, scoreCt: p.scoreCt, scoreT: p.scoreT });
+
   const pinSel = $derived(parsePinQuery(query && query.pin));
   const selected = $derived(
     pinSel
@@ -93,6 +150,7 @@
         ) || null
       : null,
   );
+  const selRow = $derived(selected ? pinRowOf(selected) : null);
   // The replay tab's state: a stale pin's throw changed, a missing pin's match is gone, and an
   // undetonated throw has no window to end on. Only a current, detonated pin plays.
   const replayState = $derived(
@@ -106,21 +164,12 @@
             ? 'undetonated'
             : 'replay',
   );
-  // The Replay tab is the default: the throw's loop is what the popup is for.
+  // The Replay tab is the default and the left tab: the throw's loop is what the popup is for.
   let popTab = $state('replay');
 
   function openPin(p) {
     popTab = 'replay';
     nav(`/utility-library/${activeKind}?pin=${pinQuery(p)}`);
-  }
-  // The row is the open target. Enter and Space open it only when the row itself has focus, so a
-  // key on the match or unpin button does not also open the popup.
-  function rowKey(e, p) {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      openPin(p);
-    }
   }
   function closePin() {
     nav(`/utility-library/${activeKind}`);
@@ -194,6 +243,21 @@
     for (const v of stillCache.values()) URL.revokeObjectURL(v.url);
     stillCache.clear();
   });
+
+  // Save the still: the cached blob URL through a download anchor.
+  function saveStill() {
+    if (!selected || !still || still.key !== selKey || still.status !== 'ready') return;
+    const a = document.createElement('a');
+    a.href = still.url;
+    a.download = `utility-${selected.matchId}-${selected.throwTick}.png`;
+    a.click();
+  }
+
+  // The popup's copy button: the same setpos/setang pair the row's copy button puts on the clipboard.
+  const selCmd = $derived(selRow ? setposCommand(selRow.throw?.pos, selRow.throw?.ang) : null);
+  function copySelected() {
+    if (selCmd) copyText(selCmd).catch((e) => (error = errText(e)));
+  }
 </script>
 
 <div class="view">
@@ -230,67 +294,30 @@
     <DataTable wrapClass="sql-results utility-library-results">
       {#snippet thead()}
         <tr>
-          <th scope="col">{S.utility.colKind}</th>
           <th scope="col">{S.utility.libColMatch}</th>
-          <th scope="col">{S.profiles.thMap}</th>
-          <th scope="col">{S.heatmaps.listColRound}</th>
+          <th scope="col">{S.utility.colKind}</th>
           <th scope="col">{S.utility.colThrower}</th>
-          <th scope="col">{S.utility.colPosition}</th>
           <th scope="col" class="num">{S.utility.colDamage}</th>
           <th scope="col" class="num">{S.utility.colBlind}</th>
           <th scope="col" class="num">{S.utility.colAffected}</th>
-          <th scope="col">{S.utility.libColState}</th>
-          <th scope="col"><span class="sr-only">{S.utility.libUnpin}</span></th>
+          <th scope="col">{S.utility.colDetPosition}</th>
+          <th scope="col">{S.utility.colPosition}</th>
         </tr>
       {/snippet}
       {#snippet tbody()}
-        {#each pins as p (p.matchId + ':' + p.throwSeq)}
-          <tr
-            class="util-row"
-            role="button"
-            tabindex="0"
-            aria-haspopup="dialog"
-            onclick={() => openPin(p)}
-            onkeydown={(e) => rowKey(e, p)}
-          >
-            <td><span class="chip util-kind {p.kind}">{utilKindLabel(p.kind)}</span></td>
-            <td>
-              {#if p.state !== 'missing'}
-                <button
-                  class="btn small ghost"
-                  title={S.utility.libOpenMatch}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    nav(`/match/${p.matchId}`);
-                  }}
-                  >#{p.matchId}</button
-                >
-              {:else}
-                <span class="muted" title={S.utility.libDeletedMatch}>{DASH}</span>
-              {/if}
-            </td>
-            <td class="mono">{p.map || DASH}</td>
-            <td class="mono">{p.round}</td>
-            <td>{p.throwerName || p.thrower || DASH}</td>
-            <td class="muted">{zoneCell(p.zone)}</td>
-            <td class="num">{p.damage == null ? DASH : fmtZeroDash(p.damage, S.utility.unitDamage)}</td>
-            <td class="num">{p.flashMs == null || p.flashMs <= 0 ? DASH : fmtMs(p.flashMs)}</td>
-            <td class="num">{affectedCount(p) == null ? DASH : fmtZeroDash(affectedCount(p), S.utility.unitAffected)}</td>
-            <td class="muted">{STATE_LABEL[p.state] || DASH}</td>
-            <td>
-              <button
-                class="btn small ghost util-unpin"
-                title={S.utility.libUnpinTitle}
-                aria-label={S.utility.libUnpinTitle}
-                onclick={(e) => {
-                  e.stopPropagation();
-                  unpin(p);
-                }}
-              >
-                <span class="codicon codicon-pinned" aria-hidden="true"></span>
-              </button>
-            </td>
-          </tr>
+        {#each pins as p (rowKeyOf(p))}
+          <UtilLogRow
+            r={pinRowOf(p)}
+            matchId={p.matchId}
+            matchName={matchNameOf(p)}
+            matchHref={p.state === 'missing' ? null : `/match/${p.matchId}`}
+            matchNote={STATE_LABEL[p.state] || ''}
+            showTime={false}
+            showPlay={false}
+            onopen={() => openPin(p)}
+            navigate={nav}
+            report={(e) => (error = errText(e))}
+          />
         {/each}
       {/snippet}
     </DataTable>
@@ -311,24 +338,38 @@
             <dd>{utilKindLabel(selected.kind)}</dd>
           </div>
           <div>
+            <dt>{S.utility.libColMatch}</dt>
+            <dd>{matchNameOf(selected)}</dd>
+          </div>
+          <div>
             <dt>{S.utility.colThrower}</dt>
-            <dd>{selected.throwerName || selected.thrower || DASH}</dd>
+            <dd class="utility-pin-thrower">
+              <span>{selected.throwerName || selected.thrower || DASH}</span>
+              <ThrowChips t={selRow.throw} />
+            </dd>
           </div>
           <div>
             <dt>{S.utility.popFieldMap}</dt>
             <dd class="mono">{selected.map || DASH}</dd>
           </div>
           <div>
-            <dt>{S.utility.popFieldRound}</dt>
-            <dd class="mono">{selected.round}</dd>
-          </div>
-          <div>
             <dt>{S.utility.popFieldTick}</dt>
             <dd class="mono">{selected.throwTick}</dd>
           </div>
           <div>
-            <dt>{S.utility.popFieldZone}</dt>
-            <dd>{zoneCell(selected.zone)}</dd>
+            <dt>{S.utility.colPosition}</dt>
+            <dd class="utility-pin-position">
+              <span>{zoneCell(selected.zone)}</span>
+              {#if selCmd}
+                <button class="btn small ghost" title={S.utility.copySetpos} aria-label={S.utility.copySetpos} onclick={copySelected}>
+                  <span class="codicon codicon-copy" aria-hidden="true"></span>
+                </button>
+              {/if}
+            </dd>
+          </div>
+          <div>
+            <dt>{S.utility.colDetPosition}</dt>
+            <dd>{zoneCell(selected.detZone)}</dd>
           </div>
           <div>
             <dt>{S.utility.colDamage}</dt>
@@ -353,50 +394,55 @@
       </header>
       <div class="utility-pin-body">
         {#if NOTICE[replayState]}
-          <p class="muted" role="status">{NOTICE[replayState]()}</p>
+          <p class="muted utility-pin-notice" role="status">{NOTICE[replayState]()}</p>
         {/if}
         <div class="tabs" role="tablist" aria-label={S.utility.libTitle}>
-          <button type="button" role="tab" class="tab" class:active={popTab === 'render'} aria-selected={popTab === 'render'}
-            onclick={() => (popTab = 'render')}>{S.utility.popTabRender}</button>
           <button type="button" role="tab" class="tab" class:active={popTab === 'replay'} aria-selected={popTab === 'replay'}
             onclick={() => (popTab = 'replay')}>{S.utility.popTabReplay}</button>
+          <button type="button" role="tab" class="tab" class:active={popTab === 'render'} aria-selected={popTab === 'render'}
+            onclick={() => (popTab = 'render')}>{S.utility.popTabRender}</button>
         </div>
-        {#if popTab === 'render'}
-          {#if still && still.key === selKey && still.status === 'ready'}
-            <figure class="utility-still">
-              <img class="utility-still-img" src={still.url} alt={S.utility.popStillAlt} />
-              {#if !still.textured}
-                <figcaption class="muted">{S.utility.popStillUntextured}</figcaption>
-              {/if}
-            </figure>
-          {:else if still && still.key === selKey && still.status === 'error'}
-            <p class="error" role="alert">{S.utility.popStillError}</p>
-          {:else}
-            <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
-              <StatusChip block detail={S.utility.popRenderPending} />
-            </div>
+        <div class="utility-pin-pane">
+          {#if popTab === 'render'}
+            {#if still && still.key === selKey && still.status === 'ready'}
+              <figure class="utility-still">
+                <div class="utility-still-frame">
+                  <img class="utility-still-img" src={still.url} alt={S.utility.popStillAlt} />
+                  <svg class="utility-still-cross" width="24" height="24" viewBox="0 0 24 24" aria-label={S.utility.crosshairTitle} role="img">
+                    <path d="M0 12H8M16 12H24M12 0V8M12 16V24" stroke="rgb(0,255,0)" stroke-width="1" fill="none" shape-rendering="crispEdges" />
+                  </svg>
+                  <button type="button" class="btn primary utility-still-save" title={S.utility.saveStillTitle} onclick={saveStill}>
+                    <span class="codicon codicon-save" aria-hidden="true"></span>{S.utility.save}
+                  </button>
+                </div>
+                {#if !still.textured}
+                  <figcaption class="muted">{S.utility.popStillUntextured}</figcaption>
+                {/if}
+              </figure>
+            {:else if still && still.key === selKey && still.status === 'error'}
+              <p class="error" role="alert">{S.utility.popStillError}</p>
+            {:else}
+              <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
+                <StatusChip block detail={S.utility.popRenderPending} />
+              </div>
+            {/if}
+          {:else if replayState === 'replay'}
+            {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
+              <UtilityThrowReplay
+                matchId={selected.matchId}
+                throwTick={selected.throwTick}
+                detTick={selected.detTick}
+                thrower={selected.thrower}
+              />
+            {/key}
           {/if}
-        {:else if replayState === 'replay'}
-          {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
-            <UtilityThrowReplay
-              matchId={selected.matchId}
-              throwTick={selected.throwTick}
-              detTick={selected.detTick}
-              thrower={selected.thrower}
-            />
-          {/key}
-        {/if}
+        </div>
       </div>
     {/if}
   </Dialog>
 </div>
 
 <style>
-  .util-unpin {
-    color: var(--accent);
-    background: var(--accent-12);
-    box-shadow: inset 0 0 0 1px var(--accent-40);
-  }
   :global(.utility-library-results tbody tr) {
     cursor: pointer;
   }
@@ -427,25 +473,62 @@
     flex: 0 0 auto;
     margin-left: auto;
   }
+  .utility-pin-thrower,
+  .utility-pin-position {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .utility-pin-notice {
+    flex: 0 0 auto;
+    margin: 0 0 0.5rem;
+  }
   .utility-still-pending {
     display: flex;
     justify-content: center;
     padding: 2rem 0;
   }
+  /* The Render pane fills the popup's height: the figure is a flex column, the frame takes the rest
+     and the still (object-fit contain) centres in it, so the crosshair at the frame's centre is the
+     still's centre. */
   .utility-still {
     margin: 0;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
     display: flex;
     flex-direction: column;
-    align-items: center;
     gap: 0.5rem;
   }
-  .utility-still-img {
-    display: block;
+  .utility-still-frame {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
-    height: calc(100vh - 16rem);
-    object-fit: contain;
     background: var(--bg-deep, #000);
     border-radius: 4px;
+    overflow: hidden;
+  }
+  .utility-still-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .utility-still-cross {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    overflow: visible;
+  }
+  .utility-still-save {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
   }
   .utility-pin-fields {
     flex: 1 1 auto;
@@ -467,10 +550,21 @@
   .utility-pin-fields dd {
     margin: 0;
   }
+  /* The body is a flex column: the notice and the tabs keep their height, the pane below takes the
+     rest (both tabs fill the vertical space). */
   .utility-pin-body {
     flex: 1 1 auto;
     min-height: 0;
-    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     padding: 1rem 1.25rem;
+  }
+  .utility-pin-pane {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
   }
 </style>
