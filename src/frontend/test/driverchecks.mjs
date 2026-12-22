@@ -1903,6 +1903,10 @@ export const EXPECTED = {
   // point with no shots). A plain run measures 44 ok lines, exit 0, no FAIL/UNCAUGHT.
   'utility-replay-audio.dom.mjs': 44,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
+  // export-video.dom.mjs (new, 2026-12-22, the Export video settings popup): 53 — the replay
+  // button wiring (source pins), the loop/span defaults, the Start payload per control, the
+  // validation block, reopen resets, Cancel/Escape, no rendering started by the dialog, and the detached copy.
+  'export-video.dom.mjs': 53,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
