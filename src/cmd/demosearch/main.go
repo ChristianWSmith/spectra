@@ -118,28 +118,41 @@ func selectRows(em *models.ExtractedMatch, f filter, kind string) result {
 }
 
 // writeText prints the selected rows as aligned text, one section per kind.
-func writeText(w io.Writer, r result) {
+func writeText(w io.Writer, r result) error {
 	if len(r.Sounds) > 0 {
-		fmt.Fprintf(w, "== sounds (%d) ==\n", len(r.Sounds))
+		if _, err := fmt.Fprintf(w, "== sounds (%d) ==\n", len(r.Sounds)); err != nil {
+			return err
+		}
 		for _, s := range r.Sounds {
-			fmt.Fprintf(w, "tick=%-8d round=%-3d %-40s kind=%s material=%s team=%s steam=%s\n",
-				s.Tick, s.Round, s.Name, s.Kind, s.Material, s.Team, s.SteamID)
+			if _, err := fmt.Fprintf(w, "tick=%-8d round=%-3d %-40s kind=%s material=%s team=%s steam=%s\n",
+				s.Tick, s.Round, s.Name, s.Kind, s.Material, s.Team, s.SteamID); err != nil {
+				return err
+			}
 		}
 	}
 	if len(r.Events) > 0 {
-		fmt.Fprintf(w, "== events (%d) ==\n", len(r.Events))
+		if _, err := fmt.Fprintf(w, "== events (%d) ==\n", len(r.Events)); err != nil {
+			return err
+		}
 		for _, e := range r.Events {
-			fmt.Fprintf(w, "tick=%-8d round=%-3d %-24s attacker=%s victim=%s weapon=%s\n",
-				e.Tick, e.Round, e.Name, e.Attacker, e.Victim, e.Weapon)
+			if _, err := fmt.Fprintf(w, "tick=%-8d round=%-3d %-24s attacker=%s victim=%s weapon=%s\n",
+				e.Tick, e.Round, e.Name, e.Attacker, e.Victim, e.Weapon); err != nil {
+				return err
+			}
 		}
 	}
 	if len(r.Generic) > 0 {
-		fmt.Fprintf(w, "== generic (%d) ==\n", len(r.Generic))
+		if _, err := fmt.Fprintf(w, "== generic (%d) ==\n", len(r.Generic)); err != nil {
+			return err
+		}
 		for _, g := range r.Generic {
-			fmt.Fprintf(w, "tick=%-8d round=%-3d %-32s who=%s payload=%s\n",
-				g.Tick, g.Round, g.Name, g.Who, g.Payload)
+			if _, err := fmt.Fprintf(w, "tick=%-8d round=%-3d %-32s who=%s payload=%s\n",
+				g.Tick, g.Round, g.Name, g.Who, g.Payload); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // openDemo returns a reader over the raw demo bytes, decompressing a zstd
@@ -172,7 +185,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	kind := fs.String("kind", "all", "row kinds to print: sounds|events|generic|all")
 	asJSON := fs.Bool("json", false, "print one JSON document instead of text")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: demosearch [-name substr] [-from tick] [-to tick] [-kind sounds|events|generic|all] [-json] <demo.dem|demo.dem.zst>")
+		_, _ = fmt.Fprintln(stderr, "usage: demosearch [-name substr] [-from tick] [-to tick] [-kind sounds|events|generic|all] [-json] <demo.dem|demo.dem.zst>")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -202,8 +215,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(res)
 	}
-	writeText(stdout, res)
-	return nil
+	return writeText(stdout, res)
 }
 
 func main() {

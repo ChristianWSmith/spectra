@@ -72,7 +72,7 @@ func TestRenderEmptySceneIsSky(t *testing.T) {
 	}
 	top := img.RGBAAt(0, 0)
 	bot := img.RGBAAt(0, 35)
-	if !(top.B > top.R && bot.R > top.R) {
+	if top.B <= top.R || bot.R <= top.R {
 		t.Fatalf("sky top %v bottom %v, want a blue-to-pale gradient", top, bot)
 	}
 }
