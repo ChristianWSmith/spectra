@@ -2011,13 +2011,23 @@ console.log('G2. StatusChip at high percent: the label shows and the sheen runs'
       hi.querySelector('.chip-bar-fill')?.style.width === '97%',
     hi.innerHTML.slice(0, 200),
   );
-  const full = mountChip({ status: 'parsing', progress: 1, stage: 'analyze' });
+  // The stage label at 100% is checked on a stage that keeps its own name at 100%. Analyze at 100%
+  // is the post-analysis dwell and reads "finishing" (checked just below).
+  const full = mountChip({ status: 'parsing', progress: 1, stage: 'store' });
   check(
     'inline at 100%: the stage label still shows on the left (no number), the sheen still rides',
     !full.querySelector('.chip-pct') &&
-      full.querySelector('.chip.status')?.textContent.trim().startsWith('analyzing') &&
+      full.querySelector('.chip.status')?.textContent.trim().startsWith('saving') &&
       !!full.querySelector('.chip-bar-sheen'),
     full.innerHTML.slice(0, 200),
+  );
+  const dwell = mountChip({ status: 'parsing', progress: 1, stage: 'analyze' });
+  check(
+    'inline analyze at 100%: the dwell reads finishing (no analyzing at a full bar), no number',
+    !dwell.querySelector('.chip-pct') &&
+      dwell.querySelector('.chip.status')?.textContent.trim().startsWith('finishing') &&
+      !dwell.querySelector('.chip.status')?.textContent.includes('analyzing'),
+    dwell.innerHTML.slice(0, 200),
   );
   const hiBlock = mountChip({ block: true, progress: 0.97, stage: 'store', detail: 'Saving the match' });
   const hiRing = hiBlock.querySelector('.chip-block .chip-ring');
@@ -3549,6 +3559,77 @@ console.log('S3. import-dir row hands over to the library row with no gap');
   bindings.LibraryService.ListJobs = prevJobs3;
   bindings.handlers.ListMatchesPage = prevList3;
   bindings.handlers.ImportPaths = prevImport3;
+}
+
+// Section T: a job row reads its live point over the stale list. The copy point shows the copy stage
+// (not the list's queued), the analyze pass's 100% point reads "finishing" (no percent), and that
+// point holds through the job-done event while the post-done list still shows the job running (no
+// fallback to the pre-done stage). A terminal list then settles the row.
+console.log('T. job row: live point over the stale list, held past job-done, finishing at analyze 100%');
+{
+  services.invalidate();
+  viewstate.resetViewState();
+  const tPath = '/imports/live.dem';
+  let tJobs = [];
+  const prevJobsT = bindings.LibraryService.ListJobs;
+  const prevListT = bindings.handlers.ListMatchesPage;
+  bindings.LibraryService.ListJobs = () => Promise.resolve(tJobs);
+  bindings.handlers.ListMatchesPage = (q, sk, d, after, limit) => pageOf([], after, limit);
+  const tTarget = document.createElement('div');
+  document.body.appendChild(tTarget);
+  const tInst = mount(mod.default, { target: tTarget, props: { query: {} } });
+  const tRows = () => [...(matchTableIn(tTarget)?.querySelectorAll('tbody tr:not(.lib-skel)') || [])];
+  const tChip = () => tRows()[0]?.querySelector('.lib-status-col')?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const tSettle = async (cond) => {
+    const t0 = Date.now();
+    while (!cond() && Date.now() - t0 < 2000) await sleep(20);
+  };
+  const tJob = (over) => ({
+    id: 93,
+    kind: 'import',
+    path: tPath,
+    status: 'queued',
+    progress: 0,
+    stage: 'queued',
+    error: '',
+    matchId: 0,
+    createdAt: '2026-01-05T00:00:13Z',
+    startedAt: null,
+    finishedAt: null,
+    ...over,
+  });
+  tJobs = [tJob({})];
+  fire('spectra:library-changed');
+  await tSettle(() => tRows().length === 1);
+
+  // A live copy point while the list still says queued: the row names the copy, never "queued".
+  fire('spectra:job-progress', { jobId: 93, stage: 'copy', progress: 0.1, stagePoint: 0.5, matchId: 0 });
+  await sleep(40);
+  check('live copy point: the row names the copy stage, not the list\'s queued', tChip().includes('copying') && !tChip().includes('queued'), tChip());
+
+  // The analyze pass's final point: "finishing", never "analyzing" at a full bar, no percent.
+  fire('spectra:job-progress', { jobId: 93, stage: 'analyze', progress: 0.99, stagePoint: 1, matchId: 42 });
+  await sleep(40);
+  check('analyze at 100%: the row reads finishing, not analyzing', tChip().includes('finishing') && !tChip().includes('analyzing'), tChip());
+  check('analyze at 100%: no percent beside the finishing label', !/\d+%/.test(tChip()), tChip());
+
+  // job-done drops the live point from the store; the post-done list read has not landed yet and
+  // still shows the job running at its parse stage (stale). The row keeps the finishing point.
+  tJobs = [tJob({ status: 'running', stage: 'parse', progress: 0.3 })];
+  fire('spectra:job-done', { jobId: 93, matchId: 42, status: 'done', error: '' });
+  await sleep(60);
+  check('after job-done with a stale list: the row keeps finishing, no fallback to the stored parse', tChip().includes('finishing') && !tChip().includes('reading demo'), tChip());
+
+  // The post-done list lands terminal: the retained point settles and the row no longer shows finishing.
+  tJobs = [tJob({ status: 'done', stage: 'done', progress: 1, matchId: 42 })];
+  fire('spectra:job-done', { jobId: 93, matchId: 42, status: 'done', error: '' });
+  await sleep(80);
+  check('a terminal list settles the row: the finishing point is dropped', !tChip().includes('finishing'), tChip());
+
+  await unmount(tInst);
+  tTarget.remove();
+  bindings.LibraryService.ListJobs = prevJobsT;
+  bindings.handlers.ListMatchesPage = prevListT;
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

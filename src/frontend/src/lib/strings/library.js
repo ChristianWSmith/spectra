@@ -22,6 +22,9 @@ export const library = {
   // Import progress stage labels (StatusChip). Chip text, so lowercase.
   stageSidecar: 'writing replay files',
   stageDetails: 'writing details',
+  // The analyze pass is done and the import is being finished (the replay is marked
+  // ready, then the job closes). Shown in place of "analyzing" at 100%.
+  stageFinishing: 'finishing',
 
   // Library — the match list, its filters and the import-dirs panel
   title: 'Library',

@@ -41,6 +41,7 @@
   import { createImportNotice } from '../importnotice.js';
   import StatusChip from '../components/StatusChip.svelte';
   import { deriveLibraryRows, nextHeld, inFlightIds } from '../libraryrows.js';
+  import { liveJobView, retainFinished, settleFinished } from '../jobview.js';
   import {
     PROBLEMS_PREF,
     problemEntries,
@@ -105,6 +106,12 @@
   let inFlightPrev = new Set();
   let jobsApplied = 0; // sequence of jobs replies; a page request records it to order itself against them
   let jobProgress = $state(new Map()); // jobId -> latest progress payload
+  // A job's last live point after spectra:job-done drops it from jobProgress: the jobs list
+  // still shows the job in flight until the post-done read lands (jobview.js). Plain mirrors
+  // (livePts, finishedPts) are read by the subscription, which runs inside the mount effect.
+  let livePts = new Map();
+  let finishedPts = new Map();
+  let finishedLive = $state(new Map());
   // First-paint gates for the empty state — the loading ladder's rung 3
   // (the bare fallback: a centered spinner with its details text
   // underneath, TRANSIENT by the State-placement rule: never seeded,
@@ -379,6 +386,8 @@
     inFlightPrev = inFlightIds(next);
     jobsApplied++;
     jobs = next;
+    finishedPts = settleFinished(finishedPts, next);
+    finishedLive = finishedPts;
     applyRows();
   }
   function setMatches(rows, issued, resetPins = false) {
@@ -428,7 +437,12 @@
         if (live) error = errText(e);
       });
     const offs = [
-      subscribeJobProgress((snap) => (jobProgress = snap)),
+      subscribeJobProgress((snap) => {
+        finishedPts = retainFinished(finishedPts, livePts, snap);
+        finishedLive = finishedPts;
+        livePts = snap;
+        jobProgress = snap;
+      }),
       // Scan progress (spectra:scan-progress): the import-dir panel's ONE
       // StatusChip rides this — progress 0 = the walk phase's indeterminate
       // spinner, a real fraction while the backend hashes. Pure progress:
@@ -525,16 +539,11 @@
     setPref(PROBLEMS_PREF, next).catch((e) => (error = errText(e)));
   }
 
+  // The row's job: the list's job overlaid with its live point (jobview.js liveJobView). After
+  // job-done the retained point stands until the list settles the job.
   function jobView(j) {
     const live = jobProgress.get(j.id);
-    return live
-      ? {
-          ...j,
-          stage: live.stage || j.stage,
-          progress: live.progress ?? j.progress,
-          stagePoint: live.stagePoint,
-        }
-      : j;
+    return live ? liveJobView(j, live) : liveJobView(j, finishedLive.get(j.id), true);
   }
 
   // The row chip's bar is the job's stage-local point (StagePoint restarts at
@@ -1266,7 +1275,7 @@
               <td class="lib-status-col">
                 {#if !m}
                   <StatusChip
-                    status={jobChipStatus(row.job)}
+                    status={jobChipStatus(live)}
                     progress={activeJob ? rowBarPoint(live) : null}
                     stage={activeJob ? live.stage : ''}
                     title={row.job.error || ''}

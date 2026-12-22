@@ -154,15 +154,28 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // models.JobCeiling until the job's done event writes 1. Points are written to
 // the jobs row (store.UpdateJobProgress only touches a running job, so a point
 // racing a Cancel cannot resurrect it) and announced as spectra:job-progress.
+//
+// Every write runs under mu, so the writes of one job leave in the order they
+// were decided, including a trailing write fired by the throttle's timer.
 type progressReporter struct {
 	mu        sync.Mutex
 	im        *Importer
 	jobID     int64
-	matchID   int64
+	matchID   int64 // 0 until the import's match row exists (setMatch)
 	plan      map[string]models.StageRange
 	lastNano  int64
 	lastPct   float64 // the job-wide point: monotone for the whole job
 	tickStage string  // stage a byte tick was last emitted for
+	// interval overrides progressMinInterval (a test seam); zero means the default.
+	interval time.Duration
+	// trailing is the latest byte point the throttle dropped. It is written
+	// once the interval has passed (trailTimer), or ahead of the next stage
+	// write, so the bar always lands on the true latest point of a stage.
+	trailing   bool
+	trailStage string
+	trailFrac  float64
+	trailTimer *time.Timer
+	closed     bool
 }
 
 // setPlan installs the stage layout for this job: copies says whether the
@@ -171,6 +184,14 @@ type progressReporter struct {
 func (r *progressReporter) setPlan(copies bool) {
 	r.mu.Lock()
 	r.plan = models.StageRanges(copies)
+	r.mu.Unlock()
+}
+
+// setMatch records the match id once the import's match row exists, so every
+// later write carries it. The job id stays the row key.
+func (r *progressReporter) setMatch(matchID int64) {
+	r.mu.Lock()
+	r.matchID = matchID
 	r.mu.Unlock()
 }
 
@@ -191,13 +212,38 @@ func (r *progressReporter) mapPoint(stage string, frac float64) float64 {
 	return r.lastPct
 }
 
+// throttle is the byte-tick interval in force for this reporter.
+func (r *progressReporter) throttle() time.Duration {
+	if r.interval > 0 {
+		return r.interval
+	}
+	return progressMinInterval
+}
+
+// write maps and writes one point. Callers hold r.mu.
+func (r *progressReporter) write(stage string, frac float64) {
+	pct := r.mapPoint(stage, frac)
+	r.im.writeProgress(r.jobID, r.matchID, stage, pct, clampUnit(frac))
+}
+
+// flushTrailingLocked writes the dropped byte point, if one is waiting, ahead
+// of a newer write, so a stage never ends short of its last sampled point.
+// Callers hold r.mu.
+func (r *progressReporter) flushTrailingLocked() {
+	if !r.trailing {
+		return
+	}
+	r.trailing = false
+	r.write(r.trailStage, r.trailFrac)
+}
+
 // emit records a stage transition (or a forced point) at the stage's own frac.
 func (r *progressReporter) emit(stage string, frac float64) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.flushTrailingLocked()
 	r.lastNano = time.Now().UnixNano()
-	pct := r.mapPoint(stage, frac)
-	r.mu.Unlock()
-	r.im.writeProgress(r.jobID, r.matchID, stage, pct, clampUnit(frac))
+	r.write(stage, frac)
 }
 
 // progress is the analyze pass's fraction callback. Intermediate fractions take
@@ -212,19 +258,63 @@ func (r *progressReporter) progress(stage string, frac float64) {
 }
 
 // tick records a byte-derived point, throttled per stage (the first tick
-// of a stage is not).
+// of a stage is not). A dropped tick is kept as the trailing point and armed
+// for a write once the interval has passed.
 func (r *progressReporter) tick(stage string, frac float64) {
 	now := time.Now().UnixNano()
 	r.mu.Lock()
-	if r.tickStage == stage && now-r.lastNano < int64(progressMinInterval) {
-		r.mu.Unlock()
+	defer r.mu.Unlock()
+	if r.tickStage == stage && now-r.lastNano < int64(r.throttle()) {
+		if !r.closed {
+			r.trailing, r.trailStage, r.trailFrac = true, stage, frac
+			r.armTrailLocked(now)
+		}
 		return
 	}
+	r.trailing = false
 	r.tickStage = stage
 	r.lastNano = now
-	pct := r.mapPoint(stage, frac)
-	r.mu.Unlock()
-	r.im.writeProgress(r.jobID, r.matchID, stage, pct, clampUnit(frac))
+	r.write(stage, frac)
+}
+
+// armTrailLocked starts the trailing write's timer when none is pending: it
+// fires when the interval since the last write has passed. Callers hold r.mu.
+func (r *progressReporter) armTrailLocked(now int64) {
+	if r.trailTimer != nil {
+		return
+	}
+	wait := time.Duration(r.lastNano + int64(r.throttle()) - now)
+	if wait < 0 {
+		wait = 0
+	}
+	r.trailTimer = time.AfterFunc(wait, r.fireTrailing)
+}
+
+// fireTrailing is the trailing timer's body: it writes the waiting point, if a
+// later write has not already taken it.
+func (r *progressReporter) fireTrailing() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.trailTimer = nil
+	if !r.trailing || r.closed {
+		return
+	}
+	r.trailing = false
+	r.lastNano = time.Now().UnixNano()
+	r.write(r.trailStage, r.trailFrac)
+}
+
+// close ends the reporter with its job: a waiting trailing point is dropped
+// and no timer fires after it, so no progress event follows the job's end.
+func (r *progressReporter) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed = true
+	r.trailing = false
+	if r.trailTimer != nil {
+		r.trailTimer.Stop()
+		r.trailTimer = nil
+	}
 }
 
 // clampUnit clamps a stage-local point to 0..1.
@@ -855,6 +945,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	copyOn := im.copyOn()
 	rep := &progressReporter{im: im, jobID: jobID, matchID: matchID}
 	rep.setPlan(copyOn)
+	defer rep.close()
 
 	// Hash the file as it sits on disk (compressed bytes for .zst) — the
 	// first stage with determinate progress (bytes read ÷ file size).
@@ -995,6 +1086,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			im.failJob(jobID, matchID, models.StageStore, err.Error(), false) // frame: see the StageStore note above
 			return
 		}
+		rep.setMatch(matchID) // every point from here on carries the match id
 		// The import's row exists now and its job points at it: announce it, so
 		// the list hands the import from its pending row to its match row in
 		// one refresh instead of showing it twice or not at all until parse.
@@ -1398,7 +1490,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.afterImport(matchID)
 	}
 
-	rep.emit(models.StageAnalyze, 1)
+	// The analyze pass's own final point (rep.progress, from the compute
+	// callback's 1) is the job's one 100% analyze write; the dwell after it
+	// until job done is the post-analysis work, shown as "finishing".
 	if err := im.st.UpdateJob(jobID, models.JobDone, models.StageDone, 1, ""); err != nil {
 		terminalWrite("job done", jobID, matchID, models.StageDone, err)
 	}
