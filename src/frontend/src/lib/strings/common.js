@@ -27,6 +27,7 @@ export const common = {
   chipViewMaps: 'maps view', // a component the user placed on the maps view
   // docs popup (DocsPopup.svelte — routed at merge, strings Stage 1 ∥ docs wave)
   closeHelp: 'Close help',
+  closeLabel: 'Close', // a fullscreen popup's close button: title + aria-label
   tocLabel: 'Contents',
   guideTabsLabel: 'Guide tabs', // the strip's aria-label (div.tabs[role=tablist])
   searchSections: 'Search', // header input: placeholder + aria-label
