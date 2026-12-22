@@ -812,7 +812,9 @@ export const reportsBuilderSections = [
 The **left panel** lists every template with its title and a **scope** chip, *match*, *profile* or *map*. A built-in or plugin template
 shows a marker naming its origin. **New** starts a fresh template. The search box matches titles, and the **Filters** dropdown groups
 **Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button. Deleting a template asks you to confirm first.
-Switching to another template while your edits are unsaved asks you to confirm first.`,
+Switching to another template while your edits are unsaved asks you to confirm first.
+
+**Built-in templates are edited in place.** Change a built-in's **Template body** and **Save** keeps the edit. **Restore to default** undoes it and brings the shipped text back.`,
   },
   {
     id: 'reports-editor',
@@ -859,7 +861,9 @@ groups **Origin** (built-in, yours and plugin, as the metric and template lists 
 Switching to another component while your edits are unsaved asks you to confirm first.
 
 A component that a view uses wears a **match view** or **profile view** chip, in the list and in the editor. A built-in wears a **built-in** chip,
-and an edited built-in wears an **edited** chip.`,
+and an edited built-in wears an **edited** chip.
+
+**Built-in components are edited in place.** Change a built-in's source and **Save** keeps the edit. **Restore to default** undoes it and brings the shipped version back. It sits beside **Use as my…**.`,
   },
   {
     id: 'component-builtins',
