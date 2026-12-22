@@ -1859,6 +1859,10 @@ export const EXPECTED = {
   // 15 → 74 (utility sound popup): the popup volume and mute control's persistence (7 checks)
   // and the rest of the harness's checks (a plain run: 74 ok lines, exit 0, no FAIL/UNCAUGHT).
   'utility-library.dom.mjs': 74,
+  // utility-chips (2026-12-21, the throw chips): NEW at 23 — ThrowChips on its own across the throw
+  // states (stance, strength, jump, the speed bands, the direction glyph and its title), and the match
+  // view's UtilLogRow rendering the same chips for each state (a plain run: 23 ok lines, exit 0).
+  'utility-chips.dom.mjs': 23,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
