@@ -187,7 +187,7 @@ func isTempName(name string) bool {
 func (m *Manager) Sweep() (int, error) {
 	entries, err := os.ReadDir(m.cfg.Dir)
 	if err != nil {
-		return 0, fmt.Errorf("export: sweep: %w", err)
+		return 0, fmt.Errorf("could not clear leftover export files: %w", err)
 	}
 	removed := 0
 	var firstErr error
@@ -197,7 +197,7 @@ func (m *Manager) Sweep() (int, error) {
 		}
 		if err := os.Remove(filepath.Join(m.cfg.Dir, e.Name())); err != nil {
 			if firstErr == nil {
-				firstErr = fmt.Errorf("export: sweep %s: %w", e.Name(), err)
+				firstErr = fmt.Errorf("could not clear leftover export file %s: %w", e.Name(), err)
 			}
 			continue
 		}
