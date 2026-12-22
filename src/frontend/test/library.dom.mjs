@@ -3632,6 +3632,75 @@ console.log('T. job row: live point over the stale list, held past job-done, fin
   bindings.handlers.ListMatchesPage = prevListT;
 }
 
+// Section U: the row follows its live stage and the newest point. A list row still saying running
+// while the live stage is queued reads the running chip word (parsing), never "waiting". A stage
+// with no bar of its own (analyze_wait) keeps its own label. Successive points on one stage show
+// the newest value (the bar catches up, it does not stick at the first point it drew).
+console.log('U. job row: status follows the live stage, the newest point shows, stage labels hold');
+{
+  services.invalidate();
+  viewstate.resetViewState();
+  const uPath = '/imports/follow.dem';
+  let uJobs = [];
+  const prevJobsU = bindings.LibraryService.ListJobs;
+  const prevListU = bindings.handlers.ListMatchesPage;
+  bindings.LibraryService.ListJobs = () => Promise.resolve(uJobs);
+  bindings.handlers.ListMatchesPage = (q, sk, d, after, limit) => pageOf([], after, limit);
+  const uTarget = document.createElement('div');
+  document.body.appendChild(uTarget);
+  const uInst = mount(mod.default, { target: uTarget, props: { query: {} } });
+  const uRows = () => [...(matchTableIn(uTarget)?.querySelectorAll('tbody tr:not(.lib-skel)') || [])];
+  const uChip = () => uRows()[0]?.querySelector('.lib-status-col')?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const uSettle = async (cond) => {
+    const t0 = Date.now();
+    while (!cond() && Date.now() - t0 < 2000) await sleep(20);
+  };
+  uJobs = [
+    {
+      id: 94,
+      kind: 'import',
+      path: uPath,
+      status: 'running',
+      progress: 0.2,
+      stage: 'parse',
+      error: '',
+      matchId: 0,
+      createdAt: '2026-01-05T00:00:14Z',
+      startedAt: '2026-01-05T00:00:15Z',
+      finishedAt: null,
+    },
+  ];
+  fire('spectra:library-changed');
+  await uSettle(() => uRows().length === 1);
+
+  // The list says running; the live stage is queued (the job has not started its copy yet).
+  fire('spectra:job-progress', { jobId: 94, stage: 'queued', progress: 0, stagePoint: 0, matchId: 0 });
+  await sleep(40);
+  check('running list row with a live queued stage reads parsing, not waiting', uChip().includes('parsing') && !uChip().includes('waiting'), uChip());
+
+  // Two successive points on the copy stage: the newest one shows (70%), not the first (20%).
+  fire('spectra:job-progress', { jobId: 94, stage: 'copy', progress: 0.1, stagePoint: 0.2, matchId: 0 });
+  await sleep(30);
+  fire('spectra:job-progress', { jobId: 94, stage: 'copy', progress: 0.3, stagePoint: 0.7, matchId: 0 });
+  await sleep(40);
+  check('the newest point shows: 70% after 20% on the same stage', uRows()[0]?.querySelector('.chip-pct')?.textContent.trim() === '70%', uChip());
+
+  // analyze_wait has no bar of its own in the list: its label holds at a zero point.
+  fire('spectra:job-progress', { jobId: 94, stage: 'analyze_wait', progress: 0.9, stagePoint: 0, matchId: 0 });
+  await sleep(40);
+  check('analyze_wait at a zero point keeps its own label (analysis queued)', uChip().includes('analysis queued'), uChip());
+
+  fire('spectra:job-done', { jobId: 94, matchId: 0, status: 'cancelled', error: '' });
+  uJobs = [{ ...uJobs[0], status: 'cancelled', stage: 'parse', progress: 0.3, finishedAt: '2026-01-05T00:01:00Z' }];
+  fire('spectra:library-changed');
+  await sleep(80);
+
+  await unmount(uInst);
+  uTarget.remove();
+  bindings.LibraryService.ListJobs = prevJobsU;
+  bindings.handlers.ListMatchesPage = prevListU;
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);
