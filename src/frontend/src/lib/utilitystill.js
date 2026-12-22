@@ -54,9 +54,10 @@ export function crouchedOf(res) {
   return parseThrow(json)?.crouch === true;
 }
 
-// fetchUtilityStill: { url, textured } for a pin row. url is an object URL the caller owns (revoke it).
-// textured is false when the server drew the untextured fallback (no CS2 install). Throws on a non-OK
-// status or an abort; an aborted call never creates an object URL.
+// fetchUtilityStill: { url, blob, textured } for a pin row. url is an object URL the caller owns (revoke
+// it); blob is the same PNG bytes, kept for the native save (an anchor download is silent in the desktop
+// webview). textured is false when the server drew the untextured fallback (no CS2 install). Throws on a
+// non-OK status or an abort; an aborted call never creates an object URL.
 export async function fetchUtilityStill(pin, signal, opts) {
   const res = await fetch(stillUrl(pin, opts), { signal });
   if (!res.ok) throw new Error(`utility still: HTTP ${res.status}`);
@@ -64,6 +65,7 @@ export async function fetchUtilityStill(pin, signal, opts) {
   if (signal && signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
   return {
     url: URL.createObjectURL(blob),
+    blob,
     textured: res.headers.get('X-Utility-Still-Textured') !== 'false',
   };
 }

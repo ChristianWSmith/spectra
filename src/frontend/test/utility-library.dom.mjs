@@ -355,6 +355,31 @@ const saveBtn = dialog() && dialog().querySelector('.utility-still-save');
 check('the Save button shows a save codicon before its "Save" label',
   saveBtn && saveBtn.firstElementChild && saveBtn.firstElementChild.classList.contains('codicon-save') && saveBtn.textContent.trim() === 'Save',
   saveBtn ? saveBtn.textContent : 'no save button');
+// Save goes through the native dialog (SaveFile picks the path, WriteFile lands the PNG bytes as base64),
+// never an anchor download. The default name carries the thrower, so two pins at one tick do not collide.
+const dialogSvc = bindings.DialogService;
+dialogSvc.SaveFile = (name, exts) => {
+  bindings.calls.push({ method: 'SaveFile', args: [name, exts] });
+  return Promise.resolve('/out/' + name);
+};
+dialogSvc.WriteFile = (path, data) => {
+  bindings.calls.push({ method: 'WriteFile', args: [path, data] });
+  return Promise.resolve();
+};
+const saveBefore = bindings.callCount('SaveFile');
+const writeBefore = bindings.callCount('WriteFile');
+clickEl(saveBtn);
+await settle();
+const saveCall = bindings.calls.filter((c) => c.method === 'SaveFile').pop();
+const writeCall = bindings.calls.filter((c) => c.method === 'WriteFile').pop();
+check('Save opens the native save dialog once with the default still name and a PNG filter',
+  bindings.callCount('SaveFile') === saveBefore + 1 &&
+    saveCall.args[0] === `utility-7-500-${THROWER}.png` && JSON.stringify(saveCall.args[1]) === '["png"]',
+  JSON.stringify(saveCall && saveCall.args));
+check('Save writes the still bytes (non-empty base64) to the chosen path',
+  bindings.callCount('WriteFile') === writeBefore + 1 && writeCall.args[0] === `/out/utility-7-500-${THROWER}.png` &&
+    typeof writeCall.args[1] === 'string' && writeCall.args[1].length > 0,
+  JSON.stringify(writeCall && writeCall.args));
 check('a textured still shows no untextured note', dialog() && !dialog().textContent.includes('Drawn without textures'));
 check('the progress indicator is gone once the still is in', dialog() && dialog().querySelector('.utility-still-pending') === null);
 clickEl(tabButton('Replay'));

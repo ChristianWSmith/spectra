@@ -15,6 +15,7 @@
   import { componentQuery, loadUtilityPins, unpinUtility, errText } from '../services.js';
   import { refreshUtilPins, utilPinSet, utilPinKey, utilPinsLoaded } from '../utilitypins.svelte.js';
   import { DASH } from '../fmt.js';
+  import { downloadBlob } from '../download.js';
   import { utilRowCells } from '../utilcells.js';
   import { UTILITY_KINDS } from '../router.js';
   import { scoreline } from '../teams.js';
@@ -183,7 +184,7 @@
   const pinKey = (p) => p.matchId + ':' + p.throwTick + ':' + p.thrower;
   const selKey = $derived(selected ? pinKey(selected) : null);
   const stillCache = new Map(); // pinKey -> { url, textured }
-  let still = $state(null); // { key, status: 'ready' | 'error', url?, textured? }
+  let still = $state(null); // { key, status: 'ready' | 'error', url?, blob?, textured? }
   let inflight = null; // { key, ac }
   $effect(() => {
     const p = selected;
@@ -197,7 +198,7 @@
     const key = pinKey(p);
     const hit = stillCache.get(key);
     if (hit) {
-      still = { key, status: 'ready', url: hit.url, textured: hit.textured };
+      still = { key, status: 'ready', url: hit.url, blob: hit.blob, textured: hit.textured };
       return;
     }
     if (tab !== 'render') return;
@@ -226,7 +227,7 @@
         }
         stillCache.set(key, r);
         finish();
-        still = { key, status: 'ready', url: r.url, textured: r.textured };
+        still = { key, status: 'ready', url: r.url, blob: r.blob, textured: r.textured };
       } catch {
         if (ac.signal.aborted) return;
         finish();
@@ -241,13 +242,17 @@
     stillCache.clear();
   });
 
-  // Save the still: the cached blob URL through a download anchor.
-  function saveStill() {
+  // Save the still: the cached PNG through the native save dialog (downloadBlob), the same path every
+  // other export takes. An anchor download is silent in the desktop webview, so it cannot be used here.
+  // The name carries the thrower so two pins at one tick do not collide.
+  async function saveStill() {
     if (!selected || !still || still.key !== selKey || still.status !== 'ready') return;
-    const a = document.createElement('a');
-    a.href = still.url;
-    a.download = `utility-${selected.matchId}-${selected.throwTick}.png`;
-    a.click();
+    const p = selected;
+    try {
+      await downloadBlob(`utility-${p.matchId}-${p.throwTick}-${p.thrower}.png`, still.blob);
+    } catch (e) {
+      error = errText(e);
+    }
   }
 
   // The popup's copy button: the same setpos/setang pair the row's copy button puts on the clipboard.
@@ -520,18 +525,34 @@
     right: 0.75rem;
     bottom: 0.75rem;
   }
+  /* The cells form one row that takes the header's full width: each cell is its content's width (min
+     max-content, so a cell never wraps its own text) and the free space is shared among them, so no
+     empty tracks sit between the last cell and the close button. Match and Thrower carry the most text,
+     so they grow twice as fast as the rest. A narrow popup wraps the cells onto a second line. */
   .utility-pin-fields {
     flex: 1 1 auto;
     min-width: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: 0.5rem 1rem;
     margin: 0;
   }
   .utility-pin-fields > div {
+    flex: 1 1 auto;
+    min-width: max-content;
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
+  }
+  .utility-pin-fields > div:is(:first-child, :nth-child(3)) {
+    flex-grow: 2;
+  }
+  .utility-pin-fields dd {
+    white-space: nowrap;
+  }
+  .utility-pin-fields .utility-pin-position {
+    white-space: normal;
   }
   .utility-pin-fields dt {
     font-size: 0.85em;
