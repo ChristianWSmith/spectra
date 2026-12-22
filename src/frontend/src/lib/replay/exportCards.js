@@ -178,7 +178,8 @@ const TOKEN_FALLBACK = {
   replayAmber55: 'rgba(251, 172, 24, 0.55)',
   danger: '#ee6e6e',
   stageBg: '#0a0d12',
-  font: 'sans-serif',
+  // The app's base face (style.css: font-family on the root).
+  font: "'Noto Sans', sans-serif",
 };
 const TOKEN_VAR = {
   panel: '--panel',
@@ -203,8 +204,8 @@ export function cardTokens(getVar = () => '') {
     const v = String(getVar(TOKEN_VAR[k]) || '').trim();
     out[k] = v || TOKEN_FALLBACK[k];
   }
-  const font = String(getVar('--font-family') || '').trim();
-  out.font = font || TOKEN_FALLBACK.font;
+  // The face is the app's base family (no token), so it is the fixed value.
+  out.font = TOKEN_FALLBACK.font;
   return out;
 }
 
