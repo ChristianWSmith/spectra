@@ -208,8 +208,8 @@ func TestGoldenReplayFeedFilterFixture(t *testing.T) {
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
 		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
 	}, defaultBuy(), 0)
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress: %v", err)
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextDeferCareer: %v", err)
 	}
 
 	rows, err := library.ReplayRows(st, id)

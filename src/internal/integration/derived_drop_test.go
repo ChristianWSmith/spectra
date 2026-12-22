@@ -170,7 +170,7 @@ func buildGoldenStore(t *testing.T, name, dropOps string) (*store.Store, int64) 
 		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
 	}, defaultBuy(), 0)
 	expectDropStop(t, "PublishLiveFingerprints", analytics.PublishLiveFingerprints(st))
-	expectDropStop(t, "ComputeContextProgress", analytics.ComputeContextProgress(context.Background(), st, gid, cfg, nil))
+	expectDropStop(t, "ComputeContextDeferCareer", analytics.ComputeContextDeferCareer(context.Background(), st, gid, cfg, nil))
 	// The ready flip: RawScopes enumerates READY matches, so no match,
 	// round, career or map unit exists before it — and its career
 	// rebuild is one of the Derived writes under test.

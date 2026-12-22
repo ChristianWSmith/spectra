@@ -121,7 +121,7 @@ func TestGoldenKitEvidenceReproducesOldRule(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
+			if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, analytics.ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
 				t.Fatal(err)
 			}
 			// The producer reads the match's analysis sidecar for the door and smoke

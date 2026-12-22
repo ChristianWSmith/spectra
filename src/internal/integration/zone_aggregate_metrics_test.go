@@ -81,7 +81,7 @@ func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed in
 		t.Fatalf("SaveExtracted(%s): %v", path, err)
 	}
 	// The credit rows the zone counts gate on (kill_credit, damage_credit): this
-	// fixture skips ComputeContextProgress, so it writes the counted kills and damage itself.
+	// fixture skips ComputeContextDeferCareer, so it writes the counted kills and damage itself.
 	var kcs []models.KillCredit
 	var dcs []models.DamageCredit
 	for i, ev := range events {
