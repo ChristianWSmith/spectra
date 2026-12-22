@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {
   loadCachedMapPack,
   invalidateCachedMapPacks,
+  loadRadarImage,
+  invalidateRadarImages,
 } from './components/mapxform.js';
 
 const realFetch = globalThis.fetch;
@@ -93,5 +95,79 @@ test('an invalidation refetches the map', async () => {
   } finally {
     globalThis.fetch = realFetch;
     invalidateCachedMapPacks();
+  }
+});
+
+test('two concurrent loads of one map share the single in-flight read', async () => {
+  invalidateCachedMapPacks();
+  const calls = stubFetch({ '/api/mappack/de_e/meta.json': okMeta(3) });
+  try {
+    const [a, b] = await Promise.all([loadCachedMapPack('de_e'), loadCachedMapPack('de_e')]);
+    assert.equal(a, b);
+    assert.deepEqual(calls, ['/api/mappack/de_e/meta.json']);
+  } finally {
+    globalThis.fetch = realFetch;
+    invalidateCachedMapPacks();
+  }
+});
+
+// Radar images: loadRadarImage decodes one Image per URL. The stub Image counts the
+// decodes; a decode that rejects is the failure case.
+const realImage = globalThis.Image;
+function stubImage(outcomes) {
+  const made = [];
+  globalThis.Image = class {
+    constructor() {
+      this.src = '';
+      made.push(this);
+    }
+    decode() {
+      const next = outcomes.length ? outcomes.shift() : 'ok';
+      return next === 'ok' ? Promise.resolve() : Promise.reject(new Error('decode failed'));
+    }
+  };
+  return made;
+}
+
+test('a radar image is decoded once per URL, and the second call reuses it', async () => {
+  invalidateRadarImages();
+  const made = stubImage([]);
+  try {
+    const a = await loadRadarImage('/api/mappack/de_f/radar.png');
+    const b = await loadRadarImage('/api/mappack/de_f/radar.png');
+    assert.equal(a, b);
+    assert.equal(made.length, 1);
+    assert.equal(a.src, '/api/mappack/de_f/radar.png');
+  } finally {
+    globalThis.Image = realImage;
+    invalidateRadarImages();
+  }
+});
+
+test('a failed radar decode is not cached: the next call decodes again', async () => {
+  invalidateRadarImages();
+  const made = stubImage(['fail']);
+  try {
+    await assert.rejects(loadRadarImage('/maps/de_g/radar.png'), /decode failed/);
+    const img = await loadRadarImage('/maps/de_g/radar.png');
+    assert.ok(img);
+    assert.equal(made.length, 2);
+  } finally {
+    globalThis.Image = realImage;
+    invalidateRadarImages();
+  }
+});
+
+test('invalidateRadarImages forces one re-decode of an unchanged URL', async () => {
+  invalidateRadarImages();
+  const made = stubImage([]);
+  try {
+    await loadRadarImage('/api/mappack/de_h/radar.png');
+    invalidateRadarImages();
+    await loadRadarImage('/api/mappack/de_h/radar.png');
+    assert.equal(made.length, 2);
+  } finally {
+    globalThis.Image = realImage;
+    invalidateRadarImages();
   }
 });
