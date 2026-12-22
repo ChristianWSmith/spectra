@@ -1,29 +1,37 @@
 <script>
-  // UtilityLibrary: the Utility library view (#/utility-library/<kind>). It lists the grenades the
-  // owner pinned from a match's throw log or the heatmap popup, one kind tab per path segment
-  // (flash, smoke, he, fire, decoy; fire is molotov and incendiary). Each row is the shared grenade
-  // row (UtilLogRow) over the pin's snapshot; the detonation's damage, blind and affected players are
-  // the live join (a dash when the pin is stale or its match was deleted).
+  // UtilityLibrary: the Utility library view (#/utility-library). It lists the grenades the owner
+  // pinned from a match's throw log or the heatmap popup, in ONE table (every kind, every map). Two
+  // filter rows above it: a map filter (one toggle per map that has pins, all on by default) and a
+  // kind filter (one icon toggle per kind; fire is molotov and incendiary, and uses the molotov icon).
+  // A toggle off hides that map's or kind's rows. Each column header sorts the rows (a second click
+  // reverses; missing values sort last, see utilSortValue). Each row is the shared grenade row
+  // (UtilLogRow) over the pin's snapshot, with the map as its leftmost cell; the detonation's damage,
+  // blind and affected players are the live join (a dash when the pin is stale or its match was deleted).
   // The rows follow the shared pin set (utilitypins.svelte.js): a pin or unpin anywhere (this view's
   // row, the match view's throw log) adds or removes only the affected rows, keyed by matchId:throwSeq,
   // so the rest of the table is not redrawn.
   // A row click (or Enter / Space) opens the pin in a fullscreen dialog (?pin=<match>:<throw tick>:<thrower>
-  // in the route query): the pin's fields in the header, and a Replay tab (the throw looped in
-  // isolation) and a Render tab (the first-person still).
+  // in the route query): the pin's fields in the header (the map leftmost), and a Replay tab (the throw
+  // looped in isolation) and a Render tab (the first-person still).
   import { untrack } from 'svelte';
   import * as S from '../strings/index.js';
-  import { componentQuery, loadUtilityPins, unpinUtility, errText } from '../services.js';
+  import { componentQuery, loadUtilityPins, unpinUtility, errText, onAssetsChanged } from '../services.js';
   import { refreshUtilPins, utilPinSet, utilPinKey, utilPinsLoaded } from '../utilitypins.svelte.js';
   import { DASH } from '../fmt.js';
   import { downloadBlob } from '../download.js';
-  import { utilRowCells } from '../utilcells.js';
+  import { utilRowCells, utilKindGroup, utilSortValue } from '../utilcells.js';
   import { UTILITY_KINDS } from '../router.js';
   import { scoreline } from '../teams.js';
   import { copyText } from '../clipboard.js';
   import { pinRowOf, setposCommand } from '../throwfacts.js';
+  import { nextSort, sortRows } from '../sortstate.js';
+  import { iconURL, mapIconURL } from '../replay/icons.js';
+  import { liveIconManifest } from '../iconmanifest.svelte.js';
   import HelpButton from '../components/HelpButton.svelte';
   import DataTable from '../components/DataTable.svelte';
   import Dialog from '../components/Dialog.svelte';
+  import MapTile from '../components/MapTile.svelte';
+  import SortTh from '../components/SortTh.svelte';
   import StatusChip from '../components/StatusChip.svelte';
   import ThrowChips from '../components/ThrowChips.svelte';
   import UtilLogRow from '../components/UtilLogRow.svelte';
@@ -31,23 +39,35 @@
   import { parsePinQuery, pinQuery } from '../replay/utilitywindow.js';
   import { fetchUtilityStill, throwLookupSql, crouchedOf } from '../utilitystill.js';
 
-  let { nav = () => {}, openDocs = () => {}, kind = 'flash', query = null } = $props();
+  let { nav = () => {}, openDocs = () => {}, query = null } = $props();
 
-  const TAB_LABEL = {
+  // The kind filter's labels and icons. The icon is the canonical grenade name's icon in the manifest
+  // (the same icon the match and economy tables draw); fire is the molotov's icon.
+  const KIND_LABEL = {
     flash: S.utility.libKindFlash,
     smoke: S.utility.libKindSmoke,
     he: S.utility.libKindHe,
     fire: S.utility.libKindFire,
     decoy: S.utility.libKindDecoy,
   };
-  // The kinds each tab lists (fire is the molotov and incendiary pair): the live set's keys of
-  // another tab's kinds never reload this one.
-  const TAB_KINDS = {
-    flash: ['flash'],
-    smoke: ['smoke'],
-    he: ['he'],
-    fire: ['molotov', 'incendiary'],
-    decoy: ['decoy'],
+  const KIND_ICON = {
+    flash: 'Flashbang',
+    smoke: 'Smoke Grenade',
+    he: 'HE Grenade',
+    fire: 'Molotov',
+    decoy: 'Decoy Grenade',
+  };
+  // The sort columns' first-click direction: numbers start largest first, text starts A to Z.
+  const SORT_DEFAULT_DESC = {
+    map: false,
+    match: false,
+    kind: false,
+    thrower: false,
+    damage: true,
+    blind: true,
+    affected: true,
+    detZone: false,
+    throwZone: false,
   };
   const STATE_LABEL = {
     current: '',
@@ -59,14 +79,28 @@
   let loaded = $state(false);
   let error = $state('');
   let gen = 0;
+  // The filters: the maps and kinds the owner has toggled OFF (everything is on by default).
+  let mapOff = $state([]);
+  let kindOff = $state([]);
+  // The sort: the column key ('' = the read order) and its direction.
+  let sort = $state({ key: '', desc: false });
+  // The map and kind toggles: a map's art is a file the extraction writes, so the assets announcement
+  // bumps the tick that suffixes its URL (the same as the Maps directory).
+  let assetsTick = $state(0);
+  $effect(() => {
+    const off = onAssetsChanged(() => {
+      assetsTick++;
+    });
+    return () => off?.();
+  });
+  const iconHolder = liveIconManifest();
+  const iconManifest = $derived(iconHolder.value);
 
-  const activeKind = $derived(UTILITY_KINDS.includes(kind) ? kind : 'flash');
-
-  // One generation per read: a stale result never lands, and a kind change re-reads the whole tab.
-  function load(k) {
+  // One generation per read: a stale result never lands. The one read carries every kind.
+  function load() {
     const my = ++gen;
     loaded = false;
-    loadUtilityPins(k).then(
+    loadUtilityPins('').then(
       (rows) => {
         if (my !== gen) return;
         pins = rows;
@@ -83,8 +117,7 @@
     );
   }
   $effect(() => {
-    const k = activeKind;
-    load(k);
+    load();
     return () => {
       gen++;
     };
@@ -93,25 +126,22 @@
   // The triple a row is named by in the shared set (utilPinKey), and the row key the table keys on.
   const tripleOf = (p) => utilPinKey(p.matchId, p.throwTick, p.thrower, p.kind);
   const rowKeyOf = (p) => p.matchId + ':' + p.throwSeq;
-  const kindOfKey = (key) => key.slice(key.lastIndexOf('|') + 1);
 
   // The live reconcile: the shared pin set changed. Rows whose pin is gone are removed in place;
-  // when a pin of this tab was added, the tab's rows are read once and only the new rows are
-  // inserted (the kept rows are the same objects, so their table rows are not redrawn). A failed
-  // read leaves the rows as they were.
+  // when a pin was added, the rows are read once and only the new rows are inserted (the kept rows
+  // are the same objects, so their table rows are not redrawn). A failed read leaves the rows as they were.
   let reGen = 0;
-  function reconcile(k) {
-    if (!loaded || !utilPinsLoaded()) return; // the first load of the tab lands the set itself
+  function reconcile() {
+    if (!loaded || !utilPinsLoaded()) return; // the first load lands the set itself
     const keys = utilPinSet();
     const kept = pins.filter((p) => keys[tripleOf(p)]);
     if (kept.length !== pins.length) pins = kept;
     const have = new Set(kept.map(tripleOf));
-    const kinds = TAB_KINDS[k] || [];
-    const added = Object.keys(keys).some((key) => !have.has(key) && kinds.includes(kindOfKey(key)));
+    const added = Object.keys(keys).some((key) => !have.has(key));
     if (!added) return;
     const my = ++reGen;
     const myGen = gen;
-    loadUtilityPins(k).then(
+    loadUtilityPins('').then(
       (rows) => {
         if (my !== reGen || myGen !== gen || !loaded) return;
         const byKey = new Map(pins.map((p) => [rowKeyOf(p), p]));
@@ -122,11 +152,11 @@
   }
   $effect(() => {
     utilPinSet(); // tracked: a replaced set (any pin change) runs the reconcile
-    untrack(() => reconcile(activeKind));
+    untrack(() => reconcile());
   });
 
-  // Unpin writes the unpin directly (the toggle decides from the shared set, and a row of this tab is
-  // always pinned). The shared set is re-read after, and this view's rows follow it through reconcile.
+  // Unpin writes the unpin directly (the toggle decides from the shared set, and a row is always pinned).
+  // The shared set is re-read after, and this view's rows follow it through reconcile.
   function unpin(p) {
     unpinUtility(p.matchId, p.throwTick, p.thrower, p.kind)
       .then(() => refreshUtilPins())
@@ -167,10 +197,10 @@
 
   function openPin(p) {
     popTab = 'replay';
-    nav(`/utility-library/${activeKind}?pin=${pinQuery(p)}`);
+    nav(`/utility-library?pin=${pinQuery(p)}`);
   }
   function closePin() {
-    nav(`/utility-library/${activeKind}`);
+    nav('/utility-library');
   }
   const NOTICE = {
     stale: () => S.utility.popStaleNotice,
@@ -255,6 +285,23 @@
     }
   }
 
+  // The filters and the sort. A row shows unless its map or its kind group is toggled off (a row with
+  // no map is never hidden by the map filter). The sort is the one column's key, applied through the
+  // shared sortRows (missing values last in both directions).
+  const toggleIn = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const mapOptions = $derived([...new Set(pins.map((p) => p.map).filter(Boolean))].sort());
+  const visible = $derived(
+    sortRows(
+      pins.filter((p) => (!p.map || !mapOff.includes(p.map)) && !kindOff.includes(utilKindGroup(p.kind))),
+      sort.key ? [{ key: sort.key, desc: sort.desc }] : [],
+      utilSortValue,
+    ),
+  );
+  function toggleSort(key) {
+    sort = nextSort(sort, key, SORT_DEFAULT_DESC);
+  }
+  const ariaSort = (key) => (sort.key !== key ? 'none' : sort.desc ? 'descending' : 'ascending');
+
   // The popup's copy button: the same setpos/setang pair the row's copy button puts on the clipboard.
   const selCmd = $derived(selRow ? setposCommand(selRow.throw?.pos, selRow.throw?.ang) : null);
   // The popup header's values: the row's own cells (utilRowCells), so the header reads the row exactly.
@@ -272,20 +319,6 @@
     <HelpButton section="utility-library" {openDocs} />
   </header>
 
-  <div class="tabs" role="tablist" aria-label={S.utility.libTitle}>
-    {#each UTILITY_KINDS as k (k)}
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        class:active={kind === k}
-        aria-selected={kind === k}
-        tabindex={kind === k ? 0 : -1}
-        onclick={() => nav(`/utility-library/${k}`)}>{TAB_LABEL[k]}</button
-      >
-    {/each}
-  </div>
-
   {#if error}
     <p class="error" role="alert">{error}</p>
   {/if}
@@ -295,23 +328,62 @@
       <p class="empty-title" role="status">{S.utility.libEmpty}</p>
     </div>
   {:else if pins.length}
+    <div class="util-filters">
+      {#if mapOptions.length}
+        <div class="util-filter-row util-map-filter" role="group" aria-label={S.utility.libMapFilterLabel}>
+          {#each mapOptions as m (m)}
+            <span class="util-map-tile">
+              <MapTile
+                map={m}
+                logo={mapIconURL(m, iconManifest)}
+                tick={assetsTick}
+                pressed={!mapOff.includes(m)}
+                title={S.fill(S.utility.libMapFilterTitle, { map: m })}
+                onclick={() => (mapOff = toggleIn(mapOff, m))}
+              />
+            </span>
+          {/each}
+        </div>
+      {/if}
+      <div class="util-filter-row util-kind-filter" role="group" aria-label={S.utility.libKindFilterLabel}>
+        {#each UTILITY_KINDS as k (k)}
+          {@const icon = iconURL(KIND_ICON[k], iconManifest)}
+          <button
+            type="button"
+            class="btn small util-kind-toggle"
+            aria-pressed={!kindOff.includes(k)}
+            title={S.fill(S.utility.libKindFilterTitle, { kind: KIND_LABEL[k] })}
+            onclick={() => (kindOff = toggleIn(kindOff, k))}
+          >
+            {#if icon}<img src={icon} alt="" class="util-kind-icon" />{/if}
+            <span>{KIND_LABEL[k]}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    {#if visible.length === 0}
+      <p class="muted util-no-match" role="status">{S.utility.libNoMatch}</p>
+    {:else}
     <DataTable wrapClass="sql-results utility-library-results">
       {#snippet thead()}
         <tr>
-          <th scope="col">{S.utility.libColMatch}</th>
-          <th scope="col">{S.utility.colKind}</th>
-          <th scope="col">{S.utility.colThrower}</th>
-          <th scope="col" class="num">{S.utility.colDamage}</th>
-          <th scope="col" class="num">{S.utility.colBlind}</th>
-          <th scope="col" class="num">{S.utility.colAffected}</th>
-          <th scope="col">{S.utility.colDetPosition}</th>
-          <th scope="col">{S.utility.colPosition}</th>
+          <SortTh label={S.utility.libColMap} active={sort.key === 'map'} desc={sort.desc} ariaSort={ariaSort('map')} onclick={() => toggleSort('map')} />
+          <SortTh label={S.utility.libColMatch} active={sort.key === 'match'} desc={sort.desc} ariaSort={ariaSort('match')} onclick={() => toggleSort('match')} />
+          <SortTh label={S.utility.colKind} active={sort.key === 'kind'} desc={sort.desc} ariaSort={ariaSort('kind')} onclick={() => toggleSort('kind')} />
+          <SortTh label={S.utility.colThrower} active={sort.key === 'thrower'} desc={sort.desc} ariaSort={ariaSort('thrower')} onclick={() => toggleSort('thrower')} />
+          <SortTh label={S.utility.colDamage} cls="num" active={sort.key === 'damage'} desc={sort.desc} ariaSort={ariaSort('damage')} onclick={() => toggleSort('damage')} />
+          <SortTh label={S.utility.colBlind} cls="num" active={sort.key === 'blind'} desc={sort.desc} ariaSort={ariaSort('blind')} onclick={() => toggleSort('blind')} />
+          <SortTh label={S.utility.colAffected} cls="num" active={sort.key === 'affected'} desc={sort.desc} ariaSort={ariaSort('affected')} onclick={() => toggleSort('affected')} />
+          <SortTh label={S.utility.colDetPosition} active={sort.key === 'detZone'} desc={sort.desc} ariaSort={ariaSort('detZone')} onclick={() => toggleSort('detZone')} />
+          <SortTh label={S.utility.colPosition} active={sort.key === 'throwZone'} desc={sort.desc} ariaSort={ariaSort('throwZone')} onclick={() => toggleSort('throwZone')} />
         </tr>
       {/snippet}
       {#snippet tbody()}
-        {#each pins as p (rowKeyOf(p))}
+        {#each visible as p (rowKeyOf(p))}
           <UtilLogRow
             r={pinRowOf(p)}
+            map={p.map || ''}
             matchId={p.matchId}
             matchName={matchNameOf(p)}
             matchHref={p.state === 'missing' ? null : `/match/${p.matchId}`}
@@ -325,6 +397,7 @@
         {/each}
       {/snippet}
     </DataTable>
+    {/if}
   {/if}
 
   <Dialog
@@ -337,6 +410,10 @@
     {#if selected}
       <header class="utility-pin-head">
         <dl class="utility-pin-fields">
+          <div>
+            <dt>{S.utility.libColMap}</dt>
+            <dd><span>{selected.map || DASH}</span></dd>
+          </div>
           <div>
             <dt>{S.utility.libColMatch}</dt>
             <dd>
@@ -475,6 +552,41 @@
     align-items: center;
     gap: 0.25rem;
   }
+  /* The filter rows: the map tiles (the Maps directory's tile, at a filter's size) over the kind toggles. */
+  .util-filters {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .util-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .util-map-tile {
+    flex: 0 0 96px;
+    min-width: 0;
+  }
+  .util-kind-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .util-kind-toggle[aria-pressed='false'] {
+    opacity: 0.45;
+  }
+  .util-kind-icon {
+    height: 1.45em;
+    width: auto;
+    object-fit: contain;
+    vertical-align: middle;
+  }
+  .util-no-match {
+    margin: 0;
+  }
   .utility-pin-notice {
     flex: 0 0 auto;
     margin: 0 0 0.5rem;
@@ -545,7 +657,7 @@
     flex-direction: column;
     gap: 0.125rem;
   }
-  .utility-pin-fields > div:is(:first-child, :nth-child(3)) {
+  .utility-pin-fields > div:is(:nth-child(2), :nth-child(4)) {
     flex-grow: 2;
   }
   .utility-pin-fields dd {

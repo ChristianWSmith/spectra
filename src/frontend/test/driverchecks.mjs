@@ -1858,7 +1858,12 @@ export const EXPECTED = {
   // and the Replay tab's mount (a plain run: 15 ok lines, exit 0, no FAIL/UNCAUGHT).
   // 15 → 74 (utility sound popup): the popup volume and mute control's persistence (7 checks)
   // and the rest of the harness's checks (a plain run: 74 ok lines, exit 0, no FAIL/UNCAUGHT).
-  'utility-library.dom.mjs': 74,
+  // 74 → 100 (utility library filters and sort): one table of every kind and map, the map and kind
+  // filters (toggle off hides rows, the fire toggle draws the molotov icon), the map as the leftmost
+  // cell of the rows and the popup header, and the sortable columns (first click, reverse, missing
+  // values last, a zero sorts as a value). The popup's header now has nine fields (map first).
+  // A plain run: 100 ok lines, exit 0, no FAIL/UNCAUGHT/REJECTION.
+  'utility-library.dom.mjs': 100,
   // utility-chips (2026-12-21, the throw chips): NEW at 23 — ThrowChips on its own across the throw
   // states (stance, strength, jump, the speed bands, the direction glyph and its title), and the match
   // view's UtilLogRow rendering the same chips for each state (a plain run: 23 ok lines, exit 0).

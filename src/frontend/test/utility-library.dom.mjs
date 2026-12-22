@@ -1,6 +1,8 @@
-// jsdom driver for the Utility library view (#/utility-library/<kind>) and its pinned-throw
-// detail popup: a row click (or Enter/Space) opens the popup, the popup header carries the row's
-// fields, the Replay tab opens first (Render is the still, not yet rendered), a stale pin shows its notice and no replay, a missing pin shows the snapshot
+// jsdom driver for the Utility library view (#/utility-library) and its pinned-throw detail popup:
+// one table of every kind and map, the map and kind filters, the sortable columns, the map as the
+// leftmost cell of the rows and the popup header; a row click (or Enter/Space) opens the popup, the
+// popup header carries the row's fields, the Replay tab opens first (Render is the still, not yet
+// rendered), a stale pin shows its notice and no replay, a missing pin shows the snapshot
 // with its notice, and a current detonated pin mounts the Replay tab. The view mounts with the
 // real Svelte compiler (the load hook below), and the service is the bindings stand-in.
 //
@@ -111,6 +113,11 @@ let blobSeq = 0;
 URL.createObjectURL = () => `blob:stub/${++blobSeq}`;
 URL.revokeObjectURL = (u) => globalThis.__revoked.push(u);
 globalThis.fetch = (url, init = {}) => {
+  // The icon manifest (the kind filter's icons): the canonical grenade names, one SVG each.
+  if (String(url) === '/api/icons/manifest.json') {
+    const icons = { Molotov: '/api/icons/molotov.svg', Flashbang: '/api/icons/flashbang.svg' };
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({ extracted: true, count: 2, icons, maps: {} }) });
+  }
   if (!String(url).startsWith('/api/utility-still/')) return realFetch(url, init);
   const call = { url: String(url), signal: init.signal };
   globalThis.__stillCalls.push(call);
@@ -161,7 +168,7 @@ async function show(query) {
   document.body.appendChild(target);
   inst = mount(UtilityLibrary, {
     target,
-    props: { kind: 'flash', query, nav: (h) => globalThis.__nav.push(h), openDocs: () => {} },
+    props: { query, nav: (h) => globalThis.__nav.push(h), openDocs: () => {} },
   });
   await settle();
 }
@@ -181,7 +188,8 @@ check('the library lists one row per pin', bodyRows.length === rows.length, Stri
 check('no popup opens without a pin in the route', dialog() === null);
 
 // 1b. Clicking a row opens its popup; Enter and Space do too; the match and unpin buttons do not.
-const pinRoute = `/utility-library/flash?pin=7:500:${THROWER}`;
+// The popup's route is the library's own address with the pin query (the kind is a filter now, not a path).
+const pinRoute = `/utility-library?pin=7:500:${THROWER}`;
 globalThis.__nav = [];
 clickEl(bodyRows[0]);
 await settle();
@@ -252,7 +260,7 @@ globalThis.__nav = [];
 if (closeBtn) clickEl(closeBtn);
 await settle();
 check('the close X closes the popup (navigates to the library without a pin)',
-  globalThis.__nav.includes(`/utility-library/flash`), JSON.stringify(globalThis.__nav));
+  globalThis.__nav.includes(`/utility-library`), JSON.stringify(globalThis.__nav));
 await show({ pin: `7:500:${THROWER}` });
 const fieldText = dialog() ? dialog().textContent : '';
 const head = dialog() && dialog().querySelector('header');
@@ -267,10 +275,12 @@ check('the header carries the match, thrower, chips, detonation zone and copy bu
   head && head.textContent.includes('Alice') && head.textContent.includes('A Site') && head.querySelector('.utility-pin-thrower .util-throw-chip, .utility-pin-thrower .util-dir') !== null
     && head.querySelector('.utility-pin-position button[aria-label]') !== null,
   head ? head.textContent.slice(0, 200) : 'no header');
-check('the header fields equal the row fields for the same pin (match, kind, thrower, values, zones)',
-  pinRow && headerFields.length > 0 && JSON.stringify(headerFields) === JSON.stringify(rowFields.slice(0, headerFields.length)) && headerFields.length === 8,
+// The header leads with the map (the row's leftmost cell), so the header has nine fields: map, match,
+// kind, thrower, damage, blind, affected, detonation zone and throw position.
+check('the header fields equal the row fields for the same pin (map, match, kind, thrower, values, zones)',
+  pinRow && headerFields.length > 0 && JSON.stringify(headerFields) === JSON.stringify(rowFields.slice(0, headerFields.length)) && headerFields.length === 9,
   JSON.stringify({ rowFields, headerFields }));
-check('the header has no throw tick or map field', head && !/Throw tick|Map/.test(head.textContent));
+check('the header has no throw tick field', head && !/Throw tick/.test(head.textContent));
 check('the popup has no "Pinned throw" title', !fieldText.includes('Pinned throw'));
 check('the header kind chip is the row kind chip', dialog() && dialog().querySelector('.utility-pin-fields .util-kind') !== null
   && normText(dialog().querySelector('.utility-pin-fields .util-kind')) === normText(pinRow && pinRow.querySelector('.util-kind')));
@@ -495,6 +505,112 @@ check('the mute toggle shows unpressed', muteBtn.getAttribute('aria-pressed') ==
 volInst && unmount(volInst);
 volTarget.remove();
 delete bindings.handlers.GetPref;
+
+// 11. The filters, the map column and the sort, over a mixed set: two maps, three kinds (incendiary is
+// the fire group with molotov), one stale pin with no live values. Thrower names identify each row.
+const mixed = [
+  pin({ matchId: 31, throwSeq: 31, throwTick: 100, map: 'de_mirage', kind: 'flash', throwerName: 'Dana', zone: 'Palace',
+    detZone: 'Mid', damage: null, flashMs: 900, affected: '["a","b"]', state: 'current', detTick: 150 }),
+  pin({ matchId: 32, throwSeq: 32, throwTick: 200, map: 'de_dust2', kind: 'molotov', throwerName: 'Eve', zone: 'Tunnels',
+    detZone: 'B Site', damage: 40, flashMs: null, affected: '["a"]', state: 'current', detTick: 260 }),
+  pin({ matchId: 33, throwSeq: 33, throwTick: 300, map: 'de_mirage', kind: 'incendiary', throwerName: 'Fox', zone: 'Window',
+    detZone: '', damage: 10, flashMs: 0, affected: '[]', state: 'current', detTick: 330 }),
+  pin({ matchId: 34, throwSeq: 34, throwTick: 400, map: 'de_dust2', kind: 'smoke', throwerName: 'Gus', zone: 'Long',
+    detZone: null, damage: null, flashMs: null, affected: null, state: 'stale', detTick: null }),
+];
+current = mixed;
+invalidate();
+utilPins.refreshUtilPins();
+await show(null);
+const mixedRows = () => [...target.querySelectorAll('tbody tr')];
+const throwerOf = (tr) => tr.children[3].textContent.trim();
+const namesOf = () => mixedRows().map((tr) => throwerOf(tr).replace(/\s.*$/, ''));
+const filterButton = (group, label) => [...target.querySelectorAll(`${group} button`)].find((b) => b.textContent.trim() === label);
+const mapTile = (map) => [...target.querySelectorAll('.util-map-filter button')].find((b) => b.textContent.includes(map));
+const headerTh = (label) => [...target.querySelectorAll('thead th')].find((th) => th.textContent.trim() === label);
+
+check('the mixed set renders one table, no kind tabs', target.querySelectorAll('[role="tab"]').length === 0
+  && mixedRows().length === 4, String(mixedRows().length));
+check('the row carries the map as its leftmost cell', mixedRows().every((tr) => tr.firstElementChild.classList.contains('util-map')));
+check('the map cell shows the pin\'s map', JSON.stringify(mixedRows().map((tr) => tr.firstElementChild.textContent.trim()))
+  === JSON.stringify(['de_mirage', 'de_dust2', 'de_mirage', 'de_dust2']));
+check('the table head leads with the Map column', [...target.querySelectorAll('thead th')][0].textContent.trim() === 'Map');
+check('a pin with no map shows a dash in the map cell', bodyRows[2].firstElementChild.textContent.trim() === '\u2014',
+  bodyRows[2].firstElementChild.textContent);
+
+// 11a. The map filter: one tile per map with pins, all on; toggling de_dust2 off hides its rows, on again shows them.
+check('the map filter has a tile per map, all pressed', mapTile('de_mirage') && mapTile('de_dust2')
+  && [...target.querySelectorAll('.util-map-filter button')].every((b) => b.getAttribute('aria-pressed') === 'true'));
+check('the map filter tiles use the Maps tile class', target.querySelector('.util-map-filter .maps-tile') !== null);
+clickEl(mapTile('de_dust2'));
+await settle();
+check('toggling a map off hides its rows', mixedRows().length === 2 && mixedRows().every((tr) => tr.firstElementChild.textContent.trim() === 'de_mirage'),
+  String(mixedRows().length));
+check('the toggled-off map tile reads unpressed', mapTile('de_dust2').getAttribute('aria-pressed') === 'false');
+clickEl(mapTile('de_dust2'));
+await settle();
+check('toggling the map back on shows its rows', mixedRows().length === 4);
+
+// 11b. The kind filter: a kind group with its icon; fire is molotov and incendiary and draws the molotov icon.
+const fireToggle = filterButton('.util-kind-filter', 'Fire');
+check('the fire kind toggle uses the molotov icon', fireToggle && fireToggle.querySelector('img') !== null
+  && fireToggle.querySelector('img').getAttribute('src') === '/api/icons/molotov.svg',
+  fireToggle ? fireToggle.innerHTML.slice(0, 160) : 'no fire toggle');
+check('the kind toggles are pressed by default', [...target.querySelectorAll('.util-kind-filter button')].every((b) => b.getAttribute('aria-pressed') === 'true'));
+clickEl(fireToggle);
+await settle();
+check('toggling fire off hides the molotov and incendiary rows', JSON.stringify(namesOf()) === JSON.stringify(['Dana', 'Gus']),
+  JSON.stringify(namesOf()));
+check('the fire toggle reads unpressed', fireToggle.getAttribute('aria-pressed') === 'false');
+clickEl(fireToggle);
+await settle();
+check('toggling fire on shows the fire rows', mixedRows().length === 4);
+clickEl(filterButton('.util-kind-filter', 'Flash'));
+await settle();
+check('toggling flash off hides the flash rows only', JSON.stringify(namesOf()) === JSON.stringify(['Eve', 'Fox', 'Gus']),
+  JSON.stringify(namesOf()));
+clickEl(filterButton('.util-kind-filter', 'Flash'));
+await settle();
+
+// 11c. Sorting: a header click sorts (its first direction is the column's default), a second click reverses,
+// the active header shows its arrow and aria-sort, and a missing value (no live damage) sorts last in both
+// directions. A zero is a value: the blind time of 0 sorts before the missing ones, not after everything.
+const dmgTh = headerTh('Dmg');
+clickEl(dmgTh.querySelector('button'));
+await settle();
+check('a first header click sorts the number column largest first', JSON.stringify(namesOf()) === JSON.stringify(['Eve', 'Fox', 'Dana', 'Gus']),
+  JSON.stringify(namesOf()));
+check('the sorted header shows its arrow and descending aria-sort', headerTh('Dmg').getAttribute('aria-sort') === 'descending'
+  && headerTh('Dmg').querySelector('.th-sort.sorted .codicon-arrow-down') !== null);
+check('the other headers are unsorted', headerTh('Map').getAttribute('aria-sort') === 'none');
+clickEl(headerTh('Dmg').querySelector('button'));
+await settle();
+check('a second click on the same header reverses the sort, missing still last', JSON.stringify(namesOf()) === JSON.stringify(['Fox', 'Eve', 'Dana', 'Gus']),
+  JSON.stringify(namesOf()));
+check('the reversed header shows ascending aria-sort', headerTh('Dmg').getAttribute('aria-sort') === 'ascending');
+clickEl(headerTh('Blind').querySelector('button'));
+await settle();
+check('a zero blind time sorts as a value, ahead of the missing ones', JSON.stringify(namesOf()) === JSON.stringify(['Dana', 'Fox', 'Eve', 'Gus']),
+  JSON.stringify(namesOf()));
+clickEl(headerTh('Map').querySelector('button'));
+await settle();
+check('the text column sorts A to Z on its first click', JSON.stringify(mixedRows().map((tr) => tr.firstElementChild.textContent.trim()))
+  === JSON.stringify(['de_dust2', 'de_dust2', 'de_mirage', 'de_mirage']));
+clickEl(headerTh('Detonation position').querySelector('button'));
+await settle();
+const detCells = () => mixedRows().map((tr) => tr.querySelector('.util-zone').textContent.trim());
+check('a missing detonation zone sorts last, never first (A to Z)', JSON.stringify(detCells()) === JSON.stringify(['B Site', 'Mid', '\u2014', '\u2014']),
+  JSON.stringify(detCells()));
+clickEl(headerTh('Detonation position').querySelector('button'));
+await settle();
+check('a missing detonation zone still sorts last when reversed', JSON.stringify(detCells()) === JSON.stringify(['Mid', 'B Site', '\u2014', '\u2014']),
+  JSON.stringify(detCells()));
+
+// 11d. The popup header leads with the map.
+await show({ pin: `31:100:${THROWER}` });
+const mapDt = dialog() && dialog().querySelector('.utility-pin-fields dt');
+check('the popup header leads with the map', mapDt && mapDt.textContent.trim() === 'Map'
+  && dialog().querySelector('.utility-pin-fields dd').textContent.trim() === 'de_mirage');
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);

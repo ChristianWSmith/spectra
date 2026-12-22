@@ -170,6 +170,13 @@ export const utility = {
   libKindDecoy: 'Decoy',
   libEmpty: 'No pinned throws of this kind yet.',
   libColMatch: 'Match',
+  libColMap: 'Map',
+  // The library's filter rows: the map toggles and the kind toggles (a toggle off hides its rows).
+  libMapFilterLabel: 'Maps',
+  libKindFilterLabel: 'Kinds',
+  libMapFilterTitle: 'Show throws on {map}',
+  libKindFilterTitle: 'Show {kind} throws',
+  libNoMatch: 'No pinned throws match these filters.',
   libColState: 'State',
   save: 'Save',
   saveStillTitle: 'Save the still as a PNG',
