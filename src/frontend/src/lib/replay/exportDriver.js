@@ -1,0 +1,234 @@
+// exportDriver — the browser-side frame loop for "Export video".
+//
+// Given the export settings and a scene (renderer, canvas, optional virtual
+// clock and audio source), runExport():
+//   1. builds the tick schedule (exportPlan.js buildExportPlan);
+//   2. creates the WebM sink first, so an unsupported encoder fails before a
+//      session exists (exportSink.webm.js);
+//   3. opens a session through the transport (the Go side takes the budget
+//      token at start; the driver never touches a token);
+//   4. per output frame: renderer.renderFrame(tick), encode the canvas,
+//      encode the audio block(s) due by the frame's end, advance the virtual
+//      clock, and stream every WebM byte that is ready to the session in index
+//      order;
+//   5. flushes the encoders, sends the rest, and finishes the session, which
+//      moves the file to `dest` (the path the caller's save dialog chose).
+//
+// Outcomes: resolves { state: 'done', result } on success, or { state:
+// 'cancelled' } when `signal` aborts. Any render, encode, transport or finish
+// error cancels the session (never left open), then rejects with the error.
+//
+// Pure in the sense that it has no DOM and no globals of its own: the scene,
+// transport and sink factory are injected. The transport real wiring lives in
+// exportTransport.js.
+
+import { buildExportPlan, frameTick, frameTimeMs } from './exportPlan.js';
+import { createWebmSink } from './exportSink.webm.js';
+
+// Largest single chunk the driver posts. The Go route caps a chunk at 8 MiB.
+export const MAX_CHUNK_BYTES = 4 << 20;
+// Audio is encoded in fixed 20 ms blocks (Opus's native frame size).
+const AUDIO_BLOCK_SEC = 0.02;
+// A keyframe every this many seconds of output.
+const DEFAULT_KEYFRAME_SEC = 2;
+
+function abortError() {
+  const e = new Error('export cancelled');
+  e.name = 'AbortError';
+  return e;
+}
+
+function isAbort(err) {
+  return err && err.name === 'AbortError';
+}
+
+function throwIfAborted(signal) {
+  if (signal && signal.aborted) throw abortError();
+}
+
+// planExport(settings) — the plan the driver renders. Exported so the host can
+// build the virtual clock from the same schedule (createExportClock(plan)).
+export function planExport(settings) {
+  if (!settings || typeof settings !== 'object') throw new RangeError('export needs a settings object');
+  return buildExportPlan({
+    startTick: settings.startTick,
+    endTick: settings.endTick,
+    fps: settings.fps,
+    speed: settings.speed,
+    tickRate: settings.tickRate,
+    skipFreeze: settings.skipFreeze === true,
+    rounds: settings.rounds || [],
+  });
+}
+
+// game tick at output time tSec, linearly between the plan's frame ticks. Past
+// the last frame it extrapolates one step per frame, so the final audio block
+// maps onto the schedule's end.
+function tickAtSec(plan, tSec) {
+  const idx = tSec * plan.fps;
+  const i0 = Math.floor(idx);
+  const frac = idx - i0;
+  const last = plan.frameCount - 1;
+  const a = frameTick(plan, Math.min(i0, last));
+  const b = i0 + 1 <= last ? frameTick(plan, i0 + 1) : a + plan.step;
+  return a + (b - a) * frac;
+}
+
+// runExport(opts) — opts:
+//   settings   {
+//     startTick, endTick, tickRate, fps, speed?, skipFreeze?, rounds?,
+//     width, height,                      the canvas size the scene draws at
+//     audio?: boolean, sampleRate? (48000), channels? (2),
+//     videoBitrate?, keyframeSec? (2)
+//   }
+//   scene      {
+//     renderer: { renderFrame(tick) },    the replay renderer, export-sized
+//     canvas,                             the canvas renderFrame paints
+//     clock?:   { frameIndex(), advance() }, the virtual clock (exportClock.js),
+//                                         fresh at frame 0; advanced per frame
+//     audio?:   { render({fromTick, toTick, samples, sampleRate, channels}) }
+//               -> Promise<Float32Array[]>  planar, one array per channel
+//   }
+//   transport  { start() -> id, chunk(id, index, bytes), finish(id, dest) ->
+//                result, cancel(id) }
+//   dest       the destination path the save dialog returned (required)
+//   signal?    AbortSignal; aborting cancels the export
+//   onProgress?({ frame, frameCount, tick })
+//   sinkFactory?  createWebmSink by default (tests inject a fake)
+export async function runExport({
+  settings,
+  scene,
+  transport,
+  dest,
+  signal = null,
+  onProgress = null,
+  sinkFactory = createWebmSink,
+}) {
+  if (!scene || !scene.renderer || typeof scene.renderer.renderFrame !== 'function') {
+    throw new RangeError('runExport needs a scene with renderer.renderFrame');
+  }
+  if (!scene.canvas) throw new RangeError('runExport needs scene.canvas');
+  if (!transport || typeof transport.start !== 'function' || typeof transport.chunk !== 'function'
+    || typeof transport.finish !== 'function' || typeof transport.cancel !== 'function') {
+    throw new RangeError('runExport needs a transport with start, chunk, finish and cancel');
+  }
+  if (typeof dest !== 'string' || dest === '') throw new RangeError('runExport needs a destination path');
+  const plan = planExport(settings);
+  const { fps, frameCount } = plan;
+  const width = settings.width;
+  const height = settings.height;
+  const audioOn = settings.audio === true;
+  const sampleRate = settings.sampleRate ?? 48000;
+  const channels = settings.channels ?? 2;
+  if (audioOn) {
+    if (!scene.audio || typeof scene.audio.render !== 'function') {
+      throw new RangeError('audio export needs scene.audio.render');
+    }
+    if (!Number.isInteger(sampleRate) || sampleRate <= 0 || Math.round(sampleRate * AUDIO_BLOCK_SEC) !== sampleRate * AUDIO_BLOCK_SEC) {
+      throw new RangeError(`sampleRate ${sampleRate} must give whole 20 ms blocks`);
+    }
+  }
+  if (scene.clock && scene.clock.frameIndex() !== 0) throw new RangeError('scene.clock must start at frame 0');
+
+  const keyEvery = Math.max(1, Math.round(fps * (settings.keyframeSec ?? DEFAULT_KEYFRAME_SEC)));
+  const blockSamples = Math.round(sampleRate * AUDIO_BLOCK_SEC);
+  const totalSamples = audioOn ? Math.ceil(plan.durationSec * sampleRate) : 0;
+
+  let sink = null;
+  let sessionId = null;
+  const pending = [];
+  let nextIndex = 0;
+  let audioPos = 0;
+
+  // onData: the sink's bytes, split so no single chunk exceeds MAX_CHUNK_BYTES.
+  const onData = (bytes) => {
+    for (let off = 0; off < bytes.length; off += MAX_CHUNK_BYTES) {
+      pending.push(bytes.subarray(off, Math.min(bytes.length, off + MAX_CHUNK_BYTES)));
+    }
+  };
+  const sendPending = async () => {
+    while (pending.length > 0) {
+      throwIfAborted(signal);
+      const bytes = pending.shift();
+      await transport.chunk(sessionId, nextIndex, bytes);
+      nextIndex += 1;
+    }
+  };
+
+  // pumpAudio(untilSec) — encodes every audio block that starts before untilSec.
+  const pumpAudio = async (untilSec) => {
+    while (audioPos < totalSamples && audioPos / sampleRate < untilSec) {
+      throwIfAborted(signal);
+      const samples = Math.min(blockSamples, totalSamples - audioPos);
+      const t0 = audioPos / sampleRate;
+      const t1 = (audioPos + samples) / sampleRate;
+      const planes = await scene.audio.render({
+        fromTick: tickAtSec(plan, t0),
+        toTick: tickAtSec(plan, t1),
+        samples,
+        sampleRate,
+        channels,
+      });
+      if (!Array.isArray(planes) || planes.length !== channels || planes.some((p) => p.length !== samples)) {
+        throw new RangeError(`audio render must return ${channels} planes of ${samples} samples`);
+      }
+      await sink.submitAudio(planes, Math.round(t0 * 1e6), signal);
+      audioPos += samples;
+    }
+  };
+
+  try {
+    throwIfAborted(signal);
+    sink = await sinkFactory({
+      width,
+      height,
+      fps,
+      videoBitrate: settings.videoBitrate,
+      audio: audioOn ? { sampleRate, channels } : null,
+      onData,
+    });
+    throwIfAborted(signal);
+
+    sessionId = await transport.start();
+
+    for (let i = 0; i < frameCount; i++) {
+      throwIfAborted(signal);
+      const tick = frameTick(plan, i);
+      scene.renderer.renderFrame(tick);
+      await sink.submitVideo(scene.canvas, Math.round(frameTimeMs(i, fps) * 1000), i % keyEvery === 0, signal);
+      if (audioOn) await pumpAudio((i + 1) / fps);
+      await sendPending();
+      if (scene.clock && i + 1 < frameCount) scene.clock.advance();
+      if (onProgress) onProgress({ frame: i + 1, frameCount, tick });
+    }
+
+    if (audioOn) await pumpAudio(Infinity);
+    throwIfAborted(signal);
+    await sink.flush();
+    await sendPending();
+    sink.close();
+    sink = null;
+
+    const result = await transport.finish(sessionId, dest);
+    sessionId = null;
+    return { state: 'done', result };
+  } catch (err) {
+    if (sink) {
+      try {
+        sink.close();
+      } catch {
+        // the sink is already torn down
+      }
+    }
+    if (sessionId !== null) {
+      try {
+        await transport.cancel(sessionId);
+      } catch {
+        // the session may already be terminal on the Go side
+      }
+      sessionId = null;
+    }
+    if (isAbort(err)) return { state: 'cancelled' };
+    throw err;
+  }
+}
