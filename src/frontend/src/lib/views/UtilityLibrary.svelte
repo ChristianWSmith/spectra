@@ -8,7 +8,7 @@
   // in the route query): the row's fields in the header, and a Render tab and a Replay tab (the
   // Replay tab loops the throw in isolation).
   import * as S from '../strings/index.js';
-  import { loadUtilityPins, unpinUtility, errText } from '../services.js';
+  import { componentQuery, loadUtilityPins, unpinUtility, errText } from '../services.js';
   import { refreshUtilPins } from '../utilitypins.svelte.js';
   import { DASH, fmtMs, fmtZeroDash } from '../fmt.js';
   import { utilKindLabel } from '../heatkinds.js';
@@ -20,6 +20,7 @@
   import StatusChip from '../components/StatusChip.svelte';
   import UtilityThrowReplay from '../components/UtilityThrowReplay.svelte';
   import { parsePinQuery, pinQuery } from '../replay/utilitywindow.js';
+  import { fetchUtilityStill, throwLookupSql, crouchedOf } from '../utilitystill.js';
 
   let { nav = () => {}, openDocs = () => {}, kind = 'flash', query = null } = $props();
 
@@ -129,6 +130,70 @@
     missing: () => S.utility.popMissingNotice,
     undetonated: () => S.utility.popNoDetonation,
   };
+
+  // The Render tab's still: one fetch per pin, cached in this view (its blob URLs are revoked when the
+  // view unmounts). The fetch runs while the Render tab is shown and survives a switch to Replay; a
+  // pin change or a closed popup aborts it, and an aborted fetch never sets state.
+  const pinKey = (p) => p.matchId + ':' + p.throwTick + ':' + p.thrower;
+  const selKey = $derived(selected ? pinKey(selected) : null);
+  const stillCache = new Map(); // pinKey -> { url, textured }
+  let still = $state(null); // { key, status: 'ready' | 'error', url?, textured? }
+  let inflight = null; // { key, ac }
+  $effect(() => {
+    const p = selected;
+    const tab = popTab;
+    if (!p) {
+      inflight?.ac.abort();
+      inflight = null;
+      still = null;
+      return;
+    }
+    const key = pinKey(p);
+    const hit = stillCache.get(key);
+    if (hit) {
+      still = { key, status: 'ready', url: hit.url, textured: hit.textured };
+      return;
+    }
+    if (tab !== 'render') return;
+    if (inflight && inflight.key === key) return;
+    inflight?.ac.abort();
+    const ac = new AbortController();
+    inflight = { key, ac };
+    still = null;
+    const finish = () => {
+      if (inflight && inflight.ac === ac) inflight = null;
+    };
+    (async () => {
+      // The crouch state is the throw row's, not the pin's: a failed lookup draws the standing still.
+      let crouched = false;
+      try {
+        crouched = crouchedOf(await componentQuery(throwLookupSql(p)));
+      } catch {
+        crouched = false;
+      }
+      if (ac.signal.aborted) return;
+      try {
+        const r = await fetchUtilityStill(p, ac.signal, { crouched });
+        if (ac.signal.aborted) {
+          URL.revokeObjectURL(r.url);
+          return;
+        }
+        stillCache.set(key, r);
+        finish();
+        still = { key, status: 'ready', url: r.url, textured: r.textured };
+      } catch {
+        if (ac.signal.aborted) return;
+        finish();
+        still = { key, status: 'error' };
+      }
+    })();
+  });
+  $effect(() => () => {
+    inflight?.ac.abort();
+    inflight = null;
+    for (const v of stillCache.values()) URL.revokeObjectURL(v.url);
+    stillCache.clear();
+  });
 </script>
 
 <div class="view">
@@ -297,9 +362,20 @@
             onclick={() => (popTab = 'replay')}>{S.utility.popTabReplay}</button>
         </div>
         {#if popTab === 'render'}
-          <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
-            <StatusChip block detail={S.utility.popRenderPending} />
-          </div>
+          {#if still && still.key === selKey && still.status === 'ready'}
+            <figure class="utility-still">
+              <img class="utility-still-img" src={still.url} alt={S.utility.popStillAlt} />
+              {#if !still.textured}
+                <figcaption class="muted">{S.utility.popStillUntextured}</figcaption>
+              {/if}
+            </figure>
+          {:else if still && still.key === selKey && still.status === 'error'}
+            <p class="error" role="alert">{S.utility.popStillError}</p>
+          {:else}
+            <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
+              <StatusChip block detail={S.utility.popRenderPending} />
+            </div>
+          {/if}
         {:else if replayState === 'replay'}
           {#key selected.matchId + ':' + selected.throwTick + ':' + selected.thrower}
             <UtilityThrowReplay
@@ -355,6 +431,21 @@
     display: flex;
     justify-content: center;
     padding: 2rem 0;
+  }
+  .utility-still {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .utility-still-img {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 16rem);
+    object-fit: contain;
+    background: var(--bg-deep, #000);
+    border-radius: 4px;
   }
   .utility-pin-fields {
     flex: 1 1 auto;
