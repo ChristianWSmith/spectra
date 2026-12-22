@@ -36,7 +36,7 @@ const STUBS = {
     export function createRenderer(canvas, opts) { return globalThis.__makeRecorder('renderer', { canvas, opts }); }
   `),
   world: data(`
-    export function pushWorldToRenderer() {}
+    export function pushWorldToRenderer(renderer, world, plan) { globalThis.__pushed.push({ world, plan }); }
   `),
   icons: data(`
     export async function loadIconManifest() { return { count: 0, icons: {} }; }
@@ -128,6 +128,7 @@ process.on('unhandledRejection', (e) => {
 // instance on a per-kind list so a check can read the one the popup made.
 globalThis.__stageCalls = [];
 globalThis.__stages = null;
+globalThis.__pushed = [];
 globalThis.__made = { engine: [], renderer: [], sfx: [] };
 globalThis.__makeRecorder = (kind, extra) => {
   const target = { ...extra, kind, calls: [], destroyed: false };
@@ -412,6 +413,48 @@ check('after teardown a Settings change makes no call on the destroyed sound eng
   unmountPane();
   bindings.handlers.GetPref = (key) => null;
 }
+// Section 8: the decoy. The popup's decoy icon comes from buildDecoyPlan over the window's rows (no shots: the
+// popup plays the utility bus only), and the decoy's loop ends on its explosion (decoyDetTick), not its rest.
+const DECOY_REST = 540;
+const DECOY_DET = 900;
+const DECOY_ENT = '21';
+const decoyRow = (over) => ({ steamId: THROWER, round: 3, entity: 21, weapon: 'Decoy Grenade', ...over });
+const DECOY_THROW = decoyRow({ tick: THROW_TICK, kind: 'grenade_throw', bucket: 'throw' });
+const DECOY_LAND = decoyRow({ tick: DECOY_REST, kind: 'decoy_activated', bucket: 'land', x: 10, y: 20, z: 30 });
+const DECOY_BLAST = decoyRow({ tick: DECOY_DET, kind: 'grenade', bucket: 'detonation' });
+const DECOY_TRACK = new Map([[DECOY_ENT, [{ tick: THROW_TICK, x: 0, y: 0, z: 0 }, { tick: DECOY_REST, x: 10, y: 20, z: 30 }]]]);
+const decoyStages = (rows) => ({ ...stagesFor(), world: { rows, tracks: DECOY_TRACK, fires: null, smokeVoxels: null } });
+const lastPush = () => globalThis.__pushed[globalThis.__pushed.length - 1];
+
+// 8a. No explosion row: no icon (the plan is empty) and the throw's trajectory and rest row still reach the renderer.
+globalThis.__stages = decoyStages([DECOY_THROW, DECOY_LAND]);
+globalThis.__pushed.length = 0;
+await mountPane({ detTick: DECOY_REST });
+const noBlast = lastPush();
+check('a decoy with no explosion row draws no icon (the plan is empty)', noBlast && Array.isArray(noBlast.plan) && noBlast.plan.length === 0,
+  JSON.stringify(noBlast && noBlast.plan));
+check('a decoy with no explosion row still feeds its rest row to the renderer', noBlast && noBlast.world.rows.some((r) => r.kind === 'decoy_activated'),
+  JSON.stringify(noBlast && noBlast.world.rows.map((r) => r.kind)));
+check('a decoy with no explosion row still feeds its flight track (the trajectory)', noBlast && noBlast.world.tracks instanceof Map
+  && noBlast.world.tracks.has(DECOY_ENT), JSON.stringify(noBlast && [...noBlast.world.tracks.keys()]));
+unmountPane();
+
+// 8b. With its explosion: the plan has one icon at the rest point, no shots (no state stream), and the loop ends on the blast.
+globalThis.__stages = decoyStages([DECOY_THROW, DECOY_LAND, DECOY_BLAST]);
+globalThis.__pushed.length = 0;
+await mountPane({ detTick: DECOY_REST, decoyDetTick: DECOY_DET });
+const withBlast = lastPush();
+const decoyWin = utilityThrowWindow(THROW_TICK, DECOY_DET, TICK_RATE);
+check('a decoy loop ends on its explosion, not its rest', callsOf(globalThis.__made.engine[0], 'setLoopTicks')[0]?.[1] === decoyWin.to,
+  JSON.stringify(callsOf(globalThis.__made.engine[0], 'setLoopTicks')));
+check('a decoy with its explosion gets one icon at its rest point', withBlast && withBlast.plan.length === 1
+  && withBlast.plan[0].landTick === DECOY_REST && withBlast.plan[0].detTick === DECOY_DET
+  && withBlast.plan[0].x === 10 && withBlast.plan[0].y === 20 && withBlast.plan[0].z === 30,
+  JSON.stringify(withBlast && withBlast.plan));
+check('the popup never gives the decoy a gun cadence (no state stream: no shots, no weapon)',
+  withBlast && withBlast.plan.length === 1 && withBlast.plan[0].shots.length === 0 && withBlast.plan[0].weapon === null,
+  JSON.stringify(withBlast && withBlast.plan));
+unmountPane();
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmountPane();

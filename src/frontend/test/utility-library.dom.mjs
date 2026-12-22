@@ -450,6 +450,57 @@ inst = null;
 check('the still object URLs are revoked on unmount', globalThis.__revoked.length > revokedBefore,
   String(globalThis.__revoked.length - revokedBefore));
 
+// 8b. The still is keyed by its pin and outlives the popup. The route query is a signal here, so a change
+// re-derives the popup inside one mounted view, the way a route change does.
+const { state: sig, set: sigSet, get: sigGet } = await import('svelte/internal/client');
+function mountRouted(initial) {
+  const q = sig(initial);
+  const t = document.createElement('div');
+  document.body.appendChild(t);
+  const app = mount(UtilityLibrary, {
+    target: t,
+    props: { get query() { return sigGet(q); }, nav: () => {}, openDocs: () => {} },
+  });
+  return { app, t, go: async (v) => { sigSet(q, v); await settle(); } };
+}
+globalThis.__stillMode = 'pending';
+let base = stillCalls().length;
+const routedA = mountRouted({ pin: `7:500:${THROWER}` });
+await settle();
+clickEl(tabButton('Lineup'));
+await settle();
+const pendingFirst = stillCalls()[base];
+check('a pending still is in flight for the first pin', pendingFirst && pendingFirst.signal.aborted === false);
+await routedA.go({ pin: `10:700:${THROWER}` });
+check('a second pin aborts the superseded still fetch', pendingFirst && pendingFirst.signal.aborted === true);
+check('the second pin requests its own still', stillCalls().length === base + 2, String(stillCalls().length - base));
+check('the second pin\'s still shows the progress overlay while it is pending',
+  dialog() && dialog().querySelector('.utility-still-overlay') !== null);
+unmount(routedA.app);
+routedA.t.remove();
+
+globalThis.__stillMode = 'png';
+base = stillCalls().length;
+const routedB = mountRouted({ pin: `7:500:${THROWER}` });
+await settle();
+clickEl(tabButton('Lineup'));
+await settle();
+const afterFirst = stillCalls().length;
+check('the first open of a pin requests its still once', afterFirst === base + 1, String(afterFirst - base));
+await routedB.go(null);
+check('closing the popup removes it from the view', dialog() === null);
+await routedB.go({ pin: `7:500:${THROWER}` });
+clickEl(tabButton('Lineup'));
+await settle();
+check('reopening the same pin makes no new still request', stillCalls().length === afterFirst, String(stillCalls().length - afterFirst));
+check('reopening the same pin shows its cached still', dialog() && dialog().querySelector('img') !== null);
+await routedB.go({ pin: `10:700:${THROWER}` });
+clickEl(tabButton('Lineup'));
+await settle();
+check('a different pin requests its own still', stillCalls().length === afterFirst + 1, String(stillCalls().length - afterFirst));
+unmount(routedB.app);
+routedB.t.remove();
+
 // 9. A pin row carries the throw's full state: its chips are the chips the match view's ThrowChips draws
 // for the same grenade_throw detail (the same component, the same labels), not only the stance chip.
 const fullDetail = JSON.stringify({ strength: 'left', crouch: true, jump: true, speed: 250, dir: 'fl', pos: [1, 2, 3], ang: [0, 90] });
@@ -588,6 +639,15 @@ clickEl(filterButton('.util-kind-filter', 'Flash'));
 await settle();
 check('toggling flash off hides the flash rows only', JSON.stringify(namesOf()) === JSON.stringify(['Eve', 'Fox', 'Gus']),
   JSON.stringify(namesOf()));
+// Two kind groups off together hide both groups' rows; turning one back on restores only its own rows.
+clickEl(fireToggle);
+await settle();
+check('two kind groups off together leave only the other group (smoke)', JSON.stringify(namesOf()) === JSON.stringify(['Gus']),
+  JSON.stringify(namesOf()));
+clickEl(fireToggle);
+await settle();
+check('turning fire back on while flash stays off restores only the fire rows', JSON.stringify(namesOf()) === JSON.stringify(['Eve', 'Fox', 'Gus']),
+  JSON.stringify(namesOf()));
 clickEl(filterButton('.util-kind-filter', 'Flash'));
 await settle();
 
@@ -665,6 +725,19 @@ check('the table wrapper is the scroll container (overflow-y auto)', /overflow-y
 check('the thead is sticky at the top of the scroller, with an opaque background',
   /position:\s*sticky\s*;/.test(theadRule) && /top:\s*0\s*;/.test(theadRule) && /background:\s*var\(--panel\)\s*;/.test(theadRule),
   theadRule.trim());
+
+// 11g. A pinned map that is NOT extracted has no map button, and its pins still show: the map filter hides a
+// row only when its map is toggled off, and an unextracted map has no button to toggle.
+const unextracted = pin({ matchId: 41, throwSeq: 41, throwTick: 150, map: 'de_nuke', kind: 'flash', throwerName: 'Hal',
+  zone: 'Ramp', detZone: 'Ramp', damage: null, flashMs: 500, affected: '[]', state: 'current', detTick: 180 });
+current = [...mixed, unextracted];
+invalidate();
+utilPins.refreshUtilPins();
+await show(null);
+check('a pin on an unextracted map still shows its row', namesOf().includes('Hal'), JSON.stringify(namesOf()));
+check('an unextracted pinned map gets no map button', mapTile('de_nuke') === undefined);
+check('the map buttons stay the extracted maps', JSON.stringify(mapButtonNames()) === JSON.stringify(['de_dust2', 'de_inferno', 'de_mirage']),
+  JSON.stringify(mapButtonNames()));
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);

@@ -1877,7 +1877,10 @@ export const EXPECTED = {
   // cell of the rows and the popup header, and the sortable columns (first click, reverse, missing
   // values last, a zero sorts as a value). The popup's header now has nine fields (map first).
   // A plain run: 100 ok lines, exit 0, no FAIL/UNCAUGHT/REJECTION.
-  'utility-library.dom.mjs': 100,
+  // 100 → 123 (utility library still and filter gaps): a superseded pending still is aborted by a second
+  // pin, the still cache survives a popup close and reopen (no refetch) and a different pin fetches its own,
+  // two kind groups off together, and a pinned map with no extracted pack gets no map button.
+  'utility-library.dom.mjs': 123,
   // utility-chips (2026-12-21, the throw chips): NEW at 23 — ThrowChips on its own across the throw
   // states (stance, strength, jump, the speed bands, the direction glyph and its title), and the match
   // view's UtilLogRow rendering the same chips for each state (a plain run: 23 ok lines, exit 0).
@@ -1886,9 +1889,11 @@ export const EXPECTED = {
   // the thrower's utility sound rows in the loop window, the saved utility volume and mute apply at
   // start (defaults when absent), and the popup control changes only its own pref (a plain run:
   // 31 ok lines, exit 0, no FAIL/UNCAUGHT).
-  // utility-replay-audio 31 → 38 (2026-12-22, replay-sidecar batch): the plain run measured 36 before this
-  // batch (the 31 floor had gone stale); +2 the Settings change made during the start read wins over the stale saved pref.
-  'utility-replay-audio.dom.mjs': 38,
+  // utility-replay-audio 31 -> 44 (the replay-sidecar batch: the Settings change made during the start read wins
+  // over the stale saved pref; the utility batch: the decoy in the popup, a decoy with no explosion row draws no
+  // icon but still feeds its rest row and flight track, and a decoy with its explosion gets one icon at its rest
+  // point with no shots). A plain run measures 44 ok lines, exit 0, no FAIL/UNCAUGHT.
+  'utility-replay-audio.dom.mjs': 44,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
 };
 
