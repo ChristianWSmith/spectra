@@ -14,7 +14,7 @@
 // `skip` maps a src/lib-relative path (e.g. 'services.js') to text the driver writes
 // itself (a scripted stub). A skipped module is not walked further. Anything outside
 // src/lib (bindings, node modules) is left to the driver's own resolve hooks.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { compile, compileModule } from 'svelte/compiler';
 import { aliasHelpers } from './helpers-alias.mjs';
@@ -52,13 +52,16 @@ export function fillServiceStub(scripted, realSrc) {
 
 const outRel = (rel) => (rel.endsWith('.svelte') ? rel.slice(0, -'.svelte'.length) + '.js' : rel);
 
-export function copyClosure({ dir, entries, skip = new Map() }) {
+// `present(rel)` (optional) marks a module the driver already wrote into dir: it is left
+// as the driver wrote it and not walked (completeClosure walks every written file itself).
+export function copyClosure({ dir, entries, skip = new Map(), present = () => false }) {
   const seen = new Set();
   const queue = [...entries];
   while (queue.length) {
     const rel = posix.normalize(queue.shift());
     if (seen.has(rel)) continue;
     seen.add(rel);
+    if (!skip.has(rel) && present(rel)) continue;
     const dest = join(dir, outRel(rel));
     mkdirSync(dirname(dest), { recursive: true });
     if (skip.has(rel)) {
@@ -97,4 +100,48 @@ export function copyClosure({ dir, entries, skip = new Map() }) {
     }
   }
   return dir;
+}
+
+// The src/lib module a cache-relative import names, or null when there is none. An import
+// of './Foo.js' names Foo.svelte (compiled copy) or Foo.js; anything outside src/lib is null.
+function srcModuleFor(target) {
+  const cands = [target];
+  if (target.endsWith('.js') && !target.endsWith('.svelte.js')) cands.push(target.slice(0, -'.js'.length) + '.svelte');
+  return cands.find((c) => existsSync(join(SRC, c)) && statSync(join(SRC, c)).isFile()) ?? null;
+}
+
+function writtenJsFiles(dir, prefix = '') {
+  const out = [];
+  for (const e of readdirSync(join(dir, prefix), { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...writtenJsFiles(dir, rel));
+    else if (e.name.endsWith('.js')) out.push(rel);
+  }
+  return out;
+}
+
+// completeClosure closes a driver's cache over the relative imports of the files it wrote.
+// A driver writes its own modules by hand (a list per file); a list drifts as the app gains
+// imports, and an import the list omits makes the module graph fail at load. This walks every
+// .js file under dir, finds each relative import that names a src/lib module the cache does
+// not hold, copies that module (and what it imports) with copyClosure, and repeats until no
+// import is missing. Files the driver wrote are never overwritten. Bare specifiers, file:
+// URLs and imports outside src/lib are left to the driver's own resolve hooks.
+export function completeClosure({ dir }) {
+  const present = (rel) => existsSync(join(dir, outRel(rel)));
+  for (let pass = 0; pass < 100; pass++) {
+    const missing = new Set();
+    for (const file of writtenJsFiles(dir)) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      for (const m of text.matchAll(IMPORT)) {
+        const target = posix.normalize(posix.join(posix.dirname(file), m[2]));
+        if (target.startsWith('..')) continue;
+        const src = srcModuleFor(target);
+        if (src && !present(src)) missing.add(src);
+      }
+    }
+    if (missing.size === 0) return dir;
+    copyClosure({ dir, entries: [...missing], present });
+  }
+  throw new Error(`completeClosure: import closure did not settle under ${dir}`);
 }

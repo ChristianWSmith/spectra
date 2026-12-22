@@ -70,7 +70,7 @@ import { registerHooks } from 'node:module';
 
 const { JSDOM } = await import('jsdom');
 const { compile } = await import('svelte/compiler');
-const { readFileSync, writeFileSync, mkdirSync, readdirSync } = await import('node:fs');
+const { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } = await import('node:fs');
 const { join } = await import('node:path');
 const { pathToFileURL } = await import('node:url');
 
@@ -293,6 +293,14 @@ compileSvelte(
   'StatusChip.svelte',
   join(dir, 'lib', 'components', 'StatusChip.js'),
 );
+// Every other view or component App imports gets the same inert stub. The list above is
+// hand-written, so App's own import list is the source of truth: a view App gains (the
+// Utility library) is stubbed here rather than missing from the cache.
+for (const [, kind, name] of readFileSync('src/App.svelte', 'utf8').matchAll(/from '\.\/lib\/(views|components)\/(\w+)\.svelte'/g)) {
+  const rel = `lib/${kind}/${name}.svelte`;
+  if (existsSync(join(dir, rel.replace(/\.svelte$/, '.js')))) continue;
+  writeStub(rel, `<div class="stub-${name.toLowerCase()}" />\n`);
+}
 const appSrc = readFileSync('src/App.svelte', 'utf8').replace(
   /from '(\.\/lib\/(?:views|components)\/\w+)\.svelte'/g,
   "from '$1.js'",

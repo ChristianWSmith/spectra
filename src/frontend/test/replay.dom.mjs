@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure, fillServiceStub } from './copy-closure.mjs';
+import { completeClosure, copyClosure, fillServiceStub } from './copy-closure.mjs';
 // jsdom driver for Replay: a FRESH replay opens with the landmark feed
 // COLLAPSED — its toggle sits on the main column's ONE top line
 // (.replay-topbar, first child of .replay-main: the Close · Minimize ·
@@ -1290,6 +1290,9 @@ const harnessSrc = `<script>
 <Replay id={1} query={globalThis.__replayQuery || {}} nav={(h) => (globalThis.__nav = (globalThis.__nav || []).concat(h))} openDocs={(s) => (globalThis.__docs = (globalThis.__docs || []).concat(s))} onClose={(e) => (globalThis.__closes = (globalThis.__closes || []).concat(e))} />`;
 const harnessOut = join(dir, 'harness.js');
 svelteCompile(harnessSrc, 'harness.svelte', harnessOut);
+// Close the cache over every import the hand-written copies above make (areastart.js,
+// and any module the app gains later), so the graph loads without a per-file list.
+completeClosure({ dir });
 
 const { mount } = await import('svelte');
 // The preload memo lives in the copied preload.js module instance — every
