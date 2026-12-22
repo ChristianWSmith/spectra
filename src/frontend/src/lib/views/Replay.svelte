@@ -2687,11 +2687,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
             pendingAnalysisRefresh = false;
             runAnalysisRefresh();
           }
-          svelteTick().then(() => {
+          return svelteTick().then(() => {
             if (!live || loadError) return;
             pushPreEngine();
             startEngine();
           });
+        }).catch((e) => {
+          // A throw on the way to the engine (pre-engine pushes, createEngine,
+          // createRenderer) must show, not die as an unhandled rejection with a
+          // black canvas and a play button that does nothing.
+          console.error('[replay] engine start failed:', e);
+          surface(S.replay.startFailed);
         });
       };
 
@@ -2863,6 +2869,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reads.add('positions', () => stages.positions, {
         fail: surface,
         apply: (d) => {
+          // A null store on a match that HAS a sidecar (noSidecar keeps its own
+          // panel) would otherwise leave the canvas black with no message.
+          if (!d) {
+            if (!noSidecar) surface(S.replay.positionsMissing);
+            return;
+          }
           data = d;
           maybeStart();
         },
@@ -3036,7 +3048,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   function startEngineBody() {
     teardown();
-    if (!canvasEl || !data || !data.frames) return;
+    if (!canvasEl || !data || !data.frames) {
+      // Was a silent return: the replay stayed black with no reason shown.
+      if (!loadError) loadError = S.replay.positionsMissing;
+      return;
+    }
     engine = createEngine(data, meta.tickRate);
     // frameprobe report sink (armed probes only; a no-op otherwise): the
     // sound-bank state at OPEN is captured here, before playback warms it.
@@ -4504,6 +4520,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             class="btn primary"
             aria-label={uiPlaying ? S.replay.pause : S.replay.play}
             title={uiPlaying ? S.replay.pauseSpace : S.replay.playSpace}
+            disabled={!ready}
             onclick={togglePlay}><span class="codicon {uiPlaying ? 'codicon-debug-pause' : 'codicon-play'}"></span></button
           >
           <button
