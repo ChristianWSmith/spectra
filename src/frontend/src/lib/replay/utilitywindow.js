@@ -11,6 +11,12 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 // landmark buckets). Anything else the thrower did in the window (kills, deaths) is not this throw.
 const THROW_BUCKETS = new Set(['detonation', 'smoke', 'fire', 'flash', 'he', 'throw']);
 
+// The utility SOUND kinds the popup's replay plays (sfx.js's utility bus): the detonation, the
+// flight's throw, the bounce, and the fire cues (extinguish, the air-burst failure, the fade). They
+// are fed to the sound engine ONLY, so a bounce or a fire cue makes sound without drawing: the
+// bounce and fire-cue kinds map to buckets outside THROW_BUCKETS, and the drawn scene stays as it is.
+const UTILITY_SOUND_KINDS = new Set(['grenade', 'grenade_throw', 'grenade_bounce', 'extinguish', 'start_failed', 'fade_out']);
+
 // utilityThrowWindow(throwTick, detTick, tickRate): the loop in ticks, from LOOP_SECS before the
 // throw to LOOP_SECS after the detonation. null when the throw has no detonation to end on, or
 // the detonation precedes the throw (no honest window).
@@ -79,15 +85,19 @@ export function utilityFollowTarget(track, { throwTick, to }, tick) {
 // isolateWorld narrows a loaded world (replay/world.js loadWorld) to one throw: the thrower's
 // utility rows inside [from, to], their grenade flight tracks, the inferno cell streams and the
 // smoke voxel journals of the fires and smokes those rows name, and none of the other match-wide
-// streams (doors, kit evidence, bomb actions, alive counts). The result feeds pushWorldToRenderer
+// streams (doors, kit evidence, bomb actions, alive counts). `rows` feeds pushWorldToRenderer
 // unchanged, so the renderer draws only this throw. A row names its fire or smoke by the
 // `fireEntity` / `smokeEntity` stamp (world.js); the cell maps are keyed `${round}:${entity}`
 // (firecells.js / smokevoxels.js), so the filter takes exactly those keys and nothing else.
+// `soundRows` is the same window's utility sound rows (UTILITY_SOUND_KINDS, any bucket): the
+// sound engine's only input in the popup, so it plays the utility bus and nothing else.
 export function isolateWorld(world, { from, to, thrower }) {
   if (!world) return null;
-  const rows = (world.rows || []).filter(
-    (r) => r && r.steamId === thrower && r.tick >= from && r.tick <= to && THROW_BUCKETS.has(r.bucket),
+  const inWindow = (world.rows || []).filter(
+    (r) => r && r.steamId === thrower && r.tick >= from && r.tick <= to,
   );
+  const rows = inWindow.filter((r) => THROW_BUCKETS.has(r.bucket));
+  const soundRows = inWindow.filter((r) => UTILITY_SOUND_KINDS.has(String(r.kind || '')));
   const keep = new Set(rows.map((r) => String(r.entity)));
   const tracks = world.tracks instanceof Map
     ? new Map([...world.tracks].filter(([id]) => keep.has(String(id))))
@@ -100,6 +110,7 @@ export function isolateWorld(world, { from, to, thrower }) {
   }
   return {
     rows,
+    soundRows,
     tracks,
     fires: keyedSubset(world.fires, fireKeys),
     smokeVoxels: keyedSubset(world.smokeVoxels, smokeKeys),

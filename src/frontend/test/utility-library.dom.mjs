@@ -450,6 +450,46 @@ check('a pin row with a full throw detail shows the match view chips', libLabels
 check('the pin chips are more than the stance chip', libLabels.length === throwChips(parseThrow(fullDetail)).length && libLabels.length >= 4,
   JSON.stringify(libLabels));
 
+// 10. The popup's utility volume and mute (UtilityReplayVolume, the Replay tab's own control). It starts
+// at the saved utility_volume and mute_utility, a slider change applies live and persists utility_volume,
+// and the mute toggle persists MUTE_PREFS.utility (the same keys Settings and the regular replay use).
+// The pane reaches its ready state only with a real replay, so the control is mounted on its own here.
+const VolumeControl = (await import(pathToFileURL(resolve('src/lib/components/UtilityReplayVolume.svelte')).href)).default;
+bindings.handlers.GetPref = (key) => (key === 'utility_volume' ? 0.35 : key === 'mute_utility' ? true : null);
+const sfxCalls = { vol: [], mute: [] };
+const sfxStub = {
+  setUtilityVolume: (v) => sfxCalls.vol.push(v),
+  setMuted: (b, m) => {
+    if (b === 'utility') sfxCalls.mute.push(m);
+  },
+};
+const volTarget = document.createElement('div');
+document.body.appendChild(volTarget);
+const volInst = mount(VolumeControl, { target: volTarget, props: { sfx: sfxStub } });
+await settle();
+const slider = volTarget.querySelector('input[type="range"]');
+const muteBtn = volTarget.querySelector('button[aria-pressed]');
+check('the volume control is a labelled group', volTarget.querySelector('[role="group"][aria-label]') !== null);
+check('the volume slider starts at the saved utility_volume (35)', slider && slider.value === '35', slider ? slider.value : 'no slider');
+check('the mute toggle starts at the saved mute_utility (pressed)', muteBtn && muteBtn.getAttribute('aria-pressed') === 'true');
+const setBefore = bindings.callCount('SetPref');
+slider.value = '60';
+slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+slider.dispatchEvent(new window.Event('change', { bubbles: true }));
+await settle();
+check('a slider change applies the utility level live', sfxCalls.vol.at(-1) === 0.6, JSON.stringify(sfxCalls.vol));
+const volSet = bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'utility_volume').pop();
+check('a slider change persists utility_volume (the Settings and replay key)', bindings.callCount('SetPref') > setBefore && volSet && volSet.args[1] === 0.6,
+  JSON.stringify(volSet && volSet.args));
+clickEl(muteBtn);
+await settle();
+check('the mute toggle unmutes the utility bus live', sfxCalls.mute.at(-1) === false, JSON.stringify(sfxCalls.mute));
+check('the mute toggle persists mute_utility', bindings.calls.some((c) => c.method === 'SetPref' && c.args[0] === 'mute_utility' && c.args[1] === false));
+check('the mute toggle shows unpressed', muteBtn.getAttribute('aria-pressed') === 'false');
+volInst && unmount(volInst);
+volTarget.remove();
+delete bindings.handlers.GetPref;
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

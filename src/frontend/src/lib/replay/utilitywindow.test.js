@@ -58,6 +58,39 @@ test('isolateWorld keeps only this thrower\'s throw-bucket rows inside the windo
   assert.equal(isolateWorld(null, { from: 0, to: 1, thrower: 'T' }), null);
 });
 
+test('isolateWorld: the utility sound rows keep the throw, detonation, flash, bounce and fire cues the drawn rows drop', () => {
+  const world = {
+    rows: [
+      { steamId: 'T', tick: 490, bucket: 'throw', kind: 'grenade_throw', weapon: 'Flashbang', entity: 7 },
+      { steamId: 'T', tick: 500, bucket: 'flash', kind: 'grenade', weapon: 'Flashbang', entity: 7 },
+      { steamId: 'T', tick: 510, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 8 },
+      { steamId: 'T', tick: 520, bucket: 'detonation', kind: 'grenade', weapon: 'HE Grenade', entity: 8 },
+      { steamId: 'T', tick: 525, bucket: '', kind: 'extinguish', entity: 9 },
+      { steamId: 'T', tick: 526, bucket: '', kind: 'fade_out', entity: 9 },
+      { steamId: 'T', tick: 527, bucket: '', kind: 'start_failed', weapon: 'Molotov', entity: 9 },
+      // outside the window, another player's, and a non-utility kind: never a utility sound row
+      { steamId: 'T', tick: 900, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 10 },
+      { steamId: 'X', tick: 505, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 11 },
+      { steamId: 'T', tick: 506, bucket: 'kill', kind: 'kill', entity: 12 },
+      { steamId: 'T', tick: 507, bucket: 'explode', kind: 'bomb_explode', entity: 13 },
+    ],
+    tracks: null,
+    fires: null,
+    smokeVoxels: null,
+    doors: null,
+    kitEv: null,
+    bombActions: null,
+    aliveCounts: null,
+  };
+  const w = isolateWorld(world, { from: 400, to: 600, thrower: 'T' });
+  // The drawn rows keep the THROW_BUCKETS rule: the bounce and fire-cue rows are not drawn.
+  assert.deepEqual(w.rows.map((r) => r.kind), ['grenade_throw', 'grenade', 'grenade']);
+  // The sound rows keep every utility sound kind of this throw, in the window, and nothing else.
+  assert.deepEqual(w.soundRows.map((r) => r.kind),
+    ['grenade_throw', 'grenade', 'grenade_bounce', 'grenade', 'extinguish', 'fade_out', 'start_failed']);
+  assert.ok(w.soundRows.every((r) => r.steamId === 'T' && r.tick >= 400 && r.tick <= 600));
+});
+
 test('isolateWorld keeps this throw\'s fire and smoke cells and drops every other entity\'s', () => {
   const world = {
     rows: [
