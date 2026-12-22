@@ -57,6 +57,7 @@ const SERVICE_RATCHET = {
   subscribeMetricProgress: { wave: 'allowed', reason: 'metric job progress event subscription, no data read' },
   onMetricDone: { wave: 'allowed', reason: 'metric job done event subscription, no data read' },
   subscribeWorkHold: { wave: 'allowed', reason: 'work-state event subscription, no data read' },
+  onSpatialPrefChanged: { wave: 'allowed', reason: 'spatial-audio pref change event subscription (replays re-apply attenuation live), no data read' },
   subscribeEncounterBuild: { wave: 'allowed', reason: 'encounter-build event subscription, no data read' },
   getVoicePresence: { wave: 'allowed', reason: 'voice header reads the replay sidecar meta.json' },
   getVoiceIndex: { wave: 'allowed', reason: 'voice index reads the replay sidecar voice streams' },
