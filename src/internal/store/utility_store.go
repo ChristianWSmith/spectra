@@ -269,7 +269,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 			WHERE d.match_id = p.match_id AND d.kind = ? AND d.round = p.round AND d.attacker = p.thrower AND d.tick >= p.throw_tick
 		) END, u.tick),
 		COALESCE(ct.name, ''), COALESCE(t.name, ''), m.score_ct, m.score_t,
-		COALESCE(` + throwDetailMergedOf("ev") + `, ''), COALESCE(dz.zone, '')
+		COALESCE(` + throwDetailMergedOf("ev") + `, ''), COALESCE(dz.zone, ''), u.tick
 	FROM utility_pins p
 	LEFT JOIN matches m ON m.id = p.match_id` + matchTeamsJoin + `
 	LEFT JOIN events ev ON ev.match_id = p.match_id AND ev.seq = p.throw_seq AND ev.kind = ?
@@ -329,12 +329,13 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			affected             sql.NullString
 			detTick              sql.NullInt64
 			detZone              sql.NullString
+			explodeTick          sql.NullInt64
 			ctName, tName        sql.NullString
 			scoreCT, scoreT      sql.NullInt64
 		)
 		if err := rows.Scan(&r.MatchID, &r.ThrowSeq, &r.ThrowTick, &r.Thrower, &r.ThrowerName, &r.Kind, &r.Map,
 			&r.Round, &r.Zone, &posJSON, &angJSON, &pinnedAt, &matchOK, &evTick, &evAttacker, &evWeapon,
-			&damage, &flashMs, &affected, &detTick, &ctName, &tName, &scoreCT, &scoreT, &r.Detail, &detZone); err != nil {
+			&damage, &flashMs, &affected, &detTick, &ctName, &tName, &scoreCT, &scoreT, &r.Detail, &detZone, &explodeTick); err != nil {
 			return nil, fmt.Errorf("couldn't load the utility library: %w", err)
 		}
 		r.PinnedAt = pinnedAt
@@ -357,6 +358,12 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			if detTick.Valid {
 				dt := int(detTick.Int64)
 				r.DetTick = &dt
+			}
+			// A decoy's DetTick is its rest; its explosion (the utility event's own tick) rides
+			// separately so the popup's window ends on the blast, not the landing.
+			if r.Kind == "decoy" && explodeTick.Valid {
+				et := int(explodeTick.Int64)
+				r.DecoyDetTick = &et
 			}
 			r.DetZone = detZone.String
 		}

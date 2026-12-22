@@ -626,6 +626,9 @@ type UtilityPinRow struct {
 	// DetZone is the detonation's zone name (the utility event's det linkage, event_zones role det);
 	// "" when the pin is not current, the match is gone, or no zone is stored.
 	DetZone string `json:"detZone"`
+	// DecoyDetTick is a current decoy pin's explosion tick (the utility event's tick, the blast
+	// after the rest DetTick holds); nil for every other kind and when the throw never exploded.
+	DecoyDetTick *int `json:"decoyDetTick,omitempty"`
 	// Detail is the throw's grenade_throw detail_json ("" when the throw has no event row): the
 	// throw contract the throw-state chips read (throwfacts.js parseThrow).
 	Detail string `json:"detail"`

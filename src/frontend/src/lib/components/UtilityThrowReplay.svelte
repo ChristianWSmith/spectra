@@ -12,6 +12,7 @@
   import { createEngine } from '../replay/engine.js';
   import { createRenderer } from '../replay/renderer.js';
   import { pushWorldToRenderer } from '../replay/world.js';
+  import { buildDecoyPlan } from '../replay/decoy.js';
   import { createSfxEngine, MUTE_PREFS, prefMute, prefSpatial, prefVolume, SPATIAL_PREF } from '../replay/sfx.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget, utilityReplayScreenScale } from '../replay/utilitywindow.js';
@@ -19,7 +20,9 @@
   import { errText, getPref, onSpatialPrefChanged } from '../services.js';
   import UtilityReplayVolume from './UtilityReplayVolume.svelte';
 
-  let { matchId, throwTick, detTick, thrower } = $props();
+  // decoyDetTick: a decoy's explosion tick (null for every other kind). The loop ends on the blast,
+  // so the decoy's rest-to-explosion noise window is inside the loop; detTick is the rest then.
+  let { matchId, throwTick, detTick, decoyDetTick = null, thrower } = $props();
 
   let canvasEl = $state(null);
   let stageEl = $state(null);
@@ -109,7 +112,7 @@
         return;
       }
       const tr = normTickRate(meta.tickRate);
-      const win = utilityThrowWindow(throwTick, detTick, tr);
+      const win = utilityThrowWindow(throwTick, decoyDetTick ?? detTick, tr);
       const players = meta.players || [];
       const slot = players.findIndex((p) => p && String(p.steamId) === String(thrower));
       if (!win || slot < 0) {
@@ -131,7 +134,10 @@
       renderer.setCameraMode('free');
       mapScale = pack && pack.transform && pack.transform.scale > 0 ? pack.transform.scale : 1;
       const iso = isolateWorld(world, { from: win.from, to: win.to, thrower: String(thrower) });
-      pushWorldToRenderer(renderer, iso, null);
+      // The decoy's icon (no shots: the popup plays the utility bus only). buildDecoyPlan yields
+      // nothing when the explosion row is absent, so the icon is drawn only with its blast in view.
+      const decoyPlan = iso ? buildDecoyPlan(iso.rows, [], { stateIndex: null, resolveFrame: null, sideAt: null, tickRate: tr }) : null;
+      pushWorldToRenderer(renderer, iso, decoyPlan);
       // The sound: the utility bus only. Only the window's utility sound rows reach the engine (no
       // setSoundEvents, setBullets, setTeams or setDecoyPlan), so no gun, footstep, announcer or C4
       // cue can play. The volume and mute are the saved utility prefs, the same ones Settings and the

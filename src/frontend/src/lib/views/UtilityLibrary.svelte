@@ -520,6 +520,7 @@
                 matchId={selected.matchId}
                 throwTick={selected.throwTick}
                 detTick={selected.detTick}
+                decoyDetTick={selected.decoyDetTick ?? null}
                 thrower={selected.thrower}
               />
             {/key}

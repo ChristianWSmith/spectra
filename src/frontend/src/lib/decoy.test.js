@@ -251,6 +251,15 @@ test('buildDecoyPlan: NO detonation row → NO plan entry (documented fail-soft)
   // that outlives the demo would be a lie, so the honest simple choice
   // is nothing at all.
   assert.deepEqual(buildDecoyPlan([landRow()], [], OPTS()), []);
+  // The popup's plan (icon only, no state stream): the explosion row present → one entry with the
+  // rest position and no shots; absent → none.
+  const popup = { stateIndex: null, resolveFrame: null, sideAt: null, tickRate: TR };
+  const withBlast = buildDecoyPlan([landRow(), detRow()], [], popup);
+  assert.equal(withBlast.length, 1);
+  assert.equal(withBlast[0].x, 100);
+  assert.equal(withBlast[0].y, 200);
+  assert.deepEqual(withBlast[0].shots, []);
+  assert.deepEqual(buildDecoyPlan([landRow()], [], popup), []);
   // A landing WITHOUT a position still plans (the sfx shots don't need
   // one); the renderer skips the icon via its own hasPos guard.
   const noPos = buildDecoyPlan([landRow({ x: null, y: null }), detRow({ x: null, y: null })], [], OPTS());

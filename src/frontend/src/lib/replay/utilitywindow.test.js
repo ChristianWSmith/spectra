@@ -58,6 +58,22 @@ test('isolateWorld keeps only this thrower\'s throw-bucket rows inside the windo
   assert.equal(isolateWorld(null, { from: 0, to: 1, thrower: 'T' }), null);
 });
 
+test('isolateWorld keeps a decoy\'s rest row (the land bucket) so the popup draws its trajectory end', () => {
+  const world = {
+    rows: [
+      { steamId: 'T', tick: 500, bucket: 'throw', entity: 7 },
+      { steamId: 'T', tick: 560, bucket: 'land', entity: 7, kind: 'decoy_activated' },
+      { steamId: 'T', tick: 900, bucket: 'detonation', entity: 7 },
+      { steamId: 'T', tick: 510, bucket: 'kill', entity: 8 },
+    ],
+    tracks: new Map([['7', [{ tick: 500 }]]]),
+    fires: null,
+    smokeVoxels: null,
+  };
+  const w = isolateWorld(world, { from: 400, to: 1000, thrower: 'T' });
+  assert.deepEqual(w.rows.map((r) => r.bucket), ['throw', 'land', 'detonation']);
+});
+
 test('isolateWorld: the utility sound rows keep the throw, detonation, flash, bounce and fire cues the drawn rows drop', () => {
   const world = {
     rows: [
