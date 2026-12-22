@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"io/fs"
@@ -387,13 +388,18 @@ func (s *scan) unfedBound(srcCalled map[string]bool, writers map[string]map[stri
 				for _, in := range blk.Instrs {
 					var k string
 					var ok bool
+					var v ssa.Value
 					switch in := in.(type) {
 					case *ssa.FieldAddr:
 						k, ok = s.fieldKey(in.X.Type(), in.Field)
+						v = in
 					case *ssa.Field:
 						k, ok = s.fieldKey(in.X.Type(), in.Field)
+						v = in
 					}
-					if ok {
+					// A read the production code guards with a zero default needs
+					// no writer: zero is the production state (see zeroDefaulted).
+					if ok && !s.zeroDefaulted(f, v, k) {
 						reads[k] = true
 					}
 				}
@@ -427,6 +433,209 @@ func (s *scan) unfedBound(srcCalled map[string]bool, writers map[string]map[stri
 		}
 	}
 	return lines
+}
+
+// zeroDefaulted reports whether a field read (a FieldAddr or a Field value) of
+// the field key is a zero-default read: every load it makes is either tested
+// against zero only (zeroTested), or sits in a branch that a zero test of the
+// same field selects for the non-zero case (zeroGuarded). Zero then means
+// "take the default branch", so the field's absence is a normal production
+// state, and a writer that only tests reach does not make the field unfed. A
+// field address with no load (a store or a call argument only) is never a
+// zero-default read.
+func (s *scan) zeroDefaulted(f *ssa.Function, read ssa.Value, key string) bool {
+	var loads []ssa.Value
+	switch read := read.(type) {
+	case *ssa.FieldAddr:
+		for _, r := range *read.Referrers() {
+			if u, ok := r.(*ssa.UnOp); ok && u.Op == token.MUL && u.X == read {
+				loads = append(loads, u)
+			}
+		}
+	case *ssa.Field:
+		loads = append(loads, read)
+	}
+	if len(loads) == 0 {
+		return false
+	}
+	for _, ld := range loads {
+		if s.zeroTested(ld, key) {
+			continue
+		}
+		if s.zeroGuarded(f, ld.(ssa.Instruction).Block(), key) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// zeroTest returns the comparison and the compared field value of a block that
+// ends with an If on a numeric zero comparison, or nils otherwise.
+func zeroTest(g *ssa.BasicBlock) (*ssa.BinOp, ssa.Value) {
+	if len(g.Instrs) == 0 {
+		return nil, nil
+	}
+	iff, ok := g.Instrs[len(g.Instrs)-1].(*ssa.If)
+	if !ok {
+		return nil, nil
+	}
+	bin, ok := iff.Cond.(*ssa.BinOp)
+	if !ok {
+		return nil, nil
+	}
+	ld := zeroCompared(bin)
+	if ld == nil {
+		return nil, nil
+	}
+	return bin, ld
+}
+
+// valueBranch returns the successor of the zero test g that takes the field's
+// value (reads the field key, or uses the compared load ld), when exactly one
+// successor does. The other successor is the default. It returns nil otherwise.
+func (s *scan) valueBranch(g *ssa.BasicBlock, ld ssa.Value, key string) *ssa.BasicBlock {
+	if len(g.Succs) != 2 {
+		return nil
+	}
+	var value *ssa.BasicBlock
+	n := 0
+	for _, succ := range g.Succs {
+		if s.blockReads(succ, key) || usesValue(succ, ld) {
+			value = succ
+			n++
+		}
+	}
+	if n != 1 {
+		return nil
+	}
+	return value
+}
+
+// zeroTested reports whether the load ld of the field key is used only by
+// zero tests that select a value branch: each use is a numeric zero comparison
+// that is the condition of an If with a value branch.
+func (s *scan) zeroTested(ld ssa.Value, key string) bool {
+	refs := *ld.Referrers()
+	if len(refs) == 0 {
+		return false
+	}
+	for _, r := range refs {
+		bin, ok := r.(*ssa.BinOp)
+		if !ok || zeroCompared(bin) != ld {
+			return false
+		}
+		fed := false
+		for _, c := range *bin.Referrers() {
+			if iff, ok := c.(*ssa.If); ok && iff.Cond == bin && s.valueBranch(iff.Block(), ld, key) != nil {
+				fed = true
+			}
+		}
+		if !fed {
+			return false
+		}
+	}
+	return true
+}
+
+// zeroGuarded reports whether the block at is dominated by the value branch of
+// a zero test of the field key in f.
+func (s *scan) zeroGuarded(f *ssa.Function, at *ssa.BasicBlock, key string) bool {
+	for _, g := range f.Blocks {
+		_, ld := zeroTest(g)
+		if ld == nil {
+			continue
+		}
+		if k, ok := s.readKey(ld); !ok || k != key {
+			continue
+		}
+		if vb := s.valueBranch(g, ld, key); vb != nil && vb.Dominates(at) {
+			return true
+		}
+	}
+	return false
+}
+
+// readKey returns the field key of a field read: a Field value, a FieldAddr,
+// or a load through a FieldAddr.
+func (s *scan) readKey(v ssa.Value) (string, bool) {
+	switch v := v.(type) {
+	case *ssa.Field:
+		return s.fieldKey(v.X.Type(), v.Field)
+	case *ssa.FieldAddr:
+		return s.fieldKey(v.X.Type(), v.Field)
+	case *ssa.UnOp:
+		if v.Op == token.MUL {
+			if fa, ok := v.X.(*ssa.FieldAddr); ok {
+				return s.fieldKey(fa.X.Type(), fa.Field)
+			}
+		}
+	}
+	return "", false
+}
+
+// blockReads reports whether blk reads the field key directly.
+func (s *scan) blockReads(blk *ssa.BasicBlock, key string) bool {
+	for _, in := range blk.Instrs {
+		if v, ok := in.(ssa.Value); ok {
+			if k, ok := s.readKey(v); ok && k == key {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// zeroCompared returns the operand of a comparison that is not a numeric
+// constant zero, when the other operand is one, and nil otherwise.
+func zeroCompared(bin *ssa.BinOp) ssa.Value {
+	switch bin.Op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+	default:
+		return nil
+	}
+	if isZeroConst(bin.Y) {
+		return bin.X
+	}
+	if isZeroConst(bin.X) {
+		return bin.Y
+	}
+	return nil
+}
+
+// isZeroConst reports whether v is a numeric constant zero.
+func isZeroConst(v ssa.Value) bool {
+	c, ok := v.(*ssa.Const)
+	if !ok || c.Value == nil {
+		return false
+	}
+	return (c.Value.Kind() == constant.Int || c.Value.Kind() == constant.Float) && constant.Sign(c.Value) == 0
+}
+
+// usesValue reports whether blk uses v: an instruction of blk takes it as an
+// operand, or a phi of a successor takes it on the edge from blk.
+func usesValue(blk *ssa.BasicBlock, v ssa.Value) bool {
+	for _, in := range blk.Instrs {
+		for _, op := range in.Operands(nil) {
+			if *op == v {
+				return true
+			}
+		}
+	}
+	for _, next := range blk.Succs {
+		for _, in := range next.Instrs {
+			phi, ok := in.(*ssa.Phi)
+			if !ok {
+				break // phis lead a block
+			}
+			for i, p := range next.Preds {
+				if p == blk && phi.Edges[i] == v {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // markProdLiterals marks the fields a production composite literal sets. The
