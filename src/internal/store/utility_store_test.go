@@ -1,0 +1,207 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/writeback"
+)
+
+// seedThrow inserts one grenade_throw event (the throw a pin snapshots) with its zone and facing.
+func seedThrow(t *testing.T, s *Store, matchID, seq int64, tick int, attacker, weapon string) {
+	t.Helper()
+	const detail = `{"pos":[100,200,30],"ang":[-5,90]}`
+	if _, err := s.db.Exec(`INSERT INTO events (match_id, seq, tick, observed_round, round, kind, attacker, weapon, detail_json)
+		VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?)`, matchID, seq, tick, models.EventGrenadeThrow, attacker, weapon, detail); err != nil {
+		t.Fatalf("seed throw: %v", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO event_zones (match_id, src, seq, role, zone) VALUES (?, 'event', ?, 'throw', 'A Site')`,
+		matchID, seq); err != nil {
+		t.Fatalf("seed throw zone: %v", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name) VALUES (?, ?, 'Alice')`, matchID, attacker); err != nil {
+		t.Fatalf("seed thrower: %v", err)
+	}
+}
+
+// seedDetonation inserts the utility_events row a throw pairs with (damage, blind and affected).
+func seedDetonation(t *testing.T, s *Store, matchID int64, throwTick int, thrower, kind string) {
+	t.Helper()
+	if _, err := s.db.Exec(`INSERT INTO utility_events (match_id, seq, tick, throw_tick, round, thrower, kind, damage, flash_ms, affected)
+		VALUES (?, 1, ?, ?, 1, ?, ?, 42, 1500, '["76561198000000002"]')`, matchID, throwTick+100, throwTick, thrower, kind); err != nil {
+		t.Fatalf("seed detonation: %v", err)
+	}
+}
+
+const testThrower = "76561198000000001"
+
+func settle(t *testing.T, s *Store) {
+	t.Helper()
+	if err := s.Fence(context.Background(), writeback.AllTables); err != nil {
+		t.Fatalf("settle: %v", err)
+	}
+}
+
+func TestPinUtilityRoundTripJoinsDetonation(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-a", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 7, 500, testThrower, "Smoke Grenade")
+
+	if err := s.PinUtility(id, 500, testThrower, "smoke"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("smoke")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("pins = %d, want 1", len(rows))
+	}
+	r := rows[0]
+	if r.MatchID != id || r.ThrowSeq != 7 || r.ThrowTick != 500 || r.Kind != "smoke" || r.Map != "de_mirage" ||
+		r.Round != 1 || r.Zone != "A Site" || r.ThrowerName != "Alice" {
+		t.Errorf("snapshot = %+v", r)
+	}
+	if len(r.Pos) != 3 || r.Pos[0] != 100 || len(r.Ang) != 2 || r.Ang[1] != 90 {
+		t.Errorf("pos/ang = %v / %v", r.Pos, r.Ang)
+	}
+	if r.State != models.UtilityPinCurrent || r.Damage != nil {
+		t.Errorf("state = %q damage = %v, want current with no detonation yet", r.State, r.Damage)
+	}
+
+	seedDetonation(t, s, id, 500, testThrower, "smoke")
+	rows, err = s.ListUtilityPins("smoke")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	if rows[0].Damage == nil || *rows[0].Damage != 42 || rows[0].FlashMs == nil || *rows[0].FlashMs != 1500 ||
+		rows[0].Affected == nil || *rows[0].Affected != `["76561198000000002"]` {
+		t.Errorf("live join = %+v", rows[0])
+	}
+}
+
+func TestPinUtilityDuplicateRefused(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-dup", "de_dust2", 16, "ready")
+	seedThrow(t, s, id, 3, 900, testThrower, "Flashbang")
+	if err := s.PinUtility(id, 900, testThrower, "flash"); err != nil {
+		t.Fatalf("first pin: %v", err)
+	}
+	if err := s.PinUtility(id, 900, testThrower, "flash"); err == nil {
+		t.Fatal("second pin of the same throw: want a duplicate refusal")
+	}
+	settle(t, s)
+	rows, _ := s.ListUtilityPins("")
+	if len(rows) != 1 {
+		t.Errorf("pins after duplicate = %d, want 1", len(rows))
+	}
+}
+
+func TestPinUtilityRefusesStaleTriple(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-stale-in", "de_inferno", 16, "ready")
+	seedThrow(t, s, id, 4, 700, testThrower, "HE Grenade")
+	cases := []struct {
+		name    string
+		tick    int
+		thrower string
+		kind    string
+	}{
+		{"tick moved", 701, testThrower, "he"},
+		{"thrower changed", 700, "76561198000000009", "he"},
+		{"kind changed", 700, testThrower, "smoke"},
+	}
+	for _, c := range cases {
+		if err := s.PinUtility(id, c.tick, c.thrower, c.kind); err == nil {
+			t.Errorf("%s: want a stale refusal", c.name)
+		}
+	}
+	if err := s.PinUtility(id, 700, testThrower, "he"); err != nil {
+		t.Errorf("the listed triple still names the throw: %v", err)
+	}
+	settle(t, s)
+	rows, _ := s.ListUtilityPins("")
+	if len(rows) != 1 || rows[0].ThrowTick != 700 {
+		t.Errorf("stored pins = %+v, want only the listed triple (tick 700)", rows)
+	}
+}
+
+func TestUtilityPinStaleAfterReprocess(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-reproc", "de_mirage", 16, "ready")
+	seedThrow(t, s, id, 5, 300, testThrower, "Molotov")
+	if err := s.PinUtility(id, 300, testThrower, "molotov"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	seedDetonation(t, s, id, 300, testThrower, "molotov")
+	// A reprocess re-numbers the throw: the event at the pinned seq now carries another tick.
+	if _, err := s.db.Exec(`UPDATE events SET tick = 350 WHERE match_id = ? AND seq = 5`, id); err != nil {
+		t.Fatalf("reprocess seed: %v", err)
+	}
+	rows, err := s.ListUtilityPins("fire")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	if len(rows) != 1 || rows[0].State != models.UtilityPinStale || rows[0].Damage != nil {
+		t.Errorf("stale pin = %+v, want state stale with no live join", rows)
+	}
+}
+
+func TestUtilityPinSurvivesDeleteMatch(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-del", "de_nuke", 16, "ready")
+	seedThrow(t, s, id, 6, 800, testThrower, "Decoy Grenade")
+	seedDetonation(t, s, id, 800, testThrower, "decoy")
+	if err := s.PinUtility(id, 800, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	if err := s.DeleteMatchData(id); err != nil {
+		t.Fatalf("DeleteMatchData: %v", err)
+	}
+	rows, err := s.ListUtilityPins("decoy")
+	if err != nil {
+		t.Fatalf("ListUtilityPins: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("pins after match delete = %d, want 1", len(rows))
+	}
+	if rows[0].State != models.UtilityPinMissing || rows[0].Map != "de_nuke" || rows[0].Damage != nil {
+		t.Errorf("orphaned pin = %+v, want state missing, snapshot kept, live values dashed", rows[0])
+	}
+}
+
+func TestUnpinUtility(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-unpin", "de_ancient", 16, "ready")
+	seedThrow(t, s, id, 8, 1200, testThrower, "Incendiary Grenade")
+	if err := s.PinUtility(id, 1200, testThrower, "incendiary"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	if rows, _ := s.ListUtilityPins("fire"); len(rows) != 1 {
+		t.Fatalf("fire tab before unpin = %d, want 1", len(rows))
+	}
+	if err := s.UnpinUtility(id, 1200, testThrower, "incendiary"); err != nil {
+		t.Fatalf("UnpinUtility: %v", err)
+	}
+	if rows, _ := s.ListUtilityPins(""); len(rows) != 0 {
+		t.Errorf("pins after unpin = %d, want 0", len(rows))
+	}
+	if err := s.UnpinUtility(id, 1200, testThrower, "incendiary"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("second unpin = %v, want ErrNotFound", err)
+	}
+}
+
+func TestListUtilityPinsEmptyAndKindTabs(t *testing.T) {
+	s := openMem(t)
+	for _, k := range []string{"", "flash", "smoke", "he", "fire", "decoy"} {
+		rows, err := s.ListUtilityPins(k)
+		if err != nil || rows == nil || len(rows) != 0 {
+			t.Errorf("empty library, kind %q: rows=%v err=%v, want an empty non-nil list", k, rows, err)
+		}
+	}
+	if _, err := s.ListUtilityPins("grenade"); err == nil {
+		t.Error("an unknown kind tab: want an error")
+	}
+}

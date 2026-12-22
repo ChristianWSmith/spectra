@@ -78,6 +78,7 @@ const NAV_SECTIONS = {
   Match: 'understanding-a-match', // the match view's own section (L4: Match became its own sidebar tab)
   Profiles: 'profiles',
   Maps: 'maps',
+  'Utility library': 'utility-library',
   'Metric builder': 'metric-builder',
   'Reports builder': 'reports-builder',
   'Component builder': 'component-builder',
@@ -109,6 +110,7 @@ const VIEW_SECTIONS = {
   'Match.svelte': 'understanding-a-match', // per-tab coverage is TAB_SECTIONS
   'PlayerProfile.svelte': 'profiles',
   'Maps.svelte': 'maps',
+  'UtilityLibrary.svelte': 'utility-library',
   'MapView.svelte': 'maps',
   'Profiles.svelte': 'profiles',
   'Replay.svelte': 'replay',

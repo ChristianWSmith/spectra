@@ -173,6 +173,7 @@
             tickRate={r.tickRate}
             cls={sideCls(r)}
             matchLead={leadOf(r)}
+            matchId={r.matchId}
             showTime={false}
             navigate={spectra.navigate}
             report={spectra.report}

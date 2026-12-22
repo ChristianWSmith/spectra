@@ -220,6 +220,7 @@ export const WARM_VIEWS = [
   'library',
   'profiles',
   'maps',
+  'utilitylibrary',
   'settings',
   'sql',
   'builder',

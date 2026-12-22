@@ -173,6 +173,7 @@
                         {r}
                         {tickRate}
                         rounds={rbn}
+                        matchId={context.matchId}
                         cls={playerCls(r.thrower, r.throwerName)}
                         navigate={spectra.navigate}
                         report={spectra.report}

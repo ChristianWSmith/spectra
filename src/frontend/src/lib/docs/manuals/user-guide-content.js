@@ -665,6 +665,26 @@ The map name in a match's header also opens that map's page.
   },
 ];
 
+export const utilityLibrarySections = [
+  {
+    id: 'utility-library',
+    title: 'Summary',
+    blocks: `**Utility library** in the sidebar keeps the grenades you pinned. Pin a throw from a match's **Utility** throw log, or
+from the heatmap popup: the pin button sits beside the copy button in the throw's position cell (\`UtilLogRow.svelte\`). A throw with
+no recorded tick cannot be pinned, so its button is disabled.
+
+Each pin keeps a snapshot of the throw: its kind, thrower, map, round, throw tick, throw zone, and the throw's origin and facing.
+The snapshot stays when you delete the match the pin came from. Damage, blind time and players affected are read from the match
+while it exists; a pin whose match was deleted shows dashes for them.
+
+A pin reads **Changed since pinned** when a reprocess changed the throw it was made from. Its live values are not joined, so
+they never show a detonation that belongs to a different throw. Unpin a throw with the pin button in the library.
+
+The library has one tab per kind: **Flash**, **Smoke**, **HE**, **Fire** (molotov and incendiary together) and **Decoy**. Each
+tab is its own address (\`#/utility-library/<kind>\`).`,
+  },
+];
+
 export const settingsSections = [
   {
     id: 'settings',

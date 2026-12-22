@@ -76,6 +76,8 @@ func init() {
 	registerKind("save-query", 1, []string{"saved_queries"}, applySaveQuery)
 	registerKind("update-query", 1, []string{"saved_queries"}, applyUpdateQuery)
 	registerKind("delete-query", 1, []string{"saved_queries"}, applyDeleteQuery)
+	registerKind("pin-utility", 1, []string{"utility_pins"}, applyPinUtility)
+	registerKind("unpin-utility", 1, []string{"utility_pins"}, applyUnpinUtility)
 	registerKind("create-report-template", 1, []string{"report_templates"}, applyCreateReportTemplate)
 	registerKind("update-report-template", 1, []string{"report_templates"}, applyUpdateReportTemplate)
 	registerKind("delete-report-template", 1, []string{"report_templates"}, applyDeleteReportTemplate)

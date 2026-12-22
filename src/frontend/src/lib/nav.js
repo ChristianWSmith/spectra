@@ -509,6 +509,14 @@ export const NAV_ACTIONS = [
     memoryKey: 'lastMapsHash',
     active: (r) => MAPS_FAMILY.has(r.name),
   },
+  // The Utility library (a top-level view after Maps): the owner's pinned grenade throws, one kind
+  // tab per path segment (#/utility-library/<kind>). Single-route action: no memory, always enabled.
+  {
+    label: 'Utility library',
+    icon: 'codicon-cloud',
+    hash: '/utility-library/flash',
+    active: (r) => r.name === 'utilitylibrary',
+  },
   { label: 'Metric builder', icon: 'codicon-symbol-operator', hash: '/builder', active: (r) => r.name === 'builder' },
   // The Reports builder authors report templates (its own top-level
   // route — see router.js: NOT a /reports sub-path). Single-route action,

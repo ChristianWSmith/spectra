@@ -22,6 +22,7 @@ import {
   DialogService,
   ComponentService,
   ZoneService,
+  UtilityService,
 } from '../../bindings/github.com/ChristianWSmith/spectra';
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
@@ -303,6 +304,18 @@ export function countMatches(query, filter) {
 // import flushes the cache through the spectra:* listeners above.
 export function listMapNames() {
   return recordIn('library', 'ListMapNames', [], {}, () => LibraryService.ListMapNames());
+}
+
+// The utility library's pins (UtilityService, store/utility_store.go). A pin is named by the
+// triple the view listed it with: the match, the throw's tick, thrower and utility kind.
+export function loadUtilityPins(kind) {
+  return UtilityService.ListUtilityPins(kind || '').then((rows) => rows || []);
+}
+export function pinUtility(matchId, throwTick, thrower, kind) {
+  return UtilityService.PinUtility(matchId, throwTick, thrower, kind);
+}
+export function unpinUtility(matchId, throwTick, thrower, kind) {
+  return UtilityService.UnpinUtility(matchId, throwTick, thrower, kind);
 }
 
 // loadMapNames is the Maps pillar's map list: MapService.ListMaps, one summary per
