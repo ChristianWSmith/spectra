@@ -4,7 +4,7 @@ package integration_test
 // kill): a death is traded when a living human teammate of the victim,
 // within cfg.TradeOppDistance (default 1000u) of the death position,
 // killed the killer within cfg.TradeWindowS (default 5 s) after the death.
-// analytics.ComputeContextProgress is the only writer of player_stats.trade_kills; the
+// analytics.ComputeContextDeferCareer is the only writer of player_stats.trade_kills; the
 // extractor writes none.
 
 import (
@@ -43,7 +43,7 @@ var goldenTradeKills = map[string]int{
 
 // TestTradeKillsOpportunityRuleOnDemo pins the stored trade kills of the
 // golden demo under the opportunity rule: the extractor stores none, and
-// analytics.ComputeContextProgress at the default config writes the per-player counts
+// analytics.ComputeContextDeferCareer at the default config writes the per-player counts
 // below (total 35 = 30 radius-credited + 5 forced); a 1 s window changes
 // them (configurability end-to-end).
 // Skipped under -short / without the LFS demo, like TestGolden.
@@ -91,21 +91,21 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 
-	// The extractor writes no trade kill rows: trade_kill_tags is empty before ComputeContextProgress.
+	// The extractor writes no trade kill rows: trade_kill_tags is empty before ComputeContextDeferCareer.
 	pre, err := st.RunReadOnly(`SELECT COUNT(*) FROM trade_kill_tags WHERE match_id = ?`, []any{id}, 1, 0)
 	if err != nil {
-		t.Fatalf("count trade_kill_tags before ComputeContextProgress: %v", err)
+		t.Fatalf("count trade_kill_tags before ComputeContextDeferCareer: %v", err)
 	}
 	if n, _ := pre.Rows[0][0].(int64); n != 0 {
-		t.Errorf("extractor stored %d trade kill rows, want 0 (ComputeContextProgress is the only writer)", n)
+		t.Errorf("extractor stored %d trade kill rows, want 0 (ComputeContextDeferCareer is the only writer)", n)
 	}
 
 	// Default config: the stored value is the opportunity rule's count.
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     models.DefaultTradeWindowS,
 		TradeOppDistance: models.DefaultTradeOppDistance}, defaultBuy(), 0)
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress(default): %v", err)
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextDeferCareer(default): %v", err)
 	}
 	got := tradeKillsByPlayer(t, st, id)
 	var total int
@@ -150,8 +150,8 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 
 	// Non-default window: the values must follow the config.
 	cfg.TradeWindowS = 1.0
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress(1s): %v", err)
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextDeferCareer(1s): %v", err)
 	}
 	narrow := tradeKillsByPlayer(t, st, id)
 	var narrowTotal int

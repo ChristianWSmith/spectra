@@ -174,13 +174,13 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	// whose stamps have no published fingerprint to match reads behind, and
 	// every metric('…') reference then yields NULL (the freshness predicate
 	// of store.metricValueFreshCond). The startup path publishes once
-	// (main.go), so a fixture that only runs ComputeContextProgress owes the same publish —
+	// (main.go), so a fixture that only runs ComputeContextDeferCareer owes the same publish —
 	// the pattern runGoldenAnalytics in golden_test.go established here.
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress: %v", err)
+	if err := computeWithCareer(context.Background(), st, id, cfg); err != nil {
+		t.Fatalf("computeWithCareer: %v", err)
 	}
 	// The oracle reads the stored per-weapon kill metric (raw_kills_by_weapon):
 	// the production sweep stores it for the imported match.

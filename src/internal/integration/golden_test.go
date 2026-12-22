@@ -501,8 +501,23 @@ type analyticsFixture struct {
 	EconomyRows     int            `json:"economyRows"`
 }
 
+// computeWithCareer is the analytics pass plus the career rollup the import
+// queues behind its ready flip (ComputeContextDeferCareer does not rebuild
+// player_career): fence the pass's derivations, then queue the rebuild for the
+// match's players. Fixtures that assert career output run it instead of the
+// bare pass.
+func computeWithCareer(ctx context.Context, st *store.Store, id int64, cfg analytics.Config) error {
+	if err := analytics.ComputeContextDeferCareer(ctx, st, id, cfg, nil); err != nil {
+		return err
+	}
+	if err := analytics.FenceMatchDerivations(ctx, st, []int64{id}); err != nil {
+		return err
+	}
+	return st.RebuildCareerForMatches([]int64{id})
+}
+
 // runGoldenAnalytics stores the parsed demo through the real pipeline
-// (CreateMatchRow → SaveExtracted → analytics.ComputeContextProgress with default rules),
+// (CreateMatchRow → SaveExtracted → analytics.ComputeContextDeferCareer with default rules),
 // logs the analytics wall-time and projects the stored rows onto the
 // fixture shape. Hard safety nets always run.
 func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store, id int64) analyticsFixture {
@@ -519,8 +534,8 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, cfg, nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress: %v", err)
+	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextDeferCareer: %v", err)
 	}
 	analyticsSeconds := time.Since(start).Seconds()
 	t.Logf("analytics pass on golden demo in %.2fs", analyticsSeconds)

@@ -90,8 +90,8 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.ComputeContextProgress(context.Background(), st, id, analytics.ConfigFrom(seeded, defaultBuy(), 0), nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress: %v", err)
+	if err := computeWithCareer(context.Background(), st, id, analytics.ConfigFrom(seeded, defaultBuy(), 0)); err != nil {
+		t.Fatalf("computeWithCareer: %v", err)
 	}
 	if err := eagertest.All(context.Background(), st); err != nil {
 		t.Fatalf("eagertest.All: %v", err)

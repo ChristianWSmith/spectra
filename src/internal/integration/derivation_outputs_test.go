@@ -99,8 +99,8 @@ func TestDerivationOutputsPinned(t *testing.T) {
 }
 
 // loadGoldenStore stores the golden demo through the real pipeline (parse →
-// SaveExtracted → encounter windows → analytics.ComputeContextProgress) and returns the store,
-// the match id, the parsed extraction and the config ComputeContextProgress ran under.
+// SaveExtracted → encounter windows → analytics.ComputeContextDeferCareer) and returns the store,
+// the match id, the parsed extraction and the config ComputeContextDeferCareer ran under.
 func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch, analytics.Config) {
 	t.Helper()
 	gst, gid, m, cfg, _ := loadDemoStore(t, demoPath, filepath.Join(t.TempDir(), "derivations.db"))
@@ -171,8 +171,8 @@ func loadDemoStore(t *testing.T, demo, dbPath string) (*store.Store, int64, *mod
 	if err := analytics.PublishLiveFingerprints(gst); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	if err := analytics.ComputeContextProgress(context.Background(), gst, gid, cfg, nil); err != nil {
-		t.Fatalf("analytics.ComputeContextProgress: %v", err)
+	if err := analytics.ComputeContextDeferCareer(context.Background(), gst, gid, cfg, nil); err != nil {
+		t.Fatalf("analytics.ComputeContextDeferCareer: %v", err)
 	}
 	return gst, gid, m, cfg, dbPath
 }
@@ -184,7 +184,7 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 	t.Helper()
 	gst, gid, _, cfg := loadGoldenStore(t)
 
-	// Every per-match derivation stamped the fingerprint ComputeContextProgress computed for
+	// Every per-match derivation stamped the fingerprint ComputeContextDeferCareer computed for
 	// it: the stamp is what PR2's freshness will read, so it must match the
 	// registry's fingerprint under the same config and zone set.
 	mrow, err := gst.GetMatch(gid)
