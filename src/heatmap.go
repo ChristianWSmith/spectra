@@ -424,7 +424,9 @@ func admitEventPoint(mr store.MatchEventRow, kind string, f HeatmapFilter,
 	if f.RoundFrom >= 0 && e.Round < f.RoundFrom {
 		return models.EventRow{}, 0, 0, false
 	}
-	if f.RoundTo >= 0 && e.Round > f.RoundTo {
+	// RoundTo 0 is open too: a frontend filter that omits the key decodes to 0,
+	// and rounds are numbered from 1, so 0 is never a real upper bound.
+	if f.RoundTo > 0 && e.Round > f.RoundTo {
 		return models.EventRow{}, 0, 0, false
 	}
 	// Grenade kinds: the weapon must normalize to this heatmap's stored
