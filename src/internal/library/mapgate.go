@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -26,6 +27,24 @@ func mapDataExtracted(st *store.Store, name string) bool {
 	}
 	_, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render"))
 	return err == nil
+}
+
+// earlyMapRefusal is the admission-time map gate: the not-extracted job error
+// when the demo's file header names a map whose data is not extracted, or ""
+// (admit) otherwise. An unreadable header or an empty name yields "" so the
+// late gate in process decides. Reads only the header (mapheader.go), never
+// the whole file.
+func (im *Importer) earlyMapRefusal(path string) string {
+	name, err := readDemoMapName(path)
+	if err != nil {
+		return ""
+	}
+	// The same scrub the late gate applies (store.ExtractedMapName).
+	name = strings.ReplaceAll(name, "\x00", "")
+	if name == "" || mapDataExtracted(im.st, name) {
+		return ""
+	}
+	return mapNotExtractedMessage(name)
 }
 
 // mapNotExtractedMessage is the job error for a demo on a map whose CS2 data
