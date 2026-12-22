@@ -1949,6 +1949,39 @@ console.log('P6. round-events grid: the frame draws at once; the rounds and each
     text(roundGridCell2(pg, 'Alpha', 1)));
 }
 
+// --- MT. the Match view keeps its tab across a route away and back ----------------------------
+console.log('MT. the Match view keeps its tab when the route leaves it and comes back (match 7)');
+// The route state is the harness's own (match-route.svelte.js): setting route.tab is App's route
+// changing. Leaving sets it to '' (the kept view is hidden, not unmounted); returning sets the tab back.
+const routeState = await import(pathToFileURL(bundle(resolve('test/match-route.svelte.js'))).href);
+const MatchRouteHarness = (await import(pathToFileURL(bundle(resolve('test/match-view.harness.svelte'))).href)).default;
+const mtHost = document.createElement('div');
+document.body.appendChild(mtHost);
+routeState.route.tab = 'Rounds';
+const mtView = mount(MatchRouteHarness, { target: mtHost, props: { id: 7, nav: () => {} } });
+await settle(8);
+const activeTab = () => text(mtHost.querySelector('nav.tabs button.tab.active'));
+const visiblePane = () => mtHost.querySelector('.tab-pane:not(.warm-hidden)');
+check('MT1 the route names Rounds: the Rounds tab is active', activeTab() === 'Rounds', activeTab());
+const roundsPane = visiblePane();
+routeState.route.tab = '';
+await settle(8);
+check('MT2 leaving the match (route tab empty) keeps the local tab: Rounds stays active', activeTab() === 'Rounds', activeTab());
+check('MT2 leaving does not re-render the tab pane: the same pane node is still shown', visiblePane() === roundsPane);
+routeState.route.tab = 'Rounds';
+await settle(8);
+check('MT3 returning to the same tab route leaves the tab unchanged: Rounds is active', activeTab() === 'Rounds', activeTab());
+check('MT3 returning does not re-render the tab pane either', visiblePane() === roundsPane);
+routeState.route.tab = 'Economy';
+await settle(8);
+check('MT4 an explicit route to another tab still switches the tab', activeTab() === 'Economy', activeTab());
+routeState.route.tab = '';
+await settle(8);
+check('MT4 leaving after that keeps Economy', activeTab() === 'Economy', activeTab());
+unmount(mtView);
+mtHost.remove();
+routeState.route.tab = '';
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(failures === 0 && escaped.length === 0 ? 0 : 1);

@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { progressive } from '../progressive.js';
   import { whileCurrent } from '../current.js';
   import LoadBox from '../components/LoadBox.svelte';
@@ -295,18 +296,23 @@
     warnings == null ? 0 : Math.max(0, (warnings.total || 0) - shownWarnings.length),
   );
 
-  // Deep-linked tab from App's route (#/match/:id/<slug>): select the
-  // tab whenever the route carries one — runs on mount before first
-  // paint, so it also seeds the initial tab (no local prop read in the
-  // $state initializer). When the tab bar clears the segment (selectTab →
-  // plain #/match/:id for Overview) routeTab becomes '' and the local tab
-  // state is left alone.
   // A new match (id change) opens on Overview unless the route names a tab, so
-  // the previous match's tab never carries over. Tab clicks rewrite the route,
-  // so this effect only runs on an id or route change.
+  // the previous match's tab never carries over. untrack keeps this effect on
+  // the id alone: a route change must not reset the tab (see the next effect).
   $effect(() => {
     void id;
-    tab = routeTab || 'Overview';
+    tab = untrack(() => routeTab) || 'Overview';
+  });
+  // Deep-linked tab from App's route (#/match/:id/<slug>): select the tab
+  // whenever the route carries one, so it also seeds the initial tab on mount
+  // before first paint. An EMPTY routeTab is not a reset: it is what the route
+  // carries when it leaves this match (App hides the kept view with
+  // routeTab='') or when a tab click clears the segment for Overview (selectTab
+  // already set `tab`). Writing 'Overview' here re-rendered the whole tab pane
+  // on every leave, and again on every return. Returning with the route naming
+  // the same tab therefore leaves the tab exactly as it was.
+  $effect(() => {
+    if (routeTab) tab = routeTab;
   });
 
   // Scoreboard fetch — ID-KEYED: ONE GetScoreboard call per match, in the
