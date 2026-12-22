@@ -1883,7 +1883,9 @@ export const EXPECTED = {
   // the thrower's utility sound rows in the loop window, the saved utility volume and mute apply at
   // start (defaults when absent), and the popup control changes only its own pref (a plain run:
   // 31 ok lines, exit 0, no FAIL/UNCAUGHT).
-  'utility-replay-audio.dom.mjs': 31,
+  // utility-replay-audio 31 → 38 (2026-12-22, replay-sidecar batch): the plain run measured 36 before this
+  // batch (the 31 floor had gone stale); +2 the Settings change made during the start read wins over the stale saved pref.
+  'utility-replay-audio.dom.mjs': 38,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
 };
 
