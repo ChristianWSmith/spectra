@@ -1,0 +1,143 @@
+// Pins the pointer-pan release contract (lib/replay/input.js): a throw from
+// the pan path must never leave the drag stuck (panning set, pointer
+// captured), so later moves/ups still behave. Run from src/frontend:
+//   node --test src/lib/replay/input.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { installBindingStubs } from '../../../test/install-binding-stubs.mjs';
+
+// input.js reaches services.js (via download.js); the Wails bindings exist
+// only after `wails3 generate bindings`, so redirect them to the test stubs
+// before the first import of input.js.
+installBindingStubs();
+const { attachReplayInput } = await import('./input.js');
+
+function fakeCanvas() {
+  const listeners = new Map();
+  const captured = new Set();
+  return {
+    listeners,
+    captured,
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type) {
+      listeners.delete(type);
+    },
+    setPointerCapture(id) {
+      captured.add(id);
+    },
+    releasePointerCapture(id) {
+      if (!captured.has(id)) throw new Error('not captured');
+      captured.delete(id);
+    },
+    getBoundingClientRect() {
+      return { left: 0, top: 0 };
+    },
+    fire(type, ev) {
+      listeners.get(type)?.(ev);
+    },
+  };
+}
+
+function setup({ panThrows = false } = {}) {
+  const winListeners = new Map();
+  globalThis.window = {
+    addEventListener: (t, fn) => winListeners.set(t, fn),
+    removeEventListener: (t) => winListeners.delete(t),
+  };
+  const canvas = fakeCanvas();
+  const errors = [];
+  const origError = console.error;
+  console.error = (...args) => errors.push(args);
+  let panCalls = 0;
+  const renderer = {
+    panBy() {
+      panCalls++;
+      if (panThrows) throw new Error('spatial boom');
+    },
+    draw() {},
+    zoomAt() {},
+  };
+  const engine = {
+    state: { followSlot: null, tick: 0 },
+    onChange: () => () => {},
+    setFollow() {},
+  };
+  const input = attachReplayInput({
+    canvas,
+    engine,
+    renderer,
+    matchId: 'm',
+    slotCount: 10,
+  });
+  return {
+    canvas,
+    input,
+    errors,
+    restore() {
+      console.error = origError;
+      delete globalThis.window;
+    },
+    get panCalls() {
+      return panCalls;
+    },
+  };
+}
+
+const ev = (x, y) => ({ button: 0, pointerId: 1, clientX: x, clientY: y });
+
+test('a throwing pan move releases the drag: pointerup still releases capture', () => {
+  const t = setup({ panThrows: true });
+  try {
+    t.canvas.fire('pointerdown', ev(10, 10));
+    assert.ok(t.canvas.captured.has(1), 'pointer captured on down');
+    assert.doesNotThrow(() => t.canvas.fire('pointermove', ev(20, 20)));
+    assert.equal(t.canvas.captured.has(1), false, 'capture released after the throw');
+    assert.equal(t.errors.length, 1, 'the failure is logged once');
+    // A later pointerup after the failure must be a clean no-op.
+    assert.doesNotThrow(() => t.canvas.fire('pointerup', ev(20, 20)));
+    assert.equal(t.canvas.captured.size, 0);
+  } finally {
+    t.restore();
+  }
+});
+
+test('a move after a failed pan does not re-enter the pan path', () => {
+  const t = setup({ panThrows: true });
+  try {
+    t.canvas.fire('pointerdown', ev(10, 10));
+    t.canvas.fire('pointermove', ev(20, 20));
+    const before = t.panCalls;
+    assert.doesNotThrow(() => t.canvas.fire('pointermove', ev(30, 30)));
+    assert.equal(t.panCalls, before, 'panning is cleared, so no further panBy');
+  } finally {
+    t.restore();
+  }
+});
+
+test('pointercancel after a failure also clears the drag without throwing', () => {
+  const t = setup({ panThrows: true });
+  try {
+    t.canvas.fire('pointerdown', ev(10, 10));
+    t.canvas.fire('pointermove', ev(20, 20));
+    assert.doesNotThrow(() => t.canvas.fire('pointercancel', ev(20, 20)));
+    assert.equal(t.canvas.captured.size, 0);
+  } finally {
+    t.restore();
+  }
+});
+
+test('a normal drag is unchanged when nothing throws', () => {
+  const t = setup({ panThrows: false });
+  try {
+    t.canvas.fire('pointerdown', ev(10, 10));
+    t.canvas.fire('pointermove', ev(20, 20));
+    assert.equal(t.panCalls, 1);
+    assert.equal(t.errors.length, 0);
+    t.canvas.fire('pointerup', ev(20, 20));
+    assert.equal(t.canvas.captured.size, 0);
+  } finally {
+    t.restore();
+  }
+});

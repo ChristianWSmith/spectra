@@ -304,6 +304,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let uiAnnouncerMuted = $state(false);
   let uiStepsMuted = $state(true);
   let sfx = null;
+  // Once-only flag: a failing spatial refresh logs on the first camera move
+  // only (a drag fires many moves; the log must not flood).
+  let spatialRefreshWarned = false;
   // The EARLY sfx AudioContext primed at load() entry (see load()'s
   // sound-manifest prime): created within the opening click's user
   // activation window so the first resume attempt is not born outside
@@ -3066,7 +3069,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // (releaseFollow's contract), or the next route write would
       // re-arm it.
       onUserCamera: () => {
-        sfx?.refreshSpatial(); // paused camera moves re-read the viewport (spatial audio)
+        // paused camera moves re-read the viewport (spatial audio). A failure
+        // here must not abort the camera move or the pan that called us.
+        try {
+          sfx?.refreshSpatial();
+        } catch (err) {
+          if (!spatialRefreshWarned) {
+            spatialRefreshWarned = true;
+            console.warn('[replay] spatial audio refresh failed; camera move continues:', err);
+          }
+        }
         camMode = 'free';
         if (engine && engine.state.followSlot != null) engine.setFollow(null);
         if (query.follow) navigateFilter(filter, { keepFollow: false });
