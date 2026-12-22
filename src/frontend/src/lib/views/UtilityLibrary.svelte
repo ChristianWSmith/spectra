@@ -338,6 +338,7 @@
                 logo={mapIconURL(m, iconManifest)}
                 tick={assetsTick}
                 pressed={!mapOff.includes(m)}
+                showName={false}
                 title={S.fill(S.utility.libMapFilterTitle, { map: m })}
                 onclick={() => (mapOff = toggleIn(mapOff, m))}
               />
@@ -352,11 +353,11 @@
             type="button"
             class="btn small util-kind-toggle"
             aria-pressed={!kindOff.includes(k)}
+            aria-label={KIND_LABEL[k]}
             title={S.fill(S.utility.libKindFilterTitle, { kind: KIND_LABEL[k] })}
             onclick={() => (kindOff = toggleIn(kindOff, k))}
           >
             {#if icon}<img src={icon} alt="" class="util-kind-icon" />{/if}
-            <span>{KIND_LABEL[k]}</span>
           </button>
         {/each}
       </div>
@@ -552,8 +553,11 @@
     align-items: center;
     gap: 0.25rem;
   }
-  /* The filter rows: the map tiles (the Maps directory's tile, at a filter's size) over the kind toggles. */
+  /* The filter rows: the map tiles (the Maps directory's tile, logo only) over the kind toggles (icon
+     only). Every filter button is one square of --util-filter-size, so both rows read as one set of
+     tiles; each row centres its buttons and wraps onto the next line as needed. */
   .util-filters {
+    --util-filter-size: 64px;
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
@@ -563,26 +567,36 @@
   .util-filter-row {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: 0.5rem;
   }
   .util-map-tile {
-    flex: 0 0 96px;
+    flex: 0 0 var(--util-filter-size);
+    width: var(--util-filter-size);
+    height: var(--util-filter-size);
     min-width: 0;
   }
-  .util-kind-toggle {
+  .util-map-tile :global(.maps-tile) {
+    padding: 6px;
+  }
+  .btn.util-kind-toggle {
+    flex: 0 0 auto;
+    width: var(--util-filter-size);
+    height: var(--util-filter-size);
+    padding: 0;
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
+    justify-content: center;
   }
-  .util-kind-toggle[aria-pressed='false'] {
+  .btn.util-kind-toggle[aria-pressed='false'] {
     opacity: 0.45;
   }
   .util-kind-icon {
-    height: 1.45em;
-    width: auto;
+    width: 40px;
+    height: 40px;
     object-fit: contain;
-    vertical-align: middle;
   }
   .util-no-match {
     margin: 0;

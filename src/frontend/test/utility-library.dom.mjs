@@ -525,8 +525,10 @@ await show(null);
 const mixedRows = () => [...target.querySelectorAll('tbody tr')];
 const throwerOf = (tr) => tr.children[3].textContent.trim();
 const namesOf = () => mixedRows().map((tr) => throwerOf(tr).replace(/\s.*$/, ''));
-const filterButton = (group, label) => [...target.querySelectorAll(`${group} button`)].find((b) => b.textContent.trim() === label);
-const mapTile = (map) => [...target.querySelectorAll('.util-map-filter button')].find((b) => b.textContent.includes(map));
+// The filter buttons are icon-only (no visible text), so they are found by their accessible names: the kind
+// label, and the map's title ("Show throws on <map>") for a map tile, which has no visible name either.
+const filterButton = (group, label) => [...target.querySelectorAll(`${group} button`)].find((b) => b.getAttribute('aria-label') === label);
+const mapTile = (map) => [...target.querySelectorAll('.util-map-filter button')].find((b) => (b.getAttribute('aria-label') || '').includes(map));
 const headerTh = (label) => [...target.querySelectorAll('thead th')].find((th) => th.textContent.trim() === label);
 
 check('the mixed set renders one table, no kind tabs', target.querySelectorAll('[role="tab"]').length === 0
