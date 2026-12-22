@@ -262,3 +262,36 @@ func TestAnalyzeProgressThrottled(t *testing.T) {
 		t.Errorf("%d intermediate analyze points for %d fractions in one burst; the throttle must collapse them", intermediate, steps)
 	}
 }
+
+// TestCancelUnblocksTokenWaiter: Cancel of a job parked in AcquireWait (the
+// running-cancel path, not Shutdown) ends it cancelled, and the aborted wait
+// takes no token: after the held token is released, a fresh Acquire grants.
+func TestCancelUnblocksTokenWaiter(t *testing.T) {
+	b := budget.New(1)
+	b.Acquire() // the pool's only token is held by "another subsystem"
+	im, st := newTestImporterWith(t, Options{
+		Parse:       fakeParse,
+		Concurrency: func() int { return 1 },
+		Budget:      b,
+	})
+	id := im.Enqueue([]string{writeDemo(t, "cancel-token.dem", "x")})[0]
+	waitStatus(t, st, id, models.JobRunning) // claimed → parked in AcquireWait
+
+	if err := im.Cancel(id); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	waitStatus(t, st, id, models.JobCancelled)
+
+	b.Release() // the only token comes back; no cancelled waiter may have taken it
+	got := make(chan struct{})
+	go func() {
+		b.Acquire()
+		close(got)
+	}()
+	select {
+	case <-got:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a cancelled token waiter kept the token: a fresh Acquire parked forever")
+	}
+	b.Release()
+}

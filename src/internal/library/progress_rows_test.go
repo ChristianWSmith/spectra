@@ -1,6 +1,7 @@
 package library
 
 import (
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -144,5 +145,50 @@ func TestTrailingWriteDeliversLastThrottledPoint(t *testing.T) {
 	time.Sleep(3 * interval)
 	if count() != n {
 		t.Errorf("a point was written after close: %d -> %d events", n, count())
+	}
+}
+
+// TestMapPointClampsAndStaysMonotone pins the job-wide mapping: a stage's own
+// point is clamped to 0..1 before it maps into its range, a stage absent from
+// the plan moves nothing, and a later stage's lower point never walks the bar
+// back.
+func TestMapPointClampsAndStaysMonotone(t *testing.T) {
+	plan := models.StageRanges(false)
+	parse, hash := plan[models.StageParse], plan[models.StageHash]
+	rep := &progressReporter{plan: plan}
+	steps := []struct {
+		name  string
+		stage string
+		frac  float64
+		want  float64
+	}{
+		{"below 0 clamps to the range start", models.StageParse, -0.5, parse.Lo},
+		{"above 1 clamps to the range end", models.StageParse, 2, parse.Hi},
+		{"a lower point inside the range keeps the end", models.StageParse, 0.5, parse.Hi},
+		{"a stage absent from the plan moves nothing", "no_such_stage", 0, parse.Hi},
+		{"an earlier stage ending lower cannot walk back", models.StageHash, 1, parse.Hi},
+	}
+	if hash.Hi >= parse.Hi {
+		t.Fatalf("fixture: hash ends at %v, not below parse end %v", hash.Hi, parse.Hi)
+	}
+	for _, s := range steps {
+		if got := rep.mapPoint(s.stage, s.frac); math.Abs(got-s.want) > 1e-12 {
+			t.Errorf("%s: mapPoint(%q, %v) = %v, want %v", s.name, s.stage, s.frac, got, s.want)
+		}
+	}
+}
+
+// TestSetPlanKeepsBarMonotone: a reprocess re-normalizes the plan after hashing
+// (copies decided). The job-wide point must not fall back across the change,
+// even though the new layout starts parse lower.
+func TestSetPlanKeepsBarMonotone(t *testing.T) {
+	rep := &progressReporter{plan: models.StageRanges(true)}
+	before := rep.mapPoint(models.StageParse, 1)
+	rep.setPlan(false)
+	if after := rep.mapPoint(models.StageParse, 0); after < before {
+		t.Fatalf("bar walked back across the re-plan: %v -> %v", before, after)
+	}
+	if after := rep.mapPoint(models.StageParse, 0.1); after < before {
+		t.Fatalf("bar walked back on a later parse point: %v -> %v", before, after)
 	}
 }
