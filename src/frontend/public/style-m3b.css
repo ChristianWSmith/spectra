@@ -387,6 +387,14 @@ label.filt-lab {
   flex-wrap: wrap;
 }
 
+/* A row's name (or the checkbox) with its info button beside it; the description itself lives in
+   the InfoPopover, not on the row. */
+.sett-row-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 
 /* Analysis primitives (views/AnalysisPrimitives.svelte) — the rules grid
    and its field hints wear the view's `ap-` prefix. The two classes below

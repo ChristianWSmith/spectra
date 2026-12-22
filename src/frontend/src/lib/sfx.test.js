@@ -107,6 +107,8 @@ const {
   cueGroupOrder,
   CUE_PRIORITY_S,
   footstepCuePos,
+  prefSpatial,
+  SPATIAL_PREF,
 } = await import('./replay/sfx.js');
 const { resetSoundBank, soundBank } = await import('./replay/soundbank.js');
 
@@ -2954,4 +2956,20 @@ test('grenadeCues: a C4 explosion with no position and no plant in its round has
   assert.equal(cues.length, 1);
   assert.equal(cues[0].bucket, 'c4');
   assert.equal('pos' in cues[0], false);
+});
+
+// --- off-screen sound default -------------------------------------------------
+// An unset spatial_audio key (null or undefined) reads as Attenuated; a stored value goes through
+// the exact-match normalizer (anything but 'attenuated' is 'off').
+test('prefSpatial: an unset key (null or undefined) is Attenuated by default', () => {
+  assert.equal(SPATIAL_PREF, 'spatial_audio');
+  assert.equal(prefSpatial(null), 'attenuated');
+  assert.equal(prefSpatial(undefined), 'attenuated');
+});
+
+test('prefSpatial: a stored value is kept as stored (off stays off, anything else is off)', () => {
+  assert.equal(prefSpatial('attenuated'), 'attenuated');
+  assert.equal(prefSpatial('off'), 'off');
+  assert.equal(prefSpatial('Attenuated'), 'off');
+  assert.equal(prefSpatial(true), 'off');
 });

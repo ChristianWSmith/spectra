@@ -311,9 +311,11 @@ export const MUTE_PREFS = {
 export const MUTE_DEFAULTS = { voice: false, guns: false, utility: false, c4: false, announcer: false, footsteps: true };
 
 // prefMute reads one saved mute: a boolean is used as stored, anything else is the bucket's default.
-// Spatial audio mode (frontend-owned kvstore key). Off is today's audio and the default.
+// Spatial audio mode (frontend-owned kvstore key). Attenuated is the default: an unset key (null or
+// undefined) reads as Attenuated; any stored value goes through normalizeSpatialMode.
 export const SPATIAL_PREF = 'spatial_audio';
 export function prefSpatial(v) {
+  if (v === null || v === undefined) return SPATIAL_MODE.ATTENUATED;
   return normalizeSpatialMode(v);
 }
 

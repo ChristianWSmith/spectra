@@ -658,8 +658,9 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
   check('no Updates panel: the update check lives in About', !panelsNow.some((p) => headingOf(p) === 'Updates'));
   const pairs = [...document.querySelectorAll('.sett-pair')].map((p) => [...p.children].map((c) => headingOf(c)));
-  check('Import dirs and Data sit side by side in their own .sett-pair', JSON.stringify(pairs[0]) === JSON.stringify(['Import dirs', 'Data']), JSON.stringify(pairs));
-  check('Background work and CS2 data sit side by side', JSON.stringify(pairs[1]) === JSON.stringify(['Background work', 'CS2 data']), JSON.stringify(pairs));
+  check('Appearance and Audio & voice sit side by side in the first .sett-pair', JSON.stringify(pairs[0]) === JSON.stringify(['Appearance', 'Audio & voice']), JSON.stringify(pairs));
+  check('Import dirs and Data sit side by side in their own .sett-pair', JSON.stringify(pairs[1]) === JSON.stringify(['Import dirs', 'Data']), JSON.stringify(pairs));
+  check('Background work and CS2 data sit side by side', JSON.stringify(pairs[2]) === JSON.stringify(['Background work', 'CS2 data']), JSON.stringify(pairs));
   const about = panelsNow.find((p) => headingOf(p) === 'About');
   const mark = about?.querySelector(':scope > img.sett-about-mark');
   check('About: the heading, then the Spectra logo inside its panel', !!mark && mark.previousElementSibling?.tagName === 'H2' && mark.getAttribute('src') === '/logo.png');
@@ -687,6 +688,67 @@ console.log('H0. Audio & voice: each fader row has its starting-mute button; a c
   await sleep(20);
   check('a second click writes mute_guns = false', setsOf('mute_guns').at(-1)?.args[1] === false);
   check('the sound-effects note points at the CS2 data panel below', !body().includes('CS2 data above'));
+}
+
+console.log('H0b. row descriptions sit behind info popovers; Off-screen sound is a checkbox, on by default');
+{
+  const panel = (h) => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === h);
+  const infoBtn = (name) => document.querySelector(`button[aria-label="More information about ${name}"]`);
+  const HINTS = [
+    ['Animations', 'New content fades in as it appears.'],
+    ['Theme', 'Match system follows your OS.'],
+    ['Colorblind mode', 'Clearer colors, plus shapes and labels.'],
+    ['UI scale', 'Sets the base size.'],
+    ['Audio self-test', 'Checks Spectra can open your audio device.'],
+    ['Voice volume', "The players' radio chatter in the replay."],
+    ['Guns volume', 'Weapon fire in the replay.'],
+    ['Utility volume', 'Grenade detonations in the replay.'],
+    ['C4 volume', "The planted bomb's beeps and its explosion."],
+    ['Announcer volume', 'The round-win and bomb voice lines in the replay.'],
+    ['Footsteps volume', 'Player footsteps and landings in the replay.'],
+    ['Off-screen sound', 'Sounds outside the replay view get quieter and more muffled.'],
+  ];
+  check(
+    'each row carries an info button (aria-label names the row) collapsed by default',
+    HINTS.every(([name]) => infoBtn(name)?.getAttribute('aria-expanded') === 'false'),
+    HINTS.filter(([name]) => !infoBtn(name)).map(([n]) => n).join(', '),
+  );
+  check(
+    'no description text is on screen by default',
+    HINTS.every(([, text]) => !body().includes(text)),
+    HINTS.filter(([, text]) => body().includes(text)).map(([, t]) => t).join(' | '),
+  );
+  infoBtn('Animations').click();
+  await sleep(20);
+  check(
+    'the Animations info button opens its popover with the sentence-cased description',
+    infoBtn('Animations').getAttribute('aria-expanded') === 'true' && body().includes('New content fades in as it appears.') && panel('Appearance')?.textContent.includes('New content fades in as it appears.'),
+  );
+  check('the description sits inside the Appearance panel', !!panel('Appearance')?.querySelector('[role="note"]'));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await sleep(20);
+  check(
+    'Escape closes the popover, returns focus to its button, and removes the text',
+    infoBtn('Animations').getAttribute('aria-expanded') === 'false' && document.activeElement === infoBtn('Animations') && !body().includes('New content fades in as it appears.'),
+  );
+  infoBtn('Theme').click();
+  await sleep(20);
+  check('a press outside the popover closes it', infoBtn('Theme').getAttribute('aria-expanded') === 'true');
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  await sleep(20);
+  check('a pointerdown outside closes the open popover', infoBtn('Theme').getAttribute('aria-expanded') === 'false' && !body().includes('Match system follows your OS.'));
+
+  const spatial = document.getElementById('sett-spatial');
+  const spatialSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'spatial_audio');
+  check('Off-screen sound is a checkbox (not a select)', spatial?.tagName === 'INPUT' && spatial.type === 'checkbox' && !document.querySelector('select[aria-label="Off-screen sound"]'));
+  check('Off-screen sound is checked on a fresh load (unset pref = Attenuated)', spatial?.checked === true);
+  check('the checkbox is labelled Off-screen sound', spatial?.closest('label')?.textContent.trim() === 'Off-screen sound');
+  spatial.click();
+  await sleep(20);
+  check('unchecking writes spatial_audio = off', spatial.checked === false && spatialSets().at(-1)?.args[1] === 'off', JSON.stringify(spatialSets()));
+  spatial.click();
+  await sleep(20);
+  check('checking writes spatial_audio = attenuated', spatial.checked === true && spatialSets().at(-1)?.args[1] === 'attenuated', JSON.stringify(spatialSets()));
 }
 
 console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyph, the remove row goes icon-only)');

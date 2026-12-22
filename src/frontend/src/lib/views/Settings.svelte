@@ -1,6 +1,7 @@
 <script>
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
+  import InfoPopover from '../components/InfoPopover.svelte';
   import * as S from '../strings/index.js';
   import { onMount, onDestroy, untrack } from 'svelte';
   import SourceEditor from '../components/SourceEditor.svelte';
@@ -205,7 +206,7 @@
   // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
   let mutes = $state({ ...MUTE_DEFAULTS });
 
-  // Off-screen sound: 'off' (default, today's audio) or 'attenuated' (replay sounds outside
+  // Off-screen sound: 'attenuated' (default, set by prefSpatial for an unset key) or 'off' (today's audio; replay sounds outside
   // the view fade and muffle with distance). The same kvstore key Replay reads at load.
   let spatialMode = $state(prefSpatial(null));
   function setSpatialMode(v) {
@@ -817,12 +818,18 @@
     </button>
   </section>
 
+  <!-- Appearance and Audio & voice side by side (one column under 760px, the .sett-pair rule). -->
+  <div class="sett-pair">
   <section class="panel">
     <h2>{S.settings.appearanceHeading}</h2>
     <!-- JavaScript, not CSS: the animations switch sits above the CSS-bound presets below. -->
     <div class="row-between">
-      <span class="muted">
-        {systemMotionOff ? S.settings.appearHintSystemOff : S.settings.appearHint}
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.appearName}</span>
+        <InfoPopover
+          name={S.settings.appearName}
+          text={systemMotionOff ? S.settings.appearHintSystemOff : S.settings.appearHint}
+        />
       </span>
       <div class="sett-seg" role="group" aria-label={S.settings.appearLabel}>
         {#each APPEAR_MODES as m (m)}
@@ -837,7 +844,10 @@
     </div>
     <!-- Theme, then the presets: Dark and Light also write their rules into the Custom CSS panel. -->
     <div class="row-between">
-      <span class="muted">{S.settings.themeHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.themeName}</span>
+        <InfoPopover name={S.settings.themeName} text={S.settings.themeHint} />
+      </span>
       <div class="sett-seg" role="group" aria-label={S.settings.themeAria}>
         {#each THEME_MODES as m (m)}
           <button
@@ -850,7 +860,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted">{S.settings.colorblindHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.colorblindName}</span>
+        <InfoPopover name={S.settings.colorblindName} text={S.settings.colorblindHint} />
+      </span>
       <div class="sett-seg" role="group" aria-label={S.settings.colorblindLabel}>
         <button
           class="btn"
@@ -867,8 +880,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted"
-        >{S.settings.fontSizeHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.fontSizeName}</span>
+        <InfoPopover name={S.settings.fontSizeName} text={S.settings.fontSizeHint} />
+      </span>
       <div class="sett-seg" role="group" aria-label={S.settings.fontSizeAria}>
         {#each FONT_SIZES as sz (sz)}
           <button
@@ -898,8 +913,10 @@
   <section class="panel">
     <h2>{S.settings.audioVoiceHeading}</h2>
     <div class="row-between">
-      <span class="muted"
-        >{S.settings.audioSelfTestHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.audioSelfTestName}</span>
+        <InfoPopover name={S.settings.audioSelfTestName} text={S.settings.audioSelfTestHint} />
+      </span>
       <button class="btn" onclick={runAudioSelfTest} disabled={audioRunning}>
         <span class="codicon codicon-check" aria-hidden="true"></span>
         {audioRunning ? 'Testing…' : 'Run audio self-test'}
@@ -926,7 +943,10 @@
          as the transport's Volume popover — moving one here moves the
          other, and both survive restarts. -->
     <div class="row-between">
-      <span class="muted">{S.settings.volVoiceHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volVoiceName}</span>
+        <InfoPopover name={S.settings.volVoiceName} text={S.settings.volVoiceHint} />
+      </span>
       <div class="sett-vol-row">
         <input
           class="sett-vol"
@@ -941,7 +961,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted">{S.settings.volGunsHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volGunsName}</span>
+        <InfoPopover name={S.settings.volGunsName} text={S.settings.volGunsHint} />
+      </span>
       <div class="sett-vol-row">
         <input
           class="sett-vol"
@@ -956,7 +979,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted">{S.settings.volUtilityHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volUtilityName}</span>
+        <InfoPopover name={S.settings.volUtilityName} text={S.settings.volUtilityHint} />
+      </span>
       <div class="sett-vol-row">
         <input
           class="sett-vol"
@@ -971,7 +997,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted">{S.settings.volC4Hint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volC4Name}</span>
+        <InfoPopover name={S.settings.volC4Name} text={S.settings.volC4Hint} />
+      </span>
       <div class="sett-vol-row">
         <input
           class="sett-vol"
@@ -986,8 +1015,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted"
-        >{S.settings.volAnnouncerHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volAnnouncerName}</span>
+        <InfoPopover name={S.settings.volAnnouncerName} text={S.settings.volAnnouncerHint} />
+      </span>
       <div class="sett-vol-row">
         <input
           class="sett-vol"
@@ -1002,8 +1033,10 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted"
-        >{S.settings.volFootstepsHint}</span>
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.volFootstepsName}</span>
+        <InfoPopover name={S.settings.volFootstepsName} text={S.settings.volFootstepsHint} />
+      </span>
       <div class="sett-vol-row">
         <input
           class="sett-vol"
@@ -1018,22 +1051,25 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted">{S.settings.spatialAudioHint}</span>
-      <select
-        class="input"
-        aria-label={S.settings.spatialAudioLabel}
-        value={spatialMode}
-        onchange={(e) => setSpatialMode(e.currentTarget.value)}
-      >
-        <option value="off">{S.settings.spatialAudioOff}</option>
-        <option value="attenuated">{S.settings.spatialAudioAttenuated}</option>
-      </select>
+      <span class="sett-row-head">
+        <label class="filt-check" for="sett-spatial">
+          <input
+            id="sett-spatial"
+            type="checkbox"
+            checked={spatialMode === 'attenuated'}
+            onchange={(e) => setSpatialMode(e.currentTarget.checked ? 'attenuated' : 'off')}
+          />
+          {S.settings.spatialAudioLabel}
+        </label>
+        <InfoPopover name={S.settings.spatialAudioLabel} text={S.settings.spatialAudioHint} />
+      </span>
     </div>
     <p class="muted">{S.settings.audioMuteNote}</p>
     <p class="muted">
       {S.settings.soundEffectsNote}
     </p>
   </section>
+  </div>
 
   <!-- Two sparse panels side by side: the import folders (the replay and Library read them) and the data locations. -->
   <div class="sett-pair">
