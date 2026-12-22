@@ -70,13 +70,8 @@ type matState struct {
 	base [3]float64
 }
 
-// renderFrame is Render at an arbitrary size (tests use small frames).
-func renderFrame(s Scene, cam Camera, w, h int) (*image.RGBA, Stats) {
-	img, st, _ := renderFrameCtx(context.Background(), s, cam, w, h)
-	return img, st
-}
-
-// renderFrameCtx is renderFrame with cancellation between mesh iterations.
+// renderFrameCtx renders the scene at w by h, with cancellation between mesh
+// iterations.
 func renderFrameCtx(ctx context.Context, s Scene, cam Camera, w, h int) (*image.RGBA, Stats, error) {
 	b := NewBasis(cam, w, h)
 	img := image.NewRGBA(image.Rect(0, 0, w, h))

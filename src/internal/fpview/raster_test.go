@@ -28,6 +28,12 @@ func wallMesh(withUV bool) source2.Mesh {
 	return m
 }
 
+// renderFrame renders the scene at an arbitrary size (tests use small frames).
+func renderFrame(s Scene, cam Camera, w, h int) (*image.RGBA, Stats) {
+	img, st, _ := renderFrameCtx(context.Background(), s, cam, w, h)
+	return img, st
+}
+
 // checkerboard is a 2x2 texture, all red, so a textured pixel is red-only.
 func checkerboard() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 2, 2))
