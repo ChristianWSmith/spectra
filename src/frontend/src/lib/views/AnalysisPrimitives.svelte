@@ -563,67 +563,47 @@
       {/if}
       <LoadBox tag="div" class="ap-rules-body" busy={cfgState.busy && cfgState.settled} key={cfgState.key} name="view:analysis-rules">
       <div class="ap-groups">
-        <!-- Combat Event Detection: the trade, aim and burst detectors. -->
-        <section class="ap-group ap-wide" aria-labelledby="ap-combat-head">
-          <h3 id="ap-combat-head" class="ap-group-head">{S.analysisrules.combatHeading}</h3>
-          <div class="ap-subs">
-            <div class="ap-sub">
-              <h4 class="ap-sub-head">{S.analysisrules.tradeHeading}</h4>
-              <div class="ap-fields">
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-trade', S.analysisrules.tradeWindowLabel, S.analysisrules.tradeWindowHint)}
-                  <input class="input ap-input" id="ap-trade" type="number" min={TRADE_WINDOW_MIN_S} max={TRADE_WINDOW_MAX_S} step="0.5" bind:value={cfg.tradeWindowS} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitSeconds, TRADE_WINDOW_MIN_S, TRADE_WINDOW_MAX_S)}</span>
-                </div>
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-trade-dist', S.analysisrules.tradeOppLabel, S.analysisrules.tradeOppHint, S.analysisrules.tradeOppTitle)}
-                  <input class="input ap-input" id="ap-trade-dist" type="number" min="0" step="10" bind:value={cfg.tradeOppDistance} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitWorldUnits, 0)}</span>
-                </div>
-              </div>
-            </div>
-            <div class="ap-sub">
-              <h4 class="ap-sub-head">{S.analysisrules.aimHeading}</h4>
-              <div class="ap-fields">
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-aim-engage', S.analysisrules.aimEngageLabel, S.analysisrules.aimEngageHint)}
-                  <input class="input ap-input" id="ap-aim-engage" type="number" min="0" max={AIM_ENGAGE_WINDOW_MAX_MS} step="50" bind:value={cfg.aimEngageWindowMS} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, AIM_ENGAGE_WINDOW_MAX_MS)}</span>
-                </div>
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-aim-cone', S.analysisrules.aimConeLabel, S.analysisrules.aimConeHint)}
-                  <input class="input ap-input" id="ap-aim-cone" type="number" min="0" max={AIM_SHOT_CONE_MAX_DEG} step="1" bind:value={cfg.aimShotConeDeg} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitDegrees, 0, AIM_SHOT_CONE_MAX_DEG)}</span>
-                </div>
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-aim-grace', S.analysisrules.aimGraceLabel, S.analysisrules.aimGraceHint)}
-                  <input class="input ap-input" id="ap-aim-grace" type="number" min="0" max={AIM_TTK_KILL_GRACE_MAX_MS} step="10" bind:value={cfg.aimTTKGraceMS} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, AIM_TTK_KILL_GRACE_MAX_MS)}</span>
-                </div>
-              </div>
-            </div>
-            <div class="ap-sub">
-              <h4 class="ap-sub-head">{S.analysisrules.burstHeading}</h4>
-              <div class="ap-fields">
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-burst-gap', S.analysisrules.burstGapLabel, S.analysisrules.burstGapHint)}
-                  <input class="input ap-input" id="ap-burst-gap" type="number" min="0" max={BURST_GAP_MAX_MS} step="10" bind:value={cfg.burstGapMS} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, BURST_GAP_MAX_MS)}</span>
-                </div>
-                <div class="field-col ap-field">
-                  {@render fieldHead('ap-burst-min', S.analysisrules.burstMinLabel, S.analysisrules.burstMinHint)}
-                  <input class="input ap-input" id="ap-burst-min" type="number" min={BURST_MIN_SHOTS_MIN} max={BURST_MIN_SHOTS_MAX} step="1" bind:value={cfg.burstMinShots} />
-                  <span class="muted ap-hint">{unitLine(S.analysisrules.unitShots, BURST_MIN_SHOTS_MIN, BURST_MIN_SHOTS_MAX)}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        <!-- Combat Event Detection: the trade, aim and burst detectors, with the
+             flash blind floor last. Combat sits beside Visibility Sampling. -->
         <div class="ap-pair">
-          <!-- Utility: the flash blind floor, its own group. -->
-          <section class="ap-group" aria-labelledby="ap-utility-head">
-            <h3 id="ap-utility-head" class="ap-group-head">{S.analysisrules.utilityHeading}</h3>
+          <section class="ap-group" aria-labelledby="ap-combat-head">
+            <h3 id="ap-combat-head" class="ap-group-head">{S.analysisrules.combatHeading}</h3>
             <div class="ap-fields">
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-trade', S.analysisrules.tradeWindowLabel, S.analysisrules.tradeWindowHint)}
+                <input class="input ap-input" id="ap-trade" type="number" min={TRADE_WINDOW_MIN_S} max={TRADE_WINDOW_MAX_S} step="0.5" bind:value={cfg.tradeWindowS} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitSeconds, TRADE_WINDOW_MIN_S, TRADE_WINDOW_MAX_S)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-trade-dist', S.analysisrules.tradeOppLabel, S.analysisrules.tradeOppHint, S.analysisrules.tradeOppTitle)}
+                <input class="input ap-input" id="ap-trade-dist" type="number" min="0" step="10" bind:value={cfg.tradeOppDistance} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitWorldUnits, 0)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-aim-engage', S.analysisrules.aimEngageLabel, S.analysisrules.aimEngageHint)}
+                <input class="input ap-input" id="ap-aim-engage" type="number" min="0" max={AIM_ENGAGE_WINDOW_MAX_MS} step="50" bind:value={cfg.aimEngageWindowMS} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, AIM_ENGAGE_WINDOW_MAX_MS)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-aim-cone', S.analysisrules.aimConeLabel, S.analysisrules.aimConeHint)}
+                <input class="input ap-input" id="ap-aim-cone" type="number" min="0" max={AIM_SHOT_CONE_MAX_DEG} step="1" bind:value={cfg.aimShotConeDeg} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitDegrees, 0, AIM_SHOT_CONE_MAX_DEG)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-aim-grace', S.analysisrules.aimGraceLabel, S.analysisrules.aimGraceHint)}
+                <input class="input ap-input" id="ap-aim-grace" type="number" min="0" max={AIM_TTK_KILL_GRACE_MAX_MS} step="10" bind:value={cfg.aimTTKGraceMS} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, AIM_TTK_KILL_GRACE_MAX_MS)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-burst-gap', S.analysisrules.burstGapLabel, S.analysisrules.burstGapHint)}
+                <input class="input ap-input" id="ap-burst-gap" type="number" min="0" max={BURST_GAP_MAX_MS} step="10" bind:value={cfg.burstGapMS} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, BURST_GAP_MAX_MS)}</span>
+              </div>
+              <div class="field-col ap-field">
+                {@render fieldHead('ap-burst-min', S.analysisrules.burstMinLabel, S.analysisrules.burstMinHint)}
+                <input class="input ap-input" id="ap-burst-min" type="number" min={BURST_MIN_SHOTS_MIN} max={BURST_MIN_SHOTS_MAX} step="1" bind:value={cfg.burstMinShots} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitShots, BURST_MIN_SHOTS_MIN, BURST_MIN_SHOTS_MAX)}</span>
+              </div>
               <div class="field-col ap-field">
                 {@render fieldHead('ap-blind-floor', S.analysisrules.blindFloorLabel, S.analysisrules.blindFloorHint)}
                 <input class="input ap-input" id="ap-blind-floor" type="number" min="0" max={UTIL_BLIND_CAP_MS} step="10" bind:value={cfg.blindFloorMS} />

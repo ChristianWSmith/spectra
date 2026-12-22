@@ -395,8 +395,7 @@ label.filt-lab {
    rules fields alike, and `.ok-msg` (a success status line, the
    counterpart of `.error`) by Settings' CS2/plugins lines and the rules
    save status — one spelling each, never a prefixed synonym. */
-/* Parameters pane groups: Combat Event Detection (full width, with its
-   Trade / Aim / Burst subsections), then Utility and Visibility Sampling side
+/* Parameters pane groups: Combat Event Detection and Visibility Sampling side
    by side where the width allows, then Buy Classification (full width). */
 .ap-groups {
   display: grid;
@@ -427,18 +426,6 @@ label.filt-lab {
   font-size: 1em;
   font-weight: 600;
   border-bottom: 1px solid var(--border);
-}
-
-.ap-subs {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ap-sub-head {
-  margin: 0 0 6px;
-  font-size: 0.9em;
-  font-weight: 600;
 }
 
 .ap-fields {
