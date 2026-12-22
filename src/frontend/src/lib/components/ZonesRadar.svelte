@@ -54,7 +54,12 @@
   import { whileCurrent } from '../current.js';
   import { onAssetsChanged } from '../services.js';
   import { fitRadar } from '../fitradar.js';
-  import { loadMapPack } from './mapxform.js';
+  import {
+    loadCachedMapPack,
+    invalidateCachedMapPacks,
+    loadRadarImage,
+    invalidateRadarImages,
+  } from './mapxform.js';
   import { finalZoneShapes, zoneAt } from './zonefootprint.js';
   import { isBareClick } from '../heatselect.js';
   import { placeZoneLabelsCached } from './zonelabel.js';
@@ -98,7 +103,11 @@
   let packTried = $state(false);
   let packTick = $state(0);
   $effect(() => {
-    const off = onAssetsChanged(() => packTick++);
+    const off = onAssetsChanged(() => {
+      invalidateCachedMapPacks();
+      invalidateRadarImages();
+      packTick++;
+    });
     return () => off?.();
   });
   $effect(() =>
@@ -108,7 +117,7 @@
       pack = null;
       packTried = false;
       if (!m) return;
-      loadMapPack(m).then((p) => {
+      loadCachedMapPack(m).then((p) => {
         if (!isCurrent()) return;
         pack = p;
         packTried = true;
@@ -288,11 +297,8 @@
     const base = pack.base || '/maps/' + encodeURIComponent(map);
     let live = true;
     imgFailed = false; // a new attempt: the previous failure does not vouch for this one
-    const img = new Image();
-    img.src = `${base}/${file}`;
-    img
-      .decode()
-      .then(() => {
+    loadRadarImage(`${base}/${file}`)
+      .then((img) => {
         if (live) radar = img;
       })
       .catch(() => {

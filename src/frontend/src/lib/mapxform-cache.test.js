@@ -1,0 +1,97 @@
+// Pack cache (components/mapxform.js): loadCachedMapPack reuses one parsed pack
+// per map, drops a null or rejected load so the next call retries, and an
+// invalidation refetches. Run: node --test src/lib/mapxform-cache.test.js (from frontend/)
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  loadCachedMapPack,
+  invalidateCachedMapPacks,
+} from './components/mapxform.js';
+
+const realFetch = globalThis.fetch;
+
+// A stub that counts meta.json reads per URL. `plan` maps a URL to a
+// response factory; unknown URLs answer 404.
+function stubFetch(plan) {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    const make = plan[String(url)];
+    if (!make) return { ok: false, status: 404, json: async () => ({}) };
+    return make();
+  };
+  return calls;
+}
+
+const okMeta = (scale) => () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ transform: { pos_x: 0, pos_y: 0, scale }, radar: { width: 512, height: 512 } }),
+});
+
+test('two loads of one map fetch meta.json once', async () => {
+  invalidateCachedMapPacks();
+  const calls = stubFetch({ '/api/mappack/de_a/meta.json': okMeta(4) });
+  try {
+    const a = await loadCachedMapPack('de_a');
+    const b = await loadCachedMapPack('de_a');
+    assert.equal(a, b, 'the same settled pack object is returned');
+    assert.equal(a.transform.scale, 4);
+    assert.deepEqual(calls, ['/api/mappack/de_a/meta.json']);
+  } finally {
+    globalThis.fetch = realFetch;
+    invalidateCachedMapPacks();
+  }
+});
+
+test('a failed load is not cached: the next call retries', async () => {
+  invalidateCachedMapPacks();
+  let fail = true;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (fail) throw new Error('network down');
+    return okMeta(2)();
+  };
+  try {
+    const first = await loadCachedMapPack('de_b');
+    assert.equal(first, null, 'a rejected read resolves to null (loadMapPack contract)');
+    fail = false;
+    const second = await loadCachedMapPack('de_b');
+    assert.ok(second && second.transform, 'the retry reads the pack');
+    assert.equal(calls.filter((u) => u.endsWith('/api/mappack/de_b/meta.json')).length, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    invalidateCachedMapPacks();
+  }
+});
+
+test('a map with no pack (null) is not cached either', async () => {
+  invalidateCachedMapPacks();
+  const calls = stubFetch({});
+  try {
+    assert.equal(await loadCachedMapPack('de_none'), null);
+    assert.equal(await loadCachedMapPack('de_none'), null);
+    // Both sources (api, bundled) are asked on each attempt.
+    assert.equal(calls.length, 4);
+  } finally {
+    globalThis.fetch = realFetch;
+    invalidateCachedMapPacks();
+  }
+});
+
+test('an invalidation refetches the map', async () => {
+  invalidateCachedMapPacks();
+  const calls = stubFetch({ '/api/mappack/de_c/meta.json': okMeta(8) });
+  try {
+    await loadCachedMapPack('de_c');
+    invalidateCachedMapPacks();
+    const again = await loadCachedMapPack('de_c');
+    assert.equal(again.transform.scale, 8);
+    assert.equal(calls.filter((u) => u.endsWith('de_c/meta.json')).length, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    invalidateCachedMapPacks();
+  }
+});

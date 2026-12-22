@@ -1142,9 +1142,11 @@ console.log('I. an assets announcement reloads every mounted radar pack exactly 
   const metaReads = () => globalThis.__metaReads;
   const radars = target.querySelectorAll('.zr').length;
   const before = metaReads();
+  // The three radars draw ONE map, and the pack is cached per map (mapxform
+  // loadCachedMapPack): the mounts share one read, so the reload below is one read.
   check(
-    'three radars are mounted with a pack loaded (the control population)',
-    radars === 3 && before >= radars,
+    'three radars are mounted with a pack loaded (the control population; one map, one cached pack)',
+    radars === 3 && before >= 1,
     `radars=${radars} reads=${before}`,
   );
   // No-event control: a zone-set change reaches these panels (they re-read their set)
@@ -1155,16 +1157,16 @@ console.log('I. an assets announcement reloads every mounted radar pack exactly 
   fireAssets();
   await settle();
   check(
-    'an assets announcement reloads each mounted pack exactly once',
-    metaReads() === before + radars,
+    'an assets announcement reloads the shared map pack exactly once (three radars, one map)',
+    metaReads() === before + 1,
     `reads ${before} -> ${metaReads()} for ${radars} radars`,
   );
   const after = metaReads();
   fireAssets();
   await settle();
   check(
-    'a second announcement reloads them again (nothing is remembered across events)',
-    metaReads() === after + radars,
+    'a second announcement reloads it again (nothing is remembered across events)',
+    metaReads() === after + 1,
     `reads ${after} -> ${metaReads()}`,
   );
 }
