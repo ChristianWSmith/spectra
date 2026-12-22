@@ -760,6 +760,15 @@ console.log('H0b. row descriptions sit behind info popovers; Attenuation is an O
   check('Attenuation is no longer a checkbox', !document.getElementById('sett-spatial') && !document.querySelector('input[type="checkbox"][id="sett-spatial"]'));
   check('the Attenuation label text is "Attenuation" (no Off-screen sound left)', document.body.textContent.includes('Attenuation') && !document.body.textContent.includes('Off-screen sound'));
   check('Attenuation is On-pressed on a fresh load (unset pref = attenuated)', spatialBtn('On')?.getAttribute('aria-pressed') === 'true' && spatialBtn('Off')?.getAttribute('aria-pressed') === 'false');
+  check(
+    'exactly one Attenuation radio is pressed on a fresh load, and it is the first (On) one',
+    spatialBtns().filter((b) => b.getAttribute('aria-pressed') === 'true').length === 1 && spatialBtns()[0].getAttribute('aria-pressed') === 'true',
+    spatialBtns().map((b) => `${b.textContent.trim()}=${b.getAttribute('aria-pressed')}`).join(' / '),
+  );
+  check(
+    'the default (On) Attenuation radio carries the primary style, Off does not',
+    spatialBtn('On')?.classList.contains('primary') === true && spatialBtn('Off')?.classList.contains('primary') === false,
+  );
   spatialBtn('Off').click();
   await sleep(20);
   check('choosing Off writes spatial_audio = off', spatialBtn('Off').getAttribute('aria-pressed') === 'true' && spatialSets().at(-1)?.args[1] === 'off', JSON.stringify(spatialSets()));
