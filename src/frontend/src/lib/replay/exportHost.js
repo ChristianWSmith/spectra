@@ -23,7 +23,15 @@ import { runExport, planExport } from './exportDriver.js';
 import { createExportClock } from './exportClock.js';
 import { createReplayScene } from './scene.js';
 import { createExportAudio } from './exportAudio.js';
-import { exportPixelSize, validateExportSettings, roundIntervalTicks, EXPORT_AUDIO_BUCKETS } from './exportSettings.js';
+import {
+  exportPixelSize,
+  validateExportSettings,
+  roundIntervalTicks,
+  rosterSteamIds,
+  EXPORT_AUDIO_BUCKETS,
+  EXPORT_VOLUME_DEFAULT,
+} from './exportSettings.js';
+import { radarShowsSlot } from './teamhide.js';
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
@@ -69,18 +77,47 @@ export async function loadExportCardIcons() {
   return { icons, fallbacks };
 }
 
-// The renderer inputs for an export. Camera mode, overlays and skip-freeze come
-// from the export settings, never from the live view. The side insets reserve
-// the card columns' band when playerCards is on (exportCards.js paints them
-// there); off, the stage is the full canvas.
+// teamOfSlot(cardGroups) → (slot) => 'ct' | 't' | null, the live column rule:
+// the left card column is the CT side, the right column the T side.
+export function teamOfSlot(cardGroups) {
+  const left = (cardGroups && cardGroups.left) || [];
+  const right = (cardGroups && cardGroups.right) || [];
+  return (slot) => (left.includes(slot) ? 'ct' : right.includes(slot) ? 't' : null);
+}
+
+// The map gate for an export: the live radar rule (Replay.svelte radarPresence)
+// evaluated from the export settings. A hidden team's players are drawn only
+// while an enemy can see them (their enemy-visibility ranges cover the tick).
+// The card presence rule (playerConnected) is the base, as in the live view.
+export function exportRadarPresence(settings, viewInputs) {
+  const vi = viewInputs || {};
+  const connected = typeof vi.playerConnected === 'function' ? vi.playerConnected : () => true;
+  const teamOf = teamOfSlot(vi.cardGroups);
+  const teams = (settings.visibility && settings.visibility.teams) || {};
+  return (slot, tick) => {
+    if (!connected(slot, tick)) return false;
+    const team = teamOf(slot);
+    const hidden = !!team && teams[team] === false;
+    if (!hidden) return true;
+    const ranges = typeof vi.enemyRanges === 'function' ? vi.enemyRanges(slot, tick) : [];
+    return radarShowsSlot(true, ranges, tick);
+  };
+}
+
+// The renderer inputs for an export. Camera (always smart), overlays and
+// skip-freeze come from the export settings, never from the live view. The
+// map gate is the export's own (exportRadarPresence): the live radarPresence
+// carries the live view's team hides, which the export must not inherit. The
+// side insets reserve the card columns' band when playerCards is on
+// (exportCards.js paints them there); off, the stage is the full canvas.
 export function exportSceneInputs(settings, viewInputs) {
-  const camMode = settings.camera.mode === 'follow' ? 'smart' : settings.camera.mode;
   const cards = settings.playerCards === true;
   return {
     ...viewInputs,
     skipFreeze: settings.skipFreeze === true,
     sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
-    cameraMode: camMode,
+    radarPresence: exportRadarPresence(settings, viewInputs),
+    cameraMode: 'smart',
     dropLayers: exportDropLayers(settings),
     overlayLayers: {
       hud: settings.overlays.score,
@@ -95,13 +132,31 @@ export function exportSceneInputs(settings, viewInputs) {
 // The audio settings createExportAudio takes, from the export settings.
 // durationTicks is the match's DurationTicks (the sidecar meta); it becomes
 // matchEndTick so no voice window is requested at or past the match end.
-export function exportAudioSettings(settings, { rounds, players = [], durationTicks = 0 }) {
+//
+// Per-team and per-player voice: the mixer's voice level is the bucket level
+// times a per-player multiplier (voice.levels), and a muted player is in
+// voice.muted. A player's multiplier is their level times their team's level,
+// each divided by the default 0.8, so the default (0.8 everywhere) is exactly
+// the bucket's own output. teamOf maps a steam id to 'ct' | 't' (the live
+// columns); a player with no team takes the player level alone. A team mute
+// mutes its players.
+export function exportAudioSettings(settings, { rounds, players = [], durationTicks = 0, teamOf = null }) {
   const levels = {};
   const mutes = {};
   for (const b of EXPORT_AUDIO_BUCKETS) {
     if (b === 'voice') continue;
     levels[b] = settings.volume[b];
     mutes[b] = settings.muted[b] === true;
+  }
+  const voiceLevels = new Map();
+  const voiceMuted = new Set();
+  const unity = (level) => level / EXPORT_VOLUME_DEFAULT;
+  for (const sid of Object.keys(settings.voice.players)) {
+    const pl = settings.voice.players[sid];
+    const team = teamOf ? teamOf.get(sid) : null;
+    const tl = team ? settings.voice.teams[team] : null;
+    voiceLevels.set(sid, unity(pl.level) * (tl ? unity(tl.level) : 1));
+    if (pl.muted === true || (tl && tl.muted === true)) voiceMuted.add(sid);
   }
   return {
     speed: settings.speed,
@@ -112,8 +167,10 @@ export function exportAudioSettings(settings, { rounds, players = [], durationTi
     voice: {
       level: settings.volume.voice,
       mutedAll: settings.muted.voice === true,
+      levels: voiceLevels,
+      muted: voiceMuted,
     },
-    players: players.map((p) => String(p && typeof p === 'object' ? (p.steamId ?? '') : p)),
+    players: rosterSteamIds(players),
     ...(Number(durationTicks) > 0 ? { matchEndTick: Number(durationTicks) } : {}),
   };
 }
@@ -148,6 +205,19 @@ export function projectionFor(renderer, size) {
 function defaultReadCssVar(name) {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
   return getComputedStyle(document.documentElement).getPropertyValue(name);
+}
+
+// teamOfPlayers(players, cardGroups) → Map steamId -> 'ct' | 't', from the live
+// card columns (slots). A player in neither column has no team.
+export function teamOfPlayers(players, cardGroups) {
+  const teamOf = teamOfSlot(cardGroups);
+  const out = new Map();
+  (players || []).forEach((p, slot) => {
+    const sid = rosterSteamIds([p])[0];
+    const team = teamOf(slot);
+    if (sid && team) out.set(sid, team);
+  });
+  return out;
 }
 
 // runVideoExport(opts) → Promise<{ state: 'refused' | 'done' | 'cancelled', result? }>
@@ -197,7 +267,7 @@ export async function runVideoExport({
   readCssVar = defaultReadCssVar,
   loadCardIcons = loadExportCardIcons,
 }) {
-  const errors = validateExportSettings(settings, { rounds: replay.rounds });
+  const errors = validateExportSettings(settings, { rounds: replay.rounds, players: replay.players });
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
   const dataTicks = replay.data && replay.data.ticks;
   const lastTick = dataTicks && dataTicks.length ? dataTicks[dataTicks.length - 1] : NaN;
@@ -249,7 +319,6 @@ export async function runVideoExport({
       rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null }),
     });
     const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
-    if (settings.camera.mode === 'follow') scene.engine.setFollow(settings.camera.followSlot);
     if (settings.playerCards === true) {
       // The card columns are painted after each stage paint, at the frame's own
       // tick. The tokens are read once here, so the whole export shares one theme.
@@ -283,6 +352,7 @@ export async function runVideoExport({
         rounds: replay.rounds,
         players: replay.players,
         durationTicks: replay.durationTicks,
+        teamOf: teamOfPlayers(replay.players, replay.viewInputs && replay.viewInputs.cardGroups),
       }),
       fetchVoicePCM: replay.fetchVoicePCM,
       bank: bankFromManifest(manifest, replay.getBuffer),

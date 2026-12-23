@@ -3577,14 +3577,19 @@ button.rcut.rcut-side-t {
   gap: 8px;
 }
 
-/* Row labels share the field-label concept (uppercase small caps); the
-   fixed column keeps the five faders aligned. Sized for ANNOUNCER — the
-   longest label (~69px at 0.75em + 0.05em tracking): a too-narrow basis
-   overflows via min-width:auto and squeezes that row's slider. The
-   popover min-width grows by the same delta so the bars keep their
-   length. */
-.rp-vol-pop .field-label {
+/* Row labels share the field-label concept (uppercase small caps). The label
+   column is a FIXED basis on every sound row (the replay's volume popover and
+   the export popup, both SoundBucketControl), so each fader has the same
+   length whatever its label says: a label-sized basis made the sliders differ.
+   Sized for ANNOUNCER, the longest bucket label (~69px at 0.75em + 0.05em
+   tracking); a longer name (a player's, in the export popup) is clipped with
+   an ellipsis rather than widening its row. */
+.rp-vol-row .field-label {
   flex: 0 0 74px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rp-vol-range {

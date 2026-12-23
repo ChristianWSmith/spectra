@@ -4,7 +4,10 @@
 // it to the export driver on Start. Export settings are NEVER read from the
 // live replay view: every value starts from defaultExportSettings(), and the
 // only context it takes is the match's rounds (the dialog offers them as the
-// interval choices and the default is the whole match).
+// interval choices and the default is the whole match) and the match's roster
+// (one voice row per player).
+//
+// The export always renders the smart camera (there is no camera setting).
 //
 // Shape (every field is plain JSON):
 //   resolution   '720p' | '1080p'
@@ -13,13 +16,20 @@
 //                export host converts them to game ticks (roundIntervalTicks).
 //   speed        one of EXPORT_SPEEDS (the replay's SPEEDS ladder)
 //   skipFreeze   boolean (default on; the export's own setting)
-//   camera       { mode: 'smart' | 'free' | 'follow', followSlot: int | null }
-//   overlays     { score, feed, chat, trails }  booleans (EXPORT_OVERLAY_TOKENS)
+//   overlays     { score, feed, chat, trails, drops }: the first four are
+//                booleans (EXPORT_OVERLAY_TOKENS); drops is a sub-object of
+//                per-kind booleans (EXPORT_DROP_KINDS), the live drop layers
 //   playerCards  boolean (theater-mode style card columns)
+//   visibility   { teams: { ct, t } } booleans: a hidden team's players are not
+//                drawn on the map (the live view's per-team radar hide)
 //   volume       { voice, guns, utility, c4, announcer, footsteps, drops }
 //                numbers 0..1 (the replay's fader scale)
 //   muted        { voice, guns, utility, c4, announcer, footsteps, drops }
 //                booleans (the replay's bottom-bar mutes)
+//   voice        { teams: { ct: { level, muted }, t: { level, muted } },
+//                  players: { [steamId]: { level, muted } } }
+//                per-team and per-player voice, levels 0..1, default 0.8 and
+//                unmuted. They scale the voice bucket (see exportHost.js).
 //   spatialAudio 'off' | 'attenuated' (the replay's spatial mode)
 //
 // Errors: validateExportSettings returns a list of { field, code } objects
@@ -40,7 +50,9 @@ export const EXPORT_SPEEDS = Object.freeze([0.25, 0.5, 1, 2, 4, 8]);
 // The overlay layers the export draws. The replay's control status rows (the
 // 'ctrl' token) are not drawn by the export, so they have no export setting.
 export const EXPORT_OVERLAY_TOKENS = Object.freeze(['score', 'feed', 'chat', 'trails']);
-export const EXPORT_CAMERA_MODES = Object.freeze(['smart', 'free', 'follow']);
+// The live drop layers (views/Replay.svelte: guns, util, kits).
+export const EXPORT_DROP_KINDS = Object.freeze(['guns', 'util', 'kits']);
+export const EXPORT_TEAMS = Object.freeze(['ct', 't']);
 export const EXPORT_SPATIAL_MODES = Object.freeze(['off', 'attenuated']);
 // The replay's audio buckets, in the volume popover's order. Defaults mirror
 // sfx.js AUDIO_VOL_DEFAULT (0.8), FOOTSTEPS_VOL_DEFAULT (0.8) and MUTE_DEFAULTS
@@ -64,19 +76,21 @@ const MUTE_DEFAULT_BY_BUCKET = Object.freeze({
   footsteps: true,
   drops: true,
 });
+// The live drop layers start OFF (views/Replay.svelte: an unset pref = off).
+const DROP_DEFAULT = false;
 
-// Player slots are 0..9 (ten players in a match).
-const MAX_FOLLOW_SLOT = 9;
-
-// Overlay defaults: the replay's fresh-profile layers (score and feed on,
-// chat and trails off), read through the same decoder the view uses.
+// defaultOverlays: the replay's fresh-profile layers (score and feed on, chat
+// and trails off), read through the same decoder the view uses.
 function defaultOverlays() {
   const hud = parseUiLayers(null);
+  const drops = {};
+  for (const k of EXPORT_DROP_KINDS) drops[k] = DROP_DEFAULT;
   return {
     score: hud.hud.score,
     feed: hud.hud.feed,
     chat: hud.hud.chat,
     trails: hud.trails,
+    drops,
   };
 }
 
@@ -88,6 +102,17 @@ export function exportRoundNumbers(rounds) {
     if (isCounted(r) && Number.isInteger(r.number)) nums.add(r.number);
   }
   return [...nums].sort((a, b) => a - b);
+}
+
+// rosterSteamIds(players) → the match's player steam ids as strings. Accepts
+// roster rows ({ steamId }) or the ids themselves; empty ids are dropped.
+export function rosterSteamIds(players) {
+  const ids = [];
+  for (const p of players || []) {
+    const sid = String(p && typeof p === 'object' ? (p.steamId ?? '') : (p ?? ''));
+    if (sid && !ids.includes(sid)) ids.push(sid);
+  }
+  return ids;
 }
 
 // roundIntervalTicks(rounds, { startRound, endRound }, lastTick) → { startTick,
@@ -107,10 +132,14 @@ export function roundIntervalTicks(rounds, { startRound, endRound }, lastTick) {
   return { startTick: from.from, endTick };
 }
 
-// defaultExportSettings({ rounds }) — a fresh settings object. The interval is
-// the whole match: the first to the last counted round. With no counted rounds
-// it is unset (the dialog asks for both, and validation rejects the export).
-export function defaultExportSettings({ rounds = null } = {}) {
+const voiceEntry = () => ({ level: EXPORT_VOLUME_DEFAULT, muted: false });
+
+// defaultExportSettings({ rounds, players }) — a fresh settings object. The
+// interval is the whole match: the first to the last counted round. With no
+// counted rounds it is unset (the dialog asks for both, and validation rejects
+// the export). players is the roster (steam ids or { steamId } rows): one voice
+// entry per player, default level 0.8 and unmuted.
+export function defaultExportSettings({ rounds = null, players = [] } = {}) {
   const nums = exportRoundNumbers(rounds);
   const volume = {};
   const muted = {};
@@ -118,6 +147,11 @@ export function defaultExportSettings({ rounds = null } = {}) {
     volume[b] = EXPORT_VOLUME_DEFAULT;
     muted[b] = MUTE_DEFAULT_BY_BUCKET[b];
   }
+  const voice = { teams: {}, players: {} };
+  for (const t of EXPORT_TEAMS) voice.teams[t] = voiceEntry();
+  for (const sid of rosterSteamIds(players)) voice.players[sid] = voiceEntry();
+  const visibility = { teams: {} };
+  for (const t of EXPORT_TEAMS) visibility.teams[t] = true;
   return {
     resolution: '1080p',
     fps: 30,
@@ -126,11 +160,12 @@ export function defaultExportSettings({ rounds = null } = {}) {
       : { startRound: null, endRound: null },
     speed: 1,
     skipFreeze: true,
-    camera: { mode: 'smart', followSlot: null },
     overlays: defaultOverlays(),
     playerCards: true,
+    visibility,
     volume,
     muted,
+    voice,
     spatialAudio: 'attenuated',
   };
 }
@@ -139,27 +174,30 @@ export function defaultExportSettings({ rounds = null } = {}) {
 // every path must exist in defaultExportSettings(), so a replay option cannot
 // lose its export setting silently.
 export const REPLAY_OPTION_FIELDS = Object.freeze([
-  { option: 'camera mode', path: 'camera.mode' },
-  { option: 'follow player', path: 'camera.followSlot' },
   { option: 'playback speed', path: 'speed' },
   { option: 'loop range / interval', path: 'interval' },
   { option: 'skip freeze', path: 'skipFreeze' },
   { option: 'player cards (theater style)', path: 'playerCards' },
   { option: 'spatial audio', path: 'spatialAudio' },
   ...EXPORT_OVERLAY_TOKENS.map((t) => ({ option: `overlay: ${t}`, path: `overlays.${t}` })),
+  ...EXPORT_DROP_KINDS.map((k) => ({ option: `drops: ${k}`, path: `overlays.drops.${k}` })),
+  ...EXPORT_TEAMS.map((t) => ({ option: `team visibility: ${t}`, path: `visibility.teams.${t}` })),
+  ...EXPORT_TEAMS.map((t) => ({ option: `team voice level: ${t}`, path: `voice.teams.${t}.level` })),
+  ...EXPORT_TEAMS.map((t) => ({ option: `team voice mute: ${t}`, path: `voice.teams.${t}.muted` })),
   ...EXPORT_AUDIO_BUCKETS.map((b) => ({ option: `volume: ${b}`, path: `volume.${b}` })),
   ...EXPORT_AUDIO_BUCKETS.map((b) => ({ option: `mute: ${b}`, path: `muted.${b}` })),
 ]);
 
-const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
 const isBool = (v) => typeof v === 'boolean';
 const isUnit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
 
-// validateExportSettings(s, { rounds }) → [{ field, code }]. Codes: 'invalid'
-// (wrong value), 'missing' (a required value is unset), 'order' (end round
-// before start round), 'range' (a round that is not in the match, checked when
-// rounds is given). Empty array means valid.
-export function validateExportSettings(s, { rounds = null } = {}) {
+// validateExportSettings(s, { rounds, players }) → [{ field, code }]. Codes:
+// 'invalid' (wrong value), 'missing' (a required value is unset or a roster
+// player has no voice entry), 'order' (end round before start round), 'range'
+// (a round that is not in the match, checked when rounds is given; a level
+// outside 0..1). Empty array means valid.
+export function validateExportSettings(s, { rounds = null, players = null } = {}) {
   const errors = [];
   const bad = (field, code = 'invalid') => errors.push({ field, code });
   if (!s || typeof s !== 'object') return [{ field: 'settings', code: 'invalid' }];
@@ -181,18 +219,27 @@ export function validateExportSettings(s, { rounds = null } = {}) {
     if (!inMatch.includes(iv.startRound) || !inMatch.includes(iv.endRound)) bad('interval', 'range');
   }
 
-  const cam = s.camera;
-  if (!cam || !EXPORT_CAMERA_MODES.includes(cam.mode)) bad('camera.mode');
-  else if (cam.mode === 'follow') {
-    if (cam.followSlot == null) bad('camera.followSlot', 'missing');
-    else if (!isInt(cam.followSlot) || cam.followSlot < 0 || cam.followSlot > MAX_FOLLOW_SLOT)
-      bad('camera.followSlot', 'range');
-  } else if (cam.followSlot != null && (!isInt(cam.followSlot) || cam.followSlot < 0 || cam.followSlot > MAX_FOLLOW_SLOT)) {
-    bad('camera.followSlot', 'range');
-  }
-
   for (const t of EXPORT_OVERLAY_TOKENS) {
     if (!s.overlays || !isBool(s.overlays[t])) bad(`overlays.${t}`);
+  }
+  for (const k of EXPORT_DROP_KINDS) {
+    if (!s.overlays || !s.overlays.drops || !isBool(s.overlays.drops[k])) bad(`overlays.drops.${k}`);
+  }
+  for (const t of EXPORT_TEAMS) {
+    if (!s.visibility || !s.visibility.teams || !isBool(s.visibility.teams[t])) bad(`visibility.teams.${t}`);
+    const tv = s.voice && s.voice.teams && s.voice.teams[t];
+    if (!tv || !isUnit(tv.level)) bad(`voice.teams.${t}.level`, 'range');
+    if (!tv || !isBool(tv.muted)) bad(`voice.teams.${t}.muted`);
+  }
+  const pv = (s.voice && s.voice.players) || {};
+  const roster = players ? rosterSteamIds(players) : null;
+  if (roster) {
+    for (const sid of roster) if (!pv[sid]) bad(`voice.players.${sid}`, 'missing');
+  }
+  for (const sid of Object.keys(pv)) {
+    if (roster && !roster.includes(sid)) continue;
+    if (!isUnit(pv[sid].level)) bad(`voice.players.${sid}.level`, 'range');
+    if (!isBool(pv[sid].muted)) bad(`voice.players.${sid}.muted`);
   }
   for (const b of EXPORT_AUDIO_BUCKETS) {
     if (!s.volume || !isUnit(s.volume[b])) bad(`volume.${b}`, 'range');
@@ -204,6 +251,11 @@ export function validateExportSettings(s, { rounds = null } = {}) {
 // serializeExportSettings(s) → a JSON-safe deep copy in canonical field order.
 // Does not validate: the caller validates before exporting.
 export function serializeExportSettings(s) {
+  const playersOut = Object.fromEntries(
+    Object.keys(s.voice.players)
+      .sort()
+      .map((sid) => [sid, { level: s.voice.players[sid].level, muted: s.voice.players[sid].muted }]),
+  );
   return JSON.parse(
     JSON.stringify({
       resolution: s.resolution,
@@ -211,11 +263,18 @@ export function serializeExportSettings(s) {
       interval: { startRound: s.interval.startRound, endRound: s.interval.endRound },
       speed: s.speed,
       skipFreeze: s.skipFreeze,
-      camera: { mode: s.camera.mode, followSlot: s.camera.followSlot },
-      overlays: Object.fromEntries(EXPORT_OVERLAY_TOKENS.map((t) => [t, s.overlays[t]])),
+      overlays: {
+        ...Object.fromEntries(EXPORT_OVERLAY_TOKENS.map((t) => [t, s.overlays[t]])),
+        drops: Object.fromEntries(EXPORT_DROP_KINDS.map((k) => [k, s.overlays.drops[k]])),
+      },
       playerCards: s.playerCards,
+      visibility: { teams: Object.fromEntries(EXPORT_TEAMS.map((t) => [t, s.visibility.teams[t]])) },
       volume: Object.fromEntries(EXPORT_AUDIO_BUCKETS.map((b) => [b, s.volume[b]])),
       muted: Object.fromEntries(EXPORT_AUDIO_BUCKETS.map((b) => [b, s.muted[b]])),
+      voice: {
+        teams: Object.fromEntries(EXPORT_TEAMS.map((t) => [t, { level: s.voice.teams[t].level, muted: s.voice.teams[t].muted }])),
+        players: playersOut,
+      },
       spatialAudio: s.spatialAudio,
     }),
   );
@@ -223,18 +282,22 @@ export function serializeExportSettings(s) {
 
 // parseExportSettings(raw, fallback) → a settings object. Each field is taken
 // from raw when it has a valid value, else from fallback (default:
-// defaultExportSettings()). Unknown keys are dropped. Never throws.
+// defaultExportSettings()). Per-player voice entries are kept only for the
+// players the fallback names (the roster). Unknown keys are dropped. Never throws.
 export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const f = fallback;
   const pickOf = (v, ok, d) => (ok(v) ? v : d);
   const obj = (v) => (v && typeof v === 'object' ? v : {});
   const iv = obj(r.interval);
-  const cam = obj(r.camera);
   const ov = obj(r.overlays);
+  const dr = obj(ov.drops);
   const vol = obj(r.volume);
   const mut = obj(r.muted);
-  const slotOk = (v) => v === null || (isInt(v) && v >= 0 && v <= MAX_FOLLOW_SLOT);
+  const vc = obj(r.voice);
+  const vt = obj(vc.teams);
+  const vp = obj(vc.players);
+  const vis = obj(obj(r.visibility).teams);
   const out = {
     resolution: pickOf(r.resolution, (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
     fps: pickOf(r.fps, (v) => EXPORT_FPS.includes(v), f.fps),
@@ -244,17 +307,31 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     },
     speed: pickOf(r.speed, (v) => EXPORT_SPEEDS.includes(v), f.speed),
     skipFreeze: pickOf(r.skipFreeze, isBool, f.skipFreeze),
-    camera: {
-      mode: pickOf(cam.mode, (v) => EXPORT_CAMERA_MODES.includes(v), f.camera.mode),
-      followSlot: pickOf(cam.followSlot, slotOk, f.camera.followSlot),
-    },
-    overlays: {},
+    overlays: { drops: {} },
     playerCards: pickOf(r.playerCards, isBool, f.playerCards),
+    visibility: { teams: {} },
     volume: {},
     muted: {},
+    voice: { teams: {}, players: {} },
     spatialAudio: pickOf(r.spatialAudio, (v) => EXPORT_SPATIAL_MODES.includes(v), f.spatialAudio),
   };
   for (const t of EXPORT_OVERLAY_TOKENS) out.overlays[t] = pickOf(ov[t], isBool, f.overlays[t]);
+  for (const k of EXPORT_DROP_KINDS) out.overlays.drops[k] = pickOf(dr[k], isBool, f.overlays.drops[k]);
+  for (const t of EXPORT_TEAMS) {
+    out.visibility.teams[t] = pickOf(vis[t], isBool, f.visibility.teams[t]);
+    const tv = obj(vt[t]);
+    out.voice.teams[t] = {
+      level: pickOf(tv.level, isUnit, f.voice.teams[t].level),
+      muted: pickOf(tv.muted, isBool, f.voice.teams[t].muted),
+    };
+  }
+  for (const sid of Object.keys(f.voice.players)) {
+    const pv = obj(vp[sid]);
+    out.voice.players[sid] = {
+      level: pickOf(pv.level, isUnit, f.voice.players[sid].level),
+      muted: pickOf(pv.muted, isBool, f.voice.players[sid].muted),
+    };
+  }
   for (const b of EXPORT_AUDIO_BUCKETS) {
     out.volume[b] = pickOf(vol[b], isUnit, f.volume[b]);
     out.muted[b] = pickOf(mut[b], isBool, f.muted[b]);

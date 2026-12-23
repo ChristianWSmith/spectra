@@ -35,20 +35,32 @@ const ROUNDS = [
 ];
 const LAST_DEMO_TICK = 2999;
 
-test('defaults: fps 30, 1080p, skip freeze on, smart camera, cards on, speed 1x', () => {
+test('defaults: fps 30, 1080p, skip freeze on, cards on, speed 1x', () => {
   const s = defaultExportSettings();
   assert.equal(s.fps, 30);
   assert.equal(s.resolution, '1080p');
   assert.equal(s.skipFreeze, true);
   assert.equal(s.speed, 1);
-  assert.deepEqual(s.camera, { mode: 'smart', followSlot: null });
   assert.equal(s.playerCards, true);
   assert.equal(s.spatialAudio, 'attenuated');
 });
 
 test('defaults: overlays follow the fresh replay layers (score and feed on, others off)', () => {
   const o = defaultExportSettings().overlays;
-  assert.deepEqual(o, { score: true, feed: true, chat: false, trails: false });
+  assert.deepEqual(o, { score: true, feed: true, chat: false, trails: false, drops: { guns: false, util: false, kits: false } });
+});
+
+test('defaults: drop layers start off (the live drop layers default off), every team shown', () => {
+  const s = defaultExportSettings();
+  assert.deepEqual(s.overlays.drops, { guns: false, util: false, kits: false });
+  assert.deepEqual(s.visibility, { teams: { ct: true, t: true } });
+});
+
+test('defaults: per-team and per-player voice are 0.8 and unmuted (the roster sets the players)', () => {
+  const s = defaultExportSettings({ players: [{ steamId: '7656' }, '7657'] });
+  assert.deepEqual(s.voice.teams, { ct: { level: 0.8, muted: false }, t: { level: 0.8, muted: false } });
+  assert.deepEqual(s.voice.players, { 7656: { level: 0.8, muted: false }, 7657: { level: 0.8, muted: false } });
+  assert.deepEqual(defaultExportSettings().voice.players, {});
 });
 
 test('defaults: audio volume and mutes mirror the replay defaults', () => {
@@ -146,13 +158,16 @@ test('validation: interval is a round range, start round first, both in the matc
   assert.deepEqual(s({ startRound: null, endRound: 2 }), [{ field: 'interval', code: 'missing' }]);
 });
 
-test('validation: follow needs a player slot; other modes accept none', () => {
-  const s = (camera) => validateExportSettings({ ...defaultExportSettings({ rounds: ROUNDS }), camera });
-  assert.deepEqual(s({ mode: 'follow', followSlot: null }), [{ field: 'camera.followSlot', code: 'missing' }]);
-  assert.deepEqual(s({ mode: 'follow', followSlot: 10 }), [{ field: 'camera.followSlot', code: 'range' }]);
-  assert.deepEqual(s({ mode: 'follow', followSlot: 3 }), []);
-  assert.deepEqual(s({ mode: 'smart', followSlot: null }), []);
-  assert.deepEqual(s({ mode: 'orbit', followSlot: null }), [{ field: 'camera.mode', code: 'invalid' }]);
+test('validation: per-team and per-player voice and team visibility are checked', () => {
+  const roster = [{ steamId: '7656' }];
+  const base = () => defaultExportSettings({ rounds: ROUNDS, players: roster });
+  const v = (f) => validateExportSettings({ ...base(), ...f }, { rounds: ROUNDS, players: roster });
+  const copy = base();
+  assert.deepEqual(v({ voice: { ...copy.voice, teams: { ...copy.voice.teams, t: { level: 1.2, muted: false } } } }), [{ field: 'voice.teams.t.level', code: 'range' }]);
+  assert.deepEqual(v({ voice: { ...copy.voice, players: { 7656: { level: 0.5, muted: 1 } } } }), [{ field: 'voice.players.7656.muted', code: 'invalid' }]);
+  assert.deepEqual(v({ voice: { ...copy.voice, players: {} } }), [{ field: 'voice.players.7656', code: 'missing' }]);
+  assert.deepEqual(v({ visibility: { teams: { ct: false, t: 'no' } } }), [{ field: 'visibility.teams.t', code: 'invalid' }]);
+  assert.deepEqual(v({ overlays: { ...copy.overlays, drops: { guns: true, util: true, kits: 0 } } }), [{ field: 'overlays.drops.kits', code: 'invalid' }]);
 });
 
 test('validation: volume is 0..1 and every flag is a boolean', () => {
@@ -171,8 +186,10 @@ test('serialize then parse round-trips a valid object exactly', () => {
   s.fps = 60;
   s.resolution = '720p';
   s.speed = 0.5;
-  s.camera = { mode: 'follow', followSlot: 4 };
   s.overlays.chat = true;
+  s.overlays.drops.kits = true;
+  s.visibility.teams.t = false;
+  s.voice.teams.ct = { level: 0.4, muted: true };
   s.volume.voice = 0.35;
   s.muted.footsteps = false;
   s.playerCards = false;
@@ -186,19 +203,22 @@ test('serialize writes canonical fields only (drops extras, keeps the overlay to
   const s = { ...defaultExportSettings({ rounds: ROUNDS }), extra: 'x' };
   const out = serializeExportSettings(s);
   assert.equal('extra' in out, false);
-  assert.deepEqual(Object.keys(out.overlays), EXPORT_OVERLAY_TOKENS);
+  assert.deepEqual(Object.keys(out.overlays), [...EXPORT_OVERLAY_TOKENS, 'drops']);
 });
 
 test('parse falls back per field and never throws on junk', () => {
   const fallback = defaultExportSettings({ rounds: ROUNDS });
   assert.deepEqual(parseExportSettings(undefined, fallback), fallback);
   assert.deepEqual(parseExportSettings('nope', fallback), fallback);
-  const p = parseExportSettings({ fps: 45, speed: 2, volume: { voice: 9, guns: 0.2 }, camera: { mode: 'follow', followSlot: 99 } }, fallback);
+  const p = parseExportSettings({ fps: 45, speed: 2, volume: { voice: 9, guns: 0.2 } }, fallback);
   assert.equal(p.fps, 30);
   assert.equal(p.speed, 2);
   assert.equal(p.volume.voice, fallback.volume.voice);
   assert.equal(p.volume.guns, 0.2);
-  assert.deepEqual(p.camera, { mode: 'follow', followSlot: fallback.camera.followSlot });
+  const q = parseExportSettings({ voice: { teams: { t: { level: 7 } }, players: { 999: { level: 0.1 } } }, overlays: { drops: { util: true } } }, fallback);
+  assert.deepEqual(q.voice.teams.t, fallback.voice.teams.t, 'out-of-range team level falls back');
+  assert.deepEqual(q.voice.players, {}, 'a steam id outside the roster is dropped');
+  assert.equal(q.overlays.drops.util, true);
 });
 
 test('exportPixelSize maps the two resolutions', () => {
