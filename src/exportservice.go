@@ -17,7 +17,7 @@ import (
 const eventExportProgress = "spectra:export-progress"
 
 // ExportService is the frontend-facing "Export video" surface. The encoded
-// Container bytes (MP4 or WebM) do not cross the bindings: the page POSTs each chunk to
+// Container bytes (MP4) do not cross the bindings: the page POSTs each chunk to
 // /api/export/session/<id>/chunk?index=N (handleExportChunk). This service
 // only starts, finishes and cancels the session.
 type ExportService struct {
@@ -29,13 +29,15 @@ type ExportService struct {
 // not start (main logs the cause).
 var errExportUnavailable = errors.New("export: unavailable")
 
-// StartExport opens the one export session and returns its id. It refuses
-// while another export is live.
-func (s *ExportService) StartExport() (string, error) {
+// StartExport opens the one export session for the destination dest (the path
+// the save dialog returned) and returns its id. It refuses a destination that
+// does not end in .mp4, and refuses while another export is live, before it
+// creates any temp file.
+func (s *ExportService) StartExport(dest string) (string, error) {
 	if s.mgr == nil {
 		return "", errExportUnavailable
 	}
-	return s.mgr.Start()
+	return s.mgr.Start(dest)
 }
 
 // FinishExport atomically moves the session's file to dest (the path the save

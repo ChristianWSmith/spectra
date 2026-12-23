@@ -3,13 +3,13 @@
 // Given the export settings and a scene (renderer, canvas, optional virtual
 // clock and audio source), runExport():
 //   1. builds the tick schedule (exportPlan.js buildExportPlan);
-//   2. creates the WebM sink first, so an unsupported encoder fails before a
-//      session exists (exportSink.webm.js);
+//   2. checks the destination is an .mp4 path, then creates the MP4 sink, so a
+//      bad destination or an unsupported encoder fails before a session exists;
 //   3. opens a session through the transport (the Go side takes the budget
 //      token at start; the driver never touches a token);
 //   4. per output frame: renderer.renderFrame(tick), encode the canvas,
 //      encode the audio block(s) due by the frame's end, advance the virtual
-//      clock, and stream every WebM byte that is ready to the session in index
+//      clock, and stream every MP4 byte that is ready to the session in index
 //      order;
 //   5. flushes the encoders, sends the rest, and finishes the session, which
 //      moves the file to `dest` (the path the caller's save dialog chose).
@@ -23,8 +23,8 @@
 // exportTransport.js.
 
 import { buildExportPlan, frameTick, frameTimeMs } from './exportPlan.js';
-import { createWebmSink } from './exportSink.webm.js';
 import { createMp4Sink } from './exportSink.mp4.js';
+import { isExportDestination } from './exportSettings.js';
 
 // Largest single chunk the driver posts. The Go route caps a chunk at 8 MiB.
 export const MAX_CHUNK_BYTES = 4 << 20;
@@ -78,12 +78,6 @@ function tickAtSec(plan, tSec) {
   return a + (b - a) * frac;
 }
 
-// sinkForContainer(container) → the sink factory for a settings container:
-// 'webm' is the VP9/VP8 path, anything else (the default 'mp4') is H.264 + AAC.
-export function sinkForContainer(container) {
-  return container === 'webm' ? createWebmSink : createMp4Sink;
-}
-
 // runExport(opts) — opts:
 //   settings   {
 //     startTick, endTick, tickRate, fps, speed?, skipFreeze?, rounds?,
@@ -104,8 +98,7 @@ export function sinkForContainer(container) {
 //   dest       the destination path the save dialog returned (required)
 //   signal?    AbortSignal; aborting cancels the export
 //   onProgress?({ frame, frameCount, tick })
-//   sinkFactory?  the sink for settings.container: createMp4Sink ('mp4', the default)
-//                 or createWebmSink ('webm'); tests inject a fake
+//   sinkFactory?  the sink factory (default createMp4Sink); tests inject a fake
 export async function runExport({
   settings,
   scene,
@@ -124,6 +117,7 @@ export async function runExport({
     throw new RangeError('runExport needs a transport with start, chunk, finish and cancel');
   }
   if (typeof dest !== 'string' || dest === '') throw new RangeError('runExport needs a destination path');
+  if (!isExportDestination(dest)) throw new RangeError(`export destination must end in .mp4 (got ${dest})`);
   const plan = planExport(settings);
   const { fps, frameCount } = plan;
   const width = settings.width;
@@ -190,7 +184,7 @@ export async function runExport({
 
   try {
     throwIfAborted(signal);
-    const makeSink = sinkFactory || sinkForContainer(settings.container);
+    const makeSink = sinkFactory || createMp4Sink;
     sink = await makeSink({
       width,
       height,
@@ -202,7 +196,7 @@ export async function runExport({
     });
     throwIfAborted(signal);
 
-    sessionId = await transport.start();
+    sessionId = await transport.start(dest);
 
     for (let i = 0; i < frameCount; i++) {
       throwIfAborted(signal);

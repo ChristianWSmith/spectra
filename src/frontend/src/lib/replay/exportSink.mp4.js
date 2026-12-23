@@ -19,10 +19,13 @@
 //
 // Audio: AAC-LC (mp4a.40.2). Opus is used only when AAC is not supported here.
 //
-// Backpressure: the same ENCODE_QUEUE_CAP rule as the WebM sink.
+// Backpressure: the encode queue is capped at ENCODE_QUEUE_CAP. submitVideo and
+// submitAudio wait on the encoder's 'dequeue' before they enqueue another frame,
+// and never let the queue grow to the frame count.
 
 import { createMp4Muxer } from './exportMuxerMp4.js';
-import { ENCODE_QUEUE_CAP } from './exportSink.webm.js';
+
+export const ENCODE_QUEUE_CAP = 4;
 
 export const H264_HIGH_41 = 'avc1.640029';
 export const H264_HIGH_42 = 'avc1.64002A';
@@ -41,7 +44,15 @@ export function h264Candidates(width, height, fps) {
   return [high, H264_BASELINE];
 }
 
-// createMp4Sink(opts) — opts (same as createWebmSink):
+// defaultVideoBitrate(width, height, fps) — a starting bitrate in bits per
+// second, about 0.1 bit per pixel per frame. A starting point to re-measure for
+// H.264, not a tuned value. exportSettings.js scales it by the bitrate choice.
+export const VIDEO_BITRATE_FLOOR = 500_000;
+export function defaultVideoBitrate(width, height, fps) {
+  return Math.max(VIDEO_BITRATE_FLOOR, Math.round(width * height * fps * 0.1));
+}
+
+// createMp4Sink(opts) — opts:
 //   width, height        positive integers
 //   fps                  positive number
 //   videoBitrate         bits per second

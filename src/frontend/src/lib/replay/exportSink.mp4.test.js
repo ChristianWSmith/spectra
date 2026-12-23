@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createMp4Sink,
+  ENCODE_QUEUE_CAP,
   h264Candidates,
   H264_HIGH_41,
   H264_HIGH_42,
@@ -255,4 +256,66 @@ test('the sink refuses bad settings before touching an encoder', async () => {
   await assert.rejects(createMp4Sink({ ...BASE, latencyMode: 'fast', onData() {}, encoders }), RangeError);
   await assert.rejects(createMp4Sink({ ...BASE, onData: undefined, encoders }), RangeError);
   assert.equal(log.videoChecks.length, 0);
+});
+
+// Backpressure: the browser finishes a frame later, so the fake encoder holds
+// the frame in its queue until a timer fires. The sink must wait on 'dequeue'
+// rather than let the queue grow past ENCODE_QUEUE_CAP.
+test('backpressure: the encode queue never exceeds ENCODE_QUEUE_CAP and every frame comes out', async () => {
+  let maxQueue = 0;
+  let encoded = 0;
+  class SlowVideoEncoder {
+    static async isConfigSupported(cfg) {
+      return { supported: true, config: cfg };
+    }
+    constructor(init) {
+      this.init = init;
+      this.encodeQueueSize = 0;
+      this.ondequeue = null;
+    }
+    configure(cfg) {
+      this.cfg = cfg;
+    }
+    encode(frame, opts) {
+      this.encodeQueueSize += 1;
+      maxQueue = Math.max(maxQueue, this.encodeQueueSize);
+      const key = opts.keyFrame === true;
+      const first = encoded === 0;
+      setTimeout(() => {
+        this.encodeQueueSize -= 1;
+        encoded += 1;
+        const body = new Uint8Array(4 + 33);
+        new DataView(body.buffer).setUint32(0, 33);
+        body[4] = key ? 0x65 : 0x41;
+        const meta = first
+          ? { decoderConfig: { codec: this.cfg.codec, codedWidth: this.cfg.width, codedHeight: this.cfg.height, description: avcCFor(this.cfg.codec) } }
+          : undefined;
+        this.init.output(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: frame.timestamp, duration: frame.duration, data: body }), meta);
+        if (this.ondequeue) this.ondequeue();
+      }, 0);
+    }
+    async flush() {
+      while (this.encodeQueueSize > 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    close() {}
+  }
+  class FakeVideoFrame {
+    constructor(_source, { timestamp, duration }) {
+      this.timestamp = timestamp;
+      this.duration = duration;
+    }
+    close() {}
+  }
+  const sink = await createMp4Sink({
+    ...BASE,
+    onData() {},
+    encoders: { VideoEncoder: SlowVideoEncoder, VideoFrame: FakeVideoFrame },
+  });
+  for (let i = 0; i < 30; i++) {
+    await sink.submitVideo({}, Math.round((i * 1e6) / 30), i === 0);
+  }
+  await sink.flush();
+  sink.close();
+  assert.ok(maxQueue <= ENCODE_QUEUE_CAP, `queue reached ${maxQueue}`);
+  assert.equal(encoded, 30);
 });

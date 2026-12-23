@@ -1,6 +1,6 @@
 // exportjob — the one live "Export video" job: its store states, failure, cancel
 // and progress. The job runs the real runVideoExport and runExport; only the save
-// dialog, the session transport, the scene, the canvas and the WebM/MP4 sink are
+// dialog, the session transport, the scene, the canvas and the MP4 sink are
 // fakes (the same wiring exportHost.test.js uses).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

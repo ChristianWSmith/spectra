@@ -1,5 +1,5 @@
 // exportHost — the export job's wiring, with fakes for the save dialog, the
-// session transport, the replay scene and the WebM sink. The real driver
+// session transport, the replay scene and the MP4 sink. The real driver
 // (runExport), the real offline audio (createExportAudio) and the real plan run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -142,7 +142,7 @@ function hostArgs(log, opts = {}) {
   return {
     settings: opts.settings || settings(),
     replay: replayFixture(opts.replay || {}),
-    chooseDest: opts.chooseDest || (async () => '/tmp/out.webm'),
+    chooseDest: opts.chooseDest || (async () => '/tmp/out.mp4'),
     transport: opts.transport || fakeTransport(log, opts.transportOpts || {}),
     makeScene: sc.makeScene,
     createCanvas: () => ({ width: 0, height: 0 }),
@@ -182,20 +182,34 @@ test('the round interval is converted to ticks: the name names the rounds, the d
   assert.equal(log[0], 'dialog:spectra-m1-round1-2.mp4');
 });
 
-test('the default name ends in .mp4; a webm container names the file .webm', async () => {
-  for (const [container, ext] of [['mp4', 'mp4'], ['webm', 'webm']]) {
+test('the default name ends in .mp4 (the only container)', async () => {
+  const log = [];
+  const args = strip(
+    hostArgs(log, {
+      settings: { ...settings(), interval: { startRound: 1, endRound: 2 } },
+      chooseDest: async (name) => {
+        log.push(`dialog:${name}`);
+        return '/x.mp4';
+      },
+    }),
+  );
+  await runVideoExport(args);
+  assert.equal(log[0], 'dialog:spectra-m1-round1-2.mp4');
+});
+
+test('a destination that is not .mp4 is refused up front: no scene, no frame, no session', async () => {
+  for (const dest of ['/x.webm', '/x', '/x.mp4.webm']) {
     const log = [];
-    const args = strip(
-      hostArgs(log, {
-        settings: { ...settings(), container, interval: { startRound: 1, endRound: 2 } },
-        chooseDest: async (name) => {
-          log.push(`dialog:${name}`);
-          return `/x.${ext}`;
-        },
-      }),
-    );
-    await runVideoExport(args);
-    assert.equal(log[0], `dialog:spectra-m1-round1-2.${ext}`);
+    let built = 0;
+    const args = strip(hostArgs(log, { chooseDest: async () => dest }));
+    args.makeScene = () => {
+      built += 1;
+      throw new Error('must not build');
+    };
+    await assert.rejects(runVideoExport(args), /must end in \.mp4/, dest);
+    assert.equal(built, 0, `${dest}: no scene is built`);
+    assert.equal(log.indexOf('start'), -1, `${dest}: no session starts`);
+    assert.equal(log.filter((e) => e.startsWith('frame:')).length, 0, `${dest}: no frame renders`);
   }
 });
 
@@ -224,7 +238,7 @@ test('a refused save dialog starts nothing and builds nothing', async () => {
 
 test('the save dialog is asked for the path before the session opens', async () => {
   const log = [];
-  const args = strip(hostArgs(log, { chooseDest: async (name) => { log.push(`dialog:${name}`); return '/x.webm'; } }));
+  const args = strip(hostArgs(log, { chooseDest: async (name) => { log.push(`dialog:${name}`); return '/x.mp4'; } }));
   await runVideoExport(args);
   assert.ok(log[0].startsWith('dialog:spectra-m1-'), log[0]);
   assert.ok(log.indexOf('start') > 0, 'the session opens after the dialog');
@@ -403,7 +417,7 @@ test('the job store reports done, and a cancelled job resolves cancelled', async
   const job = startVideoExportJob({
     settings: h.settings,
     replay: h.replay,
-    chooseDest: async () => '/tmp/job.webm',
+    chooseDest: async () => '/tmp/job.mp4',
     transport: h.transport,
     makeScene: h.makeScene,
     createCanvas: h.createCanvas,
@@ -422,7 +436,7 @@ test('the job store reports done, and a cancelled job resolves cancelled', async
   const job2 = startVideoExportJob({
     settings: h2.settings,
     replay: h2.replay,
-    chooseDest: async () => '/tmp/job2.webm',
+    chooseDest: async () => '/tmp/job2.mp4',
     transport: {
       ...inner,
       chunk: async (id, index, bytes) => {
@@ -608,7 +622,7 @@ test('the sink receives latencyMode quality by default and realtime for Faster',
 });
 
 test('the sink receives the bitrate resolved from the settings: standard is the sink default, high doubles it', async () => {
-  const { defaultVideoBitrate } = await import('./exportSink.webm.js');
+  const { defaultVideoBitrate } = await import('./exportSink.mp4.js');
   const seen = [];
   const sinkFactory = async (opts) => {
     seen.push(opts.videoBitrate);

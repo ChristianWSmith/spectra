@@ -1,7 +1,7 @@
 // exportTransport — the real transport for exportDriver.js.
 //
 // Session control goes through the ExportService bindings (StartExport,
-// FinishExport, CancelExport). The WebM bytes do not cross the bindings: each
+// FinishExport, CancelExport). The MP4 bytes do not cross the bindings: each
 // chunk is a raw POST to /api/export/session/<id>/chunk?index=N (the Go route
 // handleExportChunk). The driver calls start() once, chunk() in index order,
 // then finish() or cancel().
@@ -15,15 +15,15 @@ import { ExportService } from '../../../bindings/github.com/ChristianWSmith/spec
 // The live bindings, called through the ExportService namespace like every
 // other service (services.js), so the deadscan sees these calls as frontend callers.
 const liveBindings = {
-  StartExport: () => ExportService.StartExport(),
+  StartExport: (dest) => ExportService.StartExport(dest),
   FinishExport: (id, dest) => ExportService.FinishExport(id, dest),
   CancelExport: (id) => ExportService.CancelExport(id),
 };
 
 export function createExportTransport({ fetchImpl = globalThis.fetch, bindings = liveBindings } = {}) {
   return {
-    start() {
-      return bindings.StartExport();
+    start(dest) {
+      return bindings.StartExport(dest);
     },
 
     async chunk(id, index, bytes) {

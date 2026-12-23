@@ -28,6 +28,7 @@ import {
   bitrateFor,
   encoderLatencyMode,
   exportExtension,
+  isExportDestination,
   validateExportSettings,
   roundIntervalTicks,
   rosterSteamIds,
@@ -294,6 +295,9 @@ export async function runVideoExport({
   const defaultName = `spectra-${replay.matchId}-round${startRound}-${endRound}.${exportExtension(settings)}`;
   const dest = await chooseDest(defaultName);
   if (!dest) return { state: 'refused' };
+  // Up-front check: a non-.mp4 destination is refused here, before the scene,
+  // the canvas, the audio or the session exist. The Go start refuses it too.
+  if (!isExportDestination(dest)) throw new RangeError(`export destination must end in .mp4 (got ${dest})`);
 
   // The driver reads the span as top-level startTick/endTick (game ticks,
   // endTick exclusive), converted above from the round interval.
@@ -378,7 +382,7 @@ export async function runVideoExport({
 
     const wrapped = {
       start: async () => {
-        const id = await transport.start();
+        const id = await transport.start(dest);
         if (onSession) onSession(id);
         return id;
       },

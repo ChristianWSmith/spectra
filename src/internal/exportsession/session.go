@@ -1,6 +1,6 @@
 // Package exportsession is the backend half of "Export video": a
 // codec-agnostic, one-at-a-time sink that receives an already-encoded
-// container (MP4 or WebM, from the webview's WebCodecs encoder) in ordered chunks,
+// container (MP4, from the webview's WebCodecs encoder) in ordered chunks,
 // writes it to a temp file under the app data directory, and atomically
 // renames it to the destination the save dialog chose. Go never encodes and
 // never parses the container.
@@ -46,6 +46,21 @@ const (
 	destTempPattern = ".export-*.part"
 	sessionIDBytes  = 8
 )
+
+// ErrBadDestination is returned by Start for a destination that does not end in
+// .mp4 (any case). It is refused before any temp file exists.
+var ErrBadDestination = errors.New("export: destination must end in .mp4")
+
+// CheckDestination returns ErrBadDestination unless dest ends in .mp4 (any case).
+// MP4 is the only export container; the frontend checks the same rule before it
+// renders, and Start checks it again so the backend never opens a session for
+// another container.
+func CheckDestination(dest string) error {
+	if strings.ToLower(filepath.Ext(dest)) != ".mp4" {
+		return ErrBadDestination
+	}
+	return nil
+}
 
 // ErrBusy is returned by Start while another export is still live: one
 // export per process.
@@ -206,10 +221,15 @@ func (m *Manager) Sweep() (int, error) {
 	return removed, firstErr
 }
 
-// Start opens a new session and returns its id. It refuses with ErrBusy while
-// another session is live. The session is queued until it takes the budget
+// Start opens a new session for the destination dest and returns its id. It
+// refuses a destination that is not an .mp4 path (ErrBadDestination) and, with
+// ErrBusy, another session while one is live; both refusals come before any
+// temp file is created. The session is queued until it takes the budget
 // token in the background; Append and Finish wait for that.
-func (m *Manager) Start() (string, error) {
+func (m *Manager) Start(dest string) (string, error) {
+	if err := CheckDestination(dest); err != nil {
+		return "", err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cur != nil && !m.cur.isTerminal() {
