@@ -264,10 +264,25 @@
             {/each}
           </select>
         </label>
-        <label class="ev-check">
-          <input type="checkbox" bind:checked={settings.skipFreeze} />
-          <span>{S.exportVideo.skipFreezeLabel}</span>
-        </label>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.skipFreezeLabel}</span>
+          </span>
+          <div class="sett-seg" role="group" aria-label={S.exportVideo.skipFreezeLabel}>
+            <button
+              class="btn"
+              class:primary={settings.skipFreeze === true}
+              aria-pressed={settings.skipFreeze === true}
+              onclick={() => (settings.skipFreeze = true)}>{S.settings.spatialOn}</button
+            >
+            <button
+              class="btn"
+              class:primary={settings.skipFreeze !== true}
+              aria-pressed={settings.skipFreeze !== true}
+              onclick={() => (settings.skipFreeze = false)}>{S.settings.spatialOff}</button
+            >
+          </div>
+        </div>
       </fieldset>
 
     </div>

@@ -153,6 +153,8 @@ const volMute = (b) => volFader(b)?.closest('.rp-vol-row')?.querySelector('butto
 const startBtn = () => dlgButton('Export');
 // The Attenuation toggle buttons (the Settings row's markup): On = attenuated, Off = off.
 const spatialBtn = (label) => $('[role=group][aria-label="Attenuation"] button').find((b) => b.textContent.trim() === label);
+// The Skip freeze time toggle buttons (the same On/Off pair): On = skip, Off = play through freezes.
+const skipBtn = (label) => $('[role=group][aria-label="Skip freeze time"] button').find((b) => b.textContent.trim() === label);
 const teamGroup = (name) => document.querySelector(`[role=group][aria-label="${name}"]`);
 const closeBtn = () => document.querySelector('.ev-close');
 const tabBtn = (label) => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === label);
@@ -199,7 +201,7 @@ check('resolution defaults to 1080p', field('Resolution')?.value === '1080p');
 check('start round defaults to the first counted round', field('Start round')?.value === '1', field('Start round')?.value);
 check('end round defaults to the last counted round', field('End round')?.value === '4', field('End round')?.value);
 check('the round lists offer only the counted rounds 1..4', field('Start round')?.options.length === 4 && field('End round')?.options.length === 4);
-check('skip freeze defaults on', check1('Skip freeze time')?.checked === true);
+check('skip freeze defaults on (the On/Off pair, On pressed)', skipBtn('On')?.getAttribute('aria-pressed') === 'true' && skipBtn('Off')?.getAttribute('aria-pressed') === 'false' && !!$('.ev-row').find((r) => r.textContent.includes('Skip freeze time')) && !check1('Skip freeze time'));
 check('player cards default on', check1('Player cards')?.checked === true);
 check('score and feed default on', check1('Score and timer')?.checked === true && check1('Kill feed')?.checked === true);
 check('chat and trails default off', check1('Chat')?.checked === false && check1('Player trails')?.checked === false);
@@ -256,7 +258,9 @@ setSelect(field('Frame rate'), 60);
 setSelect(field('Resolution'), '720p');
 setSelect(field('Start round'), 2);
 setSelect(field('Playback speed'), 2);
-setCheck(check1('Skip freeze time'), false);
+click(skipBtn('Off'));
+await sleep();
+check('skip freeze shows Off pressed after the click', skipBtn('Off')?.getAttribute('aria-pressed') === 'true' && skipBtn('On')?.getAttribute('aria-pressed') === 'false');
 setCheck(check1('Chat'), true);
 setCheck(check1('Player trails'), true);
 setCheck(check1('Player cards'), false);
@@ -325,6 +329,7 @@ check('the voice fader is back to 80', volFader('voice')?.value === '80');
 check('guns is unmuted again on reopen', volMute('guns')?.getAttribute('aria-pressed') === 'false');
 check('the drop layers are back to off', check1('Guns')?.checked === false);
 check('the hidden team is shown again', check1('Show Terror on the map')?.checked === true);
+check('skip freeze is back on after a reopen', skipBtn('On')?.getAttribute('aria-pressed') === 'true');
 
 // ---------------------------------------------------------------------------
 console.log('G. the X button and Escape close without starting');
@@ -364,6 +369,7 @@ await sleep();
 click(startBtn());
 await sleep();
 const captured = starts()[starts().length - 1];
+check('the default Start payload carries skipFreeze true', captured?.skipFreeze === true);
 showDlg(ROUNDS);
 await sleep();
 setSelect(field('Frame rate'), 60);
