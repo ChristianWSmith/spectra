@@ -1294,8 +1294,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
       cardTeamNames: { left: leftTeamName, right: rightTeamName },
       analysisStats,
       speakIdx,
-      cardIcons: iconMap,
-      cardIconURLs: iconUrls,
+      // The HUD payload at a tick (the live view's per-engine-change setHud
+      // push, replayed per frame by the export: exportHost.js).
+      hudFor,
     };
   }
 

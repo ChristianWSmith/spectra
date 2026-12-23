@@ -687,6 +687,26 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   return { cx, cy, s };
 }
 
+// drawRadarImage(target, img, inset, dx, dy, dw, dh) — draws a radar image into
+// the rect (dx, dy, dw, dh) of target. inset (source px, the export's
+// radarEdgeInset; 0 = the live path, unchanged) trims that many px from every
+// edge of the source. The trimmed image keeps its scale and position in the
+// rect (the destination is the inset's own share of dw/dh), so the map content
+// does not move; only the outer band is no longer sampled. Why: the extractor
+// leaves a semi-transparent, bright band on the outer pixels of some radars
+// (de_nuke: alpha 17–76 on the bottom, left and right edges, rgb up to 255),
+// and the rect's antialiased edge samples it at a different sub-pixel phase
+// every time the smart camera moves: the shimmer at the map edges.
+export function drawRadarImage(target, img, inset, dx, dy, dw, dh) {
+  const W = img.naturalWidth || img.width;
+  const H = img.naturalHeight || img.height;
+  const i = inset > 0 && W > 2 * inset && H > 2 * inset ? inset : 0;
+  if (!i) return target.drawImage(img, dx, dy, dw, dh);
+  const kx = dw / W;
+  const ky = dh / H;
+  return target.drawImage(img, i, i, W - 2 * i, H - 2 * i, dx + i * kx, dy + i * ky, (W - 2 * i) * kx, (H - 2 * i) * ky);
+}
+
 // radarDeviceRect — a radar panel's drawn rectangle in DEVICE pixels, as
 // [left, top, right, bottom] integers. geo = { cssW, cssH, cx, cy, s, dpr }
 // (s = the css scale, fit·zoom). Each edge is rounded ONCE from its exact
@@ -1316,9 +1336,20 @@ function defaultPanel(offsetX, width, height, tf, img) {
 //             instead of documentElement; unset = today's reads.
 export function createRenderer(
   canvas,
-  { engine, data, players, onUserCamera = null, viewport = null, clock = null, theme: themeSnapshot = null },
+  {
+    engine,
+    data,
+    players,
+    onUserCamera = null,
+    viewport = null,
+    clock = null,
+    theme: themeSnapshot = null,
+    radarEdgeInset = 0,
+  },
 ) {
   const ctx = canvas.getContext('2d');
+  // The export's radar edge trim (drawRadarImage). 0 in the live view.
+  const edgeInset = Math.max(0, Math.floor(Number(radarEdgeInset) || 0));
   let dpr = 1;
   let cssW = 0;
   let cssH = 0;
@@ -2940,10 +2971,11 @@ export function createRenderer(
       const lvl = preparedRadarLevel(p, r - l);
       if (lvl) {
         ctx.imageSmoothingQuality = 'low';
+        // The level is already trimmed (preparedRadarLevel), so it draws whole.
         ctx.drawImage(lvl.canvas, x, y, w, h);
       } else {
         ctx.imageSmoothingQuality = policy;
-        ctx.drawImage(p.img, x, y, w, h);
+        drawRadarImage(ctx, p.img, edgeInset, x, y, w, h);
       }
       drew = true;
     }
@@ -3004,7 +3036,7 @@ export function createRenderer(
       cv.height = lvl.h;
       c2.imageSmoothingEnabled = true;
       c2.imageSmoothingQuality = 'high';
-      c2.drawImage(p.img, 0, 0, lvl.w, lvl.h);
+      drawRadarImage(c2, p.img, edgeInset, 0, 0, lvl.w, lvl.h);
       lvl.canvas = cv;
       probeEnd('radar.prep', tp);
     }
@@ -5984,8 +6016,13 @@ export function createRenderer(
   // renderFrame(tick): R3 — paint exactly one frame synchronously, with no rAF deferral and no
   // settle-loop arming. An explicit tick first seeks the engine to it (the export owns its own
   // engine). The caller sizes the canvas first (resize()); a zero-size viewport paints nothing.
-  function renderFrame(tick) {
+  // renderFrame(tick, hudPayload?): with a second argument, the HUD payload for
+  // this frame is set first (the setHud value, without its own draw). The export
+  // passes hudFor(tick) per frame, the view's per-engine-change push; the live
+  // view never passes it, so its output is unchanged.
+  function renderFrame(tick, hudPayload) {
     if (tick != null) engine.seekTick(tick);
+    if (arguments.length > 1) hud = hudPayload || null;
     syncFrame = true;
     try {
       draw();

@@ -28,6 +28,9 @@ const { startVideoExportJob, exportJob, cancelVideoExport } = await import('./ex
 const { defaultExportSettings } = await import('./exportSettings.js');
 const { EXPORT_CARD_COLUMN_INSET } = await import('./exportCards.js');
 
+const { exportDropLayers, EXPORT_RADAR_EDGE_INSET } = await import('./exportHost.js');
+const { drawRadarImage } = await import('./renderer.js');
+
 const TICK_RATE = 64;
 
 // Two rounds: round 1 is ticks 0..127 (round 2 starts at 128), so the default
@@ -369,4 +372,132 @@ test('the job store reports done, and a cancelled job resolves cancelled', async
   const out2 = await job2.promise;
   assert.equal(out2.state, 'cancelled');
   assert.ok(log2.includes('cancel:sess-1'));
+});
+
+// --- Round 2: on-screen layers, the card icons, the radar edge trim ----------
+
+test('the drop layers follow settings.overlays.drops; absent means all on, an explicit false is off', () => {
+  assert.deepEqual(exportDropLayers(settings()), { guns: true, util: true, kits: true }, 'the default is all on');
+  const base = settings().overlays;
+  const off = exportDropLayers(settings({ overlays: { ...base, drops: { guns: false, util: true, kits: false } } }));
+  assert.deepEqual(off, { guns: false, util: true, kits: false });
+  const partial = exportDropLayers(settings({ overlays: { ...base, drops: { kits: false } } }));
+  assert.deepEqual(partial, { guns: true, util: true, kits: false }, 'a missing kind stays on');
+  const inputs = exportSceneInputs(settings({ overlays: { ...base, drops: { guns: false, util: false, kits: false } } }), {});
+  assert.deepEqual(inputs.dropLayers, { guns: false, util: false, kits: false }, 'the scene gets the drop layers from the settings');
+});
+
+test('the export layers come from the settings: a switched-off overlay stays off', () => {
+  const inputs = exportSceneInputs(settings({ overlays: { score: false, feed: false, chat: false, trails: false } }), {});
+  assert.deepEqual(inputs.overlayLayers, { hud: false, feed: false, chat: false });
+  assert.equal(inputs.trails, false);
+  assert.equal(inputs.overlaysVisible, true, 'the master gate is on; the per-layer flags decide');
+});
+
+// A scene whose renderer records the HUD payload each frame was painted with.
+function hudScene(huds) {
+  const renderer = {
+    renderFrame(tick, hud) {
+      huds.push({ tick, hud });
+    },
+    worldToScreen: (x, y) => ({ x, y }),
+    playerPosAt: () => null,
+    setPostPaint() {},
+  };
+  return {
+    engine: { setFollow() {} },
+    start: () => ({ renderer, bullets: [] }),
+    destroy() {},
+  };
+}
+
+test('the view HUD payload is pushed with every frame, at that frame tick', async () => {
+  const log = [];
+  const huds = [];
+  const scene = hudScene(huds);
+  const args = strip(hostArgs(log, { settings: settings({ playerCards: false }) }));
+  args.makeScene = () => scene;
+  args.replay = replayFixture({ viewInputs: { rounds: [], world: null, pack: null, hudFor: (tick) => ({ score: tick }) } });
+  const out = await runVideoExport(args);
+  assert.equal(out.state, 'done');
+  assert.ok(huds.length > 0, 'frames were painted');
+  for (const f of huds) assert.deepEqual(f.hud, { score: f.tick }, 'the payload is the view hudFor at the frame tick');
+});
+
+test('the card icons are loaded before the scene and the first frame; fallbacks are reported', async () => {
+  const log = [];
+  const h = hostArgs(log, { settings: settings({ playerCards: true }) });
+  const args = strip(h);
+  args.loadCardIcons = async () => {
+    log.push('icons:start');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    log.push('icons:done');
+    return { icons: new Map(), fallbacks: ['Bogus Gun'] };
+  };
+  const out = await runVideoExport(args);
+  assert.equal(out.state, 'done');
+  assert.deepEqual(out.iconFallbacks, ['Bogus Gun'], 'a genuinely missing icon is named, not hidden');
+  const iconsDone = log.indexOf('icons:done');
+  assert.ok(iconsDone >= 0 && iconsDone < log.indexOf('scene.start'), 'the icons are awaited before the scene is built');
+  assert.ok(iconsDone < log.indexOf('start'), 'and before the export session opens');
+  assert.ok(iconsDone < log.indexOf('frame:0'), 'and before the first frame');
+});
+
+test('a card icon load that rejects fails the export: nothing is swallowed', async () => {
+  const log = [];
+  const args = strip(hostArgs(log, { settings: settings({ playerCards: true }) }));
+  args.loadCardIcons = async () => {
+    throw new Error('manifest gone');
+  };
+  await assert.rejects(runVideoExport(args), /manifest gone/);
+  assert.ok(!log.includes('start'), 'no session is opened');
+  assert.ok(!log.includes('scene.start'), 'no scene is built');
+});
+
+test('the icon loader is not run when the player cards are off', async () => {
+  const log = [];
+  const args = strip(hostArgs(log, { settings: settings({ playerCards: false }) }));
+  let ran = false;
+  args.loadCardIcons = async () => {
+    ran = true;
+    return { icons: new Map(), fallbacks: [] };
+  };
+  await runVideoExport(args);
+  assert.equal(ran, false);
+});
+
+test('the export renderer trims the radar edge band; the live renderer options are unchanged', () => {
+  const o = exportRendererOptions({ width: 10, height: 20, clock: { now: () => 0 }, theme: null });
+  assert.equal(o.radarEdgeInset, EXPORT_RADAR_EDGE_INSET);
+  assert.ok(EXPORT_RADAR_EDGE_INSET > 0);
+});
+
+test('drawRadarImage with no inset draws the whole image into the rect, as before', () => {
+  const calls = [];
+  const target = { drawImage: (...a) => calls.push(a) };
+  const img = { naturalWidth: 2048, naturalHeight: 2048 };
+  drawRadarImage(target, img, 0, 10, 20, 512, 512);
+  assert.deepEqual(calls, [[img, 10, 20, 512, 512]]);
+});
+
+test('drawRadarImage with an inset samples the inner source and keeps the content in place', () => {
+  const calls = [];
+  const target = { drawImage: (...a) => calls.push(a) };
+  const img = { naturalWidth: 2048, naturalHeight: 2048 };
+  drawRadarImage(target, img, 4, 10, 20, 512, 512);
+  const [[src, sx, sy, sw, sh, dx, dy, dw, dh]] = calls;
+  assert.equal(src, img);
+  assert.deepEqual([sx, sy, sw, sh], [4, 4, 2040, 2040], 'the outer 4 source px are not sampled');
+  const k = 512 / 2048;
+  assert.equal(dx, 10 + 4 * k, 'the inner image lands where the same source pixel lands without the trim');
+  assert.equal(dy, 20 + 4 * k);
+  assert.equal(dw, 2040 * k);
+  assert.equal(dh, 2040 * k);
+});
+
+test('drawRadarImage ignores an inset that would leave no image', () => {
+  const calls = [];
+  const target = { drawImage: (...a) => calls.push(a) };
+  drawRadarImage(target, { width: 6, height: 6 }, 4, 0, 0, 60, 60);
+  assert.deepEqual(calls, [[{ width: 6, height: 6 }, 0, 0, 60, 60]]);
 });
