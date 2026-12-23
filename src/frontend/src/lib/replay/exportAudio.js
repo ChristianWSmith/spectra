@@ -164,7 +164,9 @@ function toMono(buf) {
 //   settings    { speed?=1, spatial?='attenuated', skipWindows?=[{start,end}],
 //                 levels?, mutes?, voice? { level, mutedAll, solo, muted,
 //                 levels }, players?=[steamId], voiceWindows? (GetVoiceIndex
-//                 result, fails open without it) }
+//                 result, fails open without it), matchEndTick? (the match's
+//                 DurationTicks: voice windows start before it and are clipped
+//                 to it; absent or <= 0 = no bound) }
 //   fetchVoicePCM?  (matchId, steamId, from, to) -> {sampleRate, samples}
 //   bank        { variants(name) -> buffer-like[] | null }
 //   projection? see the header
@@ -206,6 +208,9 @@ export function createExportAudio({
   const players = Array.isArray(settings.players) ? settings.players.map(String) : [];
   const voiceIndex = settings.voiceWindows ? buildVoiceWindowIndex(settings.voiceWindows, voiceWindowTicks(tr)) : null;
   const wt = voiceWindowTicks(tr);
+  // The match end bounds every voice window: the server rejects a window at or
+  // past DurationTicks (HTTP 400 "empty tick range"). Absent = unbounded.
+  const matchEnd = Number(settings.matchEndTick) > 0 ? Number(settings.matchEndTick) : null;
 
   // audible(sid) — the live rule (audio.js): mute-all beats solo, solo beats mutes.
   const audible = (sid) => {
@@ -352,7 +357,7 @@ export function createExportAudio({
   const variantAt = (name, idx) => (idx >= 0 ? variantsOf(name)[idx] || null : null);
 
   const voiceCache = new Map(); // `${sid}|${W}` -> Promise<{data, rate}|null>, LRU
-  const voiceWindow = (sid, from) => {
+  const voiceWindow = (sid, from, to) => {
     const key = `${sid}|${from}`;
     if (voiceCache.has(key)) {
       const hit = voiceCache.get(key);
@@ -361,7 +366,7 @@ export function createExportAudio({
       return hit;
     }
     const p = (async () => {
-      const res = await fetchVoicePCM(matchId, sid, from, from + wt);
+      const res = await fetchVoicePCM(matchId, sid, from, to);
       const n = (res && res.samples && res.samples.length) || 0;
       if (n === 0) return null;
       const f32 = new Float32Array(n);
@@ -458,15 +463,20 @@ export function createExportAudio({
     const firstW = Math.floor(blk.fromTick / wt) * wt - wt;
     for (let W = firstW; W < blk.toTick; W += wt) {
       if (W + wt <= blk.fromTick) continue;
+      // Clamp to [0, matchEnd): a window at or past the end is never fetched,
+      // and one that straddles it is clipped to it. Frames past the end are
+      // silence (no source covers them).
+      if (W < 0 || (matchEnd != null && W >= matchEnd)) continue;
+      const to = matchEnd != null ? Math.min(W + wt, matchEnd) : W + wt;
       for (const sid of players) {
         const key = `${sid}|${W}`;
         if (st.voiceWindows.has(key) || !audible(sid)) continue;
         if (!windowHasVoice(voiceIndex, sid, W)) continue;
         st.voiceWindows.set(key, W);
-        jobs.push({ sid, W });
+        jobs.push({ sid, W, to });
       }
     }
-    const pcm = await Promise.all(jobs.map((j) => voiceWindow(j.sid, j.W)));
+    const pcm = await Promise.all(jobs.map((j) => voiceWindow(j.sid, j.W, j.to)));
     jobs.forEach((j, i) => {
       const w = pcm[i];
       if (!w || !w.data.length) return;

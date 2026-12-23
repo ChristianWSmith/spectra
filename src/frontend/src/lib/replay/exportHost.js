@@ -62,7 +62,9 @@ export function exportSceneInputs(settings, viewInputs) {
 }
 
 // The audio settings createExportAudio takes, from the export settings.
-export function exportAudioSettings(settings, { rounds, players = [] }) {
+// durationTicks is the match's DurationTicks (the sidecar meta); it becomes
+// matchEndTick so no voice window is requested at or past the match end.
+export function exportAudioSettings(settings, { rounds, players = [], durationTicks = 0 }) {
   const levels = {};
   const mutes = {};
   for (const b of EXPORT_AUDIO_BUCKETS) {
@@ -81,6 +83,7 @@ export function exportAudioSettings(settings, { rounds, players = [] }) {
       mutedAll: settings.muted.voice === true,
     },
     players: players.map((p) => String(p && typeof p === 'object' ? (p.steamId ?? '') : p)),
+    ...(Number(durationTicks) > 0 ? { matchEndTick: Number(durationTicks) } : {}),
   };
 }
 
@@ -120,6 +123,7 @@ function defaultReadCssVar(name) {
 //   settings      the export settings (lib/replay/exportSettings.js shape)
 //   replay        {
 //     matchId, tickRate, data, players, rounds,
+//     durationTicks: the sidecar meta's DurationTicks (bounds the voice windows),
 //     viewInputs:   the renderer inputs the live view pushes (rounds, pack, world,
 //                   blindRows, chatLines, iconObj, … — everything scene.start
 //                   takes except the export overrides), as a value,
@@ -219,7 +223,11 @@ export async function runVideoExport({
       matchId: replay.matchId,
       tickRate: replay.tickRate,
       cueInputs: { ...replay.cueInputs, rounds: replay.rounds },
-      settings: exportAudioSettings(settings, { rounds: replay.rounds, players: replay.players }),
+      settings: exportAudioSettings(settings, {
+        rounds: replay.rounds,
+        players: replay.players,
+        durationTicks: replay.durationTicks,
+      }),
       fetchVoicePCM: replay.fetchVoicePCM,
       bank: bankFromManifest(manifest, replay.getBuffer),
       projection: projectionFor(started.renderer, size),
