@@ -26,6 +26,7 @@ import { createExportAudio } from './exportAudio.js';
 import {
   exportPixelSize,
   bitrateFor,
+  encoderLatencyMode,
   validateExportSettings,
   roundIntervalTicks,
   rosterSteamIds,
@@ -399,6 +400,7 @@ export async function runVideoExport({
         width: size.width,
         height: size.height,
         videoBitrate: bitrateFor(settings, size.width, size.height, settings.fps),
+        latencyMode: encoderLatencyMode(settings),
         audio: true,
         sampleRate: EXPORT_SAMPLE_RATE,
         channels: EXPORT_CHANNELS,

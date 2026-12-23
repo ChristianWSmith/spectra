@@ -282,8 +282,9 @@ const HINT_KEYS = {
   'economy.cardFavoriteWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardUnderdogWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardEvenWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
-  // the Export video popup's Output hint: the InfoPopover beside the Video quality select, what the choice trades
-  'exportVideo.bitrateHint': 'an info popover beside the Video quality select, what the choice trades',
+  // the Export video popup's Output hints: the InfoPopovers beside the Bitrate and Encoder quality selects, what each choice does
+  'exportVideo.bitrateHint': 'an info popover beside the Bitrate select, what the setting sets',
+  'exportVideo.encoderQualityHint': 'an info popover beside the Encoder quality select, what the choice trades',
   // content notices: each line is an in-place note under the panel title, saying what the
   // unsupported content affects and whether a Spectra update or a CS2 data read clears it
   'match.contentMapUnsupported': 'an in-place note under the content panel — the effect of an unsupported map',

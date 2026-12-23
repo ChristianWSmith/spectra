@@ -461,6 +461,41 @@ test('the sink caps the encode queue at ENCODE_QUEUE_CAP and every frame comes o
   assert.ok(out.length > 0, 'muxed bytes were emitted');
 });
 
+test('the sink sets latencyMode in the VP9 config: quality by default, realtime when given', async () => {
+  const stats = { configs: [], maxQueue: 0, encoded: 0 };
+  const VideoEncoder = makeFakeEncoderClass(stats);
+  const dflt = await createWebmSink({ width: 64, height: 64, fps: 10, onData() {}, encoders: { VideoEncoder, VideoFrame: FakeVideoFrame } });
+  dflt.close();
+  assert.equal(stats.configs[0].codec, 'vp09.00.10.08');
+  assert.equal(stats.configs[0].latencyMode, 'quality');
+  const fast = await createWebmSink({ width: 64, height: 64, fps: 10, latencyMode: 'realtime', onData() {}, encoders: { VideoEncoder, VideoFrame: FakeVideoFrame } });
+  fast.close();
+  assert.equal(stats.configs[1].codec, 'vp09.00.10.08');
+  assert.equal(stats.configs[1].latencyMode, 'realtime');
+  await assert.rejects(
+    createWebmSink({ width: 64, height: 64, fps: 10, latencyMode: 'fast', onData() {}, encoders: { VideoEncoder, VideoFrame: FakeVideoFrame } }),
+    /latencyMode/,
+  );
+});
+
+test('the sink sets latencyMode in the VP8 fallback config too', async () => {
+  for (const mode of ['quality', 'realtime']) {
+    const stats = { configs: [], maxQueue: 0, encoded: 0 };
+    const Base = makeFakeEncoderClass(stats);
+    class Vp8Only extends Base {
+      static async isConfigSupported(cfg) {
+        stats.configs.push(cfg);
+        return { supported: cfg.codec === 'vp8' };
+      }
+    }
+    const sink = await createWebmSink({ width: 64, height: 64, fps: 10, latencyMode: mode, onData() {}, encoders: { VideoEncoder: Vp8Only, VideoFrame: FakeVideoFrame } });
+    sink.close();
+    assert.equal(sink.codec, 'vp8');
+    const vp8 = stats.configs.find((c) => c.codec === 'vp8');
+    assert.equal(vp8.latencyMode, mode);
+  }
+});
+
 test('the sink falls back to VP8 when VP9 is unsupported', async () => {
   const stats = { configs: [], maxQueue: 0, encoded: 0 };
   const Base = makeFakeEncoderClass(stats);
@@ -493,6 +528,13 @@ test('the sink refuses when no video codec is supported', async () => {
     createWebmSink({ width: 64, height: 64, fps: 10, onData() {}, encoders: { VideoEncoder: None, VideoFrame: FakeVideoFrame } }),
     /no WebM video encoder/,
   );
+});
+
+test('the driver passes settings.latencyMode to the sink unchanged', async () => {
+  const log = newLog();
+  const { scene } = makeScene(log);
+  await runExport({ settings: { ...BASE, latencyMode: 'realtime' }, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) });
+  assert.equal(log.sinkOpts.latencyMode, 'realtime');
 });
 
 test('the driver passes settings.videoBitrate to the sink unchanged', async () => {

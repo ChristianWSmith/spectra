@@ -82,7 +82,7 @@ function tickAtSec(plan, tSec) {
 //     startTick, endTick, tickRate, fps, speed?, skipFreeze?, rounds?,
 //     width, height,                      the canvas size the scene draws at
 //     audio?: boolean, sampleRate? (48000), channels? (2),
-//     videoBitrate?, keyframeSec? (2)
+//     videoBitrate?, latencyMode? ('quality' | 'realtime'), keyframeSec? (2)
 //   }
 //   scene      {
 //     renderer: { renderFrame(tick) },    the replay renderer, export-sized
@@ -187,6 +187,7 @@ export async function runExport({
       height,
       fps,
       videoBitrate: settings.videoBitrate,
+      latencyMode: settings.latencyMode,
       audio: audioOn ? { sampleRate, channels } : null,
       onData,
     });

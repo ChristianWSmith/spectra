@@ -578,6 +578,18 @@ test('the export renderer options are the fixed radar options: edge trim 0.003 a
   assert.deepEqual(exportRadarOptions(), { radarEdgeInset: 0.003, radarBackdrop: '#0a0d12' });
 });
 
+test('the sink receives latencyMode quality by default and realtime for Faster', async () => {
+  const seen = [];
+  const sinkFactory = async (opts) => {
+    seen.push(opts.latencyMode);
+    return fakeSinkFactory()(opts);
+  };
+  await runVideoExport(strip(hostArgs([], { extra: { sinkFactory } })));
+  assert.equal(seen[0], 'quality', 'Best (the default) is the encoder quality mode');
+  await runVideoExport(strip(hostArgs([], { settings: settings({ encoderQuality: 'faster' }), extra: { sinkFactory } })));
+  assert.equal(seen[1], 'realtime', 'Faster is the encoder realtime mode');
+});
+
 test('the sink receives the bitrate resolved from the settings: standard is the sink default, high doubles it', async () => {
   const { defaultVideoBitrate } = await import('./exportSink.webm.js');
   const seen = [];
