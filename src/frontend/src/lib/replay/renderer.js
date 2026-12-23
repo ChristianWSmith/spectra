@@ -762,12 +762,15 @@ export function drawRadarImage(target, img, insetFrac, dx, dy, dw, dh) {
 // no gap, no overlap, at every scale and fraction (the layered pack's
 // seams). The top edge is common to every panel (the radar layers share one
 // row), so it rounds identically for all of them.
-export function radarDeviceRect(p, { cssW, cssH, cx, cy, s, dpr }) {
+// round = false (the export's probe knob roundRect, renderer.js createRenderer
+// radarRound) returns the unrounded device edges: the sub-pixel control.
+export function radarDeviceRect(p, { cssW, cssH, cx, cy, s, dpr, round = true }) {
+  const q = round ? Math.round : (v) => v;
   const y = cssH / 2 - cy * s;
-  const l = Math.round((cssW / 2 + (p.offsetX - cx) * s) * dpr);
-  const r = Math.round((cssW / 2 + (p.offsetX + p.width - cx) * s) * dpr);
-  const t = Math.round(y * dpr);
-  const b = Math.round((y + p.height * s) * dpr);
+  const l = q((cssW / 2 + (p.offsetX - cx) * s) * dpr);
+  const r = q((cssW / 2 + (p.offsetX + p.width - cx) * s) * dpr);
+  const t = q(y * dpr);
+  const b = q((y + p.height * s) * dpr);
   return [l, t, r, b];
 }
 
@@ -1391,12 +1394,18 @@ export function createRenderer(
     clock = null,
     theme: themeSnapshot = null,
     radarEdgeInset = 0,
+    radarBackdrop = null,
+    radarRound = true,
+    radarResample = null,
   },
 ) {
   const ctx = canvas.getContext('2d');
   // The export's radar edge trim (drawRadarImage), a fraction of the radar's size.
   // 0 in the live view.
   const edgeInset = Math.max(0, Number(radarEdgeInset) || 0);
+  // Export-only radar knobs (exportHost.js exportRendererKnobOptions), all off
+  // by default: an opaque colour under the radar (radarBackdrop), unrounded
+  // device edges (radarRound), and forced 'high' resampling (radarResample).
   let dpr = 1;
   let cssW = 0;
   let cssH = 0;
@@ -2890,7 +2899,7 @@ export function createRenderer(
 
   // radarPanelRect — panel p's drawn rectangle at the current camera (see
   // radarDeviceRect, the pure rounding rule).
-  const radarPanelRect = (p, s) => radarDeviceRect(p, { cssW, cssH, cx: cam.cx, cy: cam.cy, s, dpr });
+  const radarPanelRect = (p, s) => radarDeviceRect(p, { cssW, cssH, cx: cam.cx, cy: cam.cy, s, dpr, round: radarRound });
 
   // blitRadarCache — the cache HIT: clear the visible canvas and paint
   // the cached layer back 1:1. The identity transform matters: the cache
@@ -3009,7 +3018,7 @@ export function createRenderer(
     // so 'low' bilinear is enough); the direct path — no offscreen factory,
     // or an image still decoding — keeps the original policy: 'high' when
     // settled, 'medium' while the camera moves.
-    const policy = moving ? 'medium' : 'high';
+    const policy = radarResample || (moving ? 'medium' : 'high');
     ctx.imageSmoothingQuality = policy; // the state a radar pass leaves when no panel draws
     let drew = false;
     for (const p of panels) {
@@ -3025,7 +3034,7 @@ export function createRenderer(
       const h = (b - t) / dpr;
       const lvl = preparedRadarLevel(p, r - l);
       if (lvl) {
-        ctx.imageSmoothingQuality = 'low';
+        ctx.imageSmoothingQuality = radarResample || 'low';
         // The level is already trimmed (preparedRadarLevel), so it draws whole.
         ctx.drawImage(lvl.canvas, x, y, w, h);
       } else {
@@ -5969,6 +5978,12 @@ export function createRenderer(
     } else {
       frameProbe.mark(movingNow ? 'radar.missMoving' : 'radar.miss');
       ctx.clearRect(0, 0, cssW, cssH);
+      if (radarBackdrop) {
+        ctx.save();
+        ctx.fillStyle = radarBackdrop;
+        ctx.fillRect(0, 0, cssW, cssH);
+        ctx.restore();
+      }
       if (drawRadar()) {
         if (stable) {
           const ts = probeStart();

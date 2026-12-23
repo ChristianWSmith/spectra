@@ -36,6 +36,7 @@ import { radarShowsSlot } from './teamhide.js';
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
+import { exportRendererKnobOptions } from './exportprobe.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
 export const EXPORT_CHANNELS = 2;
@@ -47,14 +48,16 @@ export const EXPORT_CHANNELS = 2;
 export const EXPORT_RADAR_EDGE_INSET = 0.003;
 
 // The export's own renderer options: a fixed CSS size at dpr 1, the virtual
-// clock, a pinned theme, and the radar edge trim. Exported so tests can check the
-// seams are set.
-export function exportRendererOptions({ width, height, clock, theme = null }) {
+// clock, a pinned theme, and the radar edge trim. knobs (the dev-only probe's
+// lever knobs, exportprobe.js) add renderer options only when turned on; null
+// or default knobs leave the object exactly as without them.
+export function exportRendererOptions({ width, height, clock, theme = null, knobs = null }) {
   return {
     viewport: () => ({ width, height, dpr: 1 }),
     clock: () => clock.now(),
     theme,
     radarEdgeInset: EXPORT_RADAR_EDGE_INSET,
+    ...exportRendererKnobOptions(knobs),
   };
 }
 
@@ -246,6 +249,8 @@ export function teamOfPlayers(players, cardGroups) {
 //   signal?       AbortSignal, aborting cancels the export
 //   onProgress?   ({ frame, frameCount, tick }) per frame
 //   onSession?    (id) once the session has started
+//   tickSpan?     { startTick, endTick } overriding the round interval's span (dev-only probe)
+//   knobs?        the probe's lever knobs (exportprobe.js); null = production
 //   createCanvas? () => canvas (default: document.createElement)
 //   makeScene?    scene factory (default createReplayScene)
 //   sinkFactory?  passed to runExport (tests)
@@ -269,12 +274,14 @@ export async function runVideoExport({
   sinkFactory,
   readCssVar = defaultReadCssVar,
   loadCardIcons = loadExportCardIcons,
+  tickSpan = null,
+  knobs = null,
 }) {
   const errors = validateExportSettings(settings, { rounds: replay.rounds, players: replay.players });
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
   const dataTicks = replay.data && replay.data.ticks;
   const lastTick = dataTicks && dataTicks.length ? dataTicks[dataTicks.length - 1] : NaN;
-  const span = roundIntervalTicks(replay.rounds, settings.interval, lastTick);
+  const span = tickSpan || roundIntervalTicks(replay.rounds, settings.interval, lastTick);
   if (!span) throw new RangeError('export interval does not map to a span of this match');
 
   const { startRound, endRound } = settings.interval;
@@ -319,7 +326,7 @@ export async function runVideoExport({
       data: replay.data,
       tickRate: replay.tickRate,
       players: replay.players,
-      rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null }),
+      rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null, knobs }),
     });
     const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
     if (settings.playerCards === true) {
