@@ -153,12 +153,6 @@ const volMute = (b) => volFader(b)?.closest('.rp-vol-row')?.querySelector('butto
 const startBtn = () => dlgButton('Export');
 // The Attenuation toggle buttons (the Settings row's markup): On = attenuated, Off = off.
 const spatialBtn = (label) => $('[role=group][aria-label="Attenuation"] button').find((b) => b.textContent.trim() === label);
-// The Quality group (General tab): the On/Off segments by group label, and the edge trim select.
-const qualitySeg = (label, on) => {
-  const g = document.querySelector(`[role=group][aria-label="${label}"]`);
-  return g ? [...g.querySelectorAll('button')].find((b) => b.textContent.trim() === (on ? 'On' : 'Off')) : undefined;
-};
-const qualityTrim = () => document.querySelector('select[aria-label="Map edge trim"]');
 const teamGroup = (name) => document.querySelector(`[role=group][aria-label="${name}"]`);
 const closeBtn = () => document.querySelector('.ev-close');
 const tabBtn = (label) => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === label);
@@ -228,12 +222,10 @@ check('the player cards option is the first on-screen layer (above score)', (() 
 check('the removed texts are gone from the popup', ['Rounds, first to last, both included.', 'Pre-round freeze time does not use up output frames.', 'Draws the team card columns, as theater mode shows them.', 'Hidden teams show on the map only while an enemy can see them.'].every((t) => !panel().textContent.includes(t)));
 check('the Drops heading is gone from On-screen layers (the drop checkboxes stay)', !$('.ev-sublabel').some((p) => p.textContent.trim() === 'Drops') && ['Guns', 'Utility', 'Kits'].every((l) => !!check1(l)));
 check('spatial audio reads Attenuation with On and Off toggles (the Settings markup)', !!spatialBtn('On') && !!spatialBtn('Off') && spatialBtn('On').getAttribute('aria-pressed') === 'true' && spatialBtn('Off').getAttribute('aria-pressed') === 'false' && !!$('.ev-row').find((r) => r.textContent.includes('Attenuation')));
-check('the General tab has a Quality group after Playback, with the four controls', (() => {
+check('the General tab has no Quality group: Interval and Playback only, and no quality control', (() => {
   const legends = [...panelOf('General').querySelectorAll('fieldset > legend')].map((l) => l.textContent.trim());
-  const q = [...panelOf('General').querySelectorAll('fieldset')].find((f) => f.querySelector('legend')?.textContent === 'Quality');
-  return legends.join('|') === 'Interval|Playback|Quality' && !!q && q.querySelectorAll('[role=group]').length === 3 && !!qualityTrim();
+  return legends.join('|') === 'Interval|Playback' && !panel().textContent.includes('Quality') && !document.querySelector('[aria-label="Radar backdrop"]');
 })());
-check('quality defaults: backdrop off, edge trim standard, rounded edges on, high-quality scaling off', qualitySeg('Radar backdrop', false)?.getAttribute('aria-pressed') === 'true' && qualityTrim()?.value === 'standard' && qualitySeg('Round map edges to whole pixels', true)?.getAttribute('aria-pressed') === 'true' && qualitySeg('High-quality map scaling', false)?.getAttribute('aria-pressed') === 'true');
 check('player voice is split into a Counter list (alpha) and a Terror list (bravo), each under its team name', (() => {
   const ct = teamGroup('Counter');
   const t = teamGroup('Terror');
@@ -271,10 +263,6 @@ setCheck(check1('Player cards'), false);
 setCheck(check1('Guns'), true);
 setCheck(check1('Kits'), true);
 setCheck(check1('Show Terror on the map'), false);
-setSelect(qualityTrim(), 'wide');
-click(qualitySeg('Radar backdrop', true));
-click(qualitySeg('Round map edges to whole pixels', false));
-click(qualitySeg('High-quality map scaling', true));
 setNum(volFader('voice'), 35);
 click(volMute('guns'));
 setNum(volFader('ev-team-ct'), 40);
@@ -306,8 +294,7 @@ check('no camera field in the payload', !('camera' in got));
 check('voice volume 35 reaches the payload as 0.35', got?.volume?.voice === 0.35, String(got?.volume?.voice));
 check('guns mute toggle reaches the payload', got?.muted?.guns === true);
 check('spatial audio reaches the payload', got?.spatialAudio === 'off');
-check('edge trim wide reaches the payload', got?.quality?.edgeTrim === 'wide', String(got?.quality?.edgeTrim));
-check('backdrop on, rounded edges off and high-quality scaling on reach the payload', got?.quality?.backdrop === true && got?.quality?.roundEdges === false && got?.quality?.highQualityScaling === true);
+check('the payload carries no quality key (the radar backdrop is fixed, not a setting)', !('quality' in got));
 check('the dialog closes after Start', !isOpen());
 
 // ---------------------------------------------------------------------------
@@ -337,7 +324,6 @@ check('start round is back to the first round', field('Start round')?.value === 
 check('the voice fader is back to 80', volFader('voice')?.value === '80');
 check('guns is unmuted again on reopen', volMute('guns')?.getAttribute('aria-pressed') === 'false');
 check('the drop layers are back to off', check1('Guns')?.checked === false);
-check('the quality levers are back to their defaults', qualityTrim()?.value === 'standard' && qualitySeg('Radar backdrop', false)?.getAttribute('aria-pressed') === 'true');
 check('the hidden team is shown again', check1('Show Terror on the map')?.checked === true);
 
 // ---------------------------------------------------------------------------

@@ -31,12 +31,9 @@
 //                per-team and per-player voice, levels 0..1, default 0.8 and
 //                unmuted. They scale the voice bucket (see exportHost.js).
 //   spatialAudio 'off' | 'attenuated' (the replay's spatial mode)
-//   quality      { backdrop, edgeTrim, roundEdges, highQualityScaling }: the
-//                map-quality levers the General tab exposes (see
-//                EXPORT_EDGE_TRIMS). backdrop boolean (default off),
-//                edgeTrim 'off' | 'standard' | 'wide' (default 'standard'),
-//                roundEdges boolean (default on), highQualityScaling boolean
-//                (default off). The defaults are today's export output.
+//   (no quality field: the radar backdrop and the map edge trim are fixed in the
+//   export, like the smart camera. A saved settings object that still carries a
+//   quality key loads and ignores it.)
 //
 // Errors: validateExportSettings returns a list of { field, code } objects
 // (empty when valid). It never throws and never returns display text; the
@@ -76,22 +73,6 @@ export const EXPORT_AUDIO_BUCKETS = Object.freeze([
   'drops',
 ]);
 export const EXPORT_VOLUME_DEFAULT = 0.8;
-// The map edge trim: the share of each radar image's width and height cut from
-// every edge (drawRadarImage, renderer.js radarEdgeInset). 'standard' is the
-// trim the export has always used (0.3%, the extractor's edge band rounded up
-// to whole source pixels at every zoom); 'wide' doubles it; 'off' keeps the
-// whole image.
-export const EXPORT_EDGE_TRIMS = Object.freeze({ off: 0, standard: 0.003, wide: 0.006 });
-export const EXPORT_EDGE_TRIM_DEFAULT = 'standard';
-// The quality defaults equal today's export output (no backdrop, the standard
-// trim, rounded device edges, default resampling).
-export const EXPORT_QUALITY_DEFAULTS = Object.freeze({
-  backdrop: false,
-  edgeTrim: EXPORT_EDGE_TRIM_DEFAULT,
-  roundEdges: true,
-  highQualityScaling: false,
-});
-const QUALITY_FLAGS = Object.freeze(['backdrop', 'roundEdges', 'highQualityScaling']);
 
 // playerVoiceMuted(settings, steamId, team) → boolean. A player is muted when
 // their own flag is set or their team's is (the live card formula: muteAll ||
@@ -203,7 +184,6 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
     muted,
     voice,
     spatialAudio: 'attenuated',
-    quality: { ...EXPORT_QUALITY_DEFAULTS },
   };
 }
 
@@ -224,8 +204,6 @@ export const REPLAY_OPTION_FIELDS = Object.freeze([
   ...EXPORT_AUDIO_BUCKETS.map((b) => ({ option: `volume: ${b}`, path: `volume.${b}` })),
   ...EXPORT_AUDIO_BUCKETS.map((b) => ({ option: `mute: ${b}`, path: `muted.${b}` })),
 ]);
-// The map-quality levers are export-only (no live-view option), so they are not in
-// REPLAY_OPTION_FIELDS: the General tab's Quality group is their home.
 
 const isBool = (v) => typeof v === 'boolean';
 const isUnit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
@@ -247,11 +225,6 @@ export function validateExportSettings(s, { rounds = null, players = null } = {}
   if (!isBool(s.skipFreeze)) bad('skipFreeze');
   if (!isBool(s.playerCards)) bad('playerCards');
   if (!EXPORT_SPATIAL_MODES.includes(s.spatialAudio)) bad('spatialAudio');
-  if (!s.quality || typeof s.quality !== 'object') bad('quality');
-  else {
-    for (const f of QUALITY_FLAGS) if (!isBool(s.quality[f])) bad(`quality.${f}`);
-    if (!Object.prototype.hasOwnProperty.call(EXPORT_EDGE_TRIMS, s.quality.edgeTrim)) bad('quality.edgeTrim');
-  }
 
   const iv = s.interval;
   if (!iv || typeof iv !== 'object') bad('interval', 'missing');
@@ -320,7 +293,6 @@ export function serializeExportSettings(s) {
         players: playersOut,
       },
       spatialAudio: s.spatialAudio,
-      quality: Object.fromEntries([...QUALITY_FLAGS, 'edgeTrim'].map((f) => [f, s.quality[f]])),
     }),
   );
 }
@@ -343,7 +315,6 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   const vt = obj(vc.teams);
   const vp = obj(vc.players);
   const vis = obj(obj(r.visibility).teams);
-  const qual = obj(r.quality);
   const out = {
     resolution: pickOf(r.resolution, (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
     fps: pickOf(r.fps, (v) => EXPORT_FPS.includes(v), f.fps),
@@ -360,10 +331,7 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     muted: {},
     voice: { teams: {}, players: {} },
     spatialAudio: pickOf(r.spatialAudio, (v) => EXPORT_SPATIAL_MODES.includes(v), f.spatialAudio),
-    quality: {},
   };
-  for (const k of QUALITY_FLAGS) out.quality[k] = pickOf(qual[k], isBool, f.quality[k]);
-  out.quality.edgeTrim = pickOf(qual.edgeTrim, (v) => Object.prototype.hasOwnProperty.call(EXPORT_EDGE_TRIMS, v), f.quality.edgeTrim);
   for (const t of EXPORT_OVERLAY_TOKENS) out.overlays[t] = pickOf(ov[t], isBool, f.overlays[t]);
   for (const k of EXPORT_DROP_KINDS) out.overlays.drops[k] = pickOf(dr[k], isBool, f.overlays.drops[k]);
   for (const t of EXPORT_TEAMS) {

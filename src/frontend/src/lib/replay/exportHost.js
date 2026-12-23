@@ -30,51 +30,39 @@ import {
   rosterSteamIds,
   EXPORT_AUDIO_BUCKETS,
   EXPORT_VOLUME_DEFAULT,
-  EXPORT_EDGE_TRIMS,
-  EXPORT_QUALITY_DEFAULTS,
   playerVoiceMuted,
 } from './exportSettings.js';
 import { radarShowsSlot } from './teamhide.js';
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
-import { exportRendererKnobOptions, EXPORT_BACKDROP_COLOR } from './exportprobe.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
 export const EXPORT_CHANNELS = 2;
-// The standard edge trim (settings.quality.edgeTrim 'standard'): the share of each
-// radar image's width and height trimmed from every edge (drawRadarImage in
-// renderer.js). Kept as a named export for callers that predate the setting; the
-// export itself reads the setting (exportQualityOptions).
-export const EXPORT_RADAR_EDGE_INSET = EXPORT_EDGE_TRIMS.standard;
+// The map edge trim: the share of each radar image's width and height trimmed
+// from every edge (drawRadarImage in renderer.js radarEdgeInset). Fixed for the
+// export, the single source of this value. It is the trim the export has always
+// used (0.3%, the extractor's edge band rounded up to whole source pixels).
+export const EXPORT_RADAR_EDGE_INSET = 0.003;
+// The stage background drawGrid paints (renderer.js): the colour under the radar.
+export const EXPORT_BACKDROP_COLOR = '#0a0d12';
 
-// exportQualityOptions(quality) → the renderer options the Quality settings turn on.
-// The edge trim is always set (0, 0.003 or 0.006 from EXPORT_EDGE_TRIMS). The other
-// options are added only when they differ from the renderer's own defaults, so the
-// default quality adds nothing beyond the trim: radarBackdrop when the backdrop is on,
-// radarRound false when edges are not rounded, radarResample 'high' when high-quality
-// scaling is on. A missing quality object takes the defaults.
-export function exportQualityOptions(quality = null) {
-  const q = { ...EXPORT_QUALITY_DEFAULTS, ...(quality || {}) };
-  const out = { radarEdgeInset: EXPORT_EDGE_TRIMS[q.edgeTrim] ?? EXPORT_EDGE_TRIMS.standard };
-  if (q.backdrop === true) out.radarBackdrop = EXPORT_BACKDROP_COLOR;
-  if (q.roundEdges === false) out.radarRound = false;
-  if (q.highQualityScaling === true) out.radarResample = 'high';
-  return out;
+// The export's fixed renderer options (no setting): the radar backdrop is always
+// drawn (EXPORT_BACKDROP_COLOR, the stage colour under the map, which removes the
+// shimmer at the map edges), the edge trim is EXPORT_RADAR_EDGE_INSET, device edges
+// stay rounded (renderer default) and resampling stays at the renderer default.
+export function exportRadarOptions() {
+  return { radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR };
 }
 
 // The export's own renderer options: a fixed CSS size at dpr 1, the virtual
-// clock, a pinned theme, and the Quality settings' renderer options (exportQualityOptions).
-// knobs (the dev-only probe's lever knobs, exportprobe.js) are spread last: a knob
-// that is turned on overrides the setting, and a knob at its default adds nothing, so
-// with no probe the object is the setting's alone.
-export function exportRendererOptions({ width, height, clock, theme = null, quality = null, knobs = null }) {
+// clock, a pinned theme, and the fixed radar options (exportRadarOptions).
+export function exportRendererOptions({ width, height, clock, theme = null }) {
   return {
     viewport: () => ({ width, height, dpr: 1 }),
     clock: () => clock.now(),
     theme,
-    ...exportQualityOptions(quality),
-    ...exportRendererKnobOptions(knobs),
+    ...exportRadarOptions(),
   };
 }
 
@@ -267,7 +255,6 @@ export function teamOfPlayers(players, cardGroups) {
 //   onProgress?   ({ frame, frameCount, tick }) per frame
 //   onSession?    (id) once the session has started
 //   tickSpan?     { startTick, endTick } overriding the round interval's span (dev-only probe)
-//   knobs?        the probe's lever knobs (exportprobe.js); null = production
 //   createCanvas? () => canvas (default: document.createElement)
 //   makeScene?    scene factory (default createReplayScene)
 //   sinkFactory?  passed to runExport (tests)
@@ -292,7 +279,6 @@ export async function runVideoExport({
   readCssVar = defaultReadCssVar,
   loadCardIcons = loadExportCardIcons,
   tickSpan = null,
-  knobs = null,
 }) {
   const errors = validateExportSettings(settings, { rounds: replay.rounds, players: replay.players });
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
@@ -343,7 +329,7 @@ export async function runVideoExport({
       data: replay.data,
       tickRate: replay.tickRate,
       players: replay.players,
-      rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null, quality: settings.quality, knobs }),
+      rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null }),
     });
     const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
     if (settings.playerCards === true) {

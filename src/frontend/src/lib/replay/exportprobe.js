@@ -11,64 +11,23 @@
 //     "startTick": 40000,             game tick; default: the first tick of settings.interval's start round
 //     "endTick": 40640,               game tick, exclusive; default: startTick + secs
 //     "secs": 10,                     span length in game seconds (tickRate ticks/s)
-//     "settings": { ... },            partial export settings (exportSettings.js shape); unset fields take the defaults
-//     "knobs": {                      export-only lever knobs; each defaults OFF
-//       "backdrop": false,            opaque #0a0d12 under the radar (the stage colour)
-//       "edgeInset": 0.003,           the radar edge trim (EXPORT_RADAR_EDGE_INSET); 0 = no trim
-//       "roundRect": true,            false: unrounded device edges for each radar panel
-//       "resample": null              "high": force high-quality resampling in drawRadar
-//     }
+//     "settings": { ... }             partial export settings (exportSettings.js shape); unset fields take the defaults
 //   }
 //
-// Without a probe (the production path) nothing here runs: every knob maps to
-// no renderer option, and the export's span and settings are the round interval.
+// There are no lever knobs: the export's radar options are fixed (exportHost.js
+// exportRadarOptions), so the probe only chooses the match, span and settings.
+// Without a probe (the production path) nothing here runs.
 import { parseExportSettings, defaultExportSettings, roundIntervalTicks } from './exportSettings.js';
 
 export const EXPORT_PROBE_CFG_PATH = '/api/probe/export';
 export const EXPORT_PROBE_RESULT_PATH = '/api/probe/export-result';
-// The stage background drawGrid paints (renderer.js), the colour the backdrop knob uses.
-export const EXPORT_BACKDROP_COLOR = '#0a0d12';
-export const EXPORT_PROBE_KNOB_DEFAULTS = Object.freeze({ backdrop: false, edgeInset: null, roundRect: true, resample: null });
-
-const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings', 'knobs'];
-const KNOB_KEYS = Object.keys(EXPORT_PROBE_KNOB_DEFAULTS);
+const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings'];
 const MAX_SECS = 600;
-
-// parseExportKnobs(raw) → { ok, knobs, error }. Absent knobs keep their
-// defaults (all off); an unknown key or a bad value is an error, never ignored.
-export function parseExportKnobs(raw) {
-  if (raw === undefined || raw === null) return { ok: true, knobs: { ...EXPORT_PROBE_KNOB_DEFAULTS } };
-  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'knobs: not an object' };
-  for (const k of Object.keys(raw)) {
-    if (!KNOB_KEYS.includes(k)) return { ok: false, error: `knobs.${k}: unknown knob` };
-  }
-  const knobs = { ...EXPORT_PROBE_KNOB_DEFAULTS };
-  if (raw.backdrop !== undefined) {
-    if (typeof raw.backdrop !== 'boolean') return { ok: false, error: 'knobs.backdrop: not a boolean' };
-    knobs.backdrop = raw.backdrop;
-  }
-  if (raw.edgeInset !== undefined && raw.edgeInset !== null) {
-    const v = raw.edgeInset;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 0.45) {
-      return { ok: false, error: 'knobs.edgeInset: not a number in 0..0.45' };
-    }
-    knobs.edgeInset = v;
-  }
-  if (raw.roundRect !== undefined) {
-    if (typeof raw.roundRect !== 'boolean') return { ok: false, error: 'knobs.roundRect: not a boolean' };
-    knobs.roundRect = raw.roundRect;
-  }
-  if (raw.resample !== undefined && raw.resample !== null) {
-    if (raw.resample !== 'high') return { ok: false, error: 'knobs.resample: only "high"' };
-    knobs.resample = 'high';
-  }
-  return { ok: true, knobs };
-}
 
 // parseExportProbe(raw) → { ok, probe, error }. raw is the decoded JSON value.
 // Refuses: a non-object, a missing or non-digit matchId, a missing dest, a
-// relative dest or one not ending .webm, unknown keys, a bad tick/secs value,
-// and bad knobs. Never throws.
+// relative dest or one not ending .webm, unknown keys (including the retired
+// knobs key), a bad tick/secs value. Never throws.
 export function parseExportProbe(raw) {
   const fail = (error) => ({ ok: false, probe: null, error });
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('probe: not a JSON object');
@@ -79,7 +38,7 @@ export function parseExportProbe(raw) {
   if (raw.dest.includes('\0')) return fail('probe: dest has a NUL byte');
   if (!(raw.dest.startsWith('/') || /^[A-Za-z]:[\\/]/.test(raw.dest))) return fail('probe: dest must be an absolute path');
   if (!raw.dest.toLowerCase().endsWith('.webm')) return fail('probe: dest must end in .webm');
-  const probe = { matchId, dest: raw.dest, startTick: null, endTick: null, secs: null, settings: {}, knobs: null };
+  const probe = { matchId, dest: raw.dest, startTick: null, endTick: null, secs: null, settings: {} };
   for (const key of ['startTick', 'endTick']) {
     if (raw[key] !== undefined) {
       if (!Number.isInteger(raw[key]) || raw[key] < 0) return fail(`probe: ${key} must be a non-negative integer`);
@@ -99,9 +58,6 @@ export function parseExportProbe(raw) {
     if (!raw.settings || typeof raw.settings !== 'object' || Array.isArray(raw.settings)) return fail('probe: settings is not an object');
     probe.settings = raw.settings;
   }
-  const k = parseExportKnobs(raw.knobs);
-  if (!k.ok) return fail(`probe: ${k.error}`);
-  probe.knobs = k.knobs;
   return { ok: true, probe, error: '' };
 }
 
@@ -139,17 +95,4 @@ export function probeExportSpan(probe, settings, { rounds, tickRate, lastTick })
   endTick = Math.min(endTick, lastTick + 1);
   if (endTick <= startTick) return null;
   return { startTick, endTick };
-}
-
-// exportRendererKnobOptions(knobs) → the renderer options the knobs turn on.
-// Knobs at their defaults add NOTHING, so the export renderer options are the
-// same object as without a probe.
-export function exportRendererKnobOptions(knobs) {
-  const out = {};
-  if (!knobs) return out;
-  if (knobs.backdrop === true) out.radarBackdrop = EXPORT_BACKDROP_COLOR;
-  if (typeof knobs.edgeInset === 'number') out.radarEdgeInset = knobs.edgeInset;
-  if (knobs.roundRect === false) out.radarRound = false;
-  if (knobs.resample === 'high') out.radarResample = 'high';
-  return out;
 }
