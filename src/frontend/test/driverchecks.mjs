@@ -1920,7 +1920,10 @@ export const EXPECTED = {
   // General tab is Interval and Playback only; the payload carries no quality key; the reopen reset check is gone).
   // 81 -> 84 (round 6, Skip freeze time as the On/Off pair: the Off-pressed check after the click, the
   // reopen reset to On, and the default Start payload carrying skipFreeze true).
-  'export-video.dom.mjs': 84,
+  
+  // 84 -> 87 (round 6, the Video quality select in Output: the default Standard, the three options in Output,
+  // and the Start payload carries bitrate standard).
+  'export-video.dom.mjs': 87,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

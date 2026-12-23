@@ -197,6 +197,8 @@ await sleep();
 check('dialog opens', isOpen() && !!panel());
 check('panel labelled Export video', panel()?.getAttribute('aria-label') === 'Export video', panel()?.getAttribute('aria-label'));
 check('fps defaults to 30', field('Frame rate')?.value === '30');
+check('video quality defaults to Standard', field('Video quality')?.value === 'standard', field('Video quality')?.value);
+check('video quality sits in Output, with three options Low, Standard, High', (() => { const sel = field('Video quality'); const grp = sel?.closest('fieldset'); const o = sel ? [...sel.options].map((x) => `${x.value}:${x.textContent.trim()}`).join(',') : ''; return grp?.querySelector('legend')?.textContent === 'Output' && o === 'low:Low,standard:Standard,high:High'; })(), String(field('Video quality')?.options && [...field('Video quality').options].map((x) => x.value)));
 check('resolution defaults to 1080p', field('Resolution')?.value === '1080p');
 check('start round defaults to the first counted round', field('Start round')?.value === '1', field('Start round')?.value);
 check('end round defaults to the last counted round', field('End round')?.value === '4', field('End round')?.value);
@@ -298,6 +300,7 @@ check('no camera field in the payload', !('camera' in got));
 check('voice volume 35 reaches the payload as 0.35', got?.volume?.voice === 0.35, String(got?.volume?.voice));
 check('guns mute toggle reaches the payload', got?.muted?.guns === true);
 check('spatial audio reaches the payload', got?.spatialAudio === 'off');
+check('the Start payload carries bitrate standard by default', got?.bitrate === 'standard', String(got?.bitrate));
 check('the payload carries no quality key (the radar backdrop is fixed, not a setting)', !('quality' in got));
 check('the dialog closes after Start', !isOpen());
 

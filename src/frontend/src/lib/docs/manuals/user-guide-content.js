@@ -451,6 +451,7 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 **Export video** sits beside **Snapshot** in the transport. It renders the chosen part of the replay to a WebM file. Spectra draws each frame itself, so the file does not depend on what your screen shows while it plays. The popup asks for its own settings. They start from the loop range, or from the whole round when no loop is set, and they do not copy your live replay settings.
 
 - **Resolution** is 480p, 720p or 1080p, and **Frame rate** is 30 or 60 frames per second.
+- **Video quality** is Low, Standard or High. Higher quality gives more detail in a larger file that takes longer to make; Standard is the default.
 - **Interval** is a start and an end tick. The loop range fills them when one is set; otherwise the round does.
 - **Speed** is 0.25× to 8×. **Skip freeze time** and **Player cards** are on by default. The cards are drawn in the same style as theater mode.
 - **Camera** is Smart, Free or Follow. Follow asks for a player slot from 0 to 9.

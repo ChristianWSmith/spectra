@@ -25,6 +25,7 @@ import { createReplayScene } from './scene.js';
 import { createExportAudio } from './exportAudio.js';
 import {
   exportPixelSize,
+  bitrateFor,
   validateExportSettings,
   roundIntervalTicks,
   rosterSteamIds,
@@ -397,6 +398,7 @@ export async function runVideoExport({
         ...driverSettings,
         width: size.width,
         height: size.height,
+        videoBitrate: bitrateFor(settings, size.width, size.height, settings.fps),
         audio: true,
         sampleRate: EXPORT_SAMPLE_RATE,
         channels: EXPORT_CHANNELS,

@@ -28,8 +28,9 @@ export const OPUS_BITRATE = 128_000;
 // defaultVideoBitrate(width, height, fps) — a starting bitrate in bits per
 // second, about 0.1 bit per pixel per frame. The spike measured VP9 overshooting
 // its target, so this is a starting point to re-measure, not a tuned value.
+export const VIDEO_BITRATE_FLOOR = 500_000;
 export function defaultVideoBitrate(width, height, fps) {
-  return Math.max(500_000, Math.round(width * height * fps * 0.1));
+  return Math.max(VIDEO_BITRATE_FLOOR, Math.round(width * height * fps * 0.1));
 }
 
 function abortError() {

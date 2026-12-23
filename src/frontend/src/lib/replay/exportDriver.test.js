@@ -494,3 +494,10 @@ test('the sink refuses when no video codec is supported', async () => {
     /no WebM video encoder/,
   );
 });
+
+test('the driver passes settings.videoBitrate to the sink unchanged', async () => {
+  const log = newLog();
+  const { scene } = makeScene(log);
+  await runExport({ settings: { ...BASE, videoBitrate: 1234567 }, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) });
+  assert.equal(log.sinkOpts.videoBitrate, 1234567);
+});
