@@ -7,9 +7,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { planExport, runExport, MAX_CHUNK_BYTES } from './exportDriver.js';
+import { planExport, runExport, MAX_CHUNK_BYTES, sinkForContainer } from './exportDriver.js';
 import { createExportClock } from './exportClock.js';
 import { createWebmSink, ENCODE_QUEUE_CAP } from './exportSink.webm.js';
+import { createMp4Sink } from './exportSink.mp4.js';
 
 const TR = 64;
 const BASE = { startTick: 0, endTick: 640, tickRate: TR, fps: 10, width: 320, height: 240 };
@@ -542,4 +543,35 @@ test('the driver passes settings.videoBitrate to the sink unchanged', async () =
   const { scene } = makeScene(log);
   await runExport({ settings: { ...BASE, videoBitrate: 1234567 }, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) });
   assert.equal(log.sinkOpts.videoBitrate, 1234567);
+});
+
+test('sinkForContainer: mp4 (the default and anything unknown) is the H.264 sink; webm stays the VP9 sink', () => {
+  assert.equal(sinkForContainer('mp4'), createMp4Sink);
+  assert.equal(sinkForContainer(undefined), createMp4Sink);
+  assert.equal(sinkForContainer('avi'), createMp4Sink);
+  assert.equal(sinkForContainer('webm'), createWebmSink);
+});
+
+test('the selected sinks ask their own encoder for their own codecs: H.264 for mp4, VP9 for webm', async () => {
+  // The default factory is exercised through the real selector: a container
+  // with no injected factory must reach the matching encoder config.
+  const seen = [];
+  const fakeEncoders = {
+    VideoEncoder: class {
+      static async isConfigSupported(cfg) {
+        seen.push(cfg.codec);
+        return { supported: false };
+      }
+    },
+    VideoFrame: FakeVideoFrame,
+  };
+  for (const container of ['mp4', 'webm']) {
+    const sink = sinkForContainer(container);
+    await assert.rejects(
+      sink({ width: 64, height: 64, fps: 10, videoBitrate: 500000, onData() {}, encoders: fakeEncoders }),
+      /no (H\.264|WebM) video encoder/,
+    );
+  }
+  assert.deepEqual(seen.slice(0, 2), ['avc1.640029', 'avc1.42E01F']);
+  assert.ok(seen.includes('vp09.00.10.08'), 'the webm path still asks for VP9');
 });

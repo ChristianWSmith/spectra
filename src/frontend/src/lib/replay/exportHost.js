@@ -27,6 +27,7 @@ import {
   exportPixelSize,
   bitrateFor,
   encoderLatencyMode,
+  exportExtension,
   validateExportSettings,
   roundIntervalTicks,
   rosterSteamIds,
@@ -290,7 +291,7 @@ export async function runVideoExport({
   if (!span) throw new RangeError('export interval does not map to a span of this match');
 
   const { startRound, endRound } = settings.interval;
-  const defaultName = `spectra-${replay.matchId}-round${startRound}-${endRound}.webm`;
+  const defaultName = `spectra-${replay.matchId}-round${startRound}-${endRound}.${exportExtension(settings)}`;
   const dest = await chooseDest(defaultName);
   if (!dest) return { state: 'refused' };
 

@@ -7,7 +7,7 @@
 // Shape (every key optional except matchId and dest):
 //   {
 //     "matchId": "123",               digits; the export starts only on this replay
-//     "dest": "/abs/out.webm",        absolute path ending .webm (relative is refused)
+//     "dest": "/abs/out.mp4",         absolute path ending .mp4 or .webm (relative is refused)
 //     "startTick": 40000,             game tick; default: the first tick of settings.interval's start round
 //     "endTick": 40640,               game tick, exclusive; default: startTick + secs
 //     "secs": 10,                     span length in game seconds (tickRate ticks/s)
@@ -26,7 +26,7 @@ const MAX_SECS = 600;
 
 // parseExportProbe(raw) → { ok, probe, error }. raw is the decoded JSON value.
 // Refuses: a non-object, a missing or non-digit matchId, a missing dest, a
-// relative dest or one not ending .webm, unknown keys (including the retired
+// relative dest or one not ending .mp4 or .webm, unknown keys (including the retired
 // knobs key), a bad tick/secs value. Never throws.
 export function parseExportProbe(raw) {
   const fail = (error) => ({ ok: false, probe: null, error });
@@ -37,7 +37,7 @@ export function parseExportProbe(raw) {
   if (typeof raw.dest !== 'string' || raw.dest === '') return fail('probe: dest is missing');
   if (raw.dest.includes('\0')) return fail('probe: dest has a NUL byte');
   if (!(raw.dest.startsWith('/') || /^[A-Za-z]:[\\/]/.test(raw.dest))) return fail('probe: dest must be an absolute path');
-  if (!raw.dest.toLowerCase().endsWith('.webm')) return fail('probe: dest must end in .webm');
+  if (!/\.(mp4|webm)$/i.test(raw.dest)) return fail('probe: dest must end in .mp4 or .webm');
   const probe = { matchId, dest: raw.dest, startTick: null, endTick: null, secs: null, settings: {} };
   for (const key of ['startTick', 'endTick']) {
     if (raw[key] !== undefined) {

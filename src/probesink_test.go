@@ -362,20 +362,22 @@ func TestProbeSinkCycleRoute(t *testing.T) {
 }
 
 // The export probe input: the Go side owns the JSON object, the digits-only
-// matchId and the absolute .webm dest; everything else is the frontend's.
+// matchId and the absolute .mp4 or .webm dest; everything else is the frontend's.
 func TestValidateProbeExport(t *testing.T) {
 	cases := map[string]struct {
 		in  string
 		bad bool
 	}{
-		"valid":         {`{"matchId":"123","dest":"/tmp/out.webm"}`, false},
-		"numeric id":    {`{"matchId":123,"dest":"/tmp/out.WEBM"}`, false},
+		"valid mp4":     {`{"matchId":"123","dest":"/tmp/out.mp4"}`, false},
+		"valid webm":    {`{"matchId":"123","dest":"/tmp/out.webm"}`, false},
+		"numeric id":    {`{"matchId":123,"dest":"/tmp/out.MP4"}`, false},
 		"bad JSON":      {`{"matchId":`, true},
 		"missing dest":  {`{"matchId":"123"}`, true},
-		"relative dest": {`{"matchId":"123","dest":"out.webm"}`, true},
-		"not webm":      {`{"matchId":"123","dest":"/tmp/out.mp4"}`, true},
-		"bad match id":  {`{"matchId":"12a","dest":"/tmp/out.webm"}`, true},
-		"empty match":   {`{"dest":"/tmp/out.webm"}`, true},
+		"relative dest": {`{"matchId":"123","dest":"out.mp4"}`, true},
+		"other ext":     {`{"matchId":"123","dest":"/tmp/out.mkv"}`, true},
+		"no ext":        {`{"matchId":"123","dest":"/tmp/out"}`, true},
+		"bad match id":  {`{"matchId":"12a","dest":"/tmp/out.mp4"}`, true},
+		"empty match":   {`{"dest":"/tmp/out.mp4"}`, true},
 	}
 	for name, c := range cases {
 		err := validateProbeExport([]byte(c.in))
@@ -393,16 +395,16 @@ func TestProbeExportFromEnv(t *testing.T) {
 	if got := probeExportFromEnv(); got != nil {
 		t.Errorf("unset: got %q, want nil", got)
 	}
-	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"/tmp/a.webm"}`)
+	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"/tmp/a.mp4"}`)
 	if got := probeExportFromEnv(); got == nil {
 		t.Error("inline JSON refused")
 	}
-	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"rel.webm"}`)
+	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"rel.mp4"}`)
 	if got := probeExportFromEnv(); got != nil {
 		t.Error("relative dest accepted from env")
 	}
 	file := filepath.Join(t.TempDir(), "probe.json")
-	if err := os.WriteFile(file, []byte(`{"matchId":"7","dest":"/tmp/a.webm"}`), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(`{"matchId":"7","dest":"/tmp/a.mp4"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(probeExportEnv, file)
@@ -423,14 +425,14 @@ func TestProbeSinkExportRoutes(t *testing.T) {
 	if w.Code != http.StatusConflict {
 		t.Errorf("result without a probe = %d, want 409", w.Code)
 	}
-	p.export = []byte(`{"matchId":"7","dest":"/tmp/a.webm"}`)
+	p.export = []byte(`{"matchId":"7","dest":"/tmp/a.mp4"}`)
 	w = httptest.NewRecorder()
 	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/export", nil), "export")
 	if w.Body.String() != string(p.export) {
 		t.Errorf("GET = %q, want the input", w.Body.String())
 	}
 	w = httptest.NewRecorder()
-	p.serve(w, httptest.NewRequest(http.MethodPost, "/api/probe/export-result", strings.NewReader(`{"state":"done","dest":"/tmp/a.webm"}`)), "export-result")
+	p.serve(w, httptest.NewRequest(http.MethodPost, "/api/probe/export-result", strings.NewReader(`{"state":"done","dest":"/tmp/a.mp4"}`)), "export-result")
 	if w.Code != http.StatusNoContent {
 		t.Errorf("result = %d, want 204", w.Code)
 	}

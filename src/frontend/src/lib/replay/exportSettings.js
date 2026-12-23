@@ -10,6 +10,8 @@
 // The export always renders the smart camera (there is no camera setting).
 //
 // Shape (every field is plain JSON):
+//   container    'mp4' | 'webm' (the file format: 'mp4' is H.264 + AAC, the
+//                default; 'webm' is the retired VP9/Opus path, kept selectable)
 //   resolution   '480p' | '720p' | '1080p'
 //   fps          30 | 60
 //   bitrate      'low' | 'standard' | 'high' (the target size of the video
@@ -57,6 +59,18 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
   '1080p': Object.freeze({ width: 1920, height: 1080 }),
 });
 export const EXPORT_FPS = Object.freeze([30, 60]);
+// The output container. 'mp4' (H.264 + AAC, written by exportMuxerMp4.js) is the
+// default. 'webm' (VP9 or VP8 + Opus, exportMuxer.js) stays selectable. Settings
+// saved before this field existed carry no container and load as 'mp4'.
+export const EXPORT_CONTAINERS = Object.freeze(['mp4', 'webm']);
+export const EXPORT_CONTAINER_DEFAULT = 'mp4';
+const CONTAINER_EXTENSION = Object.freeze({ mp4: 'mp4', webm: 'webm' });
+// exportExtension(settings) → 'mp4' | 'webm', the file extension the save dialog
+// and the output name use for the settings' container.
+export function exportExtension(settings) {
+  const key = EXPORT_CONTAINERS.includes(settings && settings.container) ? settings.container : EXPORT_CONTAINER_DEFAULT;
+  return CONTAINER_EXTENSION[key];
+}
 // The bitrate choices and their multiplier on defaultVideoBitrate. Standard
 // is the export's long-standing bitrate, so it is exactly the sink's default.
 export const EXPORT_BITRATES = Object.freeze(['low', 'standard', 'high']);
@@ -195,6 +209,7 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
   const visibility = { teams: {} };
   for (const t of EXPORT_TEAMS) visibility.teams[t] = true;
   return {
+    container: EXPORT_CONTAINER_DEFAULT,
     resolution: '1080p',
     fps: 30,
     bitrate: EXPORT_BITRATE_DEFAULT,
@@ -246,6 +261,7 @@ export function validateExportSettings(s, { rounds = null, players = null } = {}
   const bad = (field, code = 'invalid') => errors.push({ field, code });
   if (!s || typeof s !== 'object') return [{ field: 'settings', code: 'invalid' }];
 
+  if (!EXPORT_CONTAINERS.includes(s.container)) bad('container');
   if (!Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, s.resolution)) bad('resolution');
   if (!EXPORT_FPS.includes(s.fps)) bad('fps');
   if (!EXPORT_BITRATES.includes(s.bitrate)) bad('bitrate');
@@ -304,6 +320,7 @@ export function serializeExportSettings(s) {
   );
   return JSON.parse(
     JSON.stringify({
+      container: s.container,
       resolution: s.resolution,
       fps: s.fps,
       bitrate: s.bitrate,
@@ -365,6 +382,7 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     voice: { teams: {}, players: {} },
     spatialAudio: pickOf(r.spatialAudio, (v) => EXPORT_SPATIAL_MODES.includes(v), f.spatialAudio),
   };
+  out.container = pickOf(r.container, (v) => EXPORT_CONTAINERS.includes(v), f.container);
   for (const t of EXPORT_OVERLAY_TOKENS) out.overlays[t] = pickOf(ov[t], isBool, f.overlays[t]);
   for (const k of EXPORT_DROP_KINDS) out.overlays.drops[k] = pickOf(dr[k], isBool, f.overlays.drops[k]);
   for (const t of EXPORT_TEAMS) {
@@ -402,4 +420,14 @@ export function bitrateFor(settings, width, height, fps) {
   const key = EXPORT_BITRATES.includes(settings && settings.bitrate) ? settings.bitrate : EXPORT_BITRATE_DEFAULT;
   const base = defaultVideoBitrate(width, height, fps);
   return Math.max(VIDEO_BITRATE_FLOOR, Math.round(base * EXPORT_BITRATE_MULTIPLIER[key]));
+}
+
+// bitrateMbps(settings, key) → the target video bitrate of one bitrate choice
+// at the settings' resolution and fps, in Mbps to one decimal. The popup shows
+// it next to each choice, so the choice reads as a size, not only a multiplier.
+export function bitrateMbps(settings, key) {
+  const size = EXPORT_RESOLUTIONS[settings.resolution] || EXPORT_RESOLUTIONS['1080p'];
+  const fps = EXPORT_FPS.includes(settings.fps) ? settings.fps : 30;
+  const bps = bitrateFor({ bitrate: key }, size.width, size.height, fps);
+  return Math.round(bps / 100_000) / 10;
 }

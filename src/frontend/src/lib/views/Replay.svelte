@@ -1364,7 +1364,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           dataColorblind: document.documentElement.getAttribute('data-colorblind'),
         },
       },
-      chooseDest: (defaultName) => saveFile(defaultName, ['webm']),
+      chooseDest: (defaultName) => saveFile(defaultName, [defaultName.split('.').pop()]),
       transport: createExportTransport(),
     };
   }

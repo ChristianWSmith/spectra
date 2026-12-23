@@ -24,6 +24,7 @@
 
 import { buildExportPlan, frameTick, frameTimeMs } from './exportPlan.js';
 import { createWebmSink } from './exportSink.webm.js';
+import { createMp4Sink } from './exportSink.mp4.js';
 
 // Largest single chunk the driver posts. The Go route caps a chunk at 8 MiB.
 export const MAX_CHUNK_BYTES = 4 << 20;
@@ -77,6 +78,12 @@ function tickAtSec(plan, tSec) {
   return a + (b - a) * frac;
 }
 
+// sinkForContainer(container) → the sink factory for a settings container:
+// 'webm' is the VP9/VP8 path, anything else (the default 'mp4') is H.264 + AAC.
+export function sinkForContainer(container) {
+  return container === 'webm' ? createWebmSink : createMp4Sink;
+}
+
 // runExport(opts) — opts:
 //   settings   {
 //     startTick, endTick, tickRate, fps, speed?, skipFreeze?, rounds?,
@@ -97,7 +104,8 @@ function tickAtSec(plan, tSec) {
 //   dest       the destination path the save dialog returned (required)
 //   signal?    AbortSignal; aborting cancels the export
 //   onProgress?({ frame, frameCount, tick })
-//   sinkFactory?  createWebmSink by default (tests inject a fake)
+//   sinkFactory?  the sink for settings.container: createMp4Sink ('mp4', the default)
+//                 or createWebmSink ('webm'); tests inject a fake
 export async function runExport({
   settings,
   scene,
@@ -105,7 +113,7 @@ export async function runExport({
   dest,
   signal = null,
   onProgress = null,
-  sinkFactory = createWebmSink,
+  sinkFactory = null,
 }) {
   if (!scene || !scene.renderer || typeof scene.renderer.renderFrame !== 'function') {
     throw new RangeError('runExport needs a scene with renderer.renderFrame');
@@ -182,7 +190,8 @@ export async function runExport({
 
   try {
     throwIfAborted(signal);
-    sink = await sinkFactory({
+    const makeSink = sinkFactory || sinkForContainer(settings.container);
+    sink = await makeSink({
       width,
       height,
       fps,
