@@ -19,7 +19,7 @@ export const exportVideo = {
 
   sectionOutput: 'Output',
   resolutionLabel: 'Resolution',
-  resolution420: '420p (746 × 420)',
+  resolution480: '480p (854 × 480)',
   resolution720: '720p (1280 × 720)',
   resolution1080: '1080p (1920 × 1080)',
   fpsLabel: 'Frame rate',
@@ -58,7 +58,7 @@ export const exportVideo = {
   errorIntervalMissing: 'Choose a start round and an end round.',
   errorIntervalRange: 'Choose rounds that belong to this match.',
   errorFps: 'Choose 30 or 60 fps.',
-  errorResolution: 'Choose 420p, 720p or 1080p.',
+  errorResolution: 'Choose 480p, 720p or 1080p.',
   errorGeneric: 'Some export settings are not valid.',
 
   // The export job panel (components/ExportProgress.svelte).

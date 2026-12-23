@@ -8,6 +8,7 @@ import {
   serializeExportSettings,
   parseExportSettings,
   exportPixelSize,
+  playerVoiceMuted,
   REPLAY_OPTION_FIELDS,
   EXPORT_SPEEDS,
   EXPORT_AUDIO_BUCKETS,
@@ -224,5 +225,20 @@ test('parse falls back per field and never throws on junk', () => {
 test('exportPixelSize maps the three resolutions', () => {
   assert.deepEqual(exportPixelSize({ resolution: '720p' }), { width: 1280, height: 720 });
   assert.deepEqual(exportPixelSize({ resolution: '1080p' }), { width: 1920, height: 1080 });
-  assert.deepEqual(exportPixelSize({ resolution: '420p' }), { width: 746, height: 420 });
+  assert.deepEqual(exportPixelSize({ resolution: '480p' }), { width: 854, height: 480 });
+  assert.equal(exportPixelSize({ resolution: '420p' }), undefined, '420p is gone');
+});
+
+test('playerVoiceMuted: a team mute mutes its members, an unmuted team keeps each member own mute', () => {
+  const s = defaultExportSettings({ players: [{ steamId: '765' }, { steamId: '7' }] });
+  assert.equal(playerVoiceMuted(s, '765', 'ct'), false);
+  s.voice.teams.ct.muted = true;
+  assert.equal(playerVoiceMuted(s, '765', 'ct'), true, 'team mute mutes the member');
+  assert.equal(playerVoiceMuted(s, '7', 't'), false, 'the other team is unaffected');
+  assert.equal(s.voice.players['765'].muted, false, 'the team mute does not rewrite the member flag');
+  s.voice.teams.ct.muted = false;
+  s.voice.players['765'].muted = true;
+  assert.equal(playerVoiceMuted(s, '765', 'ct'), true, 'an unmuted team keeps the own mute');
+  assert.equal(playerVoiceMuted(s, '7', 'ct'), false, 'only that member is muted');
+  assert.equal(playerVoiceMuted(s, '7', null), false, 'no team: the player flag alone');
 });

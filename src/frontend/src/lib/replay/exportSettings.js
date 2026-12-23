@@ -10,7 +10,7 @@
 // The export always renders the smart camera (there is no camera setting).
 //
 // Shape (every field is plain JSON):
-//   resolution   '420p' | '720p' | '1080p'
+//   resolution   '480p' | '720p' | '1080p'
 //   fps          30 | 60
 //   interval     { startRound, endRound } round numbers, inclusive. The
 //                export host converts them to game ticks (roundIntervalTicks).
@@ -40,10 +40,10 @@ import { parseUiLayers } from './uilayers.js';
 import { isCounted, roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
 
-// 420p is 16:9 at 420 lines: 746 x 420 (420 x 16 / 9 = 746.67, rounded down to
-// an even width, so the 4:2:0 chroma planes and the VP8/VP9 encoder take it).
+// 480p is 16:9 at 480 lines: 854 x 480 (480 x 16 / 9 = 853.33, rounded to the
+// nearest even width, so the 4:2:0 chroma planes and the VP8/VP9 encoder take it).
 export const EXPORT_RESOLUTIONS = Object.freeze({
-  '420p': Object.freeze({ width: 746, height: 420 }),
+  '480p': Object.freeze({ width: 854, height: 480 }),
   '720p': Object.freeze({ width: 1280, height: 720 }),
   '1080p': Object.freeze({ width: 1920, height: 1080 }),
 });
@@ -70,6 +70,17 @@ export const EXPORT_AUDIO_BUCKETS = Object.freeze([
   'drops',
 ]);
 export const EXPORT_VOLUME_DEFAULT = 0.8;
+
+// playerVoiceMuted(settings, steamId, team) → boolean. A player is muted when
+// their own flag is set or their team's is (the live card formula: muteAll ||
+// team || per-player, Replay.svelte). The team mute is applied on top of the
+// player's own flag and never rewrites it, so unmuting the team restores each
+// member's own mute. team is 'ct' | 't' | null (no team: the player flag alone).
+export function playerVoiceMuted(settings, steamId, team) {
+  const pl = settings.voice.players[steamId];
+  const tl = team ? settings.voice.teams[team] : null;
+  return (!!pl && pl.muted === true) || (!!tl && tl.muted === true);
+}
 const MUTE_DEFAULT_BY_BUCKET = Object.freeze({
   voice: false,
   guns: false,

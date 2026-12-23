@@ -30,6 +30,7 @@ import {
   rosterSteamIds,
   EXPORT_AUDIO_BUCKETS,
   EXPORT_VOLUME_DEFAULT,
+  playerVoiceMuted,
 } from './exportSettings.js';
 import { radarShowsSlot } from './teamhide.js';
 import { freezeWindows } from '../rounds.js';
@@ -158,7 +159,7 @@ export function exportAudioSettings(settings, { rounds, players = [], durationTi
     const team = teamOf ? teamOf.get(sid) : null;
     const tl = team ? settings.voice.teams[team] : null;
     voiceLevels.set(sid, unity(pl.level) * (tl ? unity(tl.level) : 1));
-    if (pl.muted === true || (tl && tl.muted === true)) voiceMuted.add(sid);
+    if (playerVoiceMuted(settings, sid, team)) voiceMuted.add(sid);
   }
   return {
     speed: settings.speed,

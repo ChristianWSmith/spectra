@@ -329,6 +329,23 @@ test('per-team and per-player voice map onto the mixer: default is the bucket, a
   assert.deepEqual([...b.voice.muted], ['7'], 'the muted team mutes its player');
 });
 
+test('a muted team silences every member; an unmuted team with one muted member silences only that member', () => {
+  const s = settings({ players: undefined });
+  s.voice.players = { 765: { level: 0.8, muted: false }, 7: { level: 0.8, muted: false }, 9: { level: 0.8, muted: false } };
+  const teamOf = new Map([['765', 'ct'], ['7', 'ct'], ['9', 't']]);
+  const players = ['765', '7', '9'];
+  s.voice.teams.ct.muted = true;
+  const a = exportAudioSettings(s, { rounds: [], players, teamOf });
+  assert.deepEqual([...a.voice.muted].sort(), ['7', '765'], 'the muted ct team silences both ct members');
+  s.voice.teams.ct.muted = false;
+  s.voice.players['7'].muted = true;
+  const b = exportAudioSettings(s, { rounds: [], players, teamOf });
+  assert.deepEqual([...b.voice.muted], ['7'], 'an unmuted team: only the member with its own mute is silenced');
+  s.voice.teams.t.muted = true;
+  const c = exportAudioSettings(s, { rounds: [], players, teamOf });
+  assert.deepEqual([...c.voice.muted].sort(), ['7', '9'], 'the t team mute silences its own member too');
+});
+
 test('exportAudioSettings maps volumes, mutes and the skip-freeze windows', () => {
   const s = settings({ skipFreeze: true, spatialAudio: 'off' });
   const a = exportAudioSettings(s, { rounds: [], players: [{ steamId: '765' }, '7'] });
