@@ -1912,7 +1912,9 @@ export const EXPECTED = {
   // the per-team and per-player voice rows, the X close, the Export label and the tab panels).
   // 71 -> 77 (round 3: the 420p option and its size, the Attenuation On/Off toggles in place of the select,
   // the player voice rows split by team, the four removed hint texts and the Drops heading gone).
-  'export-video.dom.mjs': 77,
+  // 77 -> 79 (round 4: the 420p option became 480p (854 x 480) and the player cards option moved to the top
+  // of On-screen layers; a team mute shows its members as muted, the live card rule).
+  'export-video.dom.mjs': 79,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

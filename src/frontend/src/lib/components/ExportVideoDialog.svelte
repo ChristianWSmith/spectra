@@ -40,6 +40,7 @@
     EXPORT_AUDIO_BUCKETS,
     EXPORT_DROP_KINDS,
     EXPORT_TEAMS,
+    playerVoiceMuted,
   } from '../replay/exportSettings.js';
   import { colorRankOf } from '../replay/playercolor.js';
 
@@ -276,7 +277,7 @@
         <label class="ev-row">
           <span>{S.exportVideo.resolutionLabel}</span>
           <select class="input" bind:value={settings.resolution}>
-            <option value="420p">{S.exportVideo.resolution420}</option>
+            <option value="480p">{S.exportVideo.resolution480}</option>
             <option value="720p">{S.exportVideo.resolution720}</option>
             <option value="1080p">{S.exportVideo.resolution1080}</option>
           </select>
@@ -293,11 +294,11 @@
 
       <fieldset class="ev-group">
         <legend>{S.exportVideo.sectionOverlays}</legend>
+        <label class="ev-check"><input type="checkbox" bind:checked={settings.playerCards} /><span>{S.exportVideo.playerCardsLabel}</span></label>
         <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.score} /><span>{S.exportVideo.overlayScore}</span></label>
         <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.feed} /><span>{S.exportVideo.overlayFeed}</span></label>
         <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.chat} /><span>{S.exportVideo.overlayChat}</span></label>
         <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.trails} /><span>{S.exportVideo.overlayTrails}</span></label>
-        <label class="ev-check"><input type="checkbox" bind:checked={settings.playerCards} /><span>{S.exportVideo.playerCardsLabel}</span></label>
         {#each EXPORT_DROP_KINDS as k (k)}
           <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.drops[k]} /><span>{dropLabel[k]()}</span></label>
         {/each}
@@ -384,7 +385,7 @@
                   id={`ev-player-${r.steamId}`}
                   label={r.name}
                   value={Math.round(entry.level * 100)}
-                  muted={entry.muted}
+                  muted={playerVoiceMuted(settings, r.steamId, group.team)}
                   rangeAria={voiceAria(r.name)}
                   muteAria={voiceMuteAria(r.name)}
                   muteTitle={voiceMuteAria(r.name)}
