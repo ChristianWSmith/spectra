@@ -1386,6 +1386,23 @@ import { copyText as copyClipboard } from '../clipboard.js';
       body: JSON.stringify(body),
     }).catch(() => {});
   }
+  // holdReplayPaused(eng) — probe only (pauseReplay): pause the replay the way
+  // the pause button does, and re-pause any play until the returned release()
+  // runs. The autoplay (deferAutoplay) would otherwise start the engine after
+  // the probe export has begun. Marks count the pause (probe.pauseReplay.*) so
+  // the probe report shows it took effect.
+  function holdReplayPaused(eng) {
+    frameProbe.mark(eng.state.playing ? 'probe.pauseReplay.wasPlaying' : 'probe.pauseReplay.wasPaused');
+    wasPlaying = false; // a probe pause is never resumed by the activation rule
+    eng.pause();
+    const off = eng.onChange((st) => {
+      if (!st.playing) return;
+      frameProbe.mark('probe.pauseReplay.blocked');
+      eng.pause();
+    });
+    frameProbe.mark('probe.pauseReplay.held');
+    return () => off();
+  }
   function startProbeExport(probe) {
     const lastTick = data.ticks?.length ? data.ticks[data.ticks.length - 1] : NaN;
     const settings = probeExportSettings(probe, { rounds, players: exportRoster });
@@ -1394,27 +1411,31 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reportExportProbe({ state: 'error', dest: probe.dest, error: 'probe: the span does not map to this match' });
       return;
     }
+    const release = probe.pauseReplay && engine ? holdReplayPaused(engine) : () => {};
     const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan };
     let job;
     try {
       job = startVideoExportJob(req);
     } catch (e) {
+      release();
       reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e) });
       return;
     }
-    job.promise.then((out) =>
-      reportExportProbe({
+    job.promise.then((out) => {
+      release();
+      return reportExportProbe({
         state: out.state,
         dest: probe.dest,
         bytes: out.result?.bytes ?? 0,
         chunks: out.result?.chunks ?? 0,
         error: out.error ? errText(out.error) : '',
-      }),
-    );
+      });
+    });
   }
   $effect(() => {
     const cfg = exportProbe;
     if (!cfg || exportProbeStarted || loading || !data || !meta || !rounds?.length) return;
+    if (cfg.probe.pauseReplay && !ready) return; // the engine must exist to pause it
     if (String(id) !== cfg.probe.matchId) return;
     exportProbeStarted = true;
     startProbeExport(cfg.probe);

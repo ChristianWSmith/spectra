@@ -12,6 +12,9 @@
 //     "endTick": 40640,               game tick, exclusive; default: startTick + secs
 //     "secs": 10,                     span length in game seconds (tickRate ticks/s)
 //     "settings": { ... }             partial export settings (exportSettings.js shape); unset fields take the defaults
+//     "pauseReplay": true             optional, default false: the on-screen replay is paused (as pressing
+//                                     pause) before the export starts and held paused until it finishes,
+//                                     so the replay's playback does not compete with the export
 //   }
 //
 // There are no lever knobs: the export's radar options are fixed (exportHost.js
@@ -21,7 +24,7 @@ import { parseExportSettings, defaultExportSettings, roundIntervalTicks } from '
 
 export const EXPORT_PROBE_CFG_PATH = '/api/probe/export';
 export const EXPORT_PROBE_RESULT_PATH = '/api/probe/export-result';
-const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings'];
+const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings', 'pauseReplay'];
 const MAX_SECS = 600;
 
 // parseExportProbe(raw) → { ok, probe, error }. raw is the decoded JSON value.
@@ -38,7 +41,7 @@ export function parseExportProbe(raw) {
   if (raw.dest.includes('\0')) return fail('probe: dest has a NUL byte');
   if (!(raw.dest.startsWith('/') || /^[A-Za-z]:[\\/]/.test(raw.dest))) return fail('probe: dest must be an absolute path');
   if (!/\.(mp4|webm)$/i.test(raw.dest)) return fail('probe: dest must end in .mp4 or .webm');
-  const probe = { matchId, dest: raw.dest, startTick: null, endTick: null, secs: null, settings: {} };
+  const probe = { matchId, dest: raw.dest, startTick: null, endTick: null, secs: null, settings: {}, pauseReplay: false };
   for (const key of ['startTick', 'endTick']) {
     if (raw[key] !== undefined) {
       if (!Number.isInteger(raw[key]) || raw[key] < 0) return fail(`probe: ${key} must be a non-negative integer`);
@@ -57,6 +60,10 @@ export function parseExportProbe(raw) {
   if (raw.settings !== undefined) {
     if (!raw.settings || typeof raw.settings !== 'object' || Array.isArray(raw.settings)) return fail('probe: settings is not an object');
     probe.settings = raw.settings;
+  }
+  if (raw.pauseReplay !== undefined) {
+    if (typeof raw.pauseReplay !== 'boolean') return fail('probe: pauseReplay must be true or false');
+    probe.pauseReplay = raw.pauseReplay;
   }
   return { ok: true, probe, error: '' };
 }
