@@ -1907,8 +1907,10 @@ export const EXPECTED = {
   // interval became a round range (the whole-match default, the round lists, the round-order
   // refusal) and the sound rows became the shared SoundBucketControl (the mute toggles, the
   // source pin). The rest: the replay button wiring, the Start payload per control, the
-  // validation block, reopen resets, Cancel/Escape, no rendering started by the dialog, and the detached copy.
-  'export-video.dom.mjs': 60,
+  // validation block, reopen resets, the X button/Escape, no rendering started by the dialog, and the detached copy.
+  // 60 -> 71 (round 2, the popup tabs and settings: the camera choice removed, the drop layers, the team visibility,
+  // the per-team and per-player voice rows, the X close, the Export label and the tab panels).
+  'export-video.dom.mjs': 71,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

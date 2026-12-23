@@ -6,6 +6,11 @@
 
   let open = $state(false);
   let rounds = $state(null);
+  // Two players, one per team (the live roster rows the Replay view passes).
+  const roster = [
+    { steamId: '111', name: 'alpha', team: 'ct' },
+    { steamId: '222', name: 'bravo', team: 't' },
+  ];
   const starts = [];
 
   globalThis.__ev = {
@@ -23,6 +28,8 @@
 <ExportVideoDialog
   {open}
   {rounds}
+  {roster}
+  teamNames={{ ct: 'Counter', t: 'Terror' }}
   onStart={(s) => {
     starts.push(s);
     open = false; // the parent closes the popup on Start, as Replay does

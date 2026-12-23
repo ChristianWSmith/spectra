@@ -263,13 +263,11 @@ test('the export scene is destroyed on success, cancel and error', async () => {
 
 test('the scene takes the export settings, not the live view, and the export viewport and clock', async () => {
   const log = [];
-  const followCalls = [];
   const s = settings({
     skipFreeze: true,
-    camera: { mode: 'follow', followSlot: 3 },
-    overlays: { score: false, feed: true, chat: true, trails: true },
+    overlays: { score: false, feed: true, chat: true, trails: true, drops: { guns: false, util: false, kits: false } },
   });
-  const h = hostArgs(log, { settings: s, scene: { followCalls } });
+  const h = hostArgs(log, { settings: s });
   const args = strip(h);
   args.makeScene = (opts) => {
     assert.equal(typeof opts.rendererOptions.viewport, 'function');
@@ -281,8 +279,7 @@ test('the scene takes the export settings, not the live view, and the export vie
   await runVideoExport(args);
   const inp = h._scene.startInputs;
   assert.equal(inp.skipFreeze, true);
-  assert.equal(inp.cameraMode, 'smart', 'follow runs the smart camera and follows through the engine');
-  assert.deepEqual(followCalls, [3]);
+  assert.equal(inp.cameraMode, 'smart', 'the export always renders the smart camera');
   assert.deepEqual(inp.overlayLayers, { hud: false, feed: true, chat: true });
   assert.equal(inp.trails, true);
   // playerCards is on by default: the export reserves the card columns' band per side.
@@ -290,11 +287,43 @@ test('the scene takes the export settings, not the live view, and the export vie
 });
 
 test('exportSceneInputs keeps view inputs and overrides only export choices', () => {
-  const s = settings({ camera: { mode: 'free', followSlot: null } });
+  const s = settings();
   const out = exportSceneInputs(s, { rounds: [1], pack: 'p', decoyPlan: () => 'd' });
   assert.equal(out.pack, 'p');
-  assert.equal(out.cameraMode, 'free');
+  assert.equal(out.cameraMode, 'smart');
   assert.equal(out.overlaysVisible, true);
+});
+
+test('a hidden team is drawn on the map only while an enemy can see it (the live radar rule)', () => {
+  const s = settings();
+  s.visibility.teams.t = false;
+  const vi = {
+    cardGroups: { left: [0, 1], right: [2, 3] },
+    playerConnected: (slot) => slot !== 3,
+    enemyRanges: (slot, tick) => (slot === 2 && tick >= 100 && tick < 200 ? [{ start_tick: 100, end_tick: 200 }] : []),
+  };
+  const gate = exportSceneInputs(s, vi).radarPresence;
+  assert.equal(gate(0, 50), true, 'shown team (ct) is drawn');
+  assert.equal(gate(2, 50), false, 'hidden team with no enemy sight is not drawn');
+  assert.equal(gate(2, 150), true, 'hidden team inside an enemy sight range is drawn');
+  assert.equal(gate(3, 150), false, 'the card presence rule still applies');
+  s.visibility.teams.t = true;
+  assert.equal(exportSceneInputs(s, vi).radarPresence(2, 50), true, 'both shown: the card rule alone');
+});
+
+test('per-team and per-player voice map onto the mixer: default is the bucket, a team mute mutes its players', () => {
+  const s = settings({ players: undefined });
+  s.voice.players = { 765: { level: 0.8, muted: false }, 7: { level: 0.8, muted: false } };
+  const teamOf = new Map([['765', 'ct'], ['7', 't']]);
+  const a = exportAudioSettings(s, { rounds: [], players: ['765', '7'], teamOf });
+  assert.equal(a.voice.levels.get('765'), 1, 'default levels are unity');
+  assert.equal(a.voice.muted.size, 0);
+  s.voice.teams.t = { level: 0.4, muted: true };
+  s.voice.players['765'] = { level: 0.4, muted: false };
+  const b = exportAudioSettings(s, { rounds: [], players: ['765', '7'], teamOf });
+  assert.equal(b.voice.levels.get('765'), 0.5, 'player 0.4 over the 0.8 default');
+  assert.equal(b.voice.levels.get('7'), 0.5, 'team 0.4 over the 0.8 default');
+  assert.deepEqual([...b.voice.muted], ['7'], 'the muted team mutes its player');
 });
 
 test('exportAudioSettings maps volumes, mutes and the skip-freeze windows', () => {

@@ -81,9 +81,11 @@ const svelteCompile = (src, filename, out) => {
 svelteCompile(readFileSync('src/lib/components/Dialog.svelte', 'utf8'), 'Dialog.svelte', join(dir, 'dialog.js'));
 const abs = (rel) => pathToFileURL(rel).href;
 svelteCompile(readFileSync('src/lib/components/SoundBucketControl.svelte', 'utf8'), 'SoundBucketControl.svelte', join(dir, 'sound-bucket.js'));
+svelteCompile(readFileSync('src/lib/components/SubTabs.svelte', 'utf8'), 'SubTabs.svelte', join(dir, 'sub-tabs.js'));
 const evSrc = readFileSync('src/lib/components/ExportVideoDialog.svelte', 'utf8')
   .replace("import Dialog from './Dialog.svelte';", `import Dialog from '${abs(join(dir, 'dialog.js'))}';`)
   .replace("import SoundBucketControl from './SoundBucketControl.svelte';", `import SoundBucketControl from '${abs(join(dir, 'sound-bucket.js'))}';`)
+  .replace("import SubTabs from './SubTabs.svelte';", `import SubTabs from '${abs(join(dir, 'sub-tabs.js'))}';`)
   .replace("from '../strings/index.js'", `from '${abs('src/lib/strings/index.js')}'`)
   .replace("from '../replay/exportSettings.js'", `from '${abs('src/lib/replay/exportSettings.js')}'`);
 svelteCompile(evSrc, 'ExportVideoDialog.svelte', join(dir, 'export-video-bundle.js'));
@@ -136,10 +138,12 @@ const ROUNDS = [
 ];
 const dlgButton = (label) => $('.ev-body button').find((b) => b.textContent.trim() === label);
 // A sound row (the replay's SoundBucketControl) by bucket: its fader and its mute toggle.
-const volFader = (b) => document.querySelector(`#ev-vol-${b}`);
+const volFader = (b) => document.querySelector(b.startsWith("ev-") ? `#${b}` : `#ev-vol-${b}`);
 const volMute = (b) => volFader(b)?.closest('.rp-vol-row')?.querySelector('button') ?? null;
-const startBtn = () => dlgButton('Start export');
-const cancelBtn = () => dlgButton('Cancel');
+const startBtn = () => dlgButton('Export');
+const closeBtn = () => document.querySelector('.ev-close');
+const tabBtn = (label) => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === label);
+const panelOf = (label) => document.querySelector(`[role=tabpanel][aria-label="${label}"]`);
 const field = (labelText) => {
   const row = $('.ev-row').find((r) => r.querySelector('span')?.textContent.trim() === labelText);
   return row ? row.querySelector('input,select') : null;
@@ -184,13 +188,21 @@ check('end round defaults to the last counted round', field('End round')?.value 
 check('the round lists offer only the counted rounds 1..4', field('Start round')?.options.length === 4 && field('End round')?.options.length === 4);
 check('skip freeze defaults on', check1('Skip freeze time')?.checked === true);
 check('player cards default on', check1('Player cards')?.checked === true);
-check('camera defaults to Smart', field('Camera mode')?.value === 'smart');
 check('score and feed default on', check1('Score and timer')?.checked === true && check1('Kill feed')?.checked === true);
 check('chat and trails default off', check1('Chat')?.checked === false && check1('Player trails')?.checked === false);
+check('the drop layers default off (the live drop layers default off)', ['Guns', 'Utility', 'Kits'].every((l) => check1(l)?.checked === false));
+check('both teams are shown on the map by default', check1('Show Counter on the map')?.checked === true && check1('Show Terror on the map')?.checked === true);
+check('the team and player voice rows start at 80 and unmuted', volFader('ev-team-ct') && volFader('ev-team-ct').value === '80' && volFader('ev-player-111').value === '80' && volMute('ev-player-222')?.getAttribute('aria-pressed') === 'false');
 check('footsteps start muted (replay default)', volMute('footsteps')?.getAttribute('aria-pressed') === 'true' && volMute('footsteps')?.classList.contains('warn'));
 check('drops start muted (replay default)', volMute('drops')?.getAttribute('aria-pressed') === 'true');
 check('voice fader shows 80', volFader('voice')?.value === '80', volFader('voice')?.value);
-check('no follow slot field while smart', field('Player slot (0–9)') === null);
+check('the camera choice is gone (the export always renders smart)', !$('.ev-row').some((r) => r.querySelector('span')?.textContent.trim() === 'Camera mode'));
+check('the Cancel button is gone', dlgButton('Cancel') === undefined);
+check('the cancel sentence is gone', !panel().textContent.includes('Choose what the export WebM shows and plays.'));
+check('the X button closes the dialog and is top right', !!closeBtn() && closeBtn().getAttribute('aria-label') === 'Close');
+check('the Export button carries the export codicon', !!startBtn()?.querySelector('.codicon-export') && startBtn().textContent.trim() === 'Export');
+check('the tabs are General, Video and Audio', ['General', 'Video', 'Audio'].every((l) => !!tabBtn(l)));
+check('the player cards option sits in the on-screen layers group', check1('Player cards')?.closest('fieldset')?.querySelector('legend')?.textContent === 'On-screen layers');
 check('sound rows are labelled as the replay labels them', volFader('guns')?.getAttribute('aria-label') === 'Guns volume' && volMute('guns')?.getAttribute('aria-label') === 'Mute guns');
 check('no number fields remain for the volumes', $('.ev-vol').length === 0 && $('.ev-bucket').length === 0);
 hideDlg();
@@ -220,11 +232,15 @@ setCheck(check1('Skip freeze time'), false);
 setCheck(check1('Chat'), true);
 setCheck(check1('Player trails'), true);
 setCheck(check1('Player cards'), false);
-setSelect(field('Camera mode'), 'follow');
-await sleep();
-setNum(field('Player slot (0–9)'), 3);
+setCheck(check1('Guns'), true);
+setCheck(check1('Kits'), true);
+setCheck(check1('Show Terror on the map'), false);
 setNum(volFader('voice'), 35);
 click(volMute('guns'));
+setNum(volFader('ev-team-ct'), 40);
+click(volMute('ev-team-t'));
+setNum(volFader('ev-player-111'), 50);
+click(volMute('ev-player-222'));
 setSelect(field('Spatial audio'), 'off');
 await sleep();
 click(startBtn());
@@ -239,7 +255,11 @@ check('speed edit reaches the payload', got?.speed === 2);
 check('skip freeze off reaches the payload', got?.skipFreeze === false);
 check('player cards off reaches the payload', got?.playerCards === false);
 check('overlay chat and trails reach the payload', got?.overlays?.chat === true && got?.overlays?.trails === true);
-check('camera follow and slot reach the payload', got?.camera?.mode === 'follow' && got?.camera?.followSlot === 3, JSON.stringify(got?.camera));
+check('drop layers reach the payload', got?.overlays?.drops?.guns === true && got?.overlays?.drops?.kits === true && got?.overlays?.drops?.util === false);
+check('a hidden team reaches the payload', got?.visibility?.teams?.t === false && got?.visibility?.teams?.ct === true);
+check('team voice level 40 and player voice 50 reach the payload', got?.voice?.teams?.ct?.level === 0.4 && got?.voice?.players?.['111']?.level === 0.5);
+check('team and player mutes reach the payload', got?.voice?.teams?.t?.muted === true && got?.voice?.players?.['222']?.muted === true);
+check('no camera field in the payload', !('camera' in got));
 check('voice volume 35 reaches the payload as 0.35', got?.volume?.voice === 0.35, String(got?.volume?.voice));
 check('guns mute toggle reaches the payload', got?.muted?.guns === true);
 check('spatial audio reaches the payload', got?.spatialAudio === 'off');
@@ -250,25 +270,6 @@ console.log('E. invalid settings block Start and say why');
 const n0 = starts().length;
 showDlg(ROUNDS);
 await sleep();
-setSelect(field('Camera mode'), 'follow');
-await sleep();
-setNum(field('Player slot (0–9)'), '');
-await sleep();
-click(startBtn());
-await sleep();
-check('no start on a missing follow slot', starts().length === n0);
-check('the follow-slot message names the slot', panel().textContent.includes('Choose a player slot between 0 and 9 to follow.'));
-check('dialog stays open on a validation error', isOpen());
-setNum(field('Player slot (0–9)'), 12);
-await sleep();
-click(startBtn());
-await sleep();
-check('an out-of-range slot also blocks Start', starts().length === n0 && isOpen());
-setNum(field('Player slot (0–9)'), 0);
-await sleep();
-click(startBtn());
-await sleep();
-check('a slot of 0 is valid and starts', starts().length === n0 + 1);
 showDlg(ROUNDS);
 await sleep();
 setSelect(field('Start round'), 3);
@@ -276,8 +277,9 @@ setSelect(field('End round'), 2);
 await sleep();
 click(startBtn());
 await sleep();
-check('an end round before the start round blocks Start', starts().length === n0 + 1 && isOpen());
+check('an end round before the start round blocks Export', starts().length === n0 && isOpen());
 check('the order message names the rounds', panel().textContent.includes('Choose an end round that is not before the start round.'));
+check('the error is shown above the tabs', !!panel().querySelector('[role=alert]'));
 hideDlg();
 await sleep();
 
@@ -289,22 +291,33 @@ check('fps is back to 30 on reopen', field('Frame rate')?.value === '30');
 check('start round is back to the first round', field('Start round')?.value === '1');
 check('the voice fader is back to 80', volFader('voice')?.value === '80');
 check('guns is unmuted again on reopen', volMute('guns')?.getAttribute('aria-pressed') === 'false');
-check('camera is back to Smart', field('Camera mode')?.value === 'smart');
+check('the drop layers are back to off', check1('Guns')?.checked === false);
+check('the hidden team is shown again', check1('Show Terror on the map')?.checked === true);
 
 // ---------------------------------------------------------------------------
-console.log('G. Cancel and Escape close without starting');
+console.log('G. the X button and Escape close without starting');
 const n1 = starts().length;
 setSelect(field('Frame rate'), 60);
-click(cancelBtn());
+click(closeBtn());
 await sleep();
-check('Cancel closes', !isOpen());
-check('Cancel does not start', starts().length === n1);
+check('the X button closes', !isOpen());
+check('the X button does not start', starts().length === n1);
 showDlg(ROUNDS);
 await sleep();
 key(panel(), 'Escape');
 await sleep();
 check('Escape closes', !isOpen());
 check('Escape does not start', starts().length === n1);
+showDlg(ROUNDS);
+await sleep();
+click(tabBtn('Audio'));
+await sleep();
+check('the Audio tab shows its panel', !panelOf('Audio').hidden && panelOf('Video').hidden);
+click(tabBtn('General'));
+await sleep();
+check('the General tab shows its panel', !panelOf('General').hidden && panelOf('Audio').hidden);
+click(closeBtn());
+await sleep();
 
 // ---------------------------------------------------------------------------
 console.log('H. the dialog starts no rendering itself');
@@ -324,7 +337,7 @@ await sleep();
 setSelect(field('Frame rate'), 60);
 await sleep();
 check('a later edit does not rewrite an earlier payload', captured.fps === 30);
-click(cancelBtn());
+click(closeBtn());
 await sleep();
 
 if (errors.length) failures += errors.length;

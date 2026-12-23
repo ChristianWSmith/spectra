@@ -1,22 +1,33 @@
 <script>
   // ExportVideoDialog — the "Export video" settings popup. It edits one
   // export settings object (lib/replay/exportSettings.js) and calls
-  // onStart(settings) with a copy when the user presses Start. It NEVER
+  // onStart(settings) with a copy when the user presses Export. It NEVER
   // renders or encodes anything itself: the export driver owns that.
   //
   // Export settings are not read from the live replay view. Each open starts
-  // from defaultExportSettings({ rounds }): the interval is the whole match
-  // (first to last counted round). The interval is a range of ROUNDS; the
-  // export host converts it to game ticks (exportSettings roundIntervalTicks).
+  // from defaultExportSettings({ rounds, players }): the interval is the whole
+  // match (first to last counted round), every team is shown, and the voice
+  // levels are the defaults. The export always renders the smart camera.
+  //
+  // The popup is tabbed (SubTabs, the app's second-level tab strip):
+  //   General  Interval, Playback
+  //   Video    Output, On-screen layers (score, feed, chat, trails, player
+  //            cards, drops, team visibility)
+  //   Audio    Sound (spatial audio, the sound buckets), Team voice, Player voice
+  // All three panels stay mounted (hidden attribute), so each open resets the
+  // whole form at once and the tabs only change what is shown.
   //
   // Props:
   //   open      boolean — the dialog is shown while true.
   //   rounds    the replay's round rows (the match's rounds, lib/rounds.js).
+  //   roster    [{ steamId, name, team: 'ct' | 't' | null }] — the match's players.
+  //   teamNames { ct, t } — the live team names (the card column headers).
   //   onStart   (settings) => void — called with the validated settings copy.
-  //   onClose   () => void — Cancel, Escape, or a backdrop click.
+  //   onClose   () => void — the X button, Escape, or a backdrop click.
   import { untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import SoundBucketControl from './SoundBucketControl.svelte';
+  import SubTabs from './SubTabs.svelte';
   import * as S from '../strings/index.js';
   import {
     defaultExportSettings,
@@ -24,28 +35,52 @@
     exportRoundNumbers,
     EXPORT_FPS,
     EXPORT_SPEEDS,
-    EXPORT_CAMERA_MODES,
     EXPORT_AUDIO_BUCKETS,
+    EXPORT_DROP_KINDS,
+    EXPORT_TEAMS,
   } from '../replay/exportSettings.js';
 
-  let { open = false, rounds = null, onStart = () => {}, onClose = () => {} } = $props();
+  let {
+    open = false,
+    rounds = null,
+    roster = [],
+    teamNames = { ct: 'CT', t: 'T' },
+    onStart = () => {},
+    onClose = () => {},
+  } = $props();
 
   let settings = $state(defaultExportSettings());
   let errorKeys = $state([]);
+  let tab = $state('general');
 
   // Each open resets to the defaults (never to the previous edit or the live
-  // view). Reads of rounds are untracked: only the open transition resets.
+  // view). Reads of rounds and roster are untracked: only the open transition resets.
   $effect.pre(() => {
     if (!open) return;
     untrack(() => {
-      settings = defaultExportSettings({ rounds });
+      settings = defaultExportSettings({ rounds, players: roster });
       errorKeys = [];
+      tab = 'general';
     });
   });
 
   const roundNumbers = $derived(exportRoundNumbers(rounds));
-  const cameraMode = $derived(settings.camera.mode);
   const roundLabel = (n) => S.exportVideo.roundOption.replace('{n}', String(n));
+  const tabItems = $derived([
+    { id: 'general', label: S.exportVideo.tabGeneral },
+    { id: 'video', label: S.exportVideo.tabVideo },
+    { id: 'audio', label: S.exportVideo.tabAudio },
+  ]);
+
+  // Team order for the voice and visibility rows: CT, then T.
+  const teamLabel = (team) => (team === 'ct' ? teamNames.ct : teamNames.t);
+  // Player rows, grouped by team (CT first); a player in neither column is last.
+  const playerRows = $derived(
+    [...roster].sort((a, b) => {
+      const rank = (r) => (r.team === 'ct' ? 0 : r.team === 't' ? 1 : 2);
+      return rank(a) - rank(b);
+    }),
+  );
 
   // Validation codes become catalog messages (deduplicated, in order).
   function messageKeysFor(errors) {
@@ -59,7 +94,6 @@
         else if (code === 'range') add('errorIntervalRange');
         else add('errorInterval');
       }
-      else if (field === 'camera.followSlot') add('errorFollowSlot');
       else if (field === 'fps') add('errorFps');
       else if (field === 'resolution') add('errorResolution');
       else add('errorGeneric');
@@ -68,7 +102,7 @@
   }
 
   function start() {
-    const errors = validateExportSettings(settings, { rounds });
+    const errors = validateExportSettings(settings, { rounds, players: roster });
     if (errors.length) {
       errorKeys = messageKeysFor(errors);
       return;
@@ -77,19 +111,30 @@
     onStart($state.snapshot(settings));
   }
 
-  // The sound rows are the replay's own SoundBucketControl rows, with the
-  // replay's catalog strings, so the labels and the mute titles match the live
-  // volume popover. The fader stores 0..1 from its 0..100 position.
-  function setVolume(bucket, e) {
+  // A fader stores 0..1 from its 0..100 position.
+  function levelFrom(e) {
     const n = Number(e.currentTarget.value);
-    if (!Number.isFinite(n)) return;
-    settings.volume[bucket] = Math.min(100, Math.max(0, n)) / 100;
+    if (!Number.isFinite(n)) return null;
+    return Math.min(100, Math.max(0, n)) / 100;
   }
-
+  function setVolume(bucket, e) {
+    const v = levelFrom(e);
+    if (v !== null) settings.volume[bucket] = v;
+  }
   function toggleMute(bucket) {
     settings.muted[bucket] = !settings.muted[bucket];
   }
+  function setEntryLevel(entry, e) {
+    const v = levelFrom(e);
+    if (v !== null) entry.level = v;
+  }
+  function toggleEntryMute(entry) {
+    entry.muted = !entry.muted;
+  }
 
+  // The sound rows are the replay's own SoundBucketControl rows, with the
+  // replay's catalog strings, so the labels and the mute titles match the live
+  // volume popover.
   const bucketStrings = {
     voice: {
       label: S.replay.volVoiceLabel,
@@ -141,14 +186,23 @@
       unmuteTitle: S.replay.unmuteDrops,
     },
   };
-  const cameraLabel = { smart: () => S.exportVideo.cameraSmart, free: () => S.exportVideo.cameraFree, follow: () => S.exportVideo.cameraFollow };
+  // The drop layers' labels (the live drop popover's names).
+  const dropLabel = { guns: () => S.exportVideo.dropGuns, util: () => S.exportVideo.dropUtil, kits: () => S.exportVideo.dropKits };
   const fpsLabel = { 30: () => S.exportVideo.fps30, 60: () => S.exportVideo.fps60 };
+  // The voice rows reuse the live voice popover's strings (VoicePopover).
+  const voiceAria = (name) => S.fill(S.replay.voiceSliderAria, { name });
+  const voiceMuteAria = (name) => S.fill(S.replay.voiceMuteAria, { name });
+  const voiceUnmuteAria = (name) => S.fill(S.replay.voiceUnmuteAria, { name });
 </script>
 
 <Dialog {open} label={S.exportVideo.dialogLabel} panelClass="ev-prompt" {onClose}>
   <div class="ev-body">
-    <h2 class="ev-title">{S.exportVideo.dialogTitle}</h2>
-    <p class="muted ev-intro">{S.exportVideo.dialogIntro}</p>
+    <div class="ev-head">
+      <h2 class="ev-title">{S.exportVideo.dialogTitle}</h2>
+      <button class="btn small ghost ev-close" aria-label={S.exportVideo.close} title={S.exportVideo.close} onclick={onClose}
+        ><span class="codicon codicon-close" aria-hidden="true"></span></button
+      >
+    </div>
 
     {#if errorKeys.length}
       <div class="ev-errors" role="alert">
@@ -161,123 +215,164 @@
       </div>
     {/if}
 
-    <fieldset class="ev-group">
-      <legend>{S.exportVideo.sectionOutput}</legend>
-      <label class="ev-row">
-        <span>{S.exportVideo.resolutionLabel}</span>
-        <select class="input" bind:value={settings.resolution}>
-          <option value="720p">{S.exportVideo.resolution720}</option>
-          <option value="1080p">{S.exportVideo.resolution1080}</option>
-        </select>
-      </label>
-      <label class="ev-row">
-        <span>{S.exportVideo.fpsLabel}</span>
-        <select class="input" bind:value={settings.fps}>
-          {#each EXPORT_FPS as f (f)}
-            <option value={f}>{fpsLabel[f]()}</option>
-          {/each}
-        </select>
-      </label>
-    </fieldset>
+    <SubTabs items={tabItems} selected={tab} label={S.exportVideo.tabsLabel} onselect={(id) => (tab = id)} />
 
-    <fieldset class="ev-group">
-      <legend>{S.exportVideo.sectionInterval}</legend>
-      <p class="muted ev-hint">{S.exportVideo.intervalHint}</p>
-      <label class="ev-row">
-        <span>{S.exportVideo.intervalStartLabel}</span>
-        <select class="input" bind:value={settings.interval.startRound}>
-          {#each roundNumbers as n (n)}
-            <option value={n}>{roundLabel(n)}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="ev-row">
-        <span>{S.exportVideo.intervalEndLabel}</span>
-        <select class="input" bind:value={settings.interval.endRound}>
-          {#each roundNumbers as n (n)}
-            <option value={n}>{roundLabel(n)}</option>
-          {/each}
-        </select>
-      </label>
-    </fieldset>
-
-    <fieldset class="ev-group">
-      <legend>{S.exportVideo.sectionPlayback}</legend>
-      <label class="ev-row">
-        <span>{S.exportVideo.speedLabel}</span>
-        <select class="input" bind:value={settings.speed}>
-          {#each EXPORT_SPEEDS as s (s)}
-            <option value={s}>{s}×</option>
-          {/each}
-        </select>
-      </label>
-      <label class="ev-check">
-        <input type="checkbox" bind:checked={settings.skipFreeze} />
-        <span>{S.exportVideo.skipFreezeLabel}</span>
-      </label>
-      <p class="muted ev-hint">{S.exportVideo.skipFreezeHint}</p>
-      <label class="ev-check">
-        <input type="checkbox" bind:checked={settings.playerCards} />
-        <span>{S.exportVideo.playerCardsLabel}</span>
-      </label>
-      <p class="muted ev-hint">{S.exportVideo.playerCardsHint}</p>
-    </fieldset>
-
-    <fieldset class="ev-group">
-      <legend>{S.exportVideo.sectionCamera}</legend>
-      <label class="ev-row">
-        <span>{S.exportVideo.cameraLabel}</span>
-        <select class="input" bind:value={settings.camera.mode}>
-          {#each EXPORT_CAMERA_MODES as m (m)}
-            <option value={m}>{cameraLabel[m]()}</option>
-          {/each}
-        </select>
-      </label>
-      {#if cameraMode === 'follow'}
+    <div role="tabpanel" aria-label={S.exportVideo.tabGeneral} hidden={tab !== 'general'}>
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionInterval}</legend>
+        <p class="muted ev-hint">{S.exportVideo.intervalHint}</p>
         <label class="ev-row">
-          <span>{S.exportVideo.followSlotLabel}</span>
-          <input class="input mono" type="number" min="0" max="9" step="1" bind:value={settings.camera.followSlot} />
+          <span>{S.exportVideo.intervalStartLabel}</span>
+          <select class="input" bind:value={settings.interval.startRound}>
+            {#each roundNumbers as n (n)}
+              <option value={n}>{roundLabel(n)}</option>
+            {/each}
+          </select>
         </label>
-      {/if}
-    </fieldset>
+        <label class="ev-row">
+          <span>{S.exportVideo.intervalEndLabel}</span>
+          <select class="input" bind:value={settings.interval.endRound}>
+            {#each roundNumbers as n (n)}
+              <option value={n}>{roundLabel(n)}</option>
+            {/each}
+          </select>
+        </label>
+      </fieldset>
 
-    <fieldset class="ev-group">
-      <legend>{S.exportVideo.sectionOverlays}</legend>
-      <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.score} /><span>{S.exportVideo.overlayScore}</span></label>
-      <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.feed} /><span>{S.exportVideo.overlayFeed}</span></label>
-      <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.chat} /><span>{S.exportVideo.overlayChat}</span></label>
-      <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.trails} /><span>{S.exportVideo.overlayTrails}</span></label>
-    </fieldset>
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionPlayback}</legend>
+        <label class="ev-row">
+          <span>{S.exportVideo.speedLabel}</span>
+          <select class="input" bind:value={settings.speed}>
+            {#each EXPORT_SPEEDS as s (s)}
+              <option value={s}>{s}×</option>
+            {/each}
+          </select>
+        </label>
+        <label class="ev-check">
+          <input type="checkbox" bind:checked={settings.skipFreeze} />
+          <span>{S.exportVideo.skipFreezeLabel}</span>
+        </label>
+        <p class="muted ev-hint">{S.exportVideo.skipFreezeHint}</p>
+      </fieldset>
+    </div>
 
-    <fieldset class="ev-group">
-      <legend>{S.exportVideo.sectionAudio}</legend>
-      <label class="ev-row">
-        <span>{S.exportVideo.audioSpatialLabel}</span>
-        <select class="input" bind:value={settings.spatialAudio}>
-          <option value="off">{S.exportVideo.spatialOff}</option>
-          <option value="attenuated">{S.exportVideo.spatialAttenuated}</option>
-        </select>
-      </label>
-      {#each EXPORT_AUDIO_BUCKETS as b (b)}
-        <SoundBucketControl
-          id={`ev-vol-${b}`}
-          label={bucketStrings[b].label}
-          value={Math.round(settings.volume[b] * 100)}
-          muted={settings.muted[b]}
-          rangeAria={bucketStrings[b].rangeAria}
-          muteAria={bucketStrings[b].muteAria}
-          muteTitle={bucketStrings[b].muteTitle}
-          unmuteTitle={bucketStrings[b].unmuteTitle}
-          onInput={(e) => setVolume(b, e)}
-          onToggleMute={() => toggleMute(b)}
-        />
-      {/each}
-    </fieldset>
+    <div role="tabpanel" aria-label={S.exportVideo.tabVideo} hidden={tab !== 'video'}>
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionOutput}</legend>
+        <label class="ev-row">
+          <span>{S.exportVideo.resolutionLabel}</span>
+          <select class="input" bind:value={settings.resolution}>
+            <option value="720p">{S.exportVideo.resolution720}</option>
+            <option value="1080p">{S.exportVideo.resolution1080}</option>
+          </select>
+        </label>
+        <label class="ev-row">
+          <span>{S.exportVideo.fpsLabel}</span>
+          <select class="input" bind:value={settings.fps}>
+            {#each EXPORT_FPS as f (f)}
+              <option value={f}>{fpsLabel[f]()}</option>
+            {/each}
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionOverlays}</legend>
+        <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.score} /><span>{S.exportVideo.overlayScore}</span></label>
+        <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.feed} /><span>{S.exportVideo.overlayFeed}</span></label>
+        <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.chat} /><span>{S.exportVideo.overlayChat}</span></label>
+        <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.trails} /><span>{S.exportVideo.overlayTrails}</span></label>
+        <label class="ev-check"><input type="checkbox" bind:checked={settings.playerCards} /><span>{S.exportVideo.playerCardsLabel}</span></label>
+        <p class="muted ev-hint">{S.exportVideo.playerCardsHint}</p>
+        <p class="ev-sublabel">{S.exportVideo.overlayDropsLabel}</p>
+        {#each EXPORT_DROP_KINDS as k (k)}
+          <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.drops[k]} /><span>{dropLabel[k]()}</span></label>
+        {/each}
+      </fieldset>
+
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionVisibility}</legend>
+        {#each EXPORT_TEAMS as t (t)}
+          <label class="ev-check">
+            <input type="checkbox" bind:checked={settings.visibility.teams[t]} />
+            <span>{S.fill(S.exportVideo.teamShownLabel, { name: teamLabel(t) })}</span>
+          </label>
+        {/each}
+        <p class="muted ev-hint">{S.exportVideo.teamVisibilityHint}</p>
+      </fieldset>
+    </div>
+
+    <div role="tabpanel" aria-label={S.exportVideo.tabAudio} hidden={tab !== 'audio'}>
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionAudio}</legend>
+        <label class="ev-row">
+          <span>{S.exportVideo.audioSpatialLabel}</span>
+          <select class="input" bind:value={settings.spatialAudio}>
+            <option value="off">{S.exportVideo.spatialOff}</option>
+            <option value="attenuated">{S.exportVideo.spatialAttenuated}</option>
+          </select>
+        </label>
+        {#each EXPORT_AUDIO_BUCKETS as b (b)}
+          <SoundBucketControl
+            id={`ev-vol-${b}`}
+            label={bucketStrings[b].label}
+            value={Math.round(settings.volume[b] * 100)}
+            muted={settings.muted[b]}
+            rangeAria={bucketStrings[b].rangeAria}
+            muteAria={bucketStrings[b].muteAria}
+            muteTitle={bucketStrings[b].muteTitle}
+            unmuteTitle={bucketStrings[b].unmuteTitle}
+            onInput={(e) => setVolume(b, e)}
+            onToggleMute={() => toggleMute(b)}
+          />
+        {/each}
+      </fieldset>
+
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionTeamVoice}</legend>
+        {#each EXPORT_TEAMS as t (t)}
+          {@const entry = settings.voice.teams[t]}
+          <SoundBucketControl
+            id={`ev-team-${t}`}
+            label={teamLabel(t)}
+            value={Math.round(entry.level * 100)}
+            muted={entry.muted}
+            rangeAria={voiceAria(teamLabel(t))}
+            muteAria={voiceMuteAria(teamLabel(t))}
+            muteTitle={voiceMuteAria(teamLabel(t))}
+            unmuteTitle={voiceUnmuteAria(teamLabel(t))}
+            onInput={(e) => setEntryLevel(entry, e)}
+            onToggleMute={() => toggleEntryMute(entry)}
+          />
+        {/each}
+      </fieldset>
+
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionPlayerVoice}</legend>
+        {#each playerRows as r (r.steamId)}
+          {#if settings.voice.players[r.steamId]}
+            {@const entry = settings.voice.players[r.steamId]}
+            <SoundBucketControl
+              id={`ev-player-${r.steamId}`}
+              label={r.name}
+              value={Math.round(entry.level * 100)}
+              muted={entry.muted}
+              rangeAria={voiceAria(r.name)}
+              muteAria={voiceMuteAria(r.name)}
+              muteTitle={voiceMuteAria(r.name)}
+              unmuteTitle={voiceUnmuteAria(r.name)}
+              onInput={(e) => setEntryLevel(entry, e)}
+              onToggleMute={() => toggleEntryMute(entry)}
+            />
+          {/if}
+        {/each}
+      </fieldset>
+    </div>
 
     <div class="toolbar ev-actions">
       <span class="spacer"></span>
-      <button class="btn" onclick={onClose}>{S.exportVideo.cancel}</button>
-      <button class="btn primary" onclick={start}>{S.exportVideo.start}</button>
+      <button class="btn primary" onclick={start}><span class="codicon codicon-export" aria-hidden="true"></span> {S.exportVideo.start}</button>
     </div>
   </div>
 </Dialog>
@@ -291,14 +386,26 @@
     overflow-y: auto;
     padding: 18px 20px;
   }
+  .ev-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
   .ev-title {
     margin: 0 0 6px;
     font-size: 1.1em;
   }
-  .ev-intro,
+  .ev-close {
+    margin-left: auto;
+  }
   .ev-hint {
     margin: 4px 0 8px;
     line-height: 1.45;
+  }
+  .ev-sublabel {
+    margin: 10px 0 2px;
+    font-weight: 600;
   }
   .ev-group {
     margin: 12px 0 0;

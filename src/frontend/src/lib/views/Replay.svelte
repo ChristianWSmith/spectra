@@ -1296,8 +1296,26 @@ import { copyText as copyClipboard } from '../clipboard.js';
       speakIdx,
       cardIcons: iconMap,
       cardIconURLs: iconUrls,
+      // The export's radar gate for a hidden team: the enemy-visibility ranges of
+      // the slot's player at the tick (the live radarPresence reads the same).
+      enemyRanges: (slot, tick) => {
+        const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
+        return sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
+      },
     };
   }
+
+  // The export popup's roster: one voice row per player, and the column each
+  // player stands in (the live card columns: left = CT, right = T).
+  const exportRoster = $derived(
+    players
+      .map((p, slot) => ({
+        steamId: p && p.steamId != null ? String(p.steamId) : '',
+        name: (p && p.name) || `slot ${slot}`,
+        team: cardGroups.left.includes(slot) ? 'ct' : cardGroups.right.includes(slot) ? 't' : null,
+      }))
+      .filter((r) => r.steamId),
+  );
 
   function exportRequest(settings) {
     return {
@@ -5291,6 +5309,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
 <ExportVideoDialog
   open={exportOpen}
   {rounds}
+  roster={exportRoster}
+  teamNames={{ ct: leftTeamName, t: rightTeamName }}
   onStart={onExportStart}
   onClose={() => (exportOpen = false)}
 />
