@@ -157,9 +157,22 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
   assert.equal(gates.length, 5, `all five draw paths must gate on slotPresence (${gates.length})`);
   const camGates = rsrc.match(/cameraPresence && !cameraPresence\(slot, [^)]+\)/g) || [];
   assert.equal(camGates.length, 1, `the smart camera framing must gate on cameraPresence (${camGates.length})`);
+  // The camera gate moved out of Replay.svelte with the shared scene factory
+  // (15e7fd76): the view passes playerConnected in the scene inputs, and
+  // scene.js (the one place live view and export build the renderer) pushes
+  // it as the camera gate.
   assert.ok(
-    /setCameraPresence\(playerConnected\)/.test(view),
+    /\bplayerConnected,/.test(view),
+    'the view must hand playerConnected (the card rule) to the scene inputs',
+  );
+  const scene = read('scene.js');
+  assert.ok(
+    /renderer\.setCameraPresence\(inputs\.playerConnected\)/.test(scene),
     'the camera gate must be the card rule playerConnected, never radarPresence',
+  );
+  assert.ok(
+    !/setCameraPresence\(\s*radarPresence/.test(scene) && !/setCameraPresence\(\s*radarPresence/.test(view),
+    'the camera gate must never be radarPresence',
   );
 });
 
