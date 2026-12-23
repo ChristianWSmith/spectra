@@ -160,6 +160,7 @@
   import HelpButton from '../components/HelpButton.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
+  import SoundBucketControl from '../components/SoundBucketControl.svelte';
 import { copyText as copyClipboard } from '../clipboard.js';
 
   // active — App's keep-alive activation flag: false while this instance
@@ -1239,22 +1240,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let confirmDlg = $state(null);
 
   // --- Export video (settings popup; see components/ExportVideoDialog.svelte) ---
-  // The popup takes its default interval from the loop range (frames → ticks)
-  // or else the current round's span. Export settings are never read from the
-  // live view's toggles; only these two defaults come from it.
+  // The popup offers the match's rounds as the interval (first to last round
+  // by default). Export settings are never read from the live view: the rounds
+  // are the match's facts, not a view toggle.
   let exportOpen = $state(false);
-  const exportLoopTicks = $derived.by(() => {
-    if (!data || !data.ticks || uiLoopFrom < 0 || uiLoopTo < uiLoopFrom) return null;
-    const a = data.ticks[uiLoopFrom];
-    const b = data.ticks[uiLoopTo];
-    return Number.isFinite(a) && Number.isFinite(b) && b > a ? { startTick: a, endTick: b } : null;
-  });
-  const exportSpanTicks = $derived.by(() => {
-    const r = roundAtTick(rounds, uiTick);
-    return r && Number.isFinite(r.startTick) && Number.isFinite(r.endTick) && r.endTick > r.startTick
-      ? { startTick: r.startTick, endTick: r.endTick }
-      : null;
-  });
   // The sound decode budget for an export: the replay's load gate uses 8 s, a
   // whole render's sounds get longer before the first audio block.
   const EXPORT_DECODE_TIMEOUT_MS = 120000;
@@ -4700,169 +4689,98 @@ import { copyText as copyClipboard } from '../clipboard.js';
             >
             <Popover open={volOpen} preload anchor={volAnchor} onClose={() => (volOpen = false)}>
               <div class="rp-pop rp-vol-pop" role="group" aria-label={S.replay.volumeAria}>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-voice">{S.replay.volVoiceLabel}</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-voice"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiVoiceVol * 100)}
-                    disabled={!voicePresence || !voicePresence.hasVoice}
-                    oninput={(e) => onVolInput('voice', e)}
-                    onchange={() => onVolChange('voice')}
-                    aria-label={S.replay.volVoiceAria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiVoiceMutedAll}
-                    aria-pressed={uiVoiceMutedAll}
-                    aria-label={S.replay.muteVoice}
-                    title={uiVoiceMutedAll ? S.replay.unmuteVoice : S.replay.muteVoice}
-                    disabled={!voicePresence || !voicePresence.hasVoice}
-                    onclick={toggleVoiceMuteAll}
-                    ><span class="codicon {uiVoiceMutedAll ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-guns">{S.replay.volGunsLabel}</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-guns"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiGunsVol * 100)}
-                    oninput={(e) => onVolInput('guns', e)}
-                    onchange={() => onVolChange('guns')}
-                    aria-label={S.replay.volGunsAria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiGunsMuted}
-                    aria-pressed={uiGunsMuted}
-                    aria-label={S.replay.muteGuns}
-                    title={uiGunsMuted ? S.replay.unmuteGuns : S.replay.muteGuns}
-                    onclick={toggleGunsMute}
-                    ><span class="codicon {uiGunsMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-utility">{S.replay.volUtilityLabel}</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-utility"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiUtilVol * 100)}
-                    oninput={(e) => onVolInput('utility', e)}
-                    onchange={() => onVolChange('utility')}
-                    aria-label={S.replay.volUtilityAria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiUtilMuted}
-                    aria-pressed={uiUtilMuted}
-                    aria-label={S.replay.muteUtility}
-                    title={uiUtilMuted ? S.replay.unmuteUtility : S.replay.muteUtility}
-                    onclick={toggleUtilMute}
-                    ><span class="codicon {uiUtilMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-c4">C4</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-c4"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiC4Vol * 100)}
-                    oninput={(e) => onVolInput('c4', e)}
-                    onchange={() => onVolChange('c4')}
-                    aria-label={S.replay.volC4Aria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiC4Muted}
-                    aria-pressed={uiC4Muted}
-                    aria-label={S.replay.muteC4Aria}
-                    title={uiC4Muted ? S.replay.unmuteC4 : S.replay.muteC4}
-                    onclick={toggleC4Mute}
-                    ><span class="codicon {uiC4Muted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-announcer">{S.replay.volAnnouncerLabel}</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-announcer"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiAnnouncerVol * 100)}
-                    oninput={(e) => onVolInput('announcer', e)}
-                    onchange={() => onVolChange('announcer')}
-                    aria-label={S.replay.volAnnouncerAria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiAnnouncerMuted}
-                    aria-pressed={uiAnnouncerMuted}
-                    aria-label={S.replay.muteAnnouncer}
-                    title={uiAnnouncerMuted ? S.replay.unmuteAnnouncer : S.replay.muteAnnouncer}
-                    onclick={toggleAnnouncerMute}
-                    ><span class="codicon {uiAnnouncerMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-footsteps">{S.replay.volFootstepsLabel}</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-footsteps"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiStepsVol * 100)}
-                    oninput={(e) => onVolInput('footsteps', e)}
-                    onchange={() => onVolChange('footsteps')}
-                    aria-label={S.replay.volFootstepsAria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiStepsMuted}
-                    aria-pressed={uiStepsMuted}
-                    aria-label={S.replay.muteFootsteps}
-                    title={uiStepsMuted ? S.replay.unmuteFootsteps : S.replay.muteFootsteps}
-                    onclick={toggleStepsMute}
-                    ><span class="codicon {uiStepsMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
-                <div class="rp-vol-row">
-                  <label class="field-label" for="rp-vol-drops">{S.replay.volDropsLabel}</label>
-                  <input
-                    class="rp-vol-range"
-                    id="rp-vol-drops"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={Math.round(uiDropsVol * 100)}
-                    oninput={(e) => onVolInput('drops', e)}
-                    onchange={() => onVolChange('drops')}
-                    aria-label={S.replay.volDropsAria}
-                  />
-                  <button
-                    class="btn small"
-                    class:warn={uiDropsMuted}
-                    aria-pressed={uiDropsMuted}
-                    aria-label={S.replay.muteDrops}
-                    title={uiDropsMuted ? S.replay.unmuteDrops : S.replay.muteDrops}
-                    onclick={toggleDropsMute}
-                    ><span class="codicon {uiDropsMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
-                  >
-                </div>
+                <SoundBucketControl
+                  id="rp-vol-voice"
+                  label={S.replay.volVoiceLabel}
+                  value={Math.round(uiVoiceVol * 100)}
+                  muted={uiVoiceMutedAll}
+                  disabled={!voicePresence || !voicePresence.hasVoice}
+                  rangeAria={S.replay.volVoiceAria}
+                  muteAria={S.replay.muteVoice}
+                  muteTitle={S.replay.muteVoice}
+                  unmuteTitle={S.replay.unmuteVoice}
+                  onInput={(e) => onVolInput('voice', e)}
+                  onChange={() => onVolChange('voice')}
+                  onToggleMute={toggleVoiceMuteAll}
+                />
+                <SoundBucketControl
+                  id="rp-vol-guns"
+                  label={S.replay.volGunsLabel}
+                  value={Math.round(uiGunsVol * 100)}
+                  muted={uiGunsMuted}
+                  rangeAria={S.replay.volGunsAria}
+                  muteAria={S.replay.muteGuns}
+                  muteTitle={S.replay.muteGuns}
+                  unmuteTitle={S.replay.unmuteGuns}
+                  onInput={(e) => onVolInput('guns', e)}
+                  onChange={() => onVolChange('guns')}
+                  onToggleMute={toggleGunsMute}
+                />
+                <SoundBucketControl
+                  id="rp-vol-utility"
+                  label={S.replay.volUtilityLabel}
+                  value={Math.round(uiUtilVol * 100)}
+                  muted={uiUtilMuted}
+                  rangeAria={S.replay.volUtilityAria}
+                  muteAria={S.replay.muteUtility}
+                  muteTitle={S.replay.muteUtility}
+                  unmuteTitle={S.replay.unmuteUtility}
+                  onInput={(e) => onVolInput('utility', e)}
+                  onChange={() => onVolChange('utility')}
+                  onToggleMute={toggleUtilMute}
+                />
+                <SoundBucketControl
+                  id="rp-vol-c4"
+                  label="C4"
+                  value={Math.round(uiC4Vol * 100)}
+                  muted={uiC4Muted}
+                  rangeAria={S.replay.volC4Aria}
+                  muteAria={S.replay.muteC4Aria}
+                  muteTitle={S.replay.muteC4}
+                  unmuteTitle={S.replay.unmuteC4}
+                  onInput={(e) => onVolInput('c4', e)}
+                  onChange={() => onVolChange('c4')}
+                  onToggleMute={toggleC4Mute}
+                />
+                <SoundBucketControl
+                  id="rp-vol-announcer"
+                  label={S.replay.volAnnouncerLabel}
+                  value={Math.round(uiAnnouncerVol * 100)}
+                  muted={uiAnnouncerMuted}
+                  rangeAria={S.replay.volAnnouncerAria}
+                  muteAria={S.replay.muteAnnouncer}
+                  muteTitle={S.replay.muteAnnouncer}
+                  unmuteTitle={S.replay.unmuteAnnouncer}
+                  onInput={(e) => onVolInput('announcer', e)}
+                  onChange={() => onVolChange('announcer')}
+                  onToggleMute={toggleAnnouncerMute}
+                />
+                <SoundBucketControl
+                  id="rp-vol-footsteps"
+                  label={S.replay.volFootstepsLabel}
+                  value={Math.round(uiStepsVol * 100)}
+                  muted={uiStepsMuted}
+                  rangeAria={S.replay.volFootstepsAria}
+                  muteAria={S.replay.muteFootsteps}
+                  muteTitle={S.replay.muteFootsteps}
+                  unmuteTitle={S.replay.unmuteFootsteps}
+                  onInput={(e) => onVolInput('footsteps', e)}
+                  onChange={() => onVolChange('footsteps')}
+                  onToggleMute={toggleStepsMute}
+                />
+                <SoundBucketControl
+                  id="rp-vol-drops"
+                  label={S.replay.volDropsLabel}
+                  value={Math.round(uiDropsVol * 100)}
+                  muted={uiDropsMuted}
+                  rangeAria={S.replay.volDropsAria}
+                  muteAria={S.replay.muteDrops}
+                  muteTitle={S.replay.muteDrops}
+                  unmuteTitle={S.replay.unmuteDrops}
+                  onInput={(e) => onVolInput('drops', e)}
+                  onChange={() => onVolChange('drops')}
+                  onToggleMute={toggleDropsMute}
+                />
               </div>
             </Popover>
           </span>
@@ -5365,8 +5283,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
 <ConfirmDialog bind:this={confirmDlg} />
 <ExportVideoDialog
   open={exportOpen}
-  loop={exportLoopTicks}
-  span={exportSpanTicks}
+  {rounds}
   onStart={onExportStart}
   onClose={() => (exportOpen = false)}
 />

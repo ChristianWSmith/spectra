@@ -1,18 +1,16 @@
 <script>
   // Test harness for ExportVideoDialog: mounts one instance and drives its
-  // open/close and loop/span props through globalThis, recording every Start
+  // open/close and rounds props through globalThis, recording every Start
   // payload the dialog hands to onStart.
   import ExportVideoDialog from './export-video-bundle.js';
 
   let open = $state(false);
-  let loop = $state(null);
-  let span = $state(null);
+  let rounds = $state(null);
   const starts = [];
 
   globalThis.__ev = {
-    show(l = null, s = null) {
-      loop = l;
-      span = s;
+    show(r = null) {
+      rounds = r;
       open = true;
     },
     hide() {
@@ -24,8 +22,7 @@
 
 <ExportVideoDialog
   {open}
-  {loop}
-  {span}
+  {rounds}
   onStart={(s) => {
     starts.push(s);
     open = false; // the parent closes the popup on Start, as Replay does

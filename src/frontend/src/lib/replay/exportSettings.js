@@ -3,13 +3,14 @@
 // One field per replay option. The export dialog edits this object and hands
 // it to the export driver on Start. Export settings are NEVER read from the
 // live replay view: every value starts from defaultExportSettings(), and the
-// only context it takes is what the dialog must know to pick a default
-// interval (the current loop range, the round span).
+// only context it takes is the match's rounds (the dialog offers them as the
+// interval choices and the default is the whole match).
 //
 // Shape (every field is plain JSON):
 //   resolution   '720p' | '1080p'
 //   fps          30 | 60
-//   interval     { startTick, endTick }   game ticks, endTick exclusive
+//   interval     { startRound, endRound } round numbers, inclusive. The
+//                export host converts them to game ticks (roundIntervalTicks).
 //   speed        one of EXPORT_SPEEDS (the replay's SPEEDS ladder)
 //   skipFreeze   boolean (default on; the export's own setting)
 //   camera       { mode: 'smart' | 'free' | 'follow', followSlot: int | null }
@@ -26,6 +27,8 @@
 // dialog maps codes to catalog strings.
 
 import { parseUiLayers } from './uilayers.js';
+import { isCounted, roundPlayRange } from '../rounds.js';
+import { LAST_TICK } from '../nav.js';
 
 export const EXPORT_RESOLUTIONS = Object.freeze({
   '720p': Object.freeze({ width: 1280, height: 720 }),
@@ -77,13 +80,38 @@ function defaultOverlays() {
   };
 }
 
-// defaultExportSettings({ loop, span }) — a fresh settings object.
-//   loop: { startTick, endTick } | null — the replay's loop range, if set.
-//   span: { startTick, endTick } | null — the whole round span.
-// The interval is the loop range when set, else the round span, else null
-// (the dialog then asks for both ticks, and validation rejects the export).
-export function defaultExportSettings({ loop = null, span = null } = {}) {
-  const pick = loop || span;
+// exportRoundNumbers(rounds) → the counted round numbers, ascending. The
+// interval can only name these (knife and warmup rows are not counted play).
+export function exportRoundNumbers(rounds) {
+  const nums = new Set();
+  for (const r of rounds || []) {
+    if (isCounted(r) && Number.isInteger(r.number)) nums.add(r.number);
+  }
+  return [...nums].sort((a, b) => a - b);
+}
+
+// roundIntervalTicks(rounds, { startRound, endRound }, lastTick) → { startTick,
+// endTick } | null. The export's tick span for a round range, reusing the
+// "play this round" bounds (rounds.js roundPlayRange): the start round's first
+// tick up to the tick before the next round starts, so the end is exclusive
+// and equals the next round's start. The last round runs to the demo's last
+// tick (lastTick, inclusive). Null when a round is unknown or the range is
+// backwards: the caller never guesses a span.
+export function roundIntervalTicks(rounds, { startRound, endRound }, lastTick) {
+  if (!Number.isInteger(startRound) || !Number.isInteger(endRound) || endRound < startRound) return null;
+  const from = roundPlayRange(rounds, startRound);
+  const to = roundPlayRange(rounds, endRound);
+  if (!from || !to) return null;
+  const endTick = to.to === LAST_TICK ? lastTick + 1 : to.to + 1;
+  if (!Number.isFinite(endTick) || endTick <= from.from) return null;
+  return { startTick: from.from, endTick };
+}
+
+// defaultExportSettings({ rounds }) — a fresh settings object. The interval is
+// the whole match: the first to the last counted round. With no counted rounds
+// it is unset (the dialog asks for both, and validation rejects the export).
+export function defaultExportSettings({ rounds = null } = {}) {
+  const nums = exportRoundNumbers(rounds);
   const volume = {};
   const muted = {};
   for (const b of EXPORT_AUDIO_BUCKETS) {
@@ -93,9 +121,9 @@ export function defaultExportSettings({ loop = null, span = null } = {}) {
   return {
     resolution: '1080p',
     fps: 30,
-    interval: pick
-      ? { startTick: pick.startTick, endTick: pick.endTick }
-      : { startTick: null, endTick: null },
+    interval: nums.length
+      ? { startRound: nums[0], endRound: nums[nums.length - 1] }
+      : { startRound: null, endRound: null },
     speed: 1,
     skipFreeze: true,
     camera: { mode: 'smart', followSlot: null },
@@ -127,10 +155,11 @@ const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
 const isBool = (v) => typeof v === 'boolean';
 const isUnit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
 
-// validateExportSettings(s) → [{ field, code }]. Codes: 'invalid' (wrong
-// value), 'missing' (a required value is unset), 'order' (end not after start),
-// 'range' (a number outside its bounds). Empty array means valid.
-export function validateExportSettings(s) {
+// validateExportSettings(s, { rounds }) → [{ field, code }]. Codes: 'invalid'
+// (wrong value), 'missing' (a required value is unset), 'order' (end round
+// before start round), 'range' (a round that is not in the match, checked when
+// rounds is given). Empty array means valid.
+export function validateExportSettings(s, { rounds = null } = {}) {
   const errors = [];
   const bad = (field, code = 'invalid') => errors.push({ field, code });
   if (!s || typeof s !== 'object') return [{ field: 'settings', code: 'invalid' }];
@@ -144,9 +173,13 @@ export function validateExportSettings(s) {
 
   const iv = s.interval;
   if (!iv || typeof iv !== 'object') bad('interval', 'missing');
-  else if (iv.startTick == null || iv.endTick == null) bad('interval', 'missing');
-  else if (!isInt(iv.startTick) || !isInt(iv.endTick) || iv.startTick < 0) bad('interval');
-  else if (iv.endTick <= iv.startTick) bad('interval', 'order');
+  else if (iv.startRound == null || iv.endRound == null) bad('interval', 'missing');
+  else if (!isInt(iv.startRound) || !isInt(iv.endRound)) bad('interval');
+  else if (iv.endRound < iv.startRound) bad('interval', 'order');
+  else if (rounds) {
+    const inMatch = exportRoundNumbers(rounds);
+    if (!inMatch.includes(iv.startRound) || !inMatch.includes(iv.endRound)) bad('interval', 'range');
+  }
 
   const cam = s.camera;
   if (!cam || !EXPORT_CAMERA_MODES.includes(cam.mode)) bad('camera.mode');
@@ -175,7 +208,7 @@ export function serializeExportSettings(s) {
     JSON.stringify({
       resolution: s.resolution,
       fps: s.fps,
-      interval: { startTick: s.interval.startTick, endTick: s.interval.endTick },
+      interval: { startRound: s.interval.startRound, endRound: s.interval.endRound },
       speed: s.speed,
       skipFreeze: s.skipFreeze,
       camera: { mode: s.camera.mode, followSlot: s.camera.followSlot },
@@ -206,8 +239,8 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     resolution: pickOf(r.resolution, (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
     fps: pickOf(r.fps, (v) => EXPORT_FPS.includes(v), f.fps),
     interval: {
-      startTick: pickOf(iv.startTick, (v) => v === null || isInt(v), f.interval.startTick),
-      endTick: pickOf(iv.endTick, (v) => v === null || isInt(v), f.interval.endTick),
+      startRound: pickOf(iv.startRound, (v) => v === null || isInt(v), f.interval.startRound),
+      endRound: pickOf(iv.endRound, (v) => v === null || isInt(v), f.interval.endRound),
     },
     speed: pickOf(r.speed, (v) => EXPORT_SPEEDS.includes(v), f.speed),
     skipFreeze: pickOf(r.skipFreeze, isBool, f.skipFreeze),

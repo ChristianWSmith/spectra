@@ -30,10 +30,17 @@ const { EXPORT_CARD_COLUMN_INSET } = await import('./exportCards.js');
 
 const TICK_RATE = 64;
 
-// 2 s of game time at 1x: 128 ticks, 30 fps, 60 frames.
+// Two rounds: round 1 is ticks 0..127 (round 2 starts at 128), so the default
+// interval of round 1 alone is 2 s of game time at 1x: 128 ticks, 30 fps, 60 frames.
+const FIXTURE_ROUNDS = [
+  { number: 1, startTick: 0, freezeEndTick: 0, endTick: 100 },
+  { number: 2, startTick: 128, freezeEndTick: 0, endTick: 200 },
+];
+const FIXTURE_TICKS = [0, 64, 128, 192, 256];
+
 function settings(over = {}) {
-  const s = defaultExportSettings({ loop: { startTick: 0, endTick: 128 } });
-  return { ...s, skipFreeze: false, ...over };
+  const s = defaultExportSettings({ rounds: FIXTURE_ROUNDS });
+  return { ...s, interval: { startRound: 1, endRound: 1 }, skipFreeze: false, ...over };
 }
 
 function fakeTransport(log, { failFinish = false } = {}) {
@@ -112,9 +119,9 @@ function replayFixture(extra = {}) {
   return {
     matchId: 'm1',
     tickRate: TICK_RATE,
-    data: { ticks: [] },
+    data: { ticks: FIXTURE_TICKS },
     players: [],
-    rounds: [],
+    rounds: FIXTURE_ROUNDS,
     viewInputs: { rounds: [], world: null, pack: null },
     cueInputs: {},
     getBuffer: () => undefined,
@@ -153,6 +160,30 @@ test('StartExport runs before the first frame is rendered', async () => {
   const firstFrame = log.findIndex((e) => e.startsWith('frame:'));
   assert.ok(startAt >= 0 && firstFrame > startAt, `start at ${startAt}, first frame at ${firstFrame}`);
   assert.equal(log.filter((e) => e === 'finish').length, 1);
+});
+
+test('the round interval is converted to ticks: the name names the rounds, the dialog runs before the session', async () => {
+  const log = [];
+  const args = strip(
+    hostArgs(log, {
+      settings: { ...settings(), interval: { startRound: 1, endRound: 2 } },
+      chooseDest: async (name) => {
+        log.push(`dialog:${name}`);
+        return '/x.webm';
+      },
+    }),
+  );
+  await runVideoExport(args);
+  assert.equal(log[0], 'dialog:spectra-m1-round1-2.webm');
+});
+
+test('an interval that names no round of the match is refused before the dialog opens', async () => {
+  const log = [];
+  await assert.rejects(
+    runVideoExport(strip(hostArgs(log, { settings: { ...settings(), interval: { startRound: 1, endRound: 7 } } }))),
+    RangeError,
+  );
+  assert.deepEqual(log, []);
 });
 
 test('a refused save dialog starts nothing and builds nothing', async () => {

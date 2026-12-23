@@ -4,9 +4,11 @@
 // transport), and runs exportDriver.runExport on them.
 //
 // Order of work, and why:
-//   1. The settings are validated, then the destination is chosen with the
-//      native save dialog (chooseDest). A refusal or an empty path returns
-//      { state: 'refused' } before anything is built or any session opens.
+//   1. The settings are validated, the round interval is converted to game
+//      ticks (roundIntervalTicks, from the match's round boundaries), then the
+//      destination is chosen with the native save dialog (chooseDest). A
+//      refusal or an empty path returns { state: 'refused' } before anything is
+//      built or any session opens.
 //   2. Scene, audio and clock are built. Nothing touches the Go side yet.
 //   3. runExport opens the session (StartExport) before the first frame.
 //   4. Any render, encode or transport error cancels the session inside
@@ -21,7 +23,7 @@ import { runExport, planExport } from './exportDriver.js';
 import { createExportClock } from './exportClock.js';
 import { createReplayScene } from './scene.js';
 import { createExportAudio } from './exportAudio.js';
-import { exportPixelSize, validateExportSettings, EXPORT_AUDIO_BUCKETS } from './exportSettings.js';
+import { exportPixelSize, validateExportSettings, roundIntervalTicks, EXPORT_AUDIO_BUCKETS } from './exportSettings.js';
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 
@@ -117,7 +119,8 @@ function defaultReadCssVar(name) {
 }
 
 // runVideoExport(opts) → Promise<{ state: 'refused' | 'done' | 'cancelled', result? }>
-//   settings      the export settings (lib/replay/exportSettings.js shape)
+//   settings      the export settings (lib/replay/exportSettings.js shape);
+//                 interval is { startRound, endRound } (round numbers)
 //   replay        {
 //     matchId, tickRate, data, players, rounds,
 //     viewInputs:   the renderer inputs the live view pushes (rounds, pack, world,
@@ -155,19 +158,24 @@ export async function runVideoExport({
   sinkFactory,
   readCssVar = defaultReadCssVar,
 }) {
-  const errors = validateExportSettings(settings);
+  const errors = validateExportSettings(settings, { rounds: replay.rounds });
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
+  const dataTicks = replay.data && replay.data.ticks;
+  const lastTick = dataTicks && dataTicks.length ? dataTicks[dataTicks.length - 1] : NaN;
+  const span = roundIntervalTicks(replay.rounds, settings.interval, lastTick);
+  if (!span) throw new RangeError('export interval does not map to a span of this match');
 
-  const defaultName = `spectra-${replay.matchId}-${settings.interval.startTick}-${settings.interval.endTick}.webm`;
+  const { startRound, endRound } = settings.interval;
+  const defaultName = `spectra-${replay.matchId}-round${startRound}-${endRound}.webm`;
   const dest = await chooseDest(defaultName);
   if (!dest) return { state: 'refused' };
 
-  // The driver reads the interval as top-level startTick/endTick, the settings
-  // dialog keeps it as interval {startTick, endTick}.
+  // The driver reads the span as top-level startTick/endTick (game ticks,
+  // endTick exclusive), converted above from the round interval.
   const driverSettings = {
     ...settings,
-    startTick: settings.interval.startTick,
-    endTick: settings.interval.endTick,
+    startTick: span.startTick,
+    endTick: span.endTick,
     tickRate: replay.tickRate,
     rounds: replay.rounds,
   };
