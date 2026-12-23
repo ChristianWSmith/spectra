@@ -70,6 +70,9 @@ const SERVICE_RATCHET = {
   onAnalysisDone: { wave: 'allowed', reason: 'analysis-done event subscription (the live refresh after a recompute), no data read' },
   onAssetsChanged: { wave: 'allowed', reason: 'asset-change event subscription, no data read' },
   subscribeJobProgress: { wave: 'allowed', reason: 'job progress event subscription, no data read' },
+  startExport: { wave: 'allowed', reason: 'export session start (ExportService binding via services.js), no data read' },
+  finishExport: { wave: 'allowed', reason: 'export session finish (ExportService binding via services.js), no data read' },
+  cancelExport: { wave: 'allowed', reason: 'export session cancel (ExportService binding via services.js), no data read' },
 };
 
 // Fetch targets outside the allowed prefixes, keyed by file (or
@@ -83,8 +86,12 @@ const FETCH_DELEGATED = {
 
 // Replay reads its floors from the analysis stream, and the zone editor's floor
 // picker read (zonefloors.js) lives outside services.js, so no fetch is left in
-// the closure's services.js: this table is empty.
-const FETCH_RATCHET = {};
+// the closure's services.js. The one entry is the dev-only export probe in
+// Replay.svelte (/api/probe/export and /api/probe/export-result, probesink.go);
+// it runs only with ?probe=1 and is never a data read.
+const FETCH_RATCHET = {
+  'src/lib/views/Replay.svelte': { head: '/api/probe/', reason: 'dev-only export probe routes (probesink.go), off unless ?probe=1' },
+};
 
 // ---- module walk -----------------------------------------------------------
 

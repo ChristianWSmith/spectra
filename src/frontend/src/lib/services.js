@@ -20,6 +20,7 @@ import {
   IconService,
   SoundService,
   DialogService,
+  ExportService,
   ComponentService,
   ZoneService,
   UtilityService,
@@ -1907,6 +1908,22 @@ export function writeFile(path, data) {
 // on cancel.
 export function saveExport(urlPath, defaultName, extensions) {
   return DialogService.SaveExport(urlPath, defaultName, extensions);
+}
+
+// --- ExportService (video export session control) -----------------------------
+// The WebM/MP4 bytes never cross the bindings: exportTransport.js POSTs each
+// chunk to the app's HTTP route. These three are the session control calls.
+
+export function startExport() {
+  return ExportService.StartExport();
+}
+
+export function finishExport(id, dest) {
+  return ExportService.FinishExport(id, dest);
+}
+
+export function cancelExport(id) {
+  return ExportService.CancelExport(id);
 }
 
 // --- KVStore prefs --------------------------------------------------------------

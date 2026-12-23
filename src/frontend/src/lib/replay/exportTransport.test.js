@@ -5,16 +5,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
-// exportTransport imports the generated bindings, which do not exist in a checkout
-// that has never been built, and the shared test stub has no ExportService. The
-// hook points that import at an inline module exporting ExportService; every call
-// the tests make goes through the injected `bindings` object anyway.
-const EXPORT_SERVICE_STUB = `data:text/javascript,${encodeURIComponent(
-  'export const ExportService = { StartExport() {}, FinishExport() {}, CancelExport() {} };',
+// exportTransport imports services.js, which pulls in the generated bindings and the
+// Wails runtime, neither of which exists in a checkout that has never been built. The
+// hook points that import at an inline module exporting the three export session calls;
+// every call the tests make goes through the injected `bindings` object anyway.
+const SERVICES_STUB = `data:text/javascript,${encodeURIComponent(
+  'export function startExport() {} export function finishExport() {} export function cancelExport() {}',
 )}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier.includes('bindings/github.com')) return { url: EXPORT_SERVICE_STUB, shortCircuit: true };
+    if (specifier.endsWith('services.js')) return { url: SERVICES_STUB, shortCircuit: true };
     return nextResolve(specifier, context);
   },
 });

@@ -244,6 +244,8 @@ export const UtilityService = {
   UnpinUtility: rec('UnpinUtility'),
 };
 export const DialogService = {};
+// The export session control (services.js startExport/finishExport/cancelExport).
+export const ExportService = {};
 export const KVStoreService = { Get: rec('GetPref'), Set: rec('SetPref'), Delete: rec('Delete') };
 // The Component builder's service (views/ComponentBuilder.svelte): the list,
 // the save and the delete. The builder drives them through handlers.

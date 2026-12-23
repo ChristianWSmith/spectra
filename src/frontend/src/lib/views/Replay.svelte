@@ -80,8 +80,6 @@
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
   import { startVideoExportJob } from '../replay/exportjob.js';
   import {
-    EXPORT_PROBE_CFG_PATH,
-    EXPORT_PROBE_RESULT_PATH,
     parseExportProbe,
     probeExportSettings,
     probeExportSpan,
@@ -1380,7 +1378,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
     return new URLSearchParams(location.hash.split('?')[1] || '').get('probe') === '1';
   }
   function reportExportProbe(body) {
-    return fetch(EXPORT_PROBE_RESULT_PATH, {
+    // Dev probe route (probesink.go); a literal so the boundary test can read it.
+    return fetch('/api/probe/export-result', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -2264,7 +2263,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   onMount(() => {
     load();
     if (probeWanted()) {
-      fetch(EXPORT_PROBE_CFG_PATH)
+      // Dev probe route (probesink.go); a literal so the boundary test can read it.
+      fetch('/api/probe/export')
         .then((r) => r.json())
         .then((raw) => {
           if (!raw) return;

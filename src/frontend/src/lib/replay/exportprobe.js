@@ -22,8 +22,6 @@
 // Without a probe (the production path) nothing here runs.
 import { parseExportSettings, defaultExportSettings, roundIntervalTicks } from './exportSettings.js';
 
-export const EXPORT_PROBE_CFG_PATH = '/api/probe/export';
-export const EXPORT_PROBE_RESULT_PATH = '/api/probe/export-result';
 const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings', 'pauseReplay'];
 const MAX_SECS = 600;
 
