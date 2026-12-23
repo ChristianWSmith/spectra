@@ -219,7 +219,8 @@ func probeExportFromEnv() []byte {
 }
 
 // validateProbeExport checks the parts the Go side owns: the JSON object, a
-// digits-only matchId (the frontend parses the rest), and an absolute .webm dest.
+// digits-only matchId (the frontend parses the rest), and an absolute dest that
+// ends in .mp4 (the default container) or .webm (the selectable VP9 path).
 func validateProbeExport(raw []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -246,8 +247,10 @@ func validateProbeExport(raw []byte) error {
 	if !filepath.IsAbs(in.Dest) {
 		return errors.New("dest must be an absolute path")
 	}
-	if !strings.EqualFold(filepath.Ext(in.Dest), ".webm") {
-		return errors.New("dest must end in .webm")
+	switch strings.ToLower(filepath.Ext(in.Dest)) {
+	case ".mp4", ".webm":
+	default:
+		return errors.New("dest must end in .mp4 or .webm")
 	}
 	return nil
 }

@@ -183,6 +183,41 @@ func TestExportFinishAtomicMatchesChunks(t *testing.T) {
 	}
 }
 
+// The MP4 output name: a finished session lands at a .mp4 destination with the
+// bytes in order, the export dir is left empty, and the result reports the path.
+func TestExportFinishWritesMp4Destination(t *testing.T) {
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	id, err := m.Start()
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	waitActive(t, m)
+	for i, p := range [][]byte{[]byte("ftyp-moov-"), []byte("moof-mdat")} {
+		if err := m.Append(id, i, p); err != nil {
+			t.Fatalf("Append %d: %v", i, err)
+		}
+	}
+	dest := filepath.Join(t.TempDir(), "spectra-1-round1-2.mp4")
+	res, err := m.Finish(id, dest)
+	if err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	if filepath.Ext(res.Path) != ".mp4" {
+		t.Fatalf("result path %q does not end in .mp4", res.Path)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("read destination: %v", err)
+	}
+	if string(got) != "ftyp-moov-moof-mdat" {
+		t.Fatalf("destination bytes = %q", got)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after finish: %d entries", len(entries))
+	}
+}
+
 func TestExportCancelRemovesTempAndReleasesToken(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})

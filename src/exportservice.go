@@ -17,7 +17,7 @@ import (
 const eventExportProgress = "spectra:export-progress"
 
 // ExportService is the frontend-facing "Export video" surface. The encoded
-// WebM bytes do not cross the bindings: the page POSTs each chunk to
+// Container bytes (MP4 or WebM) do not cross the bindings: the page POSTs each chunk to
 // /api/export/session/<id>/chunk?index=N (handleExportChunk). This service
 // only starts, finishes and cancels the session.
 type ExportService struct {

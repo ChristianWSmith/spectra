@@ -218,7 +218,7 @@ check('drops start muted (replay default)', volMute('drops')?.getAttribute('aria
 check('voice fader shows 80', volFader('voice')?.value === '80', volFader('voice')?.value);
 check('the camera choice is gone (the export always renders smart)', !$('.ev-row').some((r) => r.querySelector('span')?.textContent.trim() === 'Camera mode'));
 check('the Cancel button is gone', dlgButton('Cancel') === undefined);
-check('the cancel sentence is gone', !panel().textContent.includes('Choose what the export WebM shows and plays.'));
+check('the cancel sentence is gone', !panel().textContent.includes('Choose what the export MP4 shows and plays.'));
 check('the X button closes the dialog and is top right', !!closeBtn() && closeBtn().getAttribute('aria-label') === 'Close');
 check('the Export button carries the export codicon', !!startBtn()?.querySelector('.codicon-export') && startBtn().textContent.trim() === 'Export');
 check('the tabs are General, Video and Audio', ['General', 'Video', 'Audio'].every((l) => !!tabBtn(l)));

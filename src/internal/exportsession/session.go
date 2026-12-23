@@ -1,6 +1,6 @@
 // Package exportsession is the backend half of "Export video": a
 // codec-agnostic, one-at-a-time sink that receives an already-encoded
-// container (WebM, from the webview's WebCodecs encoder) in ordered chunks,
+// container (MP4 or WebM, from the webview's WebCodecs encoder) in ordered chunks,
 // writes it to a temp file under the app data directory, and atomically
 // renames it to the destination the save dialog chose. Go never encodes and
 // never parses the container.

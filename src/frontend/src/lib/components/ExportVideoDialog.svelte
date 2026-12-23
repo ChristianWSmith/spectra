@@ -37,6 +37,7 @@
     exportRoundNumbers,
     EXPORT_FPS,
     EXPORT_BITRATES,
+    bitrateMbps,
     EXPORT_ENCODER_QUALITIES,
     EXPORT_SPEEDS,
     EXPORT_AUDIO_BUCKETS,
@@ -318,7 +319,7 @@
           </span>
           <select class="input" aria-label={S.exportVideo.bitrateLabel} bind:value={settings.bitrate}>
             {#each EXPORT_BITRATES as b (b)}
-              <option value={b}>{bitrateName[b]()}</option>
+              <option value={b}>{bitrateName[b]()} · {bitrateMbps(settings, b)} Mbps</option>
             {/each}
           </select>
         </div>

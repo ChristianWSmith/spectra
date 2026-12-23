@@ -38,7 +38,9 @@ test('probe text: bad JSON, a missing dest and a relative dest are refused', () 
   const rel = parseExportProbe({ matchId: '1', dest: 'out.webm' });
   assert.equal(rel.ok, false);
   assert.match(rel.error, /absolute/);
-  assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.mp4' }).ok, false);
+  assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.mp4' }).ok, true);
+  assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.mkv' }).ok, false);
+  assert.match(parseExportProbe({ matchId: '1', dest: '/x/out.mkv' }).error, /\.mp4 or \.webm/);
   assert.equal(parseExportProbe(null).ok, false);
   assert.equal(parseExportProbe([]).ok, false);
 });

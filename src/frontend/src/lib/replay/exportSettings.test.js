@@ -20,6 +20,9 @@ import {
   EXPORT_BITRATES,
   encoderLatencyMode,
   EXPORT_ENCODER_QUALITIES,
+  EXPORT_CONTAINERS,
+  exportExtension,
+  bitrateMbps,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.webm.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
@@ -356,4 +359,69 @@ test('bitrateFor: an unknown bitrate value resolves as standard', () => {
   const s = defaultExportSettings({ rounds: ROUNDS });
   assert.equal(bitrateFor({ ...s, bitrate: 'ultra' }, 1920, 1080, 30), 6220800);
   assert.equal(bitrateFor({}, 1920, 1080, 30), 6220800);
+});
+
+// Container, migration and the popup's bitrate labels.
+
+// A settings object as the VP9/WebM era wrote it: no container key, the same
+// bitrate and encoderQuality values, and the retired quality key.
+function vp9EraSettings(rounds) {
+  const s = defaultExportSettings({ rounds });
+  const old = JSON.parse(JSON.stringify(serializeExportSettings(s)));
+  delete old.container;
+  old.bitrate = 'high';
+  old.encoderQuality = 'faster';
+  old.quality = { backdrop: false, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true };
+  return { old, s };
+}
+
+test('container: the default is mp4 (H.264 + AAC) and webm is offered as the retired VP9 path', () => {
+  assert.deepEqual(EXPORT_CONTAINERS, ['mp4', 'webm']);
+  assert.equal(defaultExportSettings({ rounds: ROUNDS }).container, 'mp4');
+  assert.equal(exportExtension(defaultExportSettings({ rounds: ROUNDS })), 'mp4');
+  assert.equal(exportExtension({ container: 'webm' }), 'webm');
+  assert.equal(exportExtension({ container: 'avi' }), 'mp4', 'an unknown container names the default');
+  assert.equal(exportExtension({}), 'mp4');
+});
+
+test('container: validation rejects an unknown container; serialize writes it first', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  s.container = 'avi';
+  assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), [{ field: 'container', code: 'invalid' }]);
+  const out = serializeExportSettings(defaultExportSettings({ rounds: ROUNDS }));
+  assert.equal(Object.keys(out)[0], 'container');
+});
+
+test('migration: a VP9-era saved settings object (no container) loads as mp4 with its values unchanged', () => {
+  const { old, s } = vp9EraSettings(ROUNDS);
+  const parsed = parseExportSettings(old, s);
+  assert.equal(parsed.container, 'mp4', 'saved objects carry no container: they export as the new default');
+  assert.equal(parsed.bitrate, 'high', 'bitrate values are kept as they were');
+  assert.equal(parsed.encoderQuality, 'faster', 'encoder quality values are kept as they were');
+  assert.equal('quality' in parsed, false, 'the retired quality key is dropped');
+  assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
+});
+
+test('migration: a saved webm container stays webm; an unknown saved container falls back to mp4', () => {
+  const { old, s } = vp9EraSettings(ROUNDS);
+  assert.equal(parseExportSettings({ ...old, container: 'webm' }, s).container, 'webm');
+  assert.equal(parseExportSettings({ ...old, container: 'mov' }, s).container, 'mp4');
+});
+
+test('migration: the old bitrate and encoder quality values keep their exact mapping', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  for (const b of ['low', 'standard', 'high']) {
+    assert.equal(bitrateFor({ ...s, bitrate: b }, 1920, 1080, 30), bitrateFor(parseExportSettings({ bitrate: b }, s), 1920, 1080, 30));
+  }
+  assert.equal(encoderLatencyMode(parseExportSettings({ encoderQuality: 'best' }, s)), 'quality');
+  assert.equal(encoderLatencyMode(parseExportSettings({ encoderQuality: 'faster' }, s)), 'realtime');
+});
+
+test('bitrateMbps: the popup labels show the H.264 target rate of each choice at the settings size', () => {
+  const s = { ...defaultExportSettings({ rounds: ROUNDS }), resolution: '1080p', fps: 30 };
+  assert.equal(bitrateMbps(s, 'low'), 3.1);
+  assert.equal(bitrateMbps(s, 'standard'), 6.2);
+  assert.equal(bitrateMbps(s, 'high'), 12.4);
+  const s720 = { ...s, resolution: '720p', fps: 60 };
+  assert.equal(bitrateMbps(s720, 'standard'), Math.round(bitrateFor({ bitrate: 'standard' }, 1280, 720, 60) / 100000) / 10);
 });

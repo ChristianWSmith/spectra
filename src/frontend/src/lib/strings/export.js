@@ -7,7 +7,7 @@
 
 export const exportVideo = {
   buttonAria: 'Export video',
-  buttonTitle: 'Export video — render this replay to a WebM file in the background',
+  buttonTitle: 'Export video — render this replay to an MP4 (H.264) file in the background',
 
   dialogLabel: 'Export video',
   dialogTitle: 'Export video',
@@ -33,7 +33,7 @@ export const exportVideo = {
   encoderQualityLabel: 'Encoder quality',
   encoderQualityBest: 'Best',
   encoderQualityFaster: 'Faster',
-  encoderQualityHint: 'Best takes longer to make the file and keeps more detail. Faster finishes sooner with less detail, at the same bitrate.',
+  encoderQualityHint: 'Best takes longer to make the file and keeps more detail. Faster uses the encoder\'s realtime mode: it finishes sooner and, at the same bitrate, may keep less detail.',
 
   sectionInterval: 'Interval',
   intervalStartLabel: 'Start round',

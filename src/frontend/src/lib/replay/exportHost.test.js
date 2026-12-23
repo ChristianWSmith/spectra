@@ -174,12 +174,29 @@ test('the round interval is converted to ticks: the name names the rounds, the d
       settings: { ...settings(), interval: { startRound: 1, endRound: 2 } },
       chooseDest: async (name) => {
         log.push(`dialog:${name}`);
-        return '/x.webm';
+        return '/x.mp4';
       },
     }),
   );
   await runVideoExport(args);
-  assert.equal(log[0], 'dialog:spectra-m1-round1-2.webm');
+  assert.equal(log[0], 'dialog:spectra-m1-round1-2.mp4');
+});
+
+test('the default name ends in .mp4; a webm container names the file .webm', async () => {
+  for (const [container, ext] of [['mp4', 'mp4'], ['webm', 'webm']]) {
+    const log = [];
+    const args = strip(
+      hostArgs(log, {
+        settings: { ...settings(), container, interval: { startRound: 1, endRound: 2 } },
+        chooseDest: async (name) => {
+          log.push(`dialog:${name}`);
+          return `/x.${ext}`;
+        },
+      }),
+    );
+    await runVideoExport(args);
+    assert.equal(log[0], `dialog:spectra-m1-round1-2.${ext}`);
+  }
 });
 
 test('an interval that names no round of the match is refused before the dialog opens', async () => {
