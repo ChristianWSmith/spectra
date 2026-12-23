@@ -472,10 +472,6 @@
   .ev-close {
     margin-left: auto;
   }
-  .ev-hint {
-    margin: 4px 0 8px;
-    line-height: 1.45;
-  }
   .ev-sublabel {
     margin: 10px 0 2px;
     font-weight: 600;
