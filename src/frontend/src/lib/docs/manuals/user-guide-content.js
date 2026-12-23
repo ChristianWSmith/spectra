@@ -453,7 +453,6 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 - **Resolution** is 480p, 720p or 1080p, and **Frame rate** is 30 or 60 frames per second.
 - **Interval** is a start and an end tick. The loop range fills them when one is set; otherwise the round does.
 - **Speed** is 0.25× to 8×. **Skip freeze time** and **Player cards** are on by default. The cards are drawn in the same style as theater mode.
-- **Quality** holds the map levers: **Radar backdrop** (off), **Map edge trim** (Off, **Standard** or Wide), **Round map edges to whole pixels** (on) and **High-quality map scaling** (off). The defaults are the export's usual output; change them only to test how the map edges look.
 - **Camera** is Smart, Free or Follow. Follow asks for a player slot from 0 to 9.
 - **Overlays** are **Score and timer**, **Kill feed**, **Chat** and **Player trails**. Score and kill feed are on by default; chat and trails are off.
 - **Audio** has a spatial setting, **Off** or **Attenuated**, and a volume and mute for voice, guns, utility, C4, announcer, footsteps and drops. Footsteps and drops start muted.

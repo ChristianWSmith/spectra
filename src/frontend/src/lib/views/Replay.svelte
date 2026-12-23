@@ -1394,7 +1394,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reportExportProbe({ state: 'error', dest: probe.dest, error: 'probe: the span does not map to this match' });
       return;
     }
-    const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan, knobs: probe.knobs };
+    const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan };
     let job;
     try {
       job = startVideoExportJob(req);

@@ -1916,7 +1916,9 @@ export const EXPECTED = {
   // of On-screen layers; a team mute shows its members as muted, the live card rule).
   // 79 -> 84 (round 5, the Quality group in General: the group after Playback with its three
   // On/Off segments and the edge trim select, the defaults, the payload of the new levers, and the reopen reset).
-  'export-video.dom.mjs': 84,
+  // 84 -> 81 (the Quality group is removed: the radar backdrop is fixed in the export, not a setting. The
+  // General tab is Interval and Playback only; the payload carries no quality key; the reopen reset check is gone).
+  'export-video.dom.mjs': 81,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

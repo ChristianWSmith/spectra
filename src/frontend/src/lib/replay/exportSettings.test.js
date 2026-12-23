@@ -16,8 +16,6 @@ import {
   EXPORT_OVERLAY_TOKENS,
   exportRoundNumbers,
   roundIntervalTicks,
-  EXPORT_EDGE_TRIMS,
-  EXPORT_QUALITY_DEFAULTS,
 } from './exportSettings.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
 
@@ -245,44 +243,25 @@ test('playerVoiceMuted: a team mute mutes its members, an unmuted team keeps eac
   assert.equal(playerVoiceMuted(s, '7', null), false, 'no team: the player flag alone');
 });
 
-test('quality defaults equal today\'s export: no backdrop, the standard trim, rounded edges, default scaling', () => {
+test('the export has no quality setting: the settings object carries no quality key', () => {
   const s = defaultExportSettings({ rounds: ROUNDS });
-  assert.deepEqual(s.quality, { backdrop: false, edgeTrim: 'standard', roundEdges: true, highQualityScaling: false });
-  assert.deepEqual(s.quality, EXPORT_QUALITY_DEFAULTS);
+  assert.equal('quality' in s, false);
   assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), []);
 });
 
-test('edge trim values are 0, 0.003 and 0.006 for off, standard and wide', () => {
-  assert.deepEqual({ ...EXPORT_EDGE_TRIMS }, { off: 0, standard: 0.003, wide: 0.006 });
-});
-
-test('validation: quality flags are booleans and the edge trim is off, standard or wide', () => {
-  const s = defaultExportSettings({ rounds: ROUNDS });
-  s.quality.backdrop = 'yes';
-  s.quality.roundEdges = 1;
-  s.quality.highQualityScaling = null;
-  s.quality.edgeTrim = 'narrow';
-  const fields = validateExportSettings(s, { rounds: ROUNDS }).map((e) => e.field);
-  assert.deepEqual(fields.sort(), ['quality.backdrop', 'quality.edgeTrim', 'quality.highQualityScaling', 'quality.roundEdges']);
-  const none = defaultExportSettings({ rounds: ROUNDS });
-  none.quality = null;
-  assert.deepEqual(validateExportSettings(none, { rounds: ROUNDS }).map((e) => e.field), ['quality']);
-});
-
-test('parse keeps valid quality values and falls back per field on bad ones', () => {
+test('a saved settings object with the retired quality keys loads and ignores them', () => {
   const fallback = defaultExportSettings({ rounds: ROUNDS });
-  const kept = parseExportSettings({ quality: { backdrop: true, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true } }, fallback);
-  assert.deepEqual(kept.quality, { backdrop: true, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true });
-  const bad = parseExportSettings({ quality: { backdrop: 'on', edgeTrim: 'huge', roundEdges: 0, highQualityScaling: 'yes' } }, fallback);
-  assert.deepEqual(bad.quality, EXPORT_QUALITY_DEFAULTS);
-  assert.deepEqual(parseExportSettings({ quality: 'nope' }, fallback).quality, EXPORT_QUALITY_DEFAULTS);
-  assert.deepEqual(parseExportSettings({ quality: { edgeTrim: 'off' } }, fallback).quality, { ...EXPORT_QUALITY_DEFAULTS, edgeTrim: 'off' });
+  const saved = JSON.parse(JSON.stringify(fallback));
+  saved.quality = { backdrop: false, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true };
+  const parsed = parseExportSettings(saved, fallback);
+  assert.equal('quality' in parsed, false);
+  assert.deepEqual(parsed, fallback);
+  assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
+  assert.equal('quality' in parseExportSettings({ quality: 'nope' }, fallback), false);
 });
 
-test('serialize writes the quality fields in canonical order', () => {
-  const s = defaultExportSettings({ rounds: ROUNDS });
-  s.quality.edgeTrim = 'off';
-  const out = serializeExportSettings(s);
-  assert.deepEqual(Object.keys(out.quality), ['backdrop', 'roundEdges', 'highQualityScaling', 'edgeTrim']);
-  assert.equal(out.quality.edgeTrim, 'off');
+test('serialize writes no quality key', () => {
+  const out = serializeExportSettings(defaultExportSettings({ rounds: ROUNDS }));
+  assert.equal('quality' in out, false);
+  assert.equal(out.resolution, '1080p');
 });

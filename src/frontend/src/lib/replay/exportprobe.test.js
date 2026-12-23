@@ -1,6 +1,5 @@
-// exportprobe — the dev-only unattended export: probe parsing, the knob
-// mapping (every knob off = the production renderer options; each knob on =
-// its one intended change) and the probe's tick span.
+// exportprobe — the dev-only unattended export: probe parsing, the probe's tick
+// span, and the production renderer options (fixed radar options, no knobs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -17,14 +16,12 @@ registerHooks({
 const {
   parseExportProbe,
   parseExportProbeText,
-  parseExportKnobs,
   probeExportSettings,
   probeExportSpan,
-  exportRendererKnobOptions,
-  EXPORT_PROBE_KNOB_DEFAULTS,
-  EXPORT_BACKDROP_COLOR,
 } = await import('./exportprobe.js');
-const { exportRendererOptions, exportSceneInputs, EXPORT_RADAR_EDGE_INSET } = await import('./exportHost.js');
+
+
+const { exportRendererOptions, exportSceneInputs, EXPORT_RADAR_EDGE_INSET, EXPORT_BACKDROP_COLOR } = await import('./exportHost.js');
 const { radarDeviceRect } = await import('./renderer.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 
@@ -56,58 +53,31 @@ test('probe: matchId must be digits; unknown keys and bad ticks are refused', ()
   assert.equal(parseExportProbe({ ...OK, settings: [] }).ok, false);
 });
 
-test('probe: a valid input carries the defaults for every knob (all off)', () => {
+test('probe: a valid input has no knobs; the retired knobs key is refused as an unknown key', () => {
   const r = parseExportProbe({ matchId: 42, dest: 'C:\\out\\a.webm' });
   assert.equal(r.ok, true);
   assert.equal(r.probe.matchId, '42');
-  assert.deepEqual(r.probe.knobs, EXPORT_PROBE_KNOB_DEFAULTS);
+  assert.equal('knobs' in r.probe, false);
+  assert.equal(parseExportProbe({ ...OK, knobs: {} }).ok, false);
+  assert.match(parseExportProbe({ ...OK, knobs: { backdrop: true } }).error, /unknown key knobs/);
 });
 
-test('knobs: unknown knobs and bad values are refused; absent knobs stay off', () => {
-  assert.equal(parseExportKnobs({ backdrp: true }).ok, false);
-  assert.equal(parseExportKnobs({ backdrop: 'yes' }).ok, false);
-  assert.equal(parseExportKnobs({ edgeInset: 0.6 }).ok, false);
-  assert.equal(parseExportKnobs({ resample: 'low' }).ok, false);
-  assert.equal(parseExportKnobs({ roundRect: 0 }).ok, false);
-  assert.deepEqual(parseExportKnobs(undefined).knobs, EXPORT_PROBE_KNOB_DEFAULTS);
-  assert.deepEqual(parseExportKnobs({}).knobs, EXPORT_PROBE_KNOB_DEFAULTS);
-});
-
-test('knobs off: the export renderer options are the production options, unchanged', () => {
+test('production export renderer options: the fixed radar options only (edge trim 0.003, backdrop on)', () => {
   const base = { width: 1280, height: 720, clock, theme: null };
   const prod = exportRendererOptions(base);
-  assert.deepEqual(Object.keys(exportRendererOptions({ ...base, knobs: null })), Object.keys(prod));
-  assert.deepEqual(data(exportRendererOptions({ ...base, knobs: null })), data(prod));
-  assert.deepEqual(data(exportRendererOptions({ ...base, knobs: { ...EXPORT_PROBE_KNOB_DEFAULTS } })), data(prod));
-  assert.equal(prod.radarEdgeInset, EXPORT_RADAR_EDGE_INSET);
-  assert.deepEqual(exportRendererKnobOptions(null), {});
-  assert.deepEqual(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS }), {});
+  assert.deepEqual(data(prod), { theme: null, radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR });
+  assert.deepEqual(Object.keys(prod).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'theme', 'viewport']);
+  assert.equal(prod.radarEdgeInset, 0.003);
+  assert.equal(prod.radarBackdrop, '#0a0d12');
+  assert.equal(prod.radarRound, undefined);
+  assert.equal(prod.radarResample, undefined);
 });
 
-test('knob backdrop on: an opaque stage colour under the radar, nothing else', () => {
-  const o = exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, backdrop: true });
-  assert.deepEqual(o, { radarBackdrop: EXPORT_BACKDROP_COLOR });
+test('the backdrop colour is the stage colour (#0a0d12)', () => {
   assert.equal(EXPORT_BACKDROP_COLOR, '#0a0d12');
 });
 
-test('knob edgeInset on: the radar edge trim is the probe value (0 = no trim)', () => {
-  assert.deepEqual(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, edgeInset: 0.01 }), { radarEdgeInset: 0.01 });
-  assert.equal(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, edgeInset: 0 }).radarEdgeInset, 0);
-  const o = exportRendererOptions({ width: 1, height: 1, clock, knobs: { ...EXPORT_PROBE_KNOB_DEFAULTS, edgeInset: 0.01 } });
-  assert.equal(o.radarEdgeInset, 0.01);
-});
-
-test('knob roundRect off: the unrounded device edges; on (default) adds nothing', () => {
-  assert.deepEqual(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, roundRect: false }), { radarRound: false });
-  assert.deepEqual(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, roundRect: true }), {});
-});
-
-test('knob resample high: forced high-quality radar resampling', () => {
-  assert.deepEqual(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, resample: 'high' }), { radarResample: 'high' });
-  assert.deepEqual(exportRendererKnobOptions({ ...EXPORT_PROBE_KNOB_DEFAULTS, resample: null }), {});
-});
-
-test('the rounding knob: default rounds each edge once; roundRect false keeps the exact edges', () => {
+test('radar device rect: edges round once by default; round:false keeps the exact edges (renderer)', () => {
   const p = { offsetX: 10, offsetY: 0, width: 20, height: 10 };
   const geo = { cssW: 100, cssH: 50, cx: 0, cy: 0, s: 4 / 3, dpr: 1 };
   // The top edge is cssH/2 = 25; the far edges round once each.
@@ -119,7 +89,7 @@ test('the rounding knob: default rounds each edge once; roundRect false keeps th
   assert.ok(!Number.isInteger(exact[0]));
 });
 
-test('exportSceneInputs takes no knob: the scene inputs are the same with or without a probe', () => {
+test('exportSceneInputs: the scene inputs are the same with or without a probe', () => {
   const settings = defaultExportSettings({ rounds: [{ number: 1 }], players: [] });
   const vi = { world: null };
   const a = exportSceneInputs(settings, vi);

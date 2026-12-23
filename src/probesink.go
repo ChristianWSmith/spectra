@@ -28,7 +28,7 @@ package main
 //	                          match id it opens and returns to in the scripted
 //	                          top-level switch sequence (make probe-run SWITCH=1).
 //	GET  /api/probe/export  → the validated export probe input (matchId, dest,
-//	                          and the optional span, settings and knobs; shape in
+//	                          and the optional span and settings; shape in
 //	                          frontend/src/lib/replay/exportprobe.js) from
 //	                          SPECTRA_PROBE_EXPORT, or null when unset. The
 //	                          replay view starts one unattended export from it
