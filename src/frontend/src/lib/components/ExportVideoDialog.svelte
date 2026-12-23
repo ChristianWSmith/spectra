@@ -5,44 +5,47 @@
   // renders or encodes anything itself: the export driver owns that.
   //
   // Export settings are not read from the live replay view. Each open starts
-  // from defaultExportSettings({ loop, span }); the loop and span props only
-  // pick the default interval (the replay's loop range, else the round span).
+  // from defaultExportSettings({ rounds }): the interval is the whole match
+  // (first to last counted round). The interval is a range of ROUNDS; the
+  // export host converts it to game ticks (exportSettings roundIntervalTicks).
   //
   // Props:
   //   open      boolean — the dialog is shown while true.
-  //   loop      { startTick, endTick } | null — the replay's loop range in ticks.
-  //   span      { startTick, endTick } | null — the whole round span in ticks.
+  //   rounds    the replay's round rows (the match's rounds, lib/rounds.js).
   //   onStart   (settings) => void — called with the validated settings copy.
   //   onClose   () => void — Cancel, Escape, or a backdrop click.
   import { untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
+  import SoundBucketControl from './SoundBucketControl.svelte';
   import * as S from '../strings/index.js';
   import {
     defaultExportSettings,
     validateExportSettings,
+    exportRoundNumbers,
     EXPORT_FPS,
     EXPORT_SPEEDS,
     EXPORT_CAMERA_MODES,
     EXPORT_AUDIO_BUCKETS,
   } from '../replay/exportSettings.js';
 
-  let { open = false, loop = null, span = null, onStart = () => {}, onClose = () => {} } = $props();
+  let { open = false, rounds = null, onStart = () => {}, onClose = () => {} } = $props();
 
   let settings = $state(defaultExportSettings());
   let errorKeys = $state([]);
 
   // Each open resets to the defaults (never to the previous edit or the live
-  // view). Reads of loop/span are untracked: only the open transition resets.
+  // view). Reads of rounds are untracked: only the open transition resets.
   $effect.pre(() => {
     if (!open) return;
     untrack(() => {
-      settings = defaultExportSettings({ loop, span });
+      settings = defaultExportSettings({ rounds });
       errorKeys = [];
     });
   });
 
-  const intervalFromLoop = $derived(!!loop);
+  const roundNumbers = $derived(exportRoundNumbers(rounds));
   const cameraMode = $derived(settings.camera.mode);
+  const roundLabel = (n) => S.exportVideo.roundOption.replace('{n}', String(n));
 
   // Validation codes become catalog messages (deduplicated, in order).
   function messageKeysFor(errors) {
@@ -51,7 +54,11 @@
       if (!keys.includes(k)) keys.push(k);
     };
     for (const { field, code } of errors) {
-      if (field === 'interval') add(code === 'missing' ? 'errorIntervalMissing' : 'errorInterval');
+      if (field === 'interval') {
+        if (code === 'missing') add('errorIntervalMissing');
+        else if (code === 'range') add('errorIntervalRange');
+        else add('errorInterval');
+      }
       else if (field === 'camera.followSlot') add('errorFollowSlot');
       else if (field === 'fps') add('errorFps');
       else if (field === 'resolution') add('errorResolution');
@@ -61,7 +68,7 @@
   }
 
   function start() {
-    const errors = validateExportSettings(settings);
+    const errors = validateExportSettings(settings, { rounds });
     if (errors.length) {
       errorKeys = messageKeysFor(errors);
       return;
@@ -70,22 +77,69 @@
     onStart($state.snapshot(settings));
   }
 
-  // Volume faders show 0..100 and store 0..1. A cleared or non-numeric field
-  // leaves the stored value alone.
+  // The sound rows are the replay's own SoundBucketControl rows, with the
+  // replay's catalog strings, so the labels and the mute titles match the live
+  // volume popover. The fader stores 0..1 from its 0..100 position.
   function setVolume(bucket, e) {
-    const n = e.currentTarget.valueAsNumber;
+    const n = Number(e.currentTarget.value);
     if (!Number.isFinite(n)) return;
     settings.volume[bucket] = Math.min(100, Math.max(0, n)) / 100;
   }
 
-  const bucketLabel = {
-    voice: () => S.exportVideo.bucketVoice,
-    guns: () => S.exportVideo.bucketGuns,
-    utility: () => S.exportVideo.bucketUtility,
-    c4: () => S.exportVideo.bucketC4,
-    announcer: () => S.exportVideo.bucketAnnouncer,
-    footsteps: () => S.exportVideo.bucketFootsteps,
-    drops: () => S.exportVideo.bucketDrops,
+  function toggleMute(bucket) {
+    settings.muted[bucket] = !settings.muted[bucket];
+  }
+
+  const bucketStrings = {
+    voice: {
+      label: S.replay.volVoiceLabel,
+      rangeAria: S.replay.volVoiceAria,
+      muteAria: S.replay.muteVoice,
+      muteTitle: S.replay.muteVoice,
+      unmuteTitle: S.replay.unmuteVoice,
+    },
+    guns: {
+      label: S.replay.volGunsLabel,
+      rangeAria: S.replay.volGunsAria,
+      muteAria: S.replay.muteGuns,
+      muteTitle: S.replay.muteGuns,
+      unmuteTitle: S.replay.unmuteGuns,
+    },
+    utility: {
+      label: S.replay.volUtilityLabel,
+      rangeAria: S.replay.volUtilityAria,
+      muteAria: S.replay.muteUtility,
+      muteTitle: S.replay.muteUtility,
+      unmuteTitle: S.replay.unmuteUtility,
+    },
+    c4: {
+      label: 'C4',
+      rangeAria: S.replay.volC4Aria,
+      muteAria: S.replay.muteC4Aria,
+      muteTitle: S.replay.muteC4,
+      unmuteTitle: S.replay.unmuteC4,
+    },
+    announcer: {
+      label: S.replay.volAnnouncerLabel,
+      rangeAria: S.replay.volAnnouncerAria,
+      muteAria: S.replay.muteAnnouncer,
+      muteTitle: S.replay.muteAnnouncer,
+      unmuteTitle: S.replay.unmuteAnnouncer,
+    },
+    footsteps: {
+      label: S.replay.volFootstepsLabel,
+      rangeAria: S.replay.volFootstepsAria,
+      muteAria: S.replay.muteFootsteps,
+      muteTitle: S.replay.muteFootsteps,
+      unmuteTitle: S.replay.unmuteFootsteps,
+    },
+    drops: {
+      label: S.replay.volDropsLabel,
+      rangeAria: S.replay.volDropsAria,
+      muteAria: S.replay.muteDrops,
+      muteTitle: S.replay.muteDrops,
+      unmuteTitle: S.replay.unmuteDrops,
+    },
   };
   const cameraLabel = { smart: () => S.exportVideo.cameraSmart, free: () => S.exportVideo.cameraFree, follow: () => S.exportVideo.cameraFollow };
   const fpsLabel = { 30: () => S.exportVideo.fps30, 60: () => S.exportVideo.fps60 };
@@ -128,17 +182,22 @@
 
     <fieldset class="ev-group">
       <legend>{S.exportVideo.sectionInterval}</legend>
-      <p class="muted ev-hint">
-        {intervalFromLoop ? S.exportVideo.intervalFromLoop : S.exportVideo.intervalFromSpan}
-        {S.exportVideo.intervalHint}
-      </p>
+      <p class="muted ev-hint">{S.exportVideo.intervalHint}</p>
       <label class="ev-row">
         <span>{S.exportVideo.intervalStartLabel}</span>
-        <input class="input mono" type="number" min="0" step="1" bind:value={settings.interval.startTick} />
+        <select class="input" bind:value={settings.interval.startRound}>
+          {#each roundNumbers as n (n)}
+            <option value={n}>{roundLabel(n)}</option>
+          {/each}
+        </select>
       </label>
       <label class="ev-row">
         <span>{S.exportVideo.intervalEndLabel}</span>
-        <input class="input mono" type="number" min="0" step="1" bind:value={settings.interval.endTick} />
+        <select class="input" bind:value={settings.interval.endRound}>
+          {#each roundNumbers as n (n)}
+            <option value={n}>{roundLabel(n)}</option>
+          {/each}
+        </select>
       </label>
     </fieldset>
 
@@ -200,23 +259,18 @@
         </select>
       </label>
       {#each EXPORT_AUDIO_BUCKETS as b (b)}
-        <div class="ev-bucket">
-          <span class="ev-bucket-name">{bucketLabel[b]()}</span>
-          <input
-            class="input mono ev-vol"
-            type="number"
-            min="0"
-            max="100"
-            step="1"
-            aria-label={`${S.exportVideo.volumeLabel}: ${bucketLabel[b]()}`}
-            value={Math.round(settings.volume[b] * 100)}
-            oninput={(e) => setVolume(b, e)}
-          />
-          <label class="ev-check">
-            <input type="checkbox" bind:checked={settings.muted[b]} />
-            <span>{S.exportVideo.muteLabel}</span>
-          </label>
-        </div>
+        <SoundBucketControl
+          id={`ev-vol-${b}`}
+          label={bucketStrings[b].label}
+          value={Math.round(settings.volume[b] * 100)}
+          muted={settings.muted[b]}
+          rangeAria={bucketStrings[b].rangeAria}
+          muteAria={bucketStrings[b].muteAria}
+          muteTitle={bucketStrings[b].muteTitle}
+          unmuteTitle={bucketStrings[b].unmuteTitle}
+          onInput={(e) => setVolume(b, e)}
+          onToggleMute={() => toggleMute(b)}
+        />
       {/each}
     </fieldset>
 
@@ -268,18 +322,6 @@
     align-items: center;
     gap: 8px;
     margin: 6px 0;
-  }
-  .ev-bucket {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 6px 0;
-  }
-  .ev-bucket-name {
-    flex: 1;
-  }
-  .ev-vol {
-    width: 5em;
   }
   .ev-errors {
     margin: 10px 0 0;

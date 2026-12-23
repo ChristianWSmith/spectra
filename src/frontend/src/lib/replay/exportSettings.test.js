@@ -13,6 +13,8 @@ import {
   EXPORT_AUDIO_BUCKETS,
   EXPORT_VOLUME_DEFAULT,
   EXPORT_OVERLAY_TOKENS,
+  exportRoundNumbers,
+  roundIntervalTicks,
 } from './exportSettings.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
 
@@ -22,6 +24,16 @@ const { SPEEDS } = await import('./engine.js');
 const { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS } = await import('./sfx.js');
 
 const pathGet = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+
+// A three-round match with a warmup row (number -1, not counted play). Round 1
+// plays to the tick before round 2 starts, and so on; round 3 is the last round.
+const ROUNDS = [
+  { number: -1, startTick: -300, freezeEndTick: -200, endTick: -250 },
+  { number: 1, startTick: 0, freezeEndTick: 100, endTick: 900 },
+  { number: 2, startTick: 1000, freezeEndTick: 1100, endTick: 1900 },
+  { number: 3, startTick: 2000, freezeEndTick: 2100, endTick: 2900 },
+];
+const LAST_DEMO_TICK = 2999;
 
 test('defaults: fps 30, 1080p, skip freeze on, smart camera, cards on, speed 1x', () => {
   const s = defaultExportSettings();
@@ -49,12 +61,26 @@ test('defaults: audio volume and mutes mirror the replay defaults', () => {
   }
 });
 
-test('defaults: interval is the loop range when set, else the round span, else unset', () => {
-  const loop = { startTick: 100, endTick: 900 };
-  const span = { startTick: 10, endTick: 5000 };
-  assert.deepEqual(defaultExportSettings({ loop, span }).interval, loop);
-  assert.deepEqual(defaultExportSettings({ span }).interval, span);
-  assert.deepEqual(defaultExportSettings().interval, { startTick: null, endTick: null });
+test('defaults: interval is the whole match (first to last counted round), else unset', () => {
+  assert.deepEqual(defaultExportSettings({ rounds: ROUNDS }).interval, { startRound: 1, endRound: 3 });
+  assert.deepEqual(defaultExportSettings().interval, { startRound: null, endRound: null });
+  assert.deepEqual(defaultExportSettings({ rounds: [] }).interval, { startRound: null, endRound: null });
+});
+
+test('exportRoundNumbers lists the counted rounds ascending (warmup and knife rows left out)', () => {
+  assert.deepEqual(exportRoundNumbers(ROUNDS), [1, 2, 3]);
+  assert.deepEqual(exportRoundNumbers([{ number: 3 }, { number: 1 }, { number: 0 }, null]), [1, 3]);
+  assert.deepEqual(exportRoundNumbers(null), []);
+});
+
+test('roundIntervalTicks maps a round range to ticks through the play-this-round bounds', () => {
+  // Round 1 ends where round 2 starts (exclusive end); the last round runs to the demo's last tick.
+  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 1, endRound: 1 }, LAST_DEMO_TICK), { startTick: 0, endTick: 1000 });
+  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 2, endRound: 3 }, LAST_DEMO_TICK), { startTick: 1000, endTick: 3000 });
+  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 3, endRound: 3 }, LAST_DEMO_TICK), { startTick: 2000, endTick: 3000 });
+  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 2, endRound: 1 }, LAST_DEMO_TICK), null, 'backwards');
+  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 1, endRound: 9 }, LAST_DEMO_TICK), null, 'unknown round');
+  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 3, endRound: 3 }, NaN), null, 'no demo tick for the last round');
 });
 
 test('defaults: each call returns a fresh object (no shared state with the caller)', () => {
@@ -93,13 +119,13 @@ test('the replay option table names the view controls it mirrors (camera, speed,
   assert.ok(view.includes('uiLayersInit'), 'ui layers');
 });
 
-test('a valid default with a span is valid; a bare default reports the interval as missing', () => {
-  assert.deepEqual(validateExportSettings(defaultExportSettings({ span: { startTick: 0, endTick: 100 } })), []);
+test('a valid default with rounds is valid; a bare default reports the interval as missing', () => {
+  assert.deepEqual(validateExportSettings(defaultExportSettings({ rounds: ROUNDS }), { rounds: ROUNDS }), []);
   assert.deepEqual(validateExportSettings(defaultExportSettings()), [{ field: 'interval', code: 'missing' }]);
 });
 
 test('validation: fps, resolution and speed must be on the offered lists', () => {
-  const base = () => defaultExportSettings({ span: { startTick: 0, endTick: 100 } });
+  const base = () => defaultExportSettings({ rounds: ROUNDS });
   const with30 = (f) => validateExportSettings({ ...base(), ...f });
   assert.deepEqual(with30({ fps: 25 }), [{ field: 'fps', code: 'invalid' }]);
   assert.deepEqual(with30({ fps: 60 }), []);
@@ -108,17 +134,20 @@ test('validation: fps, resolution and speed must be on the offered lists', () =>
   assert.deepEqual(with30({ speed: 3 }), [{ field: 'speed', code: 'invalid' }]);
 });
 
-test('validation: interval order and integers', () => {
-  const s = (iv) => validateExportSettings({ ...defaultExportSettings(), interval: iv });
-  assert.deepEqual(s({ startTick: 50, endTick: 50 }), [{ field: 'interval', code: 'order' }]);
-  assert.deepEqual(s({ startTick: 50, endTick: 10 }), [{ field: 'interval', code: 'order' }]);
-  assert.deepEqual(s({ startTick: 1.5, endTick: 10 }), [{ field: 'interval', code: 'invalid' }]);
-  assert.deepEqual(s({ startTick: -1, endTick: 10 }), [{ field: 'interval', code: 'invalid' }]);
-  assert.deepEqual(s({ startTick: 0, endTick: 10 }), []);
+test('validation: interval is a round range, start round first, both in the match', () => {
+  const s = (iv, opts = { rounds: ROUNDS }) => validateExportSettings({ ...defaultExportSettings({ rounds: ROUNDS }), interval: iv }, opts);
+  assert.deepEqual(s({ startRound: 2, endRound: 2 }), []);
+  assert.deepEqual(s({ startRound: 1, endRound: 3 }), []);
+  assert.deepEqual(s({ startRound: 3, endRound: 2 }), [{ field: 'interval', code: 'order' }]);
+  assert.deepEqual(s({ startRound: 1.5, endRound: 2 }), [{ field: 'interval', code: 'invalid' }]);
+  assert.deepEqual(s({ startRound: 1, endRound: 9 }), [{ field: 'interval', code: 'range' }]);
+  assert.deepEqual(s({ startRound: -1, endRound: 1 }), [{ field: 'interval', code: 'range' }], 'warmup is not in the match');
+  assert.deepEqual(s({ startRound: 1, endRound: 9 }, {}), [], 'without the rounds only the shape is checked');
+  assert.deepEqual(s({ startRound: null, endRound: 2 }), [{ field: 'interval', code: 'missing' }]);
 });
 
 test('validation: follow needs a player slot; other modes accept none', () => {
-  const s = (camera) => validateExportSettings({ ...defaultExportSettings({ span: { startTick: 0, endTick: 9 } }), camera });
+  const s = (camera) => validateExportSettings({ ...defaultExportSettings({ rounds: ROUNDS }), camera });
   assert.deepEqual(s({ mode: 'follow', followSlot: null }), [{ field: 'camera.followSlot', code: 'missing' }]);
   assert.deepEqual(s({ mode: 'follow', followSlot: 10 }), [{ field: 'camera.followSlot', code: 'range' }]);
   assert.deepEqual(s({ mode: 'follow', followSlot: 3 }), []);
@@ -127,8 +156,7 @@ test('validation: follow needs a player slot; other modes accept none', () => {
 });
 
 test('validation: volume is 0..1 and every flag is a boolean', () => {
-  const span = { startTick: 0, endTick: 9 };
-  const v = (patch) => validateExportSettings({ ...defaultExportSettings({ span }), ...patch });
+  const v = (patch) => validateExportSettings({ ...defaultExportSettings({ rounds: ROUNDS }), ...patch });
   assert.deepEqual(v({ volume: { ...defaultExportSettings().volume, guns: 1.5 } }), [{ field: 'volume.guns', code: 'range' }]);
   assert.deepEqual(v({ volume: { ...defaultExportSettings().volume, c4: -0.1 } }), [{ field: 'volume.c4', code: 'range' }]);
   assert.deepEqual(v({ skipFreeze: 'yes' }), [{ field: 'skipFreeze', code: 'invalid' }]);
@@ -138,7 +166,8 @@ test('validation: volume is 0..1 and every flag is a boolean', () => {
 });
 
 test('serialize then parse round-trips a valid object exactly', () => {
-  const s = defaultExportSettings({ span: { startTick: 12, endTick: 3400 } });
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  s.interval = { startRound: 2, endRound: 3 };
   s.fps = 60;
   s.resolution = '720p';
   s.speed = 0.5;
@@ -154,14 +183,14 @@ test('serialize then parse round-trips a valid object exactly', () => {
 });
 
 test('serialize writes canonical fields only (drops extras, keeps the overlay token set)', () => {
-  const s = { ...defaultExportSettings({ span: { startTick: 0, endTick: 5 } }), extra: 'x' };
+  const s = { ...defaultExportSettings({ rounds: ROUNDS }), extra: 'x' };
   const out = serializeExportSettings(s);
   assert.equal('extra' in out, false);
   assert.deepEqual(Object.keys(out.overlays), EXPORT_OVERLAY_TOKENS);
 });
 
 test('parse falls back per field and never throws on junk', () => {
-  const fallback = defaultExportSettings({ span: { startTick: 0, endTick: 50 } });
+  const fallback = defaultExportSettings({ rounds: ROUNDS });
   assert.deepEqual(parseExportSettings(undefined, fallback), fallback);
   assert.deepEqual(parseExportSettings('nope', fallback), fallback);
   const p = parseExportSettings({ fps: 45, speed: 2, volume: { voice: 9, guns: 0.2 }, camera: { mode: 'follow', followSlot: 99 } }, fallback);
