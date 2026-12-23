@@ -1,7 +1,7 @@
 // exportSink.mp4 — the MP4 sink for "Export video" (the default container).
 //
 // Owns the WebCodecs encoders (VideoEncoder for H.264, AudioEncoder for AAC with
-// an Opus fallback) and the MP4 writer (exportMuxerMp4.js, mp4-muxer). The
+// an Opus fallback) and the MP4 writer (exportMuxerMp4.js, mediabunny). The
 // driver hands it canvases and planar audio; it hands back fragmented MP4 bytes
 // in order through onData(Uint8Array). Nothing here knows about the replay, the
 // session or the Go side.
@@ -15,7 +15,7 @@
 // covers 1920x1080 at 30 fps and 1280x720 at 60; 1920x1080 at 60 needs High 4.2,
 // avc1.64002A). Baseline (avc1.42E01F) is the fallback when High is not supported.
 // The encoder runs with avc.format 'avc', so its chunks are length-prefixed and
-// the decoderConfig carries the avcC record that mp4-muxer writes.
+// the decoderConfig carries the avcC record the MP4 writer uses.
 //
 // Audio: AAC-LC (mp4a.40.2). Opus is used only when AAC is not supported here.
 //
@@ -210,7 +210,7 @@ export async function createMp4Sink({
       await videoEncoder.flush();
       if (audioEncoder) await audioEncoder.flush();
       checkLive();
-      muxer.finalize();
+      await muxer.finalize();
     },
 
     close() {

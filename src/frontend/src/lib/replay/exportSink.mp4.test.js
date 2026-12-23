@@ -22,7 +22,7 @@ import {
   defaultExportSettings,
 } from './exportSettings.js';
 
-// The chunk classes mp4-muxer checks with instanceof (see exportMuxerMp4.test.js).
+// The WebCodecs chunk classes the MP4 writer reads (see exportMuxerMp4.test.js).
 class EncodedVideoChunk {
   constructor({ type, timestamp, duration, data }) {
     Object.assign(this, { type, timestamp, duration });
