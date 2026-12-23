@@ -225,6 +225,11 @@ export function trailBandAlpha(band) {
 }
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 8;
+// HUD box metrics (the score/timer box, drawn by drawHUD inside the renderer
+// closure). Module-scope so hudTopBandPx below stays pure.
+const HUD_LH = 15; // px per HUD line
+const HUD_PAD = 8; // px inside/around a HUD box — ALSO the region table's
+//                  // top/left anchor (see the region map above)
 // --- Smart camera (the DEFAULT mode) -----------------------------------------
 // Keeps every alive player + the active bomb on screen at all times,
 // easing toward a fitted target each frame (never snapping).
@@ -643,6 +648,25 @@ export function smartMarginFor(cssW, cssH) {
   );
 }
 
+// hudLineCount(payload) — the score/timer HUD's line count, exactly the
+// lines drawHUD stacks: the score line (when payload.score) and the round
+// clock line (when payload.round, which always yields a line). 0 = no box.
+export function hudLineCount(payload) {
+  if (!payload) return 0;
+  return (payload.score ? 1 : 0) + (payload.round ? 1 : 0);
+}
+
+// hudTopBandPx(lineCount, hudOn) — the CSS px the score/timer box covers
+// from the stage's TOP edge: hudBox is drawn at y = HUD_PAD with height
+// lineCount·HUD_LH + 2·HUD_PAD − 3 (hudBoxHeight), so its bottom edge is
+// the value returned. Depends on the line count only, never the stage
+// width (the box is centred, its width does not move the bottom). 0 when
+// the HUD layer is off (hudOn false) or nothing is drawn.
+export function hudTopBandPx(lineCount, hudOn) {
+  if (!hudOn || !(lineCount > 0)) return 0;
+  return HUD_PAD + lineCount * HUD_LH + HUD_PAD * 2 - 3;
+}
+
 // smartCamTarget — the smart camera's FIT algorithm (pure; head-tested
 // in renderer.test.js). `box` is the entity bounding box in IMAGE px,
 // cssW/cssH the canvas size, cfg { margin, minZoom, maxZoom, extW, extH,
@@ -651,6 +675,9 @@ export function smartMarginFor(cssW, cssH) {
 // floating player-card columns): the fit runs in the band between them
 // and the view centres the framed box in that band, so nothing the camera
 // frames sits under a card. Zero insets reproduce the plain fit exactly.
+// cfg.topInset (CSS px, default 0) is the vertical twin: the opaque band the
+// score/timer HUD paints from the top edge (hudTopBandPx). The fit runs
+// below it and the centre moves so the framed box sits in [topInset, cssH].
 // Returns the target camera state { cx, cy, s } where s is the ABSOLUTE
 // scale (screen px per image px = cam.fit * cam.zoom): the box is padded
 // by `margin` on every side (cfg override; the default is the
@@ -665,10 +692,11 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   const maxS = cfg.maxZoom ?? SMART_ZOOM_MAX;
   const sideL = cfg.sideL ?? 0;
   const sideR = cfg.sideR ?? 0;
+  const topIn = cfg.topInset ?? 0;
   const w = Math.max(1e-6, box.maxX - box.minX);
   const h = Math.max(1e-6, box.maxY - box.minY);
   const availW = Math.max(1, cssW - 2 * margin - sideL - sideR);
-  const availH = Math.max(1, cssH - 2 * margin);
+  const availH = Math.max(1, cssH - 2 * margin - topIn);
   const s = Math.min(maxS, Math.max(minS, Math.min(availW / w, availH / h)));
   let cx = (box.minX + box.maxX) / 2;
   let cy = (box.minY + box.maxY) / 2;
@@ -676,6 +704,9 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   // -(sideL - sideR) / (2s) puts the box centre at the middle of the band
   // the insets leave open (the centre of [sideL, cssW - sideR]).
   cx -= (sideL - sideR) / (2 * s);
+  // The same for the HUD band: screen y = cssH/2 + (iy − cy)·s, so moving
+  // cy by −topIn/(2s) puts the box centre at the middle of [topIn, cssH].
+  cy -= topIn / (2 * s);
   const halfW = cssW / (2 * s);
   const halfH = cssH / (2 * s);
   if (Number.isFinite(cfg.extW)) {
@@ -2651,7 +2682,15 @@ export function createRenderer(
       extH,
       sideL: sideInsets.left,
       sideR: sideInsets.right,
+      topInset: smartHudTop(),
     });
+  }
+
+  // smartHudTop — the score/timer band the smart framing keeps clear. The
+  // same inputs drawHUD paints from (the hud payload's lines, the hud layer,
+  // and the master overlay gate), so the margin is off whenever no box is drawn.
+  function smartHudTop() {
+    return hudTopBandPx(hudLineCount(hud), overlaysVisible && overlayLayers.hud);
   }
 
   // stepSmart eases cam one step toward the fitted target (log-space
@@ -4797,9 +4836,6 @@ export function createRenderer(
   // value a stored one could contradict. The C4's 40 s belongs to
   // bombEndTick (lib/replay/bomb.js).
   const ROUND_TIME_S = 115;
-  const HUD_LH = 15; // px per HUD line
-  const HUD_PAD = 8; // px inside/around a HUD box — ALSO the region table's
-  //                  // top/left anchor (see the region map above)
   const HUD_ICON_PX = 12; // px — an icon's size on an icon+text line
   const HUD_ICON_GAP = 4; // px — icon → text gap on an icon+text line
   // C1 — the score box's gap constraints (region map above): the box
@@ -5120,7 +5156,9 @@ export function createRenderer(
   // payload clears it: the renderer then draws the playback box (and no
   // kill feed) alone — the state before any view supplied a score line.
   function setHud(payload) {
+    const band = smartHudTop();
     hud = payload || null;
+    if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
     if (drawDirty) return; // the pending frame paints the burst's latest
     draw();
   }
@@ -5145,7 +5183,9 @@ export function createRenderer(
   // once at the new size), so this call skips its own draw — the dock
   // transition paints exactly once instead of once at the stale size.
   function setOverlaysVisible(on, paint = true) {
+    const band = smartHudTop();
     overlaysVisible = on !== false;
+    if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
     if (!paint || drawDirty) return; // the pending frame paints the burst's latest
     draw();
   }
@@ -5164,7 +5204,9 @@ export function createRenderer(
   // philosophy as TOP_LEFT_RESERVE_PX's fixed reservation).
   let overlayLayers = { hud: true, feed: true, chat: true };
   function setOverlayLayers(f) {
+    const band = smartHudTop();
     if (f) overlayLayers = { ...overlayLayers, ...f }; // spread-merge: one flag, whole triple pushed
+    if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
     if (drawDirty) return; // the pending frame paints the burst's latest
     draw();
   }

@@ -69,6 +69,8 @@ import {
   smartCamTarget,
   radarDeviceRect,
   smartMarginFor,
+  hudLineCount,
+  hudTopBandPx,
   easeValue,
   camConverged,
   flightSplits,
@@ -10617,3 +10619,83 @@ test('seam renderFrame: one synchronous frame for the given tick, no rAF schedul
     globalThis.requestAnimationFrame = realRaf;
   }
 });
+
+// --- score/timer HUD margin (the smart framing keeps the HUD band clear) ---
+// The band is the CSS px the score/timer box covers from the stage's top
+// edge (hudTopBandPx). The smart camera's framing box is fitted BELOW it
+// (smartCamTarget cfg.topInset), the vertical twin of the side insets.
+
+test('hudLineCount: one line per drawn HUD row (score, round clock)', () => {
+  assert.equal(hudLineCount(null), 0);
+  assert.equal(hudLineCount({}), 0);
+  assert.equal(hudLineCount({ score: { ct: 1, t: 0 } }), 1);
+  assert.equal(hudLineCount({ round: { number: 1 } }), 1);
+  assert.equal(hudLineCount({ score: { ct: 1, t: 0 }, round: { number: 1 } }), 2);
+});
+
+test('hudTopBandPx: the score/timer box bottom edge, and 0 when the HUD is off', () => {
+  // hudBox sits at y = HUD_PAD (8) with height n·15 + 2·8 − 3:
+  // one line → bottom 8 + 15 + 13 = 36; two lines (score + clock) → 51.
+  assert.equal(hudTopBandPx(1, true), 36);
+  assert.equal(hudTopBandPx(2, true), 51);
+  // HUD layer off, master overlay off, or no line → no margin at all.
+  assert.equal(hudTopBandPx(2, false), 0);
+  assert.equal(hudTopBandPx(0, true), 0);
+  assert.equal(hudTopBandPx(-1, true), 0);
+});
+
+test('smartCamTarget topInset: the framing box sits below the HUD band, margin kept', () => {
+  // box 100×100 image px, 800×600 canvas, margin 50, HUD band 60 px.
+  const box = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+  const t = smartCamTarget(box, 800, 600, { margin: 50, topInset: 60, maxZoom: 10 });
+  // availH = 600 − 2·50 − 60 = 440 → s = 440 / 100
+  assert.ok(Math.abs(t.s - 4.4) < 1e-9);
+  // screen y = cssH/2 + (iy − cy)·s: the box's top lands exactly at
+  // topInset + margin, its bottom at cssH − margin (centred in the band).
+  const sy = (iy) => 300 + (iy - t.cy) * t.s;
+  assert.ok(Math.abs(sy(box.minY) - (60 + 50)) < 1e-6, `top edge ${sy(box.minY)}`);
+  assert.ok(Math.abs(sy(box.maxY) - (600 - 50)) < 1e-6, `bottom edge ${sy(box.maxY)}`);
+  assert.ok(sy(box.minY) >= 60, 'the framed box never reaches into the HUD band');
+});
+
+test('smartCamTarget topInset: zero inset is the plain fit', () => {
+  const box = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+  const plain = smartCamTarget(box, 800, 600, { maxZoom: 10 });
+  const zero = smartCamTarget(box, 800, 600, { maxZoom: 10, topInset: 0 });
+  assert.deepEqual(zero, plain);
+});
+
+test('smart camera: the HUD band keeps every framed player clear; hud layer off restores today\'s framing', (t) => {
+  const teardown = smartClock();
+  t.after(teardown);
+  headlessGlobals();
+  const probes = { alice: [10, 10], bob: [50, 50] };
+  const round = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+  const payload = { score: { ct: 3, t: 2 }, teamNames: { ct: 'NAVY', t: 'FURY' }, round, tickRate: 64 };
+  const band = hudTopBandPx(hudLineCount(payload), true);
+
+  // HUD on (the default overlay layers): the settled camera keeps the
+  // framed players below the score/timer box.
+  const on = smartHarness();
+  on.r.setHud(payload);
+  const shotOn = on.at(300, probes);
+  for (const name of ['alice', 'bob']) {
+    assert.ok(shotOn[name].inFrame, `${name} stays on screen`);
+    assert.ok(shotOn[name].y >= band, `${name} at y=${shotOn[name].y} sits under the HUD band (${band})`);
+  }
+
+  // HUD layer off (the export's overlayLayers.hud: false, the same
+  // setOverlayLayers call the scene makes): no margin, so the framing is
+  // identical to a renderer that never had a HUD payload.
+  const off = smartHarness();
+  off.r.setHud(payload);
+  off.r.setOverlayLayers({ hud: false });
+  const shotOff = off.at(300, probes);
+  const bare = smartHarness();
+  const shotBare = bare.at(300, probes);
+  assert.ok(Math.abs(shotOff.s - shotBare.s) < 1e-9, 'hud off: same zoom as no HUD');
+  assert.ok(Math.abs(shotOff.cx - shotBare.cx) < 1e-6 && Math.abs(shotOff.cy - shotBare.cy) < 1e-6, 'hud off: same centre');
+  // and the HUD margin genuinely changes the framing when it is on
+  assert.ok(shotOn.s !== shotBare.s || shotOn.cy !== shotBare.cy, 'hud on frames differently from hud off');
+});
+

@@ -138,6 +138,8 @@ test('start pushes rounds and skip-freeze first, then the renderer inputs in ord
   assert.equal(create[2].onUserCamera, onUserCamera);
   assert.deepEqual(log.find((e) => e[0] === 'setSideInsets').slice(1), [3, 4]);
   assert.deepEqual(log.find((e) => e[0] === 'setBullets').slice(1), [['b']]);
+  // the HUD layer flag (the score/timer margin's input) reaches the renderer unchanged
+  assert.deepEqual(log.find((e) => e[0] === 'setOverlayLayers').slice(1), [{ hud: true, feed: true, chat: false }]);
   assert.equal(started.renderer, scene.renderer);
   assert.deepEqual(started.bullets, ['b']);
 });
