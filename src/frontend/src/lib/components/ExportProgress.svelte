@@ -47,7 +47,14 @@
         {/if}
       </p>
       {#if active && job.status !== 'saving'}
-        <button class="btn small" onclick={cancelVideoExport}>{S.exportVideo.jobCancel}</button>
+        <!-- Disabled while cancelling. The guard covers a click that still reaches the handler. -->
+        <button
+          class="btn small"
+          disabled={job.status === 'cancelling'}
+          onclick={() => {
+            if (job.status !== 'cancelling') cancelVideoExport();
+          }}>{S.exportVideo.jobCancel}</button
+        >
       {:else if !active}
         <button class="btn small" aria-label={S.exportVideo.jobDismiss} onclick={dismissExportJob}>
           <span class="codicon codicon-close" aria-hidden="true"></span>
