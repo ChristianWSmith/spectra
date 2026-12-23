@@ -27,6 +27,15 @@ package main
 //	                          switch driver (switchprobe.js) reads it: the
 //	                          match id it opens and returns to in the scripted
 //	                          top-level switch sequence (make probe-run SWITCH=1).
+//	GET  /api/probe/export  → the validated export probe input (matchId, dest,
+//	                          and the optional span, settings and knobs; shape in
+//	                          frontend/src/lib/replay/exportprobe.js) from
+//	                          SPECTRA_PROBE_EXPORT, or null when unset. The
+//	                          replay view starts one unattended export from it
+//	                          (make probe-export).
+//	POST /api/probe/export-result → the export's outcome {state, dest, bytes,
+//	                          chunks, error}: logged to stdout, then the app quits.
+//	                          409 when no export probe is configured.
 //	POST /api/probe/report  → the JSON report. Refused (409) until armed,
 //	                          413 past probeReportMaxBytes, 400 when not JSON.
 //	                          Writes <dir>/latest.json (overwritten) and
@@ -44,6 +53,7 @@ package main
 // exit report never comes.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,6 +96,7 @@ type probeSink struct {
 	exitAfter int    // seconds; 0 = no scripted exit
 	navHash   string // dev-only in-app navigation target ("" = none)
 	switchID  string // dev-only top-level switch sequence match id ("" = off)
+	export    []byte // dev-only unattended export input, validated (nil = off)
 	closeAt   int    // dev-only close-and-reopen: close after this many seconds (0 = off)
 	reopenAt  int    // dev-only close-and-reopen: reopen after this many seconds
 	quit      func() // quits the app; nil in tests
@@ -180,6 +191,67 @@ func probeCloseReopenFromEnv() (int, int) {
 	return 0, 0
 }
 
+// probeExportEnv names the dev-only env var holding the unattended export
+// input: a JSON file path, or inline JSON (text starting with "{").
+const probeExportEnv = "SPECTRA_PROBE_EXPORT"
+
+// probeExportFromEnv reads and validates SPECTRA_PROBE_EXPORT. Unset → nil. An
+// invalid input is logged and ignored (nil), never fatal.
+func probeExportFromEnv() []byte {
+	v := strings.TrimSpace(os.Getenv(probeExportEnv))
+	if v == "" {
+		return nil
+	}
+	raw := []byte(v)
+	if !strings.HasPrefix(v, "{") {
+		b, err := os.ReadFile(v)
+		if err != nil {
+			log.Printf("probe: %s=%q: %v; export probe off", probeExportEnv, v, err)
+			return nil
+		}
+		raw = b
+	}
+	if err := validateProbeExport(raw); err != nil {
+		log.Printf("probe: %s: %v; export probe off", probeExportEnv, err)
+		return nil
+	}
+	return raw
+}
+
+// validateProbeExport checks the parts the Go side owns: the JSON object, a
+// digits-only matchId (the frontend parses the rest), and an absolute .webm dest.
+func validateProbeExport(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var in struct {
+		MatchID any    `json:"matchId"`
+		Dest    string `json:"dest"`
+	}
+	if err := dec.Decode(&in); err != nil {
+		return fmt.Errorf("not JSON: %w", err)
+	}
+	var id string
+	switch m := in.MatchID.(type) {
+	case json.Number:
+		id = m.String()
+	case string:
+		id = m
+	}
+	if id == "" || len(id) > 20 || strings.Trim(id, "0123456789") != "" {
+		return errors.New("matchId must be a match id (digits)")
+	}
+	if in.Dest == "" {
+		return errors.New("dest is missing")
+	}
+	if !filepath.IsAbs(in.Dest) {
+		return errors.New("dest must be an absolute path")
+	}
+	if !strings.EqualFold(filepath.Ext(in.Dest), ".webm") {
+		return errors.New("dest must end in .webm")
+	}
+	return nil
+}
+
 // serve dispatches /api/probe/<path>.
 func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 	switch path {
@@ -191,6 +263,10 @@ func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 		p.handleCycle(w, r)
 	case "switch":
 		p.handleSwitch(w, r)
+	case "export":
+		p.handleExport(w, r)
+	case "export-result":
+		p.handleExportResult(w, r)
 	case "report":
 		p.handleReport(w, r)
 	default:
@@ -250,6 +326,57 @@ func (p *probeSink) handleSwitch(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"matchId": p.switchID})
+}
+
+// handleExport answers the validated export probe input (raw JSON), or null.
+// Like handleNav it arms nothing.
+func (p *probeSink) handleExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if p.export == nil {
+		_, _ = w.Write([]byte("null"))
+		return
+	}
+	_, _ = w.Write(p.export)
+}
+
+// probeExportResult is the frontend's report of the one unattended export.
+type probeExportResult struct {
+	State  string `json:"state"`
+	Dest   string `json:"dest"`
+	Bytes  int64  `json:"bytes"`
+	Chunks int    `json:"chunks"`
+	Error  string `json:"error"`
+}
+
+// handleExportResult logs the export outcome and quits the app: an unattended
+// probe export is one run per process.
+func (p *probeSink) handleExportResult(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if p.export == nil {
+		reject(w, http.StatusConflict, "no export probe configured")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, probeReportMaxBytes))
+	if err != nil {
+		reject(w, http.StatusBadRequest, "read failed")
+		return
+	}
+	var res probeExportResult
+	if err := json.Unmarshal(body, &res); err != nil {
+		reject(w, http.StatusBadRequest, "export result is not JSON")
+		return
+	}
+	fmt.Printf("probe: export %s dest=%s bytes=%d chunks=%d error=%q\n", res.State, res.Dest, res.Bytes, res.Chunks, res.Error)
+	w.WriteHeader(http.StatusNoContent)
+	// Let the response leave before the window goes away.
+	time.AfterFunc(500*time.Millisecond, p.quitApp)
 }
 
 func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {

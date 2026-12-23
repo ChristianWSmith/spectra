@@ -360,3 +360,78 @@ func TestProbeSinkCycleRoute(t *testing.T) {
 		t.Fatalf("cycle body %q (status %d)", w.Body.String(), w.Code)
 	}
 }
+
+// The export probe input: the Go side owns the JSON object, the digits-only
+// matchId and the absolute .webm dest; everything else is the frontend's.
+func TestValidateProbeExport(t *testing.T) {
+	cases := map[string]struct {
+		in  string
+		bad bool
+	}{
+		"valid":         {`{"matchId":"123","dest":"/tmp/out.webm"}`, false},
+		"numeric id":    {`{"matchId":123,"dest":"/tmp/out.WEBM"}`, false},
+		"bad JSON":      {`{"matchId":`, true},
+		"missing dest":  {`{"matchId":"123"}`, true},
+		"relative dest": {`{"matchId":"123","dest":"out.webm"}`, true},
+		"not webm":      {`{"matchId":"123","dest":"/tmp/out.mp4"}`, true},
+		"bad match id":  {`{"matchId":"12a","dest":"/tmp/out.webm"}`, true},
+		"empty match":   {`{"dest":"/tmp/out.webm"}`, true},
+	}
+	for name, c := range cases {
+		err := validateProbeExport([]byte(c.in))
+		if c.bad && err == nil {
+			t.Errorf("%s: accepted, want refused", name)
+		}
+		if !c.bad && err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+		}
+	}
+}
+
+func TestProbeExportFromEnv(t *testing.T) {
+	t.Setenv(probeExportEnv, "")
+	if got := probeExportFromEnv(); got != nil {
+		t.Errorf("unset: got %q, want nil", got)
+	}
+	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"/tmp/a.webm"}`)
+	if got := probeExportFromEnv(); got == nil {
+		t.Error("inline JSON refused")
+	}
+	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"rel.webm"}`)
+	if got := probeExportFromEnv(); got != nil {
+		t.Error("relative dest accepted from env")
+	}
+	file := filepath.Join(t.TempDir(), "probe.json")
+	if err := os.WriteFile(file, []byte(`{"matchId":"7","dest":"/tmp/a.webm"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(probeExportEnv, file)
+	if got := probeExportFromEnv(); got == nil {
+		t.Error("file path refused")
+	}
+}
+
+func TestProbeSinkExportRoutes(t *testing.T) {
+	p := newProbeSink(t.TempDir(), 0)
+	w := httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/export", nil), "export")
+	if got := strings.TrimSpace(w.Body.String()); got != "null" {
+		t.Errorf("unset GET = %q, want null", got)
+	}
+	w = httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodPost, "/api/probe/export-result", strings.NewReader(`{"state":"done"}`)), "export-result")
+	if w.Code != http.StatusConflict {
+		t.Errorf("result without a probe = %d, want 409", w.Code)
+	}
+	p.export = []byte(`{"matchId":"7","dest":"/tmp/a.webm"}`)
+	w = httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/export", nil), "export")
+	if w.Body.String() != string(p.export) {
+		t.Errorf("GET = %q, want the input", w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodPost, "/api/probe/export-result", strings.NewReader(`{"state":"done","dest":"/tmp/a.webm"}`)), "export-result")
+	if w.Code != http.StatusNoContent {
+		t.Errorf("result = %d, want 204", w.Code)
+	}
+}

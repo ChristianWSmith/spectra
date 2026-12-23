@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find demosearch clean deep-clean test-select test-auto test-auto-fast bindings
+.PHONY: build run probe-run probe-export probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find demosearch clean deep-clean test-select test-auto test-auto-fast bindings
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -80,6 +80,17 @@ probe-run:
 	@test -n "$(MATCH)" || { echo "usage: make probe-run MATCH=<match id> [SECS=20]" >&2; exit 2; }
 	GDK_BACKEND=x11 SPECTRA_START_HASH='$(if $(or $(NAV),$(SWITCH)),#/?probe=1$(if $(EXP),&exp=$(EXP)),#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP)))' SPECTRA_PROBE_NAV='$(if $(and $(NAV),$(not $(SWITCH))),#/replay/$(MATCH))' SPECTRA_PROBE_SWITCH='$(if $(SWITCH),$(MATCH))' SPECTRA_WINDOW_FULLSCREEN='$(if $(FULLSCREEN),1)' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' SPECTRA_PROBE_CLOSE_REOPEN='$(CLOSE_REOPEN)' $(MAKE) run
 	@echo "probe report: $(APP_DATA)/probe/latest.json"
+
+# probe-export — an UNATTENDED dev export: launches the dev instance on the
+# replay of MATCH with ?probe=1, which starts one export of that match at once
+# (no save dialog) from the JSON input PROBE (a file, or inline JSON), writes
+# the WebM to its "dest", logs the outcome and quits the app.
+# The input's shape is in frontend/src/lib/replay/exportprobe.js; the dest must
+# be an absolute .webm path. Example:
+#   make probe-export MATCH=<id> PROBE=/home/me/scratchpad/export-a.json
+probe-export:
+	@test -n "$(MATCH)" -a -n "$(PROBE)" || { echo "usage: make probe-export MATCH=<match id> PROBE=<json file or inline JSON>" >&2; exit 2; }
+	GDK_BACKEND=x11 SPECTRA_START_HASH='#/replay/$(MATCH)?probe=1' SPECTRA_PROBE_EXPORT='$(if $(filter {%,$(PROBE)),$(PROBE),$(abspath $(PROBE)))' $(MAKE) run
 
 # probe-matches — the most recent matches in the dev library (id, map, server,
 # playback length) via a READ-ONLY sqlite query; no store open, no writes.

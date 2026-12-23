@@ -79,6 +79,13 @@
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
   import { startVideoExportJob } from '../replay/exportjob.js';
+  import {
+    EXPORT_PROBE_CFG_PATH,
+    EXPORT_PROBE_RESULT_PATH,
+    parseExportProbe,
+    probeExportSettings,
+    probeExportSpan,
+  } from '../replay/exportprobe.js';
   import { createExportTransport } from '../replay/exportTransport.js';
   import { voiceLevel } from '../replay/voicelevel.js';
   // The early-context prime at load() entry (first-load audio timing).
@@ -1362,6 +1369,57 @@ import { copyText as copyClipboard } from '../clipboard.js';
     };
   }
 
+  // --- Dev-only unattended export (lib/replay/exportprobe.js; make probe-export) ---
+  // Armed only by ?probe=1 in the replay hash, and only when the Go sink holds a
+  // probe input. It starts ONE export of this match with the probe's destination
+  // (no save dialog) and posts the outcome back; the sink then quits the app.
+  let exportProbe = $state(null);
+  let exportProbeStarted = false;
+  function probeWanted() {
+    if (typeof location === 'undefined') return false;
+    return new URLSearchParams(location.hash.split('?')[1] || '').get('probe') === '1';
+  }
+  function reportExportProbe(body) {
+    return fetch(EXPORT_PROBE_RESULT_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+  function startProbeExport(probe) {
+    const lastTick = data.ticks?.length ? data.ticks[data.ticks.length - 1] : NaN;
+    const settings = probeExportSettings(probe, { rounds, players: exportRoster });
+    const tickSpan = probeExportSpan(probe, settings, { rounds, tickRate: meta?.tickRate, lastTick });
+    if (!tickSpan) {
+      reportExportProbe({ state: 'error', dest: probe.dest, error: 'probe: the span does not map to this match' });
+      return;
+    }
+    const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan, knobs: probe.knobs };
+    let job;
+    try {
+      job = startVideoExportJob(req);
+    } catch (e) {
+      reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e) });
+      return;
+    }
+    job.promise.then((out) =>
+      reportExportProbe({
+        state: out.state,
+        dest: probe.dest,
+        bytes: out.result?.bytes ?? 0,
+        chunks: out.result?.chunks ?? 0,
+        error: out.error ? errText(out.error) : '',
+      }),
+    );
+  }
+  $effect(() => {
+    const cfg = exportProbe;
+    if (!cfg || exportProbeStarted || loading || !data || !meta || !rounds?.length) return;
+    if (String(id) !== cfg.probe.matchId) return;
+    exportProbeStarted = true;
+    startProbeExport(cfg.probe);
+  });
+
   async function removeSaved() {
     const s = saved.find((x) => String(x.id) === savedSel);
     if (!s) return;
@@ -2165,6 +2223,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   onMount(() => {
     load();
+    if (probeWanted()) {
+      fetch(EXPORT_PROBE_CFG_PATH)
+        .then((r) => r.json())
+        .then((raw) => {
+          if (!raw) return;
+          const parsed = parseExportProbe(raw);
+          if (parsed.ok) exportProbe = { probe: parsed.probe };
+          else console.error(parsed.error);
+        })
+        .catch(() => {});
+    }
     const offLibrary = onLibraryChanged(refreshAnalysis);
     // The completion signal for THIS match's recompute (library-changed never
     // carries it): a live viewer sees the rewritten analysis, not stale data.
