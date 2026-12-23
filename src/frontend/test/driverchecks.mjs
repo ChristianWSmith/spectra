@@ -1927,6 +1927,9 @@ export const EXPECTED = {
   // Start payload carries encoderQuality best and Faster reaches it; the bitrate label reads Bitrate with the
   // labels Low (half), Standard, High (double); the old Video quality label is gone).
   'export-video.dom.mjs': 92,
+  // export-progress.dom.mjs (new, 2026-12-23, the Video export progress panel): hidden while idle,
+  // the Rendering frame line and the MB written event, Cancel once per click, the done path, and the failed error text.
+  'export-progress.dom.mjs': 28,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
