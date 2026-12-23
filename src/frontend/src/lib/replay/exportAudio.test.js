@@ -302,6 +302,45 @@ test('voice: a real server 400 still surfaces from the export render', async () 
   }
 });
 
+// A span that runs past the match end (matchEndTick = 100 of a 256-tick span):
+// no voice window is requested at or past the end, the window that straddles
+// the end is clipped to it, and the output keeps the requested length and is
+// silent from the end on. 48 kHz output at 64 ticks/s: 750 samples per tick.
+test('voice: a span past the match end fetches nothing at or past the end and is silent after it', async () => {
+  const fetched = [];
+  const END = 100;
+  const audio = createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: {},
+    settings: { players: ['1'], voice: { level: 1 }, matchEndTick: END },
+    bank: bankOf({}),
+    rand: seeded(1),
+    fetchVoicePCM: async (matchId, sid, from, to) => {
+      fetched.push({ from, to });
+      const n = Math.round(((to - from) / TR) * 16000);
+      return { sampleRate: 16000, samples: Int16Array.from({ length: n }, () => 16384) };
+    },
+  });
+  const samples = 256 * 750;
+  const planes = await audio.render(block(0, 256, samples));
+  assert.equal(planes.length, 2);
+  for (const p of planes) assert.equal(p.length, samples, 'the requested length is kept');
+  assert.ok(fetched.length > 0, 'the voice inside the match is still fetched');
+  for (const { from, to } of fetched) {
+    assert.ok(from < END, `no window starts at or past the end (from ${from})`);
+    assert.ok(to <= END, `every window is clipped to the end (to ${to})`);
+  }
+  assert.deepEqual(fetched.find((f) => f.from === 64), { from: 64, to: END }, 'the straddling window is clipped');
+  const endSample = END * 750;
+  assert.ok(Math.abs(planes[0][endSample - 1000]) > 0.1, 'voice is audible just before the end');
+  for (const p of planes) {
+    for (let i = endSample; i < p.length; i++) {
+      if (p[i] !== 0) assert.fail(`sample ${i} past the end is not silent`);
+    }
+  }
+});
+
 test('a muted or soloed-out player is never fetched', async () => {
   let calls = 0;
   const audio = createExportAudio({

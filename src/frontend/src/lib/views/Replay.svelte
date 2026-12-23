@@ -1316,6 +1316,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       replay: {
         matchId: id,
         tickRate: meta?.tickRate,
+        durationTicks: meta?.durationTicks,
         data,
         players,
         rounds,
