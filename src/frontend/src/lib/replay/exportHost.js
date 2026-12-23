@@ -38,10 +38,12 @@ import { loadIconManifest, preloadIcons } from './icons.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
 export const EXPORT_CHANNELS = 2;
-// Source px trimmed from each edge of a radar image in the export (drawRadarImage
-// in renderer.js). Four clears the semi-transparent edge band the extractor leaves
-// (measured on de_nuke: bands 0-2 px deep, clean from 4 px).
-export const EXPORT_RADAR_EDGE_INSET = 4;
+// Share of each radar image's width and height trimmed from every edge in the
+// export (drawRadarImage in renderer.js). The extractor's de_nuke edge band reaches
+// 6 px of the 2x (2048 px) asset, i.e. 3 logical px = 0.29% of the side; 0.3% rounded
+// up to whole source px clears it at every zoom, since the band and the trim both
+// scale with the drawn radar.
+export const EXPORT_RADAR_EDGE_INSET = 0.003;
 
 // The export's own renderer options: a fixed CSS size at dpr 1, the virtual
 // clock, a pinned theme, and the radar edge trim. Exported so tests can check the

@@ -513,20 +513,35 @@ test('drawRadarImage with an inset samples the inner source and keeps the conten
   const calls = [];
   const target = { drawImage: (...a) => calls.push(a) };
   const img = { naturalWidth: 2048, naturalHeight: 2048 };
-  drawRadarImage(target, img, 4, 10, 20, 512, 512);
+  drawRadarImage(target, img, EXPORT_RADAR_EDGE_INSET, 10, 20, 512, 512);
   const [[src, sx, sy, sw, sh, dx, dy, dw, dh]] = calls;
   assert.equal(src, img);
-  assert.deepEqual([sx, sy, sw, sh], [4, 4, 2040, 2040], 'the outer 4 source px are not sampled');
+  // 0.3% of 2048 = 6.14, rounded up to 7 source px.
+  assert.deepEqual([sx, sy, sw, sh], [7, 7, 2034, 2034], 'the outer 7 source px are not sampled');
   const k = 512 / 2048;
-  assert.equal(dx, 10 + 4 * k, 'the inner image lands where the same source pixel lands without the trim');
-  assert.equal(dy, 20 + 4 * k);
-  assert.equal(dw, 2040 * k);
-  assert.equal(dh, 2040 * k);
+  assert.equal(dx, 10 + 7 * k, 'the inner image lands where the same source pixel lands without the trim');
+  assert.equal(dy, 20 + 7 * k);
+  assert.equal(dw, 2034 * k);
+  assert.equal(dh, 2034 * k);
+});
+
+test('the radar edge trim covers the measured 6 px de_nuke band at the 2x asset, at any size', () => {
+  for (const side of [1024, 2048, 3072, 4096]) {
+    const calls = [];
+    const target = { drawImage: (...a) => calls.push(a) };
+    drawRadarImage(target, { naturalWidth: side, naturalHeight: side }, EXPORT_RADAR_EDGE_INSET, 0, 0, 100, 100);
+    const [[, sx]] = calls;
+    assert.ok(sx / side >= EXPORT_RADAR_EDGE_INSET, `trim ${sx}px of ${side}px`);
+  }
+  // The 2x asset's band is 6 px deep: the trim is deeper at 2048.
+  const calls = [];
+  drawRadarImage({ drawImage: (...a) => calls.push(a) }, { naturalWidth: 2048, naturalHeight: 2048 }, EXPORT_RADAR_EDGE_INSET, 0, 0, 100, 100);
+  assert.ok(calls[0][1] > 6);
 });
 
 test('drawRadarImage ignores an inset that would leave no image', () => {
   const calls = [];
   const target = { drawImage: (...a) => calls.push(a) };
-  drawRadarImage(target, { width: 6, height: 6 }, 4, 0, 0, 60, 60);
+  drawRadarImage(target, { width: 6, height: 6 }, 0.5, 0, 0, 60, 60);
   assert.deepEqual(calls, [[{ width: 6, height: 6 }, 0, 0, 60, 60]]);
 });
