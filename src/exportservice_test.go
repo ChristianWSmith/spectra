@@ -100,7 +100,7 @@ func TestHandleExportChunkNonNumericIndexIs400(t *testing.T) {
 	for _, bad := range []string{"abc", "", "1.5", "-1", "0x1"} {
 		t.Run("index="+bad, func(t *testing.T) {
 			svc, mgr, _, pl := newExportTestService(t)
-			id, err := svc.StartExport()
+			id, err := svc.StartExport(testExportDest)
 			if err != nil {
 				t.Fatalf("StartExport: %v", err)
 			}
@@ -124,7 +124,7 @@ func TestHandleExportChunkNonNumericIndexIs400(t *testing.T) {
 // not read, the file size check fails.
 func TestHandleExportChunkValidChunkReachesManager(t *testing.T) {
 	svc, mgr, dir, pl := newExportTestService(t)
-	id, err := svc.StartExport()
+	id, err := svc.StartExport(testExportDest)
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestHandleExportChunkValidChunkReachesManager(t *testing.T) {
 // the refusal as fatal, the follow-up chunk 0 is refused and the second check fails.
 func TestHandleExportChunkOutOfOrderIs409(t *testing.T) {
 	svc, mgr, _, _ := newExportTestService(t)
-	id, err := svc.StartExport()
+	id, err := svc.StartExport(testExportDest)
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestHandleExportChunkOutOfOrderIs409(t *testing.T) {
 // Manager.session stops comparing ids, the chunk is accepted and the check fails.
 func TestHandleExportChunkUnknownSessionIs404(t *testing.T) {
 	svc, mgr, _, _ := newExportTestService(t)
-	if _, err := svc.StartExport(); err != nil {
+	if _, err := svc.StartExport(testExportDest); err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
 	rec := postChunk(mgr, "deadbeef/chunk", "0", []byte("data"))
@@ -205,7 +205,7 @@ func TestHandleExportChunkUnknownSessionIs404(t *testing.T) {
 // if it returns a different error or a non-empty id, the checks fail.
 func TestExportServiceStartWithNilManagerReturnsUnavailable(t *testing.T) {
 	svc := &ExportService{}
-	id, err := svc.StartExport()
+	id, err := svc.StartExport(testExportDest)
 	if !errors.Is(err, errExportUnavailable) {
 		t.Fatalf("StartExport with nil manager: err = %v, want errExportUnavailable", err)
 	}
@@ -228,17 +228,54 @@ func TestExportServiceFinishAndCancelWithNilManagerReturnUnavailable(t *testing.
 	}
 }
 
-// TestExportServiceFinishAcceptsNonMediaDestination records a finding. FinishExport
-// does NOT refuse a destination that does not end in .mp4 or .webm: the
-// extension check exists only in the dev probe sink (probesink.go), not in the
-// export path, so a finish to out.txt moves the file there and succeeds. This test
-// asserts that current behaviour so it fails loudly if the check is added (the
-// expectation then flips to a refusal). Must-fail: if the export path gains an
-// extension check, the err == nil assertion fails and this test should be
-// rewritten to expect the refusal. The finding is a production gap; it is not fixed here.
-func TestExportServiceFinishAcceptsNonMediaDestination(t *testing.T) {
+// testExportDest is a valid export destination for StartExport.
+const testExportDest = "out.mp4"
+
+// TestExportServiceStartRefusesNonMp4DestinationBeforeAnyTempFile: StartExport
+// refuses a destination that does not end in .mp4 (.webm, no extension, a .webm
+// hidden after .mp4) with ErrBadDestination, and creates no temp file, so the
+// export directory is unchanged. A .mp4 start afterwards still works.
+func TestExportServiceStartRefusesNonMp4DestinationBeforeAnyTempFile(t *testing.T) {
+	svc, _, dir, _ := newExportTestService(t)
+	before, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	for _, name := range []string{"clip.webm", "clip", "clip.mp4.webm", "clip.WEBM.txt"} {
+		id, err := svc.StartExport(filepath.Join(t.TempDir(), name))
+		if !errors.Is(err, exportsession.ErrBadDestination) {
+			t.Errorf("StartExport(%s): err = %v, want ErrBadDestination", name, err)
+		}
+		if id != "" {
+			t.Errorf("StartExport(%s): id = %q, want empty", name, id)
+		}
+	}
+	after, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(after) != len(before) {
+		t.Errorf("refused starts left %d entries in the export dir, want %d", len(after), len(before))
+	}
+	id, err := svc.StartExport(filepath.Join(t.TempDir(), "clip.MP4"))
+	if err != nil {
+		t.Fatalf("StartExport(.MP4): %v", err)
+	}
+	if err := svc.CancelExport(id); err != nil {
+		t.Fatalf("CancelExport: %v", err)
+	}
+}
+
+// TestExportServiceFinishDoesNotRecheckDestination records a finding. The
+// extension is checked when the session starts (StartExport), not when it
+// finishes: FinishExport moves the file to any dest it is given, so a finish to
+// out.txt on a session started for out.mp4 succeeds. The frontend passes the same
+// destination to both calls, so this is not reachable from the app; it is a gap
+// in the backend's contract. This test pins current behaviour so it fails loudly
+// if Finish starts checking the destination (then flip it to a refusal).
+func TestExportServiceFinishDoesNotRecheckDestination(t *testing.T) {
 	svc, mgr, dir, _ := newExportTestService(t)
-	id, err := svc.StartExport()
+	id, err := svc.StartExport(testExportDest)
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -272,7 +309,7 @@ func TestExportServiceFinishAcceptsNonMediaDestination(t *testing.T) {
 // the errors.Is check fails.
 func TestExportServiceFinishRefusesEmptyDestination(t *testing.T) {
 	svc, mgr, _, _ := newExportTestService(t)
-	id, err := svc.StartExport()
+	id, err := svc.StartExport(testExportDest)
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -291,7 +328,7 @@ func TestExportServiceFinishRefusesEmptyDestination(t *testing.T) {
 // err check fails; if the temp file is not removed, the glob check fails.
 func TestExportServiceCancelIsIdempotent(t *testing.T) {
 	svc, _, dir, _ := newExportTestService(t)
-	id, err := svc.StartExport()
+	id, err := svc.StartExport(testExportDest)
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}

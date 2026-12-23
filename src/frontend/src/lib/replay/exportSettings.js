@@ -10,8 +10,7 @@
 // The export always renders the smart camera (there is no camera setting).
 //
 // Shape (every field is plain JSON):
-//   container    'mp4' | 'webm' (the file format: 'mp4' is H.264 + AAC, the
-//                default; 'webm' is the retired VP9/Opus path, kept selectable)
+//   container    'mp4' (the file format: H.264 + AAC, the only container)
 //   resolution   '480p' | '720p' | '1080p'
 //   fps          30 | 60
 //   bitrate      'low' | 'standard' | 'high' (the target size of the video
@@ -49,10 +48,10 @@
 import { parseUiLayers } from './uilayers.js';
 import { isCounted, roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
-import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.webm.js';
+import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
 
 // 480p is 16:9 at 480 lines: 854 x 480 (480 x 16 / 9 = 853.33, rounded to the
-// nearest even width, so the 4:2:0 chroma planes and the VP8/VP9 encoder take it).
+// nearest even width, so the 4:2:0 chroma planes and the H.264 encoder take it).
 export const EXPORT_RESOLUTIONS = Object.freeze({
   '480p': Object.freeze({ width: 854, height: 480 }),
   '720p': Object.freeze({ width: 1280, height: 720 }),
@@ -60,16 +59,20 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
 });
 export const EXPORT_FPS = Object.freeze([30, 60]);
 // The output container. 'mp4' (H.264 + AAC, written by exportMuxerMp4.js) is the
-// default. 'webm' (VP9 or VP8 + Opus, exportMuxer.js) stays selectable. Settings
-// saved before this field existed carry no container and load as 'mp4'.
-export const EXPORT_CONTAINERS = Object.freeze(['mp4', 'webm']);
+// only one. Settings saved with any other container (a retired 'webm', or none
+// at all) load as 'mp4', so an old saved object never fails to load.
+export const EXPORT_CONTAINERS = Object.freeze(['mp4']);
 export const EXPORT_CONTAINER_DEFAULT = 'mp4';
-const CONTAINER_EXTENSION = Object.freeze({ mp4: 'mp4', webm: 'webm' });
-// exportExtension(settings) → 'mp4' | 'webm', the file extension the save dialog
-// and the output name use for the settings' container.
+// exportExtension(settings) → 'mp4', the file extension the save dialog and the
+// output name use.
 export function exportExtension(settings) {
-  const key = EXPORT_CONTAINERS.includes(settings && settings.container) ? settings.container : EXPORT_CONTAINER_DEFAULT;
-  return CONTAINER_EXTENSION[key];
+  return EXPORT_CONTAINERS.includes(settings && settings.container) ? settings.container : EXPORT_CONTAINER_DEFAULT;
+}
+// isExportDestination(path) → true when the path ends in .mp4 (any case). The
+// export refuses every other destination before it renders a frame or opens a
+// session; the Go side applies the same rule when it starts the session.
+export function isExportDestination(path) {
+  return typeof path === 'string' && /\.mp4$/i.test(path);
 }
 // The bitrate choices and their multiplier on defaultVideoBitrate. Standard
 // is the export's long-standing bitrate, so it is exactly the sink's default.

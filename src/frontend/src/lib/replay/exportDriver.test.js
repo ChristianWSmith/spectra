@@ -1,4 +1,4 @@
-// Tests for lib/replay/exportDriver.js (and the sink's encode-queue cap).
+// Tests for lib/replay/exportDriver.js.
 // Run: node --test src/lib/replay/exportDriver.test.js   (from frontend/)
 //
 // Fakes stand in for the renderer, the canvas, the transport (Go session), the
@@ -7,10 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { planExport, runExport, MAX_CHUNK_BYTES, sinkForContainer } from './exportDriver.js';
+import { planExport, runExport, MAX_CHUNK_BYTES } from './exportDriver.js';
 import { createExportClock } from './exportClock.js';
-import { createWebmSink, ENCODE_QUEUE_CAP } from './exportSink.webm.js';
-import { createMp4Sink } from './exportSink.mp4.js';
 
 const TR = 64;
 const BASE = { startTick: 0, endTick: 640, tickRate: TR, fps: 10, width: 320, height: 240 };
@@ -49,7 +47,7 @@ function fakeTransport(log, { failChunkAt = -1 } = {}) {
   };
 }
 
-// fakeSink — stands in for createWebmSink. emitBytes: bytes per frame via onData.
+// fakeSink — stands in for createMp4Sink. emitBytes: bytes per frame via onData.
 function fakeSinkFactory(log, { emitBytes = 3, failVideoAt = -1, failFactory = null } = {}) {
   return async (opts) => {
     if (failFactory) throw failFactory;
@@ -114,7 +112,7 @@ test('frames render in plan order, the clock advances, chunks stream in index or
     settings: BASE,
     scene,
     transport,
-    dest: '/out/clip.webm',
+    dest: '/out/clip.mp4',
     sinkFactory: fakeSinkFactory(log),
   });
 
@@ -133,7 +131,7 @@ test('frames render in plan order, the clock advances, chunks stream in index or
   );
   assert.equal(log.starts, 1);
   assert.equal(log.finishes.length, 1);
-  assert.deepEqual(log.finishes[0], { sid: 's1', dest: '/out/clip.webm' });
+  assert.deepEqual(log.finishes[0], { sid: 's1', dest: '/out/clip.mp4' });
   assert.equal(log.cancels.length, 0);
   assert.equal(log.flushes, 1);
   assert.equal(log.sinkClosed, 1);
@@ -149,7 +147,7 @@ test('onProgress reports every frame', async () => {
     settings: BASE,
     scene,
     transport: fakeTransport(log),
-    dest: '/d.webm',
+    dest: '/d.mp4',
     sinkFactory: fakeSinkFactory(log),
     onProgress: (p) => seen.push(p.frame),
   });
@@ -164,7 +162,7 @@ test('chunks larger than the cap are split in order', async () => {
     settings: { ...BASE, endTick: 64 },
     scene,
     transport: fakeTransport(log),
-    dest: '/d.webm',
+    dest: '/d.mp4',
     sinkFactory: fakeSinkFactory(log, { emitBytes: MAX_CHUNK_BYTES + 10 }),
   });
   const sizes = log.chunks.map((c) => c.size);
@@ -180,7 +178,7 @@ test('a render error cancels the session, leaves no finish, and rejects with the
   const log = newLog();
   const { scene } = makeScene(log, { failAt: 4 });
   await assert.rejects(
-    runExport({ settings: BASE, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) }),
+    runExport({ settings: BASE, scene, transport: fakeTransport(log), dest: '/d.mp4', sinkFactory: fakeSinkFactory(log) }),
     /render exploded/,
   );
   assert.deepEqual(log.cancels, ['s1']);
@@ -196,7 +194,7 @@ test('an encode error cancels the session and rejects', async () => {
       settings: BASE,
       scene,
       transport: fakeTransport(log),
-      dest: '/d.webm',
+      dest: '/d.mp4',
       sinkFactory: fakeSinkFactory(log, { failVideoAt: 2 }),
     }),
     /encode exploded/,
@@ -213,7 +211,7 @@ test('a refused chunk cancels the session and rejects', async () => {
       settings: BASE,
       scene,
       transport: fakeTransport(log, { failChunkAt: 1 }),
-      dest: '/d.webm',
+      dest: '/d.mp4',
       sinkFactory: fakeSinkFactory(log),
     }),
     /chunk refused/,
@@ -230,7 +228,7 @@ test('a failed finish cancels the session (never left open)', async () => {
     throw new Error('rename failed');
   };
   await assert.rejects(
-    runExport({ settings: BASE, scene, transport, dest: '/d.webm', sinkFactory: fakeSinkFactory(log) }),
+    runExport({ settings: BASE, scene, transport, dest: '/d.mp4', sinkFactory: fakeSinkFactory(log) }),
     /rename failed/,
   );
   assert.deepEqual(log.cancels, ['s1']);
@@ -248,7 +246,7 @@ test('an abort mid-run cancels the session and resolves cancelled, without rende
     settings: BASE,
     scene,
     transport: fakeTransport(log),
-    dest: '/d.webm',
+    dest: '/d.mp4',
     sinkFactory: fakeSinkFactory(log),
     signal: ctl.signal,
   });
@@ -268,7 +266,7 @@ test('an abort before start does nothing: no session, no sink-side work, cancell
     settings: BASE,
     scene,
     transport: fakeTransport(log),
-    dest: '/d.webm',
+    dest: '/d.mp4',
     sinkFactory: fakeSinkFactory(log),
     signal: ctl.signal,
   });
@@ -286,10 +284,10 @@ test('an unsupported encoder fails before any session starts', async () => {
       settings: BASE,
       scene,
       transport: fakeTransport(log),
-      dest: '/d.webm',
-      sinkFactory: fakeSinkFactory(log, { failFactory: new Error('no WebM video encoder') }),
+      dest: '/d.mp4',
+      sinkFactory: fakeSinkFactory(log, { failFactory: new Error('no H.264 video encoder') }),
     }),
-    /no WebM video encoder/,
+    /no H\.264 video encoder/,
   );
   assert.equal(log.starts, 0);
   assert.equal(log.cancels.length, 0);
@@ -310,7 +308,7 @@ test('audio: blocks of 20 ms cover the whole duration, mapped to game ticks', as
     settings: { ...BASE, endTick: 320, audio: true, sampleRate: 48000 },
     scene,
     transport: fakeTransport(log),
-    dest: '/d.webm',
+    dest: '/d.mp4',
     sinkFactory: fakeSinkFactory(log),
   });
   const built = planExport({ ...BASE, endTick: 320 });
@@ -340,7 +338,7 @@ test('audio: the blocks past the last frame keep the tick map monotonic', async 
     settings: { ...BASE, endTick: 320, audio: true, sampleRate: 48000 },
     scene,
     transport: fakeTransport(log),
-    dest: '/d.webm',
+    dest: '/d.mp4',
     sinkFactory: fakeSinkFactory(log),
   });
   assert.ok(audioCalls.length > 0);
@@ -358,7 +356,7 @@ test('audio export without an audio source is refused up front', async () => {
       settings: { ...BASE, audio: true },
       scene,
       transport: fakeTransport(log),
-      dest: '/d.webm',
+      dest: '/d.mp4',
       sinkFactory: fakeSinkFactory(log),
     }),
     /scene.audio.render/,
@@ -371,7 +369,7 @@ test('a scene clock that is not at frame 0 is refused; missing dest is refused',
   const { scene } = makeScene(log);
   scene.clock.advance();
   await assert.rejects(
-    runExport({ settings: BASE, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) }),
+    runExport({ settings: BASE, scene, transport: fakeTransport(log), dest: '/d.mp4', sinkFactory: fakeSinkFactory(log) }),
     RangeError,
   );
   const fresh = makeScene(newLog()).scene;
@@ -439,139 +437,31 @@ function makeFakeEncoderClass(stats) {
   };
 }
 
-test('the sink caps the encode queue at ENCODE_QUEUE_CAP and every frame comes out', async () => {
-  const stats = { configs: [], maxQueue: 0, encoded: 0 };
-  const VideoEncoder = makeFakeEncoderClass(stats);
-  const out = [];
-  const sink = await createWebmSink({
-    width: 320,
-    height: 240,
-    fps: 30,
-    onData: (b) => out.push(b.length),
-    encoders: { VideoEncoder, VideoFrame: FakeVideoFrame },
-  });
-  assert.equal(sink.codec, 'vp9', 'VP9 is picked when supported');
-  assert.equal(stats.configs[0].codec, 'vp09.00.10.08');
-  for (let i = 0; i < 30; i++) {
-    await sink.submitVideo({}, Math.round((i * 1e6) / 30), i === 0);
-  }
-  await sink.flush();
-  sink.close();
-  assert.ok(stats.maxQueue <= ENCODE_QUEUE_CAP, `queue reached ${stats.maxQueue}`);
-  assert.equal(stats.encoded, 30);
-  assert.ok(out.length > 0, 'muxed bytes were emitted');
-});
-
-test('the sink sets latencyMode in the VP9 config: quality by default, realtime when given', async () => {
-  const stats = { configs: [], maxQueue: 0, encoded: 0 };
-  const VideoEncoder = makeFakeEncoderClass(stats);
-  const dflt = await createWebmSink({ width: 64, height: 64, fps: 10, onData() {}, encoders: { VideoEncoder, VideoFrame: FakeVideoFrame } });
-  dflt.close();
-  assert.equal(stats.configs[0].codec, 'vp09.00.10.08');
-  assert.equal(stats.configs[0].latencyMode, 'quality');
-  const fast = await createWebmSink({ width: 64, height: 64, fps: 10, latencyMode: 'realtime', onData() {}, encoders: { VideoEncoder, VideoFrame: FakeVideoFrame } });
-  fast.close();
-  assert.equal(stats.configs[1].codec, 'vp09.00.10.08');
-  assert.equal(stats.configs[1].latencyMode, 'realtime');
-  await assert.rejects(
-    createWebmSink({ width: 64, height: 64, fps: 10, latencyMode: 'fast', onData() {}, encoders: { VideoEncoder, VideoFrame: FakeVideoFrame } }),
-    /latencyMode/,
-  );
-});
-
-test('the sink sets latencyMode in the VP8 fallback config too', async () => {
-  for (const mode of ['quality', 'realtime']) {
-    const stats = { configs: [], maxQueue: 0, encoded: 0 };
-    const Base = makeFakeEncoderClass(stats);
-    class Vp8Only extends Base {
-      static async isConfigSupported(cfg) {
-        stats.configs.push(cfg);
-        return { supported: cfg.codec === 'vp8' };
-      }
-    }
-    const sink = await createWebmSink({ width: 64, height: 64, fps: 10, latencyMode: mode, onData() {}, encoders: { VideoEncoder: Vp8Only, VideoFrame: FakeVideoFrame } });
-    sink.close();
-    assert.equal(sink.codec, 'vp8');
-    const vp8 = stats.configs.find((c) => c.codec === 'vp8');
-    assert.equal(vp8.latencyMode, mode);
-  }
-});
-
-test('the sink falls back to VP8 when VP9 is unsupported', async () => {
-  const stats = { configs: [], maxQueue: 0, encoded: 0 };
-  const Base = makeFakeEncoderClass(stats);
-  class Vp8Only extends Base {
-    static async isConfigSupported(cfg) {
-      stats.configs.push(cfg);
-      return { supported: cfg.codec === 'vp8' };
-    }
-  }
-  const sink = await createWebmSink({
-    width: 64,
-    height: 64,
-    fps: 10,
-    onData() {},
-    encoders: { VideoEncoder: Vp8Only, VideoFrame: FakeVideoFrame },
-  });
-  assert.equal(sink.codec, 'vp8');
-  sink.close();
-});
-
-test('the sink refuses when no video codec is supported', async () => {
-  const stats = { configs: [], maxQueue: 0, encoded: 0 };
-  const Base = makeFakeEncoderClass(stats);
-  class None extends Base {
-    static async isConfigSupported() {
-      return { supported: false };
-    }
-  }
-  await assert.rejects(
-    createWebmSink({ width: 64, height: 64, fps: 10, onData() {}, encoders: { VideoEncoder: None, VideoFrame: FakeVideoFrame } }),
-    /no WebM video encoder/,
-  );
-});
-
 test('the driver passes settings.latencyMode to the sink unchanged', async () => {
   const log = newLog();
   const { scene } = makeScene(log);
-  await runExport({ settings: { ...BASE, latencyMode: 'realtime' }, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) });
+  await runExport({ settings: { ...BASE, latencyMode: 'realtime' }, scene, transport: fakeTransport(log), dest: '/d.mp4', sinkFactory: fakeSinkFactory(log) });
   assert.equal(log.sinkOpts.latencyMode, 'realtime');
 });
 
 test('the driver passes settings.videoBitrate to the sink unchanged', async () => {
   const log = newLog();
   const { scene } = makeScene(log);
-  await runExport({ settings: { ...BASE, videoBitrate: 1234567 }, scene, transport: fakeTransport(log), dest: '/d.webm', sinkFactory: fakeSinkFactory(log) });
+  await runExport({ settings: { ...BASE, videoBitrate: 1234567 }, scene, transport: fakeTransport(log), dest: '/d.mp4', sinkFactory: fakeSinkFactory(log) });
   assert.equal(log.sinkOpts.videoBitrate, 1234567);
 });
 
-test('sinkForContainer: mp4 (the default and anything unknown) is the H.264 sink; webm stays the VP9 sink', () => {
-  assert.equal(sinkForContainer('mp4'), createMp4Sink);
-  assert.equal(sinkForContainer(undefined), createMp4Sink);
-  assert.equal(sinkForContainer('avi'), createMp4Sink);
-  assert.equal(sinkForContainer('webm'), createWebmSink);
-});
 
-test('the selected sinks ask their own encoder for their own codecs: H.264 for mp4, VP9 for webm', async () => {
-  // The default factory is exercised through the real selector: a container
-  // with no injected factory must reach the matching encoder config.
-  const seen = [];
-  const fakeEncoders = {
-    VideoEncoder: class {
-      static async isConfigSupported(cfg) {
-        seen.push(cfg.codec);
-        return { supported: false };
-      }
-    },
-    VideoFrame: FakeVideoFrame,
-  };
-  for (const container of ['mp4', 'webm']) {
-    const sink = sinkForContainer(container);
+test('a non-mp4 destination is refused before any sink is made or session starts', async () => {
+  for (const dest of ['/d.webm', '/d']) {
+    const log = newLog();
+    const { scene } = makeScene(log);
     await assert.rejects(
-      sink({ width: 64, height: 64, fps: 10, videoBitrate: 500000, onData() {}, encoders: fakeEncoders }),
-      /no (H\.264|WebM) video encoder/,
+      runExport({ settings: BASE, scene, transport: fakeTransport(log), dest, sinkFactory: fakeSinkFactory(log) }),
+      /must end in \.mp4/,
     );
+    assert.equal(log.starts, 0, `${dest}: no session starts`);
+    assert.equal(log.sinkOpts, null, `${dest}: no sink is made`);
+    assert.equal(log.ticks.length, 0, `${dest}: no frame is rendered`);
   }
-  assert.deepEqual(seen.slice(0, 2), ['avc1.640029', 'avc1.42E01F']);
-  assert.ok(seen.includes('vp09.00.10.08'), 'the webm path still asks for VP9');
 });

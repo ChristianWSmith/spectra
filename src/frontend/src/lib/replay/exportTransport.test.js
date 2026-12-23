@@ -137,8 +137,8 @@ test('a repeated index is also rejected by the server, and the transport surface
 test('start, finish and cancel go through the bindings with the session id and destination', async () => {
   const seen = [];
   const bindings = {
-    StartExport: () => {
-      seen.push(['start']);
+    StartExport: (dest) => {
+      seen.push(['start', dest]);
       return 'sess-9';
     },
     FinishExport: (id, dest) => {
@@ -150,10 +150,10 @@ test('start, finish and cancel go through the bindings with the session id and d
     },
   };
   const t = createExportTransport({ fetchImpl: recordingFetch().fetchImpl, bindings });
-  assert.equal(await t.start(), 'sess-9');
+  assert.equal(await t.start('/out/x.mp4'), 'sess-9');
   assert.deepEqual(await t.finish('sess-9', '/out/x.mp4'), { path: '/out/x.mp4' });
   await t.cancel('sess-9');
-  assert.deepEqual(seen, [['start'], ['finish', 'sess-9', '/out/x.mp4'], ['cancel', 'sess-9']]);
+  assert.deepEqual(seen, [['start', '/out/x.mp4'], ['finish', 'sess-9', '/out/x.mp4'], ['cancel', 'sess-9']]);
   // Must-fail: if finish dropped the destination, or cancel posted to the wrong
   // session, the seen-calls assertion would fail.
 });

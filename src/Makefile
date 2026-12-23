@@ -84,9 +84,9 @@ probe-run:
 # probe-export — an UNATTENDED dev export: launches the dev instance on the
 # replay of MATCH with ?probe=1, which starts one export of that match at once
 # (no save dialog) from the JSON input PROBE (a file, or inline JSON), writes
-# the WebM to its "dest", logs the outcome and quits the app.
+# the MP4 to its "dest", logs the outcome and quits the app.
 # The input's shape is in frontend/src/lib/replay/exportprobe.js; the dest must
-# be an absolute .webm path. Example:
+# be an absolute .mp4 path. Example:
 #   make probe-export MATCH=<id> PROBE=/home/me/scratchpad/export-a.json
 probe-export:
 	@test -n "$(MATCH)" -a -n "$(PROBE)" || { echo "usage: make probe-export MATCH=<match id> PROBE=<json file or inline JSON>" >&2; exit 2; }

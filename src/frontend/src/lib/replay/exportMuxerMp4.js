@@ -7,9 +7,8 @@
 //
 // Output shape: Mp4OutputFormat with fastStart 'fragmented'. The init segment
 // (ftyp + moov) is written first and each fragment (moof + mdat) follows, so
-// the file never has to be seeked or patched, which is the same design as the
-// WebM muxer. Fragmented was chosen over 'in-memory' (which keeps every chunk
-// until finalize) and 'reserve' (which needs the packet count up front); it is
+// the file never has to be seeked or patched. Fragmented was chosen over
+// 'in-memory' (which keeps every chunk until finalize) and 'reserve' (which needs the packet count up front); it is
 // the only layout that streams. mediabunny documents fragmented output as
 // monotonic, and the StreamTarget's writes are still checked to be strictly
 // sequential: a non-sequential write would mean the file cannot be streamed, and

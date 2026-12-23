@@ -66,6 +66,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/exportsession"
 )
 
 // probeReportMaxBytes caps one report body (a 4000-entry timeline with marks
@@ -220,7 +222,7 @@ func probeExportFromEnv() []byte {
 
 // validateProbeExport checks the parts the Go side owns: the JSON object, a
 // digits-only matchId (the frontend parses the rest), and an absolute dest that
-// ends in .mp4 (the default container) or .webm (the selectable VP9 path).
+// ends in .mp4 (the only container).
 func validateProbeExport(raw []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -247,10 +249,8 @@ func validateProbeExport(raw []byte) error {
 	if !filepath.IsAbs(in.Dest) {
 		return errors.New("dest must be an absolute path")
 	}
-	switch strings.ToLower(filepath.Ext(in.Dest)) {
-	case ".mp4", ".webm":
-	default:
-		return errors.New("dest must end in .mp4 or .webm")
+	if err := exportsession.CheckDestination(in.Dest); err != nil {
+		return errors.New("dest must end in .mp4")
 	}
 	return nil
 }

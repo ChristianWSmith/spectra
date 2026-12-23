@@ -14,6 +14,9 @@ import (
 
 // newBudget returns a one-token pool with the free-memory gate off, so token
 // grants depend only on the count and the test is deterministic.
+// testDest is a valid session destination; the check is on the extension only.
+const testDest = "clip.mp4"
+
 func newBudget(t *testing.T) *budget.Budget {
 	t.Helper()
 	b := budget.New(1)
@@ -85,7 +88,7 @@ func exists(path string) bool {
 
 func TestExportChunkOrderAndBounds(t *testing.T) {
 	m, _ := newManager(t, newBudget(t), Config{MaxChunkBytes: 4, MaxTotalBytes: 8})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -126,11 +129,11 @@ func TestExportChunkOrderAndBounds(t *testing.T) {
 
 func TestExportSecondStartRefused(t *testing.T) {
 	m, _ := newManager(t, newBudget(t), Config{})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if _, err := m.Start(); !errors.Is(err, ErrBusy) {
+	if _, err := m.Start(testDest); !errors.Is(err, ErrBusy) {
 		t.Fatalf("second Start while live: err = %v, want ErrBusy", err)
 	}
 	if err := m.Cancel("not-a-session"); !errors.Is(err, ErrNotFound) {
@@ -139,7 +142,7 @@ func TestExportSecondStartRefused(t *testing.T) {
 	if err := m.Cancel(id); err != nil {
 		t.Fatalf("Cancel: %v", err)
 	}
-	if _, err := m.Start(); err != nil {
+	if _, err := m.Start(testDest); err != nil {
 		t.Fatalf("Start after the previous session ended: %v", err)
 	}
 }
@@ -147,7 +150,7 @@ func TestExportSecondStartRefused(t *testing.T) {
 func TestExportFinishAtomicMatchesChunks(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -158,7 +161,7 @@ func TestExportFinishAtomicMatchesChunks(t *testing.T) {
 			t.Fatalf("Append %d: %v", i, err)
 		}
 	}
-	dest := filepath.Join(t.TempDir(), "clip.webm")
+	dest := filepath.Join(t.TempDir(), "clip.mp4")
 	res, err := m.Finish(id, dest)
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
@@ -188,7 +191,7 @@ func TestExportFinishAtomicMatchesChunks(t *testing.T) {
 func TestExportFinishWritesMp4Destination(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -221,7 +224,7 @@ func TestExportFinishWritesMp4Destination(t *testing.T) {
 func TestExportCancelRemovesTempAndReleasesToken(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -258,7 +261,7 @@ func TestExportCancelRemovesTempAndReleasesToken(t *testing.T) {
 func TestExportReleasesTokenOnCommitError(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -267,7 +270,7 @@ func TestExportReleasesTokenOnCommitError(t *testing.T) {
 		t.Fatalf("Append: %v", err)
 	}
 	// A destination in a directory that does not exist fails the rename and the copy.
-	bad := filepath.Join(t.TempDir(), "missing", "clip.webm")
+	bad := filepath.Join(t.TempDir(), "missing", "clip.mp4")
 	if _, err := m.Finish(id, bad); err == nil {
 		t.Fatalf("Finish to an impossible destination succeeded")
 	}
@@ -291,7 +294,7 @@ func TestExportReleasesTokenOnContextCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
-	if _, err := m.Start(); err != nil {
+	if _, err := m.Start(testDest); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	s := waitActive(t, m)
@@ -315,7 +318,7 @@ func TestExportQueuedAbortLeaksNoToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
-	if _, err := m.Start(); err != nil {
+	if _, err := m.Start(testDest); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	s := m.cur
@@ -335,7 +338,7 @@ func TestExportSweepRemovesStaleTemp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "keep.webm"), []byte("y"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "keep.mp4"), []byte("y"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Join(dir, "export-dir.part"), 0o755); err != nil {
@@ -357,7 +360,7 @@ func TestExportSweepRemovesStaleTemp(t *testing.T) {
 			t.Fatalf("stale %s survived the sweep", name)
 		}
 	}
-	if !exists(filepath.Join(dir, "keep.webm")) {
+	if !exists(filepath.Join(dir, "keep.mp4")) {
 		t.Fatalf("sweep removed a file it does not own")
 	}
 	if !exists(filepath.Join(dir, "export-dir.part")) {
@@ -396,7 +399,7 @@ func TestExportProgressThrottle(t *testing.T) {
 		Now:            now,
 		Progress:       record,
 	})
-	id, err := m.Start()
+	id, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -423,7 +426,7 @@ func TestExportProgressThrottle(t *testing.T) {
 	}
 
 	// The final report is never throttled, even inside the window.
-	if _, err := m.Finish(id, filepath.Join(t.TempDir(), "out.webm")); err != nil {
+	if _, err := m.Finish(id, filepath.Join(t.TempDir(), "out.mp4")); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
 	evMu.Lock()

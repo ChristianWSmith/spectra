@@ -22,9 +22,10 @@ import {
   EXPORT_ENCODER_QUALITIES,
   EXPORT_CONTAINERS,
   exportExtension,
+  isExportDestination,
   bitrateMbps,
 } from './exportSettings.js';
-import { defaultVideoBitrate } from './exportSink.webm.js';
+import { defaultVideoBitrate } from './exportSink.mp4.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
 
 // engine.js and sfx.js pull in the service layer (bindings), so the pins read them through the dir-import hook.
@@ -363,9 +364,9 @@ test('bitrateFor: an unknown bitrate value resolves as standard', () => {
 
 // Container, migration and the popup's bitrate labels.
 
-// A settings object as the VP9/WebM era wrote it: no container key, the same
-// bitrate and encoderQuality values, and the retired quality key.
-function vp9EraSettings(rounds) {
+// A settings object as the retired VP9/WebM era wrote it: no container key, the
+// same bitrate and encoderQuality values, and the retired quality key.
+function retiredEraSettings(rounds) {
   const s = defaultExportSettings({ rounds });
   const old = JSON.parse(JSON.stringify(serializeExportSettings(s)));
   delete old.container;
@@ -375,13 +376,23 @@ function vp9EraSettings(rounds) {
   return { old, s };
 }
 
-test('container: the default is mp4 (H.264 + AAC) and webm is offered as the retired VP9 path', () => {
-  assert.deepEqual(EXPORT_CONTAINERS, ['mp4', 'webm']);
+test('container: mp4 (H.264 + AAC) is the only container', () => {
+  assert.deepEqual(EXPORT_CONTAINERS, ['mp4']);
   assert.equal(defaultExportSettings({ rounds: ROUNDS }).container, 'mp4');
   assert.equal(exportExtension(defaultExportSettings({ rounds: ROUNDS })), 'mp4');
-  assert.equal(exportExtension({ container: 'webm' }), 'webm');
+  assert.equal(exportExtension({ container: 'webm' }), 'mp4', 'a retired webm container names mp4');
   assert.equal(exportExtension({ container: 'avi' }), 'mp4', 'an unknown container names the default');
   assert.equal(exportExtension({}), 'mp4');
+});
+
+test('destination: only a path ending in .mp4 (any case) is accepted', () => {
+  assert.equal(isExportDestination('/x/out.mp4'), true);
+  assert.equal(isExportDestination('C:\\out\\a.MP4'), true);
+  assert.equal(isExportDestination('/x/out.webm'), false);
+  assert.equal(isExportDestination('/x/out'), false);
+  assert.equal(isExportDestination('/x/out.mp4.webm'), false);
+  assert.equal(isExportDestination(''), false);
+  assert.equal(isExportDestination(null), false);
 });
 
 test('container: validation rejects an unknown container; serialize writes it first', () => {
@@ -392,8 +403,8 @@ test('container: validation rejects an unknown container; serialize writes it fi
   assert.equal(Object.keys(out)[0], 'container');
 });
 
-test('migration: a VP9-era saved settings object (no container) loads as mp4 with its values unchanged', () => {
-  const { old, s } = vp9EraSettings(ROUNDS);
+test('migration: a pre-container saved settings object (no container) loads as mp4 with its values unchanged', () => {
+  const { old, s } = retiredEraSettings(ROUNDS);
   const parsed = parseExportSettings(old, s);
   assert.equal(parsed.container, 'mp4', 'saved objects carry no container: they export as the new default');
   assert.equal(parsed.bitrate, 'high', 'bitrate values are kept as they were');
@@ -402,10 +413,12 @@ test('migration: a VP9-era saved settings object (no container) loads as mp4 wit
   assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
 });
 
-test('migration: a saved webm container stays webm; an unknown saved container falls back to mp4', () => {
-  const { old, s } = vp9EraSettings(ROUNDS);
-  assert.equal(parseExportSettings({ ...old, container: 'webm' }, s).container, 'webm');
-  assert.equal(parseExportSettings({ ...old, container: 'mov' }, s).container, 'mp4');
+test('migration: a saved webm container loads as mp4 (webm is retired) without throwing', () => {
+  const { old, s } = retiredEraSettings(ROUNDS);
+  const parsed = parseExportSettings({ ...old, container: 'webm' }, s);
+  assert.equal(parsed.container, 'mp4');
+  assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
+  assert.equal(parseExportSettings({ ...old, container: 'mov' }, s).container, 'mp4', 'an unknown saved container falls back to mp4');
 });
 
 test('migration: the old bitrate and encoder quality values keep their exact mapping', () => {

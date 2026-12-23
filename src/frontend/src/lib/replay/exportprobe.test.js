@@ -25,7 +25,7 @@ const { exportRendererOptions, exportSceneInputs, EXPORT_RADAR_EDGE_INSET, EXPOR
 const { radarDeviceRect } = await import('./renderer.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 
-const OK = { matchId: '123', dest: '/home/u/out.webm' };
+const OK = { matchId: '123', dest: '/home/u/out.mp4' };
 const clock = { now: () => 0 };
 // The non-function part of the renderer options (the closures differ per call).
 const data = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'function'));
@@ -35,14 +35,22 @@ test('probe text: bad JSON, a missing dest and a relative dest are refused', () 
   assert.match(parseExportProbeText('{nope').error, /not JSON/);
   assert.equal(parseExportProbeText(JSON.stringify({ matchId: '1' })).ok, false);
   assert.match(parseExportProbeText(JSON.stringify({ matchId: '1' })).error, /dest is missing/);
-  const rel = parseExportProbe({ matchId: '1', dest: 'out.webm' });
+  const rel = parseExportProbe({ matchId: '1', dest: 'out.mp4' });
   assert.equal(rel.ok, false);
   assert.match(rel.error, /absolute/);
   assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.mp4' }).ok, true);
   assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.mkv' }).ok, false);
-  assert.match(parseExportProbe({ matchId: '1', dest: '/x/out.mkv' }).error, /\.mp4 or \.webm/);
+  assert.match(parseExportProbe({ matchId: '1', dest: '/x/out.mkv' }).error, /must end in \.mp4/);
   assert.equal(parseExportProbe(null).ok, false);
   assert.equal(parseExportProbe([]).ok, false);
+});
+
+test('probe: a .webm dest is refused (WebM is retired; only .mp4 exports)', () => {
+  const r = parseExportProbe({ matchId: '1', dest: '/x/out.webm' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /must end in \.mp4/);
+  assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.WEBM' }).ok, false);
+  assert.equal(parseExportProbe({ matchId: '1', dest: '/x/out.mp4' }).ok, true);
 });
 
 test('probe: matchId must be digits; unknown keys and bad ticks are refused', () => {
@@ -56,7 +64,7 @@ test('probe: matchId must be digits; unknown keys and bad ticks are refused', ()
 });
 
 test('probe: a valid input has no knobs; the retired knobs key is refused as an unknown key', () => {
-  const r = parseExportProbe({ matchId: 42, dest: 'C:\\out\\a.webm' });
+  const r = parseExportProbe({ matchId: 42, dest: 'C:\\out\\a.mp4' });
   assert.equal(r.ok, true);
   assert.equal(r.probe.matchId, '42');
   assert.equal('knobs' in r.probe, false);

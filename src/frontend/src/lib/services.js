@@ -1914,8 +1914,8 @@ export function saveExport(urlPath, defaultName, extensions) {
 // The WebM/MP4 bytes never cross the bindings: exportTransport.js POSTs each
 // chunk to the app's HTTP route. These three are the session control calls.
 
-export function startExport() {
-  return ExportService.StartExport();
+export function startExport(dest) {
+  return ExportService.StartExport(dest);
 }
 
 export function finishExport(id, dest) {

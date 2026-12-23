@@ -362,14 +362,14 @@ func TestProbeSinkCycleRoute(t *testing.T) {
 }
 
 // The export probe input: the Go side owns the JSON object, the digits-only
-// matchId and the absolute .mp4 or .webm dest; everything else is the frontend's.
+// matchId and the absolute .mp4 dest; everything else is the frontend's.
 func TestValidateProbeExport(t *testing.T) {
 	cases := map[string]struct {
 		in  string
 		bad bool
 	}{
 		"valid mp4":     {`{"matchId":"123","dest":"/tmp/out.mp4"}`, false},
-		"valid webm":    {`{"matchId":"123","dest":"/tmp/out.webm"}`, false},
+		"webm refused":  {`{"matchId":"123","dest":"/tmp/out.webm"}`, true},
 		"numeric id":    {`{"matchId":123,"dest":"/tmp/out.MP4"}`, false},
 		"bad JSON":      {`{"matchId":`, true},
 		"missing dest":  {`{"matchId":"123"}`, true},
