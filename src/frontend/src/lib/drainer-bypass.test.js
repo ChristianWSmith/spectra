@@ -36,6 +36,8 @@ const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom',
+  // Export session control: create, finish and cancel an export session and its file (commands, like cancelJob).
+  'startExport', 'finishExport', 'cancelExport',
   'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAll',
   'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
