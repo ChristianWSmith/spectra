@@ -1386,6 +1386,41 @@ import { copyText as copyClipboard } from '../clipboard.js';
       body: JSON.stringify(body),
     }).catch(() => {});
   }
+  // watchReplayForProbe(eng, pause) — probe only. Records the replay's play
+  // state for the export result: startPlaying, playEvents (every play seen
+  // while the export runs), blocked (plays re-paused) and endPlaying (done()).
+  // With pause (pauseReplay): the replay is paused the way the pause button
+  // does, and any play is re-paused until done() runs; the autoplay
+  // (deferAutoplay) would otherwise start the engine after the export begins.
+  // Marks count the pause (probe.pauseReplay.*) in the frame probe.
+  function watchReplayForProbe(eng, pause) {
+    const rec = { eng, startPlaying: eng.state.playing, held: pause, blocked: 0, playEvents: 0 };
+    if (pause) {
+      frameProbe.mark(rec.startPlaying ? 'probe.pauseReplay.wasPlaying' : 'probe.pauseReplay.wasPaused');
+      wasPlaying = false; // a probe pause is never resumed by the activation rule
+      eng.pause();
+    }
+    const off = eng.onChange((st) => {
+      if (!st.playing) return;
+      rec.playEvents++;
+      if (!pause) return;
+      rec.blocked++;
+      frameProbe.mark('probe.pauseReplay.blocked');
+      eng.pause();
+    });
+    if (pause) frameProbe.mark('probe.pauseReplay.held');
+    rec.done = () => {
+      off();
+      return {
+        startPlaying: rec.startPlaying,
+        held: rec.held,
+        blocked: rec.blocked,
+        playEvents: rec.playEvents,
+        endPlaying: rec.eng.state.playing === true,
+      };
+    };
+    return rec;
+  }
   function startProbeExport(probe) {
     const lastTick = data.ticks?.length ? data.ticks[data.ticks.length - 1] : NaN;
     const settings = probeExportSettings(probe, { rounds, players: exportRoster });
@@ -1394,27 +1429,32 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reportExportProbe({ state: 'error', dest: probe.dest, error: 'probe: the span does not map to this match' });
       return;
     }
+    const watch = engine ? watchReplayForProbe(engine, probe.pauseReplay) : null;
     const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan };
     let job;
     try {
       job = startVideoExportJob(req);
     } catch (e) {
-      reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e) });
+      const replay = watch?.done();
+      reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e), replay });
       return;
     }
-    job.promise.then((out) =>
-      reportExportProbe({
+    job.promise.then((out) => {
+      const replay = watch?.done();
+      return reportExportProbe({
         state: out.state,
         dest: probe.dest,
         bytes: out.result?.bytes ?? 0,
         chunks: out.result?.chunks ?? 0,
         error: out.error ? errText(out.error) : '',
-      }),
-    );
+        replay,
+      });
+    });
   }
   $effect(() => {
     const cfg = exportProbe;
     if (!cfg || exportProbeStarted || loading || !data || !meta || !rounds?.length) return;
+    if (cfg.probe.pauseReplay && !ready) return; // the engine must exist to pause it
     if (String(id) !== cfg.probe.matchId) return;
     exportProbeStarted = true;
     startProbeExport(cfg.probe);

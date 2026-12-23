@@ -64,6 +64,17 @@ test('probe: a valid input has no knobs; the retired knobs key is refused as an 
   assert.match(parseExportProbe({ ...OK, knobs: { backdrop: true } }).error, /unknown key knobs/);
 });
 
+test('probe: pauseReplay is an optional boolean that defaults to false and is refused otherwise', () => {
+  assert.equal(parseExportProbe(OK).probe.pauseReplay, false);
+  assert.equal(parseExportProbe({ ...OK, pauseReplay: true }).probe.pauseReplay, true);
+  assert.equal(parseExportProbe({ ...OK, pauseReplay: false }).probe.pauseReplay, false);
+  const bad = parseExportProbe({ ...OK, pauseReplay: 'yes' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /pauseReplay must be true or false/);
+  assert.equal(parseExportProbe({ ...OK, pauseReplay: 1 }).ok, false);
+  assert.equal(parseExportProbeText(JSON.stringify({ ...OK, pauseReplay: true })).probe.pauseReplay, true);
+});
+
 test('production export renderer options: the fixed radar options only (edge trim 0.003, backdrop on)', () => {
   const base = { width: 1280, height: 720, clock, theme: null };
   const prod = exportRendererOptions(base);

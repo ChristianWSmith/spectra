@@ -353,6 +353,18 @@ type probeExportResult struct {
 	Bytes  int64  `json:"bytes"`
 	Chunks int    `json:"chunks"`
 	Error  string `json:"error"`
+	// Replay is the replay's play state around the export (dev probe only):
+	// the state at export start and end, the play events seen during it, and
+	// whether pauseReplay held it paused (blocked = plays re-paused).
+	Replay *probeReplayState `json:"replay,omitempty"`
+}
+
+type probeReplayState struct {
+	StartPlaying bool `json:"startPlaying"`
+	Held         bool `json:"held"`
+	Blocked      int  `json:"blocked"`
+	PlayEvents   int  `json:"playEvents"`
+	EndPlaying   bool `json:"endPlaying"`
 }
 
 // handleExportResult logs the export outcome and quits the app: an unattended
@@ -377,6 +389,10 @@ func (p *probeSink) handleExportResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fmt.Printf("probe: export %s dest=%s bytes=%d chunks=%d error=%q\n", res.State, res.Dest, res.Bytes, res.Chunks, res.Error)
+	if rp := res.Replay; rp != nil {
+		fmt.Printf("probe: replay startPlaying=%t held=%t blocked=%d playEvents=%d endPlaying=%t\n",
+			rp.StartPlaying, rp.Held, rp.Blocked, rp.PlayEvents, rp.EndPlaying)
+	}
 	w.WriteHeader(http.StatusNoContent)
 	// Let the response leave before the window goes away.
 	time.AfterFunc(500*time.Millisecond, p.quitApp)
