@@ -212,3 +212,88 @@ test('cardTokens reads the theme variables and falls back to the dark theme', ()
   assert.equal(t.panel, '#181818');
   assert.equal(t.replayAmber55, 'rgba(251, 172, 24, 0.55)');
 });
+
+// --- Round 2: the team group background, and the icon images -----------------
+// A context that records, per fill, the alpha it was painted with and the path
+// it filled (the rounded-rect moves and arcs), and every drawImage's image.
+function recordingContext() {
+  const c = fakeContext();
+  const fills = [];
+  const images = [];
+  let path = [];
+  const alphas = [];
+  c.save = () => alphas.push(c.globalAlpha);
+  c.restore = () => {
+    c.globalAlpha = alphas.pop();
+  };
+  c.beginPath = () => {
+    path = [];
+  };
+  c.moveTo = (x, y) => path.push(['M', x, y]);
+  c.arcTo = (x1, y1, x2, y2) => path.push(['A', x1, y1, x2, y2]);
+  c.fill = () => fills.push({ alpha: c.globalAlpha, fillStyle: c.fillStyle, path: path.slice() });
+  c.drawImage = (img, x, y, w, h) => images.push({ img, x, y, w, h });
+  return { c, fills, images };
+}
+
+test('the team group background is half opaque and has a rounded corner', () => {
+  const size = { cssW: 1920, cssH: 1080 };
+  const layout = source().at(1, 1010);
+  const { c, fills } = recordingContext();
+  const geo = paintCardColumns(c, layout, size, TOKENS, { dpr: 1 });
+  // The first fill of each column is its group background (the stage colour).
+  const bg = fills.filter((f) => f.fillStyle === TOKENS.stageBg);
+  assert.equal(bg.length, 2, 'one group background per column');
+  for (const f of bg) assert.equal(f.alpha, 0.5, 'the group background is at 50% opacity');
+  // The rounded rect starts its path one corner radius in from the column's
+  // top-left corner: a 4px radius (--radius-md), so the corner is a curve.
+  const [left] = bg;
+  assert.deepEqual(left.path[0], ['M', geo.left.x + 4, geo.left.y]);
+  assert.ok(left.path.some((seg) => seg[0] === 'A'), 'the corners are arcs, not right angles');
+});
+
+function oneCardLayout(state, icons) {
+  const card = {
+    player: { name: 'Ana', steamId: '100' },
+    slot: 0,
+    state,
+    dead: false,
+    follow: false,
+    speaking: false,
+    kit: false,
+    stats: null,
+    playerColor: null,
+    icons,
+  };
+  return {
+    left: { teamName: 'Alpha', finalSide: 'ct', side: 'ct', cards: [card] },
+    right: { teamName: '', finalSide: '', side: '', cards: [] },
+  };
+}
+
+test('a card draws the decoded icon image for its weapon and armor, not the text fallback', () => {
+  const ak = { naturalWidth: 88, naturalHeight: 32, complete: true };
+  const helmet = { naturalWidth: 30, naturalHeight: 30, complete: true };
+  const icons = new Map([
+    ['AK-47', ak],
+    ['Kevlar + Helmet', helmet],
+  ]);
+  const { c, images } = recordingContext();
+  const texts = [];
+  c.fillText = (text) => texts.push(text);
+  paintCardColumns(c, oneCardLayout({ hp: 100, armor: 100, helmet: true, weapon: 'AK-47', money: 800, inventory: [] }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  assert.ok(images.some((i) => i.img === ak), 'the weapon icon is drawn');
+  assert.ok(images.some((i) => i.img === helmet), 'the armor icon is drawn');
+  assert.ok(!texts.includes('AK-47'), 'the weapon name is not drawn as text when its icon loaded');
+});
+
+test('a card with no decoded icon falls back to the canonical text, and an undecoded image is not drawn', () => {
+  const pending = { naturalWidth: 0, naturalHeight: 0, complete: false };
+  const icons = new Map([['AK-47', pending]]);
+  const { c, images } = recordingContext();
+  const texts = [];
+  c.fillText = (text) => texts.push(text);
+  paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: 'AK-47', money: 0, inventory: [] }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  assert.equal(images.length, 0, 'an undecoded image is never drawn');
+  assert.ok(texts.includes('AK-47'), 'the weapon name is the text fallback');
+});

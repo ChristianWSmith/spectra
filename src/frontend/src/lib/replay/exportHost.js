@@ -26,18 +26,47 @@ import { createExportAudio } from './exportAudio.js';
 import { exportPixelSize, validateExportSettings, roundIntervalTicks, EXPORT_AUDIO_BUCKETS } from './exportSettings.js';
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
+import { loadIconManifest, preloadIcons } from './icons.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
 export const EXPORT_CHANNELS = 2;
+// Source px trimmed from each edge of a radar image in the export (drawRadarImage
+// in renderer.js). Four clears the semi-transparent edge band the extractor leaves
+// (measured on de_nuke: bands 0-2 px deep, clean from 4 px).
+export const EXPORT_RADAR_EDGE_INSET = 4;
 
 // The export's own renderer options: a fixed CSS size at dpr 1, the virtual
-// clock, and a pinned theme. Exported so tests can check the seams are set.
+// clock, a pinned theme, and the radar edge trim. Exported so tests can check the
+// seams are set.
 export function exportRendererOptions({ width, height, clock, theme = null }) {
   return {
     viewport: () => ({ width, height, dpr: 1 }),
     clock: () => clock.now(),
     theme,
+    radarEdgeInset: EXPORT_RADAR_EDGE_INSET,
   };
+}
+
+// The drop layers (guns / utility / kits) the export draws, from
+// settings.overlays.drops: per-kind booleans. Absent, every layer is on; a key
+// that is absent is on, and only an explicit false turns a layer off.
+export function exportDropLayers(settings) {
+  const drops = settings && settings.overlays ? settings.overlays.drops : null;
+  const on = (k) => !drops || typeof drops !== 'object' || drops[k] !== false;
+  return { guns: on('guns'), util: on('util'), kits: on('kits') };
+}
+
+// loadExportCardIcons() → { icons: Map<name, HTMLImageElement|null>, fallbacks }.
+// The export loads the same icon images the live cards use (the manifest's
+// icons), and resolves only when every one has decoded or failed, so the first
+// frame already shows them. fallbacks lists the manifest names whose image did
+// not load (they draw their text label); nothing here swallows an error.
+export async function loadExportCardIcons() {
+  const manifest = await loadIconManifest();
+  const names = Object.keys(manifest.icons || {});
+  const icons = names.length ? await preloadIcons(names) : new Map();
+  const fallbacks = names.filter((n) => !icons.get(n));
+  return { icons, fallbacks };
 }
 
 // The renderer inputs for an export. Camera mode, overlays and skip-freeze come
@@ -52,7 +81,7 @@ export function exportSceneInputs(settings, viewInputs) {
     skipFreeze: settings.skipFreeze === true,
     sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
     cameraMode: camMode,
-    dropLayers: { guns: true, util: true, kits: true },
+    dropLayers: exportDropLayers(settings),
     overlayLayers: {
       hud: settings.overlays.score,
       feed: settings.overlays.feed,
@@ -149,6 +178,11 @@ function defaultReadCssVar(name) {
 //   sinkFactory?  passed to runExport (tests)
 //   readCssVar?   (name) => string, the theme token source for the player cards
 //                 (default: the document's computed custom properties)
+//   loadCardIcons? () => Promise<{ icons, fallbacks }>, loads the card icon images
+//                 before the first frame when playerCards is on (default:
+//                 loadExportCardIcons). Resolves to { state, result, iconFallbacks }.
+//   viewInputs.hudFor?  (tick) => the HUD payload at that tick (the view's hudFor);
+//                 pushed with each frame so the HUD, kill feed and chat draw.
 export async function runVideoExport({
   settings,
   replay,
@@ -161,6 +195,7 @@ export async function runVideoExport({
   makeScene = createReplayScene,
   sinkFactory,
   readCssVar = defaultReadCssVar,
+  loadCardIcons = loadExportCardIcons,
 }) {
   const errors = validateExportSettings(settings, { rounds: replay.rounds });
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
@@ -190,6 +225,20 @@ export async function runVideoExport({
   canvas.width = size.width;
   canvas.height = size.height;
 
+  // The card icons are loaded before the scene is built, so the first frame
+  // already has them. A load that rejects fails the export (nothing is swallowed);
+  // icons that load as absent are reported in iconFallbacks, not hidden.
+  let cardIcons = null;
+  let iconFallbacks = [];
+  if (settings.playerCards === true) {
+    const loaded = await loadCardIcons();
+    cardIcons = loaded.icons;
+    iconFallbacks = loaded.fallbacks;
+    if (iconFallbacks.length && typeof console !== 'undefined') {
+      console.warn(`export: card icons unavailable, text labels used for: ${iconFallbacks.join(', ')}`);
+    }
+  }
+
   let scene = null;
   try {
     scene = makeScene({
@@ -216,8 +265,7 @@ export async function runVideoExport({
         world: vi.world,
         analysisStats: vi.analysisStats,
         speakIdx: vi.speakIdx,
-        cardIcons: vi.cardIcons,
-        cardIconURLs: vi.cardIconURLs,
+        cardIcons,
         settings,
       });
       const tokens = cardTokens(readCssVar);
@@ -253,6 +301,14 @@ export async function runVideoExport({
       cancel: (id) => transport.cancel(id),
     };
 
+    // The HUD, kill feed and chat need the view's HUD payload at each frame's
+    // tick (the live view pushes setHud(hudFor(tick)) on every engine change; the
+    // export had no push, so those layers never drew). The payload rides on the
+    // frame's renderFrame call, without a second paint.
+    const hudFor = replay.viewInputs && typeof replay.viewInputs.hudFor === 'function' ? replay.viewInputs.hudFor : null;
+    const frameRenderer = {
+      renderFrame: (tick) => (hudFor ? started.renderer.renderFrame(tick, hudFor(tick)) : started.renderer.renderFrame(tick)),
+    };
     const out = await runExport({
       settings: {
         ...driverSettings,
@@ -262,14 +318,14 @@ export async function runVideoExport({
         sampleRate: EXPORT_SAMPLE_RATE,
         channels: EXPORT_CHANNELS,
       },
-      scene: { renderer: started.renderer, canvas, clock, audio },
+      scene: { renderer: frameRenderer, canvas, clock, audio },
       transport: wrapped,
       dest,
       signal,
       onProgress,
       ...(sinkFactory ? { sinkFactory } : {}),
     });
-    return { state: out.state, result: out.result };
+    return { state: out.state, result: out.result, iconFallbacks };
   } finally {
     if (scene) scene.destroy();
   }

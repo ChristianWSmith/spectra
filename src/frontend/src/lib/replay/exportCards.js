@@ -54,7 +54,11 @@ const DEAD_OPACITY = 0.55; // .pc-dead
 const RING_INNER = 2; // .pc-card.pc-color box-shadow spreads
 const RING_OUTER = 3;
 const CARD_RADIUS = 4; // --radius-md
-const COLUMN_RADIUS = 2; // --radius
+// The team group (.tc-col) background: --stage-bg at half opacity, on a rounded
+// corner. The live column is --radius (2px), which reads square; the export uses
+// --radius-md (4px, the card radius) so the rounding shows in the video.
+const COLUMN_RADIUS = 4;
+const COLUMN_ALPHA = 0.5;
 
 // CARD_HEIGHT — every row has a fixed height (the live card's invariant: nothing
 // resizes the stack), so the card height is a constant.
@@ -100,8 +104,7 @@ export function columnGeometry(size, count) {
 //   opts.world          world (kitEv) or null
 //   opts.analysisStats  statsFromStream doc or null
 //   opts.speakIdx       speaking index or null
-//   opts.cardIcons      Map<name, HTMLImageElement|null> (the view's preloadIcons; optional)
-//   opts.cardIconURLs   { name: url } (the manifest icons; optional)
+//   opts.cardIcons      Map<name, HTMLImageElement|null>: the export's own preload (exportHost loadExportCardIcons); optional
 //   opts.settings       export settings (camera follow, voice mute)
 export function createExportCardSource(opts) {
   const { data, players, cardGroups, teamNames, sideIndex, connected } = opts;
@@ -147,7 +150,6 @@ export function createExportCardSource(opts) {
         cards: cardListFor(slots || [], col, ctx).map(({ slot, ...props }) => ({
           ...props,
           icons: opts.cardIcons || null,
-          iconURLs: opts.cardIconURLs || null,
         })),
       });
       return {
@@ -261,8 +263,11 @@ export function paintCardColumns(c, layout, size, tokens, opts = {}) {
 function paintColumn(c, col, g, tokens, opts) {
   // .tc-col background (--stage-bg) and radius.
   roundRectPath(c, g.x, g.y, g.w, g.h, COLUMN_RADIUS);
+  c.save();
+  c.globalAlpha *= COLUMN_ALPHA;
   c.fillStyle = tokens.stageBg;
   c.fill();
+  c.restore();
   // .tc-name: the team's name in its identity colour (team-a for the CT finish,
   // team-b for T), ellipsised to the head's width.
   c.save();
@@ -391,7 +396,7 @@ function paintCard(c, p, r, side, tokens, opts) {
   const armorVal = state && state.armor != null ? String(state.armor) : DASH;
   const armorValW = c.measureText('000').width;
   const chipText = chip && chip.text ? chip.text : '';
-  const chipW = iconOrTextWidth(c, chip && chip.icon, p.icons, p.iconURLs, chipText, tokens);
+  const chipW = iconOrTextWidth(c, chip && chip.icon, p.icons, chipText, tokens);
   const barX = x0 + hpW + 6;
   const barR = right - chipW - 6 - armorValW - 6;
   const barY = rowY(y, HP_H) - BAR_H / 2;
@@ -410,7 +415,7 @@ function paintCard(c, p, r, side, tokens, opts) {
   c.font = font(600, CARD_FONT);
   c.fillText(armorVal, right, rowY(y, HP_H));
   c.textAlign = 'left';
-  drawIconOrText(c, chip && chip.icon, p.icons, p.iconURLs, chipText, right - armorValW - 6 - chipW, rowY(y, HP_H), tokens, body);
+  drawIconOrText(c, chip && chip.icon, p.icons, chipText, right - armorValW - 6 - chipW, rowY(y, HP_H), tokens, body);
 
   // Weapon row: the gun chip (or the held item, or the main gun with the held
   // item after it). The ammo is right-pinned and never yields.
@@ -426,10 +431,10 @@ function paintCard(c, p, r, side, tokens, opts) {
   c.textAlign = 'left';
   let wx = x0;
   if (weapon) {
-    wx += drawIconOrText(c, weapon, p.icons, p.iconURLs, weapon, wx, rowY(y, WEAPON_H), tokens, body, { fallbackSize: 0.82, lineSized: true }) + 4;
+    wx += drawIconOrText(c, weapon, p.icons, weapon, wx, rowY(y, WEAPON_H), tokens, body, { fallbackSize: 0.82, lineSized: true }) + 4;
   }
   if (held) {
-    wx += drawIconOrText(c, held, p.icons, p.iconURLs, held, wx, rowY(y, WEAPON_H), tokens, body, { fallbackSize: 0.82, lineSized: true }) + 4;
+    wx += drawIconOrText(c, held, p.icons, held, wx, rowY(y, WEAPON_H), tokens, body, { fallbackSize: 0.82, lineSized: true }) + 4;
   }
 
   // Econ row: money, utility, C4 and kit badges.
@@ -450,19 +455,19 @@ function paintCard(c, p, r, side, tokens, opts) {
     const w = c.measureText(it.text).width;
     ux -= w;
     c.textAlign = 'left';
-    drawIconOrText(c, it.icon || null, p.icons, p.iconURLs, it.text, ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
+    drawIconOrText(c, it.icon || null, p.icons, it.text, ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
     c.textAlign = 'right';
     ux -= 5;
   }
   if (carriesC4(state ? state.inventory : null)) {
     ux -= 18;
     c.textAlign = 'left';
-    drawIconOrText(c, 'C4', p.icons, p.iconURLs, 'C4', ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
+    drawIconOrText(c, 'C4', p.icons, 'C4', ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
   }
   if (p.kit === true) {
     ux -= 22;
     c.textAlign = 'left';
-    drawIconOrText(c, 'Defuse Kit', p.icons, p.iconURLs, S.common.playerCardKitLabel, ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
+    drawIconOrText(c, 'Defuse Kit', p.icons, S.common.playerCardKitLabel, ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
   }
 
   // Stats row.
@@ -477,35 +482,33 @@ function paintCard(c, p, r, side, tokens, opts) {
 }
 
 
-// The icon for a canonical name when one is loaded, else its text fallback.
-// Returns the drawn width. iconOnly draws no text fallback.
-function iconFor(name, icons, iconURLs) {
-  if (!name) return null;
-  if (iconURLs && iconURLs[name]) return { kind: 'url', src: iconURLs[name] };
-  if (icons && typeof icons.get === 'function') {
-    const img = icons.get(name);
-    if (img && img.complete !== false && img.naturalWidth !== 0) return { kind: 'img', img };
-  } else if (icons && icons[name]) {
-    return { kind: 'img', img: icons[name] };
-  }
-  return null;
+// The loaded icon image for a canonical name, or null (→ the text fallback).
+// Only decoded images count: the export preloads every manifest icon before
+// the first frame (exportHost loadExportCardIcons), so a null here means the
+// icon is genuinely absent or failed to load, and that is reported there.
+// (The live card's manifest URLs are <img> sources in the DOM; a canvas can
+// only draw a decoded image, so a URL is never a drawable value here.)
+function iconFor(name, icons) {
+  if (!name || !icons) return null;
+  const img = typeof icons.get === 'function' ? icons.get(name) : icons[name];
+  if (!img || img.complete === false || img.naturalWidth === 0) return null;
+  return img;
 }
-function iconOrTextWidth(c, name, icons, iconURLs, text, tokens) {
-  const ic = iconFor(name, icons, iconURLs);
-  if (ic) return ICON_PX;
+function iconOrTextWidth(c, name, icons, text, tokens) {
+  if (iconFor(name, icons)) return ICON_PX;
   c.font = `600 ${CARD_FONT * 0.82}px ${tokens.font}`;
   return c.measureText(text || '').width;
 }
 // drawIconOrText(...) → drawn width. An image is drawn at its icon size; with
 // no image the canonical text is drawn (the mandatory fallback).
-function drawIconOrText(c, name, icons, iconURLs, text, x, midY, tokens, body, opts = {}) {
-  const ic = name ? iconFor(name, icons, iconURLs) : null;
-  if (ic && ic.kind === 'img') {
+function drawIconOrText(c, name, icons, text, x, midY, tokens, body, opts = {}) {
+  const img = name ? iconFor(name, icons) : null;
+  if (img) {
     // A held item or a firearm is the line's subject: it fills the weapon line
     // (the 1.5em height), every badge keeps the 15px square.
     const h = opts.lineSized ? CARD_FONT * 1.5 : ICON_PX;
-    const w = (ic.img.naturalWidth && ic.img.naturalHeight ? (h * ic.img.naturalWidth) / ic.img.naturalHeight : h) || h;
-    c.drawImage(ic.img, x, midY - h / 2, w, h);
+    const w = (img.naturalWidth && img.naturalHeight ? (h * img.naturalWidth) / img.naturalHeight : h) || h;
+    c.drawImage(img, x, midY - h / 2, w, h);
     return w;
   }
   if (!text) return 0;
