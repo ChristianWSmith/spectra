@@ -46,7 +46,6 @@ export const exportVideo = {
   overlayScore: 'Score and timer',
   overlayFeed: 'Kill feed',
   overlayChat: 'Chat',
-  overlayCtrl: 'Control status rows',
   overlayTrails: 'Player trails',
 
   sectionAudio: 'Sound',

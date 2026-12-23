@@ -10,9 +10,17 @@
 // bindings. A failed chunk POST throws with the server's message; the driver
 // then cancels the session.
 
-import { StartExport, FinishExport, CancelExport } from '../../../bindings/github.com/ChristianWSmith/spectra/exportservice.js';
+import { ExportService } from '../../../bindings/github.com/ChristianWSmith/spectra';
 
-export function createExportTransport({ fetchImpl = globalThis.fetch, bindings = { StartExport, FinishExport, CancelExport } } = {}) {
+// The live bindings, called through the ExportService namespace like every
+// other service (services.js), so the deadscan sees these calls as frontend callers.
+const liveBindings = {
+  StartExport: () => ExportService.StartExport(),
+  FinishExport: (id, dest) => ExportService.FinishExport(id, dest),
+  CancelExport: (id) => ExportService.CancelExport(id),
+};
+
+export function createExportTransport({ fetchImpl = globalThis.fetch, bindings = liveBindings } = {}) {
   return {
     start() {
       return bindings.StartExport();
