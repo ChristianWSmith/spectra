@@ -687,24 +687,39 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   return { cx, cy, s };
 }
 
-// drawRadarImage(target, img, inset, dx, dy, dw, dh) — draws a radar image into
-// the rect (dx, dy, dw, dh) of target. inset (source px, the export's
-// radarEdgeInset; 0 = the live path, unchanged) trims that many px from every
-// edge of the source. The trimmed image keeps its scale and position in the
-// rect (the destination is the inset's own share of dw/dh), so the map content
-// does not move; only the outer band is no longer sampled. Why: the extractor
-// leaves a semi-transparent, bright band on the outer pixels of some radars
-// (de_nuke: alpha 17–76 on the bottom, left and right edges, rgb up to 255),
-// and the rect's antialiased edge samples it at a different sub-pixel phase
-// every time the smart camera moves: the shimmer at the map edges.
-export function drawRadarImage(target, img, inset, dx, dy, dw, dh) {
+// drawRadarImage(target, img, insetFrac, dx, dy, dw, dh) — draws a radar image
+// into the rect (dx, dy, dw, dh) of target. insetFrac (the export's
+// radarEdgeInset, a fraction of the image's width and height; 0 = the live
+// path, unchanged) trims that share of every edge of the source, rounded up to
+// whole source px. The trimmed image keeps its scale and position in the rect
+// (the destination is the trim's own share of dw/dh), so the map content does
+// not move; only the outer band is no longer sampled. Why a fraction: the band
+// the extractor leaves on a radar's outer edge (de_nuke, measured on the 2×
+// asset: alpha 2–78, rgb up to 255, on the outer 6 px of the bottom, left and
+// right edges) is a fixed share of the image, so it is a fixed share of the
+// drawn rect at every zoom. A fixed source-px count would only be right for
+// one upscale factor. The rect's antialiased edge samples the band at a new
+// sub-pixel phase on every camera move: the shimmer at the map edges.
+export function drawRadarImage(target, img, insetFrac, dx, dy, dw, dh) {
   const W = img.naturalWidth || img.width;
   const H = img.naturalHeight || img.height;
-  const i = inset > 0 && W > 2 * inset && H > 2 * inset ? inset : 0;
-  if (!i) return target.drawImage(img, dx, dy, dw, dh);
+  const f = Number(insetFrac) > 0 ? Math.min(Number(insetFrac), 0.45) : 0;
+  const ix = f ? Math.ceil(f * W) : 0;
+  const iy = f ? Math.ceil(f * H) : 0;
+  if (!ix || !iy || W <= 2 * ix || H <= 2 * iy) return target.drawImage(img, dx, dy, dw, dh);
   const kx = dw / W;
   const ky = dh / H;
-  return target.drawImage(img, i, i, W - 2 * i, H - 2 * i, dx + i * kx, dy + i * ky, (W - 2 * i) * kx, (H - 2 * i) * ky);
+  return target.drawImage(
+    img,
+    ix,
+    iy,
+    W - 2 * ix,
+    H - 2 * iy,
+    dx + ix * kx,
+    dy + iy * ky,
+    (W - 2 * ix) * kx,
+    (H - 2 * iy) * ky,
+  );
 }
 
 // radarDeviceRect — a radar panel's drawn rectangle in DEVICE pixels, as
@@ -1348,8 +1363,9 @@ export function createRenderer(
   },
 ) {
   const ctx = canvas.getContext('2d');
-  // The export's radar edge trim (drawRadarImage). 0 in the live view.
-  const edgeInset = Math.max(0, Math.floor(Number(radarEdgeInset) || 0));
+  // The export's radar edge trim (drawRadarImage), a fraction of the radar's size.
+  // 0 in the live view.
+  const edgeInset = Math.max(0, Number(radarEdgeInset) || 0);
   let dpr = 1;
   let cssW = 0;
   let cssH = 0;
