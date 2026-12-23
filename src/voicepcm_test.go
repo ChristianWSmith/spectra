@@ -114,3 +114,42 @@ func TestVoicePCMRouteEmptyWindow(t *testing.T) {
 		t.Errorf("missing match status = %d, want 404", rec.Code)
 	}
 }
+
+// TestVoicePCMRouteBadRequests pins every 400 the pcm route can answer and
+// the one it must not: a player with no voice index is a 200 with the
+// header alone (silence, never an error). The first case is the request the
+// export sent when Replay.svelte shifted fetchVoicePCM's arguments: the
+// steamId landed in fromTick and the window start in toTick, so the route
+// saw an inverted range and answered "empty tick range".
+func TestVoicePCMRouteBadRequests(t *testing.T) {
+	_, id := newVoiceFixture(t)
+	writeVoiceSidecar(t, id) // player "1": ticks 10/20/40, match spans 1280
+	writeVoiceHeader(t, id, voiceFixtureHeader())
+	p := fmt.Sprintf("%d/voice/pcm", id)
+	get := func(query string) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handleSidecar(rec, httptest.NewRequest("GET", "/api/sidecar/"+p+"?"+query, nil), p)
+		return rec
+	}
+
+	cases := []struct {
+		name  string
+		query string
+		code  int
+	}{
+		{"export arg-shift (steamId as fromTick, window start as toTick)",
+			"steamId=" + strconv.FormatInt(id, 10) + "&fromTick=76561198000000001&toTick=64", 400},
+		{"missing steamId", "fromTick=0&toTick=64", 400},
+		{"window starting at the match end", "steamId=1&fromTick=1280&toTick=1344", 400},
+		{"unparseable fromTick/toTick reads as an empty range", "steamId=1&fromTick=x&toTick=y", 400},
+		{"player with no voice index is silence, not an error", "steamId=999&fromTick=0&toTick=64", 200},
+		{"valid window for the voiced player", "steamId=1&fromTick=0&toTick=64", 200},
+	}
+	for _, tc := range cases {
+		rec := get(tc.query)
+		if rec.Code != tc.code {
+			t.Errorf("%s: status = %d, want %d (body %q)", tc.name, rec.Code, tc.code, rec.Body.String())
+		}
+	}
+}
