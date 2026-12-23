@@ -25,6 +25,11 @@ export const exportVideo = {
   fpsLabel: 'Frame rate',
   fps30: '30 fps',
   fps60: '60 fps',
+  bitrateLabel: 'Video quality',
+  bitrateLow: 'Low',
+  bitrateStandard: 'Standard',
+  bitrateHigh: 'High',
+  bitrateHint: 'Higher quality shows more detail in a larger file that takes longer to make. Lower quality makes a smaller file that is quicker to make, with less detail.',
 
   sectionInterval: 'Interval',
   intervalStartLabel: 'Start round',
@@ -59,6 +64,7 @@ export const exportVideo = {
   errorIntervalMissing: 'Choose a start round and an end round.',
   errorIntervalRange: 'Choose rounds that belong to this match.',
   errorFps: 'Choose 30 or 60 fps.',
+  errorBitrate: 'Choose a video quality.',
   errorResolution: 'Choose 480p, 720p or 1080p.',
   errorGeneric: 'Some export settings are not valid.',
 

@@ -36,6 +36,7 @@
     validateExportSettings,
     exportRoundNumbers,
     EXPORT_FPS,
+    EXPORT_BITRATES,
     EXPORT_SPEEDS,
     EXPORT_AUDIO_BUCKETS,
     EXPORT_DROP_KINDS,
@@ -112,6 +113,7 @@
       }
       else if (field === 'fps') add('errorFps');
       else if (field === 'resolution') add('errorResolution');
+      else if (field === 'bitrate') add('errorBitrate');
       else add('errorGeneric');
     }
     return keys;
@@ -205,6 +207,7 @@
   // The drop layers' labels (the live drop popover's names).
   const dropLabel = { guns: () => S.exportVideo.dropGuns, util: () => S.exportVideo.dropUtil, kits: () => S.exportVideo.dropKits };
   const fpsLabel = { 30: () => S.exportVideo.fps30, 60: () => S.exportVideo.fps60 };
+  const bitrateName = { low: () => S.exportVideo.bitrateLow, standard: () => S.exportVideo.bitrateStandard, high: () => S.exportVideo.bitrateHigh };
   // The voice rows reuse the live voice popover's strings (VoicePopover).
   const voiceAria = (name) => S.fill(S.replay.voiceSliderAria, { name });
   const voiceMuteAria = (name) => S.fill(S.replay.voiceMuteAria, { name });
@@ -291,6 +294,17 @@
             {/each}
           </select>
         </label>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.bitrateLabel}</span>
+            <InfoPopover name={S.exportVideo.bitrateLabel} text={S.exportVideo.bitrateHint} />
+          </span>
+          <select class="input" aria-label={S.exportVideo.bitrateLabel} bind:value={settings.bitrate}>
+            {#each EXPORT_BITRATES as b (b)}
+              <option value={b}>{bitrateName[b]()}</option>
+            {/each}
+          </select>
+        </div>
       </fieldset>
 
       <fieldset class="ev-group">

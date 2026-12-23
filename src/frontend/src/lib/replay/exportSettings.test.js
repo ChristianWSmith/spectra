@@ -16,7 +16,10 @@ import {
   EXPORT_OVERLAY_TOKENS,
   exportRoundNumbers,
   roundIntervalTicks,
+  bitrateFor,
+  EXPORT_BITRATES,
 } from './exportSettings.js';
+import { defaultVideoBitrate } from './exportSink.webm.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
 
 // engine.js and sfx.js pull in the service layer (bindings), so the pins read them through the dir-import hook.
@@ -264,4 +267,63 @@ test('serialize writes no quality key', () => {
   const out = serializeExportSettings(defaultExportSettings({ rounds: ROUNDS }));
   assert.equal('quality' in out, false);
   assert.equal(out.resolution, '1080p');
+});
+
+test('bitrate: defaults to standard, and the offered values are low, standard and high', () => {
+  assert.equal(defaultExportSettings().bitrate, 'standard');
+  assert.deepEqual(EXPORT_BITRATES, ['low', 'standard', 'high']);
+});
+
+test('bitrate: validation rejects a value outside the list', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  s.bitrate = 'ultra';
+  assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), [{ field: 'bitrate', code: 'invalid' }]);
+});
+
+test('bitrate: parse falls back to standard on an unknown or missing value', () => {
+  const fallback = defaultExportSettings({ rounds: ROUNDS });
+  assert.equal(parseExportSettings({ bitrate: 'ultra' }, fallback).bitrate, 'standard');
+  assert.equal(parseExportSettings({ bitrate: 2 }, fallback).bitrate, 'standard');
+  assert.equal(parseExportSettings({}, fallback).bitrate, 'standard');
+  assert.equal(parseExportSettings({ bitrate: 'high' }, fallback).bitrate, 'high');
+});
+
+test('bitrate: serialize writes it right after fps, in canonical order', () => {
+  const out = serializeExportSettings(defaultExportSettings({ rounds: ROUNDS }));
+  const keys = Object.keys(out);
+  assert.equal(out.bitrate, 'standard');
+  assert.equal(keys.indexOf('bitrate'), keys.indexOf('fps') + 1);
+  assert.equal(keys.indexOf('interval'), keys.indexOf('bitrate') + 1);
+});
+
+test('bitrateFor: standard equals defaultVideoBitrate exactly, at every size and rate', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  for (const [w, h, fps] of [[1920, 1080, 30], [1920, 1080, 60], [1280, 720, 30], [854, 480, 30], [320, 240, 10]]) {
+    assert.equal(bitrateFor(s, w, h, fps), defaultVideoBitrate(w, h, fps), `${w}x${h}@${fps}`);
+  }
+});
+
+test('bitrateFor: 1080p30 is 3110400 low, 6220800 standard, 12441600 high', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  const at = (b) => bitrateFor({ ...s, bitrate: b }, 1920, 1080, 30);
+  assert.equal(at('low'), 3110400);
+  assert.equal(at('standard'), 6220800);
+  assert.equal(at('high'), 12441600);
+});
+
+test('bitrateFor: low and high scale the default by 0.5 and 2, and low never drops below the 500000 floor', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  const base = defaultVideoBitrate(1280, 720, 60);
+  assert.equal(bitrateFor({ ...s, bitrate: 'low' }, 1280, 720, 60), Math.round(base * 0.5));
+  assert.equal(bitrateFor({ ...s, bitrate: 'high' }, 1280, 720, 60), Math.round(base * 2));
+  // A tiny frame: the default is already at the floor, so low would be 250000 without it.
+  const tiny = { ...s, bitrate: 'low' };
+  assert.equal(bitrateFor(tiny, 320, 240, 10), 500000);
+  assert.equal(bitrateFor({ ...s, bitrate: 'high' }, 320, 240, 10), 1000000);
+});
+
+test('bitrateFor: an unknown bitrate value resolves as standard', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  assert.equal(bitrateFor({ ...s, bitrate: 'ultra' }, 1920, 1080, 30), 6220800);
+  assert.equal(bitrateFor({}, 1920, 1080, 30), 6220800);
 });

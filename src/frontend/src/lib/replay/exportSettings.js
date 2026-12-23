@@ -12,6 +12,7 @@
 // Shape (every field is plain JSON):
 //   resolution   '480p' | '720p' | '1080p'
 //   fps          30 | 60
+//   bitrate      'low' | 'standard' | 'high' (the video quality: bitrateFor)
 //   interval     { startRound, endRound } round numbers, inclusive. The
 //                export host converts them to game ticks (roundIntervalTicks).
 //   speed        one of EXPORT_SPEEDS (the replay's SPEEDS ladder)
@@ -42,6 +43,7 @@
 import { parseUiLayers } from './uilayers.js';
 import { isCounted, roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
+import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.webm.js';
 
 // 480p is 16:9 at 480 lines: 854 x 480 (480 x 16 / 9 = 853.33, rounded to the
 // nearest even width, so the 4:2:0 chroma planes and the VP8/VP9 encoder take it).
@@ -51,6 +53,11 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
   '1080p': Object.freeze({ width: 1920, height: 1080 }),
 });
 export const EXPORT_FPS = Object.freeze([30, 60]);
+// The video quality choices and their multiplier on defaultVideoBitrate. Standard
+// is the export's long-standing bitrate, so it is exactly the sink's default.
+export const EXPORT_BITRATES = Object.freeze(['low', 'standard', 'high']);
+export const EXPORT_BITRATE_DEFAULT = 'standard';
+export const EXPORT_BITRATE_MULTIPLIER = Object.freeze({ low: 0.5, standard: 1, high: 2 });
 // The replay's transport ladder (engine.js SPEEDS). Pinned equal in the test.
 export const EXPORT_SPEEDS = Object.freeze([0.25, 0.5, 1, 2, 4, 8]);
 // The overlay layers the export draws. The replay's control status rows (the
@@ -172,6 +179,7 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
   return {
     resolution: '1080p',
     fps: 30,
+    bitrate: EXPORT_BITRATE_DEFAULT,
     interval: nums.length
       ? { startRound: nums[0], endRound: nums[nums.length - 1] }
       : { startRound: null, endRound: null },
@@ -221,6 +229,7 @@ export function validateExportSettings(s, { rounds = null, players = null } = {}
 
   if (!Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, s.resolution)) bad('resolution');
   if (!EXPORT_FPS.includes(s.fps)) bad('fps');
+  if (!EXPORT_BITRATES.includes(s.bitrate)) bad('bitrate');
   if (!EXPORT_SPEEDS.includes(s.speed)) bad('speed');
   if (!isBool(s.skipFreeze)) bad('skipFreeze');
   if (!isBool(s.playerCards)) bad('playerCards');
@@ -277,6 +286,7 @@ export function serializeExportSettings(s) {
     JSON.stringify({
       resolution: s.resolution,
       fps: s.fps,
+      bitrate: s.bitrate,
       interval: { startRound: s.interval.startRound, endRound: s.interval.endRound },
       speed: s.speed,
       skipFreeze: s.skipFreeze,
@@ -318,6 +328,7 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   const out = {
     resolution: pickOf(r.resolution, (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
     fps: pickOf(r.fps, (v) => EXPORT_FPS.includes(v), f.fps),
+    bitrate: pickOf(r.bitrate, (v) => EXPORT_BITRATES.includes(v), f.bitrate),
     interval: {
       startRound: pickOf(iv.startRound, (v) => v === null || isInt(v), f.interval.startRound),
       endRound: pickOf(iv.endRound, (v) => v === null || isInt(v), f.interval.endRound),
@@ -359,4 +370,14 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
 // exportPixelSize(s) — the output frame size for a settings object.
 export function exportPixelSize(s) {
   return EXPORT_RESOLUTIONS[s.resolution];
+}
+
+// bitrateFor(settings, width, height, fps) — the video bits per second the sink
+// encodes at: the default formula (defaultVideoBitrate) times the quality
+// multiplier, rounded, never below the floor. Standard returns the default
+// exactly. An unknown bitrate value falls back to standard.
+export function bitrateFor(settings, width, height, fps) {
+  const key = EXPORT_BITRATES.includes(settings && settings.bitrate) ? settings.bitrate : EXPORT_BITRATE_DEFAULT;
+  const base = defaultVideoBitrate(width, height, fps);
+  return Math.max(VIDEO_BITRATE_FLOOR, Math.round(base * EXPORT_BITRATE_MULTIPLIER[key]));
 }

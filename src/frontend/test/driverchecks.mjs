@@ -1918,7 +1918,10 @@ export const EXPECTED = {
   // On/Off segments and the edge trim select, the defaults, the payload of the new levers, and the reopen reset).
   // 84 -> 81 (the Quality group is removed: the radar backdrop is fixed in the export, not a setting. The
   // General tab is Interval and Playback only; the payload carries no quality key; the reopen reset check is gone).
-  'export-video.dom.mjs': 81,
+  
+  // 81 -> 84 (round 6, the Video quality select in Output: the default Standard, the three options in Output,
+  // and the Start payload carries bitrate standard).
+  'export-video.dom.mjs': 84,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

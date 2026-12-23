@@ -577,3 +577,18 @@ test('the export renderer options are the fixed radar options: edge trim 0.003 a
   assert.equal(EXPORT_BACKDROP_COLOR, '#0a0d12');
   assert.deepEqual(exportRadarOptions(), { radarEdgeInset: 0.003, radarBackdrop: '#0a0d12' });
 });
+
+test('the sink receives the bitrate resolved from the settings: standard is the sink default, high doubles it', async () => {
+  const { defaultVideoBitrate } = await import('./exportSink.webm.js');
+  const seen = [];
+  const sinkFactory = async (opts) => {
+    seen.push(opts.videoBitrate);
+    return fakeSinkFactory()(opts);
+  };
+  const log = [];
+  await runVideoExport(strip(hostArgs(log, { extra: { sinkFactory } })));
+  assert.equal(seen[0], defaultVideoBitrate(1920, 1080, 30), 'standard passes the default formula value');
+  const log2 = [];
+  await runVideoExport(strip(hostArgs(log2, { settings: settings({ bitrate: 'high' }), extra: { sinkFactory } })));
+  assert.equal(seen[1], defaultVideoBitrate(1920, 1080, 30) * 2);
+});
