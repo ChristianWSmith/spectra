@@ -221,6 +221,87 @@ test('sparse voice windows skip the fetch when the server index proves them empt
   assert.deepEqual(fetched, [0], 'only the window the index lists is fetched');
 });
 
+// routeFetch — a fake global fetch that answers the sidecar voice/pcm route
+// with the Go handler's rules (handleVoice in main.go): a missing steamId is
+// 400, an empty tick range (to <= from after the duration clamp) is 400, and
+// a valid window is 200 with the 8-byte header. Every URL is recorded.
+function routeFetch(urls) {
+  return async (url) => {
+    urls.push(String(url));
+    const q = new URL(String(url), 'http://app.test').searchParams;
+    const steamId = q.get('steamId') || '';
+    const from = Number(q.get('fromTick'));
+    const to = Number(q.get('toTick'));
+    const status = (code, body) => ({
+      ok: code === 200,
+      status: code,
+      arrayBuffer: async () => new TextEncoder().encode(body).buffer,
+    });
+    if (!steamId) return status(400, 'voice: missing steamId');
+    if (!(to > from)) return status(400, 'voice: empty tick range');
+    const hdr = new ArrayBuffer(8);
+    new DataView(hdr).setInt32(0, from, true);
+    new DataView(hdr).setInt32(4, 16000, true);
+    return { ok: true, status: 200, arrayBuffer: async () => hdr };
+  };
+}
+
+// The export's real fetch path: exportHost hands createExportAudio the
+// replay's fetchVoicePCM unchanged (Replay.svelte), so the test wires audio.js's
+// own fetchVoicePCM the same way and records what the server would receive.
+test('voice: the export requests a well-formed window for every player (no 400)', async () => {
+  const { fetchVoicePCM } = await import('./audio.js');
+  const urls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = routeFetch(urls);
+  try {
+    const wt = voiceWindowTicks(TR);
+    const sid = '76561198000000001';
+    const audio = createExportAudio({
+      matchId: '4242',
+      tickRate: TR,
+      cueInputs: {},
+      settings: { players: [sid], voice: { level: 1 } },
+      bank: bankOf({}),
+      rand: seeded(1),
+      fetchVoicePCM,
+    });
+    await audio.render(block(0, 64));
+    assert.equal(urls.length, 1, 'one window for the first 64 ticks');
+    const u = new URL(urls[0], 'http://app.test');
+    assert.equal(u.pathname, '/api/sidecar/4242/voice/pcm');
+    assert.equal(u.searchParams.get('steamId'), sid);
+    assert.equal(u.searchParams.get('fromTick'), '0');
+    assert.equal(u.searchParams.get('toTick'), String(wt));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('voice: a real server 400 still surfaces from the export render', async () => {
+  const { fetchVoicePCM } = await import('./audio.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 400,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  });
+  try {
+    const audio = createExportAudio({
+      matchId: '4242',
+      tickRate: TR,
+      cueInputs: {},
+      settings: { players: ['1'], voice: { level: 1 } },
+      bank: bankOf({}),
+      rand: seeded(1),
+      fetchVoicePCM,
+    });
+    await assert.rejects(audio.render(block(0, 64)), /voice PCM unavailable \(HTTP 400\)/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('a muted or soloed-out player is never fetched', async () => {
   let calls = 0;
   const audio = createExportAudio({

@@ -1334,7 +1334,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
           await ensureDecoded(manifestSoundUrls(manifest), { timeoutMs: EXPORT_DECODE_TIMEOUT_MS });
           return manifest;
         },
-        fetchVoicePCM: (steamId, fromTick, toTick) => fetchVoicePCM(id, steamId, fromTick, toTick),
+        // The export's contract is (matchId, steamId, fromTick, toTick) — the
+        // same signature as audio.js's fetchVoicePCM, passed through as-is. A
+        // wrapper with a 3-argument shape shifted every argument: the steamId
+        // became the matchId, the tick window became steamId/fromTick, and the
+        // request reached the server with fromTick = steamId, toTick = window
+        // start, which the route rejects as "empty tick range" (HTTP 400).
+        fetchVoicePCM,
         theme: {
           dataTheme: document.documentElement.getAttribute('data-theme'),
           dataColorblind: document.documentElement.getAttribute('data-colorblind'),
