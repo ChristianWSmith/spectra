@@ -3560,9 +3560,9 @@ button.rcut.rcut-side-t {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  /* +16 over the old 236: the label column grew 58 → 74 for ANNOUNCER,
-     so the popover grows with it and the sliders keep their length. */
-  min-width: 252px;
+  /* The label column grew 74 → 148 (see .rp-vol-row .field-label), so the
+     popover grows by the same 74 and the sliders keep their length. */
+  min-width: 326px;
   padding: 8px;
   background: var(--widget-bg);
   border: 1px solid var(--border);
@@ -3581,11 +3581,12 @@ button.rcut.rcut-side-t {
    column is a FIXED basis on every sound row (the replay's volume popover and
    the export popup, both SoundBucketControl), so each fader has the same
    length whatever its label says: a label-sized basis made the sliders differ.
-   Sized for ANNOUNCER, the longest bucket label (~69px at 0.75em + 0.05em
-   tracking); a longer name (a player's, in the export popup) is clipped with
-   an ellipsis rather than widening its row. */
+   Sized at 148px: twice the old 74px (sized for ANNOUNCER, ~69px at 0.75em +
+   0.05em tracking), so the export popup's audio labels are not cut off. A
+   longer name (a player's, in the export popup) is clipped with an ellipsis
+   rather than widening its row. */
 .rp-vol-row .field-label {
-  flex: 0 0 74px;
+  flex: 0 0 148px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

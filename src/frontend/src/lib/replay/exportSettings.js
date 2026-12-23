@@ -10,7 +10,7 @@
 // The export always renders the smart camera (there is no camera setting).
 //
 // Shape (every field is plain JSON):
-//   resolution   '720p' | '1080p'
+//   resolution   '420p' | '720p' | '1080p'
 //   fps          30 | 60
 //   interval     { startRound, endRound } round numbers, inclusive. The
 //                export host converts them to game ticks (roundIntervalTicks).
@@ -40,7 +40,10 @@ import { parseUiLayers } from './uilayers.js';
 import { isCounted, roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
 
+// 420p is 16:9 at 420 lines: 746 x 420 (420 x 16 / 9 = 746.67, rounded down to
+// an even width, so the 4:2:0 chroma planes and the VP8/VP9 encoder take it).
 export const EXPORT_RESOLUTIONS = Object.freeze({
+  '420p': Object.freeze({ width: 746, height: 420 }),
   '720p': Object.freeze({ width: 1280, height: 720 }),
   '1080p': Object.freeze({ width: 1920, height: 1080 }),
 });

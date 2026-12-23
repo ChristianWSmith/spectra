@@ -20,7 +20,8 @@
   // Props:
   //   open      boolean — the dialog is shown while true.
   //   rounds    the replay's round rows (the match's rounds, lib/rounds.js).
-  //   roster    [{ steamId, name, team: 'ct' | 't' | null }] — the match's players.
+  //   roster    [{ steamId, name, team: 'ct' | 't' | null, color }] — the match's players
+  //             (color: the raw card colour, orders the player voice rows).
   //   teamNames { ct, t } — the live team names (the card column headers).
   //   onStart   (settings) => void — called with the validated settings copy.
   //   onClose   () => void — the X button, Escape, or a backdrop click.
@@ -28,6 +29,7 @@
   import Dialog from './Dialog.svelte';
   import SoundBucketControl from './SoundBucketControl.svelte';
   import SubTabs from './SubTabs.svelte';
+  import InfoPopover from './InfoPopover.svelte';
   import * as S from '../strings/index.js';
   import {
     defaultExportSettings,
@@ -39,6 +41,7 @@
     EXPORT_DROP_KINDS,
     EXPORT_TEAMS,
   } from '../replay/exportSettings.js';
+  import { colorRankOf } from '../replay/playercolor.js';
 
   let {
     open = false,
@@ -74,12 +77,24 @@
 
   // Team order for the voice and visibility rows: CT, then T.
   const teamLabel = (team) => (team === 'ct' ? teamNames.ct : teamNames.t);
-  // Player rows, grouped by team (CT first); a player in neither column is last.
-  const playerRows = $derived(
-    [...roster].sort((a, b) => {
-      const rank = (r) => (r.team === 'ct' ? 0 : r.team === 't' ? 1 : 2);
-      return rank(a) - rank(b);
-    }),
+  // Player voice rows: one list per team (CT first), each in the card column
+  // order the live view uses (colour rank, an unknown colour last, roster order
+  // on ties: cardmodel.js cardSlotsFor). A player in neither column has no row.
+  const cardRank = (r) => colorRankOf(r.color) ?? Infinity;
+  const playersByTeam = $derived(
+    EXPORT_TEAMS.map((t) => ({
+      team: t,
+      players: roster
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => r.team === t)
+        .sort((a, b) => {
+          const ra = cardRank(a.r);
+          const rb = cardRank(b.r);
+          if (ra !== rb) return ra < rb ? -1 : 1;
+          return a.i - b.i;
+        })
+        .map(({ r }) => r),
+    })),
   );
 
   // Validation codes become catalog messages (deduplicated, in order).
@@ -220,7 +235,6 @@
     <div role="tabpanel" aria-label={S.exportVideo.tabGeneral} hidden={tab !== 'general'}>
       <fieldset class="ev-group">
         <legend>{S.exportVideo.sectionInterval}</legend>
-        <p class="muted ev-hint">{S.exportVideo.intervalHint}</p>
         <label class="ev-row">
           <span>{S.exportVideo.intervalStartLabel}</span>
           <select class="input" bind:value={settings.interval.startRound}>
@@ -253,7 +267,6 @@
           <input type="checkbox" bind:checked={settings.skipFreeze} />
           <span>{S.exportVideo.skipFreezeLabel}</span>
         </label>
-        <p class="muted ev-hint">{S.exportVideo.skipFreezeHint}</p>
       </fieldset>
     </div>
 
@@ -263,6 +276,7 @@
         <label class="ev-row">
           <span>{S.exportVideo.resolutionLabel}</span>
           <select class="input" bind:value={settings.resolution}>
+            <option value="420p">{S.exportVideo.resolution420}</option>
             <option value="720p">{S.exportVideo.resolution720}</option>
             <option value="1080p">{S.exportVideo.resolution1080}</option>
           </select>
@@ -284,8 +298,6 @@
         <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.chat} /><span>{S.exportVideo.overlayChat}</span></label>
         <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.trails} /><span>{S.exportVideo.overlayTrails}</span></label>
         <label class="ev-check"><input type="checkbox" bind:checked={settings.playerCards} /><span>{S.exportVideo.playerCardsLabel}</span></label>
-        <p class="muted ev-hint">{S.exportVideo.playerCardsHint}</p>
-        <p class="ev-sublabel">{S.exportVideo.overlayDropsLabel}</p>
         {#each EXPORT_DROP_KINDS as k (k)}
           <label class="ev-check"><input type="checkbox" bind:checked={settings.overlays.drops[k]} /><span>{dropLabel[k]()}</span></label>
         {/each}
@@ -299,20 +311,32 @@
             <span>{S.fill(S.exportVideo.teamShownLabel, { name: teamLabel(t) })}</span>
           </label>
         {/each}
-        <p class="muted ev-hint">{S.exportVideo.teamVisibilityHint}</p>
       </fieldset>
     </div>
 
     <div role="tabpanel" aria-label={S.exportVideo.tabAudio} hidden={tab !== 'audio'}>
       <fieldset class="ev-group">
         <legend>{S.exportVideo.sectionAudio}</legend>
-        <label class="ev-row">
-          <span>{S.exportVideo.audioSpatialLabel}</span>
-          <select class="input" bind:value={settings.spatialAudio}>
-            <option value="off">{S.exportVideo.spatialOff}</option>
-            <option value="attenuated">{S.exportVideo.spatialAttenuated}</option>
-          </select>
-        </label>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.settings.spatialAudioLabel}</span>
+            <InfoPopover name={S.settings.spatialAudioLabel} text={S.settings.spatialAudioHint} />
+          </span>
+          <div class="sett-seg" role="group" aria-label={S.settings.spatialAudioLabel}>
+            <button
+              class="btn"
+              class:primary={settings.spatialAudio === 'attenuated'}
+              aria-pressed={settings.spatialAudio === 'attenuated'}
+              onclick={() => (settings.spatialAudio = 'attenuated')}>{S.settings.spatialOn}</button
+            >
+            <button
+              class="btn"
+              class:primary={settings.spatialAudio !== 'attenuated'}
+              aria-pressed={settings.spatialAudio !== 'attenuated'}
+              onclick={() => (settings.spatialAudio = 'off')}>{S.settings.spatialOff}</button
+            >
+          </div>
+        </div>
         {#each EXPORT_AUDIO_BUCKETS as b (b)}
           <SoundBucketControl
             id={`ev-vol-${b}`}
@@ -350,22 +374,27 @@
 
       <fieldset class="ev-group">
         <legend>{S.exportVideo.sectionPlayerVoice}</legend>
-        {#each playerRows as r (r.steamId)}
-          {#if settings.voice.players[r.steamId]}
-            {@const entry = settings.voice.players[r.steamId]}
-            <SoundBucketControl
-              id={`ev-player-${r.steamId}`}
-              label={r.name}
-              value={Math.round(entry.level * 100)}
-              muted={entry.muted}
-              rangeAria={voiceAria(r.name)}
-              muteAria={voiceMuteAria(r.name)}
-              muteTitle={voiceMuteAria(r.name)}
-              unmuteTitle={voiceUnmuteAria(r.name)}
-              onInput={(e) => setEntryLevel(entry, e)}
-              onToggleMute={() => toggleEntryMute(entry)}
-            />
-          {/if}
+        {#each playersByTeam as group (group.team)}
+          <div role="group" aria-label={teamLabel(group.team)}>
+            <p class="ev-sublabel">{teamLabel(group.team)}</p>
+            {#each group.players as r (r.steamId)}
+              {#if settings.voice.players[r.steamId]}
+                {@const entry = settings.voice.players[r.steamId]}
+                <SoundBucketControl
+                  id={`ev-player-${r.steamId}`}
+                  label={r.name}
+                  value={Math.round(entry.level * 100)}
+                  muted={entry.muted}
+                  rangeAria={voiceAria(r.name)}
+                  muteAria={voiceMuteAria(r.name)}
+                  muteTitle={voiceMuteAria(r.name)}
+                  unmuteTitle={voiceUnmuteAria(r.name)}
+                  onInput={(e) => setEntryLevel(entry, e)}
+                  onToggleMute={() => toggleEntryMute(entry)}
+                />
+              {/if}
+            {/each}
+          </div>
         {/each}
       </fieldset>
     </div>

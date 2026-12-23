@@ -221,7 +221,8 @@ test('parse falls back per field and never throws on junk', () => {
   assert.equal(q.overlays.drops.util, true);
 });
 
-test('exportPixelSize maps the two resolutions', () => {
+test('exportPixelSize maps the three resolutions', () => {
   assert.deepEqual(exportPixelSize({ resolution: '720p' }), { width: 1280, height: 720 });
   assert.deepEqual(exportPixelSize({ resolution: '1080p' }), { width: 1920, height: 1080 });
+  assert.deepEqual(exportPixelSize({ resolution: '420p' }), { width: 746, height: 420 });
 });
