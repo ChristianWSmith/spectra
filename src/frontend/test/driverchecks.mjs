@@ -1910,7 +1910,9 @@ export const EXPECTED = {
   // validation block, reopen resets, the X button/Escape, no rendering started by the dialog, and the detached copy.
   // 60 -> 71 (round 2, the popup tabs and settings: the camera choice removed, the drop layers, the team visibility,
   // the per-team and per-player voice rows, the X close, the Export label and the tab panels).
-  'export-video.dom.mjs': 71,
+  // 71 -> 77 (round 3: the 420p option and its size, the Attenuation On/Off toggles in place of the select,
+  // the player voice rows split by team, the four removed hint texts and the Drops heading gone).
+  'export-video.dom.mjs': 77,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

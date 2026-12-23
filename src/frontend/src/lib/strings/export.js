@@ -19,6 +19,7 @@ export const exportVideo = {
 
   sectionOutput: 'Output',
   resolutionLabel: 'Resolution',
+  resolution420: '420p (746 × 420)',
   resolution720: '720p (1280 × 720)',
   resolution1080: '1080p (1920 × 1080)',
   fpsLabel: 'Frame rate',
@@ -26,7 +27,6 @@ export const exportVideo = {
   fps60: '60 fps',
 
   sectionInterval: 'Interval',
-  intervalHint: 'Rounds, first to last, both included. The whole match by default.',
   intervalStartLabel: 'Start round',
   intervalEndLabel: 'End round',
   roundOption: 'Round {n}',
@@ -34,7 +34,6 @@ export const exportVideo = {
   sectionPlayback: 'Playback',
   speedLabel: 'Playback speed',
   skipFreezeLabel: 'Skip freeze time',
-  skipFreezeHint: 'Pre-round freeze time does not use up output frames.',
 
   sectionOverlays: 'On-screen layers',
   overlayScore: 'Score and timer',
@@ -42,19 +41,13 @@ export const exportVideo = {
   overlayChat: 'Chat',
   overlayTrails: 'Player trails',
   playerCardsLabel: 'Player cards',
-  playerCardsHint: 'Draws the team card columns, as theater mode shows them.',
-  overlayDropsLabel: 'Drops',
   dropGuns: 'Guns',
   dropUtil: 'Utility',
   dropKits: 'Kits',
   sectionVisibility: 'Team visibility',
   teamShownLabel: 'Show {name} on the map',
-  teamVisibilityHint: 'Hidden teams show on the map only while an enemy can see them.',
 
   sectionAudio: 'Sound',
-  audioSpatialLabel: 'Spatial audio',
-  spatialOff: 'Off',
-  spatialAttenuated: 'Attenuated',
   sectionTeamVoice: 'Team voice',
   sectionPlayerVoice: 'Player voice',
 
@@ -65,7 +58,7 @@ export const exportVideo = {
   errorIntervalMissing: 'Choose a start round and an end round.',
   errorIntervalRange: 'Choose rounds that belong to this match.',
   errorFps: 'Choose 30 or 60 fps.',
-  errorResolution: 'Choose 720p or 1080p.',
+  errorResolution: 'Choose 420p, 720p or 1080p.',
   errorGeneric: 'Some export settings are not valid.',
 
   // The export job panel (components/ExportProgress.svelte).

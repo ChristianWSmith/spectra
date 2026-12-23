@@ -82,10 +82,20 @@ svelteCompile(readFileSync('src/lib/components/Dialog.svelte', 'utf8'), 'Dialog.
 const abs = (rel) => pathToFileURL(rel).href;
 svelteCompile(readFileSync('src/lib/components/SoundBucketControl.svelte', 'utf8'), 'SoundBucketControl.svelte', join(dir, 'sound-bucket.js'));
 svelteCompile(readFileSync('src/lib/components/SubTabs.svelte', 'utf8'), 'SubTabs.svelte', join(dir, 'sub-tabs.js'));
+svelteCompile(readFileSync('src/lib/components/Popover.svelte', 'utf8'), 'Popover.svelte', join(dir, 'popover.js'));
+svelteCompile(
+  readFileSync('src/lib/components/InfoPopover.svelte', 'utf8')
+    .replace("import Popover from './Popover.svelte';", `import Popover from '${abs(join(dir, 'popover.js'))}';`)
+    .replace("from '../strings/index.js'", `from '${abs('src/lib/strings/index.js')}'`),
+  'InfoPopover.svelte',
+  join(dir, 'info-popover.js'),
+);
 const evSrc = readFileSync('src/lib/components/ExportVideoDialog.svelte', 'utf8')
   .replace("import Dialog from './Dialog.svelte';", `import Dialog from '${abs(join(dir, 'dialog.js'))}';`)
   .replace("import SoundBucketControl from './SoundBucketControl.svelte';", `import SoundBucketControl from '${abs(join(dir, 'sound-bucket.js'))}';`)
   .replace("import SubTabs from './SubTabs.svelte';", `import SubTabs from '${abs(join(dir, 'sub-tabs.js'))}';`)
+  .replace("import InfoPopover from './InfoPopover.svelte';", `import InfoPopover from '${abs(join(dir, 'info-popover.js'))}';`)
+  .replace("from '../replay/playercolor.js'", `from '${abs('src/lib/replay/playercolor.js')}'`)
   .replace("from '../strings/index.js'", `from '${abs('src/lib/strings/index.js')}'`)
   .replace("from '../replay/exportSettings.js'", `from '${abs('src/lib/replay/exportSettings.js')}'`);
 svelteCompile(evSrc, 'ExportVideoDialog.svelte', join(dir, 'export-video-bundle.js'));
@@ -141,6 +151,9 @@ const dlgButton = (label) => $('.ev-body button').find((b) => b.textContent.trim
 const volFader = (b) => document.querySelector(b.startsWith("ev-") ? `#${b}` : `#ev-vol-${b}`);
 const volMute = (b) => volFader(b)?.closest('.rp-vol-row')?.querySelector('button') ?? null;
 const startBtn = () => dlgButton('Export');
+// The Attenuation toggle buttons (the Settings row's markup): On = attenuated, Off = off.
+const spatialBtn = (label) => $('[role=group][aria-label="Attenuation"] button').find((b) => b.textContent.trim() === label);
+const teamGroup = (name) => document.querySelector(`[role=group][aria-label="${name}"]`);
 const closeBtn = () => document.querySelector('.ev-close');
 const tabBtn = (label) => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === label);
 const panelOf = (label) => document.querySelector(`[role=tabpanel][aria-label="${label}"]`);
@@ -203,6 +216,16 @@ check('the X button closes the dialog and is top right', !!closeBtn() && closeBt
 check('the Export button carries the export codicon', !!startBtn()?.querySelector('.codicon-export') && startBtn().textContent.trim() === 'Export');
 check('the tabs are General, Video and Audio', ['General', 'Video', 'Audio'].every((l) => !!tabBtn(l)));
 check('the player cards option sits in the on-screen layers group', check1('Player cards')?.closest('fieldset')?.querySelector('legend')?.textContent === 'On-screen layers');
+check('the resolution offers 420p, 720p and 1080p', (() => { const o = field('Resolution')?.options; return !!o && [...o].map((x) => x.value).join(',') === '420p,720p,1080p'; })());
+check('the resolution sizes: 420p is 746 by 420', (() => { const o = [...(field('Resolution')?.options ?? [])]; return o.some((x) => x.value === '420p' && x.textContent.includes('746 × 420')); })());
+check('the removed texts are gone from the popup', ['Rounds, first to last, both included.', 'Pre-round freeze time does not use up output frames.', 'Draws the team card columns, as theater mode shows them.', 'Hidden teams show on the map only while an enemy can see them.'].every((t) => !panel().textContent.includes(t)));
+check('the Drops heading is gone from On-screen layers (the drop checkboxes stay)', !$('.ev-sublabel').some((p) => p.textContent.trim() === 'Drops') && ['Guns', 'Utility', 'Kits'].every((l) => !!check1(l)));
+check('spatial audio reads Attenuation with On and Off toggles (the Settings markup)', !!spatialBtn('On') && !!spatialBtn('Off') && spatialBtn('On').getAttribute('aria-pressed') === 'true' && spatialBtn('Off').getAttribute('aria-pressed') === 'false' && !!$('.ev-row').find((r) => r.textContent.includes('Attenuation')));
+check('player voice is split into a Counter list (alpha) and a Terror list (bravo), each under its team name', (() => {
+  const ct = teamGroup('Counter');
+  const t = teamGroup('Terror');
+  return !!ct && !!t && !!ct.querySelector('#ev-player-111') && !ct.querySelector('#ev-player-222') && !!t.querySelector('#ev-player-222') && !t.querySelector('#ev-player-111') && [...ct.querySelectorAll('.ev-sublabel')].some((p) => p.textContent === 'Counter');
+})());
 check('sound rows are labelled as the replay labels them', volFader('guns')?.getAttribute('aria-label') === 'Guns volume' && volMute('guns')?.getAttribute('aria-label') === 'Mute guns');
 check('no number fields remain for the volumes', $('.ev-vol').length === 0 && $('.ev-bucket').length === 0);
 hideDlg();
@@ -241,7 +264,7 @@ setNum(volFader('ev-team-ct'), 40);
 click(volMute('ev-team-t'));
 setNum(volFader('ev-player-111'), 50);
 click(volMute('ev-player-222'));
-setSelect(field('Spatial audio'), 'off');
+click(spatialBtn('Off'));
 await sleep();
 click(startBtn());
 await sleep();

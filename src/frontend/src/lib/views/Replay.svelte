@@ -1314,6 +1314,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       .map((p, slot) => ({
         steamId: p && p.steamId != null ? String(p.steamId) : '',
         name: (p && p.name) || `slot ${slot}`,
+        color: p ? p.color ?? null : null,
         team: cardGroups.left.includes(slot) ? 'ct' : cardGroups.right.includes(slot) ? 't' : null,
       }))
       .filter((r) => r.steamId),
