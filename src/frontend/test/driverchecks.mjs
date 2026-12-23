@@ -1928,8 +1928,8 @@ export const EXPECTED = {
   // labels Low (half), Standard, High (double); the old Video quality label is gone).
   'export-video.dom.mjs': 92,
   // export-progress.dom.mjs (new, 2026-12-23, the Video export progress panel): hidden while idle,
-  // the Rendering frame line and the MB written event, Cancel once per click, the done path, and the failed error text.
-  'export-progress.dom.mjs': 28,
+  // the Rendering frame line and the MB written event, Cancel once per click (disabled and inert while cancelling), the done path, and the failed error text.
+  'export-progress.dom.mjs': 31,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

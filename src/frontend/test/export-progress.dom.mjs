@@ -254,6 +254,16 @@ await sleep();
 check('one click calls cancelVideoExport exactly once', jobs.cancelCalls.n - before === 1, `calls ${jobs.cancelCalls.n - before}`);
 check('the one call aborts the job signal once', q.run.aborts === 1, `aborts ${q.run.aborts}`);
 check('the panel shows Cancelling while the driver winds down', text().includes('Cancelling…'), text());
+// Must-fail: a Cancel that stays enabled during cancelling (the disabled binding
+// and the cancelling guard both removed from ExportProgress.svelte) reports
+// disabled=false here, and the second click below would call cancelVideoExport
+// again, so the call count reaches 2.
+check('the Cancel button is disabled while cancelling', !!cancelBtn() && cancelBtn().disabled === true, String(cancelBtn()?.disabled));
+const afterFirst = jobs.cancelCalls.n;
+click(cancelBtn());
+await sleep();
+check('a second click while cancelling does not call cancelVideoExport again', jobs.cancelCalls.n === afterFirst, `calls ${jobs.cancelCalls.n - before}`);
+check('the second click does not abort the job signal again', q.run.aborts === 1, `aborts ${q.run.aborts}`);
 q.run.resolve({ state: 'cancelled' });
 await q.promise;
 await sleep();
