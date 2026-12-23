@@ -10,7 +10,8 @@
   // levels are the defaults. The export always renders the smart camera.
   //
   // The popup is tabbed (SubTabs, the app's second-level tab strip):
-  //   General  Interval, Playback
+  //   General  Interval, Playback, Quality (radar backdrop, map edge trim, rounded
+  //            map edges, high-quality map scaling)
   //   Video    Output, On-screen layers (score, feed, chat, trails, player
   //            cards, drops, team visibility)
   //   Audio    Sound (spatial audio, the sound buckets), Team voice, Player voice
@@ -268,6 +269,81 @@
           <input type="checkbox" bind:checked={settings.skipFreeze} />
           <span>{S.exportVideo.skipFreezeLabel}</span>
         </label>
+      </fieldset>
+
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionQuality}</legend>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.qualityBackdropLabel}</span>
+            <InfoPopover name={S.exportVideo.qualityBackdropLabel} text={S.exportVideo.qualityBackdropHint} />
+          </span>
+          <div class="sett-seg" role="group" aria-label={S.exportVideo.qualityBackdropLabel}>
+            <button
+              class="btn"
+              class:primary={settings.quality.backdrop === true}
+              aria-pressed={settings.quality.backdrop === true}
+              onclick={() => (settings.quality.backdrop = true)}>{S.exportVideo.qualityOn}</button
+            >
+            <button
+              class="btn"
+              class:primary={settings.quality.backdrop !== true}
+              aria-pressed={settings.quality.backdrop !== true}
+              onclick={() => (settings.quality.backdrop = false)}>{S.exportVideo.qualityOff}</button
+            >
+          </div>
+        </div>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.qualityEdgeTrimLabel}</span>
+            <InfoPopover name={S.exportVideo.qualityEdgeTrimLabel} text={S.exportVideo.qualityEdgeTrimHint} />
+          </span>
+          <select class="input" aria-label={S.exportVideo.qualityEdgeTrimLabel} bind:value={settings.quality.edgeTrim}>
+            <option value="off">{S.exportVideo.qualityEdgeTrimOff}</option>
+            <option value="standard">{S.exportVideo.qualityEdgeTrimStandard}</option>
+            <option value="wide">{S.exportVideo.qualityEdgeTrimWide}</option>
+          </select>
+        </div>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.qualityRoundEdgesLabel}</span>
+            <InfoPopover name={S.exportVideo.qualityRoundEdgesLabel} text={S.exportVideo.qualityRoundEdgesHint} />
+          </span>
+          <div class="sett-seg" role="group" aria-label={S.exportVideo.qualityRoundEdgesLabel}>
+            <button
+              class="btn"
+              class:primary={settings.quality.roundEdges === true}
+              aria-pressed={settings.quality.roundEdges === true}
+              onclick={() => (settings.quality.roundEdges = true)}>{S.exportVideo.qualityOn}</button
+            >
+            <button
+              class="btn"
+              class:primary={settings.quality.roundEdges !== true}
+              aria-pressed={settings.quality.roundEdges !== true}
+              onclick={() => (settings.quality.roundEdges = false)}>{S.exportVideo.qualityOff}</button
+            >
+          </div>
+        </div>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.qualityHighScalingLabel}</span>
+            <InfoPopover name={S.exportVideo.qualityHighScalingLabel} text={S.exportVideo.qualityHighScalingHint} />
+          </span>
+          <div class="sett-seg" role="group" aria-label={S.exportVideo.qualityHighScalingLabel}>
+            <button
+              class="btn"
+              class:primary={settings.quality.highQualityScaling === true}
+              aria-pressed={settings.quality.highQualityScaling === true}
+              onclick={() => (settings.quality.highQualityScaling = true)}>{S.exportVideo.qualityOn}</button
+            >
+            <button
+              class="btn"
+              class:primary={settings.quality.highQualityScaling !== true}
+              aria-pressed={settings.quality.highQualityScaling !== true}
+              onclick={() => (settings.quality.highQualityScaling = false)}>{S.exportVideo.qualityOff}</button
+            >
+          </div>
+        </div>
       </fieldset>
     </div>
 

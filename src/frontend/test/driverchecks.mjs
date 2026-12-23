@@ -1914,7 +1914,9 @@ export const EXPECTED = {
   // the player voice rows split by team, the four removed hint texts and the Drops heading gone).
   // 77 -> 79 (round 4: the 420p option became 480p (854 x 480) and the player cards option moved to the top
   // of On-screen layers; a team mute shows its members as muted, the live card rule).
-  'export-video.dom.mjs': 79,
+  // 79 -> 84 (round 5, the Quality group in General: the group after Playback with its three
+  // On/Off segments and the edge trim select, the defaults, the payload of the new levers, and the reopen reset).
+  'export-video.dom.mjs': 84,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

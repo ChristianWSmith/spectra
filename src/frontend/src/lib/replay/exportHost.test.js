@@ -23,6 +23,7 @@ const {
   bankFromManifest,
   projectionFor,
   exportRendererOptions,
+  exportQualityOptions,
 } = await import('./exportHost.js');
 const { startVideoExportJob, exportJob, cancelVideoExport } = await import('./exportjob.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
@@ -561,4 +562,49 @@ test('drawRadarImage ignores an inset that would leave no image', () => {
   const target = { drawImage: (...a) => calls.push(a) };
   drawRadarImage(target, { width: 6, height: 6 }, 0.5, 0, 0, 60, 60);
   assert.deepEqual(calls, [[{ width: 6, height: 6 }, 0, 0, 60, 60]]);
+});
+
+// The Quality settings map to renderer options: the default adds nothing but the
+// standard trim (today's output), each control on adds its one option, and a probe knob
+// that is turned on overrides the setting.
+test('the default quality maps to the same renderer options as before the setting', () => {
+  const clock = { now: () => 0 };
+  const base = exportRendererOptions({ width: 10, height: 20, clock, theme: null });
+  assert.deepEqual(Object.keys(base).sort(), ['clock', 'radarEdgeInset', 'theme', 'viewport']);
+  assert.equal(base.radarEdgeInset, 0.003);
+  const withDefault = exportRendererOptions({ width: 10, height: 20, clock, theme: null, quality: defaultExportSettings().quality });
+  assert.deepEqual(Object.keys(withDefault).sort(), Object.keys(base).sort());
+  assert.equal(withDefault.radarEdgeInset, base.radarEdgeInset);
+  assert.deepEqual(exportQualityOptions(defaultExportSettings().quality), { radarEdgeInset: 0.003 });
+  assert.deepEqual(exportQualityOptions(null), { radarEdgeInset: 0.003 });
+});
+
+test('the edge trim setting sets the inset to 0, 0.003 or 0.006', () => {
+  for (const [edgeTrim, inset] of [['off', 0], ['standard', 0.003], ['wide', 0.006]]) {
+    assert.equal(exportQualityOptions({ edgeTrim }).radarEdgeInset, inset, edgeTrim);
+  }
+});
+
+test('each quality control on adds its renderer option', () => {
+  assert.equal(exportQualityOptions({ backdrop: true }).radarBackdrop, '#0a0d12');
+  assert.equal(exportQualityOptions({ backdrop: false }).radarBackdrop, undefined);
+  assert.equal(exportQualityOptions({ roundEdges: false }).radarRound, false);
+  assert.equal(exportQualityOptions({ roundEdges: true }).radarRound, undefined);
+  assert.equal(exportQualityOptions({ highQualityScaling: true }).radarResample, 'high');
+  assert.equal(exportQualityOptions({ highQualityScaling: false }).radarResample, undefined);
+  const all = exportQualityOptions({ backdrop: true, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true });
+  assert.deepEqual(all, { radarEdgeInset: 0.006, radarBackdrop: '#0a0d12', radarRound: false, radarResample: 'high' });
+});
+
+test('a probe knob that is turned on overrides the setting; a default knob leaves it', () => {
+  const clock = { now: () => 0 };
+  const quality = { backdrop: false, edgeTrim: 'wide', roundEdges: true, highQualityScaling: false };
+  const plain = exportRendererOptions({ width: 1, height: 1, clock, quality, knobs: { backdrop: false, edgeInset: null, roundRect: true, resample: null } });
+  assert.equal(plain.radarEdgeInset, 0.006);
+  assert.equal(plain.radarBackdrop, undefined);
+  const probed = exportRendererOptions({ width: 1, height: 1, clock, quality, knobs: { backdrop: true, edgeInset: 0.01, roundRect: false, resample: 'high' } });
+  assert.equal(probed.radarEdgeInset, 0.01);
+  assert.equal(probed.radarBackdrop, '#0a0d12');
+  assert.equal(probed.radarRound, false);
+  assert.equal(probed.radarResample, 'high');
 });
