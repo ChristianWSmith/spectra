@@ -1386,22 +1386,40 @@ import { copyText as copyClipboard } from '../clipboard.js';
       body: JSON.stringify(body),
     }).catch(() => {});
   }
-  // holdReplayPaused(eng) — probe only (pauseReplay): pause the replay the way
-  // the pause button does, and re-pause any play until the returned release()
-  // runs. The autoplay (deferAutoplay) would otherwise start the engine after
-  // the probe export has begun. Marks count the pause (probe.pauseReplay.*) so
-  // the probe report shows it took effect.
-  function holdReplayPaused(eng) {
-    frameProbe.mark(eng.state.playing ? 'probe.pauseReplay.wasPlaying' : 'probe.pauseReplay.wasPaused');
-    wasPlaying = false; // a probe pause is never resumed by the activation rule
-    eng.pause();
+  // watchReplayForProbe(eng, pause) — probe only. Records the replay's play
+  // state for the export result: startPlaying, playEvents (every play seen
+  // while the export runs), blocked (plays re-paused) and endPlaying (done()).
+  // With pause (pauseReplay): the replay is paused the way the pause button
+  // does, and any play is re-paused until done() runs; the autoplay
+  // (deferAutoplay) would otherwise start the engine after the export begins.
+  // Marks count the pause (probe.pauseReplay.*) in the frame probe.
+  function watchReplayForProbe(eng, pause) {
+    const rec = { eng, startPlaying: eng.state.playing, held: pause, blocked: 0, playEvents: 0 };
+    if (pause) {
+      frameProbe.mark(rec.startPlaying ? 'probe.pauseReplay.wasPlaying' : 'probe.pauseReplay.wasPaused');
+      wasPlaying = false; // a probe pause is never resumed by the activation rule
+      eng.pause();
+    }
     const off = eng.onChange((st) => {
       if (!st.playing) return;
+      rec.playEvents++;
+      if (!pause) return;
+      rec.blocked++;
       frameProbe.mark('probe.pauseReplay.blocked');
       eng.pause();
     });
-    frameProbe.mark('probe.pauseReplay.held');
-    return () => off();
+    if (pause) frameProbe.mark('probe.pauseReplay.held');
+    rec.done = () => {
+      off();
+      return {
+        startPlaying: rec.startPlaying,
+        held: rec.held,
+        blocked: rec.blocked,
+        playEvents: rec.playEvents,
+        endPlaying: rec.eng.state.playing === true,
+      };
+    };
+    return rec;
   }
   function startProbeExport(probe) {
     const lastTick = data.ticks?.length ? data.ticks[data.ticks.length - 1] : NaN;
@@ -1411,24 +1429,25 @@ import { copyText as copyClipboard } from '../clipboard.js';
       reportExportProbe({ state: 'error', dest: probe.dest, error: 'probe: the span does not map to this match' });
       return;
     }
-    const release = probe.pauseReplay && engine ? holdReplayPaused(engine) : () => {};
+    const watch = engine ? watchReplayForProbe(engine, probe.pauseReplay) : null;
     const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan };
     let job;
     try {
       job = startVideoExportJob(req);
     } catch (e) {
-      release();
-      reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e) });
+      const replay = watch?.done();
+      reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e), replay });
       return;
     }
     job.promise.then((out) => {
-      release();
+      const replay = watch?.done();
       return reportExportProbe({
         state: out.state,
         dest: probe.dest,
         bytes: out.result?.bytes ?? 0,
         chunks: out.result?.chunks ?? 0,
         error: out.error ? errText(out.error) : '',
+        replay,
       });
     });
   }
