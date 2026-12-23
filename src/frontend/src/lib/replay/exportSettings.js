@@ -12,7 +12,11 @@
 // Shape (every field is plain JSON):
 //   resolution   '480p' | '720p' | '1080p'
 //   fps          30 | 60
-//   bitrate      'low' | 'standard' | 'high' (the video quality: bitrateFor)
+//   bitrate      'low' | 'standard' | 'high' (the target size of the video
+//                stream: bitrateFor)
+//   encoderQuality 'best' | 'faster' (the encoder's latency mode, mapped to the
+//                WebCodecs latencyMode by encoderLatencyMode; it does not
+//                change the bitrate)
 //   interval     { startRound, endRound } round numbers, inclusive. The
 //                export host converts them to game ticks (roundIntervalTicks).
 //   speed        one of EXPORT_SPEEDS (the replay's SPEEDS ladder)
@@ -53,11 +57,25 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
   '1080p': Object.freeze({ width: 1920, height: 1080 }),
 });
 export const EXPORT_FPS = Object.freeze([30, 60]);
-// The video quality choices and their multiplier on defaultVideoBitrate. Standard
+// The bitrate choices and their multiplier on defaultVideoBitrate. Standard
 // is the export's long-standing bitrate, so it is exactly the sink's default.
 export const EXPORT_BITRATES = Object.freeze(['low', 'standard', 'high']);
 export const EXPORT_BITRATE_DEFAULT = 'standard';
 export const EXPORT_BITRATE_MULTIPLIER = Object.freeze({ low: 0.5, standard: 1, high: 2 });
+// The encoder quality choices: 'best' is the encoder's quality mode (the
+// export's long-standing behaviour), 'faster' its realtime mode.
+export const EXPORT_ENCODER_QUALITIES = Object.freeze(['best', 'faster']);
+export const EXPORT_ENCODER_QUALITY_DEFAULT = 'best';
+const ENCODER_LATENCY_MODE = Object.freeze({ best: 'quality', faster: 'realtime' });
+
+// encoderLatencyMode(settings) → 'quality' | 'realtime', the VideoEncoder
+// latencyMode the sink is given. An unknown or missing value is 'best' (quality).
+export function encoderLatencyMode(settings) {
+  const key = EXPORT_ENCODER_QUALITIES.includes(settings && settings.encoderQuality)
+    ? settings.encoderQuality
+    : EXPORT_ENCODER_QUALITY_DEFAULT;
+  return ENCODER_LATENCY_MODE[key];
+}
 // The replay's transport ladder (engine.js SPEEDS). Pinned equal in the test.
 export const EXPORT_SPEEDS = Object.freeze([0.25, 0.5, 1, 2, 4, 8]);
 // The overlay layers the export draws. The replay's control status rows (the
@@ -180,6 +198,7 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
     resolution: '1080p',
     fps: 30,
     bitrate: EXPORT_BITRATE_DEFAULT,
+    encoderQuality: EXPORT_ENCODER_QUALITY_DEFAULT,
     interval: nums.length
       ? { startRound: nums[0], endRound: nums[nums.length - 1] }
       : { startRound: null, endRound: null },
@@ -230,6 +249,7 @@ export function validateExportSettings(s, { rounds = null, players = null } = {}
   if (!Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, s.resolution)) bad('resolution');
   if (!EXPORT_FPS.includes(s.fps)) bad('fps');
   if (!EXPORT_BITRATES.includes(s.bitrate)) bad('bitrate');
+  if (!EXPORT_ENCODER_QUALITIES.includes(s.encoderQuality)) bad('encoderQuality');
   if (!EXPORT_SPEEDS.includes(s.speed)) bad('speed');
   if (!isBool(s.skipFreeze)) bad('skipFreeze');
   if (!isBool(s.playerCards)) bad('playerCards');
@@ -287,6 +307,7 @@ export function serializeExportSettings(s) {
       resolution: s.resolution,
       fps: s.fps,
       bitrate: s.bitrate,
+      encoderQuality: s.encoderQuality,
       interval: { startRound: s.interval.startRound, endRound: s.interval.endRound },
       speed: s.speed,
       skipFreeze: s.skipFreeze,
@@ -329,6 +350,7 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     resolution: pickOf(r.resolution, (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
     fps: pickOf(r.fps, (v) => EXPORT_FPS.includes(v), f.fps),
     bitrate: pickOf(r.bitrate, (v) => EXPORT_BITRATES.includes(v), f.bitrate),
+    encoderQuality: pickOf(r.encoderQuality, (v) => EXPORT_ENCODER_QUALITIES.includes(v), f.encoderQuality),
     interval: {
       startRound: pickOf(iv.startRound, (v) => v === null || isInt(v), f.interval.startRound),
       endRound: pickOf(iv.endRound, (v) => v === null || isInt(v), f.interval.endRound),

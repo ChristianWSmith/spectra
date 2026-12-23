@@ -48,6 +48,8 @@ function requireUint(name, v) {
 //   width, height        positive integers (the canvas size the driver draws)
 //   fps                  positive number (the video timebase)
 //   videoBitrate         bits per second (default defaultVideoBitrate)
+//   latencyMode          'quality' | 'realtime' (the VideoEncoder latencyMode;
+//                        default 'quality', the encoder's own default)
 //   audio                null, or { sampleRate, channels } for an Opus track
 //   onData(Uint8Array)   receives the WebM bytes in order
 //   encoders             { VideoEncoder, AudioEncoder, VideoFrame, AudioData }
@@ -61,6 +63,7 @@ export async function createWebmSink({
   height,
   fps,
   videoBitrate = defaultVideoBitrate(width, height, fps),
+  latencyMode = 'quality',
   audio = null,
   onData,
   encoders = globalThis,
@@ -69,6 +72,7 @@ export async function createWebmSink({
   requireUint('height', height);
   if (!(fps > 0) || !Number.isFinite(fps)) throw new RangeError(`fps must be a finite number > 0 (got ${fps})`);
   if (typeof onData !== 'function') throw new RangeError('createWebmSink needs onData');
+  if (latencyMode !== 'quality' && latencyMode !== 'realtime') throw new RangeError(`latencyMode must be 'quality' or 'realtime' (got ${latencyMode})`);
   const { VideoEncoder, AudioEncoder, VideoFrame, AudioData } = encoders;
   if (!VideoEncoder || !VideoFrame) throw new Error('export: WebCodecs video is not available in this webview');
   if (audio && !AudioEncoder) throw new Error('export: WebCodecs audio is not available in this webview');
@@ -79,7 +83,7 @@ export async function createWebmSink({
     { id: 'vp9', codec: VP9_CODEC },
     { id: 'vp8', codec: VP8_CODEC },
   ]) {
-    const cfg = { codec: cand.codec, width, height, bitrate: videoBitrate, framerate: fps };
+    const cfg = { codec: cand.codec, width, height, bitrate: videoBitrate, framerate: fps, latencyMode };
     const res = await VideoEncoder.isConfigSupported(cfg);
     if (res && res.supported) {
       pick = { id: cand.id, config: cfg };

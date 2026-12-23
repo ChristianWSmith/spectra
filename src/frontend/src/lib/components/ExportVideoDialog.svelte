@@ -37,6 +37,7 @@
     exportRoundNumbers,
     EXPORT_FPS,
     EXPORT_BITRATES,
+    EXPORT_ENCODER_QUALITIES,
     EXPORT_SPEEDS,
     EXPORT_AUDIO_BUCKETS,
     EXPORT_DROP_KINDS,
@@ -208,6 +209,7 @@
   const dropLabel = { guns: () => S.exportVideo.dropGuns, util: () => S.exportVideo.dropUtil, kits: () => S.exportVideo.dropKits };
   const fpsLabel = { 30: () => S.exportVideo.fps30, 60: () => S.exportVideo.fps60 };
   const bitrateName = { low: () => S.exportVideo.bitrateLow, standard: () => S.exportVideo.bitrateStandard, high: () => S.exportVideo.bitrateHigh };
+  const encoderQualityName = { best: () => S.exportVideo.encoderQualityBest, faster: () => S.exportVideo.encoderQualityFaster };
   // The voice rows reuse the live voice popover's strings (VoicePopover).
   const voiceAria = (name) => S.fill(S.replay.voiceSliderAria, { name });
   const voiceMuteAria = (name) => S.fill(S.replay.voiceMuteAria, { name });
@@ -317,6 +319,17 @@
           <select class="input" aria-label={S.exportVideo.bitrateLabel} bind:value={settings.bitrate}>
             {#each EXPORT_BITRATES as b (b)}
               <option value={b}>{bitrateName[b]()}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.encoderQualityLabel}</span>
+            <InfoPopover name={S.exportVideo.encoderQualityLabel} text={S.exportVideo.encoderQualityHint} />
+          </span>
+          <select class="input" aria-label={S.exportVideo.encoderQualityLabel} bind:value={settings.encoderQuality}>
+            {#each EXPORT_ENCODER_QUALITIES as q (q)}
+              <option value={q}>{encoderQualityName[q]()}</option>
             {/each}
           </select>
         </div>

@@ -1923,7 +1923,10 @@ export const EXPECTED = {
   
   // 84 -> 87 (round 6, the Video quality select in Output: the default Standard, the three options in Output,
   // and the Start payload carries bitrate standard).
-  'export-video.dom.mjs': 87,
+  // 87 -> 92 (encoder quality: the Encoder quality select in Output with Best and Faster, default Best, the
+  // Start payload carries encoderQuality best and Faster reaches it; the bitrate label reads Bitrate with the
+  // labels Low (half), Standard, High (double); the old Video quality label is gone).
+  'export-video.dom.mjs': 92,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

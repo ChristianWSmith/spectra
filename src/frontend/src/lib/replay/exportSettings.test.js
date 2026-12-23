@@ -18,6 +18,8 @@ import {
   roundIntervalTicks,
   bitrateFor,
   EXPORT_BITRATES,
+  encoderLatencyMode,
+  EXPORT_ENCODER_QUALITIES,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.webm.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
@@ -293,7 +295,35 @@ test('bitrate: serialize writes it right after fps, in canonical order', () => {
   const keys = Object.keys(out);
   assert.equal(out.bitrate, 'standard');
   assert.equal(keys.indexOf('bitrate'), keys.indexOf('fps') + 1);
-  assert.equal(keys.indexOf('interval'), keys.indexOf('bitrate') + 1);
+  assert.equal(keys.indexOf('encoderQuality'), keys.indexOf('bitrate') + 1);
+  assert.equal(keys.indexOf('interval'), keys.indexOf('encoderQuality') + 1);
+});
+
+test('encoderQuality: defaults to best, and the offered values are best and faster', () => {
+  assert.equal(defaultExportSettings().encoderQuality, 'best');
+  assert.deepEqual(EXPORT_ENCODER_QUALITIES, ['best', 'faster']);
+});
+
+test('encoderQuality: validation rejects a value outside the list', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  s.encoderQuality = 'ultra';
+  assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), [{ field: 'encoderQuality', code: 'invalid' }]);
+});
+
+test('encoderQuality: parse falls back to best on an unknown or missing value', () => {
+  const fallback = defaultExportSettings({ rounds: ROUNDS });
+  assert.equal(parseExportSettings({ encoderQuality: 'realtime' }, fallback).encoderQuality, 'best');
+  assert.equal(parseExportSettings({ encoderQuality: 1 }, fallback).encoderQuality, 'best');
+  assert.equal(parseExportSettings({}, fallback).encoderQuality, 'best');
+  assert.equal(parseExportSettings({ encoderQuality: 'faster' }, fallback).encoderQuality, 'faster');
+});
+
+test('encoderLatencyMode: best is quality, faster is realtime, and an unknown value is quality', () => {
+  assert.equal(encoderLatencyMode({ encoderQuality: 'best' }), 'quality');
+  assert.equal(encoderLatencyMode({ encoderQuality: 'faster' }), 'realtime');
+  assert.equal(encoderLatencyMode(defaultExportSettings({ rounds: ROUNDS })), 'quality');
+  assert.equal(encoderLatencyMode({ encoderQuality: 'ultra' }), 'quality');
+  assert.equal(encoderLatencyMode({}), 'quality');
 });
 
 test('bitrateFor: standard equals defaultVideoBitrate exactly, at every size and rate', () => {
