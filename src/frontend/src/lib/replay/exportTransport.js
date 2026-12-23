@@ -1,7 +1,7 @@
 // exportTransport — the real transport for exportDriver.js.
 //
-// Session control goes through the ExportService bindings (StartExport,
-// FinishExport, CancelExport). The WebM bytes do not cross the bindings: each
+// Session control goes through services.js (startExport, finishExport,
+// cancelExport: the ExportService bindings). The WebM bytes do not cross the bindings: each
 // chunk is a raw POST to /api/export/session/<id>/chunk?index=N (the Go route
 // handleExportChunk). The driver calls start() once, chunk() in index order,
 // then finish() or cancel().
@@ -10,14 +10,13 @@
 // bindings. A failed chunk POST throws with the server's message; the driver
 // then cancels the session.
 
-import { ExportService } from '../../../bindings/github.com/ChristianWSmith/spectra';
+import { startExport, finishExport, cancelExport } from '../services.js';
 
-// The live bindings, called through the ExportService namespace like every
-// other service (services.js), so the deadscan sees these calls as frontend callers.
+// The live session-control calls, reached through services.js (the backend's only gateway).
 const liveBindings = {
-  StartExport: () => ExportService.StartExport(),
-  FinishExport: (id, dest) => ExportService.FinishExport(id, dest),
-  CancelExport: (id) => ExportService.CancelExport(id),
+  StartExport: () => startExport(),
+  FinishExport: (id, dest) => finishExport(id, dest),
+  CancelExport: (id) => cancelExport(id),
 };
 
 export function createExportTransport({ fetchImpl = globalThis.fetch, bindings = liveBindings } = {}) {
