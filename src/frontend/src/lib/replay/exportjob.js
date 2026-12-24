@@ -65,6 +65,8 @@ const IDLE = Object.freeze({
   dest: '',
   error: '',
   note: '', // a notice about how the job runs (the export window's fallback)
+  settings: null, // the export settings (resolution, fps) the panel shows
+  startedAt: 0, // ms since the epoch, when rendering began (the time estimate)
 });
 
 export const exportJob = createStore(IDLE);
@@ -111,7 +113,7 @@ function runLocal(args, controller, chooseDest) {
     chooseDest,
     onSession: (id) => {
       if (live) live.id = id;
-      patch({ status: 'rendering', id });
+      patch({ status: 'rendering', id, startedAt: Date.now() });
     },
     // A pending cancel keeps its status; progress only moves a saving job on.
     onProgress: ({ frame, frameCount }) =>
@@ -139,6 +141,7 @@ function runLocal(args, controller, chooseDest) {
 //                       the export runs in the export window, and falls back to
 //                       this window if the window cannot open.
 //   opts?.replayId, opts?.settings  the export window's replay and settings.
+//   opts?.analysisGate  the fallback's wait for the analysis (the window path waits in the window).
 //   opts?.dest          a destination already chosen (the probe): no save dialog.
 export function startVideoExportJob(args, opts = null) {
   if (live) throw new Error('an export is already running');
@@ -162,19 +165,20 @@ export function startVideoExportJob(args, opts = null) {
   };
 }
 
-// holdForAnalysis(gate) — the export start's wait for the analysis gate
+// holdForAnalysis(gate, jobId?) — the export window's wait for the analysis gate
 // (analysisGate.js). A settled gate resolves true at once, with no status change.
-// Otherwise the job reads 'waiting' (the panel shows the analysis note with Cancel)
-// until the gate settles or times out (resolves true, the job idle again: the export
-// starts), or Cancel
-// aborts the wait (resolves false: nothing starts and the panel hides). Throws when
-// a job is already running, as startVideoExportJob does.
-export function holdForAnalysis(gate) {
+// Otherwise the job reads 'waiting' (the export window's panel says so, and its
+// close trap cancels the wait) until the gate settles or times out (resolves true,
+// the job idle again: the export starts), or cancelVideoExport aborts the wait
+// (resolves false: nothing starts). jobId tags the waiting snapshot for the first
+// window. base carries the job's dest and settings, which the panel shows while it waits.
+// Throws when a job is already running, as startVideoExportJob does.
+export function holdForAnalysis(gate, jobId = '', base = {}) {
   if (gate.settled) return Promise.resolve(true);
   if (live) throw new Error('an export is already running');
   const controller = new AbortController();
   live = { controller, id: '' };
-  exportJob.set({ ...IDLE, status: 'waiting' });
+  exportJob.set({ ...IDLE, ...base, status: 'waiting', jobId });
   return gate.wait(controller.signal).then(
     () => {
       live = null;
@@ -230,7 +234,16 @@ function startInExportWindow(args, opts) {
     }
     if (!opened) {
       // The export window cannot be created: run the export in this window, as it always ran.
+      // It waits for the analysis first (the same gate the export window would wait on).
       patch({ note: exportVideo.jobFallback });
+      if (opts.analysisGate) {
+        try {
+          await opts.analysisGate.wait(controller.signal);
+        } catch {
+          patch({ status: 'cancelled' });
+          return { state: 'cancelled' };
+        }
+      }
       return runLocal(args, controller, async () => dest);
     }
     return awaitExportWindowJob({
@@ -279,13 +292,19 @@ export function watchRelayCancel(io, jobId, onCancel, pollMs = POLL_MS) {
   return () => clearInterval(timer);
 }
 
-// runInExportWindow(args, { jobId, dest, io }) — the export window's side: runs
-// the job here (the same frame loop, the destination already chosen), mirrors its
-// store to the first window, obeys the first window's cancel, and closes this
-// window once the job has reported its final state. Returns the job, as
-// startVideoExportJob does.
-export function runInExportWindow(args, { jobId, dest, io }) {
-  const job = startVideoExportJob({ ...args, jobId, chooseDest: async () => dest });
+// runInExportWindow(args, { jobId, dest, io, gate }) — the export window's side:
+// waits for the replay's analysis (gate, bounded by the gate's timeout; the panel
+// shows 'waiting' and its close trap can cancel the wait), runs the job here (the
+// same frame loop, the destination already chosen), mirrors its store to the first
+// window, and obeys the first window's cancel. The window stays open after the job
+// reports its final state: the panel shows the result. windowReport resolves once
+// that final report has left (exitExportWindow waits for it).
+let windowReport = null;
+export function runInExportWindow(args, { jobId, dest, io, gate = null }) {
+  let reportDone = () => {};
+  windowReport = new Promise((resolve) => {
+    reportDone = resolve;
+  });
   const mirror = mirrorExportJob(exportJob, { jobId, emit: io.emit, publish: io.publish });
   const offCancel = io.on(EVENT_CANCEL, (payload) => {
     if (payload && payload.jobId === jobId) cancelVideoExport();
@@ -293,23 +312,50 @@ export function runInExportWindow(args, { jobId, dest, io }) {
   // The first window's Cancel also goes to the relay as a call; the event above can
   // be missed, so the relay is polled for it.
   const stopRelayCancel = watchRelayCancel(io, jobId, () => cancelVideoExport());
-  // The bytes written come from the Go side's progress events. This window has no
-  // progress panel, so the job takes them here, as the panel does in the first window.
+  // The bytes written come from the Go side's progress events; this window's panel shows them.
   const offProgress = io.on(EVENT_PROGRESS, applyExportProgress);
-  job.promise.finally(async () => {
-    stopRelayCancel();
-    offCancel();
-    offProgress();
-    // The final snapshot must leave before the window goes; the wait is bounded.
-    try {
-      await Promise.race([mirror.flush(), new Promise((r) => setTimeout(r, FLUSH_TIMEOUT_MS))]);
-    } catch (err) {
-      console.error('export window: the job report did not reach the Go relay', err);
+  const promise = (async () => {
+    const base = { dest, settings: args.settings || null };
+    const ready = gate ? await holdForAnalysis(gate, jobId, base) : true;
+    if (!ready) {
+      exportJob.set({ ...IDLE, ...base, status: 'cancelled', jobId });
+      return { state: 'cancelled' };
     }
-    mirror.off();
-    await io.closeSelf();
-  });
-  return job;
+    const job = startVideoExportJob({ ...args, jobId, chooseDest: async () => dest });
+    patch({ settings: args.settings || null });
+    return job.promise;
+  })()
+    .catch((err) => {
+      patch({ status: 'error', error: messageOf(err) });
+      return { state: 'error', error: err };
+    })
+    .finally(async () => {
+      stopRelayCancel();
+      offCancel();
+      offProgress();
+      // The final snapshot must leave before the panel can close; the wait is bounded.
+      try {
+        await Promise.race([mirror.flush(), new Promise((r) => setTimeout(r, FLUSH_TIMEOUT_MS))]);
+      } catch (err) {
+        console.error('export window: the job report did not reach the Go relay', err);
+      }
+      mirror.off();
+      reportDone();
+    });
+  return {
+    promise,
+    cancel: () => cancelVideoExport(),
+  };
+}
+
+// exitExportWindow(io) — the export window's exit, once the user has agreed to it
+// (or no job needs agreement). A running job is cancelled, then the window closes
+// after the job's final report has left. Closing the window is the only way out:
+// the Go close trap refuses every other close.
+export async function exitExportWindow(io) {
+  if (live) cancelVideoExport();
+  if (windowReport) await windowReport;
+  await io.close();
 }
 
 // cancelVideoExport() — aborts the running job. The driver cancels the session

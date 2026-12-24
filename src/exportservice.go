@@ -25,6 +25,10 @@ type ExportService struct {
 	mgr   *exportsession.Manager // nil when the export directory could not be created
 	win   *exportWindowHost      // the second window that runs an export (exportwindow.go)
 	relay *exportRelay           // the job state the two windows share (exportrelay.go)
+	// The main window's close trap while an export runs (SetMainCloseGuard) and
+	// the function that closes the main window once the user confirms (ConfirmMainClose).
+	mainTrap  *closeTrap
+	closeMain func()
 }
 
 // errExportUnavailable is returned by every binding when the export sink did
@@ -77,6 +81,28 @@ func (s *ExportService) CloseExportWindow() error {
 		return errExportUnavailable
 	}
 	return s.win.Close()
+}
+
+// SetMainCloseGuard arms (on) or disarms the main window's close trap. The
+// frontend arms it for the duration of an export, so closing the main window
+// asks first (main.go WindowClosing hook).
+func (s *ExportService) SetMainCloseGuard(on bool) error {
+	if s.mainTrap == nil {
+		return errExportUnavailable
+	}
+	s.mainTrap.arm(on)
+	return nil
+}
+
+// ConfirmMainClose lets the main window's next close through and closes it. The
+// frontend has asked the user first, and cancels the export before it calls this.
+func (s *ExportService) ConfirmMainClose() error {
+	if s.mainTrap == nil || s.closeMain == nil {
+		return errExportUnavailable
+	}
+	s.mainTrap.confirm()
+	s.closeMain()
+	return nil
 }
 
 // PublishExportJob stores the export window's latest job snapshot (exportrelay.go).

@@ -18,17 +18,19 @@
   let message = $state('');
   let confirmLabel = $state('Confirm');
   let danger = $state(true); // destructive confirm → .btn danger, else .btn primary
+  let cancelText = $state(null); // the cancel button's label; null = the common "Cancel"
   let settle = null; // resolve of the pending ask()
 
   // ask opens the prompt and returns its answer as a promise. A second
   // ask while one is open cancels the first (its promise resolves false)
   // — prompts never stack.
-  export function ask({ title: t, message: m, confirmLabel: c = 'Confirm', danger: d = true } = {}) {
+  export function ask({ title: t, message: m, confirmLabel: c = 'Confirm', danger: d = true, cancelLabel = null } = {}) {
     if (settle) settle(false);
     title = t;
     message = m;
     confirmLabel = c;
     danger = d;
+    cancelText = cancelLabel;
     return new Promise((resolve) => {
       settle = resolve;
       open = true;
@@ -66,7 +68,7 @@
     <p class="muted cf-msg">{message}</p>
     <div class="toolbar cf-actions">
       <span class="spacer"></span>
-      <button class="btn" onclick={() => done(false)}>{S.common.confirmDialogCancel}</button>
+      <button class="btn" onclick={() => done(false)}>{cancelText ?? S.common.confirmDialogCancel}</button>
       <button class="btn {danger ? 'danger' : 'primary'}" onclick={() => done(true)}>
         {confirmLabel}
       </button>

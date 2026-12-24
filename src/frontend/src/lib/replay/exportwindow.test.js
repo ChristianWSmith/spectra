@@ -210,7 +210,7 @@ function awaiterHarness({ startTimeoutMs = 1000 } = {}) {
   return { io, controller, store, promise, session: () => sessionId };
 }
 
-test('the first window resolves done with the window final report, and closes the window', async () => {
+test('the first window resolves done with the window final report, and leaves the window open for its result', async () => {
   const h = awaiterHarness();
   h.io.deliver(EVENT_JOB, { jobId: 'other', status: 'rendering' }); // another job: ignored
   h.io.deliver(EVENT_JOB, { jobId: 'j', status: 'rendering', id: 'sess-1', frame: 5, frameCount: 10, bytes: 9, chunks: 3, dest: DEST });
@@ -222,7 +222,7 @@ test('the first window resolves done with the window final report, and closes th
   assert.equal(out.state, 'done');
   assert.deepEqual(out.result, { bytes: 11, chunks: 4 });
   assert.equal(h.store.value.status, 'done');
-  assert.equal(h.io.closes, 1, 'the window is closed when the job ends');
+  assert.equal(h.io.closes, 0, 'the window stays open after its own final report: it shows the result');
   assert.equal(h.io.listeners(EVENT_JOB), 0, 'listeners are released');
   assert.equal(h.io.listeners(EVENT_WINDOW_CLOSED), 0);
 });
@@ -298,7 +298,7 @@ test('a settled job ignores later reports and events', async () => {
   h.io.deliver(EVENT_WINDOW_CLOSED, null);
   assert.equal(out.state, 'done');
   assert.equal(h.store.value.status, 'done');
-  assert.equal(h.io.closes, 1, 'closed once');
+  assert.equal(h.io.closes, 0, 'the window is not closed by the first window after its final report');
 });
 
 // --- the Go relay (calls, not events) ----------------------------------------
@@ -343,7 +343,7 @@ test('mirrorExportJob publishes every report in order with a rising seq, and flu
   m2.off();
 });
 
-test('the first window takes the job from the Go relay when no event arrives, and closes the window', async () => {
+test('the first window takes the job from the Go relay when no event arrives, and leaves the window open', async () => {
   const h = awaiterHarness({ startTimeoutMs: 5000 });
   h.io.publish({ seq: 1, jobId: 'j', status: 'rendering', id: 'sess-1', frame: 3, frameCount: 10, bytes: 0, chunks: 0, dest: DEST });
   h.io.publish({ seq: 2, jobId: 'j', status: 'done', id: 'sess-1', frame: 10, frameCount: 10, bytes: 46, chunks: 4, dest: DEST });
@@ -351,7 +351,7 @@ test('the first window takes the job from the Go relay when no event arrives, an
   assert.equal(out.state, 'done');
   assert.equal(h.session(), 'sess-1');
   assert.equal(out.result.bytes, 46);
-  assert.equal(h.io.closes, 1);
+  assert.equal(h.io.closes, 0);
 });
 
 test('a report read from the relay and the same report as an event apply once', async () => {
