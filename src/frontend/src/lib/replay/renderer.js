@@ -1686,6 +1686,10 @@ export function createRenderer(
   let followPoint = null;
   let easeRaf = 0; // the smart settle loop's pending frame (0 = idle)
   let lastEaseT = 0; // last eased draw, for the dt of the next step
+  // An injected export clock (the export's virtual frame clock) makes the camera clock-driven:
+  // the settle rAF loop is never armed, and the smart ease advances only inside renderFrame.
+  // Without it (the live replay) nothing here changes.
+  const clocked = !!clock;
   // R3: true only while renderFrame() paints — draw() then never arms the settle rAF loop.
   let syncFrame = false;
   let smartConverged = true;
@@ -2727,6 +2731,8 @@ export function createRenderer(
       lastEaseT = now;
       return;
     }
+    // lastEaseT 0 (a fresh mode switch, or an export clock still at 0) takes the clamped first
+    // step on both the live and the export path; the clamp is a pure function of the step count.
     let dt = lastEaseT ? (now - lastEaseT) / 1000 : SMART_DT_CLAMP;
     lastEaseT = now;
     dt = Math.max(0, Math.min(SMART_DT_CLAMP, dt));
@@ -5901,8 +5907,12 @@ export function createRenderer(
     const fp = followPoint && st.followSlot == null ? followPoint(st.tick) : null;
     if (camMode === 'smart') {
       if (fp) smartConverged = true; // the point owns the camera
-      else if (st.followSlot == null && store && store.frames > 0) stepSmart(now);
-      else smartConverged = true; // follow owns it / nothing to frame
+      else if (st.followSlot == null && store && store.frames > 0) {
+        // Under an export clock a draw that is not renderFrame's (a mode switch, a resize, a
+        // deferred requestDraw) paints the camera as it stands: the ease steps only per exported
+        // frame, so the camera never depends on how many draws ran between frames.
+        if (!clocked || syncFrame) stepSmart(now);
+      } else smartConverged = true; // follow owns it / nothing to frame
     }
     // FOLLOW CAMERA — re-centred BEFORE the radar pass, never between the
     // radar and the entity passes: fit() (resize → reproject) teleports
@@ -6054,8 +6064,9 @@ export function createRenderer(
     // Arm the settle loop when smart is still short of its target — a
     // paused seek (or a mode switch) has no other redraw driver. draw()
     // is the single arming point and it checks !easeRaf, so the engine's
-    // per-frame draws while playing never double up with the loop.
-    if (camMode === 'smart' && st.followSlot == null && !smartConverged && !easeRaf && !syncFrame) {
+    // per-frame draws while playing never double up with the loop. An export clock never arms
+    // it: its eases come from renderFrame alone (see `clocked`).
+    if (!clocked && camMode === 'smart' && st.followSlot == null && !smartConverged && !easeRaf && !syncFrame) {
       easeRaf = requestAnimationFrame(easeTick);
     }
     if (postPaint) postPaint(ctx, { frame: st.frame, tick: st.tick, cssW, cssH, dpr });
