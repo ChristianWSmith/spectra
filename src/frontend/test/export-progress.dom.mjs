@@ -62,7 +62,7 @@ export const exportWindowIO = {
     bridge.closes++;
     return Promise.resolve();
   },
-  setMainCloseGuard: (on) => {
+  setMainCloseGuard: (jobId, on) => {
     bridge.guards.push(on);
     return Promise.resolve();
   },
@@ -96,6 +96,7 @@ export const startVideoExportJob = job.startVideoExportJob;
 export const applyExportProgress = job.applyExportProgress;
 export const exitExportWindow = job.exitExportWindow;
 export const cancelVideoExport = job.cancelVideoExport;
+export const activeJobs = job.activeJobs;
 `,
 );
 
@@ -168,7 +169,8 @@ const panelOut = svelteCompile(
     ["import { onEvent, exportWindowIO } from '../services.js';", `import { onEvent, exportWindowIO } from '${fileUrl(svcStub)}';`],
     ["import { exportJob, applyExportProgress, exitExportWindow } from '../replay/exportjob.js';", `import { exportJob, applyExportProgress, exitExportWindow } from '${fileUrl(wrap)}';`],
     ["import { exportPixelSize } from '../replay/exportSettings.js';", `import { exportPixelSize } from '${abs('src/lib/replay/exportSettings.js')}';`],
-    ["import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';", `import { EVENT_WINDOW_CLOSE_REQUEST } from '${abs('src/lib/replay/exportwindow.js')}';`],
+    ["import { EVENT_WINDOW_CLOSE_REQUEST, readExportWindowRequest } from '../replay/exportwindow.js';", `import { EVENT_WINDOW_CLOSE_REQUEST, readExportWindowRequest } from '${abs('src/lib/replay/exportwindow.js')}';`],
+    ["import { isExportDestination } from '../replay/exportSettings.js';", `import { isExportDestination } from '${abs('src/lib/replay/exportSettings.js')}';`],
     ["} from '../replay/exportprogress.js';", `} from '${abs('src/lib/replay/exportprogress.js')}';`],
     ["import * as S from '../strings/index.js';", `import * as S from '${abs('src/lib/strings/index.js')}';`],
     ["import ConfirmDialog from './ConfirmDialog.svelte';", `import ConfirmDialog from '${fileUrl(confirmOut)}';`],
@@ -179,7 +181,7 @@ const panelOut = svelteCompile(
 const trapOut = svelteCompile(
   rewrite(readFileSync('src/lib/components/ExportCloseTrap.svelte', 'utf8'), [
     ["import { onEvent, exportWindowIO } from '../services.js';", `import { onEvent, exportWindowIO } from '${fileUrl(svcStub)}';`],
-    ["import { exportJob, cancelVideoExport } from '../replay/exportjob.js';", `import { exportJob, cancelVideoExport } from '${fileUrl(wrap)}';`],
+    ["import { activeJobs, cancelVideoExport } from '../replay/exportjob.js';", `import { activeJobs, cancelVideoExport } from '${fileUrl(wrap)}';`],
     ["import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';", `import { EVENT_WINDOW_CLOSE_REQUEST } from '${abs('src/lib/replay/exportwindow.js')}';`],
     ["import * as S from '../strings/index.js';", `import * as S from '${abs('src/lib/strings/index.js')}';`],
     ["import ConfirmDialog from './ConfirmDialog.svelte';", `import ConfirmDialog from '${fileUrl(confirmOut)}';`],
@@ -230,7 +232,8 @@ const flush = async () => {
   await sleep();
   await sleep();
 };
-const closeRequest = (target) => svc.emitEvent('spectra:window-close-request', { target });
+// The Go side sends {target, jobId}; a window with no route request has ownJobId ''.
+const closeRequest = (target) => svc.emitEvent('spectra:window-close-request', { target, jobId: '' });
 const { exportVideo: S } = await import(abs('src/lib/strings/export.js'));
 
 // ---------------------------------------------------------------------------
@@ -289,6 +292,25 @@ check('cancelled text shows', text().includes(S.jobCancelled), text());
 check('a cancelled result has no button', buttons().length === 0);
 
 // ---------------------------------------------------------------------------
+console.log('5b. a queued job (no budget token yet) shows the waiting message, with no button');
+setStore({ status: 'queued', jobId: 'j-q', dest: '/x.mp4', settings: { resolution: 'fhd', fps: 60 } });
+await flush();
+check('the queued text shows', text().includes(S.jobQueued), text());
+check('the queued panel has no progress bar fill of a render', !text().includes('written'));
+check('no button while queued', buttons().length === 0);
+
+// ---------------------------------------------------------------------------
+console.log('5c. a close before the render starts (saving) asks first too');
+globalThis.__asks.length = 0;
+globalThis.__answer = false;
+setStore({ status: 'saving', jobId: 'j-s', dest: '/x.mp4', settings: { resolution: 'fhd', fps: 60 } });
+await flush();
+closeRequest('export');
+await flush();
+check('a close while saving is asked', globalThis.__asks.length === 1, String(globalThis.__asks.length));
+check('Keep while saving leaves the job in place', storeStatus() === 'saving', storeStatus());
+
+// ---------------------------------------------------------------------------
 console.log('6. closing the window during a job asks first; Keep leaves it open; Confirm cancels it');
 const { startVideoExportJob } = jobs;
 globalThis.__asks.length = 0;
@@ -338,9 +360,18 @@ app = mount(trapMod.default, { target });
 await flush();
 check('the main window renders no export panel while idle', panel() === null && !text().includes(S.jobRegionLabel));
 const guardsBefore = svc.bridge.guards.length;
-setStore({ status: 'rendering', dest: '/home/user/Videos/match.mp4', frame: 10, frameCount: 100, startedAt: Date.now() - 5000 });
+// A real job (not a store poke): the trap claims the job's id from activeJobs.
+const { promise: mainJob } = startVideoExportJob({
+  transport: { finish: async () => ({}) },
+  chooseDest: async () => '/home/user/Videos/match.mp4',
+});
 await flush();
-check('the close trap is armed while the job runs', svc.bridge.guards[svc.bridge.guards.length - 1] === true, JSON.stringify(svc.bridge.guards.slice(guardsBefore)));
+const mainRun = host.runs[host.runs.length - 1];
+await mainRun.opts.chooseDest('match.mp4');
+mainRun.opts.onSession('s-main');
+mainRun.opts.onProgress({ frame: 10, frameCount: 100 });
+await flush();
+check('the close trap is armed while the job runs', svc.bridge.guards.slice(guardsBefore).includes(true), JSON.stringify(svc.bridge.guards.slice(guardsBefore)));
 check('the main window still shows no export progress while the job runs', panel() === null && !text().includes('/home/user/Videos/match.mp4') && !bar());
 globalThis.__asks.length = 0;
 globalThis.__answer = false;
@@ -353,7 +384,9 @@ globalThis.__answer = true;
 closeRequest('main');
 await flush();
 check('Confirm on the main window cancels and closes it', svc.bridge.confirms === 1, String(svc.bridge.confirms));
-setStore({ status: 'done', dest: '/home/user/Videos/match.mp4' });
+globalThis.__answer = true;
+mainRun.resolve({ state: 'cancelled' });
+await mainJob;
 await flush();
 check('the trap is disarmed when the job ends', svc.bridge.guards[svc.bridge.guards.length - 1] === false);
 check('the main window still shows no result', panel() === null);

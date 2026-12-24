@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, exitExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis } =
+const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, exitExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis, activeJobs } =
   await import('./exportjob.js');
 const { createAnalysisGate } = await import('./analysisGate.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
@@ -617,4 +617,70 @@ test('exitExportWindow closes at once when no job runs, and after the report whe
   await exitExportWindow(bridge);
   assert.equal(bridge.closes, 2);
   assert.equal((await settled(running.promise)).state, 'cancelled');
+});
+
+// Two jobs in the export windows run at once: a window closing under one job ends
+// only that job. The other keeps rendering and finishes on its own reports.
+test('two window jobs run at once: a window closed under one leaves the other running to done', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const a = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  const b = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  const [ja, jb] = bridge.hashes.map((h) => readExportWindowRequest(h, { isDestination: () => true }).jobId);
+  bridge.deliver(EVENT_JOB, { jobId: ja, status: 'rendering', id: 'sess-a', frame: 1, frameCount: 10 });
+  bridge.deliver(EVENT_JOB, { jobId: jb, status: 'rendering', id: 'sess-b', frame: 1, frameCount: 10 });
+  bridge.deliver(EVENT_WINDOW_CLOSED, { jobId: jb });
+  const outB = await settled(b.promise);
+  assert.equal(outB.state, 'error', 'the closed window ends its own job, failed (it had started)');
+  bridge.deliver(EVENT_JOB, { jobId: ja, status: 'rendering', id: 'sess-a', frame: 5, frameCount: 10 });
+  bridge.deliver(EVENT_JOB, { jobId: ja, status: 'done', id: 'sess-a', bytes: 3, chunks: 1 });
+  const outA = await settled(a.promise);
+  assert.equal(outA.state, 'done', 'the other window job is not affected by the close');
+});
+
+// Progress is keyed by job id: a report for a live job other than the one the panel
+// shows must not move the shown job's status or bytes.
+test('progress reports for another live job do not move the job the panel shows', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const a = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  const b = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  const [ja, jb] = bridge.hashes.map((h) => readExportWindowRequest(h, { isDestination: () => true }).jobId);
+  bridge.deliver(EVENT_JOB, { jobId: jb, status: 'rendering', id: 'sess-b', frame: 2, frameCount: 10, bytes: 0 });
+  const before = state();
+  assert.equal(before.jobId, jb, 'the panel shows the most recently started job');
+  applyExportProgress({ id: 'sess-a', jobId: ja, state: 'queued', bytes: 777, chunks: 9 });
+  applyExportProgress({ id: 'sess-a', jobId: ja, state: 'active', bytes: 888, chunks: 9 });
+  assert.equal(state().jobId, jb);
+  assert.equal(state().status, 'rendering', 'a queued report for another job does not queue the shown job');
+  assert.equal(state().bytes, before.bytes, 'the bytes stay the shown job\'s own');
+  bridge.deliver(EVENT_JOB, { jobId: ja, status: 'cancelled', id: 'sess-a' });
+  bridge.deliver(EVENT_JOB, { jobId: jb, status: 'cancelled', id: 'sess-b' });
+  await settled(a.promise);
+  await settled(b.promise);
+});
+
+// A job that is cancelled before its window reported a start releases its claim: the
+// live set empties and the next export starts (no 'already running' refusal).
+test('a job cancelled before its window started is released: the live set empties and the next export runs', async () => {
+  dismissExportJob();
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const first = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
+  let ids = null;
+  const unsub = activeJobs.subscribe((v) => (ids = v));
+  assert.deepEqual(ids, [req.jobId], 'the waiting job holds its claim');
+  bridge.deliver(EVENT_WINDOW_CLOSED, { jobId: req.jobId });
+  assert.equal((await settled(first.promise)).state, 'cancelled');
+  assert.deepEqual(ids, [], 'the cancelled job released its claim');
+  unsub();
+  const log = [];
+  const next = startVideoExportJob(jobArgs(log).args);
+  const out = await next.promise;
+  assert.equal(out.state, 'done', 'the next export starts: no already-running refusal');
+  assert.equal(state().status, 'done');
 });
