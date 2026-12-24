@@ -604,3 +604,30 @@ func TestExportCancelLiveReleasesQueuedSessionForNextStart(t *testing.T) {
 		t.Fatalf("export dir not empty after CancelLive: %d entries", len(entries))
 	}
 }
+
+// CancelJob ends both kinds of session one job owns at once: the live one that
+// holds the token and the queued one waiting for it. It reports both.
+func TestExportCancelJobEndsLiveAndQueuedOfSameJob(t *testing.T) {
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	if _, err := m.StartJob(testDest, "job-a"); err != nil {
+		t.Fatalf("StartJob live: %v", err)
+	}
+	live := waitActive(t, m)
+	if _, err := m.StartJob(testDest, "job-a"); err != nil {
+		t.Fatalf("StartJob queued: %v", err)
+	}
+	queued := latest(m)
+	waitState(t, queued, StateQueued)
+	if n := m.CancelJob("job-a"); n != 2 {
+		t.Fatalf("CancelJob(job-a) = %d, want 2 (live and queued)", n)
+	}
+	waitState(t, live, StateCancelled)
+	waitState(t, queued, StateCancelled)
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after CancelJob: %d entries", len(entries))
+	}
+	if !tokenFree(b) {
+		t.Fatalf("token not released by CancelJob")
+	}
+}
