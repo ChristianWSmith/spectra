@@ -148,3 +148,16 @@ test('span: the start tick and secs give a span of that length; no probe span fa
   const whole = probeExportSpan({}, settings, { rounds, tickRate: 64, lastTick });
   assert.deepEqual(whole, { startTick: 0, endTick: 2000 });
 });
+
+test('the probe window switch and cancel check parse, and bad values are refused', () => {
+  const ok = parseExportProbe({ matchId: '4', dest: '/x/out.mp4', window: true, cancelAfterFrames: 30 });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.probe.window, true);
+  assert.equal(ok.probe.cancelAfterFrames, 30);
+  const defaults = parseExportProbe({ matchId: '4', dest: '/x/out.mp4' });
+  assert.equal(defaults.probe.window, false, 'the single-window path is the default');
+  assert.equal(defaults.probe.cancelAfterFrames, null);
+  assert.equal(parseExportProbe({ matchId: '4', dest: '/x/out.mp4', window: 'yes' }).ok, false);
+  assert.equal(parseExportProbe({ matchId: '4', dest: '/x/out.mp4', cancelAfterFrames: 0 }).ok, false);
+  assert.equal(parseExportProbe({ matchId: '4', dest: '/x/out.mp4', cancelAfterFrames: 1.5 }).ok, false);
+});

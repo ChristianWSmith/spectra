@@ -26,6 +26,7 @@
     onLibraryChanged,
     onAnalysisDone,
     onSpatialPrefChanged,
+    exportWindowIO,
   } from '../services.js';
   import { whenCurrent } from '../current.js';
   import { SPEEDS } from '../replay/engine.js';
@@ -78,7 +79,9 @@
   } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
-  import { startVideoExportJob } from '../replay/exportjob.js';
+  import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
+  import { readExportWindowRequest } from '../replay/exportwindow.js';
+  import { isExportDestination } from '../replay/exportSettings.js';
   import {
     parseExportProbe,
     probeExportSettings,
@@ -1258,10 +1261,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // session opens; refusing the dialog starts nothing. The job reads the
   // replay's data through these values only, never the DOM, so it outlives
   // this view.
+  // The export runs in a second window (lib/replay/exportwindow.js): this view
+  // keeps playing, and the window opens the same replay with the request. If the
+  // window cannot open, the job runs in this window (exportjob.js).
   function onExportStart(settings) {
     exportOpen = false;
     try {
-      startVideoExportJob(exportRequest(settings));
+      startVideoExportJob(exportRequest(settings), { exportWindow: exportWindowIO, replayId: id, settings });
     } catch (e) {
       feedError = 'Export failed: ' + errText(e);
     }
@@ -1430,14 +1436,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
     }
     const watch = engine ? watchReplayForProbe(engine, probe.pauseReplay) : null;
     const req = { ...exportRequest(settings), chooseDest: async () => probe.dest, tickSpan };
+    // probe.window: the export runs in the export window (the production path).
+    const opts = probe.window ? { exportWindow: exportWindowIO, replayId: id, settings, dest: probe.dest } : null;
     let job;
     try {
-      job = startVideoExportJob(req);
+      job = startVideoExportJob(req, opts);
     } catch (e) {
       const replay = watch?.done();
       reportExportProbe({ state: 'error', dest: probe.dest, error: errText(e), replay });
       return;
     }
+    if (probe.cancelAfterFrames) cancelJobAtFrame(probe.cancelAfterFrames);
     job.promise.then((out) => {
       const replay = watch?.done();
       return reportExportProbe({
@@ -1453,10 +1462,35 @@ import { copyText as copyClipboard } from '../clipboard.js';
   $effect(() => {
     const cfg = exportProbe;
     if (!cfg || exportProbeStarted || loading || !data || !meta || !rounds?.length) return;
-    if (cfg.probe.pauseReplay && !ready) return; // the engine must exist to pause it
+    // The engine must exist to pause it, and to read its play state back in the
+    // export result (window mode: the replay that keeps playing is this window's).
+    if ((cfg.probe.pauseReplay || cfg.probe.window) && !ready) return;
     if (String(id) !== cfg.probe.matchId) return;
     exportProbeStarted = true;
     startProbeExport(cfg.probe);
+  });
+
+  // The export window (exportwindow.js): this route was opened by the first
+  // window's Export action to run that job. It starts once the replay is ready
+  // (the engine built, the data loaded) and reports to the first window.
+  const exportWinReq =
+    typeof location !== 'undefined'
+      ? readExportWindowRequest(location.hash, { isDestination: isExportDestination })
+      : null;
+  let exportWinStarted = false;
+  $effect(() => {
+    const req = exportWinReq;
+    if (!req || exportWinStarted || loading || !data || !meta || !rounds?.length || !ready) return;
+    if (String(id) !== req.replayId) return;
+    exportWinStarted = true;
+    try {
+      runInExportWindow(
+        { ...exportRequest(req.settings), tickSpan: req.tickSpan },
+        { jobId: req.jobId, dest: req.dest, io: exportWindowIO },
+      );
+    } catch (e) {
+      feedError = 'Export failed: ' + errText(e);
+    }
   });
 
   async function removeSaved() {
@@ -3613,7 +3647,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     //     played") and starts it;
     //   user returns FIRST → active is already true here, so the play
     //     lands exactly like a fresh entry.
-    if (active) deferAutoplay(engine);
+    // The export window never plays its own replay: it runs the export, and the
+    // visible window keeps the playback (exportwindow.js).
+    if (active && !exportWinReq) deferAutoplay(engine);
   }
 
   function togglePlay() {

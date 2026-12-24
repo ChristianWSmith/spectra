@@ -15,6 +15,13 @@
 //     "pauseReplay": true             optional, default false: the on-screen replay is paused (as pressing
 //                                     pause) before the export starts and held paused until it finishes,
 //                                     so the replay's playback does not compete with the export
+//     "window": true                  optional, default false: the export runs in the export window
+//                                     (the production two-window path, exportwindow.js) instead of
+//                                     this window. The explicit switch the probe uses; the user path
+//                                     chooses the window with its Export action.
+//     "cancelAfterFrames": 300        optional: cancel the export once it has rendered this many
+//                                     frames (the probe's cancel check). Requires a dest that is
+//                                     never written past the cancel: the temp file is removed.
 //   }
 //
 // There are no lever knobs: the export's radar options are fixed (exportHost.js
@@ -22,7 +29,7 @@
 // Without a probe (the production path) nothing here runs.
 import { parseExportSettings, defaultExportSettings, roundIntervalTicks } from './exportSettings.js';
 
-const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings', 'pauseReplay'];
+const TOP_KEYS = ['matchId', 'dest', 'startTick', 'endTick', 'secs', 'settings', 'pauseReplay', 'window', 'cancelAfterFrames'];
 const MAX_SECS = 600;
 
 // parseExportProbe(raw) → { ok, probe, error }. raw is the decoded JSON value.
@@ -39,7 +46,17 @@ export function parseExportProbe(raw) {
   if (raw.dest.includes('\0')) return fail('probe: dest has a NUL byte');
   if (!(raw.dest.startsWith('/') || /^[A-Za-z]:[\\/]/.test(raw.dest))) return fail('probe: dest must be an absolute path');
   if (!/\.mp4$/i.test(raw.dest)) return fail('probe: dest must end in .mp4');
-  const probe = { matchId, dest: raw.dest, startTick: null, endTick: null, secs: null, settings: {}, pauseReplay: false };
+  const probe = {
+    matchId,
+    dest: raw.dest,
+    startTick: null,
+    endTick: null,
+    secs: null,
+    settings: {},
+    pauseReplay: false,
+    window: false,
+    cancelAfterFrames: null,
+  };
   for (const key of ['startTick', 'endTick']) {
     if (raw[key] !== undefined) {
       if (!Number.isInteger(raw[key]) || raw[key] < 0) return fail(`probe: ${key} must be a non-negative integer`);
@@ -62,6 +79,16 @@ export function parseExportProbe(raw) {
   if (raw.pauseReplay !== undefined) {
     if (typeof raw.pauseReplay !== 'boolean') return fail('probe: pauseReplay must be true or false');
     probe.pauseReplay = raw.pauseReplay;
+  }
+  if (raw.window !== undefined) {
+    if (typeof raw.window !== 'boolean') return fail('probe: window must be true or false');
+    probe.window = raw.window;
+  }
+  if (raw.cancelAfterFrames !== undefined) {
+    if (!Number.isInteger(raw.cancelAfterFrames) || raw.cancelAfterFrames <= 0) {
+      return fail('probe: cancelAfterFrames must be a positive integer');
+    }
+    probe.cancelAfterFrames = raw.cancelAfterFrames;
   }
   return { ok: true, probe, error: '' };
 }

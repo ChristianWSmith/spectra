@@ -83,6 +83,8 @@ export const exportVideo = {
   jobDone: 'Export saved to {path}',
   jobCancelled: 'Export cancelled. Nothing was saved.',
   jobError: 'Export failed: {error}',
+  // Shown in the panel when the export window could not open and the export runs here.
+  jobFallback: 'The export window could not open, so the export runs in this window.',
   jobCancel: 'Cancel export',
   jobDismiss: 'Dismiss',
 };

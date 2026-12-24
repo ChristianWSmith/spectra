@@ -1,17 +1,36 @@
 // exportjob — the one live "Export video" job the app shows. A plain-JS module
 // (no runes, no services.js import, so node --test can load it): it owns the
-// job's state store, starts one runVideoExport at a time, and forwards the Go
-// side's spectra:export-progress reports into the store. The panel
+// job's state store, starts one export at a time, and forwards the Go side's
+// spectra:export-progress reports into the store. The panel
 // (components/ExportProgress.svelte) reads the store and offers Cancel; the App
 // shell mounts the panel, so the job stays visible on any view.
 //
+// Two places a job can run:
+//   - this window (startVideoExportJob with no exportWindow option): the export
+//     runs here, as it always has. It is also the fallback when the export window
+//     cannot open;
+//   - the export window (startVideoExportJob with exportWindow: the bridge): the
+//     first window shows the save dialog and the panel, the export window runs
+//     the job (runInExportWindow) and reports snapshots back, and Cancel reaches
+//     it through an event. See exportwindow.js for the protocol and failure paths.
+//
 // Lifetime. The job holds its own references (the replay data and the sound
 // bank); it never reads the Replay view's DOM, so leaving the replay does not
-// stop it. Quit is not handled here: the Go session does not abort on quit yet
-// (see the report on the export host), so a quit mid-export leaves its temp
-// file for the session sweep.
+// stop it. Quit is not handled here: the Go session does not abort on quit, so a
+// quit mid-export leaves its temp file for the session sweep.
 
-import { runVideoExport } from './exportHost.js';
+import { runVideoExport, exportDefaultName } from './exportHost.js';
+import { isExportDestination } from './exportSettings.js';
+import {
+  exportWindowHash,
+  awaitExportWindowJob,
+  mirrorExportJob,
+  EVENT_CANCEL,
+  EVENT_PROGRESS,
+  FLUSH_TIMEOUT_MS,
+  START_TIMEOUT_MS,
+} from './exportwindow.js';
+import { exportVideo } from '../strings/export.js';
 
 // A store in the svelte/store contract ($store auto-subscription reads
 // subscribe), without importing svelte: this module stays plain JS.
@@ -35,14 +54,16 @@ function createStore(initial) {
 }
 
 const IDLE = Object.freeze({
-  status: 'idle', // idle | saving | rendering | finishing | done | cancelled | error
+  status: 'idle', // idle | saving | rendering | finishing | done | cancelled | error | cancelling
   id: '',
+  jobId: '', // the job's id across the two windows (exportwindow.js)
   frame: 0,
   frameCount: 0,
   bytes: 0,
   chunks: 0,
   dest: '',
   error: '',
+  note: '', // a notice about how the job runs (the export window's fallback)
 });
 
 export const exportJob = createStore(IDLE);
@@ -58,15 +79,21 @@ function messageOf(err) {
   return String(err);
 }
 
-// startVideoExportJob(args) — args as runVideoExport, minus signal, onProgress
-// and onSession (the job wires them). Returns { promise, cancel } or throws
-// when a job is already running (one export at a time, as the Go side).
-export function startVideoExportJob(args) {
-  if (live) throw new Error('an export is already running');
-  const controller = new AbortController();
-  live = { controller, id: '' };
-  exportJob.set({ ...IDLE, status: 'saving' });
+function newJobId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
+// The job's final status, as the single-window path has always set it.
+function finishStatus(out) {
+  if (out.state === 'done') patch({ status: 'done' });
+  else if (out.state === 'cancelled') patch({ status: 'cancelled' });
+  return out;
+}
+
+// runLocal(args, controller, chooseDest) — the export in this window: the frame
+// loop (runVideoExport) with the job store wired to it. Resolves the driver's
+// outcome, or { state: 'error', error } when it fails.
+function runLocal(args, controller, chooseDest) {
   const transport = {
     ...args.transport,
     // The session is complete on the driver's side; the Go side writes the file now.
@@ -76,22 +103,13 @@ export function startVideoExportJob(args) {
     },
   };
 
-  const promise = runVideoExport({
+  return runVideoExport({
     ...args,
     transport,
     signal: controller.signal,
-    chooseDest: async (defaultName) => {
-      const dest = await args.chooseDest(defaultName);
-      if (!dest) {
-        // The dialog cancelled or refused: nothing started, nothing to show.
-        exportJob.set(IDLE);
-        return '';
-      }
-      patch({ dest });
-      return dest;
-    },
+    chooseDest,
     onSession: (id) => {
-      live.id = id;
+      if (live) live.id = id;
       patch({ status: 'rendering', id });
     },
     // A pending cancel keeps its status; progress only moves a saving job on.
@@ -103,11 +121,7 @@ export function startVideoExportJob(args) {
         status: st.status === 'saving' ? 'rendering' : st.status,
       })),
   })
-    .then((out) => {
-      if (out.state === 'done') patch({ status: 'done' });
-      else if (out.state === 'cancelled') patch({ status: 'cancelled' });
-      return out;
-    })
+    .then(finishStatus)
     .catch((err) => {
       patch({ status: 'error', error: messageOf(err) });
       return { state: 'error', error: err };
@@ -115,19 +129,148 @@ export function startVideoExportJob(args) {
     .finally(() => {
       live = null;
     });
+}
 
+// startVideoExportJob(args, opts?) — args as runVideoExport, minus signal, onProgress
+// and onSession (the job wires them). Returns { promise, cancel } or throws when a
+// job is already running (one export at a time, across both windows).
+//   opts?.exportWindow  the window bridge (services.js exportWindowIO). When set,
+//                       the export runs in the export window, and falls back to
+//                       this window if the window cannot open.
+//   opts?.replayId, opts?.settings  the export window's replay and settings.
+//   opts?.dest          a destination already chosen (the probe): no save dialog.
+export function startVideoExportJob(args, opts = null) {
+  if (live) throw new Error('an export is already running');
+  if (opts && opts.exportWindow) return startInExportWindow(args, opts);
+  const controller = new AbortController();
+  live = { controller, id: '' };
+  exportJob.set({ ...IDLE, status: 'saving', jobId: args.jobId || '' });
+  const promise = runLocal(args, controller, async (defaultName) => {
+    const dest = await args.chooseDest(defaultName);
+    if (!dest) {
+      // The dialog cancelled or refused: nothing started, nothing to show.
+      exportJob.set(IDLE);
+      return '';
+    }
+    patch({ dest });
+    return dest;
+  });
   return {
     promise,
     cancel: () => cancelVideoExport(),
   };
 }
 
+// startInExportWindow(args, opts) — the two-window job, first-window side.
+function startInExportWindow(args, opts) {
+  const controller = new AbortController();
+  const jobId = newJobId();
+  live = { controller, id: '' };
+  exportJob.set({ ...IDLE, status: 'saving', jobId });
+  const io = opts.exportWindow;
+  const promise = (async () => {
+    let dest = opts.dest || '';
+    if (!dest) {
+      dest = await args.chooseDest(exportDefaultName(opts.settings, opts.replayId));
+      if (!dest) {
+        exportJob.set(IDLE);
+        return { state: 'refused' };
+      }
+    }
+    if (!isExportDestination(dest)) throw new RangeError(`export destination must end in .mp4 (got ${dest})`);
+    if (controller.signal.aborted) {
+      patch({ status: 'cancelled' });
+      return { state: 'cancelled' };
+    }
+    patch({ dest });
+    let opened = true;
+    try {
+      await io.open(
+        exportWindowHash({
+          replayId: opts.replayId,
+          jobId,
+          settings: opts.settings,
+          dest,
+          tickSpan: args.tickSpan ?? null,
+        }),
+      );
+    } catch {
+      opened = false;
+    }
+    if (!opened) {
+      // The export window cannot be created: run the export in this window, as it always ran.
+      patch({ note: exportVideo.jobFallback });
+      return runLocal(args, controller, async () => dest);
+    }
+    return awaitExportWindowJob({
+      jobId,
+      controller,
+      io,
+      patch,
+      onSession: (id) => {
+        if (live) live.id = id;
+      },
+      startTimeoutMs: opts.startTimeoutMs ?? START_TIMEOUT_MS,
+    });
+  })()
+    .catch((err) => {
+      patch({ status: 'error', error: messageOf(err) });
+      return { state: 'error', error: err };
+    })
+    .finally(() => {
+      live = null;
+    });
+  return {
+    promise,
+    cancel: () => cancelVideoExport(),
+  };
+}
+
+// runInExportWindow(args, { jobId, dest, io }) — the export window's side: runs
+// the job here (the same frame loop, the destination already chosen), mirrors its
+// store to the first window, obeys the first window's cancel, and closes this
+// window once the job has reported its final state. Returns the job, as
+// startVideoExportJob does.
+export function runInExportWindow(args, { jobId, dest, io }) {
+  const job = startVideoExportJob({ ...args, jobId, chooseDest: async () => dest });
+  const mirror = mirrorExportJob(exportJob, { jobId, emit: io.emit });
+  const offCancel = io.on(EVENT_CANCEL, (payload) => {
+    if (payload && payload.jobId === jobId) cancelVideoExport();
+  });
+  // The bytes written come from the Go side's progress events. This window has no
+  // progress panel, so the job takes them here, as the panel does in the first window.
+  const offProgress = io.on(EVENT_PROGRESS, applyExportProgress);
+  job.promise.finally(async () => {
+    offCancel();
+    offProgress();
+    // The final snapshot must leave before the window goes; the wait is bounded.
+    await Promise.race([mirror.flush(), new Promise((r) => setTimeout(r, FLUSH_TIMEOUT_MS))]);
+    mirror.off();
+    await io.closeSelf();
+  });
+  return job;
+}
+
 // cancelVideoExport() — aborts the running job. The driver cancels the session
-// (CancelExport) and the store moves to cancelled. No-op when nothing runs.
+// (CancelExport) and the store moves to cancelled. In the export window the abort
+// comes from the first window's Cancel event. No-op when nothing runs.
 export function cancelVideoExport() {
   if (!live) return;
   patch({ status: 'cancelling' });
   live.controller.abort();
+}
+
+// cancelJobAtFrame(n) — dev-only (the export probe's cancelAfterFrames): cancels
+// the running job once it has rendered n frames. Returns an unsubscribe.
+export function cancelJobAtFrame(n) {
+  let done = false;
+  const off = exportJob.subscribe((st) => {
+    if (done || st.frame < n || st.status !== 'rendering') return;
+    done = true;
+    off();
+    cancelVideoExport();
+  });
+  return off;
 }
 
 // applyExportProgress(payload) — the Go side's spectra:export-progress report

@@ -23,6 +23,7 @@ const eventExportProgress = "spectra:export-progress"
 type ExportService struct {
 	app *application.App
 	mgr *exportsession.Manager // nil when the export directory could not be created
+	win *exportWindowHost      // the second window that runs an export (exportwindow.go)
 }
 
 // errExportUnavailable is returned by every binding when the export sink did
@@ -55,6 +56,26 @@ func (s *ExportService) CancelExport(id string) error {
 		return errExportUnavailable
 	}
 	return s.mgr.Cancel(id)
+}
+
+// OpenExportWindow opens the second window that runs the export. hash is the
+// replay route with the export request (frontend exportwindow.js). It refuses
+// while another export window is open. A caller whose open fails runs the
+// export in its own window instead.
+func (s *ExportService) OpenExportWindow(hash string) error {
+	if s.win == nil {
+		return errExportUnavailable
+	}
+	return s.win.Open(hash)
+}
+
+// CloseExportWindow closes the export window if one is open. The session it
+// ran ends with it (exportwindow.go).
+func (s *ExportService) CloseExportWindow() error {
+	if s.win == nil {
+		return errExportUnavailable
+	}
+	return s.win.Close()
 }
 
 // handleExportChunk serves POST /api/export/session/<id>/chunk?index=N with the

@@ -369,6 +369,26 @@ func (m *Manager) Cancel(id string) error {
 	return nil
 }
 
+// CancelLive ends the current session when it is not yet terminal, removes its
+// temp file and releases its token. It is the path for an export whose window
+// went away under it (the window cannot cancel itself any more). It reports
+// whether a live session was cancelled; a finished or absent session is a no-op.
+func (m *Manager) CancelLive() bool {
+	m.mu.Lock()
+	s := m.cur
+	m.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.terminal() {
+		return false
+	}
+	s.terminateLocked(StateCancelled)
+	return true
+}
+
 // session returns the session with the given id, which must be the current one.
 func (m *Manager) session(id string) (*session, error) {
 	m.mu.Lock()

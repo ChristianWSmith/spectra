@@ -1929,7 +1929,8 @@ export const EXPECTED = {
   'export-video.dom.mjs': 92,
   // export-progress.dom.mjs (new, 2026-12-23, the Video export progress panel): hidden while idle,
   // the Rendering frame line and the MB written event, Cancel once per click (disabled and inert while cancelling), the done path, and the failed error text.
-  'export-progress.dom.mjs': 31,
+  // 31 -> 41 (two-window export: the panel follows the export window's reports, Cancel reaches the window, and a window closed mid-export fails the job).
+  'export-progress.dom.mjs': 41,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

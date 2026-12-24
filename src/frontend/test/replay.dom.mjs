@@ -1204,7 +1204,9 @@ writeFileSync(
   globalThis.__exportStarts = (globalThis.__exportStarts || []).concat(args);
   return { promise: Promise.resolve({ state: 'refused' }), cancel() {} };
 };
+export const runInExportWindow = () => ({ promise: Promise.resolve({ state: 'refused' }), cancel() {} });
 export const cancelVideoExport = () => {};
+export const cancelJobAtFrame = () => () => {};
 export const applyExportProgress = () => {};
 export const dismissExportJob = () => {};
 export const exportJob = { subscribe(fn) { fn({ status: 'idle' }); return () => {}; } };

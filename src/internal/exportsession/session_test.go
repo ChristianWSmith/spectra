@@ -436,3 +436,55 @@ func TestExportProgressThrottle(t *testing.T) {
 		t.Fatalf("final event = %+v, want final done with 6 chunks", last)
 	}
 }
+
+// CancelLive ends a live session the way Cancel does (temp file gone, token
+// released), reports true once, and is a no-op on a finished or absent one.
+func TestExportCancelLiveEndsActiveSession(t *testing.T) {
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	if m.CancelLive() {
+		t.Fatalf("CancelLive with no session reported a cancel")
+	}
+	if _, err := m.Start(testDest); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+	if err := m.Append(s.id, 0, []byte("partial")); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	if !m.CancelLive() {
+		t.Fatalf("CancelLive on an active session reported no cancel")
+	}
+	if exists(s.path) {
+		t.Fatalf("temp file survived CancelLive")
+	}
+	if !tokenFree(b) {
+		t.Fatalf("token not released by CancelLive")
+	}
+	if m.CancelLive() {
+		t.Fatalf("second CancelLive should be a no-op")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after CancelLive: %d entries", len(entries))
+	}
+}
+
+// CancelLive does nothing to a session that already finished.
+func TestExportCancelLiveLeavesFinishedSession(t *testing.T) {
+	b := newBudget(t)
+	m, _ := newManager(t, b, Config{})
+	id, err := m.Start(testDest)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	waitActive(t, m)
+	if err := m.Append(id, 0, []byte("mp4")); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	if _, err := m.Finish(id, filepath.Join(t.TempDir(), "out.mp4")); err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	if m.CancelLive() {
+		t.Fatalf("CancelLive cancelled a finished session")
+	}
+}

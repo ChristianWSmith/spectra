@@ -11,6 +11,11 @@ export const System = {
   IsDarkMode: async () => false, // theme.js asks the OS; tests drive theme.js directly
 };
 
+// The export window's own close (services.js exportWindowIO.closeSelf). Inert in node.
+export const Window = {
+  Close: async () => {},
+};
+
 export const Events = {
   Types: { Common: { ThemeChanged: 'common:ThemeChanged' } },
   On(name, callback) {

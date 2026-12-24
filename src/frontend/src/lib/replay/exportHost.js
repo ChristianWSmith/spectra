@@ -235,6 +235,13 @@ export function teamOfPlayers(players, cardGroups) {
   return out;
 }
 
+// exportDefaultName(settings, matchId) — the save dialog's suggested file name.
+// Shared by the window that shows the dialog and the window that runs the export.
+export function exportDefaultName(settings, matchId) {
+  const { startRound, endRound } = settings.interval;
+  return `spectra-${matchId}-round${startRound}-${endRound}.${exportExtension(settings)}`;
+}
+
 // runVideoExport(opts) → Promise<{ state: 'refused' | 'done' | 'cancelled', result? }>
 //   settings      the export settings (lib/replay/exportSettings.js shape);
 //                 interval is { startRound, endRound } (round numbers)
@@ -291,9 +298,7 @@ export async function runVideoExport({
   const span = tickSpan || roundIntervalTicks(replay.rounds, settings.interval, lastTick);
   if (!span) throw new RangeError('export interval does not map to a span of this match');
 
-  const { startRound, endRound } = settings.interval;
-  const defaultName = `spectra-${replay.matchId}-round${startRound}-${endRound}.${exportExtension(settings)}`;
-  const dest = await chooseDest(defaultName);
+  const dest = await chooseDest(exportDefaultName(settings, replay.matchId));
   if (!dest) return { state: 'refused' };
   // Up-front check: a non-.mp4 destination is refused here, before the scene,
   // the canvas, the audio or the session exist. The Go start refuses it too.
