@@ -134,8 +134,8 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
   );
   assert.ok(
     /function radarPresence\(slot, tick\) \{\s*if \(!playerConnected\(slot, tick\)\) return false;/.test(view) &&
-      /return radarShowsSlot\(hidden, ranges, tick\);/.test(view),
-    'radarPresence must compose the card rule (playerConnected) with radarShowsSlot (the hidden-team gate)',
+      /return radarShowsSlot\(hidden, ranges, tick, hidden && opponentDeadAt\(slot, tick\)\);/.test(view),
+    'radarPresence must compose the card rule (playerConnected) with radarShowsSlot (the hidden-team gate, with the opponent-dead override)',
   );
   assert.ok(
     /return presentAt\(connIndex, players, slot, tick, sideAtCoverage\)/.test(view),

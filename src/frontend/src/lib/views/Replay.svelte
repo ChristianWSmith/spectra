@@ -40,7 +40,7 @@
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { loadAnalysisStream, refreshAnalysisStream, windowRows, teamRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
-  import { radarShowsSlot } from '../replay/teamhide.js';
+  import { radarShowsSlot, opponentsAllDead } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
   import { loadMapNotice } from '../components/mapxform.js';
   import {
@@ -1325,6 +1325,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
         const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
         return sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
       },
+      // The opponent-dead override (radarPresence reads the same rule).
+      opponentDead: opponentDeadAt,
     };
   }
 
@@ -1794,6 +1796,42 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (cardGroups.right.includes(slot)) return 'right';
     return null;
   }
+  // opponentDeadAt(slot, tick) — the opponent-dead override for a hidden team's
+  // player: true when every sampled, connected player of the OPPOSING column is
+  // dead at this tick (teamhide.js opponentsAllDead). Alive state comes from the
+  // per-frame mask (aliveAtFrame); a connected opponent with no sample yet, or no
+  // frame at the tick, is 'unknown' and blocks the override (the safe direction).
+  function frameAtTick(tick) {
+    const ticks = data && data.ticks;
+    const t = Number(tick);
+    if (!ticks || !ticks.length || !Number.isFinite(t)) return -1;
+    let lo = 0;
+    let hi = ticks.length - 1;
+    let hit = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (ticks[mid] <= t) {
+        hit = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return hit;
+  }
+  function opponentDeadAt(slot, tick) {
+    const col = columnOfSlot(slot);
+    if (!col) return false;
+    const opposing = col === 'left' ? cardGroups.right : cardGroups.left;
+    const f = frameAtTick(tick);
+    const states = opposing.map((o) => {
+      if (!playerConnected(o, tick)) return 'absent';
+      const first = firstPayloadFrame[o] ?? -1;
+      if (f < 0 || first < 0 || f < first) return 'unknown';
+      return aliveAtFrame(f, o) ? 'alive' : 'dead';
+    });
+    return opponentsAllDead(states);
+  }
   function radarPresence(slot, tick) {
     if (!playerConnected(slot, tick)) return false;
     const col = columnOfSlot(slot);
@@ -1803,7 +1841,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
       ranges = sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
     }
-    return radarShowsSlot(hidden, ranges, tick);
+    return radarShowsSlot(hidden, ranges, tick, hidden && opponentDeadAt(slot, tick));
   }
   function pushRadarPresence() {
     renderer?.setSlotPresence(radarPresence);
