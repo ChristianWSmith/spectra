@@ -93,8 +93,9 @@ export const exportVideo = {
   jobFallback: 'The export window could not open, so the export runs in this window.',
   // The export window's exit confirmation (ExportProgress, ExportCloseTrap).
   exitTitle: 'Stop the export?',
-  exitMessage: 'Closing this window cancels the export and removes the partial file.',
   exitMainMessage: 'Closing the app cancels the export and removes the partial file.',
+  // The export window's confirm is shorter: that window is small (360x120).
+  exitExportMessage: 'Cancels the export and removes the partial file.',
   exitConfirm: 'Cancel export and close',
   exitKeep: 'Keep exporting',
 };

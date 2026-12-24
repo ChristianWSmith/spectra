@@ -1,8 +1,9 @@
 // jsdom driver for the export window's progress panel (ExportProgress) and the
 // main window's close trap (ExportCloseTrap). The export window shows: the output
 // path, the settings line, a full-width bar with the remaining time and the written
-// size, then the result with a Close button. No Cancel button: closing the window
-// asks first (the close trap). The main window renders no export progress at all.
+// size, then the result (no button). No Cancel button: closing the window asks
+// first (the close trap), with the compact confirm. The main window renders no
+// export progress at all.
 //
 // It drives the REAL job store (lib/replay/exportjob.js) and replaces only the
 // export host (lib/replay/exportHost.js), the services bus and window bridge
@@ -276,7 +277,8 @@ setStore({ status: 'done', dest: '/home/user/Videos/match.mp4' });
 await flush();
 check('success text names the saved path', text().includes('Export saved to /home/user/Videos/match.mp4'), text());
 check('a success result has no progress bar', bar() === null);
-check('a success result has one Close button', buttons().length === 1 && buttons()[0].textContent.trim() === S.close);
+check('a success result has no button (the window closes with its own control)', buttons().length === 0, String(buttons().length));
+check('the result screen has no Close label', !text().includes(S.close));
 setStore({ status: 'error', error: 'boom' });
 await flush();
 check('failure text shows the error', text().includes('Export failed: boom'), text());
@@ -284,12 +286,7 @@ check('the failure is marked as a failure', !!document.querySelector('.export-jo
 setStore({ status: 'cancelled' });
 await flush();
 check('cancelled text shows', text().includes(S.jobCancelled), text());
-
-// The Close button closes the window (no question: the job is over).
-const closesBefore = svc.bridge.closes;
-click(buttons()[0]);
-await flush();
-check('Close on a result closes the export window once', svc.bridge.closes - closesBefore === 1, String(svc.bridge.closes - closesBefore));
+check('a cancelled result has no button', buttons().length === 0);
 
 // ---------------------------------------------------------------------------
 console.log('6. closing the window during a job asks first; Keep leaves it open; Confirm cancels it');
@@ -314,6 +311,7 @@ closeRequest('export');
 await flush();
 check('the close during a job is asked', globalThis.__asks.length === 1, String(globalThis.__asks.length));
 check('the question names the cancel (not a plain close)', globalThis.__asks[0]?.confirmLabel === S.exitConfirm);
+check('the export window asks the compact, shorter question', globalThis.__asks[0]?.compact === true && globalThis.__asks[0]?.message === S.exitExportMessage, JSON.stringify(globalThis.__asks[0]));
 check('Keep leaves the export running', run.aborts === 0 && storeStatus() === 'rendering', storeStatus());
 check('Keep leaves the window open', svc.bridge.closes === closesAtAsk);
 
@@ -349,6 +347,7 @@ globalThis.__answer = false;
 closeRequest('main');
 await flush();
 check('a main-window close during a job is asked', globalThis.__asks.length === 1);
+check('the main window keeps the full question, not compact', globalThis.__asks[0]?.compact !== true && globalThis.__asks[0]?.message === S.exitMainMessage);
 check('Keep on the main window keeps it open', svc.bridge.confirms === 0);
 globalThis.__answer = true;
 closeRequest('main');

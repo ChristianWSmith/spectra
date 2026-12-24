@@ -19,18 +19,20 @@
   let confirmLabel = $state('Confirm');
   let danger = $state(true); // destructive confirm → .btn danger, else .btn primary
   let cancelText = $state(null); // the cancel button's label; null = the common "Cancel"
+  let compact = $state(false); // a small window (the export window): tighter padding, smaller type
   let settle = null; // resolve of the pending ask()
 
   // ask opens the prompt and returns its answer as a promise. A second
   // ask while one is open cancels the first (its promise resolves false)
   // — prompts never stack.
-  export function ask({ title: t, message: m, confirmLabel: c = 'Confirm', danger: d = true, cancelLabel = null } = {}) {
+  export function ask({ title: t, message: m, confirmLabel: c = 'Confirm', danger: d = true, cancelLabel = null, compact: k = false } = {}) {
     if (settle) settle(false);
     title = t;
     message = m;
     confirmLabel = c;
     danger = d;
     cancelText = cancelLabel;
+    compact = k;
     return new Promise((resolve) => {
       settle = resolve;
       open = true;
@@ -62,14 +64,20 @@
   });
 </script>
 
-<Dialog open={open} label={title} panelClass="cf-prompt" onClose={() => done(false)}>
+<Dialog
+  open={open}
+  label={title}
+  backClass={compact ? 'cf-compact' : ''}
+  panelClass={compact ? 'cf-prompt cf-compact' : 'cf-prompt'}
+  onClose={() => done(false)}
+>
   <div class="cf-body">
     <h2 class="cf-title">{title}</h2>
     <p class="muted cf-msg">{message}</p>
     <div class="toolbar cf-actions">
       <span class="spacer"></span>
-      <button class="btn" onclick={() => done(false)}>{cancelText ?? S.common.confirmDialogCancel}</button>
-      <button class="btn {danger ? 'danger' : 'primary'}" onclick={() => done(true)}>
+      <button class="btn {compact ? 'small' : ''}" onclick={() => done(false)}>{cancelText ?? S.common.confirmDialogCancel}</button>
+      <button class="btn {compact ? 'small ' : ''}{danger ? 'danger' : 'primary'}" onclick={() => done(true)}>
         {confirmLabel}
       </button>
     </div>
@@ -96,5 +104,30 @@
   }
   .cf-actions .spacer {
     flex: 1;
+  }
+
+  /* The compact variant (ask({ compact: true }), the export window's 360x120 window):
+     the dialog backdrop's own 20px padding and the panel's 70vh cap would leave too
+     little room, so both shrink here. The text is two short lines and both buttons
+     fit beside each other with no scrolling. */
+  :global(.dlg-back.cf-compact) {
+    padding: 4px;
+  }
+  :global(.dlg-panel.cf-prompt.cf-compact) {
+    width: min(340px, 96vw);
+    max-height: calc(100vh - 8px);
+    padding: 8px 10px;
+  }
+  :global(.dlg-panel.cf-compact) .cf-title {
+    margin: 0 0 2px;
+    font-size: 13px;
+  }
+  :global(.dlg-panel.cf-compact) .cf-msg {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  :global(.dlg-panel.cf-compact) .cf-actions {
+    margin-top: 8px;
+    gap: 6px;
   }
 </style>

@@ -1,8 +1,9 @@
 <script>
   // ExportProgress — the export window's panel. The export window (exportwindow.js)
   // shows only this: the output path, the settings, a full-width progress bar with
-  // the remaining time and the written size, and then the result with a Close
-  // button. The main window mounts ExportCloseTrap instead and shows no progress.
+  // the remaining time and the written size, and then the result (no button: the
+  // window's own close control closes it). The main window mounts ExportCloseTrap
+  // instead and shows no progress.
   // The panel reads the one job store (lib/replay/exportjob.js) and the Go side's
   // spectra:export-progress reports. Closing the window is asked for here (the
   // close trap): during a job the user confirms, which cancels the export first.
@@ -91,9 +92,10 @@
       }
       const ok = await confirm?.ask({
         title: S.exportVideo.exitTitle,
-        message: S.exportVideo.exitMessage,
+        message: S.exportVideo.exitExportMessage,
         confirmLabel: S.exportVideo.exitConfirm,
         cancelLabel: S.exportVideo.exitKeep,
+        compact: true,
       });
       if (!ok) return;
       await exitExportWindow(exportWindowIO);
@@ -104,9 +106,6 @@
     }
   }
 
-  function closeResult() {
-    exitExportWindow(exportWindowIO).catch((err) => console.error('export window: the close failed', err));
-  }
 </script>
 
 {#if visible}
@@ -114,9 +113,6 @@
     <ConfirmDialog bind:this={confirm} />
     {#if final}
       <p class="export-job-result" class:export-job-failed={job.status === 'error'}>{resultText}</p>
-      <div class="export-job-actions">
-        <button class="btn small" onclick={closeResult}>{S.exportVideo.close}</button>
-      </div>
     {:else}
       <div class="export-job-head">
         <p class="export-job-path" title={job.dest}>{job.dest}</p>
@@ -221,9 +217,5 @@
   }
   .export-job-under {
     opacity: 0.7;
-  }
-  .export-job-actions {
-    display: flex;
-    justify-content: flex-end;
   }
 </style>
