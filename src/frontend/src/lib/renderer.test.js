@@ -435,13 +435,17 @@ test('easeValue: exponential approach — smooth, bounded, never a snap', () => 
   assert.ok(Math.abs(cur - 100) < 1e-6, String(cur)); // converges
 });
 
-test('camConverged: within the center/zoom tolerances only', () => {
+test('camConverged: within the stop band only (device px at the canvas edge)', () => {
+  // 800×600 at dpr 1: the edge half-diagonal is 500 device px. The stop band is 0.5 device px for
+  // position (0.25 img px at s = 2) and 0.25 device px at the edge for zoom (|dlog s| ≤ 0.0005).
+  const geo = { cssW: 800, cssH: 600, dpr: 1 };
   const target = { cx: 100, cy: 200, s: 2 };
-  assert.equal(camConverged({ cx: 100, cy: 200, s: 2 }, target), true);
-  assert.equal(camConverged({ cx: 100.2, cy: 200, s: 2 }, target), true); // < 0.25 img px
-  assert.equal(camConverged({ cx: 100.4, cy: 200, s: 2 }, target), false);
-  assert.equal(camConverged({ cx: 100, cy: 200, s: 2.01 }, target), false); // > 0.2% rel
-  assert.equal(camConverged({ cx: 100, cy: 200, s: 2.0039 }, target), true); // within 0.2%
+  assert.equal(camConverged({ cx: 100, cy: 200, s: 2 }, target, geo), true);
+  assert.equal(camConverged({ cx: 100.2, cy: 200, s: 2 }, target, geo), true); // 0.4 px
+  assert.equal(camConverged({ cx: 100.4, cy: 200, s: 2 }, target, geo), false); // 0.8 px
+  assert.equal(camConverged({ cx: 100, cy: 200, s: 2.01 }, target, geo), false); // 2.5 edge px
+  assert.equal(camConverged({ cx: 100, cy: 200, s: 2.0002 }, target, geo), true); // 0.05 edge px
+  assert.equal(camConverged({ cx: 100, cy: 200, s: 2.0039 }, target, geo), false); // 0.97 edge px
 });
 
 // --- world-layer geometry (view arrow, death X, tracer rays) ----------------
@@ -8025,12 +8029,12 @@ test('radar device-px grid: a drift frame never snapshots; the snapshot waits fo
   r.destroy();
 });
 
-test('stepSmart snaps exactly onto the target once the remaining move is sub-pixel', (t) => {
+test('stepSmart settles inside the stop band, then holds bitwise still (no snap onto the target)', (t) => {
   const teardown = smartClock();
   t.after(teardown);
   headlessGlobals();
   const h = smartHarness();
-  const settled = h.at(300); // 100 eased draws: converged, and snapped
+  const settled = h.at(300); // 100 eased draws: the ease stopped inside the stop band
   // The same framed box the convergence pin uses (smartCamTarget, 800×600).
   const expected = smartCamTarget(
     { minX: 135, minY: 495, maxX: 495, maxY: 855 },
@@ -8038,15 +8042,14 @@ test('stepSmart snaps exactly onto the target once the remaining move is sub-pix
     600,
     { extW: 990, extH: 990 },
   );
-  assert.ok(Math.abs(settled.cx - expected.cx) < 1e-6, `centre lands on the target (${settled.cx} vs ${expected.cx})`);
-  assert.ok(Math.abs(settled.cy - expected.cy) < 1e-6, 'and the vertical centre');
-  assert.ok(Math.abs(settled.s - expected.s) < 1e-6 * expected.s, 'and the screen scale');
-  // Snapped means BITWISE still: another eased draw on the static target
-  // moves nothing, so the radar key holds.
+  // The deadband lands within 0.5 device px of the target (the stop band), not exactly on it.
+  assert.ok(camConverged(settled, expected, { cssW: 800, cssH: 600, dpr: 1 }), 'settled within the stop band');
+  // Held means BITWISE still: another eased draw on the static target moves nothing, so the
+  // radar key holds.
   const again = h.at(300, {}, 3);
-  assert.equal(again.cx, settled.cx, 'the snapped centre is bitwise stable');
-  assert.equal(again.cy, settled.cy, 'the snapped vertical centre is bitwise stable');
-  assert.equal(again.s, settled.s, 'the snapped scale is bitwise stable');
+  assert.equal(again.cx, settled.cx, 'the held centre is bitwise stable');
+  assert.equal(again.cy, settled.cy, 'the held vertical centre is bitwise stable');
+  assert.equal(again.s, settled.s, 'the held scale is bitwise stable');
 });
 
 test('radar prepared levels: built ONCE at high quality, then reused across pans and zooms', () => {
@@ -9166,14 +9169,15 @@ test("setCameraMode('smart') re-arms the ease — never snaps — and stepSmart 
     600,
     { extW: 990, extH: 990 },
   );
+  const geo = { cssW: 800, cssH: 600, dpr: 1 };
 
   assert.equal(
-    camConverged(armed, expected),
+    camConverged(armed, expected, geo),
     false,
     'right after the switch the view is NOT yet at the target — the mode re-arms the ease instead of snapping',
   );
   assert.ok(
-    camConverged(settled, expected),
+    camConverged(settled, expected, geo),
     'and the settle eases onto smartCamTarget of smartTarget’s box — stepSmart ran on every draw',
   );
   assert.ok(settled.cx < armed.cx - 50, 'the ease actually travelled toward the target (the center moved)');

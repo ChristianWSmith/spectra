@@ -248,8 +248,16 @@ const SMART_ZOOM_MIN = 0.08; // floor — a full-map spread must still fit;
 //                            // deliberately BELOW ZOOM_MIN (the manual
 //                            // zoom floor): on-screen beats tight here
 const SMART_ZOOM_MAX = 4; // cap — never tunnel-vision tighter than ~1/4 map
-const SMART_EPS_CENTER = 0.25; // img px — "converged" for the settle loop
-const SMART_EPS_ZOOM = 0.002; // relative zoom tolerance
+// Minimum-movement threshold (deadband) for the smart camera. The error is
+// always measured against the CURRENT target, every frame; the thresholds
+// only decide when the displayed camera starts or stops easing toward it.
+// Idle until the error exceeds RELEASE; then ease until it is within STOP;
+// then hold. Position is in device px (max axis error at the target scale);
+// zoom is in device px at the canvas edge (|dlog scale| × half-diagonal).
+const SMART_MOVE_POS_PX = 1; // device px — position error that starts an ease
+const SMART_STOP_POS_PX = 0.5; // device px — position error that ends an ease
+const SMART_MOVE_ZOOM_PX = 0.5; // device px at the canvas edge — zoom release
+const SMART_STOP_ZOOM_PX = 0.25; // device px at the canvas edge — zoom stop
 // --- Lingering-area OWN ends (smoke / fire) ----------------------------------
 // The demo's recorded end WINS per entity: world.js pairs the generic
 // smokegrenade_expired / inferno_expire rows with their start rows
@@ -782,15 +790,24 @@ export function easeValue(cur, target, dt, tau) {
   return cur + (target - cur) * k;
 }
 
-// camConverged — has the eased camera reached its target within the
-// center/zoom tolerances? Drives the renderer's settle loop (the ease
-// keeps running after a paused seek, where nothing else redraws).
-export function camConverged(cur, target) {
-  return (
-    Math.abs(cur.cx - target.cx) < SMART_EPS_CENTER &&
-    Math.abs(cur.cy - target.cy) < SMART_EPS_CENTER &&
-    Math.abs(cur.s - target.s) <= SMART_EPS_ZOOM * Math.max(target.s, 1e-9)
-  );
+// camErrPx — the camera's error against a target, in device px: { pos, zoom }.
+// pos = max(|dcx|, |dcy|) at the target's screen scale × dpr; zoom =
+// |dlog scale| × the canvas half-diagonal in device px (edge displacement).
+// geo = { cssW, cssH, dpr }.
+export function camErrPx(cur, target, geo) {
+  const dpr = geo.dpr > 0 ? geo.dpr : 1;
+  const halfDiagDev = (Math.hypot(geo.cssW, geo.cssH) / 2) * dpr;
+  const pos = Math.max(Math.abs(cur.cx - target.cx), Math.abs(cur.cy - target.cy)) * target.s * dpr;
+  const zoom =
+    Math.abs(Math.log(Math.max(cur.s, 1e-9)) - Math.log(Math.max(target.s, 1e-9))) * halfDiagDev;
+  return { pos, zoom };
+}
+
+// camConverged — is the camera settled at its target, i.e. within the STOP
+// band on both position and zoom? The convergence flag the renderer keeps.
+export function camConverged(cur, target, geo) {
+  const e = camErrPx(cur, target, geo);
+  return e.pos <= SMART_STOP_POS_PX && e.zoom <= SMART_STOP_ZOOM_PX;
 }
 
 // flightSplits — where a grenade THROW→DETONATE flight changes radar
@@ -1692,7 +1709,11 @@ export function createRenderer(
   const clocked = !!clock;
   // R3: true only while renderFrame() paints — draw() then never arms the settle rAF loop.
   let syncFrame = false;
-  let smartConverged = true;
+  // The deadband's hysteresis state: each group eases while true (from RELEASE until STOP) and
+  // holds while false. smartMoving = either group is easing, and it is what arms the settle loop.
+  let posEasing = false;
+  let zoomEasing = false;
+  let smartMoving = false;
   // The camera as of the LAST radar draw — drawRadar's motion signal for
   // the smoothing-quality policy (see drawRadar); null until the first
   // radar draw records it.
@@ -2416,7 +2437,6 @@ export function createRenderer(
     if (l === sideInsets.left && r === sideInsets.right) return;
     sideInsets.left = l;
     sideInsets.right = r;
-    if (camMode === 'smart') smartConverged = false;
     draw();
   }
 
@@ -2631,7 +2651,6 @@ export function createRenderer(
   // and the view's unmount). Ignored while a slot is followed (engine.setFollow wins).
   function setFollowPoint(fn) {
     followPoint = typeof fn === 'function' ? fn : null;
-    smartConverged = false;
     requestDraw();
   }
 
@@ -2643,7 +2662,10 @@ export function createRenderer(
     if (next === camMode) return;
     camMode = next;
     lastEaseT = 0;
-    if (next === 'smart') smartConverged = false;
+    if (next === 'smart') {
+      posEasing = false;
+      zoomEasing = false;
+    }
     else cancelEase();
     draw();
   }
@@ -2727,7 +2749,7 @@ export function createRenderer(
   function stepSmart(now) {
     const target = smartTarget();
     if (!target) {
-      smartConverged = true; // nothing to frame — hold the view
+      restSmart(); // nothing to frame — hold the view
       lastEaseT = now;
       return;
     }
@@ -2736,47 +2758,42 @@ export function createRenderer(
     let dt = lastEaseT ? (now - lastEaseT) / 1000 : SMART_DT_CLAMP;
     lastEaseT = now;
     dt = Math.max(0, Math.min(SMART_DT_CLAMP, dt));
-    cam.cx = easeValue(cam.cx, target.cx, dt, SMART_TAU_CENTER);
-    cam.cy = easeValue(cam.cy, target.cy, dt, SMART_TAU_CENTER);
-    const sCur = cam.fit * cam.zoom;
-    // Ease in SCREEN scale — that is what target.s is — and clamp there
-    // too: the smart bounds (and the manual zoom band) are about how much
-    // map fits the CANVAS, not about the fit-relative zoom ratio. Storing
-    // s/fit keeps every consumer (wheel, pan, smoke radii) on one scale.
-    const s = Math.max(
-      SMART_ZOOM_MIN,
-      Math.min(
-        ZOOM_MAX,
-        Math.exp(easeValue(Math.log(sCur), Math.log(target.s), dt, SMART_TAU_ZOOM)),
-      ),
-    );
-    cam.zoom = s / cam.fit;
-    // Snap-on-converge: once the remaining move is invisible — under a
-    // quarter DEVICE pixel at the canvas edge AND inside the zoom tolerance —
-    // land exactly on the target. Nothing visible jumps (the step is sub-
-    // pixel), but a paused or static view now holds bitwise-identical
-    // floats, so the radar layer's rounded key stops drifting and hits.
-    // Checked against the target, not against the previous frame, so a
-    // view that is still moving never snaps.
-    const dCx = Math.abs(cam.cx - target.cx);
-    const dCy = Math.abs(cam.cy - target.cy);
-    const dS = Math.abs(s - target.s);
-    const halfDiag = Math.hypot(cssW, cssH) / 2;
-    const snapPx = 0.25 / dpr; // css px
-    if (
-      dCx * target.s <= snapPx &&
-      dCy * target.s <= snapPx &&
-      dS * halfDiag <= snapPx &&
-      dS <= SMART_EPS_ZOOM * Math.max(target.s, 1e-9)
-    ) {
-      cam.cx = target.cx;
-      cam.cy = target.cy;
-      cam.zoom = target.s / cam.fit;
+    const geo = { cssW, cssH, dpr };
+    // The deadband decides only whether to ease this frame. The error is taken against the
+    // CURRENT target, so a group that holds still keeps tracking the target; nothing is banked.
+    const before = camErrPx({ cx: cam.cx, cy: cam.cy, s: cam.fit * cam.zoom }, target, geo);
+    if (!posEasing && before.pos > SMART_MOVE_POS_PX) posEasing = true;
+    if (!zoomEasing && before.zoom > SMART_MOVE_ZOOM_PX) zoomEasing = true;
+    if (posEasing) {
+      cam.cx = easeValue(cam.cx, target.cx, dt, SMART_TAU_CENTER);
+      cam.cy = easeValue(cam.cy, target.cy, dt, SMART_TAU_CENTER);
     }
-    smartConverged = camConverged(
-      { cx: cam.cx, cy: cam.cy, s: cam.fit * cam.zoom },
-      target,
-    );
+    if (zoomEasing) {
+      // Ease in SCREEN scale — that is what target.s is — and clamp there
+      // too: the smart bounds (and the manual zoom band) are about how much
+      // map fits the CANVAS, not about the fit-relative zoom ratio. Storing
+      // s/fit keeps every consumer (wheel, pan, smoke radii) on one scale.
+      const s = Math.max(
+        SMART_ZOOM_MIN,
+        Math.min(
+          ZOOM_MAX,
+          Math.exp(easeValue(Math.log(cam.fit * cam.zoom), Math.log(target.s), dt, SMART_TAU_ZOOM)),
+        ),
+      );
+      cam.zoom = s / cam.fit;
+    }
+    const after = camErrPx({ cx: cam.cx, cy: cam.cy, s: cam.fit * cam.zoom }, target, geo);
+    if (posEasing && after.pos <= SMART_STOP_POS_PX) posEasing = false;
+    if (zoomEasing && after.zoom <= SMART_STOP_ZOOM_PX) zoomEasing = false;
+    smartMoving = posEasing || zoomEasing;
+  }
+
+  // restSmart — the smart camera has no target to ease toward (or a point/follow owns it): both
+  // groups go idle, so the next target starts from the hysteresis band, not from a stale ease.
+  function restSmart() {
+    posEasing = false;
+    zoomEasing = false;
+    smartMoving = false;
   }
 
   // The settle loop: draw() arms it while the smart camera has not
@@ -2790,7 +2807,7 @@ export function createRenderer(
     const st = engine.state;
     if (st.followSlot != null) return; // follow owns the camera
     if (st.playing) {
-      if (!smartConverged) easeRaf = requestAnimationFrame(easeTick);
+      if (smartMoving) easeRaf = requestAnimationFrame(easeTick);
       return;
     }
     draw();
@@ -2848,7 +2865,7 @@ export function createRenderer(
   }
 
   // radarMoving — drawRadar's resample-quality motion signal: whether the
-  // camera moved beyond the settle tolerances (SMART_EPS_*) since the
+  // camera moved beyond the STOP band (SMART_STOP_*, device px) since the
   // PREVIOUS radar draw. READ-ONLY — drawRadar records camSeen itself
   // after painting — so the radar-cache key can ask the SAME question
   // before deciding hit/miss without changing the answer: one predicate,
@@ -2857,12 +2874,14 @@ export function createRenderer(
   // (null → not moving → paints at 'high', the one-frame-stale
   // initialisation the policy has always had).
   function radarMoving() {
-    return (
-      camSeen.cx != null &&
-      (Math.abs(cam.cx - camSeen.cx) > SMART_EPS_CENTER ||
-        Math.abs(cam.cy - camSeen.cy) > SMART_EPS_CENTER ||
-        Math.abs(cam.zoom - camSeen.zoom) > SMART_EPS_ZOOM * Math.max(camSeen.zoom, 1e-9))
+    if (camSeen.cx == null) return false;
+    const s = cam.fit * cam.zoom;
+    const e = camErrPx(
+      { cx: cam.cx, cy: cam.cy, s },
+      { cx: camSeen.cx, cy: camSeen.cy, s: cam.fit * camSeen.zoom },
+      { cssW, cssH, dpr },
     );
+    return e.pos > SMART_STOP_POS_PX || e.zoom > SMART_STOP_ZOOM_PX;
   }
 
   // radarLayerKey — the radar cache's key: every input the radar layer's
@@ -3010,8 +3029,8 @@ export function createRenderer(
     // manual pan/zoom) — the browser's best filter is the expensive
     // resample, so a moving view pays for it only while it is actually
     // moving. The signal is radarMoving() — the camera's own delta since
-    // the previous radar draw, held to the SAME tolerances camConverged
-    // declares a settle (SMART_EPS_*), so a converged smart camera — and
+    // the previous radar draw, held to the SAME stop band the deadband
+    // settles into (SMART_STOP_*), so a held smart camera — and
     // every paused frame — keeps 'high' exactly as before.
     const moving = radarMoving();
     camSeen.cx = cam.cx;
@@ -5190,9 +5209,7 @@ export function createRenderer(
   // the shared rAF draw (requestDraw), so every engine tick in one display
   // frame costs one HUD paint, and that paint shows the latest state.
   function setHud(payload) {
-    const band = smartHudTop();
     hud = payload || null;
-    if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
     requestDraw();
   }
 
@@ -5216,9 +5233,7 @@ export function createRenderer(
   // once at the new size), so this call skips its own draw — the dock
   // transition paints exactly once instead of once at the stale size.
   function setOverlaysVisible(on, paint = true) {
-    const band = smartHudTop();
     overlaysVisible = on !== false;
-    if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
     if (!paint || drawDirty) return; // the pending frame paints the burst's latest
     draw();
   }
@@ -5237,9 +5252,7 @@ export function createRenderer(
   // philosophy as TOP_LEFT_RESERVE_PX's fixed reservation).
   let overlayLayers = { hud: true, feed: true, chat: true };
   function setOverlayLayers(f) {
-    const band = smartHudTop();
     if (f) overlayLayers = { ...overlayLayers, ...f }; // spread-merge: one flag, whole triple pushed
-    if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
     if (drawDirty) return; // the pending frame paints the burst's latest
     draw();
   }
@@ -5908,13 +5921,13 @@ export function createRenderer(
     // resumes the moment follow releases).
     const fp = followPoint && st.followSlot == null ? followPoint(st.tick) : null;
     if (camMode === 'smart') {
-      if (fp) smartConverged = true; // the point owns the camera
+      if (fp) restSmart(); // the point owns the camera
       else if (st.followSlot == null && store && store.frames > 0) {
         // Under an export clock a draw that is not renderFrame's (a mode switch, a resize, a
         // deferred requestDraw) paints the camera as it stands: the ease steps only per exported
         // frame, so the camera never depends on how many draws ran between frames.
         if (!clocked || syncFrame) stepSmart(now);
-      } else smartConverged = true; // follow owns it / nothing to frame
+      } else restSmart(); // follow owns it / nothing to frame
     }
     // FOLLOW CAMERA — re-centred BEFORE the radar pass, never between the
     // radar and the entity passes: fit() (resize → reproject) teleports
@@ -6068,7 +6081,7 @@ export function createRenderer(
     // is the single arming point and it checks !easeRaf, so the engine's
     // per-frame draws while playing never double up with the loop. An export clock never arms
     // it: its eases come from renderFrame alone (see `clocked`).
-    if (!clocked && camMode === 'smart' && st.followSlot == null && !smartConverged && !easeRaf && !syncFrame) {
+    if (!clocked && camMode === 'smart' && st.followSlot == null && smartMoving && !easeRaf && !syncFrame) {
       easeRaf = requestAnimationFrame(easeTick);
     }
     if (postPaint) postPaint(ctx, { frame: st.frame, tick: st.tick, cssW, cssH, dpr });
