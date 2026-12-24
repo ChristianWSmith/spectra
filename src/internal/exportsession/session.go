@@ -451,12 +451,6 @@ func (s *session) awaitActive() error {
 	}
 }
 
-func (s *session) isTerminal() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.state.terminal()
-}
-
 // commitLocked closes the temp file and moves it to dest. Called with s.mu held.
 func (s *session) commitLocked(dest string) error {
 	if err := s.file.Sync(); err != nil {
