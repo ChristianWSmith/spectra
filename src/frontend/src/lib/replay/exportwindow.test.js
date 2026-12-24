@@ -256,6 +256,15 @@ test('a window that closes before its final report fails the job', async () => {
   assert.equal(h.store.value.status, 'error');
 });
 
+test('a window that closes before it reported a start ends the job cancelled: no export ran', async () => {
+  const h = awaiterHarness();
+  h.io.deliver(EVENT_WINDOW_CLOSED, null);
+  const out = await h.promise;
+  assert.equal(out.state, 'cancelled');
+  assert.equal(h.store.value.status, 'cancelled');
+  assert.equal(h.store.value.error || '', '');
+});
+
 test('Cancel before the window reported a start closes the window and ends cancelled, with no cancel event', async () => {
   const h = awaiterHarness();
   h.controller.abort();

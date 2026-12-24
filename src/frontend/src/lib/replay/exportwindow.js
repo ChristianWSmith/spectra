@@ -232,7 +232,9 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
     offs.push(io.on(EVENT_JOB, onSnapshot));
     offs.push(
       io.on(EVENT_WINDOW_CLOSED, () => {
-        if (cancelRequested) settle({ state: 'cancelled' });
+        // Before the window reported a start no export ran, so its close (the
+        // user's confirmed exit while the window loaded or waited) is a cancel.
+        if (cancelRequested || !started) settle({ state: 'cancelled' });
         else settle({ state: 'error', error: new Error('the export window closed before the export finished') });
       }),
     );
