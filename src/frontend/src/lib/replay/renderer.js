@@ -5157,17 +5157,17 @@ export function createRenderer(
   }
 
   // --- deferred draws (the scrub-drag coalescing) ----------------------------
-  // requestDraw marks the canvas dirty and schedules ONE rAF draw; while
-  // that mark is up, setHud stores its payload but SKIPS its synchronous
-  // draw (the rAF paints the latest engine state instead). Replay's
+  // requestDraw marks the canvas dirty and schedules ONE rAF draw. Replay's
   // onScrub marks BEFORE the seek, so a drag's whole input burst — each
   // event's synchronous onChange → setHud cascade — costs one draw per
-  // display frame instead of one per event. The engine state itself is
-  // still updated per event (seek semantics are untouched: engine.js),
-  // the flush lands on the NEXT frame (no added latency to the final
-  // position of a drag), and outside a burst nothing defers: every other
-  // setHud draws synchronously exactly as before, so the playing cadence
-  // is unchanged. destroy() cancels a pending flush.
+  // display frame instead of one per event. setHud also goes through
+  // requestDraw: every engine tick (playing or scrubbing) stores its
+  // payload and lands on the shared rAF, so the visible HUD paints at most
+  // once per display frame, with the latest state. The engine state itself
+  // is still updated per event (seek semantics are untouched: engine.js),
+  // and the flush lands on the NEXT frame. The export does not use setHud
+  // (its frames go through renderFrame, which paints synchronously).
+  // destroy() cancels a pending flush.
   let drawDirty = false;
   let drawRaf = 0;
 
@@ -5186,12 +5186,14 @@ export function createRenderer(
   // additive like the other setters (redraws on set). A null/absent
   // payload clears it: the renderer then draws the playback box (and no
   // kill feed) alone — the state before any view supplied a score line.
+  // The paint itself is coalesced: setHud stores the payload and schedules
+  // the shared rAF draw (requestDraw), so every engine tick in one display
+  // frame costs one HUD paint, and that paint shows the latest state.
   function setHud(payload) {
     const band = smartHudTop();
     hud = payload || null;
     if (smartHudTop() !== band && camMode === 'smart') smartConverged = false;
-    if (drawDirty) return; // the pending frame paints the burst's latest
-    draw();
+    requestDraw();
   }
 
   // setOverlaysVisible(on): the MASTER overlay gate — pushed by the

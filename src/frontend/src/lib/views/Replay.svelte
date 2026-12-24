@@ -3413,8 +3413,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
         camMode = following ? 'follow' : 'smart';
         renderer.setCameraMode('smart');
       }
-      // setHud carries the score/round payload AND redraws (one draw per
-      // engine change — it replaces the plain draw() that lived here).
+      // setHud carries the score/round payload AND schedules the HUD paint
+      // (coalesced by the renderer to one per display frame).
       probeTimed('onChange.hud', () => renderer.setHud(hudFor(st.tick)));
       // svelte.flush: the DOM patch Svelte schedules for this change. Queued
       // after the state writes above, so it runs once the flush has drained.
