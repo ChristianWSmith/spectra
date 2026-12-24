@@ -204,6 +204,11 @@ check('the label Video quality is gone', !$('.ev-row').some((r) => r.textContent
 check('encoder quality defaults to Best', field('Encoder quality')?.value === 'best', field('Encoder quality')?.value);
 check('encoder quality sits in Output, with two options Best and Faster', (() => { const sel = field('Encoder quality'); const grp = sel?.closest('fieldset'); const o = sel ? [...sel.options].map((x) => `${x.value}:${x.textContent.trim()}`).join(',') : ''; return grp?.querySelector('legend')?.textContent === 'Output' && o === 'best:Best,faster:Faster'; })(), String(field('Encoder quality')?.options && [...field('Encoder quality').options].map((x) => `${x.value}:${x.textContent.trim()}`)));
 check('resolution defaults to FHD (fhd)', field('Resolution')?.value === 'fhd');
+setSelect(field('Frame rate'), 90);
+await sleep();
+check('at 90 fps the bitrate labels follow the rate (FHD90: 9.3, 18.7, 37.3 Mbps)', (() => { const o = field('Bitrate')?.options; return !!o && [...o].map((x) => x.textContent.trim()).join('|') === 'Low (half) · 9.3 Mbps|Standard · 18.7 Mbps|High (double) · 37.3 Mbps'; })(), String(field('Bitrate')?.options && [...field('Bitrate').options].map((x) => x.textContent.trim())));
+setSelect(field('Frame rate'), 60);
+await sleep();
 check('start round defaults to the first counted round', field('Start round')?.value === '1', field('Start round')?.value);
 check('end round defaults to the last counted round', field('End round')?.value === '4', field('End round')?.value);
 check('the round lists offer only the counted rounds 1..4', field('Start round')?.options.length === 4 && field('End round')?.options.length === 4);
