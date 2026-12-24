@@ -371,3 +371,64 @@ test('a cue inside a skipped freeze span is dropped', async () => {
   const planes = await audio.render(block(0, 100));
   assert.ok(planes[0].every((v) => v === 0));
 });
+
+// The whole-match path end to end: the sidecar meta.json carries durationTicks,
+// getReplayMeta keeps it, exportAudioSettings turns it into matchEndTick, and the
+// voice windows of a span past the match end are never requested at or past the
+// end (so routeFetch's 400 "empty tick range" never fires). A getReplayMeta that
+// drops durationTicks fails this test with the 400 the user saw.
+test('voice: a whole-match export from the sidecar meta requests no window past the match end', async () => {
+  const { fetchVoicePCM } = await import('./audio.js');
+  const { getReplayMeta } = await import('../services.js');
+  const { exportAudioSettings } = await import('./exportHost.js');
+  const { defaultExportSettings } = await import('./exportSettings.js');
+  const MATCH_TICKS = 128;
+  const sid = '76561198000000001';
+  const sidecar = {
+    roster: [{ steamId: sid, name: 'p', side: 'CT', isBot: false }],
+    rounds: [],
+    players: [sid],
+    frames: 1200,
+    sampleRate: 16,
+    tickRate: TR,
+    durationTicks: MATCH_TICKS,
+    map: 'de_test',
+  };
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  const routed = routeFetch(urls);
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).endsWith('/meta')) {
+      // The Go sidecar writes steam ids as bare JSON numbers (uint64); fetchSidecarMeta quotes them.
+      const text = JSON.stringify(sidecar).replaceAll(`"${sid}"`, sid);
+      return { ok: true, status: 200, text: async () => text };
+    }
+    return routed(url, opts);
+  };
+  try {
+    const meta = await getReplayMeta('4242');
+    assert.equal(meta.durationTicks, MATCH_TICKS, 'the replay meta carries the sidecar durationTicks');
+    const settings = exportAudioSettings(defaultExportSettings({ players: [] }), {
+      rounds: [],
+      players: meta.players,
+      durationTicks: meta.durationTicks,
+    });
+    assert.equal(settings.matchEndTick, MATCH_TICKS);
+    const audio = createExportAudio({
+      matchId: '4242',
+      tickRate: TR,
+      cueInputs: {},
+      settings,
+      bank: bankOf({}),
+      rand: seeded(1),
+      fetchVoicePCM,
+    });
+    // A span that runs well past the match end (256 ticks of a 128-tick match).
+    await audio.render(block(0, 256));
+    const froms = urls.map((u) => Number(new URL(u, 'http://app.test').searchParams.get('fromTick')));
+    assert.ok(froms.length > 0, 'the voice windows before the end are requested');
+    for (const from of froms) assert.ok(from < MATCH_TICKS, `window from ${from} is before the match end`);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

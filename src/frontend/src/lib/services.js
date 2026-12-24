@@ -587,6 +587,9 @@ export async function getReplayMeta(id) {
   meta.frames = sc.frames;
   meta.sampleRate = sc.sampleRate;
   if (sc.tickRate > 0) meta.tickRate = sc.tickRate;
+  // The match timeline length (the voice clock's end): exportHost turns it into
+  // matchEndTick so no voice window is requested at or past the match end.
+  if (sc.durationTicks > 0) meta.durationTicks = Number(sc.durationTicks);
   meta.map = sc.map || '';
   meta.sideSwitches = sc.sideSwitches || 0;
   meta.teamNames = sc.teamNames || null;
