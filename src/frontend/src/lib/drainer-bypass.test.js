@@ -38,6 +38,9 @@ const ACTIONS = [
   'setMemoryHeadroom',
   // Export session control: create, finish and cancel an export session and its file (commands, like cancelJob).
   'startExport', 'finishExport', 'cancelExport',
+  // Two-window export bridge: opens and closes the export window, arms the main-window close guard,
+  // and passes job snapshots and cancel requests through the Go relay. Not a database read.
+  'exportWindowIO',
   'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAll',
   'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
