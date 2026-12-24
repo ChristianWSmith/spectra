@@ -38,10 +38,23 @@ func newManager(t *testing.T, b *budget.Budget, cfg Config) (*Manager, string) {
 	return m, dir
 }
 
-// waitActive blocks until the current session holds its token.
+// latest returns the session the manager started last.
+func latest(m *Manager) *session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var last *session
+	for _, s := range m.sessions {
+		if last == nil || s.order > last.order {
+			last = s
+		}
+	}
+	return last
+}
+
+// waitActive blocks until the latest session holds its token.
 func waitActive(t *testing.T, m *Manager) *session {
 	t.Helper()
-	s := m.cur
+	s := latest(m)
 	select {
 	case <-s.ready:
 	case <-time.After(5 * time.Second):
@@ -127,23 +140,99 @@ func TestExportChunkOrderAndBounds(t *testing.T) {
 	}
 }
 
-func TestExportSecondStartRefused(t *testing.T) {
+// Exports run in parallel: a second Start is accepted while the first is live.
+// With one budget token the second queues (StateQueued) and takes the token
+// when the first ends. Must-fail: a Start that refuses while another session is
+// live returns an error here.
+func TestExportSecondStartRunsInParallel(t *testing.T) {
 	m, _ := newManager(t, newBudget(t), Config{})
-	id, err := m.Start(testDest)
+	first, err := m.Start(testDest)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if _, err := m.Start(testDest); !errors.Is(err, ErrBusy) {
-		t.Fatalf("second Start while live: err = %v, want ErrBusy", err)
+	firstSess := waitActive(t, m)
+	second, err := m.Start(testDest)
+	if err != nil {
+		t.Fatalf("second Start while the first is live: err = %v, want accepted", err)
 	}
+	if first == second {
+		t.Fatalf("two sessions share id %q", first)
+	}
+	secondSess := latest(m)
+	waitState(t, secondSess, StateQueued)
 	if err := m.Cancel("not-a-session"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Cancel of unknown id: err = %v, want ErrNotFound", err)
 	}
-	if err := m.Cancel(id); err != nil {
+	if err := m.Cancel(first); err != nil {
 		t.Fatalf("Cancel: %v", err)
 	}
-	if _, err := m.Start(testDest); err != nil {
-		t.Fatalf("Start after the previous session ended: %v", err)
+	waitState(t, firstSess, StateCancelled)
+	select {
+	case <-secondSess.ready:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("queued session never took the token after the first ended")
+	}
+	if got := secondSess.state; got != StateActive {
+		t.Fatalf("second session state = %q, want %q", got, StateActive)
+	}
+	if err := m.Cancel(second); err != nil {
+		t.Fatalf("Cancel second: %v", err)
+	}
+}
+
+// CancelLive cancels only the session it names. Must-fail: a CancelLive that
+// ends the latest session instead cancels the wrong one here.
+func TestExportCancelLiveCancelsOnlyItsOwnSession(t *testing.T) {
+	b := newBudget(t)
+	m, _ := newManager(t, b, Config{})
+	a, err := m.Start(testDest)
+	if err != nil {
+		t.Fatalf("Start a: %v", err)
+	}
+	aSess := waitActive(t, m)
+	c, err := m.Start(testDest) // queued behind a
+	if err != nil {
+		t.Fatalf("Start c: %v", err)
+	}
+	cSess := latest(m)
+	waitState(t, cSess, StateQueued)
+	if !m.CancelLive(c) {
+		t.Fatalf("CancelLive(c) reported no cancel")
+	}
+	if got := aSess.state; got != StateActive {
+		t.Fatalf("CancelLive(c) disturbed session a: state %q", got)
+	}
+	if err := m.Append(a, 0, []byte("still running")); err != nil {
+		t.Fatalf("Append to a after cancelling c: %v", err)
+	}
+	if err := m.Cancel(a); err != nil {
+		t.Fatalf("Cancel a: %v", err)
+	}
+}
+
+// CancelJob cancels every live session of a job, and refuses a later Start for
+// that job (a start that raced the window's close), while another job's
+// session is untouched.
+func TestExportCancelJobEndsItsSessionsAndRefusesLaterStart(t *testing.T) {
+	b := newBudget(t)
+	m, _ := newManager(t, b, Config{})
+	if _, err := m.StartJob(testDest, "job-a"); err != nil {
+		t.Fatalf("StartJob a: %v", err)
+	}
+	aSess := waitActive(t, m)
+	if _, err := m.StartJob(testDest, "job-b"); err != nil {
+		t.Fatalf("StartJob b: %v", err)
+	}
+	bSess := latest(m)
+	if n := m.CancelJob("job-b"); n != 1 {
+		t.Fatalf("CancelJob(job-b) = %d, want 1", n)
+	}
+	waitState(t, bSess, StateCancelled)
+	if got := aSess.state; got != StateActive {
+		t.Fatalf("CancelJob(job-b) disturbed job-a: state %q", got)
+	}
+	if _, err := m.StartJob(testDest, "job-b"); !errors.Is(err, ErrClosed) {
+		t.Fatalf("StartJob after CancelJob: err = %v, want ErrClosed", err)
 	}
 }
 
@@ -321,7 +410,7 @@ func TestExportQueuedAbortLeaksNoToken(t *testing.T) {
 	if _, err := m.Start(testDest); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	s := m.cur
+	s := latest(m)
 	stop()
 	waitState(t, s, StateAborted)
 	b.Release() // the other job finishes; the aborted session must not have taken it
@@ -442,7 +531,7 @@ func TestExportProgressThrottle(t *testing.T) {
 func TestExportCancelLiveEndsActiveSession(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	if m.CancelLive() {
+	if m.CancelLive("none") {
 		t.Fatalf("CancelLive with no session reported a cancel")
 	}
 	if _, err := m.Start(testDest); err != nil {
@@ -452,7 +541,7 @@ func TestExportCancelLiveEndsActiveSession(t *testing.T) {
 	if err := m.Append(s.id, 0, []byte("partial")); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
-	if !m.CancelLive() {
+	if !m.CancelLive(s.id) {
 		t.Fatalf("CancelLive on an active session reported no cancel")
 	}
 	if exists(s.path) {
@@ -461,7 +550,7 @@ func TestExportCancelLiveEndsActiveSession(t *testing.T) {
 	if !tokenFree(b) {
 		t.Fatalf("token not released by CancelLive")
 	}
-	if m.CancelLive() {
+	if m.CancelLive(s.id) {
 		t.Fatalf("second CancelLive should be a no-op")
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
@@ -484,30 +573,30 @@ func TestExportCancelLiveLeavesFinishedSession(t *testing.T) {
 	if _, err := m.Finish(id, filepath.Join(t.TempDir(), "out.mp4")); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
-	if m.CancelLive() {
+	if m.CancelLive(id) {
 		t.Fatalf("CancelLive cancelled a finished session")
 	}
 }
 
-// A session closed before it started (queued behind another job's token, so it
-// never took one) is released by CancelLive: the next Start is accepted, not
-// refused as "another export is already running". Must-fail: if CancelLive
-// leaves the session registered as live, the second Start returns ErrBusy.
+// A session cancelled before it started (queued behind another job's token, so
+// it never took one) is released by CancelLive, and the next Start is accepted.
 func TestExportCancelLiveReleasesQueuedSessionForNextStart(t *testing.T) {
 	b := newBudget(t)
 	b.Acquire() // another job holds the only token, so the session stays queued
 	m, dir := newManager(t, b, Config{})
-	if _, err := m.Start(testDest); err != nil {
+	first, err := m.Start(testDest)
+	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if !m.CancelLive() {
+	if !m.CancelLive(first) {
 		t.Fatalf("CancelLive on a queued session reported no cancel")
 	}
-	if _, err := m.Start(testDest); err != nil {
+	second, err := m.Start(testDest)
+	if err != nil {
 		t.Fatalf("Start after CancelLive of a queued session: %v (want the session released)", err)
 	}
-	m.CancelLive() // the second session is queued too
-	b.Release() // the other job finishes
+	m.CancelLive(second) // the second session is queued too
+	b.Release()          // the other job finishes
 	if !tokenFree(b) {
 		t.Fatalf("token not free after both queued sessions were cancelled")
 	}

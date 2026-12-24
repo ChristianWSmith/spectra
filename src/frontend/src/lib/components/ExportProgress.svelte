@@ -30,7 +30,8 @@
   onMount(() => {
     unsubscribeProgress = onEvent('spectra:export-progress', applyExportProgress);
     unsubscribeClose = onEvent(EVENT_WINDOW_CLOSE_REQUEST, (req) => {
-      if (req && req.target === 'export') askExit();
+      // Every export window hears the request; only this window's job asks.
+      if (req && req.target === 'export' && req.jobId === ownJobId) askExit();
     });
   });
   onDestroy(() => {
@@ -41,9 +42,11 @@
   // A window opened for a job (its route carries the request) holds that job from
   // the moment it opens: the panel shows and the close is asked for until the job's
   // final result is shown. Without a request, only a running job needs agreement.
-  const requested = typeof location !== 'undefined' && readExportWindowRequest(location.hash, { isDestination: isExportDestination }) !== null;
+  const request = typeof location !== 'undefined' ? readExportWindowRequest(location.hash, { isDestination: isExportDestination }) : null;
+  const requested = request !== null;
+  const ownJobId = request ? request.jobId : '';
   const job = $derived($exportJob);
-  const active = $derived(['waiting', 'saving', 'rendering', 'finishing', 'cancelling'].includes(job.status));
+  const active = $derived(['queued', 'waiting', 'saving', 'rendering', 'finishing', 'cancelling'].includes(job.status));
   const final = $derived(['done', 'cancelled', 'error'].includes(job.status));
   const needsAgreement = $derived(requested ? !final : active);
   const visible = $derived(requested || job.status !== 'idle');
@@ -61,6 +64,8 @@
     switch (job.status) {
       case 'waiting':
         return S.exportVideo.analysisWaiting;
+      case 'queued':
+        return S.exportVideo.jobQueued;
       case 'idle':
       case 'saving':
         return S.exportVideo.jobStarting;
@@ -94,7 +99,7 @@
     asking = true;
     try {
       if (!needsAgreement) {
-        await exitExportWindow(exportWindowIO);
+        await exitExportWindow(exportWindowIO, ownJobId);
         return;
       }
       const ok = await confirm?.ask({
@@ -105,7 +110,7 @@
         compact: true,
       });
       if (!ok) return;
-      await exitExportWindow(exportWindowIO);
+      await exitExportWindow(exportWindowIO, ownJobId);
     } catch (err) {
       console.error('export window: the exit could not complete', err);
     } finally {

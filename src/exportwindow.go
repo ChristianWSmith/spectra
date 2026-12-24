@@ -37,18 +37,29 @@ const eventExportWindowClosed = "spectra:export-window-closed"
 // The frontend asks the user, then confirms the close (ExportService).
 const eventWindowCloseRequest = "spectra:window-close-request"
 
-// windowCloseRequest is the payload of eventWindowCloseRequest: "main" or "export".
+// windowCloseRequest is the payload of eventWindowCloseRequest: "main", or
+// "export" with the JobID of the export window that must confirm its close.
 type windowCloseRequest struct {
 	Target string `json:"target"`
+	JobID  string `json:"jobId,omitempty"`
+}
+
+// eventExportWindowClosedPayload is the payload of eventExportWindowClosed: the
+// job whose window closed, so only that job ends.
+type eventExportWindowClosedPayload struct {
+	JobID string `json:"jobId"`
 }
 
 // closeTrap holds a window's close while it is armed, and asks the frontend
 // first. confirm lets the next close through. An armed trap refuses a close
-// the user has not confirmed; a disarmed one lets every close through.
+// the user has not confirmed; a disarmed one lets every close through. A trap
+// is also armed while any holder (hold) claims it, so the main window stays
+// guarded until the last export that claimed it ends (a refcount by job).
 type closeTrap struct {
 	mu    sync.Mutex
 	armed bool
 	allow bool
+	holds map[string]bool
 }
 
 func newCloseTrap(armed bool) *closeTrap { return &closeTrap{armed: armed} }
@@ -61,6 +72,24 @@ func (t *closeTrap) arm(on bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.armed = on
+}
+
+// hold sets (on) or clears one holder's claim on the trap. The trap is armed
+// while at least one claim is held. A nil trap does nothing.
+func (t *closeTrap) hold(key string, on bool) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if on {
+		if t.holds == nil {
+			t.holds = make(map[string]bool)
+		}
+		t.holds[key] = true
+		return
+	}
+	delete(t.holds, key)
 }
 
 // confirm lets the next close through. A nil trap does nothing.
@@ -81,7 +110,7 @@ func (t *closeTrap) mayClose() bool {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.armed || t.allow {
+	if (!t.armed && len(t.holds) == 0) || t.allow {
 		t.allow = false
 		return true
 	}
@@ -100,6 +129,7 @@ const (
 
 var (
 	errExportWindowOpen  = errors.New("export window: already open")
+	errExportWindowJob   = errors.New("export window: no job")
 	errExportWindowRoute = errors.New("export window: the route is not a replay route")
 	errExportWindowHash  = errors.New("export window: the route has control bytes")
 	errExportWindowMake  = errors.New("export window: could not be created")
@@ -108,50 +138,56 @@ var (
 // exportCanceller is the part of the export session manager the window host
 // uses. *exportsession.Manager satisfies it.
 type exportCanceller interface {
-	CancelLive() bool
+	CancelJob(jobID string) int
 }
 
-// exportWindowFactory creates the export window at url and reports its close
-// through onClosed. It returns the function that closes the window. Production
-// wraps the Wails window; tests pass a fake.
-type exportWindowFactory func(url string, onClosed func()) (closeWindow func(), err error)
+// exportWindowFactory creates the export window for jobID at url, with its own
+// close trap, and reports its close through onClosed. It returns the function
+// that closes the window. Production wraps the Wails window; tests pass a fake.
+type exportWindowFactory func(url, jobID string, trap *closeTrap, onClosed func()) (closeWindow func(), err error)
 
-// exportWindowHost owns the one export window of the process.
+// exportWindowRec is one export window of the host: its generation (so a stale
+// close cannot clear a newer window), its own close trap, and the close function
+// once the window exists.
+type exportWindowRec struct {
+	gen   uint64
+	trap  *closeTrap
+	close func()
+}
+
+// exportWindowHost owns the export windows: one per job, each with its own close
+// trap, keyed by job id.
 type exportWindowHost struct {
 	create exportWindowFactory // nil: unavailable (no export manager)
 	cancel exportCanceller     // nil: nothing to cancel
 	emit   func(name string, data any)
 
-	trap  *closeTrap // holds the export window's close until the frontend confirms
-	mu    sync.Mutex
-	gen   uint64 // bumps on every Open, so a stale close cannot clear a newer window
-	open  bool   // a window is open or being created
-	close func() // closes the open window; nil until created
+	mu      sync.Mutex
+	gen     uint64                      // bumps on every Open
+	windows map[string]*exportWindowRec // by job id; a window being created is present too
 }
 
 // newExportWindowHost builds the host for app. A nil mgr (the export directory
 // could not be created) makes every Open answer unavailable.
 func newExportWindowHost(app *application.App, mgr *exportsession.Manager) *exportWindowHost {
-	h := &exportWindowHost{}
+	h := &exportWindowHost{windows: make(map[string]*exportWindowRec)}
 	if app == nil {
 		return h
 	}
 	h.emit = func(name string, data any) { app.Event.Emit(name, data) }
 	if mgr != nil {
 		h.cancel = mgr
-		h.trap = newCloseTrap(true)
-		h.create = appExportWindowFactory(app, h.trap, func() {
-			h.emit(eventWindowCloseRequest, windowCloseRequest{Target: "export"})
-		})
+		h.create = appExportWindowFactory(app)
 	}
 	return h
 }
 
-// Open creates the export window at the replay route hash (for example
-// "#/replay/4?exportwin=1&req=..."). It refuses while another export window is
-// open, and a route that is not a replay route. A creation failure is returned
-// and leaves no window open, so the caller can fall back to the in-window export.
-func (h *exportWindowHost) Open(hash string) error {
+// Open creates the export window for jobID at the replay route hash (for
+// example "#/replay/4?exportwin=1&req=..."). Each job has its own window, so
+// Open refuses only a second window for the same job, and a route that is not a
+// replay route. A creation failure is returned and leaves no window open, so the
+// caller can fall back to the in-window export.
+func (h *exportWindowHost) Open(hash, jobID string) error {
 	if h.create == nil {
 		return errExportUnavailable
 	}
@@ -162,73 +198,94 @@ func (h *exportWindowHost) Open(hash string) error {
 	if url == "/" {
 		return errExportWindowHash
 	}
+	if jobID == "" {
+		return errExportWindowJob
+	}
 	h.mu.Lock()
-	if h.open {
+	if _, ok := h.windows[jobID]; ok {
 		h.mu.Unlock()
 		return errExportWindowOpen
 	}
-	h.open = true
 	h.gen++
-	gen := h.gen
+	rec := &exportWindowRec{gen: h.gen, trap: newCloseTrap(true)}
+	h.windows[jobID] = rec
 	h.mu.Unlock()
 
-	closeWindow, err := h.create(url, func() { h.onClosed(gen) })
+	closeWindow, err := h.create(url, jobID, rec.trap, func() { h.onClosed(jobID, rec.gen) })
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err != nil {
-		if h.gen == gen {
-			h.open = false
+		if h.windows[jobID] == rec {
+			delete(h.windows, jobID)
 		}
 		return fmt.Errorf("%w: %w", errExportWindowMake, err)
 	}
-	if h.gen == gen && h.open {
-		h.close = closeWindow
+	if h.windows[jobID] == rec {
+		rec.close = closeWindow
 	}
 	return nil
 }
 
-// Close closes the export window if one is open. It is idempotent: the close
-// hook (onClosed) does the bookkeeping, so Close only asks the window to go. The
-// close is confirmed, so the trap lets it through: the frontend has already
-// asked the user (or the job is over), and the main window's close relies on it.
-func (h *exportWindowHost) Close() error {
+// Close closes the export window of jobID if one is open. It is idempotent: the
+// close hook (onClosed) does the bookkeeping. The close is confirmed, so the
+// trap lets it through: the frontend has already asked the user (or the job is
+// over).
+func (h *exportWindowHost) Close(jobID string) error {
 	h.mu.Lock()
-	fn := h.close
-	h.close = nil
+	rec := h.windows[jobID]
+	var fn func()
+	if rec != nil {
+		fn = rec.close
+		rec.close = nil
+	}
 	h.mu.Unlock()
 	if fn != nil {
-		h.trap.confirm()
+		rec.trap.confirm()
 		fn()
 	}
 	return nil
 }
 
-// onClosed runs when the export window of generation gen closes, however it
-// closes: the user, the job's own close, or the main window quitting. A running
-// export ends here (CancelLive: temp file removed, token released), and the
-// frontend hears the close.
-func (h *exportWindowHost) onClosed(gen uint64) {
+// CloseAll closes every open export window. The main window's quit uses it: the
+// framework quits on the last window's close, so the export windows go too.
+func (h *exportWindowHost) CloseAll() error {
 	h.mu.Lock()
-	if h.gen == gen {
-		h.open = false
-		h.close = nil
+	ids := make([]string, 0, len(h.windows))
+	for id := range h.windows {
+		ids = append(ids, id)
+	}
+	h.mu.Unlock()
+	for _, id := range ids {
+		_ = h.Close(id)
+	}
+	return nil
+}
+
+// onClosed runs when the export window of jobID, generation gen, closes, however
+// it closes: the user, the job's own close, or the main window quitting. The job's
+// running export ends here (CancelJob: temp files removed, tokens released, and no
+// later session for the job), and the frontend hears the close with the job id.
+func (h *exportWindowHost) onClosed(jobID string, gen uint64) {
+	h.mu.Lock()
+	if rec := h.windows[jobID]; rec != nil && rec.gen == gen {
+		delete(h.windows, jobID)
 	}
 	h.mu.Unlock()
 	if h.cancel != nil {
-		h.cancel.CancelLive()
+		h.cancel.CancelJob(jobID)
 	}
 	if h.emit != nil {
-		h.emit(eventExportWindowClosed, nil)
+		h.emit(eventExportWindowClosed, eventExportWindowClosedPayload{JobID: jobID})
 	}
 }
 
 // appExportWindowFactory is the production factory: a Wails window, created on
 // the UI thread, with no quit gate (the main window's close hook is the only
 // one that asks the gate; closing this window must not run the quit path). A
-// close the trap holds is refused and askClose is called instead; the frontend
-// then asks the user and confirms the close.
-func appExportWindowFactory(app *application.App, trap *closeTrap, askClose func()) exportWindowFactory {
-	return func(url string, onClosed func()) (func(), error) {
+// close the window's trap holds is refused and the frontend is asked, with the
+// job id, so only that job's window asks the user; it then confirms the close.
+func appExportWindowFactory(app *application.App) exportWindowFactory {
+	return func(url, jobID string, trap *closeTrap, onClosed func()) (func(), error) {
 		var (
 			w      *application.WebviewWindow
 			makErr error
@@ -256,7 +313,7 @@ func appExportWindowFactory(app *application.App, trap *closeTrap, askClose func
 			w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 				if !trap.mayClose() {
 					e.Cancel()
-					askClose()
+					app.Event.Emit(eventWindowCloseRequest, windowCloseRequest{Target: "export", JobID: jobID})
 					return
 				}
 				onClosed()

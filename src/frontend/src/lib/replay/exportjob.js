@@ -1,9 +1,9 @@
-// exportjob — the one live "Export video" job the app shows. A plain-JS module
-// (no runes, no services.js import, so node --test can load it): it owns the
-// job's state store, starts one export at a time, and forwards the Go side's
-// spectra:export-progress reports into the store. The panel
-// (components/ExportProgress.svelte) reads the store and offers Cancel; the App
-// shell mounts the panel, so the job stays visible on any view.
+// exportjob — the "Export video" jobs this window runs. A plain-JS module (no
+// runes, no services.js import, so node --test can load it): it owns the job
+// state store, starts jobs (any number at once, each keyed by its job id), and
+// forwards the Go side's spectra:export-progress reports to the job they belong
+// to. The export window's panel (components/ExportProgress.svelte) reads the
+// store and offers Cancel. A job waiting for a free export slot reads 'queued'.
 //
 // Two places a job can run:
 //   - this window (startVideoExportJob with no exportWindow option): the export
@@ -71,7 +71,26 @@ const IDLE = Object.freeze({
 
 export const exportJob = createStore(IDLE);
 
-let live = null; // { controller, id } while a job runs
+// The jobs this window is running, by job id: { key, controller, id } each. Several
+// can run at once; each export reserves its own budget token in Go, and a job
+// that has to wait for one reads 'queued'.
+const live = new Map();
+
+// activeJobs: the ids of the live jobs, for the main window's close guard
+// (components/ExportCloseTrap.svelte holds one claim per job).
+export const activeJobs = createStore([]);
+
+function addLive(key, controller) {
+  const entry = { key, controller, id: '' };
+  live.set(key, entry);
+  activeJobs.set([...live.keys()]);
+  return entry;
+}
+
+function removeLive(key) {
+  live.delete(key);
+  activeJobs.set([...live.keys()]);
+}
 
 function patch(p) {
   exportJob.update((s) => ({ ...s, ...p }));
@@ -96,7 +115,8 @@ function finishStatus(out) {
 // runLocal(args, controller, chooseDest) — the export in this window: the frame
 // loop (runVideoExport) with the job store wired to it. Resolves the driver's
 // outcome, or { state: 'error', error } when it fails.
-function runLocal(args, controller, chooseDest) {
+function runLocal(args, entry, chooseDest) {
+  const { key, controller } = entry;
   const transport = {
     ...args.transport,
     // The session is complete on the driver's side; the Go side writes the file now.
@@ -112,8 +132,19 @@ function runLocal(args, controller, chooseDest) {
     signal: controller.signal,
     chooseDest,
     onSession: (id) => {
-      if (live) live.id = id;
-      patch({ status: 'rendering', id, startedAt: Date.now() });
+      entry.id = id;
+      // A session that is still waiting for a token keeps the 'queued' status; the
+      // Go progress report moves it on when the token is granted.
+      exportJob.update((st) =>
+        st.jobId !== key
+          ? st
+          : {
+              ...st,
+              id,
+              status: st.status === 'queued' ? 'queued' : 'rendering',
+              startedAt: st.status === 'queued' ? st.startedAt : Date.now(),
+            },
+      );
     },
     // A pending cancel keeps its status; progress only moves a saving job on.
     onProgress: ({ frame, frameCount }) =>
@@ -130,13 +161,13 @@ function runLocal(args, controller, chooseDest) {
       return { state: 'error', error: err };
     })
     .finally(() => {
-      live = null;
+      removeLive(key);
     });
 }
 
 // startVideoExportJob(args, opts?) — args as runVideoExport, minus signal, onProgress
-// and onSession (the job wires them). Returns { promise, cancel } or throws when a
-// job is already running (one export at a time, across both windows).
+// and onSession (the job wires them). Returns { promise, cancel }. Jobs run in
+// parallel: a job never refuses because another is running.
 //   opts?.exportWindow  the window bridge (services.js exportWindowIO). When set,
 //                       the export runs in the export window, and falls back to
 //                       this window if the window cannot open.
@@ -144,12 +175,11 @@ function runLocal(args, controller, chooseDest) {
 //   opts?.analysisGate  the fallback's wait for the analysis (the window path waits in the window).
 //   opts?.dest          a destination already chosen (the probe): no save dialog.
 export function startVideoExportJob(args, opts = null) {
-  if (live) throw new Error('an export is already running');
   if (opts && opts.exportWindow) return startInExportWindow(args, opts);
-  const controller = new AbortController();
-  live = { controller, id: '' };
-  exportJob.set({ ...IDLE, status: 'saving', jobId: args.jobId || '' });
-  const promise = runLocal(args, controller, async (defaultName) => {
+  const key = args.jobId || newJobId();
+  const entry = addLive(key, new AbortController());
+  exportJob.set({ ...IDLE, status: 'saving', jobId: key });
+  const promise = runLocal({ ...args, jobId: key }, entry, async (defaultName) => {
     const dest = await args.chooseDest(defaultName);
     if (!dest) {
       // The dialog cancelled or refused: nothing started, nothing to show.
@@ -172,21 +202,19 @@ export function startVideoExportJob(args, opts = null) {
 // the job idle again: the export starts), or cancelVideoExport aborts the wait
 // (resolves false: nothing starts). jobId tags the waiting snapshot for the first
 // window. base carries the job's dest and settings, which the panel shows while it waits.
-// Throws when a job is already running, as startVideoExportJob does.
 export function holdForAnalysis(gate, jobId = '', base = {}) {
   if (gate.settled) return Promise.resolve(true);
-  if (live) throw new Error('an export is already running');
-  const controller = new AbortController();
-  live = { controller, id: '' };
-  exportJob.set({ ...IDLE, ...base, status: 'waiting', jobId });
-  return gate.wait(controller.signal).then(
+  const key = jobId || newJobId();
+  const entry = addLive(key, new AbortController());
+  exportJob.set({ ...IDLE, ...base, status: 'waiting', jobId: key });
+  return gate.wait(entry.controller.signal).then(
     () => {
-      live = null;
+      removeLive(key);
       exportJob.set(IDLE); // the start that follows sets saving; the hold leaves no waiting state
       return true;
     },
     (err) => {
-      live = null;
+      removeLive(key);
       if (err && err.name === 'AbortError') {
         exportJob.set(IDLE);
         return false;
@@ -198,9 +226,9 @@ export function holdForAnalysis(gate, jobId = '', base = {}) {
 
 // startInExportWindow(args, opts) — the two-window job, first-window side.
 function startInExportWindow(args, opts) {
-  const controller = new AbortController();
   const jobId = newJobId();
-  live = { controller, id: '' };
+  const entry = addLive(jobId, new AbortController());
+  const controller = entry.controller;
   exportJob.set({ ...IDLE, status: 'saving', jobId });
   const io = opts.exportWindow;
   const promise = (async () => {
@@ -228,6 +256,7 @@ function startInExportWindow(args, opts) {
           dest,
           tickSpan: args.tickSpan ?? null,
         }),
+        jobId,
       );
     } catch {
       opened = false;
@@ -244,7 +273,7 @@ function startInExportWindow(args, opts) {
           return { state: 'cancelled' };
         }
       }
-      return runLocal(args, controller, async () => dest);
+      return runLocal({ ...args, jobId }, entry, async () => dest);
     }
     return awaitExportWindowJob({
       jobId,
@@ -252,7 +281,7 @@ function startInExportWindow(args, opts) {
       io,
       patch,
       onSession: (id) => {
-        if (live) live.id = id;
+        entry.id = id;
       },
       startTimeoutMs: opts.startTimeoutMs ?? START_TIMEOUT_MS,
     });
@@ -262,7 +291,7 @@ function startInExportWindow(args, opts) {
       return { state: 'error', error: err };
     })
     .finally(() => {
-      live = null;
+      removeLive(jobId);
     });
   return {
     promise,
@@ -348,23 +377,23 @@ export function runInExportWindow(args, { jobId, dest, io, gate = null }) {
   };
 }
 
-// exitExportWindow(io) — the export window's exit, once the user has agreed to it
+// exitExportWindow(io, jobId) — the export window's exit, once the user has agreed to it
 // (or no job needs agreement). A running job is cancelled, then the window closes
 // after the job's final report has left. Closing the window is the only way out:
 // the Go close trap refuses every other close.
-export async function exitExportWindow(io) {
-  if (live) cancelVideoExport();
+export async function exitExportWindow(io, jobId = '') {
+  if (live.size) cancelVideoExport();
   if (windowReport) await windowReport;
-  await io.close();
+  await io.close(jobId);
 }
 
-// cancelVideoExport() — aborts the running job. The driver cancels the session
-// (CancelExport) and the store moves to cancelled. In the export window the abort
-// comes from the first window's Cancel event. No-op when nothing runs.
+// cancelVideoExport() — aborts the running jobs of this window (one in the export
+// window; every job when the main window's close is confirmed). The driver cancels
+// each session (CancelExport) and the store moves to cancelled. No-op when nothing runs.
 export function cancelVideoExport() {
-  if (!live) return;
+  if (!live.size) return;
   patch({ status: 'cancelling' });
-  live.controller.abort();
+  for (const entry of live.values()) entry.controller.abort();
 }
 
 // cancelJobAtFrame(n) — dev-only (the export probe's cancelAfterFrames): cancels
@@ -381,14 +410,26 @@ export function cancelJobAtFrame(n) {
 }
 
 // applyExportProgress(payload) — the Go side's spectra:export-progress report
-// {id, state, bytes, chunks, final}. Only the live session's reports apply.
+// {id, jobId, state, bytes, chunks, final}. Only reports of a live job this window
+// shows apply. A 'queued' report (the session waits for a budget token) reads
+// 'queued'; the 'active' report that follows moves it to rendering.
 export function applyExportProgress(payload) {
-  if (!payload || !live || payload.id !== live.id) return;
-  patch({ bytes: payload.bytes ?? 0, chunks: payload.chunks ?? 0 });
+  if (!payload || !payload.jobId || !live.has(payload.jobId)) return;
+  exportJob.update((st) => {
+    if (st.jobId !== payload.jobId) return st;
+    const next = { ...st, bytes: payload.bytes ?? 0, chunks: payload.chunks ?? 0 };
+    if (payload.state === 'queued' && ['saving', 'queued', 'rendering'].includes(st.status)) {
+      next.status = 'queued';
+    } else if (payload.state === 'active' && st.status === 'queued') {
+      next.status = 'rendering';
+      next.startedAt = Date.now();
+    }
+    return next;
+  });
 }
 
 // dismissExportJob() — hides a finished, cancelled or failed job's panel.
 export function dismissExportJob() {
-  if (live) return;
+  if (live.size) return;
   exportJob.set(IDLE);
 }

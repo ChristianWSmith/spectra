@@ -294,6 +294,7 @@ export async function runVideoExport({
   readCssVar = defaultReadCssVar,
   loadCardIcons = loadExportCardIcons,
   tickSpan = null,
+  jobId = '',
 }) {
   const errors = validateExportSettings(settings, { rounds: replay.rounds, players: replay.players });
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
@@ -391,7 +392,7 @@ export async function runVideoExport({
 
     const wrapped = {
       start: async () => {
-        const id = await transport.start(dest);
+        const id = await transport.start(dest, jobId);
         if (onSession) onSession(id);
         return id;
       },

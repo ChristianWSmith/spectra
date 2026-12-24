@@ -6,11 +6,13 @@
   import { onMount, onDestroy } from 'svelte';
   import * as S from '../strings/index.js';
   import { onEvent, exportWindowIO } from '../services.js';
-  import { exportJob, cancelVideoExport } from '../replay/exportjob.js';
+  import { activeJobs, cancelVideoExport } from '../replay/exportjob.js';
   import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
 
-  const active = $derived(['waiting', 'saving', 'rendering', 'finishing', 'cancelling'].includes($exportJob.status));
+  // One claim on the main window's close trap per live job: the trap stays armed
+  // while any export runs, and is released only when the last one ends.
+  let held = new Set();
 
   let confirm = $state(null);
   let asking = false;
@@ -21,18 +23,23 @@
     });
   });
 
-  // The trap is armed for the duration of the job: a finished job disarms it.
-  $effect(() => {
-    const on = active;
+  // The trap is armed for the duration of each job: a job that starts claims it,
+  // and a job that ends releases its claim.
+  function setClaim(jobId, on) {
     Promise.resolve()
-      .then(() => exportWindowIO.setMainCloseGuard(on))
+      .then(() => exportWindowIO.setMainCloseGuard(jobId, on))
       .catch((err) => console.error('the export close trap could not be set', err));
+  }
+  $effect(() => {
+    const now = new Set($activeJobs);
+    for (const id of now) if (!held.has(id)) setClaim(id, true);
+    for (const id of held) if (!now.has(id)) setClaim(id, false);
+    held = now;
   });
   onDestroy(() => {
     unsubscribe();
-    Promise.resolve()
-      .then(() => exportWindowIO.setMainCloseGuard(false))
-      .catch(() => {});
+    for (const id of held) setClaim(id, false);
+    held = new Set();
   });
 
   async function askClose() {

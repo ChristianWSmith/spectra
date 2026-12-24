@@ -77,6 +77,8 @@ export const exportVideo = {
   // The export window's panel (components/ExportProgress.svelte). The main window shows none.
   jobRegionLabel: 'Video export progress',
   jobStarting: 'Starting the export…',
+  // Shown while the export waits for a free budget token (another export is rendering).
+  jobQueued: 'Waiting for a free export slot. The export starts when one is free.',
   jobFormat: '{width}x{height} at {fps} fps',
   jobRemainingEstimating: 'Estimating time left…',
   jobRemaining: '{time} left',
