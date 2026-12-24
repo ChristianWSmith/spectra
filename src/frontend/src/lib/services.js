@@ -1935,6 +1935,12 @@ export const exportWindowIO = {
   emit: (name, data) => Events.Emit(name, data),
   on: (name, callback) => Events.On(name, (ev) => callback(ev && ev.data)),
   closeSelf: () => Window.Close(),
+  // The job state through the Go relay (exportrelay.go). Calls, not events: the
+  // events above can be missed by the other window.
+  publish: (snap) => ExportService.PublishExportJob(snap),
+  read: (jobId) => ExportService.ExportJob(jobId),
+  requestCancel: (jobId) => ExportService.RequestExportJobCancel(jobId),
+  cancelRequested: (jobId) => ExportService.ExportJobCancelRequested(jobId),
 };
 
 // --- KVStore prefs --------------------------------------------------------------

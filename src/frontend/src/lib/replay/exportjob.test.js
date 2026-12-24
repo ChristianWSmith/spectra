@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, cancelJobAtFrame } =
+const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, cancelJobAtFrame, watchRelayCancel } =
   await import('./exportjob.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 const { readExportWindowRequest, EVENT_JOB, EVENT_CANCEL, EVENT_WINDOW_CLOSED, EVENT_PROGRESS } = await import('./exportwindow.js');
@@ -268,6 +268,17 @@ function fakeBridge({ openError = null } = {}) {
     emits: [],
     closes: 0,
     closeSelfCalls: 0,
+    published: [], // snapshots the export window published to the relay
+    cancelAsked: false, // the relay's cancel request for the job
+    cancelRequests: [],
+    publish: async (snap) => {
+      b.published.push(snap);
+    },
+    read: async () => ({}),
+    requestCancel: async (jobId) => {
+      b.cancelRequests.push(jobId);
+    },
+    cancelRequested: async () => b.cancelAsked,
     open: async (hash) => {
       b.hashes.push(hash);
       if (openError) throw openError;
@@ -447,4 +458,20 @@ test('cancelJobAtFrame cancels the local job once it has rendered the given fram
   assert.equal(out.state, 'cancelled');
   assert.equal(renders.length, 3, 'the frame loop stopped at the requested frame');
   assert.equal(state().status, 'cancelled');
+});
+
+// watchRelayCancel: the export window's poll of the relay. The cancel is seen on a
+// later poll, and only once, and stopping the poll ends it.
+test('watchRelayCancel calls onCancel once when the relay carries a cancel request, and stops when told', async () => {
+  const bridge = fakeBridge();
+  let calls = 0;
+  const stop = watchRelayCancel(bridge, 'job-r', () => {
+    calls += 1;
+  }, 10);
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(calls, 0, 'no cancel is requested yet');
+  bridge.cancelAsked = true;
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(calls, 1, 'the request is seen once');
+  stop();
 });

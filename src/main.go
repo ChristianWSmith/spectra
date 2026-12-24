@@ -385,10 +385,14 @@ func main() {
 	// for its whole life (heavy work, exportsession). Progress goes out on its
 	// own event. A failure to create the directory leaves exports nil and the
 	// export surface answers "unavailable"; the rest of the app is unaffected.
+	exportRelay := newExportRelay()
 	exportMgr, err := exportsession.NewManager(context.Background(), exportsession.Config{
-		Dir:      filepath.Join(data.RootDir(), "export"),
-		Budget:   b,
-		Progress: func(p exportsession.Progress) { app.Event.Emit(eventExportProgress, p) },
+		Dir:    filepath.Join(data.RootDir(), "export"),
+		Budget: b,
+		Progress: func(p exportsession.Progress) {
+			exportRelay.noteProgress(p)
+			app.Event.Emit(eventExportProgress, p)
+		},
 	})
 	if err != nil {
 		log.Printf("export: %v", err)
@@ -492,7 +496,7 @@ func main() {
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	exportWin := newExportWindowHost(app, exports)
-	app.RegisterService(application.NewService(&ExportService{app: app, mgr: exports, win: exportWin}))
+	app.RegisterService(application.NewService(&ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay}))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
 	// downloads (library.db, voice WAVs) never ride the bindings.

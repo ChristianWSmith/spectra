@@ -28,6 +28,7 @@ import {
   EVENT_CANCEL,
   EVENT_PROGRESS,
   FLUSH_TIMEOUT_MS,
+  POLL_MS,
   START_TIMEOUT_MS,
 } from './exportwindow.js';
 import { exportVideo } from '../strings/export.js';
@@ -226,6 +227,28 @@ function startInExportWindow(args, opts) {
   };
 }
 
+// watchRelayCancel(io, jobId, onCancel, pollMs?) — export-window side. Polls the Go
+// relay for the first window's cancel request for jobId and calls onCancel once when
+// it is there. Returns the stop function. A failed read is reported, not retried
+// silently.
+export function watchRelayCancel(io, jobId, onCancel, pollMs = POLL_MS) {
+  let asked = false;
+  const timer = setInterval(() => {
+    Promise.resolve()
+      .then(() => io.cancelRequested(jobId))
+      .then(
+        (yes) => {
+          if (yes && !asked) {
+            asked = true;
+            onCancel();
+          }
+        },
+        (err) => console.error('export window: the cancel request could not be read', err),
+      );
+  }, pollMs);
+  return () => clearInterval(timer);
+}
+
 // runInExportWindow(args, { jobId, dest, io }) — the export window's side: runs
 // the job here (the same frame loop, the destination already chosen), mirrors its
 // store to the first window, obeys the first window's cancel, and closes this
@@ -233,18 +256,26 @@ function startInExportWindow(args, opts) {
 // startVideoExportJob does.
 export function runInExportWindow(args, { jobId, dest, io }) {
   const job = startVideoExportJob({ ...args, jobId, chooseDest: async () => dest });
-  const mirror = mirrorExportJob(exportJob, { jobId, emit: io.emit });
+  const mirror = mirrorExportJob(exportJob, { jobId, emit: io.emit, publish: io.publish });
   const offCancel = io.on(EVENT_CANCEL, (payload) => {
     if (payload && payload.jobId === jobId) cancelVideoExport();
   });
+  // The first window's Cancel also goes to the relay as a call; the event above can
+  // be missed, so the relay is polled for it.
+  const stopRelayCancel = watchRelayCancel(io, jobId, () => cancelVideoExport());
   // The bytes written come from the Go side's progress events. This window has no
   // progress panel, so the job takes them here, as the panel does in the first window.
   const offProgress = io.on(EVENT_PROGRESS, applyExportProgress);
   job.promise.finally(async () => {
+    stopRelayCancel();
     offCancel();
     offProgress();
     // The final snapshot must leave before the window goes; the wait is bounded.
-    await Promise.race([mirror.flush(), new Promise((r) => setTimeout(r, FLUSH_TIMEOUT_MS))]);
+    try {
+      await Promise.race([mirror.flush(), new Promise((r) => setTimeout(r, FLUSH_TIMEOUT_MS))]);
+    } catch (err) {
+      console.error('export window: the job report did not reach the Go relay', err);
+    }
     mirror.off();
     await io.closeSelf();
   });

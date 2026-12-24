@@ -41,10 +41,32 @@ function fakeStore(initial) {
 // A fake bridge: records emits and closes, and lets a test deliver events.
 function fakeIO() {
   const handlers = new Map();
+  const relay = new Map(); // the Go relay: latest published snapshot per job
+  const cancels = new Set(); // job ids with a cancel requested through the relay
   const io = {
     emits: [],
     closes: 0,
     closeSelfCalls: 0,
+    relayFail: null, // set to an Error to make every relay call reject
+    publish(snap) {
+      if (io.relayFail) return Promise.reject(io.relayFail);
+      const prev = relay.get(snap.jobId);
+      if (!prev || snap.seq > prev.seq) relay.set(snap.jobId, snap);
+      return Promise.resolve();
+    },
+    read(jobId) {
+      if (io.relayFail) return Promise.reject(io.relayFail);
+      return Promise.resolve(relay.get(jobId) || {});
+    },
+    requestCancel(jobId) {
+      if (io.relayFail) return Promise.reject(io.relayFail);
+      cancels.add(jobId);
+      return Promise.resolve();
+    },
+    cancelRequested(jobId) {
+      if (io.relayFail) return Promise.reject(io.relayFail);
+      return Promise.resolve(cancels.has(jobId));
+    },
     emit(name, data) {
       io.emits.push({ name, data });
       return Promise.resolve();
@@ -277,4 +299,100 @@ test('a settled job ignores later reports and events', async () => {
   assert.equal(out.state, 'done');
   assert.equal(h.store.value.status, 'done');
   assert.equal(h.io.closes, 1, 'closed once');
+});
+
+// --- the Go relay (calls, not events) ----------------------------------------
+
+test('mirrorExportJob publishes every report in order with a rising seq, and flush rejects when a publish fails', async () => {
+  const store = fakeStore({ status: 'idle', jobId: '' });
+  const published = [];
+  let t = 0;
+  const m = mirrorExportJob(store, {
+    jobId: 'j',
+    emit: () => Promise.resolve(),
+    publish: (snap) => {
+      published.push(snap);
+      return Promise.resolve();
+    },
+    gapMs: 100,
+    now: () => t,
+  });
+  store.set({ status: 'saving', jobId: 'j' });
+  t = 200;
+  store.set({ status: 'rendering', jobId: 'j', frame: 1 });
+  store.set({ status: 'done', jobId: 'j' });
+  await m.flush();
+  assert.deepEqual(
+    published.map((s) => [s.seq, s.status]),
+    [
+      [1, 'saving'],
+      [2, 'rendering'],
+      [3, 'done'],
+    ],
+  );
+  m.off();
+
+  const store2 = fakeStore({ status: 'idle', jobId: '' });
+  const m2 = mirrorExportJob(store2, {
+    jobId: 'k',
+    emit: () => Promise.resolve(),
+    publish: () => Promise.reject(new Error('relay down')),
+  });
+  store2.set({ status: 'done', jobId: 'k' });
+  await assert.rejects(m2.flush(), /relay down/, 'a failed publish is reported, not swallowed');
+  m2.off();
+});
+
+test('the first window takes the job from the Go relay when no event arrives, and closes the window', async () => {
+  const h = awaiterHarness({ startTimeoutMs: 5000 });
+  h.io.publish({ seq: 1, jobId: 'j', status: 'rendering', id: 'sess-1', frame: 3, frameCount: 10, bytes: 0, chunks: 0, dest: DEST });
+  h.io.publish({ seq: 2, jobId: 'j', status: 'done', id: 'sess-1', frame: 10, frameCount: 10, bytes: 46, chunks: 4, dest: DEST });
+  const out = await h.promise;
+  assert.equal(out.state, 'done');
+  assert.equal(h.session(), 'sess-1');
+  assert.equal(out.result.bytes, 46);
+  assert.equal(h.io.closes, 1);
+});
+
+test('a report read from the relay and the same report as an event apply once', async () => {
+  const h = awaiterHarness({ startTimeoutMs: 5000 });
+  const snap = { seq: 1, jobId: 'j', status: 'rendering', id: 'sess-1', frame: 4, frameCount: 10, bytes: 0, chunks: 0, dest: DEST };
+  h.io.publish(snap);
+  h.io.deliver(EVENT_JOB, snap);
+  await new Promise((r) => setTimeout(r, 300)); // at least one relay read
+  assert.equal(h.store.value.frame, 4);
+  h.io.deliver(EVENT_JOB, { ...snap, seq: 1, frame: 99 }); // an old report arriving late is ignored
+  assert.equal(h.store.value.frame, 4);
+  h.io.publish({ seq: 2, jobId: 'j', status: 'cancelled', id: 'sess-1' });
+  const out = await h.promise;
+  assert.equal(out.state, 'cancelled');
+});
+
+test('a failed relay read fails the job; it is not retried forever', async () => {
+  const h = awaiterHarness({ startTimeoutMs: 5000 });
+  h.io.relayFail = new Error('relay gone');
+  const out = await h.promise;
+  assert.equal(out.state, 'error');
+  assert.match(out.error.message, /could not be read: relay gone/);
+});
+
+test('a Cancel in the first window is requested through the relay as well as by event', async () => {
+  const h = awaiterHarness({ startTimeoutMs: 5000 });
+  h.io.deliver(EVENT_JOB, { seq: 1, jobId: 'j', status: 'rendering', id: 'sess-1', frame: 1 });
+  h.controller.abort();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(await h.io.cancelRequested('j'), true, 'the cancel reached the relay');
+  h.io.publish({ seq: 2, jobId: 'j', status: 'cancelled', id: 'sess-1' });
+  const out = await h.promise;
+  assert.equal(out.state, 'cancelled');
+});
+
+test('a Cancel that cannot reach the export window through the relay fails the job', async () => {
+  const h = awaiterHarness({ startTimeoutMs: 5000 });
+  h.io.deliver(EVENT_JOB, { seq: 1, jobId: 'j', status: 'rendering', id: 'sess-1', frame: 1 });
+  h.io.relayFail = new Error('no relay');
+  h.controller.abort();
+  const out = await h.promise;
+  assert.equal(out.state, 'error');
+  assert.match(out.error.message, /cancel did not reach the export window/);
 });

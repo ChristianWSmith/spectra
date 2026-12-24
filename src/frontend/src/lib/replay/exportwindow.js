@@ -38,6 +38,9 @@ export const MIRROR_GAP_MS = 150;
 // The export window waits this long for its final snapshot to reach the first
 // window before it closes.
 export const FLUSH_TIMEOUT_MS = 2000;
+// How often each window reads the relay: the job's report (first window) and the
+// cancel request (export window).
+export const POLL_MS = 250;
 
 export const FINAL_STATUSES = Object.freeze(['done', 'cancelled', 'error']);
 
@@ -91,15 +94,22 @@ export function snapshotOf(st) {
   };
 }
 
-// mirrorExportJob(store, { jobId, emit, gapMs?, now? }) — export-window side.
-// Sends a snapshot of the job store on every status change, and on progress at
-// most once per gapMs. A final status always goes out. Returns { off, flush }:
-// off() unsubscribes; flush() resolves once the last emit has been accepted, so
-// the window can close after its final report has left.
-export function mirrorExportJob(store, { jobId, emit, gapMs = MIRROR_GAP_MS, now = () => Date.now() }) {
+// mirrorExportJob(store, { jobId, emit, publish?, gapMs?, now? }) — export-window
+// side. Sends a snapshot of the job store on every status change, and on progress
+// at most once per gapMs. A final status always goes out. Each snapshot carries a
+// seq that rises with every report. publish(snap) stores it in the Go relay (the
+// authoritative path, a call); emit(EVENT_JOB, snap) is the same snapshot as an
+// event, a fast path the other window may miss. Returns { off, flush }: off()
+// unsubscribes; flush() resolves once the last publish has been accepted, and
+// rejects if it was not, so the window can close after its final report has left.
+export function mirrorExportJob(store, { jobId, emit, publish = null, gapMs = MIRROR_GAP_MS, now = () => Date.now() }) {
   let lastStatus = '';
   let lastAt = -Infinity;
-  let last = Promise.resolve();
+  let seq = 0;
+  // Publishes go out in order, one after another. The first failure is kept and
+  // reported by flush(), so no rejection goes unhandled.
+  let pending = Promise.resolve();
+  let failure = null;
   const off = store.subscribe((st) => {
     if (!st || st.status === 'idle' || st.jobId !== jobId) return;
     const final = FINAL_STATUSES.includes(st.status);
@@ -107,9 +117,23 @@ export function mirrorExportJob(store, { jobId, emit, gapMs = MIRROR_GAP_MS, now
     if (!final && st.status === lastStatus && t - lastAt < gapMs) return;
     lastStatus = st.status;
     lastAt = t;
-    last = Promise.resolve(emit(EVENT_JOB, snapshotOf(st))).catch(() => {});
+    seq += 1;
+    const snap = { ...snapshotOf(st), seq };
+    // The event is a fast path, so its rejection is not the job's failure.
+    Promise.resolve(emit(EVENT_JOB, snap)).catch(() => {});
+    if (publish) {
+      pending = pending.then(() => publish(snap)).catch((err) => {
+        failure = failure || err;
+      });
+    }
   });
-  return { off, flush: () => last };
+  return {
+    off,
+    flush: () =>
+      pending.then(() => {
+        if (failure) throw failure;
+      }),
+  };
 }
 
 // awaitExportWindowJob({ jobId, controller, io, patch, onSession?, startTimeoutMs? })
@@ -126,12 +150,15 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
     let cancelRequested = false;
     let settled = false;
     let timer = null;
+    let pollTimer = null;
+    let lastSeq = 0;
     const offs = [];
 
     const settle = (out) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
+      if (pollTimer) clearInterval(pollTimer);
       for (const off of offs) off();
       controller.signal.removeEventListener('abort', onAbort);
       if (out.state === 'done') patch({ status: 'done' });
@@ -146,6 +173,12 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
 
     const onSnapshot = (s) => {
       if (settled || !s || s.jobId !== jobId) return;
+      // A report the window already sent (an event and the relay read can carry
+      // the same one) is ignored; a report without a seq is taken as it comes.
+      if (typeof s.seq === 'number') {
+        if (s.seq <= lastSeq) return;
+        lastSeq = s.seq;
+      }
       started = true;
       if (onSession && s.id) onSession(s.id);
       if (FINAL_STATUSES.includes(s.status)) {
@@ -179,6 +212,13 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
         return;
       }
       io.emit(EVENT_CANCEL, { jobId });
+      // The relay carries the same request as a call, which the export window polls for.
+      Promise.resolve()
+        .then(() => io.requestCancel(jobId))
+        .catch((err) => {
+          const why = err && err.message ? err.message : String(err);
+          if (!settled) settle({ state: 'error', error: new Error(`the cancel did not reach the export window: ${why}`) });
+        });
     };
 
     offs.push(io.on(EVENT_JOB, onSnapshot));
@@ -189,6 +229,19 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
       }),
     );
     controller.signal.addEventListener('abort', onAbort);
+    // The relay read: the job's latest report, whether or not its event arrived.
+    // A failed read is the job's failure, not a retry-forever.
+    pollTimer = setInterval(() => {
+      if (settled) return;
+      Promise.resolve()
+        .then(() => io.read(jobId))
+        .then((s) => {
+          if (s && s.seq) onSnapshot(s);
+        }, (err) => {
+          const why = err && err.message ? err.message : String(err);
+          if (!settled) settle({ state: 'error', error: new Error(`the export report could not be read: ${why}`) });
+        });
+    }, POLL_MS);
     timer = setTimeout(() => {
       if (started || settled) return;
       io.emit(EVENT_CANCEL, { jobId });
