@@ -18,6 +18,10 @@ import {
   roundIntervalTicks,
   bitrateFor,
   EXPORT_BITRATES,
+  EXPORT_RESOLUTIONS,
+  EXPORT_RESOLUTION_DEFAULT,
+  EXPORT_FPS,
+  EXPORT_FPS_DEFAULT,
   encoderLatencyMode,
   EXPORT_ENCODER_QUALITIES,
   EXPORT_CONTAINERS,
@@ -45,10 +49,10 @@ const ROUNDS = [
 ];
 const LAST_DEMO_TICK = 2999;
 
-test('defaults: fps 30, 1080p, skip freeze on, cards on, speed 1x', () => {
+test('defaults: FHD (fhd) at 60 fps, skip freeze on, cards on, speed 1x', () => {
   const s = defaultExportSettings();
-  assert.equal(s.fps, 30);
-  assert.equal(s.resolution, '1080p');
+  assert.equal(s.fps, 60);
+  assert.equal(s.resolution, 'fhd');
   assert.equal(s.skipFreeze, true);
   assert.equal(s.speed, 1);
   assert.equal(s.playerCards, true);
@@ -150,9 +154,14 @@ test('validation: fps, resolution and speed must be on the offered lists', () =>
   const base = () => defaultExportSettings({ rounds: ROUNDS });
   const with30 = (f) => validateExportSettings({ ...base(), ...f });
   assert.deepEqual(with30({ fps: 25 }), [{ field: 'fps', code: 'invalid' }]);
+  assert.deepEqual(with30({ fps: 30 }), []);
   assert.deepEqual(with30({ fps: 60 }), []);
+  assert.deepEqual(with30({ fps: 90 }), []);
+  assert.deepEqual(with30({ fps: 120 }), [{ field: 'fps', code: 'invalid' }]);
   assert.deepEqual(with30({ resolution: '4k' }), [{ field: 'resolution', code: 'invalid' }]);
-  assert.deepEqual(with30({ resolution: '720p' }), []);
+  assert.deepEqual(with30({ resolution: 'hd' }), []);
+  assert.deepEqual(with30({ resolution: '720p' }), [{ field: 'resolution', code: 'invalid' }], 'the old 720p key is not offered');
+  for (const r of Object.keys(EXPORT_RESOLUTIONS)) assert.deepEqual(with30({ resolution: r }), [], r);
   assert.deepEqual(with30({ speed: 3 }), [{ field: 'speed', code: 'invalid' }]);
 });
 
@@ -193,8 +202,8 @@ test('validation: volume is 0..1 and every flag is a boolean', () => {
 test('serialize then parse round-trips a valid object exactly', () => {
   const s = defaultExportSettings({ rounds: ROUNDS });
   s.interval = { startRound: 2, endRound: 3 };
-  s.fps = 60;
-  s.resolution = '720p';
+  s.fps = 90;
+  s.resolution = 'hd';
   s.speed = 0.5;
   s.overlays.chat = true;
   s.overlays.drops.kits = true;
@@ -221,7 +230,7 @@ test('parse falls back per field and never throws on junk', () => {
   assert.deepEqual(parseExportSettings(undefined, fallback), fallback);
   assert.deepEqual(parseExportSettings('nope', fallback), fallback);
   const p = parseExportSettings({ fps: 45, speed: 2, volume: { voice: 9, guns: 0.2 } }, fallback);
-  assert.equal(p.fps, 30);
+  assert.equal(p.fps, 60, 'an unlisted fps (45) falls back to the default 60');
   assert.equal(p.speed, 2);
   assert.equal(p.volume.voice, fallback.volume.voice);
   assert.equal(p.volume.guns, 0.2);
@@ -231,11 +240,50 @@ test('parse falls back per field and never throws on junk', () => {
   assert.equal(q.overlays.drops.util, true);
 });
 
-test('exportPixelSize maps the three resolutions', () => {
-  assert.deepEqual(exportPixelSize({ resolution: '720p' }), { width: 1280, height: 720 });
-  assert.deepEqual(exportPixelSize({ resolution: '1080p' }), { width: 1920, height: 1080 });
-  assert.deepEqual(exportPixelSize({ resolution: '480p' }), { width: 854, height: 480 });
-  assert.equal(exportPixelSize({ resolution: '420p' }), undefined, '420p is gone');
+test('exportPixelSize maps the six resolutions in selector order, with the owner labels', () => {
+  assert.deepEqual(Object.keys(EXPORT_RESOLUTIONS), ['sd', 'hd', 'fhd', 'qhd', 'uhd4k', 'uhd8k']);
+  assert.deepEqual(exportPixelSize({ resolution: 'sd' }), { width: 720, height: 480 });
+  assert.deepEqual(exportPixelSize({ resolution: 'hd' }), { width: 1280, height: 720 });
+  assert.deepEqual(exportPixelSize({ resolution: 'fhd' }), { width: 1920, height: 1080 });
+  assert.deepEqual(exportPixelSize({ resolution: 'qhd' }), { width: 2560, height: 1440 });
+  assert.deepEqual(exportPixelSize({ resolution: 'uhd4k' }), { width: 3840, height: 2160 });
+  assert.deepEqual(exportPixelSize({ resolution: 'uhd8k' }), { width: 7680, height: 4320 });
+  assert.equal(exportPixelSize({ resolution: '480p' }), undefined, '480p is gone');
+  assert.equal(exportPixelSize({ resolution: '1080p' }), undefined, '1080p is gone (saved as the old key, it loads as fhd)');
+});
+
+test('the resolution and fps choices: EXPORT_FPS is 30, 60, 90 and the defaults are fhd and 60', () => {
+  assert.deepEqual(EXPORT_FPS, [30, 60, 90]);
+  assert.equal(EXPORT_RESOLUTION_DEFAULT, 'fhd');
+  assert.equal(EXPORT_FPS_DEFAULT, 60);
+});
+
+test('a saved settings object with an old resolution key (480p, 720p, 1080p) loads as the default fhd', () => {
+  const fallback = defaultExportSettings({ rounds: ROUNDS });
+  for (const old of ['480p', '720p', '1080p']) {
+    const parsed = parseExportSettings({ resolution: old }, fallback);
+    assert.equal(parsed.resolution, 'fhd', old);
+    assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), [], old);
+  }
+  assert.equal(parseExportSettings({ fps: 30 }, fallback).fps, 30);
+  assert.equal(parseExportSettings({ fps: 90 }, fallback).fps, 90);
+  assert.equal(parseExportSettings({ fps: 45 }, fallback).fps, 60, 'an unlisted fps loads as the default 60');
+});
+
+test('bitrate at 60 fps per size: the default formula w*h*60*0.1 (standard), with no caps', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  const expected = {
+    sd: 2073600,
+    hd: 5529600,
+    fhd: 12441600,
+    qhd: 22118400,
+    uhd4k: 49766400,
+    uhd8k: 199065600,
+  };
+  for (const [key, bps] of Object.entries(expected)) {
+    const { width, height } = EXPORT_RESOLUTIONS[key];
+    assert.equal(bitrateFor({ ...s, bitrate: 'standard' }, width, height, 60), bps, key);
+  }
 });
 
 test('playerVoiceMuted: a team mute mutes its members, an unmuted team keeps each member own mute', () => {
@@ -272,7 +320,7 @@ test('a saved settings object with the retired quality keys loads and ignores th
 test('serialize writes no quality key', () => {
   const out = serializeExportSettings(defaultExportSettings({ rounds: ROUNDS }));
   assert.equal('quality' in out, false);
-  assert.equal(out.resolution, '1080p');
+  assert.equal(out.resolution, 'fhd');
 });
 
 test('bitrate: defaults to standard, and the offered values are low, standard and high', () => {
@@ -431,10 +479,10 @@ test('migration: the old bitrate and encoder quality values keep their exact map
 });
 
 test('bitrateMbps: the popup labels show the H.264 target rate of each choice at the settings size', () => {
-  const s = { ...defaultExportSettings({ rounds: ROUNDS }), resolution: '1080p', fps: 30 };
+  const s = { ...defaultExportSettings({ rounds: ROUNDS }), resolution: 'fhd', fps: 30 };
   assert.equal(bitrateMbps(s, 'low'), 3.1);
   assert.equal(bitrateMbps(s, 'standard'), 6.2);
   assert.equal(bitrateMbps(s, 'high'), 12.4);
-  const s720 = { ...s, resolution: '720p', fps: 60 };
+  const s720 = { ...s, resolution: 'hd', fps: 60 };
   assert.equal(bitrateMbps(s720, 'standard'), Math.round(bitrateFor({ bitrate: 'standard' }, 1280, 720, 60) / 100000) / 10);
 });

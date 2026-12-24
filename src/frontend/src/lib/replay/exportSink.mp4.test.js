@@ -12,6 +12,11 @@ import {
   h264Candidates,
   H264_HIGH_41,
   H264_HIGH_42,
+  H264_HIGH_51,
+  H264_HIGH_52,
+  H264_HIGH_6,
+  H264_HIGH_61,
+  H264_HIGH_62,
   H264_BASELINE,
   AAC_CODEC,
 } from './exportSink.mp4.js';
@@ -125,13 +130,53 @@ function fakeEncoders({ supportedVideo = [H264_HIGH_41, H264_BASELINE], supporte
 
 const BASE = { width: 1920, height: 1080, fps: 30, videoBitrate: 6_220_800, latencyMode: 'quality' };
 
-test('h264Candidates: High 4.1 covers 1080p30 and 720p60; 1080p60 needs High 4.2; Baseline is always the fallback', () => {
+test('h264Candidates: High 4.1 covers 1080p30 and 720p60; 1080p60 needs High 4.2; Baseline is the fallback at 1080p and below, 60 fps or less', () => {
   assert.deepEqual(h264Candidates(1920, 1080, 30), [H264_HIGH_41, H264_BASELINE]);
   assert.equal(H264_HIGH_41, 'avc1.640029');
   assert.deepEqual(h264Candidates(1280, 720, 60), [H264_HIGH_41, H264_BASELINE]);
   assert.deepEqual(h264Candidates(1920, 1080, 60), [H264_HIGH_42, H264_BASELINE]);
+  assert.deepEqual(h264Candidates(720, 480, 60), [H264_HIGH_41, H264_BASELINE]);
   assert.equal(H264_HIGH_42, 'avc1.64002A');
   assert.equal(H264_BASELINE, 'avc1.42E01F');
+});
+
+test('h264Candidates: each size and fps asks for the lowest High level that carries it (no Baseline above 1080p or 60 fps)', () => {
+  const cases = [
+    // [width, height, fps, expected High codec, Baseline offered]
+    [720, 480, 30, 'avc1.640029', true],
+    [720, 480, 90, 'avc1.640029', false],
+    [1280, 720, 90, 'avc1.64002A', false],
+    [1920, 1080, 90, 'avc1.640034', false], // 734400 MBPS: above 5.1 (589824)
+    [2560, 1440, 30, 'avc1.640033', false], // 14400 MBs: 5.1 is the lowest that carries the frame
+    [2560, 1440, 60, 'avc1.640034', false], // 864000 MBPS: 5.2
+    [3840, 2160, 30, 'avc1.640034', false], // 972000 MBPS: 5.2
+    [3840, 2160, 60, 'avc1.64003C', false], // 1944000 MBPS: 6.0
+    [7680, 4320, 30, 'avc1.64003D', false], // 3888000 MBPS: 6.1
+    [7680, 4320, 60, 'avc1.64003E', false], // 7776000 MBPS: 6.2
+  ];
+  for (const [w, h, fps, high, baseline] of cases) {
+    const want = baseline ? [high, H264_BASELINE] : [high];
+    assert.deepEqual(h264Candidates(w, h, fps), want, `${w}x${h}@${fps}`);
+  }
+  assert.equal(H264_HIGH_51, 'avc1.640033');
+  assert.equal(H264_HIGH_52, 'avc1.640034');
+  assert.equal(H264_HIGH_6, 'avc1.64003C');
+  assert.equal(H264_HIGH_61, 'avc1.64003D');
+  assert.equal(H264_HIGH_62, 'avc1.64003E');
+});
+
+test('h264Candidates: no Baseline at 1440p and above (Baseline 3.1 cannot carry those sizes)', () => {
+  for (const [w, h] of [[2560, 1440], [3840, 2160], [7680, 4320]]) {
+    for (const fps of [30, 60]) {
+      assert.equal(h264Candidates(w, h, fps).includes(H264_BASELINE), false, `${w}x${h}@${fps}`);
+      assert.equal(h264Candidates(w, h, fps).length, 1, `${w}x${h}@${fps}: one High candidate`);
+    }
+  }
+  assert.equal(h264Candidates(1920, 1080, 90).includes(H264_BASELINE), false, '1080p90 gets no Baseline');
+});
+
+test('h264Candidates: a size beyond every listed level gets no High candidate', () => {
+  assert.deepEqual(h264Candidates(15360, 8640, 60), []);
 });
 
 test('default sink: H.264 High 4.1 and AAC are chosen, with avc format avc and the settings bitrate and latency', async () => {
@@ -164,6 +209,12 @@ test('1080p60 asks for High 4.2 (avc1.64002A) first, not the 4.1 string', async 
   const sink = await createMp4Sink({ ...BASE, fps: 60, onData() {}, encoders });
   assert.equal(sink.videoCodec, 'avc1.64002A');
   assert.equal(log.videoChecks[0].codec, 'avc1.64002A');
+});
+
+test('a size no H.264 level carries (8K at 90 fps) rejects with a level message before any encoder is asked', async () => {
+  const { encoders, log } = fakeEncoders();
+  await assert.rejects(createMp4Sink({ ...BASE, width: 7680, height: 4320, fps: 90, onData() {}, encoders }), /no H\.264 level carries 7680x4320 at 90 fps/);
+  assert.equal(log.videoChecks.length, 0);
 });
 
 test('no H.264 encoder at all: the sink rejects before any frame, with a message the driver surfaces', async () => {
@@ -199,7 +250,7 @@ test('popup options reach the encoder config: every bitrate and encoder-quality 
   const s0 = defaultExportSettings();
   for (const bitrate of EXPORT_BITRATES) {
     for (const encoderQuality of EXPORT_ENCODER_QUALITIES) {
-      const settings = { ...s0, bitrate, encoderQuality, resolution: '720p', fps: 60 };
+      const settings = { ...s0, bitrate, encoderQuality, resolution: 'hd', fps: 60 };
       const { encoders, log } = fakeEncoders();
       await createMp4Sink({
         width: 1280,

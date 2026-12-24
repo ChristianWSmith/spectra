@@ -282,10 +282,11 @@ test('progress is forwarded for every frame, with the plan frame count', async (
   const log = [];
   const seen = [];
   await runVideoExport(strip(hostArgs(log, { extra: { onProgress: (p) => seen.push(p) } })));
-  assert.equal(seen.length, 60);
+  // The default is FHD at 60 fps: 2 s of replay is 120 frames.
+  assert.equal(seen.length, 120);
   assert.equal(seen[0].frame, 1);
-  assert.equal(seen.at(-1).frame, 60);
-  assert.equal(seen.at(-1).frameCount, 60);
+  assert.equal(seen.at(-1).frame, 120);
+  assert.equal(seen.at(-1).frameCount, 120);
 });
 
 test('the export scene is destroyed on success, cancel and error', async () => {
@@ -647,8 +648,8 @@ test('the sink receives the bitrate resolved from the settings: standard is the 
   };
   const log = [];
   await runVideoExport(strip(hostArgs(log, { extra: { sinkFactory } })));
-  assert.equal(seen[0], defaultVideoBitrate(1920, 1080, 30), 'standard passes the default formula value');
+  assert.equal(seen[0], defaultVideoBitrate(1920, 1080, 60), 'standard passes the default formula value');
   const log2 = [];
   await runVideoExport(strip(hostArgs(log2, { settings: settings({ bitrate: 'high' }), extra: { sinkFactory } })));
-  assert.equal(seen[1], defaultVideoBitrate(1920, 1080, 30) * 2);
+  assert.equal(seen[1], defaultVideoBitrate(1920, 1080, 60) * 2);
 });

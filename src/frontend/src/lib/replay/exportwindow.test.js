@@ -15,7 +15,7 @@ import {
   EVENT_WINDOW_CLOSED,
 } from './exportwindow.js';
 
-const SETTINGS = { fps: 60, resolution: '1080p', interval: { startRound: 1, endRound: 2 } };
+const SETTINGS = { fps: 60, resolution: 'fhd', interval: { startRound: 1, endRound: 2 } };
 const DEST = '/home/u/clips/out.mp4';
 
 // A fake store with the svelte/store contract.

@@ -11,9 +11,10 @@
 // tells us the encoder accepts the config in this webview; it does not promise
 // the stream plays in every player (see the report's risks).
 //
-// Video: H.264 High at the level the frame size needs (avc1.640029 = High 4.1
-// covers 1920x1080 at 30 fps and 1280x720 at 60; 1920x1080 at 60 needs High 4.2,
-// avc1.64002A). Baseline (avc1.42E01F) is the fallback when High is not supported.
+// Video: H.264 High at the lowest level that carries the frame size and rate
+// (h264Candidates: 1080p30 is High 4.1, 1080p60 High 4.2, 1440p30 High 5.1,
+// 4K60 High 6, 8K60 High 6.2). Baseline (avc1.42E01F) is the fallback at 1080p
+// and below at 60 fps, where the export always offered it; never above that.
 // The encoder runs with avc.format 'avc', so its chunks are length-prefixed and
 // the decoderConfig carries the avcC record the MP4 writer uses.
 //
@@ -29,19 +30,43 @@ export const ENCODE_QUEUE_CAP = 4;
 
 export const H264_HIGH_41 = 'avc1.640029';
 export const H264_HIGH_42 = 'avc1.64002A';
+export const H264_HIGH_51 = 'avc1.640033';
+export const H264_HIGH_52 = 'avc1.640034';
+export const H264_HIGH_6 = 'avc1.64003C';
+export const H264_HIGH_61 = 'avc1.64003D';
+export const H264_HIGH_62 = 'avc1.64003E';
 export const H264_BASELINE = 'avc1.42E01F';
 export const AAC_CODEC = 'mp4a.40.2';
 export const OPUS_CODEC = 'opus';
 const AUDIO_BITRATE = 128_000;
-// H.264 level 4.1 allows 245760 macroblocks per second (MaxMBPS). Above that
-// (1080p60 is 489600) the High profile needs level 4.2.
-export const H264_LEVEL_41_MAX_MBPS = 245760;
+// The High levels the export may ask for, lowest first. maxFs is the frame size
+// in macroblocks (16x16) and maxMbps the macroblocks per second, the two limits
+// H.264 sets per level (Table A-1 of the spec).
+export const H264_HIGH_LEVELS = Object.freeze([
+  Object.freeze({ codec: H264_HIGH_41, maxFs: 8192, maxMbps: 245760 }),
+  Object.freeze({ codec: H264_HIGH_42, maxFs: 8704, maxMbps: 522240 }),
+  Object.freeze({ codec: H264_HIGH_51, maxFs: 36864, maxMbps: 589824 }),
+  Object.freeze({ codec: H264_HIGH_52, maxFs: 36864, maxMbps: 983040 }),
+  Object.freeze({ codec: H264_HIGH_6, maxFs: 139264, maxMbps: 2073600 }),
+  Object.freeze({ codec: H264_HIGH_61, maxFs: 139264, maxMbps: 4177920 }),
+  Object.freeze({ codec: H264_HIGH_62, maxFs: 139264, maxMbps: 8355840 }),
+]);
+// Baseline is offered only for the options the export always had: 1080p and
+// below at 60 fps or less. Every larger size or 90 fps gets High only.
+const BASELINE_MAX_PIXELS = 1920 * 1080;
+const BASELINE_MAX_FPS = 60;
 
-// h264Candidates(width, height, fps) → the video codec strings to try, in order.
+// h264Candidates(width, height, fps) → the video codec strings to try, in order:
+// the lowest High level that carries the size and rate, then Baseline when the
+// size is 1080p or smaller at 60 fps or less. A size no listed level carries
+// gets no High candidate.
 export function h264Candidates(width, height, fps) {
-  const mbPerSec = Math.ceil(width / 16) * Math.ceil(height / 16) * fps;
-  const high = mbPerSec > H264_LEVEL_41_MAX_MBPS ? H264_HIGH_42 : H264_HIGH_41;
-  return [high, H264_BASELINE];
+  const mbs = Math.ceil(width / 16) * Math.ceil(height / 16);
+  const mbPerSec = mbs * fps;
+  const high = H264_HIGH_LEVELS.find((l) => mbs <= l.maxFs && mbPerSec <= l.maxMbps);
+  const out = high ? [high.codec] : [];
+  if (width * height <= BASELINE_MAX_PIXELS && fps <= BASELINE_MAX_FPS) out.push(H264_BASELINE);
+  return out;
 }
 
 // defaultVideoBitrate(width, height, fps) — a starting bitrate in bits per
@@ -84,8 +109,11 @@ export async function createMp4Sink({
   if (!VideoEncoder || !VideoFrame) throw new Error('export: WebCodecs video is not available in this webview');
   if (audio && !AudioEncoder) throw new Error('export: WebCodecs audio is not available in this webview');
 
+  const candidates = h264Candidates(width, height, fps);
+  // No listed level carries the size and rate (8K at 90 fps): say so, not a generic encoder error.
+  if (candidates.length === 0) throw new Error(`export: no H.264 level carries ${width}x${height} at ${fps} fps`);
   let pick = null;
-  for (const codec of h264Candidates(width, height, fps)) {
+  for (const codec of candidates) {
     const cfg = { codec, width, height, bitrate: videoBitrate, framerate: fps, latencyMode, avc: { format: 'avc' } };
     const res = await VideoEncoder.isConfigSupported(cfg);
     if (res && res.supported) {
