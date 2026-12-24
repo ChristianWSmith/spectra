@@ -11,8 +11,8 @@
 //
 // Shape (every field is plain JSON):
 //   container    'mp4' (the file format: H.264 + AAC, the only container)
-//   resolution   '480p' | '720p' | '1080p'
-//   fps          30 | 60
+//   resolution   'sd' | 'hd' | 'fhd' | 'qhd' | 'uhd4k' | 'uhd8k' (EXPORT_RESOLUTIONS)
+//   fps          30 | 60 | 90 (EXPORT_FPS)
 //   bitrate      'low' | 'standard' | 'high' (the target size of the video
 //                stream: bitrateFor)
 //   encoderQuality 'best' | 'faster' (the encoder's latency mode, mapped to the
@@ -50,14 +50,21 @@ import { isCounted, roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
 import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
 
-// 480p is 16:9 at 480 lines: 854 x 480 (480 x 16 / 9 = 853.33, rounded to the
-// nearest even width, so the 4:2:0 chroma planes and the H.264 encoder take it).
+// The resolution choices, in the order the selector shows them. The key is the
+// stored value; the label (strings/export.js) is what the user reads. Settings
+// saved with an older key (480p, 720p, 1080p) fail validation and load as the
+// default (fhd), like any other unknown value.
 export const EXPORT_RESOLUTIONS = Object.freeze({
-  '480p': Object.freeze({ width: 854, height: 480 }),
-  '720p': Object.freeze({ width: 1280, height: 720 }),
-  '1080p': Object.freeze({ width: 1920, height: 1080 }),
+  sd: Object.freeze({ width: 720, height: 480 }),
+  hd: Object.freeze({ width: 1280, height: 720 }),
+  fhd: Object.freeze({ width: 1920, height: 1080 }),
+  qhd: Object.freeze({ width: 2560, height: 1440 }),
+  uhd4k: Object.freeze({ width: 3840, height: 2160 }),
+  uhd8k: Object.freeze({ width: 7680, height: 4320 }),
 });
-export const EXPORT_FPS = Object.freeze([30, 60]);
+export const EXPORT_RESOLUTION_DEFAULT = 'fhd';
+export const EXPORT_FPS = Object.freeze([30, 60, 90]);
+export const EXPORT_FPS_DEFAULT = 60;
 // The output container. 'mp4' (H.264 + AAC, written by exportMuxerMp4.js) is the
 // only one. Settings saved with any other container (a retired 'webm', or none
 // at all) load as 'mp4', so an old saved object never fails to load.
@@ -213,8 +220,8 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
   for (const t of EXPORT_TEAMS) visibility.teams[t] = true;
   return {
     container: EXPORT_CONTAINER_DEFAULT,
-    resolution: '1080p',
-    fps: 30,
+    resolution: EXPORT_RESOLUTION_DEFAULT,
+    fps: EXPORT_FPS_DEFAULT,
     bitrate: EXPORT_BITRATE_DEFAULT,
     encoderQuality: EXPORT_ENCODER_QUALITY_DEFAULT,
     interval: nums.length
@@ -429,8 +436,8 @@ export function bitrateFor(settings, width, height, fps) {
 // at the settings' resolution and fps, in Mbps to one decimal. The popup shows
 // it next to each choice, so the choice reads as a size, not only a multiplier.
 export function bitrateMbps(settings, key) {
-  const size = EXPORT_RESOLUTIONS[settings.resolution] || EXPORT_RESOLUTIONS['1080p'];
-  const fps = EXPORT_FPS.includes(settings.fps) ? settings.fps : 30;
+  const size = EXPORT_RESOLUTIONS[settings.resolution] || EXPORT_RESOLUTIONS[EXPORT_RESOLUTION_DEFAULT];
+  const fps = EXPORT_FPS.includes(settings.fps) ? settings.fps : EXPORT_FPS_DEFAULT;
   const bps = bitrateFor({ bitrate: key }, size.width, size.height, fps);
   return Math.round(bps / 100_000) / 10;
 }

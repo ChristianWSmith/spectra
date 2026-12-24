@@ -32,7 +32,7 @@ const FIXTURE_ROUNDS = [
   { number: 2, startTick: 128, freezeEndTick: 0, endTick: 200 },
 ];
 const FIXTURE_TICKS = [0, 64, 128, 192, 256];
-const FRAME_COUNT = 60;
+const FRAME_COUNT = 120; // the default is FHD at 60 fps: 2 s of replay
 
 function settings(over = {}) {
   const s = defaultExportSettings({ rounds: FIXTURE_ROUNDS });

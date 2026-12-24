@@ -242,7 +242,7 @@ console.log('2. a rendering job: path, settings, full bar, remaining time, writt
 setStore({
   status: 'rendering',
   dest: '/home/user/Videos/match.mp4',
-  settings: { resolution: '1080p', fps: 60 },
+  settings: { resolution: 'fhd', fps: 60 },
   frame: 20,
   frameCount: 100,
   startedAt: Date.now() - 10_000,

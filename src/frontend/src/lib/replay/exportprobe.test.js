@@ -124,9 +124,10 @@ test('exportSceneInputs: the scene inputs are the same with or without a probe',
 test('probe settings: unset fields take the dialog defaults; the probe overrides only what it names', () => {
   const rounds = [{ number: 1 }, { number: 2 }];
   const def = defaultExportSettings({ rounds, players: [] });
-  const s = probeExportSettings({ settings: { resolution: '720p', fps: 60 } }, { rounds, players: [] });
-  assert.equal(s.resolution, '720p');
-  assert.equal(s.fps, 60);
+  const s = probeExportSettings({ settings: { resolution: 'hd', fps: 90 } }, { rounds, players: [] });
+  assert.equal(s.resolution, 'hd');
+  assert.equal(s.fps, 90);
+  assert.equal(def.fps, 60, 'the dialog default fps is 60');
   assert.deepEqual(s.overlays, def.overlays);
   assert.deepEqual(s.interval, def.interval);
 });
