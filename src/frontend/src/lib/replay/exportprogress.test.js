@@ -54,3 +54,12 @@ test('the settings line reads like 1920x1080 at 60 fps', () => {
 test('fill leaves unknown placeholders as written', () => {
   assert.equal(fill('a {x} b {y}', { x: 1 }), 'a 1 b {y}');
 });
+
+// The export window's panel and the main window's close trap read these strings: each
+// must exist as a non-empty string (the strings audit checks the rest of the catalog).
+test('the job, queued and exit strings the export UI reads exist and are not empty', () => {
+  for (const key of ['jobRegionLabel', 'jobStarting', 'jobQueued', 'jobFinishing', 'jobCancelling', 'jobCancelled', 'jobDone', 'jobError', 'jobWritten', 'jobRemainingEstimating', 'analysisWaiting', 'exitTitle', 'exitMainMessage', 'exitExportMessage', 'exitConfirm', 'exitKeep']) {
+    assert.equal(typeof t[key], 'string', `${key} is a string`);
+    assert.ok(t[key].trim().length > 0, `${key} is not empty`);
+  }
+});
