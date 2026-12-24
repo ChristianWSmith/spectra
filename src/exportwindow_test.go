@@ -323,6 +323,35 @@ func TestExportServiceWindowMethods(t *testing.T) {
 	}
 }
 
+// The main window's guard, set through the service, stays armed while any job
+// holds a claim and releases only when the last job's claim is cleared.
+func TestExportServiceMainGuardIsRefcountedByJob(t *testing.T) {
+	var none ExportService
+	if err := none.SetMainCloseGuard("job-1", true); !errors.Is(err, errExportUnavailable) {
+		t.Fatalf("SetMainCloseGuard with no trap err = %v", err)
+	}
+	tr := newCloseTrap(false)
+	svc := &ExportService{mainTrap: tr}
+	if err := svc.SetMainCloseGuard("job-1", true); err != nil {
+		t.Fatalf("guard job-1 on: %v", err)
+	}
+	if err := svc.SetMainCloseGuard("job-2", true); err != nil {
+		t.Fatalf("guard job-2 on: %v", err)
+	}
+	if err := svc.SetMainCloseGuard("job-1", false); err != nil {
+		t.Fatalf("guard job-1 off: %v", err)
+	}
+	if tr.mayClose() {
+		t.Fatal("main guard released while job-2 still holds a claim")
+	}
+	if err := svc.SetMainCloseGuard("job-2", false); err != nil {
+		t.Fatalf("guard job-2 off: %v", err)
+	}
+	if !tr.mayClose() {
+		t.Fatal("main guard still armed after the last job's claim ended")
+	}
+}
+
 // The export window is a small, fixed-size, titled window (360 by 120 px). The
 // window options are built from these constants (appExportWindowFactory).
 func TestExportWindowIsSmallFixedSize(t *testing.T) {

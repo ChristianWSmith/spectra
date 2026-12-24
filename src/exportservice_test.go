@@ -342,3 +342,28 @@ func TestExportServiceCancelIsIdempotent(t *testing.T) {
 		t.Errorf("temp files after cancel = %d, want 0", len(parts))
 	}
 }
+
+// Sweep removes stale temp files, so it runs once at start-up and nowhere else.
+// A second call site could sweep a live session's temp file mid-export.
+func TestExportSweepIsOnlyCalledAtStartup(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatalf("glob: %v", err)
+	}
+	var sites []string
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		if strings.Contains(string(src), ".Sweep(") {
+			sites = append(sites, f)
+		}
+	}
+	if len(sites) != 1 || sites[0] != "main.go" {
+		t.Fatalf("Sweep call sites = %v, want only main.go (start-up)", sites)
+	}
+}

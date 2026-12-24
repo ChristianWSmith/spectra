@@ -72,3 +72,29 @@ func TestExportRelayCancelIsPerJob(t *testing.T) {
 		t.Fatal("an empty job id is never cancelled")
 	}
 }
+
+// Each session's own progress bytes reach its own job: two jobs with two live
+// sessions publish their own totals, not each other's. Must-fail: a single
+// last-write-wins progress slot publishes the wrong bytes here.
+func TestExportRelayPublishesEachSessionsOwnProgress(t *testing.T) {
+	r := newExportRelay()
+	r.noteProgress(exportsession.Progress{ID: "sess-a", JobID: "a", Bytes: 1000, Chunks: 2})
+	r.noteProgress(exportsession.Progress{ID: "sess-b", JobID: "b", Bytes: 9000, Chunks: 7})
+	r.publish(ExportJobSnapshot{Seq: 1, JobID: "a", ID: "sess-a", Status: "rendering"})
+	r.publish(ExportJobSnapshot{Seq: 1, JobID: "b", ID: "sess-b", Status: "rendering"})
+	if got := r.snapshot("a"); got.Bytes != 1000 || got.Chunks != 2 {
+		t.Fatalf("job a published %+v, want its session's 1000 bytes and 2 chunks", got)
+	}
+	if got := r.snapshot("b"); got.Bytes != 9000 || got.Chunks != 7 {
+		t.Fatalf("job b published %+v, want its session's 9000 bytes and 7 chunks", got)
+	}
+	// A later report for session a moves only job a.
+	r.noteProgress(exportsession.Progress{ID: "sess-a", JobID: "a", Bytes: 4000, Chunks: 5})
+	r.publish(ExportJobSnapshot{Seq: 2, JobID: "a", ID: "sess-a", Status: "rendering"})
+	if got := r.snapshot("a"); got.Bytes != 4000 {
+		t.Fatalf("job a bytes after its progress = %d, want 4000", got.Bytes)
+	}
+	if got := r.snapshot("b"); got.Bytes != 9000 {
+		t.Fatalf("job b changed when job a progressed: %+v", got)
+	}
+}
