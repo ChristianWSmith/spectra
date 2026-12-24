@@ -5,8 +5,9 @@
 // user is in) shows the save dialog, opens the export window with the request in
 // the route hash, and shows the job's progress and Cancel from job snapshots.
 // The export window loads the same replay view, runs the unchanged serial
-// export (exportjob.js runInExportWindow), mirrors its job store to the first
-// window as spectra:export-job events, and closes itself when the job ends.
+// export (exportjob.js runInExportWindow), and mirrors its job store to the first
+// window as spectra:export-job events. When the job ends it stays open and shows
+// the result; its Close button (or a confirmed exit) closes it.
 //
 // This module is plain JS with no bindings import: the window bridge (open,
 // close, emit, on, closeSelf) is injected by the caller, so node --test can
@@ -28,6 +29,8 @@ export const EXPORT_WINDOW_PARAM = 'exportwin';
 export const EVENT_JOB = 'spectra:export-job';
 export const EVENT_CANCEL = 'spectra:export-cancel';
 export const EVENT_WINDOW_CLOSED = 'spectra:export-window-closed';
+// The Go close trap asks a window to confirm its close (target: 'main' or 'export').
+export const EVENT_WINDOW_CLOSE_REQUEST = 'spectra:window-close-request';
 // The Go side's progress reports for the export session (exportservice.go).
 export const EVENT_PROGRESS = 'spectra:export-progress';
 // How long the first window waits for the export window to report a start.
@@ -154,7 +157,9 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
     let lastSeq = 0;
     const offs = [];
 
-    const settle = (out) => {
+    // keepWindow: the window reported the final state itself, so it stays open and
+    // shows the result (its Close button closes it). Otherwise the window is closed here.
+    const settle = (out, { keepWindow = false } = {}) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
@@ -164,10 +169,12 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
       if (out.state === 'done') patch({ status: 'done' });
       else if (out.state === 'cancelled') patch({ status: 'cancelled' });
       else patch({ status: 'error', error: out.error ? out.error.message || String(out.error) : '' });
-      // The window goes with the job; a failure to close it is not the job's failure.
-      Promise.resolve()
-        .then(() => io.close())
-        .catch(() => {});
+      // A failure to close the window is not the job's failure.
+      if (!keepWindow) {
+        Promise.resolve()
+          .then(() => io.close())
+          .catch(() => {});
+      }
       resolve(out);
     };
 
@@ -182,12 +189,13 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
       started = true;
       if (onSession && s.id) onSession(s.id);
       if (FINAL_STATUSES.includes(s.status)) {
+        const keepWindow = true;
         if (s.status === 'done') {
-          settle({ state: 'done', result: { bytes: s.bytes || 0, chunks: s.chunks || 0 } });
+          settle({ state: 'done', result: { bytes: s.bytes || 0, chunks: s.chunks || 0 } }, { keepWindow });
         } else if (s.status === 'cancelled') {
-          settle({ state: 'cancelled' });
+          settle({ state: 'cancelled' }, { keepWindow });
         } else {
-          settle({ state: 'error', error: new Error(s.error || 'export failed') });
+          settle({ state: 'error', error: new Error(s.error || 'export failed') }, { keepWindow });
         }
         return;
       }

@@ -4,7 +4,7 @@
 // `Events` namespace — `Events.On(name, cb)` returns an unsubscribe fn and
 // the callback receives a WailsEvent `{name, data}` (the Go payload lives
 // in `.data`). There is no `EventsOn`/`EventsOff` in v3.
-import { Events, System, Window } from '@wailsio/runtime';
+import { Events, System } from '@wailsio/runtime';
 import {
   AppService,
   MetricsService,
@@ -1934,7 +1934,10 @@ export const exportWindowIO = {
   close: () => ExportService.CloseExportWindow(),
   emit: (name, data) => Events.Emit(name, data),
   on: (name, callback) => Events.On(name, (ev) => callback(ev && ev.data)),
-  closeSelf: () => Window.Close(),
+  // The close trap (main.go, exportwindow.go): arm the main window's trap while an
+  // export runs, and let the main window close once the user has confirmed.
+  setMainCloseGuard: (on) => ExportService.SetMainCloseGuard(on),
+  confirmMainClose: () => ExportService.ConfirmMainClose(),
   // The job state through the Go relay (exportrelay.go). Calls, not events: the
   // events above can be missed by the other window.
   publish: (snap) => ExportService.PublishExportJob(snap),

@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis } =
+const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, exitExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis } =
   await import('./exportjob.js');
 const { createAnalysisGate } = await import('./analysisGate.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
@@ -328,7 +328,7 @@ test('the export window cannot open: the job runs in this window, says so, and f
   assert.equal(bridge.emits.length, 0, 'no job events were sent to a window that never opened');
 });
 
-test('the export window runs the job: the first window shows its snapshots and resolves done, and the window closes', async () => {
+test('the export window runs the job: the first window shows its snapshots and resolves done, and leaves the window open', async () => {
   const { args } = jobArgs([]);
   const bridge = fakeBridge();
   const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
@@ -348,7 +348,7 @@ test('the export window runs the job: the first window shows its snapshots and r
   assert.equal(out.state, 'done');
   assert.deepEqual(out.result, { bytes: 7, chunks: 2 });
   assert.equal(state().status, 'done');
-  assert.equal(bridge.closes, 1, 'the first window closes the export window when the job ends');
+  assert.equal(bridge.closes, 0, 'the first window leaves the export window open: it shows the result');
 });
 
 test('Cancel on the window job sends the cancel to the window and the panel shows cancelling until the window reports', async () => {
@@ -390,7 +390,7 @@ test('a window that closes under the job fails it, with the window-closed messag
   assert.match(state().error, /closed before the export finished/);
 });
 
-test('the export window runs the job it was given: it mirrors progress, closes itself at the end, and obeys the first window Cancel', async () => {
+test('the export window runs the job it was given: it mirrors progress, stays open with the result, and obeys the first window Cancel', async () => {
   const log = [];
   const { args } = jobArgs(log);
   const bridge = fakeBridge();
@@ -400,10 +400,10 @@ test('the export window runs the job it was given: it mirrors progress, closes i
   const finals = bridge.emits.filter((e) => e.name === EVENT_JOB && e.data.status === 'done');
   assert.equal(finals.length, 1, 'the final report reaches the first window once');
   assert.equal(finals[0].data.jobId, 'job-42');
-  assert.equal(bridge.closeSelfCalls, 1, 'the export window closes itself when the job ends');
+  assert.equal(bridge.closeSelfCalls, 0, 'the export window does not close itself: its panel shows the result');
 });
 
-test('a Cancel from the first window stops the export in the export window, which then closes itself', async () => {
+test('a Cancel from the first window stops the export in the export window, which stays open with the cancelled result', async () => {
   const log = [];
   const { args, renders } = jobArgs(log, {
     scene: {
@@ -418,7 +418,7 @@ test('a Cancel from the first window stops the export in the export window, whic
   assert.equal(out.state, 'cancelled');
   assert.equal(renders.length < FRAME_COUNT, true, 'the frame loop stopped early');
   assert.ok(log.some((e) => e.startsWith('cancel:')), 'the session was cancelled');
-  assert.equal(bridgeRef.closeSelfCalls, 1);
+  assert.equal(bridgeRef.closeSelfCalls, 0);
   const cancelled = bridgeRef.emits.filter((e) => e.name === EVENT_JOB && e.data.status === 'cancelled');
   assert.equal(cancelled.length, 1, 'the cancelled report reaches the first window');
 });
@@ -524,4 +524,49 @@ test('holdForAnalysis refuses to wait while another job runs', async () => {
   const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
   assert.throws(() => holdForAnalysis(gate), /already running/);
   await job.promise;
+});
+
+test('the export window waits for the analysis gate, shows waiting, then runs the job', async () => {
+  const log = [];
+  const { args } = jobArgs(log);
+  const bridge = fakeBridge();
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  const job = runInExportWindow(args, { jobId: 'job-w', dest: '/tmp/out.mp4', io: bridge, gate });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(bridge.published.some((snap) => snap.status === 'waiting' && snap.jobId === 'job-w'), 'the wait reaches the first window');
+  assert.equal(state().dest, '/tmp/out.mp4', 'the panel keeps the output path during the wait');
+  assert.equal(log.length, 0, 'nothing renders while the analysis settles');
+  gate.settle();
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'done');
+  assert.equal(bridge.closeSelfCalls, 0);
+});
+
+test('closing the export window during the analysis wait cancels it: nothing renders, the job ends cancelled', async () => {
+  const log = [];
+  const { args } = jobArgs(log);
+  const bridge = fakeBridge();
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  const job = runInExportWindow(args, { jobId: 'job-x', dest: '/tmp/out.mp4', io: bridge, gate });
+  await new Promise((r) => setTimeout(r, 0));
+  await exitExportWindow(bridge);
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'cancelled');
+  assert.equal(log.length, 0, 'no export ran');
+  assert.equal(bridge.closes, 1, 'the window closes once the cancelled report has left');
+  assert.ok(bridge.published.some((snap) => snap.status === 'cancelled' && snap.jobId === 'job-x'));
+});
+
+test('exitExportWindow closes at once when no job runs, and after the report when a job is cancelled', async () => {
+  dismissExportJob();
+  const bridge = fakeBridge();
+  await exitExportWindow(bridge);
+  assert.equal(bridge.closes, 1, 'no job: closes without a question');
+  const { args } = jobArgs([]);
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  const running = runInExportWindow(args, { jobId: 'job-e', dest: '/tmp/out.mp4', io: bridge, gate });
+  await new Promise((r) => setTimeout(r, 0));
+  await exitExportWindow(bridge);
+  assert.equal(bridge.closes, 2);
+  assert.equal((await settled(running.promise)).state, 'cancelled');
 });

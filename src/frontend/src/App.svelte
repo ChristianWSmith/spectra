@@ -25,6 +25,7 @@
   import SavingDialog from './lib/components/SavingDialog.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
   import ExportProgress from './lib/components/ExportProgress.svelte';
+  import ExportCloseTrap from './lib/components/ExportCloseTrap.svelte';
   import { isExportWindowHash } from './lib/replay/exportwindow.js';
   // The export window (exportwindow.js) is a small titled window that shows ONLY
   // the export progress and Cancel: the shell's other content is hidden (the style
@@ -934,10 +935,15 @@
   <!-- The help side-sheet — transient overlay state (see openDocs
        above), mounted beside the other App-level overlays. -->
   <DocsPopup open={docsOpen} section={docsSection} token={docsToken} onClose={closeDocs} />
-  <!-- The "Export video" job panel (lib/replay/exportjob.js): a background export
-       stays visible and cancellable on every view. Renders nothing while idle. In
-       the export window it is the only visible content (see the style block). -->
-  <ExportProgress />
+  <!-- The export window's progress panel (lib/replay/exportjob.js). The main window
+       shows no export progress; it only holds its close trap while an export runs
+       (ExportCloseTrap). In the export window the panel is the only visible content
+       (see the style block). -->
+  {#if inExportWindow}
+    <ExportProgress />
+  {:else}
+    <ExportCloseTrap />
+  {/if}
   <!-- Floating background-work indicator (the owner's 2026-11-17 item 1):
        ONE aggregated pill at .shell level, so it follows the user across
        every view swap. Inline App markup + lib/workstate.svelte.js — no
@@ -999,6 +1005,7 @@
     visibility: hidden;
   }
   :global(.shell.export-window > .export-job) {
+    position: fixed;
     inset: 0;
     right: auto;
     bottom: auto;

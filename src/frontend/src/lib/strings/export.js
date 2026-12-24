@@ -74,19 +74,28 @@ export const exportVideo = {
   errorResolution: 'Choose 480p, 720p or 1080p.',
   errorGeneric: 'Some export settings are not valid.',
 
-  // The export job panel (components/ExportProgress.svelte).
+  // The export window's panel (components/ExportProgress.svelte). The main window shows none.
   jobRegionLabel: 'Video export progress',
-  jobSaving: 'Choose where to save the video…',
-  jobRendering: 'Rendering frame {done} of {total}',
-  jobRenderingOpen: 'Rendering…',
+  jobStarting: 'Starting the export…',
+  jobFormat: '{width}x{height} at {fps} fps',
+  jobRemainingEstimating: 'Estimating time left…',
+  jobRemaining: '{time} left',
+  durationSeconds: '{n} s',
+  durationMinutes: '{n} min',
+  durationHoursMinutes: '{h} h {m} min',
   jobWritten: '{mb} MB written',
   jobFinishing: 'Saving the file…',
   jobCancelling: 'Cancelling…',
   jobDone: 'Export saved to {path}',
   jobCancelled: 'Export cancelled. Nothing was saved.',
   jobError: 'Export failed: {error}',
-  // Shown in the panel when the export window could not open and the export runs here.
+  // Recorded in the job's note when the export window could not open and the export runs here (not shown).
   jobFallback: 'The export window could not open, so the export runs in this window.',
-  jobCancel: 'Cancel export',
-  jobDismiss: 'Dismiss',
+  // The export window's exit confirmation (ExportProgress, ExportCloseTrap).
+  exitTitle: 'Stop the export?',
+  exitMainMessage: 'Closing the app cancels the export and removes the partial file.',
+  // The export window's confirm is shorter: that window is small (360x120).
+  exitExportMessage: 'Cancels the export and removes the partial file.',
+  exitConfirm: 'Cancel export and close',
+  exitKeep: 'Keep exporting',
 };

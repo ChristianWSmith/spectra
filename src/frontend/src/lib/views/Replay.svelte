@@ -79,7 +79,7 @@
   } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
-  import { startVideoExportJob, runInExportWindow, cancelJobAtFrame, holdForAnalysis } from '../replay/exportjob.js';
+  import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
   import { createAnalysisGate } from '../replay/analysisGate.js';
   import { readExportWindowRequest } from '../replay/exportwindow.js';
   import { isExportDestination } from '../replay/exportSettings.js';
@@ -1271,14 +1271,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The export runs in a second window (lib/replay/exportwindow.js): this view
   // keeps playing, and the window opens the same replay with the request. If the
   // window cannot open, the job runs in this window (exportjob.js).
-  // The start waits for the analysis read to settle (analysisGate.js, bounded), so
-  // frame 0 has the team rows. An already-settled analysis starts with no wait.
-  // The wait shows in the export panel (exportjob.js holdForAnalysis), where Cancel stops it.
+  // The export window waits for the analysis read to settle (analysisGate.js, bounded),
+  // so frame 0 has the team rows. The wait shows in the export window's panel, and
+  // closing that window cancels it. This window only opens the export window.
   async function onExportStart(settings) {
     exportOpen = false;
     try {
-      if (!(await holdForAnalysis(analysisGate))) return;
-      startVideoExportJob(exportRequest(settings), { exportWindow: exportWindowIO, replayId: id, settings });
+      startVideoExportJob(exportRequest(settings), { exportWindow: exportWindowIO, replayId: id, settings, analysisGate });
     } catch (e) {
       feedError = 'Export failed: ' + errText(e);
     }
@@ -1491,13 +1490,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let exportWinStarted = false;
   $effect(() => {
     const req = exportWinReq;
-    if (!req || exportWinStarted || loading || !data || !meta || !rounds?.length || !ready || !analysisSettled) return;
+    if (!req || exportWinStarted || loading || !data || !meta || !rounds?.length || !ready) return;
     if (String(id) !== req.replayId) return;
     exportWinStarted = true;
     try {
+      // The job waits on the analysis gate itself (its panel shows the wait).
       runInExportWindow(
         { ...exportRequest(req.settings), tickSpan: req.tickSpan },
-        { jobId: req.jobId, dest: req.dest, io: exportWindowIO },
+        { jobId: req.jobId, dest: req.dest, io: exportWindowIO, gate: analysisGate },
       );
     } catch (e) {
       feedError = 'Export failed: ' + errText(e);

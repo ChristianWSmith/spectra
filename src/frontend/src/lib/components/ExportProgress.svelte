@@ -1,98 +1,221 @@
 <script>
-  // ExportProgress — the "Export video" job panel. It reads the one job store
-  // (lib/replay/exportjob.js) and the Go side's spectra:export-progress
-  // reports, and offers Cancel while the export runs. The App shell mounts it,
-  // so the panel stays up on every view. Renders nothing while idle.
+  // ExportProgress — the export window's panel. The export window (exportwindow.js)
+  // shows only this: the output path, the settings, a full-width progress bar with
+  // the remaining time and the written size, and then the result (no button: the
+  // window's own close control closes it). The main window mounts ExportCloseTrap
+  // instead and shows no progress.
+  // The panel reads the one job store (lib/replay/exportjob.js) and the Go side's
+  // spectra:export-progress reports. Closing the window is asked for here (the
+  // close trap): during a job the user confirms, which cancels the export first.
   import { onMount, onDestroy } from 'svelte';
   import * as S from '../strings/index.js';
-  import { onEvent } from '../services.js';
-  import { exportJob, cancelVideoExport, applyExportProgress, dismissExportJob } from '../replay/exportjob.js';
-  import ErrorBanner from './ErrorBanner.svelte';
+  import { onEvent, exportWindowIO } from '../services.js';
+  import { exportJob, applyExportProgress, exitExportWindow } from '../replay/exportjob.js';
+  import { exportPixelSize } from '../replay/exportSettings.js';
+  import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';
+  import {
+    estimateRemainingMs,
+    progressFraction,
+    writtenMb,
+    remainingText,
+    settingsText,
+  } from '../replay/exportprogress.js';
+  import ConfirmDialog from './ConfirmDialog.svelte';
 
-  let unsubscribe = () => {};
+  let confirm = $state(null);
+  let asking = false;
+  let unsubscribeProgress = () => {};
+  let unsubscribeClose = () => {};
   onMount(() => {
-    unsubscribe = onEvent('spectra:export-progress', applyExportProgress);
+    unsubscribeProgress = onEvent('spectra:export-progress', applyExportProgress);
+    unsubscribeClose = onEvent(EVENT_WINDOW_CLOSE_REQUEST, (req) => {
+      if (req && req.target === 'export') askExit();
+    });
   });
-  onDestroy(() => unsubscribe());
+  onDestroy(() => {
+    unsubscribeProgress();
+    unsubscribeClose();
+  });
 
   const job = $derived($exportJob);
   const active = $derived(['waiting', 'saving', 'rendering', 'finishing', 'cancelling'].includes(job.status));
+  const final = $derived(['done', 'cancelled', 'error'].includes(job.status));
   const visible = $derived(job.status !== 'idle');
-  const written = $derived(job.bytes > 0 ? (job.bytes / (1024 * 1024)).toFixed(1) : '0.0');
+  const size = $derived(job.settings ? exportPixelSize(job.settings) : null);
+  const settingsLine = $derived(size ? settingsText(size, job.settings.fps, S.exportVideo) : '');
+  const fraction = $derived(progressFraction(job));
+  const remaining = $derived(
+    remainingText(
+      estimateRemainingMs({ startedAt: job.startedAt, now: Date.now(), frame: job.frame, frameCount: job.frameCount }),
+      S.exportVideo,
+    ),
+  );
+  // The line under the bar: the written size while rendering, else what the job waits on.
+  const underBar = $derived.by(() => {
+    switch (job.status) {
+      case 'waiting':
+        return S.exportVideo.analysisWaiting;
+      case 'saving':
+        return S.exportVideo.jobStarting;
+      case 'finishing':
+        return S.exportVideo.jobFinishing;
+      case 'cancelling':
+        return S.exportVideo.jobCancelling;
+      case 'rendering':
+        return S.fill(S.exportVideo.jobWritten, { mb: writtenMb(job.bytes) });
+      default:
+        return '';
+    }
+  });
+  const resultText = $derived.by(() => {
+    switch (job.status) {
+      case 'done':
+        return S.fill(S.exportVideo.jobDone, { path: job.dest });
+      case 'cancelled':
+        return S.exportVideo.jobCancelled;
+      case 'error':
+        return S.fill(S.exportVideo.jobError, { error: job.error });
+      default:
+        return '';
+    }
+  });
+
+  // The close request from the Go trap. Closing with no job running, or after the
+  // job has ended, needs no question. During a job: confirm, then cancel and close.
+  async function askExit() {
+    if (asking) return;
+    asking = true;
+    try {
+      if (!active) {
+        await exitExportWindow(exportWindowIO);
+        return;
+      }
+      const ok = await confirm?.ask({
+        title: S.exportVideo.exitTitle,
+        message: S.exportVideo.exitExportMessage,
+        confirmLabel: S.exportVideo.exitConfirm,
+        cancelLabel: S.exportVideo.exitKeep,
+        compact: true,
+      });
+      if (!ok) return;
+      await exitExportWindow(exportWindowIO);
+    } catch (err) {
+      console.error('export window: the exit could not complete', err);
+    } finally {
+      asking = false;
+    }
+  }
+
 </script>
 
 {#if visible}
   <section class="export-job" aria-label={S.exportVideo.jobRegionLabel} role="status">
-    {#if job.note}
-      <p class="export-job-note">{job.note}</p>
-    {/if}
-    {#if job.status === 'error'}
-      <ErrorBanner ondismiss={dismissExportJob} dismissLabel={S.exportVideo.jobDismiss}>
-        {S.fill(S.exportVideo.jobError, { error: job.error })}
-      </ErrorBanner>
+    <ConfirmDialog bind:this={confirm} />
+    {#if final}
+      <p class="export-job-result" class:export-job-failed={job.status === 'error'}>{resultText}</p>
     {:else}
-      <p class="export-job-line">
-        {#if job.status === 'waiting'}
-          {S.exportVideo.analysisWaiting}
-        {:else if job.status === 'saving'}
-          {S.exportVideo.jobSaving}
-        {:else if job.status === 'rendering'}
-          {job.frameCount > 0
-            ? S.fill(S.exportVideo.jobRendering, { done: job.frame, total: job.frameCount })
-            : S.exportVideo.jobRenderingOpen}
-          <span class="export-job-meta">{S.fill(S.exportVideo.jobWritten, { mb: written })}</span>
-        {:else if job.status === 'finishing'}
-          {S.exportVideo.jobFinishing}
-        {:else if job.status === 'cancelling'}
-          {S.exportVideo.jobCancelling}
-        {:else if job.status === 'done'}
-          {S.fill(S.exportVideo.jobDone, { path: job.dest })}
-        {:else if job.status === 'cancelled'}
-          {S.exportVideo.jobCancelled}
+      <div class="export-job-head">
+        <p class="export-job-path" title={job.dest}>{job.dest}</p>
+        {#if settingsLine}
+          <p class="export-job-settings">{settingsLine}</p>
         {/if}
-      </p>
-      {#if active && job.status !== 'saving'}
-        <!-- Disabled while cancelling. The guard covers a click that still reaches the handler. -->
-        <button
-          class="btn small"
-          disabled={job.status === 'cancelling'}
-          onclick={() => {
-            if (job.status !== 'cancelling') cancelVideoExport();
-          }}>{S.exportVideo.jobCancel}</button
+      </div>
+      <div class="export-job-bar-row">
+        <div
+          class="export-job-bar"
+          class:export-job-bar-indeterminate={fraction === null}
+          role="progressbar"
+          aria-label={S.exportVideo.jobRegionLabel}
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}
         >
-      {:else if !active}
-        <button class="btn small" aria-label={S.exportVideo.jobDismiss} onclick={dismissExportJob}>
-          <span class="codicon codicon-close" aria-hidden="true"></span>
-        </button>
-      {/if}
+          <div class="export-job-fill" style:width={fraction === null ? '100%' : `${fraction * 100}%`}></div>
+        </div>
+        {#if job.status === 'rendering'}
+          <p class="export-job-remaining">{remaining}</p>
+        {/if}
+      </div>
+      <p class="export-job-under">{underBar}</p>
     {/if}
   </section>
 {/if}
 
 <style>
   .export-job {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 40;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
     display: flex;
-    align-items: center;
-    gap: 10px;
-    max-width: min(520px, calc(100vw - 32px));
-    padding: 8px 12px;
-    border-radius: 6px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
     background: var(--surface-raised, #222);
     color: inherit;
-    box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+    font-size: 13px;
   }
-  .export-job-line {
+  .export-job-head {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .export-job-path,
+  .export-job-settings,
+  .export-job-result,
+  .export-job-under {
     margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .export-job-meta {
-    margin-left: 8px;
+  .export-job-settings {
+    opacity: 0.7;
+  }
+  .export-job-result {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .export-job-failed {
+    color: var(--danger, #e5484d);
+  }
+  .export-job-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .export-job-bar {
+    position: relative;
+    flex: 1 1 auto;
+    height: 8px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.12);
+    overflow: hidden;
+  }
+  .export-job-fill {
+    height: 100%;
+    background: var(--accent, #4c8dff);
+    transition: width 0.2s linear;
+  }
+  .export-job-bar-indeterminate .export-job-fill {
+    width: 30% !important;
+    animation: export-job-slide 1.2s ease-in-out infinite;
+  }
+  @keyframes export-job-slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+  .export-job-remaining {
+    margin: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    opacity: 0.8;
+  }
+  .export-job-under {
     opacity: 0.7;
   }
 </style>

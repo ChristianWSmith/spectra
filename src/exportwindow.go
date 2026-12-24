@@ -32,10 +32,67 @@ const exportWindowShown = true
 // already finished.
 const eventExportWindowClosed = "spectra:export-window-closed"
 
+// eventWindowCloseRequest is emitted (to every window; the payload's Target names
+// the one that must act) when a window the close trap holds is asked to close.
+// The frontend asks the user, then confirms the close (ExportService).
+const eventWindowCloseRequest = "spectra:window-close-request"
+
+// windowCloseRequest is the payload of eventWindowCloseRequest: "main" or "export".
+type windowCloseRequest struct {
+	Target string `json:"target"`
+}
+
+// closeTrap holds a window's close while it is armed, and asks the frontend
+// first. confirm lets the next close through. An armed trap refuses a close
+// the user has not confirmed; a disarmed one lets every close through.
+type closeTrap struct {
+	mu    sync.Mutex
+	armed bool
+	allow bool
+}
+
+func newCloseTrap(armed bool) *closeTrap { return &closeTrap{armed: armed} }
+
+// arm turns the trap on or off. A nil trap does nothing.
+func (t *closeTrap) arm(on bool) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.armed = on
+}
+
+// confirm lets the next close through. A nil trap does nothing.
+func (t *closeTrap) confirm() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.allow = true
+}
+
+// mayClose reports whether a close may proceed now, and consumes a confirmation.
+// A nil trap always allows.
+func (t *closeTrap) mayClose() bool {
+	if t == nil {
+		return true
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.armed || t.allow {
+		t.allow = false
+		return true
+	}
+	return false
+}
+
 // exportWindowRoute is the only route the export window may open: a replay.
 const exportWindowRoute = "#/replay/"
 
 // The export window's fixed size in pixels: a small titled progress window.
+// Kept at this size: the export's pixels were measured with the window this big.
 const (
 	exportWindowWidth  = 360
 	exportWindowHeight = 120
@@ -65,6 +122,7 @@ type exportWindowHost struct {
 	cancel exportCanceller     // nil: nothing to cancel
 	emit   func(name string, data any)
 
+	trap  *closeTrap // holds the export window's close until the frontend confirms
 	mu    sync.Mutex
 	gen   uint64 // bumps on every Open, so a stale close cannot clear a newer window
 	open  bool   // a window is open or being created
@@ -81,7 +139,10 @@ func newExportWindowHost(app *application.App, mgr *exportsession.Manager) *expo
 	h.emit = func(name string, data any) { app.Event.Emit(name, data) }
 	if mgr != nil {
 		h.cancel = mgr
-		h.create = appExportWindowFactory(app)
+		h.trap = newCloseTrap(true)
+		h.create = appExportWindowFactory(app, h.trap, func() {
+			h.emit(eventWindowCloseRequest, windowCloseRequest{Target: "export"})
+		})
 	}
 	return h
 }
@@ -127,13 +188,16 @@ func (h *exportWindowHost) Open(hash string) error {
 }
 
 // Close closes the export window if one is open. It is idempotent: the close
-// hook (onClosed) does the bookkeeping, so Close only asks the window to go.
+// hook (onClosed) does the bookkeeping, so Close only asks the window to go. The
+// close is confirmed, so the trap lets it through: the frontend has already
+// asked the user (or the job is over), and the main window's close relies on it.
 func (h *exportWindowHost) Close() error {
 	h.mu.Lock()
 	fn := h.close
 	h.close = nil
 	h.mu.Unlock()
 	if fn != nil {
+		h.trap.confirm()
 		fn()
 	}
 	return nil
@@ -160,8 +224,10 @@ func (h *exportWindowHost) onClosed(gen uint64) {
 
 // appExportWindowFactory is the production factory: a Wails window, created on
 // the UI thread, with no quit gate (the main window's close hook is the only
-// one that asks the gate; closing this window must not run the quit path).
-func appExportWindowFactory(app *application.App) exportWindowFactory {
+// one that asks the gate; closing this window must not run the quit path). A
+// close the trap holds is refused and askClose is called instead; the frontend
+// then asks the user and confirms the close.
+func appExportWindowFactory(app *application.App, trap *closeTrap, askClose func()) exportWindowFactory {
 	return func(url string, onClosed func()) (func(), error) {
 		var (
 			w      *application.WebviewWindow
@@ -187,7 +253,12 @@ func appExportWindowFactory(app *application.App) exportWindowFactory {
 				URL:           url,
 				Hidden:        !exportWindowShown,
 			})
-			w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+			w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+				if !trap.mayClose() {
+					e.Cancel()
+					askClose()
+					return
+				}
 				onClosed()
 			})
 		})

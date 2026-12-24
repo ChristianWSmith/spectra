@@ -1,13 +1,13 @@
-// jsdom driver for ExportProgress (the "Video export progress" panel, the one
-// job panel the App shell mounts): hidden while no job runs, the progress line
-// of a running job, that Cancel reaches the cancel path exactly once per click,
-// and the done and failed end states (the saved path, and the error text in
-// place of the success text).
+// jsdom driver for the export window's progress panel (ExportProgress) and the
+// main window's close trap (ExportCloseTrap). The export window shows: the output
+// path, the settings line, a full-width bar with the remaining time and the written
+// size, then the result (no button). No Cancel button: closing the window asks
+// first (the close trap), with the compact confirm. The main window renders no
+// export progress at all.
 //
-// It drives the REAL job store (lib/replay/exportjob.js) and replaces only its
-// export host (lib/replay/exportHost.js, the Wails-backed driver) and the
-// services event bus (lib/services.js, Wails bindings) with stubs. A wrapper
-// around cancelVideoExport counts the calls the panel's Cancel button makes.
+// It drives the REAL job store (lib/replay/exportjob.js) and replaces only the
+// export host (lib/replay/exportHost.js), the services bus and window bridge
+// (lib/services.js) and the confirm dialog with stubs.
 //
 // jsdom is intentionally not a project dependency; from frontend/ run:
 //   npm i --no-save jsdom
@@ -24,9 +24,7 @@ const abs = (rel) => pathToFileURL(join(process.cwd(), rel)).href;
 const dir = join('.dom-cache', 'export-progress');
 mkdirSync(dir, { recursive: true });
 
-// Stubs written next to the bundles. The export host stub records each
-// runVideoExport call and its abort signal; the test resolves or rejects the
-// run itself, the way the real driver would.
+// Stubs written next to the bundles.
 const hostStub = join(dir, 'export-host-stub.js');
 writeFileSync(
   hostStub,
@@ -45,6 +43,8 @@ export function runVideoExport(opts) {
 }
 `,
 );
+// The services bus and the window bridge: the window's close and the main window's
+// guard are recorded, so the test can see what the panel asked for.
 const svcStub = join(dir, 'services-stub.js');
 writeFileSync(
   svcStub,
@@ -56,30 +56,50 @@ export function onEvent(name, fn) {
 export function emitEvent(name, payload) {
   subs.get(name)?.(payload);
 }
+export const bridge = { closes: 0, guards: [], confirms: 0 };
+export const exportWindowIO = {
+  close: () => {
+    bridge.closes++;
+    return Promise.resolve();
+  },
+  setMainCloseGuard: (on) => {
+    bridge.guards.push(on);
+    return Promise.resolve();
+  },
+  confirmMainClose: () => {
+    bridge.confirms++;
+    return Promise.resolve();
+  },
+};
 `,
 );
-// The panel's view of the job store: the real module, with cancelVideoExport
-// wrapped so the test can count the calls the Cancel button makes.
+// The confirm dialog: records each question and answers with the test's answer.
+const confirmStub = join(dir, 'confirm-stub.svelte');
+writeFileSync(
+  confirmStub,
+  `<script>
+  export function ask(opts) {
+    globalThis.__asks.push(opts);
+    return Promise.resolve(globalThis.__answer);
+  }
+</script>
+`,
+);
+// The job module as the panel and the trap see it: the real one, with the exit path
+// and the cancel call exposed for the test.
 const wrap = join(dir, 'export-job-wrap.js');
 writeFileSync(
   wrap,
   `import * as job from ${JSON.stringify(abs('src/lib/replay/exportjob.js'))};
-export const cancelCalls = { n: 0 };
 export const exportJob = job.exportJob;
 export const startVideoExportJob = job.startVideoExportJob;
 export const applyExportProgress = job.applyExportProgress;
-export const holdForAnalysis = job.holdForAnalysis;
-export const dismissExportJob = job.dismissExportJob;
-export function cancelVideoExport() {
-  cancelCalls.n++;
-  return job.cancelVideoExport();
-}
+export const exitExportWindow = job.exitExportWindow;
+export const cancelVideoExport = job.cancelVideoExport;
 `,
 );
 
-// svelte's package exports pick the SERVER build without the `browser`
-// condition, so the driver adds it for every svelte specifier (the same hook
-// export-video.dom.mjs installs). The exportjob → exportHost edge goes to the stub.
+// svelte's package exports pick the SERVER build without the `browser` condition.
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === 'svelte' || specifier.startsWith('svelte/')) {
@@ -115,6 +135,8 @@ for (const k of [
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.navigator = dom.window.navigator;
+globalThis.__asks = [];
+globalThis.__answer = true;
 
 const errors = [];
 process.on('uncaughtException', (e) => {
@@ -138,43 +160,47 @@ const rewrite = (src, pairs) =>
     need(s, from);
     return s.replace(from, to);
   }, src);
+const fileUrl = (p) => pathToFileURL(p).href;
 
-// RetryButton has no imports; ErrorBanner imports it.
-const retryOut = svelteCompile(readFileSync('src/lib/components/RetryButton.svelte', 'utf8'), 'RetryButton.svelte', join(dir, 'retry.js'));
-const bannerOut = svelteCompile(
-  rewrite(readFileSync('src/lib/components/ErrorBanner.svelte', 'utf8'), [
-    ["import RetryButton from './RetryButton.svelte';", `import RetryButton from '${pathToFileURL(retryOut).href}';`],
-  ]),
-  'ErrorBanner.svelte',
-  join(dir, 'error-banner.js'),
-);
+const confirmOut = svelteCompile(readFileSync(confirmStub, 'utf8'), 'ConfirmDialog.svelte', join(dir, 'confirm.js'));
 const panelOut = svelteCompile(
   rewrite(readFileSync('src/lib/components/ExportProgress.svelte', 'utf8'), [
-    ["import { onEvent } from '../services.js';", `import { onEvent } from '${pathToFileURL(svcStub).href}';`],
-    ["from '../replay/exportjob.js'", `from '${pathToFileURL(wrap).href}'`],
-    ["from '../strings/index.js'", `from '${abs('src/lib/strings/index.js')}'`],
-    ["import ErrorBanner from './ErrorBanner.svelte';", `import ErrorBanner from '${pathToFileURL(bannerOut).href}';`],
+    ["import { onEvent, exportWindowIO } from '../services.js';", `import { onEvent, exportWindowIO } from '${fileUrl(svcStub)}';`],
+    ["import { exportJob, applyExportProgress, exitExportWindow } from '../replay/exportjob.js';", `import { exportJob, applyExportProgress, exitExportWindow } from '${fileUrl(wrap)}';`],
+    ["import { exportPixelSize } from '../replay/exportSettings.js';", `import { exportPixelSize } from '${abs('src/lib/replay/exportSettings.js')}';`],
+    ["import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';", `import { EVENT_WINDOW_CLOSE_REQUEST } from '${abs('src/lib/replay/exportwindow.js')}';`],
+    ["} from '../replay/exportprogress.js';", `} from '${abs('src/lib/replay/exportprogress.js')}';`],
+    ["import * as S from '../strings/index.js';", `import * as S from '${abs('src/lib/strings/index.js')}';`],
+    ["import ConfirmDialog from './ConfirmDialog.svelte';", `import ConfirmDialog from '${fileUrl(confirmOut)}';`],
   ]),
   'ExportProgress.svelte',
   join(dir, 'export-progress-bundle.js'),
 );
-const harnessOut = svelteCompile(
-  rewrite(readFileSync('test/export-progress.harness.svelte', 'utf8'), [
-    ["from './export-progress-bundle.js'", `from '${pathToFileURL(panelOut).href}'`],
+const trapOut = svelteCompile(
+  rewrite(readFileSync('src/lib/components/ExportCloseTrap.svelte', 'utf8'), [
+    ["import { onEvent, exportWindowIO } from '../services.js';", `import { onEvent, exportWindowIO } from '${fileUrl(svcStub)}';`],
+    ["import { exportJob, cancelVideoExport } from '../replay/exportjob.js';", `import { exportJob, cancelVideoExport } from '${fileUrl(wrap)}';`],
+    ["import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';", `import { EVENT_WINDOW_CLOSE_REQUEST } from '${abs('src/lib/replay/exportwindow.js')}';`],
+    ["import * as S from '../strings/index.js';", `import * as S from '${abs('src/lib/strings/index.js')}';`],
+    ["import ConfirmDialog from './ConfirmDialog.svelte';", `import ConfirmDialog from '${fileUrl(confirmOut)}';`],
   ]),
-  'harness.svelte',
-  join(dir, 'harness.js'),
+  'ExportCloseTrap.svelte',
+  join(dir, 'export-close-trap-bundle.js'),
 );
+const harnessSrc = (importPath, tag) => `<script>\n  import C from '${importPath}';\n</script>\n\n<${tag} />\n`;
+const panelHarness = svelteCompile(harnessSrc(fileUrl(panelOut), 'C'), 'panel-harness.svelte', join(dir, 'panel-harness.js'));
+const trapHarness = svelteCompile(harnessSrc(fileUrl(trapOut), 'C'), 'trap-harness.svelte', join(dir, 'trap-harness.js'));
 
 const { mount, unmount } = await import('svelte');
-const mod = await import(pathToFileURL(harnessOut).href);
-const jobs = await import(pathToFileURL(wrap).href);
-const host = await import(pathToFileURL(hostStub).href);
-const svc = await import(pathToFileURL(svcStub).href);
+const panelMod = await import(fileUrl(panelHarness));
+const trapMod = await import(fileUrl(trapHarness));
+const jobs = await import(fileUrl(wrap));
+const host = await import(fileUrl(hostStub));
+const svc = await import(fileUrl(svcStub));
 
 const target = document.createElement('div');
 document.body.appendChild(target);
-const app = mount(mod.default, { target });
+let app = mount(panelMod.default, { target });
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 await sleep();
@@ -191,235 +217,146 @@ const $ = (sel) => [...document.querySelectorAll(sel)];
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 const panel = () => document.querySelector('section.export-job');
 const text = () => (panel()?.textContent ?? '').replace(/\s+/g, ' ').trim();
-const cancelBtn = () => $('section.export-job button').find((b) => b.textContent.trim() === 'Cancel export');
-const dismissBtn = () => document.querySelector('section.export-job button[aria-label="Dismiss"]');
-const alertText = () => panel()?.querySelector('[role=alert]')?.textContent.replace(/\s+/g, ' ').trim() ?? null;
+const buttons = () => $('section.export-job button');
+const bar = () => document.querySelector('section.export-job [role=progressbar]');
+const IDLE = { status: 'idle', id: '', jobId: '', frame: 0, frameCount: 0, bytes: 0, chunks: 0, dest: '', error: '', note: '', settings: null, startedAt: 0 };
+const setStore = (patch) => jobs.exportJob.set({ ...IDLE, ...patch });
 const storeStatus = () => {
   let v;
   jobs.exportJob.subscribe((x) => (v = x))();
   return v.status;
 };
-// Starts a job the way Replay does; the host stub's run is the last one recorded.
-const startJob = () => {
-  const { promise } = jobs.startVideoExportJob({
-    transport: { finish: async () => ({}) },
-    chooseDest: async () => '/home/user/Videos/match.mp4',
-  });
-  return { promise, run: host.runs[host.runs.length - 1] };
+const flush = async () => {
+  await sleep();
+  await sleep();
 };
+const closeRequest = (target) => svc.emitEvent('spectra:window-close-request', { target });
+const { exportVideo: S } = await import(abs('src/lib/strings/export.js'));
 
 // ---------------------------------------------------------------------------
-console.log('1. hidden when there is no job');
-check('no export-job section is rendered while idle', panel() === null);
-check('the store is idle', storeStatus() === 'idle', storeStatus());
-check('no progress line, no Cancel, no Dismiss while idle', !$('.export-job-line').length && !cancelBtn() && !dismissBtn());
+console.log('1. the export window panel is hidden while no job runs');
+check('no panel while idle', panel() === null);
 
 // ---------------------------------------------------------------------------
-console.log('2. the progress update shows the frame count of a running job');
-const p = startJob();
-await sleep();
-check('a started job shows the saving line (role=status)', panel()?.getAttribute('role') === 'status' && text().includes('Choose where to save the video'), text());
-await p.run.opts.chooseDest('match.mp4');
-p.run.opts.onSession('sess-1');
-await sleep();
-check('the session starts rendering', storeStatus() === 'rendering', storeStatus());
-check('rendering with no frame count yet shows the open line', text().includes('Rendering…'), text());
-p.run.opts.onProgress({ frame: 45, frameCount: 300 });
-await sleep();
-// Broken change that fails this: onProgress not forwarded to the store, or the
-// panel reading a stale frame field; the line would not move off 'Rendering…'.
-check('the progress update shows Rendering frame 45 of 300', text().includes('Rendering frame 45 of 300'), text());
-// Byte count arrives over the spectra:export-progress event for the live session.
-svc.emitEvent('spectra:export-progress', { id: 'sess-1', state: 'rendering', bytes: 3 * 1024 * 1024, chunks: 2, final: false });
-await sleep();
-check('the export-progress event updates the MB written line', text().includes('3.0 MB written'), text());
-check('the job line is not the success line', !text().includes('Export saved to'));
-// End this job before the next case starts (cancel and failure are covered below).
-p.run.resolve({ state: 'done' });
-await p.promise;
-await sleep();
-dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-check('dismissing the finished job hides the panel again', panel() === null);
+console.log('2. a rendering job: path, settings, full bar, remaining time, written size');
+setStore({
+  status: 'rendering',
+  dest: '/home/user/Videos/match.mp4',
+  settings: { resolution: '1080p', fps: 60 },
+  frame: 20,
+  frameCount: 100,
+  startedAt: Date.now() - 10_000,
+  bytes: 3 * 1024 * 1024,
+});
+await flush();
+check('the panel shows while rendering', panel() !== null);
+check('the output path is shown', text().includes('/home/user/Videos/match.mp4'), text());
+check('the settings line reads 1920x1080 at 60 fps', text().includes('1920x1080 at 60 fps'), text());
+check('the bar is at 20 percent', bar()?.getAttribute('aria-valuenow') === '20' && bar()?.querySelector('div')?.style.width === '20%');
+check('the remaining time shows as an estimate, not the placeholder', /\d+ (s|min) left/.test(text()) && !text().includes(S.jobRemainingEstimating), text());
+check('the written size is shown under the bar', text().includes('3.0 MB written'), text());
+check('no frame count is shown', !/\d+ of \d+/.test(text()) && !text().includes('Rendering frame'), text());
+check('no Cancel button while rendering', buttons().length === 0);
 
 // ---------------------------------------------------------------------------
-console.log('3. Cancel reaches the cancel path exactly once per click');
-const q = startJob();
-await q.run.opts.chooseDest('match.mp4');
-q.run.opts.onSession('sess-3');
-q.run.opts.onProgress({ frame: 10, frameCount: 300 });
-await sleep();
-const before = jobs.cancelCalls.n;
-check('the running job shows a Cancel export button', !!cancelBtn());
-click(cancelBtn());
-await sleep();
-// Must-fail: a Cancel button wired to nothing (or to dismiss) leaves cancelCalls at 0
-// and the run's abort count at 0; a button that cancels twice per click makes it 2.
-check('one click calls cancelVideoExport exactly once', jobs.cancelCalls.n - before === 1, `calls ${jobs.cancelCalls.n - before}`);
-check('the one call aborts the job signal once', q.run.aborts === 1, `aborts ${q.run.aborts}`);
-check('the panel shows Cancelling while the driver winds down', text().includes('Cancelling…'), text());
-// Must-fail: a Cancel that stays enabled during cancelling (the disabled binding
-// and the cancelling guard both removed from ExportProgress.svelte) reports
-// disabled=false here, and the second click below would call cancelVideoExport
-// again, so the call count reaches 2.
-check('the Cancel button is disabled while cancelling', !!cancelBtn() && cancelBtn().disabled === true, String(cancelBtn()?.disabled));
-const afterFirst = jobs.cancelCalls.n;
-click(cancelBtn());
-await sleep();
-check('a second click while cancelling does not call cancelVideoExport again', jobs.cancelCalls.n === afterFirst, `calls ${jobs.cancelCalls.n - before}`);
-check('the second click does not abort the job signal again', q.run.aborts === 1, `aborts ${q.run.aborts}`);
-q.run.resolve({ state: 'cancelled' });
-await q.promise;
-await sleep();
-check('the cancelled end state shows the cancelled text', text().includes('Export cancelled. Nothing was saved.'), text());
-check('the cancelled end state has no Cancel button', !cancelBtn());
-dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-check('dismiss after cancel hides the panel', panel() === null);
+console.log('3. the remaining time is a placeholder until enough frames exist');
+setStore({ status: 'rendering', dest: '/x.mp4', frame: 3, frameCount: 100, startedAt: Date.now() - 1000, bytes: 0 });
+await flush();
+check('the placeholder shows at 3 frames', text().includes(S.jobRemainingEstimating), text());
 
 // ---------------------------------------------------------------------------
-console.log('4. the done state shows the saved path');
-const r = startJob();
-await r.run.opts.chooseDest('/home/user/Videos/match.mp4');
-r.run.opts.onSession('sess-4');
-await sleep();
-r.run.resolve({ state: 'done' });
-await r.promise;
-await sleep();
-// Must-fail: a done line that drops the {path} fill (or reads job.frame) shows
-// "Export saved to {path}" or no path; the exact text below would not match.
-check('done shows Export saved to followed by the saved path', text().includes('Export saved to /home/user/Videos/match.mp4'), text());
-check('done shows no error line', alertText() === null);
-check('done has no Cancel button', !cancelBtn());
-check('done offers Dismiss', !!dismissBtn());
-dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-check('dismiss after done hides the panel', panel() === null);
+console.log('4. the wait for the analysis shows in the window, with no button');
+setStore({ status: 'waiting', jobId: 'j-w', dest: '/x.mp4' });
+await flush();
+check('the waiting text shows', text().includes(S.analysisWaiting), text());
+check('no button while waiting (the close trap cancels the wait)', buttons().length === 0);
 
 // ---------------------------------------------------------------------------
-console.log('5. the failed state shows the error text, not the success text');
-const f = startJob();
-await f.run.opts.chooseDest('match.mp4');
-f.run.opts.onSession('sess-5');
-await sleep();
-f.run.reject(new Error('disk full'));
-await f.promise;
-await sleep();
-// Must-fail: a panel that shows the done line on any end state, or drops the
-// error branch, leaves no role=alert with the error text.
-check('failed shows the error text through the alert', alertText() === 'Export failed: disk full', String(alertText()));
-check('failed does not show the success text', !text().includes('Export saved to'), text());
-check('failed does not show the cancelled text', !text().includes('Export cancelled'));
-check('failed has no Cancel button', !cancelBtn());
-check('failed offers Dismiss on the error banner', !!dismissBtn());
-dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-check('dismiss after failure hides the panel', panel() === null);
+console.log('5. the result screen: success, failure and cancelled, each with a Close button');
+setStore({ status: 'done', dest: '/home/user/Videos/match.mp4' });
+await flush();
+check('success text names the saved path', text().includes('Export saved to /home/user/Videos/match.mp4'), text());
+check('a success result has no progress bar', bar() === null);
+check('a success result has no button (the window closes with its own control)', buttons().length === 0, String(buttons().length));
+check('the result screen has no Close label', !text().includes(S.close));
+setStore({ status: 'error', error: 'boom' });
+await flush();
+check('failure text shows the error', text().includes('Export failed: boom'), text());
+check('the failure is marked as a failure', !!document.querySelector('.export-job-failed'));
+setStore({ status: 'cancelled' });
+await flush();
+check('cancelled text shows', text().includes(S.jobCancelled), text());
+check('a cancelled result has no button', buttons().length === 0);
 
 // ---------------------------------------------------------------------------
-// The job runs in the export window (exportwindow.js): the first window's panel
-// shows that window's snapshots, its Cancel reaches the window as an event, and a
-// window that closes under the job fails it. The bridge is a fake here; the
-// protocol itself is covered by exportwindow.test.js.
-console.log('6. the job runs in the export window: the panel follows its reports and Cancel reaches it');
-// The protocol's event names (exportwindow.js EVENT_*), as the window bridge sees them.
-const EVENT_JOB_NAME = 'spectra:export-job';
-const EVENT_CANCEL_NAME = 'spectra:export-cancel';
-const EVENT_WINDOW_CLOSED_NAME = 'spectra:export-window-closed';
-const winHandlers = new Map();
-const winEmits = [];
-const winOpened = [];
-let winCloses = 0;
-const bridge = {
-  open: async (hash) => {
-    winOpened.push(hash);
-  },
-  close: async () => {
-    winCloses++;
-  },
-  closeSelf: async () => {},
-  emit: (name, data) => {
-    winEmits.push({ name, data });
-    return Promise.resolve();
-  },
-  on: (name, cb) => {
-    if (!winHandlers.has(name)) winHandlers.set(name, new Set());
-    winHandlers.get(name).add(cb);
-    return () => winHandlers.get(name).delete(cb);
-  },
-};
-const fromWindow = (name, data) => {
-  for (const cb of winHandlers.get(name) || []) cb(data);
-};
-const jobIdOpened = () => new URLSearchParams(winOpened[winOpened.length - 1].split('?')[1]).get('req');
-const w = jobs.startVideoExportJob(
-  { transport: { finish: async () => ({}) }, chooseDest: async () => '/home/user/Videos/win.mp4', settings: { interval: { startRound: 1, endRound: 1 } } },
-  { exportWindow: bridge, replayId: 'm1', settings: { interval: { startRound: 1, endRound: 1 } } },
-);
-await sleep();
-const jobId = JSON.parse(jobIdOpened()).jobId;
-check('the window was opened with a request naming the job', typeof jobId === 'string' && jobId.length > 0, String(jobId));
-fromWindow(EVENT_JOB_NAME, { jobId, status: 'rendering', id: 'sess-6', frame: 45, frameCount: 300, bytes: 3 * 1024 * 1024, chunks: 2 });
-await sleep();
-check('the panel reports the export window progress', text().includes('Rendering frame 45 of 300'), text());
-check('the panel shows the bytes the export window wrote', text().includes('3.0 MB written'), text());
-const cancelsBefore = jobs.cancelCalls.n;
-click(cancelBtn());
-await sleep();
-check('Cancel in the first window reaches the cancel path once', jobs.cancelCalls.n - cancelsBefore === 1);
-check(
-  'Cancel is sent to the export window for this job',
-  winEmits.some((e) => e.name === EVENT_CANCEL_NAME && e.data && e.data.jobId === jobId),
-  JSON.stringify(winEmits),
-);
-check('the panel shows Cancelling while the window stops', text().includes('Cancelling…'), text());
-fromWindow(EVENT_JOB_NAME, { jobId, status: 'cancelled', id: 'sess-6' });
-await w.promise;
-await sleep();
-check('the window reports cancelled and the panel shows the cancelled text', text().includes('Export cancelled. Nothing was saved.'), text());
-check('the export window is closed when the job ends', winCloses === 1, String(winCloses));
-dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-check('dismiss after the window cancel hides the panel', panel() === null);
+console.log('6. closing the window during a job asks first; Keep leaves it open; Confirm cancels it');
+const { startVideoExportJob } = jobs;
+globalThis.__asks.length = 0;
+const { promise } = startVideoExportJob({
+  transport: { finish: async () => ({}) },
+  chooseDest: async () => '/home/user/Videos/match.mp4',
+});
+await flush();
+const run = host.runs[host.runs.length - 1];
+// The real driver asks for the destination; the stub host does not, so the test does.
+await run.opts.chooseDest('match.mp4');
+run.opts.onSession('s-1');
+run.opts.onProgress({ frame: 30, frameCount: 100 });
+await flush();
+check('a rendering job shows the rendering panel', text().includes('/home/user/Videos/match.mp4'), text());
 
-const wf = jobs.startVideoExportJob(
-  { transport: { finish: async () => ({}) }, chooseDest: async () => '/home/user/Videos/win2.mp4', settings: { interval: { startRound: 1, endRound: 1 } } },
-  { exportWindow: bridge, replayId: 'm1', settings: { interval: { startRound: 1, endRound: 1 } } },
-);
-await sleep();
-fromWindow(EVENT_JOB_NAME, { jobId: JSON.parse(jobIdOpened()).jobId, status: 'rendering', id: 'sess-7', frame: 5, frameCount: 300 });
-await sleep();
-// The user closes the export window mid-export: the job fails with that reason.
-fromWindow(EVENT_WINDOW_CLOSED_NAME, null);
-await wf.promise;
-await sleep();
-check('a window closed mid-export shows the failure through the alert', (alertText() ?? '').includes('closed before the export finished'), String(alertText()));
-dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
+globalThis.__answer = false;
+const closesAtAsk = svc.bridge.closes;
+closeRequest('export');
+await flush();
+check('the close during a job is asked', globalThis.__asks.length === 1, String(globalThis.__asks.length));
+check('the question names the cancel (not a plain close)', globalThis.__asks[0]?.confirmLabel === S.exitConfirm);
+check('the export window asks the compact, shorter question', globalThis.__asks[0]?.compact === true && globalThis.__asks[0]?.message === S.exitExportMessage, JSON.stringify(globalThis.__asks[0]));
+check('Keep leaves the export running', run.aborts === 0 && storeStatus() === 'rendering', storeStatus());
+check('Keep leaves the window open', svc.bridge.closes === closesAtAsk);
+
+globalThis.__answer = true;
+closeRequest('export');
+await flush();
+check('Confirm cancels the export through the job', run.aborts === 1 && storeStatus() === 'cancelling', `${run.aborts} ${storeStatus()}`);
+run.resolve({ state: 'cancelled' });
+await promise;
+await flush();
+check('Confirm closes the export window after the cancel', svc.bridge.closes > closesAtAsk);
+
+// A request for the main window is not this panel's concern.
+const asksBeforeMain = globalThis.__asks.length;
+closeRequest('main');
+await flush();
+check('a main-window request is ignored by the export panel', globalThis.__asks.length === asksBeforeMain);
 
 // ---------------------------------------------------------------------------
-console.log('7. the analysis wait shows in the panel with Cancel; Cancel stops the start');
-const { createAnalysisGate } = await import(abs('src/lib/replay/analysisGate.js'));
-const { exportVideo: exportStrings } = await import(abs('src/lib/strings/export.js'));
-const waitGate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
-const held = jobs.holdForAnalysis(waitGate);
-await sleep();
-// Must-fail: a panel that stays hidden while the job is 'waiting' (the old state) shows no text here.
-check('the panel shows the analysis waiting text while the export waits', text().includes(exportStrings.analysisWaiting), text());
-check('the waiting state has a Cancel export button', !!cancelBtn());
-const waitCancels = jobs.cancelCalls.n;
-click(cancelBtn());
-await sleep();
-check('Cancel during the wait reaches the cancel path once', jobs.cancelCalls.n - waitCancels === 1);
-check('Cancel during the wait resolves the hold as not started', (await held) === false);
-await sleep();
-check('the panel hides after Cancel during the wait', panel() === null, text());
-check('the store is idle after Cancel during the wait', storeStatus() === 'idle', storeStatus());
-const settledGate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
-const passing = jobs.holdForAnalysis(settledGate);
-settledGate.settle();
-check('a settle during the wait lets the export start (the hold resolves true)', (await passing) === true);
-check('the panel stays hidden when the hold passes (the start sets the job)', panel() === null);
+console.log('7. the main window shows no export progress and holds its close while a job runs');
+unmount(app);
+await flush();
+app = mount(trapMod.default, { target });
+await flush();
+check('the main window renders no export panel while idle', panel() === null && !text().includes(S.jobRegionLabel));
+const guardsBefore = svc.bridge.guards.length;
+setStore({ status: 'rendering', dest: '/home/user/Videos/match.mp4', frame: 10, frameCount: 100, startedAt: Date.now() - 5000 });
+await flush();
+check('the close trap is armed while the job runs', svc.bridge.guards[svc.bridge.guards.length - 1] === true, JSON.stringify(svc.bridge.guards.slice(guardsBefore)));
+check('the main window still shows no export progress while the job runs', panel() === null && !text().includes('/home/user/Videos/match.mp4') && !bar());
+globalThis.__asks.length = 0;
+globalThis.__answer = false;
+closeRequest('main');
+await flush();
+check('a main-window close during a job is asked', globalThis.__asks.length === 1);
+check('the main window keeps the full question, not compact', globalThis.__asks[0]?.compact !== true && globalThis.__asks[0]?.message === S.exitMainMessage);
+check('Keep on the main window keeps it open', svc.bridge.confirms === 0);
+globalThis.__answer = true;
+closeRequest('main');
+await flush();
+check('Confirm on the main window cancels and closes it', svc.bridge.confirms === 1, String(svc.bridge.confirms));
+setStore({ status: 'done', dest: '/home/user/Videos/match.mp4' });
+await flush();
+check('the trap is disarmed when the job ends', svc.bridge.guards[svc.bridge.guards.length - 1] === false);
+check('the main window still shows no result', panel() === null);
 
 unmount(app);
 if (errors.length) failures += errors.length;

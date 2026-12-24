@@ -496,7 +496,11 @@ func main() {
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	exportWin := newExportWindowHost(app, exports)
-	app.RegisterService(application.NewService(&ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay}))
+	// The main window's close trap: armed by the frontend while an export runs,
+	// because closing this window ends the export (see the WindowClosing hook).
+	mainTrap := newCloseTrap(false)
+	exportSvc := &ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay, mainTrap: mainTrap}
+	app.RegisterService(application.NewService(exportSvc))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
 	// downloads (library.db, voice WAVs) never ride the bindings.
@@ -554,7 +558,15 @@ func main() {
 	// Every window close asks the gate: a quit it cannot decide at once
 	// is cancelled here (the Saving popup shows) and re-issued by the
 	// drain when the flush finishes.
+	exportSvc.closeMain = func() { application.InvokeAsync(win.Close) }
+	// While an export runs, a close the user has not confirmed is refused here and
+	// the frontend asks first (eventWindowCloseRequest, target "main").
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !mainTrap.mayClose() {
+			e.Cancel()
+			appEmit(app)(eventWindowCloseRequest, windowCloseRequest{Target: "main"})
+			return
+		}
 		if !gate.Request() {
 			e.Cancel()
 			return

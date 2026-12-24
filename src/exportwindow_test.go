@@ -259,3 +259,50 @@ func TestExportWindowIsSmallFixedSize(t *testing.T) {
 		t.Fatalf("export window size = %dx%d, want 360x120", exportWindowWidth, exportWindowHeight)
 	}
 }
+
+// The close trap holds an armed window's close until it is confirmed, lets a
+// confirmed close through once, and lets every close through when disarmed.
+func TestCloseTrapHoldsUntilConfirmed(t *testing.T) {
+	tr := newCloseTrap(false)
+	if !tr.mayClose() {
+		t.Fatal("a disarmed trap must allow the close")
+	}
+	tr.arm(true)
+	if tr.mayClose() {
+		t.Fatal("an armed trap must hold an unconfirmed close")
+	}
+	tr.confirm()
+	if !tr.mayClose() {
+		t.Fatal("a confirmed close must pass")
+	}
+	if tr.mayClose() {
+		t.Fatal("a confirmation is consumed by the close it lets through")
+	}
+	tr.arm(false)
+	if !tr.mayClose() {
+		t.Fatal("disarming must release the hold")
+	}
+	var none *closeTrap
+	none.arm(true)
+	none.confirm()
+	if !none.mayClose() {
+		t.Fatal("a nil trap must allow every close")
+	}
+}
+
+// Close (the window's own close, and the main window's close path) is confirmed,
+// so it reaches the window through an armed trap.
+func TestExportWindowCloseReachesArmedTrap(t *testing.T) {
+	f := &fakeFactory{}
+	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
+	h.trap = newCloseTrap(true)
+	if err := h.Open(testReplayHash); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := h.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if !h.trap.mayClose() {
+		t.Fatal("Close must confirm the close, so an armed trap lets it through")
+	}
+}
