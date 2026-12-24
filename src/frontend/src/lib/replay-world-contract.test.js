@@ -107,6 +107,35 @@ test('the world pushes are wired ONCE each in Replay.svelte', () => {
   }
 });
 
+test('opponent-dead override: unknown or pre-first-frame opponents block it (Replay.svelte opponentDeadAt)', () => {
+  const view = readFileSync(
+    fileURLToPath(new URL('./views/Replay.svelte', import.meta.url)),
+    'utf8',
+  );
+  // The override's decision is the pure opponentsAllDead (teamhide.test.js pins it).
+  // The view owns only the per-tick state: an opponent with no frame yet, or a tick
+  // before the first frame, must be 'unknown' (which blocks the override), never 'dead'.
+  const body = view.match(/function opponentDeadAt\(slot, tick\) \{[\s\S]*?\n  \}\n/);
+  assert.ok(body, 'opponentDeadAt must exist in Replay.svelte');
+  assert.ok(/if \(!col\) return false;/.test(body[0]), 'a slot with no column is never overridden');
+  assert.ok(
+    /opposing = col === 'left' \? cardGroups\.right : cardGroups\.left/.test(body[0]),
+    'the opposing column is the other card group',
+  );
+  assert.ok(
+    /if \(!playerConnected\(o, tick\)\) return 'absent';/.test(body[0]),
+    'a disconnected opponent is absent (ignored), not dead',
+  );
+  assert.ok(
+    /if \(f < 0 \|\| first < 0 \|\| f < first\) return 'unknown';/.test(body[0]),
+    'no frame, no sample, or a tick before the first sampled frame is unknown (blocks the override)',
+  );
+  assert.ok(
+    /return opponentsAllDead\(states\);/.test(body[0]),
+    'the decision must be the shared opponentsAllDead',
+  );
+});
+
 test('marker presence IS the card predicate (setSlotPresence(playerConnected))', () => {
   // Owner ruling 2026-11-17: the covering bot's dot appears and
   // disappears in exactly its card's window, and at takeover the
