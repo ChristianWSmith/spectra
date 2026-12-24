@@ -367,7 +367,7 @@ func TestCloseTrapHoldsUntilConfirmed(t *testing.T) {
 	if !tr.mayClose() {
 		t.Fatal("a disarmed trap must allow the close")
 	}
-	tr.arm(true)
+	tr.hold("job", true)
 	if tr.mayClose() {
 		t.Fatal("an armed trap must hold an unconfirmed close")
 	}
@@ -378,12 +378,12 @@ func TestCloseTrapHoldsUntilConfirmed(t *testing.T) {
 	if tr.mayClose() {
 		t.Fatal("a confirmation is consumed by the close it lets through")
 	}
-	tr.arm(false)
+	tr.hold("job", false)
 	if !tr.mayClose() {
 		t.Fatal("disarming must release the hold")
 	}
 	var none *closeTrap
-	none.arm(true)
+	none.hold("job", true)
 	none.confirm()
 	if !none.mayClose() {
 		t.Fatal("a nil trap must allow every close")

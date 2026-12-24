@@ -227,11 +227,6 @@ func (m *Manager) Sweep() (int, error) {
 	return removed, firstErr
 }
 
-// Start opens a new session for the destination dest with no job. See StartJob.
-func (m *Manager) Start(dest string) (string, error) {
-	return m.StartJob(dest, "")
-}
-
 // StartJob opens a new session for the destination dest, owned by jobID, and
 // returns its id. It refuses a destination that is not an .mp4 path
 // (ErrBadDestination), and a job whose window already closed (ErrClosed); both
@@ -382,23 +377,6 @@ func (m *Manager) Cancel(id string) error {
 	defer s.mu.Unlock()
 	s.terminateLocked(StateCancelled)
 	return nil
-}
-
-// CancelLive ends the session id when it is not yet terminal, removes its temp
-// file and releases its token. It reports whether a live session was cancelled;
-// an unknown, finished or absent session is a no-op. It touches no other session.
-func (m *Manager) CancelLive(id string) bool {
-	s, err := m.session(id)
-	if err != nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.state.terminal() {
-		return false
-	}
-	s.terminateLocked(StateCancelled)
-	return true
 }
 
 // CancelJob is the path for an export window that closed under its job: it

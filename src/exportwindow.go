@@ -7,7 +7,7 @@ package main
 // closes itself when the job ends. This file is the Go half: it creates and
 // closes the window, and it ends the export session when the window goes away
 // under a running export (the session's temp file and budget token are
-// released by exportsession.Manager.CancelLive).
+// released by exportsession.Manager.CancelJob).
 
 import (
 	"errors"
@@ -63,16 +63,6 @@ type closeTrap struct {
 }
 
 func newCloseTrap(armed bool) *closeTrap { return &closeTrap{armed: armed} }
-
-// arm turns the trap on or off. A nil trap does nothing.
-func (t *closeTrap) arm(on bool) {
-	if t == nil {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.armed = on
-}
 
 // hold sets (on) or clears one holder's claim on the trap. The trap is armed
 // while at least one claim is held. A nil trap does nothing.

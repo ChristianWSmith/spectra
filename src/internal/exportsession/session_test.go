@@ -101,7 +101,7 @@ func exists(path string) bool {
 
 func TestExportChunkOrderAndBounds(t *testing.T) {
 	m, _ := newManager(t, newBudget(t), Config{MaxChunkBytes: 4, MaxTotalBytes: 8})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -146,12 +146,12 @@ func TestExportChunkOrderAndBounds(t *testing.T) {
 // live returns an error here.
 func TestExportSecondStartRunsInParallel(t *testing.T) {
 	m, _ := newManager(t, newBudget(t), Config{})
-	first, err := m.Start(testDest)
+	first, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	firstSess := waitActive(t, m)
-	second, err := m.Start(testDest)
+	second, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("second Start while the first is live: err = %v, want accepted", err)
 	}
@@ -180,27 +180,27 @@ func TestExportSecondStartRunsInParallel(t *testing.T) {
 	}
 }
 
-// CancelLive cancels only the session it names. Must-fail: a CancelLive that
-// ends the latest session instead cancels the wrong one here.
-func TestExportCancelLiveCancelsOnlyItsOwnSession(t *testing.T) {
+// CancelJob cancels only the sessions of the job it names. Must-fail: a
+// CancelJob that ends the latest session instead cancels the wrong one here.
+func TestExportCancelJobCancelsOnlyItsOwnSession(t *testing.T) {
 	b := newBudget(t)
 	m, _ := newManager(t, b, Config{})
-	a, err := m.Start(testDest)
+	a, err := m.StartJob(testDest, "ja")
 	if err != nil {
 		t.Fatalf("Start a: %v", err)
 	}
 	aSess := waitActive(t, m)
-	c, err := m.Start(testDest) // queued behind a
+	_, err = m.StartJob(testDest, "jc") // queued behind a
 	if err != nil {
 		t.Fatalf("Start c: %v", err)
 	}
 	cSess := latest(m)
 	waitState(t, cSess, StateQueued)
-	if !m.CancelLive(c) {
-		t.Fatalf("CancelLive(c) reported no cancel")
+	if n := m.CancelJob("jc"); n != 1 {
+		t.Fatalf("CancelJob(jc) cancelled %d sessions, want 1", n)
 	}
 	if got := aSess.state; got != StateActive {
-		t.Fatalf("CancelLive(c) disturbed session a: state %q", got)
+		t.Fatalf("CancelJob(jc) disturbed session a: state %q", got)
 	}
 	if err := m.Append(a, 0, []byte("still running")); err != nil {
 		t.Fatalf("Append to a after cancelling c: %v", err)
@@ -239,7 +239,7 @@ func TestExportCancelJobEndsItsSessionsAndRefusesLaterStart(t *testing.T) {
 func TestExportFinishAtomicMatchesChunks(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -280,7 +280,7 @@ func TestExportFinishAtomicMatchesChunks(t *testing.T) {
 func TestExportFinishWritesMp4Destination(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -313,7 +313,7 @@ func TestExportFinishWritesMp4Destination(t *testing.T) {
 func TestExportCancelRemovesTempAndReleasesToken(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -350,7 +350,7 @@ func TestExportCancelRemovesTempAndReleasesToken(t *testing.T) {
 func TestExportReleasesTokenOnCommitError(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestExportReleasesTokenOnContextCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
-	if _, err := m.Start(testDest); err != nil {
+	if _, err := m.StartJob(testDest, ""); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	s := waitActive(t, m)
@@ -407,7 +407,7 @@ func TestExportQueuedAbortLeaksNoToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
-	if _, err := m.Start(testDest); err != nil {
+	if _, err := m.StartJob(testDest, ""); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	s := latest(m)
@@ -488,7 +488,7 @@ func TestExportProgressThrottle(t *testing.T) {
 		Now:            now,
 		Progress:       record,
 	})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -526,43 +526,43 @@ func TestExportProgressThrottle(t *testing.T) {
 	}
 }
 
-// CancelLive ends a live session the way Cancel does (temp file gone, token
-// released), reports true once, and is a no-op on a finished or absent one.
-func TestExportCancelLiveEndsActiveSession(t *testing.T) {
+// CancelJob ends a live session the way Cancel does (temp file gone, token
+// released), reports its count once, and is a no-op on an absent job.
+func TestExportCancelJobEndsActiveSession(t *testing.T) {
 	b := newBudget(t)
 	m, dir := newManager(t, b, Config{})
-	if m.CancelLive("none") {
-		t.Fatalf("CancelLive with no session reported a cancel")
+	if n := m.CancelJob("none"); n != 0 {
+		t.Fatalf("CancelJob with no session cancelled %d", n)
 	}
-	if _, err := m.Start(testDest); err != nil {
+	if _, err := m.StartJob(testDest, "j"); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	s := waitActive(t, m)
 	if err := m.Append(s.id, 0, []byte("partial")); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
-	if !m.CancelLive(s.id) {
-		t.Fatalf("CancelLive on an active session reported no cancel")
+	if n := m.CancelJob("j"); n != 1 {
+		t.Fatalf("CancelJob on an active session cancelled %d, want 1", n)
 	}
 	if exists(s.path) {
-		t.Fatalf("temp file survived CancelLive")
+		t.Fatalf("temp file survived CancelJob")
 	}
 	if !tokenFree(b) {
-		t.Fatalf("token not released by CancelLive")
+		t.Fatalf("token not released by CancelJob")
 	}
-	if m.CancelLive(s.id) {
-		t.Fatalf("second CancelLive should be a no-op")
+	if n := m.CancelJob("j"); n != 0 {
+		t.Fatalf("second CancelJob should be a no-op, cancelled %d", n)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
-		t.Fatalf("export dir not empty after CancelLive: %d entries", len(entries))
+		t.Fatalf("export dir not empty after CancelJob: %d entries", len(entries))
 	}
 }
 
-// CancelLive does nothing to a session that already finished.
-func TestExportCancelLiveLeavesFinishedSession(t *testing.T) {
+// CancelJob does nothing to a session that already finished.
+func TestExportCancelJobLeavesFinishedSession(t *testing.T) {
 	b := newBudget(t)
 	m, _ := newManager(t, b, Config{})
-	id, err := m.Start(testDest)
+	id, err := m.StartJob(testDest, "j")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -573,35 +573,33 @@ func TestExportCancelLiveLeavesFinishedSession(t *testing.T) {
 	if _, err := m.Finish(id, filepath.Join(t.TempDir(), "out.mp4")); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
-	if m.CancelLive(id) {
-		t.Fatalf("CancelLive cancelled a finished session")
+	if n := m.CancelJob("j"); n != 0 {
+		t.Fatalf("CancelJob cancelled a finished session (%d)", n)
 	}
 }
 
 // A session cancelled before it started (queued behind another job's token, so
-// it never took one) is released by CancelLive, and the next Start is accepted.
-func TestExportCancelLiveReleasesQueuedSessionForNextStart(t *testing.T) {
+// it never took one) is released by CancelJob, and the next Start is accepted.
+func TestExportCancelJobReleasesQueuedSessionForNextStart(t *testing.T) {
 	b := newBudget(t)
 	b.Acquire() // another job holds the only token, so the session stays queued
 	m, dir := newManager(t, b, Config{})
-	first, err := m.Start(testDest)
-	if err != nil {
+	if _, err := m.StartJob(testDest, "j1"); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if !m.CancelLive(first) {
-		t.Fatalf("CancelLive on a queued session reported no cancel")
+	if n := m.CancelJob("j1"); n != 1 {
+		t.Fatalf("CancelJob on a queued session cancelled %d, want 1", n)
 	}
-	second, err := m.Start(testDest)
-	if err != nil {
-		t.Fatalf("Start after CancelLive of a queued session: %v (want the session released)", err)
+	if _, err := m.StartJob(testDest, "j2"); err != nil {
+		t.Fatalf("Start after CancelJob of a queued session: %v (want the session released)", err)
 	}
-	m.CancelLive(second) // the second session is queued too
-	b.Release()          // the other job finishes
+	m.CancelJob("j2") // the second session is queued too
+	b.Release()       // the other job finishes
 	if !tokenFree(b) {
 		t.Fatalf("token not free after both queued sessions were cancelled")
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
-		t.Fatalf("export dir not empty after CancelLive: %d entries", len(entries))
+		t.Fatalf("export dir not empty after CancelJob: %d entries", len(entries))
 	}
 }
 
