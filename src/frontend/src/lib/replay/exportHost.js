@@ -101,8 +101,9 @@ export function teamOfSlot(cardGroups) {
 }
 
 // The map gate for an export: the live radar rule (Replay.svelte radarPresence)
-// evaluated from the export settings. A hidden team's players are drawn only
-// while an enemy can see them (their enemy-visibility ranges cover the tick).
+// evaluated from the export settings. A hidden team's players are drawn while
+// an enemy can see them (their enemy-visibility ranges cover the tick), or while
+// no opposing player is alive (viewInputs.opponentDead, the same override).
 // The card presence rule (playerConnected) is the base, as in the live view.
 export function exportRadarPresence(settings, viewInputs) {
   const vi = viewInputs || {};
@@ -115,7 +116,10 @@ export function exportRadarPresence(settings, viewInputs) {
     const hidden = !!team && teams[team] === false;
     if (!hidden) return true;
     const ranges = typeof vi.enemyRanges === 'function' ? vi.enemyRanges(slot, tick) : [];
-    return radarShowsSlot(true, ranges, tick);
+    // The opponent-dead override, the same input the live radarPresence reads
+    // (Replay.svelte opponentDeadAt): every sampled opposing player is dead.
+    const od = typeof vi.opponentDead === 'function' ? vi.opponentDead(slot, tick) === true : false;
+    return radarShowsSlot(true, ranges, tick, od);
   };
 }
 

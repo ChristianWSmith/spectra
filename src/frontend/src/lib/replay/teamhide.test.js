@@ -2,7 +2,7 @@
 // Run from src/frontend: node --test src/lib/replay/teamhide.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { radarShowsSlot } from './teamhide.js';
+import { radarShowsSlot, opponentsAllDead } from './teamhide.js';
 import { rangesForPlayer } from './encounterwindows.js';
 
 const RANGES = [
@@ -43,4 +43,28 @@ test('the round-scoped ranges feed the same decision (rangesForPlayer then the g
   assert.equal(radarShowsSlot(true, rangesForPlayer(all, '100', 2), 310), true);
   // A player with no rows at all is hidden on a hidden team.
   assert.equal(radarShowsSlot(true, rangesForPlayer(all, '999', 1), 15), false);
+});
+
+test('the opponent-dead override shows a hidden player with no enemy sight', () => {
+  assert.equal(radarShowsSlot(true, [], 15, true), true);
+  assert.equal(radarShowsSlot(true, RANGES, 30, true), true);
+  assert.equal(radarShowsSlot(true, RANGES, 30, false), false);
+  assert.equal(radarShowsSlot(false, [], 15, true), true);
+});
+
+test('opponentsAllDead: needs at least one sampled dead opponent and no alive or unknown one', () => {
+  // no sampled opposing player: no override
+  assert.equal(opponentsAllDead([]), false);
+  assert.equal(opponentsAllDead(undefined), false);
+  assert.equal(opponentsAllDead(['absent', 'absent']), false);
+  // opponent alive: no override
+  assert.equal(opponentsAllDead(['alive']), false);
+  assert.equal(opponentsAllDead(['dead', 'alive']), false);
+  // unknown alive state is treated as alive: no override
+  assert.equal(opponentsAllDead(['unknown']), false);
+  assert.equal(opponentsAllDead(['dead', 'unknown']), false);
+  // opponent dead: override
+  assert.equal(opponentsAllDead(['dead']), true);
+  assert.equal(opponentsAllDead(['dead', 'absent']), true);
+  assert.equal(opponentsAllDead(['dead', 'dead']), true);
 });

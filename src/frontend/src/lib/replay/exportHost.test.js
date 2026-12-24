@@ -347,6 +347,23 @@ test('a hidden team is drawn on the map only while an enemy can see it (the live
   assert.equal(exportSceneInputs(s, vi).radarPresence(2, 50), true, 'both shown: the card rule alone');
 });
 
+test('a hidden team player is drawn with no enemy sight once no opposing player is alive (opponent-dead override)', () => {
+  const s = settings();
+  s.visibility.teams.t = false;
+  let dead = false;
+  const vi = {
+    cardGroups: { left: [0, 1], right: [2, 3] },
+    playerConnected: () => true,
+    enemyRanges: () => [],
+    opponentDead: (slot) => slot === 2 && dead,
+  };
+  const gate = exportSceneInputs(s, vi).radarPresence;
+  assert.equal(gate(2, 50), false, 'hidden, no sight, opponent alive: not drawn');
+  dead = true;
+  assert.equal(gate(2, 50), true, 'hidden, no sight, all opponents dead: drawn');
+  assert.equal(gate(0, 50), true, 'shown team is unaffected');
+});
+
 test('per-team and per-player voice map onto the mixer: default is the bucket, a team mute mutes its players', () => {
   const s = settings({ players: undefined });
   s.voice.players = { 765: { level: 0.8, muted: false }, 7: { level: 0.8, muted: false } };
