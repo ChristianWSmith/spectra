@@ -653,3 +653,25 @@ test('the sink receives the bitrate resolved from the settings: standard is the 
   await runVideoExport(strip(hostArgs(log2, { settings: settings({ bitrate: 'high' }), extra: { sinkFactory } })));
   assert.equal(seen[1], defaultVideoBitrate(1920, 1080, 60) * 2);
 });
+
+test('the host canvas and the sink take the chosen resolution and fps: 8K at 90 fps is 7680x4320 with the 90 fps bitrate', async () => {
+  const { bitrateFor } = await import('./exportSettings.js');
+  const made = [];
+  const seen = [];
+  const sinkFactory = async (opts) => {
+    seen.push(opts);
+    return fakeSinkFactory()(opts);
+  };
+  const createCanvas = () => {
+    const c = { width: 0, height: 0 };
+    made.push(c);
+    return c;
+  };
+  await runVideoExport(strip(hostArgs([], { settings: settings({ resolution: 'uhd8k', fps: 90 }), extra: { sinkFactory, createCanvas } })));
+  assert.equal(made[0].width, 7680, 'the host canvas width is the 8K width');
+  assert.equal(made[0].height, 4320, 'the host canvas height is the 8K height');
+  assert.equal(seen[0].width, 7680);
+  assert.equal(seen[0].height, 4320);
+  assert.equal(seen[0].videoBitrate, bitrateFor(settings(), 7680, 4320, 90), 'standard bitrate at 8K90');
+  assert.equal(seen[0].videoBitrate, 298598400);
+});

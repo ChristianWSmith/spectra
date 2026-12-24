@@ -486,3 +486,23 @@ test('bitrateMbps: the popup labels show the H.264 target rate of each choice at
   const s720 = { ...s, resolution: 'hd', fps: 60 };
   assert.equal(bitrateMbps(s720, 'standard'), Math.round(bitrateFor({ bitrate: 'standard' }, 1280, 720, 60) / 100000) / 10);
 });
+
+test('bitrate tiers at 90 fps: every size takes half, standard and double of the default formula', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  for (const key of Object.keys(EXPORT_RESOLUTIONS)) {
+    const { width, height } = EXPORT_RESOLUTIONS[key];
+    const base = defaultVideoBitrate(width, height, 90);
+    assert.equal(bitrateFor({ ...s, bitrate: 'standard' }, width, height, 90), base, `${key} standard`);
+    assert.equal(bitrateFor({ ...s, bitrate: 'low' }, width, height, 90), Math.round(base * 0.5), `${key} low`);
+    assert.equal(bitrateFor({ ...s, bitrate: 'high' }, width, height, 90), Math.round(base * 2), `${key} high`);
+  }
+  // 8K at 90 fps is the largest default: 7680 * 4320 * 90 * 0.1 = 298598400.
+  assert.equal(bitrateFor({ ...s, bitrate: 'standard' }, 7680, 4320, 90), 298598400);
+});
+
+test('bitrateMbps: 8K at 90 fps shows the three tiers as 149.3, 298.6 and 597.2 Mbps', () => {
+  const s = { ...defaultExportSettings({ rounds: ROUNDS }), resolution: 'uhd8k', fps: 90 };
+  assert.equal(bitrateMbps(s, 'low'), 149.3);
+  assert.equal(bitrateMbps(s, 'standard'), 298.6);
+  assert.equal(bitrateMbps(s, 'high'), 597.2);
+});

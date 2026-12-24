@@ -162,3 +162,17 @@ test('the probe window switch and cancel check parse, and bad values are refused
   assert.equal(parseExportProbe({ matchId: '4', dest: '/x/out.mp4', cancelAfterFrames: 0 }).ok, false);
   assert.equal(parseExportProbe({ matchId: '4', dest: '/x/out.mp4', cancelAfterFrames: 1.5 }).ok, false);
 });
+
+test('probe settings: every resolution key and fps 30, 60, 90 is kept; old keys and unlisted fps load as the defaults', () => {
+  const rounds = [{ number: 1 }, { number: 2 }];
+  const opts = { rounds, players: [] };
+  for (const r of ['sd', 'hd', 'fhd', 'qhd', 'uhd4k', 'uhd8k']) {
+    assert.equal(probeExportSettings({ settings: { resolution: r } }, opts).resolution, r, r);
+  }
+  for (const f of [30, 60, 90]) assert.equal(probeExportSettings({ settings: { fps: f } }, opts).fps, f, `fps ${f}`);
+  for (const old of ['480p', '720p', '1080p']) {
+    assert.equal(probeExportSettings({ settings: { resolution: old } }, opts).resolution, 'fhd', old);
+  }
+  assert.equal(probeExportSettings({ settings: { fps: 45 } }, opts).fps, 60, 'an unlisted fps loads as 60');
+  assert.equal(probeExportSettings({}, opts).resolution, 'fhd', 'no settings: the dialog default fhd');
+});
