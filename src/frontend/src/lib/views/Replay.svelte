@@ -80,6 +80,7 @@
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
   import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
+  import { createAnalysisGate } from '../replay/analysisGate.js';
   import { readExportWindowRequest } from '../replay/exportwindow.js';
   import { isExportDestination } from '../replay/exportSettings.js';
   import {
@@ -243,6 +244,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The analysis stream is not current (SIDECAR-PLAN S5): kill credit, drops and
   // encounter windows are not shown, and the note says so.
   let analysisPending = $state(false);
+  // The enemy-visibility read has SETTLED for this load (applied, or failed soft).
+  // The export waits on it (analysisGate.js) so frame 0 has the team rows and the
+  // HUD score line. Set in the enemyVis apply (a soft failure resolves there too);
+  // reset at load().
+  let analysisSettled = $state(false);
+  const analysisGate = createAnalysisGate();
+  // True while an export start is waiting on analysisSettled (the note says so).
+  let exportWaitingAnalysis = $state(false);
   // The live K/D/A/ADR contributions (replay/livestats.js statsFromStream of the
   // analysis stream; null while pending). Set beside enemyVis at both reads.
   let analysisStats = $state(null);
@@ -1264,8 +1273,18 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The export runs in a second window (lib/replay/exportwindow.js): this view
   // keeps playing, and the window opens the same replay with the request. If the
   // window cannot open, the job runs in this window (exportjob.js).
-  function onExportStart(settings) {
+  // The start waits for the analysis read to settle (analysisGate.js, bounded), so
+  // frame 0 has the team rows. An already-settled analysis starts with no wait.
+  async function onExportStart(settings) {
     exportOpen = false;
+    if (!analysisGate.settled) {
+      exportWaitingAnalysis = true;
+      try {
+        await analysisGate.wait();
+      } finally {
+        exportWaitingAnalysis = false;
+      }
+    }
     try {
       startVideoExportJob(exportRequest(settings), { exportWindow: exportWindowIO, replayId: id, settings });
     } catch (e) {
@@ -1480,7 +1499,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let exportWinStarted = false;
   $effect(() => {
     const req = exportWinReq;
-    if (!req || exportWinStarted || loading || !data || !meta || !rounds?.length || !ready) return;
+    if (!req || exportWinStarted || loading || !data || !meta || !rounds?.length || !ready || !analysisSettled) return;
     if (String(id) !== req.replayId) return;
     exportWinStarted = true;
     try {
@@ -2837,6 +2856,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
     forgetAnalysisStream();
     eventDataMissing = false;
     analysisPending = false;
+    analysisSettled = false;
+    analysisGate.reset();
     // VOICE PRIME (first-load audio): the voice AudioContext is born
     // HERE — synchronously at load() entry, before any await — so its
     // first resume attempt runs inside the opening click's user
@@ -3050,6 +3071,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
         () => loadAnalysisStream(id).catch(() => ({ state: 'pending', doc: null })),
         {
           apply: (stream) => {
+            // Settled first: applied, or failed soft (the catch above resolves to
+            // a pending stream, so a soft failure lands here too). Set before the
+            // rest, so a throw below cannot leave the export waiting.
+            analysisSettled = true;
+            analysisGate.settle();
             enemyVis = windowRows(stream);
             analysisTeams = teamRows(stream);
             sfx?.setTeams(analysisTeams);
@@ -4331,6 +4357,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
       {/if}
       {#if analysisPending && !noSidecar}
         <p class="note-amber" role="status">{S.replay.analysisPending}</p>
+      {/if}
+      {#if exportWaitingAnalysis}
+        <p class="note-amber" role="status">{S.exportVideo.analysisWaiting}</p>
       {/if}
       {#if eventDataMissing && !noSidecar}
         <p class="note-amber" role="status">

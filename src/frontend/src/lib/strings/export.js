@@ -62,6 +62,8 @@ export const exportVideo = {
   sectionPlayerVoice: 'Player voice',
 
   start: 'Export',
+  // Shown in the replay view while an export start waits for the analysis to settle.
+  analysisWaiting: 'Waiting for the replay analysis to finish. The export starts after it.',
 
   errorPrefix: 'Fix these before starting:',
   errorInterval: 'Choose an end round that is not before the start round.',
