@@ -251,3 +251,11 @@ func TestExportServiceWindowMethods(t *testing.T) {
 		t.Fatalf("closes = %d, want 1", f.closes)
 	}
 }
+
+// The export window is a small, fixed-size, titled window (360 by 120 px). The
+// window options are built from these constants (appExportWindowFactory).
+func TestExportWindowIsSmallFixedSize(t *testing.T) {
+	if exportWindowWidth != 360 || exportWindowHeight != 120 {
+		t.Fatalf("export window size = %dx%d, want 360x120", exportWindowWidth, exportWindowHeight)
+	}
+}
