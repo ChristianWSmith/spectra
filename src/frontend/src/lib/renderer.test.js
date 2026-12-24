@@ -3808,6 +3808,13 @@ test('hudTeamNames: the ct slot holds the team currently on CT at the playhead',
 
 test('HUD: score-anchored line in colored segments, label-free clock, no tick/frame counter, no speed line', () => {
   headlessGlobals();
+  // setHud coalesces its paint onto the shared rAF (one HUD paint per display
+  // frame): a controllable queue lets the test flush that frame like a display would.
+  const frames = [];
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  const flushFrames = () => {
+    while (frames.length) frames.shift()();
+  };
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
@@ -3876,6 +3883,7 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   // an empty team name falls back to the neutral 'Team 1' / 'Team 2' (teams.js), in the SAME
   // team colors (the default slots: the CT slot is team-a, the T slot is team-b)
   r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: '', t: '' }, round, tickRate: 64 });
+  flushFrames();
   const fbCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 1' && e.fillStyle === '#94cd2b');
   const fbT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 2' && e.fillStyle === '#ef3cb3');
   assert.ok(fbCT && fbT, "'Team 1' / 'Team 2' fallbacks are team-colored (team-a / team-b)");
@@ -3884,6 +3892,7 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   // slot carries the OTHER team: the renderer paints whatever name sits
   // in the slot with that slot's TEAM color (team-a / team-b), so pairing is all it takes
   r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'FURY', t: 'NAVY' }, round, tickRate: 64 });
+  flushFrames();
   const swapCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'FURY' && e.fillStyle === '#94cd2b');
   const swapT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'NAVY' && e.fillStyle === '#ef3cb3');
   assert.ok(swapCT && swapT, 'the swapped payload keeps the slot colors trivially correct');
@@ -8530,11 +8539,13 @@ test('scrub coalescing: requestDraw defers setHud draws to ONE rAF (latest tick 
   };
   r.setHud(payload);
   r.resize();
-  // reference: one synchronous (not coalesced) draw's op count
+  queue.shift().fn(); // drain the frame the first setHud scheduled
+  // reference: one standalone setHud's op count, painted on its next frame
   const refMark = canvas.log.length;
   r.setHud(payload);
+  queue.shift().fn();
   const singleDraw = canvas.log.length - refMark;
-  assert.ok(singleDraw > 0, 'an undirty setHud still draws synchronously (playing cadence)');
+  assert.ok(singleDraw > 0, 'an undirty setHud paints its one frame (playing cadence)');
 
   // the burst: requestDraw BEFORE the seek, exactly like Replay's onScrub
   const before = canvas.log.length;
@@ -8553,10 +8564,12 @@ test('scrub coalescing: requestDraw defers setHud draws to ONE rAF (latest tick 
     'exactly ONE draw at the flush — the latest state of the burst',
   );
   assert.equal(queue.length, 0, 'the flush consumed the frame');
-  // …and back to synchronous draws the moment the burst is over.
+  // …and once the burst is over, a setHud is again one frame's paint.
   const afterFlush = canvas.log.length;
   r.setHud(payload);
-  assert.equal(canvas.log.length - afterFlush, singleDraw, 'post-burst setHud draws immediately again');
+  assert.equal(canvas.log.length, afterFlush, 'post-burst setHud defers its paint to the next frame');
+  queue.shift().fn();
+  assert.equal(canvas.log.length - afterFlush, singleDraw, 'post-burst setHud paints exactly one frame');
   // destroy cancels a pending flush instead of painting a dead canvas.
   r.requestDraw();
   assert.equal(queue.length, 1, 'a flush is pending');
@@ -8579,6 +8592,13 @@ test('scrub coalescing: requestDraw defers setHud draws to ONE rAF (latest tick 
 
 test('overlays: setOverlaysVisible(false) gates HUD/feed/chat — gameplay keeps painting, re-enable repaints', () => {
   headlessGlobals();
+  // A controllable rAF: a setHud while hidden leaves a pending frame, and
+  // re-enabling defers its repaint to that frame (the drawDirty guard).
+  const frames = [];
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  const flushFrames = () => {
+    while (frames.length) frames.shift()();
+  };
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
@@ -8635,6 +8655,7 @@ test('overlays: setOverlaysVisible(false) gates HUD/feed/chat — gameplay keeps
   // chat / feed / HUD payloads (the additive-setter contract)
   const re = canvas.log.length;
   r.setOverlaysVisible(true);
+  flushFrames(); // the re-enable paints on the pending frame (the payload stored while hidden)
   assert.ok(hudBoxesSince(canvas.log, re).length >= 1, 're-enable repaints the score box');
   assert.ok(
     textsSince(canvas.log, re).some((t) => String(t).includes('2 – 0')),
