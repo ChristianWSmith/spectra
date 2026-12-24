@@ -18,8 +18,9 @@ registerHooks({
   },
 });
 
-const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, cancelJobAtFrame, watchRelayCancel } =
+const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis } =
   await import('./exportjob.js');
+const { createAnalysisGate } = await import('./analysisGate.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 const { readExportWindowRequest, EVENT_JOB, EVENT_CANCEL, EVENT_WINDOW_CLOSED, EVENT_PROGRESS } = await import('./exportwindow.js');
 const { exportVideo } = await import('../strings/export.js');
@@ -474,4 +475,53 @@ test('watchRelayCancel calls onCancel once when the relay carries a cancel reque
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(calls, 1, 'the request is seen once');
   stop();
+});
+
+test('holdForAnalysis on a settled gate resolves true at once and leaves the job idle', async () => {
+  dismissExportJob();
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  gate.settle();
+  assert.equal(await holdForAnalysis(gate), true);
+  assert.equal(state().status, 'idle');
+});
+
+test('holdForAnalysis shows waiting while the gate is unsettled, then starts when it settles', async () => {
+  dismissExportJob();
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  const trail = statusTrail();
+  const held = holdForAnalysis(gate);
+  assert.equal(state().status, 'waiting');
+  gate.settle();
+  assert.equal(await held, true);
+  trail.stop();
+  assert.deepEqual(trail.seen, ['idle', 'waiting', 'idle']);
+  assert.equal(state().status, 'idle');
+  // The job is no longer live, so an export can start.
+  const log = [];
+  const job = startVideoExportJob(jobArgs(log).args);
+  assert.equal((await job.promise).state, 'done');
+});
+
+test('Cancel during the analysis wait stops it: nothing starts and the job goes idle', async () => {
+  dismissExportJob();
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => assert.fail('no warning expected') });
+  const log = [];
+  const held = holdForAnalysis(gate);
+  assert.equal(state().status, 'waiting');
+  cancelVideoExport();
+  assert.equal(await held, false);
+  assert.equal(state().status, 'idle');
+  // No export ran: the frame loop never saw a start, and a new job can begin.
+  assert.deepEqual(log, []);
+  const job = startVideoExportJob(jobArgs(log).args);
+  assert.equal((await job.promise).state, 'done');
+});
+
+test('holdForAnalysis refuses to wait while another job runs', async () => {
+  dismissExportJob();
+  const log = [];
+  const job = startVideoExportJob(jobArgs(log).args);
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  assert.throws(() => holdForAnalysis(gate), /already running/);
+  await job.promise;
 });

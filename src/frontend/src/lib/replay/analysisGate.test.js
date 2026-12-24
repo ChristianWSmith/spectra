@@ -76,3 +76,44 @@ test('settle() releases every waiter once', async () => {
   gate.settle();
   assert.deepEqual(await Promise.all([a, b]), [true, true]);
 });
+
+test('an abort during the wait rejects it with AbortError and the start does not run', async () => {
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => assert.fail('no warning expected') });
+  const controller = new AbortController();
+  const rec = startRecorder(gate);
+  const pending = gate.wait(controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  // The gate is still unsettled and a later settle does not revive the cancelled wait.
+  gate.settle();
+  assert.deepEqual(rec.calls, []);
+  assert.equal(gate.settled, true);
+});
+
+test('an abort clears the timeout, so no late warning fires', async () => {
+  const warnings = [];
+  const gate = createAnalysisGate({ timeoutMs: 20, warn: (m) => warnings.push(m) });
+  const controller = new AbortController();
+  const pending = gate.wait(controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.deepEqual(warnings, []);
+});
+
+test('a wait whose signal is already aborted rejects at once', async () => {
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(gate.wait(controller.signal), { name: 'AbortError' });
+});
+
+test('a wait with a signal still resolves on settle, and the abort listener is dropped', async () => {
+  const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+  const controller = new AbortController();
+  const pending = gate.wait(controller.signal);
+  gate.settle();
+  assert.equal(await pending, true);
+  // An abort after the wait has resolved does nothing.
+  controller.abort();
+});

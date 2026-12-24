@@ -13,6 +13,12 @@
 // The longest an export waits for the analysis read before starting anyway.
 export const ANALYSIS_SETTLE_TIMEOUT_MS = 60000;
 
+function abortError() {
+  const err = new Error('the wait for the replay analysis was cancelled');
+  err.name = 'AbortError';
+  return err;
+}
+
 // createAnalysisGate({ timeoutMs, warn }) returns { settled, settle(), reset(), wait() }.
 // reset() marks the gate unsettled again for a new load; waiters already waiting
 // stay queued and resolve on the next settle or on their timeout.
@@ -34,15 +40,25 @@ export function createAnalysisGate({ timeoutMs = ANALYSIS_SETTLE_TIMEOUT_MS, war
     reset() {
       settled = false;
     },
-    wait() {
+    // wait(signal?) — an abort rejects with an AbortError and the start does not run.
+    wait(signal = null) {
+      if (signal && signal.aborted) return Promise.reject(abortError());
       if (settled) return Promise.resolve(true);
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
+        const drop = () => {
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener('abort', onAbort);
+          waiters = waiters.filter((w) => w !== waiter);
+        };
         const waiter = {
           release(ok) {
-            clearTimeout(timer);
-            waiters = waiters.filter((w) => w !== waiter);
+            drop();
             resolve(ok);
           },
+        };
+        const onAbort = () => {
+          drop();
+          reject(abortError());
         };
         const timer = setTimeout(() => {
           warn(
@@ -51,6 +67,7 @@ export function createAnalysisGate({ timeoutMs = ANALYSIS_SETTLE_TIMEOUT_MS, war
           waiter.release(false);
         }, timeoutMs);
         waiters.push(waiter);
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
       });
     },
   };

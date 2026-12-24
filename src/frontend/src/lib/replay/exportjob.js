@@ -55,7 +55,7 @@ function createStore(initial) {
 }
 
 const IDLE = Object.freeze({
-  status: 'idle', // idle | saving | rendering | finishing | done | cancelled | error | cancelling
+  status: 'idle', // idle | waiting | saving | rendering | finishing | done | cancelled | error | cancelling
   id: '',
   jobId: '', // the job's id across the two windows (exportwindow.js)
   frame: 0,
@@ -160,6 +160,36 @@ export function startVideoExportJob(args, opts = null) {
     promise,
     cancel: () => cancelVideoExport(),
   };
+}
+
+// holdForAnalysis(gate) — the export start's wait for the analysis gate
+// (analysisGate.js). A settled gate resolves true at once, with no status change.
+// Otherwise the job reads 'waiting' (the panel shows the analysis note with Cancel)
+// until the gate settles or times out (resolves true, the job idle again: the export
+// starts), or Cancel
+// aborts the wait (resolves false: nothing starts and the panel hides). Throws when
+// a job is already running, as startVideoExportJob does.
+export function holdForAnalysis(gate) {
+  if (gate.settled) return Promise.resolve(true);
+  if (live) throw new Error('an export is already running');
+  const controller = new AbortController();
+  live = { controller, id: '' };
+  exportJob.set({ ...IDLE, status: 'waiting' });
+  return gate.wait(controller.signal).then(
+    () => {
+      live = null;
+      exportJob.set(IDLE); // the start that follows sets saving; the hold leaves no waiting state
+      return true;
+    },
+    (err) => {
+      live = null;
+      if (err && err.name === 'AbortError') {
+        exportJob.set(IDLE);
+        return false;
+      }
+      throw err;
+    },
+  );
 }
 
 // startInExportWindow(args, opts) — the two-window job, first-window side.
