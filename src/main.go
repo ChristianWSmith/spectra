@@ -385,10 +385,14 @@ func main() {
 	// for its whole life (heavy work, exportsession). Progress goes out on its
 	// own event. A failure to create the directory leaves exports nil and the
 	// export surface answers "unavailable"; the rest of the app is unaffected.
+	exportRelay := newExportRelay()
 	exportMgr, err := exportsession.NewManager(context.Background(), exportsession.Config{
-		Dir:      filepath.Join(data.RootDir(), "export"),
-		Budget:   b,
-		Progress: func(p exportsession.Progress) { app.Event.Emit(eventExportProgress, p) },
+		Dir:    filepath.Join(data.RootDir(), "export"),
+		Budget: b,
+		Progress: func(p exportsession.Progress) {
+			exportRelay.noteProgress(p)
+			app.Event.Emit(eventExportProgress, p)
+		},
 	})
 	if err != nil {
 		log.Printf("export: %v", err)
@@ -491,7 +495,8 @@ func main() {
 	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: onCS2Read, libraryMaps: libraryMapNames(st)}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
-	app.RegisterService(application.NewService(&ExportService{app: app, mgr: exports}))
+	exportWin := newExportWindowHost(app, exports)
+	app.RegisterService(application.NewService(&ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay}))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
 	// downloads (library.db, voice WAVs) never ride the bindings.
@@ -552,7 +557,12 @@ func main() {
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !gate.Request() {
 			e.Cancel()
+			return
 		}
+		// The main window is going. An export window still open would keep the
+		// app alive (the framework quits on the last window's close), so it
+		// goes too; its running export ends with it (exportwindow.go).
+		_ = exportWin.Close()
 	})
 
 	// No native application menu: the update-check action lives in

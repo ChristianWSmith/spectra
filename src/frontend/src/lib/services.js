@@ -4,7 +4,7 @@
 // `Events` namespace — `Events.On(name, cb)` returns an unsubscribe fn and
 // the callback receives a WailsEvent `{name, data}` (the Go payload lives
 // in `.data`). There is no `EventsOn`/`EventsOff` in v3.
-import { Events, System } from '@wailsio/runtime';
+import { Events, System, Window } from '@wailsio/runtime';
 import {
   AppService,
   MetricsService,
@@ -1925,6 +1925,23 @@ export function finishExport(id, dest) {
 export function cancelExport(id) {
   return ExportService.CancelExport(id);
 }
+
+// exportWindowIO — the two-window export's bridge (lib/replay/exportwindow.js):
+// open and close the export window, and the events between the two windows.
+// Events reach every window; emit resolves once the backend accepted it.
+export const exportWindowIO = {
+  open: (hash) => ExportService.OpenExportWindow(hash),
+  close: () => ExportService.CloseExportWindow(),
+  emit: (name, data) => Events.Emit(name, data),
+  on: (name, callback) => Events.On(name, (ev) => callback(ev && ev.data)),
+  closeSelf: () => Window.Close(),
+  // The job state through the Go relay (exportrelay.go). Calls, not events: the
+  // events above can be missed by the other window.
+  publish: (snap) => ExportService.PublishExportJob(snap),
+  read: (jobId) => ExportService.ExportJob(jobId),
+  requestCancel: (jobId) => ExportService.RequestExportJobCancel(jobId),
+  cancelRequested: (jobId) => ExportService.ExportJobCancelRequested(jobId),
+};
 
 // --- KVStore prefs --------------------------------------------------------------
 // Durable preference storage (AutoSave — every write is on disk immediately;

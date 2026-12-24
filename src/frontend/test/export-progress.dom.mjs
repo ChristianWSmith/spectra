@@ -31,6 +31,9 @@ const hostStub = join(dir, 'export-host-stub.js');
 writeFileSync(
   hostStub,
   `export const runs = [];
+export function exportDefaultName(settings, matchId) {
+  return 'spectra-' + matchId + '.mp4';
+}
 export function runVideoExport(opts) {
   return new Promise((resolve, reject) => {
     const run = { opts, resolve, reject, aborts: 0 };
@@ -311,6 +314,87 @@ check('failed offers Dismiss on the error banner', !!dismissBtn());
 dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await sleep();
 check('dismiss after failure hides the panel', panel() === null);
+
+// ---------------------------------------------------------------------------
+// The job runs in the export window (exportwindow.js): the first window's panel
+// shows that window's snapshots, its Cancel reaches the window as an event, and a
+// window that closes under the job fails it. The bridge is a fake here; the
+// protocol itself is covered by exportwindow.test.js.
+console.log('6. the job runs in the export window: the panel follows its reports and Cancel reaches it');
+// The protocol's event names (exportwindow.js EVENT_*), as the window bridge sees them.
+const EVENT_JOB_NAME = 'spectra:export-job';
+const EVENT_CANCEL_NAME = 'spectra:export-cancel';
+const EVENT_WINDOW_CLOSED_NAME = 'spectra:export-window-closed';
+const winHandlers = new Map();
+const winEmits = [];
+const winOpened = [];
+let winCloses = 0;
+const bridge = {
+  open: async (hash) => {
+    winOpened.push(hash);
+  },
+  close: async () => {
+    winCloses++;
+  },
+  closeSelf: async () => {},
+  emit: (name, data) => {
+    winEmits.push({ name, data });
+    return Promise.resolve();
+  },
+  on: (name, cb) => {
+    if (!winHandlers.has(name)) winHandlers.set(name, new Set());
+    winHandlers.get(name).add(cb);
+    return () => winHandlers.get(name).delete(cb);
+  },
+};
+const fromWindow = (name, data) => {
+  for (const cb of winHandlers.get(name) || []) cb(data);
+};
+const jobIdOpened = () => new URLSearchParams(winOpened[winOpened.length - 1].split('?')[1]).get('req');
+const w = jobs.startVideoExportJob(
+  { transport: { finish: async () => ({}) }, chooseDest: async () => '/home/user/Videos/win.mp4', settings: { interval: { startRound: 1, endRound: 1 } } },
+  { exportWindow: bridge, replayId: 'm1', settings: { interval: { startRound: 1, endRound: 1 } } },
+);
+await sleep();
+const jobId = JSON.parse(jobIdOpened()).jobId;
+check('the window was opened with a request naming the job', typeof jobId === 'string' && jobId.length > 0, String(jobId));
+fromWindow(EVENT_JOB_NAME, { jobId, status: 'rendering', id: 'sess-6', frame: 45, frameCount: 300, bytes: 3 * 1024 * 1024, chunks: 2 });
+await sleep();
+check('the panel reports the export window progress', text().includes('Rendering frame 45 of 300'), text());
+check('the panel shows the bytes the export window wrote', text().includes('3.0 MB written'), text());
+const cancelsBefore = jobs.cancelCalls.n;
+click(cancelBtn());
+await sleep();
+check('Cancel in the first window reaches the cancel path once', jobs.cancelCalls.n - cancelsBefore === 1);
+check(
+  'Cancel is sent to the export window for this job',
+  winEmits.some((e) => e.name === EVENT_CANCEL_NAME && e.data && e.data.jobId === jobId),
+  JSON.stringify(winEmits),
+);
+check('the panel shows Cancelling while the window stops', text().includes('Cancelling…'), text());
+fromWindow(EVENT_JOB_NAME, { jobId, status: 'cancelled', id: 'sess-6' });
+await w.promise;
+await sleep();
+check('the window reports cancelled and the panel shows the cancelled text', text().includes('Export cancelled. Nothing was saved.'), text());
+check('the export window is closed when the job ends', winCloses === 1, String(winCloses));
+dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+await sleep();
+check('dismiss after the window cancel hides the panel', panel() === null);
+
+const wf = jobs.startVideoExportJob(
+  { transport: { finish: async () => ({}) }, chooseDest: async () => '/home/user/Videos/win2.mp4', settings: { interval: { startRound: 1, endRound: 1 } } },
+  { exportWindow: bridge, replayId: 'm1', settings: { interval: { startRound: 1, endRound: 1 } } },
+);
+await sleep();
+fromWindow(EVENT_JOB_NAME, { jobId: JSON.parse(jobIdOpened()).jobId, status: 'rendering', id: 'sess-7', frame: 5, frameCount: 300 });
+await sleep();
+// The user closes the export window mid-export: the job fails with that reason.
+fromWindow(EVENT_WINDOW_CLOSED_NAME, null);
+await wf.promise;
+await sleep();
+check('a window closed mid-export shows the failure through the alert', (alertText() ?? '').includes('closed before the export finished'), String(alertText()));
+dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+await sleep();
 
 unmount(app);
 if (errors.length) failures += errors.length;

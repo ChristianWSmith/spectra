@@ -21,8 +21,10 @@ const eventExportProgress = "spectra:export-progress"
 // /api/export/session/<id>/chunk?index=N (handleExportChunk). This service
 // only starts, finishes and cancels the session.
 type ExportService struct {
-	app *application.App
-	mgr *exportsession.Manager // nil when the export directory could not be created
+	app   *application.App
+	mgr   *exportsession.Manager // nil when the export directory could not be created
+	win   *exportWindowHost      // the second window that runs an export (exportwindow.go)
+	relay *exportRelay           // the job state the two windows share (exportrelay.go)
 }
 
 // errExportUnavailable is returned by every binding when the export sink did
@@ -55,6 +57,60 @@ func (s *ExportService) CancelExport(id string) error {
 		return errExportUnavailable
 	}
 	return s.mgr.Cancel(id)
+}
+
+// OpenExportWindow opens the second window that runs the export. hash is the
+// replay route with the export request (frontend exportwindow.js). It refuses
+// while another export window is open. A caller whose open fails runs the
+// export in its own window instead.
+func (s *ExportService) OpenExportWindow(hash string) error {
+	if s.win == nil {
+		return errExportUnavailable
+	}
+	return s.win.Open(hash)
+}
+
+// CloseExportWindow closes the export window if one is open. The session it
+// ran ends with it (exportwindow.go).
+func (s *ExportService) CloseExportWindow() error {
+	if s.win == nil {
+		return errExportUnavailable
+	}
+	return s.win.Close()
+}
+
+// PublishExportJob stores the export window's latest job snapshot (exportrelay.go).
+func (s *ExportService) PublishExportJob(snap ExportJobSnapshot) error {
+	if s.relay == nil {
+		return errExportUnavailable
+	}
+	s.relay.publish(snap)
+	return nil
+}
+
+// ExportJob returns the latest published snapshot of jobID, or the zero snapshot.
+func (s *ExportService) ExportJob(jobID string) (ExportJobSnapshot, error) {
+	if s.relay == nil {
+		return ExportJobSnapshot{}, errExportUnavailable
+	}
+	return s.relay.snapshot(jobID), nil
+}
+
+// RequestExportJobCancel asks the export window to cancel jobID.
+func (s *ExportService) RequestExportJobCancel(jobID string) error {
+	if s.relay == nil {
+		return errExportUnavailable
+	}
+	s.relay.requestCancel(jobID)
+	return nil
+}
+
+// ExportJobCancelRequested reports whether a cancel was asked for jobID.
+func (s *ExportService) ExportJobCancelRequested(jobID string) (bool, error) {
+	if s.relay == nil {
+		return false, errExportUnavailable
+	}
+	return s.relay.cancelRequested(jobID), nil
 }
 
 // handleExportChunk serves POST /api/export/session/<id>/chunk?index=N with the

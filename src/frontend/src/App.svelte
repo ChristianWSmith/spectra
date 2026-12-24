@@ -25,6 +25,10 @@
   import SavingDialog from './lib/components/SavingDialog.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
   import ExportProgress from './lib/components/ExportProgress.svelte';
+  import { isExportWindowHash } from './lib/replay/exportwindow.js';
+  // The export window (exportwindow.js) runs a job the first window shows: its
+  // own shell mounts no progress panel, so there is one panel and one Cancel.
+  const inExportWindow = typeof location !== 'undefined' && isExportWindowHash(location.hash);
   // The floating background-work indicator's chip — App-level inline
   // markup (no wrapper component): StatusChip is THE progress widget
   // (never a second bar), rendered here in its inline mode.
@@ -931,7 +935,9 @@
   <DocsPopup open={docsOpen} section={docsSection} token={docsToken} onClose={closeDocs} />
   <!-- The "Export video" job panel (lib/replay/exportjob.js): a background export
        stays visible and cancellable on every view. Renders nothing while idle. -->
-  <ExportProgress />
+  {#if !inExportWindow}
+    <ExportProgress />
+  {/if}
   <!-- Floating background-work indicator (the owner's 2026-11-17 item 1):
        ONE aggregated pill at .shell level, so it follows the user across
        every view swap. Inline App markup + lib/workstate.svelte.js — no

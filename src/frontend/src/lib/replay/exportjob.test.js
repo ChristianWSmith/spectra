@@ -18,9 +18,11 @@ registerHooks({
   },
 });
 
-const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob } =
+const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, cancelJobAtFrame, watchRelayCancel } =
   await import('./exportjob.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
+const { readExportWindowRequest, EVENT_JOB, EVENT_CANCEL, EVENT_WINDOW_CLOSED, EVENT_PROGRESS } = await import('./exportwindow.js');
+const { exportVideo } = await import('../strings/export.js');
 
 const TICK_RATE = 64;
 // Round 1 is ticks 0..127: the default interval at 1x is 60 frames at 30 fps.
@@ -255,4 +257,221 @@ test('a progress update is reflected in the job state: frame and count per frame
   // Must-fail: if the job dropped its onProgress wiring, frame would stay 0 and the
   // first snapshot check fails. If applyExportProgress ignored the session id, the
   // 'other-session' report would overwrite bytes and the second snapshot fails.
+});
+
+// A bridge fake for the two-window paths: records the opened route, the emits and
+// the closes, and lets a test deliver the other window's events.
+function fakeBridge({ openError = null } = {}) {
+  const handlers = new Map();
+  const b = {
+    hashes: [],
+    emits: [],
+    closes: 0,
+    closeSelfCalls: 0,
+    published: [], // snapshots the export window published to the relay
+    cancelAsked: false, // the relay's cancel request for the job
+    cancelRequests: [],
+    publish: async (snap) => {
+      b.published.push(snap);
+    },
+    read: async () => ({}),
+    requestCancel: async (jobId) => {
+      b.cancelRequests.push(jobId);
+    },
+    cancelRequested: async () => b.cancelAsked,
+    open: async (hash) => {
+      b.hashes.push(hash);
+      if (openError) throw openError;
+    },
+    close: async () => {
+      b.closes += 1;
+    },
+    closeSelf: async () => {
+      b.closeSelfCalls += 1;
+    },
+    emit: (name, data) => {
+      b.emits.push({ name, data });
+      return Promise.resolve();
+    },
+    on: (name, cb) => {
+      if (!handlers.has(name)) handlers.set(name, new Set());
+      handlers.get(name).add(cb);
+      return () => handlers.get(name).delete(cb);
+    },
+    deliver: (name, data) => {
+      for (const cb of handlers.get(name) || []) cb(data);
+    },
+  };
+  return b;
+}
+
+// Waits for the job's promise and one more macrotask, so the window close that
+// follows the promise has run.
+async function settled(promise) {
+  const out = await promise;
+  await new Promise((r) => setTimeout(r, 0));
+  return out;
+}
+
+test('the export window cannot open: the job runs in this window, says so, and finishes done', async () => {
+  const log = [];
+  const { args } = jobArgs(log);
+  const bridge = fakeBridge({ openError: new Error('no display') });
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings() });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'done', 'the fallback export finishes');
+  assert.equal(bridge.hashes.length, 1, 'the window was attempted once');
+  assert.equal(state().status, 'done');
+  assert.equal(state().note, exportVideo.jobFallback, 'the panel says the export runs in this window');
+  assert.ok(log.includes('start') && log.includes('finish'), 'the export really ran here');
+  assert.equal(bridge.emits.length, 0, 'no job events were sent to a window that never opened');
+});
+
+test('the export window runs the job: the first window shows its snapshots and resolves done, and the window closes', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  // The save dialog answered and the route opened, so the window knows the job.
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(bridge.hashes.length, 1);
+  const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
+  assert.equal(req.replayId, 'm1');
+  assert.equal(req.dest, '/tmp/out.mp4');
+  assert.equal(state().jobId, req.jobId, 'the store carries the job id both windows share');
+  assert.equal(state().note, '', 'no fallback notice on the window path');
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'rendering', id: 'sess-9', frame: 4, frameCount: 10, bytes: 7, chunks: 2 });
+  assert.equal(state().status, 'rendering');
+  assert.equal(state().frame, 4);
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'done', id: 'sess-9', bytes: 7, chunks: 2 });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'done');
+  assert.deepEqual(out.result, { bytes: 7, chunks: 2 });
+  assert.equal(state().status, 'done');
+  assert.equal(bridge.closes, 1, 'the first window closes the export window when the job ends');
+});
+
+test('Cancel on the window job sends the cancel to the window and the panel shows cancelling until the window reports', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'rendering', id: 'sess-9', frame: 1, frameCount: 10 });
+  cancelVideoExport();
+  assert.equal(state().status, 'cancelling');
+  assert.deepEqual(bridge.emits.filter((e) => e.name === EVENT_CANCEL), [{ name: EVENT_CANCEL, data: { jobId: req.jobId } }]);
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'cancelled', id: 'sess-9' });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'cancelled');
+  assert.equal(state().status, 'cancelled');
+});
+
+test('a second export while the window job runs is refused, and the first is not disturbed', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  assert.throws(() => startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings() }), /already running/);
+  await new Promise((r) => setTimeout(r, 0));
+  const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'error', error: 'stopped for the test' });
+  await settled(job.promise);
+  assert.equal(state().status, 'error');
+});
+
+test('a window that closes under the job fails it, with the window-closed message', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  bridge.deliver(EVENT_WINDOW_CLOSED, null);
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'error');
+  assert.match(state().error, /closed before the export finished/);
+});
+
+test('the export window runs the job it was given: it mirrors progress, closes itself at the end, and obeys the first window Cancel', async () => {
+  const log = [];
+  const { args } = jobArgs(log);
+  const bridge = fakeBridge();
+  const job = runInExportWindow(args, { jobId: 'job-42', dest: '/tmp/out.mp4', io: bridge });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'done');
+  const finals = bridge.emits.filter((e) => e.name === EVENT_JOB && e.data.status === 'done');
+  assert.equal(finals.length, 1, 'the final report reaches the first window once');
+  assert.equal(finals[0].data.jobId, 'job-42');
+  assert.equal(bridge.closeSelfCalls, 1, 'the export window closes itself when the job ends');
+});
+
+test('a Cancel from the first window stops the export in the export window, which then closes itself', async () => {
+  const log = [];
+  const { args, renders } = jobArgs(log, {
+    scene: {
+      onRender: (n) => {
+        if (n === 2) bridgeRef.deliver(EVENT_CANCEL, { jobId: 'job-7' });
+      },
+    },
+  });
+  const bridgeRef = fakeBridge();
+  const job = runInExportWindow(args, { jobId: 'job-7', dest: '/tmp/out.mp4', io: bridgeRef });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'cancelled');
+  assert.equal(renders.length < FRAME_COUNT, true, 'the frame loop stopped early');
+  assert.ok(log.some((e) => e.startsWith('cancel:')), 'the session was cancelled');
+  assert.equal(bridgeRef.closeSelfCalls, 1);
+  const cancelled = bridgeRef.emits.filter((e) => e.name === EVENT_JOB && e.data.status === 'cancelled');
+  assert.equal(cancelled.length, 1, 'the cancelled report reaches the first window');
+});
+
+test('the export window takes the Go progress events for its session, so the first window sees the bytes written', async () => {
+  const { args } = jobArgs([], {
+    scene: {
+      onRender: (n) => {
+        // The Go side reports the session's bytes; the session is 'sess-1' (jobArgs' transport).
+        if (n === 2) bridge.deliver(EVENT_PROGRESS, { id: 'sess-1', state: 'active', bytes: 777, chunks: 2, final: false });
+      },
+    },
+  });
+  const bridge = fakeBridge();
+  const job = runInExportWindow(args, { jobId: 'job-bytes', dest: '/tmp/out.mp4', io: bridge });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'done');
+  const final = bridge.emits.find((e) => e.name === EVENT_JOB && e.data.status === 'done');
+  assert.equal(final.data.bytes, 777, 'the final report carries the bytes the Go side reported');
+});
+
+test('a Cancel for another job is ignored by the export window', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const job = runInExportWindow(args, { jobId: 'mine', dest: '/tmp/out.mp4', io: bridge });
+  bridge.deliver(EVENT_CANCEL, { jobId: 'someone-else' });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'done');
+});
+
+test('cancelJobAtFrame cancels the local job once it has rendered the given frame count (the probe cancel check)', async () => {
+  const log = [];
+  const { args, renders } = jobArgs(log);
+  const off = cancelJobAtFrame(3);
+  const job = startVideoExportJob(args);
+  const out = await job.promise;
+  off();
+  assert.equal(out.state, 'cancelled');
+  assert.equal(renders.length, 3, 'the frame loop stopped at the requested frame');
+  assert.equal(state().status, 'cancelled');
+});
+
+// watchRelayCancel: the export window's poll of the relay. The cancel is seen on a
+// later poll, and only once, and stopping the poll ends it.
+test('watchRelayCancel calls onCancel once when the relay carries a cancel request, and stops when told', async () => {
+  const bridge = fakeBridge();
+  let calls = 0;
+  const stop = watchRelayCancel(bridge, 'job-r', () => {
+    calls += 1;
+  }, 10);
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(calls, 0, 'no cancel is requested yet');
+  bridge.cancelAsked = true;
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(calls, 1, 'the request is seen once');
+  stop();
 });

@@ -73,6 +73,7 @@ const SERVICE_RATCHET = {
   startExport: { wave: 'allowed', reason: 'export session start (ExportService binding via services.js), no data read' },
   finishExport: { wave: 'allowed', reason: 'export session finish (ExportService binding via services.js), no data read' },
   cancelExport: { wave: 'allowed', reason: 'export session cancel (ExportService binding via services.js), no data read' },
+  exportWindowIO: { wave: 'allowed', reason: 'export window bridge (open/close the second export window, its job events, Window.Close), no data read' },
 };
 
 // Fetch targets outside the allowed prefixes, keyed by file (or

@@ -23,6 +23,9 @@
 
 {#if visible}
   <section class="export-job" aria-label={S.exportVideo.jobRegionLabel} role="status">
+    {#if job.note}
+      <p class="export-job-note">{job.note}</p>
+    {/if}
     {#if job.status === 'error'}
       <ErrorBanner ondismiss={dismissExportJob} dismissLabel={S.exportVideo.jobDismiss}>
         {S.fill(S.exportVideo.jobError, { error: job.error })}
