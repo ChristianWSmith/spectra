@@ -26,8 +26,9 @@
   import DocsPopup from './lib/components/DocsPopup.svelte';
   import ExportProgress from './lib/components/ExportProgress.svelte';
   import { isExportWindowHash } from './lib/replay/exportwindow.js';
-  // The export window (exportwindow.js) runs a job the first window shows: its
-  // own shell mounts no progress panel, so there is one panel and one Cancel.
+  // The export window (exportwindow.js) is a small titled window that shows ONLY
+  // the export progress and Cancel: the shell's other content is hidden (the style
+  // block below) but stays mounted, so the replay keeps playing and exporting.
   const inExportWindow = typeof location !== 'undefined' && isExportWindowHash(location.hash);
   // The floating background-work indicator's chip — App-level inline
   // markup (no wrapper component): StatusChip is THE progress widget
@@ -653,7 +654,7 @@
   }
 </script>
 
-<div class="shell">
+<div class="shell" class:export-window={inExportWindow}>
   {#if libraryHealth === null}
     <!-- the health check has not answered: nothing mounts ahead of it -->
   {:else if !libraryHealth.ok}
@@ -934,10 +935,9 @@
        above), mounted beside the other App-level overlays. -->
   <DocsPopup open={docsOpen} section={docsSection} token={docsToken} onClose={closeDocs} />
   <!-- The "Export video" job panel (lib/replay/exportjob.js): a background export
-       stays visible and cancellable on every view. Renders nothing while idle. -->
-  {#if !inExportWindow}
-    <ExportProgress />
-  {/if}
+       stays visible and cancellable on every view. Renders nothing while idle. In
+       the export window it is the only visible content (see the style block). -->
+  <ExportProgress />
   <!-- Floating background-work indicator (the owner's 2026-11-17 item 1):
        ONE aggregated pill at .shell level, so it follows the user across
        every view swap. Inline App markup + lib/workstate.svelte.js — no
@@ -991,3 +991,25 @@
     <div class="probe-hud mono" aria-hidden="true">{probeLine}{#if probeMarks}<br>{probeMarks}{/if}</div>
   {/if}
 </div>
+
+<style>
+  /* The export window: hide everything of the shell except the progress panel.
+     visibility (not display) keeps the replay's layout and canvases running. */
+  :global(.shell.export-window > *:not(.export-job)) {
+    visibility: hidden;
+  }
+  :global(.shell.export-window > .export-job) {
+    inset: 0;
+    right: auto;
+    bottom: auto;
+    max-width: none;
+    height: 100%;
+    flex-direction: column;
+    justify-content: center;
+    border-radius: 0;
+    box-shadow: none;
+    box-sizing: border-box;
+    padding: 12px 16px;
+    text-align: center;
+  }
+</style>

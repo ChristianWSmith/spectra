@@ -35,6 +35,12 @@ const eventExportWindowClosed = "spectra:export-window-closed"
 // exportWindowRoute is the only route the export window may open: a replay.
 const exportWindowRoute = "#/replay/"
 
+// The export window's fixed size in pixels: a small titled progress window.
+const (
+	exportWindowWidth  = 360
+	exportWindowHeight = 120
+)
+
 var (
 	errExportWindowOpen  = errors.New("export window: already open")
 	errExportWindowRoute = errors.New("export window: the route is not a replay route")
@@ -167,12 +173,19 @@ func appExportWindowFactory(app *application.App) exportWindowFactory {
 					makErr = fmt.Errorf("%v", r)
 				}
 			}()
+			// A small, fixed-size, titled window: the user sees only the export
+			// progress and Cancel (App.svelte). The replay stays loaded behind it.
 			w = app.Window.NewWithOptions(application.WebviewWindowOptions{
-				Title:  windowTitle + " (export)",
-				Width:  1280,
-				Height: 800,
-				URL:    url,
-				Hidden: !exportWindowShown,
+				Title:         windowTitle + " (export)",
+				Width:         exportWindowWidth,
+				Height:        exportWindowHeight,
+				MinWidth:      exportWindowWidth,
+				MinHeight:     exportWindowHeight,
+				MaxWidth:      exportWindowWidth,
+				MaxHeight:     exportWindowHeight,
+				DisableResize: true,
+				URL:           url,
+				Hidden:        !exportWindowShown,
 			})
 			w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 				onClosed()
