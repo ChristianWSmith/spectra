@@ -68,6 +68,7 @@ export const cancelCalls = { n: 0 };
 export const exportJob = job.exportJob;
 export const startVideoExportJob = job.startVideoExportJob;
 export const applyExportProgress = job.applyExportProgress;
+export const holdForAnalysis = job.holdForAnalysis;
 export const dismissExportJob = job.dismissExportJob;
 export function cancelVideoExport() {
   cancelCalls.n++;
@@ -395,6 +396,30 @@ await sleep();
 check('a window closed mid-export shows the failure through the alert', (alertText() ?? '').includes('closed before the export finished'), String(alertText()));
 dismissBtn().dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await sleep();
+
+// ---------------------------------------------------------------------------
+console.log('7. the analysis wait shows in the panel with Cancel; Cancel stops the start');
+const { createAnalysisGate } = await import(abs('src/lib/replay/analysisGate.js'));
+const { exportVideo: exportStrings } = await import(abs('src/lib/strings/export.js'));
+const waitGate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+const held = jobs.holdForAnalysis(waitGate);
+await sleep();
+// Must-fail: a panel that stays hidden while the job is 'waiting' (the old state) shows no text here.
+check('the panel shows the analysis waiting text while the export waits', text().includes(exportStrings.analysisWaiting), text());
+check('the waiting state has a Cancel export button', !!cancelBtn());
+const waitCancels = jobs.cancelCalls.n;
+click(cancelBtn());
+await sleep();
+check('Cancel during the wait reaches the cancel path once', jobs.cancelCalls.n - waitCancels === 1);
+check('Cancel during the wait resolves the hold as not started', (await held) === false);
+await sleep();
+check('the panel hides after Cancel during the wait', panel() === null, text());
+check('the store is idle after Cancel during the wait', storeStatus() === 'idle', storeStatus());
+const settledGate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
+const passing = jobs.holdForAnalysis(settledGate);
+settledGate.settle();
+check('a settle during the wait lets the export start (the hold resolves true)', (await passing) === true);
+check('the panel stays hidden when the hold passes (the start sets the job)', panel() === null);
 
 unmount(app);
 if (errors.length) failures += errors.length;

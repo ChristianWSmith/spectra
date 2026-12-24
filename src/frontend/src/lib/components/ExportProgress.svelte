@@ -16,7 +16,7 @@
   onDestroy(() => unsubscribe());
 
   const job = $derived($exportJob);
-  const active = $derived(['saving', 'rendering', 'finishing', 'cancelling'].includes(job.status));
+  const active = $derived(['waiting', 'saving', 'rendering', 'finishing', 'cancelling'].includes(job.status));
   const visible = $derived(job.status !== 'idle');
   const written = $derived(job.bytes > 0 ? (job.bytes / (1024 * 1024)).toFixed(1) : '0.0');
 </script>
@@ -32,7 +32,9 @@
       </ErrorBanner>
     {:else}
       <p class="export-job-line">
-        {#if job.status === 'saving'}
+        {#if job.status === 'waiting'}
+          {S.exportVideo.analysisWaiting}
+        {:else if job.status === 'saving'}
           {S.exportVideo.jobSaving}
         {:else if job.status === 'rendering'}
           {job.frameCount > 0

@@ -79,7 +79,7 @@
   } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
-  import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
+  import { startVideoExportJob, runInExportWindow, cancelJobAtFrame, holdForAnalysis } from '../replay/exportjob.js';
   import { createAnalysisGate } from '../replay/analysisGate.js';
   import { readExportWindowRequest } from '../replay/exportwindow.js';
   import { isExportDestination } from '../replay/exportSettings.js';
@@ -250,8 +250,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // reset at load().
   let analysisSettled = $state(false);
   const analysisGate = createAnalysisGate();
-  // True while an export start is waiting on analysisSettled (the note says so).
-  let exportWaitingAnalysis = $state(false);
   // The live K/D/A/ADR contributions (replay/livestats.js statsFromStream of the
   // analysis stream; null while pending). Set beside enemyVis at both reads.
   let analysisStats = $state(null);
@@ -1275,17 +1273,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // window cannot open, the job runs in this window (exportjob.js).
   // The start waits for the analysis read to settle (analysisGate.js, bounded), so
   // frame 0 has the team rows. An already-settled analysis starts with no wait.
+  // The wait shows in the export panel (exportjob.js holdForAnalysis), where Cancel stops it.
   async function onExportStart(settings) {
     exportOpen = false;
-    if (!analysisGate.settled) {
-      exportWaitingAnalysis = true;
-      try {
-        await analysisGate.wait();
-      } finally {
-        exportWaitingAnalysis = false;
-      }
-    }
     try {
+      if (!(await holdForAnalysis(analysisGate))) return;
       startVideoExportJob(exportRequest(settings), { exportWindow: exportWindowIO, replayId: id, settings });
     } catch (e) {
       feedError = 'Export failed: ' + errText(e);
@@ -4357,9 +4349,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
       {/if}
       {#if analysisPending && !noSidecar}
         <p class="note-amber" role="status">{S.replay.analysisPending}</p>
-      {/if}
-      {#if exportWaitingAnalysis}
-        <p class="note-amber" role="status">{S.exportVideo.analysisWaiting}</p>
       {/if}
       {#if eventDataMissing && !noSidecar}
         <p class="note-amber" role="status">
