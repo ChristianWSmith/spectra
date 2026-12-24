@@ -379,15 +379,29 @@ test('a second export while the window job runs is refused, and the first is not
   assert.equal(state().status, 'error');
 });
 
-test('a window that closes under the job fails it, with the window-closed message', async () => {
+test('a window that closes under a started job fails it, with the window-closed message', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'rendering', id: 's', frame: 1, frameCount: 9 });
+  bridge.deliver(EVENT_WINDOW_CLOSED, null);
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'error');
+  assert.match(state().error, /closed before the export finished/);
+});
+
+test('a window that closes before it reports a start (the confirmed exit while it loads) ends the job cancelled, not failed', async () => {
   const { args } = jobArgs([]);
   const bridge = fakeBridge();
   const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
   await new Promise((r) => setTimeout(r, 0));
   bridge.deliver(EVENT_WINDOW_CLOSED, null);
   const out = await settled(job.promise);
-  assert.equal(out.state, 'error');
-  assert.match(state().error, /closed before the export finished/);
+  assert.equal(out.state, 'cancelled');
+  assert.equal(state().status, 'cancelled');
+  assert.equal(state().error, '');
 });
 
 test('the export window runs the job it was given: it mirrors progress, stays open with the result, and obeys the first window Cancel', async () => {

@@ -488,3 +488,30 @@ func TestExportCancelLiveLeavesFinishedSession(t *testing.T) {
 		t.Fatalf("CancelLive cancelled a finished session")
 	}
 }
+
+// A session closed before it started (queued behind another job's token, so it
+// never took one) is released by CancelLive: the next Start is accepted, not
+// refused as "another export is already running". Must-fail: if CancelLive
+// leaves the session registered as live, the second Start returns ErrBusy.
+func TestExportCancelLiveReleasesQueuedSessionForNextStart(t *testing.T) {
+	b := newBudget(t)
+	b.Acquire() // another job holds the only token, so the session stays queued
+	m, dir := newManager(t, b, Config{})
+	if _, err := m.Start(testDest); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if !m.CancelLive() {
+		t.Fatalf("CancelLive on a queued session reported no cancel")
+	}
+	if _, err := m.Start(testDest); err != nil {
+		t.Fatalf("Start after CancelLive of a queued session: %v (want the session released)", err)
+	}
+	m.CancelLive() // the second session is queued too
+	b.Release() // the other job finishes
+	if !tokenFree(b) {
+		t.Fatalf("token not free after both queued sessions were cancelled")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after CancelLive: %d entries", len(entries))
+	}
+}

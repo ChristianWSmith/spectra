@@ -12,7 +12,8 @@
   import { onEvent, exportWindowIO } from '../services.js';
   import { exportJob, applyExportProgress, exitExportWindow } from '../replay/exportjob.js';
   import { exportPixelSize } from '../replay/exportSettings.js';
-  import { EVENT_WINDOW_CLOSE_REQUEST } from '../replay/exportwindow.js';
+  import { EVENT_WINDOW_CLOSE_REQUEST, readExportWindowRequest } from '../replay/exportwindow.js';
+  import { isExportDestination } from '../replay/exportSettings.js';
   import {
     estimateRemainingMs,
     progressFraction,
@@ -37,10 +38,15 @@
     unsubscribeClose();
   });
 
+  // A window opened for a job (its route carries the request) holds that job from
+  // the moment it opens: the panel shows and the close is asked for until the job's
+  // final result is shown. Without a request, only a running job needs agreement.
+  const requested = typeof location !== 'undefined' && readExportWindowRequest(location.hash, { isDestination: isExportDestination }) !== null;
   const job = $derived($exportJob);
   const active = $derived(['waiting', 'saving', 'rendering', 'finishing', 'cancelling'].includes(job.status));
   const final = $derived(['done', 'cancelled', 'error'].includes(job.status));
-  const visible = $derived(job.status !== 'idle');
+  const needsAgreement = $derived(requested ? !final : active);
+  const visible = $derived(requested || job.status !== 'idle');
   const size = $derived(job.settings ? exportPixelSize(job.settings) : null);
   const settingsLine = $derived(size ? settingsText(size, job.settings.fps, S.exportVideo) : '');
   const fraction = $derived(progressFraction(job));
@@ -55,6 +61,7 @@
     switch (job.status) {
       case 'waiting':
         return S.exportVideo.analysisWaiting;
+      case 'idle':
       case 'saving':
         return S.exportVideo.jobStarting;
       case 'finishing':
@@ -86,7 +93,7 @@
     if (asking) return;
     asking = true;
     try {
-      if (!active) {
+      if (!needsAgreement) {
         await exitExportWindow(exportWindowIO);
         return;
       }
@@ -108,9 +115,9 @@
 
 </script>
 
+<ConfirmDialog bind:this={confirm} />
 {#if visible}
   <section class="export-job" aria-label={S.exportVideo.jobRegionLabel} role="status">
-    <ConfirmDialog bind:this={confirm} />
     {#if final}
       <p class="export-job-result" class:export-job-failed={job.status === 'error'}>{resultText}</p>
     {:else}
