@@ -1914,8 +1914,8 @@ export function saveExport(urlPath, defaultName, extensions) {
 // The WebM/MP4 bytes never cross the bindings: exportTransport.js POSTs each
 // chunk to the app's HTTP route. These three are the session control calls.
 
-export function startExport(dest) {
-  return ExportService.StartExport(dest);
+export function startExport(dest, jobId) {
+  return ExportService.StartExport(dest, jobId);
 }
 
 export function finishExport(id, dest) {
@@ -1930,13 +1930,13 @@ export function cancelExport(id) {
 // open and close the export window, and the events between the two windows.
 // Events reach every window; emit resolves once the backend accepted it.
 export const exportWindowIO = {
-  open: (hash) => ExportService.OpenExportWindow(hash),
-  close: () => ExportService.CloseExportWindow(),
+  open: (hash, jobId) => ExportService.OpenExportWindow(hash, jobId),
+  close: (jobId) => ExportService.CloseExportWindow(jobId),
   emit: (name, data) => Events.Emit(name, data),
   on: (name, callback) => Events.On(name, (ev) => callback(ev && ev.data)),
   // The close trap (main.go, exportwindow.go): arm the main window's trap while an
   // export runs, and let the main window close once the user has confirmed.
-  setMainCloseGuard: (on) => ExportService.SetMainCloseGuard(on),
+  setMainCloseGuard: (jobId, on) => ExportService.SetMainCloseGuard(jobId, on),
   confirmMainClose: () => ExportService.ConfirmMainClose(),
   // The job state through the Go relay (exportrelay.go). Calls, not events: the
   // events above can be missed by the other window.

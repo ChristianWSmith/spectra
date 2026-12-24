@@ -7,23 +7,31 @@ import (
 	"testing"
 )
 
-// fakeCanceller counts CancelLive calls and reports each as a cancel.
+// fakeCanceller counts CancelJob calls and records the job each one named.
 type fakeCanceller struct {
 	mu    sync.Mutex
 	calls int
+	jobs  []string
 }
 
-func (f *fakeCanceller) CancelLive() bool {
+func (f *fakeCanceller) CancelJob(jobID string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	return true
+	f.jobs = append(f.jobs, jobID)
+	return 1
 }
 
 func (f *fakeCanceller) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.calls
+}
+
+func (f *fakeCanceller) jobList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.jobs...)
 }
 
 // fakeEvents records every emitted event name.
@@ -50,12 +58,14 @@ type fakeFactory struct {
 	mu       sync.Mutex
 	err      error
 	urls     []string
+	jobs     []string
+	traps    []*closeTrap
 	hooks    []func()
 	closes   int
 	failNext bool
 }
 
-func (f *fakeFactory) create(url string, onClosed func()) (func(), error) {
+func (f *fakeFactory) create(url, jobID string, trap *closeTrap, onClosed func()) (func(), error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failNext {
@@ -63,6 +73,8 @@ func (f *fakeFactory) create(url string, onClosed func()) (func(), error) {
 		return nil, f.err
 	}
 	f.urls = append(f.urls, url)
+	f.jobs = append(f.jobs, jobID)
+	f.traps = append(f.traps, trap)
 	f.hooks = append(f.hooks, onClosed)
 	// Closing the window fires its close hook, as the Wails WindowClosing hook does.
 	return func() {
@@ -80,7 +92,7 @@ func (f *fakeFactory) created() int {
 }
 
 func newTestWindowHost(f *fakeFactory, c exportCanceller, ev *fakeEvents) *exportWindowHost {
-	h := &exportWindowHost{cancel: c, emit: ev.emit}
+	h := &exportWindowHost{cancel: c, emit: ev.emit, windows: make(map[string]*exportWindowRec)}
 	if f != nil {
 		h.create = f.create
 	}
@@ -92,7 +104,7 @@ const testReplayHash = "#/replay/4?exportwin=1&req=%7B%7D"
 func TestExportWindowOpenCreatesOneReplayWindow(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	if f.created() != 1 {
@@ -103,17 +115,29 @@ func TestExportWindowOpenCreatesOneReplayWindow(t *testing.T) {
 	}
 }
 
-func TestExportWindowOpenRefusesSecondWhileOpen(t *testing.T) {
+// Each job has its own window: a second job opens while the first is open, and
+// a second window for the same job is refused. Must-fail: a single-window host
+// refuses the second job here.
+func TestExportWindowOpensOneWindowPerJob(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	if err := h.Open(testReplayHash); err != nil {
-		t.Fatalf("first Open: %v", err)
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
+		t.Fatalf("job-1 Open: %v", err)
 	}
-	if err := h.Open(testReplayHash); !errors.Is(err, errExportWindowOpen) {
-		t.Fatalf("second Open err = %v, want errExportWindowOpen", err)
+	if err := h.Open(testReplayHash, "job-2"); err != nil {
+		t.Fatalf("job-2 Open while job-1 is open: %v", err)
 	}
-	if f.created() != 1 {
-		t.Fatalf("second Open created a window: created = %d", f.created())
+	if f.created() != 2 {
+		t.Fatalf("created = %d, want 2", f.created())
+	}
+	if f.traps[0] == f.traps[1] {
+		t.Fatal("two windows share one close trap; each window needs its own")
+	}
+	if err := h.Open(testReplayHash, "job-1"); !errors.Is(err, errExportWindowOpen) {
+		t.Fatalf("second window for job-1 err = %v, want errExportWindowOpen", err)
+	}
+	if err := h.Open(testReplayHash, ""); !errors.Is(err, errExportWindowJob) {
+		t.Fatalf("Open with no job err = %v, want errExportWindowJob", err)
 	}
 }
 
@@ -121,7 +145,7 @@ func TestExportWindowOpenRefusesNonReplayRoute(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
 	for _, hash := range []string{"", "#/library", "/#/replay/4", "https://example.com/#/replay/4"} {
-		if err := h.Open(hash); !errors.Is(err, errExportWindowRoute) {
+		if err := h.Open(hash, "job-1"); !errors.Is(err, errExportWindowRoute) {
 			t.Fatalf("Open(%q) err = %v, want errExportWindowRoute", hash, err)
 		}
 	}
@@ -133,7 +157,7 @@ func TestExportWindowOpenRefusesNonReplayRoute(t *testing.T) {
 func TestExportWindowOpenRefusesControlBytes(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	if err := h.Open("#/replay/4?req=a\nb"); !errors.Is(err, errExportWindowHash) {
+	if err := h.Open("#/replay/4?req=a\nb", "job-1"); !errors.Is(err, errExportWindowHash) {
 		t.Fatalf("Open with newline err = %v, want errExportWindowHash", err)
 	}
 	if f.created() != 0 {
@@ -143,7 +167,7 @@ func TestExportWindowOpenRefusesControlBytes(t *testing.T) {
 
 func TestExportWindowOpenUnavailableWithoutManager(t *testing.T) {
 	h := newTestWindowHost(nil, nil, &fakeEvents{})
-	if err := h.Open(testReplayHash); !errors.Is(err, errExportUnavailable) {
+	if err := h.Open(testReplayHash, "job-1"); !errors.Is(err, errExportUnavailable) {
 		t.Fatalf("Open with no manager err = %v, want errExportUnavailable", err)
 	}
 }
@@ -154,11 +178,11 @@ func TestExportWindowCreateFailureLeavesNoWindow(t *testing.T) {
 	boom := errors.New("no display")
 	f := &fakeFactory{err: boom, failNext: true}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	err := h.Open(testReplayHash)
+	err := h.Open(testReplayHash, "job-1")
 	if !errors.Is(err, boom) || !errors.Is(err, errExportWindowMake) {
 		t.Fatalf("Open err = %v, want the creation error wrapped as errExportWindowMake", err)
 	}
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open after a failed create: %v", err)
 	}
 	if f.created() != 1 {
@@ -169,13 +193,13 @@ func TestExportWindowCreateFailureLeavesNoWindow(t *testing.T) {
 func TestExportWindowCloseClosesOnceAndIsIdempotent(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if err := h.Close(); err != nil {
+	if err := h.Close("job-1"); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if err := h.Close(); err != nil {
+	if err := h.Close("job-1"); err != nil {
 		t.Fatalf("second Close: %v", err)
 	}
 	if f.closes != 1 {
@@ -190,61 +214,108 @@ func TestExportWindowClosedByItselfCancelsAndFreesSlot(t *testing.T) {
 	c := &fakeCanceller{}
 	ev := &fakeEvents{}
 	h := newTestWindowHost(f, c, ev)
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	f.hooks[0]() // the window's WindowClosing hook
-	if c.count() != 1 {
-		t.Fatalf("CancelLive calls = %d, want 1", c.count())
+	if c.count() != 1 || c.jobList()[0] != "job-1" {
+		t.Fatalf("CancelJob calls = %v, want [job-1]", c.jobList())
 	}
 	if got := ev.list(); len(got) != 1 || got[0] != eventExportWindowClosed {
 		t.Fatalf("events = %v, want [%s]", got, eventExportWindowClosed)
 	}
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open after the window closed: %v", err)
 	}
 }
 
-// A stale close (an older window's hook firing after a newer window opened)
-// must not free the slot of the newer window.
+// A stale close (an older window's hook firing after a newer window for the
+// same job opened) must not free the slot of the newer window.
 func TestExportWindowStaleCloseDoesNotFreeNewerWindow(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open 1: %v", err)
 	}
 	stale := f.hooks[0]
-	if err := h.Close(); err != nil { // fires the first window's hook: the slot is free
+	if err := h.Close("job-1"); err != nil { // fires the first window's hook: the slot is free
 		t.Fatalf("Close: %v", err)
 	}
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open 2: %v", err)
 	}
 	stale() // a late duplicate of the first window's hook
-	if err := h.Open(testReplayHash); !errors.Is(err, errExportWindowOpen) {
+	if err := h.Open(testReplayHash, "job-1"); !errors.Is(err, errExportWindowOpen) {
 		t.Fatalf("Open while the newer window lives: err = %v, want errExportWindowOpen", err)
 	}
+}
+
+// Closing one job's window cancels only that job, and CloseAll closes every
+// open window.
+func TestExportWindowCloseIsPerJob(t *testing.T) {
+	f := &fakeFactory{}
+	c := &fakeCanceller{}
+	h := newTestWindowHost(f, c, &fakeEvents{})
+	for _, id := range []string{"job-1", "job-2"} {
+		if err := h.Open(testReplayHash, id); err != nil {
+			t.Fatalf("Open %s: %v", id, err)
+		}
+	}
+	if err := h.Close("job-1"); err != nil {
+		t.Fatalf("Close job-1: %v", err)
+	}
+	if f.closes != 1 {
+		t.Fatalf("closes after Close(job-1) = %d, want 1", f.closes)
+	}
+	// Closing the window fires its close hook, which cancels job-1 only.
+	if got := c.jobList(); len(got) != 1 || got[0] != "job-1" {
+		t.Fatalf("CancelJob calls = %v, want [job-1]", got)
+	}
+	if err := h.CloseAll(); err != nil {
+		t.Fatalf("CloseAll: %v", err)
+	}
+	if f.closes != 2 {
+		t.Fatalf("closes after CloseAll = %d, want 2", f.closes)
+	}
+}
+
+// The main window's trap is armed while any job holds a claim, and is released
+// only when the last claim is cleared (a refcount by job).
+func TestCloseTrapHoldIsRefcountedByJob(t *testing.T) {
+	tr := newCloseTrap(false)
+	tr.hold("job-1", true)
+	tr.hold("job-2", true)
+	tr.hold("job-1", false)
+	if tr.mayClose() {
+		t.Fatal("the trap must stay armed while job-2 holds a claim")
+	}
+	tr.hold("job-2", false)
+	if !tr.mayClose() {
+		t.Fatal("the trap must release after the last claim is cleared")
+	}
+	var none *closeTrap
+	none.hold("job-1", true)
 }
 
 // The service surface: a service with no host answers unavailable, and the
 // host's Open/Close reach the window through the service.
 func TestExportServiceWindowMethods(t *testing.T) {
 	var none ExportService
-	if err := none.OpenExportWindow(testReplayHash); !errors.Is(err, errExportUnavailable) {
+	if err := none.OpenExportWindow(testReplayHash, "job-1"); !errors.Is(err, errExportUnavailable) {
 		t.Fatalf("OpenExportWindow with no host err = %v", err)
 	}
-	if err := none.CloseExportWindow(); !errors.Is(err, errExportUnavailable) {
+	if err := none.CloseExportWindow("job-1"); !errors.Is(err, errExportUnavailable) {
 		t.Fatalf("CloseExportWindow with no host err = %v", err)
 	}
 	f := &fakeFactory{}
 	svc := &ExportService{win: newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})}
-	if err := svc.OpenExportWindow(testReplayHash); err != nil {
+	if err := svc.OpenExportWindow(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("OpenExportWindow: %v", err)
 	}
 	if !strings.HasPrefix(f.urls[0], "/#/replay/") {
 		t.Fatalf("url = %q", f.urls[0])
 	}
-	if err := svc.CloseExportWindow(); err != nil {
+	if err := svc.CloseExportWindow("job-1"); err != nil {
 		t.Fatalf("CloseExportWindow: %v", err)
 	}
 	if f.closes != 1 {
@@ -290,19 +361,18 @@ func TestCloseTrapHoldsUntilConfirmed(t *testing.T) {
 	}
 }
 
-// Close (the window's own close, and the main window's close path) is confirmed,
+// Close (the window's own close) is confirmed,
 // so it reaches the window through an armed trap.
 func TestExportWindowCloseReachesArmedTrap(t *testing.T) {
 	f := &fakeFactory{}
 	h := newTestWindowHost(f, &fakeCanceller{}, &fakeEvents{})
-	h.trap = newCloseTrap(true)
-	if err := h.Open(testReplayHash); err != nil {
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if err := h.Close(); err != nil {
+	if err := h.Close("job-1"); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if !h.trap.mayClose() {
+	if !f.traps[0].mayClose() {
 		t.Fatal("Close must confirm the close, so an armed trap lets it through")
 	}
 }

@@ -100,7 +100,7 @@ func TestHandleExportChunkNonNumericIndexIs400(t *testing.T) {
 	for _, bad := range []string{"abc", "", "1.5", "-1", "0x1"} {
 		t.Run("index="+bad, func(t *testing.T) {
 			svc, mgr, _, pl := newExportTestService(t)
-			id, err := svc.StartExport(testExportDest)
+			id, err := svc.StartExport(testExportDest, "")
 			if err != nil {
 				t.Fatalf("StartExport: %v", err)
 			}
@@ -124,7 +124,7 @@ func TestHandleExportChunkNonNumericIndexIs400(t *testing.T) {
 // not read, the file size check fails.
 func TestHandleExportChunkValidChunkReachesManager(t *testing.T) {
 	svc, mgr, dir, pl := newExportTestService(t)
-	id, err := svc.StartExport(testExportDest)
+	id, err := svc.StartExport(testExportDest, "")
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestHandleExportChunkValidChunkReachesManager(t *testing.T) {
 // the refusal as fatal, the follow-up chunk 0 is refused and the second check fails.
 func TestHandleExportChunkOutOfOrderIs409(t *testing.T) {
 	svc, mgr, _, _ := newExportTestService(t)
-	id, err := svc.StartExport(testExportDest)
+	id, err := svc.StartExport(testExportDest, "")
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestHandleExportChunkOutOfOrderIs409(t *testing.T) {
 // Manager.session stops comparing ids, the chunk is accepted and the check fails.
 func TestHandleExportChunkUnknownSessionIs404(t *testing.T) {
 	svc, mgr, _, _ := newExportTestService(t)
-	if _, err := svc.StartExport(testExportDest); err != nil {
+	if _, err := svc.StartExport(testExportDest, ""); err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
 	rec := postChunk(mgr, "deadbeef/chunk", "0", []byte("data"))
@@ -205,7 +205,7 @@ func TestHandleExportChunkUnknownSessionIs404(t *testing.T) {
 // if it returns a different error or a non-empty id, the checks fail.
 func TestExportServiceStartWithNilManagerReturnsUnavailable(t *testing.T) {
 	svc := &ExportService{}
-	id, err := svc.StartExport(testExportDest)
+	id, err := svc.StartExport(testExportDest, "")
 	if !errors.Is(err, errExportUnavailable) {
 		t.Fatalf("StartExport with nil manager: err = %v, want errExportUnavailable", err)
 	}
@@ -242,7 +242,7 @@ func TestExportServiceStartRefusesNonMp4DestinationBeforeAnyTempFile(t *testing.
 		t.Fatalf("ReadDir: %v", err)
 	}
 	for _, name := range []string{"clip.webm", "clip", "clip.mp4.webm", "clip.WEBM.txt"} {
-		id, err := svc.StartExport(filepath.Join(t.TempDir(), name))
+		id, err := svc.StartExport(filepath.Join(t.TempDir(), name), "")
 		if !errors.Is(err, exportsession.ErrBadDestination) {
 			t.Errorf("StartExport(%s): err = %v, want ErrBadDestination", name, err)
 		}
@@ -257,7 +257,7 @@ func TestExportServiceStartRefusesNonMp4DestinationBeforeAnyTempFile(t *testing.
 	if len(after) != len(before) {
 		t.Errorf("refused starts left %d entries in the export dir, want %d", len(after), len(before))
 	}
-	id, err := svc.StartExport(filepath.Join(t.TempDir(), "clip.MP4"))
+	id, err := svc.StartExport(filepath.Join(t.TempDir(), "clip.MP4"), "")
 	if err != nil {
 		t.Fatalf("StartExport(.MP4): %v", err)
 	}
@@ -275,7 +275,7 @@ func TestExportServiceStartRefusesNonMp4DestinationBeforeAnyTempFile(t *testing.
 // if Finish starts checking the destination (then flip it to a refusal).
 func TestExportServiceFinishDoesNotRecheckDestination(t *testing.T) {
 	svc, mgr, dir, _ := newExportTestService(t)
-	id, err := svc.StartExport(testExportDest)
+	id, err := svc.StartExport(testExportDest, "")
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -309,7 +309,7 @@ func TestExportServiceFinishDoesNotRecheckDestination(t *testing.T) {
 // the errors.Is check fails.
 func TestExportServiceFinishRefusesEmptyDestination(t *testing.T) {
 	svc, mgr, _, _ := newExportTestService(t)
-	id, err := svc.StartExport(testExportDest)
+	id, err := svc.StartExport(testExportDest, "")
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestExportServiceFinishRefusesEmptyDestination(t *testing.T) {
 // err check fails; if the temp file is not removed, the glob check fails.
 func TestExportServiceCancelIsIdempotent(t *testing.T) {
 	svc, _, dir, _ := newExportTestService(t)
-	id, err := svc.StartExport(testExportDest)
+	id, err := svc.StartExport(testExportDest, "")
 	if err != nil {
 		t.Fatalf("StartExport: %v", err)
 	}

@@ -29,43 +29,49 @@ type ExportJobSnapshot struct {
 	Error      string `json:"error"`
 }
 
-// exportRelay holds the latest snapshot, the cancel requests and the latest Go
-// progress report. Bytes and chunks come from the Go progress for the job's
-// session, so a snapshot's totals are the ones the Go side wrote.
+// exportRelay holds, per job, the latest snapshot and the cancel requests, and,
+// per session, the latest Go progress report. Bytes and chunks come from the Go
+// progress for the job's session, so a snapshot's totals are the ones the Go
+// side wrote. Several jobs can be live at once, so every map is keyed by id.
 type exportRelay struct {
-	mu          sync.Mutex
-	snap        ExportJobSnapshot
-	cancelled   map[string]bool
-	progress    exportsession.Progress
-	hasProgress bool
+	mu        sync.Mutex
+	snaps     map[string]ExportJobSnapshot      // by job id
+	cancelled map[string]bool                   // by job id
+	progress  map[string]exportsession.Progress // by session id
 }
 
 func newExportRelay() *exportRelay {
-	return &exportRelay{cancelled: make(map[string]bool)}
+	return &exportRelay{
+		snaps:     make(map[string]ExportJobSnapshot),
+		cancelled: make(map[string]bool),
+		progress:  make(map[string]exportsession.Progress),
+	}
 }
 
-// noteProgress records the latest Go progress report for the session.
+// noteProgress records the latest Go progress report for its session.
 func (r *exportRelay) noteProgress(p exportsession.Progress) {
+	if p.ID == "" {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.progress = p
-	r.hasProgress = true
+	r.progress[p.ID] = p
 }
 
-// publish stores a snapshot from the export window. A snapshot older than the
+// publish stores a snapshot from a job's export window. A snapshot older than the
 // stored one for the same job is ignored, so a late event or call cannot roll the
 // job back.
 func (r *exportRelay) publish(s ExportJobSnapshot) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if s.JobID == r.snap.JobID && s.Seq <= r.snap.Seq {
+	if old, ok := r.snaps[s.JobID]; ok && s.Seq <= old.Seq {
 		return
 	}
-	if r.hasProgress && s.ID != "" && s.ID == r.progress.ID {
-		s.Bytes = r.progress.Bytes
-		s.Chunks = r.progress.Chunks
+	if p, ok := r.progress[s.ID]; ok && s.ID != "" {
+		s.Bytes = p.Bytes
+		s.Chunks = p.Chunks
 	}
-	r.snap = s
+	r.snaps[s.JobID] = s
 }
 
 // snapshot returns the latest snapshot for jobID, or the zero snapshot when the
@@ -73,13 +79,10 @@ func (r *exportRelay) publish(s ExportJobSnapshot) {
 func (r *exportRelay) snapshot(jobID string) ExportJobSnapshot {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.snap.JobID != jobID {
-		return ExportJobSnapshot{}
-	}
-	return r.snap
+	return r.snaps[jobID]
 }
 
-// requestCancel asks the export window to cancel jobID.
+// requestCancel asks the export window of jobID to cancel.
 func (r *exportRelay) requestCancel(jobID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

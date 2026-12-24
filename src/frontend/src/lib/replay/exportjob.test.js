@@ -242,8 +242,8 @@ test('a progress update is reflected in the job state: frame and count per frame
         // The 9th frame's progress has fired; the store shows it while frame 10 renders.
         snapshots.push({ frame: state().frame, frameCount: state().frameCount, status: state().status });
         // A report for the live session applies; one for another session is ignored.
-        applyExportProgress({ id: state().id, state: 'running', bytes: 4096, chunks: 7, final: false });
-        applyExportProgress({ id: 'other-session', state: 'running', bytes: 1, chunks: 1, final: false });
+        applyExportProgress({ id: state().id, jobId: state().jobId, state: 'active', bytes: 4096, chunks: 7, final: false });
+        applyExportProgress({ id: 'other-session', jobId: 'other-job', state: 'active', bytes: 1, chunks: 1, final: false });
         snapshots.push({ bytes: state().bytes, chunks: state().chunks });
       },
     },
@@ -367,16 +367,45 @@ test('Cancel on the window job sends the cancel to the window and the panel show
   assert.equal(state().status, 'cancelled');
 });
 
-test('a second export while the window job runs is refused, and the first is not disturbed', async () => {
+// Exports run in parallel: a second window job starts while the first runs, each
+// with its own window and job id, and the first is not disturbed. Must-fail: a
+// second startVideoExportJob that throws "already running" fails this test.
+test('a second export while the window job runs starts too, and the first is not disturbed', async () => {
+  const { args } = jobArgs([]);
+  const bridge = fakeBridge();
+  const first = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  const second = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(bridge.hashes.length, 2, 'each job opens its own window');
+  const [a, b] = bridge.hashes.map((h) => readExportWindowRequest(h, { isDestination: () => true }).jobId);
+  assert.notEqual(a, b);
+  bridge.deliver(EVENT_JOB, { jobId: a, status: 'rendering', id: 'sess-a', frame: 1, frameCount: 10 });
+  bridge.deliver(EVENT_JOB, { jobId: b, status: 'error', error: 'stopped for the test' });
+  const outB = await settled(second.promise);
+  assert.equal(outB.state, 'error');
+  bridge.deliver(EVENT_JOB, { jobId: a, status: 'done', id: 'sess-a', bytes: 3, chunks: 1 });
+  const outA = await settled(first.promise);
+  assert.equal(outA.state, 'done', 'the first job finished on its own, undisturbed by the second');
+});
+
+// A job waiting for a budget token reads 'queued' and shows it; the active report
+// that follows moves it to rendering. Other jobs' reports do not move it.
+test('a queued export reads queued from the Go report, then rendering when its token is granted', async () => {
   const { args } = jobArgs([]);
   const bridge = fakeBridge();
   const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
-  assert.throws(() => startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings() }), /already running/);
   await new Promise((r) => setTimeout(r, 0));
   const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
-  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'error', error: 'stopped for the test' });
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'saving', id: '' });
+  applyExportProgress({ id: 'sess-q', jobId: 'other-job', state: 'queued', bytes: 0, chunks: 0 });
+  assert.notEqual(state().status, 'queued', 'a report for another job must not apply');
+  applyExportProgress({ id: 'sess-q', jobId: req.jobId, state: 'queued', bytes: 0, chunks: 0 });
+  assert.equal(state().status, 'queued');
+  assert.match(exportVideo.jobQueued, /free export slot/);
+  applyExportProgress({ id: 'sess-q', jobId: req.jobId, state: 'active', bytes: 0, chunks: 0 });
+  assert.equal(state().status, 'rendering');
+  bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'cancelled', id: 'sess-q' });
   await settled(job.promise);
-  assert.equal(state().status, 'error');
 });
 
 test('a window that closes under a started job fails it, with the window-closed message', async () => {
@@ -386,7 +415,7 @@ test('a window that closes under a started job fails it, with the window-closed 
   await new Promise((r) => setTimeout(r, 0));
   const req = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
   bridge.deliver(EVENT_JOB, { jobId: req.jobId, status: 'rendering', id: 's', frame: 1, frameCount: 9 });
-  bridge.deliver(EVENT_WINDOW_CLOSED, null);
+  bridge.deliver(EVENT_WINDOW_CLOSED, { jobId: req.jobId });
   const out = await settled(job.promise);
   assert.equal(out.state, 'error');
   assert.match(state().error, /closed before the export finished/);
@@ -397,7 +426,8 @@ test('a window that closes before it reports a start (the confirmed exit while i
   const bridge = fakeBridge();
   const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings(), startTimeoutMs: 5000 });
   await new Promise((r) => setTimeout(r, 0));
-  bridge.deliver(EVENT_WINDOW_CLOSED, null);
+  const early = readExportWindowRequest(bridge.hashes[0], { isDestination: () => true });
+  bridge.deliver(EVENT_WINDOW_CLOSED, { jobId: early.jobId });
   const out = await settled(job.promise);
   assert.equal(out.state, 'cancelled');
   assert.equal(state().status, 'cancelled');
@@ -442,7 +472,7 @@ test('the export window takes the Go progress events for its session, so the fir
     scene: {
       onRender: (n) => {
         // The Go side reports the session's bytes; the session is 'sess-1' (jobArgs' transport).
-        if (n === 2) bridge.deliver(EVENT_PROGRESS, { id: 'sess-1', state: 'active', bytes: 777, chunks: 2, final: false });
+        if (n === 2) bridge.deliver(EVENT_PROGRESS, { id: 'sess-1', jobId: 'job-bytes', state: 'active', bytes: 777, chunks: 2, final: false });
       },
     },
   });
@@ -531,12 +561,16 @@ test('Cancel during the analysis wait stops it: nothing starts and the job goes 
   assert.equal((await job.promise).state, 'done');
 });
 
-test('holdForAnalysis refuses to wait while another job runs', async () => {
+// The analysis wait does not refuse while another job runs: both proceed, and each
+// is cancelled on its own controller. Must-fail: a hold that throws "already running".
+test('holdForAnalysis does not refuse while another job runs', async () => {
   dismissExportJob();
   const log = [];
   const job = startVideoExportJob(jobArgs(log).args);
   const gate = createAnalysisGate({ timeoutMs: 5000, warn: () => {} });
-  assert.throws(() => holdForAnalysis(gate), /already running/);
+  const held = holdForAnalysis(gate);
+  cancelVideoExport();
+  assert.equal(await held, false);
   await job.promise;
 });
 

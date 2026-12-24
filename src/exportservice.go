@@ -35,15 +35,16 @@ type ExportService struct {
 // not start (main logs the cause).
 var errExportUnavailable = errors.New("export: unavailable")
 
-// StartExport opens the one export session for the destination dest (the path
-// the save dialog returned) and returns its id. It refuses a destination that
-// does not end in .mp4, and refuses while another export is live, before it
-// creates any temp file.
-func (s *ExportService) StartExport(dest string) (string, error) {
+// StartExport opens an export session for the destination dest (the path the
+// save dialog returned) and returns its id. jobID is the job the session belongs
+// to, so closing that job's window cancels it. It refuses a destination that does
+// not end in .mp4 before it creates any temp file. Exports run in parallel: the
+// session queues for a budget token and does not refuse while another runs.
+func (s *ExportService) StartExport(dest, jobID string) (string, error) {
 	if s.mgr == nil {
 		return "", errExportUnavailable
 	}
-	return s.mgr.Start(dest)
+	return s.mgr.StartJob(dest, jobID)
 }
 
 // FinishExport atomically moves the session's file to dest (the path the save
@@ -63,34 +64,34 @@ func (s *ExportService) CancelExport(id string) error {
 	return s.mgr.Cancel(id)
 }
 
-// OpenExportWindow opens the second window that runs the export. hash is the
-// replay route with the export request (frontend exportwindow.js). It refuses
-// while another export window is open. A caller whose open fails runs the
-// export in its own window instead.
-func (s *ExportService) OpenExportWindow(hash string) error {
+// OpenExportWindow opens the window that runs the export of jobID. hash is the
+// replay route with the export request (frontend exportwindow.js). Each job has
+// its own window. A caller whose open fails runs the export in its own window
+// instead.
+func (s *ExportService) OpenExportWindow(hash, jobID string) error {
 	if s.win == nil {
 		return errExportUnavailable
 	}
-	return s.win.Open(hash)
+	return s.win.Open(hash, jobID)
 }
 
-// CloseExportWindow closes the export window if one is open. The session it
-// ran ends with it (exportwindow.go).
-func (s *ExportService) CloseExportWindow() error {
+// CloseExportWindow closes the export window of jobID if one is open. The
+// session it ran ends with it (exportwindow.go).
+func (s *ExportService) CloseExportWindow(jobID string) error {
 	if s.win == nil {
 		return errExportUnavailable
 	}
-	return s.win.Close()
+	return s.win.Close(jobID)
 }
 
-// SetMainCloseGuard arms (on) or disarms the main window's close trap. The
-// frontend arms it for the duration of an export, so closing the main window
-// asks first (main.go WindowClosing hook).
-func (s *ExportService) SetMainCloseGuard(on bool) error {
+// SetMainCloseGuard sets (on) or clears one job's claim on the main window's
+// close trap. The main window is guarded while any job holds a claim, and is
+// unguarded only when the last claim is cleared (main.go WindowClosing hook).
+func (s *ExportService) SetMainCloseGuard(jobID string, on bool) error {
 	if s.mainTrap == nil {
 		return errExportUnavailable
 	}
-	s.mainTrap.arm(on)
+	s.mainTrap.hold(jobID, on)
 	return nil
 }
 

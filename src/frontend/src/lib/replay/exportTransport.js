@@ -14,15 +14,15 @@ import { startExport, finishExport, cancelExport } from '../services.js';
 
 // The live session-control calls, reached through services.js (the backend's only gateway).
 const liveBindings = {
-  StartExport: (dest) => startExport(dest),
+  StartExport: (dest, jobId) => startExport(dest, jobId),
   FinishExport: (id, dest) => finishExport(id, dest),
   CancelExport: (id) => cancelExport(id),
 };
 
 export function createExportTransport({ fetchImpl = globalThis.fetch, bindings = liveBindings } = {}) {
   return {
-    start(dest) {
-      return bindings.StartExport(dest);
+    start(dest, jobId = '') {
+      return bindings.StartExport(dest, jobId);
     },
 
     async chunk(id, index, bytes) {

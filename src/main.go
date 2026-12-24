@@ -574,7 +574,7 @@ func main() {
 		// The main window is going. An export window still open would keep the
 		// app alive (the framework quits on the last window's close), so it
 		// goes too; its running export ends with it (exportwindow.go).
-		_ = exportWin.Close()
+		_ = exportWin.CloseAll()
 	})
 
 	// No native application menu: the update-check action lives in

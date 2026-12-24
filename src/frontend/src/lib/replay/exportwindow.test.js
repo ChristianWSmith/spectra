@@ -249,7 +249,7 @@ test('a window that never reports a start fails the job after the timeout, and t
 test('a window that closes before its final report fails the job', async () => {
   const h = awaiterHarness();
   h.io.deliver(EVENT_JOB, { jobId: 'j', status: 'rendering', id: 's', frame: 2, frameCount: 9 });
-  h.io.deliver(EVENT_WINDOW_CLOSED, null);
+  h.io.deliver(EVENT_WINDOW_CLOSED, { jobId: 'j' });
   const out = await h.promise;
   assert.equal(out.state, 'error');
   assert.match(out.error.message, /closed before the export finished/);
@@ -258,7 +258,7 @@ test('a window that closes before its final report fails the job', async () => {
 
 test('a window that closes before it reported a start ends the job cancelled: no export ran', async () => {
   const h = awaiterHarness();
-  h.io.deliver(EVENT_WINDOW_CLOSED, null);
+  h.io.deliver(EVENT_WINDOW_CLOSED, { jobId: 'j' });
   const out = await h.promise;
   assert.equal(out.state, 'cancelled');
   assert.equal(h.store.value.status, 'cancelled');
@@ -294,7 +294,7 @@ test('the window closing after a Cancel ends the job cancelled, not failed', asy
   const h = awaiterHarness();
   h.io.deliver(EVENT_JOB, { jobId: 'j', status: 'rendering', id: 's', frame: 1, frameCount: 9 });
   h.controller.abort();
-  h.io.deliver(EVENT_WINDOW_CLOSED, null);
+  h.io.deliver(EVENT_WINDOW_CLOSED, { jobId: 'j' });
   const out = await h.promise;
   assert.equal(out.state, 'cancelled');
 });
@@ -304,7 +304,7 @@ test('a settled job ignores later reports and events', async () => {
   h.io.deliver(EVENT_JOB, { jobId: 'j', status: 'done', bytes: 1, chunks: 1 });
   const out = await h.promise;
   h.io.deliver(EVENT_JOB, { jobId: 'j', status: 'error', error: 'late' });
-  h.io.deliver(EVENT_WINDOW_CLOSED, null);
+  h.io.deliver(EVENT_WINDOW_CLOSED, { jobId: 'j' });
   assert.equal(out.state, 'done');
   assert.equal(h.store.value.status, 'done');
   assert.equal(h.io.closes, 0, 'the window is not closed by the first window after its final report');

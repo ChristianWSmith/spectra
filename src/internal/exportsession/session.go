@@ -62,11 +62,7 @@ func CheckDestination(dest string) error {
 	return nil
 }
 
-// ErrBusy is returned by Start while another export is still live: one
-// export per process.
-var ErrBusy = errors.New("export: another export is already running")
-
-// ErrNotFound is returned for a session id that is not the current session.
+// ErrNotFound is returned for a session id this process did not start.
 var ErrNotFound = errors.New("export: no such session")
 
 // ErrClosed is returned when a session has already reached a terminal state.
@@ -110,6 +106,7 @@ func (s State) terminal() bool {
 // terminal report, which is never throttled.
 type Progress struct {
 	ID     string `json:"id"`
+	JobID  string `json:"jobId"`
 	State  State  `json:"state"`
 	Bytes  int64  `json:"bytes"`
 	Chunks int    `json:"chunks"`
@@ -135,32 +132,41 @@ type Config struct {
 	Now            func() time.Time
 }
 
-// Manager owns the one live (or most recent) session of this process.
+// Manager owns the sessions of this process. Any number may be live at once:
+// each one queues for its own budget token, so the token pool, not the
+// Manager, bounds how many render together.
 type Manager struct {
 	ctx context.Context
 	cfg Config
 
-	mu  sync.Mutex
-	cur *session // the current or most recent session; nil before the first Start
+	mu       sync.Mutex
+	sessions map[string]*session // every session started by this process, by id
+	// closedJobs are the jobs whose export window closed. A session started
+	// for one of them after that (a start that raced the close) is refused.
+	closedJobs map[string]bool
+	started    uint64 // sessions started so far; a session's order is its number
 }
 
 // session is one export. Fields below mu are guarded by mu.
 type session struct {
 	m      *Manager
 	id     string
+	order  uint64 // the session's start number
+	jobID  string // the job (export window) that started the session; "" when none
 	ctx    context.Context
 	cancel context.CancelFunc
 	ready  chan struct{} // closed when the token is held and the session is active
 
-	mu       sync.Mutex
-	state    State
-	path     string   // the temp file
-	file     *os.File // nil once closed
-	next     int      // the next chunk index expected
-	bytes    int64
-	chunks   int
-	held     bool // this session holds one budget token
-	lastEmit time.Time
+	mu        sync.Mutex
+	state     State
+	path      string   // the temp file
+	file      *os.File // nil once closed
+	next      int      // the next chunk index expected
+	bytes     int64
+	chunks    int
+	held      bool // this session holds one budget token
+	lastEmit  time.Time
+	lastState State // the state in the last report, so a state change is never throttled
 }
 
 // NewManager creates the export directory and returns a Manager whose sessions
@@ -185,7 +191,7 @@ func NewManager(ctx context.Context, cfg Config) (*Manager, error) {
 	if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("export: create dir: %w", err)
 	}
-	return &Manager{ctx: ctx, cfg: cfg}, nil
+	return &Manager{ctx: ctx, cfg: cfg, sessions: make(map[string]*session), closedJobs: make(map[string]bool)}, nil
 }
 
 // MaxChunkBytes reports the per-chunk cap, so the HTTP route can refuse an
@@ -221,19 +227,25 @@ func (m *Manager) Sweep() (int, error) {
 	return removed, firstErr
 }
 
-// Start opens a new session for the destination dest and returns its id. It
-// refuses a destination that is not an .mp4 path (ErrBadDestination) and, with
-// ErrBusy, another session while one is live; both refusals come before any
-// temp file is created. The session is queued until it takes the budget
-// token in the background; Append and Finish wait for that.
+// Start opens a new session for the destination dest with no job. See StartJob.
 func (m *Manager) Start(dest string) (string, error) {
+	return m.StartJob(dest, "")
+}
+
+// StartJob opens a new session for the destination dest, owned by jobID, and
+// returns its id. It refuses a destination that is not an .mp4 path
+// (ErrBadDestination), and a job whose window already closed (ErrClosed); both
+// refusals come before any temp file is created. Other live sessions do not
+// block it: the session is queued until it takes a budget token in the
+// background (reported as StateQueued), and Append and Finish wait for that.
+func (m *Manager) StartJob(dest, jobID string) (string, error) {
 	if err := CheckDestination(dest); err != nil {
 		return "", err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.cur != nil && !m.cur.isTerminal() {
-		return "", ErrBusy
+	if jobID != "" && m.closedJobs[jobID] {
+		return "", ErrClosed
 	}
 	f, err := os.CreateTemp(m.cfg.Dir, tempPattern)
 	if err != nil {
@@ -249,6 +261,7 @@ func (m *Manager) Start(dest string) (string, error) {
 	s := &session{
 		m:      m,
 		id:     hex.EncodeToString(idRaw),
+		jobID:  jobID,
 		ctx:    ctx,
 		cancel: cancel,
 		ready:  make(chan struct{}),
@@ -256,7 +269,9 @@ func (m *Manager) Start(dest string) (string, error) {
 		path:   f.Name(),
 		file:   f,
 	}
-	m.cur = s
+	m.started++
+	s.order = m.started
+	m.sessions[s.id] = s
 
 	// Ends the session when the manager's context does. terminateLocked calls
 	// cancel on every path, so this goroutine always exits.
@@ -355,9 +370,9 @@ func (m *Manager) Finish(id, dest string) (Result, error) {
 	return res, nil
 }
 
-// Cancel ends the current session, removes its temp file, and releases the
-// token. It is a no-op on a session already terminal, and reports ErrNotFound
-// for an id that is not the current session.
+// Cancel ends the session id, removes its temp file, and releases the token. It
+// is a no-op on a session already terminal, and reports ErrNotFound for an id
+// this process did not start.
 func (m *Manager) Cancel(id string) error {
 	s, err := m.session(id)
 	if err != nil {
@@ -369,15 +384,12 @@ func (m *Manager) Cancel(id string) error {
 	return nil
 }
 
-// CancelLive ends the current session when it is not yet terminal, removes its
-// temp file and releases its token. It is the path for an export whose window
-// went away under it (the window cannot cancel itself any more). It reports
-// whether a live session was cancelled; a finished or absent session is a no-op.
-func (m *Manager) CancelLive() bool {
-	m.mu.Lock()
-	s := m.cur
-	m.mu.Unlock()
-	if s == nil {
+// CancelLive ends the session id when it is not yet terminal, removes its temp
+// file and releases its token. It reports whether a live session was cancelled;
+// an unknown, finished or absent session is a no-op. It touches no other session.
+func (m *Manager) CancelLive(id string) bool {
+	s, err := m.session(id)
+	if err != nil {
 		return false
 	}
 	s.mu.Lock()
@@ -389,14 +401,44 @@ func (m *Manager) CancelLive() bool {
 	return true
 }
 
-// session returns the session with the given id, which must be the current one.
+// CancelJob is the path for an export window that closed under its job: it
+// refuses any later session for jobID (ErrClosed), and cancels every live
+// session the job started, including one still queued for a token. It returns
+// how many sessions it cancelled. An empty jobID cancels nothing.
+func (m *Manager) CancelJob(jobID string) int {
+	if jobID == "" {
+		return 0
+	}
+	m.mu.Lock()
+	m.closedJobs[jobID] = true
+	var owned []*session
+	for _, s := range m.sessions {
+		if s.jobID == jobID {
+			owned = append(owned, s)
+		}
+	}
+	m.mu.Unlock()
+	n := 0
+	for _, s := range owned {
+		s.mu.Lock()
+		if !s.state.terminal() {
+			s.terminateLocked(StateCancelled)
+			n++
+		}
+		s.mu.Unlock()
+	}
+	return n
+}
+
+// session returns the session with the given id.
 func (m *Manager) session(id string) (*session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.cur == nil || m.cur.id != id {
+	s, ok := m.sessions[id]
+	if !ok {
 		return nil, ErrNotFound
 	}
-	return m.cur, nil
+	return s, nil
 }
 
 // awaitActive waits until the session holds the token, or ends first.
@@ -493,12 +535,15 @@ func (s *session) emitLocked(final bool) {
 	}
 	final = final || s.state.terminal()
 	now := s.m.cfg.Now()
-	if !final && !s.lastEmit.IsZero() && now.Sub(s.lastEmit) < s.m.cfg.ProgressMinGap {
+	changed := s.state != s.lastState
+	if !final && !changed && !s.lastEmit.IsZero() && now.Sub(s.lastEmit) < s.m.cfg.ProgressMinGap {
 		return
 	}
 	s.lastEmit = now
+	s.lastState = s.state
 	s.m.cfg.Progress(Progress{
 		ID:     s.id,
+		JobID:  s.jobID,
 		State:  s.state,
 		Bytes:  s.bytes,
 		Chunks: s.chunks,
