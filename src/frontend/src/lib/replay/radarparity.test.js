@@ -1,5 +1,5 @@
 // Parity: the live radar gate (Replay.svelte radarPresence) and the export's
-// (exportHost.js exportRadarPresence) must agree on every slot and tick, except
+// (exportHost.js exportSceneInputs) must agree on every slot and tick, except
 // for the declared override: the hidden-team source. Live reads the view's
 // per-column teamHidden state; the export reads settings.visibility.teams.
 // The team/column mapping (live columnOfSlot, export teamOfSlot, the roster
@@ -17,9 +17,9 @@ registerHooks({
   },
 });
 
-const { exportRadarPresence, teamOfSlot, teamOfPlayers } = await import('./exportHost.js');
+const { exportSceneInputs, teamOfSlot, teamOfPlayers } = await import('./exportHost.js');
 const { opponentsAllDead } = await import('./teamhide.js');
-const { radarPresenceFor, columnOfSlot } = await import('./composer.js');
+const { radarGateFor, columnOfSlot } = await import('./composer.js');
 const { rangesForPlayer } = await import('./encounterwindows.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 
@@ -51,13 +51,12 @@ const opponentDead = (slot, tick) => {
   return opponentsAllDead(opposing.map((o) => (!connected(o, tick) ? 'absent' : aliveAt(o, tick) ? 'alive' : 'dead')));
 };
 
-// The live gate: the same wiring Replay.svelte uses (radarPresenceFor with the
-// view's per-column teamHidden state as the hide source). The rule is the shared
-// composer function, so the two sides cannot diverge on it.
+// The live gate: the view bag's teamHiddenOf (the per-column teamHidden state, as
+// Replay.svelte's teamHiddenOf reads it) through the shared radarGateFor.
 function liveRadarPresence(teamHidden) {
-  return radarPresenceFor({
+  return radarGateFor({
     playerConnected: connected,
-    hiddenOf: (slot) => {
+    teamHiddenOf: (slot) => {
       const col = columnOfSlot(cardGroups, slot);
       return !!col && teamHidden[col];
     },
@@ -80,7 +79,7 @@ test('radar gate: live and export agree on every slot and tick when the hidden t
     const live = liveRadarPresence({ left: l, right: r });
     // The export's team hide is teams[ct] === false (a hidden team), so a
     // hidden left column is ct:false.
-    const exp = exportRadarPresence(exportSettingsWithTeams({ ct: !l, t: !r }), view);
+    const exp = exportSceneInputs(exportSettingsWithTeams({ ct: !l, t: !r }), view).radarPresence;
     for (const slot of SLOTS) {
       for (const tick of TICKS) {
         assert.equal(exp(slot, tick), live(slot, tick), `slot ${slot} tick ${tick} left=${l} right=${r}`);
@@ -95,12 +94,12 @@ test('radar gate: the only declared difference is the hidden-team source (settin
   // does not. This is the override, asserted explicitly: the export ignores the
   // view's team hides.
   const live = liveRadarPresence({ left: true, right: false });
-  const exp = exportRadarPresence(exportSettingsWithTeams({ ct: true, t: true }), view);
+  const exp = exportSceneInputs(exportSettingsWithTeams({ ct: true, t: true }), view).radarPresence;
   assert.equal(live(0, 100), true, 'live: hidden left, enemy sees slot 0 at tick 100');
   assert.equal(live(2, 0), false, 'live: hidden left, no enemy window for slot 2 at tick 0 (no opponent dead)');
   assert.equal(exp(2, 0), true, 'export: shown team, card rule alone');
   // And the reverse: export hides, live shows.
-  const expHidden = exportRadarPresence(exportSettingsWithTeams({ ct: false, t: true }), view);
+  const expHidden = exportSceneInputs(exportSettingsWithTeams({ ct: false, t: true }), view).radarPresence;
   const liveShown = liveRadarPresence({ left: false, right: false });
   assert.equal(expHidden(2, 0), false);
   assert.equal(liveShown(2, 0), true);

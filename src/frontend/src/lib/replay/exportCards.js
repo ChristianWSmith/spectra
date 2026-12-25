@@ -105,15 +105,17 @@ export function columnGeometry(size, count) {
 //   opts.analysisStats  statsFromStream doc or null
 //   opts.speakIdx       speaking index or null
 //   opts.cardIcons      Map<name, HTMLImageElement|null>: the export's own preload (exportHost loadExportCardIcons); optional
-//   opts.settings       export settings (camera follow, voice mute)
+//   opts.cardState      the card mute / follow / voice inputs (exportSceneOverrides)
 export function createExportCardSource(opts) {
   const { data, players, cardGroups, teamNames, sideIndex, connected } = opts;
   const masks = data && data.masks;
   const firstPayload = firstPayloadFrames(masks, (data && data.slots && data.slots.length) || 0);
   const cursor = createLiveStatsCursor();
-  const settings = opts.settings || {};
-  const followSlot = settings.camera && settings.camera.mode === 'follow' ? settings.camera.followSlot : null;
-  const voiceMutedAll = !!(settings.muted && settings.muted.voice === true);
+  // The card model's mute / follow / voice inputs come from the composed scene
+  // inputs (exportHost.js exportSceneOverrides), never from the export settings
+  // directly.
+  const cardState = opts.cardState || {};
+  const { voiceMutedAll = false, teamMuted = {}, voiceMute = {}, volumes = {}, followSlot = null } = cardState;
   const kitEv = opts.world ? opts.world.kitEv : null;
   const steamIds = (players || []).map((p) => (p && p.steamId != null ? String(p.steamId) : ''));
 
@@ -138,9 +140,9 @@ export function createExportCardSource(opts) {
         statsOf: (sid) => statsMap.get(sid) ?? null,
         speakingOf: (sid) => (opts.speakIdx ? speakingAt(opts.speakIdx, sid, tick) : false),
         voiceMutedAll,
-        teamMuted: {},
-        voiceMute: {},
-        volumes: {},
+        teamMuted,
+        voiceMute,
+        volumes,
         followSlot,
       };
       const column = (slots, col, teamKey, finalSide) => ({

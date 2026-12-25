@@ -57,3 +57,65 @@ export function radarPresenceFor({ playerConnected, hiddenOf, enemyRanges, oppon
     return radarShowsSlot(true, enemyRanges(slot, tick), tick, opponentDead(slot, tick) === true);
   };
 }
+
+const ALWAYS = () => true;
+const NEVER = () => false;
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+// radarGateFor(view, overrides) → the radar's per-slot gate for a view. The hide
+// source is view.teamHiddenOf(slot) unless overrides.teamHiddenOf is given. The
+// card rule, the enemy ranges and the opponent-dead override are always the
+// view's own.
+export function radarGateFor(view, overrides = {}) {
+  const v = view || {};
+  return radarPresenceFor({
+    playerConnected: v.playerConnected || ALWAYS,
+    hiddenOf: hasOwn(overrides, 'teamHiddenOf') ? overrides.teamHiddenOf : v.teamHiddenOf || NEVER,
+    enemyRanges: v.enemyRanges || (() => []),
+    opponentDead: v.opponentDead || NEVER,
+  });
+}
+
+// composeRendererInputs(view, overrides) → the inputs scene.start takes (the
+// order of the push is scene.js's, not this function's). view is the replay's
+// value bag: every input the live view derives from its own state, as a value
+// or a thunk. The live view calls this with no overrides. The export calls it
+// with a named override set (exportHost.js exportSceneOverrides), and every
+// key not in that set is the same view value the live push reads.
+//
+// Override keys (each one replaces the view value of the same name):
+//   skipFreeze, speaking, sideInsets, teamHiddenOf (the radar's hide source),
+//   cameraMode, dropLayers, overlayLayers, trails, overlaysVisible, cardState.
+export function composeRendererInputs(view, overrides = {}) {
+  const v = view || {};
+  const pick = (k, derived) => (hasOwn(overrides, k) ? overrides[k] : derived);
+  return {
+    rounds: v.rounds,
+    skipFreeze: pick('skipFreeze', v.skipFreeze),
+    pack: v.pack,
+    radarImg: v.radarImg,
+    packTf: v.packTf,
+    layerImgs: v.layerImgs,
+    doorGeom: v.doorGeom,
+    elevation: v.elevation,
+    world: v.world,
+    decoyPlan: v.decoyPlan,
+    blindRows: v.blindRows,
+    chatLines: v.chatLines,
+    iconObj: v.iconObj,
+    playerColors: v.playerColors,
+    speaking: pick('speaking', v.speakIdx ? v.speakingFor : null),
+    radarPresence: radarGateFor(v, overrides),
+    playerConnected: v.playerConnected,
+    sideInsets: pick('sideInsets', v.sideInsets),
+    stateIndex: v.stateIndex,
+    sideIndex: v.sideIndex,
+    bullets: v.bullets,
+    cameraMode: pick('cameraMode', v.cameraMode),
+    dropLayers: pick('dropLayers', v.dropLayers),
+    overlayLayers: pick('overlayLayers', v.overlayLayers),
+    trails: pick('trails', v.trails),
+    overlaysVisible: pick('overlaysVisible', v.overlaysVisible),
+    cardState: pick('cardState', v.cardState),
+  };
+}

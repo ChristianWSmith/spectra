@@ -41,7 +41,7 @@
   import { loadAnalysisStream, refreshAnalysisStream, windowRows, teamRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
   import { opponentsAllDead } from '../replay/teamhide.js';
-  import { radarPresenceFor, columnOfSlot as columnOf, teamOfSlot } from '../replay/composer.js';
+  import { composeRendererInputs, radarGateFor, columnOfSlot as columnOf, teamOfSlot } from '../replay/composer.js';
   import { contentNoticeText } from '../content.js';
   import { loadMapNotice } from '../components/mapxform.js';
   import {
@@ -1284,13 +1284,24 @@ import { copyText as copyClipboard } from '../clipboard.js';
     }
   }
 
-  // The renderer inputs the live push sends (scene.start above), as a value.
-  // Live-only state is left out: the probe, the dock, the measured side insets,
-  // the drop and overlay toggles and the live speaking glow. exportSceneInputs
-  // (lib/replay/exportHost.js) sets those from the export settings.
-  function exportReplayInputs() {
+  // cardStateOf(): the card model's mute / follow / voice inputs, live.
+  function cardStateOf() {
+    return {
+      voiceMutedAll: uiVoiceMutedAll,
+      teamMuted,
+      voiceMute: uiVoiceMute,
+      volumes: uiVoiceVolPlayer,
+      followSlot: uiFollow,
+    };
+  }
+  // rendererView(): the replay's value bag, every input the scene push takes,
+  // read as the live view reads it now. The live push composes it with no
+  // overrides (composer.js composeRendererInputs); the export receives it as its
+  // viewInputs and composes it with the export's named overrides (exportHost.js).
+  function rendererView() {
     return {
       rounds,
+      skipFreeze: uiSkipFreeze,
       pack,
       radarImg,
       packTf,
@@ -1303,12 +1314,23 @@ import { copyText as copyClipboard } from '../clipboard.js';
       chatLines,
       iconObj,
       playerColors: playerColorSlots,
-      speaking: null,
-      radarPresence,
+      speakIdx,
+      speakingFor,
+      sideInsets: measureSideInsets,
+      teamHiddenOf,
       playerConnected,
       stateIndex,
       sideIndex: sideIdx,
-      bullets: () => deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+      bullets: () =>
+        probeTimed('bullets.render', () =>
+          deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+        ),
+      cameraMode: rendererCam(),
+      dropLayers: { guns: dropGuns, util: dropUtil, kits: dropKits },
+      overlayLayers: { hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat },
+      trails: uiTrails,
+      overlaysVisible: active,
+      cardState: cardStateOf(),
       // The player cards' inputs (replay/cardmodel.js, the canvas card port in
       // replay/exportCards.js): the column membership, the column names, the
       // live stats stream, the voice index and the card icons.
@@ -1323,7 +1345,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // The export's radar gate for a hidden team: the enemy-visibility ranges of
       // the slot's player at the tick (the live radarPresence reads the same).
       enemyRanges: enemyRangesAt,
-      // The opponent-dead override (radarPresence reads the same rule).
+      // The opponent-dead override (the radar gate reads the same rule).
       opponentDead: opponentDeadAt,
     };
   }
@@ -1351,7 +1373,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         data,
         players,
         rounds,
-        viewInputs: exportReplayInputs(),
+        viewInputs: rendererView(),
         cueInputs: {
           landmarkRows: world?.rows || [],
           teams: analysisTeams,
@@ -1834,20 +1856,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
     const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
     return sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
   }
-  // radarPresence: the shared radar gate (composer.js radarPresenceFor). The
-  // live hide is the view's per-column teamHidden state; everything else is the
-  // view's own rule, the same thunks the export receives in its view inputs.
-  const radarPresence = radarPresenceFor({
-    playerConnected: (slot, tick) => playerConnected(slot, tick),
-    hiddenOf: (slot) => {
-      const col = columnOfSlot(slot);
-      return !!col && teamHidden[col];
-    },
-    enemyRanges: (slot, tick) => enemyRangesAt(slot, tick),
-    opponentDead: (slot, tick) => opponentDeadAt(slot, tick),
-  });
+  // teamHiddenOf(slot): the live radar hide source, the slot's column hide
+  // (teamHidden). The radar gate itself is composer.js radarGateFor (the same
+  // function the export calls with its own hide source).
+  function teamHiddenOf(slot) {
+    const col = columnOfSlot(slot);
+    return !!col && teamHidden[col];
+  }
   function pushRadarPresence() {
-    renderer?.setSlotPresence(radarPresence);
+    renderer?.setSlotPresence(radarGateFor(rendererView()));
   }
   function toggleTeamHidden(col) {
     teamHidden[col] = !teamHidden[col];
@@ -2113,11 +2130,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       kitAt: kitEv ? (sid, t) => kitEv.hasKitAt(sid, t) : null,
       statsOf: (sid) => statsBySteam.get(sid) ?? null,
       speakingOf: (sid) => (speakIdx ? speakingAt(speakIdx, sid, uiTick) : false),
-      voiceMutedAll: uiVoiceMutedAll,
-      teamMuted,
-      voiceMute: uiVoiceMute,
-      volumes: uiVoiceVolPlayer,
-      followSlot: uiFollow,
+      ...cardStateOf(),
     };
     const build = (slots, col) =>
       cardListFor(slots, col, ctx).map(({ slot, ...props }) => {
@@ -3415,37 +3428,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // in the order the renderer has always been fed. The overlay push is the
     // current-state push (the popover may have flipped an element before the
     // engine rebuilt), except over the collapsed dock, where active is false.
-    const started = scene.start({
-      rounds,
-      skipFreeze: uiSkipFreeze,
-      pack,
-      radarImg,
-      packTf,
-      layerImgs,
-      doorGeom,
-      elevation,
-      world,
-      decoyPlan: () => decoyPlanFor(),
-      blindRows,
-      chatLines,
-      iconObj,
-      playerColors: playerColorSlots,
-      speaking: speakIdx ? speakingFor : null,
-      radarPresence,
-      playerConnected,
-      sideInsets: measureSideInsets,
-      stateIndex,
-      sideIndex: sideIdx,
-      bullets: () =>
-        probeTimed('bullets.render', () =>
-          deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
-        ),
-      cameraMode: rendererCam(), // the session's camera mode (smart on every entry)
-      dropLayers: { guns: dropGuns, util: dropUtil, kits: dropKits },
-      overlayLayers: { hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat },
-      trails: uiTrails,
-      overlaysVisible: active,
-    });
+    const started = scene.start(composeRendererInputs(rendererView(), {}));
     renderer = started.renderer;
     const sessionBullets = started.bullets;
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {

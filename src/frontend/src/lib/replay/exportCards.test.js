@@ -44,7 +44,7 @@ function source(extra = {}) {
     world: null,
     analysisStats: null,
     speakIdx: null,
-    settings: { camera: { mode: 'smart', followSlot: null }, muted: { voice: false } },
+    cardState: { voiceMutedAll: false, teamMuted: {}, voiceMute: {}, volumes: {}, followSlot: null },
     ...extra,
   });
 }
@@ -75,8 +75,8 @@ test('the source reads aliveness from the frame, so a dead player turns dead on 
   assert.equal(alive.dead, false);
 });
 
-test('the follow marker and the voice mute come from the export settings', () => {
-  const src = source({ settings: { camera: { mode: 'follow', followSlot: 1 }, muted: { voice: true } } });
+test('the follow marker and the voice mute come from the card state (exportSceneOverrides)', () => {
+  const src = source({ cardState: { voiceMutedAll: true, teamMuted: {}, voiceMute: {}, volumes: {}, followSlot: 1 } });
   const layout = src.at(0, 1000);
   const ben = layout.left.cards.find((c) => c.player.name === 'Ben');
   assert.equal(ben.follow, true);

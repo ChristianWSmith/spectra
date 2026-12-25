@@ -36,7 +36,7 @@ import {
   EXPORT_VOLUME_DEFAULT,
   playerVoiceMuted,
 } from './exportSettings.js';
-import { radarPresenceFor, teamOfSlot, teamOfPlayers } from './composer.js';
+import { composeRendererInputs, teamOfSlot, teamOfPlayers } from './composer.js';
 
 // The team/column mapping lives in composer.js; re-exported for the callers that
 // import it from here.
@@ -96,40 +96,53 @@ export async function loadExportCardIcons() {
   return { icons, fallbacks };
 }
 
-// The map gate for an export: the shared radar gate (composer.js radarPresenceFor),
-// fed the export's hide source. A hidden team is settings.visibility.teams[team]
-// === false, where the live view reads its per-column teamHidden state. The
-// enemy ranges and the opponent-dead override are the view's own thunks
-// (viewInputs.enemyRanges, viewInputs.opponentDead), the same as live.
-export function exportRadarPresence(settings, viewInputs) {
+// The export's declared overrides. The export is the live replay (the same
+// view values, composed by composer.js composeRendererInputs) with exactly these
+// named replacements. Every value here is the export's current behaviour; a
+// change to one is a change to the export's output.
+//   skipFreeze      settings.skipFreeze (the live freeze-skip toggle)
+//   speaking        null (no live speaking glow in the export)
+//   sideInsets      the card band when playerCards is on, else none (a constant:
+//                   exportCards.js EXPORT_CARD_COLUMN_INSET, not measured)
+//   teamHiddenOf    settings.visibility.teams[team] === false (the live view's
+//                   per-column teamHidden is not inherited)
+//   cameraMode      'smart' (the export has no camera setting)
+//   dropLayers      settings.overlays.drops (exportDropLayers)
+//   overlayLayers   settings.overlays.score / feed / chat
+//   trails          settings.overlays.trails === true
+//   overlaysVisible true (the per-layer flags decide)
+//   cardState       the card model's mute / follow / voice inputs: no per-team
+//                   or per-player mutes or volumes, the settings' voice mute and
+//                   camera follow (exportCards.js)
+export const EXPORT_OVERRIDE_KEYS = Object.freeze([
+  'skipFreeze',
+  'speaking',
+  'sideInsets',
+  'teamHiddenOf',
+  'cameraMode',
+  'dropLayers',
+  'overlayLayers',
+  'trails',
+  'overlaysVisible',
+  'cardState',
+]);
+
+// exportSceneOverrides(settings, viewInputs) → the override object for
+// composeRendererInputs. Its keys are exactly EXPORT_OVERRIDE_KEYS.
+export function exportSceneOverrides(settings, viewInputs) {
   const vi = viewInputs || {};
-  const connected = typeof vi.playerConnected === 'function' ? vi.playerConnected : () => true;
+  const cards = settings.playerCards === true;
   const teamOf = teamOfSlot(vi.cardGroups);
   const teams = (settings.visibility && settings.visibility.teams) || {};
-  return radarPresenceFor({
-    playerConnected: connected,
-    hiddenOf: (slot) => {
+  const follow = settings.camera && settings.camera.mode === 'follow' ? settings.camera.followSlot : null;
+  return {
+    skipFreeze: settings.skipFreeze === true,
+    speaking: null,
+    sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
+    teamHiddenOf: (slot) => {
       const team = teamOf(slot);
       return !!team && teams[team] === false;
     },
-    enemyRanges: (slot, tick) => (typeof vi.enemyRanges === 'function' ? vi.enemyRanges(slot, tick) : []),
-    opponentDead: (slot, tick) => (typeof vi.opponentDead === 'function' ? vi.opponentDead(slot, tick) : false),
-  });
-}
-
-// The renderer inputs for an export. Camera (always smart), overlays and
-// skip-freeze come from the export settings, never from the live view. The
-// map gate is the export's own (exportRadarPresence): the live radarPresence
-// carries the live view's team hides, which the export must not inherit. The
-// side insets reserve the card columns' band when playerCards is on
-// (exportCards.js paints them there); off, the stage is the full canvas.
-export function exportSceneInputs(settings, viewInputs) {
-  const cards = settings.playerCards === true;
-  return {
-    ...viewInputs,
-    skipFreeze: settings.skipFreeze === true,
-    sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
-    radarPresence: exportRadarPresence(settings, viewInputs),
     cameraMode: 'smart',
     dropLayers: exportDropLayers(settings),
     overlayLayers: {
@@ -139,7 +152,21 @@ export function exportSceneInputs(settings, viewInputs) {
     },
     trails: settings.overlays.trails === true,
     overlaysVisible: true,
+    cardState: {
+      voiceMutedAll: !!(settings.muted && settings.muted.voice === true),
+      teamMuted: {},
+      voiceMute: {},
+      volumes: {},
+      followSlot: follow,
+    },
   };
+}
+
+// exportSceneInputs(settings, viewInputs) → the renderer inputs for an export:
+// the shared composition (composeRendererInputs) with the export's overrides.
+export function exportSceneInputs(settings, viewInputs) {
+  const vi = viewInputs || {};
+  return composeRendererInputs(vi, exportSceneOverrides(settings, vi));
 }
 
 // The audio settings createExportAudio takes, from the export settings.
@@ -329,7 +356,8 @@ export async function runVideoExport({
       players: replay.players,
       rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null }),
     });
-    const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
+    const sceneInputs = exportSceneInputs(settings, replay.viewInputs);
+    const started = scene.start(sceneInputs);
     if (settings.playerCards === true) {
       // The card columns are painted after each stage paint, at the frame's own
       // tick. The tokens are read once here, so the whole export shares one theme.
@@ -346,7 +374,7 @@ export async function runVideoExport({
         analysisStats: vi.analysisStats,
         speakIdx: vi.speakIdx,
         cardIcons,
-        settings,
+        cardState: sceneInputs.cardState,
       });
       const tokens = cardTokens(readCssVar);
       started.renderer.setPostPaint((c, info) =>
