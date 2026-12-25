@@ -49,9 +49,6 @@
   // The overall read of the running extraction (assets.js onProgress snapshot,
   // the same one Settings renders), null between runs.
   let run = $state(null);
-  // The map list: how many maps the read selects, and why none (Read is disabled then).
-  let mapCount = $state(0);
-  let mapNone = $state('');
 
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The one status word: reading while a run goes, Missing while a kind is
@@ -213,13 +210,7 @@
       </p>
     {/if}
     {#if !notFound}
-      <MapChoices
-        cs2Dir={pickedDir || status?.path || ''}
-        disabled={busy}
-        bind:count={mapCount}
-        bind:noneReason={mapNone}
-      />
-      {#if mapNone}<p class="muted pk-fine" role="status">{mapNone}</p>{/if}
+      <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={busy} />
     {/if}
     <ul class="pk-kinds">
       <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
@@ -245,7 +236,7 @@
     {/if}
     <span class="spacer"></span>
     {#if !notFound}
-      <button class="btn primary" disabled={busy || mapCount === 0} title={mapNone || undefined} onclick={accept}>
+      <button class="btn primary" disabled={busy} onclick={accept}>
         {busy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
       </button>
     {/if}

@@ -620,14 +620,23 @@ check('a bulk click after the save returns runs again', saveCount() > beforeTogg
 click(line());
 await sleep(20);
 
-console.log('M. zero selected disables Read and says why');
-globalThis.__stub = allPresent();
-await maybePrompt();
-globalThis.__stub = mapsFixture([]);
+console.log('M. zero selected is a valid read; None sets an empty selection');
+globalThis.__stub = mapsFixture(['de_ancient', 'de_dust2', 'de_mirage']);
 await maybePrompt();
 await sleep();
-check('Read disabled at zero', primary()?.disabled === true);
-check('the reason is shown', $('.pk-fine').some((p) => p.textContent.includes('Select at least one map to read.')));
+click(line());
+await sleep(20);
+check('a None button sits next to All', !!bulk('None') && !!bulk('All'));
+const before = globalThis.__stub.setMapsCalls?.length || 0;
+click(bulk('None'));
+await sleep(60);
+const calls = (globalThis.__stub.setMapsCalls || []).slice(before);
+check('None saves the selected maps as off in one save, nothing as on', calls.length === 1 && calls[0].selected === false && ['de_ancient', 'de_dust2', 'de_mirage'].every((n) => calls[0].names.includes(n)), JSON.stringify(calls));
+check('after None the count is zero', line().textContent.includes('Maps: 0 selected'), line().textContent);
+check('Read enabled at zero', primary()?.disabled === false);
+check('no zero-map reason is shown', !$('.pk-fine').some((p) => p.textContent.includes('Select at least one map')));
+click(line());
+await sleep(20);
 
 console.log('N. an optional map that did not read is named in a note');
 globalThis.__stub = allPresent();
