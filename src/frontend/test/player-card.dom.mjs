@@ -492,6 +492,27 @@ click(muteB);
 await sleep();
 check('muted: the popover toggle says Unmute', q(rootB, '.vp-pop button').getAttribute('aria-label') === 'Unmute donk voice',q(rootB, '.vp-pop button').getAttribute('aria-label'));
 
+console.log('B2. middle-click on the mute button: toggles mute, no popover, no autoscroll');
+const auxclick = (el, button = 1) =>
+  el.dispatchEvent(new dom.window.MouseEvent('auxclick', { bubbles: true, cancelable: true, button }));
+const pressDown = (el, button) =>
+  el.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button }));
+globalThis.__cardMutes = [];
+const rootMid = await show({ card: { ...fullCard, onToggleMute: () => globalThis.__cardMutes.push('mid') } });
+const midBtn = q(rootMid, '.pc-mute');
+check('middle mousedown on the mute button is default-prevented', pressDown(midBtn, 1) === false);
+check('left mousedown is not prevented', pressDown(midBtn, 0) === true);
+auxclick(midBtn);
+await sleep();
+check('middle-click fires onToggleMute once', JSON.stringify(globalThis.__cardMutes) === '["mid"]', JSON.stringify(globalThis.__cardMutes));
+check('middle-click leaves the popover closed', !vpShown(rootMid));
+check('middle-click does not fire a click (no open, no follow)', midBtn.getAttribute('aria-expanded') === 'false');
+auxclick(midBtn, 2);
+check('right auxclick does not toggle mute', globalThis.__cardMutes.length === 1);
+click(midBtn);
+await sleep();
+check('left click still opens the popover', vpShown(rootMid));
+
 console.log('C. voice: a red live dot beside the name — the player-color ring is the ONLY ring');
 const rootC = await show({ card: { ...fullCard, speaking: true, onToggleMute: () => {} } });
 const cardC = q(rootC, '.pc-card');
