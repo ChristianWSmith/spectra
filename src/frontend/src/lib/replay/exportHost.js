@@ -36,7 +36,11 @@ import {
   EXPORT_VOLUME_DEFAULT,
   playerVoiceMuted,
 } from './exportSettings.js';
-import { radarShowsSlot } from './teamhide.js';
+import { composeRendererInputs, teamOfSlot, teamOfPlayers } from './composer.js';
+
+// The team/column mapping lives in composer.js; re-exported for the callers that
+// import it from here.
+export { teamOfSlot, teamOfPlayers };
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
@@ -92,50 +96,53 @@ export async function loadExportCardIcons() {
   return { icons, fallbacks };
 }
 
-// teamOfSlot(cardGroups) → (slot) => 'ct' | 't' | null, the live column rule:
-// the left card column is the CT side, the right column the T side.
-export function teamOfSlot(cardGroups) {
-  const left = (cardGroups && cardGroups.left) || [];
-  const right = (cardGroups && cardGroups.right) || [];
-  return (slot) => (left.includes(slot) ? 'ct' : right.includes(slot) ? 't' : null);
-}
+// The export's declared overrides. The export is the live replay (the same
+// view values, composed by composer.js composeRendererInputs) with exactly these
+// named replacements. Every value here is the export's current behaviour; a
+// change to one is a change to the export's output.
+//   skipFreeze      settings.skipFreeze (the live freeze-skip toggle)
+//   speaking        null (no live speaking glow in the export)
+//   sideInsets      the card band when playerCards is on, else none (a constant:
+//                   exportCards.js EXPORT_CARD_COLUMN_INSET, not measured)
+//   teamHiddenOf    settings.visibility.teams[team] === false (the live view's
+//                   per-column teamHidden is not inherited)
+//   cameraMode      'smart' (the export has no camera setting)
+//   dropLayers      settings.overlays.drops (exportDropLayers)
+//   overlayLayers   settings.overlays.score / feed / chat
+//   trails          settings.overlays.trails === true
+//   overlaysVisible true (the per-layer flags decide)
+//   cardState       the card model's mute / follow / voice inputs: no per-team
+//                   or per-player mutes or volumes, the settings' voice mute and
+//                   camera follow (exportCards.js)
+export const EXPORT_OVERRIDE_KEYS = Object.freeze([
+  'skipFreeze',
+  'speaking',
+  'sideInsets',
+  'teamHiddenOf',
+  'cameraMode',
+  'dropLayers',
+  'overlayLayers',
+  'trails',
+  'overlaysVisible',
+  'cardState',
+]);
 
-// The map gate for an export: the live radar rule (Replay.svelte radarPresence)
-// evaluated from the export settings. A hidden team's players are drawn while
-// an enemy can see them (their enemy-visibility ranges cover the tick), or while
-// no opposing player is alive (viewInputs.opponentDead, the same override).
-// The card presence rule (playerConnected) is the base, as in the live view.
-export function exportRadarPresence(settings, viewInputs) {
+// exportSceneOverrides(settings, viewInputs) → the override object for
+// composeRendererInputs. Its keys are exactly EXPORT_OVERRIDE_KEYS.
+export function exportSceneOverrides(settings, viewInputs) {
   const vi = viewInputs || {};
-  const connected = typeof vi.playerConnected === 'function' ? vi.playerConnected : () => true;
+  const cards = settings.playerCards === true;
   const teamOf = teamOfSlot(vi.cardGroups);
   const teams = (settings.visibility && settings.visibility.teams) || {};
-  return (slot, tick) => {
-    if (!connected(slot, tick)) return false;
-    const team = teamOf(slot);
-    const hidden = !!team && teams[team] === false;
-    if (!hidden) return true;
-    const ranges = typeof vi.enemyRanges === 'function' ? vi.enemyRanges(slot, tick) : [];
-    // The opponent-dead override, the same input the live radarPresence reads
-    // (Replay.svelte opponentDeadAt): every sampled opposing player is dead.
-    const od = typeof vi.opponentDead === 'function' ? vi.opponentDead(slot, tick) === true : false;
-    return radarShowsSlot(true, ranges, tick, od);
-  };
-}
-
-// The renderer inputs for an export. Camera (always smart), overlays and
-// skip-freeze come from the export settings, never from the live view. The
-// map gate is the export's own (exportRadarPresence): the live radarPresence
-// carries the live view's team hides, which the export must not inherit. The
-// side insets reserve the card columns' band when playerCards is on
-// (exportCards.js paints them there); off, the stage is the full canvas.
-export function exportSceneInputs(settings, viewInputs) {
-  const cards = settings.playerCards === true;
+  const follow = settings.camera && settings.camera.mode === 'follow' ? settings.camera.followSlot : null;
   return {
-    ...viewInputs,
     skipFreeze: settings.skipFreeze === true,
+    speaking: null,
     sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
-    radarPresence: exportRadarPresence(settings, viewInputs),
+    teamHiddenOf: (slot) => {
+      const team = teamOf(slot);
+      return !!team && teams[team] === false;
+    },
     cameraMode: 'smart',
     dropLayers: exportDropLayers(settings),
     overlayLayers: {
@@ -145,7 +152,21 @@ export function exportSceneInputs(settings, viewInputs) {
     },
     trails: settings.overlays.trails === true,
     overlaysVisible: true,
+    cardState: {
+      voiceMutedAll: !!(settings.muted && settings.muted.voice === true),
+      teamMuted: {},
+      voiceMute: {},
+      volumes: {},
+      followSlot: follow,
+    },
   };
+}
+
+// exportSceneInputs(settings, viewInputs) → the renderer inputs for an export:
+// the shared composition (composeRendererInputs) with the export's overrides.
+export function exportSceneInputs(settings, viewInputs) {
+  const vi = viewInputs || {};
+  return composeRendererInputs(vi, exportSceneOverrides(settings, vi));
 }
 
 // The audio settings createExportAudio takes, from the export settings.
@@ -224,19 +245,6 @@ export function projectionFor(renderer, size) {
 function defaultReadCssVar(name) {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
   return getComputedStyle(document.documentElement).getPropertyValue(name);
-}
-
-// teamOfPlayers(players, cardGroups) → Map steamId -> 'ct' | 't', from the live
-// card columns (slots). A player in neither column has no team.
-export function teamOfPlayers(players, cardGroups) {
-  const teamOf = teamOfSlot(cardGroups);
-  const out = new Map();
-  (players || []).forEach((p, slot) => {
-    const sid = rosterSteamIds([p])[0];
-    const team = teamOf(slot);
-    if (sid && team) out.set(sid, team);
-  });
-  return out;
 }
 
 // exportDefaultName(settings, matchId) — the save dialog's suggested file name.
@@ -348,7 +356,8 @@ export async function runVideoExport({
       players: replay.players,
       rendererOptions: exportRendererOptions({ ...size, clock, theme: replay.theme ?? null }),
     });
-    const started = scene.start(exportSceneInputs(settings, replay.viewInputs));
+    const sceneInputs = exportSceneInputs(settings, replay.viewInputs);
+    const started = scene.start(sceneInputs);
     if (settings.playerCards === true) {
       // The card columns are painted after each stage paint, at the frame's own
       // tick. The tokens are read once here, so the whole export shares one theme.
@@ -365,7 +374,7 @@ export async function runVideoExport({
         analysisStats: vi.analysisStats,
         speakIdx: vi.speakIdx,
         cardIcons,
-        settings,
+        cardState: sceneInputs.cardState,
       });
       const tokens = cardTokens(readCssVar);
       started.renderer.setPostPaint((c, info) =>

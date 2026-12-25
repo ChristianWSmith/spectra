@@ -158,13 +158,25 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
   // marker is no longer the card window for a hidden team. Shown teams (the
   // default) still get exactly the card predicate.
   assert.ok(
-    /setSlotPresence\(radarPresence\)/.test(view),
-    `the push must be the radar gate radarPresence, got: ${pushes[0] || 'nothing'}`,
+    /setSlotPresence\(radarGateFor\(rendererView\(\)\)\)/.test(view),
+    `the push must be the shared radar gate radarGateFor over the view, got: ${pushes[0] || 'nothing'}`,
+  );
+  // The composition moved to composer.js (radarGateFor over radarPresenceFor),
+  // the one gate live and export both call. The view supplies only its hide
+  // source (teamHiddenOf, the per-column teamHidden state) through the view bag.
+  assert.ok(
+    /function teamHiddenOf\(slot\) \{\s*const col = columnOfSlot\(slot\);\s*return !!col && teamHidden\[col\];/.test(view) &&
+      /\bteamHiddenOf,/.test(view) && /\bplayerConnected,/.test(view) && /opponentDead: opponentDeadAt,/.test(view),
+    'the view bag must carry the live hide source (teamHiddenOf), the card rule (playerConnected) and the opponent-dead thunk (opponentDeadAt)',
+  );
+  const composer = readFileSync(fileURLToPath(new URL('./replay/composer.js', import.meta.url)), 'utf8');
+  assert.ok(
+    /if \(!playerConnected\(slot, tick\)\) return false;\s*if \(!hiddenOf\(slot\)\) return true;\s*return radarShowsSlot\(true, enemyRanges\(slot, tick\), tick, opponentDead\(slot, tick\) === true\);/.test(composer),
+    'radarPresenceFor must compose the card rule with radarShowsSlot (the hidden-team gate, with the opponent-dead override)',
   );
   assert.ok(
-    /function radarPresence\(slot, tick\) \{\s*if \(!playerConnected\(slot, tick\)\) return false;/.test(view) &&
-      /return radarShowsSlot\(hidden, ranges, tick, hidden && opponentDeadAt\(slot, tick\)\);/.test(view),
-    'radarPresence must compose the card rule (playerConnected) with radarShowsSlot (the hidden-team gate, with the opponent-dead override)',
+    /const started = scene\.start\(composeRendererInputs\(rendererView\(\), \{\}\)\);/.test(view),
+    'the live scene push must be the shared composer with no overrides',
   );
   assert.ok(
     /return presentAt\(connIndex, players, slot, tick, sideAtCoverage\)/.test(view),
