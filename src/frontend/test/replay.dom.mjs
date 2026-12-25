@@ -6804,6 +6804,38 @@ console.log('VL. a voice index that settles LAST starts the engine (resolve and 
   delete globalThis.__voicePresence;
 }
 
+// Volume-popover layering (both sides, every layout). jsdom does no layout
+// or painting, so this pins the declarations that decide paint order: each
+// team column is a stacking context above the stage, and no transform sits
+// on a column (a transform makes it the containing block of the fixed
+// popover, which its own overflow then clips).
+console.log('PL. volume popovers paint above the render canvas on either side');
+{
+  const colBase = ruleBody(cssMain, '.replay-body > .tc-col {') || '';
+  check(
+    'PL-1: team columns are positioned with a z-index above the stage (both sides, any layout)',
+    /position:\s*relative/.test(colBase) && /z-index:\s*([3-9]|\d{2,})\b/.test(colBase),
+    colBase || 'no .replay-body > .tc-col rule',
+  );
+  const stage = ruleBody(cssMain, '.replay-stage {') || '';
+  check(
+    'PL-2: the stage carries no z-index that could lift it above the columns',
+    stage && !/z-index/.test(stage),
+    stage || 'no .replay-stage rule',
+  );
+  const colTheater = ruleBody(cssMain, '.replay-view.theater .replay-body > .tc-col {') || '';
+  check(
+    'PL-3: the theater column has no transform (it must not become the popover containing block)',
+    colTheater && !/transform\s*:/.test(colTheater.replace(/\/\*[\s\S]*?\*\//g, '')),
+    colTheater || 'no theater .tc-col rule',
+  );
+  check(
+    'PL-4: the theater column keeps its z-index tier above the stage',
+    /z-index:\s*3\b/.test(colTheater),
+    colTheater,
+  );
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ?`\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);
