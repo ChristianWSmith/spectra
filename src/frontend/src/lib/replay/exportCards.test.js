@@ -271,6 +271,23 @@ function oneCardLayout(state, icons) {
   };
 }
 
+// The speaking glow: the live card's pc-live dot (PlayerCard.svelte, 7px, var(--danger))
+// after the name. The export paints the same dot from the same speakingAt rule, so a
+// talking player's card has one more danger-filled circle than a silent one.
+test('a talking player gets the danger dot on the export card; a silent one does not', () => {
+  const idx = { fromTick: 1000, toTick: 1010, buckets: 1, counts: new Map([['100', [1]]]) };
+  const talking = source({ speakIdx: idx }).at(0, 1000);
+  assert.equal(talking.left.cards[0].speaking, true, 'Ana is talking at the tick');
+  assert.equal(talking.left.cards[1].speaking, false, 'Ben is silent');
+  const dots = (layout) => {
+    const { c, fills } = recordingContext();
+    paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+    return fills.filter((f) => f.fillStyle === TOKENS.danger).length;
+  };
+  const silent = source().at(0, 1000);
+  assert.equal(dots(talking), dots(silent) + 1, 'one extra danger dot for the talking card');
+});
+
 test('a card draws the decoded icon image for its weapon and armor, not the text fallback', () => {
   const ak = { naturalWidth: 88, naturalHeight: 32, complete: true };
   const helmet = { naturalWidth: 30, naturalHeight: 30, complete: true };

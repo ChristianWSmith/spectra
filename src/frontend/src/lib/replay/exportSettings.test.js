@@ -49,11 +49,11 @@ const ROUNDS = [
 ];
 const LAST_DEMO_TICK = 2999;
 
-test('defaults: FHD (fhd) at 60 fps, skip freeze on, cards on, speed 1x', () => {
+test('defaults: FHD (fhd) at 60 fps, skip freeze off, cards on, speed 1x', () => {
   const s = defaultExportSettings();
   assert.equal(s.fps, 60);
   assert.equal(s.resolution, 'fhd');
-  assert.equal(s.skipFreeze, true);
+  assert.equal(s.skipFreeze, false, 'skip freeze defaults off');
   assert.equal(s.speed, 1);
   assert.equal(s.playerCards, true);
   assert.equal(s.spatialAudio, 'attenuated');

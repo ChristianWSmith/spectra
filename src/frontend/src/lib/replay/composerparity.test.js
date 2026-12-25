@@ -27,7 +27,6 @@ const { radarShowsSlot } = await import('./teamhide.js');
 // The declared override set. The test asserts it is exactly EXPORT_OVERRIDE_KEYS.
 const DECLARED = [
   'skipFreeze',
-  'speaking',
   'sideInsets',
   'teamHiddenOf',
   'cameraMode',
@@ -155,7 +154,8 @@ test('the override values are the export values (today\'s behaviour)', () => {
   const s = exportSettings();
   const exp = exportSceneInputs(s, view);
   assert.equal(exp.skipFreeze, false, 'skipFreeze from settings');
-  assert.equal(exp.speaking, null, 'no speaking glow in the export');
+  assert.equal(exp.speaking(0, 60), true, 'export speaking glow reads the same speakingFor as live');
+  assert.equal(exp.speaking(1, 60), false, 'export speaking: a silent slot is not talking');
   assert.deepEqual(exp.sideInsets(), [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET], 'card band when playerCards is on');
   assert.equal(exp.cameraMode, 'smart', 'the export always renders the smart camera');
   assert.equal(exp.overlaysVisible, true, 'the export overlays are always visible (per-layer flags decide)');

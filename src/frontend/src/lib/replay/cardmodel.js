@@ -14,6 +14,13 @@ import { colorHexOf, colorRankOf } from './playercolor.js';
 import { slotStateAt } from './state.js';
 import { reloadProgress } from './playercard.js';
 
+// CARD_GROUP_BACKDROP — the team group (.tc-col) backdrop, shared by both paints.
+// The DOM reads it through CSS custom properties that Replay.svelte sets on
+// .replay-body from these values (style.css .replay-view.theater .tc-col); the
+// canvas (exportCards.js) reads them directly. alpha: the --stage-bg fill's
+// opacity. radius: the rounded corner in CSS px (--radius-md).
+export const CARD_GROUP_BACKDROP = Object.freeze({ alpha: 0.5, radius: 4 });
+
 // aliveAtFrame(masks, frame, slot) — the engine's lerpAt rule: the position
 // store's per-frame mask is the canonical aliveness. An unloaded mask (no
 // position store) → alive: DEAD is never shown without evidence.

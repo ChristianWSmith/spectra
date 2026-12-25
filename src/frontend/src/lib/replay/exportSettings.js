@@ -21,7 +21,7 @@
 //   interval     { startRound, endRound } round numbers, inclusive. The
 //                export host converts them to game ticks (roundIntervalTicks).
 //   speed        one of EXPORT_SPEEDS (the replay's SPEEDS ladder)
-//   skipFreeze   boolean (default on; the export's own setting)
+//   skipFreeze   boolean (default off; the export's own setting)
 //   overlays     { score, feed, chat, trails, drops }: the first four are
 //                booleans (EXPORT_OVERLAY_TOKENS); drops is a sub-object of
 //                per-kind booleans (EXPORT_DROP_KINDS), the live drop layers
@@ -228,7 +228,7 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
       ? { startRound: nums[0], endRound: nums[nums.length - 1] }
       : { startRound: null, endRound: null },
     speed: 1,
-    skipFreeze: true,
+    skipFreeze: false,
     overlays: defaultOverlays(),
     playerCards: true,
     visibility,

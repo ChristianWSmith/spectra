@@ -101,7 +101,6 @@ export async function loadExportCardIcons() {
 // named replacements. Every value here is the export's current behaviour; a
 // change to one is a change to the export's output.
 //   skipFreeze      settings.skipFreeze (the live freeze-skip toggle)
-//   speaking        null (no live speaking glow in the export)
 //   sideInsets      the card band when playerCards is on, else none (a constant:
 //                   exportCards.js EXPORT_CARD_COLUMN_INSET, not measured)
 //   teamHiddenOf    settings.visibility.teams[team] === false (the live view's
@@ -116,7 +115,6 @@ export async function loadExportCardIcons() {
 //                   camera follow (exportCards.js)
 export const EXPORT_OVERRIDE_KEYS = Object.freeze([
   'skipFreeze',
-  'speaking',
   'sideInsets',
   'teamHiddenOf',
   'cameraMode',
@@ -137,7 +135,6 @@ export function exportSceneOverrides(settings, viewInputs) {
   const follow = settings.camera && settings.camera.mode === 'follow' ? settings.camera.followSlot : null;
   return {
     skipFreeze: settings.skipFreeze === true,
-    speaking: null,
     sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
     teamHiddenOf: (slot) => {
       const team = teamOf(slot);

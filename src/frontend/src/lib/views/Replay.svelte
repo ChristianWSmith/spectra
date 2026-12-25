@@ -144,7 +144,7 @@
   // which player cards exist (the card columns' filter below) — plus the
   // reload ring's fill (the ONE reload-progress formula).
   import { presentAt, indexConnections } from '../replay/playercard.js';
-  import { aliveAtFrame as aliveAtModel, firstPayloadFrames, cardListFor } from '../replay/cardmodel.js';
+  import { aliveAtFrame as aliveAtModel, firstPayloadFrames, cardListFor, CARD_GROUP_BACKDROP } from '../replay/cardmodel.js';
   import { downloadText } from '../download.js';
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
@@ -4384,7 +4384,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
           {S.replay.frameMismatchLead} {data.frames}{S.replay.frameMismatchMid} {meta.frames}
         </p>
       {/if}
-      <div class="replay-body" bind:this={bodyEl}>
+      <div
+        class="replay-body"
+        bind:this={bodyEl}
+        style:--card-group-alpha={CARD_GROUP_BACKDROP.alpha}
+        style:--card-group-radius="{CARD_GROUP_BACKDROP.radius}px"
+      >
         <!-- Player-card columns (spec 19): finished-CT LEFT, finished-T
              RIGHT (the grouping is stable across halftime); each column's
              side — and with it the team name color AND every card tint —

@@ -2568,8 +2568,11 @@ button.rcut.rcut-side-t {
   max-height: calc(100% - 16px);
   overflow-y: auto;
   z-index: 3;
-  background: var(--stage-bg);
-  border-radius: var(--radius);
+  /* The group backdrop: --stage-bg at --card-group-alpha (cardmodel.js
+     CARD_GROUP_BACKDROP, set on .replay-body by Replay.svelte), on the
+     --card-group-radius corner. The export's canvas column uses the same values. */
+  background: color-mix(in srgb, var(--stage-bg) calc(var(--card-group-alpha) * 100%), transparent);
+  border-radius: var(--card-group-radius);
 }
 
 .replay-view.theater .replay-body > .tc-col:first-child {
