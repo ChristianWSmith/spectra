@@ -204,30 +204,30 @@ func frameAt(frames []Frame, tick int) int {
 	return -1
 }
 
-// visibleEnemy returns the first enemy of the shooter visible at frame f, or
-// ok=false when none is.
-func visibleEnemy(f Frame, shooter uint64, occ Occluder, m Sampler) (enemy uint64, ok bool) {
+// visibleEnemies returns every enemy of the shooter visible at frame f, in
+// ascending steam id order (deterministic). It is empty when none is visible.
+func visibleEnemies(f Frame, shooter uint64, occ Occluder, m Sampler) []uint64 {
 	s, present := f.Players[shooter]
 	if !present || s.Side == "" {
-		return 0, false
+		return nil
 	}
 	se := eye(s)
-	// Deterministic order: lowest steam id first.
 	ids := make([]uint64, 0, len(f.Players))
 	for id := range f.Players {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	var out []uint64
 	for _, id := range ids {
 		p := f.Players[id]
 		if id == shooter || p.Side == "" || p.Side == s.Side {
 			continue
 		}
 		if anyClear(se, p, occ, f.Tick, m) {
-			return id, true
+			out = append(out, id)
 		}
 	}
-	return 0, false
+	return out
 }
 
 // pairVisibleAt reports whether the shooter and enemy are both present and
@@ -244,25 +244,18 @@ func pairVisibleAt(f Frame, shooter, enemy uint64, occ Occluder, m Sampler) bool
 // Build returns the encounters for the shots, in shot order. frames must be
 // sorted by Tick. maxHalf bounds how far a window may extend from its seed
 // (ticks, each direction); 0 means no bound beyond the round.
+//
+// A kept seed walks every enemy visible at its tick, each as its own (shooter,
+// enemy) pair. A seed is skipped as covered only when every visible enemy already
+// has an encounter span of the shooter over that enemy covering the tick; a
+// visible enemy not yet covered for its pair is still walked.
 func Build(frames []Frame, shots []Shot, rounds map[int]Range, occ Occluder, maxHalf int, m Sampler) ([]Encounter, Stats) {
 	sort.Slice(shots, func(i, j int) bool { return shots[i].Tick < shots[j].Tick })
 	var st Stats
 	var out []Encounter
 	byShooter := map[uint64][]Encounter{}
-	covered := func(shooter uint64, tick int) bool {
-		for _, e := range byShooter[shooter] {
-			if tick >= e.Start && tick <= e.End {
-				return true
-			}
-		}
-		return false
-	}
 	for _, sh := range shots {
 		st.Shots++
-		if covered(sh.Shooter, sh.Tick) {
-			st.SkippedCovered++
-			continue
-		}
 		rng, ok := rounds[sh.Round]
 		if !ok {
 			continue
@@ -272,42 +265,78 @@ func Build(frames []Frame, shots []Shot, rounds map[int]Range, occ Occluder, max
 			st.NoLineOfSight++
 			continue
 		}
-		enemy, ok := visibleEnemy(frames[i], sh.Shooter, occ, m)
-		if !ok {
+		visible := visibleEnemies(frames[i], sh.Shooter, occ, m)
+		if len(visible) == 0 {
 			st.NoLineOfSight++
 			continue
 		}
+		enemies := uncoveredPairs(byShooter[sh.Shooter], visible, sh.Tick)
+		if len(enemies) == 0 {
+			st.SkippedCovered++
+			continue
+		}
 		st.Seeds++
-		lo := rng.Start
-		hi := rng.End
-		if maxHalf > 0 {
-			if sh.Tick-maxHalf > lo {
-				lo = sh.Tick - maxHalf
-			}
-			if sh.Tick+maxHalf < hi {
-				hi = sh.Tick + maxHalf
-			}
+		lo, hi := seedBounds(rng, sh.Tick, maxHalf)
+		for _, enemy := range enemies {
+			first, last := walkPair(frames, i, sh.Shooter, enemy, lo, hi, occ, m)
+			enc := Encounter{Round: sh.Round, Shooter: sh.Shooter, Enemy: enemy,
+				Start: frames[first].Tick, End: frames[last].Tick, Seed: sh.Tick, Window: -1}
+			out = append(out, enc)
+			byShooter[sh.Shooter] = append(byShooter[sh.Shooter], enc)
 		}
-		// Backward from the seed frame while the pair stays visible.
-		first := i
-		for k := i - 1; k >= 0 && frames[k].Tick >= lo; k-- {
-			if !pairVisibleAt(frames[k], sh.Shooter, enemy, occ, m) {
-				break
-			}
-			first = k
-		}
-		last := i
-		for k := i + 1; k < len(frames) && frames[k].Tick <= hi; k++ {
-			if !pairVisibleAt(frames[k], sh.Shooter, enemy, occ, m) {
-				break
-			}
-			last = k
-		}
-		enc := Encounter{Round: sh.Round, Shooter: sh.Shooter, Enemy: enemy,
-			Start: frames[first].Tick, End: frames[last].Tick, Seed: sh.Tick}
-		enc.Window = -1
-		out = append(out, enc)
-		byShooter[sh.Shooter] = append(byShooter[sh.Shooter], enc)
 	}
 	return out, st
+}
+
+// uncoveredPairs returns the enemies whose pair with the shooter is not covered at
+// tick by one of the shooter's encounters (enc spans of that same enemy).
+func uncoveredPairs(encs []Encounter, enemies []uint64, tick int) []uint64 {
+	var out []uint64
+	for _, enemy := range enemies {
+		if !pairCovered(encs, enemy, tick) {
+			out = append(out, enemy)
+		}
+	}
+	return out
+}
+
+// pairCovered reports whether one of encs is over enemy and spans tick.
+func pairCovered(encs []Encounter, enemy uint64, tick int) bool {
+	for _, e := range encs {
+		if e.Enemy == enemy && tick >= e.Start && tick <= e.End {
+			return true
+		}
+	}
+	return false
+}
+
+// seedBounds returns the tick span a window of a seed at tick may cover: the round,
+// bounded by maxHalf ticks each side when maxHalf > 0.
+func seedBounds(rng Range, tick, maxHalf int) (lo, hi int) {
+	lo, hi = rng.Start, rng.End
+	if maxHalf > 0 {
+		lo = max(lo, tick-maxHalf)
+		hi = min(hi, tick+maxHalf)
+	}
+	return lo, hi
+}
+
+// walkPair walks the (shooter, enemy) pair outward from the seed frame i while the
+// pair stays visible within [lo, hi], and returns the first and last frame indexes.
+func walkPair(frames []Frame, i int, shooter, enemy uint64, lo, hi int, occ Occluder, m Sampler) (first, last int) {
+	first = i
+	for k := i - 1; k >= 0 && frames[k].Tick >= lo; k-- {
+		if !pairVisibleAt(frames[k], shooter, enemy, occ, m) {
+			break
+		}
+		first = k
+	}
+	last = i
+	for k := i + 1; k < len(frames) && frames[k].Tick <= hi; k++ {
+		if !pairVisibleAt(frames[k], shooter, enemy, occ, m) {
+			break
+		}
+		last = k
+	}
+	return first, last
 }
