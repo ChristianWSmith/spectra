@@ -1,6 +1,6 @@
 <script>
   import { DASH } from '../fmt.js';
-  import { DEAD_SKULL_RATIO } from '../replay/cardmodel.js';
+  import { DEAD_SKULL_RATIO, deadOverlayIcon } from '../replay/cardmodel.js';
   import VoicePopover from './VoicePopover.svelte';
   import SideChip from './SideChip.svelte';
   // PlayerCard — ONE player's live card beside the replay render area:
@@ -125,8 +125,8 @@
   const name = $derived(player?.name || player?.steamId || DASH);
   const hasState = $derived(state != null);
   const isDead = $derived(!!dead || alive === false);
-  // The dead overlay skull (the manifest's "skull"); null when not loaded, so nothing draws.
-  const skullSrc = $derived(isDead ? iconSrc('skull') : null);
+  // The dead overlay icon: the manifest's "skull", else "suicide" (deadOverlayIcon); null when neither is loaded, so nothing draws.
+  const skullSrc = $derived(isDead ? deadOverlayIcon(iconSrc) : null);
 
   const hp = $derived(state ? state.hp : null);
   const pct = $derived(hpPct(hp));

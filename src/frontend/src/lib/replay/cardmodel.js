@@ -34,6 +34,15 @@ export function deadOverlayRect(card) {
   return { x: card.x + (card.w - size) / 2, y: card.y + (card.h - size) / 2, size };
 }
 
+// deadOverlayIcon(resolve) — the dead-card overlay's icon: the skull when it
+// resolves, else the suicide icon (icon_skull.svg is optional; the extraction
+// fails soft on it). resolve(name) returns the caller's drawable for a canonical
+// name (a src URL for the DOM, a decoded image for the canvas), or null. Both
+// draw sites call this so they cannot drift.
+export function deadOverlayIcon(resolve) {
+  return resolve('skull') || resolve('suicide') || null;
+}
+
 // aliveAtFrame(masks, frame, slot) — the engine's lerpAt rule: the position
 // store's per-frame mask is the canonical aliveness. An unloaded mask (no
 // position store) → alive: DEAD is never shown without evidence.
