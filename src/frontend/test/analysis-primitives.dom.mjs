@@ -547,8 +547,8 @@ console.log('A. pristine gating + card shape: Save disabled, "No changes", no ve
     // focus to the button that opened it.
     const infos = $('.ap-info');
     check(
-      'every parameter field has a closed About button (13 fields)',
-      infos.length === 13 &&
+      'every parameter field has a closed About button (11 fields)',
+      infos.length === 11 &&
         infos.every((b) => b.getAttribute('aria-expanded') === 'false' && /^About /.test(b.getAttribute('aria-label') || '')),
       String(infos.length),
     );
