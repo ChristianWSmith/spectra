@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {
   createExportCardSource,
   columnGeometry,
+  cardColumnTop,
   paintCardColumns,
   cardTokens,
   mixHex,
@@ -296,4 +297,15 @@ test('a card with no decoded icon falls back to the canonical text, and an undec
   paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: 'AK-47', money: 0, inventory: [] }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
   assert.equal(images.length, 0, 'an undecoded image is never drawn');
   assert.ok(texts.includes('AK-47'), 'the weapon name is the text fallback');
+});
+
+// The kill feed's floor in the export (exportHost setFeedFloor): the top of the
+// painted columns, the same geometry paintCardColumns draws. A feed row must
+// end above it, so the floor is the painted top, not a re-derived one.
+test('cardColumnTop is the top the columns are painted at (the feed floor)', () => {
+  const size = { cssW: 1920, cssH: 1080 };
+  const layout = source().at(1, 1010);
+  const geo = paintCardColumns(fakeContext(), layout, size, TOKENS, { dpr: 1 });
+  assert.equal(cardColumnTop(layout, size.cssH), geo.left.y);
+  assert.equal(cardColumnTop(layout, size.cssH), geo.right.y);
 });

@@ -90,6 +90,14 @@ export function columnGeometry(size, count) {
   };
 }
 
+// cardColumnTop(layout, cssH) → the stage y where the painted columns start (both
+// columns share one top: paintCardColumns sizes them from the taller column). The
+// kill feed's floor in the export: a feed row may not reach below it.
+export function cardColumnTop(layout, cssH) {
+  const count = Math.max(layout.left.cards.length, layout.right.cards.length);
+  return columnGeometry({ cssW: 0, cssH }, count).left.y;
+}
+
 // --- Source: the card rows for one frame ---------------------------------------
 // createExportCardSource(opts) → { at(frame, tick) } returning the layout the
 // painter draws: { left, right } each { teamName, side, finalSide, cards } with
