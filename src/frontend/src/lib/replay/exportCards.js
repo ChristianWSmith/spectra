@@ -339,11 +339,15 @@ function paintCard(c, p, r, side, tokens, opts) {
   c.stroke();
 
   // The dead overlay (the DOM's .pc-dead-skull): the skull, or the suicide icon when
-  // the skull is absent. Centred on the card, under the head and rows, inside the dead alpha above.
+  // the skull is absent. Centred on the card, over the card. It is drawn at full alpha (the DOM's
+  // .pc-dead-skull sits outside the dimmed card), so the dead dim above does not reach it.
   const skull = p.dead ? deadOverlayIcon((n) => iconFor(n, p.icons)) : null;
   if (skull) {
     const o = deadOverlayRect(r);
+    c.save();
+    c.globalAlpha = 1;
     c.drawImage(skull, o.x, o.y, o.size, o.size);
+    c.restore();
   }
 
   const x0 = r.x + 1 + CARD_PAD_X;
