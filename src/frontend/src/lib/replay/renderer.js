@@ -3229,6 +3229,19 @@ export function createRenderer(
     return SMOKE_GRAY;
   }
 
+  // fireHex — the owning team's colour of ONE fire row (a molotov / incendiary
+  // inferno, thrown by l.attacker): the SAME rule as the smoke's thrower tint —
+  // tintOfSteam while a team is hidden (shown: the thrower's player colour,
+  // hidden: HIDDEN_TEAM_RED), else teamColor of the thrower's side at the
+  // start tick. null when the thrower cannot be placed: the caller keeps the
+  // danger-red fallback — a side is NEVER guessed.
+  function fireHex(l) {
+    const tinted = tintOfSteam(l.attacker);
+    if (tinted) return tinted;
+    const side = throwerSideAt(l.attacker, l.tick);
+    return side === 'ct' || side === 't' ? teamColor(side) : null;
+  }
+
   // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
   function smokeLetter(x, y, side) {
     ctx.save();
@@ -3606,9 +3619,15 @@ export function createRenderer(
         fireCells && Number.isFinite(l.fireEntity)
           ? fireCells.get(fireCellKey(l.round, l.fireEntity))
           : null;
+      // The owning team's colour (fireHex: the thrower's side, or the
+      // hidden-team rule). An unplaceable thrower keeps the danger red.
+      const fh = fireHex(l);
+      const fireFill = fh ? rgbaOf(fh, 0.3) : 'rgba(235, 70, 55, 0.3)';
+      const fireEdge = fh ? rgbaOf(fh, 0.55) : 'rgba(245, 90, 70, 0.55)';
       if (cells) {
-        // Molotov/incendiary areas read RED (not orange) — the SAME
-        // fill/stroke as the circle below.
+        // Molotov/incendiary areas take the owning team's colour (the
+        // fallback is the old danger red) — the SAME fill/stroke as the
+        // circle below.
         // Drawn as ONE BLOB (owner ruling 2026-12-06, after the squares
         // rework was rejected): every burning cell is a circle of
         // FIRE_CELL_RADIUS on a single compound path — circles at the
@@ -3630,7 +3649,7 @@ export function createRenderer(
               r: (FIRE_CELL_RADIUS / scaleForZ(cell.z)) * cam.fit * cam.zoom,
             };
           });
-          ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
+          ctx.fillStyle = fireFill;
           ctx.beginPath();
           for (const d of discs) {
             // Each disc starts its OWN subpath at the arc's start point.
@@ -3662,7 +3681,7 @@ export function createRenderer(
             (lifetimeFullU(cells, FIRE_RADIUS, fireExtentU, l) / scaleForZ(l.z)) * cam.fit * cam.zoom,
             remainingLifetimeFraction(l.tick, end, tick),
           );
-          ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
+          ctx.strokeStyle = fireEdge;
           ctx.lineWidth = 1;
           ctx.beginPath();
           for (const s of unionArcs(discs)) {
@@ -3676,8 +3695,8 @@ export function createRenderer(
       // No cell stream for this fire: the fixed-radius circle exactly as
       // it has always drawn (the fallback, never removed — R2's CS:GO
       // radius comments above stand for it too).
-      ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
-      ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
+      ctx.fillStyle = fireFill;
+      ctx.strokeStyle = fireEdge;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -3888,14 +3907,15 @@ export function createRenderer(
         if (age > dur) continue;
         const k = age / dur;
         const r = 6 + k * (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
-        // RED ring + hot-red core (the old orange read as a different
-        // utility than the lingering area it hands off to).
-        ctx.strokeStyle = `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
+        // The owning team's ring + core (fireHex — the same colour as the
+        // lingering area it hands off to); the danger red when unplaceable.
+        const fh = fireHex(l);
+        ctx.strokeStyle = fh ? rgbaOf(fh, 0.92 * (1 - k)) : `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
+        ctx.fillStyle = fh ? rgbaOf(fh, 0.6 * (1 - k)) : `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 7 * (1 - k) + 2, 0, Math.PI * 2);
         ctx.fill();
