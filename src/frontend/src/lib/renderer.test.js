@@ -122,7 +122,7 @@ import { buildStateIndex } from './replay/state.js';
 // The frame-time probe singleton: renderer draw() samples the raster
 // split through it (the raster sync-probe pin below).
 import { frameProbe } from './replay/frameprobe.js';
-import { feedRowBudget } from './replay/killfeed.js';
+import { feedRowBudget, chatRowBudget } from './replay/killfeed.js';
 
 // slotPos builds one slot's interleaved Float32Array [x, y, z, yaw] from
 // a list of per-frame world positions.
@@ -6095,7 +6095,25 @@ test('chat: the channel tag renders beside the name in the SAME side color', () 
   r.destroy();
 });
 
-test('chat: newest at the BOTTOM, capped at 6 with the oldest dropped above', () => {
+// --- chat row budget (the chat floor) ---------------------------------------
+//
+// The chat is the kill feed's mirror: no message cap, the room alone sets the
+// count. setChatFloor(px) is the y the chat's TOP row may not rise above (theater:
+// the left card column's bottom edge; the export: the same). chatRowBudget decides
+// the count; the newest rows are always the ones kept.
+
+function chatRun(n) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: i + 1,
+    tick: (i + 1) * 10, // m1 oldest … mN newest
+    round: 1,
+    steamId: '1',
+    name: 'alice',
+    text: `m${i + 1}`,
+  }));
+}
+
+function chatDrawn(messages, floor) {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -6107,37 +6125,47 @@ test('chat: newest at the BOTTOM, capped at 6 with the oldest dropped above', ()
     round: { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' },
     tickRate: 64,
   });
-  r.setChat(
-    Array.from({ length: 8 }, (_, i) => ({
-      id: i + 1,
-      tick: (i + 1) * 10, // m1 oldest … m8 newest
-      round: 1,
-      steamId: '1',
-      name: 'alice',
-      text: `m${i + 1}`,
-    })),
-  );
+  r.setChat(messages);
+  if (floor !== undefined) r.setChatFloor(floor);
   r.resize();
-  engine.seekTick(100); // all 8 messages are in the past
+  engine.seekTick(1000); // every message is in the past
   const mark = canvas.log.length;
   r.draw();
-
-  const boxes = chatBoxesSince(canvas.log, mark);
-  assert.equal(boxes.length, 6, 'the stack shows at most CHAT_MAX messages');
-  // 600 − 8 − 18 − 5·22 = 464 at the top, 574 (the corner) at the bottom
-  assert.deepEqual(
-    boxes.map((b) => b.args[1]),
-    [464, 486, 508, 530, 552, 574],
-    'entries sit on the feed’s 22 px pitch, growing up from the corner',
-  );
-  const at = (n) => textsSince(canvas.log, mark).includes(`: m${n}`);
-  const textAtY = (y) =>
-    canvas.log.find((e) => e.op === 'fillText' && e.args[2] === y + 4 && String(e.args[0]).startsWith(': '));
-  assert.equal(textAtY(574).args[0], ': m8', 'the NEWEST message is at the bottom edge');
-  assert.equal(textAtY(464).args[0], ': m3', 'the 6th-newest is on top — m1/m2 dropped');
-  assert.ok(!at(1) && !at(2), 'the two oldest messages are gone');
-  assert.ok(at(4) && at(5) && at(6) && at(7), 'the rest of the window stays');
+  // every entry box (the chat's whole stack, however high it climbs)
+  const boxes = opsSince(canvas.log, 'roundRect', mark).filter((e) => e.args[4] === 4);
+  const texts = textsSince(canvas.log, mark).filter((t) => /^: m\d+$/.test(t));
   r.destroy();
+  return { boxes, texts };
+}
+
+test('chat: no cap — every message that fits the room is shown; the oldest drop off the top', () => {
+  // 600 − 8 − 18 = 574 at the bottom; (574 − 0) / 22 → 26, +1 → 27 rows fit the stage
+  const { boxes, texts } = chatDrawn(chatRun(30), undefined);
+  assert.equal(boxes.length, 27, 'the room alone sets the count: 27 rows fit a 600 px stage');
+  assert.equal(texts[texts.length - 1], ': m30', 'the NEWEST message is at the bottom');
+  assert.equal(texts[0], ': m4', 'the oldest (m1–m3) fall off the top');
+  assert.equal(boxes[boxes.length - 1].args[1], 574, 'the newest sits on the bottom edge');
+  assert.equal(boxes[0].args[1], 574 - 26 * 22, 'the top row sits 26 pitches above the bottom edge (y = 2)');
+});
+
+test('chat: the floor is a ceiling — the top row stays at or below it and the newest rows are kept', () => {
+  // a ceiling at 400: (600 − 8 − 18 − 400) / 22 → 7, +1 → 8 rows; the top row's box is at 574 − 7·22 = 420
+  const { boxes, texts } = chatDrawn(chatRun(12), 400);
+  assert.equal(boxes.length, 8, 'only the rows whose top stays at or below the ceiling');
+  assert.equal(boxes[0].args[1], 420, 'the top row starts at 420, below the 400 ceiling');
+  assert.ok(boxes.every((b) => b.args[1] >= 400), 'no row reaches above the ceiling');
+  assert.equal(texts[texts.length - 1], ': m12', 'the newest message stays at the bottom');
+  assert.equal(texts[0], ': m5', 'the oldest messages are the ones dropped');
+});
+
+test('chat: a ceiling at the bottom row keeps one row; one px higher draws nothing', () => {
+  assert.equal(chatDrawn(chatRun(5), 574).boxes.length, 1, 'the newest row alone fits exactly at 574');
+  assert.equal(chatDrawn(chatRun(5), 575).boxes.length, 0, 'a ceiling below the newest row draws nothing');
+});
+
+test('chat: a null or NaN floor is no ceiling — the chat fills the stage upward', () => {
+  assert.equal(chatDrawn(chatRun(30), null).boxes.length, 27, 'null is no ceiling');
+  assert.equal(chatDrawn(chatRun(30), Number.NaN).boxes.length, 27, 'NaN is no ceiling');
 });
 
 test('chat: a long message is cut to 40% of the stage with an ellipsis', () => {

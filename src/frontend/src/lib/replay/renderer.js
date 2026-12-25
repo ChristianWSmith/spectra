@@ -90,7 +90,7 @@ import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames, teamIdentityRole } from '../teams.js';
 import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
-import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
+import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
 import { questionMarkAt } from './questionmark.js';
 
@@ -579,9 +579,8 @@ const NOSCOPE_WEAPONS = new Set(['AWP', 'SSG 08', 'SCAR-20', 'G3SG1']);
 // it must look exactly like the feed — same box height, pitch, inset,
 // corner radius, dark fill and hairline border — only the anchoring
 // differs (the stage's BOTTOM-left corner, the NEWEST message at the
-// bottom, growing upward). The chat keeps its own six-message cap; the
-// kill feed has no cap (feedRowBudget, the room alone).
-const CHAT_MAX = 6; // visible messages
+// bottom, growing upward). Like the feed it has no message cap: the room
+// alone sets the count (chatRowBudget, against the chat floor).
 // message text draws SECONDARY_TEXT (the HUD's neutral secondary tone —
 // the kill feed's fallback arrow already uses it on this same background)
 const CHAT_MAX_W = 0.4; // share of cssW one entry may span before the
@@ -2520,6 +2519,18 @@ export function createRenderer(
   function setFeedFloor(v) {
     if (typeof v === 'function') feedFloor = v;
     else feedFloor = Number.isFinite(v) ? v : null;
+    draw();
+  }
+
+  // setChatFloor(v): the stage y the chat's top row may not rise above — the
+  // top row must start at or below v. v is a number (live theater: the left card
+  // column's bottom edge) or a function (frame, tick, cssH) → number|null (the
+  // export). null, or a non-finite number, is no floor: the chat fills the stage
+  // upward. Separate from the feed floor. The budget rule is killfeed.js chatRowBudget.
+  let chatFloor = null;
+  function setChatFloor(v) {
+    if (typeof v === 'function') chatFloor = v;
+    else chatFloor = Number.isFinite(v) ? v : null;
     draw();
   }
 
@@ -5946,10 +5957,10 @@ export function createRenderer(
   // neutral outline — a side is never guessed).
 
   // chatLayout — the chat's scope + stack geometry, the ONE rule
-  // drawChat (painting it) steps by. Rows are sorted chronologically and
-  // capped at CHAT_MAX with the OLDEST dropped, so the NEWEST message
-  // sits at the bottom-left corner (adjacent to the edge) and the stack
-  // grows upward on the feed's PITCH. Returns { rows, top } where `top`
+  // drawChat (painting it) steps by. Rows are sorted chronologically and the
+  // room above the chat floor (setChatFloor, chatRowBudget) sets how many are
+  // kept, the OLDEST dropped, so the NEWEST message sits at the bottom-left
+  // corner (adjacent to the edge) and the stack grows upward on the feed's PITCH. Returns { rows, top } where `top`
   // is the stack's top edge — cssH when nothing is in scope (the empty
   // rows short-circuit drawChat before `top` matters). The bottom-left
   // corner is the CHAT's alone now: the playback readout that used to
@@ -5965,7 +5976,12 @@ export function createRenderer(
       rows.push(c);
     }
     rows.sort((a, b) => a.tick - b.tick); // chronological — oldest first
-    if (rows.length > CHAT_MAX) rows.splice(0, rows.length - CHAT_MAX); // drop the oldest above
+    // The row budget: the chat floor decides how many rows fit above it; the
+    // newest rows are kept. A budget of 0 draws nothing (slice(-0) keeps all).
+    const ceilPx = typeof chatFloor === 'function' ? chatFloor(st.frame, st.tick, cssH) : chatFloor;
+    const budget = chatRowBudget(ceilPx, cssH);
+    if (budget <= 0) return { rows: [], top: cssH };
+    if (rows.length > budget) rows.splice(0, rows.length - budget); // drop the oldest above
     if (!rows.length) return { rows, top: cssH };
     return {
       rows,
@@ -6368,6 +6384,7 @@ export function createRenderer(
     setCameraPresence,
     setSideInsets,
     setFeedFloor,
+    setChatFloor,
     setPostPaint,
     setBlinds,
     setChat,
