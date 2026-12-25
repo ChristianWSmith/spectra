@@ -1,5 +1,6 @@
 <script>
   import { DASH } from '../fmt.js';
+  import { DEAD_SKULL_RATIO } from '../replay/cardmodel.js';
   import VoicePopover from './VoicePopover.svelte';
   import SideChip from './SideChip.svelte';
   // PlayerCard — ONE player's live card beside the replay render area:
@@ -124,6 +125,8 @@
   const name = $derived(player?.name || player?.steamId || DASH);
   const hasState = $derived(state != null);
   const isDead = $derived(!!dead || alive === false);
+  // The dead overlay skull (the manifest's "skull"); null when not loaded, so nothing draws.
+  const skullSrc = $derived(isDead ? iconSrc('skull') : null);
 
   const hp = $derived(state ? state.hp : null);
   const pct = $derived(hpPct(hp));
@@ -242,6 +245,11 @@
   tabindex="0"
   {...cardRow}
 >
+  {#if skullSrc}
+    <!-- The dead overlay: the skull centred on the card, under the chip and rows
+         (pointer-events none; the card stays the click target). -->
+    <img class="pc-dead-skull" src={skullSrc} alt="" aria-hidden="true" style:height={`${DEAD_SKULL_RATIO * 100}%`} />
+  {/if}
   <div class="pc-head">
     <!-- The side as text for the colourblind mode (CSS shows it; hidden otherwise). aria-hidden:
          the name is the card's announcement, and the side has never been announced here. -->
@@ -605,6 +613,21 @@
 
   .pc-dead-mark {
     flex: none;
+  }
+
+  /* The dead overlay skull: absolutely placed, so it is not a flex child and
+     never moves a row. Its height is the card's DEAD_SKULL_RATIO share (set
+     inline); the square comes from aspect-ratio. Translucent, and click-through. */
+  .pc-dead-skull {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: auto;
+    aspect-ratio: 1 / 1;
+    transform: translate(-50%, -50%);
+    object-fit: contain;
+    opacity: 0.8;
+    pointer-events: none;
   }
 
   .pc-nostate {

@@ -21,6 +21,19 @@ import { reloadProgress } from './playercard.js';
 // opacity. radius: the rounded corner in CSS px (--radius-md).
 export const CARD_GROUP_BACKDROP = Object.freeze({ alpha: 0.5, radius: 4 });
 
+// DEAD_SKULL_RATIO — the dead-card skull overlay's side as a share of the card's
+// height. The DOM sets it as a CSS height percentage (PlayerCard .pc-dead-skull,
+// square via aspect-ratio); the canvas takes it through deadOverlayRect.
+export const DEAD_SKULL_RATIO = 0.45;
+
+// deadOverlayRect(card) — the square skull overlay centred on a card rect.
+//   card: {x, y, w, h} in CSS px (the canvas card rect).
+// → {x, y, size}: the top-left corner and the side, both in the same px.
+export function deadOverlayRect(card) {
+  const size = card.h * DEAD_SKULL_RATIO;
+  return { x: card.x + (card.w - size) / 2, y: card.y + (card.h - size) / 2, size };
+}
+
 // aliveAtFrame(masks, frame, slot) — the engine's lerpAt rule: the position
 // store's per-frame mask is the canonical aliveness. An unloaded mask (no
 // position store) → alive: DEAD is never shown without evidence.

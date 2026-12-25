@@ -17,7 +17,7 @@
 // Pure except paintCardColumns, which only calls the 2D context it is given
 // (node-testable with a fake context). No DOM globals here.
 
-import { CARD_GROUP_BACKDROP, cardListFor, firstPayloadFrames } from './cardmodel.js';
+import { CARD_GROUP_BACKDROP, cardListFor, deadOverlayRect, firstPayloadFrames } from './cardmodel.js';
 import { speakingAt } from './voiceindex.js';
 import { createLiveStatsCursor, liveStatsIncremental } from './livestats.js';
 import { armorChip, adrText, ammoText, carriesC4, heldItemOf, hpBand, hpPct, mainAmmoText, mainOf, moneyText, statsPending, statsText, utilityOf, weaponName } from './playercard.js';
@@ -330,6 +330,14 @@ function paintCard(c, p, r, side, tokens, opts) {
   c.strokeStyle = p.follow ? tokens.replayAmber55 : tokens.border;
   roundRectPath(c, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, CARD_RADIUS);
   c.stroke();
+
+  // The dead skull overlay (the DOM's .pc-dead-skull): centred on the card, under
+  // the head and rows, and inside the dead alpha above. Nothing when it is not loaded.
+  const skull = p.dead ? iconFor('skull', p.icons) : null;
+  if (skull) {
+    const o = deadOverlayRect(r);
+    c.drawImage(skull, o.x, o.y, o.size, o.size);
+  }
 
   const x0 = r.x + 1 + CARD_PAD_X;
   const innerW = r.w - 2 * (1 + CARD_PAD_X);

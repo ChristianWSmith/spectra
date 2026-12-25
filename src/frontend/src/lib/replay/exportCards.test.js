@@ -14,6 +14,7 @@ import {
   EXPORT_CARD_COLUMN_INSET,
   CARD_COLUMN_WIDTH,
 } from './exportCards.js';
+import { deadOverlayRect } from './cardmodel.js';
 
 const PLAYERS = [
   { steamId: '100', name: 'Ana', color: 2 },
@@ -314,6 +315,34 @@ test('a card with no decoded icon falls back to the canonical text, and an undec
   paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: 'AK-47', money: 0, inventory: [] }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
   assert.equal(images.length, 0, 'an undecoded image is never drawn');
   assert.ok(texts.includes('AK-47'), 'the weapon name is the text fallback');
+});
+
+// The dead skull overlay: a dead card draws the loaded skull icon in the rect
+// deadOverlayRect gives for that card; an alive card, or a dead card with no
+// loaded skull, draws nothing extra.
+test('a dead card draws the skull icon centred on it; an alive card or a missing skull draws none', () => {
+  const skull = { naturalWidth: 40, naturalHeight: 40, complete: true };
+  const dead = (icons) => {
+    const layout = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 0, inventory: [] }, icons);
+    layout.left.cards[0].dead = true;
+    return layout;
+  };
+  const alive = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 0, inventory: [] }, new Map([['skull', skull]]));
+  const run = (layout) => {
+    const { c, images } = recordingContext();
+    const geo = paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+    return { images, card: geo.left.cards[0] };
+  };
+
+  const withSkull = run(dead(new Map([['skull', skull]])));
+  const o = deadOverlayRect(withSkull.card);
+  const hit = withSkull.images.find((i) => i.img === skull);
+  assert.ok(hit, 'the skull icon is drawn on the dead card');
+  assert.ok(Math.abs(hit.x - o.x) < 1e-9 && Math.abs(hit.y - o.y) < 1e-9, 'drawn at the overlay corner');
+  assert.ok(Math.abs(hit.w - o.size) < 1e-9 && Math.abs(hit.h - o.size) < 1e-9, 'drawn at the overlay size');
+
+  assert.ok(!run(alive).images.some((i) => i.img === skull), 'an alive card draws no skull');
+  assert.ok(!run(dead(new Map())).images.some((i) => i.img === skull), 'a dead card with no loaded skull draws none');
 });
 
 // The kill feed's floor in the export (exportHost setFeedFloor): the top of the
