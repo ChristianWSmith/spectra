@@ -331,6 +331,9 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return nil, nil, err
 	}
+	// The skull is written only when this run's suicide icon succeeds; drop
+	// any copy from an earlier run so the manifest never lists a stale one.
+	_ = os.Remove(filepath.Join(outDir, skullIconFile))
 
 	jobs := make([]iconJob, 0, len(extractTableNames))
 	for _, name := range extractTableNames {
@@ -432,7 +435,19 @@ func IconFiles(dir string) map[string]string {
 			out[name] = e.Name()
 		}
 	}
+	// The skull-only icon is derived from icon_suicide, not a VPK table
+	// entry, so it is listed by its file alone. ExtractIcons removes a stale
+	// copy at the start of each run, so its presence means this run wrote it.
+	if skullOnlyWritten(dir) {
+		out[skullManifestKey] = skullIconFile
+	}
 	return out
+}
+
+// skullOnlyWritten reports whether dir holds the skull-only icon file.
+func skullOnlyWritten(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, skullIconFile))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // decodeVSVG extracts the raw SVG text from a .vsvg_c silhouette
@@ -471,6 +486,8 @@ func decodeVSVG(data []byte) ([]byte, error) {
 const (
 	suicideIconKey = "suicide"
 	skullIconFile  = "icon_skull.svg"
+	// skullManifestKey is the manifest key of the skull-only icon.
+	skullManifestKey = "skull"
 )
 
 // skullDropAncestors are containers whose paths are never drawn on their

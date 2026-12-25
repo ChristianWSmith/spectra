@@ -10,6 +10,8 @@ import {
   cardPropsFor,
   cardListFor,
   CARD_GROUP_BACKDROP,
+  DEAD_SKULL_RATIO,
+  deadOverlayRect,
 } from './cardmodel.js';
 import { readFileSync } from 'node:fs';
 
@@ -154,4 +156,15 @@ test('the team group backdrop is 50% and 4px, and the theater CSS reads the shar
   const view = readFileSync(new URL('../views/Replay.svelte', import.meta.url), 'utf8');
   assert.match(view, /style:--card-group-alpha=\{CARD_GROUP_BACKDROP\.alpha\}/);
   assert.match(view, /style:--card-group-radius="\{CARD_GROUP_BACKDROP\.radius\}px"/);
+});
+
+test('deadOverlayRect is a square at 45% of the card height, centred on the card', () => {
+  const card = { x: 100, y: 200, w: 194, h: 60 };
+  const r = deadOverlayRect(card);
+  assert.equal(DEAD_SKULL_RATIO, 0.45);
+  assert.ok(Math.abs(r.size - 27) < 1e-9, 'size is 45% of the card height');
+  assert.ok(Math.abs(r.x + r.size / 2 - (card.x + card.w / 2)) < 1e-9, 'horizontally centred');
+  assert.ok(Math.abs(r.y + r.size / 2 - (card.y + card.h / 2)) < 1e-9, 'vertically centred');
+  // Scales with the card's own height, not a fixed pixel size.
+  assert.ok(Math.abs(deadOverlayRect({ x: 0, y: 0, w: 194, h: 120 }).size - 54) < 1e-9);
 });
