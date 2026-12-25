@@ -155,6 +155,8 @@ const startBtn = () => dlgButton('Export');
 const spatialBtn = (label) => $('[role=group][aria-label="Attenuation"] button').find((b) => b.textContent.trim() === label);
 // The Skip freeze time toggle buttons (the same On/Off pair): On = skip, Off = play through freezes.
 const skipBtn = (label) => $('[role=group][aria-label="Skip freeze time"] button').find((b) => b.textContent.trim() === label);
+// The team visibility group: Show Both Teams, Hide <team> x2 (at most one hidden, stacked).
+const visBtn = (label) => $('[role=group][aria-label="Team visibility"] button').find((b) => b.textContent.trim() === label);
 const teamGroup = (name) => document.querySelector(`[role=group][aria-label="${name}"]`);
 const closeBtn = () => document.querySelector('.ev-close');
 const tabBtn = (label) => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === label);
@@ -217,7 +219,7 @@ check('player cards default on', check1('Player cards')?.checked === true);
 check('score and feed default on', check1('Score and timer')?.checked === true && check1('Kill feed')?.checked === true);
 check('chat and trails default off', check1('Chat')?.checked === false && check1('Player trails')?.checked === false);
 check('the drop layers default off (the live drop layers default off)', ['Guns', 'Utility', 'Kits'].every((l) => check1(l)?.checked === false));
-check('both teams are shown on the map by default', check1('Show Counter on the map')?.checked === true && check1('Show Terror on the map')?.checked === true);
+check('both teams are shown on the map by default (Show Both Teams pressed)', visBtn('Show Both Teams')?.getAttribute('aria-pressed') === 'true' && visBtn('Hide Counter')?.getAttribute('aria-pressed') === 'false' && visBtn('Hide Terror')?.getAttribute('aria-pressed') === 'false');
 check('the team and player voice rows start at 80 and unmuted', volFader('ev-team-ct') && volFader('ev-team-ct').value === '80' && volFader('ev-player-111').value === '80' && volMute('ev-player-222')?.getAttribute('aria-pressed') === 'false');
 check('footsteps start muted (replay default)', volMute('footsteps')?.getAttribute('aria-pressed') === 'true' && volMute('footsteps')?.classList.contains('warn'));
 check('drops start muted (replay default)', volMute('drops')?.getAttribute('aria-pressed') === 'true');
@@ -278,7 +280,10 @@ setCheck(check1('Player trails'), true);
 setCheck(check1('Player cards'), false);
 setCheck(check1('Guns'), true);
 setCheck(check1('Kits'), true);
-setCheck(check1('Show Terror on the map'), false);
+click(visBtn('Hide Counter'));
+await sleep();
+check('hiding Counter swaps: Counter hidden, Terror shown (one hidden at a time)', visBtn('Hide Counter')?.getAttribute('aria-pressed') === 'true' && visBtn('Hide Terror')?.getAttribute('aria-pressed') === 'false' && visBtn('Show Both Teams')?.getAttribute('aria-pressed') === 'false');
+click(visBtn('Hide Terror'));
 setNum(volFader('voice'), 35);
 click(volMute('guns'));
 setNum(volFader('ev-team-ct'), 40);
@@ -342,7 +347,7 @@ check('start round is back to the first round', field('Start round')?.value === 
 check('the voice fader is back to 80', volFader('voice')?.value === '80');
 check('guns is unmuted again on reopen', volMute('guns')?.getAttribute('aria-pressed') === 'false');
 check('the drop layers are back to off', check1('Guns')?.checked === false);
-check('the hidden team is shown again', check1('Show Terror on the map')?.checked === true);
+check('the hidden team is shown again (Show Both Teams pressed)', visBtn('Show Both Teams')?.getAttribute('aria-pressed') === 'true');
 check('skip freeze is back off after a reopen', skipBtn('Off')?.getAttribute('aria-pressed') === 'true');
 
 // ---------------------------------------------------------------------------

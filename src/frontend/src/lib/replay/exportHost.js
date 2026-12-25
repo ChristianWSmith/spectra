@@ -35,6 +35,7 @@ import {
   EXPORT_AUDIO_BUCKETS,
   EXPORT_VOLUME_DEFAULT,
   playerVoiceMuted,
+  hiddenTeamOf,
 } from './exportSettings.js';
 import { composeRendererInputs, teamOfSlot, teamOfPlayers } from './composer.js';
 
@@ -131,14 +132,14 @@ export function exportSceneOverrides(settings, viewInputs) {
   const vi = viewInputs || {};
   const cards = settings.playerCards === true;
   const teamOf = teamOfSlot(vi.cardGroups);
-  const teams = (settings.visibility && settings.visibility.teams) || {};
+  const hidden = hiddenTeamOf(settings);
   const follow = settings.camera && settings.camera.mode === 'follow' ? settings.camera.followSlot : null;
   return {
     skipFreeze: settings.skipFreeze === true,
     sideInsets: () => (cards ? [EXPORT_CARD_COLUMN_INSET, EXPORT_CARD_COLUMN_INSET] : [0, 0]),
     teamHiddenOf: (slot) => {
       const team = teamOf(slot);
-      return !!team && teams[team] === false;
+      return !!team && team === hidden;
     },
     cameraMode: 'smart',
     dropLayers: exportDropLayers(settings),

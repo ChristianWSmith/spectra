@@ -2,7 +2,7 @@
 // Run from src/frontend: node --test src/lib/replay/teamhide.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { radarShowsSlot, opponentsAllDead } from './teamhide.js';
+import { radarShowsSlot, opponentsAllDead, toggledTeamHidden } from './teamhide.js';
 import { rangesForPlayer } from './encounterwindows.js';
 
 const RANGES = [
@@ -67,4 +67,24 @@ test('opponentsAllDead: needs at least one sampled dead opponent and no alive or
   assert.equal(opponentsAllDead(['dead']), true);
   assert.equal(opponentsAllDead(['dead', 'absent']), true);
   assert.equal(opponentsAllDead(['dead', 'dead']), true);
+});
+
+test('the live eye toggle is exclusive: at most one team hidden, never both', () => {
+  const none = { left: false, right: false };
+  assert.deepEqual(toggledTeamHidden(none, 'left'), { left: true, right: false }, 'hide left');
+  assert.deepEqual(toggledTeamHidden(none, 'right'), { left: false, right: true }, 'hide right');
+  const leftHidden = { left: true, right: false };
+  assert.deepEqual(toggledTeamHidden(leftHidden, 'right'), { left: false, right: true }, 'hiding right swaps: left shown');
+  assert.deepEqual(toggledTeamHidden(leftHidden, 'left'), none, 'the hidden team eye shows both');
+  const rightHidden = { left: false, right: true };
+  assert.deepEqual(toggledTeamHidden(rightHidden, 'left'), { left: true, right: false });
+  // every reachable state from every click sequence keeps at most one hidden
+  const cols = ['left', 'right'];
+  let states = [none];
+  for (let step = 0; step < 4; step++) {
+    const next = [];
+    for (const st of states) for (const c of cols) next.push(toggledTeamHidden(st, c));
+    for (const st of next) assert.ok(!(st.left && st.right), 'both teams hidden is never reached');
+    states = next;
+  }
 });
