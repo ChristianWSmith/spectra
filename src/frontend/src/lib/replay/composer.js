@@ -84,7 +84,7 @@ export function radarGateFor(view, overrides = {}) {
 // key not in that set is the same view value the live push reads.
 //
 // Override keys (each one replaces the view value of the same name):
-//   skipFreeze, speaking, sideInsets, teamHiddenOf (the radar's hide source),
+//   skipFreeze, sideInsets, teamHiddenOf (the radar's hide source),
 //   cameraMode, dropLayers, overlayLayers, trails, overlaysVisible, cardState.
 export function composeRendererInputs(view, overrides = {}) {
   const v = view || {};
@@ -104,7 +104,7 @@ export function composeRendererInputs(view, overrides = {}) {
     chatLines: v.chatLines,
     iconObj: v.iconObj,
     playerColors: v.playerColors,
-    speaking: pick('speaking', v.speakIdx ? v.speakingFor : null),
+    speaking: v.speakIdx ? v.speakingFor : null,
     radarPresence: radarGateFor(v, overrides),
     playerConnected: v.playerConnected,
     sideInsets: pick('sideInsets', v.sideInsets),
