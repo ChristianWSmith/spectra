@@ -217,3 +217,18 @@ test('the question-mark ranges input reads the view’s enemy ranges, live and e
     }
   }
 });
+
+test('the reveal input is the view’s opponent-dead thunk, live and export alike (not an override)', () => {
+  // opponentDeadOf gates the question marks during a reveal. It is the same view thunk the radar gate
+  // reads (radarShowsSlot's opponentDead), so the mark and the radar dot reveal on the same ticks.
+  const revealView = { ...view, opponentDead: (slot, tick) => slot === 0 && tick >= 150 };
+  const live = composeRendererInputs(revealView, {});
+  const exp = exportSceneInputs(exportSettings(), revealView);
+  for (const slot of SLOTS) {
+    for (const tick of TICKS) {
+      const want = revealView.opponentDead(slot, tick);
+      assert.equal(live.opponentDeadOf(slot, tick), want, `live reveal slot ${slot} tick ${tick}`);
+      assert.equal(exp.opponentDeadOf(slot, tick), want, `export reveal slot ${slot} tick ${tick}`);
+    }
+  }
+});
