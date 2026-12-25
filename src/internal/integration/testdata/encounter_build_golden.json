@@ -1,44 +1,44 @@
 {
   "de_ancient": {
-    "windows": 264,
-    "encounters": 413,
-    "samples": 13108,
-    "sha256": "24a89c385a21735092ea645f7212e99823043c6b41fe7842df8e5bfff0471973"
+    "windows": 295,
+    "encounters": 479,
+    "samples": 13932,
+    "sha256": "132c024e578728742955cf06d8a4a52db168325fc59338d65ab48d6b366abc3c"
   },
   "de_anubis": {
-    "windows": 132,
-    "encounters": 214,
-    "samples": 6374,
-    "sha256": "942c449a4a1f1609cc3d865b3355b1f544eeafb6364b24319f0738d0a7e6a4de"
+    "windows": 137,
+    "encounters": 232,
+    "samples": 6595,
+    "sha256": "487af923e2d5a5377f46133319778d9cdc16e38ba2b7c733079f820d7502697b"
   },
   "de_cache": {
-    "windows": 218,
-    "encounters": 347,
-    "samples": 11902,
-    "sha256": "218aee5ab8a7366fc06d320ba9f53f27918dbb8862f6a7ab0a381aeab9b90386"
+    "windows": 237,
+    "encounters": 387,
+    "samples": 12573,
+    "sha256": "164ecb8e8d5bbf8738f9b5e1610e15f0709c7e79ab32be72d36873a563bd64ec"
   },
   "de_dust2": {
-    "windows": 188,
-    "encounters": 272,
-    "samples": 9860,
-    "sha256": "1b5601c1c901b5b861a9c0f3a4189b57635aa47201f8e4e5f32899dd6dafb151"
+    "windows": 211,
+    "encounters": 319,
+    "samples": 11108,
+    "sha256": "6892af094c3508dfbf726c028caf46e47087d37763b6109225591d7a91f354d7"
   },
   "de_inferno": {
-    "windows": 231,
-    "encounters": 351,
-    "samples": 11134,
-    "sha256": "daac9a8c5e73705914df948c8618de078feaa0a5b2eab364c63fa5d17f356b3a"
+    "windows": 252,
+    "encounters": 390,
+    "samples": 11724,
+    "sha256": "9c61894df73eda955e2ebcc214489d016219035e0ca8938d0e83af0c29a3b00e"
   },
   "de_mirage": {
-    "windows": 230,
-    "encounters": 341,
-    "samples": 10580,
-    "sha256": "b619e87acadac5e22d3df848227e3444d0689327e106510c3f92e1b87823aaf7"
+    "windows": 248,
+    "encounters": 375,
+    "samples": 11110,
+    "sha256": "adf2b1817511a94323e6f497a83cfade3501a3fc1fe0b3cf0e5c8dd68694fb6f"
   },
   "de_nuke": {
-    "windows": 236,
-    "encounters": 367,
-    "samples": 11801,
-    "sha256": "5591e7269833aa927f1bdf7afc0bcc5f8903cc10318208aa228857c2bf615ace"
+    "windows": 252,
+    "encounters": 401,
+    "samples": 12462,
+    "sha256": "e37bb7da1c82bdc9799f8bfdcd4969d6509c77d8026d4a762377cffbd6edc9ab"
   }
 }

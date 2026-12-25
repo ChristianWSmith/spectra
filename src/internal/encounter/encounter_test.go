@@ -103,3 +103,69 @@ func TestWindowSamplesCarryPitch(t *testing.T) {
 		t.Errorf("yaw = (%v, %v), want (%v, %v) for window %d/%d", s.P1Yaw, s.P2Yaw, wantY1, wantY2, p1, p2)
 	}
 }
+
+// TestSecondVisibleEnemyGetsOwnEncounter: two enemies visible at the same seed each
+// get their own (shooter, enemy) encounter, from the same shot.
+func TestSecondVisibleEnemyGetsOwnEncounter(t *testing.T) {
+	var frames []Frame
+	for tk := 100; tk <= 110; tk++ {
+		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{
+			1: {Side: "ct"}, 2: {X: 500, Side: "t"}, 3: {X: 600, Side: "t"},
+		}})
+	}
+	open := func(tick int, a, b [3]float64) bool { return false }
+	encs, st := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}},
+		map[int]Range{1: {Start: 0, End: 200}}, open, 0, DefaultSampler())
+	if st.Seeds != 1 || len(encs) != 2 {
+		t.Fatalf("seeds = %d, encounters = %d, want 1, 2", st.Seeds, len(encs))
+	}
+	for i, want := range []uint64{2, 3} {
+		e := encs[i]
+		if e.Enemy != want || e.Seed != 101 || e.Start != 100 || e.End != 110 {
+			t.Errorf("encounter %d = %+v, want enemy %d seed 101 span 100..110", i, e, want)
+		}
+	}
+}
+
+// TestCoveredPairIsSkipped: a later shot at a tick where every visible enemy is
+// already covered for the shooter does not seed.
+func TestCoveredPairIsSkipped(t *testing.T) {
+	var frames []Frame
+	for tk := 100; tk <= 110; tk++ {
+		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{
+			1: {Side: "ct"}, 2: {X: 500, Side: "t"}, 3: {X: 600, Side: "t"},
+		}})
+	}
+	open := func(tick int, a, b [3]float64) bool { return false }
+	encs, st := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}, {Round: 1, Tick: 104, Shooter: 1}},
+		map[int]Range{1: {Start: 0, End: 200}}, open, 0, DefaultSampler())
+	if st.Seeds != 1 || st.SkippedCovered != 1 || len(encs) != 2 {
+		t.Fatalf("seeds = %d, covered = %d, encounters = %d, want 1, 1, 2", st.Seeds, st.SkippedCovered, len(encs))
+	}
+}
+
+// TestUncoveredEnemyWalkedWhenOtherCovered: a seed whose visible enemies are not all
+// covered for their pairs still walks the uncovered ones; the covered pair is not
+// walked again.
+func TestUncoveredEnemyWalkedWhenOtherCovered(t *testing.T) {
+	var frames []Frame
+	for tk := 100; tk <= 110; tk++ {
+		p := map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}
+		if tk >= 105 {
+			p[3] = Pos{X: 600, Side: "t"} // enemy 3 comes into view at tick 105
+		}
+		frames = append(frames, Frame{Tick: tk, Players: p})
+	}
+	open := func(tick int, a, b [3]float64) bool { return false }
+	encs, st := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}, {Round: 1, Tick: 107, Shooter: 1}},
+		map[int]Range{1: {Start: 0, End: 200}}, open, 0, DefaultSampler())
+	if st.Seeds != 2 || st.SkippedCovered != 0 || len(encs) != 2 {
+		t.Fatalf("seeds = %d, covered = %d, encounters = %d, want 2, 0, 2", st.Seeds, st.SkippedCovered, len(encs))
+	}
+	if e := encs[0]; e.Enemy != 2 || e.Start != 100 || e.End != 110 {
+		t.Errorf("first encounter = %+v, want enemy 2 span 100..110", e)
+	}
+	if e := encs[1]; e.Enemy != 3 || e.Seed != 107 || e.Start != 105 || e.End != 110 {
+		t.Errorf("second encounter = %+v, want enemy 3 seed 107 span 105..110", e)
+	}
+}
