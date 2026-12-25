@@ -382,3 +382,34 @@ func TestRunDatabaseApplyFailureIsRunError(t *testing.T) {
 		t.Errorf("pending after the applying run = %v (%v), want cleared", pending, err)
 	}
 }
+
+// TestZeroMapRunOpensTheMapGate pins that a successful run with no selected
+// maps is a valid extraction and opens the map part of the gate: first-run is
+// not trapped with zero maps. Before the run the gate stays closed.
+func TestZeroMapRunOpensTheMapGate(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st := openGateStore(t)
+	if c := checkAssets(st); c.Packs || c.Shapes {
+		t.Fatalf("empty data: Packs=%v Shapes=%v, want the map part closed", c.Packs, c.Shapes)
+	}
+	installRunFixture(t, runFixture{weapons: runWeapons()})
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		return nil, mappack.GeometryOutcome{}, nil, nil
+	}
+	rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st)
+	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
+		t.Fatalf("zero-map run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
+	}
+	if p, _, _, _ := dbRowCounts(t, st); p != 0 {
+		t.Errorf("map pack rows after a zero-map run = %d, want 0", p)
+	}
+	if !zeroMapRunApplied(st) {
+		t.Error("zeroMapRunApplied = false after a zero-map run, want true")
+	}
+	if c := checkAssets(st); !c.Packs || !c.Shapes {
+		t.Errorf("after a zero-map run: Packs=%v Shapes=%v, want both true", c.Packs, c.Shapes)
+	}
+}

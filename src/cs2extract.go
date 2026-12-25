@@ -138,12 +138,6 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		return func(done, total int) { progress(family, stage, done, total) }
 	}
 	rep := extractReport{CS2Dir: cs2Dir}
-	if len(sel.Selected) == 0 && cs2Dir != "" {
-		for _, name := range cs2ExtractOrder {
-			rep.Steps = append(rep.Steps, extractStep{Name: name, Errors: []string{noMapsSelected}})
-		}
-		return rep
-	}
 	run, err := beginStagingRun()
 	if err != nil {
 		for _, name := range cs2ExtractOrder {
@@ -261,10 +255,6 @@ func notFoundStep(name string) extractStep {
 	return extractStep{Name: name, Errors: []string{cs2NotFound}}
 }
 
-// noMapsSelected is the error a run reports when the selection is empty. The
-// frontend disables Read in that state; this is the headless guard.
-const noMapsSelected = "no maps are selected: turn a map on under Maps, then read the CS2 data again"
-
 // mapSelection is the map set of one extraction run. Pool is the install's
 // active-duty pool (nil when it could not be read); a failed Pool map is a
 // failed run. Selected is what the run extracts (mappack.SelectMaps).
@@ -303,7 +293,9 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 		missing, skipped = missingPackErrors(maps, errs, geo.Skipped, sel)
 		errs = append(errs, missing...)
 		notes = append(notes, skipped...)
-		if len(maps) == 0 && len(geo.Maps) == 0 && len(errs) == 0 {
+		// An empty selection is a valid run: it extracts no maps and says nothing
+		// about them. A non-empty selection that yields nothing is a failure.
+		if len(sel.Selected) > 0 && len(maps) == 0 && len(geo.Maps) == 0 && len(errs) == 0 {
 			errs = append(errs, "none of the selected maps could be read from the CS2 install")
 		}
 	}
