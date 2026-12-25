@@ -60,6 +60,8 @@
     onSetTeamVolume = () => {},
     teamHidden = false,
     onToggleTeamHidden = () => {},
+    // The column's card tint while a team is hidden ('hidden' | 'shown' | null), passed to each card.
+    tint = null,
   } = $props();
 
   // Roster identity keys the each-block; a row without a steam id falls
@@ -131,7 +133,7 @@
   </div>
   <div class="tc-cards">
     {#each players as p, i (keyOf(p, i))}
-      <PlayerCard {...p} {side} />
+      <PlayerCard {...p} {side} {tint} />
     {/each}
   </div>
 </div>

@@ -75,3 +75,8 @@ export function colorHexOf(raw) {
 export function colorSlotsOf(players) {
   return (Array.isArray(players) ? players : []).map((p) => colorHexOf(p ? p.color : null));
 }
+
+// The hidden team's colour: every side-coloured draw of a hidden team's player (the radar,
+// the cards, the export) is this red while a team is hidden. Exact hex; the one place it is
+// declared. The shown team's draws take the player colour (PLAYER_COLORS) instead.
+export const HIDDEN_TEAM_RED = '#DF1C1B';

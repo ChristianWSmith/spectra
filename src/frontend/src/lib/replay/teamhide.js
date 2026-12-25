@@ -8,11 +8,6 @@
 // renderer's per-slot presence gate.
 import { isVisibleToEnemyAt } from './encounterwindows.js';
 
-// The hidden team's colour: every side-coloured draw of a hidden team's player (the
-// radar, the cards, the export) is this red while a team is hidden. Exact hex; the
-// one place it is declared.
-export const HIDDEN_TEAM_RED = '#DF1C1B';
-
 // radarShowsSlot: teamHidden false → always true; teamHidden true → true inside
 // one of the player's own ranges (see rangesForPlayer), or when opponentDead is
 // true. No ranges and no override → false. opponentDead defaults to false, so

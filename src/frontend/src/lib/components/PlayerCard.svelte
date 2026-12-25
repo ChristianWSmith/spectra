@@ -1,6 +1,7 @@
 <script>
   import { DASH } from '../fmt.js';
   import { DEAD_SKULL_RATIO } from '../replay/cardmodel.js';
+  import { HIDDEN_TEAM_RED } from '../replay/playercolor.js';
   import VoicePopover from './VoicePopover.svelte';
   import SideChip from './SideChip.svelte';
   // PlayerCard — ONE player's live card beside the replay render area:
@@ -103,6 +104,8 @@
     player = {},
     side = '',
     playerColor = null,
+    // The team tint while a team is hidden (TeamColumn): 'hidden' = red, 'shown' = the player colour, null = the side colour.
+    tint = null,
     speaking = false,
     muted = false,
     alive = null,
@@ -125,6 +128,9 @@
   const name = $derived(player?.name || player?.steamId || DASH);
   const hasState = $derived(state != null);
   const isDead = $derived(!!dead || alive === false);
+  // The card's body colour while a team is hidden (hide-colours): the hidden team's card is red, the
+  // shown team's takes its player colour; null = the side's own colour (the .pc-ct / .pc-t tint).
+  const tintColour = $derived(tint === 'hidden' ? HIDDEN_TEAM_RED : tint === 'shown' && playerColor ? playerColor : null);
   // The dead overlay skull (the manifest's "skull"); null when not loaded, so nothing draws.
   const skullSrc = $derived(isDead ? iconSrc('skull') : null);
 
@@ -238,8 +244,9 @@
   class:pc-t={side === 't'}
   class:pc-dead={isDead}
   class:pc-follow={follow}
-  class:pc-color={!!playerColor}
+  class:pc-color={!!playerColor && !tint}
   style:--pc-color={playerColor || null}
+  style:--pc-side={tintColour}
   title={hasState ? undefined : S.common.playerCardNoStateTitle}
   role="button"
   tabindex="0"

@@ -1076,6 +1076,7 @@ export function createRenderer() {
     },
     setIcons() {},
     setVoices() {},
+    setTeamTint() {},
     setSlotPresence(v) {
       // Recorded so the driver can pin the marker-presence wiring:
       // startEngine pushes THE card predicate (playerConnected →
