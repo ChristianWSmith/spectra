@@ -78,3 +78,35 @@ test('no ranges, bad tick rate, or a bad tick: no mark', () => {
   assert.equal(questionMarkAt(ONE, 201, 0), null);
   assert.equal(questionMarkAt(ONE, NaN, R), null);
 });
+
+test('a death removes the mark at the death tick, and it does not come back for that death', () => {
+  // Visible 100..200, the mark would run from 201. The player dies at tick 250.
+  const gate = { roundStart: null, deathTicks: [250] };
+  assert.ok(questionMarkAt(ONE, 249, R, gate), 'still marked just before the death');
+  assert.equal(questionMarkAt(ONE, 250, R, gate), null, 'gone at the death tick');
+  assert.equal(questionMarkAt(ONE, 300, R, gate), null, 'does not return later in the fade');
+  // The death gate is the same with no gate at all: the mark is there without the death.
+  assert.ok(questionMarkAt(ONE, 300, R));
+});
+
+test('a death before the round start does not clear the new round', () => {
+  // The sighting 100..200 is in the previous round (the round starts at 210): its mark is cleared,
+  // and a death at 150 (also the previous round) does not matter.
+  assert.equal(questionMarkAt(ONE, 201, R, { roundStart: 210, deathTicks: [150] }), null);
+  // A sighting in the new round (300..400) is marked, and a death before its round start is ignored.
+  assert.ok(questionMarkAt(TWO, 401, R, { roundStart: 250, deathTicks: [150] }));
+});
+
+test('round start clears every mark from the previous round', () => {
+  // The mark from the 100..200 window is cleared at round start 220, even though it is still in
+  // its 7 s fade there (201 + 1 s).
+  assert.ok(questionMarkAt(ONE, 201 + 64, R), 'no gate: the mark is still faded in');
+  assert.equal(questionMarkAt(ONE, 201 + 64, R, { roundStart: 220, deathTicks: [] }), null);
+  assert.equal(questionMarkAt(ONE, 220, R, { roundStart: 220, deathTicks: [] }), null, 'at the round start tick');
+});
+
+test('a sighting in the new round still marks after a round start', () => {
+  // Round starts at 500; the player is seen 510..520 and then leaves.
+  const next = [{ start_tick: 510, end_tick: 520 }];
+  assert.deepEqual(questionMarkAt(next, 521, R, { roundStart: 500, deathTicks: [] }), { tick: 520, alpha: 1 });
+});

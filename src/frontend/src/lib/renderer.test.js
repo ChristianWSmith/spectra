@@ -97,6 +97,7 @@ import {
   joinBounceVerts,
   trackVerts,
   flightPointAt,
+  DEATH_MARK,
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
 import { actionIntervals } from './replay/bomb.js';
@@ -733,6 +734,7 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     'rect',
     'drawImage',
     'fillText',
+    'strokeText',
     'roundRect',
     'moveTo',
     'lineTo',
@@ -3170,6 +3172,54 @@ test('last-seen question mark: a red fading ? where a hidden player was last see
   r.setEnemyRanges((slot) => (slot === 0 ? ranges : []));
   r.setTeamTint(null);
   assert.deepEqual(at(201), [], 'no team hidden: nothing drawn');
+  r.destroy();
+});
+
+test('last-seen question mark: the glyph takes the dead marker size and outline, centred on the position', () => {
+  // Same fixture as the test above: slot 0 hidden, last seen through tick 200.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.resize();
+  r.setCameraMode('free');
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+  const mark = canvas.log.length;
+  engine.seekTick(201);
+  r.draw();
+  const glyph = canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+  assert.equal(glyph.length, 1, 'one mark at the transition');
+  const strokes = canvas.log.slice(mark).filter((e) => e.op === 'strokeText' && e.args[0] === '?');
+  // Size: the glyph's font is the shared dead-marker size (the death X's full extent is 2 × half).
+  assert.equal(glyph[0].font, `700 ${DEATH_MARK.questionPx}px sans-serif`, 'the glyph font is the shared size');
+  assert.ok(Math.abs(DEATH_MARK.questionPx * 0.72 - 2 * DEATH_MARK.half) <= 1, 'the glyph cap spans the X extent');
+  // Outline: the dark outline (5 px) under the team-colour stroke (2.5 px), the death X's pair.
+  assert.equal(strokes.length, 2, 'outline and stroke');
+  assert.equal(strokes[0].strokeStyle, DEATH_MARK.outline);
+  assert.equal(strokes[0].lineWidth, DEATH_MARK.outlineWidth);
+  assert.equal(strokes[1].strokeStyle, '#DF1C1B', 'the team-colour stroke is HIDDEN_TEAM_RED');
+  assert.equal(strokes[1].lineWidth, DEATH_MARK.strokeWidth);
+  assert.equal(glyph[0].fillStyle, '#DF1C1B', 'the fill stays red');
+  // Centred: the glyph's anchor is the position the player was sampled at (the dot at tick 200),
+  // with no lift above it.
+  const mark2 = canvas.log.length;
+  engine.seekTick(200);
+  r.draw();
+  const dotAt200 = canvas.log.slice(mark2).filter((e) => e.op === 'arc');
+  assert.ok(
+    dotAt200.some((e) => Math.abs(e.args[0] - glyph[0].args[1]) < 1e-6 && Math.abs(e.args[1] - glyph[0].args[2]) < 1e-6),
+    'the glyph is centred on the dot at its last-seen position',
+  );
   r.destroy();
 });
 

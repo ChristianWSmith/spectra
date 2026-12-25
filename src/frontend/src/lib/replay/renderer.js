@@ -72,7 +72,7 @@ import { bombEndTick, bombEvidenceAt, hasBombPos, actionDurationTicks, actionPro
 // setLandmarks precomputes its cutoffs beside killEnds/dropWins so no
 // draw loop ever re-scans the round rows — plus the two boundary SCANS
 // killEndTick delegates to (roundCutTick).
-import { ROUND_POLICY, entityEndTick, roundCutTick } from './roundcut.js';
+import { ROUND_POLICY, entityEndTick, prevRoundStartTick, roundCutTick } from './roundcut.js';
 import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js';
 // The inferno CELL stream's read model (firecells.js): parsed by
 // world.js loadFireCells, pushed through setFireCells, queried per
@@ -437,10 +437,25 @@ const BLIND_PEAK_ALPHA = 0.6; // the flash overlay's PEAK alpha: the dot
 //                              gets LIGHTER (the team color still shows
 //                              through) — never a solid white disc
 const DEATH_X_HALF = 7; // px — half-diagonal of a death marker
-// The last-seen question mark (drawQuestionMarks): the glyph's font size and how far above the
-// player's dot it sits, in CSS px.
-const QUESTION_MARK_PX = 18;
-const QUESTION_MARK_LIFT_PX = 16;
+// The death X's outline (a dark halo under the team-colour stroke). The last-seen question mark
+// takes the same outline and stroke width, so its glyph matches the dead marker.
+const DEATH_OUTLINE = 'rgba(0,0,0,0.55)';
+const DEATH_OUTLINE_W = 5; // px — the dark outline under the stroke
+const DEATH_STROKE_W = 2.5; // px — the team-colour stroke
+// The last-seen question mark (drawQuestionMarks): the glyph is sized so its height (the cap of
+// the '?') spans the death X's full extent (2 × DEATH_X_HALF). QUESTION_GLYPH_CAP is the '?' cap
+// height as a share of the font size (sans-serif, approximate). Drawn centred on the position.
+const QUESTION_GLYPH_CAP = 0.72;
+const QUESTION_MARK_PX = Math.round((2 * DEATH_X_HALF) / QUESTION_GLYPH_CAP);
+// The shared death-marker geometry (the death X and the question mark's glyph): exported so the
+// renderer test pins the glyph to the X's size and outline.
+export const DEATH_MARK = Object.freeze({
+  half: DEATH_X_HALF,
+  outline: DEATH_OUTLINE,
+  outlineWidth: DEATH_OUTLINE_W,
+  strokeWidth: DEATH_STROKE_W,
+  questionPx: QUESTION_MARK_PX,
+});
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
@@ -4401,8 +4416,8 @@ export function createRenderer(
         diamond();
         ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = DEATH_OUTLINE;
+      ctx.lineWidth = DEATH_OUTLINE_W;
       ctx.beginPath();
       for (const [x1, y1, x2, y2] of segs) {
         ctx.moveTo(x1, y1);
@@ -4410,7 +4425,7 @@ export function createRenderer(
       }
       ctx.stroke();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = DEATH_STROKE_W;
       ctx.beginPath();
       for (const [x1, y1, x2, y2] of segs) {
         ctx.moveTo(x1, y1);
@@ -4452,16 +4467,23 @@ export function createRenderer(
     if (tint === 'shown') return voiceColors[slot] || null;
     return null;
   }
-  // drawQuestionMarks(tick) — the hidden team's last-seen marks (questionmark.js): a red '?' at the
-  // player's last sampled position before they left every shown player's sight, fading over
+  // drawQuestionMarks(tick) — the hidden team's last-seen marks (questionmark.js): a red '?' centred
+  // on the player's last sampled position before they left every shown player's sight, fading over
   // QUESTION_MARK_SECONDS of game time (the engine's tick rate). Drawn only for a slot the tint
-  // marks hidden, so nothing draws while no team is hidden.
+  // marks hidden, so nothing draws while no team is hidden. A mark is cleared at the round start
+  // (prevRoundStartTick) and at the player's death (kills, the same source as the death X).
+  // The glyph takes the death X's size and outline (DEATH_OUTLINE / DEATH_STROKE_W).
   function drawQuestionMarks(tick) {
     if (!teamTintOf || !enemyRangesOf || !store) return;
     const tr = engine.tickRate;
+    const roundStart = prevRoundStartTick(tick, roundStarts);
     for (let slot = 0; slot < store.slots.length; slot++) {
       if (teamTintOfSlot(slot) !== 'hidden') continue;
-      const mark = questionMarkAt(enemyRangesOf(slot, tick), tick, tr);
+      const deathTicks = [];
+      for (const k of kills) {
+        if (slotOfSteam.get(String(k.victim || '')) === slot) deathTicks.push(k.tick);
+      }
+      const mark = questionMarkAt(enemyRangesOf(slot, tick), tick, tr, { roundStart, deathTicks });
       if (!mark) continue;
       // The last sampled position at or before the mark's tick (a death lands the window end
       // on a dead frame; walk back to the last alive sample, bounded).
@@ -4473,11 +4495,19 @@ export function createRenderer(
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
       ctx.save();
       ctx.globalAlpha = mark.alpha;
-      ctx.fillStyle = HIDDEN_TEAM_RED;
       ctx.font = `700 ${QUESTION_MARK_PX}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('?', c.x, c.y - QUESTION_MARK_LIFT_PX);
+      ctx.lineJoin = 'round';
+      // Outline first, then the team-colour stroke, then the fill (the death X's recipe).
+      ctx.strokeStyle = DEATH_OUTLINE;
+      ctx.lineWidth = DEATH_OUTLINE_W;
+      ctx.strokeText('?', c.x, c.y);
+      ctx.strokeStyle = HIDDEN_TEAM_RED;
+      ctx.lineWidth = DEATH_STROKE_W;
+      ctx.strokeText('?', c.x, c.y);
+      ctx.fillStyle = HIDDEN_TEAM_RED;
+      ctx.fillText('?', c.x, c.y);
       ctx.restore();
     }
   }

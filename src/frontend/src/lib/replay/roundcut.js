@@ -107,6 +107,20 @@ export function nextRoundStartTick(tick, roundStarts) {
   return next;
 }
 
+// prevRoundStartTick — the latest round_start at or before the given tick, else
+// null. The start of the round that owns the tick (the round-start cleanup of
+// per-round state, e.g. the question marks).
+export function prevRoundStartTick(tick, roundStarts) {
+  if (!Number.isFinite(tick)) return null;
+  let prev = null;
+  for (const s of roundStarts || []) {
+    if (s && Number.isFinite(s.tick) && s.tick <= tick && (prev === null || s.tick > prev)) {
+      prev = s.tick;
+    }
+  }
+  return prev;
+}
+
 // roundCutTick — THE round-boundary cut for every round-scoped entity
 // (death X, dropped guns/util/kits, dropped C4, lingering smoke/fire): the
 // next round_start strictly after the row, i.e. the end of the post-round
