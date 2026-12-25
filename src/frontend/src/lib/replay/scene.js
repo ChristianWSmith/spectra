@@ -71,6 +71,8 @@ export function createReplayScene({
       // Radar dots and the smart camera use different presence predicates; both
       // are the view's functions, so the renderer never decides them itself.
       renderer.setSlotPresence(inputs.radarPresence);
+      // The team tint (hidden team red, shown team player colour): the same hide source.
+      renderer.setTeamTint(inputs.teamTintOf);
       renderer.setCameraPresence(inputs.playerConnected);
       const [insetL, insetR] = inputs.sideInsets();
       renderer.setSideInsets(insetL, insetR);

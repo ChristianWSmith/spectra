@@ -91,6 +91,7 @@ import { teamNames } from '../teams.js';
 import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
+import { HIDDEN_TEAM_RED } from './teamhide.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -172,6 +173,12 @@ function sideTone() {
 function teamTone() {
   const s = stageTones();
   return { a: s.teamA, b: s.teamB };
+}
+// hexRgbList('#df1c1b') → '223, 28, 27': the 'r, g, b' triplet of a #rrggbb colour (the
+// rgba base the smoke paints with).
+function hexRgbList(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 }
 // rgbaOf('#e05b5b', 0.9) → 'rgba(224, 91, 91, 0.9)': a stage tone at a tint's alpha.
 function rgbaOf(hex, alpha) {
@@ -1547,6 +1554,10 @@ export function createRenderer(
   // changes what the camera frames: a hidden team still pulls the frame
   // exactly as if nothing were hidden. null = every slot counts.
   let cameraPresence = null;
+  // teamTintOf: (slot) => 'hidden' | 'shown' | null — the team tint (composer.js teamTintFor).
+  // null while no team is hidden: every side-coloured draw keeps its side colour. While one is,
+  // the hidden team's draws are HIDDEN_TEAM_RED and the shown team's take the player colour.
+  let teamTintOf = null;
   // sideInsets: CSS px the host paints over the stage's left/right edges
   // (theater mode's floating card columns; setSideInsets). The smart fit
   // runs in the band between them. 0/0 = the full canvas, the default.
@@ -2421,6 +2432,13 @@ export function createRenderer(
     draw();
   }
 
+  // setTeamTint(fn): the team tint (see the teamTintOf declaration) — fn is (slot) => 'hidden' |
+  // 'shown' | null. Read every draw, so a hide toggle is seen on the redraw it triggers.
+  function setTeamTint(fn) {
+    teamTintOf = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
   // setSideInsets(left, right): the CSS px the host covers at the stage's
   // left and right edges (theater mode's floating player-card columns). The
   // smart camera fits and centres in the band they leave open, so a framed
@@ -3174,6 +3192,8 @@ export function createRenderer(
   // unresolvable thrower → SMOKE_GRAY verbatim (the pre-tint color): a
   // side is NEVER guessed. Pure — unit-tested by renderer.test.js.
   function smokeColorRGB(l) {
+    const tinted = tintOfSteam(l.attacker);
+    if (tinted) return hexRgbList(tinted);
     const side = throwerSideAt(l.attacker, l.tick);
     if (side === 'ct') return SMOKE_CT;
     if (side === 't') return SMOKE_T;
@@ -3204,7 +3224,7 @@ export function createRenderer(
       // "spontaneously appearing bot" leak (owner report 2026-11-17).
       if (slotPresence && !slotPresence(slot, tick)) continue;
       const p = store.slots[slot].pos;
-      const color = teamColor(sideAtFrame(slot, frame));
+      const color = sideDrawColor(sideAtFrame(slot, frame), slot);
       // Previous point as SCALARS (the old prev = [x, y] allocated one
       // array per step — ~1,400 per frame): read straight into moveTo.
       let hasPrev = false;
@@ -3676,7 +3696,7 @@ export function createRenderer(
         const verts =
           Array.isArray(pl.verts) && pl.verts.length >= 2 ? pl.verts : [pl.from, pl.to];
         const side = throwerSideAt(pl.from.steamId, pl.from.tick);
-        const team = side === 'ct' || side === 't' ? teamColor(side) : null;
+        const team = tintOfSteam(pl.from.steamId) ?? (side === 'ct' || side === 't' ? teamColor(side) : null);
         // Unknown thrower: amber reads as T, so the colorblind mode uses OTHER_COLOR grey.
         ctx.strokeStyle = team || unknownOrigin(0.4);
         if (team) ctx.globalAlpha = 0.55; // same subtlety as the movement trails
@@ -3782,7 +3802,7 @@ export function createRenderer(
       // floors draws nothing).
       const elev = elevationAt(elevIndex, p.x, p.y, p.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
-      const team = p.side === 'ct' || p.side === 't' ? teamColor(p.side) : null;
+      const team = tintedColor(p.slot) ?? (p.side === 'ct' || p.side === 't' ? teamColor(p.side) : null);
       const img = iconFor('Decoy Grenade');
       const drawn = img ? drawIcon(img, c.x, c.y, NADE_ICON_PX, team || originTone(0.85, p.side)) : false;
       if (!drawn) {
@@ -4343,7 +4363,7 @@ export function createRenderer(
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
       const frame = engine.frameForTick(Math.max(engine.firstTick, k.tick - 1));
       const deadSide = sideAtFrame(slot, frame);
-      const color = teamColor(deadSide);
+      const color = sideDrawColor(deadSide, slot);
       const segs = crossPath(c.x, c.y, DEATH_X_HALF);
       ctx.lineCap = 'round';
       // Colorblind mode: a T death keeps the X inside a small diamond outline (the T body shape),
@@ -4404,11 +4424,39 @@ export function createRenderer(
     return p < 1 ? p : null;
   }
 
-  // tracerColor — the stroke color BOTH tracer kinds share: the resolved
-  // side through the ONE teamColor rule (CT blue / T amber), WHITE when
-  // the side is unknown — a side is NEVER guessed (white is the old
-  // neutral tracer color, not a stand-in for "probably T").
-  function tracerColor(side) {
+  // teamTintOfSlot(slot) — the team tint of a roster slot ('hidden' | 'shown' | null).
+  function teamTintOfSlot(slot) {
+    return teamTintOf ? teamTintOf(slot) : null;
+  }
+  // tintedColor(slot) — the colour a side-coloured draw of this slot takes while a team
+  // is hidden, else null (the side colour applies). The hidden team: HIDDEN_TEAM_RED. The
+  // shown team: the player's colour (voiceColors[slot]); a shown slot with no assigned
+  // colour keeps its side colour.
+  function tintedColor(slot) {
+    const tint = teamTintOfSlot(slot);
+    if (tint === 'hidden') return HIDDEN_TEAM_RED;
+    if (tint === 'shown') return voiceColors[slot] || null;
+    return null;
+  }
+  // tintOfSteam(steamId) — tintedColor for the player with this steamId (null when unresolvable).
+  function tintOfSteam(steamId) {
+    const slot = slotOfSteam.get(String(steamId || ''));
+    return slot == null ? null : tintedColor(slot);
+  }
+  // sideDrawColor(side, slot) — the colour of a side-coloured draw of the player in slot:
+  // the team tint when one applies, else the side's teamColor.
+  function sideDrawColor(side, slot) {
+    return tintedColor(slot) ?? teamColor(side);
+  }
+
+  // tracerColor — the stroke color BOTH tracer kinds share: the shooter's
+  // tint while a team is hidden, else the resolved side through the ONE
+  // teamColor rule (CT blue / T amber), WHITE when the side is unknown — a
+  // side is NEVER guessed (white is the old neutral tracer color, not a
+  // stand-in for "probably T").
+  function tracerColor(side, slot) {
+    const tinted = tintedColor(slot);
+    if (tinted) return tinted;
     return side === 'ct' || side === 't' ? teamColor(side) : TRACER_UNKNOWN;
   }
 
@@ -4513,7 +4561,7 @@ export function createRenderer(
       if (!rays.length) continue;
       ctx.globalAlpha = 1 - p; // MISS fade — 0 exactly at the end point
       const shooterSide = sideAtFrame(slot, f);
-      strokeTracer(a.x, a.y, rays[0][2], rays[0][3], p, tracerColor(shooterSide), shooterSide);
+      strokeTracer(a.x, a.y, rays[0][2], rays[0][3], p, tracerColor(shooterSide, slot), shooterSide);
       ctx.globalAlpha = 1;
     }
   }
@@ -4563,7 +4611,7 @@ export function createRenderer(
       const v = worldToScreen(h.x, h.y, h.z, scr2); // both ends live until strokeTracer
       ctx.globalAlpha = 1; // HIT — no fade, full alpha until arrival
       const throwerSide = throwerSideAt(h.attacker, h.tick);
-      strokeTracer(a.x, a.y, v.x, v.y, p, tracerColor(throwerSide), throwerSide);
+      strokeTracer(a.x, a.y, v.x, v.y, p, tracerColor(throwerSide, slot), throwerSide);
       ctx.globalAlpha = 1;
     }
   }
@@ -4606,7 +4654,7 @@ export function createRenderer(
       const elev = elevationAt(elevIndex, tmp.x, tmp.y, tmp.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const side = sideAtFrame(slot, st.frame);
-      const color = teamColor(side);
+      const color = sideDrawColor(side, slot);
       // Constant radius (DOT_R): a crouching player's dot is the same
       // size as a standing one (the duck flag stays on `tmp` for every
       // other consumer — it only ever shrank the dot here).
@@ -4690,7 +4738,10 @@ export function createRenderer(
           ctx.globalAlpha = 1;
         }
       }
-      haloShape(c.x, c.y, r, voice || 'rgba(255,255,255,0.85)', 1, side);
+      // While a team is hidden the rim is the plain white rim for both teams: the player
+      // colour is the body fill (shown) or the hidden team's red has no player-colour ring.
+      const ringColor = teamTintOfSlot(slot) != null ? null : voice;
+      haloShape(c.x, c.y, r, ringColor || 'rgba(255,255,255,0.85)', 1, side);
 
       // 25 — damage flash: a white pop over the dot plus a red ring
       // that eases outward, purely from the damage tick window (never
@@ -5593,6 +5644,9 @@ export function createRenderer(
       const vs = slotOfSteam.get(String(k.victim || ''));
       const kSide = ks != null && ks < nSlots ? sideAtFrame(ks, frame) : '';
       const vSide = vs != null && vs < nSlots ? sideAtFrame(vs, frame) : '';
+      // The row's colours: the team tint while a team is hidden, else the side's teamColor.
+      const kColor = (ks != null && ks < nSlots ? tintedColor(ks) : null) ?? teamColor(kSide);
+      const vColor = (vs != null && vs < nSlots ? tintedColor(vs) : null) ?? teamColor(vSide);
       const victim = k.victimName || k.victim || '?';
       const img = iconFor(k.weapon); // canonical name → manifest image
       // The indicators: only when the ROW asks for them AND the manifest
@@ -5612,6 +5666,7 @@ export function createRenderer(
       // outlineSide: the box's team color — the KILLER's side normally,
       // overridden for the short glyph rows (see the header comment).
       let outlineSide = kSide;
+      let outlineColor = kColor;
       let cells;
       if (k.bucket === 'disconnect') {
         // Disconnect: the game's disconnect glyph + the LEAVER's name —
@@ -5627,7 +5682,7 @@ export function createRenderer(
         cells = [];
         const dcImg = iconFor('disconnect');
         if (dcImg) cells.push({ img: dcImg }); // same skip-a-missing-glyph rule
-        cells.push({ text: sideTag(kSide, k.attackerName || k.attacker || '?'), fill: teamColor(kSide) });
+        cells.push({ text: sideTag(kSide, k.attackerName || k.attacker || '?'), fill: kColor });
       } else if (k.weapon === 'C4') {
         // Bomb death: NO killer name, NO assister, NO attacker-side
         // flags. Outlined in T ORANGE — the bomb belongs to the T side
@@ -5641,20 +5696,22 @@ export function createRenderer(
         // that conveys nothing at this geometry (it never made the row
         // read as "C4").
         outlineSide = 't';
+        outlineColor = teamColor('t'); // the bomb's T orange: no slot, no tint
         cells = [];
         const c4Img = iconFor('C4');
         if (c4Img) cells.push({ img: c4Img }); // same skip-a-missing-glyph rule
-        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: vColor });
       } else if (!k.attacker || k.attacker === k.victim) {
         // Suicide: world/fall (weapon 'World'), own utility, plain
         // self-kills — the killer IS the victim or does not exist, so
         // there is no killer name and the outline takes the VICTIM's
         // side. (C4 above takes precedence.)
         outlineSide = vSide;
+        outlineColor = vColor;
         cells = [];
         const suicide = iconFor('suicide');
         if (suicide) cells.push({ img: suicide });
-        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: vColor });
       } else {
         const killer = k.attackerName || k.attacker || '?';
         // spec's "killer (+ assister)": the addition FOLLOWS the killer in
@@ -5662,7 +5719,7 @@ export function createRenderer(
         const killerCell = k.assisterName ? `${killer} + ${k.assisterName}` : killer;
         cells = [];
         if (blindImg) cells.push({ img: blindImg }); // before the killer's name
-        cells.push({ text: sideTag(kSide, killerCell), fill: teamColor(kSide) });
+        cells.push({ text: sideTag(kSide, killerCell), fill: kColor });
         if (airborneImg) cells.push({ img: airborneImg }); // after the name
         // no image for this weapon — a simple arrow, never an error
         cells.push(img ? { img } : { text: '→', fill: SECONDARY_TEXT });
@@ -5670,7 +5727,7 @@ export function createRenderer(
         if (smokeImg) cells.push({ img: smokeImg });
         if (wbImg) cells.push({ img: wbImg });
         if (hsImg) cells.push({ img: hsImg }); // after the weapon's flags
-        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: vColor });
       }
       // cellWidth — an image cell reserves its ACTUAL painted width
       // (KILL_FEED_ICON · iconAspect + 2: drawIcon paints the body
@@ -5686,7 +5743,7 @@ export function createRenderer(
         KILL_FEED_INSET * 2 +
         widths.reduce((a, b) => a + b, 0) +
         KILL_FEED_GAP * (cells.length - 1);
-      out.push({ outlineSide, cells, widths, w, x: cssW - KILL_FEED_EDGE - w });
+      out.push({ outlineSide, outlineColor, cells, widths, w, x: cssW - KILL_FEED_EDGE - w });
     }
     ctx.font = prevFont;
     return {
@@ -5705,13 +5762,13 @@ export function createRenderer(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     for (let i = 0; i < feed.rows.length; i++) {
-      const { outlineSide, cells, widths, w, x } = feed.rows[i];
+      const { outlineColor, cells, widths, w, x } = feed.rows[i];
       // oldest at the top, entries on the PITCH (box height + gap) so they
       // read as separate lines instead of one touching stack
       const y = KILL_FEED_EDGE + i * KILL_FEED_PITCH;
 
       // box: the shared dark surface outlined in the row's team color
-      entryBox(x, y, w, KILL_FEED_LH, teamColor(outlineSide));
+      entryBox(x, y, w, KILL_FEED_LH, outlineColor);
 
       let tx = x + KILL_FEED_INSET;
       for (let c = 0; c < cells.length; c++) {
@@ -5791,6 +5848,7 @@ export function createRenderer(
       const frame = engine.frameForTick(Math.max(engine.firstTick, c.tick));
       const slot = slotOfSteam.get(String(c.steamId || ''));
       const side = slot != null && slot < nSlots ? sideAtFrame(slot, frame) : '';
+      const colour = (slot != null && slot < nSlots ? tintedColor(slot) : null) ?? teamColor(side);
       const name = c.name || '?';
       // THE chat display rule on canvas: `name[ tag]: message` — the tag
       // is fmt.chatTag over the row's channel and the ALREADY-resolved
@@ -5839,10 +5897,10 @@ export function createRenderer(
       const y = top + i * KILL_FEED_PITCH;
 
       // box: the shared dark surface outlined in the speaker's color
-      entryBox(KILL_FEED_EDGE, y, w, KILL_FEED_LH, teamColor(side));
+      entryBox(KILL_FEED_EDGE, y, w, KILL_FEED_LH, colour);
 
       let tx = KILL_FEED_EDGE + KILL_FEED_INSET;
-      ctx.fillStyle = teamColor(side);
+      ctx.fillStyle = colour;
       ctx.fillText(head, tx, y + 4);
       tx += headW;
       if (body) {
@@ -6158,6 +6216,7 @@ export function createRenderer(
     setIcons,
     setVoices,
     setSlotPresence,
+    setTeamTint,
     setCameraPresence,
     setSideInsets,
     setFeedFloor,

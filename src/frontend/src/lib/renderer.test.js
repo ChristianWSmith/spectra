@@ -3065,6 +3065,66 @@ test('tracers stroke in the shooter’s side color; an unresolvable side is whit
   r.destroy();
 });
 
+test('team tint: a hidden team draws red, the shown team its player colour, no player-colour rim; no tint keeps the side colours', () => {
+  // Spec (hide-colours): while a team is hidden, the hidden team's side-coloured draws are
+  // #DF1C1B and the shown team's take the player colour (voiceColors[slot]); neither ring is
+  // the player colour. With no team hidden every draw keeps its side colour.
+  headlessGlobals();
+  const data = synthStore(1300, 4);
+  data.slots[3].flags.fill(0);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+      { steamId: '3', name: 'carol', side: 'ct' },
+      { steamId: '4', name: 'dave', side: '' },
+    ],
+  });
+  r.setVoices({ colors: ['#84C8ED', '#009A7D', '#ECDF41', '#DF7D29'] });
+  r.setBullets([
+    { tick: 100, frame: 100, slot: 0, weapon: 'AK-47' }, // hidden team (CT side)
+    { tick: 110, frame: 110, slot: 1, weapon: 'AK-47' }, // shown team (T side)
+  ]);
+  r.resize();
+  r.setCameraMode('free');
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark);
+  };
+  const dashColours = (tick) => {
+    const seq = at(tick);
+    const out = [];
+    for (let i = 0; i < seq.length; i++) {
+      const e = seq[i];
+      if (e.op !== 'lineTo' || e.lineWidth !== 2) continue;
+      if (segLen(seq, i) <= 0) continue;
+      out.push(e.strokeStyle);
+    }
+    return out;
+  };
+  const rimColours = (tick) => at(tick).filter((e) => e.op === 'stroke' && e.lineWidth === 1 && e.strokeStyle === '#009A7D').length;
+  // Control: no tint — the CT dash keeps the CT side colour, the T dash the T colour, and the
+  // player-colour rim is drawn.
+  assert.ok(rimColours(60) > 0, 'control: the player-colour rim draws with no tint');
+  assert.deepEqual(dashColours(100), ['#5aa9e6']);
+  assert.deepEqual(dashColours(110), ['#e6a35a']);
+  // Team hidden on slot 0's side: the hidden team is red, the shown team its player colour.
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : slot === 1 ? 'shown' : null));
+  assert.deepEqual(dashColours(100), ['#DF1C1B'], 'the hidden team’s tracer is red');
+  assert.deepEqual(dashColours(110), ['#009A7D'], 'the shown team’s tracer takes the player colour');
+  assert.equal(rimColours(60), 0, 'no player-colour rim while a team is hidden');
+  // A slot in neither column keeps its side colour.
+  r.setTeamTint(null);
+  assert.deepEqual(dashColours(100), ['#5aa9e6'], 'clearing the tint restores the side colour');
+  r.destroy();
+});
+
 // bulletTops — the bullet tracer's TOP pass in the mask/direction test:
 // the side-colored 2 px nonzero lineTo (alice is CT there — '#5aa9e6';
 // the dark underlay and the zero-length team-colored trail lineTos are

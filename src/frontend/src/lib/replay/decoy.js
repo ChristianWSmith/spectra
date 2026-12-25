@@ -112,7 +112,7 @@ function rowPos(row, key) {
 }
 
 // buildDecoyPlan(rows, rounds, opts) → the plan array
-//   [{landTick, detTick, x, y, z, side, weapon, shots:[{tick}]}]
+//   [{landTick, detTick, x, y, z, side, slot, weapon, shots:[{tick}]}]
 // over the Replay's drawNorm rows (kind 'decoy_activated' + the matching
 // kind 'grenade' detonation, both weapon 'Decoy Grenade'):
 //
@@ -197,6 +197,8 @@ export function buildDecoyPlan(rows, rounds, opts = {}) {
       y: rowPos(land, 'y'),
       z: rowPos(land, 'z'), // the rest position's Z — its radar layer
       side,
+      // The thrower's roster slot (null when unresolvable): the renderer's team tint.
+      slot: slot >= 0 ? slot : null,
       weapon,
       shots,
     });
