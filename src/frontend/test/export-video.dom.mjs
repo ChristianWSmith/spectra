@@ -212,7 +212,7 @@ await sleep();
 check('start round defaults to the first counted round', field('Start round')?.value === '1', field('Start round')?.value);
 check('end round defaults to the last counted round', field('End round')?.value === '4', field('End round')?.value);
 check('the round lists offer only the counted rounds 1..4', field('Start round')?.options.length === 4 && field('End round')?.options.length === 4);
-check('skip freeze defaults on (the On/Off pair, On pressed)', skipBtn('On')?.getAttribute('aria-pressed') === 'true' && skipBtn('Off')?.getAttribute('aria-pressed') === 'false' && !!$('.ev-row').find((r) => r.textContent.includes('Skip freeze time')) && !check1('Skip freeze time'));
+check('skip freeze defaults off (the On/Off pair, Off pressed)', skipBtn('Off')?.getAttribute('aria-pressed') === 'true' && skipBtn('On')?.getAttribute('aria-pressed') === 'false' && !!$('.ev-row').find((r) => r.textContent.includes('Skip freeze time')) && !check1('Skip freeze time'));
 check('player cards default on', check1('Player cards')?.checked === true);
 check('score and feed default on', check1('Score and timer')?.checked === true && check1('Kill feed')?.checked === true);
 check('chat and trails default off', check1('Chat')?.checked === false && check1('Player trails')?.checked === false);
@@ -343,7 +343,7 @@ check('the voice fader is back to 80', volFader('voice')?.value === '80');
 check('guns is unmuted again on reopen', volMute('guns')?.getAttribute('aria-pressed') === 'false');
 check('the drop layers are back to off', check1('Guns')?.checked === false);
 check('the hidden team is shown again', check1('Show Terror on the map')?.checked === true);
-check('skip freeze is back on after a reopen', skipBtn('On')?.getAttribute('aria-pressed') === 'true');
+check('skip freeze is back off after a reopen', skipBtn('Off')?.getAttribute('aria-pressed') === 'true');
 
 // ---------------------------------------------------------------------------
 console.log('G. the X button and Escape close without starting');
@@ -383,7 +383,7 @@ await sleep();
 click(startBtn());
 await sleep();
 const captured = starts()[starts().length - 1];
-check('the default Start payload carries skipFreeze true', captured?.skipFreeze === true);
+check('the default Start payload carries skipFreeze false', captured?.skipFreeze === false);
 check('the default Start payload carries encoderQuality best', captured?.encoderQuality === 'best', String(captured?.encoderQuality));
 showDlg(ROUNDS);
 await sleep();
