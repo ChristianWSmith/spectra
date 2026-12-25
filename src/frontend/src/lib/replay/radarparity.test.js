@@ -18,7 +18,8 @@ registerHooks({
 });
 
 const { exportRadarPresence, teamOfSlot, teamOfPlayers } = await import('./exportHost.js');
-const { radarShowsSlot, opponentsAllDead } = await import('./teamhide.js');
+const { opponentsAllDead } = await import('./teamhide.js');
+const { radarPresenceFor, columnOfSlot } = await import('./composer.js');
 const { rangesForPlayer } = await import('./encounterwindows.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 
@@ -50,19 +51,19 @@ const opponentDead = (slot, tick) => {
   return opponentsAllDead(opposing.map((o) => (!connected(o, tick) ? 'absent' : aliveAt(o, tick) ? 'alive' : 'dead')));
 };
 
-// The live gate, transcribed from Replay.svelte radarPresence (teamHidden is the
-// view's per-column state, 'left' | 'right'). Step 2 replaces this copy with the
-// shared function both sides call.
+// The live gate: the same wiring Replay.svelte uses (radarPresenceFor with the
+// view's per-column teamHidden state as the hide source). The rule is the shared
+// composer function, so the two sides cannot diverge on it.
 function liveRadarPresence(teamHidden) {
-  const columnOfSlot = (slot) => (cardGroups.left.includes(slot) ? 'left' : cardGroups.right.includes(slot) ? 'right' : null);
-  return (slot, tick) => {
-    if (!connected(slot, tick)) return false;
-    const col = columnOfSlot(slot);
-    const hidden = !!col && teamHidden[col];
-    let ranges = null;
-    if (hidden) ranges = enemyRanges(slot, tick);
-    return radarShowsSlot(hidden, ranges, tick, hidden && opponentDead(slot, tick));
-  };
+  return radarPresenceFor({
+    playerConnected: connected,
+    hiddenOf: (slot) => {
+      const col = columnOfSlot(cardGroups, slot);
+      return !!col && teamHidden[col];
+    },
+    enemyRanges,
+    opponentDead,
+  });
 }
 
 const view = { playerConnected: connected, cardGroups, enemyRanges, opponentDead, players, rounds };

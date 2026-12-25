@@ -161,10 +161,18 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
     /setSlotPresence\(radarPresence\)/.test(view),
     `the push must be the radar gate radarPresence, got: ${pushes[0] || 'nothing'}`,
   );
+  // The composition moved to composer.js (radarPresenceFor), the one function
+  // live and export both call; the view passes the card rule and the
+  // opponent-dead thunk into it, and the hidden-team gate is radarShowsSlot there.
   assert.ok(
-    /function radarPresence\(slot, tick\) \{\s*if \(!playerConnected\(slot, tick\)\) return false;/.test(view) &&
-      /return radarShowsSlot\(hidden, ranges, tick, hidden && opponentDeadAt\(slot, tick\)\);/.test(view),
-    'radarPresence must compose the card rule (playerConnected) with radarShowsSlot (the hidden-team gate, with the opponent-dead override)',
+    /const radarPresence = radarPresenceFor\(\{\s*playerConnected: \(slot, tick\) => playerConnected\(slot, tick\),/.test(view) &&
+      /opponentDead: \(slot, tick\) => opponentDeadAt\(slot, tick\),/.test(view),
+    'radarPresence must be the shared radarPresenceFor over the card rule (playerConnected) and the opponent-dead override (opponentDeadAt)',
+  );
+  const composer = readFileSync(fileURLToPath(new URL('./replay/composer.js', import.meta.url)), 'utf8');
+  assert.ok(
+    /if \(!playerConnected\(slot, tick\)\) return false;\s*if \(!hiddenOf\(slot\)\) return true;\s*return radarShowsSlot\(true, enemyRanges\(slot, tick\), tick, opponentDead\(slot, tick\) === true\);/.test(composer),
+    'radarPresenceFor must compose the card rule with radarShowsSlot (the hidden-team gate, with the opponent-dead override)',
   );
   assert.ok(
     /return presentAt\(connIndex, players, slot, tick, sideAtCoverage\)/.test(view),

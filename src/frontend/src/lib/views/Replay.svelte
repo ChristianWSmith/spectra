@@ -40,7 +40,8 @@
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { loadAnalysisStream, refreshAnalysisStream, windowRows, teamRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
-  import { radarShowsSlot, opponentsAllDead } from '../replay/teamhide.js';
+  import { opponentsAllDead } from '../replay/teamhide.js';
+  import { radarPresenceFor, columnOfSlot as columnOf, teamOfSlot } from '../replay/composer.js';
   import { contentNoticeText } from '../content.js';
   import { loadMapNotice } from '../components/mapxform.js';
   import {
@@ -1321,10 +1322,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       cardIcons: iconMap,
       // The export's radar gate for a hidden team: the enemy-visibility ranges of
       // the slot's player at the tick (the live radarPresence reads the same).
-      enemyRanges: (slot, tick) => {
-        const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
-        return sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
-      },
+      enemyRanges: enemyRangesAt,
       // The opponent-dead override (radarPresence reads the same rule).
       opponentDead: opponentDeadAt,
     };
@@ -1338,7 +1336,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         steamId: p && p.steamId != null ? String(p.steamId) : '',
         name: (p && p.name) || `slot ${slot}`,
         color: p ? p.color ?? null : null,
-        team: cardGroups.left.includes(slot) ? 'ct' : cardGroups.right.includes(slot) ? 't' : null,
+        team: teamOfSlot(cardGroups)(slot),
       }))
       .filter((r) => r.steamId),
   );
@@ -1792,9 +1790,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // (the default) is exactly playerConnected. Read live, so a toggle or a
   // late enemyVis load only needs pushRadarPresence() to redraw.
   function columnOfSlot(slot) {
-    if (cardGroups.left.includes(slot)) return 'left';
-    if (cardGroups.right.includes(slot)) return 'right';
-    return null;
+    return columnOf(cardGroups, slot);
   }
   // opponentDeadAt(slot, tick) — the opponent-dead override for a hidden team's
   // player: true when every sampled, connected player of the OPPOSING column is
@@ -1832,17 +1828,24 @@ import { copyText as copyClipboard } from '../clipboard.js';
     });
     return opponentsAllDead(states);
   }
-  function radarPresence(slot, tick) {
-    if (!playerConnected(slot, tick)) return false;
-    const col = columnOfSlot(slot);
-    const hidden = !!col && teamHidden[col];
-    let ranges = null;
-    if (hidden) {
-      const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
-      ranges = sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
-    }
-    return radarShowsSlot(hidden, ranges, tick, hidden && opponentDeadAt(slot, tick));
+  // enemyRangesAt(slot, tick) — the slot's enemy-visibility ranges in the
+  // current round at the tick (the radar gate and the export read the same).
+  function enemyRangesAt(slot, tick) {
+    const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
+    return sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
   }
+  // radarPresence: the shared radar gate (composer.js radarPresenceFor). The
+  // live hide is the view's per-column teamHidden state; everything else is the
+  // view's own rule, the same thunks the export receives in its view inputs.
+  const radarPresence = radarPresenceFor({
+    playerConnected: (slot, tick) => playerConnected(slot, tick),
+    hiddenOf: (slot) => {
+      const col = columnOfSlot(slot);
+      return !!col && teamHidden[col];
+    },
+    enemyRanges: (slot, tick) => enemyRangesAt(slot, tick),
+    opponentDead: (slot, tick) => opponentDeadAt(slot, tick),
+  });
   function pushRadarPresence() {
     renderer?.setSlotPresence(radarPresence);
   }

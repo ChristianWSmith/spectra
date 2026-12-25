@@ -36,7 +36,11 @@ import {
   EXPORT_VOLUME_DEFAULT,
   playerVoiceMuted,
 } from './exportSettings.js';
-import { radarShowsSlot } from './teamhide.js';
+import { radarPresenceFor, teamOfSlot, teamOfPlayers } from './composer.js';
+
+// The team/column mapping lives in composer.js; re-exported for the callers that
+// import it from here.
+export { teamOfSlot, teamOfPlayers };
 import { freezeWindows } from '../rounds.js';
 import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
@@ -92,35 +96,25 @@ export async function loadExportCardIcons() {
   return { icons, fallbacks };
 }
 
-// teamOfSlot(cardGroups) → (slot) => 'ct' | 't' | null, the live column rule:
-// the left card column is the CT side, the right column the T side.
-export function teamOfSlot(cardGroups) {
-  const left = (cardGroups && cardGroups.left) || [];
-  const right = (cardGroups && cardGroups.right) || [];
-  return (slot) => (left.includes(slot) ? 'ct' : right.includes(slot) ? 't' : null);
-}
-
-// The map gate for an export: the live radar rule (Replay.svelte radarPresence)
-// evaluated from the export settings. A hidden team's players are drawn while
-// an enemy can see them (their enemy-visibility ranges cover the tick), or while
-// no opposing player is alive (viewInputs.opponentDead, the same override).
-// The card presence rule (playerConnected) is the base, as in the live view.
+// The map gate for an export: the shared radar gate (composer.js radarPresenceFor),
+// fed the export's hide source. A hidden team is settings.visibility.teams[team]
+// === false, where the live view reads its per-column teamHidden state. The
+// enemy ranges and the opponent-dead override are the view's own thunks
+// (viewInputs.enemyRanges, viewInputs.opponentDead), the same as live.
 export function exportRadarPresence(settings, viewInputs) {
   const vi = viewInputs || {};
   const connected = typeof vi.playerConnected === 'function' ? vi.playerConnected : () => true;
   const teamOf = teamOfSlot(vi.cardGroups);
   const teams = (settings.visibility && settings.visibility.teams) || {};
-  return (slot, tick) => {
-    if (!connected(slot, tick)) return false;
-    const team = teamOf(slot);
-    const hidden = !!team && teams[team] === false;
-    if (!hidden) return true;
-    const ranges = typeof vi.enemyRanges === 'function' ? vi.enemyRanges(slot, tick) : [];
-    // The opponent-dead override, the same input the live radarPresence reads
-    // (Replay.svelte opponentDeadAt): every sampled opposing player is dead.
-    const od = typeof vi.opponentDead === 'function' ? vi.opponentDead(slot, tick) === true : false;
-    return radarShowsSlot(true, ranges, tick, od);
-  };
+  return radarPresenceFor({
+    playerConnected: connected,
+    hiddenOf: (slot) => {
+      const team = teamOf(slot);
+      return !!team && teams[team] === false;
+    },
+    enemyRanges: (slot, tick) => (typeof vi.enemyRanges === 'function' ? vi.enemyRanges(slot, tick) : []),
+    opponentDead: (slot, tick) => (typeof vi.opponentDead === 'function' ? vi.opponentDead(slot, tick) : false),
+  });
 }
 
 // The renderer inputs for an export. Camera (always smart), overlays and
@@ -224,19 +218,6 @@ export function projectionFor(renderer, size) {
 function defaultReadCssVar(name) {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
   return getComputedStyle(document.documentElement).getPropertyValue(name);
-}
-
-// teamOfPlayers(players, cardGroups) → Map steamId -> 'ct' | 't', from the live
-// card columns (slots). A player in neither column has no team.
-export function teamOfPlayers(players, cardGroups) {
-  const teamOf = teamOfSlot(cardGroups);
-  const out = new Map();
-  (players || []).forEach((p, slot) => {
-    const sid = rosterSteamIds([p])[0];
-    const team = teamOf(slot);
-    if (sid && team) out.set(sid, team);
-  });
-  return out;
 }
 
 // exportDefaultName(settings, matchId) — the save dialog's suggested file name.
