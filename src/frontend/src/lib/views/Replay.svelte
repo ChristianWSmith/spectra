@@ -3918,10 +3918,21 @@ import { copyText as copyClipboard } from '../clipboard.js';
     const insetOf = (col) => (col ? col.offsetWidth + 2 * THEATER_CARD_EDGE : 0);
     return [insetOf(cols[0]), insetOf(cols[cols.length - 1])];
   }
+  // The kill feed's floor: the stage y of the right-hand card column's top, so
+  // the feed draws only the rows that end above the cards. null (no floor)
+  // outside theater or when the right column is not rendered.
+  function measureFeedFloor() {
+    if (!theater || !bodyEl || !canvasEl) return null;
+    const cols = [...bodyEl.children].filter((c) => c.classList.contains('tc-col'));
+    const right = cols[cols.length - 1];
+    if (!right || !right.offsetWidth) return null; // not rendered (display: none)
+    return right.getBoundingClientRect().top - canvasEl.getBoundingClientRect().top;
+  }
   function syncSideInsets() {
     if (!renderer) return;
     const [insetL, insetR] = measureSideInsets();
     renderer.setSideInsets(insetL, insetR);
+    renderer.setFeedFloor(measureFeedFloor());
   }
   // Re-measure whenever theater, the card mount (active) or the columns'
   // own widths change; the observer only exists while theater is on.
@@ -3937,6 +3948,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
     for (const col of body.children) {
       if (col.classList.contains('tc-col')) cardObs.observe(col);
     }
+    // The body too: a stage resize moves the column's top without resizing it.
+    cardObs.observe(body);
     return () => cardObs.disconnect();
   });
 
