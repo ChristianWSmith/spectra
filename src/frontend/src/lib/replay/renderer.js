@@ -1396,6 +1396,15 @@ export function hudTeamSlots(leftSide, rightSide) {
   return { ct, t: ct === 'a' ? 'b' : 'a' };
 }
 
+// hudSideOfTeam — the side ('ct' | 't') a team holds at the playhead, read from hudTeamSlots'
+// map. The score line's LEFT block is always team 'a' (the left card column) and its RIGHT block
+// always team 'b', so the score line, the flanks and the name colours are keyed by the team and
+// look its side up here; they never follow the side's screen slot, so nothing swaps at halftime.
+export function hudSideOfTeam(slots, team) {
+  const s = slots || { ct: 'a', t: 'b' };
+  return s.ct === team ? 'ct' : 't';
+}
+
 // defaultPanel — one radar PANEL (see the panels state in
 // createRenderer): the default layer with no Z band (indicators come
 // from the learned elevation data only — a panel never carries thresholds) and
@@ -5440,10 +5449,10 @@ export function createRenderer(
   // playhead (see hudAliveCounts).
   function hudAliveFlank(bh) {
     const counts = hudAliveCounts();
-    // The LEFT card column is always team 'a' (the team that finished CT,
-    // hudTeamSlots); it is on CT when the ct slot holds 'a'. The left box
-    // shows that column's CURRENT side's count and tone; the right box the other.
-    const leftSide = (hud.teamSlots || { ct: 'a' }).ct === 'a' ? 'ct' : 't';
+    // The LEFT card column is always team 'a' (the team that finished CT);
+    // hudSideOfTeam gives the side it holds now. The left box shows that
+    // column's CURRENT side's count and tone; the right box the other.
+    const leftSide = hudSideOfTeam(hud.teamSlots, 'a');
     const rightSide = leftSide === 'ct' ? 't' : 'ct';
     const font = `bold ${Math.round(bh * 0.8)}px "Noto Sans Mono", monospace`;
     return {
@@ -5522,11 +5531,13 @@ export function createRenderer(
 
     // top-center: team score + round clock, centered on the stage (only
     // once a view supplied the HUD payload — without it there is no
-    // score line). The payload's teamNames are ALREADY paired to the
-    // columns at the playhead (hudFor → hudTeamNames), and teamSlots says
-    // which team (team-a / team-b) each slot holds, so the renderer colours
-    // each name by its TEAM (R5), never by the side; the neutral Team 1 /
-    // Team 2 is the empty-name fallback (teams.js teamNames), with the score + separator between them in
+    // score line). The payload's teamNames and score are keyed by the
+    // side each team holds at the playhead (hudFor → hudTeamNames), and
+    // teamSlots says which side team-a / team-b hold. The score line's
+    // LEFT block is team-a (the left card column) and its RIGHT block
+    // team-b, whichever side they are on, so the blocks never swap at
+    // halftime; the neutral Team 1 / Team 2 is the empty-name fallback
+    // (teams.js teamNames), with the score + separator between them in
     // white, SCORE-ANCHORED (scoreAnchor): the score segment sits
     // dead-center of the box and unequal names pad the shorter side, so
     // the score never drifts off the box's center. The clock line keeps
@@ -5539,21 +5550,27 @@ export function createRenderer(
         const slots = hud.teamSlots || { ct: 'a', t: 'b' };
         const fallback = teamNames();
         const tone = teamTone();
+        // The LEFT block is team 'a' (the left card column) and the RIGHT block team 'b', at every
+        // frame, halftime included. Each block's name and score come from the team's current side
+        // (hudSideOfTeam); the payload stays keyed by side.
+        const leftSide = hudSideOfTeam(slots, 'a');
+        const rightSide = hudSideOfTeam(slots, 'b');
         // The hidden-team rule (teams.js teamIdentityRole): while a team is hidden (hud.hiddenFinalSide),
-        // the hidden team's name is HIDDEN_TEAM_RED and the shown team's takes the side colour of its slot.
+        // the hidden team's name is HIDDEN_TEAM_RED and the shown team's takes the side colour of the
+        // side it holds now. Otherwise the team's identity colour.
         const hidden = hud.hiddenFinalSide || '';
-        const nameColor = (slot) => {
-          const role = teamIdentityRole(slots[slot] === 'a' ? 'ct' : 't', hidden);
+        const nameColor = (team) => {
+          const role = teamIdentityRole(team === 'a' ? 'ct' : 't', hidden);
           if (role === 'hidden') return HIDDEN_TEAM_RED;
-          if (role === 'shown') return sideTone()[slot];
-          return tone[slots[slot]];
+          if (role === 'shown') return sideTone()[hudSideOfTeam(slots, team)];
+          return tone[team];
         };
         top.push({
           scoreAnchor: true, // center the SCORE segment, not the block
           segs: [
-            { text: tn.ct || (slots.ct === 'b' ? fallback.t : fallback.ct), color: nameColor('ct') },
-            { text: ` ${hud.score.ct} – ${hud.score.t} `, color: '#ffffff' },
-            { text: tn.t || (slots.t === 'b' ? fallback.t : fallback.ct), color: nameColor('t') },
+            { text: tn[leftSide] || fallback.ct, color: nameColor('a') },
+            { text: ` ${hud.score[leftSide]} – ${hud.score[rightSide]} `, color: '#ffffff' },
+            { text: tn[rightSide] || fallback.t, color: nameColor('b') },
           ],
         });
       }
