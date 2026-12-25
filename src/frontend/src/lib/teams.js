@@ -120,6 +120,52 @@ export function sideClassOf(side) {
   return side === 'ct' ? 'side-ct' : side === 't' ? 'side-t' : '';
 }
 
+// --- Hidden-team colour rule (owner rule) ------------------------------------
+// While a team is hidden, every team-coloured surface follows it: the HIDDEN team
+// is red (the `team-hidden` class, --team-hidden = HIDDEN_TEAM_RED), the SHOWN team
+// takes the colour of the side it is on, and a side colour the hidden team
+// occupies turns red. With no team hidden nothing changes. The hidden team is named
+// by its FINAL side ('ct' | 't' | ''): team identity is stable across halftime,
+// the side it holds is not. An unknown input gives '' (never a guessed colour).
+
+// hiddenFinalSideOf(finalSide, tint) → the hidden team's final side, read from a
+// column's card tint ('hidden' = this column's team is hidden, 'shown' = the other
+// team is, null = nothing hidden).
+export function hiddenFinalSideOf(finalSide, tint) {
+  if (finalSide !== 'ct' && finalSide !== 't') return '';
+  if (tint === 'hidden') return finalSide;
+  if (tint === 'shown') return finalSide === 'ct' ? 't' : 'ct';
+  return '';
+}
+
+// teamIdentityRole(finalSide, hiddenFinalSide) → the colour role of a TEAM-identity
+// surface: 'hidden' (this team is the hidden one: red), 'shown' (the other team: it
+// takes the side colour of the side it is on), or '' (nothing hidden / unknown).
+export function teamIdentityRole(finalSide, hiddenFinalSide) {
+  if (finalSide !== 'ct' && finalSide !== 't') return '';
+  if (hiddenFinalSide !== 'ct' && hiddenFinalSide !== 't') return '';
+  return finalSide === hiddenFinalSide ? 'hidden' : 'shown';
+}
+
+// sideRole(side, hiddenSide) → the colour role of a SIDE surface: 'hidden' when the
+// side is occupied by the hidden team (hiddenSide = the side the hidden team holds
+// in that surface's context, '' when unknown or nothing is hidden), 'side' for the
+// side's own colour, '' for an unknown side.
+export function sideRole(side, hiddenSide) {
+  if (side !== 'ct' && side !== 't') return '';
+  return hiddenSide === side ? 'hidden' : 'side';
+}
+
+// teamNameClass(finalSide, side, hiddenFinalSide) → the text colour class of a team
+// name: 'team-hidden' for the hidden team, the side class of the side the shown team
+// is on (side = its CURRENT side), else the team identity class (teamClass).
+export function teamNameClass(finalSide, side, hiddenFinalSide) {
+  const role = teamIdentityRole(finalSide, hiddenFinalSide);
+  if (role === 'hidden') return 'team-hidden';
+  if (role === 'shown') return sideClassOf(side);
+  return teamClass(finalSide);
+}
+
 // roundCutClasses is THE class set of a round button cut corner to corner
 // (the shared .rcut look in public/style.css, used by the replay/match round
 // ribbon, the Economy curve strip and the Utility chart ribbons): the
@@ -130,10 +176,16 @@ export function sideClassOf(side) {
 // winnerSide ('ct' | 't' | '') and winnerTeamSide (the winning team's final side,
 // from the stored rounds.winner_team / round_player_sides.team, '' when unknown). An unknown half
 // gets no class, so the CSS paints it neutral: never a guessed colour.
-export function roundCutClasses(winnerSide, winnerTeamSide) {
-  const team = teamClass(winnerTeamSide);
-  const side = sideClassOf(winnerSide);
-  return ['rcut', team && 'rcut-' + team, side && 'rcut-' + side].filter(Boolean).join(' ');
+// hiddenFinalSide (optional, the hidden-team rule above): with a team hidden, the team half is
+// rcut-team-hidden (red) or rcut-team-shown (the side fill of the winner's side, which the shown
+// team played), and the side half is rcut-side-hidden (red) only when the hidden team won the round.
+export function roundCutClasses(winnerSide, winnerTeamSide, hiddenFinalSide = '') {
+  const teamRole = teamIdentityRole(winnerTeamSide, hiddenFinalSide);
+  const sideHere = hiddenFinalSide && winnerTeamSide === hiddenFinalSide ? winnerSide : '';
+  const team =
+    teamRole === 'hidden' ? 'rcut-team-hidden' : teamRole === 'shown' ? 'rcut-team-shown' : teamClass(winnerTeamSide) && 'rcut-' + teamClass(winnerTeamSide);
+  const side = sideRole(winnerSide, sideHere) === 'hidden' ? 'rcut-side-hidden' : sideClassOf(winnerSide) && 'rcut-' + sideClassOf(winnerSide);
+  return ['rcut', team, side].filter(Boolean).join(' ');
 }
 
 // playerSideAt resolves the SIDE a player held in one round — 'ct' | 't', or ''

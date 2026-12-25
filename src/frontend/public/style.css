@@ -111,6 +111,9 @@
   --t-fill: #e6a35a;
   --team-a-fill: #94cd2b;
   --team-b-fill: #ef3cb3;
+  /* The hidden team's identity colour while a team is hidden (owner rule; the same red as the
+     hidden card, playercolor.js HIDDEN_TEAM_RED). Not swapped by colorblind mode: it is not a team colour. */
+  --team-hidden: #DF1C1B;
   --on-fill: #111111;
   --success: #4caf7d;
   --danger: #ee6e6e; /* destructive red; 5.0:1 on the chip fill, 6.0:1 on the panel (was #e05b5b, 4.1:1 on the chip) */
@@ -297,6 +300,11 @@ textarea.mono {
 
 :root .team-b {
   color: var(--team-b);
+}
+
+/* The hidden team's name (teams.js teamNameClass, while a team is hidden): red. */
+:root .team-hidden {
+  color: var(--team-hidden);
 }
 
 /* Side colors: the side itself (side chips, side columns, bars). Player and
@@ -2148,7 +2156,7 @@ button.rcut {
   color: var(--text);
 }
 
-button.rcut:is(.rcut-team-a, .rcut-team-b, .rcut-side-ct, .rcut-side-t) {
+button.rcut:is(.rcut-team-a, .rcut-team-b, .rcut-team-hidden, .rcut-team-shown, .rcut-side-ct, .rcut-side-t, .rcut-side-hidden) {
   --rcut-unknown: #c4c8cf;
   color: var(--on-fill);
 }
@@ -2167,6 +2175,24 @@ button.rcut.rcut-side-ct {
 
 button.rcut.rcut-side-t {
   --rcut-side: var(--t-fill);
+}
+
+/* The hidden-team rule (teams.js roundCutClasses): the hidden team's team half is red; the shown
+   team's team half takes the side fill of the side it won on (the same class as the side half). */
+button.rcut.rcut-team-hidden {
+  --rcut-team: var(--team-hidden);
+}
+
+button.rcut.rcut-team-shown.rcut-side-ct {
+  --rcut-team: var(--ct-fill);
+}
+
+button.rcut.rcut-team-shown.rcut-side-t {
+  --rcut-team: var(--t-fill);
+}
+
+button.rcut.rcut-side-hidden {
+  --rcut-side: var(--team-hidden);
 }
 
 /* The current round: a thicker accent ring and a bold number, so the playhead's round reads on any cut. */

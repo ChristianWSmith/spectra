@@ -407,3 +407,22 @@ test('cardColumnTop is the top the columns are painted at (the feed floor)', () 
   assert.equal(cardColumnTop(layout, size.cssH), geo.left.y);
   assert.equal(cardColumnTop(layout, size.cssH), geo.right.y);
 });
+
+// The hidden-team rule on the team name (teams.js teamIdentityRole): the hidden team's name is red,
+// the shown team's name takes the side colour of the side it is on; nothing hidden keeps the team colour.
+test('the team name follows the hidden-team rule: hidden red, shown in its side colour, else the team colour', () => {
+  const firstNameFill = (tint) => {
+    const layout = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: 'AK-47', money: 0, inventory: [] }, null);
+    layout.left.tint = tint;
+    const { c } = recordingContext();
+    let first = null;
+    c.fillText = () => {
+      if (first === null) first = c.fillStyle;
+    };
+    paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+    return first;
+  };
+  assert.equal(firstNameFill(null), TOKENS.teamA, 'no team hidden: the team identity colour, as before');
+  assert.equal(firstNameFill('hidden'), '#DF1C1B', 'the hidden team is red');
+  assert.equal(firstNameFill('shown'), TOKENS.ct, 'the shown team takes the side colour of the side it is on (this layout column is on CT)');
+});

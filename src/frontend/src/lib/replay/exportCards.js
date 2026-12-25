@@ -23,6 +23,7 @@ import { createLiveStatsCursor, liveStatsIncremental } from './livestats.js';
 import { armorChip, adrText, ammoText, carriesC4, heldItemOf, hpBand, hpPct, mainAmmoText, mainOf, moneyText, statsPending, statsText, utilityOf, weaponName } from './playercard.js';
 import { DASH } from '../fmt.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
+import { hiddenFinalSideOf, teamIdentityRole } from '../teams.js';
 import * as S from '../strings/index.js';
 
 // --- Geometry (CSS px at dpr 1: the export renders at the export size) -------
@@ -158,6 +159,8 @@ export function createExportCardSource(opts) {
         teamName: (teamNames && teamNames[col]) || '',
         finalSide,
         side: sideOfColumn(teamKey, frame),
+        // The column's team tint (every slot of a column is the same team): the team name's colour follows it.
+        tint: teamTintOf && slots && slots.length ? teamTintOf(slots[0]) : null,
         cards: cardListFor(slots || [], col, ctx).map(({ slot, ...props }) => ({
           ...props,
           icons: opts.cardIcons || null,
@@ -286,10 +289,20 @@ function paintColumn(c, col, g, tokens, opts) {
   c.font = `600 ${TEAM_NAME_PX}px ${tokens.font}`;
   c.textBaseline = 'middle';
   c.textAlign = 'left';
-  c.fillStyle = col.finalSide === 'ct' ? tokens.teamA : col.finalSide === 't' ? tokens.teamB : tokens.muted;
+  c.fillStyle = teamNameColour(col, tokens);
   c.fillText(fitText(c, col.teamName || '', g.head.w), g.head.x, g.head.y + g.head.h / 2);
   c.restore();
   col.cards.forEach((card, i) => paintCard(c, card, g.cards[i], col.side, tokens, opts));
+}
+
+// teamNameColour(col, tokens): the hidden-team rule (teams.js teamIdentityRole, the live TeamColumn and
+// the canvas score line too). No team hidden: the team identity colour, as before. The hidden team:
+// HIDDEN_TEAM_RED. The shown team: the side colour of the side it is on at this frame.
+function teamNameColour(col, tokens) {
+  const role = teamIdentityRole(col.finalSide, hiddenFinalSideOf(col.finalSide, col.tint));
+  if (role === 'hidden') return HIDDEN_TEAM_RED;
+  if (role === 'shown') return col.side === 'ct' ? tokens.ct : col.side === 't' ? tokens.t : tokens.muted;
+  return col.finalSide === 'ct' ? tokens.teamA : col.finalSide === 't' ? tokens.teamB : tokens.muted;
 }
 
 // fitText(c, text, maxW): the text, ellipsised with "…" to fit (the .pc-name

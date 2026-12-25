@@ -87,7 +87,7 @@ import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } f
 // fmt.js itself; the renderer no longer owns any clock text.
 import { chatTag } from '../fmt.js';
 import { chartToken, onChartThemeChange } from '../chartcolors.js';
-import { teamNames } from '../teams.js';
+import { teamNames, teamIdentityRole } from '../teams.js';
 import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
@@ -5539,12 +5539,21 @@ export function createRenderer(
         const slots = hud.teamSlots || { ct: 'a', t: 'b' };
         const fallback = teamNames();
         const tone = teamTone();
+        // The hidden-team rule (teams.js teamIdentityRole): while a team is hidden (hud.hiddenFinalSide),
+        // the hidden team's name is HIDDEN_TEAM_RED and the shown team's takes the side colour of its slot.
+        const hidden = hud.hiddenFinalSide || '';
+        const nameColor = (slot) => {
+          const role = teamIdentityRole(slots[slot] === 'a' ? 'ct' : 't', hidden);
+          if (role === 'hidden') return HIDDEN_TEAM_RED;
+          if (role === 'shown') return sideTone()[slot];
+          return tone[slots[slot]];
+        };
         top.push({
           scoreAnchor: true, // center the SCORE segment, not the block
           segs: [
-            { text: tn.ct || (slots.ct === 'b' ? fallback.t : fallback.ct), color: tone[slots.ct] },
+            { text: tn.ct || (slots.ct === 'b' ? fallback.t : fallback.ct), color: nameColor('ct') },
             { text: ` ${hud.score.ct} – ${hud.score.t} `, color: '#ffffff' },
-            { text: tn.t || (slots.t === 'b' ? fallback.t : fallback.ct), color: tone[slots.t] },
+            { text: tn.t || (slots.t === 'b' ? fallback.t : fallback.ct), color: nameColor('t') },
           ],
         });
       }
