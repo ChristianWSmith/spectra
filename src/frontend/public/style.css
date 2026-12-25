@@ -2542,9 +2542,19 @@ button.rcut.rcut-side-t {
 /* Player-card columns (spec 19): the two TeamColumns hold their card
    width — flex slack belongs to the stage, never to the cards (their
    fixed-width cells would otherwise overflow into their neighbours when
-   the window tightens). */
+   the window tightens).
+
+   Each column is its own stacking context above the stage, on BOTH sides,
+   in every layout. The stage is a positioned sibling (z auto) that comes
+   AFTER the left column in the DOM, so an unlayered left column would lose
+   to it, and any opacity or transform inside a card (a dead card's dim
+   makes one) traps that card's fixed popovers in a context that paints
+   beneath the canvas. A z-index on the column lifts the whole column,
+   popovers included, above the stage, whatever its DOM position. */
 .replay-body > .tc-col {
   flex: 0 0 auto;
+  position: relative;
+  z-index: 3;
 }
 
 /* Theater mode (.replay-view.theater, set by Replay while theater is on):
@@ -2563,8 +2573,10 @@ button.rcut.rcut-side-t {
 
 .replay-view.theater .replay-body > .tc-col {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  /* Centred by the flex static position, NOT a transform: a transform makes
+     the column the containing block of its fixed volume popovers, which
+     then sit in the column's overflow box and get clipped by it. */
+  align-self: center;
   max-height: calc(100% - 16px);
   overflow-y: auto;
   z-index: 3;
