@@ -234,6 +234,40 @@ test('extractAllAssets: a failing kind is aggregated, the rest still reported', 
   assert.equal(out.error, 'map data: de_mirage: decode failed; icons: VPK unreadable.');
 });
 
+test('extractAllAssets: a zero-map run (map steps skipped) is not an error', async () => {
+  bindings.resetCalls();
+  const skipped = (name) => ({ ...step(name), skipped: true });
+  bindings.handlers.ExtractAll = () => report([
+    skipped('map packs'),
+    skipped('render geometry'),
+    step('icons', 120),
+    step('sounds', 45),
+    step('weapons', 62),
+  ]);
+
+  const out = await assets.extractAllAssets({ dir: '' });
+
+  // No maps selected is a choice: the map kind is neither failed nor "nothing extracted".
+  assert.equal(out.error, '');
+  assert.equal(out.msg, 'CS2 data read.');
+});
+
+test('extractAllAssets: an unselected map kind with no skip flag still reports nothing extracted', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => report([
+    step('map packs', 0),
+    step('render geometry', 0),
+    step('icons', 120),
+    step('sounds', 45),
+    step('weapons', 62),
+  ]);
+
+  const out = await assets.extractAllAssets({ dir: '' });
+
+  assert.equal(out.msg, '');
+  assert.equal(out.error, 'map data: nothing extracted.');
+});
+
 test('extractAllAssets: sight-line failures fail the map data kind', async () => {
   bindings.resetCalls();
   bindings.handlers.ExtractAll = () => report([

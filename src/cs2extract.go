@@ -56,6 +56,9 @@ type extractStep struct {
 	// Notes are non-failing findings: a pool-only map that could not be
 	// extracted, or an Active Duty map the install does not have (skipped).
 	Notes []string `json:"notes,omitempty"`
+	// Skipped marks a step that had nothing to do by choice, not by failure: the
+	// map steps of a run with no maps selected. It is never set with Errors.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // extractReport is the outcome of runCS2Extraction, one entry per step in
@@ -327,6 +330,11 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 		if !fresh[m] {
 			packs.Notes = append(packs.Notes, fmt.Sprintf("%s: not re-extracted from the install; previous data kept", m))
 		}
+	}
+	// No maps selected is a choice, not a gap: both map steps are skipped, so the
+	// run's other steps (icons, sounds, weapons) decide its outcome.
+	if len(sel.Selected) == 0 && len(packs.Errors) == 0 && len(render.Errors) == 0 {
+		packs.Skipped, render.Skipped = true, true
 	}
 	return packs, render
 }

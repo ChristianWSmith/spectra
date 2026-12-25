@@ -264,6 +264,8 @@ type ExtractStepOutcome struct {
 	Items  []string `json:"items"`
 	Errors []string `json:"errors"`
 	Notes  []string `json:"notes,omitempty"`
+	// Skipped marks a map step of a run with no maps selected (not a failure).
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // ExtractAll runs the whole CS2 extraction in one call: the app's single
