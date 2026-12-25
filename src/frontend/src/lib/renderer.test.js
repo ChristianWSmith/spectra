@@ -1386,21 +1386,22 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
   mark = canvas.log.length;
   engine.seekTick(320); // 0.31 s after the molotov (det 0.6 s window)
   r.draw();
+  // alice (the thrower, slot 0) is CT → the CT team colour (#5aa9e6), no team hidden.
   assert.ok(
-    since(mark).some((e) => e.op === 'fill' && e.fillStyle === 'rgba(235, 70, 55, 0.3)'),
-    'the lingering fire area reads RED (was orange)',
+    since(mark).some((e) => e.op === 'fill' && e.fillStyle === 'rgba(90, 169, 230, 0.3)'),
+    'the lingering fire area takes the thrower’s team colour (CT)',
   );
   assert.ok(
-    since(mark).some((e) => e.op === 'stroke' && e.strokeStyle === 'rgba(245, 90, 70, 0.55)'),
-    'the lingering fire outline reads RED (was orange)',
+    since(mark).some((e) => e.op === 'stroke' && e.strokeStyle === 'rgba(90, 169, 230, 0.55)'),
+    'the lingering fire outline takes the thrower’s team colour (CT)',
   );
   assert.ok(
-    since(mark).some((e) => e.op === 'stroke' && String(e.strokeStyle).startsWith('rgba(240, 75, 60')),
-    'the fire detonation ring is RED (was orange)',
+    since(mark).some((e) => e.op === 'stroke' && String(e.strokeStyle).startsWith('rgba(90, 169, 230')),
+    'the fire detonation ring takes the thrower’s team colour (CT)',
   );
   assert.ok(
-    since(mark).some((e) => e.op === 'fill' && String(e.fillStyle).startsWith('rgba(255, 110, 90')),
-    'the fire detonation core is hot-red (was light orange)',
+    since(mark).some((e) => e.op === 'fill' && String(e.fillStyle).startsWith('rgba(90, 169, 230')),
+    'the fire detonation core takes the thrower’s team colour (CT)',
   );
   assert.ok(
     !since(mark).some(
@@ -1691,7 +1692,7 @@ test('round-end cleanup: a smoke/fire detonated AFTER round_end survives to the 
   ]);
   r.resize();
   const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)';
-  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const FIRE_FILL = 'rgba(90, 169, 230, 0.3)'; // alice (CT) threw it: the CT team colour
   const at = (tick, fill) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -1736,7 +1737,7 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
   });
   const mk = (ev) => normalizeEvent(ev, {});
   const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)'; // alice is CT → the CT blend
-  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const FIRE_FILL = 'rgba(90, 169, 230, 0.3)'; // alice (CT) threw it: the CT team colour
   const at = (tick, fill) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -1804,7 +1805,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
   });
   const mk = (ev) => normalizeEvent(ev, {});
   const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)';
-  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const FIRE_FILL = 'rgba(90, 169, 230, 0.3)'; // alice (CT) threw it: the CT team colour
   const at = (tick, fill) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -1917,7 +1918,7 @@ test('a fire stamped with only its flame-out dies THERE, never at the 450-tick w
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const FIRE_FILL = 'rgba(90, 169, 230, 0.3)'; // alice (CT) threw it: the CT team colour
   const at = (tick, fill) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -2068,8 +2069,8 @@ test('fire cells draw as ONE blob: a single flat fill of full circles, silhouett
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
-  const FIRE_STROKE = 'rgba(245, 90, 70, 0.55)';
+  const FIRE_FILL = 'rgba(90, 169, 230, 0.3)'; // alice (CT) threw it: the CT team colour
+  const FIRE_STROKE = 'rgba(90, 169, 230, 0.55)'; // alice (CT) threw it: the CT team colour
   const cells = (deadTick) => {
     const c = [
       { events: [[100, 60, 60, 0, true]] },
@@ -2309,7 +2310,7 @@ test('the fire blob paints solidly when a new cell joins the set (no connector-c
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const FIRE_FILL = 'rgba(90, 169, 230, 0.3)'; // alice (CT) threw it: the CT team colour
   const cells = (withNew) => {
     // three cells in a row (the firegrid's ~48 u pitch, drawn as 65 u
     // discs): the blob is one connected union and fills solidly.
@@ -10520,7 +10521,7 @@ test('lifetime timer (fire cells): starts at the blob extent (never below the no
     const seq = canvas.log.slice(mark);
     const t = timerAt(seq);
     if (!t) break;
-    const blobAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === 'rgba(235, 70, 55, 0.3)');
+    const blobAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === 'rgba(90, 169, 230, 0.3)');
     assert.ok(t.clipAt === blobAt + 1 && t.clipAt < t.at, `tick ${tick}: the timer clips right after the blob fill`);
     disc = fillPathOps(seq, blobAt).filter((e) => e.op === 'arc')[0].args[2];
     samples.push({ tick, R: t.R });
@@ -11009,3 +11010,55 @@ test('smart camera: the HUD band keeps every framed player clear; hud layer off 
   assert.ok(shotOn.s !== shotBare.s || shotOn.cy !== shotBare.cy, 'hud on frames differently from hud off');
 });
 
+
+test('fire takes the owning team colour: the thrower’s side, then the hidden-team rule', () => {
+  // alice (slot 0, CT) and bob (slot 1, T) each throw a molotov at the same spot; the fire is
+  // the lingering fixed-radius area (no cell stream), read through its fill.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 50, posY: 50 }),
+    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Molotov', posX: 80, posY: 80 }),
+  ]);
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.resize();
+  r.setCameraMode('free');
+  const fillsAt = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).filter((e) => e.op === 'fill').map((e) => e.fillStyle);
+  };
+  // No team hidden: each fire takes its thrower's side colour (CT #5aa9e6, T #e6a35a).
+  let fills = fillsAt(150);
+  assert.ok(fills.includes('rgba(90, 169, 230, 0.3)'), 'the CT thrower’s fire is CT blue');
+  assert.ok(fills.includes('rgba(230, 163, 90, 0.3)'), 'the T thrower’s fire is T orange');
+  assert.ok(!fills.includes('rgba(235, 70, 55, 0.3)'), 'no danger-red fallback when both throwers are placed');
+  // alice's team shown (her player colour #84C8ED), bob's team hidden (red): the shown fire takes
+  // the player colour, the hidden fire is HIDDEN_TEAM_RED (#DF1C1B = 223, 28, 27).
+  r.setTeamTint((slot) => (slot === 0 ? 'shown' : 'hidden'));
+  fills = fillsAt(150);
+  assert.ok(fills.includes('rgba(132, 200, 237, 0.3)'), 'the shown thrower’s fire takes the player colour');
+  assert.ok(fills.includes('rgba(223, 28, 27, 0.3)'), 'the hidden thrower’s fire is red');
+  assert.ok(!fills.includes('rgba(90, 169, 230, 0.3)'), 'the shown fire no longer reads as its side colour');
+  // Swapping which team is hidden flips both fires.
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  fills = fillsAt(150);
+  assert.ok(fills.includes('rgba(223, 28, 27, 0.3)'), 'alice’s fire is red when her team is hidden');
+  assert.ok(fills.includes('rgba(0, 154, 125, 0.3)'), 'bob’s fire takes his player colour (#009A7D)');
+  // Clearing the tint restores the side colours.
+  r.setTeamTint(null);
+  assert.ok(fillsAt(150).includes('rgba(90, 169, 230, 0.3)'), 'clearing the tint restores the CT colour');
+  r.destroy();
+});
