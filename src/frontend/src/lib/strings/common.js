@@ -173,7 +173,7 @@ export const common = {
   mapChoiceFilter: 'Filter maps',
   mapChoiceData: 'data',
   mapChoiceNotOffered: 'not in this install',
-  mapChoiceNone: 'Select at least one map to read.',
+  mapChoiceNone: 'None',
   mapChoiceApplies: 'Applies at the next read. Turning a map off keeps its data.',
   cs2StateReady: 'Ready', // all of the CS2 data is present
   cs2StateMissing: 'Missing', // some of the CS2 data is not present yet

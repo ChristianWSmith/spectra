@@ -102,12 +102,34 @@ func TestNoReadableMapIsAnErrorInPlainWords(t *testing.T) {
 	}
 }
 
-// TestEmptySelectionIsAnError pins that a run with no selected maps does not
-// run and says why.
-func TestEmptySelectionIsAnError(t *testing.T) {
-	rep := runCS2Extraction(t.TempDir(), mapSelection{}, nil, nil, nil)
-	if !rep.Failed(stepNameMapPacks) || !strings.Contains(rep.Steps[0].Errors[0], "no maps are selected") {
-		t.Errorf("empty selection: steps = %+v, want the no-maps message", rep.Steps)
+// TestEmptySelectionIsAValidRun pins that a run with no selected maps is a
+// valid extraction: the map pack and render steps run with an empty set and
+// report no error. Only a non-empty selection that yields nothing fails.
+func TestEmptySelectionIsAValidRun(t *testing.T) {
+	prev := extractMapPacks
+	var called bool
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		called = true
+		return nil, mappack.GeometryOutcome{}, nil, nil
+	}
+	t.Cleanup(func() { extractMapPacks = prev })
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	// SelectMaps returns a non-nil empty slice for an empty selection; a nil
+	// Selected would mean the default set, so the test passes the empty slice.
+	rep := runCS2Extraction(t.TempDir(), mapSelection{Selected: []string{}}, nil, nil, nil)
+	if !called {
+		t.Fatal("the map pack step did not run for an empty selection")
+	}
+	if rep.Failed(stepNameMapPacks) || rep.Failed(stepNameRender) {
+		t.Errorf("empty selection failed the map steps: %+v", rep.Steps)
+	}
+	for _, step := range rep.Steps {
+		if (step.Name == stepNameMapPacks || step.Name == stepNameRender) && len(step.Errors) != 0 {
+			t.Errorf("%s errors = %v, want none", step.Name, step.Errors)
+		}
 	}
 }
 

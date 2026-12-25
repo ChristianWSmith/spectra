@@ -42,8 +42,9 @@ func (c assetCompleteness) complete() bool { return len(c.missing) == 0 }
 // extracted). A
 // family with any gap is incomplete as a whole; the gaps are listed in missing.
 // Map data is ready when at least one map is complete (its pack and its render
-// geometry): the maps are chosen by the user (Settings > Maps), so no map is
-// required. A match on a map without data gets a content notice instead.
+// geometry), or when the last run was a valid zero-map run (see
+// zeroMapRunApplied): the maps are chosen by the user (Settings > Maps), so no
+// map is required. A match on a map without data gets a content notice instead.
 func checkAssets(st *store.Store) assetCompleteness {
 	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true, Applied: true}
 	if reason, pending, err := pendingExtraction(st); err != nil {
@@ -53,7 +54,7 @@ func checkAssets(st *store.Store) assetCompleteness {
 		c.Applied = false
 		c.missing = append(c.missing, "extracted data (the last run's database update failed: read the CS2 data again"+detailSuffix(reason)+")")
 	}
-	if len(completeMaps(st)) == 0 {
+	if len(completeMaps(st)) == 0 && !zeroMapRunApplied(st) {
 		c.Packs = false
 		c.Shapes = false
 		c.missing = append(c.missing, "map data (no map is complete: turn a map on under Maps and read the CS2 data)")
@@ -130,6 +131,22 @@ func completeMaps(st *store.Store) []string {
 		}
 	}
 	return out
+}
+
+// zeroMapRunApplied reports whether the last extraction was a valid zero-map
+// run: its database update applied (nothing pending), it left no map pack rows
+// (an empty selection extracts no maps), and it wrote the weapon data every run
+// writes. A failed run never applies, so a successful run with no packs can only
+// be one that selected no maps.
+func zeroMapRunApplied(st *store.Store) bool {
+	if st == nil || !weaponDataReady(st) {
+		return false
+	}
+	if _, pending, err := pendingExtraction(st); err != nil || pending {
+		return false
+	}
+	names, err := st.MapPackNames()
+	return err == nil && len(names) == 0
 }
 
 // mapPackComplete reports whether mapName's pack is usable on disk: its radar image

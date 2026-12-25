@@ -17,13 +17,11 @@
   import Popover from './Popover.svelte';
 
   // cs2Dir: the install to probe ('' = the saved or detected install). The list
-  // is read again whenever it changes. disabled: a read is running.
-  // count and noneReason are bound out: the parent disables Read at zero.
+  // is read again whenever it changes. disabled: a read is running. Zero maps
+  // selected is a valid read (it extracts no maps), so nothing here blocks Read.
   let {
     cs2Dir = '',
     disabled = false,
-    count = $bindable(0),
-    noneReason = $bindable(''),
   } = $props();
 
   let open = $state(false);
@@ -36,6 +34,7 @@
   let saving = $state(false);
   let error = $state('');
   let data = $state(null); // MapChoices from the Go probe
+  const count = $derived(data ? data.selected : 0);
   let filter = $state('');
   let seq = 0; // drops a probe that a newer one overtook
 
@@ -49,11 +48,9 @@
       const d = await getMapChoices(cs2Dir);
       if (mine !== seq) return;
       data = d;
-      count = d.selected;
     } catch (e) {
       if (mine !== seq) return;
       data = null;
-      count = 0;
       error = errText(e);
     } finally {
       if (mine === seq) loading = false;
@@ -64,11 +61,6 @@
     // Re-probe when the install changes.
     void cs2Dir;
     load();
-  });
-
-  // Zero selected maps disables the parent's Read button, with this reason.
-  $effect(() => {
-    noneReason = count === 0 ? S.common.mapChoiceNone : '';
   });
 
   const maps = $derived(data ? data.maps : []);
@@ -207,6 +199,9 @@
         </button>
         <button class="btn small" type="button" disabled={busy} onclick={() => setSelection(() => true)}>
           {S.common.mapChoiceAll}
+        </button>
+        <button class="btn small" type="button" disabled={busy} onclick={() => setSelection(() => false)}>
+          {S.common.mapChoiceNone}
         </button>
         {#if maps.length > FILTER_MIN}
           <input
