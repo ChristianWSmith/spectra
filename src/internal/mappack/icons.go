@@ -350,9 +350,7 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 		} else {
 			names = append(names, job.name)
 			if job.name == suicideIconKey {
-				if msg := writeSkullIcon(outDir, job.file); msg != "" {
-					errs = append(errs, msg)
-				}
+				writeSkullIcon(outDir, job.file)
 			}
 		}
 		if cfg.progress != nil {
@@ -769,15 +767,17 @@ func isASCIILetter(c byte) bool {
 }
 
 // writeSkullIcon writes icon_skull.svg into outDir, built from the full
-// SVG already written at outDir/file. A failure is returned as a message
-// for errs and the full icon is left as it is. A stale skull file from an
-// earlier run is removed, so a failed extraction never leaves an old skull
-// behind. Returns "" on success.
-func writeSkullIcon(outDir, file string) string {
+// SVG already written at outDir/file. A failure is silent: the skull is an
+// optional derivative, so it adds no error to the run and the full icon is
+// left as it is. A stale skull file from an earlier run is removed, so a
+// failed extraction never leaves an old skull behind. The dead-card overlay
+// falls back to icon_suicide.svg when the skull is absent.
+func writeSkullIcon(outDir, file string) {
 	dst := filepath.Join(outDir, skullIconFile)
 	full, err := os.ReadFile(filepath.Join(outDir, file))
 	if err != nil {
-		return fmt.Sprintf("%s: skull-only: %v", suicideIconKey, err)
+		_ = os.Remove(dst)
+		return
 	}
 	skull, err := skullOnlySVG(full)
 	if err == nil {
@@ -785,9 +785,7 @@ func writeSkullIcon(outDir, file string) string {
 	}
 	if err != nil {
 		_ = os.Remove(dst)
-		return fmt.Sprintf("%s: skull-only: %v", suicideIconKey, err)
 	}
-	return ""
 }
 
 // MissingIcons returns the canonical names of the equipment and death-notice

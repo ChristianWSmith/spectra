@@ -721,7 +721,13 @@ check('the overlay skull is sized from the shared ratio and click-through', !!sk
 const rootS2 = await show({ card: { ...fullCard, iconURLs: skullIcons, alive: true, onToggleMute: () => {} } });
 check('an alive card draws no overlay skull', !q(rootS2, '.pc-dead-skull'));
 const rootS3 = await show({ card: { ...fullCard, iconURLs: { ...fullCard.iconURLs }, dead: true, onToggleMute: () => {} } });
-check('a dead card with no loaded skull draws none', !q(rootS3, '.pc-dead-skull'));
+check('a dead card with no loaded skull draws none when the suicide icon is absent too', !q(rootS3, '.pc-dead-skull'));
+const suicideIcons = { ...fullCard.iconURLs, suicide: '/api/icons/icon_suicide.svg' };
+const rootS4 = await show({ card: { ...fullCard, iconURLs: suicideIcons, dead: true, onToggleMute: () => {} } });
+const suicideImg = q(rootS4, '.pc-dead-skull');
+check('dead card with no skull falls back to the suicide icon', !!suicideImg && suicideImg.getAttribute('src') === '/api/icons/icon_suicide.svg');
+const rootS5 = await show({ card: { ...fullCard, iconURLs: { ...suicideIcons, skull: '/api/icons/icon_skull.svg' }, dead: true, onToggleMute: () => {} } });
+check('dead card with both icons draws the skull, not the suicide icon', q(rootS5, '.pc-dead-skull')?.getAttribute('src') === '/api/icons/icon_skull.svg');
 
 console.log('G. TeamColumn: name color, team mute, five cards, side propagation');
 const players = [1, 2, 3, 4, 5].map((n) => ({

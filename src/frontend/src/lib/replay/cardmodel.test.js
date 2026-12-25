@@ -12,6 +12,7 @@ import {
   CARD_GROUP_BACKDROP,
   DEAD_SKULL_RATIO,
   deadOverlayRect,
+  deadOverlayIcon,
 } from './cardmodel.js';
 import { readFileSync } from 'node:fs';
 
@@ -167,4 +168,13 @@ test('deadOverlayRect is a square at 45% of the card height, centred on the card
   assert.ok(Math.abs(r.y + r.size / 2 - (card.y + card.h / 2)) < 1e-9, 'vertically centred');
   // Scales with the card's own height, not a fixed pixel size.
   assert.ok(Math.abs(deadOverlayRect({ x: 0, y: 0, w: 194, h: 120 }).size - 54) < 1e-9);
+});
+
+// deadOverlayIcon: the skull when it resolves, else the suicide icon, else null.
+test('deadOverlayIcon prefers the skull, falls back to suicide, and is null with neither', () => {
+  const lookup = (map) => (n) => map[n] ?? null;
+  assert.equal(deadOverlayIcon(lookup({ skull: 'S', suicide: 'U' })), 'S');
+  assert.equal(deadOverlayIcon(lookup({ suicide: 'U' })), 'U');
+  assert.equal(deadOverlayIcon(lookup({ skull: 'S' })), 'S');
+  assert.equal(deadOverlayIcon(lookup({})), null);
 });

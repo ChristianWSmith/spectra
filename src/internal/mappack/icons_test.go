@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -677,22 +678,62 @@ func TestWriteSkullIcon(t *testing.T) {
 	if err := os.WriteFile(full, []byte(skullFixture), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if msg := writeSkullIcon(dir, "icon_suicide.svg"); msg != "" {
-		t.Fatalf("writeSkullIcon = %q, want success", msg)
-	}
+	writeSkullIcon(dir, "icon_suicide.svg")
 	if _, err := os.Stat(filepath.Join(dir, "icon_skull.svg")); err != nil {
 		t.Fatalf("icon_skull.svg not written: %v", err)
 	}
 
-	// A failed skull must not leave a stale skull behind, and must report.
+	// A failed skull is silent and must not leave a stale skull behind.
 	if err := os.WriteFile(full, []byte(`<svg viewBox="0 0 4 4"><path fill="none" d="M0 0 L1 1"/></svg>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if msg := writeSkullIcon(dir, "icon_suicide.svg"); msg == "" {
-		t.Error("writeSkullIcon on a skull-less icon: want an error message")
-	}
+	writeSkullIcon(dir, "icon_suicide.svg")
 	if _, err := os.Stat(filepath.Join(dir, "icon_skull.svg")); !os.IsNotExist(err) {
 		t.Errorf("stale icon_skull.svg left behind after failure (stat err %v)", err)
+	}
+	if _, err := os.Stat(full); err != nil {
+		t.Errorf("full icon_suicide.svg must be left as it is: %v", err)
+	}
+}
+
+// A skull-generation failure adds no error to the run: the suicide icon is
+// still written, the run succeeds, and no icon_skull.svg is listed.
+func TestExtractIconsSkullFailureIsSilent(t *testing.T) {
+	install := t.TempDir()
+	csgo := filepath.Join(install, "game", "csgo")
+	if err := os.MkdirAll(csgo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A suicide icon with no filled path: the skull cannot be picked from it.
+	const noSkullSVG = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><path fill="none" d="M1 1 L2 2"/></svg>` + "\n"
+	buildVPK(t, csgo, map[string][]byte{
+		iconVPKPath("suicide"): buildVSVG(t, noSkullSVG),
+	})
+
+	out := t.TempDir()
+	names, errs, err := ExtractIcons(install, out)
+	if err != nil {
+		t.Fatalf("ExtractIcons: %v", err)
+	}
+	if !slices.Contains(names, "suicide") {
+		t.Errorf("names = %v, want suicide written", names)
+	}
+	for _, e := range errs {
+		if strings.HasPrefix(e, suicideIconKey) {
+			t.Errorf("skull failure reported in errs: %q", e)
+		}
+	}
+	if len(errs) != len(extractTable)-1 {
+		t.Errorf("errs = %d entries, want %d (every icon but suicide missing from the VPK)", len(errs), len(extractTable)-1)
+	}
+	if _, err := os.Stat(filepath.Join(out, "icon_suicide.svg")); err != nil {
+		t.Errorf("icon_suicide.svg not written: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, skullIconFile)); !os.IsNotExist(err) {
+		t.Errorf("icon_skull.svg written despite the failure (stat err %v)", err)
+	}
+	if _, ok := IconFiles(out)[skullManifestKey]; ok {
+		t.Errorf("manifest lists %q after a skull failure", skullManifestKey)
 	}
 }
 

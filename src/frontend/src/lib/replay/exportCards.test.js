@@ -342,7 +342,30 @@ test('a dead card draws the skull icon centred on it; an alive card or a missing
   assert.ok(Math.abs(hit.w - o.size) < 1e-9 && Math.abs(hit.h - o.size) < 1e-9, 'drawn at the overlay size');
 
   assert.ok(!run(alive).images.some((i) => i.img === skull), 'an alive card draws no skull');
-  assert.ok(!run(dead(new Map())).images.some((i) => i.img === skull), 'a dead card with no loaded skull draws none');
+  assert.ok(!run(dead(new Map())).images.some((i) => i.img === skull), 'a dead card with neither icon loaded draws none');
+});
+
+// The overlay falls back to the suicide icon when the skull is not loaded, and
+// the skull wins when both are loaded (deadOverlayIcon, shared with the DOM card).
+test('a dead card with no skull draws the suicide icon in the same rect; the skull wins when both load', () => {
+  const skull = { naturalWidth: 40, naturalHeight: 40, complete: true };
+  const suicide = { naturalWidth: 40, naturalHeight: 40, complete: true };
+  const layout = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 0, inventory: [] }, new Map([['suicide', suicide]]));
+  layout.left.cards[0].dead = true;
+  const { c, images } = recordingContext();
+  const geo = paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const card = geo.left.cards[0];
+  const o = deadOverlayRect(card);
+  const hit = images.find((i) => i.img === suicide);
+  assert.ok(hit, 'the suicide icon is drawn on a dead card with no skull');
+  assert.ok(Math.abs(hit.x - o.x) < 1e-9 && Math.abs(hit.y - o.y) < 1e-9 && Math.abs(hit.w - o.size) < 1e-9, 'drawn in the overlay rect');
+
+  const both = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 0, inventory: [] }, new Map([['skull', skull], ['suicide', suicide]]));
+  both.left.cards[0].dead = true;
+  const rec2 = recordingContext();
+  paintCardColumns(rec2.c, both, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  assert.ok(rec2.images.some((i) => i.img === skull), 'the skull is drawn when loaded');
+  assert.ok(!rec2.images.some((i) => i.img === suicide), 'the suicide icon is not drawn when the skull is');
 });
 
 // The kill feed's floor in the export (exportHost setFeedFloor): the top of the
