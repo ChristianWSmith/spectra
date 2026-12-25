@@ -95,7 +95,7 @@ const (
 
 	// Encounter visibility defaults (the EncounterBuild rule; owner addendum 2026-12-13,
 	// ANALYSIS-VISIBILITY.md): the visible-face grid density and points required, and the
-	// timeline rules (ticks; distance in world units, 0 = off).
+	// timeline rule (distance in world units, 0 = off).
 	VisGridN = 2
 	// VisGridNMin/VisGridNMax are the accepted bounds of that density: the sampler's
 	// validation (encounter.NewVisibleFaceGrid), the SetAnalysisConfig check and the
@@ -103,8 +103,6 @@ const (
 	VisGridNMin    = 2
 	VisGridNMax    = 5
 	VisRequired    = 1
-	VisMinTicks    = 2
-	VisGapTicks    = 4
 	VisMaxDistance = 0
 
 	// Utility pairing and attribution windows (seconds). UtilPairWindowS also bounds the
@@ -409,18 +407,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "any visible point (owner addendum 2026-12-13)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "visible points a viewer needs on a target for a sighting, capped per view at the points visible",
-	},
-	{
-		Name: "VIS_MIN_TICKS", Value: VisMinTicks, Unit: "ticks",
-		Source:    Source{Kind: KindTuning, Ref: "2-tick minimum visible duration (owner addendum 2026-12-13)"},
-		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
-		Doc: "shortest sighting that counts, in ticks (0 = off)",
-	},
-	{
-		Name: "VIS_GAP_TICKS", Value: VisGapTicks, Unit: "ticks",
-		Source:    Source{Kind: KindTuning, Ref: "4-tick gap tolerance (owner addendum 2026-12-13)"},
-		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
-		Doc: "invisible ticks two sightings of the same pair may have between them and still merge (0 = off)",
 	},
 	{
 		Name: "VIS_MAX_DISTANCE", Value: VisMaxDistance, Unit: "units",

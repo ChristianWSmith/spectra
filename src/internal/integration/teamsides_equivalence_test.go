@@ -89,7 +89,7 @@ func TestTeamSidesEquivalence(t *testing.T) {
 		cfg := analytics.ConfigFrom(models.AnalysisConfig{
 			TradeWindowS:     5.0,
 			TradeOppDistance: store.DefaultConfig.TradeOppDistance,
-			VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
+			VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
 		}, defaultBuy(), 0)
 		if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
 			t.Fatalf("%s: analytics.ComputeContextDeferCareer: %v", name, err)

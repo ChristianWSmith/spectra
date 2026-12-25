@@ -166,7 +166,7 @@ func loadDemoStore(t *testing.T, demo, dbPath string) (*store.Store, int64, *mod
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
-		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
+		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
 	}, defaultBuy(), 0)
 	if err := analytics.PublishLiveFingerprints(gst); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)

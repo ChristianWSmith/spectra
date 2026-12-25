@@ -24,68 +24,36 @@ func TestTimelineZeroIsIdentity(t *testing.T) {
 	}
 }
 
-func TestGapToleranceMergesWithinG(t *testing.T) {
-	wins := []Window{tlWin(1, 1, 2, 10, 20), tlWin(1, 1, 2, 24, 30)} // 3 invisible ticks between
-	encs := []Encounter{
-		{Round: 1, Shooter: 1, Enemy: 2, Start: 10, End: 20, Window: 0},
-		{Round: 1, Shooter: 2, Enemy: 1, Start: 24, End: 30, Window: 1},
-	}
-	gw, ge := ApplyTimeline(wins, encs, Timeline{GapTicks: 4})
-	if len(gw) != 1 || gw[0].Start != 10 || gw[0].End != 30 {
-		t.Fatalf("merged windows = %+v, want one 10..30", gw)
-	}
-	if n := len(gw[0].Samples); n != 11+7 {
-		t.Fatalf("merged samples = %d, want 18 (gap ticks carry none)", n)
-	}
-	for _, e := range ge {
-		if e.Window != 0 {
-			t.Fatalf("encounter %+v not remapped to window 0", e)
+// TestTimelineKeepsEverySpan: there is no gap merge and no minimum duration, so
+// two spans of the same pair separated by 1..4 invisible ticks stay two windows,
+// and a 1-tick span is kept with its encounter.
+func TestTimelineKeepsEverySpan(t *testing.T) {
+	for gap := 1; gap <= 4; gap++ {
+		wins := []Window{tlWin(1, 1, 2, 10, 20), tlWin(1, 1, 2, 21+gap, 30)}
+		encs := []Encounter{
+			{Round: 1, Shooter: 1, Enemy: 2, Start: 10, End: 20, Window: 0},
+			{Round: 1, Shooter: 2, Enemy: 1, Start: 21 + gap, End: 30, Window: 1},
+		}
+		gw, ge := ApplyTimeline(wins, encs, Timeline{})
+		if len(gw) != 2 {
+			t.Fatalf("gap %d: windows = %d, want 2 (no gap merge)", gap, len(gw))
+		}
+		if ge[0].Window != 0 || ge[1].Window != 1 {
+			t.Fatalf("gap %d: encounter windows = %d, %d; want 0, 1", gap, ge[0].Window, ge[1].Window)
 		}
 	}
-	if ge[1].Start != 24 || ge[1].End != 30 {
-		t.Fatalf("encounter spans changed: %+v", ge[1])
-	}
-}
 
-func TestGapToleranceBoundaryAndOff(t *testing.T) {
-	wins := []Window{tlWin(1, 1, 2, 10, 20), tlWin(1, 1, 2, 25, 30)} // 4 invisible ticks
-	if gw, _ := ApplyTimeline(wins, nil, Timeline{GapTicks: 3}); len(gw) != 2 {
-		t.Fatalf("gap 4 with G=3 merged, want 2 windows")
-	}
-	if gw, _ := ApplyTimeline(wins, nil, Timeline{GapTicks: 4}); len(gw) != 1 {
-		t.Fatalf("gap 4 with G=4 not merged, want 1 window")
-	}
-	if gw, _ := ApplyTimeline(wins, nil, Timeline{MinTicks: 1}); len(gw) != 2 {
-		t.Fatalf("min-only rule changed the gap structure")
-	}
-}
-
-func TestGapToleranceNeverCrossesPairsOrRounds(t *testing.T) {
-	wins := []Window{tlWin(1, 1, 2, 10, 20), tlWin(1, 1, 3, 21, 30), tlWin(2, 1, 2, 21, 30)}
-	if gw, _ := ApplyTimeline(wins, nil, Timeline{GapTicks: 9}); len(gw) != 3 {
-		t.Fatalf("merged across pairs or rounds: %d windows", len(gw))
-	}
-}
-
-func TestMinDurationDropsShortWithEncounters(t *testing.T) {
 	wins := []Window{tlWin(1, 1, 2, 10, 10), tlWin(1, 1, 3, 20, 21)}
 	encs := []Encounter{
 		{Round: 1, Shooter: 1, Enemy: 2, Start: 10, End: 10, Window: 0},
 		{Round: 1, Shooter: 1, Enemy: 3, Start: 20, End: 21, Window: 1},
 	}
-	gw, ge := ApplyTimeline(wins, encs, Timeline{MinTicks: 2})
-	if len(gw) != 1 || gw[0].P2 != 3 {
-		t.Fatalf("windows = %+v, want only the 2-tick window", gw)
+	gw, ge := ApplyTimeline(wins, encs, Timeline{})
+	if len(gw) != 2 || gw[0].Start != 10 || gw[0].End != 10 {
+		t.Fatalf("windows = %+v, want the 1-tick window kept", gw)
 	}
-	if ge[0].Window != -1 || ge[1].Window != 0 {
-		t.Fatalf("encounter windows = %d, %d; want -1, 0", ge[0].Window, ge[1].Window)
-	}
-}
-
-func TestMinDurationTwoTicksKeepsTwo(t *testing.T) {
-	gw, _ := ApplyTimeline([]Window{tlWin(1, 1, 2, 10, 11)}, nil, Timeline{MinTicks: 2})
-	if len(gw) != 1 {
-		t.Fatalf("a 2-tick window with min 2 was dropped")
+	if len(ge) != 2 || ge[0].Window != 0 || ge[1].Window != 1 {
+		t.Fatalf("encounters = %+v, want both kept and indexed 0, 1", ge)
 	}
 }
 
@@ -124,10 +92,10 @@ func TestMaxDistanceBoundIsInclusiveAndDropsAllOut(t *testing.T) {
 }
 
 func TestCheckRejectsNegatives(t *testing.T) {
-	if err := (Timeline{MinTicks: -1}).Check(); err == nil {
-		t.Fatal("negative min accepted")
+	if err := (Timeline{MaxDistance: -1}).Check(); err == nil {
+		t.Fatal("negative max distance accepted")
 	}
-	if err := (Timeline{MinTicks: 2, GapTicks: 4, MaxDistance: 0}).Check(); err != nil {
+	if err := (Timeline{MaxDistance: 0}).Check(); err != nil {
 		t.Fatalf("valid timeline refused: %v", err)
 	}
 }

@@ -85,12 +85,6 @@ export const VIS_GRID_N_MAX = 5;
 // VIS_REQUIRED (points): visible points a viewer needs on a target for a sighting, capped per view at the points visible
 export const VIS_REQUIRED = 1;
 
-// VIS_MIN_TICKS (ticks): shortest sighting that counts, in ticks (0 = off)
-export const VIS_MIN_TICKS = 2;
-
-// VIS_GAP_TICKS (ticks): invisible ticks two sightings of the same pair may have between them and still merge (0 = off)
-export const VIS_GAP_TICKS = 4;
-
 // VIS_MAX_DISTANCE (units): farthest apart, in world units, two players may be and still count as a sighting (0 = unlimited)
 export const VIS_MAX_DISTANCE = 0;
 

@@ -48,8 +48,6 @@
     VIS_GRID_N_MIN,
     VIS_GRID_N_MAX,
     VIS_REQUIRED,
-    VIS_MIN_TICKS,
-    VIS_GAP_TICKS,
     VIS_MAX_DISTANCE,
   } from '../thresholds.generated.js';
   import HelpButton from '../components/HelpButton.svelte';
@@ -129,8 +127,6 @@
     burstMinShots: BURST_MIN_SHOTS,
     visGridN: VIS_GRID_N,
     visRequired: VIS_REQUIRED,
-    visMinTicks: VIS_MIN_TICKS,
-    visGapTicks: VIS_GAP_TICKS,
     visMaxDistance: VIS_MAX_DISTANCE,
     loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
     values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
@@ -160,8 +156,6 @@
     'burstMinShots',
     'visGridN',
     'visRequired',
-    'visMinTicks',
-    'visGapTicks',
     'visMaxDistance',
   ];
   let cfgPristine = $state(null);
@@ -182,8 +176,6 @@
     burstMinShots: [BURST_MIN_SHOTS_MIN, BURST_MIN_SHOTS_MAX],
     visGridN: [VIS_GRID_N_MIN, VIS_GRID_N_MAX],
     visRequired: [1, Infinity],
-    visMinTicks: [0, Infinity],
-    visGapTicks: [0, Infinity],
     visMaxDistance: [0, Infinity],
   };
   const inRange = (f) => {
@@ -428,8 +420,6 @@
         burstMinShots: tradeNum(cfg.burstMinShots),
         visGridN: tradeNum(cfg.visGridN),
         visRequired: tradeNum(cfg.visRequired),
-        visMinTicks: tradeNum(cfg.visMinTicks),
-        visGapTicks: tradeNum(cfg.visGapTicks),
         visMaxDistance: tradeNum(cfg.visMaxDistance),
         loadouts: loadoutsNow || undefined,
       });
@@ -627,16 +617,6 @@
                 {@render fieldHead('ap-vis-required', S.analysisrules.visRequiredLabel, S.analysisrules.visRequiredHint)}
                 <input class="input ap-input" id="ap-vis-required" type="number" min="1" step="1" bind:value={cfg.visRequired} />
                 <span class="muted ap-hint">{unitLine(S.analysisrules.unitPoints, 1)}</span>
-              </div>
-              <div class="field-col ap-field">
-                {@render fieldHead('ap-vis-min', S.analysisrules.visMinLabel, S.analysisrules.visMinHint)}
-                <input class="input ap-input" id="ap-vis-min" type="number" min="0" step="1" bind:value={cfg.visMinTicks} />
-                <span class="muted ap-hint">{unitLine(S.analysisrules.unitTicks, 0)}</span>
-              </div>
-              <div class="field-col ap-field">
-                {@render fieldHead('ap-vis-gap', S.analysisrules.visGapLabel, S.analysisrules.visGapHint)}
-                <input class="input ap-input" id="ap-vis-gap" type="number" min="0" step="1" bind:value={cfg.visGapTicks} />
-                <span class="muted ap-hint">{unitLine(S.analysisrules.unitTicks, 0)}</span>
               </div>
               <div class="field-col ap-field">
                 {@render fieldHead('ap-vis-dist', S.analysisrules.visDistLabel, S.analysisrules.visDistHint)}
