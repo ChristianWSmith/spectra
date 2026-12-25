@@ -3,12 +3,16 @@ package mappack
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/xml"
 	"fmt"
 	"hash/crc32"
 	"image/png"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -342,6 +346,11 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 			errs = append(errs, msg)
 		} else {
 			names = append(names, job.name)
+			if job.name == suicideIconKey {
+				if msg := writeSkullIcon(outDir, job.file); msg != "" {
+					errs = append(errs, msg)
+				}
+			}
 		}
 		if cfg.progress != nil {
 			cfg.progress(i+1, len(jobs))
@@ -454,6 +463,314 @@ func decodeVSVG(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("vsvg: payload has no </svg> terminator")
 	}
 	return svg, nil
+}
+
+// suicideIconKey is the manifest key whose extracted SVG also gets a
+// skull-only sibling. icon_suicide is a skull and crossbones; the PNG the
+// teamcounter uses is only the skull, so the SVG counterpart is cut here.
+const (
+	suicideIconKey = "suicide"
+	skullIconFile  = "icon_skull.svg"
+)
+
+// skullDropAncestors are containers whose paths are never drawn on their
+// own (a symbol is a reusable template; defs, clipPath, mask, pattern and
+// marker hold geometry that is only referenced). A path inside one is not
+// a skull candidate.
+var skullDropAncestors = map[string]bool{
+	"symbol": true, "defs": true, "clipPath": true,
+	"mask": true, "pattern": true, "marker": true,
+}
+
+// skullOnlySVG returns a skull-only copy of a decoded icon SVG. The root
+// <svg> start tag is kept byte-for-byte (width, height, viewBox, xmlns);
+// the one filled path with the largest bounding box is kept with its
+// attributes (fill-rule, clip-rule, fill, d). Everything else is dropped:
+// stroke-only paths (fill="none", the grey seam) and the other filled
+// paths (the crossbones). A path's fill is its own fill attribute, else
+// the nearest ancestor's, else black (the SVG default), so a path counts
+// as filled unless fill resolves to "none".
+//
+// It returns an error rather than guessing: a malformed document, a path
+// command outside M L H V C S Q T Z, no filled path, or two filled paths
+// with the same bounding-box area.
+func skullOnlySVG(svg []byte) ([]byte, error) {
+	type frame struct {
+		fill    string // effective fill inherited from the element and its ancestors
+		hasFill bool
+		drop    bool // inside a skullDropAncestors container
+	}
+	dec := xml.NewDecoder(bytes.NewReader(svg))
+	var stack []frame
+	var root []byte
+	var best []xml.Attr
+	bestArea := -1.0
+	tie := false
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("skull: parse svg: %w", err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			// InputOffset is the byte just past this start tag; the tag
+			// begins at the last '<' before it (attribute values cannot
+			// hold a raw '<').
+			end := dec.InputOffset()
+			if root == nil {
+				root = svg[bytes.LastIndexByte(svg[:end], '<'):end]
+			}
+			var f frame
+			if n := len(stack); n > 0 {
+				f = stack[n-1]
+			}
+			f.drop = f.drop || skullDropAncestors[t.Name.Local]
+			for _, a := range t.Attr {
+				if a.Name.Space == "" && a.Name.Local == "fill" {
+					f.fill, f.hasFill = a.Value, true
+				}
+			}
+			if t.Name.Local == "path" && !f.drop && (!f.hasFill || f.fill != "none") {
+				var d string
+				for _, a := range t.Attr {
+					if a.Name.Space == "" && a.Name.Local == "d" {
+						d = a.Value
+					}
+				}
+				box, err := pathBounds(d)
+				if err != nil {
+					return nil, fmt.Errorf("skull: filled path %d: %w", len(stack), err)
+				}
+				area := (box[2] - box[0]) * (box[3] - box[1])
+				switch {
+				case area > bestArea:
+					best, bestArea, tie = t.Attr, area, false
+				case area == bestArea:
+					tie = true
+				}
+			}
+			stack = append(stack, f)
+		case xml.EndElement:
+			stack = stack[:len(stack)-1]
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("skull: no filled path in the icon")
+	}
+	if tie {
+		return nil, fmt.Errorf("skull: two filled paths share the largest area (%g), cannot pick the skull", bestArea)
+	}
+
+	var b bytes.Buffer
+	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
+	b.Write(root)
+	b.WriteString("\n<path")
+	for _, a := range best {
+		b.WriteByte(' ')
+		b.WriteString(a.Name.Local)
+		b.WriteString(`="`)
+		if err := xml.EscapeText(&b, []byte(a.Value)); err != nil {
+			return nil, fmt.Errorf("skull: escape %s: %w", a.Name.Local, err)
+		}
+		b.WriteByte('"')
+	}
+	b.WriteString("/>\n</svg>\n")
+	return b.Bytes(), nil
+}
+
+// pathArity is the argument count per path command (upper case). Z takes
+// none; the implicit repeats of a command are handled by the caller.
+var pathArity = map[byte]int{'M': 2, 'L': 2, 'T': 2, 'H': 1, 'V': 1, 'C': 6, 'S': 4, 'Q': 4, 'Z': 0}
+
+// pathBounds returns the bounding box {minX, minY, maxX, maxY} of a path's
+// d attribute. It takes in every point the path visits, including the
+// control points of curves, so the box is conservative: it contains the
+// drawn shape, which is enough to rank paths by size. Only the commands
+// M L H V C S Q T Z (absolute and relative) are supported; an arc or any
+// other command is an error.
+func pathBounds(d string) ([4]float64, error) {
+	var box [4]float64
+	p := &pathScanner{s: d}
+	var cmd byte
+	var cx, cy, sx, sy float64 // current point and subpath start
+	var kx, ky float64         // last control point, for S and T reflection
+	var lastCmd byte
+	seen, first := false, true
+	extend := func(x, y float64) {
+		if !seen {
+			box = [4]float64{x, y, x, y}
+			seen = true
+			return
+		}
+		box[0], box[1] = math.Min(box[0], x), math.Min(box[1], y)
+		box[2], box[3] = math.Max(box[2], x), math.Max(box[3], y)
+	}
+	for p.more() {
+		if c := p.s[p.i]; isASCIILetter(c) {
+			cmd = c
+			p.i++
+		} else if cmd == 0 || cmd == 'Z' || cmd == 'z' {
+			return box, fmt.Errorf("path data at %d needs a command", p.i)
+		}
+		up, rel := cmd&^0x20, cmd >= 'a'
+		if first && up != 'M' {
+			return box, fmt.Errorf("path must start with a moveto")
+		}
+		first = false
+		n, ok := pathArity[up]
+		if !ok {
+			return box, fmt.Errorf("unsupported path command %q", cmd)
+		}
+		if up == 'Z' {
+			cx, cy, lastCmd = sx, sy, 'Z'
+			continue
+		}
+		var a [6]float64
+		for k := 0; k < n; k++ {
+			v, err := p.number()
+			if err != nil {
+				return box, err
+			}
+			a[k] = v
+		}
+		// off is the offset applied to a relative command's coordinates.
+		offX, offY := 0.0, 0.0
+		if rel {
+			offX, offY = cx, cy
+		}
+		reflectX, reflectY := cx, cy // S/T control point: mirror of the last one, if the last segment was curved
+		switch {
+		case up == 'S' && (lastCmd == 'C' || lastCmd == 'S'),
+			up == 'T' && (lastCmd == 'Q' || lastCmd == 'T'):
+			reflectX, reflectY = 2*cx-kx, 2*cy-ky
+		}
+		var endX, endY float64
+		switch up {
+		case 'M', 'L', 'T':
+			endX, endY = a[0]+offX, a[1]+offY
+			if up == 'T' {
+				kx, ky = reflectX, reflectY
+				extend(kx, ky)
+			}
+		case 'H':
+			endX, endY = a[0]+offX, cy
+		case 'V':
+			endX, endY = cx, a[0]+offY
+		case 'C':
+			extend(a[0]+offX, a[1]+offY)
+			kx, ky = a[2]+offX, a[3]+offY
+			extend(kx, ky)
+			endX, endY = a[4]+offX, a[5]+offY
+		case 'S':
+			extend(reflectX, reflectY)
+			kx, ky = a[0]+offX, a[1]+offY
+			extend(kx, ky)
+			endX, endY = a[2]+offX, a[3]+offY
+		case 'Q':
+			kx, ky = a[0]+offX, a[1]+offY
+			extend(kx, ky)
+			endX, endY = a[2]+offX, a[3]+offY
+		}
+		extend(endX, endY)
+		cx, cy, lastCmd = endX, endY, up
+		if up == 'M' {
+			sx, sy = endX, endY
+			// Coordinates after a moveto are implicit linetos.
+			if rel {
+				cmd = 'l'
+			} else {
+				cmd = 'L'
+			}
+		}
+	}
+	if !seen {
+		return box, fmt.Errorf("path has no coordinates")
+	}
+	return box, nil
+}
+
+// pathScanner reads the numbers and command letters of a path d attribute.
+// Separators are whitespace and commas; a sign or a second '.' starts a new
+// number ("0.5.5" is two numbers), as the SVG grammar allows.
+type pathScanner struct {
+	s string
+	i int
+}
+
+func (p *pathScanner) skipSeparators() {
+	for p.i < len(p.s) && strings.IndexByte(" \t\r\n,", p.s[p.i]) >= 0 {
+		p.i++
+	}
+}
+
+func (p *pathScanner) more() bool {
+	p.skipSeparators()
+	return p.i < len(p.s)
+}
+
+func (p *pathScanner) number() (float64, error) {
+	p.skipSeparators()
+	start := p.i
+	if p.i < len(p.s) && (p.s[p.i] == '+' || p.s[p.i] == '-') {
+		p.i++
+	}
+	digits := p.digits()
+	if p.i < len(p.s) && p.s[p.i] == '.' {
+		p.i++
+		digits += p.digits()
+	}
+	if digits == 0 {
+		return 0, fmt.Errorf("path data at %d: expected a number", start)
+	}
+	if p.i < len(p.s) && (p.s[p.i] == 'e' || p.s[p.i] == 'E') {
+		j := p.i + 1
+		if j < len(p.s) && (p.s[j] == '+' || p.s[j] == '-') {
+			j++
+		}
+		if j < len(p.s) && p.s[j] >= '0' && p.s[j] <= '9' {
+			p.i = j
+			p.digits()
+		}
+	}
+	return strconv.ParseFloat(p.s[start:p.i], 64)
+}
+
+func (p *pathScanner) digits() int {
+	n := 0
+	for p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
+		p.i++
+		n++
+	}
+	return n
+}
+
+func isASCIILetter(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// writeSkullIcon writes icon_skull.svg into outDir, built from the full
+// SVG already written at outDir/file. A failure is returned as a message
+// for errs and the full icon is left as it is. A stale skull file from an
+// earlier run is removed, so a failed extraction never leaves an old skull
+// behind. Returns "" on success.
+func writeSkullIcon(outDir, file string) string {
+	dst := filepath.Join(outDir, skullIconFile)
+	full, err := os.ReadFile(filepath.Join(outDir, file))
+	if err != nil {
+		return fmt.Sprintf("%s: skull-only: %v", suicideIconKey, err)
+	}
+	skull, err := skullOnlySVG(full)
+	if err == nil {
+		err = writeFileAtomic(dst, skull)
+	}
+	if err != nil {
+		_ = os.Remove(dst)
+		return fmt.Sprintf("%s: skull-only: %v", suicideIconKey, err)
+	}
+	return ""
 }
 
 // MissingIcons returns the canonical names of the equipment and death-notice

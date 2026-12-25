@@ -575,3 +575,123 @@ func TestValidIconFileBase(t *testing.T) {
 		}
 	}
 }
+
+// skullFixture is shaped like the decoded icon_suicide.svg: a root with
+// width/height/viewBox, a big filled skull (evenodd, with a hole), a
+// stroke-only seam larger than the skull's bounds would suggest, and two
+// small filled bones. The skull is the filled path with the largest box.
+const skullFixture = `<?xml version="1.0" encoding="utf-8"?>` + "\n" +
+	`<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="33.334px" height="32px" viewBox="0 0 33.334 32">` + "\n" +
+	`<g id="Layer_1"><g>` +
+	`<path fill-rule="evenodd" clip-rule="evenodd" fill="#FFFFFF" d="M30 1 l2 0 l0 2 z"/>` +
+	`<path fill-rule="evenodd" clip-rule="evenodd" fill="#FFFFFF" d="M0 0 H20 V20 H0 Z M5 5 h5 v5 h-5 z"/>` +
+	`<path fill-rule="evenodd" clip-rule="evenodd" fill="#FFFFFF" d="M1 30 l1 0 l0 1 z"/>` +
+	`</g></g>` + "\n" +
+	`<g><g><path fill="none" stroke="#58595B" stroke-width="0.5" d="M0 0 H100 V100 H0 Z"/></g></g>` + "\n" +
+	`</svg>` + "\n"
+
+func TestSkullOnlySVGKeepsOnlySkull(t *testing.T) {
+	got, err := skullOnlySVG([]byte(skullFixture))
+	if err != nil {
+		t.Fatalf("skullOnlySVG: %v", err)
+	}
+	s := string(got)
+	for _, want := range []string{
+		`<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="33.334px" height="32px" viewBox="0 0 33.334 32">`,
+		`fill-rule="evenodd"`, `clip-rule="evenodd"`, `fill="#FFFFFF"`,
+		`d="M0 0 H20 V20 H0 Z M5 5 h5 v5 h-5 z"`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("skull-only output missing %q\n%s", want, s)
+		}
+	}
+	if n := strings.Count(s, "<path"); n != 1 {
+		t.Errorf("skull-only output has %d paths, want 1", n)
+	}
+	for _, dropped := range []string{"stroke", "M30 1", "M1 30", "<g", "M0 0 H100"} {
+		if strings.Contains(s, dropped) {
+			t.Errorf("skull-only output still contains %q", dropped)
+		}
+	}
+}
+
+func TestPathBounds(t *testing.T) {
+	cases := []struct {
+		d    string
+		want [4]float64
+	}{
+		{"M0 0 L10 5 Z", [4]float64{0, 0, 10, 5}},
+		{"M0 0 10 0 10 10", [4]float64{0, 0, 10, 10}},                       // implicit lineto after M
+		{"M0 0 H5 V7", [4]float64{0, 0, 5, 7}},                              // absolute H/V
+		{"M2 2 h3 v-1", [4]float64{2, 1, 5, 2}},                             // relative h/v
+		{"m1 1 c0 0 4 -2 4 4", [4]float64{1, -1, 5, 5}},                     // relative cubic, control points count
+		{"M0 0 C0 10 10 10 10 0 S 20 -10 20 0", [4]float64{0, -10, 20, 10}}, // S reflects the control point
+		{"M0 0 Q5 5 10 0 T20 0", [4]float64{0, -5, 20, 5}},                  // T reflects the quadratic control
+		{"M0.5.5-1-1", [4]float64{-1, -1, 0.5, 0.5}},                        // number lexing: "0.5.5" is two numbers
+	}
+	for _, c := range cases {
+		got, err := pathBounds(c.d)
+		if err != nil {
+			t.Errorf("pathBounds(%q): %v", c.d, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("pathBounds(%q) = %v, want %v", c.d, got, c.want)
+		}
+	}
+}
+
+func TestSkullOnlySVGErrors(t *testing.T) {
+	cases := map[string]string{
+		"malformed xml":       `<svg><path d="M0 0 L1 1"`,
+		"no filled path":      `<svg viewBox="0 0 4 4"><path fill="none" stroke="#000" d="M0 0 L4 4"/></svg>`,
+		"inherited none fill": `<svg viewBox="0 0 4 4"><g fill="none"><path d="M0 0 L4 4"/></g></svg>`,
+		"arc command":         `<svg viewBox="0 0 4 4"><path d="M0 0 A2 2 0 0 1 4 4"/></svg>`,
+		"empty path":          `<svg viewBox="0 0 4 4"><path d=""/></svg>`,
+		"tie on area":         `<svg viewBox="0 0 4 4"><path d="M0 0 H2 V2 H0 Z"/><path d="M5 5 H7 V7 H5 Z"/></svg>`,
+	}
+	for name, svg := range cases {
+		if got, err := skullOnlySVG([]byte(svg)); err == nil {
+			t.Errorf("%s: want error, got %q", name, got)
+		}
+	}
+}
+
+// Symbols and defs hold reusable geometry, not the drawn skull, so a large
+// path inside one must not win over the drawn one.
+func TestSkullOnlySVGIgnoresSymbolGeometry(t *testing.T) {
+	const svg = `<svg viewBox="0 0 4 4"><symbol id="s"><path d="M0 0 H100 V100 H0 Z"/></symbol>` +
+		`<path d="M0 0 H2 V2 H0 Z"/></svg>`
+	got, err := skullOnlySVG([]byte(svg))
+	if err != nil {
+		t.Fatalf("skullOnlySVG: %v", err)
+	}
+	if !strings.Contains(string(got), `d="M0 0 H2 V2 H0 Z"`) {
+		t.Errorf("skull is not the drawn path:\n%s", got)
+	}
+}
+
+func TestWriteSkullIcon(t *testing.T) {
+	dir := t.TempDir()
+	full := filepath.Join(dir, "icon_suicide.svg")
+	if err := os.WriteFile(full, []byte(skullFixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg := writeSkullIcon(dir, "icon_suicide.svg"); msg != "" {
+		t.Fatalf("writeSkullIcon = %q, want success", msg)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "icon_skull.svg")); err != nil {
+		t.Fatalf("icon_skull.svg not written: %v", err)
+	}
+
+	// A failed skull must not leave a stale skull behind, and must report.
+	if err := os.WriteFile(full, []byte(`<svg viewBox="0 0 4 4"><path fill="none" d="M0 0 L1 1"/></svg>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg := writeSkullIcon(dir, "icon_suicide.svg"); msg == "" {
+		t.Error("writeSkullIcon on a skull-less icon: want an error message")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "icon_skull.svg")); !os.IsNotExist(err) {
+		t.Errorf("stale icon_skull.svg left behind after failure (stat err %v)", err)
+	}
+}
