@@ -3177,6 +3177,40 @@ test('last-seen question mark: a red fading ? where a hidden player was last see
   r.destroy();
 });
 
+test('question mark: no mark while the hidden team is force-revealed, normal rules once it stops', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.resize();
+  r.setCameraMode('free');
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+  // The reveal applies to slot 0 from tick 201 through 300 (the opposing team is all dead).
+  r.setOpponentDead((slot, tick) => slot === 0 && tick >= 201 && tick <= 300);
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+  };
+  assert.deepEqual(at(201), [], 'revealed: no mark at the transition');
+  assert.deepEqual(at(250), [], 'revealed: still no mark');
+  assert.equal(at(301).length, 1, 'reveal stopped: the mark returns on the normal rules (last seen at 200)');
+  r.setOpponentDead(null);
+  assert.equal(at(250).length, 1, 'no reveal input: the mark is drawn as before');
+  r.destroy();
+});
+
 test('last-seen question mark: the glyph takes the dead marker size and outline, centred on the position', () => {
   // Same fixture as the test above: slot 0 hidden, last seen through tick 200.
   headlessGlobals();

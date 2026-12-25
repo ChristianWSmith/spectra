@@ -75,6 +75,8 @@ export function createReplayScene({
       renderer.setTeamTint(inputs.teamTintOf);
       // The last-seen question marks of the hidden team: the same enemy-visibility ranges the radar gate reads.
       renderer.setEnemyRanges(inputs.enemyRangesOf);
+      // The reveal (the radar's opponent-dead override): a force-revealed hidden player has no question mark.
+      renderer.setOpponentDead(inputs.opponentDeadOf);
       renderer.setCameraPresence(inputs.playerConnected);
       const [insetL, insetR] = inputs.sideInsets();
       renderer.setSideInsets(insetL, insetR);

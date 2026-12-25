@@ -128,6 +128,9 @@ export function composeRendererInputs(view, overrides = {}) {
     radarPresence: radarGateFor(v, overrides),
     teamTintOf: teamTintFor(v, overrides),
     enemyRangesOf: v.enemyRanges || null,
+    // The reveal (the opponent-dead override, the same view thunk radarGateFor reads, never
+    // overridden): while it is true for a hidden slot, that slot's question mark is not drawn.
+    opponentDeadOf: v.opponentDead || null,
     playerConnected: v.playerConnected,
     sideInsets: pick('sideInsets', v.sideInsets),
     stateIndex: v.stateIndex,
