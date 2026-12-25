@@ -456,6 +456,16 @@ export const DEATH_MARK = Object.freeze({
   strokeWidth: DEATH_STROKE_W,
   questionPx: QUESTION_MARK_PX,
 });
+// The question mark's own glyph stroke (drawQuestionMarks). Thinner than the death X's pair
+// (DEATH_OUTLINE_W / DEATH_STROKE_W), which stays as it is: the bold '?' glyph reads heavier
+// under the same 5 px halo and 2.5 px stroke. The outline colour is the death X's.
+const QUESTION_OUTLINE_W = 3; // px — the dark halo under the stroke (was 5)
+const QUESTION_STROKE_W = 1.5; // px — the team-colour stroke (was 2.5)
+export const QUESTION_MARK = Object.freeze({
+  outline: DEATH_OUTLINE,
+  outlineWidth: QUESTION_OUTLINE_W,
+  strokeWidth: QUESTION_STROKE_W,
+});
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
@@ -4501,7 +4511,8 @@ export function createRenderer(
   // QUESTION_MARK_SECONDS of game time (the engine's tick rate). Drawn only for a slot the tint
   // marks hidden, so nothing draws while no team is hidden. A mark is cleared at the round start
   // (prevRoundStartTick) and at the player's death (kills, the same source as the death X).
-  // The glyph takes the death X's size and outline (DEATH_OUTLINE / DEATH_STROKE_W).
+  // The glyph takes the death X's size and outline colour; its stroke widths are QUESTION_MARK's
+  // (thinner than the death X's DEATH_OUTLINE_W / DEATH_STROKE_W).
   function drawQuestionMarks(tick) {
     if (!teamTintOf || !enemyRangesOf || !store) return;
     const tr = engine.tickRate;
@@ -4529,11 +4540,11 @@ export function createRenderer(
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       // Outline first, then the team-colour stroke, then the fill (the death X's recipe).
-      ctx.strokeStyle = DEATH_OUTLINE;
-      ctx.lineWidth = DEATH_OUTLINE_W;
+      ctx.strokeStyle = QUESTION_MARK.outline;
+      ctx.lineWidth = QUESTION_MARK.outlineWidth;
       ctx.strokeText('?', c.x, c.y);
       ctx.strokeStyle = HIDDEN_TEAM_RED;
-      ctx.lineWidth = DEATH_STROKE_W;
+      ctx.lineWidth = QUESTION_MARK.strokeWidth;
       ctx.strokeText('?', c.x, c.y);
       ctx.fillStyle = HIDDEN_TEAM_RED;
       ctx.fillText('?', c.x, c.y);

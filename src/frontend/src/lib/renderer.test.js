@@ -98,6 +98,7 @@ import {
   trackVerts,
   flightPointAt,
   DEATH_MARK,
+  QUESTION_MARK,
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
 import { actionIntervals } from './replay/bomb.js';
@@ -3204,12 +3205,16 @@ test('last-seen question mark: the glyph takes the dead marker size and outline,
   // Size: the glyph's font is the shared dead-marker size (the death X's full extent is 2 × half).
   assert.equal(glyph[0].font, `700 ${DEATH_MARK.questionPx}px sans-serif`, 'the glyph font is the shared size');
   assert.ok(Math.abs(DEATH_MARK.questionPx * 0.72 - 2 * DEATH_MARK.half) <= 1, 'the glyph cap spans the X extent');
-  // Outline: the dark outline (5 px) under the team-colour stroke (2.5 px), the death X's pair.
+  // Outline: the death X's dark outline colour under the team-colour stroke, at the question
+  // mark's own (thinner) widths. The death X's constants are unchanged.
   assert.equal(strokes.length, 2, 'outline and stroke');
-  assert.equal(strokes[0].strokeStyle, DEATH_MARK.outline);
-  assert.equal(strokes[0].lineWidth, DEATH_MARK.outlineWidth);
+  assert.equal(strokes[0].strokeStyle, QUESTION_MARK.outline);
+  assert.equal(strokes[0].lineWidth, QUESTION_MARK.outlineWidth);
   assert.equal(strokes[1].strokeStyle, '#DF1C1B', 'the team-colour stroke is HIDDEN_TEAM_RED');
-  assert.equal(strokes[1].lineWidth, DEATH_MARK.strokeWidth);
+  assert.equal(strokes[1].lineWidth, QUESTION_MARK.strokeWidth);
+  assert.equal(QUESTION_MARK.outline, DEATH_MARK.outline, 'the outline colour is the death X\'s');
+  assert.ok(QUESTION_MARK.outlineWidth < DEATH_MARK.outlineWidth, 'the question mark outline is thinner than the death X');
+  assert.ok(QUESTION_MARK.strokeWidth < DEATH_MARK.strokeWidth, 'the question mark stroke is thinner than the death X');
   assert.equal(glyph[0].fillStyle, '#DF1C1B', 'the fill stays red');
   // Centred: the glyph's anchor is the position the player was sampled at (the dot at tick 200),
   // with no lift above it.
