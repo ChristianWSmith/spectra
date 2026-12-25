@@ -3125,6 +3125,54 @@ test('team tint: a hidden team draws red, the shown team its player colour, no p
   r.destroy();
 });
 
+test('last-seen question mark: a red fading ? where a hidden player was last seen, only while a team is hidden', () => {
+  // Slot 0 is hidden and was last visible through tick 200 (the transition is tick 201). At 64 Hz the
+  // mark fades over 7 s, so it is drawn from tick 201 to tick 648 at the position it was last seen.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.resize();
+  r.setCameraMode('free');
+  const ranges = [{ start_tick: 100, end_tick: 200 }];
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  r.setEnemyRanges((slot) => (slot === 0 ? ranges : []));
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+  };
+  assert.deepEqual(at(150), [], 'visible to a shown player: no mark');
+  const first = at(201);
+  assert.equal(first.length, 1, 'the transition draws one mark');
+  assert.equal(first[0].fillStyle, '#DF1C1B', 'the mark is HIDDEN_TEAM_RED');
+  assert.equal(first[0].alpha, 1, 'full opacity at the transition');
+  const later = at(201 + 224);
+  assert.equal(later.length, 1);
+  assert.ok(Math.abs(later[0].alpha - 0.5) < 1e-9, `half faded after 3.5 s, got ${later[0].alpha}`);
+  assert.equal(later[0].args[1], first[0].args[1], 'the mark stays at the last-seen x');
+  assert.equal(later[0].args[2], first[0].args[2], 'the mark stays at the last-seen y');
+  assert.deepEqual(at(201 + 448), [], 'gone at 7 s');
+  // A re-sighting during the fade removes it at once.
+  r.setEnemyRanges((slot) => (slot === 0 ? [...ranges, { start_tick: 300, end_tick: 400 }] : []));
+  assert.deepEqual(at(300), [], 're-sighted: no mark');
+  // No hidden team: no mark, even with the same ranges.
+  r.setEnemyRanges((slot) => (slot === 0 ? ranges : []));
+  r.setTeamTint(null);
+  assert.deepEqual(at(201), [], 'no team hidden: nothing drawn');
+  r.destroy();
+});
+
 // bulletTops — the bullet tracer's TOP pass in the mask/direction test:
 // the side-colored 2 px nonzero lineTo (alice is CT there — '#5aa9e6';
 // the dark underlay and the zero-length team-colored trail lineTos are

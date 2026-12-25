@@ -204,3 +204,16 @@ test('the live composition uses the view values with no overrides', () => {
   assert.equal(live.radarPresence(0, 50), false, 'live: left hidden, slot 0 out of sight at tick 50');
   assert.equal(live.radarPresence(1, 50), false, 'live: left hidden, slot 1 has no sight');
 });
+
+test('the question-mark ranges input reads the view’s enemy ranges, live and export alike', () => {
+  // enemyRangesOf is not an override: the live view and the export both read the same
+  // view.enemyRanges, so the marks are the same in the live replay and the render export.
+  const live = composeRendererInputs(view, {});
+  const exp = exportSceneInputs(exportSettings(), view);
+  for (const slot of SLOTS) {
+    for (const tick of TICKS) {
+      assert.deepEqual(live.enemyRangesOf(slot, tick), enemyRanges(slot, tick), `live slot ${slot} tick ${tick}`);
+      assert.deepEqual(exp.enemyRangesOf(slot, tick), enemyRanges(slot, tick), `export slot ${slot} tick ${tick}`);
+    }
+  }
+});

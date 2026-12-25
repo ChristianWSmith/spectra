@@ -92,6 +92,7 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
+import { questionMarkAt } from './questionmark.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -436,6 +437,10 @@ const BLIND_PEAK_ALPHA = 0.6; // the flash overlay's PEAK alpha: the dot
 //                              gets LIGHTER (the team color still shows
 //                              through) — never a solid white disc
 const DEATH_X_HALF = 7; // px — half-diagonal of a death marker
+// The last-seen question mark (drawQuestionMarks): the glyph's font size and how far above the
+// player's dot it sits, in CSS px.
+const QUESTION_MARK_PX = 18;
+const QUESTION_MARK_LIFT_PX = 16;
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
@@ -1558,6 +1563,9 @@ export function createRenderer(
   // null while no team is hidden: every side-coloured draw keeps its side colour. While one is,
   // the hidden team's draws are HIDDEN_TEAM_RED and the shown team's take the player colour.
   let teamTintOf = null;
+  // enemyRangesOf: (slot, tick) => the slot's enemy-visibility ranges for the current round
+  // (encounterwindows.rangesForPlayer). Read by drawQuestionMarks for the hidden team only.
+  let enemyRangesOf = null;
   // sideInsets: CSS px the host paints over the stage's left/right edges
   // (theater mode's floating card columns; setSideInsets). The smart fit
   // runs in the band between them. 0/0 = the full canvas, the default.
@@ -2436,6 +2444,12 @@ export function createRenderer(
   // 'shown' | null. Read every draw, so a hide toggle is seen on the redraw it triggers.
   function setTeamTint(fn) {
     teamTintOf = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
+  // setEnemyRanges(fn): the enemy-visibility ranges per slot (see the enemyRangesOf declaration).
+  function setEnemyRanges(fn) {
+    enemyRangesOf = typeof fn === 'function' ? fn : null;
     draw();
   }
 
@@ -4438,6 +4452,36 @@ export function createRenderer(
     if (tint === 'shown') return voiceColors[slot] || null;
     return null;
   }
+  // drawQuestionMarks(tick) — the hidden team's last-seen marks (questionmark.js): a red '?' at the
+  // player's last sampled position before they left every shown player's sight, fading over
+  // QUESTION_MARK_SECONDS of game time (the engine's tick rate). Drawn only for a slot the tint
+  // marks hidden, so nothing draws while no team is hidden.
+  function drawQuestionMarks(tick) {
+    if (!teamTintOf || !enemyRangesOf || !store) return;
+    const tr = engine.tickRate;
+    for (let slot = 0; slot < store.slots.length; slot++) {
+      if (teamTintOfSlot(slot) !== 'hidden') continue;
+      const mark = questionMarkAt(enemyRangesOf(slot, tick), tick, tr);
+      if (!mark) continue;
+      // The last sampled position at or before the mark's tick (a death lands the window end
+      // on a dead frame; walk back to the last alive sample, bounded).
+      let pos = null;
+      const f0 = engine.frameForTick(Math.max(engine.firstTick, mark.tick));
+      for (let f = f0, n = 0; f >= 0 && n < 256 && !pos; f--, n++) pos = playerPosAt(slot, f);
+      if (!pos) continue;
+      const c = worldToScreen(pos.x, pos.y, pos.z, scr1);
+      if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
+      ctx.save();
+      ctx.globalAlpha = mark.alpha;
+      ctx.fillStyle = HIDDEN_TEAM_RED;
+      ctx.font = `700 ${QUESTION_MARK_PX}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', c.x, c.y - QUESTION_MARK_LIFT_PX);
+      ctx.restore();
+    }
+  }
+
   // tintOfSteam(steamId) — tintedColor for the player with this steamId (null when unresolvable).
   function tintOfSteam(steamId) {
     const slot = slotOfSteam.get(String(steamId || ''));
@@ -6121,6 +6165,7 @@ export function createRenderer(
       tS = probeEnd('draw.tracers', tS);
       drawPlayers();
       tS = probeEnd('draw.players', tS);
+      drawQuestionMarks(st.tick); // over the map and the players, under the HUD
     }
     // The feed is laid out BEFORE the HUD paints (its leftmost edge is
     // the score box's right-hand bound — drawHUD's C1 clamp) and then
@@ -6217,6 +6262,7 @@ export function createRenderer(
     setVoices,
     setSlotPresence,
     setTeamTint,
+    setEnemyRanges,
     setCameraPresence,
     setSideInsets,
     setFeedFloor,
