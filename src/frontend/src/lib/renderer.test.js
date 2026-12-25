@@ -4052,20 +4052,75 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   const fbT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 2' && e.fillStyle === '#ef3cb3');
   assert.ok(fbCT && fbT, "'Team 1' / 'Team 2' fallbacks are team-colored (team-a / team-b)");
 
-  // after hudFor's halftime re-pairing (hudTeamNames) the payload's ct
-  // slot carries the OTHER team: the renderer paints whatever name sits
-  // in the slot with that slot's TEAM color (team-a / team-b), so pairing is all it takes
-  r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'FURY', t: 'NAVY' }, round, tickRate: 64 });
-  flushFrames();
-  const swapCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'FURY' && e.fillStyle === '#94cd2b');
-  const swapT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'NAVY' && e.fillStyle === '#ef3cb3');
-  assert.ok(swapCT && swapT, 'the swapped payload keeps the slot colors trivially correct');
+  // the halftime frame (team-a on T, team-b on CT) keeps team-a on the LEFT
+  // block: the halftime pins live in the HUD halftime test below
 
   // a mid-round playhead: the 115 s round clock, still label-free
   engine.seekTick(800); // freeze ended at 640 → 7360 − 160 = 7200 t = 112 s
   r.draw();
   assert.ok(textsSince(canvas.log).includes('1:52'), 'the round clock counts the 115 s round time');
   r.destroy();
+});
+
+test('HUD halftime: the score line keeps team-a on the LEFT block, with its score, flank and colour', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const round = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+  // one frame: teamNames / score are keyed by the side each team holds NOW;
+  // teamSlots says which team is on CT ('a' = the left card column's team)
+  const hudAt = (teamSlots, hiddenFinalSide = '') => {
+    const canvas = recordingCanvas();
+    const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+    // team-a = NAVY (score 2), team-b = FURY (score 3); side-keyed payload
+    const onCT = teamSlots.ct === 'a' ? 'a' : 'b';
+    const teamNamesBySide = onCT === 'a' ? { ct: 'NAVY', t: 'FURY' } : { ct: 'FURY', t: 'NAVY' };
+    const scoreBySide = onCT === 'a' ? { ct: 2, t: 3 } : { ct: 3, t: 2 };
+    r.setHud({ score: scoreBySide, teamNames: teamNamesBySide, teamSlots, hiddenFinalSide, round, tickRate: 64 });
+    r.resize();
+    engine.seekTick(100);
+    const mark = canvas.log.length;
+    r.draw();
+    const ops = canvas.log.slice(mark);
+    const seg = (text) => ops.find((e) => e.op === 'fillText' && e.args[0] === text);
+    const flankBoxes = ops.filter((e) => e.op === 'roundRect' && e.args[4] === 5);
+    return {
+      navy: seg('NAVY'),
+      fury: seg('FURY'),
+      scorePart: ops.find((e) => e.op === 'fillText' && /^ \d – \d $/.test(e.args[0])),
+      flankLeft: flankBoxes[0],
+      flankRight: flankBoxes[1],
+    };
+  };
+
+  const firstHalf = hudAt({ ct: 'a', t: 'b' });
+  const halftime = hudAt({ ct: 'b', t: 'a' });
+
+  // the left block is team-a (NAVY) at the SAME x in both halves: the names
+  // never swap sides on the score line
+  assert.equal(firstHalf.navy.args[1], halftime.navy.args[1], 'NAVY stays on the left block');
+  assert.ok(halftime.navy.args[1] < halftime.fury.args[1], 'team-a (NAVY) sits left of team-b (FURY) at halftime');
+  // the score follows the team: team-a (NAVY) has 2 and team-b (FURY) 3, so
+  // the left block reads 2 – 3 in both halves (no halftime swap of the numbers)
+  assert.equal(firstHalf.scorePart.args[0], ' 2 – 3 ', 'first half: team-a (on CT, 2) on the left');
+  assert.equal(halftime.scorePart.args[0], ' 2 – 3 ', 'halftime: team-a (now on T, 2) still on the left');
+  // no hidden team: each name keeps its TEAM colour through halftime
+  assert.equal(halftime.navy.fillStyle, '#94cd2b', 'team-a keeps its team-a colour at halftime');
+  assert.equal(halftime.fury.fillStyle, '#ef3cb3', 'team-b keeps its team-b colour at halftime');
+  // the left flank is team-a's count on its CURRENT side (T at halftime): the
+  // same tone the right flank had in the first half
+  assert.equal(halftime.flankLeft.fillStyle, firstHalf.flankRight.fillStyle, 'left flank = team-a on T');
+
+  // hidden-team rule at halftime: the shown team takes the side colour it
+  // holds NOW, the hidden team is red. Team-a on T: its shown colour is the
+  // first half's T colour (team-b there, on T, shown under hidden 'ct').
+  const tColour = hudAt({ ct: 'a', t: 'b' }, 'ct').fury.fillStyle;
+  assert.notEqual(tColour, '#DF1C1B', 'the shown team is side-coloured');
+  assert.equal(hudAt({ ct: 'b', t: 'a' }, 'ct').navy.fillStyle, '#DF1C1B', 'hidden team-a is red at halftime');
+  assert.equal(hudAt({ ct: 'b', t: 'a' }, 't').navy.fillStyle, tColour, 'shown team-a takes the T colour it holds at halftime');
+  assert.equal(hudAt({ ct: 'b', t: 'a' }, 't').fury.fillStyle, '#DF1C1B', 'hidden team-b is red at halftime');
+  const ctColour = hudAt({ ct: 'a', t: 'b' }, 't').navy.fillStyle;
+  assert.equal(hudAt({ ct: 'b', t: 'a' }, 'ct').fury.fillStyle, ctColour, 'shown team-b takes the CT colour it holds at halftime');
 });
 
 // --- C1: the score box yields to its two neighbours ---------------------------
