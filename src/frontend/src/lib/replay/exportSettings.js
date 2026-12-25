@@ -27,7 +27,9 @@
 //                per-kind booleans (EXPORT_DROP_KINDS), the live drop layers
 //   playerCards  boolean (theater-mode style card columns)
 //   visibility   { teams: { ct, t } } booleans: a hidden team's players are not
-//                drawn on the map (the live view's per-team radar hide)
+//                drawn on the map (the live view's per-team radar hide). At most
+//                one team is hidden: both false is not a valid state (the parser
+//                reads it as none hidden). Change it with setHiddenTeam only.
 //   volume       { voice, guns, utility, c4, announcer, footsteps, drops }
 //                numbers 0..1 (the replay's fader scale)
 //   muted        { voice, guns, utility, c4, announcer, footsteps, drops }
@@ -242,6 +244,23 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
 // The replay option each export field mirrors. The test walks this table:
 // every path must exist in defaultExportSettings(), so a replay option cannot
 // lose its export setting silently.
+// hiddenTeamOf(settings) → 'ct' | 't' | null: the one hidden team, or null when
+// none is hidden (the default) or the state is invalid (both hidden).
+export function hiddenTeamOf(settings) {
+  const teams = (settings && settings.visibility && settings.visibility.teams) || {};
+  const hidden = EXPORT_TEAMS.filter((t) => teams[t] === false);
+  return hidden.length === 1 ? hidden[0] : null;
+}
+
+// setHiddenTeam(visibility, team) → a new visibility object with exactly `team`
+// hidden (team 'ct' | 't'), or none hidden (team null). The one place the
+// at-most-one-hidden rule is written.
+export function setHiddenTeam(visibility, team) {
+  const teams = {};
+  for (const t of EXPORT_TEAMS) teams[t] = t !== team;
+  return { ...(visibility || {}), teams };
+}
+
 export const REPLAY_OPTION_FIELDS = Object.freeze([
   { option: 'playback speed', path: 'speed' },
   { option: 'loop range / interval', path: 'interval' },
@@ -312,6 +331,9 @@ export function validateExportSettings(s, { rounds = null, players = null } = {}
     if (roster && !roster.includes(sid)) continue;
     if (!isUnit(pv[sid].level)) bad(`voice.players.${sid}.level`, 'range');
     if (!isBool(pv[sid].muted)) bad(`voice.players.${sid}.muted`);
+  }
+  if (s.visibility && s.visibility.teams && EXPORT_TEAMS.every((t) => s.visibility.teams[t] === false)) {
+    bad('visibility.teams', 'invalid');
   }
   for (const b of EXPORT_AUDIO_BUCKETS) {
     if (!s.volume || !isUnit(s.volume[b])) bad(`volume.${b}`, 'range');
@@ -397,6 +419,12 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   for (const k of EXPORT_DROP_KINDS) out.overlays.drops[k] = pickOf(dr[k], isBool, f.overlays.drops[k]);
   for (const t of EXPORT_TEAMS) {
     out.visibility.teams[t] = pickOf(vis[t], isBool, f.visibility.teams[t]);
+  }
+  // Both teams hidden (an older save) reads as none hidden: at most one is hidden.
+  if (EXPORT_TEAMS.every((t) => out.visibility.teams[t] === false)) {
+    for (const t of EXPORT_TEAMS) out.visibility.teams[t] = true;
+  }
+  for (const t of EXPORT_TEAMS) {
     const tv = obj(vt[t]);
     out.voice.teams[t] = {
       level: pickOf(tv.level, isUnit, f.voice.teams[t].level),

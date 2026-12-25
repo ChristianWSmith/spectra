@@ -45,6 +45,8 @@
     EXPORT_DROP_KINDS,
     EXPORT_TEAMS,
     playerVoiceMuted,
+    hiddenTeamOf,
+    setHiddenTeam,
   } from '../replay/exportSettings.js';
   import { colorRankOf } from '../replay/playercolor.js';
 
@@ -353,12 +355,22 @@
 
       <fieldset class="ev-group">
         <legend>{S.exportVideo.sectionVisibility}</legend>
-        {#each EXPORT_TEAMS as t (t)}
-          <label class="ev-check">
-            <input type="checkbox" bind:checked={settings.visibility.teams[t]} />
-            <span>{S.fill(S.exportVideo.teamShownLabel, { name: teamLabel(t) })}</span>
-          </label>
-        {/each}
+        <div class="sett-seg ev-seg-stack" role="group" aria-label={S.exportVideo.sectionVisibility}>
+          <button
+            class="btn"
+            class:primary={hiddenTeamOf(settings) === null}
+            aria-pressed={hiddenTeamOf(settings) === null}
+            onclick={() => (settings.visibility = setHiddenTeam(settings.visibility, null))}>{S.exportVideo.showBothTeams}</button
+          >
+          {#each EXPORT_TEAMS as t (t)}
+            <button
+              class="btn"
+              class:primary={hiddenTeamOf(settings) === t}
+              aria-pressed={hiddenTeamOf(settings) === t}
+              onclick={() => (settings.visibility = setHiddenTeam(settings.visibility, t))}>{S.fill(S.exportVideo.teamHideLabel, { name: teamLabel(t) })}</button
+            >
+          {/each}
+        </div>
       </fieldset>
     </div>
 
@@ -496,6 +508,15 @@
     justify-content: space-between;
     gap: 12px;
     margin: 6px 0;
+  }
+  .ev-seg-stack {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 6px 0;
+  }
+  .ev-seg-stack .btn {
+    width: 100%;
+    text-align: left;
   }
   .ev-check {
     display: flex;

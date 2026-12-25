@@ -40,7 +40,7 @@
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { loadAnalysisStream, refreshAnalysisStream, windowRows, teamRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
-  import { opponentsAllDead } from '../replay/teamhide.js';
+  import { opponentsAllDead, toggledTeamHidden } from '../replay/teamhide.js';
   import { composeRendererInputs, radarGateFor, columnOfSlot as columnOf, teamOfSlot } from '../replay/composer.js';
   import { contentNoticeText } from '../content.js';
   import { loadMapNotice } from '../components/mapxform.js';
@@ -384,6 +384,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   const teamMuted = $state({ left: false, right: false });
   // Per-column radar show/hide (session-only, not persisted). false = shown,
   // the default; a hidden team's players are drawn only while an enemy can see them.
+  // At most one team hidden: never both (toggleTeamHidden keeps it exclusive).
   const teamHidden = $state({ left: false, right: false });
 
   // Transport-bar mirror of the engine state (updated via onChange).
@@ -1866,8 +1867,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   function pushRadarPresence() {
     renderer?.setSlotPresence(radarGateFor(rendererView()));
   }
+  // At most one team is hidden. Hiding a team un-hides the other (so the eye of
+  // the shown team swaps which one is hidden); the hidden team's own eye shows both.
   function toggleTeamHidden(col) {
-    teamHidden[col] = !teamHidden[col];
+    const next = toggledTeamHidden(teamHidden, col);
+    teamHidden.left = next.left;
+    teamHidden.right = next.right;
     pushRadarPresence();
   }
   const toggleLeftTeamHidden = () => toggleTeamHidden('left');

@@ -16,6 +16,14 @@ export function radarShowsSlot(teamHidden, ranges, tick, opponentDead = false) {
   return !teamHidden || opponentDead === true || isVisibleToEnemyAt(ranges, tick);
 }
 
+// toggledTeamHidden(hidden, col) → the new { left, right } hide state after the
+// eye of column col is clicked. At most one team is hidden: col hidden → it is
+// hidden and the other is shown; col already hidden → both shown. Never both hidden.
+export function toggledTeamHidden(hidden, col) {
+  const hide = !(hidden && hidden[col] === true);
+  return { left: hide && col === 'left', right: hide && col === 'right' };
+}
+
 // opponentsAllDead(states): the opponent-dead override for one tick. states has
 // one entry per opposing-team slot: 'dead' (sampled and not alive), 'alive'
 // (sampled and alive), 'unknown' (connected but not yet sampled, or no frame),

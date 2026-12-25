@@ -59,7 +59,8 @@ export const exportVideo = {
   dropUtil: 'Utility',
   dropKits: 'Kits',
   sectionVisibility: 'Team visibility',
-  teamShownLabel: 'Show {name} on the map',
+  showBothTeams: 'Show Both Teams',
+  teamHideLabel: 'Hide {name}',
 
   sectionAudio: 'Sound',
   sectionTeamVoice: 'Team voice',

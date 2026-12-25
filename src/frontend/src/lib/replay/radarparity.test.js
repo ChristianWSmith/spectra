@@ -75,7 +75,8 @@ function exportSettingsWithTeams(teams) {
 }
 
 test('radar gate: live and export agree on every slot and tick when the hidden teams match', () => {
-  for (const [l, r] of [[false, false], [true, false], [false, true], [true, true]]) {
+  // At most one team is hidden (the reachable states); both hidden is not a state.
+  for (const [l, r] of [[false, false], [true, false], [false, true]]) {
     const live = liveRadarPresence({ left: l, right: r });
     // The export's team hide is teams[ct] === false (a hidden team), so a
     // hidden left column is ct:false.

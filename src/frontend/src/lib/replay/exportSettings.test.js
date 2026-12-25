@@ -7,6 +7,8 @@ import {
   validateExportSettings,
   serializeExportSettings,
   parseExportSettings,
+  hiddenTeamOf,
+  setHiddenTeam,
   exportPixelSize,
   playerVoiceMuted,
   REPLAY_OPTION_FIELDS,
@@ -505,4 +507,38 @@ test('bitrateMbps: 8K at 90 fps shows the three tiers as 149.3, 298.6 and 597.2 
   assert.equal(bitrateMbps(s, 'low'), 149.3);
   assert.equal(bitrateMbps(s, 'standard'), 298.6);
   assert.equal(bitrateMbps(s, 'high'), 597.2);
+});
+
+test('team hiding is exclusive: setHiddenTeam hides one team or none, never both', () => {
+  const base = defaultExportSettings().visibility;
+  assert.deepEqual(base, { teams: { ct: true, t: true } }, 'default shows both');
+  assert.equal(hiddenTeamOf({ visibility: base }), null);
+  const hideCt = setHiddenTeam(base, 'ct');
+  assert.deepEqual(hideCt.teams, { ct: false, t: true });
+  assert.equal(hiddenTeamOf({ visibility: hideCt }), 'ct');
+  // hiding the other team swaps the hidden one; it does not hide both
+  const hideT = setHiddenTeam(hideCt, 't');
+  assert.deepEqual(hideT.teams, { ct: true, t: false });
+  assert.equal(hiddenTeamOf({ visibility: hideT }), 't');
+  assert.deepEqual(setHiddenTeam(hideT, null).teams, { ct: true, t: true }, 'Show Both Teams');
+  for (const v of [base, hideCt, hideT, setHiddenTeam(hideT, null)]) {
+    assert.ok(Object.values(v.teams).some((x) => x === true), 'at least one team is shown');
+  }
+});
+
+test('a saved setting with both teams hidden (older shape) loads as none hidden, and validates', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  const raw = JSON.parse(JSON.stringify(serializeExportSettings({ ...s, visibility: { teams: { ct: false, t: false } } })));
+  const loaded = parseExportSettings(raw, s);
+  assert.deepEqual(loaded.visibility, { teams: { ct: true, t: true } });
+  assert.equal(hiddenTeamOf(loaded), null);
+  assert.deepEqual(validateExportSettings(loaded, { rounds: ROUNDS }), []);
+  // one hidden team in an older save loads as that one team
+  const one = parseExportSettings({ visibility: { teams: { ct: false, t: true } } }, s);
+  assert.deepEqual(one.visibility.teams, { ct: false, t: true });
+});
+
+test('validation rejects both teams hidden (not a reachable state)', () => {
+  const s = { ...defaultExportSettings({ rounds: ROUNDS }), visibility: { teams: { ct: false, t: false } } };
+  assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), [{ field: 'visibility.teams', code: 'invalid' }]);
 });
