@@ -99,3 +99,34 @@ func TestCheckRejectsNegatives(t *testing.T) {
 		t.Fatalf("valid timeline refused: %v", err)
 	}
 }
+
+// TestBuildWindowsKeepsGapsAndShortSpans runs the real path (BuildWindows then the
+// zero timeline) over one pair with spans separated by 1..4 invisible ticks and a
+// 1-tick span: each span stays its own window and encounter. The gap merge and the
+// minimum duration are gone, so nothing here may be bridged or dropped.
+func TestBuildWindowsKeepsGapsAndShortSpans(t *testing.T) {
+	for gap := 1; gap <= 4; gap++ {
+		var frames []Frame
+		for tk := 100; tk <= 130; tk++ {
+			frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}})
+		}
+		encs := []Encounter{
+			{Round: 1, Shooter: 1, Enemy: 2, Start: 100, End: 110, Window: -1},
+			{Round: 1, Shooter: 1, Enemy: 2, Start: 111 + gap, End: 120, Window: -1},
+			{Round: 1, Shooter: 1, Enemy: 2, Start: 130, End: 130, Window: -1},
+		}
+		wins, out := BuildWindows(frames, encs)
+		wins, out = ApplyTimeline(wins, out, Timeline{})
+		if len(wins) != 3 {
+			t.Fatalf("gap %d: windows = %d, want 3 (no bridge, 1-tick kept)", gap, len(wins))
+		}
+		if wins[2].Start != 130 || wins[2].End != 130 || len(wins[2].Samples) != 1 {
+			t.Fatalf("gap %d: 1-tick window = %+v, want 130..130 with one sample", gap, wins[2])
+		}
+		for i, e := range out {
+			if e.Window != i {
+				t.Fatalf("gap %d: encounter %d points at window %d, want %d", gap, i, e.Window, i)
+			}
+		}
+	}
+}

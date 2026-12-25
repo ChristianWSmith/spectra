@@ -3211,6 +3211,60 @@ test('question mark: no mark while the hidden team is force-revealed, normal rul
   r.destroy();
 });
 
+// The mark is cleared by the hidden player's death (from the death tick on, and not back
+// for that death) and by the round start (the previous round's mark never carries over).
+function questionMarkFixture(landmarks) {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setLandmarks(landmarks.map(mk));
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.resize();
+  r.setCameraMode('free');
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+  };
+  return { r, at };
+}
+
+test('question mark: the hidden player’s death removes the mark at the death tick and it does not come back', () => {
+  // alice (slot 0, hidden) is killed by bob at tick 250, after her last sighting through tick 200.
+  const { r, at } = questionMarkFixture([
+    { id: 1, seq: 1, tick: 250, round: 1, kind: 'kill', attacker: '2', victim: '1', weapon: 'ak47', posX: 10, posY: 10 },
+  ]);
+  assert.equal(at(201).length, 1, 'before the death: the mark is drawn');
+  assert.equal(at(249).length, 1, 'the tick before the death: still drawn');
+  assert.deepEqual(at(250), [], 'the death tick removes the mark');
+  assert.deepEqual(at(300), [], 'later ticks: the mark does not come back for that death');
+  r.destroy();
+});
+
+test('question mark: a round start clears the previous round’s mark; the new round may mark again', () => {
+  // round 2 starts at tick 220; alice was last seen at 200 in round 1 (the mark is drawn before it).
+  const { r, at } = questionMarkFixture([
+    { id: 1, seq: 1, tick: 220, round: 2, kind: 'round_start' },
+  ]);
+  assert.equal(at(215).length, 1, 'round 1, before the round start: drawn');
+  assert.deepEqual(at(220), [], 'at the round start: cleared');
+  assert.deepEqual(at(240), [], 'the rest of the round: no carry-over mark');
+  r.destroy();
+});
+
 test('last-seen question mark: the glyph takes the dead marker size and outline, centred on the position', () => {
   // Same fixture as the test above: slot 0 hidden, last seen through tick 200.
   headlessGlobals();

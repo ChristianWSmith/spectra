@@ -421,3 +421,59 @@ func TestZeroMapRunOpensTheMapGate(t *testing.T) {
 		t.Errorf("after a zero-map run: Packs=%v Shapes=%v, want both true", c.Packs, c.Shapes)
 	}
 }
+
+// TestZeroMapGateNeedsWeaponsAndNoPendingRun: a zero-map run opens the map gate
+// only when it is a valid one. A pending database record (the last apply failed)
+// and a run whose weapon step failed both keep the gate closed.
+func TestZeroMapGateNeedsWeaponsAndNoPendingRun(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st := openGateStore(t)
+
+	installRunFixture(t, runFixture{weapons: runWeapons()})
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		return nil, mappack.GeometryOutcome{}, nil, nil
+	}
+	if rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st); rep.anyFailed() {
+		t.Fatalf("zero-map run failed: %+v", rep.Steps)
+	}
+	if !zeroMapRunApplied(st) {
+		t.Fatal("setup: the zero-map run did not open the gate")
+	}
+
+	if err := st.MarkExtractionPending("simulated failed apply"); err != nil {
+		t.Fatal(err)
+	}
+	if zeroMapRunApplied(st) {
+		t.Error("zeroMapRunApplied = true with a pending run, want false")
+	}
+	if c := checkAssets(st); c.Packs || c.Shapes {
+		t.Errorf("pending run: Packs=%v Shapes=%v, want the map part closed", c.Packs, c.Shapes)
+	}
+}
+
+// TestZeroMapGateStaysClosedWithoutWeapons: a zero-map run whose weapon step fails
+// is not a valid run, so the map part of the gate stays closed.
+func TestZeroMapGateStaysClosedWithoutWeapons(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st := openGateStore(t)
+	installRunFixture(t, runFixture{weapons: runWeapons(), weaponErr: errors.New("weapon step failed")})
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		return nil, mappack.GeometryOutcome{}, nil, nil
+	}
+	rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st)
+	if !rep.Failed("weapons") {
+		t.Fatalf("setup: weapon step did not fail: %+v", rep.Steps)
+	}
+	if zeroMapRunApplied(st) {
+		t.Error("zeroMapRunApplied = true after a failed weapon step, want false")
+	}
+	if c := checkAssets(st); c.Packs || c.Shapes {
+		t.Errorf("failed weapon step: Packs=%v Shapes=%v, want the map part closed", c.Packs, c.Shapes)
+	}
+}
