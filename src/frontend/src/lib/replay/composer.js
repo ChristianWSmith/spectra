@@ -127,6 +127,7 @@ export function composeRendererInputs(view, overrides = {}) {
     speaking: v.speakIdx ? v.speakingFor : null,
     radarPresence: radarGateFor(v, overrides),
     teamTintOf: teamTintFor(v, overrides),
+    enemyRangesOf: v.enemyRanges || null,
     playerConnected: v.playerConnected,
     sideInsets: pick('sideInsets', v.sideInsets),
     stateIndex: v.stateIndex,

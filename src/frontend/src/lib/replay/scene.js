@@ -73,6 +73,8 @@ export function createReplayScene({
       renderer.setSlotPresence(inputs.radarPresence);
       // The team tint (hidden team red, shown team player colour): the same hide source.
       renderer.setTeamTint(inputs.teamTintOf);
+      // The last-seen question marks of the hidden team: the same enemy-visibility ranges the radar gate reads.
+      renderer.setEnemyRanges(inputs.enemyRangesOf);
       renderer.setCameraPresence(inputs.playerConnected);
       const [insetL, insetR] = inputs.sideInsets();
       renderer.setSideInsets(insetL, insetR);
