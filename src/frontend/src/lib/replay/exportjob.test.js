@@ -94,6 +94,7 @@ function fakeScene({ throwAtRender = -1, onRender = null } = {}) {
     setPostPaint(fn) {
       renderer.postPaint = fn;
     },
+    setFeedFloor() {},
   };
   const scene = {
     engine: { setFollow: () => {} },

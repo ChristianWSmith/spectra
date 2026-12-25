@@ -87,6 +87,7 @@ function fakeScene(log, { throwAtFrame = -1, followCalls = [] } = {}) {
     setPostPaint(fn) {
       renderer.postPaint = fn;
     },
+    setFeedFloor() {},
   };
   const scene = {
     engine: { setFollow: (slot) => followCalls.push(slot) },
@@ -500,6 +501,7 @@ function hudScene(huds) {
     worldToScreen: (x, y) => ({ x, y }),
     playerPosAt: () => null,
     setPostPaint() {},
+    setFeedFloor() {},
   };
   return {
     engine: { setFollow() {} },

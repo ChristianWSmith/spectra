@@ -1089,6 +1089,12 @@ export function createRenderer() {
       // keeps no record of it — the radar gate above is what it pins.
       cameraFn = v || null;
     },
+    setFeedFloor(v) {
+      // The kill feed's floor (Replay.svelte measureFeedFloor): recorded so the
+      // dom check can read what theater pushed.
+      globalThis.__feedFloor = v;
+      globalThis.__feedFloorCalls = (globalThis.__feedFloorCalls || 0) + 1;
+    },
     setSideInsets(l, r) {
       // Theater's floating card columns: section I pins that theater pushes
       // the measured column insets and that leaving theater clears them.
@@ -4191,6 +4197,14 @@ check(
     globalThis.__sideInsets[0] > 0 &&
     globalThis.__sideInsets[1] > 0,
   JSON.stringify(globalThis.__sideInsets),
+);
+// jsdom has no layout, so the column's measured top is not a real px value
+// here (null: no offsetWidth); the check pins that theater CALLS the feed-floor
+// push. The px value itself is checked in a browser, not in this harness.
+check(
+  'theater syncs the kill feed floor (setFeedFloor is pushed on entry)',
+  (globalThis.__feedFloorCalls || 0) > 0,
+  String(globalThis.__feedFloorCalls || 0),
 );
 check('entering writes no navigation', (globalThis.__nav || []).length === navBaseT, String((globalThis.__nav || []).length - navBaseT));
 click(stage.querySelector('.rp-theater-exit'));

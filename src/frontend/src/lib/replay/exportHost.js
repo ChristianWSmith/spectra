@@ -42,7 +42,7 @@ import { composeRendererInputs, teamOfSlot, teamOfPlayers } from './composer.js'
 // import it from here.
 export { teamOfSlot, teamOfPlayers };
 import { freezeWindows } from '../rounds.js';
-import { createExportCardSource, paintCardColumns, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
+import { createExportCardSource, paintCardColumns, cardColumnTop, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
@@ -374,8 +374,19 @@ export async function runVideoExport({
         cardState: sceneInputs.cardState,
       });
       const tokens = cardTokens(readCssVar);
+      // One layout per (frame, tick): the feed floor (drawn before the paint hook)
+      // and the paint hook read the same card layout, so the feed stops exactly
+      // where the painted column starts.
+      let lastLayout = null;
+      const layoutAt = (frame, tick) => {
+        if (!lastLayout || lastLayout.frame !== frame || lastLayout.tick !== tick) {
+          lastLayout = { frame, tick, layout: source.at(frame, tick) };
+        }
+        return lastLayout.layout;
+      };
+      started.renderer.setFeedFloor((frame, tick, cssH) => cardColumnTop(layoutAt(frame, tick), cssH));
       started.renderer.setPostPaint((c, info) =>
-        paintCardColumns(c, source.at(info.frame, info.tick), { cssW: info.cssW, cssH: info.cssH }, tokens, { dpr: info.dpr }),
+        paintCardColumns(c, layoutAt(info.frame, info.tick), { cssW: info.cssW, cssH: info.cssH }, tokens, { dpr: info.dpr }),
       );
     }
 
