@@ -127,8 +127,13 @@ func TestEmptySelectionIsAValidRun(t *testing.T) {
 		t.Errorf("empty selection failed the map steps: %+v", rep.Steps)
 	}
 	for _, step := range rep.Steps {
-		if (step.Name == stepNameMapPacks || step.Name == stepNameRender) && len(step.Errors) != 0 {
-			t.Errorf("%s errors = %v, want none", step.Name, step.Errors)
+		if step.Name == stepNameMapPacks || step.Name == stepNameRender {
+			if len(step.Errors) != 0 {
+				t.Errorf("%s errors = %v, want none", step.Name, step.Errors)
+			}
+			if !step.Skipped {
+				t.Errorf("%s Skipped = false for an empty selection, want true", step.Name)
+			}
 		}
 	}
 }

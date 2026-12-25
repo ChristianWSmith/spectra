@@ -403,6 +403,14 @@ func TestZeroMapRunOpensTheMapGate(t *testing.T) {
 	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
 		t.Fatalf("zero-map run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
 	}
+	for _, step := range rep.Steps {
+		if (step.Name == stepNameMapPacks || step.Name == stepNameRender) && !step.Skipped {
+			t.Errorf("%s Skipped = false after a zero-map run, want true", step.Name)
+		}
+		if (step.Name == "icons" || step.Name == "sounds" || step.Name == "weapons") && step.Skipped {
+			t.Errorf("%s Skipped = true, want the step to run", step.Name)
+		}
+	}
 	if p, _, _, _ := dbRowCounts(t, st); p != 0 {
 		t.Errorf("map pack rows after a zero-map run = %d, want 0", p)
 	}

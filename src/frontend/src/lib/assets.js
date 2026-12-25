@@ -32,6 +32,8 @@ const ASSET_FAMILIES = [
     // encounter work reads, which the same kind reports on failure.
     count: (by) => by['map packs']?.count || 0,
     errors: (by) => [...(by['map packs']?.errors || []), ...(by['render geometry']?.errors || [])],
+    // A run with no maps selected skips both map steps: nothing is a failure.
+    skipped: (by) => Boolean(by['map packs']?.skipped),
   },
   {
     family: 'icons',
@@ -195,7 +197,7 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
     const errs = fam.errors(by);
     if (n > 0) stepsDone += 1;
     if (errs.length) failed.push(`${fam.failKey}: ${errs[0]}`);
-    else if (n === 0) failed.push(`${fam.failKey}: nothing extracted`);
+    else if (n === 0 && !fam.skipped?.(by)) failed.push(`${fam.failKey}: nothing extracted`);
   }
   // The run is atomic (Go stages it and promotes only when every step
   // succeeded): a failed step or a failed promote means NOTHING was applied,
