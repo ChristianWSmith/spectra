@@ -26,3 +26,20 @@ export function feedRowBudget(floor, stageH) {
   if (room < 0) return 0;
   return Math.floor(room / KILL_FEED_PITCH) + 1;
 }
+
+// chatRowBudget(ceil, stageH) → how many chat rows may be drawn: the largest n
+// whose TOP row's box starts at or below the ceiling. The chat stacks upward
+// from the stage's bottom-left corner (row i's box top is
+// stageH − EDGE − LH − (n−1−i)·PITCH for the n shown), so the top row is the
+// one that reaches highest; it must stay at or below ceil (in theater, the left
+// card column's bottom edge). There is no row cap: the room alone sets the
+// count. A null/undefined/non-finite ceiling is no ceiling, and the stage top
+// (0) stands in for it, so the chat fills the stage upward. A ceiling too low
+// for even one box gives 0 (nothing drawn). ceil and stageH are in stage CSS px.
+export function chatRowBudget(ceil, stageH) {
+  if (stageH == null || !Number.isFinite(stageH)) return 0;
+  const c = ceil != null && Number.isFinite(ceil) ? ceil : 0;
+  const room = stageH - KILL_FEED_EDGE - KILL_FEED_LH - c;
+  if (room < 0) return 0;
+  return Math.floor(room / KILL_FEED_PITCH) + 1;
+}

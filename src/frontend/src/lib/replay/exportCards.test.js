@@ -8,6 +8,7 @@ import {
   createExportCardSource,
   columnGeometry,
   cardColumnTop,
+  cardColumnBottom,
   paintCardColumns,
   cardTokens,
   mixHex,
@@ -406,6 +407,16 @@ test('cardColumnTop is the top the columns are painted at (the feed floor)', () 
   const geo = paintCardColumns(fakeContext(), layout, size, TOKENS, { dpr: 1 });
   assert.equal(cardColumnTop(layout, size.cssH), geo.left.y);
   assert.equal(cardColumnTop(layout, size.cssH), geo.right.y);
+});
+
+// The chat's floor in the export (exportHost setChatFloor): the bottom of the
+// painted columns, so a chat row's top may not rise above it.
+test('cardColumnBottom is the bottom the columns are painted to (the chat floor)', () => {
+  const size = { cssW: 1920, cssH: 1080 };
+  const layout = source().at(1, 1010);
+  const geo = paintCardColumns(fakeContext(), layout, size, TOKENS, { dpr: 1 });
+  assert.equal(cardColumnBottom(layout, size.cssH), geo.left.y + geo.left.h);
+  assert.equal(cardColumnBottom(layout, size.cssH), geo.right.y + geo.right.h);
 });
 
 // The hidden-team rule on the team name (teams.js teamIdentityRole): the hidden team's name is red,

@@ -1098,6 +1098,12 @@ export function createRenderer() {
       globalThis.__feedFloor = v;
       globalThis.__feedFloorCalls = (globalThis.__feedFloorCalls || 0) + 1;
     },
+    setChatFloor(v) {
+      // The chat's floor (Replay.svelte measureChatFloor): the left card
+      // column's bottom edge. Recorded so the dom check can read what theater pushed.
+      globalThis.__chatFloor = v;
+      globalThis.__chatFloorCalls = (globalThis.__chatFloorCalls || 0) + 1;
+    },
     setSideInsets(l, r) {
       // Theater's floating card columns: section I pins that theater pushes
       // the measured column insets and that leaving theater clears them.
@@ -4246,6 +4252,12 @@ check(
   'theater syncs the kill feed floor (setFeedFloor is pushed on entry)',
   (globalThis.__feedFloorCalls || 0) > 0,
   String(globalThis.__feedFloorCalls || 0),
+);
+// The same for the chat floor (the left column's bottom edge).
+check(
+  'theater syncs the chat floor (setChatFloor is pushed on entry)',
+  (globalThis.__chatFloorCalls || 0) > 0,
+  String(globalThis.__chatFloorCalls || 0),
 );
 check('entering writes no navigation', (globalThis.__nav || []).length === navBaseT, String((globalThis.__nav || []).length - navBaseT));
 click(stage.querySelector('.rp-theater-exit'));

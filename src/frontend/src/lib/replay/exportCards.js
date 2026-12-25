@@ -99,6 +99,15 @@ export function cardColumnTop(layout, cssH) {
   return columnGeometry({ cssW: 0, cssH }, count).left.y;
 }
 
+// cardColumnBottom(layout, cssH) → the stage y where the painted columns end (the
+// taller column sets the shared height). The chat's floor in the export: a chat
+// row may not rise above it.
+export function cardColumnBottom(layout, cssH) {
+  const count = Math.max(layout.left.cards.length, layout.right.cards.length);
+  const left = columnGeometry({ cssW: 0, cssH }, count).left;
+  return left.y + left.h;
+}
+
 // --- Source: the card rows for one frame ---------------------------------------
 // createExportCardSource(opts) → { at(frame, tick) } returning the layout the
 // painter draws: { left, right } each { teamName, side, finalSide, cards } with

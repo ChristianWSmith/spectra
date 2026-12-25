@@ -3947,11 +3947,22 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (!right || !right.offsetWidth) return null; // not rendered (display: none)
     return right.getBoundingClientRect().top - canvasEl.getBoundingClientRect().top;
   }
+  // The chat's floor: the stage y of the LEFT card column's bottom edge, so the
+  // chat's top row stays below the column. null outside theater or when the
+  // left column is not rendered.
+  function measureChatFloor() {
+    if (!theater || !bodyEl || !canvasEl) return null;
+    const cols = [...bodyEl.children].filter((c) => c.classList.contains('tc-col'));
+    const left = cols[0];
+    if (!left || !left.offsetWidth) return null; // not rendered (display: none)
+    return left.getBoundingClientRect().bottom - canvasEl.getBoundingClientRect().top;
+  }
   function syncSideInsets() {
     if (!renderer) return;
     const [insetL, insetR] = measureSideInsets();
     renderer.setSideInsets(insetL, insetR);
     renderer.setFeedFloor(measureFeedFloor());
+    renderer.setChatFloor(measureChatFloor());
   }
   // Re-measure whenever theater, the card mount (active) or the columns'
   // own widths change; the observer only exists while theater is on.

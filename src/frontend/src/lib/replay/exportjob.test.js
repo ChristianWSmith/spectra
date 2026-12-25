@@ -95,6 +95,7 @@ function fakeScene({ throwAtRender = -1, onRender = null } = {}) {
       renderer.postPaint = fn;
     },
     setFeedFloor() {},
+    setChatFloor() {},
   };
   const scene = {
     engine: { setFollow: () => {} },

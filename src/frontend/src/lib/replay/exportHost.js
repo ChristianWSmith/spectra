@@ -43,7 +43,7 @@ import { composeRendererInputs, teamOfSlot, teamOfPlayers } from './composer.js'
 // import it from here.
 export { teamOfSlot, teamOfPlayers };
 import { freezeWindows } from '../rounds.js';
-import { createExportCardSource, paintCardColumns, cardColumnTop, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
+import { createExportCardSource, paintCardColumns, cardColumnTop, cardColumnBottom, cardTokens, EXPORT_CARD_COLUMN_INSET } from './exportCards.js';
 import { loadIconManifest, preloadIcons } from './icons.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
@@ -387,6 +387,9 @@ export async function runVideoExport({
         return lastLayout.layout;
       };
       started.renderer.setFeedFloor((frame, tick, cssH) => cardColumnTop(layoutAt(frame, tick), cssH));
+      // The chat stacks up from the bottom and stops at the LEFT column's bottom
+      // edge (the same layout, so one memoised layout per frame serves both floors).
+      started.renderer.setChatFloor((frame, tick, cssH) => cardColumnBottom(layoutAt(frame, tick), cssH));
       started.renderer.setPostPaint((c, info) =>
         paintCardColumns(c, layoutAt(info.frame, info.tick), { cssW: info.cssW, cssH: info.cssH }, tokens, { dpr: info.dpr }),
       );
