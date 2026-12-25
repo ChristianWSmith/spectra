@@ -3125,6 +3125,44 @@ check(
 click(teamBtn());
 await sleep();
 check('team popover closes on a second trigger click', !teamPop());
+// Middle-click on the team button toggles the whole column's mute without
+// opening the popover; a second middle-click restores it.
+const auxClick = (el, button = 1) =>
+  el.dispatchEvent(new dom.window.MouseEvent('auxclick', { bubbles: true, cancelable: true, button }));
+const pressDownMid = (el) =>
+  el.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1 }));
+check('team middle mousedown is default-prevented', pressDownMid(teamBtn()) === false);
+auxClick(teamBtn());
+await sleep();
+check(
+  'team middle-click mutes the column without opening the popover',
+  teamBtn()?.getAttribute('aria-pressed') === 'true' &&
+    !teamPop() &&
+    leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 4 &&
+    rightCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 0,
+);
+auxClick(teamBtn());
+await sleep();
+check(
+  'second team middle-click restores the column',
+  teamBtn()?.getAttribute('aria-pressed') === 'false' &&
+    leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 0,
+);
+check('team middle-click leaves the team popover closed', !teamPop());
+// Per-player middle-click: mutes that one card only, no popover, no follow.
+check('player middle mousedown is default-prevented', pressDownMid(cardMute()) === false);
+auxClick(cardMute());
+await sleep();
+check(
+  'player middle-click mutes only that card, popover stays closed',
+  cardMute()?.getAttribute('aria-pressed') === 'true' &&
+    !cardPop() &&
+    leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 1,
+  String(leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length),
+);
+auxClick(cardMute());
+await sleep();
+check('player second middle-click unmutes it', cardMute()?.getAttribute('aria-pressed') === 'false');
 // Team mute from the popover (the reconnect pins below mute the column that way).
 const teamMuteFromPopover = async () => {
   click(teamBtn());

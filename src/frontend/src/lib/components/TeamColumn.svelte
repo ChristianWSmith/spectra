@@ -126,6 +126,16 @@
           title={S.fill(S.replay.voiceVolumeTitle, { name: teamName })}
           bind:this={v.ref.el}
           onclick={v.toggle}
+          onmousedown={(e) => {
+            // Middle-press: no browser autoscroll; the mute toggles on auxclick.
+            if (e.button === 1) e.preventDefault();
+          }}
+          onauxclick={(e) => {
+            // Middle-click toggles team mute without opening the popover.
+            if (e.button !== 1) return;
+            e.preventDefault();
+            onToggleTeamMute();
+          }}
           ><span class="codicon {teamMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
         >
       {/snippet}
