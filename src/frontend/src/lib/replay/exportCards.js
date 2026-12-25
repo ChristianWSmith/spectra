@@ -17,7 +17,7 @@
 // Pure except paintCardColumns, which only calls the 2D context it is given
 // (node-testable with a fake context). No DOM globals here.
 
-import { cardListFor, firstPayloadFrames } from './cardmodel.js';
+import { CARD_GROUP_BACKDROP, cardListFor, firstPayloadFrames } from './cardmodel.js';
 import { speakingAt } from './voiceindex.js';
 import { createLiveStatsCursor, liveStatsIncremental } from './livestats.js';
 import { armorChip, adrText, ammoText, carriesC4, heldItemOf, hpBand, hpPct, mainAmmoText, mainOf, moneyText, statsPending, statsText, utilityOf, weaponName } from './playercard.js';
@@ -54,11 +54,10 @@ const DEAD_OPACITY = 0.55; // .pc-dead
 const RING_INNER = 2; // .pc-card.pc-color box-shadow spreads
 const RING_OUTER = 3;
 const CARD_RADIUS = 4; // --radius-md
-// The team group (.tc-col) background: --stage-bg at half opacity, on a rounded
-// corner. The live column is --radius (2px), which reads square; the export uses
-// --radius-md (4px, the card radius) so the rounding shows in the video.
-const COLUMN_RADIUS = 4;
-const COLUMN_ALPHA = 0.5;
+// The team group (.tc-col) background: --stage-bg at CARD_GROUP_BACKDROP.alpha, on
+// a CARD_GROUP_BACKDROP.radius corner. The DOM theater column uses the same values.
+const COLUMN_RADIUS = CARD_GROUP_BACKDROP.radius;
+const COLUMN_ALPHA = CARD_GROUP_BACKDROP.alpha;
 
 // CARD_HEIGHT — every row has a fixed height (the live card's invariant: nothing
 // resizes the stack), so the card height is a constant.

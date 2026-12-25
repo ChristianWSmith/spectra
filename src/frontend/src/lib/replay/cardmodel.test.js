@@ -9,7 +9,9 @@ import {
   cardSlotsFor,
   cardPropsFor,
   cardListFor,
+  CARD_GROUP_BACKDROP,
 } from './cardmodel.js';
+import { readFileSync } from 'node:fs';
 
 // Roster: slot 0 yellow (raw 2), slot 1 blue (raw 0), slot 2 orange (raw 3), slot 3 no colour, slot 4 purple (raw 4).
 const PLAYERS = [
@@ -137,4 +139,19 @@ test('cardListFor pairs each card with its slot, in the card order', () => {
     list.map((c) => c.slot),
     [0, 1, 2],
   ); // yellow (0), blue (3), orange (4)
+});
+
+// The team group backdrop is one constant. The canvas reads it directly; the DOM
+// reads it through the --card-group-* custom properties Replay.svelte sets from it,
+// so the theater rule in style.css must consume those properties (not literals).
+test('the team group backdrop is 50% and 4px, and the theater CSS reads the shared values', () => {
+  assert.deepEqual({ ...CARD_GROUP_BACKDROP }, { alpha: 0.5, radius: 4 });
+  const css = readFileSync(new URL('../../../public/style.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.replay-view\.theater \.replay-body > \.tc-col \{([^}]*)\}/);
+  assert.ok(rule, 'the theater .tc-col rule exists');
+  assert.match(rule[1], /var\(--card-group-alpha\)/);
+  assert.match(rule[1], /border-radius: var\(--card-group-radius\)/);
+  const view = readFileSync(new URL('../views/Replay.svelte', import.meta.url), 'utf8');
+  assert.match(view, /style:--card-group-alpha=\{CARD_GROUP_BACKDROP\.alpha\}/);
+  assert.match(view, /style:--card-group-radius="\{CARD_GROUP_BACKDROP\.radius\}px"/);
 });
