@@ -43,7 +43,7 @@
   // have).
   import PlayerCard from './PlayerCard.svelte';
   import VoicePopover from './VoicePopover.svelte';
-  import { teamClass } from '../teams.js';
+  import { teamNameClass, hiddenFinalSideOf } from '../teams.js';
   import { onMount } from 'svelte';
   import { expOn } from '../replay/expflags.js';
   import { frameProbe } from '../replay/frameprobe.js';
@@ -90,7 +90,7 @@
 <div class="tc-col" bind:this={colEl}>
   <div class="tc-head">
     <span
-      class="tc-name {teamClass(finalSide)}"
+      class="tc-name {teamNameClass(finalSide, side, hiddenFinalSideOf(finalSide, tint))}"
       title={teamName}>{teamName}</span
     >
     <button

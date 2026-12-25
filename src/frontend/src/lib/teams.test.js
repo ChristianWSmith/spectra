@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { synthTeamName, teamNames, scoreline, teamClass, playerTeamClass, playerSideAt, roundCutClasses } from './teams.js';
+import { synthTeamName, teamNames, scoreline, teamClass, playerTeamClass, playerSideAt, roundCutClasses, hiddenFinalSideOf, teamIdentityRole, sideRole, teamNameClass } from './teams.js';
 
 // The stored per-round sides (meta.roundSides: round_player_sides) playerSideAt reads:
 // A00 was T in rounds 1-12 and CT from 13; B00 CT in 1-12 and T from 13 on.
@@ -181,4 +181,56 @@ test('teamBlocks groups a player list into CT, T and no-side blocks, keeping eac
   assert.deepEqual(blocks.map((b) => b.side), ['ct', 't', '']);
   assert.deepEqual(blocks[0].rows.map((p) => p.name), ['x', 'w']);
   assert.deepEqual(teamBlocks([{ name: 'q', side: 't' }]).map((b) => b.side), ['t']);
+});
+
+// The hidden-team colour rule (owner rule): with a team hidden, the hidden team is red, the
+// shown team takes the side colour it is on, and the side the hidden team holds turns red.
+test('hiddenFinalSideOf reads the hidden team from a column tint', () => {
+  assert.equal(hiddenFinalSideOf('ct', 'hidden'), 'ct');
+  assert.equal(hiddenFinalSideOf('t', 'hidden'), 't');
+  assert.equal(hiddenFinalSideOf('ct', 'shown'), 't');
+  assert.equal(hiddenFinalSideOf('t', 'shown'), 'ct');
+  assert.equal(hiddenFinalSideOf('ct', null), '');
+  assert.equal(hiddenFinalSideOf('', 'hidden'), '');
+});
+
+test('teamIdentityRole: the hidden team is hidden, the other is shown, nothing hidden is empty', () => {
+  assert.equal(teamIdentityRole('ct', 'ct'), 'hidden');
+  assert.equal(teamIdentityRole('t', 'ct'), 'shown');
+  assert.equal(teamIdentityRole('t', 't'), 'hidden');
+  assert.equal(teamIdentityRole('ct', 't'), 'shown');
+  assert.equal(teamIdentityRole('ct', ''), '');
+  assert.equal(teamIdentityRole('', 'ct'), '');
+  assert.equal(teamIdentityRole('ct', 'nope'), '');
+});
+
+test('sideRole: a side the hidden team holds is hidden, any other known side keeps its colour', () => {
+  assert.equal(sideRole('ct', 'ct'), 'hidden');
+  assert.equal(sideRole('t', 'ct'), 'side');
+  assert.equal(sideRole('t', ''), 'side');
+  assert.equal(sideRole('', 'ct'), '');
+});
+
+test('teamNameClass: the hidden team red, the shown team its current side colour, else the team colour', () => {
+  // finalSide 'ct' is team-a (lime), 't' is team-b (magenta). Team-b hidden, team-a shown on T:
+  assert.equal(teamNameClass('t', 't', 't'), 'team-hidden'); // the hidden team stays red wherever it sits
+  assert.equal(teamNameClass('ct', 't', 't'), 'side-t'); // the shown team takes the T colour
+  assert.equal(teamNameClass('ct', 'ct', 't'), 'side-ct'); // ... or CT when it is on CT
+  assert.equal(teamNameClass('ct', '', 't'), ''); // shown with an unknown side: neutral
+  // Nothing hidden: the team identity class, unchanged.
+  assert.equal(teamNameClass('ct', 't', ''), 'team-a');
+  assert.equal(teamNameClass('t', 'ct', ''), 'team-b');
+});
+
+test('roundCutClasses with a hidden team: the hidden team red, the shown team in its side colour', () => {
+  // Hidden team won on CT: team half red, side half red.
+  assert.equal(roundCutClasses('ct', 'ct', 'ct'), 'rcut rcut-team-hidden rcut-side-hidden');
+  // Shown team won on CT: its team half takes the CT side fill, the side half stays the CT colour.
+  assert.equal(roundCutClasses('ct', 't', 'ct'), 'rcut rcut-team-shown rcut-side-ct');
+  // Shown team won on T: T side colour throughout.
+  assert.equal(roundCutClasses('t', 't', 'ct'), 'rcut rcut-team-shown rcut-side-t');
+  // Hidden team won on T: both halves red.
+  assert.equal(roundCutClasses('t', 'ct', 'ct'), 'rcut rcut-team-hidden rcut-side-hidden');
+  // Nothing hidden: unchanged from the two-argument form.
+  assert.equal(roundCutClasses('ct', 't', ''), roundCutClasses('ct', 't'));
 });

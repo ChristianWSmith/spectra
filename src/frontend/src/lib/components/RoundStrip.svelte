@@ -25,7 +25,7 @@
 // counted round follows, so a match ending on a boundary cell gets no
 // dangling marker (the gating lives in ../rounds.js separatorFlags).
   import { DASH, roundsTabHash } from '../helperdefs.js';
-import { teamClass, roundCutClasses } from '../teams.js';
+import { teamNameClass, roundCutClasses } from '../teams.js';
 import { isCounted, roundIndexLabel, separatorFlags } from '../rounds.js';
 import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
@@ -35,6 +35,11 @@ let {
   matchId = 0,
   teamAbove = '',
   teamBelow = '',
+  // The hidden-team rule (teams.js): the hidden team's FINAL side ('ct' | 't' | ''), and the side each
+  // label's team holds NOW (sideAbove = the team above, sideBelow = the team below). Empty = nothing hidden.
+  hiddenFinalSide = '',
+  sideAbove = '',
+  sideBelow = '',
   // The analysis stream's teams rows (analysisstream.js teamRows; [] while pending):
   // each round's team on each side and its winning team. The strip derives nothing;
   // with no row for a round its arrow and cut stay neutral.
@@ -77,7 +82,7 @@ const cells = $derived.by(() => {
     // team, lower-right the side it played — the winner's side, and team-a
     // is the team that finished CT. An unknown winner keeps both halves neutral.
     const sideWon = r.winner === 'ct' || r.winner === 't' ? r.winner : '';
-    const cut = roundCutClasses(sideWon, winnerTeam ? (winnerTeam === 'a' ? 'ct' : 't') : '');
+    const cut = roundCutClasses(sideWon, winnerTeam ? (winnerTeam === 'a' ? 'ct' : 't') : '', hiddenFinalSide);
     const after = flags[i];
     // Display label from the ONE canonical formatter (../rounds.js
     // roundIndexLabel): counted rounds show their number, negative ingest
@@ -95,9 +100,9 @@ const cells = $derived.by(() => {
 
 <div class="round-strip-wrap">
   {#if teamAbove}
-    <!-- Label colours follow the team's FINAL side (teamClass): both call
+    <!-- Label colours follow the team's FINAL side (teamNameClass, the hidden-team rule): both call
          sites pass teams.ct above and teams.t below. -->
-    <div class="round-strip-team above {teamClass('ct')}">{teamAbove}</div>
+    <div class="round-strip-team above {teamNameClass('ct', sideAbove, hiddenFinalSide)}">{teamAbove}</div>
   {/if}
   <div class="round-strip" aria-label={S.common.roundStripLabel} title={S.common.roundCutKey}>
     {#each cells as { r, after, winnerTeam, label, kind, cut } (r.number)}
@@ -127,6 +132,6 @@ const cells = $derived.by(() => {
     {/each}
   </div>
   {#if teamBelow}
-    <div class="round-strip-team below {teamClass('t')}">{teamBelow}</div>
+    <div class="round-strip-team below {teamNameClass('t', sideBelow, hiddenFinalSide)}">{teamBelow}</div>
   {/if}
 </div>

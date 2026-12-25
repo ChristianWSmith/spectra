@@ -1673,6 +1673,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
       score,
       teamNames: hudTeamNames(teamNames, leftSide, rightSide),
       teamSlots: slots,
+      // The hidden team's final side (teams.js hidden-team rule): the score line paints it red and the
+      // shown team in its side colour. '' = nothing hidden (the team colours, unchanged).
+      hiddenFinalSide: teamHidden.left ? 'ct' : teamHidden.right ? 't' : '',
       round: r
         ? {
             number: r.number,
@@ -1880,6 +1883,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
     teamHidden.left = next.left;
     teamHidden.right = next.right;
     pushRadarPresence();
+    // The score line's team colours follow the hidden team: repaint the HUD payload (setHud redraws).
+    if (renderer && engine) renderer.setHud(hudFor(engine.state.tick));
   }
   const toggleLeftTeamHidden = () => toggleTeamHidden('left');
   const toggleRightTeamHidden = () => toggleTeamHidden('right');
@@ -1906,6 +1911,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   const leftSide = $derived(columnSideAt('ct', uiFrame));
   const rightSide = $derived(columnSideAt('t', uiFrame));
+  // The hidden team's FINAL side ('ct' = the left column's team, 't' = the right's), '' while nothing is
+  // hidden: the one input the hidden-team colour rule (teams.js) reads on the ribbon and the HUD.
+  const hiddenFinalSide = $derived(teamHidden.left ? 'ct' : teamHidden.right ? 't' : '');
   // Team names: the sidecar's clan names; a missing name falls
   // back to the neutral Team 1 / Team 2 (teams.js teamNames), never to a side.
   const leftTeamName = $derived((teamNames && teamNames.ct) || neutralTeamNames().ct);
@@ -4339,6 +4347,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
             matchId={id}
             teamAbove={teamNames ? teamNames.ct : ''}
             teamBelow={teamNames ? teamNames.t : ''}
+            {hiddenFinalSide}
+            sideAbove={leftSide}
+            sideBelow={rightSide}
             teams={analysisTeams}
             {nav}
             onselect={onRibbonRound}
