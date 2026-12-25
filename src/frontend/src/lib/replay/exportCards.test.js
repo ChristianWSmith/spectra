@@ -234,7 +234,7 @@ function recordingContext() {
   c.moveTo = (x, y) => path.push(['M', x, y]);
   c.arcTo = (x1, y1, x2, y2) => path.push(['A', x1, y1, x2, y2]);
   c.fill = () => fills.push({ alpha: c.globalAlpha, fillStyle: c.fillStyle, path: path.slice() });
-  c.drawImage = (img, x, y, w, h) => images.push({ img, x, y, w, h });
+  c.drawImage = (img, x, y, w, h) => images.push({ img, x, y, w, h, alpha: c.globalAlpha });
   return { c, fills, images };
 }
 
@@ -355,9 +355,9 @@ test('a dead card draws the skull icon centred on it; an alive card or a missing
   };
   const alive = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 0, inventory: [] }, new Map([['skull', skull]]));
   const run = (layout) => {
-    const { c, images } = recordingContext();
+    const { c, images, fills } = recordingContext();
     const geo = paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
-    return { images, card: geo.left.cards[0] };
+    return { images, fills, card: geo.left.cards[0] };
   };
 
   const withSkull = run(dead(new Map([['skull', skull]])));
@@ -366,6 +366,9 @@ test('a dead card draws the skull icon centred on it; an alive card or a missing
   assert.ok(hit, 'the skull icon is drawn on the dead card');
   assert.ok(Math.abs(hit.x - o.x) < 1e-9 && Math.abs(hit.y - o.y) < 1e-9, 'drawn at the overlay corner');
   assert.ok(Math.abs(hit.w - o.size) < 1e-9 && Math.abs(hit.h - o.size) < 1e-9, 'drawn at the overlay size');
+  // Full opacity: the card's dead dim (DEAD_OPACITY) must not reach the skull, while the dimmed body still paints dim.
+  assert.equal(hit.alpha, 1, 'the skull is drawn at alpha 1 on a dead card');
+  assert.ok(withSkull.fills.some((f) => f.alpha < 1), 'the dead card body is still dimmed');
 
   assert.ok(!run(alive).images.some((i) => i.img === skull), 'an alive card draws no skull');
   assert.ok(!run(dead(new Map())).images.some((i) => i.img === skull), 'a dead card with neither icon loaded draws none');

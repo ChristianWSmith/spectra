@@ -238,6 +238,10 @@
   });
 </script>
 
+<!-- The wrapper holds the card and, beside it, the dead skull overlay. The card
+     carries the dim (.pc-dead opacity), and CSS opacity compounds down the tree,
+     so the skull cannot sit inside it; as a sibling it stays at full opacity. -->
+<div class="pc-wrap">
 <div
   class="pc-card"
   class:pc-ct={side === 'ct'}
@@ -252,11 +256,6 @@
   tabindex="0"
   {...cardRow}
 >
-  {#if skullSrc}
-    <!-- The dead overlay: the skull centred on the card, under the chip and rows
-         (pointer-events none; the card stays the click target). -->
-    <img class="pc-dead-skull" src={skullSrc} alt="" aria-hidden="true" style:height={`${DEAD_SKULL_RATIO * 100}%`} />
-  {/if}
   <div class="pc-head">
     <!-- The side as text for the colourblind mode (CSS shows it; hidden otherwise). aria-hidden:
          the name is the card's announcement, and the side has never been announced here. -->
@@ -461,6 +460,12 @@
        height row, so its values ticking never moves the stack. -->
   <div class="pc-stats" title={STATS_TITLE}>{#if kdaPending}K/D/A <PendingDot /> · ADR {adrLabel}{:else}{statsLine}{/if}</div>
 </div>
+  {#if skullSrc}
+    <!-- The dead overlay: the skull centred on the card, over it (pointer-events none;
+         the card stays the click target). A sibling of the dimmed card, so its opacity is 1. -->
+    <img class="pc-dead-skull" src={skullSrc} alt="" aria-hidden="true" style:height={`${DEAD_SKULL_RATIO * 100}%`} />
+  {/if}
+</div>
 
 <style>
   /* pc- = PlayerCard's one prefix (AGENTS.md CSS rule). Side coding comes
@@ -624,7 +629,7 @@
 
   /* The dead overlay skull: absolutely placed, so it is not a flex child and
      never moves a row. Its height is the card's DEAD_SKULL_RATIO share (set
-     inline); the square comes from aspect-ratio. Translucent, and click-through. */
+     inline); the square comes from aspect-ratio. Full opacity (no dim), click-through. */
   .pc-dead-skull {
     position: absolute;
     top: 50%;
@@ -633,8 +638,15 @@
     aspect-ratio: 1 / 1;
     transform: translate(-50%, -50%);
     object-fit: contain;
-    opacity: 0.8;
     pointer-events: none;
+  }
+
+  /* The wrapper is the overlay's positioned box: the same size as the card
+     (its only in-flow child), so the skull centres on the card. It is not
+     dimmed, so the skull is full opacity. */
+  .pc-wrap {
+    position: relative;
+    min-width: 0;
   }
 
   .pc-nostate {

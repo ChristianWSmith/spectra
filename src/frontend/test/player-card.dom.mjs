@@ -728,6 +728,17 @@ const suicideImg = q(rootS4, '.pc-dead-skull');
 check('dead card with no skull falls back to the suicide icon', !!suicideImg && suicideImg.getAttribute('src') === '/api/icons/icon_suicide.svg');
 const rootS5 = await show({ card: { ...fullCard, iconURLs: { ...suicideIcons, skull: '/api/icons/icon_skull.svg' }, dead: true, onToggleMute: () => {} } });
 check('dead card with both icons draws the skull, not the suicide icon', q(rootS5, '.pc-dead-skull')?.getAttribute('src') === '/api/icons/icon_skull.svg');
+// Full opacity: the skull is NOT inside the dimmed .pc-dead card (CSS opacity compounds down
+// the tree), it is a sibling in the .pc-wrap, and its own rule carries no opacity.
+check(
+  'dead skull sits outside the dimmed .pc-dead card (sibling in .pc-wrap)',
+  !!skullImg && !skullImg.closest('.pc-dead') && skullImg.parentElement?.classList.contains('pc-wrap') && !!skullImg.previousElementSibling?.classList.contains('pc-card'),
+);
+check(
+  'the dead skull rule has no opacity (full opacity, not dimmed by the card)',
+  !!ruleFor('pc-dead-skull(?![\\w-])') && !/opacity/.test(ruleFor('pc-dead-skull(?![\\w-])')),
+  ruleFor('pc-dead-skull(?![\\w-])'),
+);
 
 console.log('G. TeamColumn: name color, team mute, five cards, side propagation');
 const players = [1, 2, 3, 4, 5].map((n) => ({
