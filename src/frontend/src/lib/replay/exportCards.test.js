@@ -273,6 +273,32 @@ function oneCardLayout(state, icons) {
   };
 }
 
+// hide-colours: a team tint on a card (the export's teamTintOf, or the live TeamColumn tint).
+// The hidden team's card body is HIDDEN_TEAM_RED mixed over the panel and has no player-colour
+// ring; the shown team's body is its player colour with no ring; no tint keeps the side colour
+// and the ring.
+test('a team tint: the hidden card is red with no ring, the shown card its player colour with no ring', () => {
+  const withTint = (tint) => {
+    const layout = oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: 'AK-47', money: 0, inventory: [] }, null);
+    layout.left.cards[0].playerColor = '#ECDF41';
+    layout.left.cards[0].tint = tint;
+    return layout;
+  };
+  const fillsOf = (layout) => {
+    const { c, fills } = recordingContext();
+    paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+    return fills.map((f) => f.fillStyle);
+  };
+  const ring = '#ECDF41';
+  assert.ok(fillsOf(withTint(null)).includes(ring), 'control: the player-colour ring draws with no tint');
+  const hidden = fillsOf(withTint('hidden'));
+  assert.ok(hidden.includes(mixHex('#DF1C1B', TOKENS.panel, 0.14)), 'the hidden card body is red over the panel');
+  assert.ok(!hidden.includes(ring), 'the hidden card has no player-colour ring');
+  const shown = fillsOf(withTint('shown'));
+  assert.ok(shown.includes(mixHex(ring, TOKENS.panel, 0.14)), 'the shown card body takes its player colour');
+  assert.ok(!shown.includes(ring), 'the shown card has no player-colour ring');
+});
+
 // The speaking glow: the live card's pc-live dot (PlayerCard.svelte, 7px, var(--danger))
 // after the name. The export paints the same dot from the same speakingAt rule, so a
 // talking player's card has one more danger-filled circle than a silent one.

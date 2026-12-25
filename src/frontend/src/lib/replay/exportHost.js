@@ -373,6 +373,7 @@ export async function runVideoExport({
         speakIdx: vi.speakIdx,
         cardIcons,
         cardState: sceneInputs.cardState,
+        teamTintOf: sceneInputs.teamTintOf,
       });
       const tokens = cardTokens(readCssVar);
       // One layout per (frame, tick): the feed floor (drawn before the paint hook)

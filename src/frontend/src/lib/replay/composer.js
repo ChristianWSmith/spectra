@@ -76,6 +76,25 @@ export function radarGateFor(view, overrides = {}) {
   });
 }
 
+// teamTintFor(view, overrides) → (slot) => 'hidden' | 'shown' | null, the renderer's
+// team tint (renderer setTeamTint). null while no team is hidden (every draw keeps its
+// side colour), and for a slot in neither card column. Once a team is hidden, the hidden
+// team's slots read 'hidden' and the shown team's slots 'shown'. The hide source is the
+// same one the radar gate reads (view.teamHiddenOf, or the override). It is evaluated at
+// each call, so a toggle the view makes is read without a re-push.
+export function teamTintFor(view, overrides = {}) {
+  const v = view || {};
+  const hiddenOf = hasOwn(overrides, 'teamHiddenOf') ? overrides.teamHiddenOf : v.teamHiddenOf || NEVER;
+  const cg = v.cardGroups || {};
+  const teamOf = teamOfSlot(cg);
+  const slots = [...(cg.left || []), ...(cg.right || [])];
+  return (slot) => {
+    if (!teamOf(slot)) return null;
+    if (!slots.some((s) => hiddenOf(s))) return null;
+    return hiddenOf(slot) ? 'hidden' : 'shown';
+  };
+}
+
 // composeRendererInputs(view, overrides) → the inputs scene.start takes (the
 // order of the push is scene.js's, not this function's). view is the replay's
 // value bag: every input the live view derives from its own state, as a value
@@ -84,7 +103,8 @@ export function radarGateFor(view, overrides = {}) {
 // key not in that set is the same view value the live push reads.
 //
 // Override keys (each one replaces the view value of the same name):
-//   skipFreeze, sideInsets, teamHiddenOf (the radar's hide source),
+//   skipFreeze, sideInsets, teamHiddenOf (the radar's hide source; also the
+//   renderer's team tint, teamTintOf),
 //   cameraMode, dropLayers, overlayLayers, trails, overlaysVisible, cardState.
 export function composeRendererInputs(view, overrides = {}) {
   const v = view || {};
@@ -106,6 +126,7 @@ export function composeRendererInputs(view, overrides = {}) {
     playerColors: v.playerColors,
     speaking: v.speakIdx ? v.speakingFor : null,
     radarPresence: radarGateFor(v, overrides),
+    teamTintOf: teamTintFor(v, overrides),
     playerConnected: v.playerConnected,
     sideInsets: pick('sideInsets', v.sideInsets),
     stateIndex: v.stateIndex,

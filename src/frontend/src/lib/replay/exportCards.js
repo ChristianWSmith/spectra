@@ -22,6 +22,7 @@ import { speakingAt } from './voiceindex.js';
 import { createLiveStatsCursor, liveStatsIncremental } from './livestats.js';
 import { armorChip, adrText, ammoText, carriesC4, heldItemOf, hpBand, hpPct, mainAmmoText, mainOf, moneyText, statsPending, statsText, utilityOf, weaponName } from './playercard.js';
 import { DASH } from '../fmt.js';
+import { HIDDEN_TEAM_RED } from './playercolor.js';
 import * as S from '../strings/index.js';
 
 // --- Geometry (CSS px at dpr 1: the export renders at the export size) -------
@@ -113,8 +114,9 @@ export function cardColumnTop(layout, cssH) {
 //   opts.speakIdx       speaking index or null
 //   opts.cardIcons      Map<name, HTMLImageElement|null>: the export's own preload (exportHost loadExportCardIcons); optional
 //   opts.cardState      the card mute / follow / voice inputs (exportSceneOverrides)
+//   opts.teamTintOf     (slot) => 'hidden' | 'shown' | null, the composed team tint (composer.js); each card carries its tint
 export function createExportCardSource(opts) {
-  const { data, players, cardGroups, teamNames, sideIndex, connected } = opts;
+  const { data, players, cardGroups, teamNames, sideIndex, connected, teamTintOf = null } = opts;
   const masks = data && data.masks;
   const firstPayload = firstPayloadFrames(masks, (data && data.slots && data.slots.length) || 0);
   const cursor = createLiveStatsCursor();
@@ -159,6 +161,7 @@ export function createExportCardSource(opts) {
         cards: cardListFor(slots || [], col, ctx).map(({ slot, ...props }) => ({
           ...props,
           icons: opts.cardIcons || null,
+          tint: teamTintOf ? teamTintOf(slot) : null,
         })),
       });
       return {
@@ -310,12 +313,16 @@ function fitText(c, text, maxW) {
 function paintCard(c, p, r, side, tokens, opts) {
   c.save();
   if (p.dead) c.globalAlpha *= DEAD_OPACITY;
-  const sideColour = side === 'ct' ? tokens.ct : side === 't' ? tokens.t : null;
+  // The team tint while a team is hidden (hide-colours): the hidden team's card is HIDDEN_TEAM_RED,
+  // the shown team's takes its player colour and has no ring; no tint = the side colour as before.
+  const tint = p.tint || null;
+  const tintColour = tint === 'hidden' ? HIDDEN_TEAM_RED : tint === 'shown' && p.playerColor ? p.playerColor : null;
+  const sideColour = tintColour ?? (side === 'ct' ? tokens.ct : side === 't' ? tokens.t : null);
   // .pc-card background: the side mixed over the panel at 14%, the panel when the side is unknown.
   const body = sideColour ? mixHex(sideColour, tokens.panel, 0.14) : tokens.panel;
 
-  // The teammate-colour ring: a dark casing 3px out, the colour 2px out.
-  if (p.playerColor) {
+  // The teammate-colour ring: a dark casing 3px out, the colour 2px out. Not while a team is hidden.
+  if (p.playerColor && !tint) {
     roundRectPath(c, r.x - RING_OUTER, r.y - RING_OUTER, r.w + 2 * RING_OUTER, r.h + 2 * RING_OUTER, CARD_RADIUS + RING_OUTER);
     c.fillStyle = 'rgba(0, 0, 0, 0.55)';
     c.fill();

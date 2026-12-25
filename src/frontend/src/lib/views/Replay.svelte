@@ -1869,6 +1869,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
   // At most one team is hidden. Hiding a team un-hides the other (so the eye of
   // the shown team swaps which one is hidden); the hidden team's own eye shows both.
+  // columnTint(col): the card tint of a column while a team is hidden — 'hidden' for the hidden
+  // column, 'shown' for the other; null while nothing is hidden (the renderer's teamTintFor rule).
+  function columnTint(col) {
+    if (!teamHidden.left && !teamHidden.right) return null;
+    return teamHidden[col] ? 'hidden' : 'shown';
+  }
   function toggleTeamHidden(col) {
     const next = toggledTeamHidden(teamHidden, col);
     teamHidden.left = next.left;
@@ -4430,6 +4436,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           onSetTeamVolume={setLeftTeamVolume}
           teamHidden={teamHidden.left}
           onToggleTeamHidden={toggleLeftTeamHidden}
+          tint={columnTint('left')}
         />
         {/if}
         <div class="replay-stage" bind:this={stageEl}>
@@ -4525,6 +4532,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           onSetTeamVolume={setRightTeamVolume}
           teamHidden={teamHidden.right}
           onToggleTeamHidden={toggleRightTeamHidden}
+          tint={columnTint('right')}
         />
         {/if}
       </div>

@@ -38,7 +38,7 @@ const DECLARED = [
 ];
 // Which override produces each composed key (radarPresence is built from the
 // hide source teamHiddenOf).
-const SOURCE = { radarPresence: 'teamHiddenOf' };
+const SOURCE = { radarPresence: 'teamHiddenOf', teamTintOf: 'teamHiddenOf' };
 const sourceOf = (key) => SOURCE[key] ?? key;
 
 // One live-like view bag. Live values are chosen to differ from the export's on
@@ -144,7 +144,7 @@ test('live and export inputs differ only in declared override keys', () => {
   // With every override exercised, each declared override shows up as a
   // difference (none is dead), and nothing else does.
   assert.deepEqual(
-    differing.map(sourceOf).sort(),
+    [...new Set(differing.map(sourceOf))].sort(),
     [...DECLARED].sort(),
     'every declared override must produce a difference here, and only those',
   );
@@ -178,6 +178,19 @@ test('the override values are the export values (today\'s behaviour)', () => {
       assert.equal(exp.radarPresence(slot, tick), want, `export radar gate, slot ${slot} tick ${tick}`);
     }
   }
+});
+
+test('the team tint: hidden team red, shown team player colour, only while a team is hidden', () => {
+  const live = composeRendererInputs(view, {});
+  const exp = exportSceneInputs(exportSettings(), view);
+  // live hides the left column (slots 0-2); the export hides the t column (slots 3-5).
+  assert.equal(live.teamTintOf(0, 60), 'hidden');
+  assert.equal(live.teamTintOf(3, 60), 'shown');
+  assert.equal(live.teamTintOf(6, 60), null, 'a slot in neither column has no tint');
+  assert.equal(exp.teamTintOf(3, 60), 'hidden');
+  assert.equal(exp.teamTintOf(0, 60), 'shown');
+  const none = composeRendererInputs({ ...view, teamHiddenOf: () => false }, {});
+  for (const slot of SLOTS) assert.equal(none.teamTintOf(slot, 60), null, `no hidden team: slot ${slot} keeps its side colour`);
 });
 
 test('the live composition uses the view values with no overrides', () => {
