@@ -695,3 +695,24 @@ func TestWriteSkullIcon(t *testing.T) {
 		t.Errorf("stale icon_skull.svg left behind after failure (stat err %v)", err)
 	}
 }
+
+// The manifest lists the skull-only icon under "skull" exactly when
+// icon_skull.svg is on disk, and omits it otherwise.
+func TestIconFilesSkullManifest(t *testing.T) {
+	dir := t.TempDir()
+	if files := IconFiles(dir); len(files) != 0 {
+		t.Fatalf("empty dir: IconFiles = %v, want none", files)
+	}
+	if err := os.WriteFile(filepath.Join(dir, skullIconFile), []byte("<svg/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := IconFiles(dir)["skull"]; got != "icon_skull.svg" {
+		t.Errorf(`with icon_skull.svg: IconFiles["skull"] = %q, want "icon_skull.svg"`, got)
+	}
+	if err := os.Remove(filepath.Join(dir, skullIconFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := IconFiles(dir)["skull"]; ok {
+		t.Errorf(`without icon_skull.svg: IconFiles lists "skull"`)
+	}
+}
