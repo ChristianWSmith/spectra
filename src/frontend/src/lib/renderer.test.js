@@ -120,7 +120,7 @@ import { buildStateIndex } from './replay/state.js';
 // The frame-time probe singleton: renderer draw() samples the raster
 // split through it (the raster sync-probe pin below).
 import { frameProbe } from './replay/frameprobe.js';
-import { feedRowBudget, KILL_FEED_MAX } from './replay/killfeed.js';
+import { feedRowBudget } from './replay/killfeed.js';
 
 // slotPos builds one slot's interleaved Float32Array [x, y, z, yaw] from
 // a list of per-frame world positions.
@@ -4391,7 +4391,7 @@ test('kill feed: round-scoped entries, killer-team outline, weapon image/arrow, 
   r.destroy();
 });
 
-test('kill feed: capped at 6 entries — the NEWEST 6 kept, oldest dropped, newest at the bottom', () => {
+test('kill feed: no cap — with no floor the feed fills the stage, the NEWEST rows kept, newest at the bottom', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -4399,7 +4399,7 @@ test('kill feed: capped at 6 entries — the NEWEST 6 kept, oldest dropped, newe
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks(
-    Array.from({ length: 8 }, (_, i) =>
+    Array.from({ length: 30 }, (_, i) =>
       mk({
         id: i + 1,
         seq: i + 1,
@@ -4421,31 +4421,43 @@ test('kill feed: capped at 6 entries — the NEWEST 6 kept, oldest dropped, newe
     round: { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' },
     tickRate: 64,
   });
-  r.resize();
+  r.resize(); // cssH = 600
 
-  engine.seekTick(100); // all 8 kills are in the past
+  engine.seekTick(400); // all 30 kills are in the past
   const mark = canvas.log.length;
   r.draw();
-  assert.equal(feedBoxesSince(canvas.log, mark).length, 6, 'the feed shows at most KILL_FEED_MAX');
+  // no floor → the stage height (600) is the floor: row 26's box ends at
+  // 8 + 26 · 22 + 18 = 598 ≤ 600, so 27 rows fit and no 28th does
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 27, 'no floor: the feed fills the stage height');
   assert.equal(
     opsSince(canvas.log, 'drawImage', mark).filter((e) => e.args[3] === 14).length,
-    6,
+    27,
     'one line per surviving entry',
   );
   const texts = textsSince(canvas.log, mark);
-  // oldest at the TOP: the cap keeps the NEWEST 6 (p3…p8), so p3 — not
-  // p1 — heads the stack (row 0 → box y = 8, text line y = 12)…
+  // the NEWEST 27 survive (p4…p30): p4 heads the stack (row 0 → box y = 8,
+  // text line y = 12), the newest kill sits at the BOTTOM (row 26 → box
+  // y = 8 + 26 · 22 = 580, text line 584)
   assert.ok(
-    canvas.log.some((e) => e.op === 'fillText' && e.args[0] === 'p3' && e.args[2] === 12),
+    canvas.log.some((e) => e.op === 'fillText' && e.args[0] === 'p4' && e.args[2] === 12),
     'the oldest SURVIVOR sits on top',
   );
-  // …and the newest kill (p8) sits at the BOTTOM row (row 5 → box
-  // y = 8 + 5 · 22 = 118, text line 122): kills APPEND, never push down
   assert.ok(
-    canvas.log.some((e) => e.op === 'fillText' && e.args[0] === 'p8' && e.args[2] === 122),
+    canvas.log.some((e) => e.op === 'fillText' && e.args[0] === 'p30' && e.args[2] === 584),
     'the newest kill sits at the BOTTOM',
   );
-  assert.ok(!texts.includes('p1') && !texts.includes('p2'), 'the two oldest entries are dropped');
+  assert.ok(!texts.includes('p1') && !texts.includes('p2') && !texts.includes('p3'), 'the oldest entries are dropped');
+
+  // a floor that fits three rows shows exactly the newest three
+  r.setFeedFloor(70);
+  const mark2 = canvas.log.length;
+  r.draw();
+  assert.equal(feedBoxesSince(canvas.log, mark2).length, 3, 'the floor fits three rows');
+  assert.deepEqual(
+    textsSince(canvas.log, mark2).filter((t) => /^p\d+$/.test(t)),
+    ['p28', 'p29', 'p30'],
+    'the newest three, oldest on top',
+  );
   r.destroy();
 });
 
@@ -4457,20 +4469,24 @@ test('kill feed: capped at 6 entries — the NEWEST 6 kept, oldest dropped, newe
 // layout, which jsdom cannot measure, so these tests pin the budget and the
 // rows drawn for a given floor.
 
-test('feed budget: no floor → the full cap; a floor fits the largest n whose last box ends above it', () => {
-  assert.equal(KILL_FEED_MAX, 6);
-  assert.equal(feedRowBudget(null), 6, 'no floor is the cap alone');
-  assert.equal(feedRowBudget(undefined), 6);
-  assert.equal(feedRowBudget(Number.NaN), 6, 'a non-finite floor is no floor');
-  assert.equal(feedRowBudget(10000), 6, 'a tall stage is still capped at KILL_FEED_MAX');
+test('feed budget: no cap — the room alone sets the count; no floor is the stage height', () => {
+  // no floor → the stage height stands in for it (cssH 600 here)
+  assert.equal(feedRowBudget(null, 600), 27, 'no floor fills the stage: (600 − 8 − 18) / 22 → 26, +1');
+  assert.equal(feedRowBudget(undefined, 600), 27);
+  assert.equal(feedRowBudget(Number.NaN, 600), 27, 'a non-finite floor is no floor');
+  assert.equal(feedRowBudget(null, 26), 1, 'a stage exactly one box tall fits one row');
+  assert.equal(feedRowBudget(null, 25), 0, 'a stage under one box draws nothing');
+  assert.equal(feedRowBudget(null, Number.NaN), 0, 'no floor and no stage height draws nothing');
+  // a floor is never capped: a tall floor gives as many rows as it has room for
+  assert.equal(feedRowBudget(10000, 600), 454, 'a tall floor is no cap: (10000 − 26) / 22 → 453, +1');
+  assert.equal(feedRowBudget(136, 600), 6, 'six boxes end at 136 — six rows, no cap');
   // row n-1's box ends at 8 + (n-1)·22 + 18 = 26 + (n-1)·22
-  assert.equal(feedRowBudget(25), 0, 'a floor under one box draws nothing');
-  assert.equal(feedRowBudget(26), 1, 'exactly one box fits (its bottom touches the floor)');
-  assert.equal(feedRowBudget(47), 1);
-  assert.equal(feedRowBudget(48), 2);
-  assert.equal(feedRowBudget(70), 3, 'three boxes end at 70');
-  assert.equal(feedRowBudget(69), 2);
-  assert.equal(feedRowBudget(136), 6, 'six boxes end at 136 — the cap is reached');
+  assert.equal(feedRowBudget(25, 600), 0, 'a floor under one box draws nothing');
+  assert.equal(feedRowBudget(26, 600), 1, 'exactly one box fits (its bottom touches the floor)');
+  assert.equal(feedRowBudget(47, 600), 1);
+  assert.equal(feedRowBudget(48, 600), 2);
+  assert.equal(feedRowBudget(70, 600), 3, 'three boxes end at 70');
+  assert.equal(feedRowBudget(69, 600), 2);
 });
 
 test('feed floor: a floor for 3 rows shows the NEWEST 3 in order; a floor under one row shows none', () => {
@@ -4521,7 +4537,7 @@ test('feed floor: a floor for 3 rows shows the NEWEST 3 in order; a floor under 
   r.setFeedFloor(null);
   mark = canvas.log.length;
   r.draw();
-  assert.equal(feedBoxesSince(canvas.log, mark).length, 6, 'clearing the floor restores the full cap');
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 8, 'clearing the floor restores the stage-height budget (all 8 fit)');
   r.destroy();
 });
 
@@ -5447,7 +5463,7 @@ test('kill feed: a disconnect glyph missing from the manifest reserves NO cell (
   r.destroy();
 });
 
-test('kill feed: disconnect rows share the round scope and the newest-6 cap with kills', () => {
+test('kill feed: disconnect rows share the round scope and the row budget with kills', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -5479,11 +5495,14 @@ test('kill feed: disconnect rows share the round scope and the newest-6 cap with
   });
   r.resize();
 
+  // a floor for exactly six rows (136 px: six boxes end at 136): there is
+  // no cap, so the budget is the room alone
+  r.setFeedFloor(136);
   engine.seekTick(100); // all seven round-1 rows are in the past
   const mark = canvas.log.length;
   r.draw();
-  // 3 kills + 4 disconnects = 7 rows in scope → the cap keeps the NEWEST
-  // 6 (kills and disconnects draw from ONE sorted pool): the tick-10
+  // 3 kills + 4 disconnects = 7 rows in scope → the floor's budget keeps the
+  // NEWEST 6 (kills and disconnects draw from ONE sorted pool): the tick-10
   // kill drops, the newest leaver (d70) sits at the BOTTOM row.
   assert.equal(feedBoxesSince(canvas.log, mark).length, 6, 'one box per surviving row across both kinds');
   const textsAt = (y) =>
@@ -5491,7 +5510,7 @@ test('kill feed: disconnect rows share the round scope and the newest-6 cap with
   assert.ok(textsAt(12).includes('k20'), 'the oldest survivor (a KILL) heads the stack');
   assert.ok(textsAt(122).includes('d70'), 'the newest leaver sits at the BOTTOM (row 5)');
   const all = opsSince(canvas.log, 'fillText', mark).map((e) => e.args[0]);
-  assert.ok(!all.includes('k10'), 'the oldest row fell off with the cap');
+  assert.ok(!all.includes('k10'), 'the oldest row fell off with the budget');
   assert.ok(!all.includes('d900'), "round 2's leaver is out of round 1's scope");
 
   // Round change → the feed clears and re-derives for round 2 (the SAME

@@ -7,21 +7,22 @@
 // box would reach below the floor (the stage y where the right-hand team's
 // player cards start in theater or in the export).
 
-export const KILL_FEED_MAX = 6; // entries shown — the NEWEST 6 (the cap drops the
-//                                 OLDEST, so a new kill never evicts a fresh row)
 export const KILL_FEED_LH = 18; // px per entry line (the box's HEIGHT)
 export const KILL_FEED_PITCH = 22; // px between entry TOPS: the 18 px box + a
 //                                    4 px gap — entries must not stack touching
 export const KILL_FEED_EDGE = 8; // px from the stage's edge: top/right for the
 //                                  feed, bottom/left for the chat (drawChat)
 
-// feedRowBudget(floor) → how many rows may be drawn: the largest n whose last
-// box ends at or above the floor, capped by KILL_FEED_MAX. A null/undefined/
-// non-finite floor is no floor (the cap alone). A floor too small for even one
-// box gives 0 (nothing drawn). Floor is in stage CSS px.
-export function feedRowBudget(floor) {
-  if (floor == null || !Number.isFinite(floor)) return KILL_FEED_MAX;
-  const room = floor - KILL_FEED_EDGE - KILL_FEED_LH;
+// feedRowBudget(floor, stageH) → how many rows may be drawn: the largest n
+// whose last box ends at or above the floor. There is no row cap: the room
+// alone sets the count. A null/undefined/non-finite floor is no floor, and the
+// stage height (stageH) stands in for it, so the feed fills the stage from the
+// top down. A floor too small for even one box gives 0 (nothing drawn). Floor
+// and stageH are in stage CSS px.
+export function feedRowBudget(floor, stageH) {
+  const f = floor != null && Number.isFinite(floor) ? floor : stageH;
+  if (f == null || !Number.isFinite(f)) return 0;
+  const room = f - KILL_FEED_EDGE - KILL_FEED_LH;
   if (room < 0) return 0;
-  return Math.min(KILL_FEED_MAX, Math.floor(room / KILL_FEED_PITCH) + 1);
+  return Math.floor(room / KILL_FEED_PITCH) + 1;
 }

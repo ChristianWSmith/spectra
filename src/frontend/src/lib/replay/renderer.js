@@ -90,7 +90,7 @@ import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames } from '../teams.js';
 import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
-import { KILL_FEED_MAX, KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
+import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -538,12 +538,13 @@ const KILL_FEED_FONT = '11px "Noto Sans Mono", monospace';
 // spec names exactly these four — belt and braces, one list here.
 const NOSCOPE_WEAPONS = new Set(['AWP', 'SSG 08', 'SCAR-20', 'G3SG1']);
 // --- Chat (drawChat — the bottom-left overlay) --------------------------------
-// The chat REUSES the kill feed's entry geometry (KILL_FEED_MAX/LH/
-// PITCH/EDGE/INSET/R): it must look exactly like the feed — same box
-// height, pitch, inset, corner radius, dark fill and hairline border —
-// only the anchoring differs (the stage's BOTTOM-left corner, the
-// NEWEST message at the bottom, growing upward).
-const CHAT_MAX = KILL_FEED_MAX; // visible messages — one stack cap for both entry overlays
+// The chat REUSES the kill feed's entry geometry (LH/PITCH/EDGE/INSET/R):
+// it must look exactly like the feed — same box height, pitch, inset,
+// corner radius, dark fill and hairline border — only the anchoring
+// differs (the stage's BOTTOM-left corner, the NEWEST message at the
+// bottom, growing upward). The chat keeps its own six-message cap; the
+// kill feed has no cap (feedRowBudget, the room alone).
+const CHAT_MAX = 6; // visible messages
 // message text draws SECONDARY_TEXT (the HUD's neutral secondary tone —
 // the kill feed's fallback arrow already uses it on this same background)
 const CHAT_MAX_W = 0.4; // share of cssW one entry may span before the
@@ -2437,8 +2438,8 @@ export function createRenderer(
   // setFeedFloor(v): the stage y below which the kill feed may not draw. v is a
   // number (a measured floor, live theater) or a function (frame, tick, cssH) →
   // number|null (the export, whose card column moves with the frame). null, or
-  // a non-finite number, is no floor: the feed keeps its full newest-KILL_FEED_MAX
-  // stack. The budget rule is killfeed.js feedRowBudget.
+  // a non-finite number, is no floor: the stage height stands in for it, so the
+  // feed fills the stage. The budget rule is killfeed.js feedRowBudget.
   let feedFloor = null;
   function setFeedFloor(v) {
     if (typeof v === 'function') feedFloor = v;
@@ -5499,7 +5500,7 @@ export function createRenderer(
   // change clears the feed and a backwards scrub re-derives it (nothing
   // sticky, nothing remembered). Rows run OLDEST → NEWEST top-anchored on
   // the edge: a fresh kill APPENDS at the BOTTOM and the rows already on
-  // screen never move (the cap keeps the NEWEST KILL_FEED_MAX — the
+  // screen never move (the room keeps the NEWEST rows that fit — the
   // oldest falls off the top, exactly chatLayout's rule for the chat).
   // One line each, cells left → right:
   //   (blind) attacker (+ assister) (airborne) weapon (noscope)
@@ -5535,8 +5536,8 @@ export function createRenderer(
   // yet draws WITHOUT it — no space reserved, so the other cells never
   // shift (degradation must not move what's on screen).
   // killFeedLayout — the feed's ONE per-frame layout pass: the scope
-  // rule (round-scoped, tick ≤ playhead, oldest first, newest
-  // KILL_FEED_MAX kept), every visible row's CELLS (the whole build —
+  // rule (round-scoped, tick ≤ playhead, oldest first, the newest
+  // rows that fit kept), every visible row's CELLS (the whole build —
   // colors resolved at the kill tick) and its measured width + left
   // edge at the feed's font. draw() runs it BEFORE drawHUD: the score
   // box's C1 clamp reads `left` (the leftmost edge any row reaches
@@ -5554,7 +5555,7 @@ export function createRenderer(
       rows.push(k);
     }
     // Disconnect rows ride the SAME scope rule (round-scoped, tick ≤
-    // playhead) and the SAME newest-6 cap as kills — they are feed rows,
+    // playhead) and the SAME room budget as kills — they are feed rows,
     // not world markers, so one leaver line and one kill share the
     // stack. The stable sort keeps the merge order on a tie: a kill and
     // a disconnect at the SAME tick render kill-first (kills are
@@ -5566,15 +5567,14 @@ export function createRenderer(
     if (!rows.length) return null;
     // oldest first: a new kill appends BELOW the rows already shown
     // (the old newest-first order pushed the whole stack down on every
-    // kill), and the cap below drops the oldest — the NEWEST 6 stay.
+    // kill), and the budget below drops the oldest — the NEWEST rows stay.
     rows.sort((a, b) => a.tick - b.tick);
     // The row budget: the feed floor (setFeedFloor) decides how many rows fit
     // above the cards; the newest rows are always the ones kept. A budget of 0
     // draws nothing (slice(-0) would keep every row, so it is guarded).
     const floorPx = typeof feedFloor === 'function' ? feedFloor(st.frame, st.tick, cssH) : feedFloor;
-    const budget = feedRowBudget(floorPx);
-    const keep = Math.min(KILL_FEED_MAX, budget);
-    const shown = keep > 0 ? rows.slice(-keep) : [];
+    const budget = feedRowBudget(floorPx, cssH);
+    const shown = budget > 0 ? rows.slice(-budget) : [];
     // No position store (a caller that never fed data) → no side to
     // resolve: every name/border degrades to the neutral color instead
     // of throwing — sideAtFrame needs the store.
