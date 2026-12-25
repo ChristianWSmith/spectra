@@ -8,7 +8,7 @@ require (
 	github.com/klauspost/compress v1.20.3
 	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0-rc.2
 	github.com/pierrec/lz4/v4 v4.1.33
-	github.com/pion/opus v0.1.1-0.20261026214112-e7b8aa55508c
+	github.com/pion/opus v0.2.0
 	github.com/wailsapp/wails/v3 v3.0.0
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.49.0
