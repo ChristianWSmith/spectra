@@ -90,6 +90,7 @@ import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames } from '../teams.js';
 import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
+import { KILL_FEED_MAX, KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget } from './killfeed.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -514,13 +515,6 @@ const ELEV_IND_TINT = '#d0d6e0'; // neutral light body (the game's #CCC) —
 //                                // never a team color; the dark halo pass
 //                                // gives it contrast on radar + light theme
 // --- Kill feed (drawKillFeed — the top-right overlay) ------------------------
-const KILL_FEED_MAX = 6; // entries shown — the NEWEST 6 (the cap drops the
-//                          OLDEST, so a new kill never evicts a fresh row)
-const KILL_FEED_LH = 18; // px per entry line (the box's HEIGHT)
-const KILL_FEED_PITCH = 22; // px between entry TOPS: the 18 px box + a
-//                            4 px gap — entries must not stack touching
-const KILL_FEED_EDGE = 8; // px from the stage's edge: top/right for the
-//                          feed, bottom/left for the chat (drawChat)
 const KILL_FEED_INSET = 6; // px of padding inside an entry
 const KILL_FEED_GAP = 12; // px of breathing room between EVERY pair of cells
 //                        on a row (name ↔ glyph ↔ name). An image cell
@@ -2437,6 +2431,18 @@ export function createRenderer(
     if (l === sideInsets.left && r === sideInsets.right) return;
     sideInsets.left = l;
     sideInsets.right = r;
+    draw();
+  }
+
+  // setFeedFloor(v): the stage y below which the kill feed may not draw. v is a
+  // number (a measured floor, live theater) or a function (frame, tick, cssH) →
+  // number|null (the export, whose card column moves with the frame). null, or
+  // a non-finite number, is no floor: the feed keeps its full newest-KILL_FEED_MAX
+  // stack. The budget rule is killfeed.js feedRowBudget.
+  let feedFloor = null;
+  function setFeedFloor(v) {
+    if (typeof v === 'function') feedFloor = v;
+    else feedFloor = Number.isFinite(v) ? v : null;
     draw();
   }
 
@@ -5562,7 +5568,13 @@ export function createRenderer(
     // (the old newest-first order pushed the whole stack down on every
     // kill), and the cap below drops the oldest — the NEWEST 6 stay.
     rows.sort((a, b) => a.tick - b.tick);
-    const shown = rows.slice(-KILL_FEED_MAX);
+    // The row budget: the feed floor (setFeedFloor) decides how many rows fit
+    // above the cards; the newest rows are always the ones kept. A budget of 0
+    // draws nothing (slice(-0) would keep every row, so it is guarded).
+    const floorPx = typeof feedFloor === 'function' ? feedFloor(st.frame, st.tick, cssH) : feedFloor;
+    const budget = feedRowBudget(floorPx);
+    const keep = Math.min(KILL_FEED_MAX, budget);
+    const shown = keep > 0 ? rows.slice(-keep) : [];
     // No position store (a caller that never fed data) → no side to
     // resolve: every name/border degrades to the neutral color instead
     // of throwing — sideAtFrame needs the store.
@@ -6148,6 +6160,7 @@ export function createRenderer(
     setSlotPresence,
     setCameraPresence,
     setSideInsets,
+    setFeedFloor,
     setPostPaint,
     setBlinds,
     setChat,

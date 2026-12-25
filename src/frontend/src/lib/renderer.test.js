@@ -120,6 +120,7 @@ import { buildStateIndex } from './replay/state.js';
 // The frame-time probe singleton: renderer draw() samples the raster
 // split through it (the raster sync-probe pin below).
 import { frameProbe } from './replay/frameprobe.js';
+import { feedRowBudget, KILL_FEED_MAX } from './replay/killfeed.js';
 
 // slotPos builds one slot's interleaved Float32Array [x, y, z, yaw] from
 // a list of per-frame world positions.
@@ -4445,6 +4446,113 @@ test('kill feed: capped at 6 entries — the NEWEST 6 kept, oldest dropped, newe
     'the newest kill sits at the BOTTOM',
   );
   assert.ok(!texts.includes('p1') && !texts.includes('p2'), 'the two oldest entries are dropped');
+  r.destroy();
+});
+
+// --- kill feed row budget (the feed floor) ------------------------------------
+//
+// setFeedFloor(px) is the stage y below which the feed may not draw (theater's
+// right-hand card column, or the export's). feedRowBudget(floor) decides the
+// row count; the newest rows are always the ones kept. The overlap itself is
+// layout, which jsdom cannot measure, so these tests pin the budget and the
+// rows drawn for a given floor.
+
+test('feed budget: no floor → the full cap; a floor fits the largest n whose last box ends above it', () => {
+  assert.equal(KILL_FEED_MAX, 6);
+  assert.equal(feedRowBudget(null), 6, 'no floor is the cap alone');
+  assert.equal(feedRowBudget(undefined), 6);
+  assert.equal(feedRowBudget(Number.NaN), 6, 'a non-finite floor is no floor');
+  assert.equal(feedRowBudget(10000), 6, 'a tall stage is still capped at KILL_FEED_MAX');
+  // row n-1's box ends at 8 + (n-1)·22 + 18 = 26 + (n-1)·22
+  assert.equal(feedRowBudget(25), 0, 'a floor under one box draws nothing');
+  assert.equal(feedRowBudget(26), 1, 'exactly one box fits (its bottom touches the floor)');
+  assert.equal(feedRowBudget(47), 1);
+  assert.equal(feedRowBudget(48), 2);
+  assert.equal(feedRowBudget(70), 3, 'three boxes end at 70');
+  assert.equal(feedRowBudget(69), 2);
+  assert.equal(feedRowBudget(136), 6, 'six boxes end at 136 — the cap is reached');
+});
+
+test('feed floor: a floor for 3 rows shows the NEWEST 3 in order; a floor under one row shows none', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setLandmarks(
+    Array.from({ length: 8 }, (_, i) =>
+      mk({ id: i + 1, seq: i + 1, tick: (i + 1) * 10, round: 1, kind: 'kill', attacker: '1', attackerName: `p${i + 1}`, victim: '2', victimName: `v${i + 1}`, weapon: 'AK-47' }),
+    ),
+  );
+  r.setIcons({ 'AK-47': { width: 32, height: 32, src: 'ak.svg' } });
+  r.setHud({
+    score: { ct: 0, t: 0 },
+    teamNames: { ct: '', t: '' },
+    round: { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' },
+    tickRate: 64,
+  });
+  r.resize();
+  engine.seekTick(100);
+
+  r.setFeedFloor(70);
+  let mark = canvas.log.length;
+  r.draw();
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 3, 'the floor fits three rows');
+  let texts = textsSince(canvas.log, mark);
+  assert.deepEqual(texts.filter((t) => /^p\d$/.test(t)), ['p6', 'p7', 'p8'], 'the newest three, oldest on top');
+  assert.ok(
+    canvas.log.some((e) => e.op === 'fillText' && e.args[0] === 'p8' && e.args[2] === 56),
+    'the newest kill sits on row 2 (box y = 52, text y = 56), above the floor',
+  );
+
+  // The function form: the export passes (frame, tick, cssH) → px.
+  r.setFeedFloor((frame, tick, cssH) => (cssH > 0 ? 70 : null));
+  mark = canvas.log.length;
+  r.draw();
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 3, 'a function floor is evaluated per draw');
+
+  r.setFeedFloor(25);
+  mark = canvas.log.length;
+  r.draw();
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 0, 'a floor under one row draws no rows');
+  assert.equal(opsSince(canvas.log, 'drawImage', mark).filter((e) => e.args[3] === 14).length, 0);
+
+  r.setFeedFloor(null);
+  mark = canvas.log.length;
+  r.draw();
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 6, 'clearing the floor restores the full cap');
+  r.destroy();
+});
+
+test('feed floor: disconnect rows share the same budget as kills (the newest rows win)', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const kill = (id, tick, attackerName, victimName) =>
+    mk({ id, seq: id, tick, round: 1, kind: 'kill', attacker: '1', attackerName, victim: '2', victimName, weapon: 'AK-47' });
+  const disc = (id, tick, attackerName) =>
+    mk({ id, seq: id, tick, round: 1, kind: 'player_disconnect', attacker: '1', attackerName });
+  r.setLandmarks([kill(1, 10, 'k10', 'v10'), kill(2, 20, 'k20', 'v20'), kill(3, 30, 'k30', 'v30'), disc(4, 40, 'd40'), disc(5, 50, 'd50'), disc(6, 60, 'd60'), disc(7, 70, 'd70')]);
+  r.setIcons({ disconnect: { width: 32, height: 32, src: 'disc.svg' } });
+  r.setHud({
+    score: { ct: 0, t: 0 },
+    teamNames: { ct: '', t: '' },
+    round: { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' },
+    tickRate: 64,
+  });
+  r.resize();
+  engine.seekTick(100);
+  r.setFeedFloor(70);
+  const mark = canvas.log.length;
+  r.draw();
+  assert.equal(feedBoxesSince(canvas.log, mark).length, 3, 'one budget across both kinds');
+  const all = opsSince(canvas.log, 'fillText', mark).map((e) => e.args[0]);
+  assert.ok(all.includes('d70') && all.includes('d60') && all.includes('d50'), 'the newest three rows are kept');
+  assert.ok(!all.includes('d40') && !all.includes('k30'), 'older rows (kill or leaver) fall off under the floor');
   r.destroy();
 });
 
