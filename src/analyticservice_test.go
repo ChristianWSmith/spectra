@@ -537,14 +537,14 @@ func TestSetAnalysisConfigBoundsTheVisibilitySettings(t *testing.T) {
 	bad := []AnalysisConfigInput{
 		{VisGridN: i(1)}, {VisGridN: i(6)},
 		{VisRequired: i(0)},
-		{VisMinTicks: i(-1)}, {VisGapTicks: i(-1)}, {VisMaxDistance: i(-1)},
+		{VisMaxDistance: i(-1)},
 	}
 	for _, in := range bad {
 		if _, err := as.SetAnalysisConfig(in); err == nil {
 			t.Errorf("save %+v accepted, want the visibility bound refused", in)
 		}
 	}
-	edges := AnalysisConfigInput{VisGridN: i(5), VisRequired: i(3), VisMinTicks: i(0), VisGapTicks: i(0), VisMaxDistance: i(0)}
+	edges := AnalysisConfigInput{VisGridN: i(5), VisRequired: i(3), VisMaxDistance: i(0)}
 	if _, err := as.SetAnalysisConfig(edges); err != nil {
 		t.Fatalf("edge values refused: %v", err)
 	}
@@ -552,7 +552,7 @@ func TestSetAnalysisConfigBoundsTheVisibilitySettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig: %v", err)
 	}
-	if got.VisGridN != 5 || got.VisRequired != 3 || got.VisMinTicks != 0 || got.VisGapTicks != 0 || got.VisMaxDistance != 0 {
+	if got.VisGridN != 5 || got.VisRequired != 3 || got.VisMaxDistance != 0 {
 		t.Errorf("stored visibility settings = %+v, want the accepted edges", got)
 	}
 }

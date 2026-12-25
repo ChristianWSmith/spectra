@@ -149,7 +149,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		AimTTKGraceMS:     c.AimTTKGraceMS,
 		BurstGapMS:        c.BurstGapMS,
 		BurstMinShots:     c.BurstMinShots,
-		EncounterRule:     encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMinTicks, c.VisGapTicks, c.VisMaxDistance),
+		EncounterRule:     encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMaxDistance),
 		UtilityPrices:     buy.UtilityPrices,
 		WeaponSpeeds:      buy.WeaponSpeeds,
 	}

@@ -14,7 +14,7 @@
 //
 // The sampling method (encounter.Sampler) and the timeline rules (Timeline)
 // are the two pluggable parts. The default method is the visible-face grid
-// (encounter.DefaultSampler) and the default timeline (encounter.DefaultTimeline); the stamp
+// (encounter.DefaultSampler) and the default timeline (the zero Timeline, no rules); the stamp
 // fingerprints both (see analytics).
 package encbuild
 

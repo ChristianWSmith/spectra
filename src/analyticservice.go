@@ -312,8 +312,6 @@ type AnalysisConfigView struct {
 	BurstMinShots     float64            `json:"burstMinShots"`
 	VisGridN          int                `json:"visGridN"`
 	VisRequired       int                `json:"visRequired"`
-	VisMinTicks       int                `json:"visMinTicks"`
-	VisGapTicks       int                `json:"visGapTicks"`
 	VisMaxDistance    int                `json:"visMaxDistance"`
 	Loadouts          models.BuyLoadouts `json:"loadouts"`
 	Values            *models.BuyValues  `json:"values"`
@@ -341,8 +339,6 @@ type AnalysisConfigInput struct {
 	BurstMinShots     *float64            `json:"burstMinShots"`
 	VisGridN          *int                `json:"visGridN"`
 	VisRequired       *int                `json:"visRequired"`
-	VisMinTicks       *int                `json:"visMinTicks"`
-	VisGapTicks       *int                `json:"visGapTicks"`
 	VisMaxDistance    *int                `json:"visMaxDistance"`
 	Loadouts          *models.BuyLoadouts `json:"loadouts"`
 }
@@ -378,8 +374,6 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 		BurstMinShots:     in.Config.BurstMinShots,
 		VisGridN:          in.Config.VisGridN,
 		VisRequired:       in.Config.VisRequired,
-		VisMinTicks:       in.Config.VisMinTicks,
-		VisGapTicks:       in.Config.VisGapTicks,
 		VisMaxDistance:    in.Config.VisMaxDistance,
 		Loadouts:          in.Loadouts,
 		PricesAvailable:   len(prices) > 0,
@@ -430,8 +424,6 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 		BurstMinShots:     cur.BurstMinShots,
 		VisGridN:          cur.VisGridN,
 		VisRequired:       cur.VisRequired,
-		VisMinTicks:       cur.VisMinTicks,
-		VisGapTicks:       cur.VisGapTicks,
 		VisMaxDistance:    cur.VisMaxDistance,
 	}
 	if in.TradeWindowS != nil {
@@ -463,12 +455,6 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	}
 	if in.VisRequired != nil {
 		next.VisRequired = *in.VisRequired
-	}
-	if in.VisMinTicks != nil {
-		next.VisMinTicks = *in.VisMinTicks
-	}
-	if in.VisGapTicks != nil {
-		next.VisGapTicks = *in.VisGapTicks
 	}
 	if in.VisMaxDistance != nil {
 		next.VisMaxDistance = *in.VisMaxDistance
@@ -515,12 +501,6 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if next.VisRequired < 1 {
 		return AnalysisConfigView{}, errors.New("visibility points required must be at least 1")
 	}
-	if next.VisMinTicks < 0 {
-		return AnalysisConfigView{}, errors.New("minimum visible duration can't be negative (use 0 for no minimum)")
-	}
-	if next.VisGapTicks < 0 {
-		return AnalysisConfigView{}, errors.New("gap tolerance can't be negative (use 0 for no tolerance)")
-	}
 	if next.VisMaxDistance < 0 {
 		return AnalysisConfigView{}, errors.New("maximum distance can't be negative (use 0 for unlimited)")
 	}
@@ -553,8 +533,6 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 		next.BurstMinShots == cur.BurstMinShots &&
 		next.VisGridN == cur.VisGridN &&
 		next.VisRequired == cur.VisRequired &&
-		next.VisMinTicks == cur.VisMinTicks &&
-		next.VisGapTicks == cur.VisGapTicks &&
 		next.VisMaxDistance == cur.VisMaxDistance &&
 		store.SameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil

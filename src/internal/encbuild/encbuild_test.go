@@ -79,15 +79,15 @@ func TestMergeFramesDropsRepeatedTick(t *testing.T) {
 }
 
 // defaultRule is the default rule the build runs under: the visible-face grid at
-// N=2 with one point required, and the default timeline rules.
+// N=2 with one point required, and the zero timeline (no rules).
 func defaultRule() Rule {
-	return Rule{Method: encounter.DefaultSampler(), Timeline: encounter.DefaultTimeline()}
+	return Rule{Method: encounter.DefaultSampler(), Timeline: encounter.Timeline{}}
 }
 
 // TestDefaultRuleIsVisibleFaceGrid pins the default rule text: the fingerprint of
 // the build moves when the method, its parameters or the timeline rules change.
 func TestDefaultRuleIsVisibleFaceGrid(t *testing.T) {
-	const want = "method=visible-face-grid;params=n=2,required=1;timeline min=2 gap=4 max=0"
+	const want = "method=visible-face-grid;params=n=2,required=1;timeline max=0"
 	r := defaultRule()
 	if got := encounter.RuleCanonical(r.Method, r.Timeline); got != want {
 		t.Fatalf("DefaultRule's canonical text = %q, want %q", got, want)
@@ -101,7 +101,7 @@ func TestDefaultRuleIsVisibleFaceGrid(t *testing.T) {
 // silent rule the fingerprint cannot describe.
 func TestTimelineRejectsNegatives(t *testing.T) {
 	r := defaultRule()
-	r.Timeline = encounter.Timeline{GapTicks: -1}
+	r.Timeline = encounter.Timeline{MaxDistance: -1}
 	if _, err := Build(Inputs{}, nil, r); err == nil {
 		t.Fatal("Build with a negative timeline = nil error")
 	}

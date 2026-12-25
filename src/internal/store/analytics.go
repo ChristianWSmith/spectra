@@ -53,8 +53,6 @@ var DefaultConfig = models.AnalysisConfig{
 	BurstMinShots:     thresholds.BurstMinShots,
 	VisGridN:          thresholds.VisGridN,
 	VisRequired:       thresholds.VisRequired,
-	VisMinTicks:       thresholds.VisMinTicks,
-	VisGapTicks:       thresholds.VisGapTicks,
 	VisMaxDistance:    thresholds.VisMaxDistance,
 }
 
@@ -71,8 +69,6 @@ const (
 	settingBurstMinShots     = "burst_min_shots"
 	settingVisGridN          = "vis_grid_n"
 	settingVisRequired       = "vis_required"
-	settingVisMinTicks       = "vis_min_ticks"
-	settingVisGapTicks       = "vis_gap_ticks"
 	settingVisMaxDistance    = "vis_max_distance"
 )
 
@@ -89,8 +85,6 @@ var analysisSettingDefaults = []struct {
 	{settingBurstMinShots, thresholds.BurstMinShots},
 	{settingVisGridN, thresholds.VisGridN},
 	{settingVisRequired, thresholds.VisRequired},
-	{settingVisMinTicks, thresholds.VisMinTicks},
-	{settingVisGapTicks, thresholds.VisGapTicks},
 	{settingVisMaxDistance, thresholds.VisMaxDistance},
 }
 
@@ -105,8 +99,6 @@ func settingsOf(c models.AnalysisConfig) map[string]float64 {
 		settingBurstMinShots:     c.BurstMinShots,
 		settingVisGridN:          float64(c.VisGridN),
 		settingVisRequired:       float64(c.VisRequired),
-		settingVisMinTicks:       float64(c.VisMinTicks),
-		settingVisGapTicks:       float64(c.VisGapTicks),
 		settingVisMaxDistance:    float64(c.VisMaxDistance),
 	}
 }
@@ -121,8 +113,6 @@ func applySettings(c *models.AnalysisConfig, vals map[string]float64) {
 	c.BurstMinShots = vals[settingBurstMinShots]
 	c.VisGridN = int(vals[settingVisGridN])
 	c.VisRequired = int(vals[settingVisRequired])
-	c.VisMinTicks = int(vals[settingVisMinTicks])
-	c.VisGapTicks = int(vals[settingVisGapTicks])
 	c.VisMaxDistance = int(vals[settingVisMaxDistance])
 }
 

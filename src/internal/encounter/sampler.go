@@ -173,10 +173,10 @@ func ParseRule(text string) (Sampler, Timeline, error) {
 	if len(rest) != 1 {
 		return nil, Timeline{}, fmt.Errorf("encounter: rule %q has no timeline rules", text)
 	}
-	if _, err := fmt.Sscanf(rest[0], "timeline min=%d gap=%d max=%d", &tl.MinTicks, &tl.GapTicks, &tl.MaxDistance); err != nil {
+	if _, err := fmt.Sscanf(rest[0], "timeline max=%d", &tl.MaxDistance); err != nil {
 		return nil, Timeline{}, fmt.Errorf("encounter: rule timeline %q: %w", rest[0], err)
 	}
-	if tl.MinTicks < 0 || tl.GapTicks < 0 || tl.MaxDistance < 0 {
+	if tl.MaxDistance < 0 {
 		return nil, Timeline{}, fmt.Errorf("encounter: rule timeline %q has a negative value", rest[0])
 	}
 	if got := RuleCanonical(m, tl); got != text {

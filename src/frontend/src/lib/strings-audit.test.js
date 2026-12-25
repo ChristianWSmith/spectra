@@ -338,8 +338,6 @@ const HINT_KEYS = {
   'analysisrules.aimConeHint': 'hint beside the aim shot cone field (which shots count toward time to first shot, default)',
   'analysisrules.aimGraceHint': 'hint beside the aim kill grace field (what kill counts inside an encounter, default)',
   'analysisrules.visRequiredHint': 'hint beside the points-required field (what counts, cap per view, default)',
-  'analysisrules.visMinHint': 'hint beside the minimum visible duration field (what counts, 0 = off, default)',
-  'analysisrules.visGapHint': 'hint beside the gap tolerance field (what merges, 0 = off, default)',
   'analysisrules.visDistHint': 'hint beside the maximum distance field (what is not a sighting, 0 = unlimited, default)',
   'analysisrules.burstGapHint': 'hint beside the burst gap field (what makes neighbouring shots one burst, default)',
   'analysisrules.burstMinHint': 'hint beside the burst minimum field (the shortest burst, default)',

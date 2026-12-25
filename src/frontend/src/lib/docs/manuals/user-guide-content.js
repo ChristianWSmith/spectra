@@ -1107,7 +1107,7 @@ Saving checks the ranges first: trade window 1 to 30 seconds, blind floor 0 to 4
   {
     id: 'visibility-sampling',
     title: 'Visibility sampling',
-    blocks: `The settings in this section are read by the analysis when a match is imported or re-analysed. **Visibility** sets the **Visibility grid** (points per edge, 2 to 5, default 2), **Points required** (default 1), **Minimum visible duration** (ticks, default 2), **Gap tolerance** (ticks, default 4) and **Maximum distance** (units, default 0, which means unlimited). A finer grid takes longer to build, and saving recomputes the analysed matches.
+    blocks: `The settings in this section are read by the analysis when a match is imported or re-analysed. **Visibility** sets the **Visibility grid** (points per edge, 2 to 5, default 2), **Points required** (default 1) and **Maximum distance** (units, default 0, which means unlimited). A finer grid takes longer to build, and saving recomputes the analysed matches.
 `,
   },
   {

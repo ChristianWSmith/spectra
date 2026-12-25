@@ -1,21 +1,21 @@
 {
   "de_ancient": {
-    "windows": 295,
+    "windows": 299,
     "encounters": 479,
     "samples": 13932,
-    "sha256": "132c024e578728742955cf06d8a4a52db168325fc59338d65ab48d6b366abc3c"
+    "sha256": "83f8f50499b88890e76cab807ab9ab4cda1343b1003d30c651b8e0dad0de0b5a"
   },
   "de_anubis": {
-    "windows": 137,
+    "windows": 140,
     "encounters": 232,
     "samples": 6595,
-    "sha256": "487af923e2d5a5377f46133319778d9cdc16e38ba2b7c733079f820d7502697b"
+    "sha256": "2da25540df1cc322b68102e29eaacc3ce2ac8f5e1079ab42169116fd199a87f0"
   },
   "de_cache": {
-    "windows": 237,
+    "windows": 243,
     "encounters": 387,
     "samples": 12573,
-    "sha256": "164ecb8e8d5bbf8738f9b5e1610e15f0709c7e79ab32be72d36873a563bd64ec"
+    "sha256": "416b0ed079fec9ffa7a986ff35b60bf0254fb5916395f2488a2061670c5ff472"
   },
   "de_dust2": {
     "windows": 211,
@@ -24,21 +24,21 @@
     "sha256": "6892af094c3508dfbf726c028caf46e47087d37763b6109225591d7a91f354d7"
   },
   "de_inferno": {
-    "windows": 252,
+    "windows": 253,
     "encounters": 390,
     "samples": 11724,
-    "sha256": "9c61894df73eda955e2ebcc214489d016219035e0ca8938d0e83af0c29a3b00e"
+    "sha256": "7f5480c3ef5444c0aca6a3e4ac6960746598710fb5e4a6093025fd90c1f94851"
   },
   "de_mirage": {
-    "windows": 248,
+    "windows": 249,
     "encounters": 375,
     "samples": 11110,
-    "sha256": "adf2b1817511a94323e6f497a83cfade3501a3fc1fe0b3cf0e5c8dd68694fb6f"
+    "sha256": "39e799667219bbd941058ce7fa9c039eaeb8567c1faeb97939312911c7fee980"
   },
   "de_nuke": {
-    "windows": 252,
-    "encounters": 401,
-    "samples": 12462,
-    "sha256": "e37bb7da1c82bdc9799f8bfdcd4969d6509c77d8026d4a762377cffbd6edc9ab"
+    "windows": 255,
+    "encounters": 402,
+    "samples": 12463,
+    "sha256": "d12887586458af9b12805bbb04645deec8e5763d1f143bde6a3eae63a9954a9f"
   }
 }

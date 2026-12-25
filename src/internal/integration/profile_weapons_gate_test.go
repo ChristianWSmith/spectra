@@ -169,7 +169,7 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
-		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance}, defaultBuy(), 0)
+		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMaxDistance: store.DefaultConfig.VisMaxDistance}, defaultBuy(), 0)
 	// Publish the live fingerprints before the compute stamps them: a match
 	// whose stamps have no published fingerprint to match reads behind, and
 	// every metric('…') reference then yields NULL (the freshness predicate
