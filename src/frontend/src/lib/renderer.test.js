@@ -11187,9 +11187,73 @@ test('smart camera: the HUD band keeps every framed player clear; hud layer off 
 });
 
 
-test('fire takes the owning team colour: the thrower’s side, then the hidden-team rule', () => {
-  // alice (slot 0, CT) and bob (slot 1, T) each throw a molotov at the same spot; the fire is
-  // the lingering fixed-radius area (no cell stream), read through its fill.
+test('fires take the thrower side colour, and go danger red while a team is hidden', () => {
+  // alice (slot 0, CT) and bob (slot 1, T) each throw a molotov. alice's fire is a cell blob
+  // (fireEntity 42), bob's the fixed-radius fallback. Tick 120 is inside the detonation pop.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const cells = new Map([[fireCellKey(1, 42), [{ events: [[100, 60, 60, 0, true]] }]]]);
+  r.setFireCells(cells);
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
+    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Molotov', posX: 80, posY: 80 }),
+  ]);
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.resize();
+  r.setCameraMode('free');
+  const seqAt = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark);
+  };
+  const fills = (seq) => seq.filter((e) => e.op === 'fill').map((e) => String(e.fillStyle));
+  const strokes = (seq) => seq.filter((e) => e.op === 'stroke').map((e) => String(e.strokeStyle));
+  // No team hidden: each fire takes its thrower's side colour (CT #5aa9e6, T #e6a35a), pop included.
+  let seq = seqAt(120);
+  assert.ok(fills(seq).includes('rgba(90, 169, 230, 0.3)'), 'the CT thrower’s cell blob is CT blue');
+  assert.ok(strokes(seq).includes('rgba(90, 169, 230, 0.55)'), 'the CT cell blob outline is CT blue');
+  assert.ok(fills(seq).includes('rgba(230, 163, 90, 0.3)'), 'the T thrower’s fallback fire is T orange');
+  assert.ok(strokes(seq).some((s) => s.startsWith('rgba(90, 169, 230')), 'the CT pop ring is CT blue');
+  assert.ok(fills(seq).some((s) => s.startsWith('rgba(90, 169, 230')), 'the CT pop core is CT blue');
+  assert.ok(strokes(seq).some((s) => s.startsWith('rgba(230, 163, 90')), 'the T pop ring is T orange');
+  // alice's team hidden: every fire is the danger red, the thrower's side and the shown team's
+  // player colour notwithstanding (bob's fire is the shown team's, and still red).
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  seq = seqAt(120);
+  assert.ok(fills(seq).includes('rgba(235, 70, 55, 0.3)'), 'the hidden-team cell blob is danger red');
+  assert.ok(strokes(seq).includes('rgba(245, 90, 70, 0.55)'), 'the hidden-team cell blob outline is danger red');
+  assert.ok(fills(seq).filter((s) => s === 'rgba(235, 70, 55, 0.3)').length >= 2, 'both fires are danger red');
+  assert.ok(strokes(seq).some((s) => s.startsWith('rgba(240, 75, 60')), 'the pop ring is danger red');
+  assert.ok(fills(seq).some((s) => s.startsWith('rgba(255, 110, 90')), 'the pop core is danger red');
+  const noFireSide = (s) => s.includes('90, 169, 230') || s.includes('230, 163, 90') || s.includes('0, 154, 125') || s.includes('223, 28, 27');
+  assert.ok(!fills(seq).some(noFireSide) && !strokes(seq).some(noFireSide), 'no side or player colour reaches a fire while a team is hidden');
+  // Bob's team hidden instead: the same red, the hidden side flipped.
+  r.setTeamTint((slot) => (slot === 0 ? 'shown' : 'hidden'));
+  seq = seqAt(120);
+  assert.ok(fills(seq).filter((s) => s === 'rgba(235, 70, 55, 0.3)').length >= 2, 'both fires are danger red with bob hidden');
+  assert.ok(!fills(seq).some(noFireSide), 'no fire takes a side or player colour with bob hidden');
+  // Clearing the tint restores the side colours.
+  r.setTeamTint(null);
+  seq = seqAt(120);
+  assert.ok(fills(seq).includes('rgba(90, 169, 230, 0.3)'), 'clearing the tint restores the CT colour');
+  assert.ok(fills(seq).includes('rgba(230, 163, 90, 0.3)'), 'clearing the tint restores the T colour');
+  r.destroy();
+});
+
+test('smokes keep the thrower side colour while a team is hidden', () => {
+  // alice (slot 0, CT) and bob (slot 1, T) each throw a smoke. Tick 120 is inside the bloom.
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -11204,37 +11268,33 @@ test('fire takes the owning team colour: the thrower’s side, then the hidden-t
   });
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks([
-    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 50, posY: 50 }),
-    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Molotov', posX: 80, posY: 80 }),
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
+    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 80, posY: 80 }),
   ]);
   r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
   r.resize();
   r.setCameraMode('free');
-  const fillsAt = (tick) => {
+  const seqAt = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
     r.draw();
-    return canvas.log.slice(mark).filter((e) => e.op === 'fill').map((e) => e.fillStyle);
+    return canvas.log.slice(mark);
   };
-  // No team hidden: each fire takes its thrower's side colour (CT #5aa9e6, T #e6a35a).
-  let fills = fillsAt(150);
-  assert.ok(fills.includes('rgba(90, 169, 230, 0.3)'), 'the CT thrower’s fire is CT blue');
-  assert.ok(fills.includes('rgba(230, 163, 90, 0.3)'), 'the T thrower’s fire is T orange');
-  assert.ok(!fills.includes('rgba(235, 70, 55, 0.3)'), 'no danger-red fallback when both throwers are placed');
-  // alice's team shown (her player colour #84C8ED), bob's team hidden (red): the shown fire takes
-  // the player colour, the hidden fire is HIDDEN_TEAM_RED (#DF1C1B = 223, 28, 27).
-  r.setTeamTint((slot) => (slot === 0 ? 'shown' : 'hidden'));
-  fills = fillsAt(150);
-  assert.ok(fills.includes('rgba(132, 200, 237, 0.3)'), 'the shown thrower’s fire takes the player colour');
-  assert.ok(fills.includes('rgba(223, 28, 27, 0.3)'), 'the hidden thrower’s fire is red');
-  assert.ok(!fills.includes('rgba(90, 169, 230, 0.3)'), 'the shown fire no longer reads as its side colour');
-  // Swapping which team is hidden flips both fires.
+  const fills = (seq) => seq.filter((e) => e.op === 'fill').map((e) => String(e.fillStyle));
+  const strokes = (seq) => seq.filter((e) => e.op === 'stroke').map((e) => String(e.strokeStyle));
+  const CT_SMOKE = 'rgba(135, 180, 218, 0.45)';
+  const T_SMOKE = 'rgba(205, 177, 148, 0.45)';
+  let seq = seqAt(120);
+  assert.ok(fills(seq).includes(CT_SMOKE), 'no team hidden: the CT smoke is CT-tinted');
+  assert.ok(fills(seq).includes(T_SMOKE), 'no team hidden: the T smoke is T-tinted');
+  // alice's team hidden: both smokes keep their side colour (the hidden team's included).
   r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
-  fills = fillsAt(150);
-  assert.ok(fills.includes('rgba(223, 28, 27, 0.3)'), 'alice’s fire is red when her team is hidden');
-  assert.ok(fills.includes('rgba(0, 154, 125, 0.3)'), 'bob’s fire takes his player colour (#009A7D)');
-  // Clearing the tint restores the side colours.
+  seq = seqAt(120);
+  assert.ok(fills(seq).includes(CT_SMOKE), 'the hidden team’s smoke stays CT-tinted');
+  assert.ok(fills(seq).includes(T_SMOKE), 'the shown team’s smoke stays T-tinted');
+  assert.ok(strokes(seq).some((s) => s.startsWith('rgba(135, 180, 218')), 'the CT smoke bloom keeps its side colour');
+  assert.ok(strokes(seq).some((s) => s.startsWith('rgba(205, 177, 148')), 'the T smoke bloom keeps its side colour');
+  assert.ok(!fills(seq).some((s) => s.includes('223, 28, 27')), 'no hidden-team red reaches a smoke');
   r.setTeamTint(null);
-  assert.ok(fillsAt(150).includes('rgba(90, 169, 230, 0.3)'), 'clearing the tint restores the CT colour');
   r.destroy();
 });
