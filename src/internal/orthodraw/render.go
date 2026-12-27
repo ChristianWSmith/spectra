@@ -180,8 +180,8 @@ func (su *setup) bary(x, y int) (u, v, w float64, ok bool) {
 	return
 }
 
-// pass1 finds, for every pixel the triangle covers, its depth, and keeps the nearest opaque one (later
-// triangle index only on an exact tie). Alpha tested fragments pass their alpha test here, so the depth
+// pass1 finds, for every pixel the triangle covers, its depth, and keeps the nearest opaque one (on
+// an exact tie the lower triangle index). Alpha tested fragments pass their alpha test here, so the depth
 // they write is the one the research renderer writes. See-through fragments are collected.
 func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32) {
 	t := su.t
