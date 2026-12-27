@@ -256,7 +256,12 @@ const SMART_DT_CLAMP = 0.033; // s — max eased step per draw: after a
 const SMART_ZOOM_MIN = 0.08; // floor — a full-map spread must still fit;
 //                            // deliberately BELOW ZOOM_MIN (the manual
 //                            // zoom floor): on-screen beats tight here
-const SMART_ZOOM_MAX = 4; // cap — never tunnel-vision tighter than ~1/4 map
+const SMART_ZOOM_MAX = 4; // fallback cap — used only when the world limit cannot be
+//                          // computed (smartZoomCap); the live limit is world-space
+// SMART_MIN_WORLD_H — the smart camera never shows less than this many world
+// units of map height (the limit is world-space, so the same moment frames the
+// same at every canvas size and every export resolution). Tune here.
+export const SMART_MIN_WORLD_H = 1500;
 // Minimum-movement threshold (deadband) for the smart camera. The error is
 // always measured against the CURRENT target, every frame; the thresholds
 // only decide when the displayed camera starts or stops easing toward it.
@@ -685,6 +690,36 @@ export function smartMarginFor(cssW, cssH) {
     SMART_MARGIN_MIN,
     Math.min(SMART_MARGIN, (SMART_MARGIN * short) / SMART_MARGIN_REF),
   );
+}
+
+// tintedIconPx(aspect, size, dpr) — the pixel size of a tinted icon's offscreen
+// bitmap (pure; head-tested in renderer.test.js): size · dpr device px high and
+// size · dpr · aspect wide, each rounded to a whole px and at least 1. dpr 1 is
+// Math.round(size) × Math.round(size · aspect), the bitmap as it has always been.
+export function tintedIconPx(aspect, size, dpr) {
+  const density = dpr > 0 ? dpr : 1;
+  return {
+    w: Math.max(1, Math.round(size * density * aspect)),
+    h: Math.max(1, Math.round(size * density)),
+    density,
+  };
+}
+
+// smartZoomCap(cssH, worldPerPx, fitScale) — the smart camera's largest on-screen
+// scale (screen px per image px), a WORLD-space limit (pure; head-tested in
+// renderer.test.js). A canvas cssH px high showing an image px that is
+// worldPerPx world units wide spans cssH · worldPerPx / s world units of map
+// height at scale s; the limit keeps that at least SMART_MIN_WORLD_H:
+//   cap = cssH · worldPerPx / SMART_MIN_WORLD_H
+// Bad input (non-finite or <= 0 height or scale) falls back to SMART_ZOOM_MAX.
+// The result is never below the whole-map fit (fitScale) nor below SMART_ZOOM_MIN.
+export function smartZoomCap(cssH, worldPerPx, fitScale) {
+  const cap =
+    Number.isFinite(cssH) && cssH > 0 && Number.isFinite(worldPerPx) && worldPerPx > 0
+      ? (cssH * worldPerPx) / SMART_MIN_WORLD_H
+      : SMART_ZOOM_MAX;
+  const fit = Number.isFinite(fitScale) && fitScale > 0 ? fitScale : 0;
+  return Math.max(SMART_ZOOM_MIN, fit, cap);
 }
 
 // hudLineCount(payload) — the score/timer HUD's line count, exactly the
@@ -2828,7 +2863,21 @@ export function createRenderer(
       sideL: sideInsets.left,
       sideR: sideInsets.right,
       topInset: smartHudTop(),
+      maxZoom: smartZoomLimit(),
     });
+  }
+
+  // smartZoomLimit — the smart camera's world-space zoom cap for the current
+  // canvas and map (smartZoomCap). The largest panel scale is the one that
+  // stays on screen for every layer; an unset scale falls back inside smartZoomCap.
+  function smartZoomLimit() {
+    // Without a real map transform (the blank coordinate grid) the world units are
+    // invented from the sample extents (reproject), so there is no map height to
+    // measure: the fixed ceiling holds, exactly as before the world limit.
+    if (!(packTf && Number.isFinite(packTf.posX))) return SMART_ZOOM_MAX;
+    let worldPerPx = 0;
+    for (const p of panels) if (p.tf && p.tf.scale > worldPerPx) worldPerPx = p.tf.scale;
+    return smartZoomCap(cssH, worldPerPx, cam.fit);
   }
 
   // smartHudTop — the score/timer band the smart framing keeps clear. The
@@ -2870,7 +2919,7 @@ export function createRenderer(
       const s = Math.max(
         SMART_ZOOM_MIN,
         Math.min(
-          ZOOM_MAX,
+          Math.max(ZOOM_MAX, smartZoomLimit()),
           Math.exp(easeValue(Math.log(cam.fit * cam.zoom), Math.log(target.s), dt, SMART_TAU_ZOOM)),
         ),
       );
@@ -4008,10 +4057,12 @@ export function createRenderer(
   // (setIcons clears it), so the per-frame path is one Map lookup; never
   // rebuilt per frame. Returns null when no canvas context is available —
   // the caller falls back to the text label rather than throwing.
+  // The bitmap is rasterised at the device density (size · dpr), so a dpr 2 or
+  // dpr 4 export is not blurry; drawIcon still draws it at the CSS size, so the
+  // framing is the same at every density. The density is in the cache key.
   function tintedIcon(img, color, size) {
-    const w = Math.max(1, Math.round(size * iconAspect(img)));
-    const h = Math.max(1, Math.round(size));
-    const key = `${color}|${w}x${h}|${img.src || img.width + 'x' + img.height}`;
+    const { w, h, density } = tintedIconPx(iconAspect(img), size, dpr);
+    const key = `${color}|${density}|${w}x${h}|${img.src || img.width + 'x' + img.height}`;
     const hit = tintCache.get(key);
     if (hit) {
       frameProbe.mark('icons.tintHit'); // count-only: a cached tint
