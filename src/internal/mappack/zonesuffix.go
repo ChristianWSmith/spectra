@@ -146,25 +146,30 @@ func suffixNames(base string, n int) string {
 	return base + " " + strconv.Itoa(n)
 }
 
-// packCenter maps the radar image's middle pixel (Width/2, Height/2) to world
-// space through the pack transform — the inverse of the world→radar mapping
-// (px = (x − pos_x)/scale, py = (pos_y − y)/scale): x = pos_x + px·scale,
-// y = pos_y − py·scale. The transform is translate + uniform scale + Y-flip
-// only (packXform carries no rotation), so world space keeps its compass:
-// +x east, +y north. ok is false without both a radar size and a transform
-// to map through, or with a degenerate one.
+// mapFrame is the side, in logical units, of the square the overview
+// transform (pos_x, pos_y, scale) is defined on. Valve's overview is a 1024 x
+// 1024 square for every map whatever the radar texture's size (the official
+// defuse textures are all 1024 x 1024), so the frame never comes from the image.
+const mapFrame = 1024
+
+// packCenter maps the middle of the overview frame (mapFrame/2 on both axes)
+// to world space through the pack transform — the inverse of the world→radar
+// mapping (px = (x − pos_x)/scale, py = (pos_y − y)/scale): x = pos_x +
+// px·scale, y = pos_y − py·scale. The transform is translate + uniform scale +
+// Y-flip only (packXform carries no rotation), so world space keeps its
+// compass: +x east, +y north. ok is false without a radar (the pack's frame)
+// and a transform to map through, or with a degenerate one.
 func packCenter(meta packMeta) (c [2]float64, ok bool) {
 	if meta.Radar == nil || meta.Transform == nil {
 		return c, false
 	}
 	t := meta.Transform
-	w, h := float64(meta.Radar.Width), float64(meta.Radar.Height)
 	if !finiteFloat(t.PosX) || !finiteFloat(t.PosY) || !finiteFloat(t.Scale) ||
-		w <= 0 || h <= 0 || t.Scale == 0 {
+		t.Scale == 0 {
 		return c, false
 	}
-	c[0] = t.PosX + w/2*t.Scale
-	c[1] = t.PosY - h/2*t.Scale
+	c[0] = t.PosX + mapFrame/2*t.Scale
+	c[1] = t.PosY - mapFrame/2*t.Scale
 	if !finiteFloat(c[0]) || !finiteFloat(c[1]) {
 		return [2]float64{}, false
 	}
