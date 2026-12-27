@@ -38,19 +38,21 @@ func TestPackCenterMapsRadarMiddleToWorld(t *testing.T) {
 	if math.Abs(c[0]-421.8) > 1e-9 || math.Abs(c[1]-1361.2) > 1e-9 {
 		t.Errorf("packCenter = (%v, %v), want (421.8, 1361.2)", c[0], c[1])
 	}
-	// A plain manifest: middle of a 100×100 radar at the origin, scale 1.
-	plain, ok := packCenter(packMeta{
-		Radar:     &packRadar{Width: 100, Height: 100},
-		Transform: &packXform{PosX: 0, PosY: 0, Scale: 1},
-	})
-	if !ok || plain != [2]float64{50, -50} {
-		t.Errorf("plain center = (%v, %v, %v), want (50, -50, true)", plain[0], plain[1], ok)
+	// The frame is the constant mapFrame square whatever the texture's size:
+	// a plain manifest at the origin, scale 1, centres on (512, -512).
+	for _, w := range []int{100, 1024, 0} {
+		plain, ok := packCenter(packMeta{
+			Radar:     &packRadar{Width: w, Height: w},
+			Transform: &packXform{PosX: 0, PosY: 0, Scale: 1},
+		})
+		if !ok || plain != [2]float64{512, -512} {
+			t.Errorf("radar %d: plain center = (%v, %v, %v), want (512, -512, true)", w, plain[0], plain[1], ok)
+		}
 	}
-	// No radar size, no transform, or a degenerate one: no center.
+	// No radar, no transform, or a degenerate transform: no center.
 	for name, m := range map[string]packMeta{
 		"no radar":     {Transform: &packXform{PosX: 1, PosY: 1, Scale: 1}},
 		"no transform": {Radar: &packRadar{Width: 1024, Height: 1024}},
-		"zero size":    {Radar: &packRadar{}, Transform: &packXform{PosX: 1, PosY: 1, Scale: 1}},
 		"zero scale":   {Radar: &packRadar{Width: 10, Height: 10}, Transform: &packXform{PosX: 1, PosY: 1}},
 	} {
 		if _, ok := packCenter(m); ok {

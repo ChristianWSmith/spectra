@@ -1,5 +1,9 @@
 import { invalidateTiles } from './radartiles.js';
 
+// Side, in logical units, of the square the overview transform is defined on
+// (see makeTransform). Mirrors mapFrame in internal/mappack/zonesuffix.go.
+const MAP_FRAME = 1024;
+
 // Shared world↔image transform for map-pack consumers (heatmap layer,
 // round-compare ghost, any overlay). World coords are CS2 Z-up units; the
 // radar image is a top-down X/Y projection with inverted Y — formula:
@@ -17,8 +21,10 @@ import { invalidateTiles } from './radartiles.js';
 // untouched).
 export function makeTransform(meta) {
   const t = meta && meta.transform;
-  const w = (meta && meta.radar && meta.radar.width) || 1024;
-  const h = (meta && meta.radar && meta.radar.height) || 1024;
+  // The frame is the constant square, not the texture's size: the overview
+  // transform is defined on it whatever the radar image's size.
+  const w = MAP_FRAME;
+  const h = MAP_FRAME;
   if (!t) return null;
   const mk = (posX, posY, scale, mw = w, mh = h) => ({
     posX,
