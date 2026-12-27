@@ -68,15 +68,15 @@ type Scene struct {
 	tex  []texture
 	nz   []float32 // up component of every triangle's normal, normalised (negative: its back is up)
 
-	ox, oy       float64 // lower left corner of the grid
-	nx, ny       int     // grid cells
-	cellStart    []int32 // compact offsets: triangles of cell c are cellTris[cellStart[c]:cellStart[c+1]]
-	cellTris     []int32
-	stamp        []uint32 // per triangle: the last render that looked at it
-	slot         []int32  // per triangle: its setup in the current render
-	stampID      uint32
-	setups       []setup
-	over         []overlay
+	ox, oy    float64 // lower left corner of the grid
+	nx, ny    int     // grid cells
+	cellStart []int32 // compact offsets: triangles of cell c are cellTris[cellStart[c]:cellStart[c+1]]
+	cellTris  []int32
+	stamp     []uint32 // per triangle: the last render that looked at it
+	slot      []int32  // per triangle: its setup in the current render
+	stampID   uint32
+	setups    []setup
+	over      []overlay
 }
 
 // binCell is the side of a grid cell in world units.
