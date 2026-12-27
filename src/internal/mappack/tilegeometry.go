@@ -177,9 +177,18 @@ func buildTileBase(cs2Dir, mapName string) (out *tileBase, err error) {
 	}
 
 	matFlag, leaf := b.materialFlags(table, decls, mats)
+	// Paint applies to every material but plants, overlays and effects (radar/materials.py load()).
+	solid := make([]bool, len(table))
+	for i := range mats {
+		switch mats[i].Shader {
+		case "csgo_foliage", "csgo_static_overlay", "csgo_effects":
+		default:
+			solid[i] = true
+		}
+	}
 
 	out = &tileBase{Mats: mats, Holes: make([]bool, len(table)), Clear: make([]bool, len(table)), v: v, files: []*vpk{mv, shared}}
-	out.Geo = b.emit(matFlag, leaf, out.Holes, out.Clear)
+	out.Geo = b.emit(matFlag, leaf, solid, out.Holes, out.Clear)
 	b.pieces = nil
 	return out, nil
 }
@@ -228,7 +237,7 @@ func (b *tileBuilder) materialFlags(table []string, decls []*materialDecl, mats 
 // final size. holes and clear are set over every triangle, tools included.
 // Plant materials keep their colour at 255: their colour attribute is wind
 // strength there, not a colour (radar/materials.py load()).
-func (b *tileBuilder) emit(matFlag []uint8, leaf []bool, holes, clear []bool) tileGeometry {
+func (b *tileBuilder) emit(matFlag []uint8, leaf, solid []bool, holes, clear []bool) tileGeometry {
 	n := 0
 	for pi := range b.pieces {
 		p := &b.pieces[pi]
@@ -280,6 +289,9 @@ func (b *tileBuilder) emit(matFlag []uint8, leaf []bool, holes, clear []bool) ti
 				if p.blend != nil {
 					copy(g.Blend[12*k+4*c:], p.blend[vi][:])
 				}
+			}
+			if solid[mid] {
+				tilePaint(g.Col[12*k : 12*k+12])
 			}
 			g.Mat[k] = int32(mid)
 			g.Obj[k] = p.obj
@@ -338,11 +350,7 @@ func tintOf(v any) *[4]float64 {
 // (the blend attribute). UV0 is TEXCOORD semantic index 0 exactly.
 func tileEmbedded(blocks []source2.Block, em map[string]any, draws []drawCall, rm *renderMaterials) (tileRaw, error) {
 	if _, classic := em["vbib_block"]; classic {
-		m, mats, err := classicEmbeddedMesh(blocks, em, draws, rm)
-		if err != nil {
-			return tileRaw{}, err
-		}
-		return tileRaw{m: m, mats: mats, draws: draws}, nil
+		return tileClassicEmbedded(blocks, em, draws, rm)
 	}
 	vbs, _ := em["m_vertexBuffers"].([]any)
 	ibs, _ := em["m_indexBuffers"].([]any)
