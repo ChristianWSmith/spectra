@@ -155,3 +155,64 @@ func TestMapsFlagParses(t *testing.T) {
 		t.Errorf("parsed maps = %v, want de_dust2 and de_nuke", got)
 	}
 }
+
+// TestValidPackTile pins the radar tile route: tiles/<section>/index.json
+// and tiles/<section>/<level>/<x>_<y>.webp pass; any other depth, a
+// traversal, a sign, a leading zero (an alias of the same tile), an
+// over-long or non-canonical field, or a level past 15 fails.
+func TestValidPackTile(t *testing.T) {
+	valid := []string{
+		"tiles/default/index.json",
+		"tiles/lower/index.json",
+		"tiles/default/0/0_0.webp",
+		"tiles/lower/3/4_5.webp",
+		"tiles/upper_2/15/0_1023.webp",
+		"tiles/a/6/9999_9999.webp",
+	}
+	for _, f := range valid {
+		if !validPackTile(f) {
+			t.Errorf("validPackTile(%q) = false, want true", f)
+		}
+	}
+	invalid := []string{
+		"",
+		"tiles",
+		"tiles/",
+		"tiles//index.json",
+		"tiles/default",
+		"tiles/default/index.jpg",
+		"tiles/default/index.json/x",
+		"tiles/default/0/0_0.webp/x",
+		"tiles/default/0/0_0.png",
+		"tiles/default/0/0_0",
+		"tiles/default/0/0-0.webp",
+		"tiles/default/0/0_0_1.webp",
+		"tiles/default/0/_0.webp",
+		"tiles/default/0/0_.webp",
+		"tiles/default/0/00_1.webp",                          // leading zero: alias of 0_1
+		"tiles/default/0/01_1.webp",                          // leading zero
+		"tiles/default/0/-1_0.webp",                          // sign
+		"tiles/default/0/+1_0.webp",                          // sign
+		"tiles/default/0/12345_0.webp",                       // more than 4 digits
+		"tiles/default/0/1a_0.webp",                          // not decimal
+		"tiles/default/16/0_0.webp",                          // level past 15
+		"tiles/default/015/0_0.webp",                         // leading zero level
+		"tiles/default/-1/0_0.webp",                          // negative level
+		"tiles/default/00/0_0.webp",                          // leading zero level
+		"tiles/default/0/..webp",                             // traversal shape
+		"tiles/../0/0_0.webp",                                // traversal section
+		"tiles/..%2Fx/index.json",                            // escaped slash in the section
+		"tiles/Default/index.json",                           // uppercase section
+		"tiles/default.x/index.json",                         // dot in section
+		"tiles/default-x/index.json",                         // dash in section
+		"tiles/abcdefghijklmnopqrstuvwxyz0123456/index.json", // 33-byte section
+		"tiles/default/0/0_0.webp/../../meta.json",
+		"other/default/index.json",
+		"tiles/default/0/0_0.webp.bak",
+	}
+	for _, f := range invalid {
+		if validPackTile(f) {
+			t.Errorf("validPackTile(%q) = true, want false", f)
+		}
+	}
+}
