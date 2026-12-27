@@ -28,31 +28,70 @@ type worldcolStats struct {
 // of ExtractWorldCollision, factored out so callers that need the shapes
 // without writing a worldcol cache (the floor extraction) share one path.
 func DecodeWorldShapes(cs2Dir, mapName string) ([]source2.Mesh, []source2.Hull, error) {
+	kv, err := decodeWorldPHYS(cs2Dir, mapName)
+	if err != nil {
+		return nil, nil, err
+	}
+	meshes, err := source2.PhysicsMeshes(kv)
+	if err != nil {
+		return nil, nil, fmt.Errorf("worldcol: %w", err)
+	}
+	// The hulls are the convex pieces of the same rnShape (brush clip
+	// geometry — both hulls and meshes block player space in the elevation
+	// pipeline), written after the mesh section by WriteShapes. Their parse
+	// walks the same m_meshes, so the mesh decode above is what gets written
+	// for meshes — never this second pass's copy.
+	hulls, _, err := source2.PhysicsShapes(kv)
+	if err != nil {
+		return nil, nil, fmt.Errorf("worldcol: hulls: %w", err)
+	}
+
+	return meshes, hulls, nil
+}
+
+// DecodeWorldCollision decodes a map's world collision with the attribute
+// table and every triangle's shape and attribute (see source2.PhysicsCollision).
+// It reads the same PHYS block as DecodeWorldShapes and writes nothing.
+func DecodeWorldCollision(cs2Dir, mapName string) (*source2.Collision, error) {
+	kv, err := decodeWorldPHYS(cs2Dir, mapName)
+	if err != nil {
+		return nil, err
+	}
+	col, err := source2.PhysicsCollision(kv)
+	if err != nil {
+		return nil, fmt.Errorf("worldcol: collision: %w", err)
+	}
+	return col, nil
+}
+
+// decodeWorldPHYS returns the decoded PHYS block of a map's world_physics model
+// (found through the map's manifest, see DecodeWorldShapes).
+func decodeWorldPHYS(cs2Dir, mapName string) (*source2.KV3, error) {
 	if !MapAllowed(cs2Dir, mapName) {
-		return nil, nil, fmt.Errorf("worldcol: %s is not a supported map", mapName)
+		return nil, fmt.Errorf("worldcol: %s is not a supported map", mapName)
 	}
 	vpkPath := filepath.Join(cs2Dir, "maps", mapName+".vpk")
 	v, err := openVPK(vpkPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: %w", err)
+		return nil, fmt.Errorf("worldcol: %w", err)
 	}
 	defer v.close()
 
 	mapData, found, err := v.read("maps/" + mapName + ".vmap_c")
 	if err != nil || !found {
-		return nil, nil, fmt.Errorf("worldcol: map resource maps/%s.vmap_c: found=%v err=%v", mapName, found, err)
+		return nil, fmt.Errorf("worldcol: map resource maps/%s.vmap_c: found=%v err=%v", mapName, found, err)
 	}
 	blocks, err := source2.ParseResource(mapData)
 	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: %w", err)
+		return nil, fmt.Errorf("worldcol: %w", err)
 	}
 	red2, ok := source2.FindBlock(blocks, "RED2")
 	if !ok {
-		return nil, nil, fmt.Errorf("worldcol: %s has no manifest block", mapName)
+		return nil, fmt.Errorf("worldcol: %s has no manifest block", mapName)
 	}
 	manifest, err := source2.Decode(red2)
 	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: manifest: %w", err)
+		return nil, fmt.Errorf("worldcol: manifest: %w", err)
 	}
 	root, _ := manifest.Root.(map[string]any)
 	children, _ := root["m_ChildResourceList"].([]any)
@@ -71,41 +110,27 @@ func DecodeWorldShapes(cs2Dir, mapName string) ([]source2.Mesh, []source2.Hull, 
 		if fileExistsInVPK(v, "maps/"+mapName+"/world_physics.vmdl_c") {
 			worldModel = "maps/" + mapName + "/world_physics.vmdl"
 		} else {
-			return nil, nil, fmt.Errorf("worldcol: %s has no world_physics.vmdl", mapName)
+			return nil, fmt.Errorf("worldcol: %s has no world_physics.vmdl", mapName)
 		}
 	}
 
 	modelData, found, err := v.read(worldModel + "_c")
 	if err != nil || !found {
-		return nil, nil, fmt.Errorf("worldcol: %s_c: found=%v err=%v", worldModel, found, err)
+		return nil, fmt.Errorf("worldcol: %s_c: found=%v err=%v", worldModel, found, err)
 	}
 	modelBlocks, err := source2.ParseResource(modelData)
 	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: %w", err)
+		return nil, fmt.Errorf("worldcol: %w", err)
 	}
 	phys, ok := source2.FindBlock(modelBlocks, "PHYS")
 	if !ok {
-		return nil, nil, fmt.Errorf("worldcol: %s has no PHYS block", worldModel)
+		return nil, fmt.Errorf("worldcol: %s has no PHYS block", worldModel)
 	}
 	kv, err := source2.Decode(phys)
 	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: PHYS: %w", err)
+		return nil, fmt.Errorf("worldcol: PHYS: %w", err)
 	}
-	meshes, err := source2.PhysicsMeshes(kv)
-	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: %w", err)
-	}
-	// The hulls are the convex pieces of the same rnShape (brush clip
-	// geometry — both hulls and meshes block player space in the elevation
-	// pipeline), written after the mesh section by WriteShapes. Their parse
-	// walks the same m_meshes, so the mesh decode above is what gets written
-	// for meshes — never this second pass's copy.
-	hulls, _, err := source2.PhysicsShapes(kv)
-	if err != nil {
-		return nil, nil, fmt.Errorf("worldcol: hulls: %w", err)
-	}
-
-	return meshes, hulls, nil
+	return kv, nil
 }
 
 // ExtractWorldCollision reads a map's world collision geometry (physics
