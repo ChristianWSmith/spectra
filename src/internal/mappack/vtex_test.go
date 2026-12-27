@@ -487,6 +487,42 @@ func TestImageSizeBlockFormats(t *testing.T) {
 	}
 }
 
+// TestDecodeBC4Grey pins the one-channel format (27): a 4×4 block whose
+// endpoints are 200 and 10, with the top two rows on index 0 (200) and the
+// bottom two on index 1 (10). Every texel comes out grey and opaque.
+func TestDecodeBC4Grey(t *testing.T) {
+	raw := make([]byte, 8)
+	raw[0], raw[1] = 200, 10
+	var bits uint64
+	for tx := 0; tx < 16; tx++ {
+		if tx >= 8 {
+			bits |= 1 << (3 * tx)
+		}
+	}
+	for i := 0; i < 6; i++ {
+		raw[2+i] = byte(bits >> (8 * i))
+	}
+	img, err := decodePixels(raw, 4, 4, vtexFormatBC4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y := 0; y < 4; y++ {
+		want := uint8(200)
+		if y >= 2 {
+			want = 10
+		}
+		for x := 0; x < 4; x++ {
+			got := img.NRGBAAt(x, y)
+			if got != (color.NRGBA{want, want, want, 255}) {
+				t.Fatalf("texel (%d,%d) = %v, want grey %d", x, y, got, want)
+			}
+		}
+	}
+	if _, err := decodePixels(raw[:7], 4, 4, vtexFormatBC4); err == nil {
+		t.Fatal("truncated BC4 data decoded without error")
+	}
+}
+
 // bc7AlphaTexture builds a 4×4 mode-6 BC7 texture (one block) whose left
 // half is fully transparent and right half fully opaque: e0 = RGBA
 // (…, raw a=0, P=0) → alpha 0; e1 = (…, raw a=0x7F, P=1) → alpha 255;
