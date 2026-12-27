@@ -2,7 +2,6 @@ package raster
 
 import (
 	"math"
-	"sort"
 )
 
 // exactSigma is the largest sigma blurred with the true Gaussian kernel. Above it the kernel is
@@ -137,53 +136,6 @@ func boxRows(in []float32, w, h, r int, out []float32) []float32 {
 		}
 	}
 	return out
-}
-
-// Median5 is cv2.medianBlur(src, 5) on float32 with BORDER_REPLICATE. Each row keeps its 25 values
-// sorted in a window that slides one column at a time: five values leave, five enter.
-func Median5(src Grid[float32], dst Grid[float32]) Grid[float32] {
-	dst = Same(dst, src.W, src.H)
-	w, h := src.W, src.H
-	win := make([]float32, 0, 25)
-	col := func(x, y int) float32 {
-		return src.Pix[clamp(y, 0, h-1)*w+clamp(x, 0, w-1)]
-	}
-	for y := 0; y < h; y++ {
-		win = win[:0]
-		for dx := -2; dx <= 2; dx++ {
-			for dy := -2; dy <= 2; dy++ {
-				win = insertSorted(win, col(dx, y+dy))
-			}
-		}
-		for x := 0; x < w; x++ {
-			dst.Pix[y*w+x] = win[12]
-			if x+1 == w {
-				break
-			}
-			// Slide: drop column x-2 and take in column x+3.
-			for dy := -2; dy <= 2; dy++ {
-				win = removeSorted(win, col(x-2, y+dy))
-				win = insertSorted(win, col(x+3, y+dy))
-			}
-		}
-	}
-	return dst
-}
-
-// insertSorted puts v into the sorted slice s, keeping it sorted.
-func insertSorted(s []float32, v float32) []float32 {
-	i := sort.Search(len(s), func(i int) bool { return s[i] >= v })
-	s = append(s, 0)
-	copy(s[i+1:], s[i:])
-	s[i] = v
-	return s
-}
-
-// removeSorted takes one copy of v out of the sorted slice s.
-func removeSorted(s []float32, v float32) []float32 {
-	i := sort.Search(len(s), func(i int) bool { return s[i] >= v })
-	copy(s[i:], s[i+1:])
-	return s[:len(s)-1]
 }
 
 func clamp(v, lo, hi int) int {

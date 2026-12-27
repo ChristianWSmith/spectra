@@ -129,6 +129,25 @@ func BenchmarkMedian5(b *testing.B) {
 	}
 }
 
+// BenchmarkMedian5Sparse is a mostly clear picture with clumps, the shape of a real radar layer.
+func BenchmarkMedian5Sparse(b *testing.B) {
+	for _, n := range benchGrids {
+		m := blobMask(n)
+		f := NewGrid[float32](n, n)
+		for i := range m.Pix {
+			if m.Pix[i] {
+				f.Pix[i] = 100
+			}
+		}
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var d Grid[float32]
+			for i := 0; i < b.N; i++ {
+				d = Median5(f, d)
+			}
+		})
+	}
+}
+
 func BenchmarkAreaResizeHalf(b *testing.B) {
 	for _, n := range benchGrids {
 		f := blobFloats(n)

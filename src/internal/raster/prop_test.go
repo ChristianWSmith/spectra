@@ -3,6 +3,7 @@ package raster
 import (
 	"math"
 	"math/rand"
+	"sort"
 	"testing"
 )
 
@@ -234,6 +235,35 @@ func TestRemapIdentity(t *testing.T) {
 	for i := range got {
 		if got[i] != f.Pix[i] {
 			t.Fatalf("pixel %d: %v, want %v", i, got[i], f.Pix[i])
+		}
+	}
+}
+
+// TestMedian5BruteForce checks the flat fast path and the selection against a plain sort of the
+// 25 clamped neighbours, on pictures with many ties and long flat runs.
+func TestMedian5BruteForce(t *testing.T) {
+	for seed := int64(1); seed <= 3; seed++ {
+		r := rand.New(rand.NewSource(seed))
+		f := NewGrid[float32](17, 11)
+		for i := range f.Pix {
+			if r.Intn(3) == 0 {
+				f.Pix[i] = float32(r.Intn(4))
+			}
+		}
+		got := Median5(f, Grid[float32]{})
+		for y := 0; y < f.H; y++ {
+			for x := 0; x < f.W; x++ {
+				var win []float32
+				for dy := -2; dy <= 2; dy++ {
+					for dx := -2; dx <= 2; dx++ {
+						win = append(win, f.At(clamp(x+dx, 0, f.W-1), clamp(y+dy, 0, f.H-1)))
+					}
+				}
+				sort.Slice(win, func(i, j int) bool { return win[i] < win[j] })
+				if want := win[12]; got.At(x, y) != want {
+					t.Fatalf("seed %d pixel (%d,%d): %v, want %v", seed, x, y, got.At(x, y), want)
+				}
+			}
 		}
 	}
 }
