@@ -24,10 +24,16 @@ const {
   projectionFor,
   exportRendererOptions,
   exportRadarOptions,
+  exportLayout,
   EXPORT_BACKDROP_COLOR,
 } = await import('./exportHost.js');
 const { startVideoExportJob, exportJob, cancelVideoExport } = await import('./exportjob.js');
-const { defaultExportSettings } = await import('./exportSettings.js');
+const { defaultExportSettings, EXPORT_RESOLUTIONS } = await import('./exportSettings.js');
+const { smartCamTarget, smartZoomCap } = await import('./renderer.js');
+const { rhoFor } = await import('./spatialgain.js');
+
+// The four export sizes at or above the 1080-px layout height (1080p, 1440p, 4K, 8K).
+const DENSE_SIZES = ['fhd', 'qhd', 'uhd4k', 'uhd8k'].map((k) => EXPORT_RESOLUTIONS[k]);
 const { EXPORT_CARD_COLUMN_INSET } = await import('./exportCards.js');
 
 const { exportDropLayers, EXPORT_RADAR_EDGE_INSET } = await import('./exportHost.js');
@@ -423,10 +429,61 @@ test('projectionFor projects through the renderer and reports the export size', 
   assert.equal(p.playerPos(0, 0), 'pos');
 });
 
+test('exportLayout keeps SD and HD at dpr 1 with today\'s layout', () => {
+  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.sd), { width: 720, height: 480, dpr: 1 });
+  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.hd), { width: 1280, height: 720, dpr: 1 });
+});
+
+test('exportLayout lays 1080p and larger out as a 1920x1080 CSS frame at a higher density', () => {
+  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.fhd), { width: 1920, height: 1080, dpr: 1 });
+  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.qhd), { width: 1920, height: 1080, dpr: 2560 / 1920 });
+  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.uhd4k), { width: 1920, height: 1080, dpr: 2 });
+  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.uhd8k), { width: 1920, height: 1080, dpr: 4 });
+});
+
+test('every export size is backed by exactly its own pixels: round(css * dpr) is the export size', () => {
+  for (const size of Object.values(EXPORT_RESOLUTIONS)) {
+    const { width, height, dpr } = exportLayout(size);
+    assert.equal(Math.round(width * dpr), size.width);
+    assert.equal(Math.round(height * dpr), size.height);
+  }
+});
+
+test('the same scene frames identically at 1080p, 1440p, 4K and 8K (same cx, cy and CSS scale)', () => {
+  const box = { minX: 300, minY: 200, maxX: 700, maxY: 480 };
+  const worldPerPx = 4.4; // a radar transform scale, world units per image px
+  const fit = 0.5; // the whole-map view's screen scale for this frame
+  const framed = DENSE_SIZES.map((size) => {
+    const layout = exportLayout(size);
+    const maxZoom = smartZoomCap(layout.height, worldPerPx, fit);
+    const t = smartCamTarget(box, layout.width, layout.height, { maxZoom });
+    return { cx: t.cx, cy: t.cy, cssScale: t.s };
+  });
+  for (const f of framed) assert.deepEqual(f, framed[0]);
+});
+
+test('the spatial-audio projection gives the same rho at 1080p and 4K (CSS size, not the backing store)', () => {
+  const pos = { x: 1500, y: 900, z: 0 };
+  const rhoAt = (size) => {
+    const layout = exportLayout(size);
+    // A camera framing the CSS frame: the same world point lands on the same CSS pixel at any density.
+    const renderer = {
+      worldToScreen: (x, y) => ({ x: layout.width / 2 + (x - 1000) * 0.5, y: layout.height / 2 + (y - 500) * 0.5 }),
+    };
+    const p = projectionFor(renderer, { width: layout.width, height: layout.height });
+    const { w, h } = p.size();
+    return rhoFor(p.project(pos), w, h);
+  };
+  assert.equal(rhoAt(EXPORT_RESOLUTIONS.fhd), rhoAt(EXPORT_RESOLUTIONS.uhd4k));
+  assert.equal(rhoAt(EXPORT_RESOLUTIONS.fhd), rhoAt(EXPORT_RESOLUTIONS.uhd8k));
+});
+
 test('exportRendererOptions pins the size, the virtual clock and the theme', () => {
   const clock = { now: () => 42 };
   const o = exportRendererOptions({ width: 10, height: 20, clock, theme: { dataTheme: 'dark' } });
   assert.deepEqual(o.viewport(), { width: 10, height: 20, dpr: 1 });
+  const dense = exportRendererOptions({ ...EXPORT_RESOLUTIONS.uhd4k, clock, theme: null });
+  assert.deepEqual(dense.viewport(), { width: 1920, height: 1080, dpr: 2 });
   assert.equal(o.clock(), 42);
   assert.deepEqual(o.theme, { dataTheme: 'dark' });
 });

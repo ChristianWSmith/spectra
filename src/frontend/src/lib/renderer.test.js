@@ -69,6 +69,9 @@ import {
   smartCamTarget,
   radarDeviceRect,
   smartMarginFor,
+  smartZoomCap,
+  tintedIconPx,
+  SMART_MIN_WORLD_H,
   hudLineCount,
   hudTopBandPx,
   easeValue,
@@ -11298,3 +11301,35 @@ test('smokes keep the thrower side colour while a team is hidden', () => {
   r.setTeamTint(null);
   r.destroy();
 });
+
+// smartZoomCap: the smart camera's world-space zoom limit. At scale s the canvas shows
+// cssH · worldPerPx / s world units of map height, so the cap is the scale at which that is
+// exactly SMART_MIN_WORLD_H.
+test('smartZoomCap keeps SMART_MIN_WORLD_H world units of map height on screen at the cap', () => {
+  assert.equal(SMART_MIN_WORLD_H, 1500);
+  const cap = smartZoomCap(1080, 4.4, 0.1);
+  assert.ok(Math.abs(cap - (1080 * 4.4) / 1500) < 1e-12);
+  assert.ok(Math.abs((1080 / cap) * 4.4 - 1500) < 1e-9);
+  // A taller canvas on the same map allows proportionally more zoom.
+  assert.ok(Math.abs(smartZoomCap(2160, 4.4, 0.1) - 2 * cap) < 1e-12);
+});
+
+test('smartZoomCap falls back to the old fixed ceiling (4) on bad input', () => {
+  for (const h of [NaN, Infinity, 0, -1]) assert.equal(smartZoomCap(h, 4.4, 0.1), 4, `height ${h}`);
+  for (const w of [NaN, Infinity, 0, -2]) assert.equal(smartZoomCap(1080, w, 0.1), 4, `scale ${w}`);
+  assert.equal(smartZoomCap(1080, 4.4, NaN), smartZoomCap(1080, 4.4, 0.1));
+});
+
+test('smartZoomCap is never below the whole-map fit nor below the smart zoom floor', () => {
+  assert.equal(smartZoomCap(1080, 0.5, 2.0), 2.0, 'a fit above the cap wins');
+  assert.equal(smartZoomCap(10, 0.001, 0), 0.08, 'a tiny cap is lifted to SMART_ZOOM_MIN');
+});
+
+// tintedIconPx: the offscreen bitmap of a tinted icon is rasterised at the device density.
+test('tintedIconPx keeps dpr 1 as today and doubles the bitmap at dpr 2', () => {
+  assert.deepEqual(tintedIconPx(1.5, 20, 1), { w: 30, h: 20, density: 1 });
+  assert.deepEqual(tintedIconPx(1.5, 20, 2), { w: 60, h: 40, density: 2 });
+  assert.deepEqual(tintedIconPx(1, 20, 0), { w: 20, h: 20, density: 1 }, 'a bad dpr is 1');
+  assert.deepEqual(tintedIconPx(1, 0.2, 1), { w: 1, h: 1, density: 1 }, 'never under 1 px');
+});
+

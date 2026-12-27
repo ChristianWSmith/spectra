@@ -26,7 +26,7 @@ import { HIDDEN_TEAM_RED } from './playercolor.js';
 import { hiddenFinalSideOf, teamIdentityRole } from '../teams.js';
 import * as S from '../strings/index.js';
 
-// --- Geometry (CSS px at dpr 1: the export renders at the export size) -------
+// --- Geometry (CSS px: the export lays out a 1080-px-high frame at every size, exportLayout) ---
 // The theater values, from style.css and TeamColumn/PlayerCard:
 //   .tc-col width 214px, the column sits 8px in from the stage edge; the export
 //   reserves that band per side: 214 + 2 * 8.

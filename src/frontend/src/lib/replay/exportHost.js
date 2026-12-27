@@ -64,11 +64,33 @@ export function exportRadarOptions() {
   return { radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR };
 }
 
-// The export's own renderer options: a fixed CSS size at dpr 1, the virtual
-// clock, a pinned theme, and the fixed radar options (exportRadarOptions).
-export function exportRendererOptions({ width, height, clock, theme = null }) {
+// The frame height the export lays out at. Every export of this height or taller
+// is the same CSS frame drawn at a higher device density (exportLayout), so a
+// 1080p, 1440p, 4K or 8K export of one moment is framed identically.
+export const EXPORT_LAYOUT_HEIGHT = 1080;
+
+// exportLayout(size) → { width, height, dpr }: the CSS frame an export of
+// `size` (its backing-store pixels) is laid out and painted in, and the device
+// density it is drawn at. dpr = max(1, height / EXPORT_LAYOUT_HEIGHT), so the
+// sizes below 1080 (SD, HD) keep dpr 1 and today's layout, and 1080p and larger
+// lay out a 1080-px-high frame. width and height are CSS px, rounded to whole
+// px (exact for every 16:9 export size in EXPORT_RESOLUTIONS, which the backing
+// store round(css · dpr) then restores to `size` exactly).
+export function exportLayout(size) {
+  const dpr = Math.max(1, size.height / EXPORT_LAYOUT_HEIGHT);
   return {
-    viewport: () => ({ width, height, dpr: 1 }),
+    width: Math.round(size.width / dpr),
+    height: Math.round(size.height / dpr),
+    dpr,
+  };
+}
+
+// The export's own renderer options: the CSS frame and density of exportLayout,
+// the virtual clock, a pinned theme, and the fixed radar options (exportRadarOptions).
+export function exportRendererOptions({ width, height, clock, theme = null }) {
+  const layout = exportLayout({ width, height });
+  return {
+    viewport: () => ({ width: layout.width, height: layout.height, dpr: layout.dpr }),
     clock: () => clock.now(),
     theme,
     ...exportRadarOptions(),
@@ -229,7 +251,8 @@ export function bankFromManifest(manifest, getBuffer) {
 
 // projectionFor(renderer, size) — the spatial-audio projection over the export
 // renderer. Positions are projected with the camera the renderer last painted,
-// so an attenuation gain follows the frame the audio block sits beside.
+// so an attenuation gain follows the frame the audio block sits beside. worldToScreen
+// returns CSS px, so `size` is the CSS frame (exportLayout), not the backing store.
 export function projectionFor(renderer, size) {
   return {
     project: (pos) => renderer.worldToScreen(pos.x, pos.y, pos.z),
@@ -327,6 +350,7 @@ export async function runVideoExport({
   const plan = planExport(driverSettings);
   const clock = createExportClock(plan);
   const size = exportPixelSize(settings);
+  const layout = exportLayout(size);
   const canvas = createCanvas();
   canvas.width = size.width;
   canvas.height = size.height;
@@ -408,7 +432,7 @@ export async function runVideoExport({
       }),
       fetchVoicePCM: replay.fetchVoicePCM,
       bank: bankFromManifest(manifest, replay.getBuffer),
-      projection: projectionFor(started.renderer, size),
+      projection: projectionFor(started.renderer, { width: layout.width, height: layout.height }),
       rand: replay.rand,
     });
 
