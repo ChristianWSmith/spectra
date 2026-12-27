@@ -4,7 +4,6 @@ go 1.27.0
 
 require (
 	github.com/adrg/xdg v0.5.3
-	github.com/gen2brain/webp v0.6.4
 	github.com/golang/geo v0.0.0-20230421003525-6adc56603217
 	github.com/klauspost/compress v1.20.3
 	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0-rc.2
@@ -111,7 +110,6 @@ require (
 	github.com/dlclark/regexp2/v2 v2.2.1 // indirect
 	github.com/dominikbraun/graph v0.23.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
 	github.com/ettle/strcase v0.2.0 // indirect
