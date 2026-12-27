@@ -120,7 +120,9 @@ export function loadTileSet(base, section) {
       if (sets.get(url) === p) sets.delete(url);
       return null;
     }
-    return buildSet(base, section, await res.json(), gen);
+    // Not JSON (a dev server's fallback page, a cut file) is no usable set, like a malformed one.
+    const doc = await res.json().catch(() => null);
+    return buildSet(base, section, doc, gen);
   })();
   sets.set(url, p);
   return p;

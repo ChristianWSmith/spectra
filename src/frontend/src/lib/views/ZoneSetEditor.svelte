@@ -1147,9 +1147,10 @@
   // division a zoomed-in pick would reach 8·z canvas px away from the
   // corner instead of the 8 screen px the pick reaches (the corner handles
   // draw at a constant 5 screen px, radius ÷ z, so the reach sits just
-  // outside the visible handle at every zoom).
+  // outside the visible handle at every zoom). dpr / backing.s turns the
+  // 8 CSS px into image px at the pane's fit.
   function tolerance() {
-    return (8 * view.scale) / pz.z;
+    return (8 * dpr * view.scale) / (backing.s * pz.z);
   }
 
   function onCanvasClick(e) {

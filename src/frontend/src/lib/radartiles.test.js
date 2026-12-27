@@ -423,3 +423,15 @@ test.after(() => {
   globalThis.fetch = realFetch;
   reset();
 });
+
+test('an index that is not JSON answers null, not an error', async () => {
+  const prev = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => JSON.parse('<!doctype html>') });
+  try {
+    invalidateTiles();
+    assert.equal(await loadTileSet('/maps/de_none', 'default'), null);
+  } finally {
+    globalThis.fetch = prev;
+    invalidateTiles();
+  }
+});

@@ -82,6 +82,7 @@ const SERVICE_RATCHET = {
 // the caller's URL is the static-asset manifest entry. Each names the reason.
 const FETCH_DELEGATED = {
   'src/lib/replay/soundbank.js': 'fetchFn(url): URLs are the /api/sounds/ manifest entries (static asset)',
+  'src/lib/components/radartiles.js': 'loadTileSet: base is /api/mappack/<map> or the bundled /maps/<map> (static map pack)',
   'src/lib/components/mapxform.js': 'loadMapPack: base is /api/mappack/<map> or the bundled /maps/<map> (static map pack)',
 };
 
