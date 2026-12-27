@@ -1,0 +1,358 @@
+package radartiles
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"math"
+
+	"github.com/ChristianWSmith/spectra/internal/orthodraw"
+)
+
+// Port of tiles.py: the whole map is decided once (geometry pieces, uncut, first shoot for the used
+// materials, decide, ground colours, the border), then every block of 2048 px at the chosen units
+// per px is drawn 2x larger with a margin of 70 units, scaled down and cut into 512 px tiles. The
+// coarser levels are made from four tiles each until one tile is left.
+
+// Tile geometry (tiles.py TILE, BLOCK, SS, MARGIN).
+const (
+	TileSize    = 512
+	BlockSize   = 2048
+	Supersample = 2
+	Margin      = 70.0 // units around a block: reach of the soft shadows and of the wall band
+	decideK     = 4    // px per radar px of the whole-map decision
+	quality     = 90   // WebP quality of the tiles
+)
+
+// Materials gives the material table and textures for the materials that are used (the caller loads
+// them; this package reads no files). used is per material.
+type Materials func(used []bool) ([]orthodraw.Material, []orthodraw.Texture, error)
+
+// Map is one map level decided once: what every block is drawn with.
+type Map struct {
+	In     *Input
+	Walk   *Walk
+	Geo    orthodraw.Geometry
+	Pieces *Pieces
+	Things []bool
+	Dec    *Decision
+	Level  *Level  // the final heights and the scene of the materials in use
+	Seen   []uint8 // ground colours, RGB, 512 x 512 (1/8 of the whole map), for holes without geometry
+	Shown  []bool  // the whole map at decideK px per radar px: where something is drawn
+	Top    float32 // the highest seen height, for the light of the nothing-seen pixels
+	Scale  float64 // units per radar px
+}
+
+// NewMap decides a level. leafy and needed are per material: leafy ones are split apart as plants,
+// needed ones are always loaded (the research program's holes and clear materials). The collision
+// solids in in and the walkable grid in w come from BuildWalk. ctx is checked between the steps.
+func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats Materials) (*Map, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	nm := 0
+	for _, m := range geo.Mat {
+		nm = max(nm, int(m)+1)
+	}
+	dummy := make([]orthodraw.Material, nm)
+	for i := range dummy {
+		dummy[i] = orthodraw.Material{Color: -1, Color2: -1, Mask: -1, Paint: -1, R: 1, G: 1, B: 1, Amount: 1}
+	}
+	s0, err := orthodraw.NewScene(geo, dummy, nil)
+	if err != nil {
+		return nil, err
+	}
+	full := Box{0, 0, 1024, 1024}
+	h0, err := BuildHeights(in, w, nil)
+	if err != nil {
+		return nil, err
+	}
+	pc := SplitPieces(geo, leafy)
+	lv0 := &Level{In: in, W: w, H: h0, S: s0}
+	free1 := Uncut(lv0, pc, nil)
+	things := Standing(pc, w, h0)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	h1, err := BuildHeights(in, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free1})
+	if err != nil {
+		return nil, err
+	}
+	gaps := Uncut(&Level{In: in, W: w, H: h1, S: s0}, pc, things)
+	free := make([]bool, len(free1))
+	for i := range free {
+		free[i] = free1[i] || gaps[i]
+	}
+	h2, err := BuildHeights(in, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free})
+	if err != nil {
+		return nil, err
+	}
+	first := &Level{In: in, W: w, H: h2, S: s0}
+	q0 := first.Shoot(full, decideK, nil)
+	used := make([]bool, nm)
+	copy(used, needed)
+	for _, id := range q0.ID {
+		if id >= 0 {
+			used[geo.Mat[id]] = true
+		}
+	}
+	mm, tex, err := mats(used)
+	if err != nil {
+		return nil, err
+	}
+	sc, err := orthodraw.NewScene(geo, mm, tex)
+	if err != nil {
+		return nil, err
+	}
+	lv := &Level{In: in, W: w, H: h2, S: sc}
+	q := lv.Shoot(full, decideK, nil)
+	s := in.Scale
+	dec := Decide(q, pc, things, gaps, s/decideK, decideK)
+	seen := groundColours(q)
+	edge := Apply(q, pc, dec, full, decideK, s/decideK)
+	top := float32(math.Inf(-1))
+	for i := range edge.Shown {
+		if edge.Shown[i] && !edge.Cap[i] && q.Z[i] > top {
+			top = q.Z[i]
+		}
+	}
+	return &Map{In: in, Walk: w, Geo: geo, Pieces: pc, Things: things, Dec: dec, Level: lv, Seen: seen,
+		Shown: edge.Shown, Top: top, Scale: s}, nil
+}
+
+// groundColours is the colour of the ground around every place (tiles.py ground()): the blurred
+// colour of the ground, every pixel painted from it, sampled at 1/8 of the whole map.
+func groundColours(q *Shot) []uint8 {
+	g := make([]bool, q.W*q.H)
+	for i := range g {
+		g[i] = q.Dist[i] == 0 && q.ID[i] >= 0 && math.Abs(float64(q.Over[i])) < Step
+	}
+	all := make([]bool, q.W*q.H)
+	for i := range all {
+		all[i] = true
+	}
+	cp := &Shot{W: q.W, H: q.H, RGB: append([]uint8(nil), q.RGB...), Z: append([]float32(nil), q.Z...), NZ: append([]float32(nil), q.NZ...)}
+	fillFromGround(cp, all, g, cp.Z)
+	const f = 8
+	out := make([]uint8, 0, (q.W/f)*(q.H/f)*3)
+	for y := 0; y < q.H; y += f {
+		for x := 0; x < q.W; x += f {
+			i := (y*q.W + x) * 3
+			out = append(out, cp.RGB[i], cp.RGB[i+1], cp.RGB[i+2])
+		}
+	}
+	return out
+}
+
+// Sink receives one tile: level 0 is the finest; x, y index the 512 px tiles of that level, and im
+// is RGBA (straight alpha). Tiles with nothing drawn are not sent.
+type Sink func(level, x, y int, im *image.NRGBA) error
+
+// Progress is told after every block: done and total blocks.
+type Progress func(done, total int)
+
+// Index is the index.json document of a set (the frontend loader's contract). Width and Height are the
+// frame at level 0 in px: 1024 frame px at Upp units per px.
+type Index struct {
+	Tile   int        `json:"tile"`
+	Upp    float64    `json:"upp"`
+	Width  int        `json:"width"`
+	Height int        `json:"height"`
+	Levels int        `json:"levels"`
+	Have   [][]string `json:"have"`
+}
+
+// Render draws the map at upp units per px (level 0), sends every tile to sink and returns the index.
+// It runs on one goroutine. A cancelled ctx stops it between blocks and tiles.
+func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progress) (*Index, error) {
+	if !(upp > 0) {
+		return nil, errors.New("radartiles: units per px must be positive")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	k := m.Scale / upp
+	N := int(math.Ceil(1024*k/TileSize)) * TileSize
+	mg := int(math.Ceil(Margin/upp/8)) * 8
+	total := 0
+	for by := 0; by < N; by += BlockSize {
+		for bx := 0; bx < N; bx += BlockSize {
+			if m.blockShown(bx, by, k) {
+				total++
+			}
+		}
+	}
+	low := map[[2]int]*image.NRGBA{}
+	out := &tileOut{sink: sink}
+	emit := out.emit
+	done := 0
+	for by := 0; by < N; by += BlockSize {
+		for bx := 0; bx < N; bx += BlockSize {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if !m.blockShown(bx, by, k) {
+				continue
+			}
+			im, err := m.drawBlock(bx, by, k, upp, mg)
+			if err != nil {
+				return nil, err
+			}
+			for y := 0; y < BlockSize; y += TileSize {
+				for x := 0; x < BlockSize; x += TileSize {
+					if err := emit(0, (bx+x)/TileSize, (by+y)/TileSize, subImage(im, x, y, TileSize)); err != nil {
+						return nil, err
+					}
+				}
+			}
+			one := halfNRGBA(im)
+			for y := 0; y < BlockSize/2; y += TileSize {
+				for x := 0; x < BlockSize/2; x += TileSize {
+					if err := emit(1, (bx/2+x)/TileSize, (by/2+y)/TileSize, subImage(one, x, y, TileSize)); err != nil {
+						return nil, err
+					}
+				}
+			}
+			low[[2]int{bx / BlockSize, by / BlockSize}] = halfNRGBA(one)
+			done++
+			if progress != nil {
+				progress(done, total)
+			}
+		}
+	}
+	for level := 2; len(low) > 0; level++ {
+		for p, im := range low {
+			if err := out.emit(level, p[0], p[1], im); err != nil {
+				return nil, err
+			}
+		}
+		if len(low) == 1 && low[[2]int{0, 0}] != nil {
+			break
+		}
+		low = coarser(low)
+	}
+	levels := max(out.levels, 1)
+	for len(out.have) < levels {
+		out.have = append(out.have, []string{})
+	}
+	w := int(math.Round(1024 * m.Scale / upp))
+	return &Index{Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: out.have}, nil
+}
+
+// coarser makes the next level: four tiles of a level are one tile of the level above, halved.
+func coarser(low map[[2]int]*image.NRGBA) map[[2]int]*image.NRGBA {
+	up := map[[2]int]*image.NRGBA{}
+	for p, im := range low {
+		q := [2]int{p[0] / 2, p[1] / 2}
+		t := up[q]
+		if t == nil {
+			t = image.NewNRGBA(image.Rect(0, 0, 2*TileSize, 2*TileSize))
+			up[q] = t
+		}
+		putSub(t, im, (p[0]%2)*TileSize, (p[1]%2)*TileSize)
+	}
+	out := make(map[[2]int]*image.NRGBA, len(up))
+	for q, t := range up {
+		out[q] = halfNRGBA(t)
+	}
+	return out
+}
+
+// tileOut sends the tiles that have something drawn and keeps the list for index.json.
+type tileOut struct {
+	sink   Sink
+	have   [][]string
+	levels int
+}
+
+func (o *tileOut) emit(level, x, y int, im *image.NRGBA) error {
+	if !nonEmpty(im) {
+		return nil
+	}
+	for len(o.have) <= level {
+		o.have = append(o.have, []string{})
+	}
+	o.have[level] = append(o.have[level], fmt.Sprintf("%d_%d", x, y))
+	o.levels = max(o.levels, level+1)
+	return o.sink(level, x, y, im)
+}
+
+// blockShown reports whether a block (level-0 px from bx, by) covers something drawn (tiles.py:
+// the margin of two px is looked at too).
+func (m *Map) blockShown(bx, by int, k float64) bool {
+	r := func(v float64) int { return int(math.Min(math.Max(v/k*decideK, 0), decideK*1024-1)) }
+	y0, y1 := r(float64(by-2)), r(float64(by+BlockSize+2))
+	x0, x1 := r(float64(bx-2)), r(float64(bx+BlockSize+2))
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			if m.Shown[y*decideK*1024+x] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// drawBlock draws one block with its margin and returns the BlockSize square, RGBA.
+func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error) {
+	n := BlockSize + 2*mg
+	box := Box{X: float64(bx-mg) / k, Y: float64(by-mg) / k, W: float64(n) / k, H: float64(n) / k}
+	ks := k * Supersample
+	f := decideK / ks / 8
+	fill := func(sh *Shot, hole, ground []bool, floor []float32) {
+		for i, h := range hole {
+			if !h {
+				continue
+			}
+			y, x := i/sh.W, i%sh.W
+			sy := clampInt(int(float64(((by-mg)*Supersample+y))*f), 0, 511)
+			sx := clampInt(int(float64(((bx-mg)*Supersample+x))*f), 0, 511)
+			g := (sy*512 + sx) * 3
+			sh.RGB[3*i], sh.RGB[3*i+1], sh.RGB[3*i+2] = m.Seen[g], m.Seen[g+1], m.Seen[g+2]
+			sh.Z[i], sh.NZ[i] = floor[i], 1
+		}
+	}
+	q := m.Level.Shoot(box, ks, fill)
+	edge := Apply(q, m.Pieces, m.Dec, box, ks, upp/Supersample)
+	rgb := orthodraw.Light(orthodraw.Relief{W: q.W, H: q.H, Z: q.Z, NZ: q.NZ, Cap: edge.Cap, RGB: q.RGB,
+		Upp: upp / Supersample, Top: m.Top, HasTop: true}, nil)
+	rgba := orthodraw.Shrink(rgb, edge.Shown, q.W, q.H, n, n)
+	im := &image.NRGBA{Pix: rgba, Stride: 4 * n, Rect: image.Rect(0, 0, n, n)}
+	return subImage(im, mg, mg, BlockSize), nil
+}
+
+// subImage copies the size x size square at (x, y) into a new image.
+func subImage(src *image.NRGBA, x, y, size int) *image.NRGBA {
+	out := image.NewNRGBA(image.Rect(0, 0, size, size))
+	for r := 0; r < size; r++ {
+		copy(out.Pix[r*out.Stride:(r+1)*out.Stride], src.Pix[(y+r)*src.Stride+4*x:(y+r)*src.Stride+4*(x+size)])
+	}
+	return out
+}
+
+// putSub copies src into dst at (x, y).
+func putSub(dst, src *image.NRGBA, x, y int) {
+	w := src.Rect.Dx()
+	for r := 0; r < src.Rect.Dy(); r++ {
+		copy(dst.Pix[(y+r)*dst.Stride+4*x:(y+r)*dst.Stride+4*(x+w)], src.Pix[r*src.Stride:r*src.Stride+4*w])
+	}
+}
+
+// halfNRGBA is orthodraw.Half of an image with even sides.
+func halfNRGBA(im *image.NRGBA) *image.NRGBA {
+	w, h := im.Rect.Dx(), im.Rect.Dy()
+	out := image.NewNRGBA(image.Rect(0, 0, w/2, h/2))
+	copy(out.Pix, orthodraw.Half(im.Pix, w, h))
+	return out
+}
+
+// nonEmpty reports whether anything is drawn in the image (alpha somewhere).
+func nonEmpty(im *image.NRGBA) bool {
+	for i := 3; i < len(im.Pix); i += 4 {
+		if im.Pix[i] != 0 {
+			return true
+		}
+	}
+	return false
+}
