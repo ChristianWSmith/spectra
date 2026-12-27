@@ -646,20 +646,20 @@ func TestVPKRoundTrip(t *testing.T) {
 	}
 }
 
-func TestRadarBase(t *testing.T) {
-	cases := map[string]string{
-		"panorama/images/overheadmaps/de_mirage_radar_psd.vtex_c":        "de_mirage",
-		"panorama/images/overheadmaps/de_nuke_lower_radar_psd.vtex_c":    "de_nuke_lower",
-		"panorama/images/overheadmaps/de_ancient_night_radar_psd.vtex_c": "de_ancient_night",
-		// No radarPrefix / no suffix / nested dir / empty stem → "".
-		"other/dir/de_x_radar_psd.vtex_c":                   "",
-		"panorama/images/overheadmaps/de_x.png":             "",
-		"panorama/images/overheadmaps/a/b_radar_psd.vtex_c": "",
-		"panorama/images/overheadmaps/_radar_psd.vtex_c":    "",
+func TestRadarPathOf(t *testing.T) {
+	const path = "panorama/images/overheadmaps/de_mirage_radar_psd.vtex_c"
+	v := &vpk{entries: map[string]vpkEntry{path: {}}}
+	// The lookup is by map name and case-insensitive (the pak keys are lowercase).
+	if got := radarPathOf(v, "de_mirage"); got != path {
+		t.Errorf("radarPathOf(de_mirage) = %q, want %q", got, path)
 	}
-	for in, want := range cases {
-		if got := radarBase(in); got != want {
-			t.Errorf("radarBase(%q) = %q, want %q", in, got, want)
+	if got := radarPathOf(v, "DE_MIRAGE"); got != path {
+		t.Errorf("radarPathOf(DE_MIRAGE) = %q, want %q", got, path)
+	}
+	// No texture, empty name or a name with a separator: no path.
+	for _, m := range []string{"de_nuke", "", "de/mirage", `de\mirage`} {
+		if got := radarPathOf(v, m); got != "" {
+			t.Errorf("radarPathOf(%q) = %q, want none", m, got)
 		}
 	}
 }

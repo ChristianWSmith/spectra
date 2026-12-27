@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -367,45 +368,44 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// The run's map set is the selection the caller resolved (WithMapSet), or
 	// the default: the install's active-duty pool and the maps already extracted.
 	want := runMapSet(v, cfg.mapSet, cfg.remembered)
-	var jobs []mapJob
-	if v != nil {
-		for _, radarPath := range v.names(radarPrefix, radarSuffix) {
-			base := radarBase(radarPath)
-			if base == "" || !want[base] {
-				// Only the supported maps of this run are extracted.
-				continue
-			}
-			// Section radars (<map>_<section>_radar) are LAYERS of another
-			// map's pack, extracted by extractOne from that map's
-			// verticalsections — never packs of their own. The check is
-			// data-driven (the overview declares which suffixes are
-			// sections), so a section name is never hardcoded here.
-			if _, _, isSection := sectionRadar(v, base); isSection {
-				continue
-			}
-			jobs = append(jobs, mapJob{radarPath: radarPath, mapName: base})
-		}
-	}
-	geoMaps := sortedSet(want)
-	// absent: a supported map with neither a radar pack nor a per-map VPK in
-	// the install. It is skipped, not failed (see GeometryOutcome.Skipped).
-	havePack := make(map[string]bool, len(jobs))
-	for i := range jobs {
-		havePack[jobs[i].mapName] = true
-	}
+	// Each supported map of the run is one job. It is in the run when the
+	// install has its per-map VPK (a geometry-only job, as before) or the pak
+	// has its radar texture (a pack job). The texture is looked up by the
+	// map's name, never enumerated from the pak's file names, and a section
+	// radar is never a pack (sectionRadar): it can only be a map's own layer.
+	var packJobs, geoJobs []mapJob
 	var absent []string
+	geoMaps := sortedSet(want)
 	for _, m := range geoMaps {
-		if havePack[m] {
-			continue
+		radarPath := ""
+		if v != nil {
+			radarPath = radarPathOf(v, m)
 		}
-		if !mapVPKPresent(cs2Dir, m) {
+		if radarPath != "" {
+			if _, _, isSection := sectionRadar(v, m); isSection {
+				radarPath = ""
+			}
+		}
+		switch {
+		case radarPath != "":
+			packJobs = append(packJobs, mapJob{radarPath: radarPath, mapName: m})
+		case mapVPKPresent(cs2Dir, m):
+			if cfg.geometryDir != "" {
+				geoJobs = append(geoJobs, mapJob{mapName: m, geometry: true})
+			}
+		default:
+			// absent: a supported map with neither a radar texture nor a
+			// per-map VPK in the install. It is skipped, not failed (see
+			// GeometryOutcome.Skipped).
 			absent = append(absent, m)
-			continue
-		}
-		if cfg.geometryDir != "" {
-			jobs = append(jobs, mapJob{mapName: m, geometry: true})
 		}
 	}
+	// Pack jobs keep the order of the radar paths (the pak's sorted order),
+	// and the geometry-only jobs follow them in map-name order, as before.
+	sort.SliceStable(packJobs, func(i, j int) bool {
+		return radarPrefix+packJobs[i].mapName+radarSuffix < radarPrefix+packJobs[j].mapName+radarSuffix
+	})
+	jobs := append(packJobs, geoJobs...)
 	if cfg.geometryDir != "" {
 		for i := range jobs {
 			if jobs[i].radarPath != "" {
@@ -673,21 +673,17 @@ func (c *extractConfig) acquireSharedToken(job string) (release func()) {
 // Same discipline as extractJobHook: set before a run, restore after.
 var sharedJobHook func(job string)
 
-// radarBase derives a map/section name from a radar path:
-// panorama/images/overheadmaps/de_mirage_radar_psd.vtex_c → de_mirage.
-// Returns "" for a path that does not sit directly under radarPrefix or
-// whose stem is empty (defensive — a VPK path with extra directories
-// would otherwise smuggle separators into the pack dir name).
-func radarBase(path string) string {
-	base := strings.TrimPrefix(path, radarPrefix)
-	if base == path {
+// radarPathOf returns the pak path of a map's radar texture, or "" when the
+// pak has none. The lookup is by map name: nothing enumerates radar files.
+func radarPathOf(v *vpk, mapName string) string {
+	if mapName == "" || strings.ContainsAny(mapName, "/\\") {
 		return ""
 	}
-	name := strings.TrimSuffix(base, radarSuffix)
-	if name == "" || name == base || strings.ContainsAny(name, "/\\") {
+	path := strings.ToLower(radarPrefix + mapName + radarSuffix)
+	if _, ok := v.entries[path]; !ok {
 		return ""
 	}
-	return name
+	return path
 }
 
 // readOverview loads and parses resource/overviews/<map>.txt. A read
