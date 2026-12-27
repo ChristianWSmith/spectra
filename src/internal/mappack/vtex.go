@@ -38,6 +38,7 @@ const (
 	// use 18.
 	vtexFormatPNGRGBA8888 = 16
 	vtexFormatPNGDXT5     = 18
+	vtexFormatBC4         = 27 // ATI1N: one channel
 	vtexFormatBGRA8888    = 28
 )
 
@@ -355,7 +356,7 @@ func pixelBPP(format int) int {
 	switch format {
 	case vtexFormatBGRA8888, vtexFormatRGBA8888:
 		return 4
-	case vtexFormatDXT1:
+	case vtexFormatDXT1, vtexFormatBC4:
 		return 8
 	case vtexFormatDXT5, vtexFormatBC7:
 		return 16
@@ -411,6 +412,11 @@ func decodePixels(raw []byte, w, h, format int) (*image.NRGBA, error) {
 		return img, nil
 	case vtexFormatDXT5:
 		if err := decodeDXT5(raw, img); err != nil {
+			return nil, err
+		}
+		return img, nil
+	case vtexFormatBC4:
+		if err := decodeBC4(raw, img); err != nil {
 			return nil, err
 		}
 		return img, nil
@@ -511,6 +517,30 @@ func decodeDXT5(raw []byte, img *image.NRGBA) error {
 			copy(blk[:], raw[(by*bw+bx)*16:])
 			decodeDXT5Block(&blk, img, bx*4, by*4, w, h)
 		}
+	}
+	return nil
+}
+
+// decodeBC4 decodes the one-channel format as grey: its blocks are the alpha
+// half of a DXT5 block, and the channel is written to R, G and B (opaque).
+func decodeBC4(raw []byte, img *image.NRGBA) error {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	bw, bh := (w+3)/4, (h+3)/4
+	want := bw * bh * 8
+	if len(raw) < want {
+		return fmt.Errorf("vtex: BC4 data %d < %d", len(raw), want)
+	}
+	var blk [16]byte
+	for by := 0; by < bh; by++ {
+		for bx := 0; bx < bw; bx++ {
+			blk = [16]byte{}
+			copy(blk[:8], raw[(by*bw+bx)*8:])
+			decodeDXT5Block(&blk, img, bx*4, by*4, w, h)
+		}
+	}
+	for o := 0; o < len(img.Pix); o += 4 {
+		v := img.Pix[o+3]
+		img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = v, v, v, 255
 	}
 	return nil
 }
