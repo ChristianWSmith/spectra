@@ -65,10 +65,11 @@ func materialFileCandidates(name string) []string {
 // reads the declarations the occlusion filter keys off (FINDINGS.md §4).
 //
 // It returns nil when the material is undecodable — no .vmat_c found, a
-// resource or KV3 form the readers refuse (KV3 v3), or no DATA block. Those
-// are the census's 213 undecodable materials (70 KV3 v3 + 143 missing
-// files, FINDINGS.md §1); the caller falls back to the name list for exactly
-// those and for nothing else (FINDINGS.md §5, Option A).
+// resource or KV3 form the readers refuse (a KV3 version outside 3 to 5), or
+// no DATA block. The census (FINDINGS.md §1) counted 213 undecodable materials
+// then (70 of them KV3 v3, which the readers now decode, and 143 missing
+// files); the caller falls back to the name list for the undecodable ones and
+// for nothing else (FINDINGS.md §5, Option A).
 func readMaterialDecl(v resourceReader, name string) *materialDecl {
 	for _, path := range materialFileCandidates(name) {
 		data, found, err := v.read(path)

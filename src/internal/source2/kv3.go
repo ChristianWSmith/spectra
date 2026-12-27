@@ -15,7 +15,7 @@ import (
 	"github.com/pierrec/lz4/v4"
 )
 
-// KV3 is a decoded binary KeyValues3 document (version 5 only in this spike).
+// KV3 is a decoded binary KeyValues3 document (versions 3, 4 and 5).
 //
 // Node values are: nil (null), bool, int64 (signed widths), uint64 (unsigned),
 // float64, string, []byte (binary blob), []any (array), map[string]any (object).
@@ -28,6 +28,9 @@ const (
 	kv3Trailer     = 0xFFEEDD00
 	kv3FrameSize   = 16384
 	kv3ChainWindow = 65536
+	// kv3MaxSize bounds every size in a header: a larger one is refused before
+	// anything is allocated for it.
+	kv3MaxSize = 1 << 28
 )
 
 // Binary node types (VRF KV3BinaryNodeType).
@@ -78,7 +81,7 @@ type buffers struct {
 	b1, b2, b4, b8 lane
 }
 
-// header is the KV3 v5 header (after the magic).
+// header is the KV3 v3 to v5 header (after the magic).
 type header struct {
 	compression                           uint32
 	countBytes1, countBytes4, countBytes8 int
@@ -137,6 +140,20 @@ func (r *reader) bytes(n int) ([]byte, error) {
 	return out, nil
 }
 
+// check refuses a header whose sizes or counts are negative or past kv3MaxSize.
+func (h header) check() error {
+	for _, v := range []int{h.countBytes1, h.countBytes4, h.countBytes8, h.countTypes,
+		h.sizeUncompTotal, h.sizeCompTotal, h.countBlocks, h.sizeBinaryBlobs,
+		h.countBytes2, h.sizeBlockCompSizes, h.sizeUncompBuf1, h.sizeCompBuf1,
+		h.sizeUncompBuf2, h.sizeCompBuf2, h.countBytes1Buf2, h.countBytes2Buf2,
+		h.countBytes4Buf2, h.countBytes8Buf2, h.countObjectsBuf2} {
+		if v < 0 || v > kv3MaxSize {
+			return fmt.Errorf("kv3: header size %d out of range", v)
+		}
+	}
+	return nil
+}
+
 func readHeader(r *reader, version int) (header, error) {
 	var h header
 	if _, err := r.bytes(16); err != nil { // format GUID (not needed to decode)
@@ -178,6 +195,12 @@ func readHeader(r *reader, version int) (header, error) {
 		if *p, err = r.i32(); err != nil {
 			return h, err
 		}
+	}
+	if version == 3 {
+		// Version 3 has no 2-byte lane and no block size table: the header ends
+		// after the blob size, and the one buffer is the whole data.
+		h.sizeUncompBuf1, h.sizeCompBuf1 = h.sizeUncompTotal, h.sizeCompTotal
+		return h, nil
 	}
 	if h.countBytes2, err = r.i32(); err != nil {
 		return h, err
@@ -229,6 +252,10 @@ func readBuffer(r *reader, compression uint32, uncomp, comp int) ([]byte, error)
 		}
 		return out, nil
 	}
+	// LZ4 expands at most about 255 times; a larger claim is refused before the allocation.
+	if uncomp > 256*comp+64 {
+		return nil, fmt.Errorf("kv3: LZ4 buffer of %d bytes cannot hold %d", comp, uncomp)
+	}
 	dst := make([]byte, uncomp)
 	n, err := lz4.UncompressBlock(src, dst)
 	if err != nil {
@@ -270,6 +297,9 @@ func parseBuffer1(raw []byte, h header) (*buffers, []string, error) {
 		return nil, nil, err
 	}
 	n := int(int32(binary.LittleEndian.Uint32(countStrings)))
+	if n < 0 || n > len(raw) { // every string takes at least its NUL byte
+		return nil, nil, fmt.Errorf("kv3: string count %d", n)
+	}
 	strs := make([]string, 0, n)
 	for i := 0; i < n; i++ {
 		end := 0
@@ -464,9 +494,12 @@ type decoder struct {
 	types    []byte
 	blobs    [][]byte
 	nextBlob int
+	// maxCount bounds every element or member count: no node holds more
+	// entries than the decompressed data has bytes.
+	maxCount int
 }
 
-// Decode parses one binary KV3 v5 document: the bytes of a DATA block or a
+// Decode parses one binary KV3 document (v3 to v5): the bytes of a DATA block or a
 // CTRL block (the magic is the first four bytes).
 func Decode(data []byte) (*KV3, error) {
 	kv, _, err := DecodeLen(data)
@@ -484,19 +517,22 @@ func DecodeLen(data []byte) (*KV3, int, error) {
 		return nil, 0, fmt.Errorf("kv3: magic %#x is not binary KV3", magic)
 	}
 	version := int(magic & 0xFF)
-	if version != 4 && version != 5 {
-		return nil, 0, fmt.Errorf("kv3: version %d unsupported (versions 4 and 5)", version)
+	if version < 3 || version > 5 {
+		return nil, 0, fmt.Errorf("kv3: version %d unsupported (versions 3 to 5)", version)
 	}
 	r := &reader{b: data, pos: 4}
 	h, err := readHeader(r, version)
 	if err != nil {
 		return nil, 0, err
 	}
+	if err := h.check(); err != nil {
+		return nil, 0, err
+	}
 	if h.compression > 2 {
 		return nil, 0, fmt.Errorf("kv3: compression %d unsupported (z3)", h.compression)
 	}
-	if version == 4 {
-		kv, err := decodeV4(r, h)
+	if version <= 4 {
+		kv, err := decodeV4(r, h, version)
 		return kv, r.pos, err
 	}
 	raw1, err := readBuffer(r, h.compression, h.sizeUncompBuf1, h.sizeCompBuf1)
@@ -515,7 +551,8 @@ func DecodeLen(data []byte) (*KV3, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	d := &decoder{version: 5, strings: strs, buf: mainBuf, aux: aux, objLens: objLens, types: types}
+	d := &decoder{version: version, strings: strs, buf: mainBuf, aux: aux, objLens: objLens, types: types,
+		maxCount: h.sizeUncompTotal + h.sizeBinaryBlobs}
 	if h.countBlocks > 0 {
 		if err := d.readBlobs(r, h, lens, frames, h.compression); err != nil {
 			return nil, 0, err
@@ -551,6 +588,9 @@ func (d *decoder) readType() (typeInfo, error) {
 		d.types = d.types[1:]
 	}
 	if db&0x40 != 0 {
+		if len(d.types) == 0 {
+			return typeInfo{}, fmt.Errorf("kv3: extra type byte missing")
+		}
 		d.types = d.types[1:]
 	}
 	return typeInfo{t: db & 0x3F, flag: flag}, nil
@@ -574,7 +614,15 @@ func (d *decoder) u32Main() (uint32, error) {
 // value reads one value of node type t. Primitive values come from l; strings,
 // blobs, container lengths and member names come from the main buffer.
 func (d *decoder) value(t byte, l *buffers) (any, error) {
-	prim := func(ln *lane, n int) ([]byte, error) { return ln.take(n) }
+	// prim takes n bytes from a lane. On an underrun it returns zeroed bytes
+	// with the error, so the caller's conversion below cannot index past them.
+	prim := func(ln *lane, n int) ([]byte, error) {
+		b, err := ln.take(n)
+		if err != nil {
+			return make([]byte, n), err
+		}
+		return b, nil
+	}
 	switch t {
 	case nNull:
 		return nil, nil
@@ -641,7 +689,10 @@ func (d *decoder) value(t byte, l *buffers) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		arr := make([]any, 0, int(n))
+		if int64(n) > int64(d.maxCount) {
+			return nil, fmt.Errorf("kv3: array of %d entries", n)
+		}
+		arr := make([]any, 0, min(int(n), len(d.types)))
 		for i := 0; i < int(n); i++ {
 			if err := d.member(&arr, nil); err != nil {
 				return nil, err
@@ -663,6 +714,9 @@ func (d *decoder) value(t byte, l *buffers) (any, error) {
 			}
 			n = int(b[0])
 		}
+		if n > d.maxCount {
+			return nil, fmt.Errorf("kv3: typed array of %d entries", n)
+		}
 		sub, err := d.readType()
 		if err != nil {
 			return nil, err
@@ -671,7 +725,7 @@ func (d *decoder) value(t byte, l *buffers) (any, error) {
 		if t == nArrayAux {
 			el = d.aux
 		}
-		arr := make([]any, 0, n)
+		arr := make([]any, 0, min(n, len(d.types)))
 		for i := 0; i < n; i++ {
 			v, err := d.value(sub.t, el)
 			if err != nil {
@@ -693,7 +747,10 @@ func (d *decoder) value(t byte, l *buffers) (any, error) {
 			return nil, err
 		}
 		n := int(int32(binary.LittleEndian.Uint32(b)))
-		obj := make(map[string]any, n)
+		if n < 0 || n > d.maxCount {
+			return nil, fmt.Errorf("kv3: object of %d members", n)
+		}
+		obj := make(map[string]any, min(n, len(d.types)))
 		for i := 0; i < n; i++ {
 			if err := d.member(nil, obj); err != nil {
 				return nil, err
@@ -731,10 +788,11 @@ func (d *decoder) member(arr *[]any, obj map[string]any) error {
 	return nil
 }
 
-// decodeV4 reads a version 4 binary KV3 document: one buffer holding the lanes,
-// the strings, the types, and (with binary blobs) the blob tables. Blobs are LZ4
-// frames after the buffer, or, with zstd, part of the buffer's single stream.
-func decodeV4(r *reader, h header) (*KV3, error) {
+// decodeV4 reads a version 3 or 4 binary KV3 document: one buffer holding the
+// lanes, the strings, the types, and (with binary blobs) the blob tables. Blobs
+// are LZ4 frames after the buffer, or, with zstd, part of the buffer's single
+// stream.
+func decodeV4(r *reader, h header, version int) (*KV3, error) {
 	var raw []byte
 	var err error
 	zstdBlobs := h.compression == 2 && h.countBlocks > 0
@@ -766,7 +824,8 @@ func decodeV4(r *reader, h header) (*KV3, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &decoder{version: 4, strings: strs, buf: mainBuf, aux: mainBuf, types: types}
+	d := &decoder{version: version, strings: strs, buf: mainBuf, aux: mainBuf, types: types,
+		maxCount: h.sizeUncompTotal + h.sizeBinaryBlobs}
 	if h.countBlocks > 0 {
 		if zstdBlobs {
 			total := 0
@@ -804,7 +863,7 @@ func decodeV4(r *reader, h header) (*KV3, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &KV3{Version: 4, Root: root}, nil
+	return &KV3{Version: version, Root: root}, nil
 }
 
 // parseBufferV4 splits the single version 4 buffer: the lanes (aligned as in
@@ -856,7 +915,7 @@ func parseBufferV4(raw []byte, h header) (*buffers, []string, []byte, []int, []b
 		return nil, nil, nil, nil, nil, err
 	}
 	n := int(int32(binary.LittleEndian.Uint32(cs)))
-	if n < 0 {
+	if n < 0 || n > len(raw) { // every string takes at least its NUL byte
 		return nil, nil, nil, nil, nil, fmt.Errorf("kv3: string count %d", n)
 	}
 	// Strings follow the lanes, each null-terminated.
