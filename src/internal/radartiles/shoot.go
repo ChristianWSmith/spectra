@@ -101,7 +101,6 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 		}
 	}
 	tall := raster.Remap(raster.Grid[float32]{W: n, H: n, Pix: l.H.Tall}, mx, my, W, H, nil)
-	mx, my = nil, nil
 	sh.Inside = make([]bool, W*H)
 	for i := range sh.Inside {
 		noSurface := sh.NZ[i] < 0 || sh.ID[i] < 0

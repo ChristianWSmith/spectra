@@ -210,7 +210,7 @@ func Decide(sh *Shot, pc *Pieces, things, gaps []bool, upp float64, k float64) *
 	// a gap in the middle of what is drawn, where something can be seen: draw it (the load of a truck)
 	gapMask := make([]bool, w*h)
 	for i := range gapMask {
-		gapMask[i] = !(area[i] || F[i])
+		gapMask[i] = !area[i] && !F[i]
 	}
 	lab, st := raster.Components(raster.Grid[bool]{W: w, H: h, Pix: gapMask}, 4, raster.Grid[int32]{}, nil)
 	solidIn := make([]int, len(st))
@@ -276,7 +276,6 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 		}
 	}
 	a := raster.Remap(soft, mx, my, W, H, nil)
-	mx, my = nil, nil
 	out := make([]bool, W*H)
 	C := pieceOf(sh, pc)
 	thingTab := withFalse(d.Things)

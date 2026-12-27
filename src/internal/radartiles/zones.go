@@ -283,7 +283,7 @@ func DrawZones(rgb []uint8, W, H int, box Box, kb, upp float64, free []bool, reg
 					continue
 				}
 				d := float64(depth[i])
-				wt := zoneFill + zoneGlow*math.Exp(-math.Pow(d/(zoneGlowW/2), 2))
+				wt := zoneFill + zoneGlow*math.Exp(-(d/(zoneGlowW/2))*(d/(zoneGlowW/2)))
 				if r.Under[gy*r.W+gx] {
 					if hatchStripe(x, y, box, kb, upp) {
 						wt += .12
