@@ -129,8 +129,10 @@
   let loading = $state(false);
   let error = $state('');
   let radarCanvas = $state(null);
-  const onRadarCanvas = (c) => {
+  let radarSettle = null; // the radar's settle: resolves once its tiles on screen are ready
+  const onRadarCanvas = (c, settle) => {
     radarCanvas = c;
+    radarSettle = settle || null;
   };
 
   // A zone click opens the heat-events list the heatmap's own region click opens for this
@@ -205,6 +207,7 @@
   async function saveRadar() {
     if (!radarCanvas) return;
     try {
+      await radarSettle?.();
       await spectra.saveCanvasPNG(radarCanvas, zoneRasterName(map));
     } catch (e) {
       error = errText(e);

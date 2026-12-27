@@ -189,8 +189,10 @@
   // The radar's canvas (the Save bridge, ZonesRadar's onCanvas): a live element
   // handle, never seeded/remembered — handed over on mount, withdrawn on teardown.
   let radarCanvas = $state(null);
-  const onRadarCanvas = (c) => {
+  let radarSettle = null; // the radar's settle: resolves once its tiles on screen are ready
+  const onRadarCanvas = (c, settle) => {
     radarCanvas = c;
+    radarSettle = settle || null;
   };
 
   // The generate run: one server-side admitted read (GetZoneValues) fired ONLY
@@ -256,6 +258,7 @@
   async function saveRadar() {
     if (!radarCanvas) return;
     try {
+      await radarSettle?.();
       await spectra.saveCanvasPNG(radarCanvas, zoneRasterName(map));
     } catch (e) {
       error = errText(e);

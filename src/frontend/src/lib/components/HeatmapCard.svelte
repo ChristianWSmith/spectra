@@ -10,6 +10,7 @@
   import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
+  import { loadTileSet } from './radartiles.js';
 import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   import { untrack } from 'svelte';
   import { zoneOutlines } from './zonefootprint.js';
@@ -166,8 +167,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // Stable identity (a const, never an inline arrow in the markup): the
   // layer's onCanvas effect reads the prop, so a fresh function every
   // parent render would re-fire it on every render.
-  const onHeatCanvas = (c) => {
+  let heatSettle = null; // the layer's settle: resolves once its tiles on screen are ready
+  const onHeatCanvas = (c, settle) => {
     heatCanvas = c;
+    heatSettle = settle || null;
   };
   let loading = $state(false);
   let error = $state('');
@@ -238,12 +241,34 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     if (navTimer) clearTimeout(navTimer);
   });
 
+  // Whether the pack has a tile pyramid for the main level (radartiles.js): a map that
+  // has tiles draws them and is not "no radar", whatever its radar entry says.
+  // undefined while the answer is pending (no note meanwhile), null when it has none.
+  let mainTiles = $state(undefined);
+  $effect(() => {
+    const p = pack;
+    mainTiles = undefined;
+    if (!p || p.meta.radar) return;
+    let live = true;
+    loadTileSet(p.base || '/maps/' + encodeURIComponent(map), 'default').then(
+      (set) => {
+        if (live) mainTiles = set;
+      },
+      () => {
+        if (live) mainTiles = null;
+      },
+    );
+    return () => {
+      live = false;
+    };
+  });
+
   const packNote = $derived.by(() => {
     if (!loaded) return '';
     if (!map) return S.heatmaps.noMapName;
     if (!pack) return packTried ? S.fill(S.heatmaps.mapNotFound, { map }) : S.heatmaps.loadingMapPack;
     if (!pack.transform) return S.fill(S.heatmaps.mapNoTransform, { map });
-    if (!pack.meta.radar) return S.fill(S.heatmaps.mapNoRadar, { map });
+    if (!pack.meta.radar && mainTiles === null) return S.fill(S.heatmaps.mapNoRadar, { map });
     return '';
   });
 
@@ -474,6 +499,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   async function saveRaster() {
     if (!heatCanvas) return;
     try {
+      await heatSettle?.();
       await spectra.saveCanvasPNG(heatCanvas, heatRasterName());
     } catch (e) {
       error = errText(e);
