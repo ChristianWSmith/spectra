@@ -84,6 +84,7 @@ import {
   windowAlpha,
   blindAlpha,
   voiceBloom,
+  playerDotRadius,
   shotBloom,
   killEndTick,
   scoreLineWidth,
@@ -615,6 +616,28 @@ test('voiceBloom: white bloom from the dot center — bounded, periodic, tick-pu
 // bullets.js's rows are seek-correct by construction (a pure function of
 // tick over pre-derived rows). Shot derivation (magAmmo steps, gun/freeze
 // filtering) is pinned by frontend/src/lib/bullets.test.js.
+
+test('playerDotRadius: DOT_R zoomed out, a 32-unit diameter zoomed in, no usable transform keeps DOT_R', () => {
+  // The crossing: 16 world units at the 9 px dot is 9 / 16 css px per world unit.
+  const cross = 9 / 16;
+  assert.equal(playerDotRadius(cross), 9, 'the crossing point is exactly DOT_R');
+  assert.equal(playerDotRadius(cross * 0.5), 9, 'zoomed out: unchanged');
+  assert.equal(playerDotRadius(0.1), 9, 'far zoomed out: unchanged');
+  assert.equal(playerDotRadius(cross * 1.5), 13.5, 'past the crossing: 16 units at 0.84375 px each');
+  assert.equal(playerDotRadius(2), 32, 'high zoom: 16 world units at 2 css px per unit');
+  // Several pack scales: css px per world unit = (fit · zoom) / the panel's scale. A screen scale
+  // of 4.4 css px per image px is 1 css px per unit on a scale-4.4 map (de_dust2's scale).
+  const s = 4.4;
+  assert.equal(playerDotRadius(s / 4.4), 16, 'scale 4.4: 1 px per unit → 16 px');
+  assert.ok(Math.abs(playerDotRadius(s / 1) - 70.4) < 1e-9, 'scale 1: 4.4 px per unit → 70.4 px');
+  assert.equal(playerDotRadius(s / 10), 9, 'scale 10: 0.44 px per unit → 7.04 → DOT_R');
+  // No usable transform (blank grid, no pack) and a custom floor
+  for (const bad of [undefined, null, NaN, 0, -1, Infinity]) {
+    assert.equal(playerDotRadius(bad), 9, `input ${String(bad)} keeps DOT_R`);
+  }
+  assert.equal(playerDotRadius(2, 6), 32, 'an explicit floor below the width-derived radius');
+  assert.equal(playerDotRadius(0.1, 6), 6, 'an explicit floor holds when zoomed out');
+});
 
 test('killEndTick: the death X lives until the next round_start; the round win is no cut', () => {
   const tr = 64;
@@ -3469,6 +3492,59 @@ test('dots keep a constant radius while crouching (duck never shrinks them)', ()
     'a crouching player keeps the same dot size (no 6.5 px duck radius)',
   );
   r.destroy();
+});
+
+test('player dot: the radius grows with the zoom and across pack scales; its rim and name label follow', () => {
+  headlessGlobals();
+  const frames = 4;
+  const ticks = new Int32Array(frames);
+  for (let i = 0; i < frames; i++) ticks[i] = i;
+  const masks = new Uint8Array(frames).fill(1); // slot 0 alive on every frame
+  const pos = new Float32Array(frames * 4);
+  const flags = new Uint8Array(frames);
+  for (let f = 0; f < frames; f++) {
+    pos[f * 4] = 10;
+    pos[f * 4 + 1] = 10;
+    flags[f] = 8; // ct side bits
+  }
+  const data = { frames, ticks, masks, slots: [{ pos, flags }], bounds: { minX: 0, maxX: 100, minY: 0, maxY: 100 } };
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: [{ steamId: '1', name: 'alice', side: 'ct' }] });
+  // One pack transform per case; setFreeScreenScale then fixes the css px per image px.
+  const draw = (scale, screenScale) => {
+    r.setPack(
+      singlePackMeta(),
+      { width: 100, height: 100, src: 'radar.png' },
+      { posX: 0, posY: 100, scale, width: 100, height: 100 },
+    );
+    r.resize();
+    r.setCameraMode('free');
+    r.setFreeScreenScale(screenScale);
+    engine.seekTick(0);
+    const mark = canvas.log.length;
+    r.draw();
+    const ops = canvas.log.slice(mark);
+    const c = r.worldToScreen(10, 10, 0);
+    const radii = ops.filter((e) => e.op === 'arc').map((e) => e.args[2]);
+    const label = ops.find((e) => e.op === 'fillText' && e.args[0] === 'alice');
+    return { c, radii, labelY: label.args[2] };
+  };
+  // Zoomed out (1.1 css px per image px on a scale-4.4 map = 0.25 px per unit): the DOT_R dot,
+  // the rim at 9, the name label at the standing baseline cy + r + 13.
+  let d = draw(4.4, 1.1);
+  assert.ok(d.radii.includes(9), 'zoomed out: the rim is drawn at DOT_R');
+  assert.ok(Math.abs(d.labelY - (d.c.y + 9 + 13)) < 1e-9, 'zoomed out: the label sits at cy + r + 13');
+  // High zoom on the scale-4.4 map: 4.4 px per image px is 1 px per unit, so the 16-unit
+  // radius is 16 px; the rim and the label follow the grown dot.
+  d = draw(4.4, 4.4);
+  assert.ok(d.radii.includes(16), 'zoomed in: the rim grows to 16 px (32 units across)');
+  assert.ok(!d.radii.includes(9), 'zoomed in: no DOT_R rim is left');
+  assert.ok(Math.abs(d.labelY - (d.c.y + 16 + 13)) < 1e-9, 'zoomed in: the label follows the dot');
+  // Another pack scale at the same screen scale: scale 1 gives 4.4 px per unit.
+  d = draw(1, 4.4);
+  assert.ok(d.radii.some((x) => Math.abs(x - 70.4) < 1e-9), 'scale 1: the rim is 16 units = 70.4 px');
+  assert.ok(Math.abs(d.labelY - (d.c.y + 70.4 + 13)) < 1e-9, 'scale 1: the label follows the dot');
 });
 
 // --- carried-C4 badge on the player dot -------------------------------------
@@ -6780,6 +6856,12 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const img = { width: 1024, height: 1024, src: 'radar.png' };
   const c = () => r.worldToScreen(10, 10); // alice's dot center (10,10)
+  // alice's dot radius at this camera (scale 1 pack): the fixture's fit grows the dot past
+  // DOT_R (16 units at fit·1 px per unit), so the mark's stem is measured from that radius.
+  const dotPx = () => {
+    const k = r.getCam();
+    return playerDotRadius((k.fit * k.zoom) / 1);
+  };
   // alice's NAME LABEL as recorded by drawPlayers (fillText at her dot
   // centre — no HUD / kill feed / chat is set in this test, so an
   // 'alice' fillText on screen IS the label). args[2] is the baseline.
@@ -6809,8 +6891,12 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   assert.equal(above.dir, 'above', 'above → the flat bar lands BELOW the marker (⊥)');
   assert.equal(above.y, c().y, 'the stem ORIGINATES at the entity centre — never a detached mark');
   // Vertical extent HALVED 2026-11-08: the stem was 27 px (⊥ bar at
-  // centre+27, past the name baseline), now 13.5 px.
-  assert.equal(above.barY, c().y + 13.5, '⊥ bar centred at centre+13.5 (halved stem: was centre+27)');
+  // centre+27, past the name baseline), now 13.5 px at the standing dot
+  // radius; a player's bar sits 4.5 px past its dot's edge at any radius.
+  assert.ok(
+    Math.abs(above.barY - (c().y + dotPx() + 4.5)) < 1e-6,
+    '⊥ bar centred at dot radius + 4.5 (13.5 at DOT_R; was centre+27 before the halving)',
+  );
   assert.equal(above.barW, 13, 'the flat bar is 13 px wide — half the first iteration (unchanged by the halving)');
   // Retargeted with the halving: the bar no longer reaches past the
   // name baseline (cy+22) — it stops inside the name-label band — but
@@ -6830,7 +6916,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // by ~1.5 px instead of crossing it.
   const nAbove = nameLabel(mark);
   assert.ok(nAbove, "the ⊥ entity's name label still draws");
-  assert.equal(nAbove.args[2], c().y + 27, '⊥ → the name baseline drops to centre+27 (cy+22 + ELEV_NAME_DROP 5)');
+  assert.ok(
+    Math.abs(nAbove.args[2] - (c().y + dotPx() + 13 + 5)) < 1e-6,
+    '⊥ → the name baseline drops by ELEV_NAME_DROP 5 (dot radius + 13 + 5)',
+  );
   assert.ok(
     nAbove.args[2] - 11 > above.barY + ELEV_W / 2,
     'the dropped label’s text top clears the ⊥ bar’s bottom (≥1.5 px of air)',
@@ -6853,7 +6942,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   assert.ok(below, 'an entity below the level draws T');
   assert.equal(below.dir, 'below', 'below → the flat bar lands ABOVE the marker (T)');
   assert.equal(below.y, c().y, 'the T stem also originates at the entity centre');
-  assert.equal(below.barY, c().y - 13.5, 'T bar centred at centre−13.5 (halved stem: was centre−27)');
+  assert.ok(
+    Math.abs(below.barY - (c().y - (dotPx() + 4.5))) < 1e-6,
+    'T bar centred at dot radius + 4.5 above (was centre−27 before the halving)',
+  );
   assert.equal(below.barW, 13, 'same flat bar, mirrored above the dot (unchanged by the halving)');
   assert.ok(
     below.barY - ELEV_W / 2 < c().y - 9,
@@ -6864,7 +6956,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // even though the T bar itself never reaches the label band.
   const nBelow = nameLabel(mark);
   assert.ok(nBelow, "the T entity's name label still draws");
-  assert.equal(nBelow.args[2], c().y + 27, 'T → same drop: baseline centre+27 (the condition is "mark present")');
+  assert.ok(
+    Math.abs(nBelow.args[2] - (c().y + dotPx() + 13 + 5)) < 1e-6,
+    'T → same drop (the condition is "mark present")',
+  );
 
   // NOT configured → no marks at all (no learned floors, no indicator
   // — also the single-layer default).
@@ -6883,7 +6978,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // (DOT_R 9 → cy+22), exactly where it sat before the name nudge.
   const nNone = nameLabel(mark);
   assert.ok(nNone, 'the name label still draws without an indicator');
-  assert.equal(nNone.args[2], c().y + 22, 'no indicator → the baseline stays centre+22 (unchanged)');
+  assert.ok(
+    Math.abs(nNone.args[2] - (c().y + dotPx() + 13)) < 1e-6,
+    'no indicator → the baseline stays at dot radius + 13 (unchanged)',
+  );
 
   // A STALE top-level `elevation` key (dropped from the contract) is
   // ignored — it must never resurrect per-floor thresholds.

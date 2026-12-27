@@ -426,6 +426,11 @@ const MUZZLE_REACH = 76; // px from the tracer's ORIGIN (the fire position) —
 const DOT_R = 9; // px — the player dot's radius: drawPlayers paints the
 //                // dot at it and the bullet tracer measures its reach
 //                // r + MUZZLE_REACH from the fire position with it
+// The zoomed-in floor of that radius: a CS2 player is 32 world units
+// wide, so the dot never draws smaller than that diameter on the map.
+// playerDotRadius grows the dot from DOT_R with the zoom and holds it at
+// DOT_R wherever that is the larger size (zoomed out, or no pack).
+const PLAYER_DIAMETER_U = 32; // world units — a CS2 player's width
 // Talking bloom (voiceBloom): a white ring expanding OUTWARD FROM THE
 // DOT'S CENTER and fading, looping while the player speaks — the
 // flashbang-detonation style, anchored at the dot. All tick-derived.
@@ -475,7 +480,7 @@ export const QUESTION_MARK = Object.freeze({
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
 // defusing (the defuse green is the --stage-success tone).
-const ACTION_RING_R = DOT_R + 4; // px — radius (inside the follow ring's r+5)
+const ACTION_RING_GAP = 4; // px — the progress ring: dot r + this (inside the follow ring's r+5)
 const ACTION_RING_W = 3; // px — stroke width (round caps)
 const ACTION_RING_PLANT = '#ff4d4d';
 const BOMB_ICON_PX = 12; // px — the extracted C4 icon's screen size
@@ -539,6 +544,10 @@ const DOOR_LINE_W = 2; // px — the line itself
 // halved.
 const ELEV_IND_STEM = 13.5; // px — entity CENTER → the bar's centre line
 //                        // (HALVED from 27 on 2026-11-08 — see above)
+// A PLAYER's mark starts at its dot's edge, not at the fixed stem above: its bar sits this far
+// past the dot radius (ELEV_IND_STEM − DOT_R at the standing radius, so 13.5 at r = 9 as before),
+// and the bar stays clear of the dot as the dot grows with the zoom.
+const ELEV_IND_DOT_GAP = ELEV_IND_STEM - DOT_R; // px — bar centre line past the dot's r
 const ELEV_IND_BAR_W = 13; // px — the flat BAR's width (the "level" line)
 const ELEV_IND_BAR_T = 2; // px — monoline weight: the bar's thickness AND
 //                        // the stem's width (the dark halo is +2 on both)
@@ -1274,6 +1283,17 @@ export function blindAlpha(tick, startTick, tickRate, ms) {
   return BLIND_PEAK_ALPHA * (1 - (k - BLIND_SOLID_FRACTION) / (1 - BLIND_SOLID_FRACTION));
 }
 
+// playerDotRadius — the player dot's radius in css px: DOT_R, or half the
+// PLAYER_DIAMETER_U player width at this zoom when that is larger.
+// screenPerUnit is css px per world unit at the entity's panel (cam.fit ·
+// cam.zoom / that panel's transform scale). Missing or unusable input
+// (no pack, non-finite scale) keeps DOT_R. Pure — head-tested in
+// src/lib/renderer.test.js.
+export function playerDotRadius(screenPerUnit, dotR = DOT_R) {
+  if (!Number.isFinite(screenPerUnit) || !(screenPerUnit > 0)) return dotR;
+  return Math.max(dotR, (PLAYER_DIAMETER_U / 2) * screenPerUnit);
+}
+
 // voiceBloom — THE talking indicator: a WHITE bloom expanding outward
 // FROM THE DOT'S CENTER and fading, looping for as long as the player
 // speaks — the flashbang-detonation style (drawGrenades' expanding
@@ -1836,6 +1856,15 @@ export function createRenderer(
   // that layer's transform.
   function scaleForZ(z) {
     return panelForZ(z).tf.scale;
+  }
+
+  // dotRadiusAt — the player dot's radius (css px) for an entity at world Z: its own
+  // panel's scale at the current on-screen scale (fit·zoom), through playerDotRadius.
+  // With no pack transform (the blank grid fallback) the dot keeps DOT_R. Same
+  // presence test as reproject(), so the two agree on when a pack exists.
+  function dotRadiusAt(z) {
+    if (!packTf || !Number.isFinite(packTf.posX)) return DOT_R;
+    return playerDotRadius((cam.fit * cam.zoom) / scaleForZ(z));
   }
 
   // worldToImage — world → the camera's COMBINED image space: the point
@@ -4156,7 +4185,7 @@ export function createRenderer(
   // drawElevationIndicator — CS2's radar elevation marks (T / ⊥ — CS2.md
   // "Radar elevation indicators") painted BEHIND the entity it belongs
   // to (the caller draws this first — the marker covers the stem's first
-  // DOT_R px, so the mark sits on a lower canvas level than the entity).
+  // r px, the dot's radius, so the mark sits on a lower canvas level than the entity).
   // The stem runs from the entity's CENTER (cx, cy) outward
   // ELEV_IND_STEM px into the flat bar — drawn entirely from canvas
   // paths (see the constants block: no extracted image, no text glyph),
@@ -4172,12 +4201,13 @@ export function createRenderer(
   // Size is FIXED in CSS px — never scaled by zoom, so it stays legible
   // at every camera level. Callers gate on elevationAt (no learned floor
   // at the XY → no draw).
-  function drawElevationIndicator(cx, cy, dir) {
+  function drawElevationIndicator(cx, cy, dir, stem = ELEV_IND_STEM) {
     const above = dir === 'above';
-    // The bar's centre line ELEV_IND_STEM px from the entity's centre:
-    // the stem ORIGINATES at (cx, cy), as specified — never a detached
-    // mark floating by the name label.
-    const barY = above ? cy + ELEV_IND_STEM : cy - ELEV_IND_STEM;
+    // The bar's centre line `stem` px from the entity's centre (ELEV_IND_STEM
+    // unless the caller passes a player's dot-relative stem): the stem
+    // ORIGINATES at (cx, cy), as specified — never a detached mark floating
+    // by the name label.
+    const barY = above ? cy + stem : cy - stem;
     // Two strokes make the whole glyph — no image, no text:
     //   STEM  (cx, cy) → (cx, barY)      grows out of the entity;
     //   BAR   (cx ± W/2, barY)           the flat "level" line.
@@ -4735,7 +4765,6 @@ export function createRenderer(
   // caller owns globalAlpha and resets it.
   function drawBulletTracers(tick) {
     const tr = engine.tickRate;
-    const r = DOT_R; // the dot radius — reach = r + MUZZLE_REACH from the origin
     for (const b of bullets) {
       const p = tracerProgress(tick, b.tick, tr);
       if (p == null) continue; // not shot yet / travel over — the cheap gate
@@ -4752,6 +4781,8 @@ export function createRenderer(
       const o = f * 4;
       const a = worldToScreen(ppos[o], ppos[o + 1], ppos[o + 2], scr1);
       const angle = (-ppos[o + 3]) * Math.PI / 180; // engine yaw → screen (drawPlayers' convention)
+      // The shooter's dot radius at its zoom and panel: reach = r + MUZZLE_REACH from the origin.
+      const r = dotRadiusAt(ppos[o + 2]);
       // The PATH runs from the ORIGIN (inner 0), reach r + MUZZLE_REACH
       // along the frame's aim — the dash rides it (strokeTracer).
       const rays = muzzleRays(a.x, a.y, angle, 0, r + MUZZLE_REACH, 1, 0);
@@ -4840,7 +4871,7 @@ export function createRenderer(
       // slot, so every part of the dot (bloom, chevron, fill, rim,
       // overlays, name) draws ON TOP of it: the mark can never obscure
       // the identity/team color. Its stem starts at the dot's CENTER and
-      // runs outward (the dot covers the first DOT_R px — a lower canvas
+      // runs outward (the dot covers the first r px — a lower canvas
       // level than the entity). For ⊥ the bar lands at cy+14.5, inside
       // the name-label band (baseline cy+22), so the label at the bottom
       // of this loop drops ELEV_NAME_DROP whenever `elev` is set — either
@@ -4848,14 +4879,17 @@ export function createRenderer(
       // never re-derived — clearing the bar. Only when a region box
       // claims this entity's XY, and never for an unknown Z (layers.js
       // elevationAt returns null — no guessed indicator).
+      // Radius: DOT_R zoomed out, growing with the zoom to the 32-unit
+      // player width (dotRadiusAt). It is the same for every player at a
+      // zoom, and a crouching player's dot is the same size as a standing
+      // one (the duck flag stays on `tmp` for every other consumer — it
+      // only ever shrank the dot here). Read first: the mark below hangs
+      // off it.
+      const r = dotRadiusAt(tmp.z);
       const elev = elevationAt(elevIndex, tmp.x, tmp.y, tmp.z);
-      if (elev) drawElevationIndicator(c.x, c.y, elev);
+      if (elev) drawElevationIndicator(c.x, c.y, elev, r + ELEV_IND_DOT_GAP);
       const side = sideAtFrame(slot, st.frame);
       const color = sideDrawColor(side, slot);
-      // Constant radius (DOT_R): a crouching player's dot is the same
-      // size as a standing one (the duck flag stays on `tmp` for every
-      // other consumer — it only ever shrank the dot here).
-      const r = DOT_R;
       const angle = (-tmp.yaw) * Math.PI / 180; // engine yaw → screen
 
       // 26 — talking BLOOM: a WHITE ring expanding OUTWARD FROM THE
@@ -5010,7 +5044,7 @@ export function createRenderer(
             iv.action === 'defuse' && kitHasAt ? kitHasAt(iv.steamId, iv.start) : null;
           const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, kit, tr));
           if (p == null) continue;
-          drawActionRing(c.x, c.y, ACTION_RING_R, iv.action, p);
+          drawActionRing(c.x, c.y, r + ACTION_RING_GAP, iv.action, p);
           break; // at most one live attempt per player
         }
       }
