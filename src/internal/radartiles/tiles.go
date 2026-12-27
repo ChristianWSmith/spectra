@@ -2,12 +2,17 @@ package radartiles
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"math"
+	"os"
+	"path/filepath"
+	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/orthodraw"
+	"github.com/ChristianWSmith/spectra/internal/raster"
 )
 
 // Port of tiles.py: the whole map is decided once (geometry pieces, uncut, first shoot for the used
@@ -37,17 +42,18 @@ type Map struct {
 	Pieces *Pieces
 	Things []bool
 	Dec    *Decision
-	Level  *Level  // the final heights and the scene of the materials in use
-	Seen   []uint8 // ground colours, RGB, 512 x 512 (1/8 of the whole map), for holes without geometry
-	Shown  []bool  // the whole map at decideK px per radar px: where something is drawn
-	Top    float32 // the highest seen height, for the light of the nothing-seen pixels
-	Scale  float64 // units per radar px
+	Level  *Level   // the final heights and the scene of the materials in use
+	Seen   []uint8  // ground colours, RGB, 512 x 512 (1/8 of the whole map), for holes without geometry
+	Shown  []bool   // the whole map at decideK px per radar px: where something is drawn
+	Zones  []Region // the zones, decided once on the whole map (nil: none)
+	Top    float32  // the highest seen height, for the light of the nothing-seen pixels
+	Scale  float64  // units per radar px
 }
 
 // NewMap decides a level. leafy and needed are per material: leafy ones are split apart as plants,
 // needed ones are always loaded (the research program's holes and clear materials). The collision
 // solids in in and the walkable grid in w come from BuildWalk. ctx is checked between the steps.
-func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats Materials) (*Map, error) {
+func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats Materials, zones []Zone, areas [][][3]float64) (*Map, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -118,7 +124,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 		}
 	}
 	return &Map{In: in, Walk: w, Geo: geo, Pieces: pc, Things: things, Dec: dec, Level: lv, Seen: seen,
-		Shown: edge.Shown, Top: top, Scale: s}, nil
+		Shown: edge.Shown, Top: top, Scale: s, Zones: DecideZones(in, q, edge, zones, areas)}, nil
 }
 
 // groundColours is the colour of the ground around every place (tiles.py ground()): the blurred
@@ -315,9 +321,24 @@ func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error
 	}
 	q := m.Level.Shoot(box, ks, fill)
 	edge := Apply(q, m.Pieces, m.Dec, box, ks, upp/Supersample)
+	var free []bool
+	if len(m.Zones) > 0 {
+		free = make([]bool, len(edge.Shown))
+		for i := range free {
+			free[i] = edge.Shown[i] && !edge.Cap[i] && q.Over[i] <= Step && !edge.Thing[i]
+		}
+	}
 	rgb := orthodraw.Light(orthodraw.Relief{W: q.W, H: q.H, Z: q.Z, NZ: q.NZ, Cap: edge.Cap, RGB: q.RGB,
 		Upp: upp / Supersample, Top: m.Top, HasTop: true}, nil)
-	rgba := orthodraw.Shrink(rgb, edge.Shown, q.W, q.H, n, n)
+	// the per-pixel arrays of the shot are not needed past this point: let them go before the
+	// scaling, so the peak is the block's colours and not all of its arrays at once
+	shown := edge.Shown
+	q.Z, q.NZ, q.ID, q.Over, q.Dist, q.Inside, q.Near, q.RGB = nil, nil, nil, nil, nil, nil, nil, nil
+	edge.Thing = nil
+	if free != nil {
+		DrawZones(rgb, q.W, q.H, box, ks, upp/Supersample, free, m.Zones)
+	}
+	rgba := orthodraw.Shrink(rgb, shown, q.W, q.H, n, n)
 	im := &image.NRGBA{Pix: rgba, Stride: 4 * n, Rect: image.Rect(0, 0, n, n)}
 	return subImage(im, mg, mg, BlockSize), nil
 }
@@ -355,4 +376,33 @@ func nonEmpty(im *image.NRGBA) bool {
 		}
 	}
 	return false
+}
+
+// WriteSet renders the map at upp units per px into dir: <dir>/<level>/<x>_<y>.webp for every tile
+// with something drawn, then <dir>/index.json last, so a run that is cut short leaves no usable set.
+// The directory is created when missing; existing tiles of other runs are not removed.
+func (m *Map) WriteSet(ctx context.Context, dir string, upp float64, progress Progress) (*Index, error) {
+	sink := func(level, x, y int, im *image.NRGBA) error {
+		b, err := raster.EncodeWebP(im, quality)
+		if err != nil {
+			return err
+		}
+		d := filepath.Join(dir, strconv.Itoa(level))
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(d, fmt.Sprintf("%d_%d.webp", x, y)), b, 0o644)
+	}
+	idx, err := m.Render(ctx, upp, sink, progress)
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(idx)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return idx, os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644)
 }
