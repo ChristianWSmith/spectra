@@ -1,6 +1,6 @@
 // Package source2 reads Source 2 resource containers (the *_c files in a CS2
-// install) and their binary KV3 data blocks. It is a spike: v5 binary KV3 with
-// uncompressed or LZ4 buffers only; zstd and z3 are refused. The layout follows
+// install) and their binary KV3 data blocks. It is a spike: binary KV3 v3 to v5
+// (z3 is refused). The layout follows
 // ValveResourceFormat (Resource/Resource.cs, Resource/ResourceTypes/BinaryKV3*.cs).
 package source2
 
