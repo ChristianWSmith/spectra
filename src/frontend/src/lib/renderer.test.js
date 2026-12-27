@@ -6856,6 +6856,12 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const img = { width: 1024, height: 1024, src: 'radar.png' };
   const c = () => r.worldToScreen(10, 10); // alice's dot center (10,10)
+  // alice's dot radius at this camera (scale 1 pack): the fixture's fit grows the dot past
+  // DOT_R (16 units at fit·1 px per unit), so the mark's stem is measured from that radius.
+  const dotPx = () => {
+    const k = r.getCam();
+    return playerDotRadius((k.fit * k.zoom) / 1);
+  };
   // alice's NAME LABEL as recorded by drawPlayers (fillText at her dot
   // centre — no HUD / kill feed / chat is set in this test, so an
   // 'alice' fillText on screen IS the label). args[2] is the baseline.
@@ -6885,8 +6891,12 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   assert.equal(above.dir, 'above', 'above → the flat bar lands BELOW the marker (⊥)');
   assert.equal(above.y, c().y, 'the stem ORIGINATES at the entity centre — never a detached mark');
   // Vertical extent HALVED 2026-11-08: the stem was 27 px (⊥ bar at
-  // centre+27, past the name baseline), now 13.5 px.
-  assert.equal(above.barY, c().y + 13.5, '⊥ bar centred at centre+13.5 (halved stem: was centre+27)');
+  // centre+27, past the name baseline), now 13.5 px at the standing dot
+  // radius; a player's bar sits 4.5 px past its dot's edge at any radius.
+  assert.ok(
+    Math.abs(above.barY - (c().y + dotPx() + 4.5)) < 1e-6,
+    '⊥ bar centred at dot radius + 4.5 (13.5 at DOT_R; was centre+27 before the halving)',
+  );
   assert.equal(above.barW, 13, 'the flat bar is 13 px wide — half the first iteration (unchanged by the halving)');
   // Retargeted with the halving: the bar no longer reaches past the
   // name baseline (cy+22) — it stops inside the name-label band — but
@@ -6929,7 +6939,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   assert.ok(below, 'an entity below the level draws T');
   assert.equal(below.dir, 'below', 'below → the flat bar lands ABOVE the marker (T)');
   assert.equal(below.y, c().y, 'the T stem also originates at the entity centre');
-  assert.equal(below.barY, c().y - 13.5, 'T bar centred at centre−13.5 (halved stem: was centre−27)');
+  assert.ok(
+    Math.abs(below.barY - (c().y - (dotPx() + 4.5))) < 1e-6,
+    'T bar centred at dot radius + 4.5 above (was centre−27 before the halving)',
+  );
   assert.equal(below.barW, 13, 'same flat bar, mirrored above the dot (unchanged by the halving)');
   assert.ok(
     below.barY - ELEV_W / 2 < c().y - 9,
