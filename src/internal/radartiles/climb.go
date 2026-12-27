@@ -10,18 +10,26 @@ import (
 // below the floor, and climbs at most Boost units at a time, again and again, blocked by upright
 // walls and by ceilings.
 
-// Climb is what the camera gets to, per cell (row 0 south): Top is the height of the lowest surface
-// the camera reaches (NaN where it does not get; on a floor cell it is the floor's height), Base is
-// the height of the nearest floor cell, and Floor is the walkable floor (floor and finite z).
+// Climb is what the camera gets to, per cell (row 0 south). It holds everything the heights need
+// that does not depend on a picture mask, so BuildHeightsFrom can run once per mask.
 type Climb struct {
-	Top   []float32
-	Base  []float32
-	Floor []bool
+	Top    []float32 // height of the lowest surface the camera reaches (NaN where it does not); the floor height on floor cells
+	Base   []float32 // height of the nearest floor cell (climb.py base)
+	Floor  []bool    // the walkable floor (floor and finite z)
+	Dist   []float32 // distance to the floor in units (cut.py dist)
+	Ground []float32 // the floor height, median of 5 (cut.py base)
 }
 
-// BuildClimb is climb.climb(place, around): around is the width (units) of ground beside the floor
-// that is drawn at all.
+// BuildClimb is climb.climb(place, around) together with the parts of cut.heights that do not
+// depend on the picture: around is the width (units) of ground beside the floor that is drawn at
+// all (Around). The columns are taken from w when BuildWalk left them there; they are released
+// after this call (a second BuildClimb on the same walk rebuilds them from in.Solids).
 func BuildClimb(in *Input, w *Walk, around float64) *Climb {
+	cols := w.cols
+	if cols == nil {
+		cols = buildColumns(in.Solids, w.X0, w.Y0, Cell, w.N)
+	}
+	w.cols = nil
 	n := w.N
 	nn := n * n
 	F := make([]bool, nn)
@@ -35,18 +43,19 @@ func BuildClimb(in *Input, w *Walk, around float64) *Climb {
 			base[c] = w.Z[k]
 		}
 	}
-	Z, N, C := columns(in.Solids, w.X0, w.Y0, Cell, n, n, Surf)
+	// cut.py gathers where(F, z, 0) at the nearest floor cell, which is this base; then a 5 x 5 median.
+	ground := raster.Median5(raster.Grid[float32]{W: n, H: n, Pix: base}, raster.Grid[float32]{}).Pix
+
 	b32 := float32(Step)
-	ok := make([]uint8, nn*Surf)
+	ok := make([]uint8, len(cols.Z))
 	open := raster.Erode(raster.Grid[bool]{W: n, H: n, Pix: F}, raster.Rect(3, 3), raster.Grid[bool]{}).Pix
 	for c := 0; c < nn; c++ {
-		for k := 0; k < Surf; k++ {
-			q := c*Surf + k
-			over := Z[q] - base[c]
-			ground := abs32(over) <= b32 && float64(dist.Pix[c])*Cell <= around
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			over := cols.Z[q] - base[c]
+			beside := abs32(over) <= b32 && float64(dist.Pix[c])*Cell <= around
 			things := over > b32 && !F[c]
 			edge := F[c] && abs32(over) <= b32
-			if (ground || things || edge) && N[q] > 0 && C[q] >= float32(Air) {
+			if (beside || things || edge) && cols.Flg[q]&flUp != 0 && cols.C[q] >= float32(Air) {
 				ok[q] = 1
 			}
 			// Beside the floor, a cell that is open to the air and within a step of it starts the camera.
@@ -55,13 +64,13 @@ func BuildClimb(in *Input, w *Walk, around float64) *Climb {
 			}
 		}
 	}
-	climbFlood(in.Solids, w.X0, w.Y0, Cell, n, n, Surf, Z, C, ok, Boost, int(Player/Cell), Air)
+	climbFlood(in.Solids, w.X0, w.Y0, Cell, n, cols, ok, Boost, int(Player/Cell), Air)
 	top := make([]float32, nn)
 	for c := 0; c < nn; c++ {
 		top[c] = float32(math.NaN())
-		for k := 0; k < Surf; k++ {
-			if ok[c*Surf+k] == 3 {
-				top[c] = Z[c*Surf+k]
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			if ok[q] == 3 {
+				top[c] = cols.Z[q]
 				break
 			}
 		}
@@ -69,7 +78,11 @@ func BuildClimb(in *Input, w *Walk, around float64) *Climb {
 			top[c] = w.Z[c]
 		}
 	}
-	return &Climb{Top: top, Base: base, Floor: F}
+	dOut := dist.Pix // scaled in place, after the rules that read it in cells
+	for c := range dOut {
+		dOut[c] *= Cell
+	}
+	return &Climb{Top: top, Base: base, Floor: F, Dist: dOut, Ground: ground}
 }
 
 // upSpan is one upright wall over a cell: the heights it spans.
@@ -77,8 +90,8 @@ type upSpan struct{ lo, hi float32 }
 
 // climbFlood is climb.cpp's climb: ok 1 = may be entered, 2 = start; 3 = got there. most is the
 // most the camera rises or falls at one step, gap the cells it crosses in one go, air the least
-// opening under a lid it passes.
-func climbFlood(tris []Tri, x0, y0, cell float64, nx, ny, K int, Z, C []float32, ok []uint8, most float64, gap int, air float64) {
+// opening under a lid it passes. The surfaces are read from cols (CSR), ok is per surface.
+func climbFlood(tris []Tri, x0, y0, cell float64, n int, cols *Columns, ok []uint8, most float64, gap int, air float64) {
 	// Upright walls, collected per cell: the cell's list is the walls in order (one entry of
 	// consecutive duplicates skipped, as climb.cpp does), then grouped by cell.
 	type entry struct {
@@ -86,7 +99,7 @@ func climbFlood(tris []Tri, x0, y0, cell float64, nx, ny, K int, Z, C []float32,
 		lo, hi float32
 	}
 	var entries []entry
-	nc := nx * ny
+	nc := n * n
 	lastLo := make([]float32, nc)
 	lastHi := make([]float32, nc)
 	hasLast := make([]bool, nc)
@@ -134,10 +147,10 @@ func climbFlood(tris []Tri, x0, y0, cell float64, nx, ny, K int, Z, C []float32,
 			}
 			a := int(math.Floor((X/float64(c) - x0) / cell))
 			b := int(math.Floor((Y/float64(c) - y0) / cell))
-			if a < 0 || b < 0 || a >= nx || b >= ny {
+			if a < 0 || b < 0 || a >= n || b >= n {
 				continue
 			}
-			ci := b*nx + a
+			ci := b*n + a
 			if !hasLast[ci] || float64(lastLo[ci]) > z0 || float64(lastHi[ci]) < z1 {
 				entries = append(entries, entry{int32(ci), float32(z0), float32(z1)})
 				lastLo[ci], lastHi[ci], hasLast[ci] = float32(z0), float32(z1), true
@@ -168,40 +181,39 @@ func climbFlood(tris []Tri, x0, y0, cell float64, nx, ny, K int, Z, C []float32,
 		return false
 	}
 	const over = 2.0 // the camera's height above a surface
-	var todo []int
-	for q := 0; q < nc*K; q++ {
+	var todo []int32
+	for q := range ok {
 		if ok[q] == 2 {
 			ok[q] = 3
-			todo = append(todo, q)
+			todo = append(todo, int32(q))
 		}
 	}
 	D := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 	for h := 0; h < len(todo); h++ {
 		q := todo[h]
-		c := q / K
-		i, j := c%nx, c/nx
-		za := float64(Z[q])
-		la := za + float64(C[q])
+		c := cellOf(cols, q)
+		i, j := c%n, c/n
+		za := float64(cols.Z[q])
+		la := za + float64(cols.C[q])
 		for _, d := range D {
 			for g := 1; g <= gap; g++ {
 				a, b := i+d[0]*g, j+d[1]*g
-				if a < 0 || b < 0 || a >= nx || b >= ny {
+				if a < 0 || b < 0 || a >= n || b >= n {
 					break
 				}
-				e := b*nx + a
-				for k := 0; k < K; k++ {
-					p := e*K + k
+				e := b*n + a
+				for p := cols.Off[e]; p < cols.Off[e+1]; p++ {
 					if ok[p] != 1 {
 						continue
 					}
-					zb := float64(Z[p])
+					zb := float64(cols.Z[p])
 					hh := math.Max(za, zb) + over
-					if math.Abs(zb-za) > most || hh-over+air > math.Min(la, zb+float64(C[p])) {
+					if math.Abs(zb-za) > most || hh-over+air > math.Min(la, zb+float64(cols.C[p])) {
 						continue
 					}
 					blockedAt := false
 					for m := 0; m <= g && !blockedAt; m++ {
-						blockedAt = shut((j+d[1]*m)*nx+i+d[0]*m, hh)
+						blockedAt = shut((j+d[1]*m)*n+i+d[0]*m, hh)
 					}
 					if blockedAt {
 						continue
@@ -212,4 +224,18 @@ func climbFlood(tris []Tri, x0, y0, cell float64, nx, ny, K int, Z, C []float32,
 			}
 		}
 	}
+}
+
+// cellOf is the cell that owns surface q (binary search over the CSR offsets).
+func cellOf(cols *Columns, q int32) int {
+	lo, hi := 0, cols.N*cols.N-1
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if cols.Off[mid] <= q {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return lo
 }

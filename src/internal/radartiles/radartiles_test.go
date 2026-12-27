@@ -180,7 +180,18 @@ func newScene(nx int) *climbScene {
 func (s *climbScene) run(t *testing.T) []bool {
 	t.Helper()
 	s.ok[0] = 2
-	climbFlood(s.walls, 0, 0, Cell, s.nx, 1, 1, s.Z, s.C, s.ok, Boost, int(Player/Cell), Air)
+	// one surface per cell of the first row: cell c owns surface c; the other rows are empty
+	n := s.nx
+	off := make([]int32, n*n+1)
+	for c := range off {
+		off[c] = int32(min(c, n))
+	}
+	flg := make([]uint8, n)
+	for i := range flg {
+		flg[i] = flUp
+	}
+	cols := &Columns{N: n, Off: off, Z: s.Z, C: s.C, Flg: flg}
+	climbFlood(s.walls, 0, 0, Cell, n, cols, s.ok, Boost, int(Player/Cell), Air)
 	got := make([]bool, s.nx)
 	for i, v := range s.ok {
 		got[i] = v == 3
