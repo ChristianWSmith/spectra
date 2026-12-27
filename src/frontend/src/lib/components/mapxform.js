@@ -1,3 +1,5 @@
+import { invalidateTiles } from './radartiles.js';
+
 // Shared world↔image transform for map-pack consumers (heatmap layer,
 // round-compare ghost, any overlay). World coords are CS2 Z-up units; the
 // radar image is a top-down X/Y projection with inverted Y — formula:
@@ -171,4 +173,6 @@ export function loadRadarImage(src) {
 
 export function invalidateRadarImages() {
   radarImages.clear();
+  // The radar tile pyramid is rewritten by the same extraction: drop it too.
+  invalidateTiles();
 }

@@ -740,6 +740,7 @@ func runImport(path string) {
 //	/api/mappack/<map>/loading.png  the map tile's blurred, dimmed background
 //	/api/mappack/<map>/logo.svg     the map's square logo (the icon manifest's
 //	                                `maps` half points here)
+//	/api/mappack/<map>/tiles/...    the radar tile pyramid (serveMapTile)
 //
 // Paths are strictly validated (map = [a-z0-9_]+, file = validPackFile)
 // so a crafted URL can't escape the data dir. 404 when the pack is
@@ -757,11 +758,19 @@ func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	mapName, file, ok := strings.Cut(p, "/")
-	if !ok || file == "" || strings.Contains(file, "/") {
+	if !ok || file == "" {
 		http.NotFound(w, r)
 		return
 	}
 	if !validPackName(mapName) {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasPrefix(file, "tiles/") {
+		serveMapTile(w, r, mapName, file)
+		return
+	}
+	if strings.Contains(file, "/") {
 		http.NotFound(w, r)
 		return
 	}
@@ -783,6 +792,87 @@ func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	http.ServeFile(w, r, path)
+}
+
+// serveMapTile serves one pyramid file of a map's radar tiles:
+// tiles/<section>/index.json or tiles/<section>/<level>/<x>_<y>.webp
+// (the tile format is validPackTile's contract). A missing file is a plain
+// 404: a map without tiles, and a tile absent from the pyramid, are both
+// normal. Caching follows the radar images (http.ServeFile's validators,
+// no explicit Cache-Control): an extraction rewrites files behind the same
+// URL, and the frontend drops its tile cache on the same asset signal.
+func serveMapTile(w http.ResponseWriter, r *http.Request, mapName, rel string) {
+	if !validPackTile(rel) {
+		http.NotFound(w, r)
+		return
+	}
+	path := filepath.Join(data.MapsDir(), mapName, filepath.FromSlash(rel))
+	if _, err := os.Stat(path); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasSuffix(rel, ".json") {
+		w.Header().Set("Content-Type", "application/json")
+	} else {
+		w.Header().Set("Content-Type", "image/webp")
+	}
+	http.ServeFile(w, r, path)
+}
+
+// validPackTile reports whether rel (the path under <map>/) is a tile file:
+// tiles/<section>/index.json, or tiles/<section>/<level>/<x>_<y>.webp.
+// section is [a-z0-9_] up to 32 bytes, level 0 to 15, x and y canonical
+// decimals of up to 4 digits ("0" or no leading zero), so a tile URL has
+// exactly those segments and no other: no "..", no extra depth, no sign,
+// no spelling that aliases another tile.
+func validPackTile(rel string) bool {
+	parts := strings.Split(rel, "/")
+	if len(parts) < 3 || len(parts) > 4 || parts[0] != "tiles" || !validTileSection(parts[1]) {
+		return false
+	}
+	if len(parts) == 3 {
+		return parts[2] == "index.json"
+	}
+	level, name := parts[2], parts[3]
+	if !validTileDecimal(level) {
+		return false
+	}
+	if n, err := strconv.Atoi(level); err != nil || n > 15 {
+		return false
+	}
+	base, ok := strings.CutSuffix(name, ".webp")
+	if !ok {
+		return false
+	}
+	x, y, ok := strings.Cut(base, "_")
+	return ok && validTileDecimal(x) && validTileDecimal(y)
+}
+
+// validTileSection reports whether s is a tile section name: [a-z0-9_], 1 to 32 bytes.
+func validTileSection(s string) bool {
+	if s == "" || len(s) > 32 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// validTileDecimal reports whether s is a canonical decimal index: "0", or
+// 1 to 4 digits with no leading zero.
+func validTileDecimal(s string) bool {
+	if s == "" || len(s) > 4 || (s[0] == '0' && len(s) > 1) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // mapNoticeFile is the map-content notice document beside a map's pack files:
