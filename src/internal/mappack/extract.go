@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/png"
@@ -263,6 +264,7 @@ const (
 	mapPartPack     = 4  // the radar pack (extractOne)
 	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
 	mapPartFloors   = 12 // the floor map built from the geometry (writeFloorArtifact)
+	mapPartTiles    = 60 // the radar tiles of every section (extractMapTiles); measured, see the report
 )
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
@@ -426,7 +428,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	partTotal := 0
 	for _, job := range jobs {
 		if job.radarPath != "" {
-			partTotal += mapPartPack
+			partTotal += mapPartPack + mapPartTiles
 		}
 		if job.geometry {
 			partTotal += mapPartGeometry + mapPartFloors
@@ -530,6 +532,25 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				geoNote[i], geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
 			}
 			tickPart(mapPartFloors)
+		}
+		if job.radarPath != "" {
+			// The tiles come last: the geometry and the floor build above have released their
+			// memory by now. They are drawn under this job's token into the staged pack, after
+			// radar.png, and a failure there only leaves the pack without tiles (its note).
+			// context.Background: the job list has no context and an extraction cannot be cancelled today.
+			ticked := 0
+			progress := func(frac float64) {
+				if t := int(float64(mapPartTiles) * frac); t > ticked {
+					tickPart(t - ticked)
+					ticked = t
+				}
+			}
+			if packErr[i] == nil {
+				if note := extractMapTiles(context.Background(), cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
+					packNotes[i] = append(packNotes[i], note)
+				}
+			}
+			tickPart(mapPartTiles - ticked)
 		}
 		cfg.budget.Release()
 		progMu.Lock()
