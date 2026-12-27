@@ -49,7 +49,7 @@
 // With no transform (missing pack) one is derived from sample extents so
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
-import { onTilesChanged, isCurrentSet, drawTiles, neededReady } from '../components/radartiles.js';
+import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, neededReady } from '../components/radartiles.js';
 import { tileView } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -1607,10 +1607,33 @@ export function createRenderer(
   // tile that arrives repaints the layer even though no other input changed.
   let tilesTick = 0;
   const tileHolder = {}; // this renderer's pins in the tile sets (radartiles.js view.holder)
+  let destroyed = false;
   const offTiles = onTilesChanged(() => {
     tilesTick++;
-    requestDraw();
+    refreshTiles();
+    // An export paints only in renderFrame: a repaint of its own between two frames would
+    // step the smart camera once more, and two runs of one clip would differ.
+    if (!radarTilesExact) requestDraw();
   });
+  // refreshTiles — an extraction rewrote the pack while this replay is open: every stale
+  // set is read again and the panels take the new one (null: the layer's image, if any).
+  // Resolves when all have answered; a draw before that shows the grid.
+  function refreshTiles() {
+    const waits = [];
+    layerTiles.forEach((set, i) => {
+      if (!set || isCurrentSet(set)) return;
+      waits.push(
+        reloadTileSet(set).then((next) => {
+          if (destroyed || layerTiles[i] !== set) return;
+          layerTiles[i] = next;
+          if (panels[i]) panels[i].tiles = next;
+          tilesTick++;
+          if (!radarTilesExact) requestDraw();
+        }, () => {}),
+      );
+    });
+    return waits.length ? Promise.all(waits) : null;
+  }
   // Radar PANELS — one per layer, laid side by side inside this one
   // canvas (multi-floor packs), rebuilt by reproject() from packTf.
   // Single-layer packs build exactly ONE panel at offsetX 0, so every
@@ -2171,7 +2194,7 @@ export function createRenderer(
     radar = image || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
     layerImgs = Array.isArray(layerImages) ? layerImages : [];
-    layerTiles = Array.isArray(layerTileSets) ? layerTileSets : [];
+    layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
     fit();
   }
 
@@ -3075,6 +3098,7 @@ export function createRenderer(
 
   function destroy() {
     offChartTheme();
+    destroyed = true;
     offTiles();
     cancelEase();
     if (drawRaf) {
@@ -3315,8 +3339,8 @@ export function createRenderer(
     let drew = false;
     for (const p of panels) {
       if (p.tiles && isCurrentSet(p.tiles)) {
-        // A tile panel draws from its tiles in DEVICE px (drawTiles rounds each tile edge
-        // from the exact rect, tileRect), so the context's dpr transform is dropped for the
+        // A tile panel draws from its tiles in DEVICE px (drawTiles rounds the map's origin
+        // from the exact rect, tileRect, and lays a rigid tile grid from it), so the context's dpr transform is dropped for the
         // pass. Tiles still loading show a coarser decoded tile, or nothing (the grid shows
         // through); an exact draw (a video export frame) never shows a coarser tile.
         const view = tileView(panelTileParams(p, tileRect(p, s)));
@@ -3354,8 +3378,8 @@ export function createRenderer(
   }
 
   // tileRect — tile panel p's EXACT device rect at scale s (unrounded: the tile reader
-  // rounds each tile edge from it, so the tiles sit within half a device px of where
-  // the camera maps the image, as the entities are placed).
+  // rounds its origin and the tile grid itself, so the tiles sit within one device px
+  // of where the camera maps the image, as the entities are placed).
   function tileRect(p, s) {
     return radarDeviceRect(p, { cssW, cssH, cx: cam.cx, cy: cam.cy, s, dpr, round: false });
   }
@@ -6602,7 +6626,8 @@ export function createRenderer(
       }
     }
     preparedCamera = true;
-    return { tilesReady: frameTilesReady() };
+    const fresh = refreshTiles();
+    return { tilesReady: fresh ? fresh.then(frameTilesReady) : frameTilesReady() };
   }
 
   // frameTilesReady — resolves once every visible tile of every tile panel, at the

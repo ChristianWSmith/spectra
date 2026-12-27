@@ -405,10 +405,10 @@ test('fitTileParams: each layer at the fit camera, side by side, on the rounded 
   assert.equal(fit[0].params.bh, 600);
 });
 
-// Measured for the report: how far tile edges sit from the ideal grid during a slow pan, in
-// device px. The tile reader snaps each edge to a whole device px, so the error is at most half
-// a px at any camera position; the test pins that bound.
-test('slow pans: every tile edge stays within half a device px of the ideal grid', async () => {
+// The tile grid is rigid: at one zoom the distance between two tile edges never changes
+// while the camera pans (a tile whose width flips by a px is resampled anew: a shimmer),
+// and every edge stays within one device px of the exact mapping.
+test('slow pans: the tile grid is rigid and within one device px of the exact mapping', async () => {
   await withStubs(async () => {
     invalidateTiles();
     tileLoader({ auto: true });
@@ -416,7 +416,7 @@ test('slow pans: every tile edge stays within half a device px of the ideal grid
     const cam = r.getCam();
     cam.zoom = 2.2;
     let worst = 0;
-    let steps = 0;
+    const sizes = new Map();
     for (let i = 0; i < 200; i++) {
       cam.cx = 500 + i * 0.037; // 0.037 image px per frame ~ a slow pan
       cam.cy = 480 + i * 0.013;
@@ -430,10 +430,32 @@ test('slow pans: every tile edge stays within half a device px of the ideal grid
         const tf = tileFrame(d.level);
         const ideal = CSS_W / 2 + (layerOffset(li) + d.tx * tf - cam.cx) * s;
         worst = Math.max(worst, Math.abs(d.dx - ideal));
-        steps++;
+        const size = `${d.dw}x${d.dh}`;
+        assert.equal(sizes.get(d.url) || size, size, `${d.url} changed its size during a pan`);
+        sizes.set(d.url, size);
       }
     }
-    assert.ok(steps > 0);
-    assert.ok(worst <= 0.5 + 1e-9, `worst edge error ${worst} device px over ${steps} edges`);
+    assert.ok(sizes.size > 0);
+    assert.ok(worst <= 1 + 1e-9, `worst edge error ${worst} device px`);
+  });
+});
+
+test('an extraction while the replay is open: the panels take the new tile sets', async () => {
+  await withStubs(async () => {
+    invalidateTiles();
+    const loader = tileLoader({ auto: true });
+    const { r, canvas } = await makeTiledRenderer();
+    r.draw();
+    await flushTimers();
+    loader.requested.length = 0;
+    invalidateTiles(); // the pack was written again
+    await flushTimers();
+    r.draw();
+    await flushTimers();
+    assert.ok(loader.requested.length > 0, 'the new tiles are loaded');
+    canvas.log.length = 0;
+    r.draw();
+    assert.ok(tileDraws(canvas.log).length > 0, 'the map is drawn again');
+    r.destroy();
   });
 });
