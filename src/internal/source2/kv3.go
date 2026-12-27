@@ -469,59 +469,67 @@ type decoder struct {
 // Decode parses one binary KV3 v5 document: the bytes of a DATA block or a
 // CTRL block (the magic is the first four bytes).
 func Decode(data []byte) (*KV3, error) {
+	kv, _, err := DecodeLen(data)
+	return kv, err
+}
+
+// DecodeLen is Decode that also returns how many bytes of data the block
+// occupies (the nav reader steps over the KV3 blocks it embeds).
+func DecodeLen(data []byte) (*KV3, int, error) {
 	if len(data) < 4 {
-		return nil, fmt.Errorf("kv3: too short")
+		return nil, 0, fmt.Errorf("kv3: too short")
 	}
 	magic := binary.LittleEndian.Uint32(data)
 	if magic&0xFFFFFF00 != 0x4B563300 {
-		return nil, fmt.Errorf("kv3: magic %#x is not binary KV3", magic)
+		return nil, 0, fmt.Errorf("kv3: magic %#x is not binary KV3", magic)
 	}
 	version := int(magic & 0xFF)
 	if version != 4 && version != 5 {
-		return nil, fmt.Errorf("kv3: version %d unsupported (versions 4 and 5)", version)
+		return nil, 0, fmt.Errorf("kv3: version %d unsupported (versions 4 and 5)", version)
 	}
 	r := &reader{b: data, pos: 4}
 	h, err := readHeader(r, version)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if h.compression > 2 {
-		return nil, fmt.Errorf("kv3: compression %d unsupported (z3)", h.compression)
+		return nil, 0, fmt.Errorf("kv3: compression %d unsupported (z3)", h.compression)
 	}
 	if version == 4 {
-		return decodeV4(r, h)
+		kv, err := decodeV4(r, h)
+		return kv, r.pos, err
 	}
 	raw1, err := readBuffer(r, h.compression, h.sizeUncompBuf1, h.sizeCompBuf1)
 	if err != nil {
-		return nil, fmt.Errorf("kv3: buffer 1: %w", err)
+		return nil, 0, fmt.Errorf("kv3: buffer 1: %w", err)
 	}
 	aux, strs, err := parseBuffer1(raw1, h)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	raw2, err := readBuffer(r, h.compression, h.sizeUncompBuf2, h.sizeCompBuf2)
 	if err != nil {
-		return nil, fmt.Errorf("kv3: buffer 2: %w", err)
+		return nil, 0, fmt.Errorf("kv3: buffer 2: %w", err)
 	}
 	mainBuf, objLens, types, lens, frames, err := parseBuffer2(raw2, h)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	d := &decoder{version: 5, strings: strs, buf: mainBuf, aux: aux, objLens: objLens, types: types}
 	if h.countBlocks > 0 {
 		if err := d.readBlobs(r, h, lens, frames, h.compression); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	t, err := d.readType()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	root, err := d.value(t.t, mainBuf)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return &KV3{Version: version, Root: root}, nil
+	return &KV3{Version: version, Root: root}, r.pos, nil
 }
 
 type typeInfo struct{ t, flag byte }
