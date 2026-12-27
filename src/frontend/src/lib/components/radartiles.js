@@ -12,8 +12,11 @@
 // Drawing. drawTiles picks the coarsest level whose pixels are still no larger
 // than the device pixels, draws only the tiles that touch the visible part,
 // and draws the nearest coarser decoded tile (a sub-rect of it) for a tile that
-// is still loading. Edges are snapped to whole device px from the tile edge
-// index, so neighbours share one exact edge: no seams. Coordinates passed to
+// is still loading. Edges lie on whole device px and neighbours share one edge: no
+// seams. The map's origin is rounded once and every edge from there, so at one zoom
+// the tile grid is rigid: a slow pan moves the whole map by whole px and never changes
+// a tile's width (that would resample it anew on each frame, a shimmer). An edge is at
+// most one device px off the exact mapping. Coordinates passed to
 // ctx are CSS px (device px / dpr), so the ctx must carry the dpr transform the
 // way drawRadar does; a ctx without it (export at dpr 1) passes dpr 1.
 //
@@ -31,10 +34,12 @@
 // Use (video export, before each frame; the frame is then exact):
 //   const set = await loadTileSet(base, section);
 //   for (const frame of frames) {
-//     await neededReady(set, view);      // every tile this frame needs is decoded
-//     drawTiles(ctx, set, view);         // draws exactly those tiles
+//     await neededReady(set, view);                  // every tile this frame needs is decoded
+//     drawTiles(ctx, set, { ...view, exact: true }); // draws exactly those tiles
 //     // read the canvas
 //   }
+// (The replay renderer does this per frame: prepareFrame(tick) stamps the camera, its
+// tilesReady is the neededReady wait, renderFrame(tick) draws with radarTilesExact.)
 //
 // Memory. Decoded tiles sit in an LRU capped by bytes (default 256 MB). A 512
 // px RGBA tile is 1 MB, and an 8K frame shows about 160 tiles at its level, so
@@ -44,14 +49,20 @@
 // more than the cap. The two coarsest levels of each set are loaded with the
 // set and kept (a few tiles), so a fallback always exists.
 //
+// Exact draws. view.exact (set by a video export, which awaited neededReady before
+// the frame) draws only tiles that are decoded: no coarser fallback, so no frame
+// carries a blurrier tile. A failed tile leaves its rect empty.
+//
 // Holders. A view passes view.holder (any object, one per view instance; default
 // a shared holder) so that its pins are its own: two views on one set keep their
-// own tiles pinned, and one view's draw never releases the other's.
+// own tiles pinned, and one view's draw never releases the other's. A holder that
+// stops drawing releases its pins with releaseTiles.
 //
 // Invalidation. invalidateTiles() drops every set and decoded tile, the same
 // signal invalidateRadarImages() carries when an extraction rewrites the pack
 // behind an unchanged URL. A set read before it is stale: its draws and waits
-// do nothing (no loads, no pins), so it can never unpin what a new set pinned.
+// do nothing (no loads, no pins), so it can never unpin what a new set pinned. The
+// onTilesChanged listeners are told, so a view on screen reloads its set (reloadTileSet).
 //
 // Run the tests: node --test src/lib/radartiles.test.js (from frontend/)
 
@@ -257,8 +268,8 @@ function geometry(set, view) {
     kx,
     ky,
     tf,
-    ox: Math.round(view.x * dpr),
-    oy: Math.round(view.y * dpr),
+    ox: Math.round(view.x * dpr - src.x * kx), // the frame's origin in device px (devX)
+    oy: Math.round(view.y * dpr - src.y * ky),
     x0: Math.max(0, Math.floor(src.x / tf)),
     x1: Math.ceil((src.x + src.w) / tf),
     y0: Math.max(0, Math.floor(src.y / tf)),
@@ -279,14 +290,15 @@ export function tileLevel(set, view) {
   return Math.min(set.levels - 1, Math.max(0, want));
 }
 
-// devX/devY: the device-px edge of tile edge index k (k * tf in frame px). Two
-// neighbours share the same k, so they share the same device edge.
+// devX/devY: the device-px edge of tile edge index k (k * tf in frame px), counted from
+// the frame's rounded origin: it depends on the zoom but not on the pan. Two neighbours
+// share the same k, so they share the same device edge.
 function devX(g, k) {
-  return g.ox + Math.round((k * g.tf - g.src.x) * g.kx);
+  return g.ox + Math.round(k * g.tf * g.kx);
 }
 
 function devY(g, k) {
-  return g.oy + Math.round((k * g.tf - g.src.y) * g.ky);
+  return g.oy + Math.round(k * g.tf * g.ky);
 }
 
 // visibleTiles lists the tiles at the view's level that touch the visible part
@@ -358,7 +370,10 @@ export function drawTiles(ctx, set, view) {
       continue;
     }
     startTile(set, g.level, t.key, false);
-    const fb = coarserFallback(set, g, t.tx, t.ty);
+    // view.exact (a video export frame, after neededReady): no coarser fallback, so a
+    // frame never shows a blurrier tile than the one it asked for. A tile that
+    // failed or is missing draws nothing there.
+    const fb = view.exact ? null : coarserFallback(set, g, t.tx, t.ty);
     if (fb) {
       used.push(fb.entry.url);
       ctx.drawImage(fb.entry.img, fb.sx, fb.sy, fb.sw, fb.sh, dx, dy, dw, dh);
@@ -425,6 +440,22 @@ export function invalidateTiles() {
   failed.clear();
   pins.clear();
   held = 0;
+  scheduleNotify();
+}
+
+// reloadTileSet: the current set for a stale one (same map and section), or null when
+// the map has no tiles any more.
+export function reloadTileSet(set) {
+  return loadTileSet(set.base, set.section);
+}
+
+// releaseTiles(set, holder) drops the pins a holder's last neededReady or drawTiles
+// left on a set, so the tiles are evictable again. A holder that will not draw again
+// (the pack stage's first-view wait) calls it once its wait has settled.
+export function releaseTiles(set, holder) {
+  if (!set || !holder) return;
+  unpin(set.pinned.get(holder) || []);
+  set.pinned.delete(holder);
 }
 
 // isCurrentSet: a set read after the last invalidateTiles (a stale one draws nothing,

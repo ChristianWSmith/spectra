@@ -61,7 +61,10 @@ export const EXPORT_BACKDROP_COLOR = '#0a0d12';
 // shimmer at the map edges), the edge trim is EXPORT_RADAR_EDGE_INSET, device edges
 // stay rounded (renderer default) and resampling stays at the renderer default.
 export function exportRadarOptions() {
-  return { radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR };
+  // radarTilesExact: a frame draws only the tiles it awaited (renderer prepareFrame), never a
+  // coarser fallback. The edge trim and the backdrop apply to the radar images only; tiles are
+  // transparent outside the map, and the backdrop still sits under them.
+  return { radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR, radarTilesExact: true };
 }
 
 // The frame height the export lays out at. Every export of this height or taller
@@ -453,6 +456,8 @@ export async function runVideoExport({
     // frame's renderFrame call, without a second paint.
     const hudFor = replay.viewInputs && typeof replay.viewInputs.hudFor === 'function' ? replay.viewInputs.hudFor : null;
     const frameRenderer = {
+      // The frame's camera first (prepareFrame), then its tiles (runExport awaits them), then the paint.
+      prepareFrame: (tick) => started.renderer.prepareFrame(tick),
       renderFrame: (tick) => (hudFor ? started.renderer.renderFrame(tick, hudFor(tick)) : started.renderer.renderFrame(tick)),
     };
     const out = await runExport({

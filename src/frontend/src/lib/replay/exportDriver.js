@@ -7,7 +7,9 @@
 //      bad destination or an unsupported encoder fails before a session exists;
 //   3. opens a session through the transport (the Go side takes the budget
 //      token at start; the driver never touches a token);
-//   4. per output frame: renderer.renderFrame(tick), encode the canvas,
+//   4. per output frame: renderer.prepareFrame(tick) (the frame's camera, stamped
+//      once, nothing painted), await its tiles (every tile the frame needs is
+//      decoded, or failed), renderer.renderFrame(tick), encode the canvas,
 //      encode the audio block(s) due by the frame's end, advance the virtual
 //      clock, and stream every MP4 byte that is ready to the session in index
 //      order;
@@ -86,7 +88,8 @@ function tickAtSec(plan, tSec) {
 //     videoBitrate?, latencyMode? ('quality' | 'realtime'), keyframeSec? (2)
 //   }
 //   scene      {
-//     renderer: { renderFrame(tick) },    the replay renderer, export-sized
+//     renderer: { prepareFrame(tick) -> { tilesReady }, renderFrame(tick) },
+//                                         the replay renderer, export-sized
 //     canvas,                             the canvas renderFrame paints
 //     clock?:   { frameIndex(), advance() }, the virtual clock (exportClock.js),
 //                                         fresh at frame 0; advanced per frame
@@ -108,8 +111,9 @@ export async function runExport({
   onProgress = null,
   sinkFactory = null,
 }) {
-  if (!scene || !scene.renderer || typeof scene.renderer.renderFrame !== 'function') {
-    throw new RangeError('runExport needs a scene with renderer.renderFrame');
+  if (!scene || !scene.renderer || typeof scene.renderer.renderFrame !== 'function'
+    || typeof scene.renderer.prepareFrame !== 'function') {
+    throw new RangeError('runExport needs a scene with renderer.prepareFrame and renderer.renderFrame');
   }
   if (!scene.canvas) throw new RangeError('runExport needs scene.canvas');
   if (!transport || typeof transport.start !== 'function' || typeof transport.chunk !== 'function'
@@ -201,6 +205,11 @@ export async function runExport({
     for (let i = 0; i < frameCount; i++) {
       throwIfAborted(signal);
       const tick = frameTick(plan, i);
+      // The camera of this frame is known before its tiles are chosen: the frame waits for
+      // exactly the tiles it draws (exact, no coarser fallback), so every run is identical.
+      const frame = scene.renderer.prepareFrame(tick);
+      await frame.tilesReady;
+      throwIfAborted(signal);
       scene.renderer.renderFrame(tick);
       await sink.submitVideo(scene.canvas, Math.round(frameTimeMs(i, fps) * 1000), i % keyEvery === 0, signal);
       if (audioOn) await pumpAudio((i + 1) / fps);

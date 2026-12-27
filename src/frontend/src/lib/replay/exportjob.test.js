@@ -83,6 +83,9 @@ function fakeTransport(log, { failFinish = false } = {}) {
 function fakeScene({ throwAtRender = -1, onRender = null } = {}) {
   const renders = [];
   const renderer = {
+    prepareFrame() {
+      return { tilesReady: Promise.resolve() };
+    },
     renderFrame(tick) {
       renders.push(tick);
       if (renders.length === throwAtRender) throw new Error('render exploded');

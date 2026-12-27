@@ -81,6 +81,9 @@ function fakeScene(log, { throwAtFrame = -1, followCalls = [] } = {}) {
   let frame = 0;
   let destroyed = false;
   const renderer = {
+    prepareFrame() {
+      return { tilesReady: Promise.resolve() };
+    },
     renderFrame(tick) {
       log.push(`frame:${tick}`);
       if (frame === throwAtFrame) throw new Error('render exploded');
@@ -553,6 +556,9 @@ test('the export layers come from the settings: a switched-off overlay stays off
 // A scene whose renderer records the HUD payload each frame was painted with.
 function hudScene(huds) {
   const renderer = {
+    prepareFrame() {
+      return { tilesReady: Promise.resolve() };
+    },
     renderFrame(tick, hud) {
       huds.push({ tick, hud });
     },
@@ -680,12 +686,12 @@ test('drawRadarImage ignores an inset that would leave no image', () => {
 test('the export renderer options are the fixed radar options: edge trim 0.003 and the backdrop', () => {
   const clock = { now: () => 0 };
   const opts = exportRendererOptions({ width: 10, height: 20, clock, theme: null });
-  assert.deepEqual(Object.keys(opts).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'theme', 'viewport']);
+  assert.deepEqual(Object.keys(opts).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'radarTilesExact', 'theme', 'viewport']);
   assert.equal(EXPORT_RADAR_EDGE_INSET, 0.003);
   assert.equal(opts.radarEdgeInset, 0.003);
   assert.equal(opts.radarBackdrop, '#0a0d12');
   assert.equal(EXPORT_BACKDROP_COLOR, '#0a0d12');
-  assert.deepEqual(exportRadarOptions(), { radarEdgeInset: 0.003, radarBackdrop: '#0a0d12' });
+  assert.deepEqual(exportRadarOptions(), { radarEdgeInset: 0.003, radarBackdrop: '#0a0d12', radarTilesExact: true });
 });
 
 test('the sink receives latencyMode quality by default and realtime for Faster', async () => {

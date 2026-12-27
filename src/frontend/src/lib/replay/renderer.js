@@ -27,6 +27,12 @@
 // so players, C4, grenades, trails, tracers, landmarks and death markers
 // all land on the correct floor's panel. A pack without `layers` builds
 // exactly one panel at offset 0 — the pre-layers geometry, unchanged.
+// Each panel draws its layer's map from the layer's tile set when the map has one
+// (setPack's layerTiles; radartiles.js, the same reader the zones and heatmaps use),
+// and from the layer's radar image when it has none. Tile edges are placed from the
+// panel's exact camera rect, so the map and the entities share one frame. A video
+// export calls prepareFrame(tick) first: the camera of the frame is stamped once, and
+// the frame draws only the tiles its tilesReady wait decoded (radarTilesExact).
 // Elevation indicators (CS2's ⊥/T marks) draw behind their entity when
 // the pack's learned floors (elevation.js elevationAt, fed by setElevation)
 // say the entity stands at the top or bottom of a stacked spot. No data,
@@ -43,6 +49,8 @@
 // With no transform (missing pack) one is derived from sample extents so
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
+import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, neededReady } from '../components/radartiles.js';
+import { tileView } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
 import { detonationStyleOf, sameUtilityWeapon } from './landmarks.js';
@@ -1469,19 +1477,76 @@ export function hudSideOfTeam(slots, team) {
   return s.ct === team ? 'ct' : 't';
 }
 
+// tileParamsForRect(p, rect, bw, bh, holder) — the tileView input (radartiles.js
+// view in backing px, radarsurface.js) of a tile panel p drawn at the device rect
+// [l, t, r, b] in a backing store bw x bh. p = { width, height, scale } is the layer's
+// image size and world units per image px: the tile frame is the layer's own image
+// space, so the rect's scale is the frame's device px per image px.
+export function tileParamsForRect(p, [l, t, r, b], bw, bh, holder) {
+  return {
+    kx: (r - l) / p.width,
+    ky: (b - t) / p.height,
+    dx: l,
+    dy: t,
+    bw,
+    bh,
+    W: p.width,
+    H: p.height,
+    scale: p.scale,
+    holder,
+  };
+}
+
+// fitTileParams(packTf, cssW, cssH, dpr, holder) — the tile views of every layer at the
+// FIT camera (the whole map on the canvas, centred: what fit() sets), one per layer of
+// packTf in order: { id, params } with params a tileView input (tileParamsForRect). The
+// layer layout is buildPanels' (side by side, LAYER_GAP apart). The shared way for the
+// pack stage to know which tiles the first view shows, before any renderer exists.
+export function fitTileParams(packTf, cssW, cssH, dpr, holder) {
+  const defs = packTf && Array.isArray(packTf.layers) && packTf.layers.length ? packTf.layers : [null];
+  const layers = [];
+  let x = 0;
+  for (const d of defs) {
+    const width = (d && d.width) || packTf.width;
+    const height = (d && d.height) || packTf.height;
+    const src = (d && d.tf) || packTf;
+    layers.push({ id: (d && d.id) || 'default', offsetX: x, width, height, scale: src.scale > 0 ? src.scale : 1 });
+    x += width + LAYER_GAP;
+  }
+  const extW = Math.max(1, x - LAYER_GAP);
+  const extH = Math.max(...layers.map((p) => p.height));
+  const fit = Math.min(cssW / extW, cssH / extH);
+  const s = Number.isFinite(fit) && fit > 0 ? fit : 1;
+  const cx = extW / 2;
+  const cy = extH / 2;
+  const bw = Math.max(1, Math.round(cssW * dpr));
+  const bh = Math.max(1, Math.round(cssH * dpr));
+  return layers.map((p) => ({
+    id: p.id,
+    params: tileParamsForRect(
+      p,
+      radarDeviceRect(p, { cssW, cssH, cx, cy, s, dpr, round: false }),
+      bw,
+      bh,
+      holder,
+    ),
+  }));
+}
+
 // defaultPanel — one radar PANEL (see the panels state in
 // createRenderer): the default layer with no Z band (indicators come
 // from the learned elevation data only — a panel never carries thresholds) and
 // offset 0. Used for the pre-layers initial state, the
 // single-panel pack, and the no-pack grid fallback; reproject() rebuilds
 // richer panels from packTf.layers when the pack has them.
-function defaultPanel(offsetX, width, height, tf, img) {
+function defaultPanel(offsetX, width, height, tf, img, tiles) {
   return {
     id: 'default',
     name: null,
     zMin: null,
     zMax: null,
     img: img || null,
+    tiles: tiles || null, // the layer's tile set (radartiles.js), or null: the radar image draws
     tf: tf || { pos_x: 0, pos_y: 0, scale: 1 },
     offsetX,
     width,
@@ -1509,6 +1574,7 @@ export function createRenderer(
     radarBackdrop = null,
     radarRound = true,
     radarResample = null,
+    radarTilesExact = false,
   },
 ) {
   const ctx = canvas.getContext('2d');
@@ -1517,7 +1583,8 @@ export function createRenderer(
   const edgeInset = Math.max(0, Number(radarEdgeInset) || 0);
   // Export-only radar knobs (exportHost.js exportRendererKnobOptions), all off
   // by default: an opaque colour under the radar (radarBackdrop), unrounded
-  // device edges (radarRound), and forced 'high' resampling (radarResample).
+  // device edges (radarRound), forced 'high' resampling (radarResample), and exact
+  // tile draws (radarTilesExact: a frame never shows a coarser tile, see radartiles.js).
   let dpr = 1;
   let cssW = 0;
   let cssH = 0;
@@ -1534,6 +1601,39 @@ export function createRenderer(
   let layerImgs = []; // per-layer Images parallel to packTf.layers (index 0
   //                    // is the default layer's radar.png); [] when the
   //                    // caller passes none (setPack falls back to `radar`)
+  let layerTiles = []; // per-layer tile sets parallel to packTf.layers (null = no
+  //                    // tiles for that layer: its radar image draws instead)
+  // The tile arrivals (onTilesChanged) count here: the layer cache key reads it, so a
+  // tile that arrives repaints the layer even though no other input changed.
+  let tilesTick = 0;
+  const tileHolder = {}; // this renderer's pins in the tile sets (radartiles.js view.holder)
+  let destroyed = false;
+  const offTiles = onTilesChanged(() => {
+    tilesTick++;
+    refreshTiles();
+    // An export paints only in renderFrame: a repaint of its own between two frames would
+    // step the smart camera once more, and two runs of one clip would differ.
+    if (!radarTilesExact) requestDraw();
+  });
+  // refreshTiles — an extraction rewrote the pack while this replay is open: every stale
+  // set is read again and the panels take the new one (null: the layer's image, if any).
+  // Resolves when all have answered; a draw before that shows the grid.
+  function refreshTiles() {
+    const waits = [];
+    layerTiles.forEach((set, i) => {
+      if (!set || isCurrentSet(set)) return;
+      waits.push(
+        reloadTileSet(set).then((next) => {
+          if (destroyed || layerTiles[i] !== set) return;
+          layerTiles[i] = next;
+          if (panels[i]) panels[i].tiles = next;
+          tilesTick++;
+          if (!radarTilesExact) requestDraw();
+        }, () => {}),
+      );
+    });
+    return waits.length ? Promise.all(waits) : null;
+  }
   // Radar PANELS — one per layer, laid side by side inside this one
   // canvas (multi-floor packs), rebuilt by reproject() from packTf.
   // Single-layer packs build exactly ONE panel at offsetX 0, so every
@@ -1815,6 +1915,8 @@ export function createRenderer(
   const clocked = !!clock;
   // R3: true only while renderFrame() paints — draw() then never arms the settle rAF loop.
   let syncFrame = false;
+  // True between prepareFrame and the renderFrame that paints its frame (see prepareFrame).
+  let preparedCamera = false;
   // The deadband's hysteresis state: each group eases while true (from RELEASE until STOP) and
   // holds while false. smartMoving = either group is easing, and it is what arms the settle loop.
   let posEasing = false;
@@ -1993,6 +2095,7 @@ export function createRenderer(
           scale: src.scale > 0 ? src.scale : 1,
         },
         layerImgs[i] || (i === 0 ? radar : null),
+        layerTiles[i] || null,
       );
       if (d) {
         p.id = d.id || 'default';
@@ -2083,11 +2186,15 @@ export function createRenderer(
   // layerImages: the decoded per-layer images parallel to meta.layers
   // (optional — panel 0 falls back to `image`, the radar.png decode;
   // older callers passing three args behave as before).
-  function setPack(newPack, image, transform, layerImages) {
+  // layerTiles: the per-layer tile sets (radartiles.js loadTileSet) parallel to
+  // meta.layers, null where a layer has none. A layer with a set draws from its
+  // tiles and ignores its image (drawRadar); a layer without one draws the image.
+  function setPack(newPack, image, transform, layerImages, layerTileSets) {
     pack = newPack || null;
     radar = image || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
     layerImgs = Array.isArray(layerImages) ? layerImages : [];
+    layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
     fit();
   }
 
@@ -2991,6 +3098,8 @@ export function createRenderer(
 
   function destroy() {
     offChartTheme();
+    destroyed = true;
+    offTiles();
     cancelEase();
     if (drawRaf) {
       cancelAnimationFrame(drawRaf);
@@ -3082,15 +3191,25 @@ export function createRenderer(
     let ready = '';
     let rects = '';
     const s = cam.fit * cam.zoom;
+    let tiled = false;
     for (const p of panels) {
+      if (p.tiles) {
+        // A tile panel's pixels are a function of its exact rect (tileRect), the tile
+        // arrivals (tilesTick) and the motion policy: a tile that arrives is a new key.
+        tiled = true;
+        ready += 't';
+        rects += `${tileRect(p, s).join(',')};`;
+        continue;
+      }
       ready += !p.img ? '0' : p.img.complete === false ? '1' : '2';
       if (p.img) rects += `${radarPanelRect(p, s).join(',')};`;
     }
-    const direct = radarPrep.dead || ready.includes('1');
+    const direct = radarPrep.dead || ready.includes('1') || tiled;
     return (
       `${cssW}x${cssH}#${canvas.width}x${canvas.height}#dpr${dpr}` +
       `#${rects}` +
-      `#${packEpoch}#${direct ? (radarMoving() ? 'm' : 'h') : '-'}#${ready}`
+      `#${packEpoch}#${direct ? (radarMoving() ? 'm' : 'h') : '-'}#${ready}` +
+      (tiled ? `#tiles${tilesTick}` : '')
     );
   }
 
@@ -3219,6 +3338,21 @@ export function createRenderer(
     ctx.imageSmoothingQuality = policy; // the state a radar pass leaves when no panel draws
     let drew = false;
     for (const p of panels) {
+      if (p.tiles && isCurrentSet(p.tiles)) {
+        // A tile panel draws from its tiles in DEVICE px (drawTiles rounds the map's origin
+        // from the exact rect, tileRect, and lays a rigid tile grid from it), so the context's dpr transform is dropped for the
+        // pass. Tiles still loading show a coarser decoded tile, or nothing (the grid shows
+        // through); an exact draw (a video export frame) never shows a coarser tile.
+        const view = tileView(panelTileParams(p, tileRect(p, s)));
+        if (!view) continue;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = radarResample || policy;
+        if (drawTiles(ctx, p.tiles, { ...view, exact: radarTilesExact })) drew = true;
+        ctx.restore();
+        continue;
+      }
       if (!p.img) continue;
       // Quantized to the device-pixel grid (radarPanelRect): the layer is
       // then a pure function of the rounded rects, which is what the cache
@@ -3241,6 +3375,19 @@ export function createRenderer(
       drew = true;
     }
     return drew;
+  }
+
+  // tileRect — tile panel p's EXACT device rect at scale s (unrounded: the tile reader
+  // rounds its origin and the tile grid itself, so the tiles sit within one device px
+  // of where the camera maps the image, as the entities are placed).
+  function tileRect(p, s) {
+    return radarDeviceRect(p, { cssW, cssH, cx: cam.cx, cy: cam.cy, s, dpr, round: false });
+  }
+
+  // panelTileParams — the tileView input of tile panel p drawn at the device rect
+  // [l, t, r, b] (radarPanelRect), in this canvas's backing store.
+  function panelTileParams(p, rect) {
+    return tileParamsForRect({ width: p.width, height: p.height, scale: p.tf.scale }, rect, canvas.width, canvas.height, tileHolder);
   }
 
   // preparedRadarLevel — the prepared canvas panel p should draw from at
@@ -6231,14 +6378,11 @@ export function createRenderer(
     }
   }
 
-  function paintFrame() {
-    if (!cssW || !cssH) return;
-    cbMode = readColorblindMode();
-    // The probe times on performance.now whatever clock drives the paint (an injected export
-    // clock is virtual; subtracting it from performance.now would record nonsense).
-    const probeT0 = frameProbe.enabled ? performance.now() : 0;
-    const now = clock ? clock() : performance.now();
-    const st = engine.state;
+  // stampCamera(now, st) — the frame's camera: the smart ease's one step, the follow
+  // re-centre and the follow point. It runs ONCE per frame: paintFrame calls it, unless
+  // prepareFrame already stamped this frame (the export waits for the frame's tiles
+  // between the two, and the camera must not step twice).
+  function stampCamera(now, st) {
     // Smart mode eases toward its fitted target BEFORE the frame renders
     // (an explicit follow overrides it — follow is user intent, smart
     // resumes the moment follow releases).
@@ -6298,6 +6442,17 @@ export function createRenderer(
       cam.cx = imgPt.x;
       cam.cy = imgPt.y;
     }
+  }
+
+  function paintFrame() {
+    if (!cssW || !cssH) return;
+    cbMode = readColorblindMode();
+    // The probe times on performance.now whatever clock drives the paint (an injected export
+    // clock is virtual; subtracting it from performance.now would record nonsense).
+    const probeT0 = frameProbe.enabled ? performance.now() : 0;
+    const now = clock ? clock() : performance.now();
+    const st = engine.state;
+    if (!preparedCamera) stampCamera(now, st);
     // RADAR LAYER CACHE: a key match blits the cached raster (the hit
     // branch performs its own full clear in device space as part of the
     // 1:1 blit); any miss runs the exact sequence below — today's
@@ -6444,19 +6599,54 @@ export function createRenderer(
   // passes hudFor(tick) per frame, the view's per-engine-change push; the live
   // view never passes it, so its output is unchanged.
   function renderFrame(tick, hudPayload) {
-    if (tick != null) engine.seekTick(tick);
+    if (tick != null && !preparedCamera) engine.seekTick(tick);
     if (arguments.length > 1) hud = hudPayload || null;
     syncFrame = true;
     try {
       draw();
     } finally {
       syncFrame = false;
+      preparedCamera = false;
     }
+  }
+
+  // prepareFrame(tick): the camera of the NEXT renderFrame, stamped now, with nothing
+  // painted. A video export awaits the returned tilesReady (every tile the frame's
+  // radar needs is decoded, or failed) before renderFrame(tick) draws the frame, so the
+  // frame's camera is known before its tiles are chosen, and the camera steps once.
+  // Calls must pair: prepareFrame(tick) then renderFrame(tick).
+  function prepareFrame(tick) {
+    if (tick != null) engine.seekTick(tick);
+    if (cssW && cssH) {
+      syncFrame = true;
+      try {
+        stampCamera(clock ? clock() : performance.now(), engine.state);
+      } finally {
+        syncFrame = false;
+      }
+    }
+    preparedCamera = true;
+    const fresh = refreshTiles();
+    return { tilesReady: fresh ? fresh.then(frameTilesReady) : frameTilesReady() };
+  }
+
+  // frameTilesReady — resolves once every visible tile of every tile panel, at the
+  // camera as it stands, is decoded or has failed (neededReady pins them meanwhile).
+  function frameTilesReady() {
+    const s = cam.fit * cam.zoom;
+    const waits = [];
+    for (const p of panels) {
+      if (!p.tiles || !isCurrentSet(p.tiles)) continue;
+      const view = tileView(panelTileParams(p, tileRect(p, s)));
+      if (view) waits.push(neededReady(p.tiles, view));
+    }
+    return Promise.all(waits).then(() => undefined);
   }
 
   return {
     draw,
     renderFrame,
+    prepareFrame,
     requestDraw,
     resize,
     resizeIfChanged,

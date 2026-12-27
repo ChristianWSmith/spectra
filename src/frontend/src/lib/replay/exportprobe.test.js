@@ -86,8 +86,8 @@ test('probe: pauseReplay is an optional boolean that defaults to false and is re
 test('production export renderer options: the fixed radar options only (edge trim 0.003, backdrop on)', () => {
   const base = { width: 1280, height: 720, clock, theme: null };
   const prod = exportRendererOptions(base);
-  assert.deepEqual(data(prod), { theme: null, radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR });
-  assert.deepEqual(Object.keys(prod).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'theme', 'viewport']);
+  assert.deepEqual(data(prod), { theme: null, radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR, radarTilesExact: true });
+  assert.deepEqual(Object.keys(prod).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'radarTilesExact', 'theme', 'viewport']);
   assert.equal(prod.radarEdgeInset, 0.003);
   assert.equal(prod.radarBackdrop, '#0a0d12');
   assert.equal(prod.radarRound, undefined);

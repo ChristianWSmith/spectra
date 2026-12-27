@@ -16,6 +16,9 @@ const BASE = { startTick: 0, endTick: 640, tickRate: TR, fps: 10, width: 320, he
 function fakeRenderer(log, { failAt = -1, onFrame = null } = {}) {
   let n = 0;
   return {
+    prepareFrame() {
+      return { tilesReady: Promise.resolve() };
+    },
     renderFrame(tick) {
       if (n === failAt) throw new Error('render exploded');
       log.ticks.push(tick);

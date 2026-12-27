@@ -962,7 +962,12 @@ export function createEngine(data, tickRate) {
 
 writeFileSync(
   join(dir, 'replay', 'renderer.js'),
-  `let presenceFn = null;
+  `// preload.js's pack stage asks for the fit tiles of a map with tile sets; this harness's
+// map pack never has any (loadMapPack answers no pack), so the stub has none to give.
+export function fitTileParams() {
+  return [];
+}
+let presenceFn = null;
 let cameraFn = null;
 // The REAL renderer's draw() calls the presence predicates (the smart
 // camera's framing gate, the marker gate) synchronously; those callbacks read
@@ -1269,6 +1274,11 @@ writeFileSync(
 export const loadMapNotice = async () => null;
 `,
 );
+// The tile reader and its surface helper: preload.js's pack stage imports them (the real
+// modules, with no dependency of their own beyond each other).
+for (const rel of ['radartiles.js', 'radarsurface.js']) {
+  writeFileSync(join(dir, 'components', rel), readFileSync(join('src/lib/components', rel), 'utf8'));
+}
 
 writeFileSync(join(dir, 'save.js'), `export const saveExportURL = async () => '';\n`);
 // download.js — the save plumbing the view drives (export + snapshot) and the
