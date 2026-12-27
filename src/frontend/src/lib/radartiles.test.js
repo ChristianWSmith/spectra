@@ -377,6 +377,48 @@ test('tiles awaited by neededReady survive other arrivals until they are drawn',
   );
 });
 
+test('a set from before invalidateTiles has no effect on pins', async () => {
+  reset();
+  const all = [tileUrl(3, '0_0'), tileUrl(3, '1_0'), tileUrl(3, '0_1'), tileUrl(3, '1_1')];
+  const ld = fakeLoader(all);
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const old = await loadTileSet(BASE, 'default');
+  await neededReady(old, FULL);
+  drawTiles(ctxStub(), old, FULL);
+  invalidateTiles();
+  const fresh = await loadTileSet(BASE, 'default');
+  await neededReady(fresh, FULL);
+  drawTiles(ctxStub(), fresh, FULL);
+  // The stale set's next draw must not release the fresh set's pins: with one tile
+  // of room, the four pinned tiles survive the eviction and need no new load.
+  drawTiles(ctxStub(), old, FULL);
+  setTileCacheBytes(TILE_BYTES);
+  const before = ld.requested.length;
+  const ctx = ctxStub();
+  drawTiles(ctx, fresh, FULL);
+  assert.equal(ld.requested.length, before);
+  assert.equal(ctx.calls.length, 4);
+});
+
+test('pins are per holder: one view never releases another view on the same set', async () => {
+  reset();
+  const all = [tileUrl(3, '0_0'), tileUrl(3, '1_0'), tileUrl(3, '0_1'), tileUrl(3, '1_1')];
+  fakeLoader(all);
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const a = { ...FULL, holder: {} };
+  const b = { ...FULL, holder: {} };
+  await neededReady(set, a);
+  drawTiles(ctxStub(), set, a);
+  drawTiles(ctxStub(), set, b);
+  // B narrows to the top-left tile; A still holds all four.
+  drawTiles(ctxStub(), set, { x: 0, y: 0, w: 512, h: 512, dpr: 1, scale: SCALE, src: { x: 0, y: 0, w: 512, h: 512 }, holder: b });
+  setTileCacheBytes(TILE_BYTES);
+  const ctx = ctxStub();
+  drawTiles(ctx, set, a);
+  assert.equal(ctx.calls.length, 4);
+});
+
 test.after(() => {
   globalThis.fetch = realFetch;
   reset();

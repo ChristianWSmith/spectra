@@ -44,9 +44,14 @@
 // more than the cap. The two coarsest levels of each set are loaded with the
 // set and kept (a few tiles), so a fallback always exists.
 //
+// Holders. A view passes view.holder (any object, one per view instance; default
+// a shared holder) so that its pins are its own: two views on one set keep their
+// own tiles pinned, and one view's draw never releases the other's.
+//
 // Invalidation. invalidateTiles() drops every set and decoded tile, the same
 // signal invalidateRadarImages() carries when an extraction rewrites the pack
-// behind an unchanged URL.
+// behind an unchanged URL. A set read before it is stale: its draws and waits
+// do nothing (no loads, no pins), so it can never unpin what a new set pinned.
 //
 // Run the tests: node --test src/lib/radartiles.test.js (from frontend/)
 
@@ -101,6 +106,7 @@ export function loadTileSet(base, section) {
   const url = `${base}/tiles/${section}/index.json`;
   const hit = sets.get(url);
   if (hit) return hit;
+  const gen = generation;
   const p = (async () => {
     let res;
     try {
@@ -114,7 +120,7 @@ export function loadTileSet(base, section) {
       if (sets.get(url) === p) sets.delete(url);
       return null;
     }
-    return buildSet(base, section, await res.json());
+    return buildSet(base, section, await res.json(), gen);
   })();
   sets.set(url, p);
   return p;
@@ -122,7 +128,7 @@ export function loadTileSet(base, section) {
 
 // buildSet validates an index.json document and starts the coarsest levels'
 // loads. A malformed document answers null (no usable tiles).
-function buildSet(base, section, doc) {
+function buildSet(base, section, doc, gen) {
   const tile = doc && doc.tile;
   const upp = doc && doc.upp;
   const levels = doc && doc.levels;
@@ -143,7 +149,8 @@ function buildSet(base, section, doc) {
     height: doc.height,
     levels,
     have,
-    pinned: [], // tile URLs the last drawTiles on this set used
+    gen, // the generation it was read under: a stale set has no effect (see invalidateTiles)
+    pinned: new Map(), // holder -> tile URLs that holder's last drawTiles (or neededReady) used
   };
   for (let l = Math.max(0, levels - 2); l < levels; l++) {
     for (const key of have[l]) startTile(set, l, key, true);
@@ -221,6 +228,11 @@ function unpin(urls) {
     if (n > 0) pins.set(u, n);
     else pins.delete(u);
   }
+}
+
+const DEFAULT_HOLDER = {};
+function holderOf(view) {
+  return (view && view.holder) || DEFAULT_HOLDER;
 }
 
 // geometry derives everything a view draws from: the level, the frame-to-device
@@ -324,6 +336,7 @@ function coarserFallback(set, g, tx, ty) {
 // drawn. Tiles still loading show their nearest coarser decoded tile; onTilesChanged
 // tells the view when they arrive.
 export function drawTiles(ctx, set, view) {
+  if (!set || set.gen !== generation) return false;
   const g = geometry(set, view);
   if (!g) return false;
   const used = [];
@@ -351,27 +364,30 @@ export function drawTiles(ctx, set, view) {
     }
   }
   // Re-pin what this draw used, so the next eviction keeps it.
-  unpin(set.pinned);
-  set.pinned = used;
+  const holder = holderOf(view);
+  unpin(set.pinned.get(holder) || []);
+  set.pinned.set(holder, used);
   pin(used);
   return drew;
 }
 
 // neededReady resolves once every tile the view needs at its exact level is
 // decoded (a tile that failed or is missing from the pyramid counts as done).
-// The tiles are pinned while it waits and until the set's next drawTiles. A
+// The tiles are pinned while it waits and until the holder's next drawTiles. A
 // video export awaits it before each frame, and drawTiles then draws exactly
 // those tiles.
 export function neededReady(set, view) {
+  if (!set || set.gen !== generation) return Promise.resolve();
   const g = geometry(set, view);
   if (!g) return Promise.resolve();
   const tiles = visibleTiles(set, g);
   const urls = tiles.map((t) => tileURL(set, g.level, t.key));
   pin(urls);
-  // Once settled, the pin passes to the set (its next drawTiles releases it), so
+  // Once settled, the pin passes to the holder (its next drawTiles releases it), so
   // the frame that awaited these tiles still finds them when it draws.
+  const holder = holderOf(view);
   const hand = () => {
-    set.pinned = set.pinned.concat(urls);
+    set.pinned.set(holder, (set.pinned.get(holder) || []).concat(urls));
     pin(urls);
     unpin(urls);
   };
@@ -407,6 +423,12 @@ export function invalidateTiles() {
   failed.clear();
   pins.clear();
   held = 0;
+}
+
+// isCurrentSet: a set read after the last invalidateTiles (a stale one draws nothing,
+// so a view reloads its set when the pack is extracted again).
+export function isCurrentSet(set) {
+  return !!set && set.gen === generation;
 }
 
 // cacheStats reports the decoded tile count and bytes (diagnostics and tests).
