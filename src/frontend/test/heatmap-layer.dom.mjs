@@ -222,6 +222,14 @@ writeFileSync(
   join(dir, 'components', 'mapxform.js'),
   readFileSync('src/lib/components/mapxform.js', 'utf8'),
 );
+// radartiles.js and radarsurface.js: the radar tile reader and the tile geometry the
+// layer draws the map from (mapxform.js imports the reader too).
+for (const f of ['radartiles.js', 'radarsurface.js']) {
+  writeFileSync(
+    join(dir, 'components', f),
+    readFileSync(join('src/lib/components', f), 'utf8'),
+  );
+}
 // zonefootprint.js: HeatmapLayer's zone-outline reader (plain ESM, no imports).
 writeFileSync(
   join(dir, 'components', 'zonefootprint.js'),
@@ -1275,7 +1283,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   check(
     'canvas bridge: HeatmapLayer hands its canvas out through the explicit onCanvas callback (no global state)',
     /onCanvas = \(\) => \{\}/.test(layerSrc) &&
-      /onCanvas\(canvas\)/.test(layerSrc) &&
+      /onCanvas\(canvas, settleTiles\)/.test(layerSrc) &&
       /onCanvas=\{onHeatCanvas\}/.test(heatSrc),
     '',
   );

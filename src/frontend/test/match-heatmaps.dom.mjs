@@ -106,6 +106,7 @@ for (const rel of [
   'heatramp.js', 'heatkinds.js', 'heatselect.js', 'rounds.js', 'teams.js',
   'definitions.js', 'fmt.js', 'nav.js', 'router.js', 'players.js', 'viewstate.svelte.js',
   'download.js', 'save.js', 'workstate.svelte.js', 'replay/landmarks.js', 'components/mapxform.js',
+  'components/radartiles.js', 'components/radarsurface.js',
 ]) {
   const src = readFileSync(join('src', 'lib', rel), 'utf8');
   const out = join(dir, rel);

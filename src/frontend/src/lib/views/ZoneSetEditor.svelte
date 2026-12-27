@@ -57,6 +57,8 @@
   import { seed, remember, mapKey } from '../viewstate.svelte.js';
   import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
   import { rafCoalesce } from '../rafcoalesce.js';
+  import { onTilesChanged, isCurrentSet } from '../components/radartiles.js';
+  import { loadSurfaceTiles, drawSurfaceTiles, tileSection } from '../components/radarsurface.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -245,6 +247,20 @@
     remember(k, { view: { ...pz } });
   });
   let radarImg = $state.raw(null);
+  // The map's radar tile set for the layer on screen (radartiles.js): undefined while
+  // it loads, null when the map has no tiles (the image path then applies), else the set.
+  let tiles = $state.raw(undefined);
+  let tileTick = $state(0); // counts tile arrivals: each one repaints
+  const tileHolder = {}; // this pane's own pins (radartiles.js view.holder)
+  // The screen's pixel ratio: the canvas backing store is CSS size x dpr, in both the
+  // collapsed and the expanded card, so the map is drawn sharp on a hi-DPI screen.
+  let dpr = $state(1);
+  $effect(() => {
+    const update = () => (dpr = Math.max(1, window.devicePixelRatio || 1));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  });
   // The current layer's radar image failed to decode: the pack read settled but
   // its image did not, so the grid IS this map's frame (radarReady below must
   // not wait for an image that will never land).
@@ -300,7 +316,30 @@
   // collapsed (the fit image IS the backing store), the cover rect expanded.
   // The bound's derivation (why every cropped edge stays reachable) lives with
   // clampPan in radarview.js.
-  const fitRect = () => (coverBox ? { w: coverBox.s * view.width, h: coverBox.s * view.height, ox: coverBox.ox, oy: coverBox.oy } : null);
+  // The BACKING store (device px of the canvas): the CSS box times dpr, and the map is
+  // drawn into it at fit scale s with offset (ox, oy). Collapsed: the contain fit (the
+  // map's CSS box, centred by the stage). Expanded: the cover fit. The overlays map
+  // through the same fit (toPx in drawFrame), so they stay on the map at every ratio.
+  let backing = $derived.by(() => {
+    if (coverBox) {
+      return {
+        bw: Math.round(coverBox.bw * dpr),
+        bh: Math.round(coverBox.bh * dpr),
+        s: coverBox.s * dpr,
+        ox: coverBox.ox * dpr,
+        oy: coverBox.oy * dpr,
+      };
+    }
+    const { w, h } = stageSize;
+    if (!w || !h) return { bw: view.width, bh: view.height, s: 1, ox: 0, oy: 0 };
+    const cssW = Math.floor(view.width * Math.min(w / view.width, h / view.height));
+    const bw = Math.max(1, Math.round(cssW * dpr));
+    const s = bw / view.width;
+    return { bw, bh: Math.max(1, Math.round(view.height * s)), s, ox: 0, oy: 0 };
+  });
+  // clampPan's fit argument: the drawn image rect at z 1 in backing px — null collapsed
+  // (the image fills the backing store), the cover rect expanded.
+  const fitRect = () => (coverBox ? { w: backing.s * view.width, h: backing.s * view.height, ox: backing.ox, oy: backing.oy } : null);
   // The radar fills its stage box: cover (full box) expanded, the contain fit
   // (largest aspect-preserving size) collapsed.
   let canvasStyle = $derived.by(() => {
@@ -318,12 +357,10 @@
   // because a CSS transform on the canvas would move getBoundingClientRect
   // and break the client → px mapping those reads depend on.
   let tf = $derived.by(() => {
-    const c = coverBox;
-    if (!c) return viewTf(view, pz);
-    // COVER folds the fit mapping (scale + centring offsets) in FRONT of the
-    // pack transform, so this composed affine is exactly the one the draw
-    // applies — setTransform(z…) over drawImage at (ox, oy, s·image): a pick
-    // lands on what is drawn at any zoom, with no special case on either side.
+    // The fit mapping (scale + centring offsets, in backing px) folds in FRONT of the
+    // pack transform, so this composed affine is exactly the one the draw applies
+    // (setTransform over the image units): a pick lands on what is drawn at any zoom.
+    const c = backing;
     const base = {
       toImage: (x, y) => {
         const p = view.toImage(x, y);
@@ -381,7 +418,66 @@
   // pixels are not on screen yet. Deliberately NOT stale-while-revalidate of the pack —
   // the old pack's toWorld would write vertices in the wrong coordinates (in-code note
   // above, packTried).
-  let radarReady = $derived(packTried && (radarImg !== null || !view.file || imgFailed));
+  // With tiles the state settles when the set has answered and the view's tiles are
+  // ready (or failed). Without tiles (null, or no pack) the image rule applies.
+  let tileState = $derived(pack ? tiles : null);
+  let radarReady = $derived(
+    packTried &&
+      (tileState === undefined
+        ? false
+        : tileState
+          ? true
+          : radarImg !== null || !view.file || imgFailed),
+  );
+
+  // The tile set of the layer on screen, per map, layer and pack: a new map or layer
+  // drops the old answer at once, and a late answer for a map that is no longer live
+  // is dropped.
+  let tileSectionName = $derived(
+    tileSection(
+      pack && pack.transform && pack.transform.layers && pack.transform.layers.length
+        ? pack.transform.layers[Math.min(layerIdx, pack.transform.layers.length - 1)]
+        : null,
+    ),
+  );
+  $effect(() => {
+    const m = map;
+    const p = pack;
+    const section = tileSectionName;
+    tiles = undefined;
+    if (!m || !p) return;
+    let live = true;
+    loadSurfaceTiles(p.base || '/maps/' + encodeURIComponent(m), section, () => tileParamsFor(pz)).then(
+      (set) => {
+        if (live) tiles = set;
+      },
+      () => {
+        if (live) tiles = null;
+      },
+    );
+    return () => {
+      live = false;
+    };
+  });
+  // A tile that arrives repaints the pane (the paint effect reads tileTick).
+  $effect(() => onTilesChanged(() => (tileTick += 1)));
+  // The tile geometry for a zoom and pan (radarsurface.js): the backing store, the fit
+  // (backing px per image px, its offset) and the zoom and pan, which are in backing px.
+  function tileParamsFor(zoom) {
+    const c = backing;
+    return {
+      kx: c.s * zoom.z,
+      ky: c.s * zoom.z,
+      dx: c.ox * zoom.z + zoom.tx,
+      dy: c.oy * zoom.z + zoom.ty,
+      bw: c.bw,
+      bh: c.bh,
+      W: view.width,
+      H: view.height,
+      scale: view.scale,
+      holder: tileHolder,
+    };
+  }
 
   // Floors: the map's learned floor document, read FRESH for every drawn zone —
   // deliberately NOT cached across draws (the zones audit's floor-document finding,
@@ -487,11 +583,11 @@
     });
   });
 
-  // The radar image of the current layer.
+  // The radar image of the current layer (only for a map without radar tiles).
   $effect(() => {
     const file = view.file;
     const base = pack ? pack.base : '';
-    if (!pack || !file) {
+    if (tiles !== null || !pack || !file) {
       radarImg = null;
       imgFailed = false;
       return;
@@ -1247,9 +1343,9 @@
     // map is drawn into the fit rect below (scale + centring offsets). Collapsed:
     // the backing store is the image and the fit rect is the whole of it — the
     // contain model, draw-for-draw identical to the pre-cover code.
-    const fitC = coverBox;
-    c.width = fitC ? fitC.bw : v.width;
-    c.height = fitC ? fitC.bh : v.height;
+    const B = backing;
+    c.width = B.bw;
+    c.height = B.bh;
     const ctx = c.getContext('2d');
     // Clear in identity, then draw the WHOLE frame under the pane's
     // pan/zoom: ctx.setTransform applies the view to the drawn
@@ -1262,14 +1358,17 @@
     // composed tf folds in front of it — so a pick lands on what is drawn.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
+    // The map from tiles, in backing px under the pan and zoom (identity ctx).
+    const set = tiles && isCurrentSet(tiles) ? tiles : null;
+    if (set) drawSurfaceTiles(ctx, set, tileParamsFor(zv));
     ctx.setTransform(zv.z, 0, 0, zv.z, zv.tx, zv.ty);
-    const fs = fitC ? fitC.s : 1;
-    const fx = fitC ? fitC.ox : 0;
-    const fy = fitC ? fitC.oy : 0;
+    const fs = B.s;
+    const fx = B.ox;
+    const fy = B.oy;
     const iw = fs * v.width;
     const ih = fs * v.height;
-    if (img) ctx.drawImage(img, fx, fy, iw, ih);
-    else {
+    if (!set && img) ctx.drawImage(img, fx, fy, iw, ih);
+    else if (!set) {
       ctx.fillStyle = '#1b1f2a';
       ctx.fillRect(fx, fy, iw, ih);
       ctx.strokeStyle = 'rgba(120,130,150,0.18)';
@@ -1287,9 +1386,10 @@
         ctx.stroke();
       }
     }
+    // Overlays are image units carried by the fit rect, so they sit on the drawn map.
     const toPx = (pt) => {
       const p = v.toImage(pt[0], pt[1]);
-      return [p.x, p.y];
+      return [p.x * fs + fx, p.y * fs + fy];
     };
     zs.forEach((z, i) => {
       const pts = z.polygon.map(toPx);
@@ -1299,7 +1399,7 @@
       ctx.closePath();
       ctx.fillStyle = i === sel ? 'rgba(255, 196, 64, 0.28)' : 'rgba(120, 200, 255, 0.14)';
       ctx.fill();
-      ctx.lineWidth = i === sel ? 3 : 1.5;
+      ctx.lineWidth = (i === sel ? 3 : 1.5) * dpr;
       ctx.strokeStyle = i === sel ? 'rgba(255, 196, 64, 0.95)' : 'rgba(215, 225, 240, 0.8)';
       ctx.stroke();
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
@@ -1309,7 +1409,7 @@
       // 12 screen px at any z, while its placement still follows the
       // composed transform. Polygon strokes may scale — the shape's
       // emphasis is data-adjacent — but handles and text are chrome.
-      ctx.font = `${12 / zv.z}px "Noto Sans", sans-serif`;
+      ctx.font = `${(12 * dpr) / zv.z}px "Noto Sans", sans-serif`;
       ctx.fillStyle = 'rgba(245, 247, 250, 0.95)';
       ctx.textAlign = 'center';
       ctx.fillText(z.name, cx, cy);
@@ -1322,7 +1422,7 @@
         // an un-divided handle would render 40 px wide while the pick
         // still reached only 8 screen px (the handle out-reached its
         // own hit target).
-        ctx.arc(x, y, (k === vi ? 5 : 3.5) / zv.z, 0, Math.PI * 2);
+        ctx.arc(x, y, ((k === vi ? 5 : 3.5) * dpr) / zv.z, 0, Math.PI * 2);
         ctx.fillStyle = k === vi ? '#fff' : 'rgba(255, 196, 64, 1)';
         ctx.fill();
       });
@@ -1332,11 +1432,11 @@
       ctx.beginPath();
       pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.strokeStyle = 'rgba(120, 255, 160, 0.95)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * dpr;
       ctx.stroke();
       pts.forEach(([x, y]) => {
         ctx.beginPath();
-        ctx.arc(x, y, 3.5 / zv.z, 0, Math.PI * 2);
+        ctx.arc(x, y, (3.5 * dpr) / zv.z, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(120, 255, 160, 1)';
         ctx.fill();
       });
@@ -1364,6 +1464,10 @@
     void view;
     void pz;
     void radarImg;
+    void tiles;
+    void tileTick;
+    void backing;
+    void dpr;
     void shownZones;
     void selected;
     void draft;

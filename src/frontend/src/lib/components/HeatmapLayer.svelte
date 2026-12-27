@@ -16,8 +16,16 @@
   import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
   import { rafCoalesce } from '../rafcoalesce.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
+  import { onTilesChanged, isCurrentSet } from './radartiles.js';
+  import {
+    loadSurfaceTiles,
+    drawSurfaceTiles,
+    settleSurfaceTiles,
+    tileSection,
+  } from './radarsurface.js';
 
-  // Canvas heatmap layer: map-pack radar as base, HeatmapGrid raster as
+  // Canvas heatmap layer: the map-pack picture as base (radar tiles, or the radar
+  // image for a map without tiles), HeatmapGrid raster as
   // overlay. All world→image math goes through mapxform's transform — the
   // formula is never duplicated here. With no pack transform, a fallback
   // transform built from the heatmap's own world bounds gives one generic
@@ -94,16 +102,27 @@
 
   let canvas = $state(null);
   let radar = $state(null); // decoded radar image | null
+  // The map's radar tile set (radartiles.js) for the live section: undefined while
+  // it is loading, null when the map has no tiles (the radar image then draws), the
+  // set once it answered and its visible tiles are ready. tileTick counts arrivals.
+  let tiles = $state.raw(undefined);
+  let tileTick = $state(0);
+  // The tile holder: this view's own pins (radartiles.js view.holder).
+  const tileHolder = {};
   let boxW = $state(0); // wrapper content width (CSS px)
   let dpr = $state(1); // window devicePixelRatio
 
   // Hand the composite canvas to the view (the onCanvas bridge above):
   // fires once bind:this lands the element, re-fires if it is ever
   // re-created, and withdraws (null) on teardown.
+  // The Save bridge also hands the settle: the tiles of the view on screen (Save awaits
+  // it, so the saved raster is the sharp one).
   $effect(() => {
-    onCanvas(canvas);
+    onCanvas(canvas, settleTiles);
     return () => onCanvas(null);
   });
+  const settleTiles = () =>
+    tiles && isCurrentSet(tiles) ? settleSurfaceTiles(tiles, tileParams(pz)) : Promise.resolve();
 
   const xf = $derived(pack && pack.transform ? pack.transform : null);
   // The pack's radar panels (makeTransform's ONE pack→layers reader):
@@ -208,8 +227,14 @@
     return () => window.removeEventListener('resize', update);
   });
 
+  // The map picture: the radar tiles when the map has them (tiles === null is the
+  // answer for a map without any: the image below then draws, as before).
   $effect(() => {
     const meta = pack && pack.meta;
+    if (tiles !== null) {
+      radar = null;
+      return;
+    }
     // The gate stays on the pack's radar metadata (no radar at all = no
     // image, plain grid); WHICH image is on screen follows the LIVE floor
     // — a panel's own file when it has one, the pack's radar otherwise
@@ -241,6 +266,50 @@
     };
   });
 
+  // The tile set of the live section, per map, section and pack: a new map or floor
+  // drops the old answer at once (undefined), and a late answer for a map or section
+  // that is no longer live is dropped.
+  $effect(() => {
+    const m = map;
+    const p = pack;
+    const section = tileSection(liveLayer);
+    tiles = undefined;
+    if (!m || !p) return;
+    let live = true;
+    loadSurfaceTiles(p.base || '/maps/' + encodeURIComponent(m), section, () => tileParams(pz))
+      .then(
+        (set) => {
+          if (live) tiles = set;
+        },
+        () => {
+          if (live) tiles = null;
+        },
+      );
+    return () => {
+      live = false;
+    };
+  });
+  // A tile that arrives repaints the view (coalesced by the paint effect below).
+  $effect(() => onTilesChanged(() => (tileTick += 1)));
+
+  // The tile geometry of this view (radarsurface.js): the zoom and pan in backing px,
+  // the backing store, the live layer's image size and transform scale.
+  function tileParams(zoom) {
+    if (!baseTf || !W || !H) return null;
+    return {
+      kx: (bw / W) * zoom.z,
+      ky: (bh / H) * zoom.z,
+      dx: zoom.tx,
+      dy: zoom.ty,
+      bw,
+      bh,
+      W,
+      H,
+      scale: baseTf.scale,
+      holder: tileHolder,
+    };
+  }
+
   // Burst coalescing (lib/rafcoalesce.js): the FIRST change of a frame paints
   // synchronously — one dispatched event behaves exactly as an unconditional
   // draw did — and marks landing before that frame's rAF collapse into ONE
@@ -258,6 +327,8 @@
   $effect(() => {
     void canvas;
     void radar;
+    void tiles;
+    void tileTick;
     void bw;
     void bh;
     void dpr;
@@ -328,7 +399,11 @@
     // coordinate math itself.
     const v = pz;
     ctx.clearRect(0, 0, bw, bh);
-    if (radar) {
+    const set = tiles && isCurrentSet(tiles) ? tiles : null;
+    if (set) {
+      // The map picture from tiles: transparent outside the map, as the image is.
+      drawSurfaceTiles(ctx, set, tileParams(v));
+    } else if (radar) {
       // Radar art → device-pixel backing: smoothing high, and no
       // CSS-pixel upscale on either side of this draw. Below fit (z < 0.5
       // floor) the image letterboxes inside the unchanged backing store —

@@ -978,8 +978,8 @@ await settle(2);
 check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
 // Back to CONTAIN: re-deliver the collapsed stage box through the observer
 // (the real app's resize does), and the radar must return to the contain fit —
-// image-sized backing store with the image drawn to fill it, no cover offsets
-// (the pre-expand draw, bit for bit).
+// backing store at the CSS box (times the pixel ratio) with the image drawn to
+// fill it, no cover offsets.
 stageBox = { w: 300, h: 300 };
 fireRO();
 {
@@ -990,14 +990,14 @@ fireRO();
     JSON.stringify(css),
   );
   check(
-    'collapsed, the backing store is the image again',
-    cvM.width === 1024 && cvM.height === 1024,
+    'collapsed, the backing store is the CSS box at the pixel ratio (300 at dpr 1; was the image size)',
+    cvM.width === 300 && cvM.height === 300,
     `${cvM.width}×${cvM.height}`,
   );
   const draw = fitDraws[fitDraws.length - 1];
   check(
-    'collapsed, the image fills the backing store (the contain draw)',
-    !!draw && draw.join() === '0,0,1024,1024',
+    'collapsed, the image fills the backing store (the contain draw at the CSS box)',
+    !!draw && draw.join() === '0,0,300,300',
     JSON.stringify(draw),
   );
 }

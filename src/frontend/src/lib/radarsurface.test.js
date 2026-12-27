@@ -1,0 +1,185 @@
+// Tile surfaces (components/radarsurface.js): the section of a layer, the visible
+// window of a surface at several zooms, pans and pixel ratios, its alignment with the
+// overlay's mapping, the fallback without tiles and the stale answers.
+// Run: node --test src/lib/radarsurface.test.js (from frontend/)
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  invalidateTiles,
+  setTileImageLoader,
+  setTileCacheBytes,
+  DEFAULT_CACHE_BYTES,
+  FRAME,
+} from './components/radartiles.js';
+import {
+  tileSection,
+  tileView,
+  drawSurfaceTiles,
+  loadSurfaceTiles,
+} from './components/radarsurface.js';
+
+const realFetch = globalThis.fetch;
+const BASE = '/api/mappack/de_nuke';
+const TILE = 512;
+const UPP = 0.35;
+const SCALE = 8 * UPP; // level 3 is one frame px per tile: a 2 x 2 grid over the frame
+
+function reset() {
+  invalidateTiles();
+  setTileCacheBytes(DEFAULT_CACHE_BYTES);
+  setTileImageLoader(() => new Promise(() => {}));
+}
+
+function stubFetch(plan) {
+  globalThis.fetch = async (url) => {
+    const body = plan[String(url)];
+    if (body === undefined) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => body };
+  };
+}
+
+function doc(levels, have = {}) {
+  const list = [];
+  for (let l = 0; l < levels; l++) list.push(have[l] || []);
+  return { tile: TILE, upp: UPP, width: 13312, height: 13312, levels, have: list };
+}
+
+// Surface params for a backing store of bw x bh showing an image of W x H at zoom z
+// with translation (tx, ty) in backing px: the drawImage mapping of the views.
+function params({ bw = 1024, bh = 1024, W = FRAME, H = FRAME, z = 1, tx = 0, ty = 0 } = {}) {
+  return { kx: (bw / W) * z, ky: (bh / H) * z, dx: tx, dy: ty, bw, bh, W, H, scale: SCALE };
+}
+
+test('tileSection: the layer id, and "default" without a layer', () => {
+  assert.equal(tileSection({ id: 'lower' }), 'lower');
+  assert.equal(tileSection({ id: 'default' }), 'default');
+  assert.equal(tileSection({}), 'default');
+  assert.equal(tileSection(null), 'default');
+});
+
+test('tileView at fit covers the whole frame', () => {
+  const v = tileView(params());
+  assert.deepEqual(v.src, { x: 0, y: 0, w: FRAME, h: FRAME });
+  assert.equal(v.x, 0);
+  assert.equal(v.w, 1024);
+  assert.equal(v.dpr, 1);
+  assert.equal(v.scale, SCALE);
+});
+
+test('tileView at zoom 4 panned so the window starts at frame px 500', () => {
+  // Image px 500 is at backing px 0: dx = -500 * 4.
+  const v = tileView(params({ z: 4, tx: -2000, ty: -2000 }));
+  assert.deepEqual(v.src, { x: 500, y: 500, w: 256, h: 256 });
+  assert.equal(v.x, 0);
+  assert.equal(v.w, 1024);
+});
+
+test('tileView with a pan that leaves the frame edge in view shows the edge at its backing px', () => {
+  const v = tileView(params({ z: 2, tx: 300 }));
+  assert.equal(v.src.x, 0);
+  assert.equal(v.x, 300);
+  assert.equal(v.src.w, (1024 - 300) / 2);
+  assert.equal(v.w, v.src.w * 2);
+});
+
+test('tileView with the frame fully off the backing store is null', () => {
+  assert.equal(tileView(params({ z: 2, tx: -5000 })), null);
+  assert.equal(tileView(params({ z: 2, tx: 5000 })), null);
+});
+
+test('tileView at a pixel ratio of 2 (a 2048 backing store over the frame) keeps the window in backing px', () => {
+  const v = tileView(params({ bw: 2048, bh: 2048 }));
+  assert.deepEqual(v.src, { x: 0, y: 0, w: FRAME, h: FRAME });
+  assert.equal(v.w, 2048);
+  assert.equal(v.h, 2048);
+});
+
+test('tileView rejects a surface without a size or scale', () => {
+  assert.equal(tileView({ ...params(), scale: 0 }), null);
+  assert.equal(tileView({ ...params(), bw: 0 }), null);
+});
+
+// The tiles drawn land on the overlay's mapping: a tile edge at frame px k*512 is at
+// backing px dx + k*512*kx (within one device px, the tile edges being snapped).
+// Every level of the pyramid over the frame: level L has 16 / 2^L tiles per side
+// (a 512 px tile is 64 * 2^L frame px at this scale).
+function fullHave() {
+  const have = {};
+  for (let l = 0; l < 7; l++) {
+    const n = Math.max(1, Math.ceil(16 / 2 ** l));
+    have[l] = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) have[l].push(`${x}_${y}`);
+  }
+  return have;
+}
+
+// The drawn tiles land on the overlay's mapping: a tile edge at frame px k * tf is at
+// backing px dx + k * tf * kx, within one device px (the tile edges are snapped).
+test('drawn tile edges sit on the overlay mapping at several zooms, pans and ratios', async () => {
+  const cases = [
+    params({ z: 1 }),
+    params({ z: 2.5, tx: -333.4, ty: -120.2 }),
+    params({ z: 4, tx: -1900.7, ty: -1500.1, bw: 1300, bh: 1100 }),
+    params({ z: 1.37, tx: 40.6, ty: 10.3, bw: 2048, bh: 2048 }),
+  ];
+  const { loadTileSet, neededReady } = await import('./components/radartiles.js');
+  for (const p of cases) {
+    reset();
+    setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+    stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, fullHave()) });
+    const set = await loadTileSet(BASE, 'default');
+    await neededReady(set, tileView(p));
+    const calls = [];
+    const ctx = { drawImage: (img, sx, sy, sw, sh, dx, dy, dw, dh) => calls.push({ url: img.url, dx, dy, dw, dh }) };
+    drawSurfaceTiles(ctx, set, p);
+    assert.ok(calls.length > 0, `something is drawn for ${JSON.stringify(p)}`);
+    for (const c of calls) {
+      const m = /tiles\/default\/(\d+)\/(\d+)_(\d+)\.webp/.exec(c.url);
+      const tf = TILE * 2 ** Number(m[1]) * UPP / SCALE;
+      const tx = Number(m[2]);
+      const ty = Number(m[3]);
+      const ex = (k) => p.dx + k * tf * p.kx;
+      const ey = (k) => p.dy + k * tf * p.ky;
+      assert.ok(Math.abs(c.dx - ex(tx)) <= 1, `left edge of ${c.url}: ${c.dx} vs ${ex(tx)}`);
+      assert.ok(Math.abs(c.dy - ey(ty)) <= 1, `top edge of ${c.url}: ${c.dy} vs ${ey(ty)}`);
+      assert.ok(Math.abs(c.dx + c.dw - ex(tx + 1)) <= 1, `right edge of ${c.url}`);
+      assert.ok(Math.abs(c.dy + c.dh - ey(ty + 1)) <= 1, `bottom edge of ${c.url}`);
+    }
+  }
+  globalThis.fetch = realFetch;
+});
+
+test('no tiles: loadSurfaceTiles resolves null and the surface keeps its radar image', async () => {
+  reset();
+  stubFetch({});
+  assert.equal(await loadSurfaceTiles(BASE, 'default', () => params()), null);
+  globalThis.fetch = realFetch;
+});
+
+test('loadSurfaceTiles waits for the visible tiles, and a tile failure does not hold it', async () => {
+  reset();
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  setTileImageLoader(() => Promise.reject(new Error('gone')));
+  const set = await loadSurfaceTiles(BASE, 'default', () => params());
+  assert.ok(set);
+  globalThis.fetch = realFetch;
+});
+
+test('a set from before invalidateTiles draws nothing', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const set = await loadSurfaceTiles(BASE, 'default', () => params());
+  invalidateTiles();
+  const calls = [];
+  const ctx = { drawImage: () => calls.push(1) };
+  assert.equal(drawSurfaceTiles(ctx, set, params()), false);
+  assert.equal(calls.length, 0);
+  globalThis.fetch = realFetch;
+});
+
+test.after(() => {
+  globalThis.fetch = realFetch;
+  reset();
+});

@@ -1,6 +1,7 @@
 <script>
   // ZonesRadar — the radar the Positioning → Zones panels draw (Match, Profile
-  // and Maps): the map-pack radar as the base, the map's ACTIVE zone set drawn
+  // and Maps): the map picture as the base (the pack's radar tiles, or its radar image
+  // for a map without tiles), the map's ACTIVE zone set drawn
   // over it, each zone FILLED with the heat ramp at its stored figure and
   // labelled with two lines — the zone's name, then "<kind>: <figure>".
   //
@@ -38,7 +39,8 @@
   //               the floor's z band into its Generate filter from it — the
   //               panel must NOT load the pack itself: loadMapPack never
   //               caches, so a second loader is a second meta.json read)
-  //   onCanvas    the Save bridge: this radar's canvas element (withdrawn as
+  //   onCanvas    the Save bridge: this radar's canvas element and its settle (a promise
+  //               of the tiles on screen, awaited before a save; withdrawn as
   //               null on teardown), exactly HeatmapLayer's
   //   onRegion    (zone, kind) => void: a bare left click on a zone. The panel maps
   //               it to the same region drill the heatmap's click performs
@@ -61,6 +63,8 @@
     invalidateRadarImages,
   } from './mapxform.js';
   import { finalZoneShapes, zoneAt } from './zonefootprint.js';
+  import { onTilesChanged, isCurrentSet } from './radartiles.js';
+  import { loadSurfaceTiles, drawSurfaceTiles, settleSurfaceTiles, tileSection } from './radarsurface.js';
   import { isBareClick } from '../heatselect.js';
   import { placeZoneLabelsCached } from './zonelabel.js';
   import { zoneScale, zoneFill } from './zoneramp.js';
@@ -219,6 +223,11 @@
 
   let canvas = $state(null);
   let radar = $state(null); // decoded radar image | null
+  // The map's radar tile set for the live section (radartiles.js): undefined while it
+  // loads, null when the map has no tiles (the image path then applies), else the set.
+  let tiles = $state.raw(undefined);
+  let tileTick = $state(0); // counts tile arrivals: each one repaints
+  const tileHolder = {}; // this radar's own pins (radartiles.js view.holder)
   // The current map's radar image FAILED to decode: the pack read settled but
   // its image did not, so the stage IS this map's frame (radarReady below must
   // not wait for an image that will never land).
@@ -264,10 +273,15 @@
   // private, so the panel's floating Save reaches it only through this
   // callback — handed over when bind:this lands, withdrawn (null) on
   // teardown, so the panel never holds a dead element.
+  // The bridge also hands the settle: the tiles of the view on screen (Save awaits it).
   $effect(() => {
-    onCanvas(canvas);
+    onCanvas(canvas, settleTiles);
     return () => onCanvas(null);
   });
+  const settleTiles = () =>
+    tiles && isCurrentSet(tiles)
+      ? settleSurfaceTiles(tiles, tileParams(pz, shownW, shownH))
+      : Promise.resolve();
 
   $effect(() => {
     const update = () => (dpr = Math.max(1, window.devicePixelRatio || 1));
@@ -289,7 +303,8 @@
 
   $effect(() => {
     const file = radarFile;
-    if (!map || !file) {
+    // A map with tiles draws them: its image is not loaded at all.
+    if (tiles !== null || !map || !file) {
       radar = null;
       imgFailed = false;
       return;
@@ -324,7 +339,62 @@
   // until its ONE paint, and a map/set switch keeps the last coherent frame.
   // Deliberately NOT stale-while-revalidate of the pack — the old pack's
   // transform would place the new map's zones in the wrong coordinates.
-  const radarReady = $derived(packTried && (radar !== null || !radarFile || imgFailed));
+  // With tiles, the state settles when the tile set has answered and the tiles of the
+  // view are ready (or failed): tileReady. Without tiles (null) the image rule applies.
+  const tileState = $derived(pack ? tiles : null);
+  const radarReady = $derived(
+    packTried &&
+      (tileState === undefined
+        ? false
+        : tileState
+          ? true
+          : radar !== null || !radarFile || imgFailed),
+  );
+
+  // The tile set of the live section, per map, section and pack. A new map or floor
+  // drops the old answer at once, and a late answer for a map that is no longer live
+  // is dropped (the live guard).
+  $effect(() => {
+    const m = map;
+    const p = pack;
+    const section = tileSection(liveLayer);
+    tiles = undefined;
+    if (!m || !p) return;
+    let live = true;
+    loadSurfaceTiles(p.base || '/maps/' + encodeURIComponent(m), section, () =>
+      tileParams(pz, W, H),
+    ).then(
+      (set) => {
+        if (live) tiles = set;
+      },
+      () => {
+        if (live) tiles = null;
+      },
+    );
+    return () => {
+      live = false;
+    };
+  });
+  // A tile that arrives repaints the radar (the paint effect below reads tileTick).
+  $effect(() => onTilesChanged(() => (tileTick += 1)));
+
+  // The tile geometry of this radar (radarsurface.js) for a backing store bw x bh and
+  // an image of w x h: the zoom and pan are in backing px, as drawImage places the image.
+  function tileParams(zoom, w, h) {
+    if (!baseTf || !w || !h) return null;
+    return {
+      kx: (bw / w) * zoom.z,
+      ky: (bh / h) * zoom.z,
+      dx: zoom.tx,
+      dy: zoom.ty,
+      bw,
+      bh,
+      W: w,
+      H: h,
+      scale: baseTf.scale,
+      holder: tileHolder,
+    };
+  }
 
   // The live floor's final zone shapes (zonefootprint.js: overlap-trimmed,
   // holes, and each shape's `key` — its index in meta.places, which is the
@@ -424,6 +494,8 @@
   $effect(() => {
     void canvas;
     void radar;
+    void tiles;
+    void tileTick;
     void bw;
     void bh;
     void dpr;
@@ -614,7 +686,11 @@
     // view through the coordinate math itself.
     const v = pz;
     ctx.clearRect(0, 0, bw, bh);
-    if (radar) {
+    const set = tiles && isCurrentSet(tiles) ? tiles : null;
+    if (set) {
+      // The map picture from tiles, on the frozen image space (shownW x shownH).
+      drawSurfaceTiles(ctx, set, tileParams(v, shownW, shownH));
+    } else if (radar) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(radar, v.tx, v.ty, bw * v.z, bh * v.z);
