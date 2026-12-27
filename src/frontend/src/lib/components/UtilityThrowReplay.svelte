@@ -126,7 +126,13 @@
       engine.setLoopEnabled(true);
       engine.seekTick(win.from);
       renderer = createRenderer(canvasEl, { engine, data, players });
-      renderer.setPack(pack ? pack.pack : null, pack ? pack.img : null, pack ? pack.transform : null, pack ? pack.layerImgs : null);
+      renderer.setPack(
+        pack ? pack.pack : null,
+        pack ? pack.img : null,
+        pack ? pack.transform : null,
+        pack ? pack.layerImgs : null,
+        pack ? pack.layerTiles : null,
+      );
       if (icons) renderer.setIcons(icons);
       renderer.setSlotPresence((s) => s === slot);
       renderer.setCameraPresence((s) => s === slot);

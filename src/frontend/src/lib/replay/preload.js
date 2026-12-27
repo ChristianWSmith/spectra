@@ -63,6 +63,9 @@ import { loadWorld } from './world.js';
 import { parsePositions } from './engine.js';
 import { voiceWindowTicks } from './voicewindows.js';
 import { loadMapPack } from '../components/mapxform.js';
+import { loadTileSet } from '../components/radartiles.js';
+import { loadSurfaceTiles, tileSection } from '../components/radarsurface.js';
+import { fitTileParams } from './renderer.js';
 import { parseDoorGeom } from './doors.js';
 import { buildElevation } from './elevation.js';
 import { normTickRate } from '../fmt.js';
@@ -81,7 +84,7 @@ const STAGES = [
   'meta', // getReplayMeta — gates everything (no sidecar → nothing else)
   'match', // the cachedRead primes (voice/sounds)
   'state', // loadState: meta.json + stream fetch + decode + index
-  'pack', // radar meta.json + image decode (determinate: i/N images)
+  'pack', // radar meta.json + the first view's tiles, or the radar images (determinate: i/N)
   'positions', // positions bytes (determinate: vs Content-Length)
   'parse', // parsePositions — CPU, no honest denominator → indeterminate
   'voice', // getVoiceIndex prime (only a match WITH voice reaches it)
@@ -454,7 +457,7 @@ export function dropRejectedReplayPreload(id) {
 // positions, state, pack or world read ever fires for it.
 //   meta       getReplayMeta — the gate itself; a rejection is a hard failure
 //   state      loadState — null when absent/corrupt (fail-soft)
-//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, doors} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null). The learned ELEVATION document deliberately does NOT ride this stage — see startElevation, read fresh on every open
+//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, layerTiles, doors} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null). The learned ELEVATION document deliberately does NOT ride this stage — see startElevation, read fresh on every open
 //   positions  positions fetch + parsePositions — the parsed store, or null
 //   world      loadWorld — after state AND positions; null when gated
 //   events     conn/blind/chat rows — {connRows, blinds, chatLines} or null
@@ -590,6 +593,7 @@ async function assembleBundle(s) {
     packTf: packParts ? packParts.transform : null,
     radarImg: packParts ? packParts.img : null,
     layerImgs: packParts ? packParts.layerImgs : null,
+    layerTiles: packParts ? packParts.layerTiles : null,
     doorGeom: packParts ? packParts.doors : null,
     data,
     world,
@@ -666,7 +670,7 @@ async function fetchPositions(id, entry) {
 // null — the renderer skips that panel's pixels (the grid shows
 // through), never an error.
 async function loadPackStage(map, entry) {
-  const empty = { pack: null, transform: null, img: null, layerImgs: null, doors: null };
+  const empty = { pack: null, transform: null, img: null, layerImgs: null, layerTiles: null, doors: null };
   if (!map) {
     completeStage(entry, 'pack');
     return empty;
@@ -696,35 +700,65 @@ async function loadPackStage(map, entry) {
     completeStage(entry, 'pack');
     return { ...empty, doors: await doorGeomP };
   }
-  const files = [];
-  if (Array.isArray(p.meta.layers) && p.meta.layers.length) {
-    for (const l of p.meta.layers) if (l && l.file) files.push(l.file);
-  } else if (p.meta.radar && p.meta.radar.file) {
-    files.push(p.meta.radar.file);
-  }
-  if (files.length) updateStage(entry, 'pack', { total: files.length, unit: 'images' });
-  let decoded = 0;
-  const imgs = await Promise.all(
-    files.map(async (file) => {
-      const im = new Image();
-      im.src = `${p.base}/${file}`;
-      let out = im;
-      try {
-        await im.decode();
-      } catch {
-        out = null;
-      }
-      decoded++;
-      updateStage(entry, 'pack', { done: decoded });
-      return out;
-    }),
-  );
+  // The layers, in the transform's order (one default layer for a single-layer pack).
+  const layerDefs = Array.isArray(p.transform.layers) && p.transform.layers.length ? p.transform.layers : [null];
+  const sections = layerDefs.map(tileSection);
+  // A layer with a tile set draws from its tiles and never decodes its image. A map
+  // with no tiles answers null for every section, and the images load as before.
+  const sets = await Promise.all(sections.map((sec) => loadTileSet(p.base, sec)));
+  const tiled = [];
+  const imaged = [];
+  sets.forEach((set, i) => (set ? tiled : imaged).push(i));
+  const fileOf = (i) => {
+    if (Array.isArray(p.meta.layers) && p.meta.layers.length) return (p.meta.layers[i] && p.meta.layers[i].file) || null;
+    return i === 0 && p.meta.radar && p.meta.radar.file ? p.meta.radar.file : null;
+  };
+  // A map with tiles waits for the first view's tiles instead of the radar images (which
+  // it does not load at all); the renderer then draws the layers from the same sets.
+  // The tile wait covers the first view: every layer at the fit camera on this window
+  // (the renderer's fit on the stage is near it; a finer level costs only the tiles the
+  // view will not show, and the coarsest levels are always loaded). Tiles that fail count as done.
+  const fit = tiled.length
+    ? fitTileParams(p.transform, globalThis.innerWidth || 1, globalThis.innerHeight || 1, globalThis.devicePixelRatio || 1, {})
+    : null;
+  const total = tiled.length + imaged.filter((i) => fileOf(i)).length;
+  if (total) updateStage(entry, 'pack', { total, unit: tiled.length ? 'layers' : 'images' });
+  let done = 0;
+  const settled = () => {
+    done++;
+    updateStage(entry, 'pack', { done });
+  };
+  const tileP = tiled.map(async (i) => {
+    const set = await loadSurfaceTiles(p.base, sections[i], () => fit[i].params);
+    settled();
+    return set;
+  });
+  const imgP = imaged.map(async (i) => {
+    const file = fileOf(i);
+    if (!file) return null;
+    const im = new Image();
+    im.src = `${p.base}/${file}`;
+    let out = im;
+    try {
+      await im.decode();
+    } catch {
+      out = null;
+    }
+    settled();
+    return out;
+  });
+  const [tileSetsOut, imgsOut] = await Promise.all([Promise.all(tileP), Promise.all(imgP)]);
+  const layerTiles = layerDefs.map(() => null);
+  const layerImgs = layerDefs.map(() => null);
+  tiled.forEach((i, k) => (layerTiles[i] = tileSetsOut[k]));
+  imaged.forEach((i, k) => (layerImgs[i] = imgsOut[k]));
   completeStage(entry, 'pack');
   return {
     pack: p.meta,
     transform: p.transform,
-    img: imgs.length ? imgs[0] : null,
-    layerImgs: imgs,
+    img: layerImgs.length ? layerImgs[0] : null,
+    layerImgs,
+    layerTiles: layerTiles.some(Boolean) ? layerTiles : null,
     doors: await doorGeomP,
   };
 }

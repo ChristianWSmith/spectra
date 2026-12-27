@@ -58,7 +58,7 @@ export function createReplayScene({
         onUserCamera,
         ...rendererOptions,
       });
-      renderer.setPack(inputs.pack, inputs.radarImg, inputs.packTf, inputs.layerImgs);
+      renderer.setPack(inputs.pack, inputs.radarImg, inputs.packTf, inputs.layerImgs, inputs.layerTiles);
       // The map's door geometry and the learned elevation index (fail-soft null).
       renderer.setDoorGeom(inputs.doorGeom);
       renderer.setElevation(inputs.elevation);

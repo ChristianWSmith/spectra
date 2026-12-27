@@ -116,6 +116,7 @@ export function composeRendererInputs(view, overrides = {}) {
     radarImg: v.radarImg,
     packTf: v.packTf,
     layerImgs: v.layerImgs,
+    layerTiles: v.layerTiles,
     doorGeom: v.doorGeom,
     elevation: v.elevation,
     world: v.world,

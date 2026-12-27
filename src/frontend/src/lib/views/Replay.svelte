@@ -532,6 +532,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // to radarImg for panel 0). Plain let, like radarImg: only the
   // renderer reads it.
   let layerImgs = null;
+  // The per-layer tile sets (radartiles.js) parallel to meta.layers, null where a layer
+  // has none (its image draws). Set with layerImgs by the pack stage.
+  let layerTiles = null;
   // The map's door geometry (pack stage — GET /api/doorgeom/<map>,
   // fail-soft null): pushed to the renderer beside the pack in
   // startEngine. Plain let, like radarImg.
@@ -1307,6 +1310,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       radarImg,
       packTf,
       layerImgs,
+      layerTiles,
       doorGeom,
       elevation,
       world,
@@ -3218,6 +3222,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           packTf = p ? p.transform : null;
           radarImg = p ? p.img : null;
           layerImgs = p ? p.layerImgs : null;
+          layerTiles = p ? p.layerTiles : null;
           doorGeom = (p && p.doors) || null;
           maybeStart();
         },
