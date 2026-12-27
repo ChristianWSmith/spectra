@@ -6916,7 +6916,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // by ~1.5 px instead of crossing it.
   const nAbove = nameLabel(mark);
   assert.ok(nAbove, "the ⊥ entity's name label still draws");
-  assert.equal(nAbove.args[2], c().y + 27, '⊥ → the name baseline drops to centre+27 (cy+22 + ELEV_NAME_DROP 5)');
+  assert.ok(
+    Math.abs(nAbove.args[2] - (c().y + dotPx() + 13 + 5)) < 1e-6,
+    '⊥ → the name baseline drops by ELEV_NAME_DROP 5 (dot radius + 13 + 5)',
+  );
   assert.ok(
     nAbove.args[2] - 11 > above.barY + ELEV_W / 2,
     'the dropped label’s text top clears the ⊥ bar’s bottom (≥1.5 px of air)',
@@ -6953,7 +6956,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // even though the T bar itself never reaches the label band.
   const nBelow = nameLabel(mark);
   assert.ok(nBelow, "the T entity's name label still draws");
-  assert.equal(nBelow.args[2], c().y + 27, 'T → same drop: baseline centre+27 (the condition is "mark present")');
+  assert.ok(
+    Math.abs(nBelow.args[2] - (c().y + dotPx() + 13 + 5)) < 1e-6,
+    'T → same drop (the condition is "mark present")',
+  );
 
   // NOT configured → no marks at all (no learned floors, no indicator
   // — also the single-layer default).
@@ -6972,7 +6978,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // (DOT_R 9 → cy+22), exactly where it sat before the name nudge.
   const nNone = nameLabel(mark);
   assert.ok(nNone, 'the name label still draws without an indicator');
-  assert.equal(nNone.args[2], c().y + 22, 'no indicator → the baseline stays centre+22 (unchanged)');
+  assert.ok(
+    Math.abs(nNone.args[2] - (c().y + dotPx() + 13)) < 1e-6,
+    'no indicator → the baseline stays at dot radius + 13 (unchanged)',
+  );
 
   // A STALE top-level `elevation` key (dropped from the contract) is
   // ignored — it must never resurrect per-floor thresholds.
