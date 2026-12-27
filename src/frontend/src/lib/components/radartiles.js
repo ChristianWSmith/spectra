@@ -53,7 +53,8 @@
 //
 // Holders. A view passes view.holder (any object, one per view instance; default
 // a shared holder) so that its pins are its own: two views on one set keep their
-// own tiles pinned, and one view's draw never releases the other's.
+// own tiles pinned, and one view's draw never releases the other's. A holder that
+// stops drawing releases its pins with releaseTiles.
 //
 // Invalidation. invalidateTiles() drops every set and decoded tile, the same
 // signal invalidateRadarImages() carries when an extraction rewrites the pack
@@ -436,6 +437,15 @@ export function invalidateTiles() {
   failed.clear();
   pins.clear();
   held = 0;
+}
+
+// releaseTiles(set, holder) drops the pins a holder's last neededReady or drawTiles
+// left on a set, so the tiles are evictable again. A holder that will not draw again
+// (the pack stage's first-view wait) calls it once its wait has settled.
+export function releaseTiles(set, holder) {
+  if (!set || !holder) return;
+  unpin(set.pinned.get(holder) || []);
+  set.pinned.delete(holder);
 }
 
 // isCurrentSet: a set read after the last invalidateTiles (a stale one draws nothing,

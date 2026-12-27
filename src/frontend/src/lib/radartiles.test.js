@@ -9,6 +9,7 @@ import {
   loadTileSet,
   drawTiles,
   neededReady,
+  releaseTiles,
   tileLevel,
   onTilesChanged,
   invalidateTiles,
@@ -417,6 +418,23 @@ test('pins are per holder: one view never releases another view on the same set'
   const ctx = ctxStub();
   drawTiles(ctx, set, a);
   assert.equal(ctx.calls.length, 4);
+});
+
+test('releaseTiles: a holder that stops drawing lets its tiles be evicted', async () => {
+  reset();
+  const all = [tileUrl(3, '0_0'), tileUrl(3, '1_0')];
+  fakeLoader(all);
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const h = {};
+  const v = { x: 0, y: 0, w: 1024, h: 512, dpr: 1, scale: SCALE, src: { x: 0, y: 0, w: 1024, h: 512 }, holder: h };
+  await neededReady(set, v);
+  drawTiles(ctxStub(), set, v);
+  releaseTiles(set, h);
+  // Nothing pins the two tiles now, so the cap (one tile) evicts one of them at once.
+  setTileCacheBytes(TILE_BYTES);
+  assert.ok(cacheStats().tiles <= 1, `evicted down to the cap, ${cacheStats().tiles} left`);
+  setTileCacheBytes(DEFAULT_CACHE_BYTES);
 });
 
 test.after(() => {

@@ -63,7 +63,7 @@ import { loadWorld } from './world.js';
 import { parsePositions } from './engine.js';
 import { voiceWindowTicks } from './voicewindows.js';
 import { loadMapPack } from '../components/mapxform.js';
-import { loadTileSet } from '../components/radartiles.js';
+import { loadTileSet, releaseTiles } from '../components/radartiles.js';
 import { loadSurfaceTiles, tileSection } from '../components/radarsurface.js';
 import { fitTileParams } from './renderer.js';
 import { parseDoorGeom } from './doors.js';
@@ -718,8 +718,11 @@ async function loadPackStage(map, entry) {
   // The tile wait covers the first view: every layer at the fit camera on this window
   // (the renderer's fit on the stage is near it; a finer level costs only the tiles the
   // view will not show, and the coarsest levels are always loaded). Tiles that fail count as done.
+  // The wait holds its own pins (the holder); they are released once it settles, so the
+  // renderer's draws decide what stays cached.
+  const waitHolder = {};
   const fit = tiled.length
-    ? fitTileParams(p.transform, globalThis.innerWidth || 1, globalThis.innerHeight || 1, globalThis.devicePixelRatio || 1, {})
+    ? fitTileParams(p.transform, globalThis.innerWidth || 1, globalThis.innerHeight || 1, globalThis.devicePixelRatio || 1, waitHolder)
     : null;
   const total = tiled.length + imaged.filter((i) => fileOf(i)).length;
   if (total) updateStage(entry, 'pack', { total, unit: tiled.length ? 'layers' : 'images' });
@@ -730,6 +733,7 @@ async function loadPackStage(map, entry) {
   };
   const tileP = tiled.map(async (i) => {
     const set = await loadSurfaceTiles(p.base, sections[i], () => fit[i].params);
+    releaseTiles(set, waitHolder);
     settled();
     return set;
   });
