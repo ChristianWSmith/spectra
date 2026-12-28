@@ -9,7 +9,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/orthodraw"
 	"github.com/ChristianWSmith/spectra/internal/raster"
@@ -228,8 +230,8 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 		}
 	}
 	for level := 2; len(low) > 0; level++ {
-		for p, im := range low {
-			if err := out.emit(level, p[0], p[1], im); err != nil {
+		for _, p := range sortedKeys(low) {
+			if err := out.emit(level, p[0], p[1], low[p]); err != nil {
 				return nil, err
 			}
 		}
@@ -242,8 +244,45 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	for len(out.have) < levels {
 		out.have = append(out.have, []string{})
 	}
+	for _, list := range out.have {
+		sortTiles(list)
+	}
 	w := int(math.Round(1024 * m.Scale / upp))
 	return &Index{Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: out.have}, nil
+}
+
+// sortedKeys is the keys of low in order of y, then x: map iteration order is random, and the tiles
+// and index.json must come out the same on every run.
+func sortedKeys(low map[[2]int]*image.NRGBA) [][2]int {
+	keys := make([][2]int, 0, len(low))
+	for p := range low {
+		keys = append(keys, p)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i][1] != keys[j][1] {
+			return keys[i][1] < keys[j][1]
+		}
+		return keys[i][0] < keys[j][0]
+	})
+	return keys
+}
+
+// sortTiles orders the "x_y" names of one level by y, then x (numerically, not as text).
+func sortTiles(names []string) {
+	pos := func(s string) (x, y int) {
+		a, b, _ := strings.Cut(s, "_")
+		x, _ = strconv.Atoi(a)
+		y, _ = strconv.Atoi(b)
+		return x, y
+	}
+	sort.Slice(names, func(i, j int) bool {
+		xi, yi := pos(names[i])
+		xj, yj := pos(names[j])
+		if yi != yj {
+			return yi < yj
+		}
+		return xi < xj
+	})
 }
 
 // coarser makes the next level: four tiles of a level are one tile of the level above, halved.
