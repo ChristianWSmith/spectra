@@ -36,6 +36,9 @@ const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom',
+  // The start question before a user-started CS2 read: a live answer from the budget's memory rule,
+  // not a database read, so it is never queued behind the drainer.
+  'lowMemoryWarning',
   // Export session control: create, finish and cancel an export session and its file (commands, like cancelJob).
   'startExport', 'finishExport', 'cancelExport',
   // Two-window export bridge: opens and closes the export window, arms the main-window close guard,

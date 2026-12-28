@@ -1769,6 +1769,11 @@ export function listUserZoneSets() {
 // Radar extraction from the user's local CS2 install (Valve IP stays
 // local — see internal/mappack). Packs load through loadMapPack().
 
+// lowMemoryWarning asks the backend whether a user-started read should ask
+// first (maps among its work and free memory short, by the budget's own rule).
+export function lowMemoryWarning(cs2Dir) {
+  return MapPackService.LowMemoryWarning(cs2Dir || '');
+}
 export function getMapPackStatus() {
   return metricValues.readRecordIn('library', 'GetMapPackStatus', {}, () => MapPackService.GetMapPackStatus());
 }

@@ -156,6 +156,12 @@ export const common = {
   mapPackRetry: 'Retry', // re-runs the CS2 probe after a probe error (not shown for not-found)
   mapPackExtracting: 'Reading CS2 data…', // the read button, busy
   mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
+  // The question before a user-started read when free memory is short (the backend's rule
+  // decides; nothing has started yet). Continue starts the read as usual; Cancel starts nothing.
+  mapPackLowMemoryTitle: 'Low memory',
+  mapPackLowMemoryMessage: 'Spectra may run out of memory. Close other programs first.',
+  mapPackLowMemoryContinue: 'Continue anyway',
+  mapPackLowMemoryCancel: 'Cancel',
   // The CS2 data as one status (Ready, Missing, Reading…) on the screen and in
   // Settings; Outdated on the screen when a pack needs a re-read (stale).
   cs2DataName: 'CS2 data', // the whole set the read produces

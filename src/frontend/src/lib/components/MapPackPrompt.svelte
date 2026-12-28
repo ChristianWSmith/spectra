@@ -26,11 +26,13 @@
     errText,
     onAssetProgress,
     onAssetRun,
+    lowMemoryWarning,
   } from '../services.js';
   import { extractAllAssets, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
@@ -50,6 +52,7 @@
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
+  let confirm; // the low-memory question (ConfirmDialog), asked before a read starts
   let error = $state('');
   // Findings that do not fail the run (an optional map that did not read); each
   // names its map.
@@ -216,13 +219,28 @@
   }
 
   async function accept() {
+    const dir = pickedDir || (status && status.path) || '';
+    // The backend decides whether to ask (maps among the work and free memory
+    // at or below headroom + reserve). Asked before anything is locked or started:
+    // Cancel returns here and nothing runs.
+    const short = await lowMemoryWarning(dir).catch(() => false);
+    if (short) {
+      const go = await confirm?.ask({
+        title: S.common.mapPackLowMemoryTitle,
+        message: S.common.mapPackLowMemoryMessage,
+        confirmLabel: S.common.mapPackLowMemoryContinue,
+        cancelLabel: S.common.mapPackLowMemoryCancel,
+        danger: false,
+      });
+      if (!go) return;
+    }
     busy = true;
     error = '';
     notes = [];
     run = null;
     try {
       const out = await extractAllAssets({
-        dir: pickedDir || (status && status.path) || '',
+        dir,
         onProgress: (snap) => (run = snap),
       });
       // The run is over: clear the read before the probe so the kinds are
@@ -361,6 +379,7 @@
     {/if}
   </div>
 </Dialog>
+<ConfirmDialog bind:this={confirm} />
 
 <style>
   /* The panel element belongs to Dialog.svelte, so the prompt's own size

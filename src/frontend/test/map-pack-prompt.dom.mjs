@@ -132,6 +132,11 @@ export function onAssetRun(cb) {
   };
 }
 export function errText(e) { return String((e && e.message) || e); }
+// The start question (the backend's rule): lowMemory(cs2Dir) answers it per case.
+export async function lowMemoryWarning(cs2Dir) {
+  const s = stub();
+  return s.lowMemory ? !!s.lowMemory(cs2Dir) : false;
+}
 // The map list (MapChoices): the probe is the stub's choices() and a save is
 // recorded in setMapsCalls, then applied to the stub's own selection.
 export async function getMapChoices(cs2Dir) {
@@ -210,6 +215,7 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'../cs2setup.svelte.js'", "'./cs2setup.js'")
   .replace("'./AssetRunList.svelte'", "'./components/AssetRunList.js'")
   .replace("'./ErrorBanner.svelte'", "'./components/ErrorBanner.js'")
+  .replace("'./ConfirmDialog.svelte'", "'./confirm-bundle.js'")
   // plumbing (Strings Stage 3): the prompt imports the strings catalog —
   // resolve it from the real tree.
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
@@ -238,6 +244,14 @@ svelteCompile(
   promptSrc.replace("'./MapChoices.svelte'", "'./mapchoices-bundle.js'"),
   'MapPackPrompt.svelte',
   join(dir, 'mappackprompt-bundle.js'),
+);
+// ConfirmDialog (the low-memory question) rides the same way: its Dialog and strings from the real tree.
+svelteCompile(
+  readFileSync('src/lib/components/ConfirmDialog.svelte', 'utf8')
+    .replace("'./Dialog.svelte'", "'./dialog.js'")
+    .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
+  'ConfirmDialog.svelte',
+  join(dir, 'confirm-bundle.js'),
 );
 svelteCompile(
   readFileSync('test/map-pack-prompt.harness.svelte', 'utf8'),
@@ -843,6 +857,44 @@ await sleep();
 check('S: Escape does not close during that run', open());
 emitRun({ active: false, fraction: 1, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'done', fraction: 1, done: 0, total: 0 }] });
 await sleep();
+
+console.log('T. a user-started read asks first when the backend says memory is short');
+const buttonNamed = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+const questionShown = () => (document.body.textContent || '').includes('Spectra may run out of memory. Close other programs first.');
+const extractCalls = () => globalThis.__extractCalls || 0;
+const readStub = (lowMemory) => {
+  globalThis.__extractCalls = 0;
+  globalThis.__stub = withStatus({ stalePacks: true });
+  globalThis.__stub.lowMemory = lowMemory;
+  globalThis.__stub.extractAll = async () => {
+    globalThis.__extractCalls += 1;
+    globalThis.__stub.status = { ...globalThis.__stub.status, stalePacks: false };
+    return { cs2Dir: '', steps: [] };
+  };
+};
+readStub(() => true);
+await maybePrompt();
+check('T: opens for the stale pack', open());
+click(primary());
+await sleep();
+check('T: the question appears with the two buttons', questionShown() && !!buttonNamed('Continue anyway') && !!buttonNamed('Cancel'));
+check('T: nothing started while the question is up', extractCalls() === 0);
+buttonNamed('Cancel').click();
+await sleep();
+check('T: Cancel starts nothing', extractCalls() === 0);
+check('T: the prompt stays open after Cancel', open());
+click(primary());
+await sleep();
+buttonNamed('Continue anyway').click();
+await sleep(120);
+check('T: Continue starts the read as usual', extractCalls() === 1, String(extractCalls()));
+check('T: closes once the read reads fresh', !open());
+
+readStub(() => false);
+await maybePrompt();
+click(primary());
+await sleep(120);
+check('T: no question when there is enough memory', !questionShown() && extractCalls() === 1, String(extractCalls()));
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;
