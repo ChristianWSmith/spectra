@@ -202,7 +202,7 @@ func TestHeavyMemoryBlockedWaitsAndCounts(t *testing.T) {
 
 	h1 := b.AcquireHeavy("a") // "a" is measured below: reserve 0
 	h1.DoneGrowing()
-	ram.v.Store(DefaultHeadroom + (2 << 30)) // 2 GiB above headroom: under the 3 GiB first-job reserve of "b"
+	ram.v.Store(DefaultHeadroom + FirstJobReserve/2) // above headroom, under the first-job reserve of "b"
 	ch2 := startHeavy(b, "b")
 	waitForParkers(t, b, 1, "heavy job b")
 	if !neverDuring(ch2) {
@@ -211,7 +211,7 @@ func TestHeavyMemoryBlockedWaitsAndCounts(t *testing.T) {
 	if got := b.HoldCount(); got != 1 {
 		t.Fatalf("HoldCount = %d, want 1: a heavy job held by memory is counted", got)
 	}
-	ram.v.Store(DefaultHeadroom + (4 << 30))
+	ram.v.Store(DefaultHeadroom + FirstJobReserve + 1)
 	b.SetHeadroom(DefaultHeadroom) // a re-grant: the gate is evaluated afresh
 	h2, ok := heavyStarted(ch2, arriveTimeout)
 	if !ok || h2 == nil {

@@ -122,7 +122,7 @@ func (s *Scene) renderRows(v View, cut *Cut, f *Frame, shade bool) {
 	}
 	s.over = s.over[:0]
 	for k := range s.setups {
-		s.pass1(&s.setups[k], f, cut, colCut, rowCut, shade)
+		s.pass1(&s.setups[k], v, f, cut, colCut, rowCut, shade)
 	}
 	if shade {
 		s.shadeVisible(v, f)
@@ -193,14 +193,15 @@ func cutIndex(p, org, cell float64, n int) int {
 func (s *Scene) setupFor(t int32, v View) (setup, bool) {
 	g := &s.geo
 	p := g.Pos[9*int(t) : 9*int(t)+9]
-	// relative to the whole picture's origin, then shifted by whole px (exact: see View)
-	c0, r0 := float64(v.Col0), float64(v.Row0)
-	ax := (float64(p[0])-v.X0)/v.Upp - c0
-	ay := (v.Y1-float64(p[1]))/v.Upp - r0
-	bx := (float64(p[3])-v.X0)/v.Upp - c0
-	by := (v.Y1-float64(p[4]))/v.Upp - r0
-	cx := (float64(p[6])-v.X0)/v.Upp - c0
-	cy := (v.Y1-float64(p[7]))/v.Upp - r0
+	// In px of the whole picture, never of the shown part: subtracting Col0 and Row0 here would round
+	// the last bits differently for every block and band, and where two surfaces lie at the same
+	// height that picks another one. bary adds them to the pixel instead, which is exact.
+	ax := (float64(p[0]) - v.X0) / v.Upp
+	ay := (v.Y1 - float64(p[1])) / v.Upp
+	bx := (float64(p[3]) - v.X0) / v.Upp
+	by := (v.Y1 - float64(p[4])) / v.Upp
+	cx := (float64(p[6]) - v.X0) / v.Upp
+	cy := (v.Y1 - float64(p[7])) / v.Upp
 	det := (bx-ax)*(cy-ay) - (cx-ax)*(by-ay)
 	if math.Abs(det) < 1e-9 {
 		return setup{}, false
@@ -235,7 +236,8 @@ func lodOf(d float64, scale float32, top level) float32 {
 	return float32(.5 * math.Log2(d*sc*float64(top.w)*float64(top.h)+1e-20))
 }
 
-// bary gives the barycentric weights of the pixel centre (x, y) in the triangle of su.
+// bary gives the barycentric weights of the pixel centre (x, y), counted in the whole picture, in the
+// triangle of su.
 func (su *setup) bary(x, y int) (u, v, w float64, ok bool) {
 	X := float64(x) + .5 - su.ax
 	Y := float64(y) + .5 - su.ay
@@ -250,19 +252,20 @@ func (su *setup) bary(x, y int) (u, v, w float64, ok bool) {
 // an exact tie the lower triangle index). Alpha tested fragments pass their alpha test here, so the depth
 // they write is the one the research renderer writes. See-through fragments are collected.
 // shade false leaves out the see-through fragments, which only the colours need.
-func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32, shade bool) {
+func (s *Scene) pass1(su *setup, view View, f *Frame, cut *Cut, colCut, rowCut []int32, shade bool) {
 	t := su.t
 	p := s.geo.Pos[9*int(t) : 9*int(t)+9]
 	m := &s.mats[s.geo.Mat[t]]
 	W, H := f.W, f.H
-	xa := int(math.Max(0, math.Ceil(math.Min(su.ax, math.Min(su.bx, su.cx))-.5)))
-	xb := int(math.Min(float64(W-1), math.Floor(math.Max(su.ax, math.Max(su.bx, su.cx))-.5)))
-	ya := int(math.Max(0, math.Ceil(math.Min(su.ay, math.Min(su.by, su.cy))-.5)))
-	yb := int(math.Min(float64(H-1), math.Floor(math.Max(su.ay, math.Max(su.by, su.cy))-.5)))
+	col, line := view.Col0, view.Row0
+	xa := int(math.Max(0, math.Ceil(math.Min(su.ax, math.Min(su.bx, su.cx))-.5)-float64(col)))
+	xb := int(math.Min(float64(W-1), math.Floor(math.Max(su.ax, math.Max(su.bx, su.cx))-.5)-float64(col)))
+	ya := int(math.Max(0, math.Ceil(math.Min(su.ay, math.Min(su.by, su.cy))-.5)-float64(line)))
+	yb := int(math.Min(float64(H-1), math.Floor(math.Max(su.ay, math.Max(su.by, su.cy))-.5)-float64(line)))
 	for y := ya; y <= yb; y++ {
 		row := y * W
 		for x := xa; x <= xb; x++ {
-			u, v, w, ok := su.bary(x, y)
+			u, v, w, ok := su.bary(col+x, line+y)
 			if !ok {
 				continue
 			}
@@ -306,7 +309,7 @@ func (s *Scene) shadeVisible(v View, f *Frame) {
 		}
 		su := &s.setups[s.slot[t]]
 		x, y := i%W, i/W
-		u, vv, w, _ := su.bary(x, y)
+		u, vv, w, _ := su.bary(v.Col0+x, v.Row0+y)
 		c := s.colour(t, su, u, vv, w)
 		o := 4 * i
 		for a := 0; a < 3; a++ {
