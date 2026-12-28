@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -48,10 +47,10 @@ func runExtract(cs2Dir string, maps []string) {
 	}
 	fmt.Printf("extract: maps %s\n", strings.Join(sel.Selected, " "))
 
-	// The CLI draws maps in parallel too (poolSize), so it gets the app's rules:
-	// a budget of the machine's size with the default headroom. A low-memory
-	// start prints the warning and goes on (no question on the command line).
-	b := budget.New(0)
+	// The CLI draws maps in parallel too (poolSize), so it gets the app's budget:
+	// the saved parallel-work size and memory settings (headlessBudget). A
+	// low-memory start prints the warning and goes on (no question on the command line).
+	b := headlessBudget()
 	// The same steps the app runs (cs2extract.go), in the same order. Its
 	// progress goes to stderr (cliProgress).
 	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil)
@@ -114,7 +113,7 @@ func runRender(cs2Dir string, maps []string, detail string) {
 			os.Exit(1)
 		}
 	}
-	b := budget.New(0)
+	b := headlessBudget()
 	if b.MemoryShort(mappack.HeavyKindMapDrawing) {
 		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
 	}

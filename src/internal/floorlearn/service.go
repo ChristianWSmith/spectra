@@ -325,3 +325,14 @@ func frameOf(fr asidecar.Frame) Frame {
 	}
 	return out
 }
+
+// Once runs one scan pass in the caller's goroutine and returns how many
+// matches it scanned. The command line runs it after an import, before it
+// exits; the app uses Start.
+func Once(ctx context.Context, o Options) (int, error) {
+	if o.Poll <= 0 {
+		o.Poll = 500 * time.Millisecond
+	}
+	s := &Service{o: o, kick: make(chan struct{}, 1), done: make(chan struct{})}
+	return s.Pass(ctx)
+}
