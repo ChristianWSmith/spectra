@@ -612,6 +612,7 @@ func main() {
 	analyticsSvc.reconcileBehindAtStartup()
 
 	if err := app.Run(); err != nil {
+		marker.clear() // log.Fatal skips the deferred clear: the run ended on purpose, not in a crash
 		log.Fatal(err)
 	}
 }
