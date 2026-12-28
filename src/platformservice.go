@@ -757,7 +757,7 @@ func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []in
 		return "", fmt.Errorf("a plugin name needs at least 2 letters or digits")
 	}
 
-	man := plugin.Manifest{ID: id, Name: name, Version: version}
+	man := plugin.Manifest{ID: id, Name: name, Version: version, FormatVersion: plugin.ManifestFormatVersion}
 	seenMetrics := map[int64]bool{}
 	for _, mid := range metricIDs {
 		if seenMetrics[mid] {

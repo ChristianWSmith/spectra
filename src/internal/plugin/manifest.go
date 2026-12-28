@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -29,6 +30,17 @@ import (
 
 // ManifestName is the bundle manifest file name.
 const ManifestName = "spectra-plugin.json"
+
+// ErrManifestVersion refuses a bundle of another manifest format. The
+// sentence is shown to the user as written.
+var ErrManifestVersion = errors.New("this plugin was made by a different version of Spectra. Update Spectra to use it.") //nolint:staticcheck // ST1005: user-facing sentence
+
+// ManifestFormatVersion is the spectra-plugin.json format, the manifest's
+// "formatVersion" key. It is 1 at the baseline. Raise it only AFTER the
+// first release, when the manifest's layout changes in a way an older
+// Spectra must refuse. A manifest without the key reads as 1; any other
+// number is refused at install and when an installed bundle is read.
+const ManifestFormatVersion = 1
 
 // slugRe is the plugin-id/title-slug contract (2–40 chars, lowercase
 // letters/digits/hyphen).
@@ -99,17 +111,18 @@ type ZoneSetDef struct {
 }
 
 type Manifest struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Version     string            `json:"version"`
-	Author      string            `json:"author,omitempty"`
-	Description string            `json:"description,omitempty"`
-	Hash        string            `json:"hash,omitempty"`
-	Metrics     []MetricDef       `json:"metrics,omitempty"`
-	ReportTpls  []ReportTemplate  `json:"reportTpls,omitempty"`
-	Components  []ComponentDef    `json:"components,omitempty"`
-	ZoneSets    []ZoneSetDef      `json:"zoneSets,omitempty"`
-	Extra       map[string]string `json:"extra,omitempty"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	Version       string            `json:"version"`
+	FormatVersion int               `json:"formatVersion"`
+	Author        string            `json:"author,omitempty"`
+	Description   string            `json:"description,omitempty"`
+	Hash          string            `json:"hash,omitempty"`
+	Metrics       []MetricDef       `json:"metrics,omitempty"`
+	ReportTpls    []ReportTemplate  `json:"reportTpls,omitempty"`
+	Components    []ComponentDef    `json:"components,omitempty"`
+	ZoneSets      []ZoneSetDef      `json:"zoneSets,omitempty"`
+	Extra         map[string]string `json:"extra,omitempty"`
 }
 
 // ValidateManifest parses + validates one spectra-plugin.json payload.
@@ -133,10 +146,20 @@ func ValidateManifest(data []byte) (Manifest, error) {
 			}
 		}
 	}
+	// The format version is checked before any other field: another
+	// number is a bundle this Spectra does not read, refused here, never
+	// misread and never deleted (the installed copy is kept as it is).
+	formatVersion := ManifestFormatVersion
+	if rawFV, ok := raw["formatVersion"]; ok {
+		if err := json.Unmarshal(rawFV, &formatVersion); err != nil || formatVersion != ManifestFormatVersion {
+			return Manifest{}, ErrManifestVersion
+		}
+	}
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		return Manifest{}, fmt.Errorf("couldn't read the plugin manifest: %w", err)
 	}
+	m.FormatVersion = formatVersion
 	if !slugRe.MatchString(m.ID) {
 		return Manifest{}, fmt.Errorf("plugin id %q must match %s", m.ID, slugRe.String())
 	}
