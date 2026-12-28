@@ -20,6 +20,7 @@
 // canvas, the bindings) lives in the callers.
 
 import { runExport, planExport } from './exportDriver.js';
+import { forgetFailedTiles } from '../components/radartiles.js';
 import { createExportClock } from './exportClock.js';
 import { createReplayScene } from './scene.js';
 import { createExportAudio } from './exportAudio.js';
@@ -460,6 +461,8 @@ export async function runVideoExport({
       prepareFrame: (tick) => started.renderer.prepareFrame(tick),
       renderFrame: (tick) => (hudFor ? started.renderer.renderFrame(tick, hudFor(tick)) : started.renderer.renderFrame(tick)),
     };
+    // A new export may try the tiles that failed for good in an earlier one once more.
+    forgetFailedTiles();
     const out = await runExport({
       settings: {
         ...driverSettings,
@@ -478,7 +481,7 @@ export async function runVideoExport({
       onProgress,
       ...(sinkFactory ? { sinkFactory } : {}),
     });
-    return { state: out.state, result: out.result, iconFallbacks };
+    return { state: out.state, result: out.result, iconFallbacks, degraded: !!out.degraded };
   } finally {
     if (scene) scene.destroy();
   }

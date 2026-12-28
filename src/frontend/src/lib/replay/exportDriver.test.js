@@ -468,3 +468,49 @@ test('a non-mp4 destination is refused before any sink is made or session starts
     assert.equal(log.ticks.length, 0, `${dest}: no frame is rendered`);
   }
 });
+
+test('a cancel ends a tile wait in progress, at once', async () => {
+  const log = newLog();
+  const ctl = new AbortController();
+  const { scene } = makeScene(log, {
+    onFrame: (n) => {
+      if (n === 2) setTimeout(() => ctl.abort(), 20);
+    },
+  });
+  // From the fourth frame on, its tiles never settle.
+  scene.renderer.prepareFrame = () => ({
+    tilesReady: log.ticks.length >= 3 ? new Promise(() => {}) : Promise.resolve({ failed: 0 }),
+  });
+  const started = Date.now();
+  const out = await runExport({
+    settings: BASE,
+    scene,
+    transport: fakeTransport(log),
+    dest: '/d.mp4',
+    sinkFactory: fakeSinkFactory(log),
+    signal: ctl.signal,
+  });
+  assert.deepEqual(out, { state: 'cancelled' });
+  assert.ok(Date.now() - started < 2000, 'the wait ended with the cancel');
+  assert.deepEqual(log.cancels, ['s1']);
+  assert.equal(log.ticks.length, 3);
+});
+
+test('a frame whose tiles failed for good marks the export degraded, and a clean one does not', async () => {
+  const run = async (failed) => {
+    const log = newLog();
+    const { scene } = makeScene(log);
+    scene.renderer.prepareFrame = () => ({ tilesReady: Promise.resolve({ failed }) });
+    return runExport({
+      settings: BASE,
+      scene,
+      transport: fakeTransport(log),
+      dest: '/d.mp4',
+      sinkFactory: fakeSinkFactory(log),
+    });
+  };
+  assert.equal((await run(0)).degraded, false);
+  const out = await run(2);
+  assert.equal(out.state, 'done');
+  assert.equal(out.degraded, true);
+});

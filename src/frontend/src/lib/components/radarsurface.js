@@ -17,7 +17,7 @@
 //
 // Run the tests: node --test src/lib/radarsurface.test.js (from frontend/)
 
-import { loadTileSet, drawTiles, neededReady } from './radartiles.js';
+import { loadTileSet, drawTiles, neededReady, viewSharp } from './radartiles.js';
 
 // The tile section of a map layer: its verticalsections name ("default" for the main
 // level, "lower" for an overview section). A pack without layers has one level,
@@ -64,10 +64,22 @@ export function drawSurfaceTiles(ctx, set, params) {
   return drawTiles(ctx, set, view);
 }
 
-// settleSurfaceTiles resolves once the tiles of params' view are ready (or failed). The
-// Save path awaits it, so the saved picture is the sharp one, not a coarser fallback.
-export function settleSurfaceTiles(set, params) {
-  return neededReady(set, tileView(params));
+// settleSurfaceTiles resolves once the tiles of params' view are ready (or failed), and
+// once paint() has drawn the canvas with them. The Save path awaits it, so the saved
+// picture is the sharp one. paint is the view's synchronous draw: a repaint is scheduled
+// (rAF) and would land after the Save, and onTilesChanged is itself deferred, so the
+// settle draws now.
+// paramsOf is read at each pass (the view may have moved while the tiles loaded): after the
+// paint, the painted view is checked, and the wait starts again until it is sharp. A limit
+// (SETTLE_PASSES) bounds it, so a view that keeps moving cannot hold a Save for ever.
+const SETTLE_PASSES = 4;
+export async function settleSurfaceTiles(set, paramsOf, paint) {
+  for (let pass = 0; pass < SETTLE_PASSES; pass++) {
+    await neededReady(set, tileView(paramsOf()));
+    if (paint) paint();
+    const now = tileView(paramsOf());
+    if (!now || viewSharp(set, now)) return;
+  }
 }
 
 // loadSurfaceTiles resolves the tile set of base/section once it has answered and the

@@ -49,6 +49,26 @@ function throwIfAborted(signal) {
   if (signal && signal.aborted) throw abortError();
 }
 
+// untilAborted(promise, signal): the promise, or the abort error as soon as signal aborts,
+// so a cancel ends a tile wait in progress rather than after it.
+function untilAborted(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
 // planExport(settings) — the plan the driver renders. Exported so the host can
 // build the virtual clock from the same schedule (createExportClock(plan)).
 export function planExport(settings) {
@@ -201,6 +221,7 @@ export async function runExport({
     throwIfAborted(signal);
 
     sessionId = await transport.start(dest);
+    let degradedFrames = 0;
 
     for (let i = 0; i < frameCount; i++) {
       throwIfAborted(signal);
@@ -208,7 +229,10 @@ export async function runExport({
       // The camera of this frame is known before its tiles are chosen: the frame waits for
       // exactly the tiles it draws (exact, no coarser fallback), so every run is identical.
       const frame = scene.renderer.prepareFrame(tick);
-      await frame.tilesReady;
+      // tilesReady resolves { failed } (tiles that failed for good, drawn from a coarser
+      // stand-in); the export finishes and says so once.
+      const ready = await untilAborted(Promise.resolve(frame.tilesReady), signal);
+      if (ready && ready.failed > 0) degradedFrames += 1;
       throwIfAborted(signal);
       scene.renderer.renderFrame(tick);
       await sink.submitVideo(scene.canvas, Math.round(frameTimeMs(i, fps) * 1000), i % keyEvery === 0, signal);
@@ -227,7 +251,7 @@ export async function runExport({
 
     const result = await transport.finish(sessionId, dest);
     sessionId = null;
-    return { state: 'done', result };
+    return { state: 'done', result, degraded: degradedFrames > 0 };
   } catch (err) {
     if (sink) {
       try {

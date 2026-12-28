@@ -82,7 +82,7 @@
   const resultText = $derived.by(() => {
     switch (job.status) {
       case 'done':
-        return S.fill(S.exportVideo.jobDone, { path: job.dest });
+        return S.fill(S.exportVideo.jobDone, { path: job.dest }) + (job.notice ? ` ${job.notice}` : '');
       case 'cancelled':
         return S.exportVideo.jobCancelled;
       case 'error':

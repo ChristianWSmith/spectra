@@ -43,42 +43,70 @@ func Disc(r int) Kernel {
 
 // Dilate sets dst to the binary dilation of src by k. Pixels outside the grid count as clear,
 // the OpenCV default border for dilation. dst is reused when it has src's size and must not
-// alias src. Each row of the kernel costs one pass over the image, with the window count taken
-// from a prefix sum, so the cost does not grow with the kernel width.
+// alias src. Work is per destination row: the runs of set pixels of each source row the kernel reaches,
+// widened, in a difference array, so the cost does not grow with the kernel width.
 func Dilate(src Grid[bool], k Kernel, dst Grid[bool]) Grid[bool] {
 	dst = Same(dst, src.W, src.H)
 	clear(dst.Pix)
 	w, h := src.W, src.H
-	prefix := make([]int32, w+1)
-	for sy := 0; sy < h; sy++ {
-		srow := src.Row(sy)
+	runs, first := setRuns(src)
+	diff := make([]int32, w+1)
+	for y := 0; y < h; y++ {
+		// Destination row y takes, from source row y+dy, every run widened by the kernel's half width
+		// of that row. The widened runs are counted in a difference array, so a row costs O(w) plus
+		// O(runs) for each kernel row, whatever the kernel width.
+		clear(diff)
 		any := false
-		for x, on := range srow {
-			prefix[x+1] = prefix[x]
-			if on {
-				prefix[x+1]++
-				any = true
+		for dy := -k.R; dy <= k.R; dy++ {
+			sy := y + dy
+			if sy < 0 || sy >= h {
+				continue
+			}
+			hw := k.Half[dy+k.R]
+			for r := first[sy]; r < first[sy+1]; r += 2 {
+				lo := max(0, int(runs[r])-hw)
+				hi := min(w, int(runs[r+1])+hw)
+				if lo < hi {
+					diff[lo]++
+					diff[hi]--
+					any = true
+				}
 			}
 		}
 		if !any {
 			continue
 		}
-		for dy := -k.R; dy <= k.R; dy++ {
-			y := sy - dy
-			if y < 0 || y >= h {
-				continue
-			}
-			hw := k.Half[dy+k.R]
-			drow := dst.Row(y)
-			for x := 0; x < w; x++ {
-				lo, hi := max(0, x-hw), min(w, x+hw+1)
-				if prefix[hi] > prefix[lo] {
-					drow[x] = true
-				}
-			}
+		drow := dst.Row(y)
+		var c int32
+		for x := 0; x < w; x++ {
+			c += diff[x]
+			drow[x] = c > 0
 		}
 	}
 	return dst
+}
+
+// setRuns lists the runs of set pixels of each row as pairs of (first pixel, end pixel exclusive) in
+// one slice. Row y's pairs are runs[first[y]:first[y+1]].
+func setRuns(src Grid[bool]) (runs []int32, first []int) {
+	first = make([]int, src.H+1)
+	for y := 0; y < src.H; y++ {
+		first[y] = len(runs)
+		row := src.Row(y)
+		for x := 0; x < len(row); {
+			if !row[x] {
+				x++
+				continue
+			}
+			a := x
+			for x < len(row) && row[x] {
+				x++
+			}
+			runs = append(runs, int32(a), int32(x))
+		}
+	}
+	first[src.H] = len(runs)
+	return runs, first
 }
 
 // Erode sets dst to the binary erosion of src by k. Pixels outside the grid count as set, the

@@ -19,14 +19,27 @@ import { downloadCanvasPNG } from '../download.js';
 // surface of its own. The callback is view-owned, the same pattern as
 // onRound/onSkipFreeze: this module stays the key OWNER, never the owner
 // of the status area.
-export function snapshot(canvas, matchId, tick, onResult) {
-  downloadCanvasPNG(canvas, `replay-${matchId}-${tick}.png`).then(
-    () => onResult?.(null),
-    (e) => {
-      if (onResult) onResult(e);
-      else console.error('snapshot save failed:', e);
-    },
-  );
+//
+// renderer (optional): when the frame on screen is already sharp, its canvas is copied at
+// once (renderer.sharpSnapshot) and saved with the tick it shows. Otherwise the save waits for
+// the first paint whose own tiles are sharp (renderer.settleSnapshot), and takes the canvas then.
+// The file is named for the tick of the picture, so the two always match.
+export function snapshot(canvas, matchId, tick, onResult, renderer) {
+  const sharp = renderer && renderer.sharpSnapshot ? renderer.sharpSnapshot() : null;
+  let ready;
+  if (sharp) ready = Promise.resolve(sharp);
+  else if (renderer && renderer.settleSnapshot) {
+    ready = renderer.settleSnapshot().then((t) => ({ canvas, tick: t }));
+  } else ready = Promise.resolve({ canvas, tick });
+  ready
+    .then(({ canvas: pic, tick: t }) => downloadCanvasPNG(pic, `replay-${matchId}-${t ?? tick}.png`))
+    .then(
+      () => onResult?.(null),
+      (e) => {
+        if (onResult) onResult(e);
+        else console.error('snapshot save failed:', e);
+      },
+    );
 }
 
 // REPEATABLE — the keys whose auto-repeat is welcome: frame stepping and
@@ -147,7 +160,7 @@ export function attachReplayInput({
         break;
       case 's':
       case 'S':
-        snapshot(canvas, matchId, engine.state.tick, onSnapshotResult);
+        snapshot(canvas, matchId, engine.state.tick, onSnapshotResult, renderer);
         break;
       default: {
         // Player slots: 1-9 are slots 0-8, 0 is slot 10 (only in a

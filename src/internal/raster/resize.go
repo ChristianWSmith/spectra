@@ -33,6 +33,12 @@ func makeAreaWeights(src, dst int) areaWeights {
 // for integer and general factors). Upscaling is not supported: dw, dh must not exceed w, h.
 // dst is reused when it has room and must not alias src.
 func AreaResize(src []float32, w, h, ch, dw, dh int, dst []float32) []float32 {
+	return AreaResizeWith(src, w, h, ch, dw, dh, dst, nil)
+}
+
+// AreaResizeWith is AreaResize with its horizontal scratch given: mid is reused when it has room
+// (dw*h*ch). It is not read before it is written.
+func AreaResizeWith(src []float32, w, h, ch, dw, dh int, dst, mid []float32) []float32 {
 	if dw > w || dh > h {
 		panic("raster: AreaResize only downscales")
 	}
@@ -43,7 +49,7 @@ func AreaResize(src []float32, w, h, ch, dw, dh int, dst []float32) []float32 {
 	wx := makeAreaWeights(w, dw)
 	wy := makeAreaWeights(h, dh)
 	// Horizontal pass into a dh-row scratch of h rows, then vertical; both keep channels.
-	mid := make([]float32, dw*h*ch)
+	mid = fitF32(mid, dw*h*ch)
 	for y := 0; y < h; y++ {
 		row := src[y*w*ch : (y+1)*w*ch]
 		out := mid[y*dw*ch : (y+1)*dw*ch]
@@ -111,17 +117,34 @@ func Remap(src Grid[float32], mapX, mapY []float32, dw, dh int, dst []float32) [
 		dst = make([]float32, dw*dh)
 	}
 	dst = dst[:dw*dh]
-	w, h := src.W, src.H
 	for i := range dst {
-		x := float64(mapX[i])
-		y := float64(mapY[i])
-		x0, y0 := math.Floor(x), math.Floor(y)
-		fx, fy := float32(x-x0), float32(y-y0)
-		xa, ya := clamp(int(x0), 0, w-1), clamp(int(y0), 0, h-1)
-		xb, yb := clamp(int(x0)+1, 0, w-1), clamp(int(y0)+1, 0, h-1)
-		top := src.Pix[ya*w+xa]*(1-fx) + src.Pix[ya*w+xb]*fx
-		bot := src.Pix[yb*w+xa]*(1-fx) + src.Pix[yb*w+xb]*fx
-		dst[i] = top*(1-fy) + bot*fy
+		dst[i] = remapAt(src, float64(mapX[i]), float64(mapY[i]))
 	}
 	return dst
+}
+
+// RemapRow is Remap for one row of a map whose y is the same for every px: mapX holds the x of
+// every px of the row and mapY the one y. dst is len(mapX) values (allocated when cap is short).
+// It gives the same bits as Remap on the full maps, without the maps being whole arrays.
+func RemapRow(src Grid[float32], mapX []float32, mapY float32, dst []float32) []float32 {
+	if cap(dst) < len(mapX) {
+		dst = make([]float32, len(mapX))
+	}
+	dst = dst[:len(mapX)]
+	for i := range dst {
+		dst[i] = remapAt(src, float64(mapX[i]), float64(mapY))
+	}
+	return dst
+}
+
+// remapAt is the bilinear sample of Remap at (x, y).
+func remapAt(src Grid[float32], x, y float64) float32 {
+	w, h := src.W, src.H
+	x0, y0 := math.Floor(x), math.Floor(y)
+	fx, fy := float32(x-x0), float32(y-y0)
+	xa, ya := clamp(int(x0), 0, w-1), clamp(int(y0), 0, h-1)
+	xb, yb := clamp(int(x0)+1, 0, w-1), clamp(int(y0)+1, 0, h-1)
+	top := src.Pix[ya*w+xa]*(1-fx) + src.Pix[ya*w+xb]*fx
+	bot := src.Pix[yb*w+xa]*(1-fx) + src.Pix[yb*w+xb]*fx
+	return top*(1-fy) + bot*fy
 }

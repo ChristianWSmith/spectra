@@ -1,4 +1,5 @@
-// Radar tile reader (components/radartiles.js): level choice, the visible tile
+// Radar tile reader (components/radartiles.js): level choice, the layers rule between levels (a coarse
+// tile holds until its wanted group is ready; a fine tile holds until its coarse one is decoded), the visible tile
 // range at the borders, the coarser fallback, no seams between neighbours,
 // the LRU cap with pinning, neededReady, invalidation and the 404 answer.
 // Run: node --test src/lib/radartiles.test.js (from frontend/)
@@ -9,6 +10,8 @@ import {
   loadTileSet,
   drawTiles,
   neededReady,
+  exactTilesReady,
+  forgetFailedTiles,
   releaseTiles,
   tileLevel,
   onTilesChanged,
@@ -452,4 +455,449 @@ test('an index that is not JSON answers null, not an error', async () => {
     globalThis.fetch = prev;
     invalidateTiles();
   }
+});
+
+// The draw calls view.exact made before the layers rule (recorded at c17a981f).
+const EXACT_EXPECTED = [[["/api/mappack/de_dust2/tiles/default/3/0_0.webp",0,0,512,512,0,0,512,512],["/api/mappack/de_dust2/tiles/default/3/1_0.webp",0,0,512,512,512,0,512,512],["/api/mappack/de_dust2/tiles/default/3/0_1.webp",0,0,512,512,0,512,512,512]],[["/api/mappack/de_dust2/tiles/default/3/0_0.webp",0,0,512,512,10,0,365,365],["/api/mappack/de_dust2/tiles/default/3/1_0.webp",0,0,512,512,375,0,365,365],["/api/mappack/de_dust2/tiles/default/3/0_1.webp",0,0,512,512,10,365,365,365]],[["/api/mappack/de_dust2/tiles/default/3/1_0.webp",0,0,512,512,-488,0,512,512]],[]];
+
+// ---- Layers between levels (see the Drawing note in radartiles.js) ----
+// A view that draws the whole 1024 frame at level L: scale 2^L * upp, so a level-L
+// tile is 512 frame px and the frame is a 2 x 2 grid of wanted tiles at any level.
+function viewAt(L, extra = {}) {
+  return { x: 0, y: 0, w: 1024, h: 1024, dpr: 1, scale: 2 ** L * UPP, ...extra };
+}
+
+// Shorthand: a fake loader whose loads the test finishes one by one, plus the set.
+async function levelSet(have, ready = []) {
+  const list = [];
+  for (let l = 0; l < 7; l++) list.push(have[l] || []);
+  stubFetch({ [INDEX]: { tile: TILE, upp: UPP, width: 13312, height: 13312, levels: 7, have: list } });
+  const ld = fakeLoader(ready.map((k) => tileUrl(k[0], k[1])));
+  const set = await loadTileSet(BASE, 'default');
+  await tick();
+  return { set, ld };
+}
+
+const urlsOf = (ctx) => ctx.calls.map((c) => c.url.split('/tiles/default/')[1]);
+
+// The device rects drawn: [x0, y0, x1, y1] per call (drawImage's destination).
+function rectsOf(ctx) {
+  return ctx.calls.map((c) => {
+    const [dx, dy, dw, dh] = c.args.slice(4);
+    return [dx, dy, dx + dw, dy + dh];
+  });
+}
+
+function overlaps(a, b) {
+  return a[0] < b[2] - 1e-9 && b[0] < a[2] - 1e-9 && a[1] < b[3] - 1e-9 && b[1] < a[3] - 1e-9;
+}
+
+test('zoom in: a coarse tile stays until all 4 wanted tiles are decoded, then switches at once', async () => {
+  reset();
+  const { set, ld } = await levelSet(
+    { 4: ['0_0'], 3: ['0_0', '1_0', '0_1', '1_1'] },
+    [[4, '0_0'], [3, '0_0'], [3, '1_0'], [3, '0_1']],
+  );
+  const ctx0 = ctxStub();
+  drawTiles(ctx0, set, viewAt(4));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(4)); // the frame now shows 4/0_0
+  const ctx1 = ctxStub();
+  drawTiles(ctx1, set, viewAt(3));
+  // Three of four are ready: all four areas still show the level-4 tile (one source each).
+  assert.deepEqual(new Set(urlsOf(ctx1)), new Set(['4/0_0.webp']));
+  assert.equal(ctx1.calls.length, 4);
+  ld.release(tileUrl(3, '1_1'));
+  await tick();
+  const ctx2 = ctxStub();
+  drawTiles(ctx2, set, viewAt(3));
+  assert.equal(ctx2.calls.length, 4);
+  assert.ok(urlsOf(ctx2).every((u) => u.startsWith('3/')), urlsOf(ctx2).join(' '));
+});
+
+test('zoom in over two levels: the coarse tile holds until the whole group is decoded', async () => {
+  reset();
+  const { set, ld } = await levelSet(
+    { 5: ['0_0'], 3: ['0_0', '1_0', '0_1', '1_1'] },
+    [[5, '0_0'], [3, '0_0'], [3, '1_0'], [3, '0_1']],
+  );
+  drawTiles(ctxStub(), set, viewAt(5));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(5));
+  const held = ctxStub();
+  drawTiles(held, set, viewAt(3));
+  assert.ok(urlsOf(held).every((u) => u === '5/0_0.webp'), urlsOf(held).join(' '));
+  ld.release(tileUrl(3, '1_1'));
+  await tick();
+  const sharp = ctxStub();
+  drawTiles(sharp, set, viewAt(3));
+  assert.ok(urlsOf(sharp).every((u) => u.startsWith('3/')));
+});
+
+test('zoom out: the finer tiles on screen stay until the coarse tile is decoded, then it replaces them', async () => {
+  reset();
+  // Zoom out from level 3 to 5: the frame's visible part is a quarter of tile (5, 0, 0).
+  const { set, ld } = await levelSet(
+    { 3: ['0_0', '1_0', '0_1', '1_1'], 5: ['0_0', '1_0', '0_1', '1_1'] },
+    [[3, '0_0'], [3, '1_0'], [3, '0_1'], [3, '1_1']],
+  );
+  drawTiles(ctxStub(), set, viewAt(3));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(3));
+  const waiting = ctxStub();
+  drawTiles(waiting, set, viewAt(5));
+  assert.ok(waiting.calls.length > 0);
+  assert.ok(urlsOf(waiting).every((u) => u.startsWith('3/')), urlsOf(waiting).join(' '));
+  ld.release(tileUrl(5, '0_0'));
+  await tick();
+  const coarse = ctxStub();
+  drawTiles(coarse, set, viewAt(5));
+  assert.ok(urlsOf(coarse).some((u) => u === '5/0_0.webp'));
+  assert.ok(!urlsOf(coarse).some((u) => u.startsWith('3/')));
+});
+
+test('zoom out where the finer tiles cover only part: the rest comes from the nearest coarser tile, no overlap', async () => {
+  reset();
+  const all = ['0_0', '1_0', '0_1', '1_1'];
+  const have = { 3: all, 4: all, 5: all, 6: ['0_0'] };
+  const { set, ld } = await levelSet(have, [[3, '0_0'], [3, '1_0'], [3, '0_1'], [3, '1_1'], [6, '0_0']]);
+  drawTiles(ctxStub(), set, viewAt(3));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(3));
+  const ctx = ctxStub();
+  drawTiles(ctx, set, viewAt(5));
+  const rects = rectsOf(ctx);
+  // The level-5 tile 0_0 is covered by its level-3 pieces in its top-left quarter and by level-6 pieces elsewhere.
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) assert.ok(!overlaps(rects[i], rects[j]), `overlap ${i} ${j}`);
+  }
+  const area = rects.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0);
+  assert.equal(area, 1024 * 1024, 'the whole frame is covered once');
+  assert.ok(urlsOf(ctx).some((u) => u.startsWith('3/')));
+  assert.ok(urlsOf(ctx).some((u) => u.startsWith('6/')));
+  void ld;
+});
+
+test('pan at a steady zoom: a sharp tile never goes back when a neighbour comes into view', async () => {
+  reset();
+  const { set, ld } = await levelSet(
+    { 3: ['0_0', '1_0', '2_0'], 5: ['0_0'] },
+    [[5, '0_0'], [3, '0_0'], [3, '1_0']],
+  );
+  drawTiles(ctxStub(), set, viewAt(3));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(3));
+  // Frame x 512..1536 shows tiles 1 (sharp) and 2 (not loaded): 2 shows the level-5 stand-in.
+  const panned = ctxStub();
+  drawTiles(panned, set, viewAt(3, { src: { x: 512, y: 0, w: 1024, h: 1024 } }));
+  assert.ok(urlsOf(panned).includes('3/1_0.webp'), 'the sharp tile stays sharp');
+  assert.ok(urlsOf(panned).includes('5/0_0.webp'), 'the loading neighbour shows its coarse stand-in');
+  ld.release(tileUrl(3, '2_0'));
+  await tick();
+  const sharp = ctxStub();
+  drawTiles(sharp, set, viewAt(3, { src: { x: 512, y: 0, w: 1024, h: 1024 } }));
+  assert.ok(urlsOf(sharp).includes('3/2_0.webp'));
+  assert.ok(!urlsOf(sharp).includes('5/0_0.webp'));
+});
+
+test('missing tiles are transparent and ready; a failed tile keeps only its own coarse picture', async () => {
+  reset();
+  const { set } = await levelSet({ 3: ['0_0', '1_0', '1_1'], 4: ['0_0'] }, [[4, '0_0'], [3, '0_0'], [3, '1_1']]);
+  drawTiles(ctxStub(), set, viewAt(4));
+  await tick();
+  // 0_1 is missing from the pyramid, so the group does not wait for it.
+  drawTiles(ctxStub(), set, viewAt(3));
+  await tick();
+  const ctx = ctxStub();
+  drawTiles(ctx, set, viewAt(3));
+  assert.ok(!urlsOf(ctx).includes('3/0_1.webp'), 'a missing tile draws nothing');
+  assert.equal(ctx.calls.length, 3, 'the three present tiles draw, the missing one stays empty');
+});
+
+test('a failed tile does not hold its group for ever', async () => {
+  reset();
+  const have = { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] };
+  const list = [];
+  for (let l = 0; l < 7; l++) list.push(have[l] || []);
+  stubFetch({ [INDEX]: { tile: TILE, upp: UPP, width: 13312, height: 13312, levels: 7, have: list } });
+  const set = await loadTileSet(BASE, 'default');
+  const ready = new Set([tileUrl(4, '0_0'), tileUrl(3, '0_0'), tileUrl(3, '1_0'), tileUrl(3, '0_1')]);
+  setTileImageLoader((url) => (ready.has(url) ? Promise.resolve({ url, width: TILE, height: TILE }) : Promise.reject(new Error('x'))));
+  drawTiles(ctxStub(), set, viewAt(4));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(3));
+  await tick();
+  await tick();
+  const ctx = ctxStub();
+  drawTiles(ctx, set, viewAt(3));
+  // The failed 1_1 keeps the level-4 picture in its own area; the others are sharp.
+  assert.ok(urlsOf(ctx).includes('4/0_0.webp'));
+  assert.equal(ctx.calls.filter((c) => c.url.includes('/3/')).length, 3);
+});
+
+test('quick reversal mid-loading shows the best thing on screen and loads the wanted tiles', async () => {
+  reset();
+  const { set, ld } = await levelSet({ 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] }, [[4, '0_0']]);
+  drawTiles(ctxStub(), set, viewAt(4));
+  await tick();
+  drawTiles(ctxStub(), set, viewAt(3));
+  drawTiles(ctxStub(), set, viewAt(4));
+  const ctx = ctxStub();
+  drawTiles(ctx, set, viewAt(4));
+  assert.equal(ctx.calls.length, 1);
+  assert.ok(urlsOf(ctx)[0] === '4/0_0.webp');
+  assert.ok(ld.requested.includes(tileUrl(3, '0_0')));
+});
+
+test('two holders on one set keep their own pictures', async () => {
+  reset();
+  const { set } = await levelSet({ 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] }, [[4, '0_0'], [3, '0_0'], [3, '1_0'], [3, '0_1']]);
+  drawTiles(ctxStub(), set, viewAt(4));
+  await tick();
+  const a = { ...viewAt(3), holder: {} };
+  const b = { ...viewAt(3), holder: {} };
+  drawTiles(ctxStub(), set, a); // A shows the level-4 tile over its whole group (1_1 still loading)
+  await tick();
+  const ca = ctxStub();
+  drawTiles(ca, set, a);
+  assert.deepEqual(urlsOf(ca), ['4/0_0.webp', '4/0_0.webp', '4/0_0.webp', '4/0_0.webp']);
+  // B has no picture of its own: its three decoded tiles are sharp, only 1_1 falls back.
+  const cb = ctxStub();
+  drawTiles(cb, set, b);
+  assert.equal(urlsOf(cb).filter((u) => u.startsWith('3/')).length, 3);
+  assert.equal(urlsOf(cb).filter((u) => u === '4/0_0.webp').length, 1);
+});
+
+test('two sets do not share their picture memory', async () => {
+  reset();
+  const upper = `${BASE}/tiles/upper/index.json`;
+  const list = [];
+  for (let l = 0; l < 7; l++) list.push(l === 4 ? ['0_0'] : l === 3 ? ['0_0'] : []);
+  stubFetch({
+    [INDEX]: { tile: TILE, upp: UPP, width: 13312, height: 13312, levels: 7, have: list },
+    [upper]: { tile: TILE, upp: UPP, width: 13312, height: 13312, levels: 7, have: list },
+  });
+  const ld = fakeLoader([tileUrl(4, '0_0')]);
+  const a = await loadTileSet(BASE, 'default');
+  const b = await loadTileSet(BASE, 'upper');
+  await tick();
+  const h = {};
+  drawTiles(ctxStub(), a, { ...viewAt(4), holder: h });
+  await tick();
+  // The upper set has its own tiles: the holder's memory on the default set draws nothing there.
+  const ctx = ctxStub();
+  drawTiles(ctx, b, { ...viewAt(3), holder: h });
+  assert.equal(ctx.calls.length, 0);
+  void ld;
+});
+
+test('releaseTiles clears a holder memory', async () => {
+  reset();
+  const { set } = await levelSet({ 3: ['0_0'], 4: ['0_0'] }, [[4, '0_0'], [3, '0_0']]);
+  const h = {};
+  drawTiles(ctxStub(), set, { ...viewAt(4), holder: h });
+  await tick();
+  releaseTiles(set, h);
+  assert.equal(set.pinned.get(h), undefined);
+  // The first wanted draw requests 3/0_0 and shows the stand-in; once loaded, it is sharp.
+  drawTiles(ctxStub(), set, { ...viewAt(3), holder: h });
+  await tick();
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...viewAt(3), holder: h });
+  assert.deepEqual(urlsOf(ctx), ['3/0_0.webp']);
+});
+
+test('exact draws are unchanged: the same calls as before the layers rule', async () => {
+  reset();
+  const have = { 3: ['0_0', '1_0', '0_1', '1_1', '2_0', '2_1'], 5: ['0_0'] };
+  const ready = [[5, '0_0'], [3, '0_0'], [3, '1_0'], [3, '0_1']];
+  const { set } = await levelSet(have, ready);
+  const views = [
+    { x: 0, y: 0, w: 1024, h: 1024, dpr: 1, scale: SCALE },
+    { x: 10.3, y: 0, w: 1000.7, h: 1000.7, dpr: 1, scale: SCALE * 1.37 },
+    { x: 0, y: 0, w: 100, h: 100, dpr: 1, scale: SCALE, src: { x: 1000, y: 0, w: 100, h: 100 } },
+    { x: 3, y: 7, w: 900, h: 640, dpr: 2, scale: SCALE * 0.61, src: { x: 200.5, y: 300, w: 700, h: 500 } },
+  ];
+  for (const v of views) drawTiles(ctxStub(), set, v);
+  await tick();
+  const got = views.map((v) => {
+    const ctx = ctxStub();
+    drawTiles(ctx, set, { ...v, exact: true });
+    return ctx.calls.map((c) => [c.url, ...c.args]);
+  });
+  assert.deepEqual(got, EXACT_EXPECTED);
+});
+
+// The random check: over random view sequences and load orders, every device px
+// that a decoded tile of the wanted level or coarser covers, or a tile this holder
+// showed last frame covers, is drawn by exactly one source; no two sources overlap.
+test('random views and load orders: no overlap, and no gap where a decoded tile covers the area', async () => {
+  reset();
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const have = {};
+  for (let l = 0; l < 7; l++) {
+    have[l] = [];
+    const n = Math.max(1, Math.ceil(4 / 2 ** l) + 1);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) have[l].push(`${x}_${y}`);
+  }
+  const list = [];
+  for (let l = 0; l < 7; l++) list.push(have[l]);
+  stubFetch({ [INDEX]: { tile: TILE, upp: UPP, width: 13312, height: 13312, levels: 7, have: list } });
+  const resolved = new Set();
+  const held = new Map();
+  setTileImageLoader((url) => new Promise((res) => {
+    held.set(url, () => {
+      resolved.add(url);
+      res({ url, width: TILE, height: TILE });
+    });
+  }));
+  const set = await loadTileSet(BASE, 'default');
+  await tick();
+  const holder = {};
+  for (let step = 0; step < 300; step++) {
+    // Finish a random pending load (or none).
+    const keys = [...held.keys()];
+    if (keys.length && rnd() < 0.5) {
+      const u = keys[Math.floor(rnd() * keys.length)];
+      const go = held.get(u);
+      held.delete(u);
+      go();
+      await tick();
+    }
+    const L = Math.floor(rnd() * 5);
+    const size = 128 + Math.floor(rnd() * 896);
+    const sx = Math.floor(rnd() * (1024 - size));
+    const sy = Math.floor(rnd() * (1024 - size));
+    const view = { x: 0, y: 0, w: size, h: size, dpr: 1, scale: 2 ** L * UPP, src: { x: sx, y: sy, w: size, h: size }, holder };
+    const ctx = ctxStub();
+    drawTiles(ctx, set, view);
+    const rects = rectsOf(ctx);
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) assert.ok(!overlaps(rects[i], rects[j]), `step ${step}: overlap`);
+    }
+    // Sample points: a point is covered when a decoded tile (level >= L, or a tile shown last frame) covers its frame px.
+    const kx = 1; // device px per frame px
+    for (let py = 2; py < size; py += 37) {
+      for (let px = 2; px < size; px += 37) {
+        const fx = sx + px / kx;
+        const fy = sy + py / kx;
+        let want = false;
+        for (let m = L; m < 7 && !want; m++) {
+          const span = 512 * 2 ** (m - L); // frame px per tile of level m at this view
+          const tx = Math.floor(fx / span);
+          const ty = Math.floor(fy / span);
+          if (resolved.has(tileUrl(m, `${tx}_${ty}`))) want = true;
+        }
+        const hits = rects.filter((r) => px >= r[0] && px < r[2] && py >= r[1] && py < r[3]).length;
+        if (want) assert.equal(hits, 1, `step ${step}: point (${px},${py}) drawn ${hits} times`);
+        else assert.ok(hits <= 1, `step ${step}: point drawn ${hits} times`);
+      }
+    }
+  }
+});
+
+// ---- Export frames and failed tiles (exactTilesReady) ----
+// A loader for the tests below: fail(url, attempt) says whether a load fails; every other load
+// answers at once. Returns the attempts per URL.
+function failingLoader(fail) {
+  const attempts = new Map();
+  setTileImageLoader((url) => {
+    const n = (attempts.get(url) || 0) + 1;
+    attempts.set(url, n);
+    if (fail(url, n)) return Promise.reject(new Error('gone'));
+    return Promise.resolve({ url, width: TILE, height: TILE });
+  });
+  return attempts;
+}
+
+test('exactTilesReady: a failed tile is tried again and draws when the retry loads', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const attempts = failingLoader((url, n) => url === tileUrl(3, '0_0') && n === 1);
+  const bad = await exactTilesReady(set, FULL, { pauseMs: 0 });
+  assert.equal(bad, 0);
+  assert.equal(attempts.get(tileUrl(3, '0_0')), 2);
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...FULL, exact: true });
+  assert.equal(ctx.calls.length, 4);
+});
+
+test('exactTilesReady: a tile that fails twice draws the nearest coarser tile, and reports it once', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const attempts = failingLoader((url) => url === tileUrl(3, '1_1'));
+  const bad = await exactTilesReady(set, FULL, { pauseMs: 0 });
+  assert.equal(bad, 1, 'one tile failed for good');
+  assert.equal(attempts.get(tileUrl(3, '1_1')), 3, 'the first try and two retries');
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...FULL, exact: true });
+  // Three sharp tiles, and the failed area is the coarse tile's bottom-right quarter.
+  assert.equal(ctx.calls.length, 4);
+  const stand = ctx.calls.find((c) => c.url === tileUrl(4, '0_0'));
+  assert.deepEqual(stand.args.slice(0, 4), [256, 256, 256, 256]);
+  assert.deepEqual(stand.args.slice(4), [512, 512, 512, 512]);
+});
+
+test('exactTilesReady: a failed tile with no coarser tile leaves its area empty, and is reported', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_1'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  failingLoader((url) => url === tileUrl(3, '1_1'));
+  assert.equal(await exactTilesReady(set, FULL, { pauseMs: 0 }), 1);
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...FULL, exact: true });
+  assert.equal(ctx.calls.length, 1);
+});
+
+test('two equal exports give equal draw calls, failed tiles included', async () => {
+  const run = async () => {
+    reset();
+    stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0', '0_1'] }) });
+    const set = await loadTileSet(BASE, 'default');
+    failingLoader((url, n) => url === tileUrl(3, '1_0') || (url === tileUrl(3, '0_1') && n === 1));
+    const bad = await exactTilesReady(set, FULL, { pauseMs: 0 });
+    const ctx = ctxStub();
+    drawTiles(ctx, set, { ...FULL, exact: true });
+    return { bad, calls: ctx.calls };
+  };
+  const a = await run();
+  const b = await run();
+  assert.equal(a.bad, 1);
+  assert.deepEqual(b, a);
+});
+
+test('a tile that failed for good is not retried on later frames: 100 frames, the retries once, the same stand-in', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const attempts = failingLoader((url) => url === tileUrl(3, '1_1'));
+  const first = await (async () => {
+    const t0 = Date.now();
+    const bad = await exactTilesReady(set, FULL, { pauseMs: 20 });
+    assert.equal(bad, 1);
+    assert.ok(Date.now() - t0 >= 40, 'the first frame waited for the two retries');
+    return bad;
+  })();
+  assert.equal(first, 1);
+  const draw = () => {
+    const ctx = ctxStub();
+    drawTiles(ctx, set, { ...FULL, exact: true });
+    return ctx.calls.map((c) => [c.url, ...c.args]);
+  };
+  const expected = draw();
+  const t1 = Date.now();
+  for (let i = 0; i < 100; i++) {
+    assert.equal(await exactTilesReady(set, FULL, { pauseMs: 20 }), 1);
+    assert.deepEqual(draw(), expected);
+  }
+  assert.ok(Date.now() - t1 < 200, 'later frames do not wait for the retries');
+  assert.equal(attempts.get(tileUrl(3, '1_1')), 3, 'the bad tile was tried once with its two retries, never again');
+  // A new export may try once more.
+  forgetFailedTiles();
+  await tick();
+  await exactTilesReady(set, FULL, { pauseMs: 0 });
+  assert.equal(attempts.get(tileUrl(3, '1_1')), 6);
 });

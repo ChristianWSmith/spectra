@@ -29,7 +29,7 @@ func TestMapEventsQueueThenStepsThenOneFinish(t *testing.T) {
 
 	var mu sync.Mutex
 	var events []MapEvent
-	ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet(maps),
+	_, _ = ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet(maps),
 		WithMapEvents(func(ev MapEvent) {
 			mu.Lock()
 			events = append(events, ev)
@@ -92,7 +92,7 @@ func TestMapEventsCarryEachJobsPartsOnce(t *testing.T) {
 	}
 	var got []MapEvent
 	// The map's VPK lives in the CS2 folder's maps directory (mapVPKPresent).
-	ExtractMapPacksAndGeometry(csgo, t.TempDir(), WithMapSet([]string{"de_nuke"}),
+	_, _ = ExtractMapPacksAndGeometry(csgo, t.TempDir(), WithMapSet([]string{"de_nuke"}),
 		WithMapEvents(func(ev MapEvent) { got = append(got, ev) }),
 		WithRenderGeometry(t.TempDir()))
 	if len(got) == 0 || got[0].Kind != MapEventQueued {

@@ -178,6 +178,18 @@ test('StartExport runs before the first frame is rendered', async () => {
   assert.equal(log.filter((e) => e === 'finish').length, 1);
 });
 
+test('the outcome says when map tiles failed for good (the finished export shows a note for it)', async () => {
+  assert.equal((await runVideoExport(strip(hostArgs([])))).degraded, false);
+  const args = hostArgs([]);
+  const start = args._scene.start;
+  args._scene.start = (inputs) => {
+    const started = start(inputs);
+    started.renderer.prepareFrame = () => ({ tilesReady: Promise.resolve({ failed: 1 }) });
+    return started;
+  };
+  assert.equal((await runVideoExport(strip(args))).degraded, true);
+});
+
 test('the round interval is converted to ticks: the name names the rounds, the dialog runs before the session', async () => {
   const log = [];
   const args = strip(

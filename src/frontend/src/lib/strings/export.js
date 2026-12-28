@@ -100,6 +100,8 @@ export const exportVideo = {
   jobFallback: 'The export window could not open, so the export runs in this window.',
   // The export did not start because a CS2 data read runs (no fallback: the export waits for the read).
   readRunning: 'Counter-Strike 2 data is being read. Export again when it is done.',
+  // The finished export's notice when some map tiles failed for good (drawn from a coarser tile).
+  tilesDegraded: 'Some map tiles could not be read. Those areas are less sharp.',
   // The export window's exit confirmation (ExportProgress, ExportCloseTrap).
   exitTitle: 'Stop the export?',
   exitMainMessage: 'Closing the app cancels the export and removes the partial file.',

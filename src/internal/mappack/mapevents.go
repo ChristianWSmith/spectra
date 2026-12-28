@@ -67,6 +67,11 @@ func withTileStages(ctx context.Context, fn tileStageFunc) context.Context {
 	return context.WithValue(ctx, tileStageKey{}, fn)
 }
 
+// withoutTileStages returns ctx with the tile stage callback silenced.
+func withoutTileStages(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tileStageKey{}, tileStageFunc(nil))
+}
+
 // reportTileStage forwards one tile stage to the callback ctx carries, if any.
 func reportTileStage(ctx context.Context, stage string, frac float64, done, total int) {
 	if fn, ok := ctx.Value(tileStageKey{}).(tileStageFunc); ok && fn != nil {
