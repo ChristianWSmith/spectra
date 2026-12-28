@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -460,7 +461,7 @@ func runStepsThroughEnding(t *testing.T, f runFixture, failIcons bool, inSounds 
 	}
 	st := openGateStore(t)
 	progress := func(family, stage string, done, total int) { r.family(family, stage, done, total) }
-	rep := runCS2ExtractionEnding("/fake/cs2", runSelection, progress, nil, st, nil, r.mapEvent, r.stepEnded)
+	rep := runCS2ExtractionEnding(context.Background(), "/fake/cs2", runSelection, progress, nil, st, nil, r.mapEvent, r.stepEnded)
 	steps := map[string]extractStep{}
 	for _, s := range rep.Steps {
 		steps[s.Name] = s

@@ -37,12 +37,12 @@ func TestMarkerAppearsChangesAndDisappears(t *testing.T) {
 	dir := t.TempDir()
 	b, k := heavyTestBudget(t, dir)
 
-	a := b.AcquireHeavyNamed("map-drawing", "de_dust2")
+	a := heavyNamed(b, "map-drawing", "de_dust2")
 	if jobs, ok := readMarkerJobs(t, dir); !ok || !reflect.DeepEqual(jobs, []string{"de_dust2"}) {
 		t.Fatalf("after first job: present=%v jobs=%v", ok, jobs)
 	}
 	a.DoneGrowing()
-	c := b.AcquireHeavyNamed("map-drawing", "de_nuke")
+	c := heavyNamed(b, "map-drawing", "de_nuke")
 	if jobs, _ := readMarkerJobs(t, dir); !reflect.DeepEqual(jobs, []string{"de_dust2", "de_nuke"}) {
 		t.Fatalf("after second job: jobs=%v", jobs)
 	}
@@ -62,14 +62,14 @@ func TestMarkerRemovedOnPanicAndFailure(t *testing.T) {
 	b, _ := heavyTestBudget(t, dir)
 	func() {
 		defer func() { _ = recover() }()
-		h := b.AcquireHeavyNamed("map-drawing", "de_mirage")
+		h := heavyNamed(b, "map-drawing", "de_mirage")
 		defer h.Release()
 		panic("boom")
 	}()
 	if _, ok := readMarkerJobs(t, dir); ok {
 		t.Fatal("marker left behind by a panicking job")
 	}
-	h := b.AcquireHeavyNamed("map-drawing", "de_inferno")
+	h := heavyNamed(b, "map-drawing", "de_inferno")
 	h.Release() // a failed job ends the same way
 	if _, ok := readMarkerJobs(t, dir); ok {
 		t.Fatal("marker left behind by a failed job")
@@ -79,9 +79,9 @@ func TestMarkerRemovedOnPanicAndFailure(t *testing.T) {
 func TestMarkerNormalQuitInTheMiddle(t *testing.T) {
 	dir := t.TempDir()
 	b, k := heavyTestBudget(t, dir)
-	h := b.AcquireHeavyNamed("map-drawing", "de_cache")
+	h := heavyNamed(b, "map-drawing", "de_cache")
 	h.DoneGrowing()
-	_ = b.AcquireHeavyNamed("map-drawing", "de_train")
+	_ = heavyNamed(b, "map-drawing", "de_train")
 	if _, ok := readMarkerJobs(t, dir); !ok {
 		t.Fatal("no marker while a job runs")
 	}
@@ -103,7 +103,7 @@ func TestMarkerManyJobsUnderRace(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			h := b.AcquireHeavyNamed("map-drawing", fmt.Sprintf("de_map%02d", i))
+			h := heavyNamed(b, "map-drawing", fmt.Sprintf("de_map%02d", i))
 			defer h.Release()
 			if i%7 == 0 {
 				h.DoneGrowing()
@@ -122,7 +122,7 @@ func TestMarkerUnwritableFolderNeverDisturbsJob(t *testing.T) {
 	b.SetHeadroom(0)
 	k := &heavyMarkerKeeper{path: heavyMarkerPath(missing), self: os.Getpid()}
 	b.SetHeavyNotify(k.update)
-	h := b.AcquireHeavyNamed("map-drawing", "de_ancient")
+	h := heavyNamed(b, "map-drawing", "de_ancient")
 	if h == nil {
 		t.Fatal("the job was not granted")
 	}
@@ -225,7 +225,7 @@ func TestHeavyMarkerChildHelper(t *testing.T) {
 		t.Skip("helper only")
 	}
 	b, _ := heavyTestBudget(t, dir)
-	h := b.AcquireHeavyNamed("map-drawing", "de_ancient")
+	h := heavyNamed(b, "map-drawing", "de_ancient")
 	defer h.Release()
 	time.Sleep(time.Hour)
 }
@@ -282,4 +282,10 @@ func TestHeavyMarkerSurvivesSIGKILL(t *testing.T) {
 	if _, ok := readMarkerJobs2(heavyMarkerPath(dir)); ok {
 		t.Fatal("the marker was not deleted at the start")
 	}
+}
+
+// heavyNamed is the named heavy acquire a test waits for without a cancel: a nil done never fires.
+func heavyNamed(b *budget.Budget, kind, name string) *budget.Heavy {
+	h, _ := b.AcquireHeavyNamedWait(nil, kind, name)
+	return h
 }

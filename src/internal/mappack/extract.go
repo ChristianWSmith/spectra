@@ -159,6 +159,9 @@ type extractConfig struct {
 	// included); production wires ONE shared budget from main through
 	// WithBudget.
 	budget *budget.Budget
+	// ctx, when set (WithContext), is the run's cancel signal. A cancelled run stops at the next
+	// job, step or tile section and a job still waiting for its token gives up the wait. nil = never cancelled.
+	ctx context.Context
 	// geometryDir, when non-empty, is where each supported map's render
 	// geometry (<map>.render) is written by ExtractRenderGeometry, under
 	// the map's own job and token (WithRenderGeometry). Empty = no geometry.
@@ -260,6 +263,22 @@ const (
 // unbudgeted behavior).
 func WithBudget(b *budget.Budget) ExtractOption {
 	return func(c *extractConfig) { c.budget = b }
+}
+
+// WithContext sets the run's cancel signal (extractConfig.ctx). Cancelling it stops the extractor at its next
+// check: a job still waiting for a work token gives the wait up, a map not yet started is not started, and the
+// tile drawing stops between sections. The extractor returns what it has; the caller decides what a cancelled
+// run keeps (the command line and the app's staged read promote nothing). Without it the run is never cancelled.
+func WithContext(ctx context.Context) ExtractOption {
+	return func(c *extractConfig) { c.ctx = ctx }
+}
+
+// context is the run's cancel signal; Background when none was given.
+func (c *extractConfig) context() context.Context {
+	if c.ctx == nil {
+		return context.Background()
+	}
+	return c.ctx
 }
 
 // extractMu serializes the FOUR public extractors — ExtractMapPacksAndGeometry,
@@ -496,9 +515,25 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		// one ordinary token per map job (takeMapToken), held for the whole
 		// pack write AND the map's render geometry and radar tiles. The
 		// release is deferred so a panic gives it back.
-		// Plain blocking acquire: extraction has no cancellation. nil budget
-		// (no WithBudget) = no-op, unchanged.
-		release := cfg.takeMapToken(job.mapName)
+		// A cancelled run gives the wait up (no token taken) and the job does no work: its
+		// pack and geometry are marked cancelled. nil budget (no WithBudget) = no-op, unchanged.
+		release, ok := cfg.takeMapToken(job.mapName)
+		if !ok || cfg.context().Err() != nil {
+			release()
+			if job.pack {
+				packErr[i] = context.Canceled
+			}
+			if job.geometry {
+				geoErr[i] = context.Canceled
+			}
+			progMu.Lock()
+			done++
+			if cfg.progress != nil {
+				cfg.progress(done, len(jobs))
+			}
+			progMu.Unlock()
+			return
+		}
 		func() {
 			defer release()
 			if job.pack {
@@ -524,7 +559,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				}
 				tickPart(mapPartPack)
 			}
-			if job.geometry {
+			if job.geometry && cfg.context().Err() != nil {
+				geoErr[i] = context.Canceled
+			} else if job.geometry {
 				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepGeometry})
 				_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
 				tickPart(mapPartGeometry)
@@ -542,7 +579,6 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				// The tiles come last: the geometry and the floor build above have released their
 				// memory by now. They are drawn under this job's token into the staged pack, and a
 				// failure there only leaves the pack without tiles (its note).
-				// context.Background: the job list has no context and an extraction cannot be cancelled today.
 				ticked := 0
 				tilesW := radarTileWeight
 				progress := func(frac float64) {
@@ -551,8 +587,8 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 						ticked = t
 					}
 				}
-				if packErr[i] == nil {
-					ctx := withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
+				if packErr[i] == nil && cfg.context().Err() == nil {
+					ctx := withTileStages(cfg.context(), func(stage string, frac float64, done, total int) {
 						emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: stage, Fraction: frac, Done: done, Total: total})
 					})
 					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
@@ -698,13 +734,18 @@ var extractJobHook func(mapName string)
 
 // takeMapToken takes the ordinary work token of a map job and returns the func that gives it back. A read's
 // map job is radar work (the game's radar images, upscaled), so it takes an ordinary token like the other
-// jobs and the maps run side by side. A nil budget takes nothing.
-func (c *extractConfig) takeMapToken(name string) func() {
+// jobs and the maps run side by side. A nil budget takes nothing. A cancelled run gives up the wait (see ok).
+//
+// ok is false when the run was cancelled while the job waited for its token: no token is held then and the
+// returned func does nothing.
+func (c *extractConfig) takeMapToken(name string) (release func(), ok bool) {
 	if c.budget == nil {
-		return func() {}
+		return func() {}, true
 	}
-	c.budget.Acquire()
-	return c.budget.Release
+	if !c.budget.AcquireWait(c.context().Done()) {
+		return func() {}, false
+	}
+	return c.budget.Release, true
 }
 
 // acquireSharedToken takes the machine-wide SHARED work token that the
@@ -716,12 +757,14 @@ func (c *extractConfig) takeMapToken(name string) func() {
 // ExtractMapPacks) and never while a compute lock is held. The returned
 // func hands the token back; callers defer it. A nil budget (no
 // WithBudget) is a no-op, and the returned func is too.
-func (c *extractConfig) acquireSharedToken(job string) (release func()) {
-	c.budget.Acquire()
+func (c *extractConfig) acquireSharedToken(job string) (release func(), ok bool) {
+	if !c.budget.AcquireWait(c.context().Done()) {
+		return func() {}, false
+	}
 	if sharedJobHook != nil {
 		sharedJobHook(job) // test seam: observe the job while it holds the token
 	}
-	return c.budget.Release
+	return c.budget.Release, true
 }
 
 // sharedJobHook, nil outside tests, is called with the job name ("icons"

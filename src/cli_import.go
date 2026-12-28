@@ -1,13 +1,10 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"os"
-	"os/signal"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
@@ -52,7 +49,7 @@ func importWith(st *store.Store, path string) int {
 	metrics.InstallReadGate(st)
 	kvs, b := headlessPrefs()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := cliCancelContext()
 	defer stop()
 
 	imp := newImporter(st, kvs, b, computeLock, nil, func(matchID int64) {
@@ -92,7 +89,6 @@ func importWith(st *store.Store, path string) int {
 		select {
 		case <-sig:
 			sig = nil
-			stop() // the next Ctrl-C has the default action and ends the process at once
 			if err := imp.Cancel(jobID); err != nil {
 				log.Printf("import: cancel: %v", err)
 			}

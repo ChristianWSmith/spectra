@@ -55,9 +55,9 @@ func TestTileFailureNeverReportsGrowth(t *testing.T) {
 // growing slot, so a waiting map job starts while the reporter still holds its token.
 func TestDoneGrowingUnblocksNextHeavyJob(t *testing.T) {
 	b := budget.New(4)
-	first := b.AcquireHeavyNamed(HeavyKindMapDrawing, "")
+	first := heavyNamed(b, HeavyKindMapDrawing, "")
 	next := make(chan *budget.Heavy, 1)
-	go func() { next <- b.AcquireHeavyNamed(HeavyKindMapDrawing, "") }()
+	go func() { next <- heavyNamed(b, HeavyKindMapDrawing, "") }()
 	select {
 	case <-next:
 		t.Fatal("a second map job started before the first reported growth")
@@ -104,4 +104,10 @@ func TestSectionWithoutBlocksReportsAfterItsWriteSet(t *testing.T) {
 	if reports != 1 {
 		t.Fatalf("growth reports = %d, want 1", reports)
 	}
+}
+
+// heavyNamed is the named heavy acquire a test waits for without a cancel: a nil done never fires.
+func heavyNamed(b *budget.Budget, kind, name string) *budget.Heavy {
+	h, _ := b.AcquireHeavyNamedWait(nil, kind, name)
+	return h
 }

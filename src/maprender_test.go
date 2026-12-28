@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -270,7 +271,7 @@ func TestRunMapRendersSetsAndRestoresGC(t *testing.T) {
 		debug.SetGCPercent(cur)
 		inside = append(inside, cur)
 	})
-	runMapRenders(t.TempDir(), []string{"de_guardtest"}, mappack.TileDetailDefault, nil, probe)
+	runMapRenders(context.Background(), t.TempDir(), []string{"de_guardtest"}, mappack.TileDetailDefault, nil, probe)
 	if len(inside) == 0 {
 		t.Fatal("no map event reached the probe, so the GC during the render was not seen")
 	}

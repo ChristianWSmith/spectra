@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -477,7 +478,8 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		if steps := s.extractSteps; steps != nil {
 			rep = steps(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		} else {
-			rep = runCS2ExtractionEnding(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent, run.stepEnded)
+			// The app's read is never cancelled (no cancel button): its context is Background.
+			rep = runCS2ExtractionEnding(context.Background(), cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent, run.stepEnded)
 		}
 		// The report settles the rows the progress payloads cannot: a step that
 		// failed, a step that ran clean, and a failed install.

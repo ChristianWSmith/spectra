@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -69,7 +70,7 @@ func TestRunProgressAnnouncesEveryStep(t *testing.T) {
 			progress := func(family, stage string, done, total int) {
 				got = append(got, progressCall{family, stage, done, total})
 			}
-			runCS2Extraction(t.TempDir(), testSelection, progress, nil, nil, nil, nil)
+			runCS2Extraction(context.Background(), t.TempDir(), testSelection, progress, nil, nil, nil, nil)
 
 			if len(got) == 0 {
 				t.Fatal("no progress payloads at all")

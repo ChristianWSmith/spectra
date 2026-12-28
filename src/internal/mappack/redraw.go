@@ -103,7 +103,13 @@ func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func
 	tilesW := TileWeight(upp)
 	ticked := 0
 	func() {
-		heavy := cfg.budget.AcquireHeavyNamed(HeavyKindMapDrawing, m)
+		// A cancelled run gives the wait up: the map is not drawn and its old render stays.
+		heavy, ok := cfg.budget.AcquireHeavyNamedWait(cfg.context().Done(), HeavyKindMapDrawing, m)
+		if !ok || cfg.context().Err() != nil {
+			heavy.Release()
+			fail = &RenderFailure{Map: m, Cause: "cancelled", Cancelled: true}
+			return
+		}
 		defer heavy.Release()
 		defer func() {
 			doneGrowing(heavy) // the growth ends with the work, however it ends
@@ -118,7 +124,7 @@ func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func
 				ticked = t
 			}
 		}
-		ctx := withTileStages(context.Background(), func(stage string, frac float64, d, n int) {
+		ctx := withTileStages(cfg.context(), func(stage string, frac float64, d, n int) {
 			emit(MapEvent{Map: m, Kind: MapEventStep, Step: stage, Fraction: frac, Done: d, Total: n})
 		})
 		ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })

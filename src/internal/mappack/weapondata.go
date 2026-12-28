@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -178,7 +179,10 @@ func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (WeaponData, error)
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	release := cfg.acquireSharedToken("weapons")
+	release, ok := cfg.acquireSharedToken("weapons")
+	if !ok {
+		return WeaponData{}, context.Canceled
+	}
 	defer release()
 	root, err := weaponsRoot(cs2Dir)
 	if err != nil {
