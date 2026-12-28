@@ -1362,6 +1362,8 @@ Canonical homes (extend these, don't fork them):
   is locked at the entry of every public extractor — `ExtractMapPacksAndGeometry`,
   `ExtractIcons`, `ExtractSounds` and `ExtractWeaponData`
   — never add an unlocked extractor (pinned by `TestConcurrentExtractions`).
+- **The radar tiles are the last part of a map job.** A map job (one token, `mappack.ExtractMapPacksAndGeometry`) makes the pack (`radar.png`), the render geometry and floors, then the tiles (`extractMapTiles`, `tileinput.go`): every section of the map drawn at `tileUnitsPerPx` (0.35) into the staged pack's `tiles/<section>/`, `index.json` written last per section. A tile failure never fails the pack: the folder is removed, `tiles.unavailable` records the reason, and `TilesComplete` (the `assetgate.go` `mapTilesComplete` check) reads that mark as complete. A cancel leaves no mark. The frontend's `invalidateTiles()` drops its cached tiles when an extraction ends. The job's part weights (`mapPart*` in `extract.go`) set the progress of the parts.
+- **An extraction run sets GC percent 50** (`tuneExtractionGC`, `src/extractgc.go`): the default heap grows to about twice what is alive. It restores the previous value on every path and keeps a lower user GOGC.
 - **Library queue lifecycle:** `Enqueue` merges a path with a non-terminal
   job into that job (`store.FindPendingJobByPath`), `Reprocess`
   coalesces per match (`FindPendingJobByMatch`) and flips the match row

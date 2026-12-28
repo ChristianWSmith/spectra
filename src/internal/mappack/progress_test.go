@@ -202,7 +202,7 @@ func TestExtractPartProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	perMap := mapPartPack + mapPartGeometry + mapPartFloors
+	perMap := mapPartPack + mapPartGeometry + mapPartFloors + mapPartTiles
 	want := len(maps) * perMap
 	if len(parts) == 0 || parts[0] != (call{0, want}) {
 		t.Fatalf("part calls = %v, want the announcement {0 %d} first", parts, want)

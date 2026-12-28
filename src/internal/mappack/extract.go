@@ -252,19 +252,18 @@ func WithPartProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.partProgress = fn }
 }
 
-// The weighted shares of a map job's parts, in rough wall seconds from one
-// fresh seven-map run (the pack is ~4 s per map; the render geometry and the
-// floor build are the bulk: ~58 s and ~28 s per map under the parallel pool).
-// The floor share is the frame-bounded floor build measured on the dev install
-// (11 offered maps, the build alone: 15.1 s in total, against 11.1 s with the
-// radar keeper it replaced): ~12 s.
-// They are relative weights, not a promise; the progress stays monotone under
-// any of them.
+// The weighted shares of a map job's parts, in wall seconds of one de_dust2 job
+// at full detail (tileUnitsPerPx 0.35), measured by a headless run (the CLI's
+// part ticks): the pack 0.8 s, the render geometry 4.2 s, the floor build 1.1 s,
+// the tiles 315 s (about 50 s of planning, which reports no progress, then the
+// drawing of the blocks, ~265 s). The tiles are most of the job, so their share
+// is most of the bar. They are relative weights, not a promise; the progress
+// stays monotone under any of them.
 const (
-	mapPartPack     = 4  // the radar pack (extractOne)
-	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
-	mapPartFloors   = 12 // the floor map built from the geometry (writeFloorArtifact)
-	mapPartTiles    = 60 // the radar tiles of every section (extractMapTiles); an estimate until a run at full detail is measured
+	mapPartPack     = 1   // the radar pack (extractOne)
+	mapPartGeometry = 4   // the render geometry, world, models and props (ExtractRenderGeometry)
+	mapPartFloors   = 1   // the floor map built from the geometry (writeFloorArtifact)
+	mapPartTiles    = 315 // the radar tiles of every section (extractMapTiles)
 )
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
@@ -481,7 +480,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// tickPart reports one finished part. It shares progMu with the job
 	// counter, so the part stream is serialized the same way.
 	tickPart = func(weight int) {
-		if cfg.partProgress == nil || partTotal == 0 {
+		// A zero step (a tile fraction that did not move a whole unit) is no part: the stream
+		// reports strictly increasing values only.
+		if cfg.partProgress == nil || partTotal == 0 || weight <= 0 {
 			return
 		}
 		progMu.Lock()
