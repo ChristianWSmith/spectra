@@ -146,6 +146,7 @@ test('snapshotOf carries the job fields the first window needs and defaults the 
     chunks: 2,
     dest: DEST,
     error: '',
+    notice: '',
   });
   assert.equal(snapshotOf({ status: 'saving' }).frame, 0);
 });
@@ -418,4 +419,17 @@ test('the export window view shows only the progress panel', async () => {
   assert.match(src, /:global\(\.shell\.export-window > \*:not\(\.export-job\)\) \{\s*visibility: hidden;/);
   assert.doesNotMatch(src, /\{#if !inExportWindow\}\s*<ExportProgress/);
   assert.match(src, /<ExportProgress \/>/);
+});
+
+test('the tiles note travels from the export window to the first window, with the done report', async () => {
+  const h = awaiterHarness();
+  const store = fakeStore({ status: 'idle', jobId: '' });
+  mirrorExportJob(store, { jobId: 'j', emit: (name, data) => h.io.deliver(name, data), gapMs: 0 });
+  const note = 'Some map tiles could not be read. Those areas are less sharp.';
+  store.set({ status: 'done', jobId: 'j', bytes: 3, chunks: 1, notice: note });
+  const out = await h.promise;
+  assert.equal(out.state, 'done');
+  assert.equal(out.notice, note, 'the first window receives the note with the done report');
+  assert.equal(h.store.value.notice, note, 'and shows it in its job');
+  assert.equal(h.store.value.status, 'done');
 });

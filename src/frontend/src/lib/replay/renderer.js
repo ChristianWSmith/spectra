@@ -49,7 +49,7 @@
 // With no transform (missing pack) one is derived from sample extents so
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
-import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, neededReady } from '../components/radartiles.js';
+import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady, viewSharp } from '../components/radartiles.js';
 import { tileView } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -1917,6 +1917,9 @@ export function createRenderer(
   let syncFrame = false;
   // True between prepareFrame and the renderFrame that paints its frame (see prepareFrame).
   let preparedCamera = false;
+  let paintedTick = null; // the tick the last paint showed (settleSnapshot)
+  let paintedSharp = false; // the last paint had every visible tile of its frame decoded (or failed)
+  const paintWaiters = []; // settleSnapshot resolvers, run by the next paint that is sharp
   // The deadband's hysteresis state: each group eases while true (from RELEASE until STOP) and
   // holds while false. smartMoving = either group is easing, and it is what arms the settle loop.
   let posEasing = false;
@@ -6368,14 +6371,57 @@ export function createRenderer(
   // draw() paints one frame under the pinned theme when one was given (R4), else reads the
   // document as before. The scope is restored even if a paint throws.
   function draw() {
-    if (!themeSnapshot) return paintFrame();
-    const prev = themeScope;
-    themeScope = themeSnapshot;
-    try {
-      return paintFrame();
-    } finally {
-      themeScope = prev;
+    let drew;
+    if (!themeSnapshot) drew = paintFrame();
+    else {
+      const prev = themeScope;
+      themeScope = themeSnapshot;
+      try {
+        drew = paintFrame();
+      } finally {
+        themeScope = prev;
+      }
     }
+    // What the paint showed: its tick, and whether its own tiles were all sharp (checked here,
+    // at the paint, not before it). A settle resolves only at a sharp paint.
+    paintedTick = engine.state.tick;
+    paintedSharp = frameSharp();
+    if (paintedSharp && paintWaiters.length) for (const fn of paintWaiters.splice(0)) fn(paintedTick);
+    return drew;
+  }
+
+  // frameSharp — every visible tile of every tile panel, at the camera as it stands, is
+  // decoded or has failed for good (its stand-in is what the paint shows).
+  function frameSharp() {
+    const s = cam.fit * cam.zoom;
+    for (const p of panels) {
+      if (!p.tiles || !isCurrentSet(p.tiles)) continue;
+      const view = tileView(panelTileParams(p, tileRect(p, s)));
+      if (view && !viewSharp(p.tiles, view)) return false;
+    }
+    return true;
+  }
+
+  // sharpSnapshot — the canvas as it shows NOW, copied off-screen, with the tick it shows:
+  // available when the last paint was sharp and the frame still is (the normal case, at the
+  // press). Null otherwise: settleSnapshot waits for the first sharp paint.
+  function sharpSnapshot() {
+    if (!paintedSharp || !frameSharp()) return null;
+    const copy = canvas.ownerDocument.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    copy.getContext('2d').drawImage(canvas, 0, 0);
+    return { canvas: copy, tick: paintedTick };
+  }
+
+  // settleSnapshot — resolves to the tick of the first paint whose own tiles are all sharp,
+  // checked at that paint. It does not stamp the camera and does not touch playback; the
+  // canvas is read in the same turn as the resolution, before the next paint.
+  function settleSnapshot() {
+    return new Promise((resolve) => {
+      paintWaiters.push(resolve);
+      requestDraw();
+    });
   }
 
   // stampCamera(now, st) — the frame's camera: the smart ease's one step, the follow
@@ -6631,20 +6677,24 @@ export function createRenderer(
   }
 
   // frameTilesReady — resolves once every visible tile of every tile panel, at the
-  // camera as it stands, is decoded or has failed (neededReady pins them meanwhile).
+  // camera as it stands, is decoded or has failed for good (exactTilesReady retries a
+  // failed tile and pins its stand-in meanwhile). Resolves to { failed }: how many tiles
+  // of the frame failed for good, so the export can say its frame has less sharp areas.
   function frameTilesReady() {
     const s = cam.fit * cam.zoom;
     const waits = [];
     for (const p of panels) {
       if (!p.tiles || !isCurrentSet(p.tiles)) continue;
       const view = tileView(panelTileParams(p, tileRect(p, s)));
-      if (view) waits.push(neededReady(p.tiles, view));
+      if (view) waits.push(exactTilesReady(p.tiles, view));
     }
-    return Promise.all(waits).then(() => undefined);
+    return Promise.all(waits).then((counts) => ({ failed: counts.reduce((a, b) => a + b, 0) }));
   }
 
   return {
     draw,
+    settleSnapshot,
+    sharpSnapshot,
     renderFrame,
     prepareFrame,
     requestDraw,

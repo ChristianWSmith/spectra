@@ -9,16 +9,34 @@
 // 2^L times fewer px, each tile is `tile` px square, and tile (x, y) starts at
 // level-L px (x*tile, y*tile); x runs right, y runs down from the frame origin.
 //
-// Drawing. drawTiles picks the coarsest level whose pixels are still no larger
-// than the device pixels, draws only the tiles that touch the visible part,
-// and draws the nearest coarser decoded tile (a sub-rect of it) for a tile that
-// is still loading. Edges lie on whole device px and neighbours share one edge: no
-// seams. The map's origin is rounded once and every edge from there, so at one zoom
-// the tile grid is rigid: a slow pan moves the whole map by whole px and never changes
-// a tile's width (that would resample it anew on each frame, a shimmer). An edge is at
-// most one device px off the exact mapping. Coordinates passed to
-// ctx are CSS px (device px / dpr), so the ctx must carry the dpr transform the
-// way drawRadar does; a ctx without it (export at dpr 1) passes dpr 1.
+
+// Drawing (the layers rule). drawTiles picks the coarsest level whose pixels are still no
+// larger than the device pixels, and draws the visible tiles of that level. Each device-px
+// area gets exactly ONE source, so levels never stack (tile edges are half-transparent):
+//  - a wanted tile that is decoded is drawn at once, except where this view shows a coarser
+//    tile over it and the group of wanted tiles inside that coarse tile is still loading: the
+//    coarse tile holds until every visible wanted tile in its group is decoded, failed or
+//    missing from the pyramid, then the area switches at once. A group of 4 or of 16 (a jump
+//    over two levels) waits the same way.
+//  - a wanted tile that is not decoded is covered by the finer tiles this view shows inside it
+//    (a zoom out keeps them on screen until the coarse tile is decoded), recursively, and the
+//    rest by the nearest coarser decoded tile (a sub-rect of it). Pieces never overlap.
+//  - a tile missing from the pyramid draws nothing and counts as ready; a failed tile does not
+//    hold its group, and only its own area keeps the coarser picture.
+// "What this view shows" is the memory a holder keeps per set: the sources its last draw used
+// (set.pinned, a list of { url, level, kx, ky }). It is per holder and per set, and it is
+// dropped by releaseTiles, and with the set on invalidateTiles. A sharp tile this holder
+// already shows stays sharp (no hold, no step back when a neighbour comes into view). A wanted
+// tile still loading is pinned with the rest, but is not counted as shown (drawn: false).
+// Loads: a draw starts only the visible wanted tiles, never tiles of another level, so a fast
+// zoom through many levels queues no unwanted loads here (the browser's own decode queue is the
+// only other queue). Edges: an edge is k * tile * 2^level level-0 px mapped to device px by one
+// formula (edgeX/edgeY), so two tiles of different levels that meet share the same device px
+// and the grid is rigid at one zoom: a slow pan moves whole px and never changes a tile's width.
+// Coordinates passed to ctx are CSS px (device px / dpr), so the ctx must carry the dpr
+// transform the way drawRadar does; a ctx without it (export at dpr 1) passes dpr 1.
+// Cost: a draw allocates per visible tile and per holder-shown tile only, never per tile of the
+// pyramid.
 //
 // Views. A view is { x, y, w, h, dpr, scale, src? }: x, y, w, h is the CSS
 // rect the frame part draws into; src is the visible part of the frame in frame
@@ -51,7 +69,9 @@
 //
 // Exact draws. view.exact (set by a video export, which awaited neededReady before
 // the frame) draws only tiles that are decoded: no coarser fallback, so no frame
-// carries a blurrier tile. A failed tile leaves its rect empty.
+// carries a blurrier tile. A tile that failed is retried by exactTilesReady (the export
+// frame wait): after two retries it draws the nearest coarser tile that decodes, the same on
+// every run; with none, its rect stays empty, and the export is told once (see exactTilesReady).
 //
 // Holders. A view passes view.holder (any object, one per view instance; default
 // a shared holder) so that its pins are its own: two views on one set keep their
@@ -163,7 +183,9 @@ function buildSet(base, section, doc, gen) {
     levels,
     have,
     gen, // the generation it was read under: a stale set has no effect (see invalidateTiles)
-    pinned: new Map(), // holder -> tile URLs that holder's last drawTiles (or neededReady) used
+    pinned: new Map(), // holder -> draw entries that holder's last drawTiles (or neededReady) used
+    gone: new Map(), // tile url -> its stand-in (or null) once it failed for good (exactTilesReady)
+    subs: new Map(), // holder -> (tile url -> stand-in) for an exact frame's failed tiles (exactTilesReady)
   };
   for (let l = Math.max(0, levels - 2); l < levels; l++) {
     for (const key of have[l]) startTile(set, l, key, true);
@@ -231,15 +253,16 @@ function evict() {
   }
 }
 
-function pin(urls) {
-  for (const u of urls) pins.set(u, (pins.get(u) || 0) + 1);
+// pinEntries / unpinEntries pin the tiles of a list of draw entries ({ url, level, kx, ky }).
+function pinEntries(list) {
+  for (const e of list) pins.set(e.url, (pins.get(e.url) || 0) + 1);
 }
 
-function unpin(urls) {
-  for (const u of urls) {
-    const n = (pins.get(u) || 0) - 1;
-    if (n > 0) pins.set(u, n);
-    else pins.delete(u);
+function unpinEntries(list) {
+  for (const e of list) {
+    const n = (pins.get(e.url) || 0) - 1;
+    if (n > 0) pins.set(e.url, n);
+    else pins.delete(e.url);
   }
 }
 
@@ -268,6 +291,9 @@ function geometry(set, view) {
     kx,
     ky,
     tf,
+    tile: set.tile,
+    dxu: (kx * set.upp) / view.scale, // device px per level-0 px
+    dyu: (ky * set.upp) / view.scale,
     ox: Math.round(view.x * dpr - src.x * kx), // the frame's origin in device px (devX)
     oy: Math.round(view.y * dpr - src.y * ky),
     x0: Math.max(0, Math.floor(src.x / tf)),
@@ -290,15 +316,16 @@ export function tileLevel(set, view) {
   return Math.min(set.levels - 1, Math.max(0, want));
 }
 
-// devX/devY: the device-px edge of tile edge index k (k * tf in frame px), counted from
-// the frame's rounded origin: it depends on the zoom but not on the pan. Two neighbours
-// share the same k, so they share the same device edge.
-function devX(g, k) {
-  return g.ox + Math.round(k * g.tf * g.kx);
+// edgeX/edgeY: the device-px edge of tile edge k at `level`, counted from the frame's
+// rounded origin. The edge is k * tile * 2^level level-0 px, so every level maps the
+// same frame edge to the same device px: a fine tile and the coarse tile beside it
+// share their edge exactly, whatever the zoom (no seams between levels).
+function edgeX(g, level, k) {
+  return g.ox + Math.round(k * g.tile * 2 ** level * g.dxu);
 }
 
-function devY(g, k) {
-  return g.oy + Math.round(k * g.tf * g.ky);
+function edgeY(g, level, k) {
+  return g.oy + Math.round(k * g.tile * 2 ** level * g.dyu);
 }
 
 // visibleTiles lists the tiles at the view's level that touch the visible part
@@ -309,10 +336,10 @@ function visibleTiles(set, g) {
     for (let tx = g.x0; tx < g.x1; tx++) {
       const key = `${tx}_${ty}`;
       if (!set.have[g.level].has(key)) continue;
-      const dx0 = devX(g, tx);
-      const dx1 = devX(g, tx + 1);
-      const dy0 = devY(g, ty);
-      const dy1 = devY(g, ty + 1);
+      const dx0 = edgeX(g, g.level, tx);
+      const dx1 = edgeX(g, g.level, tx + 1);
+      const dy0 = edgeY(g, g.level, ty);
+      const dy1 = edgeY(g, g.level, ty + 1);
       if (dx1 <= dx0 || dy1 <= dy0) continue;
       out.push({ tx, ty, key, dx0, dx1, dy0, dy1 });
     }
@@ -320,14 +347,14 @@ function visibleTiles(set, g) {
   return out;
 }
 
-// coarserFallback finds the nearest coarser decoded tile covering tile (tx, ty)
-// of level g.level: the ancestor's sub-rect, in its px. Null when no ancestor is
-// decoded yet. An ancestor missing from the pyramid is skipped, not final.
-function coarserFallback(set, g, tx, ty) {
-  for (let m = g.level + 1; m < set.levels; m++) {
-    const div = 2 ** (m - g.level);
-    const ax = Math.floor(tx / div);
-    const ay = Math.floor(ty / div);
+// nearestCoarse finds the nearest coarser decoded tile covering tile (kx, ky) of
+// `level`: the ancestor's sub-rect, in its px. Null when no ancestor is decoded.
+// An ancestor missing from the pyramid is skipped, not final.
+function nearestCoarse(set, level, kx, ky) {
+  for (let m = level + 1; m < set.levels; m++) {
+    const div = 2 ** (m - level);
+    const ax = Math.floor(kx / div);
+    const ay = Math.floor(ky / div);
     const key = `${ax}_${ay}`;
     if (!set.have[m].has(key)) continue; // absent here: a coarser level may still cover it
     const entry = decoded.get(tileURL(set, m, key));
@@ -336,6 +363,82 @@ function coarserFallback(set, g, tx, ty) {
     const sub = set.tile / div;
     return {
       entry,
+      level: m,
+      kx: ax,
+      ky: ay,
+      sx: (kx - ax * div) * sub,
+      sy: (ky - ay * div) * sub,
+      sw: sub,
+      sh: sub,
+    };
+  }
+  return null;
+}
+
+// drawPiece draws the source rect (sx, sy, sw, sh) of a decoded tile into the device-px
+// rect [x0, x1) x [y0, y1) of the view. Returns true (something was drawn).
+function drawPiece(ctx, g, entry, sx, sy, sw, sh, x0, x1, y0, y1) {
+  ctx.drawImage(entry.img, sx, sy, sw, sh, x0 / g.dpr, y0 / g.dpr, (x1 - x0) / g.dpr, (y1 - y0) / g.dpr);
+  return true;
+}
+
+// remember records what a holder drew: its pins move to the new list (the next draw
+// reads it as "what is on screen").
+function remember(set, view, used) {
+  const holder = holderOf(view);
+  unpinEntries(set.pinned.get(holder) || []);
+  set.pinned.set(holder, used);
+  pinEntries(used);
+}
+
+// drawExact draws the awaited tiles only (view.exact): decoded tiles at the view's
+// level, no coarser fallback, no stand-ins. A failed or missing tile leaves its rect empty.
+function drawExact(ctx, set, g, view) {
+  const used = [];
+  let drew = false;
+  const subs = set.subs.get(holderOf(view));
+  for (const t of visibleTiles(set, g)) {
+    const url = tileURL(set, g.level, t.key);
+    used.push({ url, level: g.level, kx: t.tx, ky: t.ty });
+    const own = decoded.get(url);
+    if (own) {
+      touch(url);
+      drawPiece(ctx, g, own, 0, 0, own.img.width, own.img.height, t.dx0, t.dx1, t.dy0, t.dy1);
+      drew = true;
+      continue;
+    }
+    startTile(set, g.level, t.key, false);
+    // A tile that failed for good (exactTilesReady) draws its stand-in, if one decoded.
+    const pick = subs && subs.get(url);
+    const e = pick && decoded.get(pick.url);
+    if (e) {
+      drawPiece(ctx, g, e, pick.sx, pick.sy, pick.sw, pick.sh, t.dx0, t.dx1, t.dy0, t.dy1);
+      used.push(pick);
+      drew = true;
+    }
+  }
+  remember(set, view, used);
+  return drew;
+}
+
+// heldAncestor: the coarse tile this holder shows over tile (tx, ty) of `level` while
+// the group it belongs to is still waiting (see drawTiles). Null when none holds.
+function heldAncestor(set, level, tx, ty, shown, waiting) {
+  for (let m = level + 1; m < set.levels; m++) {
+    const div = 2 ** (m - level);
+    const ax = Math.floor(tx / div);
+    const ay = Math.floor(ty / div);
+    const url = tileURL(set, m, `${ax}_${ay}`);
+    if (!shown.has(url) || !(waiting.get(url) > 0)) continue;
+    const entry = decoded.get(url);
+    if (!entry) continue;
+    touch(url);
+    const sub = set.tile / div;
+    return {
+      entry,
+      level: m,
+      kx: ax,
+      ky: ay,
       sx: (tx - ax * div) * sub,
       sy: (ty - ay * div) * sub,
       sw: sub,
@@ -347,44 +450,106 @@ function coarserFallback(set, g, tx, ty) {
 
 // drawTiles draws the frame part of view (see the header) into ctx, from the
 // tile set. It starts the loads it needs, and it returns true when anything was
-// drawn. Tiles still loading show their nearest coarser decoded tile; onTilesChanged
-// tells the view when they arrive.
+// drawn. Each device-px area gets exactly one source (the layers rule in the header):
+//  - a decoded wanted tile is drawn, unless this holder shows a coarser tile over it
+//    whose group of visible wanted tiles is still loading (the coarse one holds);
+//  - a tile not decoded is covered by the finer tiles this holder shows inside it
+//    (a zoom out), each recursively, and the rest by the nearest coarser decoded tile.
+// Tiles missing from the pyramid draw nothing (ready at once).
 export function drawTiles(ctx, set, view) {
   if (!set || set.gen !== generation) return false;
   const g = geometry(set, view);
   if (!g) return false;
+  if (view.exact) return drawExact(ctx, set, g, view);
+  const L = g.level;
+  // What this holder showed last draw: its own urls, and the finer cells (level:key)
+  // that contain a tile it showed, up to the wanted level.
+  const prev = set.pinned.get(holderOf(view)) || [];
+  const shown = new Set();
+  const finer = new Set();
+  for (const e of prev) {
+    if (e.drawn === false) continue; // a load this holder waits for, not on screen
+    shown.add(e.url);
+    if (e.level < L) {
+      for (let m = e.level + 1; m <= L; m++) {
+        const d = 2 ** (m - e.level);
+        finer.add(`${m}:${Math.floor(e.kx / d)}_${Math.floor(e.ky / d)}`);
+      }
+    }
+  }
+  const vis = visibleTiles(set, g);
+  // waiting: per coarse tile the holder shows, how many visible wanted tiles inside it
+  // are not ready yet. Its group switches only when that count is zero.
+  const waiting = new Map();
+  for (const t of vis) {
+    const url = tileURL(set, L, t.key);
+    if (decoded.has(url) || failed.has(url)) continue;
+    for (let m = L + 1; m < set.levels; m++) {
+      const div = 2 ** (m - L);
+      const au = tileURL(set, m, `${Math.floor(t.tx / div)}_${Math.floor(t.ty / div)}`);
+      if (shown.has(au)) waiting.set(au, (waiting.get(au) || 0) + 1);
+    }
+  }
   const used = [];
   let drew = false;
-  for (const t of visibleTiles(set, g)) {
-    const url = tileURL(set, g.level, t.key);
-    used.push(url);
-    const dx = t.dx0 / g.dpr;
-    const dy = t.dy0 / g.dpr;
-    const dw = (t.dx1 - t.dx0) / g.dpr;
-    const dh = (t.dy1 - t.dy0) / g.dpr;
+  // cover draws the device rect of tile (m, kx, ky) with exactly one source.
+  const cover = (m, kx, ky) => {
+    const key = `${kx}_${ky}`;
+    const finerInside = m > 0 && finer.has(`${m}:${key}`);
+    if (!set.have[m].has(key)) {
+      // Missing from the pyramid: transparent, but a finer tile this holder showed inside it still counts.
+      if (finerInside) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) cover(m - 1, 2 * kx + dx, 2 * ky + dy);
+      return;
+    }
+    const x0 = edgeX(g, m, kx);
+    const x1 = edgeX(g, m, kx + 1);
+    const y0 = edgeY(g, m, ky);
+    const y1 = edgeY(g, m, ky + 1);
+    if (x1 <= x0 || y1 <= y0) return;
+    const url = tileURL(set, m, key);
     const own = decoded.get(url);
     if (own) {
       touch(url);
-      ctx.drawImage(own.img, 0, 0, own.img.width, own.img.height, dx, dy, dw, dh);
+      drawPiece(ctx, g, own, 0, 0, own.img.width, own.img.height, x0, x1, y0, y1);
+      used.push({ url, level: m, kx, ky });
       drew = true;
+      return;
+    }
+    if (finerInside) {
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) cover(m - 1, 2 * kx + dx, 2 * ky + dy);
+      }
+      return;
+    }
+    const fb = nearestCoarse(set, m, kx, ky);
+    if (!fb) return;
+    drawPiece(ctx, g, fb.entry, fb.sx, fb.sy, fb.sw, fb.sh, x0, x1, y0, y1);
+    used.push({ url: fb.entry.url, level: fb.level, kx: fb.kx, ky: fb.ky });
+    drew = true;
+  };
+  for (const t of vis) {
+    const url = tileURL(set, L, t.key);
+    const own = decoded.get(url);
+    if (own) {
+      // A hold can only come from a group still waiting: with none, skip the lookup.
+      const hold = shown.has(url) || waiting.size === 0 ? null : heldAncestor(set, L, t.tx, t.ty, shown, waiting);
+      if (hold) {
+        drawPiece(ctx, g, hold.entry, hold.sx, hold.sy, hold.sw, hold.sh, t.dx0, t.dx1, t.dy0, t.dy1);
+        used.push({ url: hold.entry.url, level: hold.level, kx: hold.kx, ky: hold.ky });
+        drew = true;
+      } else {
+        touch(url);
+        drawPiece(ctx, g, own, 0, 0, own.img.width, own.img.height, t.dx0, t.dx1, t.dy0, t.dy1);
+        used.push({ url, level: L, kx: t.tx, ky: t.ty });
+        drew = true;
+      }
       continue;
     }
-    startTile(set, g.level, t.key, false);
-    // view.exact (a video export frame, after neededReady): no coarser fallback, so a
-    // frame never shows a blurrier tile than the one it asked for. A tile that
-    // failed or is missing draws nothing there.
-    const fb = view.exact ? null : coarserFallback(set, g, t.tx, t.ty);
-    if (fb) {
-      used.push(fb.entry.url);
-      ctx.drawImage(fb.entry.img, fb.sx, fb.sy, fb.sw, fb.sh, dx, dy, dw, dh);
-      drew = true;
-    }
+    if (!failed.has(url)) startTile(set, L, t.key, false);
+    used.push({ url, level: L, kx: t.tx, ky: t.ty, drawn: false }); // pinned while it loads
+    cover(L, t.tx, t.ty);
   }
-  // Re-pin what this draw used, so the next eviction keeps it.
-  const holder = holderOf(view);
-  unpin(set.pinned.get(holder) || []);
-  set.pinned.set(holder, used);
-  pin(used);
+  remember(set, view, used);
   return drew;
 }
 
@@ -398,17 +563,129 @@ export function neededReady(set, view) {
   const g = geometry(set, view);
   if (!g) return Promise.resolve();
   const tiles = visibleTiles(set, g);
-  const urls = tiles.map((t) => tileURL(set, g.level, t.key));
-  pin(urls);
+  const urls = tiles.map((t) => ({ url: tileURL(set, g.level, t.key), level: g.level, kx: t.tx, ky: t.ty }));
+  pinEntries(urls);
   // Once settled, the pin passes to the holder (its next drawTiles releases it), so
   // the frame that awaited these tiles still finds them when it draws.
   const holder = holderOf(view);
   const hand = () => {
     set.pinned.set(holder, (set.pinned.get(holder) || []).concat(urls));
-    pin(urls);
-    unpin(urls);
+    pinEntries(urls);
+    unpinEntries(urls);
   };
   return Promise.all(tiles.map((t) => startTile(set, g.level, t.key, false))).then(hand, hand);
+}
+
+// exactTilesReady(set, view, opts): the wait of a video export frame. It decodes the view's
+// visible tiles like neededReady, but a tile that failed is tried again (opts.retries, default
+// 2, each after a pause of opts.pauseMs, default 250). A tile that still fails takes the nearest
+// coarser tile that decodes: that tile is awaited too, and drawTiles (view.exact) draws its
+// sub-rect for the holder, so the frame is the same on every run. Resolves to the number of
+// tiles that failed for good (their areas show the stand-in, or stay empty when no coarser
+// tile decodes). Tiles that load are unchanged.
+export async function exactTilesReady(set, view, opts = {}) {
+  if (!set || set.gen !== generation) return 0;
+  const g = geometry(set, view);
+  if (!g) return 0;
+  const retries = opts.retries ?? 2;
+  const pauseMs = opts.pauseMs ?? 250;
+  const holder = holderOf(view);
+  const tiles = visibleTiles(set, g);
+  const urls = tiles.map((t) => ({ url: tileURL(set, g.level, t.key), level: g.level, kx: t.tx, ky: t.ty }));
+  pinEntries(urls);
+  const extra = [];
+  try {
+    // A tile that failed for good (its retries spent) is remembered with its stand-in:
+    // later frames take the stand-in at once, with no wait (forgetFailedTiles lifts it).
+    const gone = set.gone;
+    const fresh = tiles.filter((t) => !gone.has(tileURL(set, g.level, t.key)));
+    await Promise.all(fresh.map((t) => startTile(set, g.level, t.key, false)));
+    let bad = fresh.filter((t) => failed.has(tileURL(set, g.level, t.key)));
+    for (let r = 0; r < retries && bad.length > 0; r++) {
+      await new Promise((res) => setTimeout(res, pauseMs));
+      if (set.gen !== generation) return 0;
+      for (const t of bad) failed.delete(tileURL(set, g.level, t.key));
+      await Promise.all(bad.map((t) => startTile(set, g.level, t.key, false)));
+      bad = bad.filter((t) => failed.has(tileURL(set, g.level, t.key)));
+    }
+    if (set.gen !== generation) return 0;
+    const subs = new Map();
+    for (const t of bad) {
+      const url = tileURL(set, g.level, t.key);
+      const pick = await coarserStandIn(set, g.level, t);
+      gone.set(url, pick);
+      if (pick) extra.push(pick);
+    }
+    let failedCount = bad.length;
+    for (const t of tiles) {
+      const url = tileURL(set, g.level, t.key);
+      if (!gone.has(url)) continue;
+      if (!bad.includes(t)) failedCount += 1;
+      const pick = gone.get(url);
+      if (pick) {
+        subs.set(url, pick);
+        if (!extra.includes(pick)) extra.push(pick);
+      }
+    }
+    set.subs.set(holder, subs);
+    return failedCount;
+  } finally {
+    const list = urls.concat(extra);
+    set.pinned.set(holder, (set.pinned.get(holder) || []).concat(list));
+    pinEntries(list);
+    unpinEntries(urls);
+  }
+}
+
+// coarserStandIn awaits the nearest coarser tile of t that decodes, as a draw entry
+// (sub-rect included), or null when none does.
+async function coarserStandIn(set, level, t) {
+  for (let m = level + 1; m < set.levels; m++) {
+    const div = 2 ** (m - level);
+    const ax = Math.floor(t.tx / div);
+    const ay = Math.floor(t.ty / div);
+    const key = `${ax}_${ay}`;
+    if (!set.have[m].has(key)) continue;
+    const entry = await startTile(set, m, key, false);
+    if (!entry) continue;
+    const sub = set.tile / div;
+    return {
+      url: entry.url,
+      level: m,
+      kx: ax,
+      ky: ay,
+      sx: (t.tx - ax * div) * sub,
+      sy: (t.ty - ay * div) * sub,
+      sw: sub,
+      sh: sub,
+    };
+  }
+  return null;
+}
+
+// forgetFailedTiles lifts the "failed for good" memory of every set: a new export may
+// try those tiles once more (its first frame retries them as any tile).
+export function forgetFailedTiles() {
+  for (const p of sets.values()) {
+    p.then((set) => {
+      if (!set || !set.gone) return;
+      for (const url of set.gone.keys()) failed.delete(url);
+      set.gone.clear();
+    });
+  }
+}
+
+// viewSharp: every visible tile of the view is decoded, or failed for good (its stand-in is
+// what a draw shows). The check a settle makes after its paint.
+export function viewSharp(set, view) {
+  if (!set || set.gen !== generation) return true;
+  const g = geometry(set, view);
+  if (!g) return true;
+  for (const t of visibleTiles(set, g)) {
+    const url = tileURL(set, g.level, t.key);
+    if (!decoded.has(url) && !failed.has(url) && !set.gone.has(url)) return false;
+  }
+  return true;
 }
 
 // onTilesChanged subscribes fn to "new tiles arrived" (a tile decoded). Calls
@@ -454,8 +731,9 @@ export function reloadTileSet(set) {
 // (the pack stage's first-view wait) calls it once its wait has settled.
 export function releaseTiles(set, holder) {
   if (!set || !holder) return;
-  unpin(set.pinned.get(holder) || []);
+  unpinEntries(set.pinned.get(holder) || []);
   set.pinned.delete(holder);
+  set.subs.delete(holder);
 }
 
 // isCurrentSet: a set read after the last invalidateTiles (a stale one draws nothing,

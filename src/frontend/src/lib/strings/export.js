@@ -98,6 +98,8 @@ export const exportVideo = {
   jobError: 'Export failed: {error}',
   // Recorded in the job's note when the export window could not open and the export runs here (not shown).
   jobFallback: 'The export window could not open, so the export runs in this window.',
+  // The finished export's notice when some map tiles failed for good (drawn from a coarser tile).
+  tilesDegraded: 'Some map tiles could not be read. Those areas are less sharp.',
   // The export window's exit confirmation (ExportProgress, ExportCloseTrap).
   exitTitle: 'Stop the export?',
   exitMainMessage: 'Closing the app cancels the export and removes the partial file.',
