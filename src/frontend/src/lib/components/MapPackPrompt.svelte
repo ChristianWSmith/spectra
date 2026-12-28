@@ -517,9 +517,6 @@
   {/snippet}
   {#snippet rendersPanel()}
     <p class="muted pk-fine">{S.common.renderHint}</p>
-    {#if renderNow}
-      <p class="muted pk-fine" role="status">{S.common.renderLocked}</p>
-    {/if}
     {#if maps.length > 0}
       <TileDetailChoice disabled={locked} />
     {/if}
@@ -585,6 +582,10 @@
       <button class="btn" onclick={back}>{S.common.cs2BackButton}</button>
       <button class="btn primary" bind:this={doneBtn} onclick={closeIt}>{S.common.cs2DoneButton}</button>
     {:else}
+    <!-- Down here, not above the list: a line that appears there moves every Render button under the pointer. -->
+    {#if renderNow}
+      <span class="muted pk-fine" role="status">{S.common.renderLocked}</span>
+    {/if}
     {#if activeTab === 'cs2' && !locked}
       <button class="btn" onclick={pickFolder}>
         {S.common.mapPackChooseFolder}
