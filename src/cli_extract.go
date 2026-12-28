@@ -19,7 +19,7 @@ import (
 // run's map list (-maps); otherwise the saved selection (Settings > Maps)
 // applies. It exits non-zero when the install is missing or any extractor
 // reports an error that leaves an asset absent.
-func runExtract(cs2Dir string, maps []string) {
+func runExtract(cs2Dir string, maps []string, detail string) {
 	if err := data.EnsureDirs(); err != nil {
 		log.Fatal(err)
 	}
@@ -57,9 +57,15 @@ func runExtract(cs2Dir string, maps []string) {
 	if len(sel.Selected) > 0 && b.MemoryShort(mappack.HeavyKindMapDrawing) {
 		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
 	}
+	// The radar tiles are drawn at the -detail key, or else the stored setting (map_tile_detail).
+	if detail == "" {
+		detail = mapTileDetailHeadless()
+	}
+	detail = mappack.NormalizeTileDetail(detail)
+	fmt.Printf("extract: map tiles drawn in %s\n", detail)
 	// The same steps the app runs (cs2extract.go), in the same order. Its
 	// progress goes to stderr (cliProgress).
-	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil)
+	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil, mappack.WithTileDetail(detail))
 	for _, st := range rep.Steps {
 		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
 		for _, e := range st.Errors {

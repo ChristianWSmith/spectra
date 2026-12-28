@@ -65,6 +65,21 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
   uhd8k: Object.freeze({ width: 7680, height: 4320 }),
 });
 export const EXPORT_RESOLUTION_DEFAULT = 'fhd';
+// The string key of each resolution's label in strings/export.js (exportVideo.<key>): the one list of
+// names the export selector and the map detail selector both read.
+export const EXPORT_RESOLUTION_LABEL_KEYS = Object.freeze({
+  sd: 'resolutionSd',
+  hd: 'resolutionHd',
+  fhd: 'resolutionFhd',
+  qhd: 'resolutionQhd',
+  uhd4k: 'resolutionUhd4k',
+  uhd8k: 'resolutionUhd8k',
+});
+// The resolutions the radar tiles can be drawn in (the map detail): the ones at least Full HD wide,
+// in EXPORT_RESOLUTIONS order.
+export const MAP_DETAIL_KEYS = Object.freeze(
+  Object.keys(EXPORT_RESOLUTIONS).filter((k) => EXPORT_RESOLUTIONS[k].width >= EXPORT_RESOLUTIONS.fhd.width),
+);
 export const EXPORT_FPS = Object.freeze([30, 60, 90]);
 export const EXPORT_FPS_DEFAULT = 60;
 // The output container. 'mp4' (H.264 + AAC, written by exportMuxerMp4.js) is the

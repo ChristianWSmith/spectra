@@ -139,7 +139,7 @@ func TestEmptySelectionIsAValidRun(t *testing.T) {
 }
 
 // TestAnyCompleteMapIsReady pins the import gate: map data is ready when at
-// least one map has its pack and render geometry, and a map Valve adds or
+// least one map has its pack, render geometry and radar tiles, and a map Valve adds or
 // removes never blocks anyone.
 func TestAnyCompleteMapIsReady(t *testing.T) {
 	useTempXDG(t)
@@ -157,6 +157,10 @@ func TestAnyCompleteMapIsReady(t *testing.T) {
 		t.Errorf("pack without geometry: complete = %v, want none", got)
 	}
 	writeStagingTestFile(t, filepath.Join(live.Render, "de_dust2.render"), "x")
+	if got := completeMaps(st); len(got) != 0 {
+		t.Errorf("pack without radar tiles: complete = %v, want none", got)
+	}
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "tiles", "default", "index.json"), "{}")
 	if got := completeMaps(st); len(got) != 1 || got[0] != "de_dust2" {
 		t.Errorf("complete = %v, want de_dust2 alone", got)
 	}

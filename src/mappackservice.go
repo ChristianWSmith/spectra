@@ -401,6 +401,18 @@ func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
 	return s.budget.MemoryShort(mappack.HeavyKindMapDrawing)
 }
 
+// holdImports starts the hold of a run: the import queue holds from here, so no new import,
+// reprocess or re-run starts while the run goes, and the run waits for the jobs already running (the
+// dialog says so while it waits; the time left starts after it). The caller ends the wait.
+func (s *MapPackService) holdImports(run *assetRun) {
+	if s.imports == nil {
+		return
+	}
+	s.imports.SetHold(func() bool { return s.AssetRun() != nil })
+	run.beginWait(assetWaitImports)
+	s.imports.WaitIdle()
+}
+
 // extractAll is the testable core of ExtractAll: the caller has resolved
 // cs2Dir; app (nil in tests = no emission) feeds the progress emitters.
 func (s *MapPackService) extractAll(cs2Dir string, app *application.App) ExtractAllOutcome {
@@ -440,20 +452,14 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// the frontend's ExtractAll call rejects and shows the error.
 	func() {
 		defer s.endRun(run)
-		if s.imports != nil {
-			// The queue holds from here: no new import, reprocess or re-run starts
-			// while the read runs, and the read waits for the jobs already running.
-			// The dialog says so while it waits; the time left starts after it.
-			s.imports.SetHold(func() bool { return s.AssetRun() != nil })
-			run.beginWait(assetWaitImports)
-			s.imports.WaitIdle()
-		}
+		s.holdImports(run)
 		run.endWait()
-		steps := s.extractSteps
-		if steps == nil {
-			steps = runCS2Extraction
+		sel := mapSelectionFor(cs2Dir, on, off)
+		if steps := s.extractSteps; steps != nil {
+			rep = steps(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
+		} else {
+			rep = runCS2Extraction(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent, mappack.WithTileDetail(mapTileDetailPref(s.kvs)))
 		}
-		rep = steps(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		// The report settles the rows the progress payloads cannot: a step that
 		// failed, a step that ran clean, and a failed install.
 		stepByName := make(map[string]extractStep, len(rep.Steps))
@@ -516,6 +522,19 @@ func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
 		known = s.libraryMaps()
 	}
 	return probeMapChoices(s.resolveCS2Dir(cs2Dir), known, s.kvs)
+}
+
+// TileDetail is the detail the map tiles are drawn in (a key of the export resolutions) — the stored
+// choice, read with mapTileDetailPref.
+func (s *MapPackService) TileDetail() string {
+	return mapTileDetailPref(s.kvs)
+}
+
+// SetTileDetail stores the detail the map tiles are drawn in. It starts no work and changes no
+// map's completeness: the maps drawn in another detail are redrawn by Redraw maps, which the dialog
+// offers (mappack.TileDetailUpp names the detail). An unknown key is stored as the default.
+func (s *MapPackService) SetTileDetail(key string) error {
+	return s.kvs.Set(prefsMapTileDetailKey, mappack.NormalizeTileDetail(key))
 }
 
 // SetMapsSelected records whether each named map is selected for future reads.

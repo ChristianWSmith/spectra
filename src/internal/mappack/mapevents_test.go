@@ -20,7 +20,7 @@ func TestTileStagesReportDrawingBlocksAndNeverMoveBack(t *testing.T) {
 		calls = append(calls, call{stage, frac, done, total})
 	})
 	src := &fakeTiles{secs: []string{"default", "lower", "upper2"}}
-	if err := writeMapTiles(ctx, src, t.TempDir(), nil); err != nil {
+	if err := writeMapTiles(ctx, src, t.TempDir(), testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawing := false

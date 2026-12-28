@@ -51,7 +51,9 @@ export function stepText(item, t) {
     case 'planning':
       return t.runStepPlanning;
     case 'drawing':
-      return fill(t.runStepDrawing, { done: item.done || 0, total: item.total || 0 });
+      // A later section's planning reports the drawing with no total (0 of 0): say only the step.
+      if (!item.total) return t.runStepDrawingOnly;
+      return fill(t.runStepDrawing, { done: item.done || 0, total: item.total });
     case 'icons':
       return t.runStepIcons;
     case 'sounds':
