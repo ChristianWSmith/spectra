@@ -113,14 +113,42 @@ func lookup(table []bool, c []int32) []bool {
 	return out
 }
 
-// grow spreads seed into room by at most units; it goes around things, never through them.
+// spread grows seed into room by at most units; it goes around things, never through them.
+//
+// The set only grows, and the dilation of a union is the union of the dilations. So a step only
+// needs the pixels set in the last one (the front): a pixel that comes into the set is next to a
+// front pixel, because the dilation of the older pixels was already in the set before. The steps are
+// the same as the whole-set dilation of the research program, with the work of the front only.
 func spread(seed, room []bool, w, h int, units, upp float64) []bool {
 	a := make([]bool, len(seed))
 	copy(a, seed)
 	r := or(room, seed)
 	k := disc(2)
-	for i := 0; i < max(int(math.RoundToEven(units/upp/2)), 1); i++ {
-		a = andAll(dilateAt(a, w, h, k), r)
+	var front []int32
+	for i, s := range a {
+		if s {
+			front = append(front, int32(i))
+		}
+	}
+	for i := 0; i < max(int(math.RoundToEven(units/upp/2)), 1) && len(front) > 0; i++ {
+		var next []int32
+		for _, p := range front {
+			x, y := int(p)%w, int(p)/w
+			for dy := -k.R; dy <= k.R; dy++ {
+				yy := y + dy
+				if yy < 0 || yy >= h {
+					continue
+				}
+				hw := k.Half[dy+k.R]
+				for xx := max(0, x-hw); xx <= min(w-1, x+hw); xx++ {
+					if q := yy*w + xx; r[q] && !a[q] {
+						a[q] = true
+						next = append(next, int32(q))
+					}
+				}
+			}
+		}
+		front = next
 	}
 	return a
 }
