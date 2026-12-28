@@ -1026,7 +1026,7 @@ func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
 		colorStream = 1
 	}
 	alphaStream := 0
-	if info.index2Bits > 0 && !(info.indexSelBits > 0 && sel == 1) {
+	if info.index2Bits > 0 && colorStream == 0 {
 		alphaStream = 1
 	}
 	// Only the alpha channel is taken from a palette when the block has alpha.
