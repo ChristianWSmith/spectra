@@ -753,18 +753,17 @@ func runImport(path string) {
 	}
 }
 
-// handleMapPack serves user-extracted radar map packs from the app data
+// handleMapPack serves the extracted map packs from the app data
 // dir (written by MapPackService.ExtractAll) over the asset server:
 //
 //	/api/mappack/<map>/meta.json    pack manifest (assembled from the store: the
 //	                                map_packs row and the extracted zone set)
-//	/api/mappack/<map>/radar.png    decoded radar image
-//	/api/mappack/<map>/radar_*.png  multi-floor layer images (layers[])
 //	/api/mappack/<map>/loading.png  the map tile's blurred, dimmed background
 //	/api/mappack/<map>/logo.svg     the map's square logo (the icon manifest's
 //	                                `maps` half points here)
 //	/api/mappack/<map>/tiles/...    the radar tile pyramid (serveMapTile)
 //
+// Spectra does not serve a radar picture: the map is drawn from its tiles.
 // Paths are strictly validated (map = [a-z0-9_]+, file = validPackFile)
 // so a crafted URL can't escape the data dir. 404 when the pack is
 // absent — the frontend falls back to the bundled /maps/ copy
@@ -817,11 +816,11 @@ func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p
 	http.ServeFile(w, r, path)
 }
 
-// serveMapTile serves one pyramid file of a map's radar tiles:
+// serveMapTile serves one pyramid file of a map's tiles:
 // tiles/<section>/index.json or tiles/<section>/<level>/<x>_<y>.webp
 // (the tile format is validPackTile's contract). A missing file is a plain
 // 404: a map without tiles, and a tile absent from the pyramid, are both
-// normal. Caching follows the radar images (http.ServeFile's validators,
+// normal. Caching follows the tile files (http.ServeFile's validators,
 // no explicit Cache-Control): an extraction rewrites files behind the same
 // URL, and the frontend drops its tile cache on the same asset signal.
 func serveMapTile(w http.ResponseWriter, r *http.Request, mapName, rel string) {
@@ -1025,37 +1024,17 @@ func validPackName(s string) bool {
 	return true
 }
 
-// validPackFile reports whether file is a safe pack filename: meta.json,
-// the map tile's background (loading.png — the extractor's fixed name for
-// it) or a radar image (radar.png / radar_<section>.png — the extractor's
-// packLayerFile spelling). Anchored to the radar prefix with only
-// lowercase letters/digits/_ before .png, so no path segment can pass
-// ("..", "radar/../x.png", an uppercase or dotted variant all fail) —
-// stricter than the earlier exact two-name whitelist, which would have
-// 404'd the multi-floor layer images.
+// validPackFile reports whether file is a safe pack filename: meta.json, the
+// map tile's background (loading.png, the extractor's fixed name for it) or
+// the map's logo (logo.svg). The tiles are served by their own route. The
+// names are fixed, so no path segment can pass ("..", "x/../y", any other
+// spelling fails).
 func validPackFile(file string) bool {
-	if file == "meta.json" {
+	switch file {
+	case "meta.json", "loading.png", "logo.svg":
 		return true
 	}
-	if file == "loading.png" { // the map tile's background (mappack packLoadingPNG)
-		return true
-	}
-	if file == "logo.svg" { // the map's square logo (mappack packLogoSVG)
-		return true
-	}
-	if len(file) < len("radar.png") || len(file) > 64 || !strings.HasSuffix(file, ".png") {
-		return false
-	}
-	name := strings.TrimSuffix(file, ".png")
-	if !strings.HasPrefix(name, "radar") {
-		return false
-	}
-	for _, c := range name {
-		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
-			return false
-		}
-	}
-	return true
+	return false
 }
 
 // handleIcons serves the extracted equipment icons over the asset server

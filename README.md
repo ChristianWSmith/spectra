@@ -47,7 +47,7 @@ A powerful, feature-rich CS2 demo viewer and match analysis toolkit.
 - Read-only SQL console over the whole library — saved queries, history,
   schema sidebar, CSV/JSON export
 - CSV/JSON export of the event feed
-- Read radar maps, icons, sounds, and weapon data from your own CS2 install
+- Read map layouts, icons, sounds, and weapon data from your own CS2 install
 - Saved filter presets
 
 ## Download

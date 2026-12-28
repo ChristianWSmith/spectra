@@ -158,7 +158,7 @@ func TestDegradedAssetHandlerAnswers503ForAPIRoutes(t *testing.T) {
 		bundledHits++
 		w.WriteHeader(http.StatusOK)
 	}))
-	for _, path := range []string{"/api/export/library.db", "/api/mappack/de_dust2/radar.png", "/api/sidecar/1/x", "/api/avatars/1"} {
+	for _, path := range []string{"/api/export/library.db", "/api/mappack/de_dust2/loading.png", "/api/sidecar/1/x", "/api/avatars/1"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusServiceUnavailable {

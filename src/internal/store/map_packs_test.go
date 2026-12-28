@@ -20,11 +20,11 @@ func seedMapPack(t *testing.T, s *Store, p models.MapPack) {
 // replaces its fields in place (no version history). Absent optional fields read back empty.
 func TestMapPackReplacesInPlace(t *testing.T) {
 	s := openMem(t)
-	first := models.MapPack{Map: "de_dust2", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
+	first := models.MapPack{Map: "de_dust2", Radar: `{"width":1024,"height":1024}`,
 		Transform: `{"pos_x":-2476,"pos_y":3239,"scale":4.4}`, Sites: `{}`, Spawns: `{}`, Source: `{"note":"a"}`,
 		ExtractedAt: time.Now().Add(-time.Hour), ExtractorVersion: 1}
 	seedMapPack(t, s, first)
-	second := models.MapPack{Map: "de_dust2", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
+	second := models.MapPack{Map: "de_dust2", Radar: `{"width":1024,"height":1024}`,
 		Sites: `{"a":{"x":0.3,"y":0.4}}`, Spawns: `{}`, Source: `{"note":"b"}`, ExtractorVersion: 2}
 	seedMapPack(t, s, second)
 	got, ok, err := s.MapPack("de_dust2")

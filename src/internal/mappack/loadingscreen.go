@@ -49,8 +49,7 @@ const (
 )
 
 // loadingBlur is the Gaussian the tile is downscaled with: a *draw.Kernel
-// (golang.org/x/image/draw's extension point, the same construction as
-// lanczos3) drawn from the closed form. The scaler stretches the kernel
+// (golang.org/x/image/draw's extension point) drawn from the closed form. The scaler stretches the kernel
 // to the source pixel size when it downscales (x/image/draw
 // newDistrib: support ×= scale, argument /= scale), so σ stays in
 // destination pixels and the pass IS the blur — one scale, no separate

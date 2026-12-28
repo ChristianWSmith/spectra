@@ -80,7 +80,7 @@ func DemosDir() string {
 
 // MapsDir returns the extracted map-pack root
 // ($XDG_DATA_HOME/spectra/maps), creating it if needed. Each map gets a
-// <name>/ subdirectory (radar.png, its layer images, logo.svg) — the same
+// <name>/ subdirectory (its tiles, loading.png, logo.svg) — the same
 // on-disk shape as frontend/public/maps, but written by the in-app CS2
 // extractor and never committed (Valve IP stays local; see internal/mappack).
 func MapsDir() string {

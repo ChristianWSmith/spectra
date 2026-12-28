@@ -1351,7 +1351,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// viewer, the analysis and the encounter geometry all read it. Checked per
 	// map (the global asset gate only asks that some map is complete). The
 	// message names the map; stale packs pass (the gate is presence only).
-	if name := store.ExtractedMapName(em); name != "" && !mapDataExtracted(im.st, name) {
+	if name := store.ExtractedMapName(em); name != "" && !MapComplete(im.st, name) {
 		cleanupPartial()
 		im.failJobWith(jobID, matchID, models.StageParse, mapNotExtractedMessage(name), false)
 		return

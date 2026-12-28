@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -126,6 +127,40 @@ func TestCarryOverCarriesWholeMapsOnly(t *testing.T) {
 	}
 	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "absent.txt")); got != "<absent>" {
 		t.Errorf("absent.txt carried = %q, want not carried", got)
+	}
+}
+
+// TestCarryOverDropsRadarPictures pins that a remembered map from an earlier
+// install does not take its radar pictures along: they are dropped from the
+// carried copy, its tiles and other files are carried whole, and the live
+// files are left as they were.
+func TestCarryOverDropsRadarPictures(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_old", "radar.png"), "pic")
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_old", "radar_lower.png"), "pic")
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_old", "tiles", "default", "index.json"), "{}")
+	run, err := beginStagingRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.end()
+	if err := run.carryOver(unitMaps); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"radar.png", "radar_lower.png"} {
+		if _, err := os.Stat(filepath.Join(run.staged.Maps, "de_old", f)); !os.IsNotExist(err) {
+			t.Errorf("carried %s (stat err %v), want it dropped", f, err)
+		}
+	}
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "de_old", "tiles", "default", "index.json")); got != "{}" {
+		t.Errorf("carried tile index = %q, want it kept", got)
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_old", "radar.png")); got != "pic" {
+		t.Errorf("live radar.png = %q, want it untouched", got)
 	}
 }
 

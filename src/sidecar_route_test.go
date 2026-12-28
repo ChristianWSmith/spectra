@@ -27,15 +27,13 @@ import (
 const goldenDemo = "../golden/de_cache.dem.zst"
 
 // seedGoldenMap writes one map's extracted data for the import gate: the pack
-// row, the radar image and the render geometry, under the current data home.
+// row, the tile index and the render geometry, under the current data home.
 func seedGoldenMap(t *testing.T, st *store.Store, name string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(data.MapsDir(), name), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(data.MapsDir(), name, "radar.png"), []byte("png"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeTileIndexFixture(t, name)
 	if err := os.MkdirAll(data.RenderGeometryDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +41,7 @@ func seedGoldenMap(t *testing.T, st *store.Store, name string) {
 		t.Fatal(err)
 	}
 	if _, err := st.ApplyExtraction(store.ExtractionWrite{Packs: []store.MapPackWrite{{Pack: models.MapPack{
-		Map: name, Radar: `{"file":"radar.png","width":2048,"height":2048}`,
+		Map: name, Radar: `{"width":1024,"height":1024}`,
 		Sites: `{}`, Spawns: `{}`, Source: `{}`, ExtractorVersion: 1,
 	}}}}); err != nil {
 		t.Fatalf("seed pack %s: %v", name, err)

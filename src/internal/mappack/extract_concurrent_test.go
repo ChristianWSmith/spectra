@@ -3,7 +3,6 @@ package mappack
 import (
 	"encoding/json"
 	"fmt"
-	"image/png"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,12 +32,10 @@ func TestConcurrentExtractions(t *testing.T) {
 	if err := os.MkdirAll(csgo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const w, h = 8, 8
-	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
 	const akSVG = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M1 1"/></svg>` + "\n"
 	const hsSVG = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M2 2"/></svg>` + "\n"
+	touchMapVPK(t, install, "de_dust2")
 	buildVPK(t, csgo, map[string][]byte{
-		"panorama/images/overheadmaps/de_dust2_radar_psd.vtex_c": radar,
 		"resource/overviews/de_dust2.txt": []byte(`"de_dust2"
 {
 	"pos_x"		"-100"
@@ -136,17 +133,8 @@ func TestConcurrentExtractions(t *testing.T) {
 	// Outputs are intact after the interleaving: the pack decodes at the
 	// expected size, meta.json parses with its transform, and both icon
 	// files round-trip their exact payloads.
-	f, err := os.Open(filepath.Join(packOut, "de_dust2", "radar.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	img, err := png.Decode(f)
-	if err != nil {
-		t.Fatalf("radar.png does not decode: %v", err)
-	}
-	if img.Bounds().Dx() != radarUpscale*w || img.Bounds().Dy() != radarUpscale*h {
-		t.Errorf("png bounds = %v, want %dx%d", img.Bounds(), radarUpscale*w, radarUpscale*h)
+	if _, err := os.Stat(filepath.Join(packOut, "de_dust2", "radar.png")); !os.IsNotExist(err) {
+		t.Errorf("radar.png written (stat err %v), want no picture", err)
 	}
 	metaRaw := manifestOf(t, packMaps, "de_dust2")
 	var meta packMeta

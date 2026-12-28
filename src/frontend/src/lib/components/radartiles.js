@@ -79,7 +79,7 @@
 // stops drawing releases its pins with releaseTiles.
 //
 // Invalidation. invalidateTiles() drops every set and decoded tile, the same
-// signal invalidateRadarImages() carries when an extraction rewrites the pack
+// signal the views' onAssetsChanged handlers send when an extraction rewrites the pack
 // behind an unchanged URL. A set read before it is stale: its draws and waits
 // do nothing (no loads, no pins), so it can never unpin what a new set pinned. The
 // onTilesChanged listeners are told, so a view on screen reloads its set (reloadTileSet).
@@ -96,7 +96,7 @@ export const DEFAULT_CACHE_BYTES = 256 * 1024 * 1024;
 let cacheBytes = DEFAULT_CACHE_BYTES;
 
 // The image loader: a URL to a decoded image-like (width, height, drawable).
-// Tests replace it; the default is an <img> that decodes, as loadRadarImage does.
+// Tests replace it; the default is an <img> that decodes.
 function defaultLoadImage(url) {
   const img = new Image();
   img.src = url;
@@ -708,7 +708,7 @@ function scheduleNotify() {
 }
 
 // invalidateTiles drops every tile set and decoded tile. Views reload their set
-// on their next repaint (the same signal as invalidateRadarImages).
+// on their next repaint (the views call it on onAssetsChanged).
 export function invalidateTiles() {
   generation++;
   sets.clear();

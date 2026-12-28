@@ -1,15 +1,12 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
-	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -27,7 +24,7 @@ func TestMapPackStateFollowsTheExtractorVersion(t *testing.T) {
 	}
 	pack := models.MapPack{
 		Map:         name,
-		Radar:       `{"file":"radar.png","width":1024,"height":1024}`,
+		Radar:       `{"width":1024,"height":1024}`,
 		Sites:       "{}",
 		Spawns:      "{}",
 		Source:      "{}",
@@ -69,7 +66,7 @@ func TestStalePacksGateTheSetupScreen(t *testing.T) {
 		t.Helper()
 		pack := models.MapPack{
 			Map:              name,
-			Radar:            `{"file":"radar.png","width":1024,"height":1024}`,
+			Radar:            `{"width":1024,"height":1024}`,
 			Sites:            "{}",
 			Spawns:           "{}",
 			Source:           "{}",
@@ -78,16 +75,7 @@ func TestStalePacksGateTheSetupScreen(t *testing.T) {
 		}
 		seedMapPack(t, st, pack)
 	}
-	writeRadar := func(name string) {
-		t.Helper()
-		dir := filepath.Join(data.MapsDir(), name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "radar.png"), []byte("png"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeRadar := func(name string) { writeTileIndexFixture(t, name) }
 
 	// de_mirage: stale, data on disk, selected — the gate's one entry.
 	writePack("de_mirage", mappack.ExtractorVersion-1)

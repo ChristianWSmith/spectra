@@ -178,7 +178,7 @@ func TestRunStartRemovesLeftoverTmpAndStaleStaging(t *testing.T) {
 	base := data.RootDir()
 	tmps := []string{
 		filepath.Join(base, "weapons.json.tmp"),
-		filepath.Join(data.MapsDir(), "de_dust2", "radar.png.tmp"),
+		filepath.Join(data.MapsDir(), "de_dust2", "logo.svg.tmp"),
 		filepath.Join(data.IconsDir(), "ak47.svg.tmp"),
 	}
 	for _, p := range tmps {

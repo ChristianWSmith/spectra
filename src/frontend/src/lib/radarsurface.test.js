@@ -19,6 +19,8 @@ import {
   drawSurfaceTiles,
   loadSurfaceTiles,
   settleSurfaceTiles,
+  fillNoPicture,
+  NO_PICTURE_BACKDROP,
 } from './components/radarsurface.js';
 
 const realFetch = globalThis.fetch;
@@ -152,11 +154,43 @@ test('drawn tile edges sit on the overlay mapping at several zooms, pans and rat
   globalThis.fetch = realFetch;
 });
 
-test('no tiles: loadSurfaceTiles resolves null and the surface keeps its radar image', async () => {
+test('no tiles: loadSurfaceTiles resolves null, the one answer for a map with no picture', async () => {
   reset();
   stubFetch({});
   assert.equal(await loadSurfaceTiles(BASE, 'default', () => params()), null);
   globalThis.fetch = realFetch;
+});
+
+test('a map whose tiles failed (tiles.unavailable: the folder is gone) has no picture too', async () => {
+  reset();
+  // The index is missing (a 404), the state a failed tile job leaves behind.
+  stubFetch({ [`${BASE}/tiles/lower/index.json`]: { tile: TILE, upp: UPP, levels: 1, have: [[]] } });
+  assert.equal(await loadSurfaceTiles(BASE, 'default', () => params()), null);
+  globalThis.fetch = realFetch;
+});
+
+test('fillNoPicture paints the stage backdrop in the rect and leaves the context state as it was', () => {
+  const ops = [];
+  const ctx = {
+    fillStyle: '#123456',
+    save() {
+      ops.push(['save', this.fillStyle]);
+    },
+    restore() {
+      ops.push(['restore']);
+      this.fillStyle = '#123456';
+    },
+    fillRect(x, y, w, h) {
+      ops.push(['fillRect', this.fillStyle, x, y, w, h]);
+    },
+  };
+  fillNoPicture(ctx, 10, 20, 300, 200);
+  assert.deepEqual(ops, [
+    ['save', '#123456'],
+    ['fillRect', NO_PICTURE_BACKDROP, 10, 20, 300, 200],
+    ['restore'],
+  ]);
+  assert.equal(ctx.fillStyle, '#123456', 'the caller’s fill style is restored');
 });
 
 test('loadSurfaceTiles waits for the visible tiles, and a tile failure does not hold it', async () => {

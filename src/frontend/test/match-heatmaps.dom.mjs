@@ -557,7 +557,7 @@ console.log('G. the zones: OFF on a fresh mount, and the Zones toggle paints the
   // A second mount, with a map pack: loadMapPack reads meta.json over fetch, so the
   // driver answers that one URL. The zone values come from the stored zone reads.
   const META = {
-    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    radar: { width: 1024, height: 1024 },
     transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
     places: [
       { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
@@ -635,7 +635,7 @@ console.log('G. the zones: OFF on a fresh mount, and the Zones toggle paints the
   const mapSel = zoneTarget.querySelector('#heat-match-map');
   check('the map select is in the DOM and hidden (its wrapper carries the hidden attribute)', !!mapSel && mapSel.parentElement.hidden === true, mapSel ? String(mapSel.parentElement.hidden) : 'no #heat-match-map');
   check('the map select value is the match map (zonefixture)', !!mapSel && mapSel.value === 'zonefixture', mapSel ? mapSel.value : 'none');
-  check('the radar image is the match map pack, not the placeholder', imgSrcs.some((s) => s.includes('/zonefixture/') && s.endsWith('/radar.png')), imgSrcs.join(' | '));
+  check('no radar image is requested: the map has no picture file, its frame is the plain backdrop', !imgSrcs.some((s) => s.endsWith('.png')), imgSrcs.join(' | '));
   check('zones carry no statistic: no pick-a-player hint with no player selected', !hintText().includes('Choose a player'), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');
   playerSel.value = ALPHA;
@@ -688,7 +688,7 @@ console.log('I. a zone-set change re-runs the open region list exactly once; a c
   };
   const listCalls = () => globalThis.__listCalls;
   const META = {
-    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    radar: { width: 1024, height: 1024 },
     transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
     places: [
       { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
@@ -872,7 +872,7 @@ console.log("J. an assets announcement reloads the card's pack exactly once");
     }
   };
   const META = {
-    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    radar: { width: 1024, height: 1024 },
     transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
   };
   let metaReads = 0;

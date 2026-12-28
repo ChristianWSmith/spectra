@@ -16,7 +16,7 @@ import (
 // set's override (the user's edit replaces the shipped zones), not the shipped zones.
 func TestMapPackRouteServesEditedExtractedOverride(t *testing.T) {
 	st := openZoneStore(t)
-	pack := models.MapPack{Map: "de_mirage", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
+	pack := models.MapPack{Map: "de_mirage", Radar: `{"width":1024,"height":1024}`,
 		Transform: `{"pos_x":-3230,"pos_y":1713,"scale":5}`, Sites: `{}`, Spawns: `{}`,
 		Source: `{"note":"test"}`, ExtractedAt: time.Now()}
 	seedMapPack(t, st, pack)

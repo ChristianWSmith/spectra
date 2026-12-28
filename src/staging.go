@@ -141,6 +141,43 @@ func (r *stagingRun) carryOver(units ...extractUnit) error {
 		if err := carryMapGroups(r.live.of(u), r.staged.of(u), mapGroupKey(u)); err != nil {
 			return fmt.Errorf("carry over %s: %w", u.name(), err)
 		}
+		if u == unitMaps {
+			// A remembered map from an earlier install carries its old radar
+			// pictures (radar.png, radar_<section>.png): Spectra reads none, so
+			// they are dropped from the carried copy and the map keeps its tiles.
+			if err := removeRadarPictures(r.staged.of(u)); err != nil {
+				return fmt.Errorf("carry over %s: %w", u.name(), err)
+			}
+		}
+	}
+	return nil
+}
+
+// removeRadarPictures deletes the radar pictures of earlier packs (radar*.png
+// at the top of each map folder under mapsDir). The extractor writes none, so
+// the only ones here were carried over from before the tiles. The links are
+// removed from the staged copy only: the live files are unaffected.
+func removeRadarPictures(mapsDir string) error {
+	maps, err := os.ReadDir(mapsDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, m := range maps {
+		if !m.IsDir() {
+			continue
+		}
+		pics, err := filepath.Glob(filepath.Join(mapsDir, m.Name(), "radar*.png"))
+		if err != nil {
+			return err
+		}
+		for _, p := range pics {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
 	}
 	return nil
 }

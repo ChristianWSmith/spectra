@@ -317,7 +317,7 @@ into this document:
   restarting the app. Errors stay honest about what happened and what
   to do next, and they are transient like every other UI flag.
 - **CS2 data setup is a required first-run screen:** it opens on every
-  launch while any kind is missing — Map data (radar images and the map
+  launch while any kind is missing — Map data (the map tiles and the map
   shapes for sight-line checks), Icons, Sounds, Weapon data (the weapon
   stats the analytics read) — while an extracted map pack is stale
   (read by an older version of Spectra), or while the last extraction's
@@ -343,7 +343,7 @@ into this document:
   doors and voice, the feed row streams (rows, events, sounds, generic),
   and the analysis sidecar's frames and raw facts, read by analysis:
   the encounter build, floor learning and the presence/heatmap raster —
-  plus media (radar images, icons, sounds, avatars), geometry
+  plus media (map tiles, icons, sounds, avatars), geometry
   consumed by renderers and occluders, managed demo copies, and plugin
   bundles. This list is illustrative — real categories, not a closed
   inventory. Configuration (preferences, demo folders) is not data.

@@ -526,18 +526,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let input = null;
   let ro = null;
   let offChange = null;
-  let radarImg = null;
-  // Decoded per-layer images (multi-floor packs), parallel to
-  // meta.layers — []/null for a single-layer pack (setPack falls back
-  // to radarImg for panel 0). Plain let, like radarImg: only the
-  // renderer reads it.
-  let layerImgs = null;
   // The per-layer tile sets (radartiles.js) parallel to meta.layers, null where a layer
-  // has none (its image draws). Set with layerImgs by the pack stage.
-  let layerTiles = null;
+  // has none (no picture: the renderer's plain backdrop). Set by the pack stage;
+  // the renderer and the no-picture note read it.
+  let layerTiles = $state.raw(null);
   // The map's door geometry (pack stage — GET /api/doorgeom/<map>,
   // fail-soft null): pushed to the renderer beside the pack in
-  // startEngine. Plain let, like radarImg.
+  // startEngine. Plain let.
   let doorGeom = null;
   // The map's learned elevation index (READ FRESH PER OPEN — its own
   // preload stage, never the pack's: the background floor scan announces
@@ -585,14 +580,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   const loopFromText = $derived(loopClockOf(uiLoopFrom));
   const loopToText = $derived(loopClockOf(uiLoopTo));
 
-  // The map's content notice (a map Spectra does not support has no radar): the
-  // note says why and what clears it, in place of the generic no-radar line.
+  // The map's content notice (a map Spectra does not support has no picture): the
+  // note says why and what clears it, in place of the generic no-picture line.
   let mapContentLine = $state('');
   const packNote = $derived.by(() => {
     if (mapContentLine) return mapContentLine;
     if (!matchMap) return 'Map name unknown — showing a plain grid';
-    if (!pack) return `No radar image for ${matchMap} — showing a plain grid`;
-    if (!pack.radar) return `No radar image for ${matchMap} — showing a plain grid`;
+    if (!pack || !layerTiles) return S.common.noPicture;
     return '';
   });
 
@@ -1307,9 +1301,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       rounds,
       skipFreeze: uiSkipFreeze,
       pack,
-      radarImg,
       packTf,
-      layerImgs,
       layerTiles,
       doorGeom,
       elevation,
@@ -2659,7 +2651,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // "State placement": loading is neither route-query nor registry
   // state). progress 0 = indeterminate (StatusChip's spinner); a
   // percentage only ever appears over an honest denominator (positions
-  // bytes vs Content-Length, radar images i/N) — never a fabricated one.
+  // bytes vs Content-Length, map layers i/N) — never a fabricated one.
   // preloadArm is bumped by load() AFTER it starts the preload: this
   // effect can run first (onMount's load() is the later site), and
   // without the bump it would subscribe to no entry at all.
@@ -2678,7 +2670,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The details line under the indicator: the stage label, plus the
   // count for the determinate stages (fmtBytes is the one canonical byte
   // formatter). unit 'bytes' is the Content-Length-denominated positions
-  // stream; the only other determinate unit is the radar image count.
+  // stream; the only other determinate unit is the map layer count.
   const loadDetail = $derived.by(() => {
     if (soundsPending) return ` ${S.replay.preparingSounds}`;
     const p = preloadProgress;
@@ -2686,7 +2678,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (p.total > 0 && p.unit === 'bytes') {
       return ` ${p.stage} — ${fmtBytes(p.done)} of ${fmtBytes(p.total)}`;
     }
-    if (p.total > 0) return ` ${p.stage} — ${p.done} of ${p.total} images`;
+    if (p.total > 0) return ` ${p.stage} — ${p.done} of ${p.total} layers`;
     return ` ${p.stage}…`;
   });
   // The bar's figure is the preload's overall pct (monotone across stages);
@@ -3220,8 +3212,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
         apply: (p) => {
           pack = p ? p.pack : null;
           packTf = p ? p.transform : null;
-          radarImg = p ? p.img : null;
-          layerImgs = p ? p.layerImgs : null;
           layerTiles = p ? p.layerTiles : null;
           doorGeom = (p && p.doors) || null;
           maybeStart();

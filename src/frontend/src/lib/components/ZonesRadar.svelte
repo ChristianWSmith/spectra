@@ -1,13 +1,14 @@
 <script>
   // ZonesRadar — the radar the Positioning → Zones panels draw (Match, Profile
-  // and Maps): the map picture as the base (the pack's radar tiles, or its radar image
-  // for a map without tiles), the map's ACTIVE zone set drawn
+  // and Maps): the map picture as the base (the pack's radar tiles; a map without
+  // tiles has no picture and shows a plain backdrop with the line "No picture for
+  // this map."), the map's ACTIVE zone set drawn
   // over it, each zone FILLED with the heat ramp at its stored figure and
   // labelled with two lines — the zone's name, then "<kind>: <figure>".
   //
   // It is a canvas, so the geometry and colour maths live in pure modules
   // (zonefootprint.js, zonelabel.js, zoneramp.js) and are unit tested there;
-  // this file only wires them. It draws even when the pack ships no radar art
+  // this file only wires them. It draws even when the map has no picture
   // (a dark stage under the zones) and guards getContext, because jsdom
   // returns null from it — a DOM harness therefore asserts the MOUNT, the
   // controls and the drawn LABELS (a recording context sees fillText), never
@@ -56,15 +57,16 @@
   import { whileCurrent } from '../current.js';
   import { onAssetsChanged } from '../services.js';
   import { fitRadar } from '../fitradar.js';
-  import {
-    loadCachedMapPack,
-    invalidateCachedMapPacks,
-    loadRadarImage,
-    invalidateRadarImages,
-  } from './mapxform.js';
+  import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
   import { finalZoneShapes, zoneAt } from './zonefootprint.js';
-  import { onTilesChanged, isCurrentSet } from './radartiles.js';
-  import { loadSurfaceTiles, drawSurfaceTiles, settleSurfaceTiles, tileSection } from './radarsurface.js';
+  import { onTilesChanged, isCurrentSet, invalidateTiles } from './radartiles.js';
+  import {
+    loadSurfaceTiles,
+    drawSurfaceTiles,
+    settleSurfaceTiles,
+    tileSection,
+    fillNoPicture,
+  } from './radarsurface.js';
   import { isBareClick } from '../heatselect.js';
   import { placeZoneLabelsCached } from './zonelabel.js';
   import { zoneScale, zoneFill } from './zoneramp.js';
@@ -92,7 +94,7 @@
     onRegion = () => {},
   } = $props();
 
-  // The pack: radar art, the shared transform and the per-floor panels
+  // The pack: the map picture's tiles, the shared transform and the per-floor panels
   // (lib/components/mapxform.js — THE pack→transform reader). Loaded once per
   // map, superseded by a later map through whileCurrent — and re-loaded on
   // every finished CS2 extraction (packTick, below): the pack files are
@@ -109,7 +111,7 @@
   $effect(() => {
     const off = onAssetsChanged(() => {
       invalidateCachedMapPacks();
-      invalidateRadarImages();
+      invalidateTiles();
       packTick++;
     });
     return () => off?.();
@@ -187,7 +189,7 @@
   // so this stays false until that first paint.
   let paintedOnce = $state(false);
 
-  // The one line that says why no radar art is on screen: the pack has no
+  // The one line that says why no map picture is on screen: the pack has no
   // transform to place the zones with (settled), or — and only while the box
   // on screen would otherwise stay EMPTY and unexplained — a read that has
   // not settled after PACK_NOTE_DELAY_MS. A fast flight never shows it (the
@@ -222,16 +224,11 @@
   });
 
   let canvas = $state(null);
-  let radar = $state(null); // decoded radar image | null
   // The map's radar tile set for the live section (radartiles.js): undefined while it
-  // loads, null when the map has no tiles (the image path then applies), else the set.
+  // loads, null when the map has no tiles (no picture: the plain backdrop draws), else the set.
   let tiles = $state.raw(undefined);
   let tileTick = $state(0); // counts tile arrivals: each one repaints
   const tileHolder = {}; // this radar's own pins (radartiles.js view.holder)
-  // The current map's radar image FAILED to decode: the pack read settled but
-  // its image did not, so the stage IS this map's frame (radarReady below must
-  // not wait for an image that will never land).
-  let imgFailed = $state(false);
   let boxW = $state(0); // wrapper content width (CSS px)
   let dpr = $state(1);
 
@@ -297,66 +294,18 @@
     return () => window.removeEventListener('resize', update);
   });
 
-  // The image file the CURRENT pack/floor names — '' while no pack has
-  // settled for this view (a read in flight, or a pack without art): no image
-  // can ever land for that view, so it never gates the readiness below.
-  const radarFile = $derived(
-    !map
-      ? ''
-      : ((liveLayer && liveLayer.file) ||
-        (pack && pack.meta && pack.meta.radar && pack.meta.radar.file) ||
-        ''),
-  );
-
-  $effect(() => {
-    const file = radarFile;
-    // A map with tiles draws them: its image is not loaded at all.
-    if (tiles !== null || !map || !file) {
-      radar = null;
-      imgFailed = false;
-      return;
-    }
-    const base = pack.base || '/maps/' + encodeURIComponent(map);
-    let live = true;
-    imgFailed = false; // a new attempt: the previous failure does not vouch for this one
-    loadRadarImage(`${base}/${file}`)
-      .then((img) => {
-        if (live) radar = img;
-      })
-      .catch(() => {
-        // A failed decode un-gates radarReady: the stage is this map's frame,
-        // and freezing on the previous map's pixels would be the worse bug
-        // (the zone set editor's rule, 7b0d93e4).
-        if (live) {
-          radar = null;
-          imgFailed = true;
-        }
-      });
-    return () => {
-      live = false;
-    };
-  });
-
-  // The CURRENT map's radar state has settled: the pack read finished
-  // (packTried) and the layer's image either decoded (radar), will never
-  // exist for this view (no file: the stage is its own frame) or failed
-  // (imgFailed). Until it is ready the draw effect returns BEFORE touching
-  // the canvas — setting c.width alone clears the backing store, which is the
-  // flash this gate exists for: the first load holds the reserved empty box
-  // until its ONE paint, and a map/set switch keeps the last coherent frame.
-  // Deliberately NOT stale-while-revalidate of the pack — the old pack's
-  // transform would place the new map's zones in the wrong coordinates.
-  // With tiles, the state settles when the tile set has answered and the tiles of the
-  // view are ready (or failed): tileReady. Without tiles (null) the image rule applies.
-  const tileState = $derived(pack ? tiles : null);
-  const radarReady = $derived(
-    packTried &&
-      (tileState === undefined
-        ? false
-        : tileState
-          ? true
-          : radar !== null || !radarFile || imgFailed),
-  );
+  // The CURRENT map's radar state has settled: the pack read finished (packTried) and
+  // the tile set of the live layer has answered (a set, or null for a map without a
+  // picture), or there is no pack at all (the stage is its own frame). Until it is ready
+  // the draw effect returns BEFORE touching the canvas — setting c.width alone clears the
+  // backing store, which is the flash this gate exists for: the first load holds the
+  // reserved empty box until its ONE paint, and a map/set switch keeps the last coherent
+  // frame. Deliberately NOT stale-while-revalidate of the pack — the old pack's
+  // transform would place the new map's zones in the wrong coordinates. The tiles of the
+  // view are awaited inside the set (tileReady).
+  const radarReady = $derived(packTried && (!pack || tiles !== undefined));
+  // The one line for a map without a picture (no tile set for the live layer).
+  const noPicture = $derived(!!pack && !!pack.transform && tiles === null);
 
   // The tile set of the live section, per map, section and pack. A new map or floor
   // drops the old answer at once, and a late answer for a map that is no longer live
@@ -500,7 +449,6 @@
   const paint = rafCoalesce(draw);
   $effect(() => {
     void canvas;
-    void radar;
     void tiles;
     void tileTick;
     void bw;
@@ -697,17 +645,11 @@
     if (set) {
       // The map picture from tiles, on the frozen image space (shownW x shownH).
       drawSurfaceTiles(ctx, set, tileParams(v, shownW, shownH));
-    } else if (radar) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(radar, v.tx, v.ty, bw * v.z, bh * v.z);
     } else {
-      // No radar art (a pack without an image, or none yet): the stage
-      // colour alone — the zone outlines are the structure, so no second
-      // coordinate grid is drawn here. Below fit (z < 1) it letterboxes
-      // inside the unchanged backing store.
-      ctx.fillStyle = '#0a0d12';
-      ctx.fillRect(v.tx, v.ty, bw * v.z, bh * v.z);
+      // No picture (a map without tiles, or no pack): the stage colour alone —
+      // the zone outlines are the structure, so no second coordinate grid is
+      // drawn here. Below fit (z < 1) it letterboxes inside the unchanged backing store.
+      fillNoPicture(ctx, v.tx, v.ty, bw * v.z, bh * v.z);
     }
     drawZones(ctx, v);
     // A completed draw: the frame freeze now protects THIS frame, and the
@@ -735,11 +677,11 @@
     const sx = bw / shownW;
     const sy = bh / shownH;
     // The view baked into the coordinate math (draw-time application):
-    // every point lands where the radar image lands, so the outlines and
+    // every point lands where the map picture lands, so the outlines and
     // their labels follow pan and zoom with the art they sit on.
     const k = v.z;
     // The view baked into the coordinate math (draw-time application):
-    // every point lands where the radar image lands, so the outlines and
+    // every point lands where the map picture lands, so the outlines and
     // their labels follow pan and zoom with the art they sit on. at0 is
     // the UNZOOMED, translation-ZERO form (the label placer's input, below
     // — its placements come back scaled by k and translated by (v.tx,
@@ -867,6 +809,10 @@
            the frozen stage, and pointer-events keeps the wheel and pan
            gestures on the canvas underneath. -->
       <p class="muted zr-note" role="status">{packNote}</p>
+    {:else if noPicture}
+      <!-- A map without a picture keeps its zones: the line sits at the foot of the
+           box, out of the way of the zone labels (the backdrop is the frame). -->
+      <p class="muted zr-nopic" role="status">{S.common.noPicture}</p>
     {/if}
   </div>
   <!-- The radar's text alternative: the zones the live floor draws, in
@@ -899,6 +845,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    text-align: center;
+    pointer-events: none;
+  }
+  .zr-nopic {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 4px 8px;
     text-align: center;
     pointer-events: none;
   }

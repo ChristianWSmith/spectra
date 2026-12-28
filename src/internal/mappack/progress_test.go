@@ -40,12 +40,8 @@ func TestExtractProgress(t *testing.T) {
 		if err := os.MkdirAll(csgo, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		const w, h = 8, 8
-		radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
 		files := map[string][]byte{}
-		for _, m := range []string{"de_ancient", "de_anubis", "de_cache"} {
-			files["panorama/images/overheadmaps/"+m+"_radar_psd.vtex_c"] = radar
-		}
+		addPackFixture(t, install, files, []string{"de_ancient", "de_anubis", "de_cache"}...)
 		buildVPK(t, csgo, files)
 
 		var calls []call
@@ -136,12 +132,8 @@ func TestExtractProgressMapDataStream(t *testing.T) {
 		if err := os.MkdirAll(csgo, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		const w, h = 8, 8
-		radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
 		files := map[string][]byte{}
-		for _, m := range []string{"de_ancient", "de_anubis", "de_cache"} {
-			files["panorama/images/overheadmaps/"+m+"_radar_psd.vtex_c"] = radar
-		}
+		addPackFixture(t, install, files, []string{"de_ancient", "de_anubis", "de_cache"}...)
 		buildVPK(t, csgo, files)
 
 		var calls []call
@@ -186,13 +178,9 @@ func TestExtractPartProgress(t *testing.T) {
 	if err := os.MkdirAll(csgo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const w, h = 8, 8
-	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
 	files := map[string][]byte{}
 	maps := []string{"de_ancient", "de_anubis", "de_cache"}
-	for _, m := range maps {
-		files["panorama/images/overheadmaps/"+m+"_radar_psd.vtex_c"] = radar
-	}
+	addPackFixture(t, install, files, maps...)
 	buildVPK(t, csgo, files)
 
 	var parts []call

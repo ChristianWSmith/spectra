@@ -159,7 +159,7 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 			packs = st
 		}
 	}
-	want := gap + ": no radar pack in the CS2 install"
+	want := gap + ": no map overview in the CS2 install"
 	if !slices.Contains(packs.Errors, want) {
 		t.Errorf("map packs errors = %v, want %q", packs.Errors, want)
 	}

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"sort"
 
+	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -39,7 +40,7 @@ func mapPackStateOf(st *store.Store, name string) models.MapState {
 // stalePacks lists the maps whose extracted pack is STALE — its map_packs row
 // was written by an older pack extractor (mapPackStateOf, the state the map
 // content notices read) — among the packs a re-read actually REFRESHES: the
-// pack's data is on disk (mapRadarOnDisk) and the map is not turned off (the
+// pack's files are on disk (library.MapFilesOnDisk) and the map is not turned off (the
 // saved off delta, "a map you turn off keeps its data but stops being
 // refreshed"). The required setup screen's open condition reads this list
 // (GetMapPackStatus → MapPackStatus.StalePacks).
@@ -65,7 +66,7 @@ func stalePacks(st *store.Store, off []string) []string {
 	turnedOff := nameSet(off)
 	var out []string
 	for _, name := range names {
-		if turnedOff[name] || !mappack.IsMapName(name) || !mapRadarOnDisk(name) {
+		if turnedOff[name] || !mappack.IsMapName(name) || !library.MapFilesOnDisk(st, name) {
 			continue
 		}
 		if mapPackStateOf(st, name) == models.MapStale {

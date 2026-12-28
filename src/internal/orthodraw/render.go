@@ -81,6 +81,30 @@ func (s *Scene) render(v View, cut *Cut, f *Frame, shade bool) {
 		panic(fmt.Sprintf("orthodraw: a view at %g units per px is finer than the scene was made for (%g): its fine mip levels were dropped", v.Upp, s.minUpp))
 	}
 	f.size(v.W, v.H)
+	if v.H <= 2*bandRows {
+		s.renderRows(v, cut, f, shade)
+		return
+	}
+	// A whole-map view keeps the setups of all its triangles alive while it is drawn. Drawn in bands
+	// of rows, only the triangles of one band have setups at a time. A band is a view of the rows of f
+	// (the same bits: every pixel is drawn from the same triangles, and its overlays are blended in
+	// the same order), so the bands are sub-slices of f and nothing is copied.
+	for r := 0; r < v.H; r += bandRows {
+		h := min(bandRows, v.H-r)
+		bv := v
+		bv.Row0 += r
+		bv.H = h
+		a, b := r*v.W, (r+h)*v.W
+		sub := Frame{W: v.W, H: h, RGBA: f.RGBA[4*a : 4*b], Z: f.Z[a:b], NZ: f.NZ[a:b], ID: f.ID[a:b]}
+		s.renderRows(bv, cut, &sub, shade)
+	}
+}
+
+// bandRows is the height of the bands a view taller than two of them is drawn in (see render).
+const bandRows = 512
+
+// renderRows is render for a view that f holds exactly: f is sized to v.
+func (s *Scene) renderRows(v View, cut *Cut, f *Frame, shade bool) {
 	s.gather(v)
 	for i := range f.Z {
 		f.Z[i] = noZ

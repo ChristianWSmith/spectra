@@ -1279,7 +1279,7 @@ console.log('H. career all time: same text under the default and a non-default s
 console.log('Q. positioning: no zone table (zones on the radar), the map select in the control group, the radar frame reserved');
 {
   const META = {
-    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    radar: { width: 1024, height: 1024 },
     transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
     places: [
       { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },

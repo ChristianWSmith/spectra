@@ -77,9 +77,8 @@ func slideVPK(t *testing.T, slidePath string) (install string) {
 	if err := os.MkdirAll(csgo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string][]byte{
-		"panorama/images/overheadmaps/de_dust2_radar_psd.vtex_c": buildVTex(t, 8, 8, vtexFormatBGRA8888, bgraPix(8, 8), true),
-	}
+	files := map[string][]byte{}
+	addPackFixture(t, install, files, "de_dust2")
 	if slidePath != "" {
 		files[slidePath] = buildVTex(t, 160, 90, vtexFormatPNGDXT5, pngBytes(t, solidSlide(t)), false)
 	}

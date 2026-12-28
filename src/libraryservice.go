@@ -460,7 +460,7 @@ func (s *LibraryService) mapPackState(name string) models.MapState {
 // extractor version says whether that data is current, and the CS2 install may
 // offer the map. Nil when the map needs no notice.
 func (s *LibraryService) mapContentNotice(name string) *models.ContentNotice {
-	return mapNoticeFor(name, mapRadarOnDisk, s.mapPackState, s.mapOffered)
+	return mapNoticeFor(name, func(n string) bool { return library.MapFilesOnDisk(s.st, n) }, s.mapPackState, s.mapOffered)
 }
 
 // mapNoticeFor is the rule behind mapContentNotice: present says the pack is
@@ -477,13 +477,6 @@ func mapNoticeFor(name string, present func(string) bool, state func(string) mod
 		}
 	}
 	return nil
-}
-
-// mapRadarOnDisk reports whether a map's extracted pack is on disk (its radar
-// image, the file the asset gate checks).
-func mapRadarOnDisk(name string) bool {
-	_, err := os.Stat(filepath.Join(data.MapsDir(), name, "radar.png"))
-	return err == nil
 }
 
 // mapOffered reports whether the CS2 install offers the named map (the probe:
