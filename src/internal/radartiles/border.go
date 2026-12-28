@@ -54,14 +54,16 @@ func closeAt(a []bool, w, h int, k raster.Kernel) []bool {
 	return raster.Close(raster.Grid[bool]{W: w, H: h, Pix: a}, k, raster.Grid[bool]{}, raster.Grid[bool]{}).Pix
 }
 
+// andAll is the pixel-wise AND of the masks. It runs one mask at a time over the output, so the inner
+// loop is a plain pass over two slices.
 func andAll(a ...[]bool) []bool {
 	out := make([]bool, len(a[0]))
-	for i := range out {
-		v := true
-		for _, s := range a {
-			v = v && s[i]
+	copy(out, a[0])
+	for _, s := range a[1:] {
+		s = s[:len(out)]
+		for i := range out {
+			out[i] = out[i] && s[i]
 		}
-		out[i] = v
 	}
 	return out
 }
@@ -287,11 +289,12 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 	}
 	W, H := sh.W, sh.H
 	soft := wk.softOf(d)
+	c0, r0 := blockPx(box, k) // the block's first px of the map (see blockPx)
 	// the soft mask sampled per row (the x of every px is the same on every row, the y is one per row)
 	wk.edgeMx = fit(wk.edgeMx, W)
 	mxRow := wk.edgeMx
 	for x := range mxRow {
-		mxRow[x] = float32((box.X+(float64(x)+.5)/k)*d.K - .5)
+		mxRow[x] = float32(((float64(c0+x)+.5)/k)*d.K - .5)
 	}
 	// the piece of every pixel: the sentinel P for nothing seen (pieceOf)
 	P := int32(len(pc.Lo))
@@ -315,7 +318,7 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 	wk.out = fit(wk.out, W*H)
 	out := wk.out
 	for y := 0; y < H; y++ {
-		my := float32((box.Y+(float64(y)+.5)/k)*d.K - .5)
+		my := float32(((float64(r0+y)+.5)/k)*d.K - .5)
 		wk.rowA = raster.RemapRow(raster.Grid[float32]{W: d.W, H: d.H, Pix: soft}, mxRow, my, wk.rowA)
 		a := wk.rowA
 		for x := 0; x < W; x++ {
@@ -386,6 +389,7 @@ func planGaps(d *Decision, box Box, k float64, W, H int, lab []int32, notShown, 
 	if len(d.Gap) != d.W*d.H {
 		return
 	}
+	c0, r0 := blockPx(box, k)
 	some := false
 	for _, t := range touch {
 		some = some || t
@@ -396,13 +400,13 @@ func planGaps(d *Decision, box Box, k float64, W, H int, lab []int32, notShown, 
 	yes := make([]int, len(touch))
 	all := make([]int, len(touch))
 	for y := 0; y < H; y++ {
-		py := clampInt(int(math.Floor((box.Y+(float64(y)+.5)/k)*d.K)), 0, d.H-1)
+		py := clampInt(int(math.Floor(((float64(r0+y)+.5)/k)*d.K)), 0, d.H-1)
 		for x := 0; x < W; x++ {
 			i := y*W + x
 			if !notShown[i] || !touch[lab[i]] {
 				continue
 			}
-			px := clampInt(int(math.Floor((box.X+(float64(x)+.5)/k)*d.K)), 0, d.W-1)
+			px := clampInt(int(math.Floor(((float64(c0+x)+.5)/k)*d.K)), 0, d.W-1)
 			all[lab[i]]++
 			if d.Gap[py*d.W+px] {
 				yes[lab[i]]++

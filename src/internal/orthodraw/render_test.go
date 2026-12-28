@@ -275,3 +275,47 @@ func TestNewSceneChecksLengths(t *testing.T) {
 		t.Fatal("a material out of range must be refused")
 	}
 }
+
+// TestViewPartsGiveTheWholePicture: a picture cut into parts with Col0 and Row0 gives the same bits
+// as the whole, with the vertices of the triangles on pixel centres of the whole picture and a
+// units-per-px that is not a power of two (the ties of the edges fall on the same px in every part).
+func TestViewPartsGiveTheWholePicture(t *testing.T) {
+	const upp, n = 0.3, 40
+	org := View{X0: -1.7, Y1: 9.9, Upp: upp}
+	centre := func(i int, base float64, sign float64) float32 {
+		return float32(base + sign*(float64(i)+.5)*upp)
+	}
+	var tris [][]float32
+	var mat []int32
+	for k := 0; k < 12; k++ {
+		x0, y0 := (k*7)%25, (k*11)%25
+		x1, y1 := x0+3+k%5, y0+2+k%4
+		z := float32(1 + k%4)
+		tri := []float32{
+			centre(x0, org.X0, 1), centre(y0, org.Y1, -1), z,
+			centre(x1, org.X0, 1), centre(y0+1, org.Y1, -1), z + .5,
+			centre(x0+1, org.X0, 1), centre(y1, org.Y1, -1), z - .25,
+		}
+		tris = append(tris, tri)
+		mat = append(mat, 0)
+	}
+	m := plain([3]float32{1, .5, 1}, KindOpaque)
+	s := world(t, tris, mat, []Material{m}, nil)
+	whole := View{X0: org.X0, Y1: org.Y1, Upp: upp, W: n, H: n}
+	var wf Frame
+	s.Render(whole, noCut(), &wf)
+	for _, cut := range []struct{ c0, r0, w, h int }{{0, 0, 13, 13}, {13, 0, 14, 13}, {27, 27, 13, 13}, {0, 13, 40, 27}} {
+		var pf Frame
+		part := View{X0: org.X0, Y1: org.Y1, Upp: upp, W: cut.w, H: cut.h, Col0: cut.c0, Row0: cut.r0}
+		s.Render(part, noCut(), &pf)
+		for y := 0; y < cut.h; y++ {
+			for x := 0; x < cut.w; x++ {
+				wr, wz, wn, wi := pixel(&wf, cut.c0+x, cut.r0+y)
+				pr, pz, pn, pi := pixel(&pf, x, y)
+				if wr != pr || wz != pz || wn != pn || wi != pi {
+					t.Fatalf("part %+v pixel %d,%d: whole %v %v %v %d, part %v %v %v %d", cut, x, y, wr, wz, wn, wi, pr, pz, pn, pi)
+				}
+			}
+		}
+	}
+}

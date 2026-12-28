@@ -9,9 +9,15 @@ import (
 
 // View is a rectangle of the map in world units: W x H pixels of Upp units each, row 0 at the north
 // edge Y1, column 0 at X0.
+//
+// X0, Y1 are the origin of the whole picture (the map's): every pixel centre is at
+// X0 + (Col0+x+.5)*Upp and Y1 - (Row0+y+.5)*Upp. A view that shows part of the picture sets Col0 and
+// Row0 (whole px, supersampled as the view is), so every projection is the same bits as in the whole
+// picture: the coordinates are shifted by whole numbers only.
 type View struct {
 	X0, Y1, Upp float64
 	W, H        int
+	Col0, Row0  int
 }
 
 // Cut is the height above which nothing is seen, per cell: H holds GH rows of GW cells, row 0 at the
@@ -59,6 +65,18 @@ func resize[T any](s []T, n int) []T {
 // only, no colour); the second shades that one triangle per pixel. See-through fragments are shaded in
 // the first pass and blended at the end.
 func (s *Scene) Render(v View, cut *Cut, f *Frame) {
+	s.render(v, cut, f, true)
+}
+
+// RenderGeometry is Render without the colours: ID, Z and NZ are exactly those of Render, and RGBA is
+// left clear. It is for the callers that read only what is seen and its height (the cut and the
+// masks of a map): the alpha test still reads the colour texture's alpha, as it decides what is seen.
+func (s *Scene) RenderGeometry(v View, cut *Cut, f *Frame) {
+	s.render(v, cut, f, false)
+}
+
+// render is Render (shade) or RenderGeometry (!shade).
+func (s *Scene) render(v View, cut *Cut, f *Frame, shade bool) {
 	if s.minUpp > 0 && v.Upp < s.minUpp*(1-1e-9) {
 		panic(fmt.Sprintf("orthodraw: a view at %g units per px is finer than the scene was made for (%g): its fine mip levels were dropped", v.Upp, s.minUpp))
 	}
@@ -72,18 +90,26 @@ func (s *Scene) Render(v View, cut *Cut, f *Frame) {
 	clear(f.RGBA)
 	colCut := make([]int32, v.W)
 	for x := range colCut {
-		colCut[x] = int32(cutIndex(v.X0+(float64(x)+.5)*v.Upp, cut.GX, cut.Cell, cut.GW))
+		colCut[x] = int32(cutIndex(v.X0+(float64(v.Col0+x)+.5)*v.Upp, cut.GX, cut.Cell, cut.GW))
 	}
 	rowCut := make([]int32, v.H)
 	for y := range rowCut {
-		rowCut[y] = int32(cutIndex(v.Y1-(float64(y)+.5)*v.Upp, cut.GY, cut.Cell, cut.GH))
+		rowCut[y] = int32(cutIndex(v.Y1-(float64(v.Row0+y)+.5)*v.Upp, cut.GY, cut.Cell, cut.GH))
 	}
 	s.over = s.over[:0]
 	for k := range s.setups {
-		s.pass1(&s.setups[k], f, cut, colCut, rowCut)
+		s.pass1(&s.setups[k], f, cut, colCut, rowCut, shade)
 	}
-	s.shadeVisible(v, f)
-	s.blendOverlays(f)
+	if shade {
+		s.shadeVisible(v, f)
+		s.blendOverlays(f)
+		return
+	}
+	for i, t := range f.ID {
+		if t >= 0 {
+			f.NZ[i] = s.nz[t]
+		}
+	}
 }
 
 // ReleaseView drops the setups and see-through fragments of the last Render. Each Render rebuilds them,
@@ -101,10 +127,13 @@ func (s *Scene) gather(v View) {
 		s.stampID = 1
 	}
 	s.setups = s.setups[:0]
-	x1 := v.X0 + float64(v.W)*v.Upp
-	yLow := v.Y1 - float64(v.H)*v.Upp
-	i0, i1 := cellRange(v.X0, x1, s.ox, s.nx)
-	j0, j1 := cellRange(yLow, v.Y1, s.oy, s.ny)
+	// the shown part, one px wider on every side so that rounding never drops a triangle at its edge
+	x0 := v.X0 + float64(v.Col0-1)*v.Upp
+	x1 := v.X0 + float64(v.Col0+v.W+1)*v.Upp
+	yHigh := v.Y1 - float64(v.Row0-1)*v.Upp
+	yLow := v.Y1 - float64(v.Row0+v.H+1)*v.Upp
+	i0, i1 := cellRange(x0, x1, s.ox, s.nx)
+	j0, j1 := cellRange(yLow, yHigh, s.oy, s.ny)
 	g := &s.geo
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
@@ -115,7 +144,7 @@ func (s *Scene) gather(v View) {
 				}
 				s.stamp[t] = s.stampID
 				lx, hx, ly, hy := bounds(g.Pos[9*int(t) : 9*int(t)+9])
-				if hx < v.X0 || lx > x1 || hy < yLow || ly > v.Y1 {
+				if hx < x0 || lx > x1 || hy < yLow || ly > yHigh {
 					continue
 				}
 				su, ok := s.setupFor(t, v)
@@ -140,12 +169,14 @@ func cutIndex(p, org, cell float64, n int) int {
 func (s *Scene) setupFor(t int32, v View) (setup, bool) {
 	g := &s.geo
 	p := g.Pos[9*int(t) : 9*int(t)+9]
-	ax := (float64(p[0]) - v.X0) / v.Upp
-	ay := (v.Y1 - float64(p[1])) / v.Upp
-	bx := (float64(p[3]) - v.X0) / v.Upp
-	by := (v.Y1 - float64(p[4])) / v.Upp
-	cx := (float64(p[6]) - v.X0) / v.Upp
-	cy := (v.Y1 - float64(p[7])) / v.Upp
+	// relative to the whole picture's origin, then shifted by whole px (exact: see View)
+	c0, r0 := float64(v.Col0), float64(v.Row0)
+	ax := (float64(p[0])-v.X0)/v.Upp - c0
+	ay := (v.Y1-float64(p[1]))/v.Upp - r0
+	bx := (float64(p[3])-v.X0)/v.Upp - c0
+	by := (v.Y1-float64(p[4]))/v.Upp - r0
+	cx := (float64(p[6])-v.X0)/v.Upp - c0
+	cy := (v.Y1-float64(p[7]))/v.Upp - r0
 	det := (bx-ax)*(cy-ay) - (cx-ax)*(by-ay)
 	if math.Abs(det) < 1e-9 {
 		return setup{}, false
@@ -194,7 +225,8 @@ func (su *setup) bary(x, y int) (u, v, w float64, ok bool) {
 // pass1 finds, for every pixel the triangle covers, its depth, and keeps the nearest opaque one (on
 // an exact tie the lower triangle index). Alpha tested fragments pass their alpha test here, so the depth
 // they write is the one the research renderer writes. See-through fragments are collected.
-func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32) {
+// shade false leaves out the see-through fragments, which only the colours need.
+func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32, shade bool) {
 	t := su.t
 	p := s.geo.Pos[9*int(t) : 9*int(t)+9]
 	m := &s.mats[s.geo.Mat[t]]
@@ -220,7 +252,9 @@ func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32) {
 				if z > cut.H[gj*cut.GW+int(colCut[x])] {
 					continue
 				}
-				s.over = append(s.over, overlay{pix: int32(i), t: t, z: z, c: s.colour(t, su, u, v, w)})
+				if shade {
+					s.over = append(s.over, overlay{pix: int32(i), t: t, z: z, c: s.colour(t, su, u, v, w)})
+				}
 				continue
 			}
 			// Nearer wins; on an exact tie the lower triangle index, which the research renderer draws first.

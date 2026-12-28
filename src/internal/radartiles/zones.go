@@ -399,12 +399,13 @@ func DrawZones(rgb []uint8, W, H int, box Box, kb, upp float64, free []bool, reg
 	// every row and the y is one per row, so no whole-block arrays are needed
 	mx := make([]float32, W)
 	depth := make([]float32, W)
+	c0, r0 := blockPx(box, kb)
 	for _, r := range regions {
 		for x := range mx {
-			mx[x] = float32((box.X+(float64(x)+.5)/kb)*r.K - .5)
+			mx[x] = float32(((float64(c0+x)+.5)/kb)*r.K - .5)
 		}
 		for y := 0; y < H; y++ {
-			my := float32((box.Y+(float64(y)+.5)/kb)*r.K - .5)
+			my := float32(((float64(r0+y)+.5)/kb)*r.K - .5)
 			for x := range depth {
 				depth[x] = r.remapDepth(mx[x], my)
 			}
@@ -451,6 +452,7 @@ func (r *Region) remapDepth(x, y float32) float32 {
 
 // hatchStripe is the stripe of the hatch at block pixel (x, y): stripes in map coordinates.
 func hatchStripe(x, y int, box Box, kb, upp float64) bool {
-	p := math.Mod((float64(x+y))*upp+(box.X+box.Y)*kb*upp, 2*zoneHatch)
+	c0, r0 := blockPx(box, kb)
+	p := math.Mod(float64(c0+r0+x+y)*upp, 2*zoneHatch)
 	return p < zoneHatch
 }

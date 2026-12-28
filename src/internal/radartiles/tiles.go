@@ -20,14 +20,14 @@ import (
 )
 
 // Port of tiles.py: the whole map is decided once (geometry pieces, uncut, first shoot for the used
-// materials, decide, ground colours, the border), then every block of 2048 px at the chosen units
+// materials, decide, ground colours, the border), then every block of BlockSize px at the chosen units
 // per px is drawn 2x larger with a margin of 70 units, scaled down and cut into 512 px tiles. The
 // coarser levels are made from four tiles each until one tile is left.
 
 // Tile geometry (tiles.py TILE, BLOCK, SS, MARGIN).
 const (
 	TileSize    = 512
-	BlockSize   = 2048
+	BlockSize   = 1024
 	Supersample = 2
 	Margin      = 70.0 // units around a block: reach of the soft shadows and of the wall band
 	decideK     = 4    // px per radar px of the whole-map decision
@@ -116,7 +116,7 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 		return nil, err
 	}
 	first := &Level{In: in, W: w, H: h2, S: s0, Work: wk}
-	q0 := first.Shoot(full, decideK, nil)
+	q0 := first.ShootGeometry(full, decideK) // only its IDs are read
 	used := make([]bool, nm)
 	copy(used, needed)
 	for _, id := range q0.ID {
