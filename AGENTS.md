@@ -1279,8 +1279,17 @@ the app builds its importer with, and `headlessBudget` (`budgetsetup.go`) for
 first-job reserve settings. The after-import work (profile pictures, one floor
 scan) runs before the command exits; its failure is logged, not an import failure.
 `-import` has no time limit; Ctrl-C or SIGTERM cancels the job (it ends cancelled)
-and a second Ctrl-C ends at once. `-extract` and `-render` do not yet take a cancel
-context (the map extraction has none), so Ctrl-C ends them only through the OS.
+and a second Ctrl-C ends at once. `-extract` and `-render` take the same signals
+(`cliCancelContext`, `cli_extract.go`): the first cancels the run's context and the
+second ends the process at once. The context reaches the map pool (a job waiting for
+its work token gives the wait up, and no new map starts), the icon, sound and weapon
+steps, and the radar tile sections. A read cancelled before its commit promotes
+nothing, writes no database row, removes its staging root and exits 1 with
+"Cancelled. Nothing was changed."; a cancel once `commitStagedRun` has begun is not
+honoured (the commit runs to its end). A cancelled render keeps the maps finished
+before the cancel, leaves no partial folder, and exits 1. The app passes a context that
+is never cancelled, so its behaviour does not change. `-import` reads the CS2 data
+first when it is missing, through `runExtract`, so the same cancel applies there.
 `SPECTRA_TEST_DROP_OPS` is read only in dev builds (`store.SetDropFaultsAllowed`).
 
 ### CS2 data archive (export and import)
@@ -1437,7 +1446,7 @@ Canonical homes (extend these, don't fork them):
   A render is only offered where it is strictly finer than the map's game radar image: the radar set's `index.json` carries `sourceUpp` (the radar image's own detail, map scale * 1024 / its width, `radartiles.WriteRadarSet`), the map's detail is the finest section (`mappack.RadarSourceUpp`), and `mappack.RenderAllowed` is the one rule. `renderRefusal` (`maprender.go`) is the one check of `RenderMaps` and `spectra -render`; `ExtractedMaps` hands `sourceUpp` to the page, which refuses the same. A missing `sourceUpp` (a read from before the field) is allowed. It is a run like a read (`beginRunKind`, `holdImports`), and draws through `runMapRenders` (`maprender.go`, which sets `tuneExtractionGC`), the same function `spectra -render` runs, refused while a read or a video export runs, and the run's rows are the named maps only. Each map takes the heavy token (`budget.AcquireHeavyNamed`, kind `HeavyKindMapDrawing`) and reports its growth once (`doneGrowing`). The render root is `data.MapRendersDir()` (`map-renders/`): one `<map>/` folder per map with `<section>/index.json` and `<section>/<level>/<x>_<y>.webp`, the same layout as a pack's `tiles/`. A render is drawn into `<map>.new` and swapped in whole (`swapRender`; the replaced one waits as `<map>.old`); a failure or a cancel keeps the old render, and `RecoverRenderRoot` finishes or undoes a crashed swap at start-up. Spectra never detects an outdated render: the user re-reads and re-renders.
 - **Which picture the app shows** is one function, `serveMapTile` through `mapTileIsRender` (`main.go`, `maprender.go`): the setting `high_res_radar` (`MapPackService.HighResRadar`, `prefsHighResRadarKey`, unset is on) and a render folder present for the map give the render root; otherwise the map's pack. The request decides for the whole request, so one tile is never mixed from both. The URLs do not change. `RenderUpp` reads a render's resolution (`ExtractedMaps` lists it per map, `TileDetailNote` names a render finer than the export). The resolution of the next render is `map_tile_detail` (`prefsMapTileDetailKey`, `MapPackService.TileDetail`/`SetTileDetail`): sd, hd, fhd, qhd or uhd4k; unset, unknown and the old `radar` read as fhd. Changing either setting deletes nothing and starts no work.
 - **Weights and memory.** A read's radar tiles weigh `radarTileWeight` (40 units of the map's part). A render's weight is its planning (`tilePlanWeight`, 45 s whatever the resolution) plus its drawing (`TileWeights`: 68 s at uhd4k, scaled by (0.70/upp)^2). `LowMemoryWarning` asks about a render only: a read never asks.
-- **Developer render.** `spectra -render de_dust2,de_nuke -detail fhd` (`runRender`, `cli_extract.go`) runs the same `runMapRenders` (so the same GC setting and render root) for maps the read has already made; with no `-cs2` it uses the folder saved in Settings, else auto-detect. It refuses an unknown map or resolution before anything is drawn. `-detail` without `-render` is refused (`parseCLIArgs`).
+- **Developer render.** `spectra -render de_dust2,de_nuke -detail fhd` (`runRender`, `cli_extract.go`) runs the same `runMapRenders(ctx, ...)` (so the same GC setting and render root) for maps the read has already made; Ctrl-C cancels it (`mappack.WithContext`), keeping the finished maps; with no `-cs2` it uses the folder saved in Settings, else auto-detect. It refuses an unknown map or resolution before anything is drawn. `-detail` without `-render` is refused (`parseCLIArgs`).
 - **A read and a render set GC percent 20** (`tuneExtractionGC`, `src/extractgc.go`): the default heap grows to about twice what is alive. It restores the previous value on every path and keeps a lower user GOGC.
 - **Library queue lifecycle:** `Enqueue` merges a path with a non-terminal
   job into that job (`store.FindPendingJobByPath`), `Reprocess`

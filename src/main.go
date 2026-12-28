@@ -113,9 +113,9 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	var o cliOptions
 	fs := flag.NewFlagSet("spectra", flag.ContinueOnError)
 	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing; no time limit, Ctrl-C cancels it)")
-	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
+	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit; Ctrl-C cancels it before anything is changed")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract, -import and -render (default: the folder saved in Settings, else auto-detect)")
-	fs.StringVar(&o.render, "render", "", "draw the high-res renders of these maps, comma-separated (e.g. de_dust2,de_nuke), print the result, exit; the maps must be read first")
+	fs.StringVar(&o.render, "render", "", "draw the high-res renders of these maps, comma-separated (e.g. de_dust2,de_nuke), print the result, exit; the maps must be read first; Ctrl-C keeps the maps already finished")
 	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution sd, hd, fhd, qhd or uhd4k; default the stored setting (Settings > CS2 data)")
 	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
