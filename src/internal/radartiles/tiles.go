@@ -70,7 +70,8 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 		return nil, err
 	}
 	full := Box{0, 0, 1024, 1024}
-	h0, err := BuildHeights(in, w, nil)
+	cl := BuildClimb(in, w, Around) // once: the masks below change only the walls
+	h0, err := BuildHeightsFrom(cl, w, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +82,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	h1, err := BuildHeights(in, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free1})
+	h1, err := BuildHeightsFrom(cl, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free1})
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 	for i := range free {
 		free[i] = free1[i] || gaps[i]
 	}
-	h2, err := BuildHeights(in, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free})
+	h2, err := BuildHeightsFrom(cl, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free})
 	if err != nil {
 		return nil, err
 	}

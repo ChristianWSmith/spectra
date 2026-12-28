@@ -7,82 +7,50 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/raster"
 )
 
+// errNoSpawn is returned when no spawn stands on the ground.
+var errNoSpawn = errors.New("radartiles: no spawn on the ground")
+
 // BuildWalk is flood.grid: the walkable floor of one level on the 2 unit grid, from the coarse
 // flood of the spawns (reach, with the ladders), grown over the fine cells, then the roofs, the
 // thin strips, the cracks, the lids of hollow things and the one-sided sheets taken out or added.
-// Row 0 is the south edge.
+// Row 0 is the south edge. The columns it built are kept on the Walk for BuildClimb, which
+// releases them after its one use.
 func BuildWalk(in *Input) (*Walk, error) {
 	s := in.Scale
 	x0, y0 := in.PosX, in.PosY-1024*s
 	n := size(s)
 	nn := n * n
-	Z, N, C := columns(in.Solids, x0, y0, Cell, n, n, Surf)
-	bar := barriers(in.Solids, x0, y0, Cell, n, n, Surf, Z, Step, Head)
+	cols := buildColumns(in.Solids, x0, y0, Cell, n)
+	S := len(cols.Z)
+	bar := barriers(in.Solids, x0, y0, Cell, n, cols.Off, cols.Z, Step, Head)
 	f, foot, err := reach(in)
 	if err != nil {
 		return nil, err
 	}
-	good := make([]bool, nn*Surf)
-	for q := range good {
-		good[q] = N[q] >= float32(cosLim) && C[q] >= float32(Head)
-	}
-	r := int(math.Ceil(Near / Cell))
-	seeded := func(pts [][3]float64) []uint8 {
-		ok := make([]uint8, nn*Surf)
-		for _, p := range pts {
-			if !(p[2] >= in.Z0 && p[2] < in.Z1) {
-				continue
-			}
-			i := int((p[0] - x0) / Cell) // truncation toward zero, as numpy's astype(int)
-			j := int((p[1] - y0) / Cell)
-			a, b := clampInt(j-r, 0, n), clampInt(j+r+1, 0, n)
-			c, d := clampInt(i-r, 0, n), clampInt(i+r+1, 0, n)
-			for jj := a; jj < b; jj++ {
-				for ii := c; ii < d; ii++ {
-					base := (jj*n + ii) * Surf
-					for k := 0; k < Surf; k++ {
-						if good[base+k] && math.Abs(float64(Z[base+k])-p[2]) <= Near && ok[base+k] < 1 {
-							ok[base+k] = 1
-						}
-					}
-				}
-			}
-			if 0 <= j && j < n && 0 <= i && i < n {
-				base := (j*n + i) * Surf
-				for k := 0; k < Surf; k++ {
-					if good[base+k] && math.Abs(float64(Z[base+k])-p[2]) <= Step {
-						ok[base+k] = 2
-					}
-				}
-			}
-		}
-		return ok
-	}
-	ok := seeded(f)
-	grow(Z, bar, ok, n, n, Surf, float32(Step))
-	fl, met := make([]bool, nn*Surf), make([]bool, nn*Surf)
+	ok := seeded(cols, f, in.Z0, in.Z1, x0, y0)
+	grow(cols, bar, ok, float32(Step))
+	fl, met := make([]bool, S), make([]bool, S)
 	for q, v := range ok {
 		fl[q], met[q] = v == 3, v == 4
 	}
 	if len(f) > len(foot) {
 		// Ground only a ladder leads to never hides a floor one can walk to: a roof over rooms goes, a platform stays.
-		ok = seeded(foot)
-		grow(Z, bar, ok, n, n, Surf, float32(Step))
-		extra := make([]bool, nn*Surf)
+		ok = seeded(cols, foot, in.Z0, in.Z1, x0, y0)
+		grow(cols, bar, ok, float32(Step))
+		extra := make([]bool, S)
 		e := make([]bool, nn)
 		h := make([]float32, nn)
 		for c := 0; c < nn; c++ {
-			for k := 0; k < Surf; k++ {
-				q := c*Surf + k
+			for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
 				if fl[q] && ok[q] != 3 {
 					extra[q] = true
 					e[c] = true
-					h[c] = Z[q] // the last such surface: the highest
+					h[c] = cols.Z[q] // the last such surface: the highest
 				}
 			}
 		}
 		lab, nl := pieces(h, e, n, Step)
-		under := underRoof(ok, n)
+		under := underRoof(cols, ok, n)
 		sz := make([]int, nl+1)
 		for _, l := range lab {
 			sz[l]++
@@ -103,17 +71,19 @@ func BuildWalk(in *Input) (*Walk, error) {
 			roofCell[c] = roof[lab[c]]
 		}
 		cut := dilate3(roofCell, n)
-		for q := range fl {
-			if extra[q] && roofCell[q/Surf] {
-				fl[q] = false
-			}
-			if cut[q/Surf] && ok[q] != 4 {
-				met[q] = false
+		for c := 0; c < nn; c++ {
+			for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+				if extra[q] && roofCell[c] {
+					fl[q] = false
+				}
+				if cut[c] && ok[q] != 4 {
+					met[q] = false
+				}
 			}
 		}
 	}
 	// A player is 32 units wide: a separate strip of floor too narrow for that lies behind a fence.
-	anyFl := anySurf(fl, nn)
+	anyFl := anySurf(cols, fl)
 	part, np := components4(anyFl, n)
 	w := int(30 / Cell)
 	wide := raster.Erode(maskOf(anyFl, n), raster.Rect(w, w), raster.Grid[bool]{})
@@ -125,31 +95,33 @@ func BuildWalk(in *Input) (*Walk, error) {
 	}
 	for c := 0; c < nn; c++ {
 		keep := real[part[c]]
-		for k := 0; k < Surf; k++ {
-			fl[c*Surf+k] = fl[c*Surf+k] && keep
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			fl[q] = fl[q] && keep
 		}
 	}
-	anyFl = anySurf(fl, nn)
+	anyFl = anySurf(cols, fl)
 	grownFl := dilate3(anyFl, n)
 	for c := 0; c < nn; c++ {
-		for k := 0; k < Surf; k++ {
-			met[c*Surf+k] = met[c*Surf+k] && grownFl[c]
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			met[q] = met[q] && grownFl[c]
 		}
 	}
 	// The surface each cell stands on: the highest that is floor or fence.
 	floor, fence := make([]bool, nn), make([]bool, nn)
 	z, ztop := make([]float32, nn), make([]float32, nn)
 	for c := 0; c < nn; c++ {
-		k := 0
-		for kk := Surf - 1; kk >= 0; kk-- {
-			if fl[c*Surf+kk] || met[c*Surf+kk] {
-				k = kk
-				break
+		sel := int32(-1)
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			if fl[q] || met[q] {
+				sel = q
 			}
 		}
-		q := c*Surf + k
-		floor[c], fence[c] = fl[q], met[q]
-		z[c], ztop[c] = Z[q], bar[q]
+		if sel < 0 {
+			z[c], ztop[c] = float32(math.NaN()), float32(math.NaN())
+			continue
+		}
+		floor[c], fence[c] = fl[sel], met[sel]
+		z[c], ztop[c] = cols.Z[sel], bar[sel]
 	}
 	base := nearestFloorHeight(floor, z, n)
 	// has: a surface above the ground (top) with air over it at least AIR; zt the lowest such.
@@ -157,11 +129,10 @@ func BuildWalk(in *Input) (*Walk, error) {
 	zt := make([]float32, nn)
 	b32 := float32(Step)
 	for c := 0; c < nn; c++ {
-		for k := 0; k < Surf; k++ {
-			q := c*Surf + k
-			if Z[q] >= base[c]-b32 && C[q] >= float32(Air) && !(Z[q] < base[c]+b32 && C[q] < 1e5) {
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			if cols.Z[q] >= base[c]-b32 && cols.C[q] >= float32(Air) && !(cols.Z[q] < base[c]+b32 && cols.C[q] < 1e5) {
 				has[c] = true
-				zt[c] = Z[q]
+				zt[c] = cols.Z[q]
 				break
 			}
 		}
@@ -188,7 +159,7 @@ func BuildWalk(in *Input) (*Walk, error) {
 			z[c] = float32(math.NaN())
 		}
 	}
-	stop := barriers(in.Solids, x0, y0, Cell, n, n, 1, base, Step, Head)
+	stop := barriers(in.Solids, x0, y0, Cell, n, nil, base, Step, Head)
 	stopped := make([]bool, nn)
 	for c := range stopped {
 		stopped[c] = !math.IsNaN(float64(stop[c]))
@@ -234,17 +205,7 @@ func BuildWalk(in *Input) (*Walk, error) {
 	}
 	okLab[0] = false
 	// ring: the largest label in the 3x3 neighbourhood, for cells that are not high.
-	ringLab := make([]float32, nn)
-	for c := range lab {
-		ringLab[c] = float32(lab[c])
-	}
-	grown := raster.Dilate3x3Float(raster.Grid[float32]{W: n, H: n, Pix: ringLab}, raster.Grid[float32]{})
-	ring := make([]int32, nn)
-	for c := 0; c < nn; c++ {
-		if !high[c] {
-			ring[c] = int32(grown.Pix[c])
-		}
-	}
+	ring := maxLabel3(lab, high, n)
 	all := make([]int, nl+1)
 	onFloor := make([]int, nl+1)
 	post := make([]int, nl+1)
@@ -270,7 +231,7 @@ func BuildWalk(in *Input) (*Walk, error) {
 			z[c] = base[c]
 		}
 	}
-	return &Walk{N: n, X0: x0, Y0: y0, Floor: floor, Z: z, Base: base}, nil
+	return &Walk{N: n, X0: x0, Y0: y0, Floor: floor, Z: z, Base: base, cols: cols}, nil
 }
 
 // reach is the walk's coarse flood with its ladders (ladders.flood over run), returning the
@@ -281,19 +242,15 @@ func reach(in *Input) (f, foot [][3]float64, err error) {
 
 // underRoof is the closing (25 x 25) of the cells that have a floor surface, padded by Pad cells and
 // cut back, as flood.grid's `under`.
-func underRoof(ok []uint8, n int) []bool {
+func underRoof(cols *Columns, ok []uint8, n int) []bool {
 	pn := n + 2*Pad
 	src := raster.NewGrid[bool](pn, pn)
 	for c := 0; c < n*n; c++ {
-		hit := false
-		for k := 0; k < Surf; k++ {
-			if ok[c*Surf+k] == 3 {
-				hit = true
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			if ok[q] == 3 {
+				src.Pix[(c/n+Pad)*pn+c%n+Pad] = true
 				break
 			}
-		}
-		if hit {
-			src.Pix[(c/n+Pad)*pn+c%n+Pad] = true
 		}
 	}
 	closed := raster.Close(src, raster.Rect(25, 25), raster.Grid[bool]{}, raster.Grid[bool]{})
@@ -302,6 +259,43 @@ func underRoof(ok []uint8, n int) []bool {
 		out[c] = closed.Pix[(c/n+Pad)*pn+c%n+Pad]
 	}
 	return out
+}
+
+// seeded is flood.grid's seeded(): per surface 1 near coarse flooded ground, 2 for the seed surface
+// under each coarse point. A surface is good when it is steep and has head room.
+func seeded(cols *Columns, pts [][3]float64, lo, hi, x0, y0 float64) []uint8 {
+	n := cols.N
+	ok := make([]uint8, len(cols.Z))
+	r := int(math.Ceil(Near / Cell))
+	good := func(q int32) bool { return cols.Flg[q]&flSteep != 0 && cols.C[q] >= float32(Head) }
+	for _, p := range pts {
+		if !(p[2] >= lo && p[2] < hi) {
+			continue
+		}
+		i := int((p[0] - x0) / Cell) // truncation toward zero, as numpy's astype(int)
+		j := int((p[1] - y0) / Cell)
+		a, b := clampInt(j-r, 0, n), clampInt(j+r+1, 0, n)
+		c, d := clampInt(i-r, 0, n), clampInt(i+r+1, 0, n)
+		for jj := a; jj < b; jj++ {
+			for ii := c; ii < d; ii++ {
+				cell := jj*n + ii
+				for q := cols.Off[cell]; q < cols.Off[cell+1]; q++ {
+					if good(q) && math.Abs(float64(cols.Z[q])-p[2]) <= Near && ok[q] < 1 {
+						ok[q] = 1
+					}
+				}
+			}
+		}
+		if 0 <= j && j < n && 0 <= i && i < n {
+			cell := j*n + i
+			for q := cols.Off[cell]; q < cols.Off[cell+1]; q++ {
+				if good(q) && math.Abs(float64(cols.Z[q])-p[2]) <= Step {
+					ok[q] = 2
+				}
+			}
+		}
+	}
+	return ok
 }
 
 // pieces labels the standing cells, split where the height jumps by jump or more. Labels are 1..k
@@ -458,13 +452,12 @@ func body(tris []Tri, on []bool, base []float32, n int, x0, y0 float64) []bool {
 	return out
 }
 
-// Helpers for the grid: masks over the surfaces, the 3 x 3 dilation, the 4-connected labels.
-
-func anySurf(fl []bool, nn int) []bool {
-	out := make([]bool, nn)
-	for c := 0; c < nn; c++ {
-		for k := 0; k < Surf; k++ {
-			if fl[c*Surf+k] {
+// anySurf marks the cells that have a surface with its flag set in fl.
+func anySurf(cols *Columns, fl []bool) []bool {
+	out := make([]bool, cols.N*cols.N)
+	for c := range out {
+		for q := cols.Off[c]; q < cols.Off[c+1]; q++ {
+			if fl[q] {
 				out[c] = true
 				break
 			}
@@ -499,5 +492,27 @@ func clampInt(v, lo, hi int) int {
 	return min(max(v, lo), hi)
 }
 
-// errNoSpawn is returned when no spawn stands on the ground.
-var errNoSpawn = errors.New("radartiles: no spawn on the ground")
+// maxLabel3 is the largest label in each 3 x 3 neighbourhood (cv2.dilate of the labels, outside the
+// grid ignored); cells marked skip are 0 (the research code's ring).
+func maxLabel3(lab []int32, skip []bool, n int) []int32 {
+	out := make([]int32, n*n)
+	for y := 0; y < n; y++ {
+		for x := 0; x < n; x++ {
+			c := y*n + x
+			if skip[c] {
+				continue
+			}
+			var m int32
+			for dy := -1; dy <= 1; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					a, b := x+dx, y+dy
+					if a >= 0 && a < n && b >= 0 && b < n && lab[b*n+a] > m {
+						m = lab[b*n+a]
+					}
+				}
+			}
+			out[c] = m
+		}
+	}
+	return out
+}
