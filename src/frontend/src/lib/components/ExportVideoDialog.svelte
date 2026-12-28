@@ -50,6 +50,7 @@
     setHiddenTeam,
   } from '../replay/exportSettings.js';
   import { colorRankOf } from '../replay/playercolor.js';
+  import { probeExportCapability, effectiveExportChoice, SIZE_KEYS } from '../replay/exportCapability.js';
   import { tileDetailNote } from '../services.js';
 
   let {
@@ -67,10 +68,40 @@
   let tab = $state('general');
   // The detail the replay's map is drawn in, when the chosen resolution is finer ('' = no note).
   let softKey = $state('');
+  // What this web view can encode at the bitrate and quality in force: null while the
+  // answer is pending or unavailable (then nothing is disabled), else { known, table }.
+  let capability = $state(null);
+  let probedKey = '';
+  let probeSeq = 0;
+  // Asked once per opening, and again only when the bitrate or the encoder quality
+  // changes (both change the config the export would start with).
+  $effect(() => {
+    const key = open ? `${settings.bitrate}|${settings.encoderQuality}` : '';
+    if (key === probedKey) return;
+    probedKey = key;
+    const seq = ++probeSeq;
+    capability = null;
+    if (!key) return;
+    probeExportCapability($state.snapshot(settings)).then((answer) => {
+      if (seq === probeSeq) capability = answer;
+    });
+  });
+  const table = $derived(capability && capability.known ? capability.table : null);
+  // The size and rate the window shows and exports: the choice, or the nearest supported one.
+  // The stored choice in settings is not changed by this.
+  const effective = $derived(table ? effectiveExportChoice(table, settings.resolution, settings.fps) : null);
+  const shownResolution = $derived(effective ? effective.resolution : settings.resolution);
+  const shownFps = $derived(effective ? effective.fps : settings.fps);
+  const shownSettings = $derived({ ...settings, resolution: shownResolution, fps: shownFps });
+  const sizeOn = (r) => !table || EXPORT_FPS.some((f) => table[r][f]);
+  const fpsOn = (f) => !table || table[shownResolution][f];
+  const sizesGreyed = $derived(SIZE_KEYS.some((r) => !sizeOn(r)));
+  const fpsGreyed = $derived(EXPORT_FPS.some((f) => !fpsOn(f)));
+  const nothingSupported = $derived(table !== null && effective === null);
   // A read per change of the map or the resolution; a late answer for an old pair is dropped.
   $effect(() => {
     const map = mapName;
-    const res = settings.resolution;
+    const res = shownResolution;
     if (!open || !map) {
       softKey = '';
       return;
@@ -150,13 +181,20 @@
   }
 
   function start() {
+    if (nothingSupported) return;
     const errors = validateExportSettings(settings, { rounds, players: roster });
     if (errors.length) {
       errorKeys = messageKeysFor(errors);
       return;
     }
     errorKeys = [];
-    onStart($state.snapshot(settings));
+    // The export gets the size and rate the window shows (the nearest supported one when the choice is not).
+    const payload = $state.snapshot(settings);
+    if (effective) {
+      payload.resolution = effective.resolution;
+      payload.fps = effective.fps;
+    }
+    onStart(payload);
   }
 
   // A fader stores 0..1 from its 0..100 position.
@@ -328,23 +366,29 @@
         <legend>{S.exportVideo.sectionOutput}</legend>
         <label class="ev-row">
           <span>{S.exportVideo.resolutionLabel}</span>
-          <select class="input" bind:value={settings.resolution}>
+          <select class="input" bind:value={() => shownResolution, (v) => (settings.resolution = v)}>
             {#each Object.keys(EXPORT_RESOLUTIONS) as r (r)}
-              <option value={r}>{resolutionLabel[r]()}</option>
+              <option value={r} disabled={!sizeOn(r)}>{resolutionLabel[r]()}</option>
             {/each}
           </select>
         </label>
+        {#if sizesGreyed}
+          <p class="muted ev-note" role="status">{S.exportVideo.resolutionUnsupported}</p>
+        {/if}
         {#if softKey}
           <p class="muted ev-note" role="status">{S.fill(S.exportVideo.mapSoftNote, { label: resolutionLabel[softKey]() })}</p>
         {/if}
         <label class="ev-row">
           <span>{S.exportVideo.fpsLabel}</span>
-          <select class="input" bind:value={settings.fps}>
+          <select class="input" bind:value={() => shownFps, (v) => (settings.fps = v)}>
             {#each EXPORT_FPS as f (f)}
-              <option value={f}>{fpsLabel[f]()}</option>
+              <option value={f} disabled={!fpsOn(f)}>{fpsLabel[f]()}</option>
             {/each}
           </select>
         </label>
+        {#if fpsGreyed}
+          <p class="muted ev-note" role="status">{S.exportVideo.fpsUnsupported}</p>
+        {/if}
         <div class="ev-row">
           <span class="sett-row-head">
             <span class="muted">{S.exportVideo.bitrateLabel}</span>
@@ -352,7 +396,7 @@
           </span>
           <select class="input" aria-label={S.exportVideo.bitrateLabel} bind:value={settings.bitrate}>
             {#each EXPORT_BITRATES as b (b)}
-              <option value={b}>{bitrateName[b]()} · {bitrateMbps(settings, b)} Mbps</option>
+              <option value={b}>{bitrateName[b]()} · {bitrateMbps(shownSettings, b)} Mbps</option>
             {/each}
           </select>
         </div>
@@ -487,9 +531,12 @@
       </fieldset>
     </div>
 
+    {#if nothingSupported}
+      <p class="muted ev-note" role="status">{S.exportVideo.noneSupported}</p>
+    {/if}
     <div class="toolbar ev-actions">
       <span class="spacer"></span>
-      <button class="btn primary" onclick={start}><span class="codicon codicon-export" aria-hidden="true"></span> {S.exportVideo.start}</button>
+      <button class="btn primary" disabled={nothingSupported} onclick={start}><span class="codicon codicon-export" aria-hidden="true"></span> {S.exportVideo.start}</button>
     </div>
   </div>
 </Dialog>

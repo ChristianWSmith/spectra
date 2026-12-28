@@ -24,13 +24,16 @@ export const exportVideo = {
   resolutionFhd: 'FHD (1920x1080)',
   resolutionQhd: 'QHD (2560x1440)',
   resolutionUhd4k: '4K UHD (3840x2160)',
-  resolutionUhd8k: '8K UHD (7680x4320)',
   // The export note when the map's tiles are coarser than the chosen resolution (ExportVideoDialog).
   mapSoftNote: 'The map is drawn in {label}; it may look soft when zoomed in. The map picture can be changed under CS2 data in Settings.',
+  // Shown under the Resolution select when a size is greyed out (the probe's answer, ExportVideoDialog).
+  resolutionUnsupported: "Greyed-out sizes are not supported by this PC's video encoder.",
   fpsLabel: 'Frame rate',
   fps30: '30 fps',
   fps60: '60 fps',
   fps90: '90 fps',
+  // Shown under the Frame rate select when a rate is greyed out at the chosen size.
+  fpsUnsupported: 'Greyed-out frame rates are not supported at this size.',
   bitrateLabel: 'Bitrate',
   bitrateLow: 'Low (half)',
   bitrateStandard: 'Standard',
@@ -80,6 +83,8 @@ export const exportVideo = {
   errorBitrate: 'Choose a bitrate.',
   errorResolution: 'Choose a resolution from the list.',
   errorGeneric: 'Some export settings are not valid.',
+  // Shown above Export, which is disabled, when this PC's video encoder supports no size and rate.
+  noneSupported: "This PC's video encoder cannot export at any size.",
 
   // The export window's panel (components/ExportProgress.svelte). The main window shows none.
   jobRegionLabel: 'Video export progress',

@@ -103,7 +103,8 @@ const evSrc = readFileSync('src/lib/components/ExportVideoDialog.svelte', 'utf8'
   .replace("import InfoPopover from './InfoPopover.svelte';", `import InfoPopover from '${abs(join(dir, 'info-popover.js'))}';`)
   .replace("from '../replay/playercolor.js'", `from '${abs('src/lib/replay/playercolor.js')}'`)
   .replace("from '../strings/index.js'", `from '${abs('src/lib/strings/index.js')}'`)
-  .replace("from '../replay/exportSettings.js'", `from '${abs('src/lib/replay/exportSettings.js')}'`);
+  .replace("from '../replay/exportSettings.js'", `from '${abs('src/lib/replay/exportSettings.js')}'`)
+  .replace("from '../replay/exportCapability.js'", `from '${abs('src/lib/replay/exportCapability.js')}'`);
 svelteCompile(evSrc, 'ExportVideoDialog.svelte', join(dir, 'export-video-bundle.js'));
 svelteCompile(readFileSync('test/export-video.harness.svelte', 'utf8'), 'harness.svelte', join(dir, 'harness.js'));
 
@@ -237,8 +238,8 @@ check('the X button closes the dialog and is top right', !!closeBtn() && closeBt
 check('the Export button carries the export codicon', !!startBtn()?.querySelector('.codicon-export') && startBtn().textContent.trim() === 'Export');
 check('the tabs are General, Video and Audio', ['General', 'Video', 'Audio'].every((l) => !!tabBtn(l)));
 check('the player cards option sits in the on-screen layers group', check1('Player cards')?.closest('fieldset')?.querySelector('legend')?.textContent === 'On-screen layers');
-check('the resolution offers the six choices in order', (() => { const o = field('Resolution')?.options; return !!o && [...o].map((x) => x.value).join(',') === 'sd,hd,fhd,qhd,uhd4k,uhd8k'; })());
-check('the resolution labels are the owner labels', (() => { const o = [...(field('Resolution')?.options ?? [])].map((x) => x.textContent.trim()); return o.join('|') === 'SD (720x480)|HD (1280x720)|FHD (1920x1080)|QHD (2560x1440)|4K UHD (3840x2160)|8K UHD (7680x4320)'; })());
+check('the resolution offers the five choices in order', (() => { const o = field('Resolution')?.options; return !!o && [...o].map((x) => x.value).join(',') === 'sd,hd,fhd,qhd,uhd4k'; })());
+check('the resolution labels are the owner labels', (() => { const o = [...(field('Resolution')?.options ?? [])].map((x) => x.textContent.trim()); return o.join('|') === 'SD (720x480)|HD (1280x720)|FHD (1920x1080)|QHD (2560x1440)|4K UHD (3840x2160)'; })());
 check('the player cards option is the first on-screen layer (above score)', (() => { const grp = $('fieldset').find((f) => f.querySelector('legend')?.textContent === 'On-screen layers'); const first = grp?.querySelector('.ev-check span'); return first?.textContent.trim() === 'Player cards'; })());
 check('the removed texts are gone from the popup', ['Rounds, first to last, both included.', 'Pre-round freeze time does not use up output frames.', 'Draws the team card columns, as theater mode shows them.', 'Hidden teams show on the map only while an enemy can see them.'].every((t) => !panel().textContent.includes(t)));
 check('the Drops heading is gone from On-screen layers (the drop checkboxes stay)', !$('.ev-sublabel').some((p) => p.textContent.trim() === 'Drops') && ['Guns', 'Utility', 'Kits'].every((l) => !!check1(l)));
@@ -405,12 +406,12 @@ click(closeBtn());
 await sleep();
 
 if (errors.length) failures += errors.length;
-globalThis.__noteFor = (map, res) => (map === 'de_dust2' && res === 'uhd8k' ? 'qhd' : '');
-const resSelect = () => [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'uhd8k'));
+globalThis.__noteFor = (map, res) => (map === 'de_dust2' && res === 'uhd4k' ? 'qhd' : '');
+const resSelect = () => [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'uhd4k'));
 showDlg(ROUNDS);
 await sleep(60);
 check('J: no note at the default resolution', !document.querySelector('.ev-note') && resSelect()?.value === 'fhd', resSelect()?.value);
-resSelect().value = 'uhd8k';
+resSelect().value = 'uhd4k';
 resSelect().dispatchEvent(new window.Event('change', { bubbles: true }));
 await sleep(60);
 const note = document.querySelector('.ev-note');
@@ -420,6 +421,120 @@ resSelect().value = 'fhd';
 resSelect().dispatchEvent(new window.Event('change', { bubbles: true }));
 await sleep(60);
 check('J: a coarser choice clears it', !document.querySelector('.ev-note'));
+
+// ---------------------------------------------------------------------------
+// K. the Video tab asks the web view what it can encode (exportCapability).
+// A stub VideoEncoder answers from a rule over the config. No VideoEncoder and a
+// check that throws are the two "unknown" cases, where nothing is disabled.
+const encoderState = { rule: () => true, throws: false };
+class StubVideoEncoder {
+  static isConfigSupported(cfg) {
+    if (encoderState.throws) return Promise.reject(new TypeError('stub check failed'));
+    return Promise.resolve({ supported: encoderState.rule(cfg), config: cfg });
+  }
+}
+const optOf = (sel, v) => [...sel.options].find((o) => o.value === String(v));
+const hasNote = (t) => [...document.querySelectorAll('.ev-note')].some((p) => p.textContent === t);
+const SIZE_LINE = "Greyed-out sizes are not supported by this PC's video encoder.";
+const FPS_LINE = 'Greyed-out frame rates are not supported at this size.';
+const NONE_LINE = "This PC's video encoder cannot export at any size.";
+const exportBtn = () => dlgButton('Export');
+const openVideoTab = async () => {
+  click(tabBtn('Video'));
+  await sleep(60);
+};
+
+globalThis.VideoEncoder = StubVideoEncoder;
+encoderState.rule = (cfg) => cfg.width <= 1920;
+hideDlg(); // the window from section J is still open: each opening asks the web view afresh
+await sleep(20);
+console.log('K1. sizes the web view cannot encode are greyed out, with the reason');
+showDlg(ROUNDS);
+await sleep(60);
+await openVideoTab();
+check('K1: QHD and 4K are disabled, FHD is not', optOf(resSelect(), 'qhd')?.disabled === true && optOf(resSelect(), 'uhd4k')?.disabled === true && optOf(resSelect(), 'fhd')?.disabled === false);
+check('K1: the disabled sizes stay in the list', [...resSelect().options].map((o) => o.value).join(',') === 'sd,hd,fhd,qhd,uhd4k');
+check('K1: the size line is shown', hasNote(SIZE_LINE));
+check('K1: no frame rate is greyed at FHD, so no frame rate line', [30, 60, 90].every((f) => optOf(field('Frame rate'), f).disabled === false) && !hasNote(FPS_LINE));
+check('K1: the window shows FHD 60 and Export is enabled', resSelect().value === 'fhd' && field('Frame rate').value === '60' && exportBtn().disabled === false);
+hideDlg();
+await sleep(20);
+
+console.log('K2. a rate that fails at a size is greyed, the window shows the nearest rate, and the choice comes back');
+encoderState.rule = (cfg) => cfg.width <= 3840 && (cfg.framerate <= 60 || cfg.width <= 1920);
+showDlg(ROUNDS);
+await sleep(60);
+await openVideoTab();
+setSelect(field('Frame rate'), 90);
+await sleep(20);
+setSelect(resSelect(), 'uhd4k');
+await sleep(60);
+check('K2: 90 fps is greyed out at 4K, 60 is not', optOf(field('Frame rate'), 90).disabled === true && optOf(field('Frame rate'), 60).disabled === false);
+check('K2: the frame rate line is shown', hasNote(FPS_LINE));
+check('K2: the window shows 60 fps, the nearest one that works', field('Frame rate').value === '60', field('Frame rate').value);
+click(exportBtn());
+const k2 = starts()[starts().length - 1];
+check('K2: the Start payload carries 4K at 60 fps', k2.resolution === 'uhd4k' && k2.fps === 60, `${k2.resolution} ${k2.fps}`);
+showDlg(ROUNDS);
+await sleep(60);
+await openVideoTab();
+setSelect(field('Frame rate'), 90);
+await sleep(20);
+setSelect(resSelect(), 'fhd');
+await sleep(60);
+check('K2: back at FHD the chosen 90 fps shows again (the choice was not overwritten)', field('Frame rate').value === '90' && !hasNote(FPS_LINE), field('Frame rate').value);
+
+console.log('K3. the chosen rate comes back on a web view that supports it');
+encoderState.rule = () => true;
+showDlg(ROUNDS);
+await sleep(60);
+await openVideoTab();
+setSelect(resSelect(), 'uhd4k');
+await sleep(60);
+setSelect(field('Frame rate'), 90);
+await sleep(60);
+setSelect(field('Bitrate'), 'high');
+await sleep(60);
+check('K3: with everything supported, 4K shows 90 fps', field('Frame rate').value === '90', field('Frame rate').value);
+check('K3: nothing is greyed out', !hasNote(SIZE_LINE) && !hasNote(FPS_LINE));
+click(exportBtn());
+const k3 = starts()[starts().length - 1];
+check('K3: the payload carries 4K at 90 fps with the high bitrate', k3.resolution === 'uhd4k' && k3.fps === 90 && k3.bitrate === 'high', `${k3.resolution} ${k3.fps} ${k3.bitrate}`);
+await sleep(20);
+
+console.log('K4. nothing supported: Export is disabled and the window says so');
+encoderState.rule = () => false;
+showDlg(ROUNDS);
+await sleep(60);
+await openVideoTab();
+check('K4: the one-line notice is shown', hasNote(NONE_LINE));
+check('K4: Export is disabled', exportBtn().disabled === true);
+const n4 = starts().length;
+click(exportBtn());
+check('K4: a click on the disabled Export does not start', starts().length === n4);
+hideDlg();
+await sleep(20);
+
+console.log('K5. no VideoEncoder, or a check that throws: nothing is disabled');
+for (const mode of ['none', 'throws']) {
+  if (mode === 'none') delete globalThis.VideoEncoder;
+  else {
+    globalThis.VideoEncoder = StubVideoEncoder;
+    encoderState.throws = true;
+  }
+  showDlg(ROUNDS);
+  await sleep(60);
+  await openVideoTab();
+  check(`K5 ${mode}: every size and rate is enabled`, [...resSelect().options].every((o) => !o.disabled) && [...field('Frame rate').options].every((o) => !o.disabled));
+  check(`K5 ${mode}: no greyed-out line, and Export is enabled`, !hasNote(SIZE_LINE) && !hasNote(FPS_LINE) && !hasNote(NONE_LINE) && exportBtn().disabled === false);
+  const n5 = starts().length;
+  click(exportBtn());
+  check(`K5 ${mode}: Export starts with the choice as it is`, starts().length === n5 + 1 && starts()[starts().length - 1].resolution === 'fhd');
+  encoderState.throws = false;
+  globalThis.VideoEncoder = StubVideoEncoder;
+  await sleep(20);
+}
+delete globalThis.VideoEncoder;
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
