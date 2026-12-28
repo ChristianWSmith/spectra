@@ -26,6 +26,7 @@ import {
   HYSTERESIS,
   FRAME,
   cacheStats,
+  forgetCanvasProbes,
 } from './components/radartiles.js';
 
 const realFetch = globalThis.fetch;
@@ -121,6 +122,7 @@ function recordingCtx() {
 
 beforeEach(() => {
   invalidateTiles();
+  forgetCanvasProbes();
   canvases.length = 0;
   setCanvasFactory(factory);
   setTileCacheBytes(DEFAULT_CACHE_BYTES);
@@ -468,4 +470,211 @@ test('after invalidateTiles the index is asked for under a new token', async () 
 
 test('the default cap is 512 MB', () => {
   assert.equal(DEFAULT_CACHE_BYTES, 512 * 1024 * 1024);
+});
+
+// ---- Direct levels: a level whose canvas cannot be used is drawn tile by tile ----
+
+// A canvas whose far-corner pixel does not read back (silently blank), or that is missing.
+function blankFactory() {
+  return {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      fillRect() {},
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+      drawImage() {},
+    }),
+  };
+}
+const throwingFactory = () => {
+  throw new Error('no canvas for you');
+};
+const nullContextFactory = () => ({ width: 0, height: 0, getContext: () => null });
+
+// The tile draws of one ctx: the bare url and the rect of each whole-tile drawImage.
+function tileDraws(ctx) {
+  const out = [];
+  ctx.drawn.forEach((img, i) => {
+    const c = ctx.calls[i];
+    if (img && img.url && c[2] === TILE && c[3] === TILE) out.push({ url: img.url, c });
+  });
+  return out;
+}
+
+// Paints a view until its tiles have arrived: each paint asks for the tiles it needs, then draws them.
+async function paintTwice(set, view) {
+  drawTiles(recordingCtx(), set, view);
+  await flush();
+  drawTiles(recordingCtx(), set, view); // a level that turned direct asks for its tiles now
+  await flush();
+  const ctx = recordingCtx();
+  drawTiles(ctx, set, view);
+  return ctx;
+}
+
+const LEVEL1_VIEW = { x: 0, y: 0, w: FRAME, h: FRAME, dpr: 1, scale: UPP * 2 * 1.0001 };
+
+for (const [name, factoryFn] of [
+  ['a canvas that throws', throwingFactory],
+  ['a context that is null', nullContextFactory],
+  ['a canvas that is silently blank', blankFactory],
+]) {
+  test(`direct: ${name} draws only the visible tiles of the chosen level`, async () => {
+    setCanvasFactory(factoryFn);
+    stubFetch(pyramid(4, 4));
+    const L = fakeLoader();
+    const set = await loadTileSet(BASE, 'default');
+    const ctx = await paintTwice(set, LEVEL1_VIEW);
+    const got = tileDraws(ctx).map((d) => d.url).sort();
+    assert.deepEqual(got, [`${TILE_DIR}/1/0_0.webp`, `${TILE_DIR}/1/0_1.webp`, `${TILE_DIR}/1/1_0.webp`, `${TILE_DIR}/1/1_1.webp`]);
+    assert.ok(L.requested.every((u) => u.includes('/1/')), 'only level 1 is loaded');
+    assert.equal(L.requested.length, 4, 'and only the four visible tiles');
+    assert.equal(cacheStats().levels, 0, 'no merged level was kept');
+  });
+}
+
+test('direct: a level bigger than the cache cap goes direct, the level under it is merged', async () => {
+  // Level 0 is 2056 px square (16.9 MB): larger than the 5 MB cap. Level 1 is 1032 px (4.3 MB): merged.
+  setCanvasFactory(factory);
+  setTileCacheBytes(5 * 1024 * 1024);
+  stubFetch(pyramid(4, 4));
+  fakeLoader();
+  const set = await loadTileSet(BASE, 'default');
+  const view0 = { x: 0, y: 0, w: FRAME, h: FRAME, dpr: 1, scale: UPP * 1.0001 };
+  const ctx = await paintTwice(set, view0);
+  assert.equal(tileDraws(ctx).length, 9, 'the nine visible level 0 tiles (three columns at this zoom)');
+  assert.ok(ctx.drawn.some((c) => c.ops !== undefined), 'the merged level 1 is drawn under them');
+  setTileCacheBytes(DEFAULT_CACHE_BYTES);
+});
+
+test('direct: a canvas that does read back stays merged (the probe does not force direct)', async () => {
+  setCanvasFactory(factory);
+  stubFetch(pyramid(4, 4));
+  fakeLoader();
+  const set = await loadTileSet(BASE, 'default');
+  const ctx = await paintTwice(set, LEVEL1_VIEW);
+  assert.equal(tileDraws(ctx).length, 0, 'a merged level is one picture: no tile is drawn alone');
+  assert.equal(ctx.drawn.length, 1, 'exactly one picture');
+});
+
+test('direct: adjacent tiles share their edge exactly, at fractional places', async () => {
+  setCanvasFactory(blankFactory);
+  stubFetch(pyramid(4, 4));
+  fakeLoader();
+  const set = await loadTileSet(BASE, 'default');
+  const view = { x: 3.25, y: 1.5, w: 900, h: 900, dpr: 1, scale: UPP * 2 * 1.0001, src: { x: 100.3, y: 40.7, w: 1024, h: 1024 } };
+  const ctx = await paintTwice(set, view);
+  const draws = tileDraws(ctx);
+  assert.equal(draws.length, 4);
+  const F = (2 * UPP) / view.scale;
+  const T = TILE * F;
+  const sx = view.w / view.src.w;
+  const sy = view.h / view.src.h;
+  const byKey = new Map(draws.map((d) => [d.url.split('/1/')[1], d.c]));
+  const a = byKey.get('0_0.webp');
+  const b = byKey.get('1_0.webp');
+  const c = byKey.get('0_1.webp');
+  assert.ok(Math.abs(a[4] - (view.x + (0 - view.src.x) * sx)) < 1e-6, 'tile 0_0 starts at its exact place');
+  assert.ok(Math.abs(b[4] - (view.x + (T - view.src.x) * sx)) < 1e-6, 'tile 1_0 starts at its exact place');
+  assert.ok(Math.abs(a[4] + a[6] - b[4]) < 1e-9, 'the edge of 0_0 is the edge of 1_0');
+  assert.ok(Math.abs(a[5] + a[7] - c[5]) < 1e-9, 'the bottom edge of 0_0 is the top of 0_1');
+  // The 1 px strips over the neighbour's first column and row (drawn after the tile).
+  const strips = ctx.calls.filter((call) => call[6] === 1);
+  assert.ok(strips.length >= 4, 'the right strips are drawn');
+});
+
+test('direct: invalidateTiles frees every direct tile and the next paint loads again', async () => {
+  setCanvasFactory(blankFactory);
+  stubFetch(pyramid(4, 4));
+  const L = fakeLoader();
+  let set = await loadTileSet(BASE, 'default');
+  await paintTwice(set, LEVEL1_VIEW);
+  assert.equal(cacheStats().tiles, 4);
+  invalidateTiles();
+  assert.deepEqual([cacheStats().tiles, cacheStats().bytes], [0, 0], 'every tile is freed');
+  stubFetch(pyramid(4, 4));
+  set = await loadTileSet(BASE, 'default');
+  const before = L.requested.length;
+  await paintTwice(set, LEVEL1_VIEW);
+  assert.equal(L.requested.length - before, 4, 'the tiles are read again under the new token');
+});
+
+test('direct: the cap evicts the tiles of a view that has moved on, the visible ones stay', async () => {
+  setCanvasFactory(blankFactory);
+  setTileCacheBytes(TILE * TILE * 4); // one tile
+  stubFetch(pyramid(4, 4));
+  fakeLoader();
+  const set = await loadTileSet(BASE, 'default');
+  const holderA = {};
+  const viewA = { ...LEVEL1_VIEW, holder: holderA };
+  await paintTwice(set, viewA);
+  releaseTiles(set, holderA);
+  const holderB = {};
+  const viewB = { ...LEVEL1_VIEW, holder: holderB, src: { x: 0, y: 0, w: 512, h: 512 } };
+  const ctx = await paintTwice(set, viewB);
+  const visible = tileDraws(ctx).length;
+  assert.ok(visible >= 1, 'the second view draws its tiles');
+  // The cap is one tile, so only what the second view shows stays: the first view's four
+  // level 1 tiles were released and are gone.
+  assert.equal(cacheStats().tiles, visible, 'only the visible tiles of the second view are kept');
+  assert.equal(cacheStats().bytes, visible * TILE * TILE * 4);
+  setTileCacheBytes(DEFAULT_CACHE_BYTES);
+});
+
+test('direct: an export frame waits for the visible tiles and the coarser level under them', async () => {
+  setCanvasFactory(blankFactory);
+  stubFetch(pyramid(4, 4));
+  const held = [`${TILE_DIR}/1/0_0.webp`, `${TILE_DIR}/1/1_1.webp`];
+  const L = fakeLoader({ hold: held });
+  const set = await loadTileSet(BASE, 'default');
+  const v = { ...LEVEL1_VIEW, exact: true, holder: {} };
+  let done = false;
+  const wait = exactTilesReady(set, v).then((n) => {
+    done = true;
+    return n;
+  });
+  await flush();
+  assert.equal(done, false, 'the held tiles keep the frame waiting');
+  for (const url of held) L.release(url);
+  assert.equal(await wait, 0, 'nothing failed');
+  // Two equal exact draws of the frame are identical.
+  const one = recordingCtx();
+  drawTiles(one, set, v);
+  const two = recordingCtx();
+  drawTiles(two, set, v);
+  assert.deepEqual(one.calls, two.calls);
+  assert.equal(tileDraws(one).length, 4);
+});
+
+test('direct: a visible tile that fails for good keeps the coarser level there and is reported', async () => {
+  setCanvasFactory(blankFactory);
+  stubFetch(pyramid(4, 4));
+  const bad = `${TILE_DIR}/1/0_0.webp`;
+  fakeLoader({ fail: [bad] });
+  const set = await loadTileSet(BASE, 'default');
+  const v = { ...LEVEL1_VIEW, exact: true, holder: {} };
+  const failed = await exactTilesReady(set, v);
+  assert.equal(failed, 1, 'one visible tile failed for good');
+  const ctx = recordingCtx();
+  drawTiles(ctx, set, v);
+  assert.equal(tileDraws(ctx).length, 3, 'the other three tiles are drawn, the failed one is not');
+  forgetFailedTiles();
+});
+
+test('direct: a canvas whose drawImage throws goes direct when its first tile is drawn', async () => {
+  setCanvasFactory(() => ({
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      drawImage() {
+        throw new Error('drawing refused');
+      },
+    }),
+  }));
+  stubFetch(pyramid(4, 4));
+  fakeLoader();
+  const set = await loadTileSet(BASE, 'default');
+  const ctx = await paintTwice(set, LEVEL1_VIEW);
+  assert.equal(tileDraws(ctx).length, 4, 'the visible tiles are drawn tile by tile');
+  assert.equal(cacheStats().levels, 0, 'the merged level was dropped');
 });

@@ -109,6 +109,8 @@ async function withStubs(fn) {
       const own = recordingCanvas(0, 0).getContext();
       const ctx = new Proxy(own, {
         get(t, prop) {
+          // The probe of a canvas size reads its far corner back: an opaque pixel, as a canvas that holds pixels gives.
+          if (prop === 'getImageData') return () => ({ data: new Uint8ClampedArray([0, 0, 0, 255]) });
           if (prop !== 'drawImage') return t[prop];
           return (img, ...args) => {
             if (img && img.url) ops.push({ url: img.url, args });

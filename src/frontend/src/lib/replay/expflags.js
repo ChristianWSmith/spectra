@@ -17,6 +17,8 @@
 //   nofeed    — the kill feed canvas layer skipped
 //   cardmut   — DOM mutations under the side cards counted into probe marks
 //               (cm.<node>.<attr>): which card bindings change per frame
+//   tiledirect — the radar tiles: every level but the two coarsest is drawn tile
+//               by tile (the direct path), as if its canvas could not be made
 
 export const EXP_FLAG_NAMES = Object.freeze([
   'noshadow',
@@ -27,6 +29,7 @@ export const EXP_FLAG_NAMES = Object.freeze([
   'nocards',
   'nofeed',
   'cardmut',
+  'tiledirect',
 ]);
 
 // parseExpFlags(hash) — the known flag names in a `#/…?probe=1&exp=a,b`
