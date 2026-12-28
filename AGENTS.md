@@ -1262,6 +1262,25 @@ function. `runCS2Extraction` (`cs2extract.go`) is the pattern. Why: `-render`
 once lacked the app's garbage collector setting, so memory measured with it
 was up to 2.8 GiB too high.
 
+### CS2 data archive (export and import)
+
+`exportCS2Data` and `importCS2Data` (`cs2data_transfer.go`) are the one path for moving extracted data
+between machines (`MapPackService.ExportCS2Data` / `ImportCS2Data`, and the CLI `-export-data` /
+`-import-data`). The archive format lives in `internal/cs2data`: `manifest.json` first (format, archive
+version, extractor version, app version, maps, per-file size and SHA-256), then the data files and
+`database.json` (the rows a read writes: map packs with the game's extracted zones, weapons, prices,
+sides). `cs2data.ArchiveVersion` is 1 and is raised only when an old archive would be read wrongly;
+import refuses any other archive version or extractor version, naming both. Only allowlisted names
+(`cs2data.ValidEntry`) are written or accepted. Never in an archive: matches, demos, avatars, settings,
+the CS2 path, absolute paths, Steam ids, the user's own zone sets or zone edits.
+
+Import checks the whole archive before anything live changes (`Open`, `Check`, `DecodeDatabase`), unpacks
+into a staging run, and then calls `commitStagedRun`, the same tail a read uses (promote with
+`carryOver`, so maps the archive does not list stay; the archive's high-res renders swap in per map;
+geometry hashes republish; the database payload applies). Both are runs like a read (refused while a read,
+render or video export runs; imports held). The export refuses when no complete data exists and writes
+through a temp file beside the destination.
+
 ### One canonical way (consolidation conventions)
 
 Adopted by the application-wide consolidation pass. Before adding any
