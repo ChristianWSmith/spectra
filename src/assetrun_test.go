@@ -87,7 +87,7 @@ func TestAssetRunFailedMapIsFirstAndVisibleAtOnce(t *testing.T) {
 	}
 }
 
-func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
+func TestAssetRunOrdersDoneThenRunningThenQueued(t *testing.T) {
 	r := newAssetRunKind(nil, false)
 	queueMap(r, "a", mappack.MapPartPack)
 	queueMap(r, "b", mappack.MapPartPack)
@@ -98,8 +98,8 @@ func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
 	for _, it := range s.Items {
 		order = append(order, it.State)
 	}
-	// Running b first, then the queued rows, then done a.
-	if order[0] != runRunning || order[len(order)-1] != runDone {
+	// Done a first (finished rows come before the running ones), then running b, then the queued rows.
+	if order[0] != runDone || order[1] != runRunning || order[2] != runQueued {
 		t.Fatalf("row states in order = %v", order)
 	}
 }
@@ -308,5 +308,82 @@ func TestAssetRunSnapshotsCarryOrder(t *testing.T) {
 			t.Fatalf("snapshot %d has seq %d, not above %d", i, s.Seq, prev)
 		}
 		prev = s.Seq
+	}
+}
+
+// rowIDs is the run's rows in the list's order.
+func rowIDs(t *testing.T, r *assetRun) []string {
+	t.Helper()
+	s := r.snapshot()
+	if s == nil {
+		t.Fatal("the run reads as no run")
+	}
+	ids := make([]string, 0, len(s.Items))
+	for _, it := range s.Items {
+		ids = append(ids, it.ID)
+	}
+	return ids
+}
+
+func wantRowIDs(t *testing.T, step string, got, want []string) {
+	t.Helper()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("%s: row order = %v, want %v", step, got, want)
+	}
+}
+
+// The list is: failed rows in the order they failed, done rows in the order they finished, running rows
+// the one that started last first, waiting rows in their order with the install row last, then the rows
+// a failed run never started. Two rows that finish out of their start order keep the finish order.
+func TestAssetRunRowOrderFollowsStartAndFinish(t *testing.T) {
+	r := newAssetRunKind(nil, false)
+	queueMap(r, "a", mappack.MapPartPack)
+	queueMap(r, "b", mappack.MapPartPack)
+	queueMap(r, "c", mappack.MapPartPack)
+	wantRowIDs(t, "queued", rowIDs(t, r), []string{"icons", "sounds", "weapons", "map:a", "map:b", "map:c", "promote"})
+
+	// a starts, then b: b started last, so it is on top of the running rows.
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "b", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	wantRowIDs(t, "two running", rowIDs(t, r), []string{"map:b", "map:a", "icons", "sounds", "weapons", "map:c", "promote"})
+
+	// b finishes first, then a: the done rows keep their finish order, not their start order.
+	r.mapEvent(mappack.MapEvent{Map: "b", Kind: mappack.MapEventFinished})
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventFinished})
+	wantRowIDs(t, "b then a finished", rowIDs(t, r), []string{"map:b", "map:a", "icons", "sounds", "weapons", "map:c", "promote"})
+
+	// c fails: failed rows stay on top, ahead of the done ones.
+	r.mapEvent(mappack.MapEvent{Map: "c", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "c", Kind: mappack.MapEventFinished, Err: "boom"})
+	wantRowIDs(t, "c failed", rowIDs(t, r), []string{"map:c", "map:b", "map:a", "icons", "sounds", "weapons", "promote"})
+
+	// The install row starts and the steps finish; the install row finishes last and stays last.
+	r.family(assetFamilyPromote, "", 0, 1)
+	wantRowIDs(t, "install running", rowIDs(t, r), []string{"map:c", "map:b", "map:a", "promote", "icons", "sounds", "weapons"})
+	r.finishRow(runKindIcons, "")
+	r.finishRow(runKindSounds, "")
+	r.finishRow(runKindWeapons, "")
+	r.family(assetFamilyPromote, "", 1, 1)
+	wantRowIDs(t, "all done", rowIDs(t, r), []string{"map:c", "map:b", "map:a", "icons", "sounds", "weapons", "promote"})
+}
+
+// A row that never started because the run ended sits after the waiting rows, and install stays last of
+// the waiting rows even when it was queued first.
+func TestAssetRunNotStartedRowsFollowWaitingRows(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRunKind(rec.emit, false)
+	queueMap(r, "a", mappack.MapPartPack)
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventFinished, Err: "boom"})
+	queueMap(r, "b", mappack.MapPartPack)
+	r.finish()
+	last := rec.snaps[len(rec.snaps)-1]
+	var got []string
+	for _, it := range last.Items {
+		got = append(got, it.ID)
+	}
+	wantRowIDs(t, "run ended", got, []string{"map:a", "icons", "sounds", "weapons", "promote", "map:b"})
+	if rowOf(t, last, "map:b").State != runSkipped || rowOf(t, last, runKindPromote).State != runSkipped {
+		t.Fatalf("the rows that never started read skipped: %+v", last.Items)
 	}
 }

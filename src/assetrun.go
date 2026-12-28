@@ -71,6 +71,27 @@ type assetRunItem struct {
 	curPart   string
 	curFrac   float64
 	completed float64
+
+	// startOrder and endOrder are the run's counter at the row's first start and at its end
+	// (0 = not yet). They order the list (rowBefore); they are not serialized.
+	startOrder int64
+	endOrder   int64
+}
+
+// markStarted records the order a row first started in. Only the first start counts.
+func (r *assetRun) markStarted(it *assetRunItem) {
+	if it.startOrder == 0 {
+		r.orderN++
+		it.startOrder = r.orderN
+	}
+}
+
+// markEnded records the order a row ended in (done or failed). Only the first end counts.
+func (r *assetRun) markEnded(it *assetRunItem) {
+	if it.endOrder == 0 {
+		r.orderN++
+		it.endOrder = r.orderN
+	}
 }
 
 // assetWaitImports is the wait the run names while the import jobs that were
@@ -79,7 +100,7 @@ const assetWaitImports = "imports"
 
 // assetRunSnapshot is the whole run at one moment: the overall fraction
 // (weighted over every step, never falling) and the rows, in the order the
-// view shows them: failed first, then running, queued, skipped, done.
+// view shows them: failed first, then done, running, queued, skipped (see rowBefore).
 // Waiting names the wait in progress ("imports": the running imports must
 // finish first); WorkStarted is the wall clock in ms when the read's own work
 // began (0 while it waits), so the time left never counts the wait.
@@ -112,6 +133,9 @@ type assetRun struct {
 	overall  float64            // the overall fraction last computed, monotone
 	active   bool
 	lastEmit time.Time
+	// orderN counts the row starts and ends of the run (markStarted, markEnded): the order rows
+	// started and finished in, a counter and never the clock.
+	orderN int64
 	// stateChanged is set by any row's state or step change since the last
 	// emit: that emit is never throttled.
 	stateChanged bool
@@ -260,6 +284,7 @@ func (r *assetRun) setRunning(id, step string) {
 		r.stateChanged = true
 	}
 	it.State, it.Step = runRunning, step
+	r.markStarted(it)
 }
 
 // finishRow ends a row: failed when errMsg is set, else done.
@@ -274,6 +299,7 @@ func (r *assetRun) finishRow(id, errMsg string) {
 	} else {
 		it.State, it.Fraction = runDone, 1
 	}
+	r.markEnded(it)
 }
 
 // mapEvent feeds one mappack.MapEvent (the WithMapEvents callback). mappack
@@ -297,6 +323,7 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 			r.stateChanged = true
 		}
 		it.State, it.Step = runRunning, ev.Step
+		r.markStarted(it)
 		if part := mappack.MapPartOf(ev.Step); part != it.curPart {
 			if it.curPart != "" {
 				it.completed += float64(mappack.MapPartWeightAt(it.curPart, it.tileUpp))
@@ -322,6 +349,7 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 		} else {
 			it.State, it.Fraction = runDone, 1
 		}
+		r.markEnded(it)
 	}
 	r.notifyLocked(false)
 }
@@ -386,13 +414,13 @@ func (r *assetRun) overallLocked() float64 {
 
 // snapshotLocked builds the view. Caller holds mu.
 func (r *assetRun) snapshotLocked() assetRunSnapshot {
-	items := make([]assetRunItem, 0, len(r.items))
-	for _, it := range r.items {
+	order := make([]*assetRunItem, len(r.items))
+	copy(order, r.items)
+	sort.SliceStable(order, func(i, j int) bool { return rowBefore(order[i], order[j]) })
+	items := make([]assetRunItem, 0, len(order))
+	for _, it := range order {
 		items = append(items, *it)
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		return runRank(items[i].State) < runRank(items[j].State)
-	})
 	snap := assetRunSnapshot{Run: r.id, Seq: r.seq, Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
 	if !r.workStarted.IsZero() {
 		snap.WorkStarted = r.workStarted.UnixMilli()
@@ -400,19 +428,45 @@ func (r *assetRun) snapshotLocked() assetRunSnapshot {
 	return snap
 }
 
-// runRank orders the rows: failed, running, queued, skipped, done.
-func runRank(state string) int {
-	switch state {
+// runGroup is the list's group of a row: failed, done, running, waiting (queued), not started (skipped).
+func runGroup(it *assetRunItem) int {
+	switch it.State {
 	case runFailed:
 		return 0
-	case runRunning:
+	case runDone:
 		return 1
-	case runQueued:
+	case runRunning:
 		return 2
 	case runSkipped:
-		return 3
+		return 4
 	}
-	return 4
+	return 3
+}
+
+// rowBefore orders the run's rows, the one list the frontend shows:
+//  1. failed rows, in the order they failed (they stay on top so that they are seen);
+//  2. done rows, in the order they finished: a row that finishes goes to the end of them and never moves;
+//  3. running rows, the one that started last on top;
+//  4. waiting rows, in their add order, with the install row always last;
+//  5. rows not started because the run ended, in their add order.
+//
+// A step change inside a row moves nothing. Equal keys keep the add order (SliceStable).
+func rowBefore(a, b *assetRunItem) bool {
+	ga, gb := runGroup(a), runGroup(b)
+	if ga != gb {
+		return ga < gb
+	}
+	switch ga {
+	case 0, 1:
+		return a.endOrder < b.endOrder
+	case 2:
+		return a.startOrder > b.startOrder
+	case 3:
+		if (a.Kind == runKindPromote) != (b.Kind == runKindPromote) {
+			return b.Kind == runKindPromote
+		}
+	}
+	return false
 }
 
 // notifyLocked recomputes the overall fraction and emits the snapshot. A
