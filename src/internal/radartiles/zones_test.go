@@ -91,3 +91,23 @@ func TestZoneBorderHasNoSeamAtBlockEdge(t *testing.T) {
 		t.Fatal("the zone's centre is not painted")
 	}
 }
+
+// The floor jump test of zones.level is a disc of 2 units (cv2 ellipse of 5 px, its corners out): a
+// step at the corner (2, 2) away from a pixel is out of reach, a step at (2, 1) is in it.
+func TestLevelCutUsesTheDiscNotASquare(t *testing.T) {
+	const n = 7
+	v := make([]bool, n*n)
+	for i := range v {
+		v[i] = true
+	}
+	floor := make([]float32, n*n)
+	floor[5*n+5] = 40 // corner (+2, +2) of the centre pixel (3, 3)
+	got := levelCut(v, floor, n, n, 1)
+	if !got[3*n+3] {
+		t.Fatalf("centre cut by a step at the corner of the disc, which the research program does not reach")
+	}
+	floor[5*n+5], floor[4*n+5] = 0, 40 // now (+2, +1): inside the disc
+	if got := levelCut(v, floor, n, n, 1); got[3*n+3] {
+		t.Fatalf("centre kept although a step of 40 lies inside the disc")
+	}
+}

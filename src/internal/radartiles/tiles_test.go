@@ -86,3 +86,17 @@ func TestIndexKeys(t *testing.T) {
 		}
 	}
 }
+
+// index.json lists tiles by y, then x, numerically: map iteration order must not reach the file.
+func TestTileListsAreSortedByRowThenColumn(t *testing.T) {
+	names := []string{"10_0", "2_1", "2_0", "0_1"}
+	sortTiles(names)
+	if want := []string{"2_0", "10_0", "0_1", "2_1"}; fmt.Sprint(names) != fmt.Sprint(want) {
+		t.Fatalf("sortTiles = %v, want %v", names, want)
+	}
+	low := map[[2]int]*image.NRGBA{{3, 1}: nil, {0, 1}: nil, {5, 0}: nil}
+	keys := sortedKeys(low)
+	if want := [][2]int{{5, 0}, {0, 1}, {3, 1}}; fmt.Sprint(keys) != fmt.Sprint(want) {
+		t.Fatalf("sortedKeys = %v, want %v", keys, want)
+	}
+}

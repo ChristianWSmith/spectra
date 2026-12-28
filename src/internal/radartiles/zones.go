@@ -9,8 +9,7 @@ import (
 // Port of radar/zones.py: bombsites and buy zones, drawn on the floor a player stands on inside them.
 // Decided once on the whole map (DecideZones, at decideK px per radar px), then sampled per block
 // (DrawZones): the border is the contour of the decided distance field, so it is sharp at every zoom,
-// and the hatch is in map coordinates. Deviation: the floor jump test uses a square window of the
-// same radius (the research program uses a disc).
+// and the hatch is in map coordinates.
 const (
 	zoneFill   = .10
 	zoneGlow   = .30
@@ -125,11 +124,12 @@ func decideRegion(colour [3]float32, w, h int, upp float64, here, under, play []
 }
 
 // levelCut is zones.level(): the zone cut where the floor jumps by a step or more within a few px, so
-// the top of a wall is not the walkway beside it. The window is square, of the radius of 2 units.
+// the top of a wall is not the walkway beside it. The window is the disc of the radius of 2 units
+// (cv2.dilate and cv2.erode of the floor, outside the grid ignored).
 func levelCut(v []bool, floor []float32, w, h int, upp float64) []bool {
-	r := max(int(math.RoundToEven(zoneSlack/upp)), 1)
-	hi := windowExtreme(floor, w, h, r, true)
-	lo := windowExtreme(floor, w, h, r, false)
+	k := disc(zoneSlack / upp)
+	hi := windowExtreme(floor, w, h, k, true)
+	lo := windowExtreme(floor, w, h, k, false)
 	out := make([]bool, len(v))
 	for i := range out {
 		out[i] = v[i] && hi[i]-lo[i] < Step
@@ -137,34 +137,23 @@ func levelCut(v []bool, floor []float32, w, h int, upp float64) []bool {
 	return out
 }
 
-// windowExtreme is the largest (or smallest) value in a square of radius r around every pixel
-// (outside the grid is ignored).
-func windowExtreme(src []float32, w, h, r int, max bool) []float32 {
-	tmp := make([]float32, len(src))
+// windowExtreme is the largest (or smallest) value under the kernel k around every pixel (outside
+// the grid is ignored), as cv2.dilate (or cv2.erode) of a float image; isMax picks the largest.
+func windowExtreme(src []float32, w, h int, k raster.Kernel, isMax bool) []float32 {
 	out := make([]float32, len(src))
-	pick := func(a, b float32) float32 {
-		if (a > b) == max {
-			return a
-		}
-		return b
-	}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			v := src[y*w+x]
-			for d := -r; d <= r; d++ {
-				if xx := x + d; xx >= 0 && xx < w && d != 0 {
-					v = pick(v, src[y*w+xx])
+			for dy := -k.R; dy <= k.R; dy++ {
+				yy := y + dy
+				if yy < 0 || yy >= h {
+					continue
 				}
-			}
-			tmp[y*w+x] = v
-		}
-	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			v := tmp[y*w+x]
-			for d := -r; d <= r; d++ {
-				if yy := y + d; yy >= 0 && yy < h && d != 0 {
-					v = pick(v, tmp[yy*w+x])
+				hw := k.Half[dy+k.R]
+				for xx := max(0, x-hw); xx <= min(w-1, x+hw); xx++ {
+					if s := src[yy*w+xx]; (s > v) == isMax {
+						v = s
+					}
 				}
 			}
 			out[y*w+x] = v
