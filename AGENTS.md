@@ -1281,6 +1281,15 @@ geometry hashes republish; the database payload applies). Both are runs like a r
 render or video export runs; imports held). The export refuses when no complete data exists and writes
 through a temp file beside the destination.
 
+Every file a read writes is carried: `maps/<map>/` (pack and tiles), `render/<map>.render`,
+`<map>.render.mats`, `<map>.floors` (the floor map a read always writes, which the floor scan and
+elevation read) and `<map>.doors` (only maps that have doors), plus icons and sounds. Complete high-res
+renders (`map-renders/`) are carried only when `mappack.RenderUpp` judges them complete. An export fails,
+naming the file, on any data file the archive does not allow; leftovers (`.tmp`, `.new`, `.old`) are
+skipped. Import refuses an archive unless every listed map has a pack row, `.render`, `.floors` and
+complete radar tiles (`mappack.TilesComplete`, which accepts `tiles.unavailable`), checked before promote.
+A duplicate map in the manifest is refused.
+
 ### One canonical way (consolidation conventions)
 
 Adopted by the application-wide consolidation pass. Before adding any

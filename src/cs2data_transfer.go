@@ -76,21 +76,40 @@ func exportCS2Data(st *store.Store, dest string) (exportSummary, error) {
 	}
 	var items []cs2data.Item
 	for _, m := range maps {
-		items = append(items, walkItems(filepath.Join(data.MapsDir(), m), "maps/"+m)...)
+		var err error
+		items, err = appendItems(items, filepath.Join(data.MapsDir(), m), "maps/"+m)
+		if err != nil {
+			return exportSummary{}, err
+		}
 		// A high-res render is carried only when it is complete (every section has its index, see
 		// mappack.RenderUpp); a half-drawn render is never exported.
 		if _, ok := mappack.RenderUpp(data.MapRendersDir(), m); ok {
-			items = append(items, walkItems(filepath.Join(data.MapRendersDir(), m), "map-renders/"+m)...)
+			if items, err = appendItems(items, filepath.Join(data.MapRendersDir(), m), "map-renders/"+m); err != nil {
+				return exportSummary{}, err
+			}
 		}
-		for _, ext := range []string{".render", ".render.mats", ".doors"} {
+		// Every read writes <map>.render and <map>.floors; <map>.render.mats and <map>.doors are written
+		// when the map has them, so each is carried when it is there.
+		for _, ext := range []string{".render", ".render.mats", ".doors", ".floors"} {
 			local := filepath.Join(data.RenderGeometryDir(), m+ext)
-			if fi, err := os.Stat(local); err == nil && fi.Mode().IsRegular() {
+			fi, err := os.Stat(local)
+			switch {
+			case err == nil && fi.Mode().IsRegular():
 				items = append(items, cs2data.Item{Name: "render/" + m + ext, Local: local})
+			case err == nil:
+				return exportSummary{}, fmt.Errorf("%s is not a regular file", local)
+			case ext == ".floors" || ext == ".render":
+				return exportSummary{}, fmt.Errorf("the data of %s is incomplete: %s is missing", m, m+ext)
 			}
 		}
 	}
-	items = append(items, flatItems(data.IconsDir(), "icons")...)
-	items = append(items, flatItems(data.SoundsDir(), "sounds")...)
+	var err error
+	if items, err = appendItems(items, data.IconsDir(), "icons"); err != nil {
+		return exportSummary{}, err
+	}
+	if items, err = appendItems(items, data.SoundsDir(), "sounds"); err != nil {
+		return exportSummary{}, err
+	}
 
 	var need uint64
 	for _, it := range items {
@@ -152,45 +171,40 @@ func databaseRows(st *store.Store, maps []string) (cs2data.Database, error) {
 	return db, nil
 }
 
-// walkItems lists the files under local as archive entries named prefix/<relative path>. Staged leftovers
-// (.new, .old, .tmp) and names the archive does not allow are skipped.
-func walkItems(local, prefix string) []cs2data.Item {
-	var items []cs2data.Item
-	_ = filepath.WalkDir(local, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !d.Type().IsRegular() || leftover(d.Name()) {
+// appendItems adds the files under local to items as archive entries named prefix/<relative path>, sorted
+// by name. A staged leftover (.tmp, .new, .old) is skipped. Any other file must be an allowed entry, and an
+// error names it: an export never drops a data file silently. A missing local directory is no files.
+func appendItems(items []cs2data.Item, local, prefix string) ([]cs2data.Item, error) {
+	var found []cs2data.Item
+	err := filepath.WalkDir(local, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) && p == local {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() || leftover(d.Name()) {
 			return nil
 		}
 		rel, err := filepath.Rel(local, p)
 		if err != nil {
-			return nil
+			return err
 		}
 		name := prefix + "/" + filepath.ToSlash(rel)
-		if _, ok := cs2data.ValidEntry(name); ok {
-			items = append(items, cs2data.Item{Name: name, Local: p})
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", p)
 		}
+		if _, ok := cs2data.ValidEntry(name); !ok {
+			return fmt.Errorf("%s is not a file the archive carries", p)
+		}
+		found = append(found, cs2data.Item{Name: name, Local: p})
 		return nil
 	})
-	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	return items
-}
-
-// flatItems lists the regular files directly in dir as archive entries named prefix/<file>.
-func flatItems(dir, prefix string) []cs2data.Item {
-	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil
+		return items, err
 	}
-	var items []cs2data.Item
-	for _, e := range entries {
-		name := prefix + "/" + e.Name()
-		if !e.Type().IsRegular() || leftover(e.Name()) {
-			continue
-		}
-		if _, ok := cs2data.ValidEntry(name); ok {
-			items = append(items, cs2data.Item{Name: name, Local: filepath.Join(dir, e.Name())})
-		}
-	}
-	return items
+	sort.Slice(found, func(i, j int) bool { return found[i].Name < found[j].Name })
+	return append(items, found...), nil
 }
 
 // leftover reports a file a run or a swap left behind, which is never data.
@@ -243,10 +257,8 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	if err := importFamiliesComplete(run.staged); err != nil {
 		return importSummary{}, err
 	}
-	for _, m := range a.Manifest.Maps {
-		if _, err := os.Stat(filepath.Join(run.staged.Maps, m, "loading.png")); err != nil {
-			return importSummary{}, fmt.Errorf("the archive has no map pack for %s", m)
-		}
+	if err := checkArchiveMaps(run.staged, db, a.Manifest.Maps); err != nil {
+		return importSummary{}, err
 	}
 	batch := &extractBatch{}
 	for _, p := range db.Packs {
@@ -271,6 +283,32 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 		Maps: a.Manifest.Maps, Files: len(a.Manifest.Files),
 		RulesChanged: out.RulesChanged, GeometryChanged: out.GeometryChanged,
 	}, nil
+}
+
+// checkArchiveMaps refuses an archive whose map is not complete, before anything is promoted. A complete map
+// is judged as library.MapComplete judges a live one: its pack row, its render geometry and its floor map
+// (every read writes both), and its radar tiles by the pack row's sections (mappack.TilesComplete, which
+// accepts a tiles.unavailable marker).
+func checkArchiveMaps(staged extractDirs, db cs2data.Database, maps []string) error {
+	rows := map[string]cs2data.PackRow{}
+	for _, p := range db.Packs {
+		rows[p.Pack.Map] = p
+	}
+	for _, m := range maps {
+		row, ok := rows[m]
+		if !ok {
+			return fmt.Errorf("the archive has no pack row for %s", m)
+		}
+		for _, ext := range []string{".render", ".floors"} {
+			if _, err := os.Stat(filepath.Join(staged.Render, m+ext)); err != nil {
+				return fmt.Errorf("the archive has no %s for %s", ext[1:], m)
+			}
+		}
+		if !mappack.TilesComplete(filepath.Join(staged.Maps, m), mappack.TileSections(row.Pack.Layers)) {
+			return fmt.Errorf("the archive's radar tiles for %s are incomplete", m)
+		}
+	}
+	return nil
 }
 
 // swapArchiveRenders swaps in each archive map's high-res render (staged under root/map-renders/<map>) with

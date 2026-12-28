@@ -307,6 +307,9 @@ func (a *Archive) open() error {
 		if !mappack.IsMapName(name) {
 			return fmt.Errorf("the manifest names %q as a map, which is not an official map", name)
 		}
+		if mapSet[name] {
+			return fmt.Errorf("the manifest lists the map %s twice", name)
+		}
 		mapSet[name] = true
 	}
 	listed := map[string]FileEntry{}
@@ -473,7 +476,8 @@ var segment = regexp.MustCompile(`^[a-z0-9_][a-z0-9_.-]{0,127}$`)
 //	database.json
 //	maps/<map>/<file...>            the map packs (tiles, loading.png, logo.svg)
 //	map-renders/<map>/<file...>     complete high-res renders
-//	render/<map>.render             render geometry, with its .render.mats sidecar and .doors
+//	render/<map>.render             render geometry, with its .render.mats sidecar, .doors (only maps with doors)
+//	                                and .floors (the floor map every read writes)
 //	icons/<name>.svg|png            equipment icons
 //	sounds/<name>.wav|mp3           sounds
 //
@@ -511,7 +515,7 @@ func ValidEntry(name string) (string, bool) {
 		if len(parts) != 2 {
 			return "", false
 		}
-		for _, ext := range []string{".render.mats", ".render", ".doors"} {
+		for _, ext := range []string{".render.mats", ".render", ".doors", ".floors"} {
 			if stem, ok := strings.CutSuffix(parts[1], ext); ok && mappack.IsMapName(stem) {
 				return "render", true
 			}

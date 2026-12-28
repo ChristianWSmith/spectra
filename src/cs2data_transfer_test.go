@@ -37,6 +37,7 @@ func seedDataMap(t *testing.T, m, tag string) {
 		filepath.Join(data.MapsDir(), m, "loading.png"):                    "loading " + m,
 		filepath.Join(data.RenderGeometryDir(), m+".render"):               "geo " + m + " " + tag,
 		filepath.Join(data.RenderGeometryDir(), m+".doors"):                "doors " + m,
+		filepath.Join(data.RenderGeometryDir(), m+".floors"):               "floors " + m + " " + tag,
 	}
 	for p, body := range files {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

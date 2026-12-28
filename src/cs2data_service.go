@@ -81,7 +81,7 @@ func (s *MapPackService) ExportCS2Data(dest string) CS2DataExportOutcome {
 	}()
 	out.Run = run.finalSnapshot()
 	if err != nil {
-		out.Error = cs2DataError(err)
+		out.Error = cs2DataError("exported", err)
 		return out
 	}
 	out.Maps, out.Files, out.Bytes = sum.Maps, sum.Files, sum.Bytes
@@ -113,7 +113,7 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 	}()
 	out.Run = run.finalSnapshot()
 	if err != nil {
-		out.Error = cs2DataError(err)
+		out.Error = cs2DataError("imported", err)
 		return out
 	}
 	if s.onCS2Read != nil {
@@ -125,13 +125,13 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 	return out
 }
 
-// cs2DataError is the sentence a dialog shows for a failed export or import. Errors from the archive
-// layer are already sentences; anything else gets a plain prefix.
-func cs2DataError(err error) string {
+// cs2DataError is the sentence a dialog shows for a failed export or import: op is "exported" or
+// "imported". Its reason is the lower-case detail the archive layer and the commit report.
+func cs2DataError(op string, err error) string {
 	if errors.Is(err, errExportNoData) {
 		return "There is no complete extracted data to export. Read the CS2 data first."
 	}
-	return fmt.Sprintf("The CS2 data could not be moved: %v", err)
+	return fmt.Sprintf("The CS2 data could not be %s: %v", op, err)
 }
 
 // chooseZipFile opens the native picker for one .zip file (the import's source). "" with a nil error means

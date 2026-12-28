@@ -165,7 +165,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		return rep
 	}
 	c := commitStagedRun(run, batch, render.Items, st, swap, sink(assetFamilyPromote, assetStagePromote), nil)
-	rep.PromoteError, rep.DBError = c.PromoteError, c.DBError
+	rep.PromoteError, rep.DBError = prefixed("extract: ", c.PromoteError), prefixed("extract: ", c.DBError)
 	rep.RulesChanged, rep.GeometryChanged = c.RulesChanged, c.GeometryChanged
 	return rep
 }
@@ -202,7 +202,7 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 	defer unlockSwap() // idempotent: a panic in the swap still releases it
 	if err := promoteStaged(run); err != nil {
 		unlockSwap()
-		out.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
+		out.PromoteError = fmt.Sprintf("could not apply the new data (previous data kept): %v", err)
 		return out
 	}
 	// The files are live: republish the geometry content hash of every map this
@@ -214,7 +214,7 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 	if afterPromote != nil {
 		if err := afterPromote(); err != nil {
 			unlockSwap()
-			out.DBError = fmt.Sprintf("extract: the new files are in place but the renders were not all updated; the asset check reports the data incomplete until a run completes: %v", err)
+			out.DBError = fmt.Sprintf("the new files are in place but the renders were not all updated; the asset check reports the data incomplete until a run completes: %v", err)
 			if st != nil {
 				if merr := st.MarkExtractionPending(err.Error()); merr != nil {
 					out.DBError += fmt.Sprintf(" (could not record the pending run: %v)", merr)
@@ -244,7 +244,7 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 	rulesChanged, err := applyExtraction(st, batch)
 	unlockSwap()
 	if err != nil {
-		out.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
+		out.DBError = fmt.Sprintf("the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
 		if st != nil {
 			if merr := st.MarkExtractionPending(err.Error()); merr != nil {
 				out.DBError += fmt.Sprintf(" (could not record the pending run: %v)", merr)
@@ -260,6 +260,14 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 		announce(1, 1)
 	}
 	return out
+}
+
+// prefixed returns s with prefix in front, or "" for "" (a report field that is unset stays unset).
+func prefixed(prefix, s string) string {
+	if s == "" {
+		return ""
+	}
+	return prefix + s
 }
 
 // lockSwap takes swap for the swap and returns its release. A nil swap (the
