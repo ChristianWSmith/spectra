@@ -1,33 +1,23 @@
 <script>
-  // The map picture: the game's own radar image (the default, "Game radar"), or the picture Spectra
-  // draws from the game's 3D data in one of the four detail steps (fhd to uhd8k). One setting for all
-  // maps. It sits in the CS2 data dialog beside the map choice (MapPackPrompt). Choosing a picture starts
-  // no work and changes no map's picture; the maps showing another picture are updated by a separate
-  // action. Disabled while a read runs.
+  // The render resolution: the one choice for every high-res render (fhd to uhd8k), in the CS2 data
+  // dialog above the list of maps (MapPackPrompt). It applies to the next render; choosing one starts
+  // no work and changes no map. Disabled while renders or a read run.
   import { getTileDetail, setTileDetail, errText } from '../services.js';
-  import { MAP_PICTURE_KEYS, MAP_PICTURE_RADAR, mapPictureKey, EXPORT_RESOLUTION_LABEL_KEYS } from '../replay/exportSettings.js';
+  import { MAP_DETAIL_KEYS, mapDetailKey, EXPORT_RESOLUTION_LABEL_KEYS } from '../replay/exportSettings.js';
   import * as S from '../strings/index.js';
 
-  // disabled: kept for callers. The dialog does not show the choice while a run goes.
-  // onchanged: a saved choice, so the maps showing another picture can be listed again.
-  let { disabled = false, onchanged = () => {} } = $props();
+  // disabled: the dialog is locked (a read or renders run).
+  let { disabled = false } = $props();
 
-  let value = $state(MAP_PICTURE_RADAR);
+  let value = $state(mapDetailKey(''));
   let error = $state('');
   let loaded = $state(false);
-
-  // The option labels: the game radar, then the drawn pictures named by their export resolution.
-  const label = (key) =>
-    key === MAP_PICTURE_RADAR
-      ? S.common.mapDetailRadarOption
-      : S.fill(S.common.mapDetailDrawnOption, { resolution: S.exportVideo[EXPORT_RESOLUTION_LABEL_KEYS[key]] });
-  const hint = $derived(value === MAP_PICTURE_RADAR ? S.common.mapDetailHintRadar : S.common.mapDetailHintDrawn);
 
   $effect(() => {
     let live = true;
     getTileDetail()
       .then((key) => {
-        if (live) value = mapPictureKey(key);
+        if (live) value = mapDetailKey(key);
       })
       .catch(() => {})
       .finally(() => {
@@ -46,7 +36,6 @@
     error = '';
     try {
       await setTileDetail(key);
-      onchanged();
     } catch (e) {
       value = prev; // roll back: the choice did not take
       el.value = prev; // and the control shows it at once, whatever the render order
@@ -57,14 +46,14 @@
 
 <div class="tdc">
   <label class="tdc-row">
-    <span>{S.common.mapDetailLabel}</span>
+    <span>{S.common.renderResolutionLabel}</span>
     <select class="input" value={value} onchange={change} disabled={disabled || !loaded} aria-describedby="tdc-hint">
-      {#each MAP_PICTURE_KEYS as key (key)}
-        <option value={key}>{label(key)}</option>
+      {#each MAP_DETAIL_KEYS as key (key)}
+        <option value={key}>{S.exportVideo[EXPORT_RESOLUTION_LABEL_KEYS[key]]}</option>
       {/each}
     </select>
   </label>
-  <p id="tdc-hint" class="muted tdc-hint">{hint}</p>
+  <p id="tdc-hint" class="muted tdc-hint">{S.common.renderResolutionHint}</p>
   {#if error}
     <p class="tdc-error" role="alert">{error}</p>
   {/if}
@@ -72,7 +61,7 @@
 
 <style>
   .tdc {
-    margin: 12px 0;
+    margin: 8px 0;
   }
   .tdc-row {
     display: flex;

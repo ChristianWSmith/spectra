@@ -231,6 +231,11 @@ export const MapPackService = {
   // per-family methods the Replay/Settings wrappers still use.
   ExtractAll: rec('ExtractAll'),
   AssetRun: rec('AssetRun'),
+  // The high-res renders (the CS2 data dialog) and the Appearance setting.
+  ExtractedMaps: rec('ExtractedMaps'),
+  RenderMaps: rec('RenderMaps'),
+  HighResRadar: rec('HighResRadar'),
+  SetHighResRadar: rec('SetHighResRadar'),
 };
 export const IconService = {
   ExtractIcons: rec('ExtractIcons'),

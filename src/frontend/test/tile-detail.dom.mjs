@@ -1,7 +1,7 @@
-// tile-detail.dom.mjs — the map detail selector in the CS2 data dialog: the four export steps
-// finer than HD, the one short hint line, disabled while a read runs, and a failed save rolls
-// the choice back with the reason on screen. The backend is not running here, so the reads and
-// the save reject; the choice stays what the page showed.
+// tile-detail.dom.mjs — the render resolution choice of the CS2 data dialog (TileDetailChoice): the four
+// steps from FHD to 8K, FHD by default, the one hint line, disabled while the dialog is locked, and a
+// refused save rolls the choice back with the reason on screen. The backend is not running here, so the
+// reads and the save reject; the choice stays what the page showed.
 // Run (from frontend/):  node test/tile-detail.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
 import { boot } from './profile-harness.mjs';
@@ -29,25 +29,26 @@ const mountChoice = async (props) => {
   return { target, cleanup: () => (unmount(instance), target.remove()) };
 };
 
-// 1. Idle, the backend not answering: the game radar is the choice, the game radar first, then the four
-// drawn steps in order, named with the export dialog labels; the hint line describes the game radar; enabled.
+// 1. Idle, the backend not answering: FHD is the choice; the four steps from FHD up, in order, named with the
+// export dialog labels; the hint line says what it applies to; enabled.
 {
   const { target, cleanup } = await mountChoice({ disabled: false });
   const select = target.querySelector('select');
   const options = [...target.querySelectorAll('option')].map((o) => o.value);
-  check('the selector offers the game radar, then the four drawn steps finer than HD', JSON.stringify(options) === '["radar","fhd","qhd","uhd4k","uhd8k"]', options.join(','));
-  check('the default choice is the game radar', select && select.value === 'radar', select && select.value);
-  check('the drawn steps are named by Spectra and the export labels', target.textContent.includes('Drawn by Spectra, FHD (1920x1080)') && target.textContent.includes('Drawn by Spectra, 8K UHD (7680x4320)'));
-  check('the hint line describes the game radar', target.textContent.includes("The game's own radar image. Quick to read."));
-  check('the selector is enabled when no read runs', select && !select.disabled);
+  check('the selector offers the four steps from FHD to 8K, in order', JSON.stringify(options) === '["fhd","qhd","uhd4k","uhd8k"]', options.join(','));
+  check('the default choice is FHD', select && select.value === 'fhd', select && select.value);
+  check('the steps are named with the export labels', target.textContent.includes('FHD (1920x1080)') && target.textContent.includes('8K UHD (7680x4320)'));
+  check('the hint line says it applies to the next render', target.textContent.includes('Applies to the next render. Renders you already made are kept.'));
+  check('the game radar is not offered any more', !target.textContent.includes('Game radar') && !target.textContent.includes('Drawn by Spectra'));
+  check('the selector is enabled when the dialog is not locked', select && !select.disabled);
   cleanup();
 }
 
-// 2. A read runs: the selector is disabled.
+// 2. The dialog is locked (a read or renders run): the selector is disabled.
 {
   const { target, cleanup } = await mountChoice({ disabled: true });
   const select = target.querySelector('select');
-  check('the selector is disabled while a read runs', select && select.disabled);
+  check('the selector is disabled while the dialog is locked', select && select.disabled);
   cleanup();
 }
 
@@ -63,7 +64,7 @@ const mountChoice = async (props) => {
   }
   const err = target.querySelector('[role="alert"]');
   check('a refused save shows the reason', !!err && err.textContent.trim().length > 0);
-  check('a refused save rolls the choice back to the game radar', select && select.value === 'radar', select && select.value);
+  check('a refused save rolls the choice back to FHD', select && select.value === 'fhd', select && select.value);
   cleanup();
 }
 

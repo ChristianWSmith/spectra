@@ -11,7 +11,8 @@ import * as S from './strings/index.js';
 // The Go side serializes extraction (mappack's extractMu), so a run started
 // here simply queues behind Replay's background icon auto-extract or another
 // surface's run. Valve IP stays local — see internal/mappack.
-import { extractAll, redrawMaps, onAssetProgress, onAssetRun, settleAssetRun, holdAssetRunPoll, errText } from './services.js';
+import { extractAll, renderMaps, onAssetProgress, onAssetRun, settleAssetRun, holdAssetRunPoll, errText } from './services.js';
+import { createRenderQueue } from './renderqueue.js';
 import { invalidateTiles } from './components/radartiles.js';
 // The held failure line behind the floating indicator (Q2): extractAll is
 // wrapped runWork('assets', …) inside services.js, but THIS function resolves
@@ -112,51 +113,23 @@ export function runDetail(snap) {
   return S.common.mapPackExtracting;
 }
 
-// redrawAllMaps runs the Update maps action: the same run listing as a read (the rows, the label, the
-// progress of the work pill), then the cached radar tiles are dropped so the maps show the new ones.
-// Resolves to the run's error text ('' on success); a failed map keeps its old tiles (Go).
-export async function redrawAllMaps({ dir = '', onProgress = () => {} } = {}) {
-  const label = createRunLabel();
-  let run = null;
-  let ended = false;
-  const emit = () => {
-    onProgress({
-      value: run ? run.fraction : 0,
-      detail: runDetail(label.snapshot()),
-      items: run ? run.items : [],
-    });
-  };
-  emit();
-  const offLabel = onAssetProgress((p) => {
-    label.feed(p);
-    emit();
+// createMapRenderQueue is the one high-res render queue of the CS2 data dialog
+// (renderqueue.js), wired to the real calls: one RenderMaps call per map, the
+// run state of each call (the events and the poll, and the call's own final
+// answer), the poll held while a call runs, and the cached tiles dropped after
+// each map ends (a failed map keeps its old tiles: Go changes nothing on failure).
+export function createMapRenderQueue({ afterMap = () => {} } = {}) {
+  return createRenderQueue({
+    render: (name, cs2Dir) => renderMaps(cs2Dir, [name]),
+    holdRun: holdAssetRunPoll,
+    onRun: onAssetRun,
+    settle: settleAssetRun,
+    errText,
+    afterMap: (name) => {
+      invalidateTiles();
+      afterMap(name);
+    },
   });
-  const offRun = onAssetRun((snap) => {
-    if (ended) return;
-    run = snap;
-    emit();
-  });
-  const releasePoll = holdAssetRunPoll();
-  let runError = '';
-  let final = null;
-  try {
-    const out = await redrawMaps(dir);
-    runError = (out && out.error) || '';
-    final = (out && out.run) || null;
-  } catch (e) {
-    runError = errText(e) || 'redraw failed';
-  } finally {
-    // The call has returned, so the run has ended: its answer carries the final rows,
-    // and a rejected call falls back to closing the run. Nothing may leave the dialog locked.
-    await settleAssetRun(final);
-    releasePoll();
-    ended = true;
-    offLabel();
-    offRun();
-    onProgress(null);
-    invalidateTiles();
-  }
-  return runError;
 }
 
 // extractAllAssets runs the ONE in-app extraction (extractAll: a single call,

@@ -33,9 +33,12 @@
     listJobs,
     onAssetProgress,
     onAssetRun,
+    highResRadar,
+    setHighResRadar,
     errText,
   } from '../services.js';
   import { openCS2Setup } from '../cs2setup.svelte.js';
+  import { invalidateTiles } from '../components/radartiles.js';
   import { probeAudio } from '../replay/audio.js';
   import {
     AUDIO_VOL_DEFAULT,
@@ -134,6 +137,23 @@
     colorblind = applyColorblind(on);
     setPref('colorblind', colorblind).catch((e) => (error = errText(e)));
     overrides = colorblind ? applyPreset(overrides, 'on') : clearCategory(overrides, 'colorblind');
+  }
+
+  // High-res radar: On (the default) shows a map's high-res render where one exists, Off the game's own
+  // radar everywhere. The change applies at once: the cached tiles are dropped after a saved change, so
+  // replay, heatmaps, zones and export show the other picture. A refused save rolls back and says so.
+  let highRes = $state(true);
+  async function setHighRes(on) {
+    error = ''; // clears-on-retry
+    const prev = highRes;
+    highRes = on;
+    try {
+      await setHighResRadar(on);
+      invalidateTiles();
+    } catch (e) {
+      highRes = prev;
+      error = `${S.settings.highResFailed} ${errText(e)}`;
+    }
   }
 
   // Appear animations: one on/off switch, default on. applyAppear takes effect on the next
@@ -691,6 +711,9 @@
     reconcileAppear()
       .then((v) => (appear = v))
       .catch(() => {});
+    highResRadar()
+      .then((v) => (highRes = v !== false))
+      .catch(() => {});
     // Theme: the kvstore choice wins over the cache. A change also re-syncs the Custom CSS rule.
     getPref(THEME_PREF)
       .then((v) => {
@@ -839,6 +862,20 @@
           class:primary={!colorblind}
           aria-pressed={!colorblind}
           onclick={() => setColorblind(false)}>{S.settings.colorblindOff}</button
+        >
+      </div>
+    </div>
+    <div class="row-between">
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.highResName}</span>
+        <InfoPopover name={S.settings.highResName} text={S.settings.highResHint} />
+      </span>
+      <div class="sett-seg" role="group" aria-label={S.settings.highResName}>
+        <button class="btn" class:primary={highRes} aria-pressed={highRes} onclick={() => setHighRes(true)}
+          >{S.settings.highResOn}</button
+        >
+        <button class="btn" class:primary={!highRes} aria-pressed={!highRes} onclick={() => setHighRes(false)}
+          >{S.settings.highResOff}</button
         >
       </div>
     </div>
