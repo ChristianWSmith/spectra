@@ -398,8 +398,7 @@ func extractIcon(v *vpk, outDir string, job iconJob) string {
 
 // encodeRasterPNG decodes a raster .vtex_c icon with decodeVTex (the same
 // texture path the map radars use) and re-encodes it as PNG at its native
-// size. Unlike the radar pack it is NOT upscaled: the icon is drawn at its
-// own size.
+// size: the icon is drawn at its own size, never upscaled.
 func encodeRasterPNG(data []byte) ([]byte, error) {
 	img, err := decodeVTex(data)
 	if err != nil {
@@ -804,8 +803,6 @@ func MissingIcons(dir string) []string {
 
 // writeFileAtomic writes data via a temp file + rename so a crash
 // mid-write can't leave a truncated SVG for the frontend to render.
-// (The image-flavoured twin is writePNGAtomic in extract.go — same
-// rename discipline, different payload.)
 func writeFileAtomic(path string, data []byte) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {

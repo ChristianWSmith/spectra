@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -646,92 +645,16 @@ func TestVPKRoundTrip(t *testing.T) {
 	}
 }
 
-func TestRadarPathOf(t *testing.T) {
-	const path = "panorama/images/overheadmaps/de_mirage_radar_psd.vtex_c"
-	v := &vpk{entries: map[string]vpkEntry{path: {}}}
-	// The lookup is by map name and case-insensitive (the pak keys are lowercase).
-	if got := radarPathOf(v, "de_mirage"); got != path {
-		t.Errorf("radarPathOf(de_mirage) = %q, want %q", got, path)
-	}
-	if got := radarPathOf(v, "DE_MIRAGE"); got != path {
-		t.Errorf("radarPathOf(DE_MIRAGE) = %q, want %q", got, path)
-	}
-	// No texture, empty name or a name with a separator: no path.
-	for _, m := range []string{"de_nuke", "", "de/mirage", `de\mirage`} {
-		if got := radarPathOf(v, m); got != "" {
-			t.Errorf("radarPathOf(%q) = %q, want none", m, got)
-		}
-	}
-}
-
-// TestSectionRadar pins the data-driven section-radar classification:
-// a <map>_<section> stem whose map's overview declares that section is a
-// LAYER radar (not a pack); a stem with no declaring overview — or with a
-// suffix the overview does not declare — is a plain map name. No section
-// name is hardcoded in the classifier.
-func TestSectionRadar(t *testing.T) {
-	dir := t.TempDir()
-	files := map[string][]byte{
-		"resource/overviews/de_dust2.txt": []byte(`"de_dust2"
-{
-	"pos_x"		"-100"
-	"pos_y"		"200"
-	"scale"		"4.0"
-	"verticalsections"
-	{
-		"default"
-		{
-			"AltitudeMax"	"10000"
-			"AltitudeMin"	"-495"
-		}
-		"lower"
-		{
-			"AltitudeMax"	"-495"
-			"AltitudeMin"	"-10000"
-		}
-	}
-}
-`),
-	}
-	dirPath := buildVPK(t, dir, files)
-	v, err := openVPK(dirPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer v.close()
-
-	cases := []struct {
-		base    string
-		mapName string
-		section string
-		ok      bool
-	}{
-		{"de_dust2_lower", "de_dust2", "lower", true}, // declared section
-		{"de_dust2", "", "", false},                   // the default radar itself
-		{"de_dust2_night", "", "", false},             // undeclared suffix → own map
-		{"de_other_lower", "", "", false},             // no overview → not a section
-	}
-	for _, c := range cases {
-		m, s, ok := sectionRadar(v, c.base)
-		if ok != c.ok || m != c.mapName || s != c.section {
-			t.Errorf("sectionRadar(%q) = (%q, %q, %v), want (%q, %q, %v)",
-				c.base, m, s, ok, c.mapName, c.section, c.ok)
-		}
-	}
-}
-
 func TestExtractMapPacks(t *testing.T) {
-	// Synthetic CS2 install: steam layout + VPK with one radar + overview.
+	// Synthetic CS2 install: steam layout + VPK with the overview and the map's VPK.
 	install := t.TempDir()
 	csgo := filepath.Join(install, "game", "csgo")
 	if err := os.MkdirAll(csgo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const w, h = 8, 8
-	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
 	const logoSVG = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path d="M0 0h32v32H0z"/></svg>` + "\n"
+	touchMapVPK(t, csgo, "de_dust2")
 	buildVPK(t, csgo, map[string][]byte{
-		"panorama/images/overheadmaps/de_dust2_radar_psd.vtex_c": radar,
 		// The map's square logo rides the pack (maplogo.go).
 		mapIconPrefix + mapIconFilePrefix + "de_dust2" + iconSuffix: buildVSVG(t, logoSVG),
 		"resource/overviews/de_dust2.txt": []byte(`"de_dust2"
@@ -752,7 +675,7 @@ func TestExtractMapPacks(t *testing.T) {
 	})
 
 	out := t.TempDir()
-	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_dust2"}))
+	maps, _, errs, err := ExtractMapPacksAndGeometry(csgo, out, WithMapSet([]string{"de_dust2"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -761,6 +684,11 @@ func TestExtractMapPacks(t *testing.T) {
 	}
 	if len(maps) != 1 || maps[0].Map != "de_dust2" {
 		t.Fatalf("maps = %+v", maps)
+	}
+	// No picture is written: the tiles come from the map's geometry, and the
+	// folder holds no radar*.png.
+	if pngs, _ := filepath.Glob(filepath.Join(out, "de_dust2", "radar*.png")); len(pngs) != 0 {
+		t.Errorf("extraction wrote pictures %v, want none", pngs)
 	}
 	// The pack record is the extraction's output: no meta.json (or any other JSON) is written.
 	if _, err := os.Stat(filepath.Join(out, "de_dust2", "meta.json")); !os.IsNotExist(err) {
@@ -785,108 +713,6 @@ func TestExtractMapPacks(t *testing.T) {
 		}
 	}
 
-	// PNG decodes at radarUpscale × the logical size (the source vtex
-	// has no larger mip, so the writer resamples for zoom quality).
-	// meta.json below keeps the LOGICAL size on purpose.
-	f, err := os.Open(filepath.Join(out, "de_dust2", "radar.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	img, err := png.Decode(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if img.Bounds().Dx() != radarUpscale*w || img.Bounds().Dy() != radarUpscale*h {
-		t.Errorf("png bounds = %v, want %dx%d", img.Bounds(), radarUpscale*w, radarUpscale*h)
-	}
-
-	// …and the file is a real Lanczos-3 + unsharp resample of the
-	// decoded source — not a zero-filled dst, a blank/flat image, or a
-	// shifted/garbled encode. The fixture ramp is ANALYTIC (B = 7x,
-	// G = 11y, R = x+y — bgraPix), so the ideal upscaled value at each
-	// written pixel is computable in closed form from its source
-	// position; every pixel must land within a loose band of it
-	// (Lanczos ringing at the border + the unsharp pass deviate a
-	// little: measured max 2/255 with radius 1, amount 0.5 at both
-	// radarUpscale=3 and =2 — tolerance 6 still fails any 1-SOURCE-pixel
-	// misalignment, which costs ≥7/255 on the B ramp, while leaving
-	// headroom for factor/parameter bumps). The B-channel span
-	// separately proves the output isn't blank: a flat image can't
-	// reproduce a 49-wide ramp.
-	src, err := decodeVTex(radar)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// clampRamp clamps a continuous ramp value into the source's
-	// achievable range (the border samples can't exceed the end pixels).
-	clampRamp := func(v, max float64) float64 {
-		if v < 0 {
-			return 0
-		}
-		if v > max {
-			return max
-		}
-		return v
-	}
-	// rampAt is the closed form of bgraPix's gradient at a source
-	// pixel, in RGBA() order (bgraPix stores B,G,R per byte) — asserted
-	// against the DECODED source below, so the output comparison can't
-	// drift from what the fixture actually encodes.
-	rampAt := func(x, y int) [3]float64 {
-		return [3]float64{float64(x + y), float64(11 * y), float64(7 * x)} // R,G,B
-	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			sr, sg, sb, _ := src.At(x, y).RGBA()
-			want := rampAt(x, y)
-			if int(sr>>8) != int(want[0]) || int(sg>>8) != int(want[1]) || int(sb>>8) != int(want[2]) {
-				t.Fatalf("decoded source at (%d,%d) = (%d,%d,%d), want (%.0f,%.0f,%.0f) — ramp closed form is stale",
-					x, y, sr>>8, sg>>8, sb>>8, want[0], want[1], want[2])
-			}
-		}
-	}
-	maxDev, minB, maxB := 0, 255, 0
-	for y := 0; y < radarUpscale*h; y++ {
-		for x := 0; x < radarUpscale*w; x++ {
-			// Source position of this written pixel's centre (the
-			// scaler maps dst x → (x+0.5)/k − 0.5 in src pixels).
-			sx := (float64(x)+0.5)/float64(radarUpscale) - 0.5
-			sy := (float64(y)+0.5)/float64(radarUpscale) - 0.5
-			want := [3]float64{
-				clampRamp(sx, w-1) + clampRamp(sy, h-1), // R = x+y
-				clampRamp(11*sy, 11*(h-1)),              // G
-				clampRamp(7*sx, 7*(w-1)),                // B
-			}
-			dr, dg, db, da := img.At(x, y).RGBA()
-			got := [3]int{int(dr >> 8), int(dg >> 8), int(db >> 8)}
-			if da>>8 != 255 {
-				t.Fatalf("alpha at (%d,%d) = %d, want 255 (opaque radar)", x, y, da>>8)
-			}
-			for c := 0; c < 3; c++ {
-				d := got[c] - int(want[c]+0.5)
-				if d < 0 {
-					d = -d
-				}
-				if d > maxDev {
-					maxDev = d
-				}
-			}
-			if got[2] < minB {
-				minB = got[2]
-			}
-			if got[2] > maxB {
-				maxB = got[2]
-			}
-		}
-	}
-	if maxDev > 6 {
-		t.Errorf("upscaled radar.png deviates from the ideal source ramp by %d/255 (want ≤6) — the %dx resample is not faithful", maxDev, radarUpscale)
-	}
-	if maxB-minB < 40 {
-		t.Errorf("B channel spans only %d/255 across the image (want ≥40) — output looks blank/flat", maxB-minB)
-	}
-
 	// The served manifest has transform + markers.
 	metaRaw := manifestOf(t, maps, "de_dust2")
 	var meta packMeta
@@ -899,13 +725,12 @@ func TestExtractMapPacks(t *testing.T) {
 	if meta.Transform.PosX != -100 || meta.Transform.Scale != 4 {
 		t.Errorf("transform = %+v", meta.Transform)
 	}
-	// meta.radar.width/height is the LOGICAL image space (w, not the
-	// file's radarUpscale×w): the frontend maps world→image in these
-	// dims and draws the PNG destination-size, so writing the upscaled
-	// pixel size here would break world mapping (and the transform
-	// scale above).
-	if meta.Radar == nil || meta.Radar.Width != w || meta.Radar.File != "radar.png" {
-		t.Errorf("radar = %+v", meta.Radar)
+	// meta.radar is the overview's frame (mapFrame × mapFrame) and has no file.
+	if meta.Radar == nil || meta.Radar.Width != mapFrame || meta.Radar.Height != mapFrame {
+		t.Errorf("radar = %+v, want %d x %d", meta.Radar, mapFrame, mapFrame)
+	}
+	if strings.Contains(string(metaRaw), `"file"`) {
+		t.Errorf("meta.json names a picture file:\n%s", metaRaw)
 	}
 	if meta.Sites.A == nil || meta.Sites.A.X != 0.5 || meta.Spawns.CT == nil {
 		t.Errorf("markers = %+v", meta)
@@ -922,25 +747,18 @@ func TestExtractMapPacks(t *testing.T) {
 }
 
 // TestExtractMapPacksLayers — the multi-floor pack: a map whose overview
-// declares verticalsections extracts one layer image per section
-// (radar.png for default, radar_<section>.png for the rest), records the
-// REAL Z bands in meta.Layers (default first) with NO threshold keys
-// anywhere (region-only contract — the extractor writes no `elevation`),
-// and the section radar never becomes a pack of its own.
+// declares verticalsections records one layer per section (default first)
+// with the REAL Z bands in meta.Layers and NO threshold keys anywhere
+// (region-only contract — the extractor writes no `elevation`), each layer
+// a frame of mapFrame and no file. The sections never become packs of their own.
 func TestExtractMapPacksLayers(t *testing.T) {
 	install := t.TempDir()
 	csgo := filepath.Join(install, "game", "csgo")
 	if err := os.MkdirAll(csgo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const w, h = 8, 8
-	const lw, lh = 16, 16 // the lower radar: a DIFFERENT size, so the
-	//                     // assertion can tell which image landed where
-	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
-	lower := buildVTex(t, lw, lh, vtexFormatBGRA8888, bgraPix(lw, lh), true)
+	touchMapVPK(t, csgo, "de_dust2")
 	buildVPK(t, csgo, map[string][]byte{
-		"panorama/images/overheadmaps/de_dust2_radar_psd.vtex_c":       radar,
-		"panorama/images/overheadmaps/de_dust2_lower_radar_psd.vtex_c": lower,
 		"resource/overviews/de_dust2.txt": []byte(`"de_dust2"
 {
 	"pos_x"		"-100"
@@ -964,7 +782,7 @@ func TestExtractMapPacksLayers(t *testing.T) {
 	})
 
 	out := t.TempDir()
-	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_dust2"}))
+	maps, _, errs, err := ExtractMapPacksAndGeometry(csgo, out, WithMapSet([]string{"de_dust2"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -976,28 +794,8 @@ func TestExtractMapPacksLayers(t *testing.T) {
 		t.Fatalf("maps = %+v, want only de_dust2", maps)
 	}
 
-	// Both layer images exist, each at radarUpscale × its logical size
-	// (the writer's upscale factor); the sizes differ per layer so the
-	// assertion can tell which image landed where.
-	for _, tc := range []struct {
-		file string
-		w, h int
-	}{
-		{"radar.png", w, h},
-		{"radar_lower.png", lw, lh},
-	} {
-		f, err := os.Open(filepath.Join(out, "de_dust2", tc.file))
-		if err != nil {
-			t.Fatalf("%s: %v", tc.file, err)
-		}
-		img, err := png.Decode(f)
-		_ = f.Close()
-		if err != nil {
-			t.Fatalf("%s: %v", tc.file, err)
-		}
-		if img.Bounds().Dx() != radarUpscale*tc.w || img.Bounds().Dy() != radarUpscale*tc.h {
-			t.Errorf("%s bounds = %v, want %dx%d", tc.file, img.Bounds(), radarUpscale*tc.w, radarUpscale*tc.h)
-		}
+	if pngs, _ := filepath.Glob(filepath.Join(out, "de_dust2", "radar*.png")); len(pngs) != 0 {
+		t.Errorf("extraction wrote pictures %v, want none", pngs)
 	}
 
 	metaRaw := manifestOf(t, maps, "de_dust2")
@@ -1011,19 +809,17 @@ func TestExtractMapPacksLayers(t *testing.T) {
 	if strings.Contains(string(metaRaw), `"elevation`) {
 		t.Errorf("extracted meta.json grew an elevation key:\n%s", metaRaw)
 	}
-	// Layer width/height is the LOGICAL size (w/lw), NOT the
-	// radarUpscale× file size asserted above — the renderer sizes
-	// panels from these dims.
+	// Each layer is a frame of mapFrame; the renderer sizes panels from these dims.
 	want := []packLayer{
-		{ID: "default", Name: "Upper", File: "radar.png", Width: w, Height: h, ZMin: -495, ZMax: 10000},
-		{ID: "lower", Name: "Lower", File: "radar_lower.png", Width: lw, Height: lh, ZMin: -10000, ZMax: -495},
+		{ID: "default", Name: "Upper", Width: mapFrame, Height: mapFrame, ZMin: -495, ZMax: 10000},
+		{ID: "lower", Name: "Lower", Width: mapFrame, Height: mapFrame, ZMin: -10000, ZMax: -495},
 	}
 	if len(meta.Layers) != len(want) {
 		t.Fatalf("layers = %+v", meta.Layers)
 	}
 	for i, wnt := range want {
 		got := meta.Layers[i]
-		if got.ID != wnt.ID || got.Name != wnt.Name || got.File != wnt.File ||
+		if got.ID != wnt.ID || got.Name != wnt.Name ||
 			got.Width != wnt.Width || got.Height != wnt.Height ||
 			got.ZMin != wnt.ZMin || got.ZMax != wnt.ZMax {
 			t.Errorf("layer[%d] = %+v, want %+v", i, got, wnt)
@@ -1085,132 +881,37 @@ func TestFindCS2FromSteamRoot(t *testing.T) {
 
 // --- radar upscale pipeline (Lanczos-3 + unsharp mask) -------------------
 
-// TestLanczos3Kernel pins the hand-rolled kernel against its closed
-// form: peak at the centre, even symmetry, zero crossings at every
-// nonzero integer t < 3 (sinc(t) = 0 at t = 1, 2; t = 3 is the support
-// edge), negative first side lobe (the ringing that makes edges
-// crisp), and support exactly 3.
-func TestLanczos3Kernel(t *testing.T) {
-	k := lanczos3
-	if k.Support != 3 {
-		t.Errorf("Support = %v, want 3", k.Support)
+// touchMapVPK writes the per-map VPK marker (maps/<map>.vpk) that makes a
+// map a pack job (mapVPKPresent). The file is empty: the pack pass never
+// reads it, only the render geometry does.
+func touchMapVPK(t *testing.T, cs2Dir string, maps ...string) {
+	t.Helper()
+	dir := filepath.Join(cs2Dir, "maps")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if got := k.At(0); got != 1 {
-		t.Errorf("At(0) = %v, want 1 (peak)", got)
-	}
-	// Even symmetry: L(-t) = L(t).
-	for _, tt := range []float64{0.25, 0.5, 1.3, 2.7} {
-		if k.At(-tt) != k.At(tt) {
-			t.Errorf("At(-%v) = %v ≠ At(%v) = %v — kernel must be even", tt, k.At(-tt), tt, k.At(tt))
+	for _, m := range maps {
+		if err := os.WriteFile(filepath.Join(dir, m+".vpk"), nil, 0o644); err != nil {
+			t.Fatal(err)
 		}
-	}
-	// Zero crossings at t = 1, 2 (sinc(t)) and t = 3 (support edge).
-	// t = 1, 2 go through math.Sin(πt), which is ~1e-17 rather than
-	// exact 0 — hence the epsilon.
-	for _, tt := range []float64{1, 2, 3} {
-		if got := k.At(tt); math.Abs(got) > 1e-12 {
-			t.Errorf("At(%v) = %v, want ~0 (zero crossing)", tt, got)
-		}
-	}
-	// Beyond the support the kernel is 0 (the scaler never asks, but
-	// the contract says so).
-	if got := k.At(4); got != 0 {
-		t.Errorf("At(4) = %v, want 0 (outside support)", got)
-	}
-	// Main lobe positive, first side lobe (1 < t < 2) negative —
-	// that's the ringing that sharpens hard edges.
-	if l := k.At(0.5); l <= 0 {
-		t.Errorf("At(0.5) = %v, want > 0 (main lobe)", l)
-	}
-	if l := k.At(1.5); l >= 0 {
-		t.Errorf("At(1.5) = %v, want < 0 (side lobe — the crispness source)", l)
-	}
-	// Closed-form spot check: L(0.5) = sinc(0.5)·sinc(1/6).
-	want := sinc(0.5) * sinc(1.0/6.0)
-	if got := k.At(0.5); math.Abs(got-want) > 1e-12 {
-		t.Errorf("At(0.5) = %v, want %v (sinc(t)·sinc(t/3))", got, want)
 	}
 }
 
-// TestUnsharpMask pins the sharpen pass: flat regions are unchanged
-// (blur == pixel → no change), a hard edge gains contrast (the dark
-// side darkens, the light side lightens), an extreme edge clamps
-// instead of wrapping, and alpha is never touched.
-func TestUnsharpMask(t *testing.T) {
-	// redge builds a 16×16 field split at x=8: left = lo, right = hi,
-	// with the chosen alpha on every pixel (200 — visibly not 255, so
-	// an accidental alpha write shows up).
-	redge := func(lo, hi, alpha uint8) *image.NRGBA {
-		img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
-		for y := 0; y < 16; y++ {
-			for x := 0; x < 16; x++ {
-				o := (y*16 + x) * 4
-				v := lo
-				if x >= 8 {
-					v = hi
-				}
-				img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = v, v, v, alpha
-			}
-		}
-		return img
-	}
-	// at returns the 8-bit R value at (x,y) — read through NRGBAAt,
-	// NOT At().RGBA(): color.NRGBA.RGBA() reports PREMULTIPLIED values,
-	// which would scale every reading by alpha/255 and fake a change.
-	at := func(img *image.NRGBA, x, y int) int {
-		return int(img.NRGBAAt(x, y).R)
-	}
+// radarPrefix and radarSuffix name the game's radar texture files in the
+// pak. Spectra no longer reads them; the tests of the pak reader and of the
+// world-collision code still use the real names.
+const (
+	radarPrefix = "panorama/images/overheadmaps/"
+	radarSuffix = "_radar_psd.vtex_c"
+)
 
-	// Flat field: out == in exactly (amount·(p − p) = 0).
-	flat := image.NewNRGBA(image.Rect(0, 0, 8, 8))
-	for i := 0; i < len(flat.Pix); i += 4 {
-		flat.Pix[i], flat.Pix[i+1], flat.Pix[i+2], flat.Pix[i+3] = 100, 150, 200, 255
+// addPackFixture makes the install side of a pack job for each map: its
+// overview txt in the pak (the frame and the transform, the one input a pack
+// reads) and its per-map VPK marker under cs2Dir (touchMapVPK).
+func addPackFixture(t *testing.T, cs2Dir string, files map[string][]byte, maps ...string) {
+	t.Helper()
+	for _, m := range maps {
+		files[overviewPfx+m+".txt"] = []byte(fmt.Sprintf("\"%s\"\n{\n\t\"pos_x\"\t\"-100\"\n\t\"pos_y\"\t\"200\"\n\t\"scale\"\t\"4.0\"\n}\n", m))
 	}
-	got := unsharpMask(flat, unsharpRadius, unsharpAmount)
-	for i := 0; i < len(got.Pix); i += 4 {
-		if got.Pix[i] != 100 || got.Pix[i+1] != 150 || got.Pix[i+2] != 200 {
-			t.Fatalf("flat field changed at byte %d: %v", i, got.Pix[i:i+4])
-		}
-	}
-
-	// Hard edge 50 → 150 (a real radar edge): the sides move APART.
-	out := unsharpMask(redge(50, 150, 200), unsharpRadius, unsharpAmount)
-	if v := at(out, 7, 8); v >= 50 {
-		t.Errorf("dark side at edge = %d, want < 50 (sharpened darker)", v)
-	}
-	if v := at(out, 8, 8); v <= 150 {
-		t.Errorf("light side at edge = %d, want > 150 (sharpened lighter)", v)
-	}
-	// Far from the edge nothing moved.
-	if v := at(out, 0, 8); v != 50 {
-		t.Errorf("far-left pixel = %d, want 50 (flat regions untouched)", v)
-	}
-	// Alpha untouched everywhere (the contract: RGB only) — read via
-	// NRGBAAt (unpremultiplied) for the reason above.
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			if a := out.NRGBAAt(x, y).A; a != 200 {
-				t.Fatalf("alpha at (%d,%d) = %d, want 200 (untouched)", x, y, a)
-			}
-		}
-	}
-
-	// Extreme edge 0 → 255: the clamp must hold (no uint8 wraparound
-	// would send the overshoot to the opposite end of the range) and
-	// the sharpen direction must survive.
-	outExt := unsharpMask(redge(0, 255, 255), unsharpRadius, unsharpAmount)
-	if v := at(outExt, 7, 8); v != 0 {
-		t.Errorf("extreme dark edge = %d, want 0 (clamped, not wrapped)", v)
-	}
-	if v := at(outExt, 8, 8); v != 255 {
-		t.Errorf("extreme light edge = %d, want 255 (clamped, not wrapped)", v)
-	}
-	// radius < 1 or amount 0 is a documented no-op.
-	noop := redge(50, 150, 255)
-	if unsharpMask(noop, 0, 0.5) != noop {
-		t.Error("radius 0 should be a no-op")
-	}
-	if unsharpMask(noop, 1, 0) != noop {
-		t.Error("amount 0 should be a no-op")
-	}
+	touchMapVPK(t, cs2Dir, maps...)
 }

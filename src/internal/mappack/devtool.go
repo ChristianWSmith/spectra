@@ -638,9 +638,7 @@ func devToolValveIP(dir string) string {
 }
 
 // cmdGet decodes one .vtex_c to a PNG at its NATIVE size — a bare
-// png.Encode, deliberately NOT writePNGAtomic (which upscales ×2 with an
-// unsharp mask for the shipped radar packs; a dev probe wants the source
-// pixels).
+// png.Encode, at the source size: a dev probe wants the source pixels.
 func (dt *devTool) cmdGet(v *vpk, args []string) int {
 	if devToolHelpRequested(args) {
 		return dt.printUsageLine("get")

@@ -235,7 +235,7 @@ func packSectionNames(secs []Section) []string {
 	}
 	var out []string
 	for _, s := range secs {
-		if _, ok := packLayerFile(s.Name); ok {
+		if validSectionName(s.Name) {
 			out = append(out, s.Name)
 		}
 	}
@@ -378,8 +378,8 @@ func renderMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp flo
 }
 
 // extractMapTiles makes a map's tiles into its pack directory mapDir (the staged one, so a failed run
-// leaves nothing of them). It never fails the pack: a map whose tiles cannot be made keeps its
-// radar.png, the tile folder is removed, the reason is written to tilesUnavailableFile, and the returned
+// leaves nothing of them). It never fails the pack: a map whose tiles cannot be made keeps the rest of
+// its pack, the tile folder is removed, the reason is written to tilesUnavailableFile, and the returned
 // note (empty on success) names the map and the reason for the run's notes.
 func extractMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp float64, progress func(frac float64)) string {
 	_ = os.Remove(filepath.Join(mapDir, tilesUnavailableFile))
@@ -392,7 +392,7 @@ func extractMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp fl
 		// A cancelled run says nothing about the map: no mark, so the next run draws the tiles.
 		return fmt.Sprintf("%s: radar tiles cancelled: %v", mapName, err)
 	}
-	note := fmt.Sprintf("%s: radar tiles not made, the pack keeps radar.png: %v", mapName, err)
+	note := fmt.Sprintf("%s: radar tiles not made, the pack keeps its other files: %v", mapName, err)
 	if werr := os.WriteFile(filepath.Join(mapDir, tilesUnavailableFile), []byte(err.Error()+"\n"), 0o644); werr != nil {
 		note += fmt.Sprintf(" (could not record the reason: %v)", werr)
 	}
@@ -413,7 +413,7 @@ func TileSections(layers string) []string {
 	}
 	out := make([]string, 0, len(ls))
 	for _, l := range ls {
-		if _, ok := packLayerFile(l.ID); ok {
+		if validSectionName(l.ID) {
 			out = append(out, l.ID)
 		}
 	}

@@ -3,76 +3,30 @@ package mappack
 import (
 	"context"
 	"fmt"
-	"image"
-	"image/png"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/image/draw"
-
 	"github.com/ChristianWSmith/spectra/internal/budget"
 )
 
-// Extraction: from a CS2 install dir, enumerate radar textures in
-// pak01_dir.vpk, decode each to PNG, pair with its overview txt, and
-// write a map pack (radar.png, plus the pack record delivered to the store) per map into the output
-// directory — the same on-disk contract as frontend/public/maps/, so the
-// frontend needs no per-source logic beyond lookup order.
-
-const (
-	radarPrefix  = "panorama/images/overheadmaps/"
-	radarSuffix  = "_radar_psd.vtex_c"
-	overviewPfx  = "resource/overviews/"
-	packRadarPNG = "radar.png"
-	// radarUpscale is the pixel multiplier every written radar/layer PNG
-	// gets. The source vtex decodes to 1024×1024 with a single mip (see
-	// vtex.go — there is no larger source), which reads grainy at high
-	// zoom; the webview can only sample the pixels the file actually
-	// holds. The resample is Lanczos-3 (lanczos3 below, golang.org/x/
-	// image/draw) followed by a modest unsharp mask (unsharpMask) —
-	// deterministic, offline, no AI model, so extraction stays portable.
-	//
-	// 2× (2048²), from the product owner's upscale comparison matrix
-	// (reviewed 2026-11-09: {2,3,4}× × box/triangle/catmullrom/mitchell/
-	// lanczos2/lanczos3 ± unsharp, plus ImageMagick filters): this recipe
-	// won at factor 2, chosen over the previously shipped 3×, whose extra
-	// detail only the deepest zooms
-	// show was not worth its file/texture cost. Measured per-map total
-	// written bytes (radar.png + layer PNGs) over the extracted packs on
-	// a real CS2 install (2026-11-09): 2× → 16.66 MB total, largest map
-	// ar_shoots 1.76 MB (the same pack set at 3× → 31.11 MB / ar_shoots
-	// 3.29 MB; an earlier 4× run → 48.98 MB / 5.00 MB) — and decoded
-	// texture memory grows quadratically (2048² RGBA ≈ 17 MB per layer
-	// vs 3072² ≈ 37 MB). meta.json keeps the LOGICAL size (the decoded
-	// source bounds): the frontend maps world→image in that space and
-	// draws the file destination-size (mapxform.js makeTransform,
-	// renderer.js drawRadar, HeatmapLayer), so the extra pixels only
-	// improve sampling at every zoom without moving anything.
-	radarUpscale = 2
-
-	// Unsharp-mask parameters for the post-Lanczos sharpen (applied at
-	// the UPSCALED resolution — see unsharpMask): a 1-px-radius box
-	// blur (3×3 at every upscale factor) is the "blur" the detail is
-	// measured against; amount 0.5 pushes RGB halfway from blur back
-	// toward the pixel — crisp at zoom without visible halos. Kept
-	// deliberately small: Lanczos-3 already rings slightly at hard
-	// edges (crisper radar art), so the mask only tops it up.
-	unsharpRadius = 1
-	unsharpAmount = 0.5
-)
+// Extraction: from a CS2 install dir, read each map's overview txt in
+// pak01_dir.vpk (its transform, anchors and floors), its zones and render
+// geometry from the map's own VPK, and write a map pack (the pack record
+// delivered to the store, the loading slide and logo, and the tiles drawn
+// from the geometry) per map into the output directory. Spectra does not
+// read the game's radar images: the map picture is drawn from above.
+const overviewPfx = "resource/overviews/"
 
 // ExtractResult reports one extracted map pack.
 type ExtractResult struct {
-	Map  string `json:"map"`
-	File string `json:"file"` // radar.png path
+	Map string `json:"map"`
 	// Notes are non-failing per-map findings of the pack pass: the
 	// loading-screen background (a slide the install lacks is a note) and
 	// the map's square logo (skipped silently when the install has none;
@@ -131,8 +85,7 @@ type packPlace struct {
 type packLayer struct {
 	ID   string `json:"id"`   // the verticalsections name ("default", "lower")
 	Name string `json:"name"` // display label ("Upper", "Lower")
-	File string `json:"file"` // radar.png / radar_<section>.png
-	// Width/Height: real pixel size of that layer's image.
+	// Width/Height: the layer's logical frame (mapFrame).
 	Width  int `json:"width"`
 	Height int `json:"height"`
 	// ZMin/ZMax: the section's AltitudeMin/AltitudeMax world-Z band —
@@ -145,10 +98,11 @@ type packLayer struct {
 	Transform *packXform `json:"transform,omitempty"`
 }
 
+// packRadar is the map frame: the overview's square of logical pixels
+// (mapFrame on both sides). Spectra ships no radar picture, so there is no file.
 type packRadar struct {
-	File   string `json:"file"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 type packXform struct {
@@ -329,7 +283,7 @@ var extractMu sync.Mutex
 // Existing packs are overwritten (idempotent re-extract after game
 // updates). Individual map failures are reported in errs but don't abort
 // the rest; a failure to even open the VPK is fatal. The maps are
-// independent, so the decode+upscale work runs on a per-map worker pool
+// independent, so the per-map work runs on a per-map worker pool
 // of poolSize() goroutines (budget.MachineTokens — the thread ladder)
 // — outputs,
 // result order and the progress contract are identical to the serial
@@ -384,7 +338,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	var v *vpk
 	var openErr error
 	if pak := resolvePak(cs2Dir); pak == "" {
-		openErr = fmt.Errorf("couldn't read the radar files in that CS2 folder (%s)", cs2Dir)
+		openErr = fmt.Errorf("couldn't read the map files in that CS2 folder (%s)", cs2Dir)
 	} else {
 		v, openErr = openVPK(pak)
 	}
@@ -399,56 +353,43 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 
 	// The pack candidates are collected first: progress reports against
 	// the number of maps this run will ATTEMPT, and non-map stems or
-	// section radars (never packs — see sectionRadar) must not inflate
+	// layer sections (never packs of their own) must not inflate
 	// that total into a bar that jumps.
 	type mapJob struct {
-		radarPath, mapName string
-		geometry           bool
+		mapName  string
+		pack     bool // the pack, the loading slide, the logo and the tiles
+		geometry bool // the map's render geometry and floors
 	}
 	// The run's map set is the selection the caller resolved (WithMapSet), or
 	// the default: the install's active-duty pool and the maps already extracted.
 	want := runMapSet(v, cfg.mapSet, cfg.remembered)
-	// Each supported map of the run is one job. It is in the run when the
-	// install has its per-map VPK (a geometry-only job, as before) or the pak
-	// has its radar texture (a pack job). The texture is looked up by the
-	// map's name, never enumerated from the pak's file names, and a section
-	// radar is never a pack (sectionRadar): it can only be a map's own layer.
+	// Each supported map of the run is one job. A map with its overview in the
+	// pak and its per-map VPK in the install is a pack job (the VPK is what the
+	// tiles and the geometry are drawn from). A map with only the VPK is a
+	// geometry-only job, as before; a map with neither is absent: skipped, not
+	// failed (see GeometryOutcome.Skipped).
 	var packJobs, geoJobs []mapJob
 	var absent []string
 	geoMaps := sortedSet(want)
 	for _, m := range geoMaps {
-		radarPath := ""
-		if v != nil {
-			radarPath = radarPathOf(v, m)
-		}
-		if radarPath != "" {
-			if _, _, isSection := sectionRadar(v, m); isSection {
-				radarPath = ""
-			}
-		}
+		hasVPK := mapVPKPresent(cs2Dir, m)
 		switch {
-		case radarPath != "":
-			packJobs = append(packJobs, mapJob{radarPath: radarPath, mapName: m})
-		case mapVPKPresent(cs2Dir, m):
+		case hasVPK && v != nil && overviewInPak(v, m):
+			packJobs = append(packJobs, mapJob{mapName: m, pack: true})
+		case hasVPK:
 			if cfg.geometryDir != "" {
 				geoJobs = append(geoJobs, mapJob{mapName: m, geometry: true})
 			}
 		default:
-			// absent: a supported map with neither a radar texture nor a
-			// per-map VPK in the install. It is skipped, not failed (see
-			// GeometryOutcome.Skipped).
 			absent = append(absent, m)
 		}
 	}
-	// Pack jobs keep the order of the radar paths (the pak's sorted order),
-	// and the geometry-only jobs follow them in map-name order, as before.
-	sort.SliceStable(packJobs, func(i, j int) bool {
-		return radarPrefix+packJobs[i].mapName+radarSuffix < radarPrefix+packJobs[j].mapName+radarSuffix
-	})
+	// Pack jobs keep the map-name order, and the geometry-only jobs follow them
+	// in map-name order, as before.
 	jobs := append(packJobs, geoJobs...)
 	if cfg.geometryDir != "" {
 		for i := range jobs {
-			if jobs[i].radarPath != "" {
+			if jobs[i].pack {
 				jobs[i].geometry = true
 			}
 		}
@@ -465,7 +406,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// (a failed geometry still ticks its floors, so the total is exact).
 	partTotal := 0
 	for _, job := range jobs {
-		if job.radarPath != "" {
+		if job.pack {
 			partTotal += mapPartPack + TileWeight(cfg.tileUpp)
 		}
 		if job.geometry {
@@ -487,13 +428,13 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	}
 	for _, job := range jobs {
 		var parts []string
-		if job.radarPath != "" {
+		if job.pack {
 			parts = append(parts, MapPartPack)
 		}
 		if job.geometry {
 			parts = append(parts, MapPartGeometry, MapPartFloors)
 		}
-		if job.radarPath != "" {
+		if job.pack {
 			parts = append(parts, MapPartTiles)
 		}
 		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts, TileUpp: cfg.tileUpp})
@@ -510,7 +451,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// radarBase strips one fixed prefix+suffix off one unique VPK path),
 	// independent VPK reads (vpk is concurrency-safe — see its struct
 	// comment), no shared per-run artifact — so the CPU-bound
-	// decode+upscale+PNG work runs on poolSize() goroutines. The three
+	// drawing work runs on poolSize() goroutines. The three
 	// asset FAMILIES stay sequential and extractMu stays at every entry
 	// (it is the cross-run serializer); this pool only parallelizes
 	// WITHIN one pack-extraction run.
@@ -559,7 +500,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		job := jobs[i]
 		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
 		// one HEAVY token per map job (budget.AcquireHeavy), held for the
-		// whole decode+upscale+write AND the map's render geometry and tiles.
+		// whole pack write AND the map's render geometry and tiles.
 		// Its memory growth is serialized (one job growing at a time, reported
 		// by doneGrowing); the release is deferred so a panic gives both back.
 		// Plain blocking acquire: extraction has no cancellation. nil budget
@@ -567,12 +508,12 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		heavy := cfg.budget.AcquireHeavyNamed(HeavyKindMapDrawing, job.mapName)
 		func() {
 			defer heavy.Release()
-			if job.radarPath != "" {
+			if job.pack {
 				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPack})
 				if extractJobHook != nil {
 					extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 				}
-				packRec[i], packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+				packRec[i], packErr[i] = extractOne(v, job.mapName, outDir, &cfg)
 				if packErr[i] == nil {
 					// The tile background (loading.png) and the map's square
 					// logo (logo.svg) ride the same job and token, right beside
@@ -605,13 +546,13 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				tickPart(mapPartFloors)
 			}
 			// A job with no tiles to draw reports its growth here, after its geometry and floors.
-			if job.radarPath == "" || packErr[i] != nil {
+			if !job.pack || packErr[i] != nil {
 				doneGrowing(heavy)
 			}
-			if job.radarPath != "" {
+			if job.pack {
 				// The tiles come last: the geometry and the floor build above have released their
-				// memory by now. They are drawn under this job's token into the staged pack, after
-				// radar.png, and a failure there only leaves the pack without tiles (its note).
+				// memory by now. They are drawn under this job's token into the staged pack, and a
+				// failure there only leaves the pack without tiles (its note).
 				// context.Background: the job list has no context and an extraction cannot be cancelled today.
 				ticked := 0
 				tilesW := TileWeight(cfg.tileUpp)
@@ -659,7 +600,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		progMu.Unlock()
 	})
 	for i, job := range jobs {
-		if job.radarPath == "" {
+		if !job.pack {
 			continue
 		}
 		if err := packErr[i]; err != nil {
@@ -667,7 +608,6 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		} else {
 			maps = append(maps, ExtractResult{
 				Map:    job.mapName,
-				File:   filepath.Join(outDir, job.mapName, packRadarPNG),
 				Notes:  packNotes[i],
 				Record: packRec[i],
 			})
@@ -705,7 +645,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		return nil, geo, nil, openErr
 	}
 	if len(maps) == 0 && len(errs) > 0 {
-		return nil, geo, errs, fmt.Errorf("couldn't read the radar files in that CS2 folder (%d errors)", len(errs))
+		return nil, geo, errs, fmt.Errorf("couldn't read the map files in that CS2 folder (%d errors)", len(errs))
 	}
 	return maps, geo, errs, nil
 }
@@ -807,17 +747,14 @@ func (c *extractConfig) acquireSharedToken(job string) (release func()) {
 // Same discipline as extractJobHook: set before a run, restore after.
 var sharedJobHook func(job string)
 
-// radarPathOf returns the pak path of a map's radar texture, or "" when the
-// pak has none. The lookup is by map name: nothing enumerates radar files.
-func radarPathOf(v *vpk, mapName string) string {
+// overviewInPak reports whether the pak has a map's overview txt (the
+// transform, anchors and floors of the map). The lookup is by map name.
+func overviewInPak(v *vpk, mapName string) bool {
 	if mapName == "" || strings.ContainsAny(mapName, "/\\") {
-		return ""
+		return false
 	}
-	path := strings.ToLower(radarPrefix + mapName + radarSuffix)
-	if _, ok := v.entries[path]; !ok {
-		return ""
-	}
-	return path
+	_, ok := v.entries[strings.ToLower(overviewPfx+mapName+".txt")]
+	return ok
 }
 
 // readOverview loads and parses resource/overviews/<map>.txt. A read
@@ -839,94 +776,49 @@ func readOverview(v *vpk, mapName string) (*Overview, error) {
 	return ov, nil
 }
 
-// sectionRadar reports whether base ("<map>_<section>") names a section
-// radar of an existing overview: some prefix of base must be a map whose
-// verticalsections declares the remaining suffix. Longest prefix first
-// ("de_ancient_night" checks de_ancient/night before de/ancient_night),
-// so a real map name wins over an accidental split. Data-driven — no
-// section name is ever hardcoded (CS2.md "verticalsections": the overview
-// is the authority for which suffixes are floors).
-func sectionRadar(v *vpk, base string) (mapName, section string, ok bool) {
-	for i := strings.LastIndex(base, "_"); i > 0; i = strings.LastIndex(base[:i], "_") {
-		m, sec := base[:i], base[i+1:]
-		ov, err := readOverview(v, m)
-		if err != nil || ov == nil {
-			continue
-		}
-		for _, s := range ov.Sections {
-			if s.Name == sec {
-				return m, sec, true
-			}
-		}
-	}
-	return "", "", false
-}
-
-// extractOne decodes one map's radar + overview into outDir/<map>/ (the radar
-// images) and returns the map's pack record (its manifest and zones, which the
-// caller delivers to the store). When the overview declares verticalsections,
-// each section's radar texture is decoded as an extra layer image (radar.png
-// for the default section, radar_<section>.png for the rest) and recorded in
-// the manifest's layers. cfg carries the per-run wiring (extractConfig).
-func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) (PackRecord, error) {
-	raw, found, err := v.read(radarPath)
-	if err != nil {
-		return PackRecord{}, err
-	}
-	if !found {
-		return PackRecord{}, fmt.Errorf("radar vanished from tree")
-	}
-	img, err := decodeVTex(raw)
-	if err != nil {
-		return PackRecord{}, err
-	}
-
+// extractOne reads one map's overview and writes its pack into outDir/<map>/
+// (the loading slide and logo are written by the caller, the tiles after it).
+// It returns the map's pack record (its manifest and zones, which the caller
+// delivers to the store). The map frame is the overview's square (mapFrame),
+// so no picture is decoded: Spectra does not read the game's radar images.
+// cfg carries the per-run wiring (extractConfig).
+func extractOne(v *vpk, mapName, outDir string, cfg *extractConfig) (PackRecord, error) {
 	meta := packMeta{
 		Radar: &packRadar{
-			File:   packRadarPNG,
-			Width:  img.Bounds().Dx(),
-			Height: img.Bounds().Dy(),
+			Width:  mapFrame,
+			Height: mapFrame,
 		},
 		Source: packSource{
 			Note: "extracted from local CS2 install (pak01_dir.vpk)",
 		},
 	}
 
-	// Overview txt supplies the transform + icon anchors + the
-	// verticalsections layers; optional (some community/workshop maps
-	// lack one) — without it the pack still ships radar pixels, and the
-	// frontend falls back to a world grid.
+	// The overview txt supplies the transform + icon anchors + the
+	// verticalsections layers. It is required: a map without one has no
+	// frame in the game's own coordinates, so it gets no pack.
 	ov, err := readOverview(v, mapName)
 	if err != nil {
 		return PackRecord{}, fmt.Errorf("overview: %w", err)
 	}
-	var layerImgs []layerImage
-	if ov != nil {
-		meta.Transform = &packXform{PosX: ov.PosX, PosY: ov.PosY, Scale: ov.Scale}
-		if ov.HasSites {
-			meta.Sites.A = &fracPoint{X: ov.BombA[0], Y: ov.BombA[1]}
-			meta.Sites.B = &fracPoint{X: ov.BombB[0], Y: ov.BombB[1]}
-		}
-		if ov.HasSpawns {
-			meta.Spawns.CT = &fracPoint{X: ov.CTSpawn[0], Y: ov.CTSpawn[1]}
-			meta.Spawns.T = &fracPoint{X: ov.TSpawn[0], Y: ov.TSpawn[1]}
-		}
-		if len(ov.Sections) > 0 {
-			meta.Layers, layerImgs = extractLayers(v, mapName, ov, img)
-		}
+	if ov == nil {
+		return PackRecord{}, fmt.Errorf("overview txt missing or unreadable")
+	}
+	meta.Transform = &packXform{PosX: ov.PosX, PosY: ov.PosY, Scale: ov.Scale}
+	if ov.HasSites {
+		meta.Sites.A = &fracPoint{X: ov.BombA[0], Y: ov.BombA[1]}
+		meta.Sites.B = &fracPoint{X: ov.BombB[0], Y: ov.BombB[1]}
+	}
+	if ov.HasSpawns {
+		meta.Spawns.CT = &fracPoint{X: ov.CTSpawn[0], Y: ov.CTSpawn[1]}
+		meta.Spawns.T = &fracPoint{X: ov.TSpawn[0], Y: ov.TSpawn[1]}
+	}
+	if len(ov.Sections) > 0 {
+		meta.Layers = extractLayers(ov)
 	}
 
 	dir := filepath.Join(outDir, mapName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return PackRecord{}, err
-	}
-	if err := writePNGAtomic(filepath.Join(dir, packRadarPNG), img); err != nil {
-		return PackRecord{}, err
-	}
-	for _, li := range layerImgs {
-		if err := writePNGAtomic(filepath.Join(dir, li.file), li.img); err != nil {
-			return PackRecord{}, err
-		}
 	}
 	// Zones are optional: a map whose entity lump cannot be read ships
 	// without them, and the zone metrics show no data for it.
@@ -958,70 +850,42 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) (
 	return recordFromMeta(mapName, meta, time.Now())
 }
 
-// layerImage is one decoded non-default layer radar awaiting its write.
-type layerImage struct {
-	file string
-	img  *image.NRGBA
-}
-
-// packLayerFile is the on-disk image name for a section: the default
-// section IS the pack's radar.png, every other section gets
-// radar_<section>.png. ok=false for a section name that cannot be a
-// valid pack file (the /api/mappack whitelist is [a-z0-9_] only — a name
-// outside it would produce an unservable file, so the section is skipped
-// rather than written into a dead path).
-func packLayerFile(section string) (file string, ok bool) {
-	if section == "default" {
-		return packRadarPNG, true
-	}
+// validSectionName reports whether a verticalsections name can be a pack
+// layer id. The /api/mappack whitelist and the tile folder names are
+// [a-z0-9_] only, so a name outside that set is skipped rather than written
+// into a dead path.
+func validSectionName(section string) bool {
 	if section == "" || len(section) > 32 {
-		return "", false
+		return false
 	}
 	for _, c := range section {
 		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
-			return "", false
+			return false
 		}
 	}
-	return "radar_" + section + ".png", true
+	return true
 }
 
 // extractLayers turns the overview's verticalsections into meta.Layers
-// (default first — parseOverview's sortSections order) plus the decoded
-// images of every non-default section. A section whose radar texture is
-// absent from the VPK — or fails to decode — is skipped, not fatal: the
-// pack still extracts with the remaining layers.
-func extractLayers(v *vpk, mapName string, ov *Overview, defaultImg *image.NRGBA) ([]packLayer, []layerImage) {
+// (default first — parseOverview's sortSections order). Every section with a
+// valid name is a layer; each one is a frame of mapFrame, and its tiles are
+// drawn from the map's own VPK.
+func extractLayers(ov *Overview) []packLayer {
 	var layers []packLayer
-	var imgs []layerImage
 	for _, sec := range ov.Sections {
-		file, ok := packLayerFile(sec.Name)
-		if !ok {
+		if !validSectionName(sec.Name) {
 			continue
-		}
-		layerImg := defaultImg
-		if file != packRadarPNG {
-			raw, found, rerr := v.read(radarPrefix + mapName + "_" + sec.Name + radarSuffix)
-			if rerr != nil || !found {
-				continue // texture absent → skip this layer, keep the pack
-			}
-			decoded, derr := decodeVTex(raw)
-			if derr != nil {
-				continue // undecodable texture treated as absent
-			}
-			layerImg = decoded
-			imgs = append(imgs, layerImage{file: file, img: decoded})
 		}
 		layers = append(layers, packLayer{
 			ID:     sec.Name,
 			Name:   sectionLabel(sec, ov.Sections),
-			File:   file,
-			Width:  layerImg.Bounds().Dx(),
-			Height: layerImg.Bounds().Dy(),
+			Width:  mapFrame,
+			Height: mapFrame,
 			ZMin:   sec.ZMin,
 			ZMax:   sec.ZMax,
 		})
 	}
-	return layers, imgs
+	return layers
 }
 
 // sectionLabel is a layer's display name. Only ever VISIBLE on packs
@@ -1054,175 +918,4 @@ func sectionLabel(s Section, all []Section) string {
 		r[0] = r[0] - 'a' + 'A'
 	}
 	return string(r)
-}
-
-// lanczos3 is the Lanczos-3 kernel (a = 3): L(t) = sinc(t)·sinc(t/3),
-// 1 at t = 0, zero crossings at every nonzero integer t (the a=3 lobe
-// of sinc(t/3) crosses at t = 3, which is the support edge). Drawn
-// from the closed form rather than a table so the weights are exact;
-// golang.org/x/image/draw v0.45.0 ships no ready-made Lanczos scaler
-// and no NewKernel helper — a *draw.Kernel with exported Support/At
-// fields is the package's extension point. Negative t is handled
-// (mathematically the kernel is even) even though the scaler only
-// calls At with t ∈ [0, Support).
-var lanczos3 = &draw.Kernel{
-	Support: 3,
-	At: func(t float64) float64 {
-		if t < 0 {
-			t = -t
-		}
-		if t == 0 {
-			return 1
-		}
-		if t >= 3 {
-			return 0
-		}
-		return sinc(t) * sinc(t/3)
-	},
-}
-
-// sinc is the normalized cardinal sine sin(πx)/(πx), with the
-// removable singularity at 0 filled in (sinc(0) = 1).
-func sinc(x float64) float64 {
-	if x == 0 {
-		return 1
-	}
-	px := math.Pi * x
-	return math.Sin(px) / px
-}
-
-// upscaleRadar resamples a decoded radar/layer image to radarUpscale ×
-// its logical size with Lanczos-3 (lanczos3 above), then applies a
-// modest unsharp mask (unsharpMask) — deterministic, offline, no model
-// to ship, so extraction stays portable. See radarUpscale for why the
-// extra pixels exist and why meta.json must NOT see them.
-func upscaleRadar(img *image.NRGBA) *image.NRGBA {
-	src := img.Bounds()
-	dst := image.NewNRGBA(image.Rect(0, 0, src.Dx()*radarUpscale, src.Dy()*radarUpscale))
-	lanczos3.Scale(dst, dst.Bounds(), img, src, draw.Src, nil)
-	unsharpMask(dst, unsharpRadius, unsharpAmount)
-	return dst
-}
-
-// unsharpMask sharpens img IN PLACE: out = clamp(p + amount·(p − blur))
-// per RGB channel, alpha untouched, where blur is a separable box blur
-// of the given radius (2·radius+1 taps per axis, edge samples clamped
-// — no wraparound). Pure integer/float Go, deterministic, no
-// dependencies; the radius is in pixels of the ALREADY-UPSCALED image
-// (see radarUpscale), so 1 stays a 3×3 neighbourhood at any factor.
-// Returns img for call-chaining.
-func unsharpMask(img *image.NRGBA, radius int, amount float64) *image.NRGBA {
-	if radius < 1 || amount == 0 {
-		return img
-	}
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	tmp := make([]uint8, w*h*3)  // horizontal pass (RGB only)
-	blur := make([]uint8, w*h*3) // vertical pass result
-	n := 2*radius + 1
-
-	// Horizontal pass: for each row, average n clamped samples per channel.
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			var sum [3]int
-			for k := -radius; k <= radius; k++ {
-				sx := x + k
-				if sx < 0 {
-					sx = 0
-				} else if sx >= w {
-					sx = w - 1
-				}
-				o := img.PixOffset(b.Min.X+sx, b.Min.Y+y)
-				sum[0] += int(img.Pix[o])
-				sum[1] += int(img.Pix[o+1])
-				sum[2] += int(img.Pix[o+2])
-			}
-			o := (y*w + x) * 3
-			tmp[o] = uint8(sum[0] / n)
-			tmp[o+1] = uint8(sum[1] / n)
-			tmp[o+2] = uint8(sum[2] / n)
-		}
-	}
-
-	// Vertical pass: average the horizontal result down each column.
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			var sum [3]int
-			for k := -radius; k <= radius; k++ {
-				sy := y + k
-				if sy < 0 {
-					sy = 0
-				} else if sy >= h {
-					sy = h - 1
-				}
-				o := (sy*w + x) * 3
-				sum[0] += int(tmp[o])
-				sum[1] += int(tmp[o+1])
-				sum[2] += int(tmp[o+2])
-			}
-			o := (y*w + x) * 3
-			blur[o] = uint8(sum[0] / n)
-			blur[o+1] = uint8(sum[1] / n)
-			blur[o+2] = uint8(sum[2] / n)
-		}
-	}
-
-	// Combine: p + amount·(p − blur), clamped to [0,255]; alpha copied
-	// through untouched (radar PNGs are fully opaque, but a transparent
-	// pixel must never gain/lose coverage from sharpening).
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			po := img.PixOffset(b.Min.X+x, b.Min.Y+y)
-			bo := (y*w + x) * 3
-			for c := 0; c < 3; c++ {
-				p := float64(img.Pix[po+c])
-				v := p + amount*(p-float64(blur[bo+c]))
-				switch {
-				case v < 0:
-					img.Pix[po+c] = 0
-				case v > 255:
-					img.Pix[po+c] = 255
-				default:
-					img.Pix[po+c] = uint8(v + 0.5)
-				}
-			}
-			// img.Pix[po+3] (alpha) deliberately untouched.
-		}
-	}
-	return img
-}
-
-// writePNGAtomic writes a radar/layer image at radarUpscale × its
-// logical (decoded) size, via temp file + rename so a crash mid-write
-// can't leave a truncated PNG that the frontend would happily decode.
-// Its only callers are pack radar pixels (radar.png + section layers),
-// so the upscale lives HERE — one choke point no radar file can escape
-// — while meta.json capture in extractOne/extractLayers keeps reading
-// the decoded bounds before the write and therefore stays logical.
-//
-// The fixed `path + ".tmp"` name is safe under the per-map pool: every
-// path is inside one job's own outDir/<map>/ directory and map dirs are
-// disjoint within a run (no shared manifest/index is written per map),
-// while extractMu keeps two runs from ever writing the same path at
-// once — so two live writers can never meet on one temp file.
-func writePNGAtomic(path string, img *image.NRGBA) error {
-	tmp := path + ".tmp"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if err := png.Encode(f, upscaleRadar(img)); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
 }

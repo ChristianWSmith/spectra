@@ -166,7 +166,7 @@ func TestWriteMapTilesProgressMonotoneAndComplete(t *testing.T) {
 
 func TestExtractMapTilesFailureLeavesUsablePack(t *testing.T) {
 	mapDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(mapDir, packRadarPNG), []byte("png"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(mapDir, packLogoSVG), []byte("svg"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
@@ -179,8 +179,8 @@ func TestExtractMapTilesFailureLeavesUsablePack(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(mapDir, tilesDirName)); !os.IsNotExist(err) {
 		t.Errorf("a failed run left the tile folder: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(mapDir, packRadarPNG)); err != nil {
-		t.Errorf("radar.png gone after a failed tile step: %v", err)
+	if _, err := os.Stat(filepath.Join(mapDir, packLogoSVG)); err != nil {
+		t.Errorf("logo.svg gone after a failed tile step: %v", err)
 	}
 	if !TilesComplete(mapDir, []string{"default", "lower"}) {
 		t.Error("a map marked without tiles is not complete: it would be asked for again on every start")
@@ -249,7 +249,7 @@ func TestPackSectionNamesKeepsOverviewOrder(t *testing.T) {
 // TestTileStepUnderOneTokenWithPackJobs runs two map jobs through the pack pass on a
 // budget of ONE token, with a fake renderer: the tile step must not take a second
 // token (the run would hang, so it is bounded), both maps get their tiles, the map
-// whose renderer fails keeps its radar.png and its mark, and the part progress is
+// whose renderer fails keeps the rest of its pack and its mark, and the part progress is
 // monotone and ends complete.
 func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 	install := t.TempDir()
@@ -257,8 +257,6 @@ func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 	if err := os.MkdirAll(csgo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const w, h = 8, 8
-	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
 	overview := func(name string) []byte {
 		return []byte(`"` + name + `"
 {
@@ -268,11 +266,10 @@ func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 }
 `)
 	}
+	touchMapVPK(t, install, "de_dust2", "de_mirage")
 	buildVPK(t, csgo, map[string][]byte{
-		"panorama/images/overheadmaps/de_dust2_radar_psd.vtex_c":  radar,
-		"panorama/images/overheadmaps/de_mirage_radar_psd.vtex_c": radar,
-		"resource/overviews/de_dust2.txt":                         overview("de_dust2"),
-		"resource/overviews/de_mirage.txt":                        overview("de_mirage"),
+		"resource/overviews/de_dust2.txt":  overview("de_dust2"),
+		"resource/overviews/de_mirage.txt": overview("de_mirage"),
 	})
 
 	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
@@ -318,9 +315,6 @@ func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "de_dust2", "tiles", "default", "index.json")); err != nil {
 		t.Errorf("de_dust2 has no tiles: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(out, "de_mirage", packRadarPNG)); err != nil {
-		t.Errorf("de_mirage lost its radar.png: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(out, "de_mirage", tilesUnavailableFile)); err != nil {
 		t.Errorf("de_mirage has no unavailable mark: %v", err)

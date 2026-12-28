@@ -75,7 +75,7 @@ func TestMissingActiveDutyMapIsASkipWithNote(t *testing.T) {
 // a VPK for, but that wrote no pack and reported no failure, fails the run.
 func TestActiveDutyMapWithoutPackFails(t *testing.T) {
 	missing, _ := missingPackErrors([]mappack.ExtractResult{{Map: "de_ancient"}}, nil, nil, testSelection)
-	if len(missing) != 2 || !strings.Contains(missing[0], "de_dust2: no radar pack") {
+	if len(missing) != 2 || !strings.Contains(missing[0], "de_dust2: no map overview") {
 		t.Errorf("missing = %v, want the two Active Duty maps without packs", missing)
 	}
 }

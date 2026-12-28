@@ -52,24 +52,13 @@ func TestExtractRealCS2Install(t *testing.T) {
 	if meta.Radar == nil || meta.Radar.Width != 1024 || meta.Radar.Height != 1024 {
 		t.Errorf("meta.radar = %+v, want logical 1024×1024", meta.Radar)
 	}
-	f, err := os.Open(filepath.Join(probe, "radar.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	img, err := png.Decode(f)
-	if err != nil {
-		t.Fatalf("radar.png decode: %v", err)
-	}
-	// The radar file is upscaled by radarUpscale (2× → 2048 with the
-	// default factor) while meta.radar stays at the logical 1024×1024 —
-	// asserted above against meta.json.
-	if img.Bounds().Dx() != 1024*radarUpscale || img.Bounds().Dy() != 1024*radarUpscale {
-		t.Errorf("radar bounds = %v, want %d×%d (%d× the 1024 source)",
-			img.Bounds(), 1024*radarUpscale, 1024*radarUpscale, radarUpscale)
+	// No picture is written: the map is drawn from its geometry (tiles), and
+	// the pack folder holds no radar*.png.
+	if pngs, _ := filepath.Glob(filepath.Join(probe, "radar*.png")); len(pngs) != 0 {
+		t.Errorf("extraction wrote pictures %v, want none", pngs)
 	}
 
-	// The map's square logo rides the pack: logo.svg beside radar.png
+	// The map's square logo rides the pack: logo.svg beside the tiles
 	// (maplogo.go) — present for every official map the install offers
 	// (probe-verified entries, CS2.md "Map icon logos in a CS2 install").
 	logo, err := os.ReadFile(filepath.Join(probe, packLogoSVG))

@@ -457,10 +457,12 @@ func dropPartialPoolOutput(d extractDirs, errs []string, pool []string) {
 // which needs no real VPK fixture.
 var extractMapPacks = mappack.ExtractMapPacksAndGeometry
 
-// missingPackErrors reports every selected map that has no radar pack in the
-// install and was neither written nor already reported as a failure. An Active
-// Duty map with no pack is an error. A map the install does not have (no map
-// VPK: skipped) is a note, and so is a selected non-pool map with no pack.
+// missingPackErrors reports every selected map that has no pack in the install
+// and was neither written nor already reported as a failure. A map gets a pack
+// when its overview is in the pak and its map VPK is in the install, so the
+// error says the overview is missing. An Active Duty map with no pack is an
+// error. A map the install does not have (no map VPK: skipped) is a note, and
+// so is a selected non-pool map with no pack.
 func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []string, sel mapSelection) (missing, skippedNotes []string) {
 	have := make(map[string]bool, len(maps)+len(errs))
 	for _, m := range maps {
@@ -482,9 +484,9 @@ func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []st
 		case skip[m]:
 			skippedNotes = append(skippedNotes, fmt.Sprintf("%s: not in the CS2 install (skipped)", m))
 		case activeDuty[m]:
-			missing = append(missing, fmt.Sprintf("%s: no radar pack in the CS2 install", m))
+			missing = append(missing, fmt.Sprintf("%s: no map overview in the CS2 install", m))
 		default:
-			skippedNotes = append(skippedNotes, fmt.Sprintf("%s: no radar pack in the CS2 install (not extracted)", m))
+			skippedNotes = append(skippedNotes, fmt.Sprintf("%s: no map overview in the CS2 install (not extracted)", m))
 		}
 	}
 	return missing, skippedNotes

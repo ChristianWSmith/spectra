@@ -7,7 +7,7 @@ import (
 )
 
 // The map's square logo is part of the map's OWN pack: extracted beside
-// radar.png and loading.png, for exactly the selected/supported maps the
+// the tiles and loading.png, for exactly the selected/supported maps the
 // pack pass extracts (CS2.md "Map icon logos in a CS2 install"). It used
 // to ride the ICONS pass, which enumerated the whole VPK dir and so wrote
 // logos for maps Spectra does not support and the user never selected —
