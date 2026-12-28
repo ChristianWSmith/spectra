@@ -21,8 +21,23 @@ import (
 // pack can only exist for an official map name.
 const testMap = "de_dust2"
 
+// writeTileIndex writes the tile index of each section of a map's pack (the
+// file mappack.TilesComplete checks, written last by the tile pass).
+func writeTileIndex(t *testing.T, name string, sections ...string) {
+	t.Helper()
+	for _, sec := range sections {
+		dir := filepath.Join(data.MapsDir(), name, "tiles", sec)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // seedExtractedMap makes one map's CS2 data extracted for the import gate: its
-// pack row, its radar image and its render geometry, written into a temp data
+// pack row, its tile index and its render geometry, written into a temp data
 // home (xdg.DataHome is restored when the test ends).
 func seedExtractedMap(t *testing.T, st *store.Store, name string) {
 	t.Helper()
@@ -40,9 +55,7 @@ func writeExtractedMap(t *testing.T, st *store.Store, name string) {
 	if err := os.MkdirAll(filepath.Join(data.MapsDir(), name), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(data.MapsDir(), name, "radar.png"), []byte("png"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeTileIndex(t, name, "default")
 	if err := os.MkdirAll(data.RenderGeometryDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +64,7 @@ func writeExtractedMap(t *testing.T, st *store.Store, name string) {
 	}
 	if _, err := st.ApplyExtraction(store.ExtractionWrite{Packs: []store.MapPackWrite{{Pack: models.MapPack{
 		Map:              name,
-		Radar:            `{"file":"radar.png","width":2048,"height":2048}`,
+		Radar:            `{"width":1024,"height":1024}`,
 		Sites:            `{}`,
 		Spawns:           `{}`,
 		Source:           `{}`,
@@ -98,20 +111,20 @@ func TestImportRefusesUnextractedMap(t *testing.T) {
 	}
 }
 
-// TestImportRefusesMapWithoutRadar: a pack row alone is not enough; the radar
-// image on disk is part of the completeness signal.
-func TestImportRefusesMapWithoutRadar(t *testing.T) {
+// TestImportRefusesMapWithoutTiles: a pack row alone is not enough; the pack's
+// tile index on disk is part of the completeness signal (MapFilesOnDisk).
+func TestImportRefusesMapWithoutTiles(t *testing.T) {
 	im, st := newTestImporterWith(t, Options{Parse: fakeParse})
-	if err := os.Remove(filepath.Join(data.MapsDir(), testMap, "radar.png")); err != nil {
+	if err := os.RemoveAll(filepath.Join(data.MapsDir(), testMap, "tiles")); err != nil {
 		t.Fatal(err)
 	}
-	job := waitStatus(t, st, im.Enqueue([]string{writeDemo(t, "noradar.dem", "x")})[0], models.JobFailed)
+	job := waitStatus(t, st, im.Enqueue([]string{writeDemo(t, "notiles.dem", "x")})[0], models.JobFailed)
 	if !strings.HasPrefix(job.Error, testMap+": its CS2 data hasn't been extracted") {
 		t.Fatalf("job error = %q, want the not-extracted message for %s", job.Error, testMap)
 	}
 }
 
-// TestImportAcceptsExtractedMap: with the map's pack, radar and render
+// TestImportAcceptsExtractedMap: with the map's pack, tiles and render
 // geometry present, the import succeeds and the match is ready.
 func TestImportAcceptsExtractedMap(t *testing.T) {
 	im, st := newTestImporterWith(t, Options{Parse: fakeParse})

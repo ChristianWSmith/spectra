@@ -422,16 +422,16 @@ func probePercentile(sorted []time.Duration, p float64) time.Duration {
 	return sorted[i-1]
 }
 
-// seedProbeMap makes a map count as extracted for the import gate (library's mapDataExtracted): its
-// pack row, its radar image and its render geometry, in the test's own data folder.
+// seedProbeMap makes a map count as extracted for the import gate (library.MapComplete): its
+// pack row, its tile index and its render geometry, in the test's own data folder.
 func seedProbeMap(t *testing.T, st *store.Store, name string) {
 	t.Helper()
-	pack := models.MapPack{Map: name, Radar: "{}", Sites: "{}", Spawns: "{}", Source: "{}"}
+	pack := models.MapPack{Map: name, Radar: `{"width":1024,"height":1024}`, Sites: "{}", Spawns: "{}", Source: "{}"}
 	if _, err := st.ApplyExtraction(store.ExtractionWrite{Packs: []store.MapPackWrite{{Pack: pack}}}); err != nil {
 		t.Fatalf("seed map pack: %v", err)
 	}
 	for _, f := range []string{
-		filepath.Join(data.MapsDir(), name, "radar.png"),
+		filepath.Join(data.MapsDir(), name, "tiles", "default", "index.json"),
 		filepath.Join(data.RenderGeometryDir(), name+".render"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {

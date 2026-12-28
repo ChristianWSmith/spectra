@@ -1,10 +1,8 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -15,7 +13,7 @@ import (
 // (the frontend's launch prompt and Settings). Existence of a file is not
 // enough: each family is checked against its full table.
 type assetCompleteness struct {
-	// Packs: every supported map has its pack row (map_packs) and radar.png.
+	// Packs: every supported map has its pack row (map_packs) and its pack files (the tiles).
 	Packs bool
 	// Shapes: every supported map has its render geometry (<map>.render).
 	Shapes bool
@@ -111,9 +109,8 @@ func assetsReady(st *store.Store) (ok bool, missing []string) {
 	return c.complete(), c.missing
 }
 
-// completeMaps lists the maps whose data is complete: the map's pack row
-// (map_packs), its radar image on disk, and its render geometry (<map>.render).
-// Sorted by name.
+// completeMaps lists the maps whose data is complete (library.MapComplete: the
+// pack row, the render geometry and the pack's tiles). Sorted by name.
 func completeMaps(st *store.Store) []string {
 	if st == nil {
 		return nil
@@ -124,10 +121,7 @@ func completeMaps(st *store.Store) []string {
 	}
 	var out []string
 	for _, name := range names {
-		if !mappack.IsMapName(name) || !mapPackComplete(name) {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err == nil && mapTilesComplete(st, name) {
+		if library.MapComplete(st, name) {
 			out = append(out, name)
 		}
 	}
@@ -148,28 +142,6 @@ func zeroMapRunApplied(st *store.Store) bool {
 	}
 	names, err := st.MapPackNames()
 	return err == nil && len(names) == 0
-}
-
-// mapPackComplete reports whether mapName's pack is usable on disk: its radar image
-// (the pack row is checked by the caller). The radar image is the one file a pack
-// keeps beside the database row.
-func mapPackComplete(mapName string) bool {
-	_, err := os.Stat(filepath.Join(data.MapsDir(), mapName, "radar.png"))
-	return err == nil
-}
-
-// mapTilesComplete reports whether mapName's radar tiles are on disk for every section
-// of its pack (mappack.TilesComplete), or the map is marked as having none. A pack
-// without tiles, as every install from before the tiles, is incomplete.
-func mapTilesComplete(st *store.Store, mapName string) bool {
-	if st == nil {
-		return false
-	}
-	p, ok, err := st.MapPack(mapName)
-	if err != nil || !ok {
-		return false
-	}
-	return mappack.TilesComplete(filepath.Join(data.MapsDir(), mapName), mappack.TileSections(p.Layers))
 }
 
 // weaponDataReady reports whether the weapons table holds the CS2 weapon data.

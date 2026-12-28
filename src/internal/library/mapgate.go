@@ -7,26 +7,48 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// mapDataExtracted reports whether one map's CS2 data is extracted: its pack
-// row (map_packs), its radar image on disk and its render geometry. The same
-// three facts that make a map complete for the asset gate (assetgate.go
-// completeMaps). A pack written by an older extractor still counts: staleness
-// is not part of this gate.
-func mapDataExtracted(st *store.Store, name string) bool {
-	if st == nil {
+// MapComplete is THE predicate "this map is complete" for the start-up gate
+// (assetgate.go) and the import gate (mapgate.go earlyMapRefusal, library.go): the map is
+// a supported name, its pack row (map_packs) is stored, its render geometry is
+// on disk and its pack files are (MapFilesOnDisk). A pack written by an older
+// extractor still counts: staleness is not part of this gate.
+func MapComplete(st *store.Store, name string) bool {
+	if st == nil || !mappack.IsMapName(name) {
 		return false
 	}
-	if _, ok, err := st.MapPack(name); err != nil || !ok {
+	p, ok, err := st.MapPack(name)
+	if err != nil || !ok {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(data.MapsDir(), name, "radar.png")); err != nil {
+	if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err != nil {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render"))
-	return err == nil
+	return mapFilesOn(name, p.Layers)
+}
+
+// MapFilesOnDisk is the file part of MapComplete alone: the map's tiles are on
+// disk for every section of its pack row (mappack.TilesComplete), or the map is
+// marked as having none. A pack from an install before the tiles has no tile
+// index and is not complete. A failed or missing row is not on disk.
+func MapFilesOnDisk(st *store.Store, name string) bool {
+	if st == nil || !mappack.IsMapName(name) {
+		return false
+	}
+	p, ok, err := st.MapPack(name)
+	if err != nil || !ok {
+		return false
+	}
+	return mapFilesOn(name, p.Layers)
+}
+
+// mapFilesOn is the one check of a map's pack files (the tiles of the sections
+// its layers name, or the marker) against the maps folder.
+func mapFilesOn(name, layers string) bool {
+	return mappack.TilesComplete(filepath.Join(data.MapsDir(), name), mappack.TileSections(layers))
 }
 
 // earlyMapRefusal is the admission-time map gate: the not-extracted job error
@@ -41,7 +63,7 @@ func (im *Importer) earlyMapRefusal(path string) string {
 	}
 	// The same scrub the late gate applies (store.ExtractedMapName).
 	name = strings.ReplaceAll(name, "\x00", "")
-	if name == "" || mapDataExtracted(im.st, name) {
+	if name == "" || MapComplete(im.st, name) {
 		return ""
 	}
 	return mapNotExtractedMessage(name)

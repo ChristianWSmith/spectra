@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -139,7 +140,7 @@ func TestEmptySelectionIsAValidRun(t *testing.T) {
 }
 
 // TestAnyCompleteMapIsReady pins the import gate: map data is ready when at
-// least one map has its pack, render geometry and radar tiles, and a map Valve adds or
+// least one map has its pack, render geometry and tiles, and a map Valve adds or
 // removes never blocks anyone.
 func TestAnyCompleteMapIsReady(t *testing.T) {
 	useTempXDG(t)
@@ -151,34 +152,39 @@ func TestAnyCompleteMapIsReady(t *testing.T) {
 		t.Fatalf("empty data: complete = %v, want none", got)
 	}
 	live := dirsUnder(data.RootDir())
-	seedMapPack(t, st, models.MapPack{Map: "de_dust2", Radar: "{}", Sites: "{}", Spawns: "{}", Source: "{}"})
-	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "radar.png"), "x")
-	if got := completeMaps(st); len(got) != 0 {
-		t.Errorf("pack without geometry: complete = %v, want none", got)
+	seedMapPack(t, st, models.MapPack{Map: "de_dust2", Radar: `{"width":1024,"height":1024}`, Sites: "{}", Spawns: "{}", Source: "{}"})
+	// The start-up gate (completeMaps) and the import gate (library.MapComplete)
+	// are one predicate: they must agree at every step of the build-up.
+	agree := func(step string, want bool) {
+		t.Helper()
+		got := completeMaps(st)
+		if (len(got) == 1 && got[0] == "de_dust2") != want || len(got) > 1 {
+			t.Errorf("%s: complete = %v, want de_dust2 complete = %v", step, got, want)
+		}
+		if imp := library.MapComplete(st, "de_dust2"); imp != want {
+			t.Errorf("%s: import gate MapComplete = %v, start-up gate = %v: the gates disagree", step, imp, want)
+		}
 	}
+	agree("pack row only", false)
 	writeStagingTestFile(t, filepath.Join(live.Render, "de_dust2.render"), "x")
-	if got := completeMaps(st); len(got) != 0 {
-		t.Errorf("pack without radar tiles: complete = %v, want none", got)
-	}
+	agree("pack without tiles", false)
 	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "tiles", "default", "index.json"), "{}")
-	if got := completeMaps(st); len(got) != 1 || got[0] != "de_dust2" {
-		t.Errorf("complete = %v, want de_dust2 alone", got)
-	}
+	agree("pack with its tiles", true)
 	if c := checkAssets(st); !c.Packs || !c.Shapes {
 		t.Errorf("one complete map: Packs=%v Shapes=%v, want both true", c.Packs, c.Shapes)
 	}
 }
 
-// TestRememberedMapsReadsLiveData pins that a partial map (radar or render only)
+// TestRememberedMapsReadsLiveData pins that a partial map (tiles or render only)
 // counts as had.
 func TestRememberedMapsReadsLiveData(t *testing.T) {
 	dir := t.TempDir()
 	mapsDir, renderDir := filepath.Join(dir, "maps"), filepath.Join(dir, "render")
-	writeStagingTestFile(t, filepath.Join(mapsDir, "de_radaronly", "radar.png"), "x")
+	writeStagingTestFile(t, filepath.Join(mapsDir, "de_tilesonly", "tiles", "default", "index.json"), "{}")
 	writeStagingTestFile(t, filepath.Join(renderDir, "de_renderonly.render"), "x")
 	writeStagingTestFile(t, filepath.Join(renderDir, "not_a_map.render"), "x")
 	got := rememberedMaps(mapsDir, renderDir)
-	if len(got) != 2 || got[0] != "de_radaronly" || got[1] != "de_renderonly" {
+	if len(got) != 2 || got[0] != "de_renderonly" || got[1] != "de_tilesonly" {
 		t.Errorf("remembered = %v, want the two partial maps", got)
 	}
 }

@@ -1,22 +1,23 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
 
-// TestValidPackFile pins the /api/mappack file whitelist: meta.json and
-// the extractor's radar image spellings pass, as do the fixed
-// background (loading.png) and logo (logo.svg) names; every
-// path-segment or non-radar attempt fails (the whitelist is what keeps a
-// crafted URL inside the pack dir — dropping it for the multi-floor
-// layer images must not reopen ".." or an arbitrary filename).
+	"github.com/ChristianWSmith/spectra/internal/data"
+)
+
+// TestValidPackFile pins the /api/mappack file whitelist: meta.json and the
+// fixed background (loading.png) and logo (logo.svg) names pass; every other
+// name fails, including the radar picture names of earlier packs (Spectra no
+// longer serves a radar image) and every path-segment attempt (the whitelist
+// is what keeps a crafted URL inside the pack dir).
 func TestValidPackFile(t *testing.T) {
 	valid := []string{
 		"meta.json",
 		"loading.png",
 		"logo.svg",
-		"radar.png",
-		"radar_lower.png",
-		"radar_upper_r.png",
-		"radar2.png",
 	}
 	for _, f := range valid {
 		if !validPackFile(f) {
@@ -33,7 +34,9 @@ func TestValidPackFile(t *testing.T) {
 		"radar/x.png",     // contains '/'
 		"Radar.png",       // uppercase
 		"radar.PNG",       // wrong case suffix
-		"other.png",       // not a radar image
+		"other.png",       // not a pack file
+		"radar.png",       // no radar picture is served any more
+		"radar_lower.png", // no radar picture is served any more
 		"meta.json.bak",   // suffix spoof
 		"meta.json/x",     // path segment
 		"radar_upper.Png", // case
@@ -214,5 +217,18 @@ func TestValidPackTile(t *testing.T) {
 		if validPackTile(f) {
 			t.Errorf("validPackTile(%q) = true, want false", f)
 		}
+	}
+}
+
+// writeTileIndexFixture writes the tile index of a map's default section in the
+// live maps folder: the file that makes a pack's files complete (mappack.TilesComplete).
+func writeTileIndexFixture(t *testing.T, name string) {
+	t.Helper()
+	dir := filepath.Join(data.MapsDir(), name, "tiles", "default")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
