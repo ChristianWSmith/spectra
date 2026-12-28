@@ -92,8 +92,16 @@ func FillPolygon(pts [][2]int32, w, h int, dst Grid[uint8]) Grid[uint8] {
 		return dst
 	}
 	n := len(pts)
+	// Only the rows between the lowest and the highest vertex can have an edge crossing them; the others
+	// stay clear, so a small polygon on a big picture costs its own rows. One row of margin each side.
+	minY, maxY := pts[0][1], pts[0][1]
+	for _, p := range pts[1:] {
+		minY, maxY = min(minY, p[1]), max(maxY, p[1])
+	}
+	y0 := max(0, int(floorDiv(int64(minY)-8, 16))-1)
+	y1 := min(h-1, int(floorDiv(int64(maxY)-8, 16))+1)
 	var xs []int64
-	for y := 0; y < h; y++ {
+	for y := y0; y <= y1; y++ {
 		// Scan the row at pixel centre y+0.5, in 1/16 units: 16*y + 8.
 		cy := int64(16*y + 8)
 		xs = xs[:0]
