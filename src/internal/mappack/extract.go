@@ -528,7 +528,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		// by doneGrowing); the release is deferred so a panic gives both back.
 		// Plain blocking acquire: extraction has no cancellation. nil budget
 		// (no WithBudget) = no-op, unchanged.
-		heavy := cfg.budget.AcquireHeavy(HeavyKindMapDrawing)
+		heavy := cfg.budget.AcquireHeavyNamed(HeavyKindMapDrawing, job.mapName)
 		func() {
 			defer heavy.Release()
 			if job.radarPath != "" {

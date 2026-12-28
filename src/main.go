@@ -218,6 +218,12 @@ func main() {
 	if err := data.EnsureDirs(); err != nil {
 		log.Fatal(err)
 	}
+	// The heavy-job marker of an earlier session (heavymarker.go): taken and
+	// deleted before anything else starts, so its notice comes once.
+	crash := &crashNoticeState{}
+	if err := checkHeavyCrash(data.RootDir(), crash); err != nil {
+		log.Printf("heavy marker: %v", err)
+	}
 	st, err := store.Open(data.DBPath())
 	if errors.Is(err, store.ErrLibraryUnrecoverable) {
 		// Damaged library: start without one (degraded.go). Nothing above
@@ -243,7 +249,7 @@ func main() {
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	readGate := metrics.InstallReadGate(st)
 
-	svc := &AppService{kvs: kvs}
+	svc := &AppService{kvs: kvs, crash: crash}
 	// The map asset routes answer the map facts they serve (the content notice)
 	// from the pack files and the CS2 install, through the library service.
 	packs := &LibraryService{st: st, kvs: kvs}
@@ -373,6 +379,11 @@ func main() {
 	// every token is acquired BEFORE the compute lock, never after.
 	computeLock := &sync.Mutex{}
 	b := budget.New(parallelWorkPref(kvs))
+	// The heavy-job marker: written and removed as the running set changes,
+	// and removed at a normal quit (heavymarker.go).
+	marker := &heavyMarkerKeeper{path: heavyMarkerPath(data.RootDir()), self: os.Getpid()}
+	b.SetHeavyNotify(marker.update)
+	defer marker.clear()
 	// Startup half of the "memory headroom" setting (the stored gate on
 	// budgeted starts) plus the hold publication behind the background
 	// work indicator's "system memory low" line (budget.EventWorkHold) —
@@ -601,6 +612,7 @@ func main() {
 	analyticsSvc.reconcileBehindAtStartup()
 
 	if err := app.Run(); err != nil {
+		marker.clear() // log.Fatal skips the deferred clear: the run ended on purpose, not in a crash
 		log.Fatal(err)
 	}
 }

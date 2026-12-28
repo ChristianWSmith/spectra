@@ -1774,6 +1774,14 @@ export function listUserZoneSets() {
 export function lowMemoryWarning(cs2Dir) {
   return MapPackService.LowMemoryWarning(cs2Dir || '');
 }
+// getCrashNotice / dismissCrashNotice: the start-up notice of a session that
+// ended during heavy work (heavymarker.go). Read by crashnotice.svelte.js.
+export function getCrashNotice() {
+  return AppService.CrashNotice();
+}
+export function dismissCrashNotice() {
+  return AppService.DismissCrashNotice();
+}
 export function getMapPackStatus() {
   return metricValues.readRecordIn('library', 'GetMapPackStatus', {}, () => MapPackService.GetMapPackStatus());
 }
