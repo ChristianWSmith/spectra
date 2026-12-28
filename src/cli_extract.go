@@ -129,3 +129,46 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	}
 	fmt.Println("render: all maps rendered")
 }
+
+// runExportData writes the extracted CS2 data to path (-export-data): the same function the app's Export
+// action runs (exportCS2Data). It exits non-zero when there is no complete data or the write fails; the
+// existing file at path survives a failure.
+func runExportData(path string) {
+	if err := data.EnsureDirs(); err != nil {
+		log.Fatal(err)
+	}
+	st, err := store.Open(data.DBPath())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sum, err := exportCS2Data(st, path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "export-data: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("export-data: %d maps, %d files, %d bytes written to %s\n", len(sum.Maps), sum.Files, sum.Bytes, path)
+}
+
+// runImportData reads the CS2 data archive at path into the data folder (-import-data): the same function the
+// app's Import action runs (importCS2Data). It exits non-zero when the archive is refused; nothing live changes
+// then.
+func runImportData(path string) {
+	if err := data.EnsureDirs(); err != nil {
+		log.Fatal(err)
+	}
+	st, err := store.Open(data.DBPath())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sum, err := importCS2Data(st, path, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "import-data: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("import-data: %d maps, %d files imported from %s\n", len(sum.Maps), sum.Files, path)
+	if ok, missing := assetsReady(st); !ok {
+		fmt.Printf("import-data: the data is still incomplete, missing: %v\n", missing)
+	}
+}

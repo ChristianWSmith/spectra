@@ -290,3 +290,7 @@ func TileDetailFiner(key string, upp float64) bool {
 	v, ok := tileDetails[key]
 	return ok && v < upp-1e-9
 }
+
+// SwapRender puts the staged render folder in place of live (the render swap of a redraw), for the CS2 data
+// import, which unpacks an archive's renders into a staging root and swaps each map in with this same swap.
+func SwapRender(staged, live string) error { return swapRender(staged, live) }

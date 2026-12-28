@@ -161,6 +161,9 @@ type MapPackService struct {
 	// The export reads the map pack through the asset routes, so a read does
 	// not start while one runs. nil = no export surface (tests).
 	exportBusy func() bool
+	// emitRun, when set, receives the run snapshots in place of the app's spectra:asset-run emitter (tests
+	// observe the run events through it; nil = the app's emitter, or none without an app).
+	emitRun func(assetRunSnapshot)
 	// imports holds the import queue while a read runs (main.go wires
 	// Importer.SetHold, WaitIdle and Wake). nil = no import queue (tests).
 	imports importGate
@@ -212,7 +215,11 @@ func (s *MapPackService) beginRunKind(app *application.App, mapsOnly bool) (*ass
 		s.runMu.Unlock()
 		return nil, errExportBusy
 	}
-	r.attach(assetRunEmitter(app))
+	emit := assetRunEmitter(app)
+	if s.emitRun != nil {
+		emit = s.emitRun
+	}
+	r.attach(emit)
 	return r, ""
 }
 
