@@ -21,15 +21,15 @@
 // kill feed (top-right) + in-game chat (bottom-left).
 //
 // Multi-floor packs (meta.layers — e.g. Nuke's upper + lower radars)
-// draw their layer images SIDE BY SIDE inside this one canvas: every
+// draw their layer maps SIDE BY SIDE inside this one canvas: every
 // world-positioned element projects through the panel of ITS OWN layer
 // (layerIndexForZ over the layer's world-Z band; see lib/replay/layers.js),
 // so players, C4, grenades, trails, tracers, landmarks and death markers
 // all land on the correct floor's panel. A pack without `layers` builds
 // exactly one panel at offset 0 — the pre-layers geometry, unchanged.
 // Each panel draws its layer's map from the layer's tile set when the map has one
-// (setPack's layerTiles; radartiles.js, the same reader the zones and heatmaps use),
-// and from the layer's radar image when it has none. Tile edges are placed from the
+// (setPack's layerTiles; radartiles.js, the same reader the zones and heatmaps use).
+// A layer without tiles has no picture: its frame is a plain backdrop (no grid). Tile edges are placed from the
 // panel's exact camera rect, so the map and the entities share one frame. A video
 // export calls prepareFrame(tick) first: the camera of the frame is stamped once, and
 // the frame draws only the tiles its tilesReady wait decoded (radarTilesExact).
@@ -50,7 +50,7 @@
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
 import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady, viewSharp } from '../components/radartiles.js';
-import { tileView } from '../components/radarsurface.js';
+import { tileView, fillNoPicture } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
 import { detonationStyleOf, sameUtilityWeapon } from './landmarks.js';
@@ -809,41 +809,6 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   return { cx, cy, s };
 }
 
-// drawRadarImage(target, img, insetFrac, dx, dy, dw, dh) — draws a radar image
-// into the rect (dx, dy, dw, dh) of target. insetFrac (the export's
-// radarEdgeInset, a fraction of the image's width and height; 0 = the live
-// path, unchanged) trims that share of every edge of the source, rounded up to
-// whole source px. The trimmed image keeps its scale and position in the rect
-// (the destination is the trim's own share of dw/dh), so the map content does
-// not move; only the outer band is no longer sampled. Why a fraction: the band
-// the extractor leaves on a radar's outer edge (de_nuke, measured on the 2×
-// asset: alpha 2–78, rgb up to 255, on the outer 6 px of the bottom, left and
-// right edges) is a fixed share of the image, so it is a fixed share of the
-// drawn rect at every zoom. A fixed source-px count would only be right for
-// one upscale factor. The rect's antialiased edge samples the band at a new
-// sub-pixel phase on every camera move: the shimmer at the map edges.
-export function drawRadarImage(target, img, insetFrac, dx, dy, dw, dh) {
-  const W = img.naturalWidth || img.width;
-  const H = img.naturalHeight || img.height;
-  const f = Number(insetFrac) > 0 ? Math.min(Number(insetFrac), 0.45) : 0;
-  const ix = f ? Math.ceil(f * W) : 0;
-  const iy = f ? Math.ceil(f * H) : 0;
-  if (!ix || !iy || W <= 2 * ix || H <= 2 * iy) return target.drawImage(img, dx, dy, dw, dh);
-  const kx = dw / W;
-  const ky = dh / H;
-  return target.drawImage(
-    img,
-    ix,
-    iy,
-    W - 2 * ix,
-    H - 2 * iy,
-    dx + ix * kx,
-    dy + iy * ky,
-    (W - 2 * ix) * kx,
-    (H - 2 * iy) * ky,
-  );
-}
-
 // radarDeviceRect — a radar panel's drawn rectangle in DEVICE pixels, as
 // [left, top, right, bottom] integers. geo = { cssW, cssH, cx, cy, s, dpr }
 // (s = the css scale, fit·zoom). Each edge is rounded ONCE from its exact
@@ -1539,14 +1504,13 @@ export function fitTileParams(packTf, cssW, cssH, dpr, holder) {
 // offset 0. Used for the pre-layers initial state, the
 // single-panel pack, and the no-pack grid fallback; reproject() rebuilds
 // richer panels from packTf.layers when the pack has them.
-function defaultPanel(offsetX, width, height, tf, img, tiles) {
+function defaultPanel(offsetX, width, height, tf, tiles) {
   return {
     id: 'default',
     name: null,
     zMin: null,
     zMax: null,
-    img: img || null,
-    tiles: tiles || null, // the layer's tile set (radartiles.js), or null: the radar image draws
+    tiles: tiles || null, // the layer's tile set (radartiles.js), or null: no picture (plain backdrop)
     tf: tf || { pos_x: 0, pos_y: 0, scale: 1 },
     offsetX,
     width,
@@ -1570,7 +1534,6 @@ export function createRenderer(
     viewport = null,
     clock = null,
     theme: themeSnapshot = null,
-    radarEdgeInset = 0,
     radarBackdrop = null,
     radarRound = true,
     radarResample = null,
@@ -1578,9 +1541,6 @@ export function createRenderer(
   },
 ) {
   const ctx = canvas.getContext('2d');
-  // The export's radar edge trim (drawRadarImage), a fraction of the radar's size.
-  // 0 in the live view.
-  const edgeInset = Math.max(0, Number(radarEdgeInset) || 0);
   // Export-only radar knobs (exportHost.js exportRendererKnobOptions), all off
   // by default: an opaque colour under the radar (radarBackdrop), unrounded
   // device edges (radarRound), forced 'high' resampling (radarResample), and exact
@@ -1597,12 +1557,8 @@ export function createRenderer(
   let pack = null; // map pack meta.json or null
   let packTf = null; // makeTransform(meta) output — the canonical
   //                    pack→{posX,posY,scale,width,height,layers,…} derivation
-  let radar = null; // Image, when the pack ships one
-  let layerImgs = []; // per-layer Images parallel to packTf.layers (index 0
-  //                    // is the default layer's radar.png); [] when the
-  //                    // caller passes none (setPack falls back to `radar`)
   let layerTiles = []; // per-layer tile sets parallel to packTf.layers (null = no
-  //                    // tiles for that layer: its radar image draws instead)
+  //                    // tiles for that layer: no picture, the plain backdrop draws)
   // The tile arrivals (onTilesChanged) count here: the layer cache key reads it, so a
   // tile that arrives repaints the layer even though no other input changed.
   let tilesTick = 0;
@@ -1845,7 +1801,7 @@ export function createRenderer(
   const tintCache = new Map();
 
   // --- radar layer cache (the frame-time study's top-ranked candidate) ------
-  // drawRadar re-resamples the ~2048 px radar PNG at imageSmoothingQuality
+  // drawRadar re-samples the map tiles at imageSmoothingQuality
   // 'high' on EVERY frame — including the common cases where nothing about
   // the layer changed (free-camera playback, paused redraws, scrub bursts).
   // The cache keeps ONE offscreen canvas holding the last-rendered radar
@@ -1860,23 +1816,11 @@ export function createRenderer(
   // canvas is what toBlob/captureStream read, and the blit writes it
   // directly, so snapshot consumers stay correct by construction.
   // ONE canvas, resized in place when the backing store changes — never
-  // accumulated. Grid frames (no pack image — drawRadar draws nothing) are
-  // NOT cached: the grid is a few dozen strokes with no resample to save,
-  // and its readiness token ('0' per panel) can never equal a stored radar
-  // key, so a stale entry can never serve over a grid frame anyway.
+  // accumulated. Grid frames (no pack transform — drawRadar draws nothing) are
+  // NOT cached: the grid is a few dozen strokes with no resample to save.
   // prevKey — the previous draw's key (every draw, hit or miss): a miss is
   // snapshotted only when the key held still since the frame before it.
   const radarCache = { key: null, prevKey: null, canvas: null, ctx: null, residue: null, dead: false };
-  // PREPARED RADAR LEVELS — each panel's source image resampled ONCE at high
-  // quality to the device size it occupies at the current fit (level 0),
-  // plus a 2× level for zoomed-in views (capped at the source size). A
-  // frame draws from the smallest level that covers the panel's device
-  // width, at 'low' quality, so a cache miss never re-resamples the 2048 px
-  // source. Stored ON the panel (p.prep): reproject() rebuilds the panels on
-  // every pack / layout change, which drops the levels with them. The
-  // remaining invalidators (image, dpr, fit) are checked in preparedRadarLevel.
-  // `dead` = no offscreen factory: every panel takes the direct path.
-  const radarPrep = { dead: false };
   // packEpoch — bumped by reproject() (THE panel rebuild: setPack, resize
   // and setData all funnel through fit() → reproject), the cache's
   // "which pack / images / panel geometry" identity component.
@@ -2074,10 +2018,9 @@ export function createRenderer(
   // between them; extW/extH become the COMBINED extent the camera pans/
   // fits over. A pack WITHOUT layers builds the single default panel —
   // offset 0, the radar's own size — so single-layer geometry is
-  // byte-identical to the pre-layers code. Images come from setPack's
-  // layerImages (panel 0 falls back to `radar`); a layer whose image is
-  // absent still gets its panel (entities place correctly; drawRadar
-  // skips the missing pixels and the grid shows through).
+  // byte-identical to the pre-layers code. Tile sets come from setPack's
+  // layerTiles; a layer without one still gets its panel (entities place
+  // correctly; drawRadar paints its plain backdrop).
   function buildPanels() {
     const defs = Array.isArray(packTf.layers) && packTf.layers.length ? packTf.layers : [null];
     const next = [];
@@ -2097,7 +2040,6 @@ export function createRenderer(
           // the same degenerate-scale guard as tf above
           scale: src.scale > 0 ? src.scale : 1,
         },
-        layerImgs[i] || (i === 0 ? radar : null),
         layerTiles[i] || null,
       );
       if (d) {
@@ -2182,21 +2124,16 @@ export function createRenderer(
     resize();
   }
 
-  // setPack(meta, image, transform, layerImages): transform is the
+  // setPack(meta, transform, layerTiles): transform is the
   // makeTransform() output loadMapPack already built (Replay passes it
   // through); a caller handing us a bare meta gets it derived here —
   // either way makeTransform is the single pack→transform reader.
-  // layerImages: the decoded per-layer images parallel to meta.layers
-  // (optional — panel 0 falls back to `image`, the radar.png decode;
-  // older callers passing three args behave as before).
   // layerTiles: the per-layer tile sets (radartiles.js loadTileSet) parallel to
-  // meta.layers, null where a layer has none. A layer with a set draws from its
-  // tiles and ignores its image (drawRadar); a layer without one draws the image.
-  function setPack(newPack, image, transform, layerImages, layerTileSets) {
+  // meta.layers, null where a layer has none. A layer without one has no picture
+  // (drawRadar paints the plain backdrop in its frame).
+  function setPack(newPack, transform, layerTileSets) {
     pack = newPack || null;
-    radar = image || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
-    layerImgs = Array.isArray(layerImages) ? layerImages : [];
     layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
     fit();
   }
@@ -3172,46 +3109,32 @@ export function createRenderer(
   // pixels read (see the cache block by tintCache for the design).
   //   size     — CSS size AND the device-pixel backing store (a dpr change
   //              resizes canvas.width even when the CSS size holds)
-  //   rects    — each panel's DEVICE-pixel rect (radarPanelRect): the
-  //              quantized geometry drawRadar paints. The raw camera floats
-  //              are NOT in the key: a sub-pixel drift that moves no device
-  //              edge leaves the drawn layer identical, so it must hit.
-  //   epoch    — packEpoch: the panels' identity (images, offsets,
+  //   rects    — each panel's DEVICE-pixel rect (radarPanelRect, tileRect for a
+  //              tile panel): the quantized geometry drawRadar paints. The raw
+  //              camera floats are NOT in the key: a sub-pixel drift that moves
+  //              no device edge leaves the drawn layer identical, so it must hit.
+  //   epoch    — packEpoch: the panels' identity (tile sets, offsets,
   //              extents — bumped by every reproject)
-  //   quality  — radarMoving()'s 'h'/'m', the smoothing policy drawRadar
-  //              applies, but ONLY when a panel draws the direct path
-  //              (an incomplete image, or no offscreen factory): a
-  //              prepared level is drawn at 'low' whatever the camera
-  //              does, so the motion flag must not split its hits. '-'
-  //              otherwise. (camSeen only advances inside drawRadar, so
-  //              this pre-draw read is exactly the value drawRadar uses.)
-  //   ready    — per-panel image-readiness token: '0' absent, '1'
-  //              complete === false (an async decode still in flight),
-  //              '2' ready — a load completing flips the token, so a
-  //              pre-load render can never be served after the image
-  //              arrives (the full path re-emits instead).
+  //   quality  — radarMoving()'s 'h'/'m', the smoothing policy drawRadar applies
+  //              to the tiles; '-' when no panel draws tiles (the backdrop does not
+  //              depend on the motion).
+  //   tiles    — tilesTick: a tile that arrives is a new key.
   function radarLayerKey() {
-    let ready = '';
     let rects = '';
     const s = cam.fit * cam.zoom;
     let tiled = false;
     for (const p of panels) {
       if (p.tiles) {
-        // A tile panel's pixels are a function of its exact rect (tileRect), the tile
-        // arrivals (tilesTick) and the motion policy: a tile that arrives is a new key.
         tiled = true;
-        ready += 't';
         rects += `${tileRect(p, s).join(',')};`;
-        continue;
+      } else {
+        rects += `${radarPanelRect(p, s).join(',')};`;
       }
-      ready += !p.img ? '0' : p.img.complete === false ? '1' : '2';
-      if (p.img) rects += `${radarPanelRect(p, s).join(',')};`;
     }
-    const direct = radarPrep.dead || ready.includes('1') || tiled;
     return (
       `${cssW}x${cssH}#${canvas.width}x${canvas.height}#dpr${dpr}` +
       `#${rects}` +
-      `#${packEpoch}#${direct ? (radarMoving() ? 'm' : 'h') : '-'}#${ready}` +
+      `#${packEpoch}#${tiled ? (radarMoving() ? 'm' : 'h') : '-'}` +
       (tiled ? `#tiles${tilesTick}` : '')
     );
   }
@@ -3306,16 +3229,17 @@ export function createRenderer(
     radarCache.key = key;
   }
 
-  // drawRadar — every panel's image at its side-by-side offset. Returns
-  // whether any panel pixels were drawn (false → the caller draws the
-  // grid instead). No panel LABELS draw: the owner ruled them off the
-  // radar (2026-12-07) — the floor an entity is on is the panel it
-  // lands on, and the name over the image only restated it.
+  // drawRadar — every panel's map at its side-by-side offset. Returns whether
+  // the layer was drawn (false only without a pack transform: the caller draws the
+  // plain grid instead). A tile panel draws its tiles; a panel without tiles (a layer
+  // with no picture) gets the plain backdrop in its frame. No panel LABELS draw: the
+  // owner ruled them off the radar (2026-12-07) — the floor an entity is on is the
+  // panel it lands on, and the name over the image only restated it.
   // (The radar LAYER cache lives in draw(): this function only runs on a
   // cache miss, so its cost — the full-canvas resample — is paid only
   // when something about the layer actually changed.)
   function drawRadar() {
-    if (!panels.length) return false;
+    if (!packTf || !panels.length) return false;
     const s = cam.fit * cam.zoom;
     ctx.imageSmoothingEnabled = true;
     // RESAMPLE QUALITY POLICY (approved): 'high' while the camera is
@@ -3330,54 +3254,30 @@ export function createRenderer(
     camSeen.cx = cam.cx;
     camSeen.cy = cam.cy;
     camSeen.zoom = cam.zoom;
-    // The extractor ships radar PNGs above their logical size (2× as of
-    // the owner's 2026-11 upscale matrix); the webview downscales at
-    // fit/low zoom (aliasing) and upscales when zoomed (blur). A panel
-    // draws from its prepared level (already resampled at high quality,
-    // so 'low' bilinear is enough); the direct path — no offscreen factory,
-    // or an image still decoding — keeps the original policy: 'high' when
-    // settled, 'medium' while the camera moves.
     const policy = radarResample || (moving ? 'medium' : 'high');
     ctx.imageSmoothingQuality = policy; // the state a radar pass leaves when no panel draws
-    let drew = false;
     for (const p of panels) {
       if (p.tiles && isCurrentSet(p.tiles)) {
         // A tile panel draws from its tiles in DEVICE px (drawTiles rounds the map's origin
         // from the exact rect, tileRect, and lays a rigid tile grid from it), so the context's dpr transform is dropped for the
-        // pass. Tiles still loading show a coarser decoded tile, or nothing (the grid shows
-        // through); an exact draw (a video export frame) never shows a coarser tile.
+        // pass. Tiles still loading show a coarser decoded tile, or nothing; an exact draw
+        // (a video export frame) never shows a coarser tile.
         const view = tileView(panelTileParams(p, tileRect(p, s)));
         if (!view) continue;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = radarResample || policy;
-        if (drawTiles(ctx, p.tiles, { ...view, exact: radarTilesExact })) drew = true;
+        drawTiles(ctx, p.tiles, { ...view, exact: radarTilesExact });
         ctx.restore();
         continue;
       }
-      if (!p.img) continue;
-      // Quantized to the device-pixel grid (radarPanelRect): the layer is
-      // then a pure function of the rounded rects, which is what the cache
-      // key reads. ctx carries the dpr transform, so device px ÷ dpr is the
-      // css coordinate that lands exactly on the device edge.
+      // No picture for this layer: the backdrop in the panel's frame, quantized to
+      // the device-pixel grid like the tiles' rect (ctx carries the dpr transform).
       const [l, t, r, b] = radarPanelRect(p, s);
-      const x = l / dpr;
-      const y = t / dpr;
-      const w = (r - l) / dpr;
-      const h = (b - t) / dpr;
-      const lvl = preparedRadarLevel(p, r - l);
-      if (lvl) {
-        ctx.imageSmoothingQuality = radarResample || 'low';
-        // The level is already trimmed (preparedRadarLevel), so it draws whole.
-        ctx.drawImage(lvl.canvas, x, y, w, h);
-      } else {
-        ctx.imageSmoothingQuality = policy;
-        drawRadarImage(ctx, p.img, edgeInset, x, y, w, h);
-      }
-      drew = true;
+      fillNoPicture(ctx, l / dpr, t / dpr, (r - l) / dpr, (b - t) / dpr);
     }
-    return drew;
+    return true;
   }
 
   // tileRect — tile panel p's EXACT device rect at scale s (unrounded: the tile reader
@@ -3391,67 +3291,6 @@ export function createRenderer(
   // [l, t, r, b] (radarPanelRect), in this canvas's backing store.
   function panelTileParams(p, rect) {
     return tileParamsForRect({ width: p.width, height: p.height, scale: p.tf.scale }, rect, canvas.width, canvas.height, tileHolder);
-  }
-
-  // preparedRadarLevel — the prepared canvas panel p should draw from at
-  // css scale s (fit·zoom), or null for the direct path. The level is the
-  // smallest one whose device width covers the panel's device width at s
-  // (zoomed in past the level-0 size → the 2× level; past that, the largest
-  // available). Levels are built lazily: the first frame that needs one
-  // pays its one-time high-quality resample (probe mark radar.prep).
-  // Invalidated when the panel object changes (pack / layout: reproject),
-  // the image changes (async arrival — an incomplete image never builds),
-  // the device pixel ratio changes, or the fit changes (canvas resize).
-  // Pan and zoom never invalidate: they only pick the level.
-  // devW is the panel's DEVICE width as drawn (radarPanelRect), so the level
-  // choice is a function of the quantized rect too — a level switch can never
-  // hide behind an unchanged cache key.
-  function preparedRadarLevel(p, devW) {
-    if (radarPrep.dead || p.img.complete === false) return null;
-    let prep = p.prep;
-    if (!prep || prep.img !== p.img || prep.epoch !== packEpoch || prep.dpr !== dpr || prep.fit !== cam.fit) {
-      const srcW = p.img.naturalWidth || p.img.width || p.width;
-      const srcH = p.img.naturalHeight || p.img.height || p.height;
-      const w0 = Math.max(1, Math.ceil(p.width * cam.fit * dpr));
-      const h0 = Math.max(1, Math.ceil(p.height * cam.fit * dpr));
-      const levels = [{ w: w0, h: h0, canvas: null }];
-      const w1 = Math.min(2 * w0, srcW);
-      if (w1 > w0) levels.push({ w: w1, h: Math.min(2 * h0, srcH), canvas: null });
-      prep = { img: p.img, epoch: packEpoch, dpr, fit: cam.fit, levels };
-      p.prep = prep;
-    }
-    const need = devW;
-    let lvl = prep.levels[prep.levels.length - 1];
-    for (const l of prep.levels) {
-      if (l.w + 1 >= need) {
-        lvl = l;
-        break;
-      }
-    }
-    if (!lvl.canvas) {
-      const tp = probeStart(); // frameprobe: one-time level build
-      let cv = null;
-      try {
-        if (typeof document !== 'undefined' && document.createElement) cv = document.createElement('canvas');
-      } catch {
-        cv = null; // no document here (exotic host): the direct path below
-      }
-      const c2 = cv ? cv.getContext('2d') : null;
-      if (!c2) {
-        // No offscreen factory: fail soft to the direct path for good, as the
-        // radar snapshot cache does (draws never throw mid-frame).
-        radarPrep.dead = true;
-        return null;
-      }
-      cv.width = lvl.w;
-      cv.height = lvl.h;
-      c2.imageSmoothingEnabled = true;
-      c2.imageSmoothingQuality = 'high';
-      drawRadarImage(c2, p.img, edgeInset, 0, 0, lvl.w, lvl.h);
-      lvl.canvas = cv;
-      probeEnd('radar.prep', tp);
-    }
-    return lvl;
   }
 
   // sideAtFrame resolves a slot's side at frame f: the per-frame side bits

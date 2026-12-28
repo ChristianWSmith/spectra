@@ -141,6 +141,8 @@ try {
 // translated draw the view applies).
 const draws = [];
 const imageArgs = [];
+// The plain backdrop of a map without a picture (fillNoPicture): its fillStyle and rect.
+const backdrops = [];
 let fills = 0;
 globalThis.__draws = draws;
 globalThis.__fills = () => fills;
@@ -153,8 +155,9 @@ function makeCtx() {
     imageSmoothingEnabled: false,
     imageSmoothingQuality: 'low',
     clearRect() {},
-    fillRect() {
+    fillRect(x, y, w, h) {
       fills++;
+      backdrops.push({ fillStyle: this.fillStyle, args: [x, y, w, h] });
     },
     drawImage(src, ...rest) {
       draws.push(src);
@@ -320,20 +323,18 @@ const reset = () => {
   draws.length = 0;
   imageArgs.length = 0;
   imgSrcs.length = 0;
+  backdrops.length = 0;
   fills = 0;
 };
-// The RADAR's draw destination (the overlay is the other drawImage): the
-// [dx, dy, dw, dh] the view transformed the fit geometry into — the pins
-// below read z = dw/bw and the translation straight off it.
-const radarDest = () => imageArgs.filter((e) => !isOverlay(e.src)).at(-1)?.args;
+// The RADAR's draw destination: the [dx, dy, dw, dh] the view transformed the fit geometry
+// into (the backdrop of the map's frame — no picture is drawn on a map without tiles). The
+// pins below read z = dw/bw and the translation straight off it.
+const radarDest = () => backdrops.filter((b) => b.fillStyle === '#0a0d12').at(-1)?.args;
 
 console.log('A. matched floors: raster drawn over the live floor image');
 check('overlay raster is drawn', overlayDraws() > 0, String(overlayDraws()));
-check(
-  'radar image is the live (upper) floor file',
-  lastSrc().includes('upper.png'),
-  lastSrc(),
-);
+check('no radar image is requested (a map without tiles has no picture file)', imgSrcs.length === 0, lastSrc());
+check('the live floor frame is the plain backdrop', !!radarDest(), String(fills));
 check('background was painted', fills >= 1, String(fills));
 
 console.log('B. floor switch (layer=1, gridLayer=0): image flips, raster clears');
@@ -341,12 +342,8 @@ reset();
 globalThis.__set(1, 0);
 await sleep();
 check('no raster overlay while the floors mismatch', overlayDraws() === 0, String(overlayDraws()));
-check(
-  "the new floor's image loads immediately",
-  lastSrc().includes('lower.png'),
-  lastSrc(),
-);
-check('the view still repaints (image/background)', draws.length > 0, String(draws.length));
+check('the new floor is drawn at once (its backdrop, no image request)', !!radarDest() && imgSrcs.length === 0, String(fills));
+check('the view still repaints (backdrop)', fills > 0, String(fills));
 
 console.log('C. Regenerate on the new floor (gridLayer := layer): raster returns');
 reset();
@@ -379,7 +376,7 @@ reset();
 globalThis.__setGrid(null);
 await sleep();
 check('no overlay without a fetched grid', overlayDraws() === 0, String(overlayDraws()));
-check('image still drawn', draws.length > 0, String(draws.length));
+check('backdrop still drawn', fills > 0, String(fills));
 reset();
 globalThis.__set(1, 0); // floor clicked before any Generate
 await sleep();
@@ -974,7 +971,7 @@ await sleep();
   );
   const meta = {
     transform: { pos_x: -2000, pos_y: 3250, scale: 5.5 },
-    radar: { file: 'de_cache.png', width: 1024, height: 1024 },
+    radar: { width: 1024, height: 1024 },
   };
   globalThis.__setPack({ meta, transform: makeTransform(meta), base: '/api/mappack/de_cache' });
   await sleep();

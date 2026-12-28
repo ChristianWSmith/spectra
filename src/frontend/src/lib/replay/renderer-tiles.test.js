@@ -166,7 +166,7 @@ function tileLoader({ auto = false, failing = [] } = {}) {
 function packOf() {
   const meta = {
     transform: { pos_x: 0, pos_y: 1024 * SCALE, scale: SCALE },
-    layers: LAYERS.map((l) => ({ ...l, file: null })),
+    layers: LAYERS.map((l) => ({ ...l })),
   };
   return { meta, transform: makeTransform(meta) };
 }
@@ -188,7 +188,7 @@ async function makeTiledRenderer({ clock = () => 0, exact = false, mode = 'free'
     radarTilesExact: exact,
   });
   const { meta, transform } = packOf();
-  r.setPack(meta, null, transform, [], sets);
+  r.setPack(meta, transform, sets);
   r.resize();
   r.setCameraMode(mode);
   return { r, canvas, sets, engine };
@@ -273,7 +273,7 @@ test('tile edges land on the projected image grid at several zooms and pans, for
   });
 });
 
-test('a layer without tiles draws its radar image (no tile loads) and the tiled layer draws tiles', async () => {
+test('a layer without tiles has no picture (the plain backdrop, no tile load) and the tiled layer draws tiles', async () => {
   await withStubs(async () => {
     invalidateTiles();
     const loader = tileLoader({ auto: true });
@@ -286,17 +286,50 @@ test('a layer without tiles draws its radar image (no tile loads) and the tiled 
     const canvas = recordingCanvas(CSS_W, CSS_H);
     const r = createRenderer(canvas, { engine, data, players: [], viewport: () => ({ width: CSS_W, height: CSS_H, dpr: 1 }) });
     const { meta, transform } = packOf();
-    const img = { url: 'radar.png', naturalWidth: 1024, naturalHeight: 1024, complete: true };
-    r.setPack(meta, img, transform, [null, img], [set, null]);
+    r.setPack(meta, transform, [set, null]);
     r.resize();
     r.draw();
     await flushTimers();
     canvas.log.length = 0;
     r.draw();
-    const draws = canvas.log.filter((e) => e[0] === 'drawImage');
+    const backdrops = canvas.log.filter((e) => e[0] === 'fillRect');
     assert.ok(tileDraws(canvas.log).every((d) => d.layer === 'default'), 'only the tiled layer draws tiles');
-    assert.ok(draws.some((e) => !String(e[1]).includes('/tiles/')), 'the untiled layer draws its radar image');
+    assert.equal(backdrops.length, 1, 'the untiled layer has no picture: its frame is the plain backdrop');
     assert.ok(loader.requested.every((u) => u.includes('/tiles/default/')), 'no tile of the untiled layer is loaded');
+  });
+});
+
+test('no tiles at all: every frame is the plain backdrop, with no grid, and the players and their zones still draw', async () => {
+  await withStubs(async () => {
+    invalidateTiles();
+    stubIndex([]); // no index for any section: the map has no picture
+    const data = synthStore(60);
+    const engine = createEngine(data, 64);
+    const canvas = recordingCanvas(CSS_W, CSS_H);
+    const r = createRenderer(canvas, {
+      engine,
+      data,
+      players: [
+        { steamId: '1', name: 'alice', side: 'ct' },
+        { steamId: '2', name: 'bob', side: 't' },
+      ],
+      viewport: () => ({ width: CSS_W, height: CSS_H, dpr: 1 }),
+    });
+    const { meta, transform } = packOf();
+    r.setPack(meta, transform, [null, null]);
+    canvas.log.length = 0;
+    r.resize(); // a cold frame: the layer is painted, not blitted from the cache
+    // The backdrop fills each layer's frame (two panels), and nothing is tiled.
+    const backdrops = canvas.log.filter((e) => e[0] === 'fillRect');
+    assert.equal(backdrops.length, LAYERS.length, 'one backdrop per layer frame');
+    assert.ok(
+      backdrops.every((e) => e[3] < CSS_W && e[4] < CSS_H),
+      'each backdrop is its layer frame, not the whole stage (no grid stand-in)',
+    );
+    assert.equal(tileDraws(canvas.log).length, 0, 'no tile is drawn');
+    // The players draw on the backdrop as usual.
+    assert.ok(canvas.log.some((e) => e[0] === 'arc'), 'the players are drawn');
+    r.destroy();
   });
 });
 

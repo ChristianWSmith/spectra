@@ -58,7 +58,7 @@
   import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
   import { rafCoalesce } from '../rafcoalesce.js';
   import { onTilesChanged, isCurrentSet } from '../components/radartiles.js';
-  import { loadSurfaceTiles, drawSurfaceTiles, tileSection } from '../components/radarsurface.js';
+  import { loadSurfaceTiles, drawSurfaceTiles, tileSection, fillNoPicture } from '../components/radarsurface.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -198,7 +198,7 @@
   // --- Radar --------------------------------------------------------------------
   let pack = $state(null);
   // The pack load attempt finished (ok or failed) — the packTried pattern
-  // HeatmapCard and ZonesRadar already carry: the "No radar for this map."
+  // HeatmapCard and ZonesRadar already carry: the "No picture for this map."
   // note below renders only when a read has SETTLED and found nothing, so a
   // set click that changes the map never flashes the note while the new
   // map's meta.json is still in flight (it used to: the effect below nulls
@@ -209,7 +209,7 @@
   // write vertices in the wrong coordinates.
   let packTried = $state(false);
   // Bumped ONLY by the assets (extraction) listener (refreshAssets, below): the pack
-  // files (meta.json, the radar image, the transform) are written by the in-app CS2
+  // files (meta.json, the tiles, the transform) are written by the in-app CS2
   // extractor and announced through onAssetsChanged, so that is the one event that can
   // create or move the pack — a zone-set write and a library change (imports, reprocess,
   // rules recompute) cannot. The pack effect below reads it, so an extraction reloads the
@@ -246,9 +246,8 @@
     // caller's $state owns — the viewstate contract).
     remember(k, { view: { ...pz } });
   });
-  let radarImg = $state.raw(null);
   // The map's radar tile set for the layer on screen (radartiles.js): undefined while
-  // it loads, null when the map has no tiles (the image path then applies), else the set.
+  // it loads, null when the map has no tiles (no picture: the plain backdrop draws), else the set.
   let tiles = $state.raw(undefined);
   let tileTick = $state(0); // counts tile arrivals: each one repaints
   const tileHolder = {}; // this pane's own pins (radartiles.js view.holder)
@@ -261,10 +260,6 @@
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   });
-  // The current layer's radar image failed to decode: the pack read settled but
-  // its image did not, so the grid IS this map's frame (radarReady below must
-  // not wait for an image that will never land).
-  let imgFailed = $state(false);
   let canvas = $state();
   let stage = $state();
   let stageSize = $state({ w: 0, h: 0 });
@@ -281,12 +276,12 @@
   // world grid when the map has no pack (scale 4 units per pixel, origin at (-2048, 2048)).
   let view = $derived.by(() => {
     if (!pack || !pack.transform) {
-      return { toImage: (x, y) => ({ x: (x + 2048) / 4, y: (2048 - y) / 4 }), toWorld: (px, py) => ({ x: px * 4 - 2048, y: 2048 - py * 4 }), scale: 4, width: 1024, height: 1024, file: null };
+      return { toImage: (x, y) => ({ x: (x + 2048) / 4, y: (2048 - y) / 4 }), toWorld: (px, py) => ({ x: px * 4 - 2048, y: 2048 - py * 4 }), scale: 4, width: 1024, height: 1024 };
     }
     const layers = pack.transform.layers;
     const layer = layers && layers.length ? layers[Math.min(layerIdx, layers.length - 1)] : null;
-    if (layer) return { toImage: layer.tf.toImage, toWorld: layer.tf.toWorld, scale: layer.tf.scale, width: layer.width, height: layer.height, file: layer.file };
-    return { toImage: pack.transform.toImage, toWorld: pack.transform.toWorld, scale: pack.transform.scale, width: pack.transform.width, height: pack.transform.height, file: pack.meta.radar ? pack.meta.radar.file : null };
+    if (layer) return { toImage: layer.tf.toImage, toWorld: layer.tf.toWorld, scale: layer.tf.scale, width: layer.width, height: layer.height };
+    return { toImage: pack.transform.toImage, toWorld: pack.transform.toWorld, scale: pack.transform.scale, width: pack.transform.width, height: pack.transform.height };
   });
   // --- The fit on screen --------------------------------------------------------
   // CONTAIN while the card is collapsed — the radar's own aspect, the largest
@@ -372,7 +367,7 @@
   });
   let layerList = $derived(pack && pack.transform && pack.transform.layers ? pack.transform.layers : []);
   // The Z band of the layer on screen — the SAME clamped index `view` uses above, so
-  // the radar image and the zone band always follow one layer. Null without a layer
+  // the map picture and the zone band always follow one layer. Null without a layer
   // selector (a single-layer pack renders none): then nothing is filtered.
   let band = $derived(layerList.length > 1 ? layerList[Math.min(layerIdx, layerList.length - 1)] : null);
   // The zones shown, filtered by the layer band — THE one derivation behind BOTH the
@@ -409,26 +404,17 @@
     }
   });
   // The CURRENT map's radar state has settled: the pack read finished (packTried) and the
-  // layer's image either decoded (radarImg) or will never exist for this view (!view.file —
-  // no pack, no image file: the grid is its own frame) or failed (imgFailed). Until it is
-  // ready the draw effect keeps the LAST COHERENT FRAME on the canvas — a map-changing
-  // openSet nulls pack synchronously, and repainting the dark fallback grid for the
-  // pack/image load is the flash seen when switching between sets of different maps. The
-  // pointer handlers take the same gate: a click mid-flight would map through a view whose
-  // pixels are not on screen yet. Deliberately NOT stale-while-revalidate of the pack —
-  // the old pack's toWorld would write vertices in the wrong coordinates (in-code note
-  // above, packTried).
-  // With tiles the state settles when the set has answered and the view's tiles are
-  // ready (or failed). Without tiles (null, or no pack) the image rule applies.
-  let tileState = $derived(pack ? tiles : null);
-  let radarReady = $derived(
-    packTried &&
-      (tileState === undefined
-        ? false
-        : tileState
-          ? true
-          : radarImg !== null || !view.file || imgFailed),
-  );
+  // layer's tile set has answered (a set, or null for a map without a picture), or there is
+  // no pack (the grid is its own frame). Until it is ready the draw effect keeps the LAST
+  // COHERENT FRAME on the canvas — a map-changing openSet nulls pack synchronously, and
+  // repainting the backdrop for the pack load is the flash seen when switching between sets
+  // of different maps. The pointer handlers take the same gate: a click mid-flight would map
+  // through a view whose pixels are not on screen yet. Deliberately NOT stale-while-revalidate
+  // of the pack — the old pack's toWorld would write vertices in the wrong coordinates (in-code
+  // note above, packTried).
+  let radarReady = $derived(packTried && (!pack || tiles !== undefined));
+  // The one line for a map without a picture (no tile set for the layer on screen).
+  let noPicture = $derived(!!pack && !!pack.transform && tiles === null);
 
   // The tile set of the layer on screen, per map, layer and pack: a new map or layer
   // drops the old answer at once, and a late answer for a map that is no longer live
@@ -573,7 +559,6 @@
     return whileCurrent((isCurrent) => {
       pack = null;
       packTried = false;
-      radarImg = null;
       if (!m) return;
       loadMapPack(m).then((p) => {
         if (!isCurrent()) return;
@@ -581,37 +566,6 @@
         packTried = true;
       });
     });
-  });
-
-  // The radar image of the current layer (only for a map without radar tiles).
-  $effect(() => {
-    const file = view.file;
-    const base = pack ? pack.base : '';
-    if (tiles !== null || !pack || !file) {
-      radarImg = null;
-      imgFailed = false;
-      return;
-    }
-    const img = new Image();
-    let live = true;
-    imgFailed = false; // a new attempt: the previous failure does not vouch for this one
-    img.src = `${base}/${file}`;
-    img
-      .decode()
-      .then(() => {
-        if (live) radarImg = img;
-      })
-      .catch(() => {
-        // A failed decode un-gates the draw (radarReady): the grid is this map's
-        // frame, and freezing on the previous map's pixels would be the worse bug.
-        if (live) {
-          radarImg = null;
-          imgFailed = true;
-        }
-      });
-    return () => {
-      live = false;
-    };
   });
 
   // The stage's box: the radar is sized to fit it (ResizeObserver, so the radar fills the panel).
@@ -1327,7 +1281,6 @@
     const c = canvas;
     const v = view;
     const zv = pz; // pan/zoom: the whole frame draws under it
-    const img = radarImg;
     const zs = shownZones.map(({ zone: z }) => ({ name: z.label || z.name, polygon: z.polygon }));
     // The selection's place in the DRAWN list (a zone filtered out of the band has its
     // selection cleared, so this is -1 exactly when nothing is selected).
@@ -1368,13 +1321,14 @@
     const fy = B.oy;
     const iw = fs * v.width;
     const ih = fs * v.height;
-    if (!set && img) ctx.drawImage(img, fx, fy, iw, ih);
-    else if (!set) {
-      ctx.fillStyle = '#1b1f2a';
-      ctx.fillRect(fx, fy, iw, ih);
-      ctx.strokeStyle = 'rgba(120,130,150,0.18)';
-      // The grid IS this map's frame: lines at image-px multiples of 64,
+    if (!set) {
+      // No picture: the plain backdrop in the map's frame. The grid stands in for the frame
+      // only where there is no transform at all (no pack): lines at image-px multiples of 64,
       // carried by the fit rect (contain: exactly the old backing-store grid).
+      fillNoPicture(ctx, fx, fy, iw, ih);
+    }
+    if (!set && (!pack || !pack.transform)) {
+      ctx.strokeStyle = 'rgba(120,130,150,0.18)';
       for (let g = 0; g <= v.width; g += 64) {
         const p = g * fs;
         ctx.beginPath();
@@ -1464,7 +1418,6 @@
     void canvas;
     void view;
     void pz;
-    void radarImg;
     void tiles;
     void tileTick;
     void backing;
@@ -1534,11 +1487,11 @@
     // radar size or the layers, which would map this pane's clicks through the old
     // transform. The pack effect reads packTick, so one bounded meta.json read per
     // extraction follows (one per source tried, stopping at the first that answers);
-    // radarImg reloads through its own effect (view.file + pack.base). Bumping the tick
+    // the tiles reload through their own effect (pack.base + the layer). Bumping the tick
     // from the other two events could not create or move the pack — it only cleared pack
-    // and radarImg (the note flashed, the view dropped to the world grid) and fetched
+    // and the tiles (the note flashed, the view dropped to the world grid) and fetched
     // meta.json plus the image back on every zone-set write. Clearing pack here alone
-    // would strand the radar, since that effect reads `map` — hence the tick, not a null.
+    // would strand the picture, since that effect reads `map` — hence the tick, not a null.
     const refreshAssets = () => {
       floorGen++;
       packTick++;
@@ -1728,9 +1681,9 @@
 
           <!-- Settled-and-null only (packTried): in flight the note stays
                away, so a set click that changes the map never flashes
-               "No radar for this map." while the read runs. -->
-          {#if !pack && packTried && loaded.map}
-            <p class="muted">{S.zoneEditor.noRadar}</p>
+               "No picture for this map." while the read runs. -->
+          {#if packTried && loaded.map && (!pack || noPicture)}
+            <p class="muted">{S.common.noPicture}</p>
           {/if}
           {#if layerList.length > 1}
             <div class="zs-layers" role="group" aria-label={S.zoneEditor.layerLabel}>

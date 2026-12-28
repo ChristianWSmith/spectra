@@ -130,7 +130,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
   // Bumped ONLY by the assets (extraction) listener: the pack files (meta.json,
-  // the radar image, the transform) are written by the in-app CS2 extractor and
+  // the tiles, the transform) are written by the in-app CS2 extractor and
   // announced through onAssetsChanged, so that is the one event that can create
   // a pack (both meta.json sources 404 before it) or move its transform, radar
   // size or layers. A card opened while "Read CS2 data" was still running used
@@ -241,14 +241,14 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     if (navTimer) clearTimeout(navTimer);
   });
 
-  // Whether the pack has a tile pyramid for the main level (radartiles.js): a map that
-  // has tiles draws them and is not "no radar", whatever its radar entry says.
-  // undefined while the answer is pending (no note meanwhile), null when it has none.
+  // Whether the pack has a tile pyramid for the main level (radartiles.js): THE answer to
+  // "does this map have a picture". undefined while the answer is pending (no note
+  // meanwhile), null when it has none (no picture: the view shows the plain backdrop).
   let mainTiles = $state(undefined);
   $effect(() => {
     const p = pack;
     mainTiles = undefined;
-    if (!p || p.meta.radar) return;
+    if (!p) return;
     let live = true;
     loadTileSet(p.base || '/maps/' + encodeURIComponent(map), 'default').then(
       (set) => {
@@ -268,13 +268,13 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     if (!map) return S.heatmaps.noMapName;
     if (!pack) return packTried ? S.fill(S.heatmaps.mapNotFound, { map }) : S.heatmaps.loadingMapPack;
     if (!pack.transform) return S.fill(S.heatmaps.mapNoTransform, { map });
-    if (!pack.meta.radar && mainTiles === null) return S.fill(S.heatmaps.mapNoRadar, { map });
+    if (mainTiles === null) return S.common.noPicture;
     return '';
   });
 
   // The pack's radar panels — makeTransform's ONE pack→layers reader
   // (lib/components/mapxform.js): default first, each with its world-Z
-  // band (zMin/zMax) and image file. Absent = single-floor pack.
+  // band (zMin/zMax). Absent = single-floor pack.
   const layers = $derived(
     pack && pack.transform && Array.isArray(pack.transform.layers) ? pack.transform.layers : [],
   );

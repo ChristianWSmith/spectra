@@ -894,7 +894,7 @@ await sleep();
 check('W: the list says it waits for running imports', ($('.arl')[0]?.textContent || '').includes('Waiting for running imports to finish'));
 emitRun({ active: true, waiting: '', fraction: 0.2, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'running', step: 'pack', fraction: 0.2, done: 0, total: 0 }] });
 await sleep();
-check('W: a running row names its step, not In progress', ($('.arl-state')[0]?.textContent || '') === 'Reading the radar picture' && !($('.arl')[0]?.textContent || '').includes('In progress'));
+check('W: a running row names its step, not In progress', ($('.arl-state')[0]?.textContent || '') === 'Reading map data' && !($('.arl')[0]?.textContent || '').includes('In progress'));
 check('W: no stray dash on the row progress', !($('.arl')[0]?.textContent || '').includes('—') && !($('.arl')[0]?.textContent || '').includes(' - '));
 key(panel(), 'Escape');
 await sleep();

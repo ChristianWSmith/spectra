@@ -49,23 +49,16 @@ import { loadIconManifest, preloadIcons } from './icons.js';
 
 export const EXPORT_SAMPLE_RATE = 48000;
 export const EXPORT_CHANNELS = 2;
-// The map edge trim: the share of each radar image's width and height trimmed
-// from every edge (drawRadarImage in renderer.js radarEdgeInset). Fixed for the
-// export, the single source of this value. It is the trim the export has always
-// used (0.3%, the extractor's edge band rounded up to whole source pixels).
-export const EXPORT_RADAR_EDGE_INSET = 0.003;
 // The stage background drawGrid paints (renderer.js): the colour under the radar.
 export const EXPORT_BACKDROP_COLOR = '#0a0d12';
 
 // The export's fixed renderer options (no setting): the radar backdrop is always
-// drawn (EXPORT_BACKDROP_COLOR, the stage colour under the map, which removes the
-// shimmer at the map edges), the edge trim is EXPORT_RADAR_EDGE_INSET, device edges
+// drawn (EXPORT_BACKDROP_COLOR, the stage colour under the map), device edges
 // stay rounded (renderer default) and resampling stays at the renderer default.
 export function exportRadarOptions() {
   // radarTilesExact: a frame draws only the tiles it awaited (renderer prepareFrame), never a
-  // coarser fallback. The edge trim and the backdrop apply to the radar images only; tiles are
-  // transparent outside the map, and the backdrop still sits under them.
-  return { radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR, radarTilesExact: true };
+  // coarser fallback. The backdrop sits under the tiles, which are transparent outside the map.
+  return { radarBackdrop: EXPORT_BACKDROP_COLOR, radarTilesExact: true };
 }
 
 // The frame height the export lays out at. Every export of this height or taller

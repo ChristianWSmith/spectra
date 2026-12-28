@@ -4,6 +4,8 @@
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
 export const common = {
+  // The one line every map view shows when the map has no picture (no tile pyramid).
+  noPicture: 'No picture for this map.',
   // the start-up notice after a session that ended during heavy work (CrashNotice.svelte)
   crashNoticeTitle: 'Spectra closed unexpectedly while reading CS2 data. It may have run out of memory.',
   crashNoticeAdvice: 'Close other programs or lower Parallel work under Settings, then try again.',
@@ -205,7 +207,7 @@ export const common = {
   runSecondsLeft: '{n} s', // duration pieces of the estimate
   runMinutesLeft: '{n} min',
   runHoursLeft: '{h} h {m} min',
-  runStepPack: 'Reading the radar picture', // the step of one map
+  runStepPack: 'Reading map data', // the step of one map (zones, sites, layout)
   runStepGeometry: 'Reading geometry',
   runStepFloors: 'Learning floors',
   runStepPlanning: 'Planning the picture',

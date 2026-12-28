@@ -59,7 +59,6 @@ export const zoneEditor = {
   copyTitle: 'Save a copy of this zone set as your own',
   readOnlyNote: 'This plugin set is read-only. Copy it to edit.',
   // Radar and drawing.
-  noRadar: 'No radar for this map. Zones are drawn on a plain grid.',
   layerLabel: 'Layer',
   pickSet: 'Choose or make a zone set to edit it.',
   drawHint: 'Click to add corners. Right-click closes it; Escape cancels.',

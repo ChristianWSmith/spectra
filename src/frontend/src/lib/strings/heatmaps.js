@@ -43,7 +43,6 @@ export const heatmaps = {
   // Builtin panel copy.
   mapNotFound: "map not found for {map} — overlay only, no map image",
   mapNoTransform: "map data for {map} has no transform — overlay only, no map image",
-  mapNoRadar: "map data for {map} has no map image — overlay only",
   zonesToggle: "Zones",
   zonesMissing: "no zone set is active for {map} — the radar and heatmap still work",
   zonesReextract: "zone outlines for {map} need the map pack re-extracted",

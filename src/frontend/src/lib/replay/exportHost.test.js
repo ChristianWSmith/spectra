@@ -36,8 +36,7 @@ const { rhoFor } = await import('./spatialgain.js');
 const DENSE_SIZES = ['fhd', 'qhd', 'uhd4k', 'uhd8k'].map((k) => EXPORT_RESOLUTIONS[k]);
 const { EXPORT_CARD_COLUMN_INSET } = await import('./exportCards.js');
 
-const { exportDropLayers, EXPORT_RADAR_EDGE_INSET } = await import('./exportHost.js');
-const { drawRadarImage } = await import('./renderer.js');
+const { exportDropLayers } = await import('./exportHost.js');
 
 const TICK_RATE = 64;
 
@@ -642,68 +641,14 @@ test('the icon loader is not run when the player cards are off', async () => {
   assert.equal(ran, false);
 });
 
-test('the export renderer trims the radar edge band; the live renderer options are unchanged', () => {
-  const o = exportRendererOptions({ width: 10, height: 20, clock: { now: () => 0 }, theme: null });
-  assert.equal(o.radarEdgeInset, EXPORT_RADAR_EDGE_INSET);
-  assert.ok(EXPORT_RADAR_EDGE_INSET > 0);
-});
-
-test('drawRadarImage with no inset draws the whole image into the rect, as before', () => {
-  const calls = [];
-  const target = { drawImage: (...a) => calls.push(a) };
-  const img = { naturalWidth: 2048, naturalHeight: 2048 };
-  drawRadarImage(target, img, 0, 10, 20, 512, 512);
-  assert.deepEqual(calls, [[img, 10, 20, 512, 512]]);
-});
-
-test('drawRadarImage with an inset samples the inner source and keeps the content in place', () => {
-  const calls = [];
-  const target = { drawImage: (...a) => calls.push(a) };
-  const img = { naturalWidth: 2048, naturalHeight: 2048 };
-  drawRadarImage(target, img, EXPORT_RADAR_EDGE_INSET, 10, 20, 512, 512);
-  const [[src, sx, sy, sw, sh, dx, dy, dw, dh]] = calls;
-  assert.equal(src, img);
-  // 0.3% of 2048 = 6.14, rounded up to 7 source px.
-  assert.deepEqual([sx, sy, sw, sh], [7, 7, 2034, 2034], 'the outer 7 source px are not sampled');
-  const k = 512 / 2048;
-  assert.equal(dx, 10 + 7 * k, 'the inner image lands where the same source pixel lands without the trim');
-  assert.equal(dy, 20 + 7 * k);
-  assert.equal(dw, 2034 * k);
-  assert.equal(dh, 2034 * k);
-});
-
-test('the radar edge trim covers the measured 6 px de_nuke band at the 2x asset, at any size', () => {
-  for (const side of [1024, 2048, 3072, 4096]) {
-    const calls = [];
-    const target = { drawImage: (...a) => calls.push(a) };
-    drawRadarImage(target, { naturalWidth: side, naturalHeight: side }, EXPORT_RADAR_EDGE_INSET, 0, 0, 100, 100);
-    const [[, sx]] = calls;
-    assert.ok(sx / side >= EXPORT_RADAR_EDGE_INSET, `trim ${sx}px of ${side}px`);
-  }
-  // The 2x asset's band is 6 px deep: the trim is deeper at 2048.
-  const calls = [];
-  drawRadarImage({ drawImage: (...a) => calls.push(a) }, { naturalWidth: 2048, naturalHeight: 2048 }, EXPORT_RADAR_EDGE_INSET, 0, 0, 100, 100);
-  assert.ok(calls[0][1] > 6);
-});
-
-test('drawRadarImage ignores an inset that would leave no image', () => {
-  const calls = [];
-  const target = { drawImage: (...a) => calls.push(a) };
-  drawRadarImage(target, { width: 6, height: 6 }, 0.5, 0, 0, 60, 60);
-  assert.deepEqual(calls, [[{ width: 6, height: 6 }, 0, 0, 60, 60]]);
-});
-
-// The export's radar options are fixed (no setting): the backdrop is always drawn
-// and the edge trim is the single EXPORT_RADAR_EDGE_INSET. Nothing else is sent.
-test('the export renderer options are the fixed radar options: edge trim 0.003 and the backdrop', () => {
+// The export's radar options are fixed (no setting): the backdrop is always drawn. Nothing else is sent.
+test('the export renderer options are the fixed radar options: the backdrop and exact tiles', () => {
   const clock = { now: () => 0 };
   const opts = exportRendererOptions({ width: 10, height: 20, clock, theme: null });
-  assert.deepEqual(Object.keys(opts).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'radarTilesExact', 'theme', 'viewport']);
-  assert.equal(EXPORT_RADAR_EDGE_INSET, 0.003);
-  assert.equal(opts.radarEdgeInset, 0.003);
+  assert.deepEqual(Object.keys(opts).sort(), ['clock', 'radarBackdrop', 'radarTilesExact', 'theme', 'viewport']);
   assert.equal(opts.radarBackdrop, '#0a0d12');
   assert.equal(EXPORT_BACKDROP_COLOR, '#0a0d12');
-  assert.deepEqual(exportRadarOptions(), { radarEdgeInset: 0.003, radarBackdrop: '#0a0d12', radarTilesExact: true });
+  assert.deepEqual(exportRadarOptions(), { radarBackdrop: '#0a0d12', radarTilesExact: true });
 });
 
 test('the sink receives latencyMode quality by default and realtime for Faster', async () => {
