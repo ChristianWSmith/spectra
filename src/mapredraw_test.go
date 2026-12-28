@@ -93,3 +93,12 @@ func TestRedrawMapsRefusedWhileAnExportRuns(t *testing.T) {
 		t.Error("the refused redraw left a run behind")
 	}
 }
+
+// TestRedrawFailureNamesTheMaps pins the outcome text: the maps by name, then that the old tiles stay.
+func TestRedrawFailureNamesTheMaps(t *testing.T) {
+	got := redrawFailureText([]string{"de_dust2", "de_nuke"})
+	want := "The tiles of de_dust2, de_nuke could not be redrawn. Their old tiles stay."
+	if got != want {
+		t.Errorf("text = %q", got)
+	}
+}

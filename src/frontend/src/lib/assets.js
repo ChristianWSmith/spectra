@@ -112,21 +112,6 @@ export function runDetail(snap) {
   return S.common.mapPackExtracting;
 }
 
-// extractAllAssets runs the ONE in-app extraction (extractAll: a single call,
-// the same steps the CLI runs) under the caller's busy gate. onProgress
-// receives the overall read as a snapshot ({value, detail}) on
-// the start, on every payload, and once more with null when the call ends
-// (success, failure or rejection), so both surfaces render one value from one
-// place and clear it the same way. Every step is reported even when an
-// earlier one fails, and a rejected call fails every step with its error.
-// Resolves with:
-//   msg    — "CS2 data read." ("" when
-//            nothing succeeded or any kind failed: the run is all-or-nothing), and
-//   notes  — non-failing findings from the map steps (may be empty),
-//   error  — the aggregated failure text ("" when every kind succeeded),
-//            or "Nothing extracted." when no kind reported anything.
-// The caller owns the busy flag, the post-run refreshes and the screen's
-// rules — this function only runs the call and aggregates.
 // redrawAllMaps runs the Redraw maps action: the same run listing as a read (the rows, the label, the
 // progress of the work pill), then the cached radar tiles are dropped so the maps show the new ones.
 // Resolves to the run's error text ('' on success); a failed map keeps its old tiles (Go).
@@ -167,6 +152,21 @@ export async function redrawAllMaps({ dir = '', onProgress = () => {} } = {}) {
   return runError;
 }
 
+// extractAllAssets runs the ONE in-app extraction (extractAll: a single call,
+// the same steps the CLI runs) under the caller's busy gate. onProgress
+// receives the overall read as a snapshot ({value, detail}) on
+// the start, on every payload, and once more with null when the call ends
+// (success, failure or rejection), so both surfaces render one value from one
+// place and clear it the same way. Every step is reported even when an
+// earlier one fails, and a rejected call fails every step with its error.
+// Resolves with:
+//   msg    — "CS2 data read." ("" when
+//            nothing succeeded or any kind failed: the run is all-or-nothing), and
+//   notes  — non-failing findings from the map steps (may be empty),
+//   error  — the aggregated failure text ("" when every kind succeeded),
+//            or "Nothing extracted." when no kind reported anything.
+// The caller owns the busy flag, the post-run refreshes and the screen's
+// rules — this function only runs the call and aggregates.
 export async function extractAllAssets({ dir = '', onProgress = () => {} } = {}) {
   const label = createRunLabel();
   // The Go run state (null before the run is announced): the overall value and the rows.

@@ -524,9 +524,6 @@ func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
 	return probeMapChoices(s.resolveCS2Dir(cs2Dir), known, s.kvs)
 }
 
-// SetMapsSelected records whether each named map is selected for future reads.
-// It saves at once and changes no data: the next read (ExtractAll or the CLI)
-// applies it. Turning a map off keeps its extracted data.
 // TileDetail is the detail the map tiles are drawn in (a key of the export resolutions) — the stored
 // choice, read with mapTileDetailPref.
 func (s *MapPackService) TileDetail() string {
@@ -540,6 +537,9 @@ func (s *MapPackService) SetTileDetail(key string) error {
 	return s.kvs.Set(prefsMapTileDetailKey, mappack.NormalizeTileDetail(key))
 }
 
+// SetMapsSelected records whether each named map is selected for future reads.
+// It saves at once and changes no data: the next read (ExtractAll or the CLI)
+// applies it. Turning a map off keeps its extracted data.
 func (s *MapPackService) SetMapsSelected(cs2Dir string, names []string, selected bool) error {
 	return setMapsSelected(s.resolveCS2Dir(cs2Dir), names, selected, s.kvs)
 }

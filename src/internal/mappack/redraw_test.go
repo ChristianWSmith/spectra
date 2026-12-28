@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
 )
 
@@ -183,10 +185,10 @@ func TestRedrawTilesDrawsOnlyTheDifferingMaps(t *testing.T) {
 	before := snapshotTree(t, atDetail)
 
 	var events []MapEvent
-	notes := RedrawTiles("unused", outDir, []string{"de_same", "de_other"},
+	failed := RedrawTiles("unused", outDir, []string{"de_same", "de_other"},
 		WithTileDetail("uhd8k"), WithMapEvents(func(ev MapEvent) { events = append(events, ev) }))
-	if len(notes) != 0 {
-		t.Errorf("notes %v, want none", notes)
+	if len(failed) != 0 {
+		t.Errorf("failed %v, want none", failed)
 	}
 	if after := snapshotTree(t, atDetail); !reflect.DeepEqual(before, after) {
 		t.Error("a map already at the chosen detail was touched")
@@ -203,5 +205,120 @@ func TestRedrawTilesDrawsOnlyTheDifferingMaps(t *testing.T) {
 	}
 	if len(kinds) < 3 || kinds[0] != MapEventQueued || kinds[len(kinds)-1] != MapEventFinished {
 		t.Errorf("event kinds %v, want queued, steps, finished", kinds)
+	}
+}
+
+// TestRecoverTileSwapAfterACrash pins the repair of a swap a crash interrupted: old tiles with no tiles
+// go back; new tiles with the old set beside them drop the old set; the new tiles are left alone.
+func TestRecoverTileSwapAfterACrash(t *testing.T) {
+	onlyOld := t.TempDir()
+	writeOldTiles(t, onlyOld, 1.40)
+	if err := os.Rename(filepath.Join(onlyOld, tilesDirName), filepath.Join(onlyOld, tilesOldDir)); err != nil {
+		t.Fatal(err)
+	}
+	RecoverTileSwap(onlyOld)
+	if !TileDetailDiffers(onlyOld, 0.35) {
+		t.Error("the old tiles did not come back after the crash")
+	}
+	if _, err := os.Stat(filepath.Join(onlyOld, tilesOldDir)); err == nil {
+		t.Error("tiles.old left behind after the restore")
+	}
+
+	both := t.TempDir()
+	writeOldTiles(t, both, 1.40)
+	if err := os.Rename(filepath.Join(both, tilesDirName), filepath.Join(both, tilesOldDir)); err != nil {
+		t.Fatal(err)
+	}
+	writeOldTiles(t, both, 0.35)
+	RecoverTileSwap(both)
+	if _, err := os.Stat(filepath.Join(both, tilesOldDir)); err == nil {
+		t.Error("tiles.old kept beside the new tiles")
+	}
+	if TileDetailDiffers(both, 0.35) {
+		t.Error("the new tiles were touched by the repair")
+	}
+}
+
+// TestRedrawPanicGivesTheTokenBack pins the heavy token on a panic: a map whose work panics (here its
+// event sink) is that map's failure, its token is given back, and the next acquire goes through.
+func TestRedrawPanicGivesTheTokenBack(t *testing.T) {
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
+		return &recordingTiles{secs: []string{"default"}, level: uppLevel{}}, nil
+	})
+	outDir := t.TempDir()
+	writeOldTiles(t, filepath.Join(outDir, "de_boom"), 1.40)
+	b := budget.New(1)
+	b.SetHeadroom(0)
+	failed := RedrawTiles("unused", outDir, []string{"de_boom"}, WithTileDetail("uhd8k"), WithBudget(b), WithMapEvents(func(ev MapEvent) {
+		if ev.Kind == MapEventStep && ev.Step == MapStepPlanning {
+			panic("sink failed")
+		}
+	}))
+	if len(failed) != 1 || failed[0] != "de_boom" {
+		t.Errorf("failed = %v, want [de_boom]", failed)
+	}
+	got := make(chan struct{})
+	go func() {
+		h := b.AcquireHeavyNamed(HeavyKindMapDrawing, "next")
+		h.Release()
+		close(got)
+	}()
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the token of the panicking map was not given back")
+	}
+}
+
+// gateLevel draws one block (reporting the growth at its first block) and then waits for release before it
+// returns; started is closed when its drawing begins.
+type gateLevel struct {
+	started, grown chan struct{}
+	release        chan struct{}
+}
+
+func (g gateLevel) WriteSet(ctx context.Context, dir string, upp float64, progress radartiles.Progress) (*radartiles.Index, error) {
+	close(g.started)
+	progress(1, 3) // the first drawn block: the growth is reported
+	close(g.grown)
+	<-g.release
+	return nil, errors.New("gate closed")
+}
+
+// TestRedrawMapsRunInParallelAfterGrowth pins the parallel run: the second map starts once the first one
+// has reported its growth, while the first still draws; the heavy growth is one at a time.
+func TestRedrawMapsRunInParallelAfterGrowth(t *testing.T) {
+	first := gateLevel{started: make(chan struct{}), grown: make(chan struct{}), release: make(chan struct{})}
+	second := gateLevel{started: make(chan struct{}), grown: make(chan struct{}), release: make(chan struct{})}
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
+		lv := second
+		if mapName == "de_a" {
+			lv = first
+		}
+		return &recordingTiles{secs: []string{"default"}, level: lv}, nil
+	})
+	outDir := t.TempDir()
+	writeOldTiles(t, filepath.Join(outDir, "de_a"), 1.40)
+	writeOldTiles(t, filepath.Join(outDir, "de_b"), 1.40)
+	b := budget.New(2)
+	b.SetHeadroom(0)
+	done := make(chan []string)
+	go func() {
+		done <- RedrawTiles("unused", outDir, []string{"de_a", "de_b"}, WithTileDetail("uhd8k"), WithBudget(b))
+	}()
+	select {
+	case <-first.grown:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first map never reported its growth")
+	}
+	select {
+	case <-second.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second map did not start after the first reported its growth")
+	}
+	close(first.release)
+	close(second.release)
+	if failed := <-done; len(failed) != 2 {
+		t.Errorf("failed = %v, want both gated maps to end failed", failed)
 	}
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -18,7 +20,9 @@ func (s *MapPackService) MapsToRedraw() []string {
 	upp := mappack.TileDetailUpp(s.TileDetail())
 	var out []string
 	for _, m := range rememberedMaps(data.MapsDir(), data.RenderGeometryDir()) {
-		if mappack.TileDetailDiffers(filepath.Join(data.MapsDir(), m), upp) {
+		dir := filepath.Join(data.MapsDir(), m)
+		mappack.RecoverTileSwap(dir) // a crash in a swap is finished or undone before the map is judged
+		if mappack.TileDetailDiffers(dir, upp) {
 			out = append(out, m)
 		}
 	}
@@ -43,6 +47,7 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 	if run == nil {
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
+	var failed []string
 	func() {
 		defer s.endRun(run)
 		s.holdImports(run)
@@ -50,7 +55,7 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 		defer tuneExtractionGC()()
 		n := len(maps)
 		run.family(assetFamilyMapPacks, assetStageExtract, 0, n)
-		mappack.RedrawTiles(cs2Dir, data.MapsDir(), maps,
+		failed = mappack.RedrawTiles(cs2Dir, data.MapsDir(), maps,
 			mappack.WithTileDetail(s.TileDetail()),
 			mappack.WithBudget(s.budget),
 			mappack.WithMapEvents(run.mapEvent),
@@ -59,7 +64,17 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 			}))
 		run.family(assetFamilyMapPacks, assetStageExtract, n, n)
 	}()
-	return ExtractAllOutcome{CS2Dir: cs2Dir}
+	out := ExtractAllOutcome{CS2Dir: cs2Dir}
+	if len(failed) > 0 {
+		out.Error = redrawFailureText(failed)
+	}
+	return out
+}
+
+// redrawFailureText is the outcome a user reads after a redraw in which some maps failed: the maps by name,
+// first, then what stays. The detail of each failure is in the map's row.
+func redrawFailureText(maps []string) string {
+	return fmt.Sprintf("The tiles of %s could not be redrawn. Their old tiles stay.", strings.Join(maps, ", "))
 }
 
 // TileDetailNote is the detail a map's loaded tiles are drawn in, when the export resolution (a key of

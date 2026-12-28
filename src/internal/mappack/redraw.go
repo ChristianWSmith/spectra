@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
 )
@@ -50,6 +51,7 @@ func TileDetailDiffers(mapDir string, upp float64) bool {
 // tiles as they were (and writes no tiles.unavailable over them). The returned note (empty on success)
 // names the map and the reason for the run's notes.
 func RedrawMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp float64, progress func(frac float64)) string {
+	RecoverTileSwap(mapDir)
 	staged := filepath.Join(mapDir, redrawStagingDir)
 	_ = os.RemoveAll(staged)
 	defer func() { _ = os.RemoveAll(staged) }()
@@ -94,12 +96,14 @@ func swapTiles(staged, mapDir string) error {
 
 // RedrawTiles redraws the radar tiles of the maps in outDir (each <outDir>/<map>, a pack folder) at the
 // detail of opts (WithTileDetail), for the maps whose tiles are drawn at another detail. Maps already at
-// that detail are not touched. The maps are drawn one after the other, each under ONE heavy token
-// (budget.AcquireHeavy, its growth reported at the first drawn block of its last section, as an
-// extraction does). The events go to WithMapEvents and the tile part's progress to WithPartProgress.
-// It returns the notes of the maps not redrawn (their old tiles stay). extractMu is held, so no
-// extractor runs beside it.
-func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) []string {
+// that detail are not touched. The maps are drawn in parallel, as the extraction's map jobs are (poolSize
+// workers), each under ONE heavy token named for its map (budget.AcquireHeavyNamed). Its memory growth is
+// reported at the first drawn block of its last section, and the token is given back on every path: a
+// panic in a map's own work is that map's failure, and the run goes on. The events go to WithMapEvents
+// (serialized) and the tile part's progress to WithPartProgress (serialized, monotone). It returns the
+// maps not redrawn, in the order of maps; their old tiles stay, and each one's Finished event carries
+// Err (the row shows as failed) and the detail as Note. extractMu is held, so no extractor runs beside it.
+func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) (failed []string) {
 	extractMu.Lock()
 	defer extractMu.Unlock()
 	var cfg extractConfig
@@ -115,15 +119,21 @@ func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) []
 			jobs = append(jobs, m)
 		}
 	}
+	// mu serializes the events and the progress: the map jobs report from their own goroutines.
+	var mu sync.Mutex
+	done := 0
+	total := TileWeight(cfg.tileUpp) * len(jobs)
 	emit := func(ev MapEvent) {
+		mu.Lock()
+		defer mu.Unlock()
 		if cfg.mapEvent != nil {
 			cfg.mapEvent(ev)
 		}
 	}
-	tilesW := TileWeight(cfg.tileUpp)
-	total := tilesW * len(jobs)
-	done := 0
-	partProgress := func() {
+	tick := func(weight int) {
+		mu.Lock()
+		defer mu.Unlock()
+		done += weight
 		if cfg.partProgress != nil {
 			cfg.partProgress(done, total)
 		}
@@ -131,34 +141,57 @@ func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) []
 	for _, m := range jobs {
 		emit(MapEvent{Map: m, Kind: MapEventQueued, Parts: []string{MapPartTiles}, TileUpp: cfg.tileUpp})
 	}
-	partProgress()
-	var notes []string
-	for _, m := range jobs {
-		heavy := cfg.budget.AcquireHeavy(HeavyKindMapDrawing)
+	tick(0)
+	notes := make([]string, len(jobs))
+	runJobs(poolSize(), len(jobs), func(i int) {
+		notes[i] = redrawOne(cfg, cs2Dir, outDir, jobs[i], emit, tick)
+	})
+	for i, m := range jobs {
+		if notes[i] != "" {
+			failed = append(failed, m)
+		}
+	}
+	return failed
+}
+
+// redrawFailedText is the first line a user reads of a map that was not redrawn.
+const redrawFailedText = "The tiles could not be redrawn. The old tiles stay."
+
+// redrawOne draws one map of RedrawTiles under its own heavy token and reports its events. It returns the
+// map's note (” on success). The token is given back by a deferred release inside the work's own func, so
+// a panic in the work gives it back too, and the panic is this map's failure.
+func redrawOne(cfg extractConfig, cs2Dir, outDir, m string, emit func(MapEvent), tick func(int)) (note string) {
+	tilesW := TileWeight(cfg.tileUpp)
+	ticked := 0
+	func() {
+		heavy := cfg.budget.AcquireHeavyNamed(HeavyKindMapDrawing, m)
+		defer heavy.Release()
+		defer func() {
+			doneGrowing(heavy) // the growth ends with the work, however it ends
+			if r := recover(); r != nil {
+				note = fmt.Sprintf("%s: redraw failed: %v", m, r)
+			}
+		}()
 		emit(MapEvent{Map: m, Kind: MapEventStep, Step: MapStepPlanning})
-		ticked := 0
 		progress := func(frac float64) {
 			if t := int(float64(tilesW) * frac); t > ticked {
-				done += t - ticked
+				tick(t - ticked)
 				ticked = t
-				partProgress()
 			}
 		}
 		ctx := withTileStages(context.Background(), func(stage string, frac float64, d, n int) {
 			emit(MapEvent{Map: m, Kind: MapEventStep, Step: stage, Fraction: frac, Done: d, Total: n})
 		})
 		ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
-		note := RedrawMapTiles(ctx, cs2Dir, m, filepath.Join(outDir, m), cfg.tileUpp, progress)
-		doneGrowing(heavy)
-		heavy.Release()
-		done += tilesW - ticked
-		partProgress()
-		emit(MapEvent{Map: m, Kind: MapEventFinished, Note: note})
-		if note != "" {
-			notes = append(notes, note)
-		}
+		note = RedrawMapTiles(ctx, cs2Dir, m, filepath.Join(outDir, m), cfg.tileUpp, progress)
+	}()
+	tick(tilesW - ticked)
+	ev := MapEvent{Map: m, Kind: MapEventFinished, Note: note}
+	if note != "" {
+		ev.Err = redrawFailedText
 	}
-	return notes
+	emit(ev)
+	return note
 }
 
 // TilesUpp reads the detail a map's tiles are drawn at: the Upp of its first readable section index. ok is
@@ -199,4 +232,20 @@ func TileDetailKeyOf(upp float64) (string, bool) {
 func TileDetailFiner(key string, upp float64) bool {
 	v, ok := tileDetails[key]
 	return ok && v < upp-1e-9
+}
+
+// RecoverTileSwap finishes or undoes a swap that a crash interrupted (swapTiles moves the old tiles aside
+// before the new ones come in). With tiles.old and no tiles, the old tiles go back; with both, the new
+// tiles are in and the old ones are removed. Nothing to do otherwise.
+func RecoverTileSwap(mapDir string) {
+	cur := filepath.Join(mapDir, tilesDirName)
+	old := filepath.Join(mapDir, tilesOldDir)
+	if _, err := os.Stat(old); err != nil {
+		return
+	}
+	if _, err := os.Stat(cur); err != nil {
+		_ = os.Rename(old, cur)
+		return
+	}
+	_ = os.RemoveAll(old)
 }
