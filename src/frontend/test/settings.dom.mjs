@@ -1692,6 +1692,110 @@ console.log('O. high-res radar: the Appearance row is On by default, a change is
   inst = mount(mod.default, { target: document.createElement('div'), props: { openDocs: () => {} } });
 }
 
+console.log('P. CS2 data archive on the card: Export data and Import data (cancel, success, failure, refusal; export off without complete data)');
+{
+  const cs2Card = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'CS2 data');
+  const cardBtn = (label) => [...(cs2Card()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
+  const callsOf = (m) => bindings.calls.filter((c) => c.method === m).map((c) => c.args[0]);
+  let chosenArchive = '';
+  let exportAnswer = null;
+  let importAnswer = null;
+  bindings.MapPackService.CS2DataDefaultName = () => Promise.resolve('spectra-cs2-data-2026-12-28.zip');
+  bindings.MapPackService.ChooseCS2DataFile = () => {
+    bindings.calls.push({ method: 'ChooseCS2DataFile', args: [] });
+    return Promise.resolve(chosenArchive);
+  };
+  bindings.MapPackService.ExportCS2Data = (dest) => {
+    bindings.calls.push({ method: 'ExportCS2Data', args: [dest] });
+    return Promise.resolve(exportAnswer);
+  };
+  bindings.MapPackService.ImportCS2Data = (src) => {
+    bindings.calls.push({ method: 'ImportCS2Data', args: [src] });
+    return Promise.resolve(importAnswer);
+  };
+  unmount(inst);
+  const pRoot = document.createElement('div');
+  document.body.appendChild(pRoot);
+  mpStatusMock = { found: true, path: '/cs2', manual: false, maps: ['de_mirage'], shapes: true, packs: true, icons: true, sounds: true, weapons: true };
+  let pInst = mount(mod.default, { target: pRoot, props: { openDocs: () => {} } });
+  await sleep(150);
+  check('P: Export data and Import data sit on the CS2 data card', !!cardBtn('Export data') && !!cardBtn('Import data'));
+  check('P: Export is on with complete data', !!cardBtn('Export data') && !cardBtn('Export data').disabled);
+
+  saveFileResult = '';
+  const saves = callsOf('SaveFile').length;
+  cardBtn('Export data').click();
+  await sleep(60);
+  check('P: export cancel asks for a file and writes nothing', callsOf('SaveFile').length === saves + 1 && callsOf('ExportCS2Data').length === 0, JSON.stringify(callsOf('ExportCS2Data')));
+  check('P: export cancel says nothing', !cs2Card()?.querySelector('[role="status"]') && !cs2Card()?.querySelector('[role="alert"]'));
+
+  saveFileResult = '/out/spectra-cs2-data.zip';
+  exportAnswer = { path: '/out/spectra-cs2-data.zip', maps: ['de_mirage', 'de_nuke'], files: 12, bytes: 5 * 1024 * 1024, error: '' };
+  cardBtn('Export data').click();
+  await sleep(60);
+  check('P: export success saves to the chosen path', JSON.stringify(callsOf('ExportCS2Data')) === '["/out/spectra-cs2-data.zip"]', JSON.stringify(callsOf('ExportCS2Data')));
+  const doneLine = cs2Card()?.querySelector('[role="status"]')?.textContent || '';
+  check('P: export success says where the zip was saved, its maps and its size', doneLine.includes('/out/spectra-cs2-data.zip') && doneLine.includes('2 maps') && doneLine.includes('5.0 MB'), doneLine);
+
+  exportAnswer = { path: '/out/x.zip', maps: [], files: 0, bytes: 0, error: 'The CS2 data could not be exported: disk full' };
+  cardBtn('Export data').click();
+  await sleep(60);
+  const expErr = cs2Card()?.querySelector('[role="alert"]');
+  check('P: export failure shows its message', (expErr?.textContent || '').includes('disk full'), expErr?.textContent || '');
+  const dismissExp = expErr?.querySelector('button[aria-label="Dismiss error"]');
+  check('P: the error can be dismissed', !!dismissExp);
+  dismissExp?.click();
+  await sleep(20);
+  check('P: dismissing clears it', !cs2Card()?.querySelector('[role="alert"]'));
+
+  chosenArchive = '';
+  cardBtn('Import data').click();
+  await sleep(60);
+  check('P: import cancel reads nothing', callsOf('ImportCS2Data').length === 0 && callsOf('ChooseCS2DataFile').length >= 1);
+
+  chosenArchive = '/in/spectra-cs2-data.zip';
+  importAnswer = { path: '/in/spectra-cs2-data.zip', maps: ['de_mirage'], files: 9, rulesChanged: false, geometryChanged: false, error: '' };
+  cardBtn('Import data').click();
+  await sleep(60);
+  check('P: import success reads the chosen archive', JSON.stringify(callsOf('ImportCS2Data')) === '["/in/spectra-cs2-data.zip"]', JSON.stringify(callsOf('ImportCS2Data')));
+  const impDone = cs2Card()?.querySelector('[role="status"]')?.textContent || '';
+  check('P: import success says how many maps came in', impDone.includes('Imported 1 map from spectra-cs2-data.zip'), impDone);
+
+  importAnswer = { path: '/in/x.zip', maps: [], files: 0, rulesChanged: false, geometryChanged: false, error: 'A read is running, so nothing was imported.' };
+  cardBtn('Import data').click();
+  await sleep(60);
+  check('P: a refused import shows the refusal', (cs2Card()?.querySelector('[role="alert"]')?.textContent || '').includes('A read is running'));
+  check('P: the buttons are free again after a refusal', !!cardBtn('Import data') && !cardBtn('Import data').disabled && !cardBtn('Export data').disabled);
+
+  unmount(pInst);
+  mpStatusMock = { found: false, path: '', manual: false, maps: [] };
+  const pRoot2 = document.createElement('div');
+  document.body.appendChild(pRoot2);
+  pInst = mount(mod.default, { target: pRoot2, props: { openDocs: () => {} } });
+  await sleep(150);
+  check('P: Export is off while there is no complete data', !!cardBtn('Export data') && cardBtn('Export data').disabled);
+  check('P: Import stays on without CS2 (it is the way to get the data here)', !!cardBtn('Import data') && !cardBtn('Import data').disabled);
+  unmount(pInst);
+  inst = mount(mod.default, { target: document.createElement('div'), props: { openDocs: () => {} } });
+}
+
+console.log('P2. an import that failed after its promote resets what a read resets; a refused one resets nothing');
+{
+  const services = await import(fileURL('src/lib/services.js'));
+  let changedCalls = 0;
+  const offChanged = services.onAssetsChanged(() => changedCalls++);
+  bindings.MapPackService.ImportCS2Data = () =>
+    Promise.resolve({ path: '/in/a.zip', maps: [], files: 0, changed: true, rulesChanged: false, geometryChanged: false, error: 'the database step failed' });
+  const failed = await services.importCS2Data('/in/a.zip');
+  check('P2: the failed import still reports its error', failed.error === 'the database step failed', String(failed.error));
+  check('P2: a failed import past the promote runs the reset (assets changed once)', changedCalls === 1, String(changedCalls));
+  bindings.MapPackService.ImportCS2Data = () =>
+    Promise.resolve({ path: '/in/b.zip', maps: [], files: 0, changed: false, rulesChanged: false, geometryChanged: false, error: 'A read is running, so nothing was imported.' });
+  await services.importCS2Data('/in/b.zip');
+  check('P2: a refused import (changed false) runs no reset', changedCalls === 1, String(changedCalls));
+  offChanged();
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmount();
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

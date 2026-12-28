@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
@@ -87,7 +89,7 @@ func TestAssetRunFailedMapIsFirstAndVisibleAtOnce(t *testing.T) {
 	}
 }
 
-func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
+func TestAssetRunOrdersDoneThenRunningThenQueued(t *testing.T) {
 	r := newAssetRunKind(nil, false)
 	queueMap(r, "a", mappack.MapPartPack)
 	queueMap(r, "b", mappack.MapPartPack)
@@ -98,8 +100,8 @@ func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
 	for _, it := range s.Items {
 		order = append(order, it.State)
 	}
-	// Running b first, then the queued rows, then done a.
-	if order[0] != runRunning || order[len(order)-1] != runDone {
+	// Done a first (finished rows come before the running ones), then running b, then the queued rows.
+	if order[0] != runDone || order[1] != runRunning || order[2] != runQueued {
 		t.Fatalf("row states in order = %v", order)
 	}
 }
@@ -308,5 +310,213 @@ func TestAssetRunSnapshotsCarryOrder(t *testing.T) {
 			t.Fatalf("snapshot %d has seq %d, not above %d", i, s.Seq, prev)
 		}
 		prev = s.Seq
+	}
+}
+
+// rowIDs is the run's rows in the list's order.
+func rowIDs(t *testing.T, r *assetRun) []string {
+	t.Helper()
+	s := r.snapshot()
+	if s == nil {
+		t.Fatal("the run reads as no run")
+	}
+	ids := make([]string, 0, len(s.Items))
+	for _, it := range s.Items {
+		ids = append(ids, it.ID)
+	}
+	return ids
+}
+
+func wantRowIDs(t *testing.T, step string, got, want []string) {
+	t.Helper()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("%s: row order = %v, want %v", step, got, want)
+	}
+}
+
+// The list is: failed rows in the order they failed, done rows in the order they finished, running rows
+// the one that started last first, waiting rows in their order with the install row last, then the rows
+// a failed run never started. Two rows that finish out of their start order keep the finish order.
+func TestAssetRunRowOrderFollowsStartAndFinish(t *testing.T) {
+	r := newAssetRunKind(nil, false)
+	queueMap(r, "a", mappack.MapPartPack)
+	queueMap(r, "b", mappack.MapPartPack)
+	queueMap(r, "c", mappack.MapPartPack)
+	wantRowIDs(t, "queued", rowIDs(t, r), []string{"icons", "sounds", "weapons", "map:a", "map:b", "map:c", "promote"})
+
+	// a starts, then b: b started last, so it is on top of the running rows.
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "b", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	wantRowIDs(t, "two running", rowIDs(t, r), []string{"map:b", "map:a", "icons", "sounds", "weapons", "map:c", "promote"})
+
+	// b finishes first, then a: the done rows keep their finish order, not their start order.
+	r.mapEvent(mappack.MapEvent{Map: "b", Kind: mappack.MapEventFinished})
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventFinished})
+	wantRowIDs(t, "b then a finished", rowIDs(t, r), []string{"map:b", "map:a", "icons", "sounds", "weapons", "map:c", "promote"})
+
+	// c fails: failed rows stay on top, ahead of the done ones.
+	r.mapEvent(mappack.MapEvent{Map: "c", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "c", Kind: mappack.MapEventFinished, Err: "boom"})
+	wantRowIDs(t, "c failed", rowIDs(t, r), []string{"map:c", "map:b", "map:a", "icons", "sounds", "weapons", "promote"})
+
+	// The install row starts and the steps finish; the install row finishes last and stays last.
+	r.family(assetFamilyPromote, "", 0, 1)
+	wantRowIDs(t, "install running", rowIDs(t, r), []string{"map:c", "map:b", "map:a", "promote", "icons", "sounds", "weapons"})
+	r.finishRow(runKindIcons, "")
+	r.finishRow(runKindSounds, "")
+	r.finishRow(runKindWeapons, "")
+	r.family(assetFamilyPromote, "", 1, 1)
+	wantRowIDs(t, "all done", rowIDs(t, r), []string{"map:c", "map:b", "map:a", "icons", "sounds", "weapons", "promote"})
+}
+
+// A row that never started because the run ended sits after the waiting rows, and install stays last of
+// the waiting rows even when it was queued first.
+func TestAssetRunNotStartedRowsFollowWaitingRows(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRunKind(rec.emit, false)
+	queueMap(r, "a", mappack.MapPartPack)
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventFinished, Err: "boom"})
+	queueMap(r, "b", mappack.MapPartPack)
+	r.finish()
+	last := rec.snaps[len(rec.snaps)-1]
+	var got []string
+	for _, it := range last.Items {
+		got = append(got, it.ID)
+	}
+	wantRowIDs(t, "run ended", got, []string{"map:a", "icons", "sounds", "weapons", "promote", "map:b"})
+	if rowOf(t, last, "map:b").State != runSkipped || rowOf(t, last, runKindPromote).State != runSkipped {
+		t.Fatalf("the rows that never started read skipped: %+v", last.Items)
+	}
+}
+
+// The snapshot names the run's kind, so the page decides what a run shows from Go, not by guessing: a
+// read is the default, and the render, import and export runs carry their own kind.
+func TestAssetRunSnapshotCarriesItsKind(t *testing.T) {
+	if got := newAssetRunKind(nil, false).snapshot().Kind; got != assetKindRead {
+		t.Fatalf("a read's snapshot kind = %q", got)
+	}
+	for _, kind := range []string{assetKindRender, assetKindImport, assetKindExport} {
+		r := newAssetRunKind(nil, true)
+		r.kind = kind
+		if got := r.snapshot().Kind; got != kind {
+			t.Fatalf("snapshot kind = %q, want %q", got, kind)
+		}
+	}
+}
+
+// The overall bar stays under full while the install row runs: 0.99 at most, however many map rows are
+// done. The install's stages move its row, and the bar reads 100 only when the install row is done.
+func TestOverallBarStaysShortOfFullUntilTheInstallEnds(t *testing.T) {
+	r := newAssetRunKind(nil, false)
+	r.family(assetFamilyMapPacks, assetStagePart, 1000, 1000)
+	r.family(assetFamilyIcons, assetStageExtract, 1, 1)
+	r.family(assetFamilySounds, assetStageExtract, 1, 1)
+	r.family(assetFamilyWeapons, assetStageExtract, 1, 1)
+	r.family(assetFamilyPromote, assetStagePromote, 0, 4)
+	if last := r.snapshot(); last.Fraction > overallInstallCap {
+		t.Fatalf("bar = %v while the install runs, want at most %v", last.Fraction, overallInstallCap)
+	}
+	r.family(assetFamilyPromote, assetStagePromote, 2, 4)
+	if last := r.snapshot(); last.Fraction > overallInstallCap {
+		t.Fatalf("bar = %v mid-install, want at most %v", last.Fraction, overallInstallCap)
+	}
+	for _, it := range r.snapshot().Items {
+		if it.ID == runKindPromote && (it.State != runRunning || it.Fraction != 0.5) {
+			t.Fatalf("install row = %+v, want running at half", it)
+		}
+	}
+	r.family(assetFamilyPromote, assetStagePromote, 4, 4)
+	if last := r.snapshot(); last.Fraction != 1 {
+		t.Fatalf("bar = %v after the install, want 1", last.Fraction)
+	}
+}
+
+// runStepsThroughEnding drives the real read sequence (runCS2ExtractionEnding) into a run and returns it.
+// failIcons makes the icons step return an error; inSounds runs inside the sounds step (after icons has
+// returned, before sounds ends).
+func runStepsThroughEnding(t *testing.T, f runFixture, failIcons bool, inSounds func(r *assetRun)) *assetRun {
+	t.Helper()
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	installRunFixture(t, f)
+	if failIcons {
+		prevIcons := extractIcons
+		extractIcons = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
+			return nil, nil, fmt.Errorf("icons: boom")
+		}
+		t.Cleanup(func() { extractIcons = prevIcons })
+	}
+	r := newAssetRunKind(nil, false)
+	if inSounds != nil {
+		prev := extractSounds
+		extractSounds = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
+			inSounds(r)
+			return prev(cs2Dir, outDir, opts...)
+		}
+		t.Cleanup(func() { extractSounds = prev })
+	}
+	st := openGateStore(t)
+	progress := func(family, stage string, done, total int) { r.family(family, stage, done, total) }
+	rep := runCS2ExtractionEnding("/fake/cs2", runSelection, progress, nil, st, nil, r.mapEvent, r.stepEnded)
+	steps := map[string]extractStep{}
+	for _, s := range rep.Steps {
+		steps[s.Name] = s
+	}
+	r.settle(steps, rep.PromoteError)
+	return r
+}
+
+// doneRowIDs lists the ended rows in the order they ended (the snapshot's order for done rows).
+func doneRowIDs(r *assetRun) []string {
+	var ids []string
+	for _, it := range r.snapshot().Items {
+		if it.State == runDone || it.State == runFailed {
+			ids = append(ids, it.ID)
+		}
+	}
+	return ids
+}
+
+// A finished read's rows end in the order the steps really ended: icons, sounds, weapons, and the install
+// last. (The fixture emits no map events, so the map rows are not in this list.) Icons is done while the sounds step still runs.
+func TestReadRowsEndInStepOrderWithInstallLast(t *testing.T) {
+	var iconsWhileSounds string
+	r := runStepsThroughEnding(t, runFixture{pack: runPack(runMap), weapons: runWeapons()}, false, func(r *assetRun) {
+		if it := r.byID[runKindIcons]; it != nil {
+			iconsWhileSounds = it.State
+		}
+	})
+	if iconsWhileSounds != runDone {
+		t.Errorf("icons while the sounds step runs = %q, want done", iconsWhileSounds)
+	}
+	want := []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote}
+	if got := doneRowIDs(r); !slices.Equal(got, want) {
+		t.Errorf("rows ended in order %v, want %v", got, want)
+	}
+}
+
+// A failed step's row fails when the step returns, and the settle that follows keeps it failed (it is not
+// moved or ended again). A failed read installs nothing.
+func TestFailedStepRowFailsAtOnceAndSettleKeepsIt(t *testing.T) {
+	var iconsWhileSounds string
+	r := runStepsThroughEnding(t, runFixture{pack: runPack(runMap), weapons: runWeapons()}, true, func(r *assetRun) {
+		if it := r.byID[runKindIcons]; it != nil {
+			iconsWhileSounds = it.State
+		}
+	})
+	if iconsWhileSounds != runFailed {
+		t.Errorf("failed icons while sounds runs = %q, want failed at once", iconsWhileSounds)
+	}
+	it := r.byID[runKindIcons]
+	if it.State != runFailed || it.Error == "" {
+		t.Errorf("icons row = %+v, want failed with its error", it)
+	}
+	// The failed read does not install: the other steps still end in order, and the failed icons row
+	// comes first (failed rows sort ahead of done ones) and stays failed after settle.
+	if got, want := doneRowIDs(r), []string{runKindIcons, runKindSounds, runKindWeapons}; !slices.Equal(got, want) {
+		t.Errorf("ended rows = %v, want %v", got, want)
 	}
 }

@@ -105,7 +105,7 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 		return ExtractAllOutcome{Error: errRenderNoInstall}
 	}
 	sort.Strings(maps)
-	run, refusal := s.beginRunKind(s.app, true)
+	run, refusal := s.beginRunKind(s.app, assetKindRender)
 	if run == nil {
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
@@ -132,7 +132,7 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 
 // runMapRenders draws the high-res renders of maps into the render root (mappack.RenderTiles) at the
 // resolution detail (a key of the export dialog). It is the one path both the app's Render action
-// (MapPackService.RenderMaps) and the command line's -render (runRender) take, so their settings cannot
+// (MapPackService.RenderMaps) and the command line's -render (assetKindRender) take, so their settings cannot
 // drift apart: the extraction garbage collector setting (tuneExtractionGC) and the render root are set
 // here and nowhere else. b is the work-token budget (nil = unbudgeted); opts are the caller's own
 // reporting (events, progress). The caller owns its run, lock, printing and exit codes.

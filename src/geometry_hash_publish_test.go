@@ -49,7 +49,7 @@ func TestGeometryExportPublishesHashSoAFreshMatchReadsBehind(t *testing.T) {
 	if err := stampMatchLive(st, id); err != nil {
 		t.Fatalf("stampMatchLive: %v", err)
 	}
-	if err := publishGeometryHashes(st, renderDir, []string{mapName}); err != nil {
+	if err := publishGeometryHashes(st, renderDir, []string{mapName}, nil); err != nil {
 		t.Fatalf("publishGeometryHashes (v1): %v", err)
 	}
 	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
@@ -73,7 +73,7 @@ func TestGeometryExportPublishesHashSoAFreshMatchReadsBehind(t *testing.T) {
 	// The re-export: the file on disk changes, and the export's completion
 	// point republishes the map's hash.
 	writeRender("render geometry v2 — different bytes")
-	if err := publishGeometryHashes(st, renderDir, []string{mapName}); err != nil {
+	if err := publishGeometryHashes(st, renderDir, []string{mapName}, nil); err != nil {
 		t.Fatalf("publishGeometryHashes (v2): %v", err)
 	}
 
@@ -114,7 +114,7 @@ func TestPublishGeometryHashesReportsPerMapFailures(t *testing.T) {
 		t.Fatalf("write the render file: %v", err)
 	}
 
-	err = publishGeometryHashes(st, renderDir, []string{"de_absent", "de_present"})
+	err = publishGeometryHashes(st, renderDir, []string{"de_absent", "de_present"}, nil)
 	if err == nil {
 		t.Fatal("publishGeometryHashes = nil, want an error naming the map with no geometry")
 	}

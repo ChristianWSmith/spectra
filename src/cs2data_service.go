@@ -33,13 +33,16 @@ type CS2DataExportOutcome struct {
 // an extraction outcome carries: the frontend's one background recompute for analyzed matches follows from
 // them. Zone sets changed is announced (spectra:zone-sets-changed) on every applied import.
 type CS2DataImportOutcome struct {
-	Path            string            `json:"path"`
-	Maps            []string          `json:"maps"`
-	Files           int               `json:"files"`
-	RulesChanged    bool              `json:"rulesChanged"`
-	GeometryChanged bool              `json:"geometryChanged"`
-	Error           string            `json:"error,omitempty"`
-	Run             *assetRunSnapshot `json:"run,omitempty"`
+	Path            string   `json:"path"`
+	Maps            []string `json:"maps"`
+	Files           int      `json:"files"`
+	RulesChanged    bool     `json:"rulesChanged"`
+	GeometryChanged bool     `json:"geometryChanged"`
+	// Changed is set when the import got past its start (the files and rows were written, the run's commit
+	// ran): the frontend resets what a read resets, even when Error is set.
+	Changed bool              `json:"changed"`
+	Error   string            `json:"error,omitempty"`
+	Run     *assetRunSnapshot `json:"run,omitempty"`
 }
 
 // CS2DataDefaultName is the file name the export dialog starts with: spectra-cs2-data-<date>.zip.
@@ -64,7 +67,7 @@ func (s *MapPackService) ExportCS2Data(dest string) CS2DataExportOutcome {
 		out.Error = errCS2DataNoPath
 		return out
 	}
-	run, refusal := s.beginRunKind(s.app, true)
+	run, refusal := s.beginRunKind(s.app, assetKindExport)
 	if run == nil {
 		out.Error = refusal
 		return out
@@ -96,7 +99,7 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 		out.Error = "No file was chosen, so nothing was imported."
 		return out
 	}
-	run, refusal := s.beginRunKind(s.app, true)
+	run, refusal := s.beginRunKind(s.app, assetKindImport)
 	if run == nil {
 		out.Error = refusal
 		return out
@@ -112,16 +115,20 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 		run.family(assetFamilyMapPacks, assetStageExtract, 1, 1)
 	}()
 	out.Run = run.finalSnapshot()
-	if err != nil {
-		out.Error = cs2DataError("imported", err)
-		return out
-	}
-	if s.onCS2Read != nil {
-		s.onCS2Read()
-	}
-	announceZoneSetsChanged(s.zoneEmit)
+	// An import that got past its start may have changed files and rows even when it failed (a failed
+	// database step after the promote): what a read does then, as extractAll does.
+	out.Changed = sum.Changed
 	out.Maps, out.Files = sum.Maps, sum.Files
 	out.RulesChanged, out.GeometryChanged = sum.RulesChanged, sum.GeometryChanged
+	if sum.Changed {
+		if s.onCS2Read != nil {
+			s.onCS2Read()
+		}
+		announceZoneSetsChanged(s.zoneEmit)
+	}
+	if err != nil {
+		out.Error = cs2DataError("imported", err)
+	}
 	return out
 }
 

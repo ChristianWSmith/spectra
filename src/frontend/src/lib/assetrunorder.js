@@ -91,3 +91,10 @@ export function createRunPoller({
     },
   };
 }
+
+// runOpensCS2Screen says whether a run's snapshot opens the CS2 data screen (MapPackPrompt): a read or a
+// render does, whichever surface started it. An export or an import (kind from Go, assetRunSnapshot.kind)
+// does not: the Settings card keeps it, and the screen only shows it locked when it is already open.
+export function runOpensCS2Screen(snap) {
+  return snap?.kind === 'read' || snap?.kind === 'render';
+}

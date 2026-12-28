@@ -43,11 +43,12 @@ per player. You can also check for an update yourself from **Settings → About*
     id: 'getting-started',
     title: 'Getting started',
     blocks: `**1. Read your CS2 data once.** The first time Spectra opens, it asks to read your Counter-Strike 2
-install. Import, the replay and the analysis all need this data. Click **Read CS2 data** and wait. The window lists
-each map and each step with its progress and the time left, and it closes when the data is ready. It stays open and cannot be closed while the read runs. Nothing is uploaded, and no Valve assets
+install. Import, the replay and the analysis all need this data. Click **Read CS2 data** and wait. The window is called CS2 data and has two tabs, **CS2 data** and **High-res radars** (the second appears once a map has been read). The first tab lists
+each map and each step with its progress and the time left. It stays open and cannot be closed while the read runs. When the data is ready the window stays open with the finished list and two buttons: **Done** goes on to the app, and **Back** returns to the window to change the maps or to render high-res radars. Nothing closes the window by itself. Nothing is uploaded, and no Valve assets
 ship with Spectra.
 
 - If Spectra cannot find CS2, click **Choose folder…** and point it at your install.
+- **High-res radars** is the second tab of the CS2 data window. Its **Render** buttons make the sharper pictures and its resolution choice applies to them; the read and folder buttons are on the **CS2 data** tab. While a render runs, the **CS2 data** tab is unavailable, and while a read runs, **High-res radars** is.
 - **Retry** appears only when Spectra could not check your install. It runs the check again.
 - Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps: N selected** button here or in the
   CS2 data window (**Settings → CS2 data → Open CS2 data**) to turn other maps on or off. A map you turn off keeps its data but stops being refreshed.
@@ -57,8 +58,12 @@ ship with Spectra.
 - **Settings → Appearance → Use high-res radar when available** picks which picture Spectra shows. It is on by default, so a map with a render shows the render in replay, heatmaps, zones and exports. Turn it off to show the game's own radar everywhere. Nothing is deleted either way, and the change applies at once.
 - Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
   by itself after a Spectra update, when some map data was read by an older version of Spectra; **Read CS2 data**
-  brings it up to date and closes the screen.
+  brings it up to date; then **Done** closes the screen.
 - A read waits for the demo imports that are already running. The window says **Waiting for running imports to finish**, and the time left starts when that wait ends. No new import starts while the read runs. A second read cannot start while one runs, and a read cannot start while a video export is open; the window says so and nothing changes.
+
+- **Export data** in **Settings → CS2 data** saves all the extracted CS2 data as one zip file. It holds the maps you have read (their radars, high-res renders and map shapes, with the data that belongs to them), the icons, the sounds and the weapon data. It does not hold your matches, demos, player pictures or settings.
+- **Import data** reads such a zip and replaces the maps it holds; the other maps stay. To set up another machine, export on one and import on the other, in **Settings → CS2 data** or on the first-start screen, where **Import data** sits beside **Read CS2 data**, so a new machine need not read the game files. Use a zip only on your own machines.
+- After a CS2 update, read the CS2 data again on each machine. A zip holds the data as it was read, so export again after that read.
 
 **2. Import a demo.** See **Importing demos** below.
 
@@ -728,7 +733,7 @@ export const settingsSections = [
     blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
-- **CS2 data** — shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**, and your CS2 install. **Open CS2 data** opens the CS2 data window: the maps Spectra reads (**Maps: N selected**), **Choose folder…** for your install, and **Read CS2 data**, with the list of each map and step and its progress. You can close the window when no read runs. Re-run the read after a CS2 update.`,
+- **CS2 data** — shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**, and your CS2 install. **Open CS2 data** opens the CS2 data window, which has the tabs **CS2 data** (the maps Spectra reads, **Maps: N selected**, **Choose folder…** for your install, **Read CS2 data** and the list of each map and step with its progress) and **High-res radars** (the renders). You can close the window when no read runs. Re-run the read after a CS2 update.`,
   },
   {
     id: 'settings-plugins',

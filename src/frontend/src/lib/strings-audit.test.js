@@ -270,6 +270,10 @@ const PREFIX_EXEMPT = {
 // stale, the PENDING_DENYLIST liveness contract). Every entry renders as a
 // tooltip, footnote or in-place explanatory note, never as a label.
 const HINT_KEYS = {
+  // The CS2 data archive's explanations (Settings' card line, the first-start popup's fine print):
+  // sentences that say what Export and Import do, the hint tier by their length.
+  'settings.cs2TransferNote': 'a card explanation: what Export writes and what Import replaces',
+  'common.mapPackImportHint': 'a fine-print note on the first-start popup: where the zip comes from and what Import replaces',
   // builtin panel copy (ruling 46, C5i): the Economy definitions and card
   // formulas are tooltips (a title or a card's hover text), and the Explorer
   // reference notes and the heatmap's no-rows note are footnotes — hints, not

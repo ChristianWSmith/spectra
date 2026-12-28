@@ -135,7 +135,18 @@ func (r extractReport) Failed(name string) bool {
 // a failed promote, writes nothing to the database and leaves the previous
 // data untouched.
 func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), opts ...mappack.ExtractOption) extractReport {
+	return runCS2ExtractionEnding(cs2Dir, sel, progress, b, st, swap, events, nil, opts...)
+}
+
+// runCS2ExtractionEnding is runCS2Extraction with ended: called with each icons, sounds and weapons step
+// as that step returns (its error in Errors), so the run's row ends at the moment the step really ends.
+func runCS2ExtractionEnding(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), ended func(extractStep), opts ...mappack.ExtractOption) extractReport {
 	defer tuneExtractionGC()()
+	stepEnded := func(s extractStep) {
+		if ended != nil {
+			ended(s)
+		}
+	}
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
 			return nil
@@ -152,19 +163,27 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	}
 	defer run.end()
 	batch := &extractBatch{assetVersion: mappack.ExtractorVersion}
+	// Each map's geometry hash is taken in its own job, right after its geometry is written (the
+	// map's Finished event, inside the job's token), from the staged files the promote will move
+	// live. The promote then publishes these; the hashing is not left to the end of the read.
+	hashes := newGeometryHashes()
+	events = withGeometryHashes(hashes, run.staged.Render, events)
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
 		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch, events, opts...)
-	rep.Steps = append(rep.Steps,
-		packs,
-		render,
-		stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b)),
-		stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b)),
-		stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch),
-	)
+	rep.Steps = append(rep.Steps, packs, render)
+	icons := stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b))
+	stepEnded(icons)
+	rep.Steps = append(rep.Steps, icons)
+	sounds := stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b))
+	stepEnded(sounds)
+	rep.Steps = append(rep.Steps, sounds)
+	weapons := stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch)
+	stepEnded(weapons)
+	rep.Steps = append(rep.Steps, weapons)
 	if rep.anyFailed() {
 		return rep
 	}
-	c := commitStagedRun(run, batch, render.Items, st, swap, sink(assetFamilyPromote, assetStagePromote), nil)
+	c := commitStagedRun(run, batch, render.Items, hashes, st, swap, sink(assetFamilyPromote, assetStagePromote), nil)
 	rep.PromoteError, rep.DBError = prefixed("extract: ", c.PromoteError), prefixed("extract: ", c.DBError)
 	rep.RulesChanged, rep.GeometryChanged = c.RulesChanged, c.GeometryChanged
 	return rep
@@ -181,16 +200,19 @@ type commitOutcome struct {
 // commitStagedRun is the one tail every staged write runs: the read (runCS2Extraction) and the CS2 data
 // import (importCS2Data). It announces the promote, then under swap (the compute lock) promotes the run's
 // units, runs afterPromote (the import's high-res renders; nil for a read), republishes the geometry hash of
-// every map in geometryMaps, and applies the database payload. A failed promote writes nothing to the database
-// and reports PromoteError. A failed afterPromote or database apply is recorded as the pending run, so the
-// asset check reports the data incomplete until a run completes. announce, when non-nil, gets (0,0) before the
-// promote and (1,1) after the database apply (not after a failed promote), which the dialog reads as "Finishing".
-func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string, st *store.Store, swap sync.Locker, announce func(done, total int), afterPromote func() error) commitOutcome {
+// every map in geometryMaps, and applies the database payload. hashes holds the hashes taken from the
+// staged files as each map was written (the read); a map without one is hashed from the live files here
+// (the import). A failed promote writes nothing to the database and reports PromoteError. A failed
+// afterPromote or database apply is recorded as the pending run, so the asset check reports the data
+// incomplete until a run completes. announce, when non-nil, gets the install's stages (see promoteStages):
+// (0, promoteStages) before the promote and (promoteStages, promoteStages) after the database apply (not
+// after a failed promote), so the install row moves with its real work.
+func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string, hashes *geometryHashes, st *store.Store, swap sync.Locker, announce func(done, total int), afterPromote func() error) commitOutcome {
 	var out commitOutcome
 	// The promote announcement: the run is now applying the staged data (and
 	// its cleanup follows in run.end), which the frontend shows as "Finishing".
 	if announce != nil {
-		announce(0, 0)
+		announce(0, promoteStages)
 	}
 	// The swap (promote, the geometry hash republish and the database update)
 	// runs under swap, the compute lock analysis shares, so no analysis pass
@@ -204,6 +226,9 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 		unlockSwap()
 		out.PromoteError = fmt.Sprintf("could not apply the new data (previous data kept): %v", err)
 		return out
+	}
+	if announce != nil {
+		announce(promoteStageSwapped, promoteStages)
 	}
 	// The files are live: republish the geometry content hash of every map this
 	// run rewrote, so the freshness predicates that compare an EncounterBuild stamp
@@ -224,9 +249,12 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 		}
 	}
 	if st != nil && len(geometryMaps) > 0 {
-		if err := publishGeometryHashes(st, data.RenderGeometryDir(), geometryMaps); err != nil {
+		if err := publishGeometryHashes(st, data.RenderGeometryDir(), geometryMaps, hashes); err != nil {
 			log.Printf("extract: republishing the map geometry hashes: %v", err)
 		}
+	}
+	if announce != nil {
+		announce(promoteStageHashed, promoteStages)
 	}
 	// The database payload follows in one transaction; on
 	// failure the run is recorded as pending so the asset check reports it.
@@ -243,6 +271,9 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 	// file-first way before republishing their hashes.
 	rulesChanged, err := applyExtraction(st, batch)
 	unlockSwap()
+	if announce != nil {
+		announce(promoteStageRecorded, promoteStages)
+	}
 	if err != nil {
 		out.DBError = fmt.Sprintf("the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
 		if st != nil {
@@ -257,9 +288,61 @@ func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string
 	// signal. It follows the database apply, so a status probe made on it sees
 	// the new data (or the pending run after a failed apply).
 	if announce != nil {
-		announce(1, 1)
+		announce(promoteStages, promoteStages)
 	}
 	return out
+}
+
+// The install's stages (the promote family's progress): the carry-over and swap of the staged files, the
+// geometry hashes, and the database payload, then the close. The stage count is the row's total.
+const (
+	promoteStages        = 4
+	promoteStageSwapped  = 1
+	promoteStageHashed   = 2
+	promoteStageRecorded = 3
+)
+
+// geometryHashes holds the content hash of each map's render geometry, taken from the staged files
+// in the map's own job (withGeometryHashes). A map absent from it is hashed from the live files at publish.
+type geometryHashes struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func newGeometryHashes() *geometryHashes {
+	return &geometryHashes{m: map[string]string{}}
+}
+
+// get returns the staged hash of a map, when one was taken. A nil set has none.
+func (g *geometryHashes) get(name string) (string, bool) {
+	if g == nil {
+		return "", false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h, ok := g.m[name]
+	return h, ok
+}
+
+// withGeometryHashes wraps a map-event callback: a map whose job finished without error gets its staged
+// geometry hash taken right there (the map's own job, under its token). A map that wrote no geometry has
+// no staged files to hash, and its failure is not an error here: the publish hashes it live if it needs it.
+func withGeometryHashes(g *geometryHashes, renderDir string, events func(mappack.MapEvent)) func(mappack.MapEvent) {
+	return func(ev mappack.MapEvent) {
+		if events != nil {
+			events(ev)
+		}
+		if ev.Kind != mappack.MapEventFinished || ev.Err != "" {
+			return
+		}
+		h, err := encounter.GeometryContentHash(renderDir, ev.Map)
+		if err != nil {
+			return
+		}
+		g.mu.Lock()
+		g.m[ev.Map] = h
+		g.mu.Unlock()
+	}
 }
 
 // prefixed returns s with prefix in front, or "" for "" (a report field that is unset stays unset).
@@ -303,13 +386,17 @@ func promoteStaged(run *stagingRun) error {
 // files), and a map whose files did not change publishes the same value
 // again — a no-op upsert. A map that cannot be hashed is reported and the
 // rest are still published.
-func publishGeometryHashes(st *store.Store, renderDir string, maps []string) error {
+func publishGeometryHashes(st *store.Store, renderDir string, maps []string, staged *geometryHashes) error {
 	var errs []error
 	for _, name := range maps {
-		h, err := encounter.GeometryContentHash(renderDir, name)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", name, err))
-			continue
+		h, ok := staged.get(name)
+		if !ok {
+			var err error
+			h, err = encounter.GeometryContentHash(renderDir, name)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", name, err))
+				continue
+			}
 		}
 		if err := st.PublishMapGeometryHash(name, h); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))

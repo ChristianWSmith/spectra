@@ -2,9 +2,11 @@
   // The CS2 data dialog (IMPLEMENTATION.md Part 5, 5.2). ONE instance, mounted
   // in App, opened two ways:
   //  - by itself at launch when the data is missing or a pack is stale. It
-  //    cannot be dismissed while that holds (no close, no Escape, no backdrop).
+  //    cannot be closed while the data is not ready (no close, no Escape, no backdrop).
   //  - from Settings' CS2 card (openCS2Setup, cs2setup.svelte.js). Then it can
   //    be closed, but only while no read runs: a running read locks it.
+  // A read or import that ends with the data ready shows the finished view (Done or Back). Nothing
+  // closes the screen on its own; only Done, Close, Escape or the backdrop do.
   // A read runs in this dialog, and the list of its work (AssetRunList) is
   // the Go run state: rows per map and per install step, one overall value.
   // The lock follows that state too, so a window reloaded during a read
@@ -32,10 +34,15 @@
     onAssetRun,
     lowMemoryWarning,
     extractedMaps,
+    chooseCS2DataFile,
+    importCS2Data,
   } from '../services.js';
+  import { runOpensCS2Screen } from '../assetrunorder.js';
   import { extractAllAssets, createMapRenderQueue, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
+  import { plural } from '../fmt.js';
+  import { tick, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
@@ -44,6 +51,7 @@
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
   import CrashNotice from './CrashNotice.svelte';
+  import SubTabs from './SubTabs.svelte';
 
   // active: the screen is up. Bound by App so the work pill stays hidden.
   let { active = $bindable(false) } = $props();
@@ -56,10 +64,20 @@
   // (MapPackStatus.stalePacks): the kinds are all present, but the data is
   // out of date, which keeps the screen up on its own.
   let stalePack = $state(false);
-  // fromSettings: opened from Settings. Then it closes when no read runs, and
+  // fromSettings: opened from Settings. Then it can be closed when no read runs, and
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
+  // This dialog's own import (Import data) is going: it locks the dialog like a read does.
+  let importing = $state(false);
+  // The result line of the last import that left the screen up (its archive applied, a kind still missing).
+  let importDone = $state('');
+  // The finished view: a read or import ended with the data ready. The screen stays up with the finished
+  // list and two actions, Done (closes) and Back (the normal view). Only Done or Back leave it.
+  let finishedView = $state(false);
+  let doneBtn = $state(null);
+  // A run was seen while the screen was open (watched by the run effect below): only its end can show the finished view.
+  let watchedRun = false;
   let confirm; // the low-memory question (ConfirmDialog), asked before a render queue starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
@@ -87,7 +105,7 @@
   // Renders run only from this dialog (its queue), so the queue is the render's state.
   const renderNow = $derived(rq.busy);
   // A read running, however started (this dialog or another surface).
-  const readNow = $derived(busy || (goActive && !renderNow));
+  const readNow = $derived(busy || importing || (goActive && !renderNow));
   // Locked while a read or a render runs, however the dialog was opened.
   const locked = $derived(readNow || renderNow);
   // The read's own list. Once this dialog has rendered, the Go run's rows are the renders', and the
@@ -96,8 +114,26 @@
   const showReadList = $derived(!renderNow && !renderedHere && listRows.length > 0);
   // The map list shows when the dialog is not reading (a render shows it).
   const showMaps = $derived(maps.length > 0 && !readNow);
-  // Only the Settings-opened dialog can be closed, and only when unlocked.
-  const canClose = $derived(fromSettings && !locked);
+  // The two tabs (SubTabs): tab 1 is the CS2 data (the read, the folder, the import and their messages),
+  // tab 2 the high-res radars. The second tab exists once a map has been read; before that the popup has
+  // no tabs. The tab of the work that runs is forced: renders show tab 2, a read or import tab 1. The
+  // other tab is disabled while that work runs, and the user's own choice holds otherwise.
+  let tab = $state('cs2');
+  const hasTabs = $derived(maps.length > 0);
+  const activeTab = $derived(!hasTabs ? 'cs2' : renderNow ? 'renders' : readNow ? 'cs2' : tab);
+  const tabItems = $derived([
+    { id: 'cs2', label: S.common.cs2DataName, disabled: renderNow },
+    { id: 'renders', label: S.common.renderHeading, disabled: readNow },
+  ]);
+  function selectTab(id) {
+    if (id === 'cs2' ? renderNow : readNow) return;
+    tab = id;
+  }
+  // The screen can be closed when no work runs and the CS2 data is ready (Settings always, since its
+  // screen is optional; the first start only once every kind is present and current).
+  const canClose = $derived(!locked && (fromSettings || (!notFound && allReady && !stalePack)));
+  // Done is the first start's closing action once the data is ready (Read stays, but not primary).
+  const doneShown = $derived(!fromSettings && !finishedView && canClose);
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The one status word: reading while a run goes, Missing while a kind is
   // absent, Outdated while a pack needs a re-read even though every kind is
@@ -123,7 +159,8 @@
       // The promote closing payload is emitted only after the staged run is
       // live, so a probe here reads the new data, whichever surface started
       // the run (this dialog, Replay's background extract).
-      if (p && p.family === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total) refresh();
+      // This screen's own read settles from its answer (accept), so only another surface's run refreshes here.
+      if (p && p.family === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total && !busy && !importing) refresh();
     });
     return off;
   });
@@ -131,19 +168,44 @@
   // The run state from Go: a read running (however started) locks the dialog
   // and opens it, so a window reloaded mid-read shows the list locked.
   $effect(() => {
-    const off = onAssetRun((snap) => {
-      goRun = snap;
-      // The clock is the Go work start (workStarted): a wait for running
-      // imports is not counted in the time left, and it is 0 until the wait ends.
-      if (snap?.active) {
-        startedAt = snap.workStarted || 0;
-        active = true;
-      } else {
-        startedAt = 0;
-      }
-    });
+    // The callback runs at subscribe time too, synchronously: its reads stay untracked, or the effect
+    // would subscribe again on every change of the run state.
+    const off = onAssetRun((snap) => untrack(() => applyRun(snap)));
     return off;
   });
+
+  // applyRun takes one snapshot of the Go run state. Only a read or a render opens the screen (see
+  // runOpensCS2Screen): an export or an import from the Settings card never opens or changes it.
+  function applyRun(snap) {
+    const wasActive = !!goRun?.active;
+    goRun = snap;
+    // The clock is the Go work start (workStarted): a wait for running
+    // imports is not counted in the time left, and it is 0 until the wait ends.
+    if (snap?.active) {
+      startedAt = snap.workStarted || 0;
+      // A read or render seen while the screen is open is the one a finished view may follow.
+      if (active && runOpensCS2Screen(snap)) watchedRun = true;
+      if (runOpensCS2Screen(snap)) active = true;
+    } else {
+      startedAt = 0;
+      // A read started elsewhere (Replay's background icons) that ends with the data ready shows the
+      // finished view here too; this screen's own runs are settled by accept and importArchive.
+      const seen = watchedRun;
+      watchedRun = false;
+      if (wasActive && seen && active && !busy && !importing && !renderNow) void finishIfReady(snap);
+    }
+  }
+
+  // finishIfReady shows the finished view when a run ended with no failed row and the data is ready.
+  async function finishIfReady(snap) {
+    if ((snap?.items || []).some((it) => it.state === 'failed')) return;
+    const st = await probe();
+    if (active && st && st.complete === true && st.stalePacks !== true) {
+      finishedView = true;
+      await tick();
+      doneBtn?.focus();
+    }
+  }
 
   // The render queue's state: the list and the lock follow it.
   $effect(() => renders.subscribe((st) => (rq = st)));
@@ -181,8 +243,17 @@
       kinds = { maps: false, icons: false, sounds: false, weapons: false };
       stalePack = false;
       error = `Couldn’t check the CS2 data: ${errText(e)}`;
+      // The message is about the CS2 data, which is tab 1's work.
+      if (!renderNow) tab = 'cs2';
       return null;
     }
+    applyStatus(st);
+    return st;
+  }
+
+  // applyStatus sets the screen's kinds, staleness and status from a Go status (MapPackStatus, from a
+  // probe or from a call's own answer).
+  function applyStatus(st) {
     // Every kind is read from the Go status (MapPackStatus): the same
     // completeness answer the import gate uses, never a file listing here.
     kinds = {
@@ -199,23 +270,20 @@
     pickedDir = (st && st.path) || pickedDir;
     notFound = !st || !st.found;
     probeFailed = false;
-    return st;
   }
 
-  // refresh probes, then decides whether the screen stays up: it opens (or
-  // stays open) until every kind is present AND no pack is stale. Opened from
-  // Settings it never closes itself.
+  // refresh probes, then decides whether the screen opens: it opens when a kind is missing or a pack is
+  // stale. It never closes an open screen (a status check, a promote payload and a refresh leave it up).
   async function refresh() {
     const st = await probe();
     if (st === null) {
       active = true;
       return;
     }
+    // Nothing closes an open screen here: a status check, a promote payload or a refresh never does.
     // skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag
-    // (MapPackStatus): it hides the prompt for this launch only. The kinds
-    // above still report the true state, and nothing is extracted or stored.
+    // (MapPackStatus): it hides the prompt for this launch only.
     if (!fromSettings && (st.skipFirstRunPrompt === true || (st.complete === true && !stalePack))) {
-      active = false;
       return;
     }
     active = true;
@@ -231,6 +299,7 @@
   // element that held focus (the Settings button) gets it back on close.
   async function openFromSettings(returnTo) {
     fromSettings = true;
+    finishedView = false;
     error = '';
     notes = [];
     // The rows of an older run are cleared; a run that is going stays listed.
@@ -241,12 +310,16 @@
   }
   let returnFocusTo = null;
 
-  // closeIt is the Settings-opened dialog's close (close button, Escape, the
-  // backdrop). Refused while a read runs.
+  // closeIt is the screen's close (Done, Close, Escape, the backdrop). Refused while a read runs or
+  // while the data is not ready on the first start.
+  function back() {
+    finishedView = false;
+  }
   function closeIt() {
     if (!canClose) return;
     active = false;
     fromSettings = false;
+    finishedView = false;
     const el = returnFocusTo;
     returnFocusTo = null;
     if (el && typeof el.focus === 'function') el.focus();
@@ -269,21 +342,34 @@
       // The run is over: clear the read before the probe so the kinds are
       // read as settled, not as "Reading…".
       run = null;
-      if (fromSettings) {
-        // Settings-opened: the result stays on screen until the user closes it.
-        await probe();
+      // The call's own answer carries the status from the same moment (no second probe): the finished
+      // view follows the answer, and the install row was settled from the same answer.
+      if (out.status) {
+        applyStatus(out.status);
+        void loadMaps();
       } else {
-        await refresh();
+        await probe();
       }
-      // Still missing after the run: the screen stays up and says why.
-      if (active || fromSettings) error = out.error;
-      if (active || fromSettings) notes = out.notes || [];
+      error = out.error || '';
+      notes = out.notes || [];
+      // Ready after a run without an error: the finished view (Done or Back). Still missing: the
+      // normal view stays and the error or the missing kinds say why.
+      if (!error) await showFinishedIfReady();
     } catch (e) {
       error = errText(e);
     } finally {
       run = null;
       busy = false;
     }
+  }
+
+  // showFinishedIfReady moves to the finished view once the data is ready; the focus goes to Done.
+  async function showFinishedIfReady() {
+    // A closed screen stays closed: the finished view is for the screen the user is looking at.
+    if (!active || !(allReady && !stalePack)) return;
+    finishedView = true;
+    await tick();
+    doneBtn?.focus();
   }
 
   // renderMaps starts the high-res renders of the named maps. The queue runs them one
@@ -315,11 +401,47 @@
     void renders.queue(names, dir);
   }
 
+  // importArchive reads a CS2 data zip (Settings' Export data, another machine) into the data
+  // folder. It is the same run as a read: the dialog locks while it goes. A success shows the finished
+  // view when the data is ready (the probe, then showFinishedIfReady); a failure shows its message,
+  // frees every action and leaves the screen open.
+  async function importArchive() {
+    if (busy || importing || asking || renderNow) return;
+    importing = true;
+    error = '';
+    notes = [];
+    importDone = '';
+    try {
+      const src = await chooseCS2DataFile();
+      if (!src) return; // cancel: nothing read
+      const r = await importCS2Data(src);
+      if (r.error) {
+        error = r.error;
+      } else {
+        const n = r.maps?.length || 0;
+        importDone = S.fill(S.settings.cs2ImportDone, {
+          count: n,
+          word: plural(n, 'map', 'maps'),
+          file: src.split(/[\\/]/).pop(),
+        });
+      }
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      importing = false;
+    }
+    // The probe after the run, as after a read: the finished view when every kind is present and current.
+    await probe();
+    if (!error) await showFinishedIfReady();
+  }
+
   // Retry re-runs the same probe (refresh) after a probe error. It never
   // dismisses the screen: the gate is still refresh's allReady check.
   async function retry() {
     error = '';
     await refresh();
+    // Ready after the retry: the finished view, so that Done is the way out (refresh never closes).
+    if (!probeFailed && !notFound && allReady && !stalePack && active) await showFinishedIfReady();
   }
 
   async function pickFolder() {
@@ -356,6 +478,7 @@
       <p class="muted pk-fine">
         {S.common.mapPackNotFoundFine}
       </p>
+      {#if !fromSettings}<p class="muted pk-fine">{S.common.mapPackImportHint}</p>{/if}
     {:else if !locked}
       <p class="muted">
         {fromSettings && allReady && !stalePack ? S.common.cs2SetupFromSettingsIntro : S.common.mapPackFoundIntro}
@@ -364,6 +487,7 @@
       <p class="muted pk-fine">
         {S.common.mapPackFoundFine}
       </p>
+      {#if !fromSettings}<p class="muted pk-fine">{S.common.mapPackImportHint}</p>{/if}
     {/if}
     {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
@@ -376,38 +500,47 @@
   {/snippet}
   {#snippet result()}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
-    {#if locked}
+    {#if locked && !renderNow}
       <p class="muted pk-fine" role="status">
-        {renderNow ? S.common.renderLocked : fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
+        {fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
       </p>
     {/if}
+    {#if importDone && !locked}<p class="muted pk-fine" role="status">{importDone}</p>{/if}
     {#if error}
-      <ErrorBanner>{error}</ErrorBanner>
+      <ErrorBanner ondismiss={() => (error = '')} dismissLabel={S.common.dismissErrorLine}>{error}</ErrorBanner>
     {/if}
     {#if showReadList}
       <div class="pk-list">
         <AssetRunList items={listRows} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={readNow} />
       </div>
     {/if}
+  {/snippet}
+  {#snippet rendersPanel()}
+    <p class="muted pk-fine">{S.common.renderHint}</p>
+    {#if renderNow}
+      <p class="muted pk-fine" role="status">{S.common.renderLocked}</p>
+    {/if}
+    {#if maps.length > 0}
+      <TileDetailChoice disabled={locked} />
+    {/if}
     {#if showMaps}
-      <section class="pk-renders" aria-labelledby="pk-renders-h">
-        <h3 id="pk-renders-h" class="pk-sub">{S.common.renderHeading}</h3>
-        <p class="muted pk-fine">{S.common.renderHint}</p>
-        <TileDetailChoice disabled={locked} />
-        <MapRenderList
-          {maps}
-          queue={rq}
-          locked={readNow}
-          onRender={(name) => renderMaps([name])}
-          onCancel={(name) => renders.remove(name)}
-        />
-      </section>
+      <MapRenderList
+        {maps}
+        queue={rq}
+        locked={readNow}
+        onRender={(name) => renderMaps([name])}
+        onCancel={(name) => renders.remove(name)}
+      />
     {/if}
   {/snippet}
-  <div class="pk-body">
+  <div class="pk-head">
     <CrashNotice />
-    {#if renderNow}
+    {#if finishedView}
+      <h2 class="pk-title">{S.common.cs2DoneTitle}</h2>
+    {:else if renderNow}
       <h2 class="pk-title">{S.common.renderingTitle}</h2>
+    {:else if importing}
+      <h2 class="pk-title">{S.common.cs2ImportingTitle}</h2>
     {:else if locked}
       <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
     {:else if notFound}
@@ -415,7 +548,27 @@
     {:else}
       <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
     {/if}
-    {#if afterFailures}
+    {#if hasTabs && !finishedView}
+      <SubTabs items={tabItems} selected={activeTab} label={S.common.cs2SetupTabsLabel} onselect={selectTab} />
+    {/if}
+  </div>
+  <!-- The one scroll area: the tab panel, named by its tab (on the first start, with no tabs, the same panel). -->
+  <div
+    class="pk-body"
+    role="tabpanel"
+    tabindex="0"
+    aria-label={activeTab === 'renders' ? S.common.renderHeading : S.common.cs2DataName}
+  >
+    {#if finishedView}
+      <p class="muted" role="status">{S.common.cs2DoneLine}</p>
+      {#if showReadList}
+        <div class="pk-list">
+          <AssetRunList items={listRows} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={readNow} />
+        </div>
+      {/if}
+    {:else if activeTab === 'renders'}
+      {@render rendersPanel()}
+    {:else if afterFailures}
       {@render result()}
       <details class="pk-more">
         <summary class="muted">{S.common.cs2MoreDetails}</summary>
@@ -427,24 +580,38 @@
     {/if}
   </div>
   <div class="toolbar pk-actions">
-    {#if !locked}
+    {#if finishedView}
+      <span class="spacer"></span>
+      <button class="btn" onclick={back}>{S.common.cs2BackButton}</button>
+      <button class="btn primary" bind:this={doneBtn} onclick={closeIt}>{S.common.cs2DoneButton}</button>
+    {:else}
+    {#if activeTab === 'cs2' && !locked}
       <button class="btn" onclick={pickFolder}>
         {S.common.mapPackChooseFolder}
       </button>
     {/if}
-    {#if probeFailed && !locked}
+    {#if activeTab === 'cs2' && probeFailed && !locked}
       <button class="btn" onclick={retry}>
         {S.common.mapPackRetry}
       </button>
     {/if}
     <span class="spacer"></span>
+    {#if activeTab === 'cs2' && !fromSettings && !locked}
+      <button class="btn" onclick={importArchive}>
+        {S.common.mapPackImport}
+      </button>
+    {/if}
+    {#if activeTab === 'cs2' && !notFound && !locked}
+      <button class="btn" class:primary={!doneShown} onclick={accept}>
+        {S.common.mapPackExtractAll}
+      </button>
+    {/if}
+    {#if doneShown}
+      <button class="btn primary" bind:this={doneBtn} onclick={closeIt}>{S.common.cs2DoneButton}</button>
+    {/if}
     {#if fromSettings}
       <button class="btn" disabled={!canClose} onclick={closeIt}>{S.common.cs2SetupClose}</button>
     {/if}
-    {#if !notFound && !locked}
-      <button class="btn primary" onclick={accept}>
-        {S.common.mapPackExtractAll}
-      </button>
     {/if}
   </div>
 </Dialog>
@@ -469,6 +636,9 @@
   }
   /* The body is the one scroll area: the intro, the list of maps and the notes scroll together,
      and the actions below stay in view. */
+  .pk-head {
+    flex: none;
+  }
   .pk-body {
     display: flex;
     flex-direction: column;
@@ -494,13 +664,6 @@
   .pk-list :global(.arl-rows) {
     flex: none;
     overflow: visible;
-  }
-  .pk-renders {
-    margin-top: 12px;
-  }
-  .pk-sub {
-    margin: 0 0 4px;
-    font-size: 1em;
   }
   .pk-title {
     margin: 0 0 8px;

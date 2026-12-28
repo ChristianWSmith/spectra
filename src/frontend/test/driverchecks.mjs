@@ -882,8 +882,15 @@ export const EXPECTED = {
   // detail choice with its redraw, and the close rules when opened from Settings.
   // 152 → 160 (2026-12-28): the map picture choice (game radar by default, the drawn
   // one saved and back, the Update maps line).
-  // 160 → 162 (2026-12-28): a map row refuses a size no finer than its game radar, and the choice runs SD to 4K.
-  'map-pack-prompt.dom.mjs': 162,
+  // 160 → 216 (2026-12-28): the CS2 data archive (Import data beside the read and Choose folder, its
+  // refusal, cancel and lock), the two tabs (CS2 data and High-res radars: which opens, which is disabled
+  // while a read or renders run, where the errors show, no tabs on the first start) and the finished view
+  // (Done and Back; the screen stays open after a read or import; Done closes it).
+  // 216 → 226 (2026-12-28): a card export or import never opens or changes the screen (only a read or
+  // render does, by the run's kind from Go), and while one runs the screen is locked.
+  // 226 → 233 (2026-12-28): the map row's size floor (a size no finer than its game radar, SD to 4K), and
+  // the row-order check that the install is not the first row (measured: 233 ok lines).
+  'map-pack-prompt.dom.mjs': 233,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
@@ -1360,7 +1367,11 @@ export const EXPECTED = {
   // settings 152 → 180 (2026-12-22, replay-sidecar batch): the plain run measured 177 before this batch
   // (the 152 floor had gone stale); +3 now: the mount writes no spatial pref and notifies no listener,
   // each click notifies the live listener once, a failed write notifies none.
-  'settings.dom.mjs': 190,
+  // 190 → 206 (2026-12-28): the CS2 data card's Export data and Import data (cancel, success, failure,
+  // refusal, the buttons off without complete data).
+  // 206 → 221 (2026-12-28): the import reset after a failed import past its promote (P2): the card's
+  // archive section and the services wrapper's reset.
+  'settings.dom.mjs': 221,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the

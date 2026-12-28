@@ -111,6 +111,15 @@ export async function setCS2Dir(path) {
   const s = stub();
   (s.setCS2DirCalls ||= []).push(path);
 }
+// Import data (the CS2 data archive): the picker answers the case's chooseArchive ('' = cancel), the
+// import records its source, waits on importHold (optional) and answers the case's importOutcome.
+export async function chooseCS2DataFile() { return stub().chooseArchive || ''; }
+export async function importCS2Data(src) {
+  const s = stub();
+  (s.importCalls ||= []).push(src);
+  if (s.importHold) await s.importHold();
+  return s.importOutcome ? s.importOutcome(src) : { error: '', maps: [], run: null };
+}
 export async function chooseCS2Dir() { return stub().chooseDir || ''; }
 export function onAssetProgress(cb) {
   const subs = (globalThis.__progressSubs ||= []);
@@ -270,6 +279,9 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'./Dialog.svelte'", "'./dialog.js'")
   .replace("'./StatusChip.svelte'", "'./components/StatusChip.js'")
   .replace("'../cs2setup.svelte.js'", "'./cs2setup.js'")
+  .replace("from '../fmt.js'", `from '${pathToFileURL('src/lib/fmt.js').href}'`)
+  .replace("from '../assetrunorder.js'", `from '${pathToFileURL('src/lib/assetrunorder.js').href}'`)
+  .replace("import SubTabs from './SubTabs.svelte';", "import SubTabs from './subtabs-bundle.js';")
   .replace("'./AssetRunList.svelte'", "'./components/AssetRunList.js'")
   .replace("'./ErrorBanner.svelte'", "'./components/ErrorBanner.js'")
   .replace("'./ConfirmDialog.svelte'", "'./confirm-bundle.js'")
@@ -332,6 +344,11 @@ svelteCompile(
   join(dir, 'confirm-bundle.js'),
 );
 svelteCompile(
+  readFileSync('src/lib/components/SubTabs.svelte', 'utf8'),
+  'SubTabs.svelte',
+  join(dir, 'subtabs-bundle.js'),
+);
+svelteCompile(
   readFileSync('test/map-pack-prompt.harness.svelte', 'utf8'),
   'harness.svelte',
   join(dir, 'harness.js'),
@@ -369,7 +386,30 @@ const errorLine = () => panel()?.querySelector('p.error[role="alert"]')?.textCon
 const kindStates = () =>
   $('.pk-kinds li').map((li) => [...li.children].map((c) => c.textContent.trim()).join(' '));
 const emitProgress = (p) => [...(globalThis.__progressSubs || [])].forEach((cb) => cb(p));
-const emitRun = (snap) => [...(globalThis.__runSubs || [])].forEach((cb) => cb(snap));
+// emitRun sends a snapshot as Go does: the run's kind (a read unless the case says otherwise) rides on it.
+const emitRun = (snap) => [...(globalThis.__runSubs || [])].forEach((cb) => cb({ kind: 'read', ...snap }));
+// The finished view (a read or import ended with the data ready): the screen stays open with Done and Back.
+const finishedShown = () => (panel()?.querySelector('.pk-title')?.textContent || '') === 'CS2 data is ready';
+const doneBtnOf = () => byLabel('Done');
+const checkFinished = (tag) => {
+  check(`${tag}: stays open after the success, in the finished view`, open() && finishedShown(), String(panel()?.querySelector('.pk-title')?.textContent));
+  check(`${tag}: exactly Back and Done`, actionLabels().join('|') === 'Back|Done', actionLabels().join('|'));
+  check(`${tag}: Done has the focus`, document.activeElement === doneBtnOf(), String(document.activeElement?.textContent));
+};
+// resetScreen leaves the screen closed whatever the section before left: complete data, a read when the
+// screen still asks for one (the data is ready after it), then Done.
+const resetScreen = async () => {
+  globalThis.__stub = allPresent();
+  await maybePrompt();
+  if (open() && !doneBtnOf()) {
+    click(primary());
+    for (let i = 0; i < 100 && !doneBtnOf(); i++) await sleep(10);
+  }
+  if (doneBtnOf()) {
+    click(doneBtnOf());
+    await sleep();
+  }
+};
 const maybePrompt = async () => {
   await globalThis.__prompt.maybePrompt();
   await sleep();
@@ -428,7 +468,7 @@ check(
   kindStates().includes('CS2 data Outdated'),
   JSON.stringify(kindStates()),
 );
-check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
+check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
 key(panel(), 'Escape');
 click(backdrop());
 await sleep();
@@ -451,8 +491,11 @@ globalThis.__stub.extractAll = async () => {
 };
 click(primary());
 await sleep(120);
-check('closes once the pack reads fresh', !open());
-check('active is false after the read', globalThis.__active() === false);
+checkFinished('A2');
+click(backdrop());
+await sleep();
+check('A2: a backdrop click in the finished view is a close (the data is ready)', !open());
+globalThis.__stub.status = { ...globalThis.__stub.status, stalePacks: false };
 
 console.log('B. maps without map shapes → the screen opens (Map data is incomplete)');
 globalThis.__stub = withStatus({ shapes: false });
@@ -465,7 +508,7 @@ check(
   panel()?.getAttribute('aria-label'),
 );
 check('found variant heading', panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2');
-check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
+check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
 check(
   'one CS2 data status: Missing while the map shapes are absent',
   JSON.stringify(kindStates()) === JSON.stringify(['CS2 data Missing']),
@@ -492,7 +535,7 @@ globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [
 await maybePrompt();
 check('opens', open());
 check('title = not found', panel()?.querySelector('.pk-title')?.textContent === 'Counter-Strike 2 not found');
-check('only Choose folder…', actionLabels().join('|') === 'Choose folder…', actionLabels().join('|'));
+check('Choose folder… and Import data, no read', actionLabels().join('|') === 'Choose folder…|Import data', actionLabels().join('|'));
 key(panel(), 'Escape');
 click(backdrop());
 await sleep();
@@ -550,8 +593,10 @@ emitProgress({ family: 'map-packs', stage: 'x', done: 1, total: 2 });
 await sleep(10);
 finish();
 await sleep(120);
-check('closes once every kind is present', !open());
-check('active is false after the read', globalThis.__active() === false);
+checkFinished('F');
+click(doneBtnOf());
+await sleep();
+check('F: Done closes the screen', !open() && globalThis.__active() === false);
 
 console.log('G. a failed read stays on the screen with its error');
 globalThis.__stub = withStatus({ maps: [], packs: false, icons: false }, allPresent());
@@ -593,7 +638,10 @@ probeHealthy = true;
 click(byLabel('Retry'));
 await sleep(80);
 check('Retry calls the probe again', probes > probesBeforeRetry, `${probesBeforeRetry} → ${probes}`);
-check('healthy retry with everything present → closed', !open());
+checkFinished('H');
+click(doneBtnOf());
+await sleep();
+check('healthy retry with everything present → Done closes it', !open());
 
 console.log('I. the dev-only skip flag hides the prompt for this launch; the status stays honest');
 globalThis.__stub = withStatus({ packs: false, icons: false, skipFirstRunPrompt: true });
@@ -609,7 +657,11 @@ check('CS2 data Missing before the promote', kindStates().includes('CS2 data Mis
 globalThis.__stub = allPresent(); // every part is live now
 emitProgress({ family: 'promote', stage: 'promote', done: 1, total: 1 });
 await sleep();
-check('the screen closes once the post-promote probe reads every part as Ready', !open(), JSON.stringify(kindStates()));
+check('the post-promote probe does not close an open screen (nothing closes it on its own)', open(), JSON.stringify(kindStates()));
+check('J: the status reads Ready', kindStates().includes('CS2 data Ready'), JSON.stringify(kindStates()));
+click(doneBtnOf());
+await sleep();
+check('J: Done closes it', !open());
 
 console.log('K. CS2 data stays Reading… for the whole run, closing payloads included');
 globalThis.__stub = withStatus({ icons: false, sounds: false });
@@ -634,6 +686,15 @@ check('the title still reads it after a closing payload (the run is not over)', 
 releaseRun();
 await sleep(80);
 check('the screen stays up with the run finished (sounds still missing)', open());
+// The sounds arrive (a later read) and the data is ready: the finished view, then Done closes it.
+globalThis.__stub.status = allPresent().status;
+globalThis.__stub.extractAll = allPresent().extractAll;
+click(primary());
+await sleep(60);
+checkFinished('K');
+click(doneBtnOf());
+await sleep();
+check('K: Done closes the screen', !open());
 
 // The map list: a fixed install with a pool (the active-duty maps), two other
 // offered maps and one the install does not offer. selected is a mutable set
@@ -665,6 +726,11 @@ const mapsFixture = (selectedNames) => {
 console.log('L. the map list: one collapsed line, expandable groups, shortcuts, saves at once');
 // Close the screen first, so the next open mounts the list afresh (Dialog
 // unmounts its content when closed, as it does in the app).
+// A finished view left open by the section before: Done closes it.
+if (open() && doneBtnOf()) {
+  click(doneBtnOf());
+  await sleep();
+}
 globalThis.__stub = allPresent();
 await maybePrompt();
 check('closed before the map cases', !open());
@@ -847,9 +913,8 @@ await sleep();
 console.log('Q. opened from Settings: closable before a read, locked while it runs, closable after');
 const cs2 = await import(pathToFileURL(join(dir, 'cs2setup.js')).href);
 const closeBtn = () => byLabel('Close');
-globalThis.__stub = allPresent();
-await maybePrompt(); // complete data: the launch closes the screen
-check('Q: closed at launch with complete data', !open());
+await resetScreen();
+check('Q: closed with complete data (the launch state)', !open());
 const settingsBtn = document.createElement('button');
 document.body.appendChild(settingsBtn);
 settingsBtn.focus();
@@ -884,10 +949,10 @@ check('Q: locked during a read: Close is disabled', closeBtn().disabled === true
 check('Q: the list shows the running row', $('.arl-row').length > 0);
 finishRead();
 await sleep(60);
-check('Q: unlocked after success: Close enabled again', closeBtn() && !closeBtn().disabled);
+checkFinished('Q');
 key(panel(), 'Escape');
 await sleep();
-check('Q: closed after the read', !open());
+check('Q: Escape closes the finished view after the read', !open());
 cs2.openCS2Setup(settingsBtn);
 await sleep();
 globalThis.__stub.extractAll = async () => {
@@ -915,13 +980,17 @@ await sleep();
 check('R: still open after Escape and backdrop', open());
 
 console.log('S. a read running when the dialog is shown is locked');
+await resetScreen();
 globalThis.__stub = withStatus({ icons: true, sounds: true, weapons: true, packs: true, shapes: true });
 globalThis.__stub.stalePacks = false;
 await maybePrompt();
+console.log('DBGSTART');
+console.log('DBGS1', open(), finishedShown(), actionLabels().join('|'));
 check('S: closed with complete data', !open());
 emitRun({ active: true, fraction: 0.2, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'running', step: 'pack', fraction: 0.2, done: 0, total: 0 }] });
 await sleep();
 check('S: a run started elsewhere opens the dialog', open());
+console.log('DBGS2', open(), finishedShown(), actionLabels().join('|'));
 check('S: and hides the primary action while it runs', primary() === undefined);
 emitRun({ active: true, waiting: 'imports', fraction: 0, items: [{ id: 'icons', kind: 'icons', state: 'queued', fraction: 0, done: 0, total: 0 }] });
 await sleep();
@@ -940,6 +1009,14 @@ console.log('T. a user-started read asks nothing, even when the backend says mem
 const buttonNamed = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
 const questionShown = () => (document.body.textContent || '').includes('Spectra may run out of memory. Close other programs first.');
 const extractCalls = () => globalThis.__extractCalls || 0;
+// A read that reports every family clean (Go's ExtractAllOutcome steps).
+const READ_STEPS_OK = [
+  { name: 'map packs', count: 1, items: ['de_mirage'], errors: [] },
+  { name: 'render geometry', count: 1, items: [], errors: [] },
+  { name: 'icons', count: 120, items: [], errors: [] },
+  { name: 'sounds', count: 45, items: [], errors: [] },
+  { name: 'weapons', count: 62, items: [], errors: [] },
+];
 const readStub = (lowMemory) => {
   globalThis.__extractCalls = 0;
   globalThis.__stub = withStatus({ stalePacks: true });
@@ -947,9 +1024,10 @@ const readStub = (lowMemory) => {
   globalThis.__stub.extractAll = async () => {
     globalThis.__extractCalls += 1;
     globalThis.__stub.status = { ...globalThis.__stub.status, stalePacks: false };
-    return { cs2Dir: '', steps: [] };
+    return { cs2Dir: '', steps: READ_STEPS_OK };
   };
 };
+await resetScreen();
 readStub(() => true);
 await maybePrompt();
 check('T: opens for the stale pack', open());
@@ -957,7 +1035,10 @@ click(primary());
 await sleep(120);
 check('T: no question for a read, even with short memory', !questionShown(), String(questionShown()));
 check('T: the read starts at once', extractCalls() === 1, String(extractCalls()));
-check('T: closes once the read reads fresh', !open());
+checkFinished('T');
+click(doneBtnOf());
+await sleep();
+check('T: Done closes once the read reads fresh', !open());
 
 console.log('U. the crash notice shows inside the open dialog, above the list, and closes');
 const { crashNotice } = await import(pathToFileURL(join(process.cwd(), dir, 'crashnotice-store.js')).href);
@@ -967,8 +1048,8 @@ check('U: no notice without a crash', open() && !document.querySelector('.crash-
 crashNotice.jobs = ['de_dust2'];
 crashNotice.show = true;
 await sleep();
-const crashBox = document.querySelector('.pk-body .crash-notice');
-check('U: the notice is the first thing in the dialog', !!crashBox && crashBox.parentElement.firstElementChild === crashBox);
+const crashBox = document.querySelector('.pk-head .crash-notice');
+check('U: the notice is the first thing in the dialog head, above the tabs', !!crashBox && crashBox.parentElement.firstElementChild === crashBox);
 check('U: it names the map', (crashBox?.textContent || '').includes('Maps being read: de_dust2.'));
 crashBox?.querySelector('button').click();
 await sleep();
@@ -992,6 +1073,7 @@ const finishRender = async (error = '') => {
   p.resolve({ error, run: null });
   await sleep(60);
 };
+await resetScreen();
 globalThis.__pending = [];
 globalThis.__stub = withStatus({ stalePacks: true });
 globalThis.__stub.extracted = [
@@ -1008,11 +1090,15 @@ globalThis.__stub.lowMemory = () => false;
 globalThis.__stub.render = (name) => new Promise((resolve) => globalThis.__pending.push({ name, resolve }));
 await maybePrompt();
 await sleep(60);
+// The renders sit on the second tab (High-res radars); this section opens it first.
+const rendersTab = () => $('.subtabs .tab').find((b) => b.textContent.trim() === 'High-res radars');
+check('R: the tab strip names the two tabs', $('.subtabs .tab').map((b) => b.textContent.trim()).join('|') === 'CS2 data|High-res radars', $('.subtabs .tab').map((b) => b.textContent.trim()).join('|'));
+click(rendersTab());
+await sleep(40);
 check('R: the dialog opens and lists the four extracted maps', open() && $('.mrl-row').length === 4, String($('.mrl-row').length));
 check(
   'R: the heading and the one hint are there',
-  panel()?.querySelector('.pk-renders h3')?.textContent === 'High-res radars' &&
-    (panel()?.textContent || '').includes("Drawn from the game's 3D data."),
+  (panel()?.textContent || '').includes("Drawn from the game's 3D data."),
 );
 check(
   'R: each map shows its render state',
@@ -1134,10 +1220,205 @@ globalThis.__stub.extractAll = async (d) => {
   readCount += 1;
   return baseExtract(d);
 };
+// The read sits on the first tab: go back to it.
+click($('.subtabs .tab').find((b) => b.textContent.trim() === 'CS2 data'));
+await sleep(40);
 click(primary());
 await sleep(60);
 check('R5: a read starts at once with no question, even with little memory', readCount === 1 && !questionShown(), `reads=${readCount}`);
 globalThis.__stub.lowMemory = () => false;
+
+console.log('S. Import data on the first-start popup: beside the read (and Choose folder… when not found)');
+const importBtn = () => byLabel('Import data');
+const importCalls = () => globalThis.__stub.importCalls || [];
+globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [] }, icons: { extracted: false }, sounds: { extracted: false } };
+await maybePrompt();
+check('S1: not found → Choose folder… and Import data, nothing else', actionLabels().join('|') === 'Choose folder…|Import data', actionLabels().join('|'));
+globalThis.__stub = withStatus({ icons: false });
+await maybePrompt();
+check('S2: found with a kind missing → Choose folder…, Import data, Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+globalThis.__stub.chooseArchive = '';
+click(importBtn());
+await sleep(40);
+check('S3: cancel of the picker imports nothing and changes nothing', importCalls().length === 0 && open() && !errorLine(), String(importCalls().length));
+check('S3: the actions are back', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+
+globalThis.__stub.chooseArchive = '/in/spectra-cs2-data.zip';
+globalThis.__stub.importOutcome = () => ({ error: 'The CS2 data could not be imported: the archive is damaged.', maps: [], run: null });
+click(importBtn());
+await sleep(40);
+check('S4: a failed import shows its message', (errorLine() || '').includes('could not be imported'), String(errorLine()));
+check('S4: every action is available again', actionLabels().includes('Import data') && actionLabels().includes('Read CS2 data'), actionLabels().join('|'));
+check('S4: the import was asked for the chosen file', importCalls().at(-1) === '/in/spectra-cs2-data.zip', String(importCalls().at(-1)));
+const dismiss = panel()?.querySelector('button[aria-label="Dismiss error"]');
+check('S4: the error can be dismissed', !!dismiss, '');
+dismiss?.click();
+await sleep(20);
+check('S4: dismissing clears the line', !errorLine(), String(errorLine()));
+
+globalThis.__stub.importOutcome = (src) => {
+  globalThis.__stub.status = { ...allPresent().status };
+  return { error: '', maps: ['de_mirage', 'de_nuke'], run: null, path: src };
+};
+click(importBtn());
+await sleep(60);
+checkFinished('S5');
+click(doneBtnOf());
+await sleep();
+check('S5: Done closes the popup after an import', !open() && globalThis.__active() === false);
+
+globalThis.__stub = withStatus({ icons: false });
+await maybePrompt();
+let releaseImport;
+globalThis.__stub.chooseArchive = '/in/spectra-cs2-data.zip';
+globalThis.__stub.importHold = () => new Promise((r) => (releaseImport = r));
+click(importBtn());
+await sleep(40);
+check('S6: the popup is locked while the import runs', actionLabels().length === 0 && !byLabel('Read CS2 data'), actionLabels().join('|'));
+check('S6: the title says the import runs', panel()?.querySelector('.pk-title')?.textContent === 'Importing CS2 data', String(panel()?.querySelector('.pk-title')?.textContent));
+releaseImport();
+await sleep(40);
+check('S6: unlocked when the import ends', actionLabels().includes('Import data'), actionLabels().join('|'));
+globalThis.__stub.importHold = null;
+
+const cs2Mod = await import(pathToFileURL(join(dir, 'cs2setup.js')).href);
+globalThis.__stub = withStatus({ icons: false });
+cs2Mod.openCS2Setup(null);
+await sleep(60);
+check('S7: opened from Settings: no second Import data button', open() && !importBtn(), actionLabels().join('|'));
+check('S7: Settings-opened popup keeps its own actions', actionLabels().includes('Read CS2 data'), actionLabels().join('|'));
+
+console.log('V. tabs: CS2 data and High-res radars; the tab of the running work; errors on their tab; no tabs on the first start');
+{
+  await resetScreen();
+  const tabBtn = (label) => $('.subtabs .tab').find((b) => b.textContent.trim() === label);
+  const cs2Tab = () => tabBtn('CS2 data');
+  const rendersTabBtn = () => tabBtn('High-res radars');
+  const tabPanel = () => $('.pk-body')[0];
+  const extractedFixture = () => {
+    const st = withStatus({ icons: false });
+    st.extracted = [
+      { name: 'de_dust2', render: '' },
+      { name: 'de_mirage', render: 'fhd' },
+    ];
+    st.tileDetail = 'fhd';
+    st.setTileDetailCalls = [];
+    st.renderCalls = [];
+    st.render = (name) => new Promise((resolve) => globalThis.__pending.push({ name, resolve }));
+    return st;
+  };
+  globalThis.__pending = [];
+  globalThis.__stub = extractedFixture();
+  await maybePrompt();
+  check('V1: with maps the screen has two tabs, CS2 data first', $('.subtabs .tab').length === 2 && cs2Tab()?.getAttribute('aria-selected') === 'true', $('.subtabs .tab').map((b) => b.textContent).join('|'));
+  check('V1: the tab panel is the one scroll area, named by its tab', tabPanel()?.getAttribute('role') === 'tabpanel' && tabPanel()?.getAttribute('tabindex') === '0' && tabPanel()?.getAttribute('aria-label') === 'CS2 data');
+  check('V1: no Svelte a11y warning here, the list is not focusable on its own', !$('.arl-rows[tabindex]').length);
+  check('V1: the CS2 tab has Choose folder, Import data and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+
+  click(rendersTabBtn());
+  await sleep(40);
+  check('V2: the High-res tab shows its list and no read or folder button', rowFor('de_dust2') !== undefined && actionLabels().length === 0, actionLabels().join('|'));
+  check('V2: the panel is named by the High-res tab', tabPanel()?.getAttribute('aria-label') === 'High-res radars');
+  check('V2: the tab panel keeps the same size and panel class on both tabs', panel()?.classList.contains('pk-with-list'));
+
+  click(cs2Tab());
+  await sleep(40);
+  let release;
+  const baseExtract = allPresent().extractAll;
+  globalThis.__stub.extractAll = () =>
+    new Promise((resolve) => (release = () => {
+      globalThis.__stub.status = { ...allPresent().status };
+      resolve({ cs2Dir: '', steps: READ_STEPS_OK });
+    }));
+  click(primary());
+  await sleep(40);
+  check('V3: while a read runs the High-res tab is disabled', rendersTabBtn().disabled === true && cs2Tab().disabled === false);
+  check('V3: and the read is on the CS2 data tab', cs2Tab().getAttribute('aria-selected') === 'true');
+  release();
+  await sleep(80);
+  check('V3: after the read the finished view has no tabs and two actions', $('.subtabs').length === 0 && actionLabels().join('|') === 'Back|Done', actionLabels().join('|'));
+  click(byLabel('Back'));
+  await sleep(40);
+  check('V3: Back shows both tabs again', $('.subtabs .tab').length === 2 && !rendersTabBtn().disabled);
+  check('V3: and on Back the first start can close: Done is the closing action', !!byLabel('Done') && primary()?.textContent.trim() === 'Done');
+
+  globalThis.__stub.extractAll = baseExtract;
+  click(rendersTabBtn());
+  await sleep(40);
+  click(rowBtn('de_dust2'));
+  await sleep(40);
+  check('V4: a render starts on the High-res tab, which stays selected', rendersTabBtn().getAttribute('aria-selected') === 'true' && cs2Tab().disabled === true, String(cs2Tab()?.disabled));
+  check('V4: the CS2 data tab is disabled while renders run', cs2Tab().disabled === true);
+  globalThis.__pending.shift().resolve({ error: 'The render failed: out of memory.', run: null });
+  await sleep(80);
+  check('V4: a render error shows on the High-res tab, not on the CS2 data tab', (tabPanel()?.textContent || '').includes('out of memory') && tabPanel()?.getAttribute('aria-label') === 'High-res radars', String(tabPanel()?.getAttribute('aria-label')));
+  click(cs2Tab());
+  await sleep(40);
+  check('V4: the CS2 data tab has no render error', !(tabPanel()?.textContent || '').includes('out of memory'));
+
+  console.log('V5. the first start without any map: no tabs, the body still scrolls from the keyboard');
+  await resetScreen();
+  globalThis.__stub = withStatus({ icons: false });
+  globalThis.__stub.extracted = [];
+  await maybePrompt();
+  check('V5: no tab strip without a read map', !$('.subtabs').length);
+  check('V5: the body is the one focusable tab panel, named CS2 data, with no tab strip', tabPanel()?.getAttribute('tabindex') === '0' && tabPanel()?.getAttribute('role') === 'tabpanel' && tabPanel()?.getAttribute('aria-label') === 'CS2 data');
+  check('V5: the actions are the first-start ones', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+}
+
+console.log('X. a card export or import never opens or changes the CS2 data screen; a read or render still opens it');
+{
+  await resetScreen();
+  emitRun({ kind: 'export', active: true, fraction: 0.5, items: [] });
+  await sleep(20);
+  check('X1: an export started elsewhere does not open the closed screen', !open());
+  emitRun({ kind: 'export', active: false, fraction: 1, items: [] });
+  await sleep(20);
+  check('X2: an export ending while the screen is closed leaves it closed', !open());
+  emitRun({ kind: 'import', active: true, fraction: 0.5, items: [] });
+  await sleep(20);
+  check('X3: an import from the Settings card does not open the closed screen', !open());
+  emitRun({ kind: 'import', active: false, fraction: 1, items: [] });
+  await sleep(20);
+  check('X4: the card import ending leaves the screen closed and shows no finished view', !open());
+
+  cs2.openCS2Setup(settingsBtn);
+  await sleep();
+  check('X5: the screen opens from Settings', open());
+  emitRun({ kind: 'export', active: true, fraction: 0.5, items: [] });
+  await sleep(20);
+  check('X6: while an export runs, the screen is locked (Close disabled)', open() && closeBtn()?.disabled === true);
+  check('X7: while an export runs, no read or render action is offered', !actionLabels().includes('Read CS2 data') || primary()?.disabled === true, actionLabels().join('|'));
+  emitRun({ kind: 'export', active: false, fraction: 1, items: [] });
+  await sleep(20);
+  check('X8: an export ending with the screen open shows no finished view', !finishedShown());
+  check('X9: the screen stays open after an export ends', open());
+
+  key(panel(), 'Escape');
+  await sleep();
+  emitRun({ kind: 'read', active: true, fraction: 0.2, items: [] });
+  await sleep(20);
+  check('X10: a read started elsewhere still opens the closed screen', open());
+  emitRun({ kind: 'read', active: false, fraction: 1, items: [] });
+  await sleep(40);
+  await resetScreen();
+}
+
+console.log('Y. the read settles from its own answer: the finished view needs no event and no second status check');
+{
+  await resetScreen();
+  // The status a probe would read is still incomplete (no icons); the call's own answer carries the
+  // complete status from the same moment and no event is sent. Only the answer can show the finished view.
+  globalThis.__stub = withStatus({ icons: false });
+  globalThis.__stub.extractAll = async () => ({ cs2Dir: '', steps: READ_STEPS_OK, status: allPresent().status });
+  await maybePrompt();
+  check('Y: the screen opens with the icons missing', open() && !doneBtnOf());
+  click(primary());
+  await sleep(60);
+  checkFinished('Y1');
+  check('Y1: the read has settled (no run is locked)', !(closeBtn()?.disabled));
+  await resetScreen();
+}
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;

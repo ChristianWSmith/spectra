@@ -18,6 +18,16 @@ const eventAssetRun = "spectra:asset-run"
 // (a row starting, finishing or failing, the run's close) are never throttled.
 const assetRunMinInterval = 100 * time.Millisecond
 
+// Run kinds: what the run is for, carried in every snapshot (assetRunSnapshot.Kind). The frontend decides
+// from it what a run shows: a read or a render opens the CS2 data screen, an export or an import from the
+// Settings card stays on the card.
+const (
+	assetKindRead   = "read"
+	assetKindRender = "render"
+	assetKindImport = "import"
+	assetKindExport = "export"
+)
+
 // Row kinds and states of one CS2 extraction run (assetRunItem).
 const (
 	runKindMap     = "map"
@@ -71,6 +81,27 @@ type assetRunItem struct {
 	curPart   string
 	curFrac   float64
 	completed float64
+
+	// startOrder and endOrder are the run's counter at the row's first start and at its end
+	// (0 = not yet). They order the list (rowBefore); they are not serialized.
+	startOrder int64
+	endOrder   int64
+}
+
+// markStarted records the order a row first started in. Only the first start counts.
+func (r *assetRun) markStarted(it *assetRunItem) {
+	if it.startOrder == 0 {
+		r.orderN++
+		it.startOrder = r.orderN
+	}
+}
+
+// markEnded records the order a row ended in (done or failed). Only the first end counts.
+func (r *assetRun) markEnded(it *assetRunItem) {
+	if it.endOrder == 0 {
+		r.orderN++
+		it.endOrder = r.orderN
+	}
 }
 
 // assetWaitImports is the wait the run names while the import jobs that were
@@ -79,7 +110,7 @@ const assetWaitImports = "imports"
 
 // assetRunSnapshot is the whole run at one moment: the overall fraction
 // (weighted over every step, never falling) and the rows, in the order the
-// view shows them: failed first, then running, queued, skipped, done.
+// view shows them: failed first, then done, running, queued, skipped (see rowBefore).
 // Waiting names the wait in progress ("imports": the running imports must
 // finish first); WorkStarted is the wall clock in ms when the read's own work
 // began (0 while it waits), so the time left never counts the wait.
@@ -90,6 +121,7 @@ const assetWaitImports = "imports"
 // order, so the frontend keeps only the newest by (run, seq).
 type assetRunSnapshot struct {
 	Run         int64          `json:"run"`
+	Kind        string         `json:"kind"`
 	Seq         int64          `json:"seq"`
 	Active      bool           `json:"active"`
 	Fraction    float64        `json:"fraction"`
@@ -112,6 +144,9 @@ type assetRun struct {
 	overall  float64            // the overall fraction last computed, monotone
 	active   bool
 	lastEmit time.Time
+	// orderN counts the row starts and ends of the run (markStarted, markEnded): the order rows
+	// started and finished in, a counter and never the clock.
+	orderN int64
 	// stateChanged is set by any row's state or step change since the last
 	// emit: that emit is never throttled.
 	stateChanged bool
@@ -125,6 +160,8 @@ type assetRun struct {
 	// mapsOnly is a run of the map redraw (RedrawMaps): it has no step rows
 	// and no step weight, only the map rows and the map weight.
 	mapsOnly bool
+	// kind is the run's kind (assetKindRead, assetKindRender, assetKindImport, assetKindExport).
+	kind string
 }
 
 // attach sets the emitter of a run made by beginRun and emits its first
@@ -160,7 +197,10 @@ func (r *assetRun) endWait() {
 var assetRunIDs atomic.Int64
 
 func newAssetRunKind(emit func(assetRunSnapshot), mapsOnly bool) *assetRun {
-	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true, mapsOnly: mapsOnly}
+	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true, mapsOnly: mapsOnly, kind: assetKindRead}
+	if mapsOnly {
+		r.kind = assetKindRender
+	}
 	r.id = assetRunIDs.Add(1)
 	if !mapsOnly {
 		for _, k := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
@@ -202,6 +242,14 @@ func (r *assetRun) family(family, stage string, done, total int) {
 		}
 	case assetFamilyPromote:
 		r.setRunning(runKindPromote, assetFamilyPromote)
+		if total > 0 && done < total {
+			// The install's own stages (commitStagedRun): the row and the install's share move with them.
+			r.setFam(assetFamilyPromote, float64(done)/float64(total))
+			if it := r.byID[runKindPromote]; it != nil {
+				it.Done, it.Total = done, total
+				it.Fraction = float64(done) / float64(total)
+			}
+		}
 		if total > 0 && done >= total {
 			// The promote runs only after every step succeeded, so its close
 			// means the whole read is done.
@@ -226,16 +274,18 @@ func (r *assetRun) family(family, stage string, done, total int) {
 func (r *assetRun) settle(steps map[string]extractStep, promoteErr string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for name, id := range map[string]string{stepNameIcons: runKindIcons, stepNameSounds: runKindSounds, stepNameWeapons: runKindWeapons} {
+	// The backstop for a step that never reported its end (stepEnded): the rows in run order, and a row
+	// that has already ended keeps its state (finishRow).
+	for _, name := range cs2ExtractOrder {
+		id, ok := stepRowID(name)
+		if !ok {
+			continue
+		}
 		st, ran := steps[name]
 		if !ran || st.Skipped {
 			continue
 		}
-		if len(st.Errors) > 0 {
-			r.finishRow(id, st.Errors[0])
-		} else {
-			r.finishRow(id, "")
-		}
+		r.endStepRowLocked(id, st)
 	}
 	if promoteErr != "" {
 		r.finishRow(runKindPromote, promoteErr)
@@ -260,12 +310,48 @@ func (r *assetRun) setRunning(id, step string) {
 		r.stateChanged = true
 	}
 	it.State, it.Step = runRunning, step
+	r.markStarted(it)
 }
 
-// finishRow ends a row: failed when errMsg is set, else done.
+// stepRowID is the row of an icons, sounds or weapons step.
+func stepRowID(step string) (string, bool) {
+	switch step {
+	case stepNameIcons:
+		return runKindIcons, true
+	case stepNameSounds:
+		return runKindSounds, true
+	case stepNameWeapons:
+		return runKindWeapons, true
+	}
+	return "", false
+}
+
+// stepEnded ends a step's row as the step returns (runCS2ExtractionEnding). A skipped step has no row
+// state to end here, and a row that has ended already is left as it is.
+func (r *assetRun) stepEnded(st extractStep) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id, ok := stepRowID(st.Name)
+	if !ok || st.Skipped {
+		return
+	}
+	r.endStepRowLocked(id, st)
+	r.notifyLocked(true)
+}
+
+// endStepRowLocked ends the row of a step with its error, if any. Caller holds mu.
+func (r *assetRun) endStepRowLocked(id string, st extractStep) {
+	if len(st.Errors) > 0 {
+		r.finishRow(id, st.Errors[0])
+		return
+	}
+	r.finishRow(id, "")
+}
+
+// finishRow ends a row: failed when errMsg is set, else done. A row that has ended keeps its state.
 func (r *assetRun) finishRow(id, errMsg string) {
 	it := r.byID[id]
-	if it == nil {
+	if it == nil || it.State == runDone || it.State == runFailed {
 		return
 	}
 	r.stateChanged = true
@@ -274,6 +360,7 @@ func (r *assetRun) finishRow(id, errMsg string) {
 	} else {
 		it.State, it.Fraction = runDone, 1
 	}
+	r.markEnded(it)
 }
 
 // mapEvent feeds one mappack.MapEvent (the WithMapEvents callback). mappack
@@ -297,6 +384,7 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 			r.stateChanged = true
 		}
 		it.State, it.Step = runRunning, ev.Step
+		r.markStarted(it)
 		if part := mappack.MapPartOf(ev.Step); part != it.curPart {
 			if it.curPart != "" {
 				it.completed += float64(mappack.MapPartWeightAt(it.curPart, it.tileUpp))
@@ -322,6 +410,7 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 		} else {
 			it.State, it.Fraction = runDone, 1
 		}
+		r.markEnded(it)
 	}
 	r.notifyLocked(false)
 }
@@ -378,41 +467,75 @@ func (r *assetRun) overallLocked() float64 {
 	if f > 1 {
 		f = 1
 	}
+	// While the install still runs, the bar stops short of full: a bar at 99.7 % rounds to 100 on the page
+	// before the last step ends. The bar reads 100 only once the install's row is done (or the run has ended).
+	if r.active && !r.mapsOnly && r.fam[assetFamilyPromote] < 1 && f > overallInstallCap {
+		f = overallInstallCap
+	}
 	if f < r.overall {
 		return r.overall
 	}
 	return f
 }
 
+// overallInstallCap is the highest overall fraction a run shows while its install row is not done.
+const overallInstallCap = 0.99
+
 // snapshotLocked builds the view. Caller holds mu.
 func (r *assetRun) snapshotLocked() assetRunSnapshot {
-	items := make([]assetRunItem, 0, len(r.items))
-	for _, it := range r.items {
+	order := make([]*assetRunItem, len(r.items))
+	copy(order, r.items)
+	sort.SliceStable(order, func(i, j int) bool { return rowBefore(order[i], order[j]) })
+	items := make([]assetRunItem, 0, len(order))
+	for _, it := range order {
 		items = append(items, *it)
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		return runRank(items[i].State) < runRank(items[j].State)
-	})
-	snap := assetRunSnapshot{Run: r.id, Seq: r.seq, Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
+	snap := assetRunSnapshot{Run: r.id, Kind: r.kind, Seq: r.seq, Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
 	if !r.workStarted.IsZero() {
 		snap.WorkStarted = r.workStarted.UnixMilli()
 	}
 	return snap
 }
 
-// runRank orders the rows: failed, running, queued, skipped, done.
-func runRank(state string) int {
-	switch state {
+// runGroup is the list's group of a row: failed, done, running, waiting (queued), not started (skipped).
+func runGroup(it *assetRunItem) int {
+	switch it.State {
 	case runFailed:
 		return 0
-	case runRunning:
+	case runDone:
 		return 1
-	case runQueued:
+	case runRunning:
 		return 2
 	case runSkipped:
-		return 3
+		return 4
 	}
-	return 4
+	return 3
+}
+
+// rowBefore orders the run's rows, the one list the frontend shows:
+//  1. failed rows, in the order they failed (they stay on top so that they are seen);
+//  2. done rows, in the order they finished: a row that finishes goes to the end of them and never moves;
+//  3. running rows, the one that started last on top;
+//  4. waiting rows, in their add order, with the install row always last;
+//  5. rows not started because the run ended, in their add order.
+//
+// A step change inside a row moves nothing. Equal keys keep the add order (SliceStable).
+func rowBefore(a, b *assetRunItem) bool {
+	ga, gb := runGroup(a), runGroup(b)
+	if ga != gb {
+		return ga < gb
+	}
+	switch ga {
+	case 0, 1:
+		return a.endOrder < b.endOrder
+	case 2:
+		return a.startOrder > b.startOrder
+	case 3:
+		if (a.Kind == runKindPromote) != (b.Kind == runKindPromote) {
+			return b.Kind == runKindPromote
+		}
+	}
+	return false
 }
 
 // notifyLocked recomputes the overall fraction and emits the snapshot. A

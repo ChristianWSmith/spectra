@@ -324,16 +324,28 @@ into this document:
   database update was never applied (the read must run again), and it
   cannot be dismissed. There is no "Not now", and Escape and backdrop clicks do
   nothing. If CS2 is not found the only action is "Choose folder…";
-  otherwise "Read CS2 data". The screen stays open until reading
-  finishes with every kind present, every pack current, and the
-  extraction applied, and the floating work indicator is
-  hidden while it is up, because the read is foreground work. Importing a
+  otherwise "Read CS2 data". "Import data" sits beside that action (and
+  beside "Choose folder…" when CS2 is not found): it reads a CS2 data zip
+  made by Export data in Settings, so a new or freshly cleaned machine can
+  take the data from another one instead of reading the game files. The
+  screen stays open until reading or importing finishes with every kind
+  present, every pack current, and the extraction applied, and the floating
+  work indicator is hidden while it is up, because the read is foreground work. Importing a
   demo is refused when its own map has not been extracted from the game
   files: the import names the map and says to read the CS2 data, and other
-  maps stay importable. After setup the screen is gone; a missing kind (a CS2
-  update, a deleted data folder), a pack read by an older version of
+  maps stay importable. A read or import that ends with the data ready does not
+  close the screen by itself: it shows the finished list, the line that the data
+  is ready, and two actions, **Done** (closes the screen and goes on to the app)
+  and **Back** (the normal view again, with its two tabs, **CS2 data** and
+  **High-res radars**, where the maps can be changed or rendered). The same goes
+  for a read started elsewhere that ends with the data ready. Nothing closes the
+  screen on its own: no progress, status check or refresh does. After Back the
+  first start can close with **Done** once the data is ready. A missing kind (a
+  CS2 update, a deleted data folder), a pack read by an older version of
   Spectra, or an unapplied extraction brings the same blocking screen
-  back.
+  back, and while the data is not ready the first start cannot be closed.
+  The screen's two tabs are shown once a map has been read; the tab of the work
+  that runs is the one shown, and the other tab is disabled while it runs.
 - **Event surfaces record what happened:** kill feed, chat, round-MVP
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.

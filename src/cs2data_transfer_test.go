@@ -413,3 +413,33 @@ func TestCS2DataExportLeavesOutAHalfDrawnRender(t *testing.T) {
 		}
 	}
 }
+
+// TestCS2DataImportChangedOnlyPastTheCommit: the summary says changed only for an import that got past its
+// start (the commit ran), which is what decides the reset and the zone announcement after an error too. A
+// refused or damaged archive changed nothing, so it reports changed false; an applied one reports true.
+func TestCS2DataImportChangedOnlyPastTheCommit(t *testing.T) {
+	relaxedGates(t)
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st := openMemStore(t)
+	seedDataMap(t, "de_dust2", "a")
+	seedDataRows(t, st, []string{"de_dust2"}, 2700)
+	zip := filepath.Join(t.TempDir(), "a.zip")
+	if _, err := exportCS2Data(st, zip); err != nil {
+		t.Fatal(err)
+	}
+	damaged := filepath.Join(t.TempDir(), "bad.zip")
+	writeFile(t, damaged, "not a zip")
+	if sum, err := importCS2Data(st, damaged, nil); err == nil || sum.Changed {
+		t.Fatalf("damaged archive: changed=%v err=%v, want changed false and an error", sum.Changed, err)
+	}
+	sum, err := importCS2Data(st, zip, nil)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if !sum.Changed {
+		t.Error("an applied import reports changed false")
+	}
+}
