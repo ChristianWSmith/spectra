@@ -57,6 +57,9 @@ type VoiceReader struct {
 // Open is a directory listing only — per-player index files are read by the
 // accessors, so opening per request stays negligible.
 func OpenVoice(dir string) (*VoiceReader, error) {
+	if err := checkDirFormat(dir); err != nil {
+		return nil, err
+	}
 	voiceDir := filepath.Join(dir, VoiceDirName)
 	entries, err := os.ReadDir(voiceDir)
 	if err != nil {

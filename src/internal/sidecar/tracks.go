@@ -125,6 +125,9 @@ func quantTrack(v float32) float64 {
 // without the file (a parse before the stream existed) answers it, and
 // the caller fails soft.
 func ReadTracks(dir string) (json.RawMessage, error) {
+	if err := checkDirFormat(dir); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, TracksName)) //nolint:gosec // path is the per-match sidecar dir
 	if err != nil {
 		if os.IsNotExist(err) {

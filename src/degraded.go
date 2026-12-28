@@ -55,6 +55,9 @@ type LibraryHealth struct {
 	Detail   string `json:"detail"`
 	CanReset bool   `json:"canReset"`
 	Restart  bool   `json:"restart"`
+	// Version is true when the library was written by another Spectra
+	// version (store.ErrLibraryVersion): the panel says so, offers no reset.
+	Version bool `json:"version"`
 }
 
 // LibraryStatusService reports the library's health and performs the
@@ -76,6 +79,8 @@ func (s *LibraryStatusService) GetLibraryHealth() LibraryHealth {
 	switch {
 	case s.reason == nil:
 		return LibraryHealth{OK: true}
+	case errors.Is(s.reason, store.ErrLibraryVersion):
+		return LibraryHealth{Message: "Library from another version", Detail: s.reason.Error(), Version: true}
 	case s.reset:
 		return LibraryHealth{Message: "Library reset", Detail: s.reason.Error(), Restart: true}
 	default:
@@ -96,6 +101,9 @@ func (s *LibraryStatusService) ResetLibrary(confirm string) error {
 	}
 	if s.reset {
 		return errors.New("the library was already reset; restart Spectra to use it")
+	}
+	if errors.Is(s.reason, store.ErrLibraryVersion) {
+		return errors.New("the library was made by a different version of Spectra and is not reset; update Spectra to open it")
 	}
 	if confirm != resetLibraryToken {
 		return errors.New("the reset was not confirmed")

@@ -159,6 +159,9 @@ func quantYawDegrees(deg float64) float64 {
 // without the file (a parse before the stream existed, or one with no
 // door entities) answers it, and the caller fails soft.
 func ReadDoors(dir string) (json.RawMessage, error) {
+	if err := checkDirFormat(dir); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, DoorsName)) //nolint:gosec // path is the per-match sidecar dir
 	if err != nil {
 		if os.IsNotExist(err) {

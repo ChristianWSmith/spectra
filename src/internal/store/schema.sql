@@ -686,7 +686,7 @@ CREATE INDEX IF NOT EXISTS idx_match_derivation_stamps ON match_derivation_stamp
 -- through SQLite REAL, so the predicates compare them with = exactly.
 -- A SHAPE CHANGE from the former (derivation) key: the baseline only
 -- CREATEs, so an existing database keeps the old shape — pre-release policy
--- (AGENTS "Version nothing until the first release"): wipe + re-import
+-- (AGENTS "Versioning"): wipe + re-import
 -- (make deep-clean CONFIRM=1), never an ALTER. Provenance of the rules, not
 -- metric-readable.
 CREATE TABLE IF NOT EXISTS analysis_fingerprints (
@@ -1588,9 +1588,9 @@ CREATE INDEX IF NOT EXISTS idx_utility_pins_kind ON utility_pins(kind, pinned_at
 -- the same CHECK vocabulary the plugin manifest validates, so a stored
 -- row can never hold a value the renderer's switch rejects.
 --
--- One baseline, no versioning (AGENTS "Version nothing until the first
--- release"): this table is part of THE schema.sql applied on every Open
--- — there is no schema_version and no upgrade path; a schema-reach
+-- One baseline: this table is part of THE schema.sql applied on every Open
+-- (the library's version is SQLite's user_version, not a table) — there is
+-- no schema_version table and no upgrade path; a schema-reach
 -- problem is resolved by wipe + re-import, never by an ALTER.
 -- Pre-release: report_templates has no format column (Markdown is the only report
 -- format). An existing pre-release database keeps its old table (CREATE TABLE IF NOT

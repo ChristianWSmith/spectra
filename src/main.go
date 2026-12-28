@@ -259,10 +259,11 @@ func main() {
 		log.Printf("heavy marker: %v", err)
 	}
 	st, err := store.Open(data.DBPath())
-	if errors.Is(err, store.ErrLibraryUnrecoverable) {
-		// Damaged library: start without one (degraded.go). Nothing above
-		// has touched the library, and nothing below runs in this mode.
-		log.Printf("spectra: library unrecoverable, starting degraded: %v", err)
+	if errors.Is(err, store.ErrLibraryUnrecoverable) || errors.Is(err, store.ErrLibraryVersion) {
+		// Damaged library, or one of another version: start without one
+		// (degraded.go). Nothing above has touched the library, and nothing
+		// below runs in this mode. A version refusal is never reset.
+		log.Printf("spectra: library not opened, starting degraded: %v", err)
 		if err := runDegraded(kvs, width, height, err, data.DBPath()); err != nil {
 			log.Fatal(err)
 		}
@@ -1319,6 +1320,12 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		http.NotFound(w, r)
 		return
 	}
+	// Another sidecar format is a match the frontend shows as a plain
+	// message (409 with the sentence), never a 404 that reads as no replay.
+	if errors.Is(err, sidecar.ErrFormatVersion) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1566,6 +1573,10 @@ func handleVoice(w http.ResponseWriter, r *http.Request, matchDir, idStr, kind s
 	meta, err := sidecar.ReadMeta(matchDir)
 	if errors.Is(err, sidecar.ErrNoSidecar) {
 		http.NotFound(w, r)
+		return
+	}
+	if errors.Is(err, sidecar.ErrFormatVersion) {
+		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	if err != nil {

@@ -103,15 +103,26 @@ func (s *Store) applySchema() error {
 // transaction. Every statement is idempotent (CREATE ... IF NOT EXISTS,
 // seed INSERT OR IGNORE), so applying it to a database that already has
 // the schema is a cheap no-op — fresh and existing databases take the
-// same path on every Open and end up with identical schemas. There is no
-// version tracking: a stale database predating the baseline is simply
-// left as-is (it does not get upgraded).
+// same path on every Open and end up with identical schemas. The one
+// version write is user_version: a library at 0 (new or from before
+// versioning) is set to LibraryVersion here, in the same transaction, after
+// Open has refused any other number. A stale database predating the
+// baseline is simply left as-is (it does not get upgraded).
 //
 // The writer owns the transaction: no BEGIN, COMMIT or rollback here —
 // an error returns out and the writer rolls the op's own savepoint back,
 // so one failed step undoes the whole application, as the explicit
 // rollback did before the conversion.
 func applySchemaOp(tx *sql.Tx, _ struct{}) error {
+	var userVersion int
+	if err := tx.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
+		return fmt.Errorf("couldn't initialize the database: %w", err)
+	}
+	if userVersion == 0 {
+		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, LibraryVersion)); err != nil {
+			return fmt.Errorf("couldn't initialize the database: %w", err)
+		}
+	}
 	// The marker row is created exactly once, in this transaction and
 	// only when this transaction creates its table (plan 3.4): probe
 	// sqlite_master BEFORE the baseline runs — a table that already

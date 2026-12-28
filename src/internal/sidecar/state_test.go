@@ -595,8 +595,8 @@ func TestStateAbsentFailsSoft(t *testing.T) {
 
 // TestStateRecordPinnedBytes pins THE current wire layout: encode/decode
 // against hard-coded bytes, so any layout change is a deliberate,
-// diff-visible edit here (pre-release versions nothing — the byte
-// fixtures ARE the layout pin; AGENTS.md). Masks below 0x80 stay
+// diff-visible edit here (the byte fixtures ARE the layout
+// pin; AGENTS.md). Masks below 0x80 stay
 // single-byte uvarints; the money/helmet mask (0x181), the main mask
 // (0x600) and the reload mask (0x800) are the two-byte cases. Values
 // ride in bit order (primaryMag/primaryReserve/reloading after helmet), which

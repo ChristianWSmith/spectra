@@ -48,9 +48,13 @@ package sidecar
 
 import (
 	"encoding/binary"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/bits"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/extract"
@@ -87,16 +91,60 @@ const (
 	idxEntrySize = 16
 )
 
+// FormatVersion is the replay sidecar's format: the "formatVersion" key of
+// meta.json, ONE number for every stream of the match. It is 1 at the
+// baseline. Raise it only AFTER the first release, when a stream's layout
+// changes in a way an older reader must refuse. A meta.json without the key
+// reads as 1; any other number is refused by every reader of the match
+// (ErrFormatVersion), never misread and never deleted. parser_version and
+// AnalysisStreamVersion are separate numbers and do not move with it.
+const FormatVersion = 1
+
+// ErrFormatVersion refuses a match whose replay data was written in another
+// sidecar format. It is not ErrNoSidecar: the data exists, this Spectra just
+// cannot read it. The text is shown to the user as written.
+var ErrFormatVersion = errors.New("This match's replay data was made by a different version of Spectra. Update Spectra to view it.") //nolint:staticcheck // ST1005: user-facing sentence
+
+// checkFormatVersion refuses a meta.json whose formatVersion is another
+// number. A missing key is FormatVersion; a value the typed decode cannot
+// read is left to that decode to report.
+func checkFormatVersion(raw []byte) error {
+	var v struct {
+		FormatVersion *int `json:"formatVersion"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil
+	}
+	if v.FormatVersion != nil && *v.FormatVersion != FormatVersion {
+		return ErrFormatVersion
+	}
+	return nil
+}
+
+// checkDirFormat is the stream readers' gate: the match directory's
+// meta.json is checked when it exists. Without one there is no sidecar to
+// refuse, and the stream's own read answers as it always has.
+func checkDirFormat(dir string) error {
+	raw, err := os.ReadFile(filepath.Join(dir, MetaName)) //nolint:gosec // path is the per-match sidecar dir
+	if err != nil {
+		return nil
+	}
+	return checkFormatVersion(raw)
+}
+
 // Meta is meta.json: the sidecar's self-describing header. It is the
 // source of truth for frame count and the slot table; matches.position_*
 // mirror it.
 type Meta struct {
-	TickRate   float64   `json:"tickRate"`
-	SampleRate int       `json:"sampleRate"` // 64
-	Frames     int       `json:"frames"`
-	Encoding   string    `json:"encoding"` // "q16"
-	Players    []uint64  `json:"players"`  // slot table, first-seen order
-	CreatedAt  time.Time `json:"createdAt"`
+	// FormatVersion is the sidecar format (FormatVersion above). The writer
+	// sets it; SetAnalysisState keeps it when it rewrites the file.
+	FormatVersion int       `json:"formatVersion,omitempty"`
+	TickRate      float64   `json:"tickRate"`
+	SampleRate    int       `json:"sampleRate"` // 64
+	Frames        int       `json:"frames"`
+	Encoding      string    `json:"encoding"` // "q16"
+	Players       []uint64  `json:"players"`  // slot table, first-seen order
+	CreatedAt     time.Time `json:"createdAt"`
 
 	// State stream (state.go): WeaponNames is written iff the stream
 	// exists — its presence IS the capability marker (absent = no state

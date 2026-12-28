@@ -168,9 +168,19 @@ export function loadTileSet(base, section) {
   return p;
 }
 
+// TILE_INDEX_VERSION is the index.json format (the "version" key; Go's
+// radartiles.IndexVersion). A set without the key reads as 1. Another number is
+// an unusable set: buildSet answers null and says why on the console.
+export const TILE_INDEX_VERSION = 1;
+
 // buildSet validates an index.json document and starts the coarsest levels'
-// loads. A malformed document answers null (no usable tiles).
+// loads. A malformed document, or one of another index version, answers null
+// (no usable tiles).
 function buildSet(base, section, doc, gen, token) {
+  if (doc && doc.version !== undefined && doc.version !== TILE_INDEX_VERSION) {
+    console.warn(`tile set ${base}/tiles/${section} was written by a different version of Spectra, so it is not used`);
+    return null;
+  }
   const tile = doc && doc.tile;
   const upp = doc && doc.upp;
   const levels = doc && doc.levels;

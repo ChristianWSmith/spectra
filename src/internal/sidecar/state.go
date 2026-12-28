@@ -78,8 +78,8 @@ package sidecar
 //
 // The stream stores BOTH slots' ammo (no main-weapon pick at import): Replay
 // shows the primary's ammo when a primary is carried, else the secondary's.
-// The layout has no version field: a stream written before this layout is
-// not readable and the match is re-imported (pre-release policy).
+// The layout is carried by the replay sidecar's formatVersion (meta.json);
+// a stream of another layout is refused, never misread.
 //
 // NOTE helmet deliberately rides its own bit: it CANNOT be derived from
 // inventory — armor/helmet are pawn item-service props, not equipment
