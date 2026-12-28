@@ -401,6 +401,9 @@ func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error
 			free[i] = edge.Shown[i] && !edge.Cap[i] && q.Over[i] <= Step && !edge.Thing[i]
 		}
 	}
+	// Dist, Over and the base of the shot are not read past this point: Light takes their memory for
+	// its height, occlusion and wall arrays, so the block holds three float arrays fewer
+	wk.ortho.Lend(wk.dist, wk.over, wk.base)
 	rgb := orthodraw.Light(orthodraw.Relief{W: q.W, H: q.H, Z: q.Z, NZ: q.NZ, Cap: edge.Cap, RGB: q.RGB,
 		Upp: upp / Supersample, Top: m.Top, HasTop: true}, &wk.ortho)
 	// the per-pixel arrays of the shot are not needed past this point: let them go before the
