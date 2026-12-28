@@ -2,6 +2,7 @@ package budget
 
 import (
 	"runtime/metrics"
+	"sort"
 	"time"
 )
 
@@ -38,6 +39,7 @@ const heavySampleEvery = 100 * time.Millisecond
 type Heavy struct {
 	b    *Budget
 	kind string
+	name string // the job's name (the map) in the running set; "" = the kind
 
 	// guarded by b.mu
 	start, peak uint64
@@ -52,14 +54,24 @@ func (b *Budget) AcquireHeavy(kind string) *Heavy {
 	return b.AcquireHeavyWait(kind, nil)
 }
 
+// AcquireHeavyNamed is AcquireHeavy for a named job: name (the map) is
+// what the running set reports (SetHeavyNotify) while the job holds its token.
+func (b *Budget) AcquireHeavyNamed(kind, name string) *Heavy {
+	return b.acquireHeavy(kind, name, nil)
+}
+
 // AcquireHeavyWait blocks until a heavy job of kind may start (see the
 // file comment) and returns its Heavy, or nil if done fires first (no
 // token is taken). nil Budget returns nil (unbudgeted).
 func (b *Budget) AcquireHeavyWait(kind string, done <-chan struct{}) *Heavy {
+	return b.acquireHeavy(kind, "", done)
+}
+
+func (b *Budget) acquireHeavy(kind, name string, done <-chan struct{}) *Heavy {
 	if b == nil {
 		return nil
 	}
-	h := &Heavy{b: b, kind: kind}
+	h := &Heavy{b: b, kind: kind, name: name}
 	b.mu.Lock()
 	if !b.parkLocked(&waiter{ch: make(chan struct{}), heavy: h}, done) {
 		return nil
@@ -121,6 +133,7 @@ func (h *Heavy) Release() {
 	if b.heavyRunning > 0 {
 		b.heavyRunning--
 	}
+	delete(b.heavyRun, h)
 	if b.held > 0 {
 		b.held--
 	}
@@ -134,6 +147,10 @@ func (h *Heavy) Release() {
 // starts the sampler, which ends on stopLocked.
 func (b *Budget) startHeavyLocked(h *Heavy) {
 	b.heavyRunning++
+	if b.heavyRun == nil {
+		b.heavyRun = map[*Heavy]struct{}{}
+	}
+	b.heavyRun[h] = struct{}{}
 	b.heavyGrowing = h
 	h.start = b.readMemoryLocked()
 	h.peak = h.start
@@ -269,4 +286,75 @@ func processMemory() uint64 {
 		return 0
 	}
 	return total - released
+}
+
+// SetHeavyNotify registers the callback for CHANGES of the running set:
+// the names (the job's name, or its kind when unnamed) of the heavy jobs
+// holding a token, sorted. It is called OUTSIDE the pool mutex, one call
+// at a time and in order (heavyNotifyMu), always with the freshest set,
+// and never on a steady state. Set it once at wiring; it must not call
+// back into this budget. nil clears it.
+func (b *Budget) SetHeavyNotify(fn func(names []string)) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.heavyNotify = fn
+	b.mu.Unlock()
+	b.deliverHeavy()
+}
+
+// RunningHeavy reports the names of the heavy jobs holding a token now, sorted.
+func (b *Budget) RunningHeavy() []string {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.runningHeavyLocked()
+}
+
+func (b *Budget) runningHeavyLocked() []string {
+	names := make([]string, 0, len(b.heavyRun))
+	for h := range b.heavyRun {
+		n := h.name
+		if n == "" {
+			n = h.kind
+		}
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// deliverHeavy publishes a CHANGE of the running set to the heavy notify
+// callback. heavyNotifyMu serializes the whole read, compare and call, so
+// the calls come in order and each one carries the set as it is then.
+func (b *Budget) deliverHeavy() {
+	if b == nil {
+		return
+	}
+	b.heavyNotifyMu.Lock()
+	defer b.heavyNotifyMu.Unlock()
+	b.mu.Lock()
+	fn := b.heavyNotify
+	names := b.runningHeavyLocked()
+	b.mu.Unlock()
+	if fn == nil || sameNames(names, b.heavyPublished) {
+		return
+	}
+	b.heavyPublished = names
+	fn(names)
+}
+
+func sameNames(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

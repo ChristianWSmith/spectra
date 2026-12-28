@@ -4,6 +4,11 @@
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
 export const common = {
+  // the start-up notice after a session that ended during heavy work (CrashNotice.svelte)
+  crashNoticeTitle: 'Spectra closed unexpectedly while reading CS2 data. It may have run out of memory.',
+  crashNoticeAdvice: 'Close other programs or lower Parallel work under Settings, then try again.',
+  crashNoticeMaps: 'Maps being read: {maps}.',
+  crashNoticeClose: 'Close notice',
   // Keyboard key names the widgets compare against (not copy: the key the event reports).
   keyEscape: 'Escape',
   // source editor: the expand toggle on every Monaco / textarea source box

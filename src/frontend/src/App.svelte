@@ -22,6 +22,8 @@
   import UtilityLibrary from './lib/views/UtilityLibrary.svelte';
   import MapView from './lib/views/MapView.svelte';
   import MapPackPrompt from './lib/components/MapPackPrompt.svelte';
+  import CrashNotice from './lib/components/CrashNotice.svelte';
+  import { crashNotice, loadCrashNotice } from './lib/crashnotice.svelte.js';
   import UpdateDialog from './lib/components/UpdateDialog.svelte';
   import SavingDialog from './lib/components/SavingDialog.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
@@ -175,6 +177,9 @@
   // The required CS2 data screen is up (MapPackPrompt binds it). While it is,
   // the work pill is hidden: the read is foreground work shown on that screen.
   let setupActive = $state(false);
+  // The start-up notice of a session that ended during heavy work: asked once
+  // here; shown in the CS2 data dialog when that is up, else at the top (above).
+  loadCrashNotice();
 
   // Floating background-work indicator snapshot — TRANSIENT by State
   // placement (busy/error never restore): subscribeWork hands the pill's
@@ -764,6 +769,7 @@
     {/each}
   </nav>
   <main class="content" bind:this={contentEl}>
+    {#if crashNotice.show && !setupActive}<CrashNotice />{/if}
     <!-- Replay keep-alive (mini-player dock): rendered OUTSIDE the view
          chain so it can coexist with the match view. The wrapper has
          three states: display:contents while active (the layout is

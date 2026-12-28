@@ -38,6 +38,7 @@
   import TileDetailChoice from './TileDetailChoice.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
+  import CrashNotice from './CrashNotice.svelte';
 
   // active: the screen is up. Bound by App so the work pill stays hidden.
   let { active = $bindable(false) } = $props();
@@ -400,6 +401,7 @@
     {/if}
   {/snippet}
   <div class="pk-body">
+    <CrashNotice />
     {#if locked}
       <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
     {:else if notFound}

@@ -39,6 +39,12 @@ const ACTIONS = [
   // The start question before a user-started CS2 read: a live answer from the budget's memory rule,
   // not a database read, so it is never queued behind the drainer.
   'lowMemoryWarning',
+  // The start-up notice of a session that ended during heavy work: a live answer from the app's
+  // marker state (heavymarker.go), not a database read, and the close that tells the backend so.
+  'getCrashNotice', 'dismissCrashNotice',
+  // The start-up notice of a session that ended during heavy work: a live answer from the app's marker
+  // state (heavymarker.go), not a database read, and the close that tells the backend it is closed.
+  'getCrashNotice', 'dismissCrashNotice',
   // Export session control: create, finish and cancel an export session and its file (commands, like cancelJob).
   'startExport', 'finishExport', 'cancelExport',
   // Two-window export bridge: opens and closes the export window, arms the main-window close guard,
