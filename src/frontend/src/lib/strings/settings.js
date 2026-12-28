@@ -78,7 +78,8 @@ export const settings = {
   notFound: 'not found',
   manualChip: 'manual',
   factCs2Status: 'Status',
-  cs2MissingNote: 'Some CS2 data is missing. Read CS2 data to fill it in.',
+  cs2MissingNote: 'Some CS2 data is missing. Open CS2 data to fill it in.',
+  cs2OpenHint: 'Reading, and the list of its progress, happen in the CS2 data window.',
   extractHint: 'Safe to run again, for example after a CS2 update.',
   chooseFolder: 'Choose folder…',
 

@@ -1,18 +1,22 @@
 <script>
-  // The required first-run CS2 data screen (IMPLEMENTATION.md Part 5, 5.2).
-  // It gates the library: it opens whenever any of the kinds is
-  // missing OR any extracted map pack is stale (read by an older
-  // version of Spectra — MapPackStatus.stalePacks), cannot be dismissed
-  // (no "Not now", no Escape, no backdrop close), and stays open until
-  // reading finishes with everything present AND current.
+  // The CS2 data dialog (IMPLEMENTATION.md Part 5, 5.2). ONE instance, mounted
+  // in App, opened two ways:
+  //  - by itself at launch when the data is missing or a pack is stale. It
+  //    cannot be dismissed while that holds (no close, no Escape, no backdrop).
+  //  - from Settings' CS2 card (openCS2Setup, cs2setup.svelte.js). Then it can
+  //    be closed, but only while no read runs: a running read locks it.
+  // A read runs in this dialog, and the list of its work (AssetRunList) is
+  // the Go run state: rows per map and per install step, one overall value.
+  // The lock follows that state too, so a window reloaded during a read
+  // opens the dialog locked with the list. It unlocks when the read ends,
+  // success, partial or failure.
   // Two variants: "Counter-Strike 2 not found" (the only action is "Choose
   // folder…") and "Found Counter-Strike 2" (the one action reads the data).
   // A probe error (the probe itself rejects, not "not found") also offers
   // "Retry", which re-runs the same probe.
   // One status, "CS2 data": Ready only when every part is present (map data,
   // icons, sounds and weapon data) and no pack is stale, since import needs
-  // all of it. A missing part after a CS2 update or a deleted data directory
-  // returns the same screen, and so does a pack read by an older Spectra.
+  // all of it.
   // While this screen is open, App hides the floating work indicator: the
   // read is foreground work, shown here (`active` is bound by App).
   import {
@@ -21,13 +25,15 @@
     chooseCS2Dir,
     errText,
     onAssetProgress,
+    onAssetRun,
   } from '../services.js';
   import { extractAllAssets, PROMOTE_FAMILY } from '../assets.js';
+  import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
-  import StatusChip from './StatusChip.svelte';
   import MapChoices from './MapChoices.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
+  import AssetRunList from './AssetRunList.svelte';
 
   // active: the screen is up. Bound by App so the work pill stays hidden.
   let { active = $bindable(false) } = $props();
@@ -40,22 +46,35 @@
   // (MapPackStatus.stalePacks): the kinds are all present, but the data is
   // out of date, which keeps the screen up on its own.
   let stalePack = $state(false);
-  let busy = $state(false);
+  // fromSettings: opened from Settings. Then it closes when no read runs, and
+  // a finished read does not close it: its result stays until the user closes it.
+  let fromSettings = $state(false);
+  let busy = $state(false); // this dialog's own read is going
   let error = $state('');
   // Findings that do not fail the run (an optional map that did not read); each
   // names its map.
   let notes = $state([]);
   let pickedDir = $state(''); // manual folder override
-  // The overall read of the running extraction (assets.js onProgress snapshot,
-  // the same one Settings renders), null between runs.
+  // The overall read of this dialog's run (assets.js onProgress snapshot:
+  // value, detail, items), null between runs.
   let run = $state(null);
+  // The Go run state (onAssetRun): the rows and the overall fraction, also
+  // while another surface started the read. goRun.active locks the dialog.
+  let goRun = $state(null);
+  // When the read was first seen, for the time-left estimate.
+  let startedAt = $state(0);
 
+  const goActive = $derived(!!goRun?.active);
+  // Locked while a read runs, however the dialog was opened.
+  const locked = $derived(busy || goActive);
+  // Only the Settings-opened dialog can be closed, and only when unlocked.
+  const canClose = $derived(fromSettings && !locked);
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The one status word: reading while a run goes, Missing while a kind is
   // absent, Outdated while a pack needs a re-read even though every kind is
   // present (the state that holds this screen open on its own), else Ready.
   const cs2Text = $derived(
-    busy
+    locked
       ? S.common.cs2StateReading
       : !allReady
         ? S.common.cs2StateMissing
@@ -63,26 +82,50 @@
           ? S.common.cs2StateStale
           : S.common.cs2StateReady,
   );
-
-  // The one overall value and its details line (assets.js): the same
-  // numbers Settings shows, never a per-kind bar.
-  const stepPct = $derived(run ? run.value : 0);
-  const stepDetail = $derived(run ? run.detail : '');
+  // The list shows this dialog's run, or the Go state (a read started
+  // elsewhere, or the last read's final rows after it ended).
+  const listItems = $derived(run ? run.items || [] : goRun?.items || []);
+  const listFraction = $derived(run ? run.value : goRun?.fraction || 0);
 
   $effect(() => {
     const off = onAssetProgress((p) => {
       // The promote closing payload is emitted only after the staged run is
       // live, so a probe here reads the new data, whichever surface started
-      // the run (this prompt, Settings, Replay's background extract).
+      // the run (this dialog, Replay's background extract).
       if (p && p.family === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total) refresh();
     });
     return off;
   });
 
-  // refresh probes the four kinds and the pack staleness. The screen opens
-  // (or stays open) until every kind is present AND no pack is stale; the
-  // map data part needs the map packs AND the map shapes (status.shapes).
-  async function refresh() {
+  // The run state from Go: a read running (however started) locks the dialog
+  // and opens it, so a window reloaded mid-read shows the list locked.
+  $effect(() => {
+    const off = onAssetRun((snap) => {
+      goRun = snap;
+      if (snap?.active) {
+        if (!startedAt) startedAt = Date.now();
+        active = true;
+      } else {
+        startedAt = 0;
+      }
+    });
+    return off;
+  });
+
+  // Opened from Settings: the request counter moves on every openCS2Setup.
+  // The first value (0) is the launch state and opens nothing.
+  let lastRequest = 0;
+  $effect(() => {
+    const req = cs2Setup.request;
+    if (req === lastRequest) return;
+    lastRequest = req;
+    openFromSettings(cs2Setup.returnTo);
+  });
+
+  // probe reads the four kinds and the pack staleness from the Go status and
+  // updates the screen's state. It returns the status (null when the probe
+  // rejected, after setting the not-found variant with Retry).
+  async function probe() {
     let st = null;
     try {
       st = await getMapPackStatus();
@@ -96,8 +139,7 @@
       kinds = { maps: false, icons: false, sounds: false, weapons: false };
       stalePack = false;
       error = `Couldn’t check the CS2 data: ${errText(e)}`;
-      active = true;
-      return;
+      return null;
     }
     // Every kind is read from the Go status (MapPackStatus): the same
     // completeness answer the import gate uses, never a file listing here.
@@ -111,18 +153,29 @@
     // read by an older version of Spectra is out of date even though every
     // kind is present, and the same "Read CS2 data" run clears it.
     stalePack = !!st && st.stalePacks === true;
+    status = st;
+    pickedDir = (st && st.path) || pickedDir;
+    notFound = !st || !st.found;
+    probeFailed = false;
+    return st;
+  }
+
+  // refresh probes, then decides whether the screen stays up: it opens (or
+  // stays open) until every kind is present AND no pack is stale. Opened from
+  // Settings it never closes itself.
+  async function refresh() {
+    const st = await probe();
+    if (st === null) {
+      active = true;
+      return;
+    }
     // skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag
     // (MapPackStatus): it hides the prompt for this launch only. The kinds
     // above still report the true state, and nothing is extracted or stored.
-    // Otherwise the screen closes only when the data is complete AND current.
-    if (!!st && (st.skipFirstRunPrompt === true || (st.complete === true && !stalePack))) {
+    if (!fromSettings && (st.skipFirstRunPrompt === true || (st.complete === true && !stalePack))) {
       active = false;
       return;
     }
-    status = st;
-    pickedDir = (st && st.path) || '';
-    notFound = !st || !st.found;
-    probeFailed = false;
     active = true;
   }
 
@@ -132,11 +185,35 @@
     await refresh();
   }
 
+  // openFromSettings shows the dialog for a user who asked for it. The
+  // element that held focus (the Settings button) gets it back on close.
+  async function openFromSettings(returnTo) {
+    fromSettings = true;
+    error = '';
+    notes = [];
+    await probe();
+    returnFocusTo = returnTo || null;
+    active = true;
+  }
+  let returnFocusTo = null;
+
+  // closeIt is the Settings-opened dialog's close (close button, Escape, the
+  // backdrop). Refused while a read runs.
+  function closeIt() {
+    if (!canClose) return;
+    active = false;
+    fromSettings = false;
+    const el = returnFocusTo;
+    returnFocusTo = null;
+    if (el && typeof el.focus === 'function') el.focus();
+  }
+
   async function accept() {
     busy = true;
     error = '';
     notes = [];
     run = null;
+    startedAt = Date.now();
     try {
       const out = await extractAllAssets({
         dir: pickedDir || (status && status.path) || '',
@@ -145,10 +222,15 @@
       // The run is over: clear the read before the probe so the kinds are
       // read as settled, not as "Reading…".
       run = null;
-      await refresh();
+      if (fromSettings) {
+        // Settings-opened: the result stays on screen until the user closes it.
+        await probe();
+      } else {
+        await refresh();
+      }
       // Still missing after the run: the screen stays up and says why.
-      if (active) error = out.error;
-      if (active) notes = out.notes || [];
+      if (active || fromSettings) error = out.error;
+      if (active || fromSettings) notes = out.notes || [];
     } catch (e) {
       error = errText(e);
     } finally {
@@ -187,8 +269,8 @@
   backClass="top"
   panelClass="pk-prompt"
   label={S.common.cs2SetupHeading}
-  dismissable={false}
-  onClose={() => {}}
+  dismissable={canClose}
+  onClose={closeIt}
 >
   <div class="pk-body">
     {#if notFound}
@@ -202,7 +284,7 @@
     {:else}
       <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
       <p class="muted">
-        {S.common.mapPackFoundIntro}
+        {fromSettings && allReady && !stalePack ? S.common.cs2SetupFromSettingsIntro : S.common.mapPackFoundIntro}
       </p>
       <p class="muted pk-path mono">{pickedDir || status?.path || S.common.mapPackInstallFallback}</p>
       <p class="muted pk-fine">
@@ -210,34 +292,38 @@
       </p>
     {/if}
     {#if !notFound}
-      <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={busy} />
+      <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
     <ul class="pk-kinds">
       <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
     </ul>
-    {#if busy && run}
-      <p class="muted" role="status">
-        <StatusChip block progress={stepPct} detail={stepDetail} />
-      </p>
+    {#if listItems.length > 0}
+      <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} />
     {/if}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
+    {#if locked}
+      <p class="muted pk-fine" role="status">{S.common.cs2SetupLocked}</p>
+    {/if}
     {#if error}
       <ErrorBanner>{error}</ErrorBanner>
     {/if}
   </div>
   <div class="toolbar pk-actions">
-    <button class="btn" disabled={busy} onclick={pickFolder}>
+    <button class="btn" disabled={locked} onclick={pickFolder}>
       {S.common.mapPackChooseFolder}
     </button>
     {#if probeFailed}
-      <button class="btn" disabled={busy} onclick={retry}>
+      <button class="btn" disabled={locked} onclick={retry}>
         {S.common.mapPackRetry}
       </button>
     {/if}
     <span class="spacer"></span>
+    {#if fromSettings}
+      <button class="btn" disabled={!canClose} onclick={closeIt}>{S.common.cs2SetupClose}</button>
+    {/if}
     {#if !notFound}
-      <button class="btn primary" disabled={busy} onclick={accept}>
-        {busy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
+      <button class="btn primary" disabled={locked} onclick={accept}>
+        {locked ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
       </button>
     {/if}
   </div>

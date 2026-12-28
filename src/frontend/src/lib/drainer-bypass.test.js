@@ -58,6 +58,9 @@ const ACTIONS = [
   // A kvstore read, uncached on purpose: prefs are a JSON file, not the store, and
   // Replay's saved filters re-list right after a save (lib/replay/prefs.js).
   'getPrefFresh',
+  // The CS2 run state (in memory, not the database): the getter a view reads
+  // once when it opens mid-run, then the spectra:asset-run events. Uncached on purpose.
+  'onAssetRun',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of

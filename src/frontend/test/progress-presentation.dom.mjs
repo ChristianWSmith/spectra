@@ -124,10 +124,13 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
   // The asset-extraction line: block mode, the honest counts still drive
   // the indicator, and the old inline "Extracting {step}…" sibling text
   // (now the details line) is gone from the markup.
+  // The CS2 read's progress is the dialog's list now (AssetRunList); Settings
+  // keeps no run widget at all: its card opens the dialog.
   check(
-    'Settings: the asset-extraction line is the block widget',
-    sett.includes('<StatusChip block progress={mpPct} detail={mpDetail} />') &&
-      !/Extracting \{mpStep\}…/.test(sett),
+    'Settings: the card has no run progress widget (the dialog owns the list)',
+    !sett.includes('<StatusChip block progress={mpPct} detail={mpDetail} />') &&
+      !/Extracting \{mpStep\}…/.test(sett) &&
+      sett.includes('openCS2Setup(e.currentTarget)'),
     '',
   );
   // Copy byte-preservation: mpDetail used to be byte-identical to
@@ -145,8 +148,8 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
   // own block-mode progress (StatusChip) with the running kind's detail.
   const promptSrc = src('components/MapPackPrompt.svelte');
   check(
-    'MapPackPrompt shows block progress on the screen it keeps open; Settings keeps its own detail',
-    promptSrc.includes('<StatusChip block progress={stepPct} detail={stepDetail} />') && !!settDetail,
+    'MapPackPrompt shows the run list (AssetRunList) with the overall value; Settings has no detail of its own',
+    promptSrc.includes('<AssetRunList items={listItems} fraction={listFraction}') && !settDetail,
     `${JSON.stringify(settDetail.slice(0, 120))}`,
   );
 
@@ -154,8 +157,7 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
   // cannot quietly move them.
   check(
     'Settings: busy buttons keep their plain labels (the exemption)',
-    sett.includes('{mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}') &&
-      sett.includes("{audioRunning ? 'Testing…' : 'Run audio self-test'}") &&
+    sett.includes("{audioRunning ? 'Testing…' : 'Run audio self-test'}") &&
       !/\{mpBusy \? S\.common\.mapPackExtracting[\s\S]{0,120}chip-spin/.test(sett),
     '',
   );

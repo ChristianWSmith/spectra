@@ -436,6 +436,7 @@ for (const rel of [
   settSrc = rewrite(settSrc, `../${rel}`, fileURL(`src/lib/${rel}`));
 }
 settSrc = rewrite(settSrc, '../components/StatusChip.svelte', './statuschip.js');
+settSrc = rewrite(settSrc, '../cs2setup.svelte.js', './cs2setup.js');
 // The CSS override editor: SourceEditor with Monaco swapped for its textarea fallback
 // (Monaco does not load under jsdom; the id and bound value are the same either way).
 svelteCompile(
@@ -462,6 +463,7 @@ svelteCompile(
 svelteCompile(readFileSync('src/lib/components/Popover.svelte', 'utf8'), 'Popover.svelte', join(dir, 'popover.js'));
 settSrc = rewrite(settSrc, '../components/MapChoices.svelte', './mapchoices.js');
 // The load state (a runes module) and the shell (a component) the view imports, compiled beside it.
+writeFileSync(join(dir, 'cs2setup.js'), compileModule(readFileSync('src/lib/cs2setup.svelte.js', 'utf8'), { filename: 'cs2setup.svelte.js', generate: 'client' }).js.code);
 writeFileSync(join(dir, 'loadstate.svelte.js'), compileModule(readFileSync('src/lib/loadstate.svelte.js', 'utf8'), { filename: 'loadstate.svelte.js', generate: 'client' }).js.code);
 svelteCompile(readFileSync('src/lib/components/LoadBox.svelte', 'utf8').replace("from '../componentruntime/sizememory.js'", `from '${fileURL('src/lib/componentruntime/sizememory.js')}'`), 'LoadBox.svelte', join(dir, 'loadbox.js'));
 settSrc = settSrc.replace("from '../loadstate.svelte.js'", `from '${fileURL(join(dir, 'loadstate.svelte.js'))}'`).replace("from '../components/LoadBox.svelte'", "from './loadbox.js'");
@@ -497,13 +499,10 @@ function check(name, cond, detail = '') {
   }
 }
 const $ = (sel) => [...document.querySelectorAll(sel)];
-check(
-  'the map list reads the probe: one compact line with the selected count',
-  /Maps: 1 selected/.test(document.querySelector('.maps-choice .maps-line')?.textContent || '') &&
-    !document.querySelector('.maps-choice [role="alert"]') &&
-    !document.querySelector('.maps-panel'),
-  document.querySelector('.maps-choice')?.textContent,
-);
+// The map list moved with the read into the CS2 data dialog (MapPackPrompt); its
+// checks live in map-pack-prompt.dom.mjs. The Settings card keeps the facts and
+// one button that opens the dialog.
+check('the Settings card has no map list (it is in the CS2 data dialog)', !document.querySelector('.maps-choice'), '');
 check(
   'first paint: the cards draw at once with pending markers and controls, no hold (no sett-hold, no load-busy)',
   firstPaint.panels >= 2 && firstPaint.pending >= 2 && firstPaint.holds === 0 && firstPaint.controls > 0,
@@ -864,20 +863,18 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
     reset ? `disabled=${reset.disabled}` : 'missing',
   );
   // 10 / 11 — CS2 assets
-  const choose = byText('Choose folder…');
+  // The card opens the CS2 data dialog; the read and its folder choice are
+  // the dialog's (no Read or folder button in the card any more).
+  const open = byText('Open CS2 data');
   check(
-    'CS2 data: Choose folder… keeps its label and gains codicon-folder',
-    !!choose && !choose.disabled && glyph(choose, 'folder') && choose.textContent.includes('Choose folder…'),
-    choose ? choose.outerHTML.slice(0, 220) : 'missing',
+    'CS2 data: Open CS2 data opens the dialog (codicon-folder)',
+    !!open && !open.disabled && glyph(open, 'folder'),
+    open ? open.outerHTML.slice(0, 220) : 'missing',
   );
-  const extract = byText('Read CS2 data');
   check(
-    'CS2 data: Read CS2 data keeps its label + codicon-download (disabled: no install found)',
-    !!extract &&
-      extract.disabled &&
-      glyph(extract, 'download') &&
-      extract.textContent.includes('Read CS2 data'),
-    extract ? `disabled=${extract.disabled}` : 'missing',
+    'CS2 data: the card has no read or folder button (both live in the dialog)',
+    !byText('Read CS2 data') && !byText('Choose folder…'),
+    '',
   );
   // 8 — Audio
   const audio = byText('Run audio self-test');

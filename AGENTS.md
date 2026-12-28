@@ -1278,7 +1278,8 @@ Canonical homes (extend these, don't fork them):
 | Radar coordinate transform | `lib/components/mapxform.js` `makeTransform` — THE pack→transform reader; camera/no-pack bounds fallback stay renderer-only |
 | AudioContext resume retry | `frontend/src/lib/replay/audioresume.js` — THE gesture-retry home: the document pointerdown/keydown capture listeners, `tryResume`'s `RESUME_MS` race, the bounded gesture-free backoff and the early `primeAudioContext()` (load()-entry construction inside the opening click's activation window); consumed by BOTH engines — `replay/audio.js` (voice) and `replay/sfx.js` (sound effects) — which keep only their outcomes (`onRunning`/`onClosed`/`onFailure`) and guards |
 | Round-boundary terminators | `lib/replay/roundcut.js` `roundCutTick` — no module scans `roundEnds`/`roundStarts` itself; every transient entity's round-scoped visibility ends at that composition MIN'd with its own terminators (P2 buckets keep the ratified `nextRoundStartTick`-only rule in `ROUND_POLICY`) — test-only oracles for producer rules are exempt and must stay unreferenced by production |
-| CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — Settings and MapPackPrompt both delegate; views own only their busy/progress/refresh rendering |
+| CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — the CS2 data dialog (MapPackPrompt) runs it; Settings opens that dialog and runs nothing itself. The overall value and the rows come from the Go run state (`onAssetRun`), never from a frontend weight |
+| CS2 read run state and progress list | Go `src/assetrun.go` (`assetRun`: rows for maps, icons, sounds, weapons, install; one overall fraction weighted by the part weights in `internal/mappack`; `spectra:asset-run` throttled, state changes never; `MapPackService.AssetRun` for a view opened mid-run, nil when no read runs). Map jobs report `mappack.WithMapEvents` (queued, step, finished; tile planning and drawing stages). Frontend: `components/AssetRunList.svelte` (one list, both surfaces: here the dialog only), `assetrunrows.js` (pure text and estimate), `onAssetRun` in `services.js` |
 | CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The run's OTHER signals are `rulesChanged` and `geometryChanged` (`ExtractAllOutcome`): `extractAll` kicks exactly one background recompute after the run when either is set — **Freshness**. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
 | Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every run that leases external resources (import jobs, asset map jobs, visibility analysis — any run that loads render geometry or extracts assets — and a definition run whose `budget_participates` says or derives ON) takes ONE work token BEFORE the compute lock; an analysis run that leases nothing takes the compute slot only; token-before-slot is the lock order either way; nil budget = unbudgeted no-op (the test seam) |
@@ -1342,7 +1343,7 @@ Canonical homes (extend these, don't fork them):
   The ONE exception is the replay view: `lib/replay/playercard.js`
   `presentAt` lists a bot only while it is covering a disconnected
   same-side human (see the CS2.md bot-substitution entry).
-- **The CS2 data setup is a required screen** (stance: PRODUCT.md
+- **The CS2 data dialog** (`MapPackPrompt.svelte`, one instance in App; opened from Settings' CS2 card through `openCS2Setup`, `cs2setup.svelte.js`). It is a required screen at launch (stance: PRODUCT.md
   `### Defaults`): `MapPackPrompt.maybePrompt` opens whenever any kind is
   missing — Map data (map packs AND `Shapes` from `MapPackStatus`: at least
   one map is complete, pack plus render geometry), `icons.extracted`,
@@ -1355,7 +1356,12 @@ Canonical homes (extend these, don't fork them):
   into `MapPackStatus.complete`) —
   every launch, and it cannot be dismissed (no
   "Not now", no Escape, no backdrop). It stays open until reading ends
-  with all kinds present, no pack stale, and the extraction applied;
+  with all kinds present, no pack stale, and the extraction applied.
+  Opened from Settings it can be closed (close button, Escape, backdrop)
+  and keeps its result on screen until closed. A read that runs locks it
+  however it was opened (the lock follows the Go run state, so a reloaded
+  window opens locked while a read runs); it unlocks when the read ends,
+  success or failure;
   App's `setupActive` binding hides the work pill
   meanwhile. No suppression pref exists (`mappack_prompt_state` is
   retired, pinned gone by `TestRetiredPromptSuppressionPrefGone`). **Asset extractors serialize:** `internal/mappack.extractMu`
