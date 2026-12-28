@@ -68,6 +68,8 @@ type Walk struct {
 	Floor  []bool
 	Z      []float32
 	Base   []float32
+	// cols are the surfaces BuildWalk built, kept for BuildClimb (which releases them).
+	cols *Columns
 }
 
 // Mask is a picture mask (true = set) of any size; row 0 is the NORTH edge, as the picture is drawn.
