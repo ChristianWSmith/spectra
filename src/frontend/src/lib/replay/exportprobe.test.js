@@ -21,7 +21,7 @@ const {
 } = await import('./exportprobe.js');
 
 
-const { exportRendererOptions, exportSceneInputs, EXPORT_RADAR_EDGE_INSET, EXPORT_BACKDROP_COLOR } = await import('./exportHost.js');
+const { exportRendererOptions, exportSceneInputs, EXPORT_BACKDROP_COLOR } = await import('./exportHost.js');
 const { radarDeviceRect } = await import('./renderer.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
 
@@ -83,12 +83,11 @@ test('probe: pauseReplay is an optional boolean that defaults to false and is re
   assert.equal(parseExportProbeText(JSON.stringify({ ...OK, pauseReplay: true })).probe.pauseReplay, true);
 });
 
-test('production export renderer options: the fixed radar options only (edge trim 0.003, backdrop on)', () => {
+test('production export renderer options: the fixed radar options only (backdrop on)', () => {
   const base = { width: 1280, height: 720, clock, theme: null };
   const prod = exportRendererOptions(base);
-  assert.deepEqual(data(prod), { theme: null, radarEdgeInset: EXPORT_RADAR_EDGE_INSET, radarBackdrop: EXPORT_BACKDROP_COLOR, radarTilesExact: true });
-  assert.deepEqual(Object.keys(prod).sort(), ['clock', 'radarBackdrop', 'radarEdgeInset', 'radarTilesExact', 'theme', 'viewport']);
-  assert.equal(prod.radarEdgeInset, 0.003);
+  assert.deepEqual(data(prod), { theme: null, radarBackdrop: EXPORT_BACKDROP_COLOR, radarTilesExact: true });
+  assert.deepEqual(Object.keys(prod).sort(), ['clock', 'radarBackdrop', 'radarTilesExact', 'theme', 'viewport']);
   assert.equal(prod.radarBackdrop, '#0a0d12');
   assert.equal(prod.radarRound, undefined);
   assert.equal(prod.radarResample, undefined);

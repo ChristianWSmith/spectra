@@ -1,7 +1,9 @@
 // radarsurface.js: the map picture of the radar surfaces (the heatmap layer, the
-// zones radar, the zone set editor) when the map has tiles. radartiles.js draws the
-// tiles; this module maps a surface's backing store onto the tile frame, so the three
-// views share one answer for the section, the visible window and the settle rule.
+// zones radar, the zone set editor). The picture is the map's tiles (radartiles.js);
+// a map or layer without tiles has NO picture, and every view then shows the same
+// plain backdrop (fillNoPicture) with the line "No picture for this map.". This module
+// maps a surface's backing store onto the tile frame, so the views share one answer for
+// the section, the visible window and the settle rule.
 //
 // A surface draws the live floor's image space (W x H, the layer's own size) at
 // backing px: image x lands at dx + x * kx, image y at dy + y * ky. The tile frame is
@@ -13,11 +15,24 @@
 //   const holder = {};
 //   const off = onTilesChanged(() => repaint());          // in an effect, unsubscribe on cleanup
 //   loadSurfaceTiles(base, tileSection(layer), () => paramsFor(holder)).then((set) => ...);
-//   // in draw(): if (set) drawSurfaceTiles(ctx, set, paramsFor(holder)) else the radar image
+//   // in draw(): if (set) drawSurfaceTiles(ctx, set, paramsFor(holder)) else fillNoPicture(...)
 //
 // Run the tests: node --test src/lib/radarsurface.test.js (from frontend/)
 
 import { loadTileSet, drawTiles, neededReady, viewSharp } from './radartiles.js';
+
+// The backdrop of a surface with no picture: the stage colour the views already draw
+// behind the tiles (the replay's grid stage, the export's backdrop).
+export const NO_PICTURE_BACKDROP = '#0a0d12';
+
+// fillNoPicture paints the backdrop over the rect (x, y, w, h) of ctx: the frame of a
+// map that has no picture. The caller draws the players, zones and labels on top.
+export function fillNoPicture(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.fillStyle = NO_PICTURE_BACKDROP;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
 
 // The tile section of a map layer: its verticalsections name ("default" for the main
 // level, "lower" for an overview section). A pack without layers has one level,

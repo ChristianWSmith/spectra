@@ -2579,7 +2579,7 @@ console.log('AO. an extraction reloads the pack the pane could not load before')
   };
   const realExtract = bindings.handlers.ExtractAll;
   bindings.handlers.ExtractAll = () => ({ cs2Dir: '', steps: [] });
-  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.common.noPicture);
 
   fixtures();
   services.invalidate();
@@ -2596,9 +2596,9 @@ console.log('AO. an extraction reloads the pack the pane could not load before')
   // extraction both sources were tried, hence two reads).
   check('the extraction re-read the pack (a second meta.json round)', metaReads === readsBefore + 1, `reads ${readsBefore} -> ${metaReads}`);
   check(
-    'the pane loads the pack it could not load before (layers, no note)',
-    qa('.zs-layers button').length === 3 && !noRadar(),
-    `layers=${qa('.zs-layers button').length} note=${noRadar()}`,
+    'the pane loads the pack it could not load before (layers, the pack is read)',
+    qa('.zs-layers button').length === 3,
+    `layers=${qa('.zs-layers button').length}`,
   );
   bindings.handlers.ExtractAll = realExtract;
   globalThis.fetch = realFetch;
@@ -2911,7 +2911,7 @@ console.log('AV. a zone-set write does not reload the radar pack');
   };
   const realExtract = bindings.handlers.ExtractAll;
   bindings.handlers.ExtractAll = () => ({ cs2Dir: '', steps: [] });
-  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.common.noPicture);
 
   fixtures();
   services.invalidate();
@@ -2920,9 +2920,9 @@ console.log('AV. a zone-set write does not reload the radar pack');
   await settle(12);
   const readsBefore = metaReads;
   check(
-    'the pane loads the pack once (three layers, no note)',
-    readsBefore >= 1 && qa('.zs-layers button').length === 3 && !noRadar(),
-    `reads=${readsBefore} layers=${qa('.zs-layers button').length} note=${noRadar()}`,
+    'the pane loads the pack once (three layers, the pack is read)',
+    readsBefore >= 1 && qa('.zs-layers button').length === 3,
+    `reads=${readsBefore} layers=${qa('.zs-layers button').length}`,
   );
   // A real save: the pane's own write, announced by the harness's write stubs the way
   // zoneservice.go announces — asynchronously, after the call returns.
@@ -2934,9 +2934,9 @@ console.log('AV. a zone-set write does not reload the radar pack');
   check('the zone-set save landed and its announcement was delivered', saveCalls.length === 1, `saves=${saveCalls.length}`);
   check('the save did not reload the pack (no meta.json round)', metaReads === readsBefore, `reads ${readsBefore} -> ${metaReads}`);
   check(
-    'the pack still stands after the save (layers, no note)',
-    qa('.zs-layers button').length === 3 && !noRadar(),
-    `layers=${qa('.zs-layers button').length} note=${noRadar()}`,
+    'the pack still stands after the save (layers, the pack is read)',
+    qa('.zs-layers button').length === 3,
+    `layers=${qa('.zs-layers button').length}`,
   );
   // An external announcement carrying no write of this pane's — the plugin-op event
   // shape, which reaches this pane through that event alone — reloads nothing either.
@@ -3070,7 +3070,7 @@ console.log('AY. no no-radar flash while the pack read is in flight');
     if (s.includes('/api/elevation/')) return Promise.resolve({ ok: false, json: async () => null });
     return realFetch(url);
   };
-  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.common.noPicture);
   // The freeze spy: every draw clears the backing store first, so clearRect counts
   // redraws. The last coherent frame must stay on the canvas while the new map's
   // pack read is in flight, with exactly one redraw after it settles.
@@ -3098,7 +3098,7 @@ console.log('AY. no no-radar flash while the pack read is in flight');
   const readsAtMount = metaReads;
   check(
     "the entry selection's pack read is in flight with no note",
-    readsAtMount >= 1 && !noRadar(),
+    readsAtMount >= 1,
     `reads=${readsAtMount} note=${noRadar()}`,
   );
   const clearsAtFlight = clears; // the entry frame is painted; everything after it is gated

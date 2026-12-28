@@ -760,6 +760,7 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     'arc',
     'rect',
     'drawImage',
+    'fillRect',
     'fillText',
     'strokeText',
     'roundRect',
@@ -770,10 +771,19 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     'closePath',
     'clip',
   ]);
+  // save/restore keep a state stack like a real context (a restore puts the
+  // styles back), so a pass that wraps its state changes leaves none behind.
+  const stack = [];
   const ctx = new Proxy(styles, {
     get(t, prop) {
       if (typeof prop !== 'string') return undefined;
       if (prop in t) return t[prop];
+      if (prop === 'save') return () => stack.push({ ...t });
+      if (prop === 'restore')
+        return () => {
+          const f = stack.pop();
+          if (f) Object.assign(t, f);
+        };
       return (...args) => {
         if (prop === 'setLineDash') {
           // the dash pattern is STATE: snapshot it (a fresh array — the
@@ -3513,11 +3523,7 @@ test('player dot: the radius grows with the zoom and across pack scales; its rim
   const r = createRenderer(canvas, { engine, data, players: [{ steamId: '1', name: 'alice', side: 'ct' }] });
   // One pack transform per case; setFreeScreenScale then fixes the css px per image px.
   const draw = (scale, screenScale) => {
-    r.setPack(
-      singlePackMeta(),
-      { width: 100, height: 100, src: 'radar.png' },
-      { posX: 0, posY: 100, scale, width: 100, height: 100 },
-    );
+    r.setPack(singlePackMeta(), { posX: 0, posY: 100, scale, width: 100, height: 100 });
     r.resize();
     r.setCameraMode('free');
     r.setFreeScreenScale(screenScale);
@@ -6775,25 +6781,24 @@ test('multi-layer pack: side-by-side panels, no layer labels, per-layer projecti
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const upper = { width: 1024, height: 1024, src: 'radar.png' };
   const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
-  r.setPack(layerMeta(), upper, null, [upper, lower]);
+  r.setPack(layerMeta(), null);
   r.resize();
 
   // BOTH panels drawn, default (upper) first, lower to its right.
-  const radars = opsSince(canvas.log, 'drawImage').filter(
-    (e) => e.args[0] && (radarSrc(e.args[0]) === 'radar.png' || radarSrc(e.args[0]) === 'radar_lower.png'),
+  const radars = opsSince(canvas.log, 'fillRect').filter(
+    (e) => e.fillStyle === '#0a0d12',
   );
   assert.equal(radars.length, 2, 'both layer images draw');
-  assert.equal(radarSrc(radars[0].args[0]), 'radar.png', 'default layer first');
-  assert.equal(radarSrc(radars[1].args[0]), 'radar_lower.png', 'then the lower layer');
+  assert.ok(radars[0].args[0] < radars[1].args[0], 'default layer first, the lower layer to its right');
   const s = radars[0].args[3] / 1024; // drawn px per image px (fit scale)
-  const gapX = radars[1].args[1] - radars[0].args[1];
+  const gapX = radars[1].args[0] - radars[0].args[0];
   // The panel edges are quantized to the device-pixel grid (radarPanelRect):
   // the exact pitch rounds to within one device px of the drawn gap.
   assert.ok(
     Math.abs(gapX - (1024 + 32) * s) <= 1,
     `panel offset = (width + LAYER_GAP)·s to the device px, got ${gapX} vs ${(1024 + 32) * s}`,
   );
-  assert.equal(radars[0].args[2], radars[1].args[2], 'panels share the top edge');
+  assert.equal(radars[0].args[1], radars[1].args[1], 'panels share the top edge');
 
   // Layer labels are GONE (owner ruling 2026-12-07): neither panel's
   // name is ever painted over the radar.
@@ -6874,13 +6879,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // (strict bounds — the exact-threshold case is layers.test.js's). The
   // mark is ⊥ drawn BELOW the marker, clearing the name label below the
   // dot.
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   setFloors(r, 0, 0, 100, 100, FLOORS_ABOVE);
   r.resize();
   let mark = canvas.log.length;
@@ -6927,13 +6929,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
 
   // Configured 'below': the same box with reference_z 1 → z=0 is below
   // it → T ABOVE the marker (bar on top), clear of the dot's edge.
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   setFloors(r, 0, 0, 100, 100, FLOORS_BELOW);
   mark = canvas.log.length;
   r.draw();
@@ -6964,13 +6963,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   // NOT configured → no marks at all (no learned floors, no indicator
   // — also the single-layer default).
   r.setElevation(null);
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   mark = canvas.log.length;
   r.draw();
   assert.equal(elevMarks(canvas.log, mark).length, 0, 'no learned floors → no indicators');
@@ -6985,14 +6981,11 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
 
   // A STALE top-level `elevation` key (dropped from the contract) is
   // ignored — it must never resurrect per-floor thresholds.
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
       elevation: { reference_z: -1, above: 0, below: 0 },
-    },
-    img,
-  );
+    });
   mark = canvas.log.length;
   r.draw();
   assert.equal(elevMarks(canvas.log, mark).length, 0, 'a stale elevation key draws nothing (floors only)');
@@ -7008,13 +7001,10 @@ test('elevation indicators: learned floors (setElevation) are the mark source', 
   const img = { width: 1024, height: 1024, src: 'radar.png' };
   // Only the learned floors over alice's spot (10,10) exist: they alone
   // must produce the mark (setElevation → elevationAt → draw path).
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   setFloors(r, 0, 0, 100, 100, FLOORS_ABOVE);
   r.resize();
   const mark = canvas.log.length;
@@ -7038,23 +7028,20 @@ test('single-layer pack: one panel at the legacy geometry, no labels, no indicat
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const img = { width: 1024, height: 1024, src: 'radar.png' };
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   r.resize();
 
   // Exactly ONE radar drawImage at the pre-layers position/size:
   // fit = min(800,600)/1024 = 0.5859375 → x = 400 − 512·fit = 100,
   // y = 300 − 512·fit = 0, w = h = 600. (Exact binary values — the
   // assertion pins the LEGACY geometry to the pixel.)
-  const radars = opsSince(canvas.log, 'drawImage').filter((e) => e.args[0] && radarSrc(e.args[0]) === 'radar.png');
+  const radars = opsSince(canvas.log, 'fillRect').filter((e) => e.fillStyle === '#0a0d12');
   assert.equal(radars.length, 1, 'a single-layer pack draws ONE panel');
   assert.deepEqual(
-    radars[0].args.slice(1),
+    radars[0].args,
     [100, 0, 600, 600],
     'the exact pre-layers drawImage box (no offsets, no gutters)',
   );
@@ -7062,11 +7049,6 @@ test('single-layer pack: one panel at the legacy geometry, no labels, no indicat
   // resampled once at 'high'; see the prepared-level pins), so the frame
   // itself asks for 'low' bilinear — the cheap filter on a bitmap that is
   // already at the panel's device size.
-  assert.equal(
-    canvas.getContext().imageSmoothingQuality,
-    'low',
-    'drawRadar paints the prepared level at low quality (it was resampled once, at high)',
-  );
 
   const mark = canvas.log.length;
   r.draw();
@@ -7086,13 +7068,10 @@ test('elevation indicators: drawn as canvas strokes — extracted glyphs and tex
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const img = { width: 1024, height: 1024, src: 'radar.png' };
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   setFloors(r, 0, 0, 100, 100, FLOORS_ABOVE);
   // A pack extracted when mappack still had elevIconTable ships these
   // two glyphs in its icon manifest — the renderer must ignore them:
@@ -7176,7 +7155,7 @@ test('cross-layer nade flight: the line splits at the band edge instead of cross
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const upper = { width: 1024, height: 1024, src: 'radar.png' };
   const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
-  r.setPack(layerMeta(), upper, null, [upper, lower]);
+  r.setPack(layerMeta(), null);
   const mk = (ev) => normalizeEvent(ev, {});
   // bottom ramp (lower floor, z=-600) → top ramp (upper floor, z=+50):
   // the throw crosses the -495 band edge mid-flight — the case a
@@ -7218,8 +7197,8 @@ test('cross-layer nade flight: the line splits at the band edge instead of cross
   // The crossing point repeats on the OTHER panel: identical world XY,
   // projected through the other panel, shifts by exactly the panel
   // pitch — never a line drawn THROUGH the gutter.
-  const radarDraw = opsSince(canvas.log, 'drawImage').find(
-    (e) => e.args[0] && radarSrc(e.args[0]) === 'radar.png',
+  const radarDraw = opsSince(canvas.log, 'fillRect').find(
+    (e) => e.fillStyle === '#0a0d12',
   );
   const s = radarDraw.args[3] / 1024; // fit scale
   const pitch = (1024 + 32) * s;
@@ -7515,7 +7494,7 @@ test('multi-segment nade flight: flightSplits runs PER HOP (flat hop = 1 span, c
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const upper = { width: 1024, height: 1024, src: 'radar.png' };
   const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
-  r.setPack(layerMeta(), upper, null, [upper, lower]);
+  r.setPack(layerMeta(), null);
   const mk = (ev) => normalizeEvent(ev, {});
   r.setIcons({ 'Smoke Grenade': { width: 32, height: 32, src: 'smoke.svg' } });
   // Hop 1 stays on the LOWER floor (z −600 → −600), hop 2 climbs across
@@ -7555,8 +7534,8 @@ test('multi-segment nade flight: flightSplits runs PER HOP (flat hop = 1 span, c
   // copies differ by exactly one panel pitch (never a line through the
   // gutter), and it ENDS on the upper panel.
   assert.ok(Math.abs(dashed[2].args[0] - b1Lo.x) < 1e-6 && Math.abs(dashed[2].args[1] - b1Lo.y) < 1e-6, 'hop 2 starts at bounce 1 (lower panel)');
-  const radarDraw = opsSince(canvas.log, 'drawImage').find(
-    (e) => e.args[0] && radarSrc(e.args[0]) === 'radar.png',
+  const radarDraw = opsSince(canvas.log, 'fillRect').find(
+    (e) => e.fillStyle === '#0a0d12',
   );
   const s = radarDraw.args[3] / 1024; // fit scale
   const pitch = (1024 + 32) * s;
@@ -7582,13 +7561,10 @@ test('util elevation marks: only the LANDED decoy is marked — never the in-fli
   // Learned floors at the decoy's corner only: the players at
   // (10,10)/(50,50) stay out of reach, so any ⊥/T in the log belongs to
   // the util and nothing else.
-  r.setPack(
-    {
+  r.setPack({
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-    },
-    img,
-  );
+    });
   // One column at (80,80) only: it touches the decoy at (70,70) and no
   // player dot (10,10)/(50,50) (50,50) is 30 from (80,80) on x, outside the 24u touch box).
   r.setElevation(buildElevation({ cell: 16, offX: 0, offY: 0, columns: [[5, 5, FLOORS_ABOVE]] }, null));
@@ -8052,7 +8028,7 @@ function kitHarness(rows, { layers, kits, pack, floors } = {}) {
   r.setKitEvidence(buildKitEvidence(norm, block));
   r.setIcons({ 'Defuse Kit': { width: 32, height: 32, src: 'kit.svg' } });
   if (layers) r.setDropLayers(layers);
-  if (pack) r.setPack(pack, { width: 1024, height: 1024, src: 'radar.png' });
+  if (pack) r.setPack(pack);
   if (floors) setFloors(r, ...floors);
   r.resize();
   return { engine, canvas, r };
@@ -8261,46 +8237,6 @@ test('trails: alpha-band batching — one stroke per band, same segments, same f
   r.destroy();
 });
 
-test('radar smoothing (no offscreen factory, direct path): HIGH while the camera is settled, MEDIUM while it moves', () => {
-  headlessGlobals();
-  // No scratch canvas: the prepared levels cannot exist, so every panel
-  // resamples the source directly — the pre-prepared policy, unchanged.
-  globalThis.document = {
-    createElement: () => {
-      throw new Error('no offscreen factory in this host');
-    },
-  };
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas();
-  const r = createRenderer(canvas, {
-    engine,
-    data,
-    players: [
-      { steamId: '1', name: 'alice', side: 'ct' },
-      { steamId: '2', name: 'bob', side: 't' },
-    ],
-  });
-  const ctx = canvas.getContext();
-  r.resize();
-  // The FIRST radar draw records the camera without reacting — it paints
-  // at 'high' exactly as the pre-wave build did (one-frame-stale init).
-  assert.equal(ctx.imageSmoothingQuality, 'high', 'the first draw keeps today’s quality');
-  r.draw();
-  assert.equal(ctx.imageSmoothingQuality, 'high', 'a settled frame stays high');
-  r.panBy(40, 0);
-  r.draw();
-  assert.equal(ctx.imageSmoothingQuality, 'medium', 'a pan resamples the radar at medium');
-  r.draw();
-  assert.equal(ctx.imageSmoothingQuality, 'high', 'the camera settles → high again');
-  r.zoomAt(1.6, 400, 300);
-  r.draw();
-  assert.equal(ctx.imageSmoothingQuality, 'medium', 'a zoom is camera motion too');
-  r.draw();
-  assert.equal(ctx.imageSmoothingQuality, 'high', 'paused and settled: high, never medium');
-  r.destroy();
-});
-
 // --- radar layer cache (the frame-time study's top-ranked candidate) --------
 //
 // drawRadar re-resolves the full radar image (the ~2048 px resample at
@@ -8317,7 +8253,8 @@ test('radar smoothing (no offscreen factory, direct path): HIGH while the camera
 // blitOp  — the cache HIT's blit (3-arg onto the offscreen cache canvas;
 //           every production drawImage is 5-arg, so 3-arg is the blit's
 //           signature, and an image fake always carries .src).
-const radarOp = (e) => e.op === 'drawImage' && e.args[0] && radarSrc(e.args[0]) === 'radar.png';
+// The map's layer with no picture: the plain backdrop in the panel's frame (fillRect, the stage colour).
+const radarOp = (e) => e.op === 'fillRect' && e.fillStyle === '#0a0d12';
 const blitOp = (e) => e.op === 'drawImage' && e.args.length === 3 && !e.args[0].src;
 
 const singlePackMeta = () => ({
@@ -8331,7 +8268,7 @@ test('radar layer cache: a static second draw BLITS the cached raster instead of
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
 
   // COLD — the cache is empty: today's ops, verbatim (the geometry pins
   // above pass unchanged because of exactly this).
@@ -8377,7 +8314,7 @@ test('radar layer cache: camera move / canvas resize / pack swap each re-emit th
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.resize(); // cold miss…
   r.draw(); // …the second identical frame: re-runs and snapshots…
   r.draw(); // …then a static warm frame: the baseline below really is a hit
@@ -8422,53 +8359,16 @@ test('radar layer cache: camera move / canvas resize / pack swap each re-emit th
   // PACK — a setPack swap rebuilds the panels (packEpoch). fit() resets
   // the camera to the SAME fitted values it already had, so the camera
   // component alone would wrongly hit: only packEpoch catches this.
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar2.png' });
+  r.setPack(singlePackMeta());
   mark = canvas.log.length;
   r.draw();
   ops = canvas.log.slice(mark);
   assert.equal(
-    ops.filter((e) => e.op === 'drawImage' && e.args[0] && radarSrc(e.args[0]) === 'radar2.png').length,
-    1,
-    'the swapped pack’s image re-emits (packEpoch is in the key)',
-  );
-  assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the previous pack');
-  r.destroy();
-});
-
-test('radar layer cache: the async radar image arriving invalidates the key (a pre-load render is never served)', () => {
-  headlessGlobals();
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas();
-  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  // The image is set but its decode has NOT completed (complete === false
-  // — production's preload awaits im.decode() before setPack, but the
-  // cache key must not depend on that courtesy).
-  const img = { width: 1024, height: 1024, src: 'radar.png', complete: false };
-  r.setPack(singlePackMeta(), img);
-  r.resize(); // readiness token '1' (loading) — the full path draws
-  assert.equal(canvas.log.filter(radarOp).length, 1, 'the loading frame draws the full path');
-  assert.equal(canvas.log.filter(blitOp).length, 0, '…and caches it under the loading key');
-
-  const mark = canvas.log.length;
-  img.complete = true; // the decode lands
-  r.draw();
-  const ops = canvas.log.slice(mark);
-  assert.equal(
     ops.filter(radarOp).length,
     1,
-    'arrival flips the key → the full path re-emits (the pre-load render is never served)',
+    'the swapped pack’s backdrop re-emits (packEpoch is in the key)',
   );
-  assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the pre-load raster');
-
-  // From here the key is stable: the second identical ready frame caches
-  // (snapshot), and the one after it hits.
-  r.draw();
-  const mark2 = canvas.log.length;
-  r.draw();
-  const ops2 = canvas.log.slice(mark2);
-  assert.equal(ops2.filter(radarOp).length, 0, 'the ready frame no longer re-emits');
-  assert.equal(ops2.filter(blitOp).length, 1, '…it serves the ready render from the cache');
+  assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the previous pack');
   r.destroy();
 });
 
@@ -8485,7 +8385,7 @@ test('radar device-px grid: a sub-pixel camera drift that moves no device edge i
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.resize(); // cold miss
   r.draw(); // second identical frame: the snapshot
 
@@ -8506,7 +8406,7 @@ test('radar device-px grid: a drift that crosses a device-pixel edge misses', ()
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.resize();
   r.draw(); // snapshot
   r.draw(); // hit
@@ -8551,18 +8451,18 @@ test('radar device-px grid: the layered pack draws whole device-pixel rects (gut
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const upper = { width: 1024, height: 1024, src: 'radar.png' };
   const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
-  r.setPack(layerMeta(), upper, null, [upper, lower]);
+  r.setPack(layerMeta(), null);
   r.resize();
-  const radars = opsSince(canvas.log, 'drawImage').filter(
-    (e) => e.args[0] && (radarSrc(e.args[0]) === 'radar.png' || radarSrc(e.args[0]) === 'radar_lower.png'),
+  const radars = opsSince(canvas.log, 'fillRect').filter(
+    (e) => e.fillStyle === '#0a0d12',
   );
   assert.equal(radars.length, 2, 'both layers draw');
   for (const e of radars) {
-    for (const v of e.args.slice(1)) assert.ok(Number.isInteger(v), `device-px edge ${v} is a whole pixel`);
+    for (const v of e.args) assert.ok(Number.isInteger(v), `device-px edge ${v} is a whole pixel`);
   }
-  const s = radars[0].args[3] / 1024;
+  const s = radars[0].args[2] / 1024;
   const exactGap = 32 * s; // LAYER_GAP = 32 image px, the gutter between the panels
-  const gap = radars[1].args[1] - (radars[0].args[1] + radars[0].args[3]);
+  const gap = radars[1].args[0] - (radars[0].args[0] + radars[0].args[2]);
   assert.ok(Math.abs(gap - exactGap) <= 1, `the gutter is the exact pitch to one device px (${gap} vs ${exactGap})`);
   r.destroy();
 });
@@ -8574,7 +8474,7 @@ test('radar device-px grid: a drift frame never snapshots; the snapshot waits fo
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.resize(); // first frame: nothing to compare against
   assert.equal(snapshotDraws(made, canvas), 0, 'the first frame is never snapshotted');
   r.draw(); // the second identical frame: snapshot
@@ -8615,133 +8515,6 @@ test('stepSmart settles inside the stop band, then holds bitwise still (no snap 
   assert.equal(again.s, settled.s, 'the held scale is bitwise stable');
 });
 
-test('radar prepared levels: built ONCE at high quality, then reused across pans and zooms', () => {
-  headlessGlobals();
-  const made = scratchRecorder();
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas();
-  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
-  r.resize();
-  const levels = preparedFor(made, 'radar.png');
-  assert.equal(levels.length, 1, 'the first draw builds the fit-size level (one scratch canvas)');
-  assert.equal(levels[0].draws.length, 1, 'the level is one resample of the source');
-  assert.equal(levels[0].draws[0].quality, 'high', 'the one-time build is the high-quality resample');
-  assert.equal(levels[0].draws[0].rest[2], levels[0].width, 'the source is drawn to the level size');
-  // The main canvas paints the panel FROM that level, at low quality.
-  const paint = canvas.log.find(radarOp);
-  assert.equal(paint.args[0], levels[0], 'the frame draws the prepared canvas, not the source');
-  assert.equal(canvas.getContext().imageSmoothingQuality, 'low', 'the frame asks for low bilinear');
-
-  r.panBy(60, -30);
-  r.draw();
-  r.zoomAt(0.8, 400, 300); // zoom OUT: still covered by the fit-size level
-  r.draw();
-  r.panBy(-20, 10);
-  r.draw();
-  assert.equal(preparedFor(made, 'radar.png').length, 1, 'pans and zooms reuse the level — no rebuild');
-  assert.equal(levels[0].draws.length, 1, 'and never resample the source again');
-  r.destroy();
-});
-
-test('radar prepared levels: zoomed in past the fit size, the 2x level is chosen (built lazily)', () => {
-  headlessGlobals();
-  const made = scratchRecorder();
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas();
-  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
-  r.resize();
-  const fitLevel = preparedFor(made, 'radar.png')[0];
-  assert.ok(fitLevel.width < 1024, `fixture: the fit-size level is smaller than the source (${fitLevel.width})`);
-
-  const mark = canvas.log.length;
-  r.zoomAt(1.6, 400, 300); // device width at 1.6× ≈ 960 px: the fit level cannot cover it
-  r.draw();
-  const twoX = preparedFor(made, 'radar.png').find((cv) => cv !== fitLevel);
-  assert.ok(twoX, 'zooming in builds the 2x level');
-  assert.equal(twoX.width, Math.min(2 * fitLevel.width, 1024), 'the 2x level is twice the fit size, capped at the source');
-  assert.equal(canvas.log.slice(mark).find(radarOp).args[0], twoX, 'the zoomed frame draws the 2x level');
-  assert.equal(twoX.draws.length, 1, 'the 2x level is built once');
-  r.draw();
-  assert.equal(preparedFor(made, 'radar.png').length, 2, 'the next zoomed frame reuses it');
-  r.destroy();
-});
-
-test('radar prepared levels: rebuilt on image arrival, pack swap, dpr change and fit-size change', () => {
-  headlessGlobals();
-  const made = scratchRecorder();
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas();
-  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  // ARRIVAL: an image still decoding draws the direct path (a no-op in the
-  // browser) and builds nothing; the same object completing builds its level.
-  const img = { width: 1024, height: 1024, src: 'radar.png', complete: false };
-  r.setPack(singlePackMeta(), img);
-  r.resize();
-  assert.equal(preparedFor(made, 'radar.png').length, 0, 'an incomplete image builds no level');
-  assert.equal(canvas.log.filter(radarOp).length, 1, 'the loading frame draws the source directly');
-  img.complete = true;
-  r.draw();
-  assert.equal(preparedFor(made, 'radar.png').length, 1, 'the image arriving builds its level');
-
-  // PACK SWAP: a new pack rebuilds the panels, so the level is rebuilt from the new image.
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar2.png', complete: true });
-  r.draw();
-  assert.equal(preparedFor(made, 'radar2.png').length, 1, 'the swapped pack gets its own level');
-  const before = preparedFor(made, 'radar2.png')[0];
-
-  // DPR: same CSS size, doubled backing store → the fit level is rebuilt at device size.
-  const w0 = (fit) => Math.max(1, Math.ceil(1024 * fit * 1));
-  const cssW = canvas.clientWidth;
-  const cssH = canvas.clientHeight;
-  const fit = Math.min(cssW / 1024, cssH / 1024);
-  assert.equal(before.width, w0(fit), 'fixture: the level is the fit size at dpr 1');
-  window.devicePixelRatio = 2;
-  r.resize();
-  r.draw();
-  const dprLevel = preparedFor(made, 'radar2.png').at(-1);
-  assert.notEqual(dprLevel, before, 'a dpr change builds a new level');
-  assert.equal(dprLevel.width, Math.ceil(1024 * fit * 2), 'the new level is the fit size at the new dpr');
-
-  // FIT: a canvas resize that changes the fit rebuilds the level at the new fit size.
-  canvas.clientWidth = 640;
-  canvas.clientHeight = 480;
-  r.resize();
-  r.draw();
-  const fit2 = Math.min(640 / 1024, 480 / 1024);
-  const fitLevel = preparedFor(made, 'radar2.png').at(-1);
-  assert.notEqual(fitLevel, dprLevel, 'a fit change builds a new level');
-  assert.equal(fitLevel.width, Math.ceil(1024 * fit2 * 2), 'the new level matches the new fit at dpr 2');
-  window.devicePixelRatio = 1;
-  r.destroy();
-});
-
-test('radar prepared levels: no offscreen factory → the direct path, nothing prepared, no throw', () => {
-  headlessGlobals();
-  globalThis.document = {
-    createElement: () => {
-      throw new Error('no offscreen factory in this host');
-    },
-  };
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas();
-  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
-  r.resize();
-  r.panBy(40, 0);
-  r.draw();
-  const radars = canvas.log.filter(radarOp);
-  assert.ok(radars.length >= 1, 'the radar still draws');
-  assert.ok(radars.every((e) => e.args[0].src === 'radar.png'), 'every radar draw reads the source image itself');
-  assert.equal(canvas.getContext().imageSmoothingQuality, 'medium', 'the direct path keeps its moving policy');
-  r.destroy();
-});
-
 test('radar layer cache: grid frames (no pack image) are never cached', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
@@ -8770,7 +8543,7 @@ test('radar layer cache: without an offscreen factory the cache disarms fail-sof
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   delete globalThis.document; // exotic host: no offscreen canvas factory
   try {
     r.resize(); // the snapshot's creation attempt fails → the cache disarms
@@ -8805,7 +8578,7 @@ test('radar layer cache: a hit replays the radar layer context residue (layers a
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const upper = { width: 1024, height: 1024, src: 'radar.png' };
   const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
-  r.setPack(layerMeta(), upper, null, [upper, lower]);
+  r.setPack(layerMeta(), null);
   engine.seekTick(200); // a real trail window (frame 200 → [8, 200])
 
   const firstTrailStroke = (from) => {
@@ -8835,7 +8608,7 @@ test('radar layer cache: a hit replays the radar layer context residue (layers a
   const snapAt = canvas.log.length;
   r.draw();
   const missStroke = firstTrailStroke(snapAt);
-  assert.equal(canvas.log.slice(snapAt).filter(radarOp).length, 1, 'sanity: the second identical frame re-runs the radar pass');
+  assert.equal(canvas.log.slice(snapAt).filter(radarOp).length, 2, 'sanity: the second identical frame re-runs the radar pass (both panels)');
 
   // HIT (static camera): the same layer must see the SAME residue.
   const hitAt = canvas.log.length;
@@ -8880,7 +8653,7 @@ test('raster sync-probe: a sampled draw performs the readback pair and records f
   }
 });
 
-test('radar probe: a miss while the camera eases is radar.missMoving; a settled change is radar.miss; the level build is radar.prep', () => {
+test('radar probe: a miss while the camera eases is radar.missMoving; a settled change is radar.miss', () => {
   headlessGlobals();
   const fp = frameProbe;
   const prevEnabled = fp.enabled;
@@ -8891,7 +8664,7 @@ test('radar probe: a miss while the camera eases is radar.missMoving; a settled 
     const engine = createEngine(data, 64);
     const canvas = recordingCanvas();
     const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-    r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+    r.setPack(singlePackMeta());
     r.resize(); // settled miss (first draw) + the one-time level build
     r.draw(); // settled miss: the second identical frame (snapshot)
     r.draw(); // hit
@@ -8903,7 +8676,6 @@ test('radar probe: a miss while the camera eases is radar.missMoving; a settled 
     assert.equal(count('radar.miss'), 3, 'three settled misses (the first draw, the snapshot frame, and the view once it settles)');
     assert.equal(count('radar.missMoving'), 1, 'the eased frame is a moving miss');
     assert.equal(count('radar.hit'), 2, 'the static frames hit');
-    assert.equal(count('radar.prep'), 1, 'the prepared level is built once');
     r.destroy();
   } finally {
     fp.enabled = prevEnabled;
@@ -10166,7 +9938,7 @@ test('doors: the leaf draws at its closed pose, and the timeline spins it about 
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas(); // 800×600
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.setDoorGeom(DOOR_GEOM);
   const mark = canvas.log.length;
   r.resize();
@@ -10218,7 +9990,7 @@ test('doors: a damaged door strokes yellow at its damaged span, black otherwise'
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.setDoorGeom(DOOR_GEOM);
   r.resize();
   engine.seekTick(600);
@@ -10428,7 +10200,7 @@ test('colorblind: a damaged door strokes a dashed yellow line; intact doors stay
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setPack(singlePackMeta());
   r.setDoorGeom(DOOR_GEOM);
   r.resize();
   engine.seekTick(600);

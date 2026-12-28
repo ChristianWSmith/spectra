@@ -22,14 +22,15 @@
     drawSurfaceTiles,
     settleSurfaceTiles,
     tileSection,
+    fillNoPicture,
   } from './radarsurface.js';
 
-  // Canvas heatmap layer: the map-pack picture as base (radar tiles, or the radar
-  // image for a map without tiles), HeatmapGrid raster as
+  // Canvas heatmap layer: the map-pack picture as base (the radar tiles; a map
+  // without tiles has no picture and shows a plain backdrop), HeatmapGrid raster as
   // overlay. All world→image math goes through mapxform's transform — the
   // formula is never duplicated here. With no pack transform, a fallback
   // transform built from the heatmap's own world bounds gives one generic
-  // presentation: a plain coordinate grid (the app ships no radar art).
+  // presentation: a plain coordinate grid (the app ships no map picture).
   //
   // Multi-floor timing split (owner decision): the RADAR follows the LIVE
   // floor selection (`layer`) — switch floors and the image under the
@@ -101,10 +102,9 @@
   const drillable = $derived(region && heatRegionTakesBBox(kind) && !!grid);
 
   let canvas = $state(null);
-  let radar = $state(null); // decoded radar image | null
   // The map's radar tile set (radartiles.js) for the live section: undefined while
-  // it is loading, null when the map has no tiles (the radar image then draws), the
-  // set once it answered and its visible tiles are ready. tileTick counts arrivals.
+  // it is loading, null when the map has no tiles (no picture: the plain backdrop
+  // draws), the set once it answered and its visible tiles are ready. tileTick counts arrivals.
   let tiles = $state.raw(undefined);
   let tileTick = $state(0);
   // The tile holder: this view's own pins (radartiles.js view.holder).
@@ -144,9 +144,8 @@
   // Built through makeTransform (mapxform), so the formula stays canonical:
   // image space = padded bounds at ~900 px, mirroring renderer.reproject().
   const fb = $derived.by(() => {
-    // A radar image without a transform paints the image alone — never
-    // position data over pixels we can't align.
-    if (xf || radar || !grid || !grid.w || !grid.h) return null;
+    // Position data is drawn over a picture only through its own transform.
+    if (xf || !grid || !grid.w || !grid.h) return null;
     const spanX = Math.max(1, grid.maxX - grid.minX);
     const spanY = Math.max(1, grid.maxY - grid.minY);
     const scale = Math.max(spanX, spanY) / 900;
@@ -234,45 +233,6 @@
     return () => window.removeEventListener('resize', update);
   });
 
-  // The map picture: the radar tiles when the map has them (tiles === null is the
-  // answer for a map without any: the image below then draws, as before).
-  $effect(() => {
-    const meta = pack && pack.meta;
-    if (tiles !== null) {
-      radar = null;
-      return;
-    }
-    // The gate stays on the pack's radar metadata (no radar at all = no
-    // image, plain grid); WHICH image is on screen follows the LIVE floor
-    // — a panel's own file when it has one, the pack's radar otherwise
-    // (index 0, or a meta that omits per-layer files). Reading liveLayer
-    // here is the dependency: flipping the selector reloads the image at
-    // once, while the floor-mismatch gate in drawOverlay clears the
-    // raster until Regenerate fetches it for the new floor.
-    if (!map || !meta || !meta.radar || !meta.radar.file) {
-      radar = null;
-      return;
-    }
-    const file = (liveLayer && liveLayer.file) || meta.radar.file;
-    let live = true;
-    const img = new Image();
-    // pack.base: /api/mappack/<map> for extracted packs, /maps/<map> for
-    // the bundled meta (loadMapPack resolves the source; the bundle ships
-    // metadata only, never radar art — maps/README.md).
-    img.src = `${pack.base || '/maps/' + encodeURIComponent(map)}/${file}`;
-    img
-      .decode()
-      .then(() => {
-        if (live) radar = img;
-      })
-      .catch(() => {
-        if (live) radar = null;
-      });
-    return () => {
-      live = false;
-    };
-  });
-
   // The tile set of the live section, per map, section and pack: a new map or floor
   // drops the old answer at once (undefined), and a late answer for a map or section
   // that is no longer live is dropped.
@@ -333,7 +293,6 @@
   const paint = rafCoalesce(draw);
   $effect(() => {
     void canvas;
-    void radar;
     void tiles;
     void tileTick;
     void bw;
@@ -410,21 +369,12 @@
     if (set) {
       // The map picture from tiles: transparent outside the map, as the image is.
       drawSurfaceTiles(ctx, set, tileParams(v));
-    } else if (radar) {
-      // Radar art → device-pixel backing: smoothing high, and no
-      // CSS-pixel upscale on either side of this draw. Below fit (z < 0.5
-      // floor) the image letterboxes inside the unchanged backing store —
-      // the recoverability the zoom floor exists for.
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(radar, v.tx, v.ty, bw * v.z, bh * v.z);
     } else {
-      // No radar art (missing pack, or a pack without an image): one
-      // generic presentation — dark surface + plain coordinate grid,
-      // same line colors as the replay renderer's grid.
-      ctx.fillStyle = '#0a0d12';
-      ctx.fillRect(v.tx, v.ty, bw * v.z, bh * v.z);
-      drawPlainGrid(ctx, v);
+      // No picture (a map without tiles): the plain backdrop. Without a pack
+      // transform there is no picture to place the data on either, so the plain
+      // coordinate grid stands in for the frame (same line colours as the replay's grid).
+      fillNoPicture(ctx, v.tx, v.ty, bw * v.z, bh * v.z);
+      if (!xf) drawPlainGrid(ctx, v);
     }
     drawOverlay(ctx, colorblind, v);
     if (showZones) drawZones(ctx, v);
@@ -449,11 +399,11 @@
     const sx = bw / W;
     const sy = bh / H;
     // The view baked into the coordinate math (draw-time application):
-    // every point lands where the radar image lands, so the outlines
+    // every point lands where the map picture lands, so the outlines
     // follow pan and zoom with the art they sit on.
     const k = v.z;
     // The view baked into the coordinate math (draw-time application):
-    // every point lands where the radar image lands, so the outlines
+    // every point lands where the map picture lands, so the outlines
     // follow pan and zoom with the art they sit on. at0 is the UNZOOMED,
     // translation-ZERO form (the label placer's input, below — its
     // placements come back scaled by k and translated by (v.tx, v.ty));
@@ -599,7 +549,7 @@
     // Floor-mismatch gate (owner rule): the raster draws ONLY while the
     // live floor is the floor it was fetched for — a floor switch clears
     // the overlay from view (the new floor has no data yet) while the
-    // radar image flips immediately; Regenerate records the selected
+    // map picture flips immediately; Regenerate records the selected
     // index as gridLayer and the raster is drawn again. Before the first
     // Generate `grid` is null so nothing draws regardless (gridLayer
     // starts at 0 = layer's initial value); with no pack layers the
