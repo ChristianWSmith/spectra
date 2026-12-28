@@ -1,43 +1,34 @@
 <script>
-  // The render resolution: the one choice for every high-res render (fhd to uhd4k), in the CS2 data
+  // The render resolution: the one choice for every high-res render (sd to uhd4k), in the CS2 data
   // dialog above the list of maps (MapPackPrompt). It applies to the next render; choosing one starts
   // no work and changes no map. Disabled while renders or a read run.
-  import { getTileDetail, setTileDetail, errText } from '../services.js';
-  import { MAP_DETAIL_KEYS, mapDetailKey, EXPORT_RESOLUTION_LABEL_KEYS } from '../replay/exportSettings.js';
+  import { errText } from '../services.js';
+  import { MAP_DETAIL_KEYS, EXPORT_RESOLUTION_LABEL_KEYS } from '../replay/exportSettings.js';
+  import { tileDetail, loadTileDetail, chooseTileDetail } from '../tiledetailstore.js';
   import * as S from '../strings/index.js';
 
   // disabled: the dialog is locked (a read or renders run).
   let { disabled = false } = $props();
 
-  let value = $state(mapDetailKey(''));
   let error = $state('');
   let loaded = $state(false);
 
   $effect(() => {
-    let live = true;
-    getTileDetail()
-      .then((key) => {
-        if (live) value = mapDetailKey(key);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (live) loaded = true;
-      });
-    return () => {
-      live = false;
-    };
+    loadTileDetail().finally(() => {
+      loaded = true;
+    });
   });
 
   async function change(event) {
     const el = event.currentTarget;
     const key = el.value;
-    const prev = value;
-    value = key; // optimistic: the choice paints at once
+    const prev = $tileDetail;
+    tileDetail.set(key); // optimistic: the choice paints at once
     error = '';
     try {
-      await setTileDetail(key);
+      await chooseTileDetail(key);
     } catch (e) {
-      value = prev; // roll back: the choice did not take
+      tileDetail.set(prev); // roll back: the choice did not take
       el.value = prev; // and the control shows it at once, whatever the render order
       error = errText(e);
     }
@@ -47,7 +38,7 @@
 <div class="tdc">
   <label class="tdc-row">
     <span>{S.common.renderResolutionLabel}</span>
-    <select class="input" value={value} onchange={change} disabled={disabled || !loaded} aria-describedby="tdc-hint">
+    <select class="input" value={$tileDetail} onchange={change} disabled={disabled || !loaded} aria-describedby="tdc-hint">
       {#each MAP_DETAIL_KEYS as key (key)}
         <option value={key}>{S.exportVideo[EXPORT_RESOLUTION_LABEL_KEYS[key]]}</option>
       {/each}
