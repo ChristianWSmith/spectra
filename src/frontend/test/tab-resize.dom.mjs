@@ -18,7 +18,7 @@ import './compile-worker-node.mjs';
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
 import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
-import { compile } from 'svelte/compiler';
+import { compile, compileModule } from 'svelte/compiler';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -121,7 +121,9 @@ function copyJs(srcDir, destDir) {
     }
     if (!e.name.endsWith('.js')) continue;
     mkdirSync(destDir, { recursive: true });
-    writeFileSync(join(destDir, e.name), readFileSync(join(srcDir, e.name)));
+    // A rune module (.svelte.js) is compiled, everything else is copied as it is.
+    const text = readFileSync(join(srcDir, e.name), 'utf8');
+    writeFileSync(join(destDir, e.name), e.name.endsWith('.svelte.js') ? compileModule(text, { filename: e.name, generate: 'client' }).js.code : text);
   }
 }
 copyJs('src/lib', join(dir, 'lib'));
