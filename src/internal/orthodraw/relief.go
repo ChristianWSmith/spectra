@@ -43,6 +43,12 @@ func fitF(s []float32, n int) []float32 {
 	return s[:n]
 }
 
+// Lend gives the next Light three arrays of at least the picture's size to write in, instead of new
+// ones: the caller has finished with them, and their contents are not read again by Light.
+func (sc *Scratch) Lend(z, ao, wall []float32) {
+	sc.z, sc.ao, sc.wall = z, ao, wall
+}
+
 // Light adds the relief and a soft contact shadow where the ground lies below its surroundings, and
 // returns the RGB bytes (3 per pixel) in sc's memory. Pixels in Cap keep their colour.
 func Light(in Relief, sc *Scratch) []uint8 {
