@@ -22,7 +22,9 @@ type PackRecord struct {
 	Skipped int
 }
 
-// ExtractorVersion is the version of the pack EXTRACTOR that wrote a record.
+// ExtractorVersion is the version of the CS2 data EXTRACTOR that wrote a record: the map packs, the icons
+// and the sounds (a read records it for each, and an import carries the archive's). One constant for the
+// whole read, so one version answers "was this written by this build's extractor".
 // PRE-RELEASE FREEZE (owner, 2026-12-14): versions are frozen at 1 until
 // the first release — NO subsystem's contract version is ever bumped
 // pre-release (developer data is disposable; wipe and re-extract instead of
@@ -34,6 +36,11 @@ type PackRecord struct {
 // (models.MapPack.ExtractorVersion, the map_packs row) and is read back by
 // LibraryService.mapPackState.
 const ExtractorVersion = 1
+
+// UnrecordedAssetExtractorVersion is the extractor version an asset family reads as when no record exists
+// (asset_extractor_versions has no row): the data predates the record, so it was made by the first extractor.
+// It makes a family without a record current, never stale, so no re-read is asked for.
+const UnrecordedAssetExtractorVersion = 1
 
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
 // the zones — after dedupPlaceNames gives every duplicated place name its own form (the radar

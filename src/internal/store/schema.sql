@@ -3473,6 +3473,15 @@ CREATE TABLE IF NOT EXISTS extraction_pending (
 	marked_at TIMESTAMP NOT NULL
 );
 
+-- The extractor version that made each asset family's files (icons, sounds): one row per family, written
+-- with the read's database payload (store.ApplyExtraction). A missing row reads as the first extractor's
+-- version (mappack.UnrecordedAssetExtractorVersion); any other number is a stale family the setup screen asks
+-- to re-read.
+CREATE TABLE IF NOT EXISTS asset_extractor_versions (
+	family TEXT PRIMARY KEY,
+	extractor_version INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS map_packs (
 	map TEXT PRIMARY KEY,
 	radar TEXT NOT NULL,

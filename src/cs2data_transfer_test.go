@@ -162,6 +162,11 @@ func TestCS2DataRoundTripIntoEmptyFolder(t *testing.T) {
 	if !sum.RulesChanged || !sum.GeometryChanged {
 		t.Errorf("RulesChanged=%v GeometryChanged=%v, want both true on a fresh import", sum.RulesChanged, sum.GeometryChanged)
 	}
+	for _, family := range store.AssetFamilies() {
+		if v, ok, _ := st2.AssetExtractorVersion(family); !ok || v != mappack.ExtractorVersion {
+			t.Errorf("%s extractor version after import = %d (recorded %v), want %d", family, v, ok, mappack.ExtractorVersion)
+		}
+	}
 }
 
 // TestCS2DataImportKeepsMapsNotInArchive: a map the archive does not list keeps its files and its rows; the
