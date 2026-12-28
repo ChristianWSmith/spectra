@@ -34,6 +34,7 @@
   import Dialog from './Dialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
+  import TileDetailChoice from './TileDetailChoice.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
 
@@ -322,6 +323,9 @@
     {/if}
     {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
+    {/if}
+    {#if !notFound}
+      <TileDetailChoice disabled={locked} />
     {/if}
     {#if !locked}
       <ul class="pk-kinds">

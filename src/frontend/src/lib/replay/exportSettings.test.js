@@ -30,6 +30,8 @@ import {
   exportExtension,
   isExportDestination,
   bitrateMbps,
+  MAP_DETAIL_KEYS,
+  EXPORT_RESOLUTION_LABEL_KEYS,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.mp4.js';
 import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
@@ -541,4 +543,10 @@ test('a saved setting with both teams hidden (older shape) loads as none hidden,
 test('validation rejects both teams hidden (not a reachable state)', () => {
   const s = { ...defaultExportSettings({ rounds: ROUNDS }), visibility: { teams: { ct: false, t: false } } };
   assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), [{ field: 'visibility.teams', code: 'invalid' }]);
+});
+
+test('the map detail keys are the export steps at least Full HD wide, with the export labels', () => {
+  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k', 'uhd8k']);
+  for (const key of MAP_DETAIL_KEYS) assert.ok(EXPORT_RESOLUTION_LABEL_KEYS[key], `label of ${key}`);
+  assert.equal(EXPORT_RESOLUTION_LABEL_KEYS.uhd8k, 'resolutionUhd8k');
 });

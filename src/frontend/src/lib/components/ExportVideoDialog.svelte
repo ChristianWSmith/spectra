@@ -37,6 +37,7 @@
     exportRoundNumbers,
     EXPORT_FPS,
     EXPORT_RESOLUTIONS,
+    EXPORT_RESOLUTION_LABEL_KEYS,
     EXPORT_BITRATES,
     bitrateMbps,
     EXPORT_ENCODER_QUALITIES,
@@ -213,7 +214,7 @@
   const dropLabel = { guns: () => S.exportVideo.dropGuns, util: () => S.exportVideo.dropUtil, kits: () => S.exportVideo.dropKits };
   const fpsLabel = { 30: () => S.exportVideo.fps30, 60: () => S.exportVideo.fps60, 90: () => S.exportVideo.fps90 };
   // The resolution labels, in EXPORT_RESOLUTIONS order (the selector's order).
-  const resolutionLabel = { sd: () => S.exportVideo.resolutionSd, hd: () => S.exportVideo.resolutionHd, fhd: () => S.exportVideo.resolutionFhd, qhd: () => S.exportVideo.resolutionQhd, uhd4k: () => S.exportVideo.resolutionUhd4k, uhd8k: () => S.exportVideo.resolutionUhd8k };
+  const resolutionLabel = Object.fromEntries(Object.entries(EXPORT_RESOLUTION_LABEL_KEYS).map(([k, name]) => [k, () => S.exportVideo[name]]));
   const bitrateName = { low: () => S.exportVideo.bitrateLow, standard: () => S.exportVideo.bitrateStandard, high: () => S.exportVideo.bitrateHigh };
   const encoderQualityName = { best: () => S.exportVideo.encoderQualityBest, faster: () => S.exportVideo.encoderQualityFaster };
   // The voice rows reuse the live voice popover's strings (VoicePopover).

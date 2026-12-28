@@ -1774,6 +1774,14 @@ export function listUserZoneSets() {
 export function lowMemoryWarning(cs2Dir) {
   return MapPackService.LowMemoryWarning(cs2Dir || '');
 }
+// getTileDetail / setTileDetail: the detail the radar tiles are drawn in (an export resolution key).
+// Setting it starts no work and changes no map's completeness.
+export function getTileDetail() {
+  return metricValues.readRecordIn('library', 'TileDetail', {}, () => MapPackService.TileDetail());
+}
+export function setTileDetail(key) {
+  return MapPackService.SetTileDetail(key);
+}
 export function getMapPackStatus() {
   return metricValues.readRecordIn('library', 'GetMapPackStatus', {}, () => MapPackService.GetMapPackStatus());
 }
