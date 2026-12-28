@@ -94,11 +94,20 @@ type ReportTemplate struct {
 }
 
 // Manifest is the spectra-plugin.json contract.
+// ComponentAPIVersion is the version of the functions Spectra offers to
+// component code (the spectra prop's read API). It is 1 at the baseline and
+// the frontend's COMPONENT_API_VERSION (componentruntime/apiversion.js)
+// must equal it (a test pins that). Raise it only AFTER the first release,
+// and both sides together. A component without "apiVersion" reads as 1;
+// any other number is refused at install, naming the component.
+const ComponentAPIVersion = 1
+
 // ComponentDef is one component a plugin supplies: a name the rest of the app references it by, and its
 // Svelte source (checked in the frontend when it is used, not at install).
 type ComponentDef struct {
-	Name   string `json:"name"`
-	Source string `json:"source"`
+	Name       string `json:"name"`
+	Source     string `json:"source"`
+	APIVersion int    `json:"apiVersion"`
 }
 
 // ZoneSetDef is one zone set a plugin supplies: a name (unique across every zone set in the app), the
@@ -125,6 +134,39 @@ type Manifest struct {
 	Extra         map[string]string `json:"extra,omitempty"`
 }
 
+// checkComponentAPIVersions reads each component's "apiVersion" from the
+// raw manifest. A missing key is ComponentAPIVersion; any other value, or one
+// that is not a whole number, is refused naming the component.
+func checkComponentAPIVersions(data []byte, raw map[string]json.RawMessage) ([]int, error) {
+	compRaw, ok := raw["components"]
+	if !ok {
+		return nil, nil
+	}
+	var comps []map[string]json.RawMessage
+	if err := json.Unmarshal(compRaw, &comps); err != nil {
+		return nil, nil // the typed decode reports the shape error
+	}
+	out := make([]int, len(comps))
+	for i, c := range comps {
+		out[i] = ComponentAPIVersion
+		if rv, ok := c["apiVersion"]; ok {
+			if err := json.Unmarshal(rv, &out[i]); err != nil {
+				out[i] = -1
+			}
+		}
+		if out[i] != ComponentAPIVersion {
+			var name string
+			_ = json.Unmarshal(c["name"], &name)
+			var id struct {
+				ID string `json:"id"`
+			}
+			_ = json.Unmarshal(data, &id)
+			return nil, fmt.Errorf("plugin %q: component %q was made for a different version of Spectra; update Spectra to install it", id.ID, strings.TrimSpace(name))
+		}
+	}
+	return out, nil
+}
+
 // ValidateManifest parses + validates one spectra-plugin.json payload.
 // Errors are user-facing install failures.
 func ValidateManifest(data []byte) (Manifest, error) {
@@ -146,6 +188,12 @@ func ValidateManifest(data []byte) (Manifest, error) {
 			}
 		}
 	}
+	// The component API version is read from the raw manifest before the
+	// typed decode, so a refusal can name the component whatever its type.
+	componentAPIVersions, err := checkComponentAPIVersions(data, raw)
+	if err != nil {
+		return Manifest{}, err
+	}
 	// The format version is checked before any other field: another
 	// number is a bundle this Spectra does not read, refused here, never
 	// misread and never deleted (the installed copy is kept as it is).
@@ -160,6 +208,9 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("couldn't read the plugin manifest: %w", err)
 	}
 	m.FormatVersion = formatVersion
+	for i := range m.Components {
+		m.Components[i].APIVersion = componentAPIVersions[i]
+	}
 	if !slugRe.MatchString(m.ID) {
 		return Manifest{}, fmt.Errorf("plugin id %q must match %s", m.ID, slugRe.String())
 	}

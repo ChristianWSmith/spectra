@@ -33,6 +33,9 @@ func TestBuildPluginBundleComponents(t *testing.T) {
 	if len(man.Components) != 1 || man.Components[0].Name != "bp_widget" || man.Components[0].Source != "<p>hi</p>" {
 		t.Fatalf("components = %+v, want bp_widget with its source", man.Components)
 	}
+	if man.Components[0].APIVersion != 1 || !strings.Contains(out, `"apiVersion": 1`) {
+		t.Fatalf("component apiVersion = %d (written: %v), want 1 written in the bundle", man.Components[0].APIVersion, strings.Contains(out, `"apiVersion": 1`))
+	}
 
 	names, err := st.BuiltinComponentNames()
 	if err != nil || len(names) == 0 {

@@ -830,7 +830,7 @@ func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []in
 		if row.Origin != "user" {
 			return "", fmt.Errorf("only your own components can go into a plugin (built-in and plugin components stay with their source)")
 		}
-		man.Components = append(man.Components, plugin.ComponentDef{Name: row.Name, Source: row.Source})
+		man.Components = append(man.Components, plugin.ComponentDef{Name: row.Name, Source: row.Source, APIVersion: plugin.ComponentAPIVersion})
 	}
 
 	// Zone sets are chosen by name (names are unique across every set). Only your own user sets go in:
