@@ -17,9 +17,10 @@ type radarLevel struct {
 }
 
 // loadRadarLevel reads a map's render geometry, collision, spawns, ladders and overview frame from the
-// installed game, then decides the level (radartiles.NewMap). level is the vertical section's name, ""
-// for a map with one floor. ctx cancels between the steps.
-func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string) (*radarLevel, error) {
+// installed game, then decides the level (radartiles.NewMapAt). level is the vertical section's name, ""
+// for a map with one floor. upp is the finest units per px the level will be rendered at (the textures
+// keep only the mip levels that sampling there needs). ctx cancels between the steps.
+func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp float64) (*radarLevel, error) {
 	b, err := buildTileBase(cs2Dir, mapName)
 	if err != nil {
 		return nil, err
@@ -71,10 +72,15 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string) (*radarL
 	for i := range needed {
 		needed[i] = b.Holes[i] || b.Clear[i]
 	}
-	m, err := radartiles.NewMap(ctx, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, []orthodraw.Texture, error) {
-		t := b.table(used, 1024)
-		return orthoMaterials(t), orthoTextures(t), nil
-	}, radarZones(zones), navAreas(nav))
+	var m *radartiles.Map
+	err = tileRetry(func(bad map[tileTexKey]bool) error {
+		var err error
+		m, err = radartiles.NewMapAt(ctx, upp, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
+			set := b.tableSetBad(used, 1024, bad)
+			return orthoMaterials(tileTable{Mats: set.Mats}), set, nil
+		}, radarZones(zones), navAreas(nav))
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -109,15 +115,6 @@ func orthoMaterials(t tileTable) []orthodraw.Material {
 			SU2: m.Scale[0], SV2: m.Scale[1], OU2: m.Offset[0], OV2: m.Offset[1],
 			R: m.RGB[0], G: m.RGB[1], B: m.RGB[2], Cutoff: m.Cutoff, Paint: m.Paint, Amount: m.Amount,
 		}
-	}
-	return out
-}
-
-// orthoTextures maps the textures of the table (straight RGBA, top row first).
-func orthoTextures(t tileTable) []orthodraw.Texture {
-	out := make([]orthodraw.Texture, len(t.Tex))
-	for i, im := range t.Tex {
-		out[i] = orthodraw.Texture{Pix: im.Pix, W: im.Rect.Dx(), H: im.Rect.Dy()}
 	}
 	return out
 }
