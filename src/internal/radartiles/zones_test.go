@@ -119,7 +119,7 @@ func TestLevelCutUsesTheDiscNotASquare(t *testing.T) {
 }
 
 // The cropped region samples the same depth as the whole grid it was cut from, at every point, edges
-// of the grid included (raster.Remap of the full grid is the reference).
+// of the grid included (the bilinear sample of the full grid, px by px, is the reference).
 func TestCroppedRegionSamplesLikeTheWholeGrid(t *testing.T) {
 	const w, h = 40, 30
 	both := make([]bool, w*h)
@@ -143,10 +143,10 @@ func TestCroppedRegionSamplesLikeTheWholeGrid(t *testing.T) {
 			my = append(my, float32(y))
 		}
 	}
-	want := raster.Remap(full, mx, my, len(mx), 1, nil)
 	for i := range mx {
-		if got := r.remapDepth(mx[i], my[i]); got != want[i] {
-			t.Fatalf("sample at %v,%v: cropped %v, whole grid %v", mx[i], my[i], got, want[i])
+		want := raster.RemapRow(full, mx[i:i+1], my[i], nil)[0]
+		if got := r.remapDepth(mx[i], my[i]); got != want {
+			t.Fatalf("sample at %v,%v: cropped %v, whole grid %v", mx[i], my[i], got, want)
 		}
 	}
 	for y := 0; y < h; y++ {

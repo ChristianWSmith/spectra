@@ -43,6 +43,11 @@ func TestColumnsMoreThanSurf(t *testing.T) {
 	}
 }
 
+// buildHeights is the one-shot heights of one mask: a fresh climb, then BuildHeightsFrom.
+func buildHeights(in *Input, w *Walk, free *Mask) (*Heights, error) {
+	return BuildHeightsFrom(BuildClimb(in, w, Around), w, free)
+}
+
 func TestHeightsMaskAgainstRebuild(t *testing.T) {
 	// A floor with a wall across it: heights with a mask from one shared climb equal heights with a
 	// mask from a full rebuild, and the no-mask heights are unchanged by the mask calls.
@@ -61,7 +66,7 @@ func TestHeightsMaskAgainstRebuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	full, err := BuildHeights(in, w1, mask)
+	full, err := buildHeights(in, w1, mask)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +91,7 @@ func TestHeightsMaskAgainstRebuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := BuildHeights(in, w3, nil)
+	fresh, err := buildHeights(in, w3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

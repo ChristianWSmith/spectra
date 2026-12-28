@@ -23,17 +23,11 @@ type Heights struct {
 // errUpscaleMask is returned for a free mask smaller than the grid: the area resize only shrinks.
 var errUpscaleMask = errors.New("radartiles: free mask smaller than the grid")
 
-// BuildHeights is cut.heights(place, free): the climb, then the heights for one mask. free
-// (optional) marks the picture where nothing was cut (objects.uncut): where it is set (rows as the
-// picture, north first) there is no wall. The mask is resized to the grid with area averaging and
-// set where the average is 64 or more. For several masks, call BuildClimb once and
-// BuildHeightsFrom per mask.
-func BuildHeights(in *Input, w *Walk, free *Mask) (*Heights, error) {
-	return BuildHeightsFrom(BuildClimb(in, w, Around), w, free)
-}
-
-// BuildHeightsFrom is BuildHeights on a Climb already built from w (the climb does not depend on
-// the mask).
+// BuildHeightsFrom is cut.heights(place, free) on a Climb already built from w (the climb does not
+// depend on the mask). free (optional) marks the picture where nothing was cut (objects.uncut): where it
+// is set (rows as the picture, north first) there is no wall. The mask is resized to the grid with area
+// averaging and set where the average is 64 or more. For several masks, call BuildClimb once and call
+// this per mask.
 func BuildHeightsFrom(cl *Climb, w *Walk, free *Mask) (*Heights, error) {
 	n := w.N
 	nn := n * n

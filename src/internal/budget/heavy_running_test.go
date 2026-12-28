@@ -36,8 +36,8 @@ func TestRunningHeavySetFollowsAcquireAndRelease(t *testing.T) {
 	a := b.AcquireHeavyNamed("map-drawing", "de_dust2")
 	a.DoneGrowing() // one heavy job grows at a time
 	c := b.AcquireHeavyNamed("map-drawing", "de_nuke")
-	if got := b.RunningHeavy(); !reflect.DeepEqual(got, []string{"de_dust2", "de_nuke"}) {
-		t.Fatalf("running = %v", got)
+	if got := n.last(); !reflect.DeepEqual(got, []string{"de_dust2", "de_nuke"}) {
+		t.Fatalf("after second start notified %v", got)
 	}
 	a.Release()
 	if got := n.last(); !reflect.DeepEqual(got, []string{"de_nuke"}) {
@@ -56,9 +56,11 @@ func TestRunningHeavySetFollowsAcquireAndRelease(t *testing.T) {
 func TestRunningHeavyUnnamedUsesKind(t *testing.T) {
 	b := New(2)
 	b.SetHeadroom(0)
-	h := b.AcquireHeavy("k")
-	if got := b.RunningHeavy(); !reflect.DeepEqual(got, []string{"k"}) {
-		t.Fatalf("running = %v", got)
+	var n notes
+	b.SetHeavyNotify(n.fn)
+	h := b.AcquireHeavyNamed("k", "")
+	if got := n.last(); !reflect.DeepEqual(got, []string{"k"}) {
+		t.Fatalf("unnamed start notified %v, want the kind", got)
 	}
 	h.Release()
 }
@@ -66,9 +68,6 @@ func TestRunningHeavyUnnamedUsesKind(t *testing.T) {
 func TestRunningHeavyNilBudgetAndNilCallback(t *testing.T) {
 	var nb *Budget
 	nb.SetHeavyNotify(func([]string) { t.Fatal("nil budget must not notify") })
-	if nb.RunningHeavy() != nil {
-		t.Fatal("nil budget reports nothing")
-	}
 	b := New(2)
 	b.SetHeadroom(0)
 	h := b.AcquireHeavyNamed("k", "x")

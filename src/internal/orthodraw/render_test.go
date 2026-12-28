@@ -319,3 +319,6 @@ func TestViewPartsGiveTheWholePicture(t *testing.T) {
 		}
 	}
 }
+
+// makeMips builds the full mip chain of t: 2 x 2 box averages, rounded, edges clamped.
+func makeMips(t Texture) texture { return prepare(0, t, 0) }

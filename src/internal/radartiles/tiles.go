@@ -34,11 +34,9 @@ const (
 	quality     = 90   // WebP quality of the tiles
 )
 
-// Materials gives the material table and textures for the materials that are used (the caller loads
-// them; this package reads no files). used is per material.
-type Materials func(used []bool) ([]orthodraw.Material, []orthodraw.Texture, error)
-
-// MaterialSource is Materials with the textures given one at a time (see orthodraw.TextureSource).
+// MaterialSource gives the material table and textures for the materials that are used (the caller
+// loads them; this package reads no files). used is per material. The textures are given one at a time
+// (see orthodraw.TextureSource).
 type MaterialSource func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error)
 
 // Map is one map level decided once: what every block is drawn with.
@@ -58,18 +56,10 @@ type Map struct {
 	detail float64  // the finest units per px Render is asked for (0: any); the textures keep the levels for it
 }
 
-// NewMap decides a level with every texture level kept (see NewMapAt). leafy and needed are per material:
-// leafy ones are split apart as plants, needed ones are always loaded (the research program's holes and
-// clear materials). The collision solids in in and the walkable grid in w come from BuildWalk. ctx is
-// checked between the steps.
-func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats Materials, zones []Zone, areas [][][3]float64) (*Map, error) {
-	return NewMapAt(ctx, 0, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
-		m, t, err := mats(used)
-		return m, orthodraw.Textures(t), err
-	}, zones, areas)
-}
-
-// NewMapAt is NewMap for renders at detail units per px or coarser (0: any). Give the finest units per px
+// NewMapAt decides a level for renders at detail units per px or coarser (0: any), with every texture
+// level kept. leafy and needed are per material: leafy ones are split apart as plants, needed ones are
+// always loaded (the research program's holes and clear materials). The collision solids in in and the
+// walkable grid in w come from BuildWalk. ctx is checked between the steps. Give the finest units per px
 // that Render will be asked for, so that the textures are read with only the mip levels such renders
 // sample, and the peak of the decision is low. Render refuses a finer one.
 func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats MaterialSource, zones []Zone, areas [][][3]float64) (*Map, error) {

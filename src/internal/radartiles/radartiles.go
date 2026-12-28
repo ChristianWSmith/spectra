@@ -29,7 +29,6 @@ const (
 	Step   = 18.0   // units: a step a player walks up
 	Head   = 54.0   // units: a crouched player fits under
 	Jump   = 64.0   // units: a crouch jump
-	Stand  = 72.0   // units: a standing player
 	Player = 32.0   // units: a player's width
 	Boost  = 136.0  // units: Stand + Jump, the camera's climb at a time
 	Slope  = 45.573 // degrees: the steepest walkable slope

@@ -18,7 +18,9 @@ import (
 // progress the redraw returns the read's refusal and touches nothing.
 func TestRedrawMapsRefusedWhileRunGoes(t *testing.T) {
 	s := &MapPackService{kvs: kvstore.New()}
-	s.setRun(newAssetRun(nil))
+	if r, _ := s.beginRun(nil); r == nil {
+		t.Fatal("a read must start on an idle service")
+	}
 	out := s.RedrawMaps("/fake/cs2")
 	if out.Error != errRunBusy {
 		t.Errorf("Error = %q, want the read's refusal", out.Error)

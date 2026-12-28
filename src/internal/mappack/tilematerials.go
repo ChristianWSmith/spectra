@@ -171,21 +171,13 @@ func assignRoles(m *vmatParams) {
 	}
 }
 
-// Kinds of drawn material (radar/cut.py Mat.kind).
-const (
-	tileKindSolid      = 0 // opaque
-	tileKindHoles      = 1 // alpha tested: texels under the cutoff are holes
-	tileKindSeeThrough = 2 // laid over what is below
-	tileKindNotDrawn   = 3 // never drawn
-)
-
 // tileMaterial is one material's drawing parameters (radar/cut.py Mat).
 type tileMaterial struct {
 	Color, Color2, Mask int32      // texture indices into tileTable.Tex, -1 when none
-	Kind                int32      // tileKind*
+	Kind                int32      // orthodraw.Kind*
 	Scale, Offset       [2]float32 // UV scale and offset (colour2 uses the same)
 	RGB                 [3]float32 // colour tint of the material (the lost-texture colour when it has no texture)
-	Cutoff              float32    // alpha cutoff of tileKindHoles
+	Cutoff              float32    // alpha cutoff of orthodraw.KindAlphaTest
 	Paint               int32      // where the object's own paint goes: -1 everywhere, -2 the colour's alpha, else a texture index
 	Amount              float32    // g_flModelTintAmount
 }
@@ -289,13 +281,6 @@ func tileRetry(build func(bad map[tileTexKey]bool) error) error {
 		}
 		bad[te.key] = true
 	}
-}
-
-// decodeTileTex decodes a texture of a table to RGBA at its table size, with its environment layer
-// applied when it has one (see tileTexCache.tex).
-func decodeTileTex(v resourceReader, key tileTexKey, most int) (*image.NRGBA, error) {
-	var h tileHeld
-	return h.decode(tilePicLoader(v), key, most)
 }
 
 // tilePicLoader decodes a file of the install at the size the tables use (tileTexture).
@@ -538,7 +523,7 @@ func vtexDims(data []byte) (int, int, error) {
 
 // tileNotDrawn is the parameter set of a material that is not drawn.
 func tileNotDrawn() tileMaterial {
-	return tileMaterial{Color: -1, Color2: -1, Mask: -1, Kind: tileKindNotDrawn, Scale: [2]float32{1, 1}, RGB: [3]float32{1, 1, 1}, Cutoff: .5, Paint: -1, Amount: 1}
+	return tileMaterial{Color: -1, Color2: -1, Mask: -1, Kind: orthodraw.KindNotDrawn, Scale: [2]float32{1, 1}, RGB: [3]float32{1, 1, 1}, Cutoff: .5, Paint: -1, Amount: 1}
 }
 
 // tileMaterialSet is the material table with its textures only sized: the set decodes each one when the
@@ -615,16 +600,16 @@ func tileMaterials(c *tileTexCache, mats []vmatParams, holes, clear, used []bool
 			out[i] = tileNotDrawn()
 			continue
 		}
-		kind := int32(tileKindSolid)
+		kind := int32(orthodraw.KindOpaque)
 		switch {
 		case clear[i] || hasStr(j.Flags, "F_OVERLAY") || j.Shader == "csgo_static_overlay":
-			kind = tileKindSeeThrough
+			kind = orthodraw.KindSeeThrough
 		case holes[i]:
-			kind = tileKindHoles
+			kind = orthodraw.KindAlphaTest
 		}
 		paint := int32(-1)
 		var col, col2 int32
-		if strings.HasPrefix(j.Shader, "csgo_environment") && kind == tileKindSolid {
+		if strings.HasPrefix(j.Shader, "csgo_environment") && kind == orthodraw.KindOpaque {
 			col = c.tex(t["color"], tileLayerOf(j, 1))
 			col2 = c.tex(t["color2"], tileLayerOf(j, 2))
 			paint = -2

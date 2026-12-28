@@ -66,8 +66,8 @@ func TestCancelledRunStops(t *testing.T) {
 	if _, err := m.Render(ctx, 1, func(int, int, int, *image.NRGBA) error { return nil }, nil); err != context.Canceled {
 		t.Fatalf("Render with a cancelled ctx: %v", err)
 	}
-	if _, err := NewMap(ctx, synthInput(), synthWalk(), orthodraw.Geometry{}, nil, nil, nil, nil, nil); err != context.Canceled {
-		t.Fatalf("NewMap with a cancelled ctx: %v", err)
+	if _, err := NewMapAt(ctx, 0, synthInput(), synthWalk(), orthodraw.Geometry{}, nil, nil, nil, nil, nil); err != context.Canceled {
+		t.Fatalf("NewMapAt with a cancelled ctx: %v", err)
 	}
 }
 

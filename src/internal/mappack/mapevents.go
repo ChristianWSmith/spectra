@@ -129,12 +129,6 @@ func MapPartOf(step string) string {
 	return ""
 }
 
-// MapPartWeight is a part's share of a map job's weight at the default detail: the same weights
-// the map part stream (WithPartProgress) ticks with.
-func MapPartWeight(part string) int {
-	return MapPartWeightAt(part, TileDetailUpp(TileDetailDefault))
-}
-
 // MapPartWeightAt is MapPartWeight with the tiles at the detail upp (game units per px), the weight
 // the run ticks with when it draws at that detail (WithTileDetail).
 func MapPartWeightAt(part string, upp float64) int {
