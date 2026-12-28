@@ -36,6 +36,8 @@ type importSummary struct {
 	Files           int
 	RulesChanged    bool
 	GeometryChanged bool
+	// Changed: the commit ran, so files and rows may have changed even when the import returns an error.
+	Changed bool
 }
 
 // exportReady reports whether the live data is complete enough to export (every family is judged by
@@ -273,16 +275,18 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	out := commitStagedRun(run, batch, a.Manifest.Maps, st, swap, nil, func() error {
 		return swapArchiveRenders(run.root, a.Manifest.Maps)
 	})
+	// The commit ran: the promote may have moved files even when the database step then failed.
+	sum := importSummary{
+		Maps: a.Manifest.Maps, Files: len(a.Manifest.Files),
+		RulesChanged: out.RulesChanged, GeometryChanged: out.GeometryChanged, Changed: true,
+	}
 	if out.PromoteError != "" {
-		return importSummary{}, errors.New(out.PromoteError)
+		return sum, errors.New(out.PromoteError)
 	}
 	if out.DBError != "" {
-		return importSummary{}, errors.New(out.DBError)
+		return sum, errors.New(out.DBError)
 	}
-	return importSummary{
-		Maps: a.Manifest.Maps, Files: len(a.Manifest.Files),
-		RulesChanged: out.RulesChanged, GeometryChanged: out.GeometryChanged,
-	}, nil
+	return sum, nil
 }
 
 // checkArchiveMaps refuses an archive whose map is not complete, before anything is promoted. A complete map

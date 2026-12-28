@@ -165,7 +165,8 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
     emit();
   });
   const offRun = onAssetRun((snap) => {
-    if (ended) return;
+    // Only this read's own run: an export or import (kind from Go) has its own list elsewhere.
+    if (ended || snap?.kind !== 'read') return;
     run = snap;
     emit();
   });

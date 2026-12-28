@@ -1779,6 +1779,23 @@ console.log('P. CS2 data archive on the card: Export data and Import data (cance
   inst = mount(mod.default, { target: document.createElement('div'), props: { openDocs: () => {} } });
 }
 
+console.log('P2. an import that failed after its promote resets what a read resets; a refused one resets nothing');
+{
+  const services = await import(fileURL('src/lib/services.js'));
+  let changedCalls = 0;
+  const offChanged = services.onAssetsChanged(() => changedCalls++);
+  bindings.MapPackService.ImportCS2Data = () =>
+    Promise.resolve({ path: '/in/a.zip', maps: [], files: 0, changed: true, rulesChanged: false, geometryChanged: false, error: 'the database step failed' });
+  const failed = await services.importCS2Data('/in/a.zip');
+  check('P2: the failed import still reports its error', failed.error === 'the database step failed', String(failed.error));
+  check('P2: a failed import past the promote runs the reset (assets changed once)', changedCalls === 1, String(changedCalls));
+  bindings.MapPackService.ImportCS2Data = () =>
+    Promise.resolve({ path: '/in/b.zip', maps: [], files: 0, changed: false, rulesChanged: false, geometryChanged: false, error: 'A read is running, so nothing was imported.' });
+  await services.importCS2Data('/in/b.zip');
+  check('P2: a refused import (changed false) runs no reset', changedCalls === 1, String(changedCalls));
+  offChanged();
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmount();
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

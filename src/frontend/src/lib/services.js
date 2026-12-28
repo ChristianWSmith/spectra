@@ -2047,14 +2047,16 @@ export function exportCS2Data(dest) {
   return runWork('assets', MapPackService.ExportCS2Data(dest || ''));
 }
 
-// importCS2Data reads the archive at src (the path the file picker gave) into the data folder. An
-// applied import runs the read's tail: the same memo and cache resets, listeners, and recompute kick.
-// A refused or failed archive changes nothing and resolves with error set.
+// importCS2Data reads the archive at src (the path the file picker gave) into the data folder. Resolves
+// {maps, files, changed, error, run}. An import that got past its start (changed) runs the read's tail:
+// the same memo and cache resets, listeners and recompute kick, even when error is set: a failed
+// database step after the promote has already moved files. A refused archive or one that failed before
+// the commit changed nothing and has changed false.
 export function importCS2Data(src) {
   return runWork(
     'assets',
     MapPackService.ImportCS2Data(src || '').then((r) => {
-      if (!r?.error) {
+      if (r?.changed) {
         cs2DataRunEnded();
         cs2DataRunSettled(r);
       }

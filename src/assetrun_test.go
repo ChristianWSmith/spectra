@@ -387,3 +387,18 @@ func TestAssetRunNotStartedRowsFollowWaitingRows(t *testing.T) {
 		t.Fatalf("the rows that never started read skipped: %+v", last.Items)
 	}
 }
+
+// The snapshot names the run's kind, so the page decides what a run shows from Go, not by guessing: a
+// read is the default, and the render, import and export runs carry their own kind.
+func TestAssetRunSnapshotCarriesItsKind(t *testing.T) {
+	if got := newAssetRunKind(nil, false).snapshot().Kind; got != assetKindRead {
+		t.Fatalf("a read's snapshot kind = %q", got)
+	}
+	for _, kind := range []string{assetKindRender, assetKindImport, assetKindExport} {
+		r := newAssetRunKind(nil, true)
+		r.kind = kind
+		if got := r.snapshot().Kind; got != kind {
+			t.Fatalf("snapshot kind = %q, want %q", got, kind)
+		}
+	}
+}

@@ -58,7 +58,7 @@ ship with Spectra.
 - **Settings → Appearance → Use high-res radar when available** picks which picture Spectra shows. It is on by default, so a map with a render shows the render in replay, heatmaps, zones and exports. Turn it off to show the game's own radar everywhere. Nothing is deleted either way, and the change applies at once.
 - Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
   by itself after a Spectra update, when some map data was read by an older version of Spectra; **Read CS2 data**
-  brings it up to date and closes the screen.
+  brings it up to date; then **Done** closes the screen.
 - A read waits for the demo imports that are already running. The window says **Waiting for running imports to finish**, and the time left starts when that wait ends. No new import starts while the read runs. A second read cannot start while one runs, and a read cannot start while a video export is open; the window says so and nothing changes.
 
 - **Export data** in **Settings → CS2 data** saves all the extracted CS2 data as one zip file. It holds the maps you have read (their radars, high-res renders and map shapes, with the data that belongs to them), the icons, the sounds and the weapon data. It does not hold your matches, demos, player pictures or settings.

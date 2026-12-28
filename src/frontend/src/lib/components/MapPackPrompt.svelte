@@ -37,6 +37,7 @@
     chooseCS2DataFile,
     importCS2Data,
   } from '../services.js';
+  import { runOpensCS2Screen } from '../assetrunorder.js';
   import { extractAllAssets, createMapRenderQueue, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
@@ -63,7 +64,7 @@
   // (MapPackStatus.stalePacks): the kinds are all present, but the data is
   // out of date, which keeps the screen up on its own.
   let stalePack = $state(false);
-  // fromSettings: opened from Settings. Then it closes when no read runs, and
+  // fromSettings: opened from Settings. Then it can be closed when no read runs, and
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
@@ -172,25 +173,26 @@
     return off;
   });
 
+  // applyRun takes one snapshot of the Go run state. Only a read or a render opens the screen (see
+  // runOpensCS2Screen): an export or an import from the Settings card never opens or changes it.
   function applyRun(snap) {
-    {
-      const wasActive = !!goRun?.active;
-      goRun = snap;
-      // The clock is the Go work start (workStarted): a wait for running
-      // imports is not counted in the time left, and it is 0 until the wait ends.
-      if (snap?.active) {
-        startedAt = snap.workStarted || 0;
-        // A run seen while the screen is open is the one a finished view may follow.
-        if (active) watchedRun = true;
-        active = true;
-      } else {
-        startedAt = 0;
-        // A read or import started elsewhere (Replay's background icons) that ends with the data ready
-        // shows the finished view here too; this screen's own runs are settled by accept and importArchive.
-        const seen = watchedRun;
-        watchedRun = false;
-        if (wasActive && seen && active && !busy && !importing && !renderNow) void finishIfReady(snap);
-      }
+    const wasActive = !!goRun?.active;
+    const seenKind = snap?.kind === 'read' || snap?.kind === 'render';
+    goRun = snap;
+    // The clock is the Go work start (workStarted): a wait for running
+    // imports is not counted in the time left, and it is 0 until the wait ends.
+    if (snap?.active) {
+      startedAt = snap.workStarted || 0;
+      // A read or render seen while the screen is open is the one a finished view may follow.
+      if (active && seenKind) watchedRun = true;
+      if (runOpensCS2Screen(snap)) active = true;
+    } else {
+      startedAt = 0;
+      // A read started elsewhere (Replay's background icons) that ends with the data ready shows the
+      // finished view here too; this screen's own runs are settled by accept and importArchive.
+      const seen = watchedRun;
+      watchedRun = false;
+      if (wasActive && seen && active && !busy && !importing && !renderNow) void finishIfReady(snap);
     }
   }
 
@@ -387,8 +389,9 @@
   }
 
   // importArchive reads a CS2 data zip (Settings' Export data, another machine) into the data
-  // folder. It is the same run as a read: the dialog locks while it goes, and a success closes the
-  // screen by the same check as a read (refresh); a failure shows its message and frees every action.
+  // folder. It is the same run as a read: the dialog locks while it goes. A success shows the finished
+  // view when the data is ready (the probe, then showFinishedIfReady); a failure shows its message,
+  // frees every action and leaves the screen open.
   async function importArchive() {
     if (busy || importing || asking || renderNow) return;
     importing = true;

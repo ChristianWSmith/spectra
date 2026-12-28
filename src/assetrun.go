@@ -18,6 +18,16 @@ const eventAssetRun = "spectra:asset-run"
 // (a row starting, finishing or failing, the run's close) are never throttled.
 const assetRunMinInterval = 100 * time.Millisecond
 
+// Run kinds: what the run is for, carried in every snapshot (assetRunSnapshot.Kind). The frontend decides
+// from it what a run shows: a read or a render opens the CS2 data screen, an export or an import from the
+// Settings card stays on the card.
+const (
+	assetKindRead   = "read"
+	assetKindRender = "render"
+	assetKindImport = "import"
+	assetKindExport = "export"
+)
+
 // Row kinds and states of one CS2 extraction run (assetRunItem).
 const (
 	runKindMap     = "map"
@@ -111,6 +121,7 @@ const assetWaitImports = "imports"
 // order, so the frontend keeps only the newest by (run, seq).
 type assetRunSnapshot struct {
 	Run         int64          `json:"run"`
+	Kind        string         `json:"kind"`
 	Seq         int64          `json:"seq"`
 	Active      bool           `json:"active"`
 	Fraction    float64        `json:"fraction"`
@@ -149,6 +160,8 @@ type assetRun struct {
 	// mapsOnly is a run of the map redraw (RedrawMaps): it has no step rows
 	// and no step weight, only the map rows and the map weight.
 	mapsOnly bool
+	// kind is the run's kind (assetKindRead, assetKindRender, assetKindImport, assetKindExport).
+	kind string
 }
 
 // attach sets the emitter of a run made by beginRun and emits its first
@@ -184,7 +197,10 @@ func (r *assetRun) endWait() {
 var assetRunIDs atomic.Int64
 
 func newAssetRunKind(emit func(assetRunSnapshot), mapsOnly bool) *assetRun {
-	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true, mapsOnly: mapsOnly}
+	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true, mapsOnly: mapsOnly, kind: assetKindRead}
+	if mapsOnly {
+		r.kind = assetKindRender
+	}
 	r.id = assetRunIDs.Add(1)
 	if !mapsOnly {
 		for _, k := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
@@ -421,7 +437,7 @@ func (r *assetRun) snapshotLocked() assetRunSnapshot {
 	for _, it := range order {
 		items = append(items, *it)
 	}
-	snap := assetRunSnapshot{Run: r.id, Seq: r.seq, Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
+	snap := assetRunSnapshot{Run: r.id, Kind: r.kind, Seq: r.seq, Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
 	if !r.workStarted.IsZero() {
 		snap.WorkStarted = r.workStarted.UnixMilli()
 	}

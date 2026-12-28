@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createRunOrder, createRunPoller, isOlder } from './assetrunorder.js';
+import { createRunOrder, createRunPoller, isOlder, runOpensCS2Screen } from './assetrunorder.js';
 
 const snap = (run, seq, active, extra = {}) => ({
   run,
@@ -222,4 +222,14 @@ test('an answer that stops the poll schedules nothing more', async () => {
   poll.start();
   await flush();
   assert.equal(timers.count(), 0);
+});
+
+// runOpensCS2Screen: a read or a render opens the CS2 data screen; an export or an import from the
+// Settings card never does (the run's kind comes from Go on every snapshot).
+test('only a read or a render opens the CS2 data screen', () => {
+  assert.equal(runOpensCS2Screen({ kind: 'read', active: true }), true);
+  assert.equal(runOpensCS2Screen({ kind: 'render', active: true }), true);
+  assert.equal(runOpensCS2Screen({ kind: 'export', active: true }), false);
+  assert.equal(runOpensCS2Screen({ kind: 'import', active: true }), false);
+  assert.equal(runOpensCS2Screen(null), false);
 });

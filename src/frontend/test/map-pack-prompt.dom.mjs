@@ -268,6 +268,7 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'./StatusChip.svelte'", "'./components/StatusChip.js'")
   .replace("'../cs2setup.svelte.js'", "'./cs2setup.js'")
   .replace("from '../fmt.js'", `from '${pathToFileURL('src/lib/fmt.js').href}'`)
+  .replace("from '../assetrunorder.js'", `from '${pathToFileURL('src/lib/assetrunorder.js').href}'`)
   .replace("import SubTabs from './SubTabs.svelte';", "import SubTabs from './subtabs-bundle.js';")
   .replace("'./AssetRunList.svelte'", "'./components/AssetRunList.js'")
   .replace("'./ErrorBanner.svelte'", "'./components/ErrorBanner.js'")
@@ -371,7 +372,8 @@ const errorLine = () => panel()?.querySelector('p.error[role="alert"]')?.textCon
 const kindStates = () =>
   $('.pk-kinds li').map((li) => [...li.children].map((c) => c.textContent.trim()).join(' '));
 const emitProgress = (p) => [...(globalThis.__progressSubs || [])].forEach((cb) => cb(p));
-const emitRun = (snap) => [...(globalThis.__runSubs || [])].forEach((cb) => cb(snap));
+// emitRun sends a snapshot as Go does: the run's kind (a read unless the case says otherwise) rides on it.
+const emitRun = (snap) => [...(globalThis.__runSubs || [])].forEach((cb) => cb({ kind: 'read', ...snap }));
 // The finished view (a read or import ended with the data ready): the screen stays open with Done and Back.
 const finishedShown = () => (panel()?.querySelector('.pk-title')?.textContent || '') === 'CS2 data is ready';
 const doneBtnOf = () => byLabel('Done');
@@ -1331,6 +1333,44 @@ console.log('V. tabs: CS2 data and High-res radars; the tab of the running work;
   check('V5: no tab strip without a read map', !$('.subtabs').length);
   check('V5: the body is the one focusable tab panel, named CS2 data, with no tab strip', tabPanel()?.getAttribute('tabindex') === '0' && tabPanel()?.getAttribute('role') === 'tabpanel' && tabPanel()?.getAttribute('aria-label') === 'CS2 data');
   check('V5: the actions are the first-start ones', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+}
+
+console.log('X. a card export or import never opens or changes the CS2 data screen; a read or render still opens it');
+{
+  await resetScreen();
+  emitRun({ kind: 'export', active: true, fraction: 0.5, items: [] });
+  await sleep(20);
+  check('X1: an export started elsewhere does not open the closed screen', !open());
+  emitRun({ kind: 'export', active: false, fraction: 1, items: [] });
+  await sleep(20);
+  check('X2: an export ending while the screen is closed leaves it closed', !open());
+  emitRun({ kind: 'import', active: true, fraction: 0.5, items: [] });
+  await sleep(20);
+  check('X3: an import from the Settings card does not open the closed screen', !open());
+  emitRun({ kind: 'import', active: false, fraction: 1, items: [] });
+  await sleep(20);
+  check('X4: the card import ending leaves the screen closed and shows no finished view', !open());
+
+  cs2.openCS2Setup(settingsBtn);
+  await sleep();
+  check('X5: the screen opens from Settings', open());
+  emitRun({ kind: 'export', active: true, fraction: 0.5, items: [] });
+  await sleep(20);
+  check('X6: while an export runs, the screen is locked (Close disabled)', open() && closeBtn()?.disabled === true);
+  check('X7: while an export runs, no read or render action is offered', !actionLabels().includes('Read CS2 data') || primary()?.disabled === true, actionLabels().join('|'));
+  emitRun({ kind: 'export', active: false, fraction: 1, items: [] });
+  await sleep(20);
+  check('X8: an export ending with the screen open shows no finished view', !finishedShown());
+  check('X9: the screen stays open after an export ends', open());
+
+  key(panel(), 'Escape');
+  await sleep();
+  emitRun({ kind: 'read', active: true, fraction: 0.2, items: [] });
+  await sleep(20);
+  check('X10: a read started elsewhere still opens the closed screen', open());
+  emitRun({ kind: 'read', active: false, fraction: 1, items: [] });
+  await sleep(40);
+  await resetScreen();
 }
 
 // Uncaught errors and rejections anywhere in the run fail it.

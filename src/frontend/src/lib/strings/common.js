@@ -255,7 +255,7 @@ export const common = {
   renderCancelButton: 'Cancel', // takes a waiting map out of the queue
   renderingTitle: 'Rendering high-res radars', // the dialog title while renders run
   renderLocked: 'This window stays open when the renders are done.', // why close is unavailable while renders run
-  cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
+  cs2SetupLocked: 'Done is available once the CS2 data is ready.', // why close is unavailable (opened by a missing kind)
   cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)
   cs2SetupFromSettingsIntro: 'Read again after a game update. Current data stays if a read fails.',
   cs2SetupOpenSettings: 'Open CS2 data', // Settings' button that opens this dialog
