@@ -192,6 +192,10 @@ type Index struct {
 	// Source is what the tiles show: RadarSource for the game's own radar image upscaled (WriteRadarSet),
 	// "" for a map drawn from its geometry (omitted from the document, so drawn sets are unchanged).
 	Source string `json:"source,omitempty"`
+	// SourceUpp is the detail of the radar image itself, before it is upscaled: the game units per px of
+	// its own pixels (map scale * 1024 / the image's width). Zero for a set that is not a radar image.
+	// A high-res render is only offered at a resolution finer than this (mappack.RenderAllowed).
+	SourceUpp float64 `json:"sourceUpp,omitempty"`
 }
 
 // Render draws the map at upp units per px (level 0), sends every tile to sink and returns the index.

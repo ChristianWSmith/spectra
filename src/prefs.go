@@ -35,7 +35,7 @@ const (
 	prefsMapsOffKey = "mappack_maps_off"
 
 	// prefsMapTileDetailKey is the resolution of the next high-res render of every map: one of the export
-	// resolution keys (fhd, qhd, uhd4k). Written by MapPackService.SetTileDetail; read by
+	// resolution keys (sd, hd, fhd, qhd, uhd4k). Written by MapPackService.SetTileDetail; read by
 	// mapTileDetailPref. Unset, unknown or "radar" reads as mappack.TileDetailDefault.
 	prefsMapTileDetailKey = "map_tile_detail"
 

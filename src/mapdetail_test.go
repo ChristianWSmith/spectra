@@ -15,7 +15,7 @@ func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 	if got := mapTileDetailPref(kvs); got != "fhd" {
 		t.Errorf("unset = %q, want fhd", got)
 	}
-	for _, key := range []string{"fhd", "qhd", "uhd4k"} {
+	for _, key := range []string{"sd", "hd", "fhd", "qhd", "uhd4k"} {
 		if err := kvs.Set(prefsMapTileDetailKey, key); err != nil {
 			t.Fatal(err)
 		}

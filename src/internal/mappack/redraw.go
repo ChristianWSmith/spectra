@@ -285,7 +285,7 @@ func TileDetailKeyOf(upp float64) (string, bool) {
 }
 
 // TileDetailFiner reports whether key names a resolution finer than upp (a render drawn at upp looks soft
-// at key's zoom). A key that is not a resolution (the export's SD and HD) is never finer.
+// at key's zoom). A key that is not a resolution is never finer.
 func TileDetailFiner(key string, upp float64) bool {
 	v, ok := tileDetails[key]
 	return ok && v < upp-1e-9

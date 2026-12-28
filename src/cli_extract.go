@@ -96,7 +96,7 @@ func runRender(cs2Dir string, maps []string, detail string) {
 		detail = mapTileDetailHeadless()
 	}
 	if !mappack.ValidTileDetail(detail) {
-		fmt.Fprintf(os.Stderr, "render: unknown resolution %q (use fhd, qhd or uhd4k)\n", detail)
+		fmt.Fprintf(os.Stderr, "render: unknown resolution %q (use sd, hd, fhd, qhd or uhd4k)\n", detail)
 		os.Exit(2)
 	}
 	cs2Dir = cs2DirHeadless(cs2Dir)
@@ -117,6 +117,10 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	b := budget.New(0)
 	if b.MemoryShort(mappack.HeavyKindMapDrawing) {
 		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
+	}
+	if msg := renderRefusal(detail, maps); msg != "" {
+		fmt.Fprintf(os.Stderr, "render: %s\n", msg)
+		os.Exit(1)
 	}
 	mappack.RecoverRenderRootIfIdle(data.MapRendersDir())
 	fmt.Printf("render: CS2 install %s\n", cs2Dir)

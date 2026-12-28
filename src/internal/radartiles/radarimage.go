@@ -54,7 +54,8 @@ func WriteRadarSet(ctx context.Context, dir string, src *image.NRGBA, factor int
 	if err != nil {
 		return nil, err
 	}
-	idx := &Index{Tile: TileSize, Upp: mapScale * 1024 / float64(w), Width: w, Height: w, Levels: levels, Have: have, Source: RadarSource}
+	idx := &Index{Tile: TileSize, Upp: mapScale * 1024 / float64(w), Width: w, Height: w, Levels: levels, Have: have,
+		Source: RadarSource, SourceUpp: mapScale * 1024 / float64(sw)}
 	return idx, writeIndex(dir, idx)
 }
 

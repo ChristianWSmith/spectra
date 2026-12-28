@@ -16,12 +16,20 @@ import (
 // tileDetails are the resolutions a render is drawn in, by the export resolution keys (the same keys
 // the export dialog stores). The value is game units per px at the finest level of the tiles: the
 // smaller, the more detail, the longer the drawing and the more disk space. One setting serves every map.
-var tileDetails = map[string]float64{"fhd": 1.40, "qhd": 1.05, "uhd4k": 0.70}
+// A key's value is fhd's 1.40 game units per px scaled by the export width (1920 px at fhd), so sd is
+// 1.40*1920/720 and hd 1.40*1920/1280. The steps are the export's widths, the same keys the dialog offers.
+var tileDetails = map[string]float64{
+	"sd":    1.40 * 1920 / 720,
+	"hd":    1.40 * 1920 / 1280,
+	"fhd":   1.40,
+	"qhd":   1.05,
+	"uhd4k": 0.70,
+}
 
 // TileDetailDefault is the resolution of a render until the user chooses another.
 const TileDetailDefault = "fhd"
 
-// NormalizeTileDetail returns key when it names a resolution (fhd, qhd, uhd4k), else TileDetailDefault
+// NormalizeTileDetail returns key when it names a resolution (sd, hd, fhd, qhd, uhd4k), else TileDetailDefault
 // (an unknown or stored "radar" value reads as the default).
 func NormalizeTileDetail(key string) string {
 	if _, ok := tileDetails[key]; ok {
@@ -30,7 +38,7 @@ func NormalizeTileDetail(key string) string {
 	return TileDetailDefault
 }
 
-// ValidTileDetail reports whether key names a resolution the app draws (fhd, qhd, uhd4k).
+// ValidTileDetail reports whether key names a resolution the app draws (sd, hd, fhd, qhd, uhd4k).
 func ValidTileDetail(key string) bool {
 	_, ok := tileDetails[key]
 	return ok
@@ -39,6 +47,14 @@ func ValidTileDetail(key string) bool {
 // TileDetailUpp is the game units per px of a resolution key (unknown keys read as the default).
 func TileDetailUpp(key string) float64 {
 	return tileDetails[NormalizeTileDetail(key)]
+}
+
+// RenderAllowed is the one rule for a high-res render at a resolution key of a map whose radar image is
+// sourceUpp game units per px fine (RadarSourceUpp): the render must be strictly finer than the radar, or
+// it adds nothing and is refused. A sourceUpp of 0 (a read made before the radar's own detail was written,
+// or a map with no radar image to read) is unknown and allowed. The app and the CLI both refuse through it.
+func RenderAllowed(key string, sourceUpp float64) bool {
+	return sourceUpp <= 0 || TileDetailUpp(key) < sourceUpp-1e-9
 }
 
 // tilesDirName is the tile folder of a pack: <map>/tiles/<section>/<level>/<x>_<y>.webp, and
@@ -435,6 +451,33 @@ func TileSections(layers string) []string {
 		}
 	}
 	return out
+}
+
+// RadarSourceUpp is the detail of a pack's radar images, the finest of its sections (the game's own
+// radar image, before the upscaling): the smallest positive sourceUpp of the sections' indexes. ok is false
+// when no section has one (no pack, an unreadable index, or only empty sets).
+func RadarSourceUpp(mapDir string) (upp float64, ok bool) {
+	entries, err := os.ReadDir(filepath.Join(mapDir, tilesDirName))
+	if err != nil {
+		return 0, false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(mapDir, tilesDirName, e.Name(), "index.json"))
+		if err != nil {
+			continue
+		}
+		var idx radartiles.Index
+		if json.Unmarshal(raw, &idx) != nil || idx.SourceUpp <= 0 {
+			continue
+		}
+		if !ok || idx.SourceUpp < upp {
+			upp, ok = idx.SourceUpp, true
+		}
+	}
+	return upp, ok
 }
 
 // TilesComplete reports whether a pack directory holds its tiles: every section has its index.json
