@@ -29,6 +29,8 @@
     setParallelWork,
     getMemoryHeadroom,
     setMemoryHeadroom,
+    getFirstReserve,
+    setFirstReserve,
     freeAllDemoCopies,
     listJobs,
     onAssetProgress,
@@ -461,6 +463,47 @@
     saveMemoryHeadroom(n);
   }
 
+  // First-job reserve (the first_job_reserve pref — the extra free memory
+  // a map drawing needs on top of the headroom before it starts beside
+  // another one, until one is measured). Same MB control, same ceiling,
+  // same error, retry and rollback as the headroom above; Go applies a
+  // change to the live budget at once. 0 = no extra reserve.
+  let firstReserveMB = $state(4096);
+  let firstReserveMax = $state(1048576);
+  let firstReserveError = $state('');
+
+  async function refreshFirstReserve() {
+    try {
+      const r = await getFirstReserve();
+      firstReserveMB = r.value;
+      firstReserveMax = r.max;
+      firstReserveError = '';
+    } catch (e) {
+      firstReserveError = errText(e);
+    }
+  }
+
+  async function saveFirstReserve(mb) {
+    const prev = firstReserveMB;
+    firstReserveMB = mb; // optimistic: the input paints immediately
+    try {
+      await setFirstReserve(mb);
+      firstReserveError = '';
+    } catch (e) {
+      firstReserveMB = prev; // roll back — the pref didn't take
+      firstReserveError = errText(e);
+    }
+  }
+
+  // onFirstReserveChange snaps input to [0, firstReserveMax] BEFORE saving;
+  // unparseable input snaps back to the current value, never to 0.
+  function onFirstReserveChange(e) {
+    const parsed = Number.parseInt(e.target.value, 10);
+    const n = Number.isNaN(parsed) ? firstReserveMB : Math.min(Math.max(parsed, 0), firstReserveMax);
+    e.target.value = String(n); // snap the DOM even when state doesn't move
+    saveFirstReserve(n);
+  }
+
   // Plugins: declarative bundles installed by
   // path; enable/disable/remove reflected on the next list — no restart.
   let plugins = $state([]);  let pluginsError = $state('');
@@ -769,6 +812,7 @@
     refreshCopyOnImport();
     refreshParallelWork();
     refreshMemoryHeadroom();
+    refreshFirstReserve();
   });
 
 </script>
@@ -1260,6 +1304,21 @@
         </div>
         <span class="muted">{S.settings.memoryHeadroomHint}</span>
       </div>
+      <div class="row-between">
+        <div class="field-col">
+          <label class="field-label" for="sett-first-reserve">{S.settings.firstReserveLabel}</label>
+          <input
+            class="input"
+            id="sett-first-reserve"
+            type="number"
+            min="0"
+            max={firstReserveMax}
+            value={firstReserveMB}
+            onchange={onFirstReserveChange}
+          />
+        </div>
+        <span class="muted">{S.settings.firstReserveHint}</span>
+      </div>
       {#if parallelError}
         <p class="error" role="alert">
           {parallelError}
@@ -1270,6 +1329,12 @@
         <p class="error" role="alert">
           {headroomError}
           <button class="btn small" onclick={refreshMemoryHeadroom}>{S.settings.retry}</button>
+        </p>
+      {/if}
+      {#if firstReserveError}
+        <p class="error" role="alert">
+          {firstReserveError}
+          <button class="btn small" onclick={refreshFirstReserve}>{S.settings.retry}</button>
         </p>
       {/if}
   </section>

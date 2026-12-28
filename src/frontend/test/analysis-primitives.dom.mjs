@@ -166,6 +166,11 @@ bindings.LibraryService.SetMemoryHeadroom = (mb) => {
   bindings.calls.push({ method: 'SetMemoryHeadroom', args: [mb] });
   return Promise.resolve();
 };
+bindings.LibraryService.GetFirstReserve = () => Promise.resolve({ value: 4096, max: 1048576 });
+bindings.LibraryService.SetFirstReserve = (mb) => {
+  bindings.calls.push({ method: 'SetFirstReserve', args: [mb] });
+  return Promise.resolve();
+};
 // Plugin fixture (w20 icon-wave): ListPlugins was stubbed EMPTY until
 // this wave, so a plugin row never rendered and the row's controls had
 // no pins at all. One valid, enabled plugin makes the row observable;
