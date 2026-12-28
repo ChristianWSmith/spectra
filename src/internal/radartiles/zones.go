@@ -103,8 +103,9 @@ func DecideZones(in *Input, sh *Shot, edge *Edge, zones []Zone, areas [][][3]flo
 	s := in.Scale
 	upp := s / decideK
 	w, h := sh.W, sh.H
-	floor := make([]float32, w*h)
-	play := make([]bool, w*h)
+	n := w * h
+	floor := make([]float32, n)
+	play := make([]bool, n)
 	for i := range floor {
 		floor[i] = sh.Z[i] - sh.Over[i]
 		play[i] = sh.Dist[i] == 0 || edge.Thing[i]
@@ -115,25 +116,33 @@ func DecideZones(in *Input, sh *Shot, edge *Edge, zones []Zone, areas [][][3]flo
 			nav = append(nav, p)
 		}
 	}
+	// the buffers of every zone and hull: each is cleared or fully written before it is read
+	var (
+		here, under, low, near []bool
+		hullA, areaA           = make([]bool, n), make([]bool, n)
+		grid                   raster.Grid[uint8]
+	)
+	here, under = make([]bool, n), make([]bool, n)
+	low, near = make([]bool, n), make([]bool, n)
 	var out []Region
 	for _, z := range zones {
 		colour, ok := zoneColour[z.Kind]
 		if !ok {
 			continue
 		}
-		here := make([]bool, w*h)
-		under := make([]bool, w*h)
+		clear(here)
+		clear(under)
 		for _, hull := range z.Hulls {
 			lo, hi := hullZ(hull)
 			z0, z1 := lo-zoneBody, hi
-			a := hullMask(in, hull, w, h)
-			low := make([]bool, w*h)
+			a := hullMaskInto(in, hull, w, h, hullA, &grid)
+			clear(low)
 			for _, p := range nav {
 				if m := meanZ(p); m > z0 && m < z1 {
-					fillArea(in, p, low, w, h)
+					fillAreaInto(in, p, low, w, h, areaA, &grid)
 				}
 			}
-			near := dilateAt(low, w, h, disc(zoneNear/upp))
+			near = raster.Dilate(raster.Grid[bool]{W: w, H: h, Pix: low}, disc(zoneNear/upp), raster.Grid[bool]{W: w, H: h, Pix: near}).Pix
 			for i := range here {
 				if !a[i] {
 					continue
@@ -146,6 +155,7 @@ func DecideZones(in *Input, sh *Shot, edge *Edge, zones []Zone, areas [][][3]flo
 				}
 			}
 		}
+		// decideRegion reads its inputs and makes new arrays, so the buffers are free after it
 		out = append(out, decideRegion(colour, w, h, upp, here, under, play, floor))
 	}
 	return out
@@ -264,36 +274,38 @@ func toPicture(in *Input, p [3]float64) [2]int32 {
 	return [2]int32{int32(math.Round(x)), int32(math.Round(y))}
 }
 
-// hullMask is the convex hull of the points, filled on the picture.
-func hullMask(in *Input, hull [][3]float64, w, h int) []bool {
+// hullMaskInto is the convex hull of the points, filled on the picture into out (w*h, every entry
+// written); grid is the scratch of the rasterizer.
+func hullMaskInto(in *Input, hull [][3]float64, w, h int, out []bool, grid *raster.Grid[uint8]) []bool {
 	pts := make([][2]int32, len(hull))
 	for i, p := range hull {
 		pts[i] = toPicture(in, p)
 	}
-	return polygonMask(pts, w, h)
+	return polygonMaskInto(pts, w, h, out, grid)
 }
 
-// fillArea sets the pixels of a nav area's polygon (world units) in dst.
-func fillArea(in *Input, p [][3]float64, dst []bool, w, h int) {
+// fillAreaInto sets the pixels of a nav area's polygon (world units) in dst. tmp (w*h) holds the
+// polygon's mask and grid is the rasterizer's scratch.
+func fillAreaInto(in *Input, p [][3]float64, dst []bool, w, h int, tmp []bool, grid *raster.Grid[uint8]) {
 	pts := make([][2]int32, len(p))
 	for i, v := range p {
 		pts[i] = toPicture(in, v)
 	}
-	for i, v := range polygonMask(pts, w, h) {
+	for i, v := range polygonMaskInto(pts, w, h, tmp, grid) {
 		if v {
 			dst[i] = true
 		}
 	}
 }
 
-// polygonMask fills the convex hull of pts on a w x h picture.
-func polygonMask(pts [][2]int32, w, h int) []bool {
-	out := make([]bool, w*h)
+// polygonMaskInto fills the convex hull of pts on a w x h picture into out (every entry written).
+func polygonMaskInto(pts [][2]int32, w, h int, out []bool, grid *raster.Grid[uint8]) []bool {
+	clear(out)
 	if len(pts) < 3 {
 		return out
 	}
-	m := raster.FillPolygon(raster.ConvexHull(pts), w, h, raster.NewGrid[uint8](w, h))
-	for i, v := range m.Pix {
+	*grid = raster.FillPolygon(raster.ConvexHull(pts), w, h, *grid)
+	for i, v := range grid.Pix {
 		out[i] = v != 0
 	}
 	return out
