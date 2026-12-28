@@ -2,7 +2,10 @@ package mappack
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
@@ -146,5 +149,25 @@ func TestLaterSectionPlanningMovesTheDrawingBar(t *testing.T) {
 	}
 	if !seen {
 		t.Errorf("no drawing report inside the later section's planning share: %+v", got)
+	}
+}
+
+// TestOtherDetailIsNeverIncomplete pins that a map drawn at another detail is complete: the check that
+// asks for a read (TilesComplete) does not count the detail, only the presence of the tiles.
+func TestOtherDetailIsNeverIncomplete(t *testing.T) {
+	mapDir := t.TempDir()
+	sec := filepath.Join(mapDir, tilesDirName, "default")
+	if err := os.MkdirAll(sec, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(radartiles.Index{Tile: radartiles.TileSize, Upp: TileDetailUpp("fhd"), Levels: 1})
+	if err := os.WriteFile(filepath.Join(sec, "index.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !TilesComplete(mapDir, []string{"default"}) {
+		t.Error("tiles at another detail count as incomplete")
+	}
+	if !TileDetailDiffers(mapDir, TileDetailUpp("uhd8k")) {
+		t.Error("the other detail is not seen as differing")
 	}
 }

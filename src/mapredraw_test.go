@@ -80,3 +80,16 @@ func TestTileDetailNoteFollowsTheLoadedTiles(t *testing.T) {
 		t.Errorf("a map with no tiles names %q", got)
 	}
 }
+
+// TestRedrawMapsRefusedWhileAnExportRuns pins the exclusion with a video export: a redraw started while
+// an export window is open is refused with the export's reason and touches no run.
+func TestRedrawMapsRefusedWhileAnExportRuns(t *testing.T) {
+	s := &MapPackService{kvs: kvstore.New(), exportBusy: func() bool { return true }}
+	out := s.RedrawMaps("/fake/cs2")
+	if out.Error != errExportBusy {
+		t.Errorf("Error = %q, want the export's refusal", out.Error)
+	}
+	if s.AssetRun() != nil {
+		t.Error("the refused redraw left a run behind")
+	}
+}
