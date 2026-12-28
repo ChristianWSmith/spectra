@@ -262,6 +262,10 @@ func RenderUpp(root, mapName string) (upp float64, ok bool) {
 		if err != nil {
 			return 0, false
 		}
+		// An unusable set (another index version) means the map has no complete render.
+		if radartiles.CheckIndexVersion(raw) != nil {
+			return 0, false
+		}
 		var idx radartiles.Index
 		if json.Unmarshal(raw, &idx) != nil || idx.Upp <= 0 {
 			return 0, false
