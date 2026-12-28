@@ -171,3 +171,97 @@ func TestWireHeadroomAppliesStoredPref(t *testing.T) {
 		t.Errorf("gate with an unset pref = %d, want the default %d", got, budget.DefaultHeadroom)
 	}
 }
+
+// TestFirstReservePrefKeyAndDefault pins the "first-job reserve" setting's
+// storage key and its default: unset reads as budget.FirstJobReserve
+// (4 GiB, shown as 4096 MB) on the pref, the live budget and the control.
+func TestFirstReservePrefKeyAndDefault(t *testing.T) {
+	if prefsFirstReserveKey != "first_job_reserve" {
+		t.Errorf("first-job reserve key = %q, want %q", prefsFirstReserveKey, "first_job_reserve")
+	}
+	if budget.FirstJobReserve != 4<<30 {
+		t.Errorf("budget.FirstJobReserve = %d, want 4 GiB (the default must not move)", budget.FirstJobReserve)
+	}
+	svc := &LibraryService{kvs: kvstore.New(), budget: budget.New(budget.MachineTokens())}
+	if got := svc.GetFirstReserve(); got.Value != 4096 || got.Max != memoryHeadroomMaxMB {
+		t.Errorf("unset first-job reserve = %+v, want {Value:4096 Max:%d}", got, memoryHeadroomMaxMB)
+	}
+	if got := firstReservePref(svc.kvs); got != budget.FirstJobReserve {
+		t.Errorf("pipeline read = %d, want the default %d", got, budget.FirstJobReserve)
+	}
+}
+
+// TestFirstReserveRoundTrip mirrors TestMemoryHeadroomRoundTrip for the
+// reserve: Set sticks in MB, re-applies to the LIVE budget at once, and
+// clamps into [0, Max]; 0 is a legal value (no extra reserve).
+func TestFirstReserveRoundTrip(t *testing.T) {
+	b := budget.New(budget.MachineTokens())
+	svc := &LibraryService{kvs: kvstore.New(), budget: b}
+
+	if err := svc.SetFirstReserve(512); err != nil {
+		t.Fatalf("SetFirstReserve(512): %v", err)
+	}
+	if got := svc.GetFirstReserve().Value; got != 512 {
+		t.Errorf("Get after Set(512) = %d, want 512", got)
+	}
+	if got := firstReservePref(svc.kvs); got != 512<<20 {
+		t.Errorf("pipeline read after Set(512) = %d, want %d", got, int64(512)<<20)
+	}
+	if got := b.FirstReserve(); got != 512<<20 {
+		t.Errorf("live budget after Set(512) = %d, want %d: the save must apply without a restart", got, int64(512)<<20)
+	}
+
+	if err := svc.SetFirstReserve(memoryHeadroomMaxMB + 5); err != nil {
+		t.Fatalf("SetFirstReserve(max+5): %v", err)
+	}
+	if got := svc.GetFirstReserve().Value; got != memoryHeadroomMaxMB {
+		t.Errorf("Get after Set(max+5) = %d, want the ceiling %d", got, memoryHeadroomMaxMB)
+	}
+
+	if err := svc.SetFirstReserve(-3); err != nil {
+		t.Fatalf("SetFirstReserve(-3): %v", err)
+	}
+	if got := svc.GetFirstReserve().Value; got != 0 || firstReservePref(svc.kvs) != 0 || b.FirstReserve() != 0 {
+		t.Errorf("after Set(-3): Get = %d, pipeline = %d, live = %d, want 0/0/0",
+			svc.GetFirstReserve().Value, firstReservePref(svc.kvs), b.FirstReserve())
+	}
+}
+
+// TestFirstReserveCorruptFallsBackAtStartup: an unreadable stored value
+// reads as the default, and the startup wiring applies that default.
+func TestFirstReserveCorruptFallsBackAtStartup(t *testing.T) {
+	kvs := kvstore.New()
+	if err := kvs.Set(prefsFirstReserveKey, "lots"); err != nil {
+		t.Fatalf("seed corrupt pref: %v", err)
+	}
+	if got := firstReservePref(kvs); got != budget.FirstJobReserve {
+		t.Errorf("pipeline read with a corrupt pref = %d, want the default %d", got, budget.FirstJobReserve)
+	}
+	b := budget.New(budget.MachineTokens())
+	b.SetFirstReserve(0)
+	wireHeadroom(b, kvs, nil)
+	if got := b.FirstReserve(); got != budget.FirstJobReserve {
+		t.Errorf("live reserve after startup with a corrupt pref = %d, want the default", got)
+	}
+}
+
+// TestWireHeadroomAppliesFirstReserve pins that the one shared startup
+// wiring carries the reserve as well as the headroom: a stored value is
+// applied to the budget, and the headroom is still applied alongside it.
+func TestWireHeadroomAppliesFirstReserve(t *testing.T) {
+	kvs := kvstore.New()
+	if err := kvs.Set(prefsFirstReserveKey, int64(256)<<20); err != nil {
+		t.Fatalf("seed pref: %v", err)
+	}
+	if err := kvs.Set(prefsMemoryHeadroomKey, int64(2)<<30); err != nil {
+		t.Fatalf("seed headroom: %v", err)
+	}
+	b := budget.New(budget.MachineTokens())
+	wireHeadroom(b, kvs, nil)
+	if got := b.FirstReserve(); got != 256<<20 {
+		t.Errorf("reserve after wireHeadroom = %d, want %d (the stored 256 MB)", got, int64(256)<<20)
+	}
+	if got := b.Headroom(); got != 2<<30 {
+		t.Errorf("headroom after wireHeadroom = %d, want %d", got, int64(2)<<30)
+	}
+}

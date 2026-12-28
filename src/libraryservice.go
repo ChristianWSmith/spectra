@@ -219,6 +219,48 @@ func (s *LibraryService) SetMemoryHeadroom(mb int) error {
 	return nil
 }
 
+// FirstReserve is Settings' "First-job reserve" read, in the same shape
+// as MemoryHeadroom: Value in MB, Max the control's ceiling (the same
+// ceiling as the headroom). The budget owns the live value; the default
+// is budget.FirstJobReserve.
+type FirstReserve struct {
+	Value int `json:"value"`
+	Max   int `json:"max"`
+}
+
+// GetFirstReserve reports the first-job reserve in MB and the control's
+// ceiling. The live budget is read when there is one (startup applies the
+// stored pref through wireHeadroom); a service built without a budget
+// reads the stored pref.
+func (s *LibraryService) GetFirstReserve() FirstReserve {
+	b := firstReservePref(s.kvs)
+	if s.budget != nil {
+		b = s.budget.FirstReserve()
+	}
+	return FirstReserve{
+		Value: int(b >> 20),
+		Max:   memoryHeadroomMaxMB,
+	}
+}
+
+// SetFirstReserve stores the first-job reserve in MB (converted to bytes),
+// clamped to [0, Max], then applies it to the LIVE budget at once: a
+// lowering re-looks at a waiting heavy job, a raising applies to the next
+// start. Persist first, then re-gate, like SetMemoryHeadroom.
+func (s *LibraryService) SetFirstReserve(mb int) error {
+	if mb < 0 {
+		mb = 0
+	}
+	if mb > memoryHeadroomMaxMB {
+		mb = memoryHeadroomMaxMB
+	}
+	if err := s.kvs.Set(prefsFirstReserveKey, int64(mb)<<20); err != nil {
+		return err
+	}
+	s.budget.SetFirstReserve(int64(mb) << 20) // nil budget (pref-only tests): no-op
+	return nil
+}
+
 // ChooseDemoDir opens the native folder picker for the import-dir list;
 // an empty string means cancel. The caller persists the choice (the
 // picker itself is dialogs.go's chooseDirectory, shared with
