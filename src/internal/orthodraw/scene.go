@@ -71,6 +71,13 @@ type TextureSource interface {
 	Load(i int) (Texture, error)
 }
 
+// LoadOrderer is an optional method of a TextureSource: the order in which NewSceneAt calls Load, a
+// permutation of 0..Count()-1. Every texture keeps its index; only the order of the calls changes.
+// Without it the textures are loaded in index order.
+type LoadOrderer interface {
+	LoadOrder() []int
+}
+
 type sliceSource []Texture
 
 func (s sliceSource) Count() int                  { return len(s) }
@@ -174,7 +181,17 @@ func NewSceneAt(geo Geometry, mats []Material, src TextureSource, minUpp float64
 		keep = keepLevels(geo, mats, sizes, minUpp)
 	}
 	s := &Scene{geo: geo, mats: mats, tex: make([]texture, nt), minUpp: minUpp}
-	for i := range sizes {
+	order := make([]int, nt)
+	for i := range order {
+		order[i] = i
+	}
+	if lo, ok := src.(LoadOrderer); ok {
+		order = lo.LoadOrder()
+		if err := checkPermutation(order, nt); err != nil {
+			return nil, fmt.Errorf("orthodraw: load order: %w", err)
+		}
+	}
+	for _, i := range order {
 		t, err := src.Load(i)
 		if err != nil {
 			return nil, fmt.Errorf("orthodraw: texture %d: %w", i, err)
@@ -189,6 +206,21 @@ func NewSceneAt(geo Geometry, mats []Material, src TextureSource, minUpp float64
 	s.slot = make([]int32, n)
 	s.bin()
 	return s, nil
+}
+
+// checkPermutation reports whether order holds each of 0..n-1 exactly once.
+func checkPermutation(order []int, n int) error {
+	if len(order) != n {
+		return fmt.Errorf("%d entries for %d textures", len(order), n)
+	}
+	seen := make([]bool, n)
+	for _, i := range order {
+		if i < 0 || i >= n || seen[i] {
+			return fmt.Errorf("texture %d is out of range or repeated", i)
+		}
+		seen[i] = true
+	}
+	return nil
 }
 
 // mipCount is the number of levels of a w x h texture, level 0 included.
