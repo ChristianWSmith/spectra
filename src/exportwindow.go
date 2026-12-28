@@ -152,9 +152,25 @@ type exportWindowHost struct {
 	cancel exportCanceller     // nil: nothing to cancel
 	emit   func(name string, data any)
 
+	// readBusy reports whether a CS2 data read runs (main.go wires it). An
+	// export reads the map pack, icons and sounds through the asset routes,
+	// so it cannot start while the read swaps that data. nil = never.
+	readBusy func() bool
+
 	mu      sync.Mutex
 	gen     uint64                      // bumps on every Open
 	windows map[string]*exportWindowRec // by job id; a window being created is present too
+}
+
+// errExportReadRunning is the Open refusal while a CS2 data read runs.
+var errExportReadRunning = errors.New("a CS2 data read is running; wait for it to finish before you export a video")
+
+// Busy reports whether an export window is open or being created: a video
+// export is running, and it reads the map files through the asset routes.
+func (h *exportWindowHost) Busy() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.windows) > 0
 }
 
 // newExportWindowHost builds the host for app. A nil mgr (the export directory
@@ -190,6 +206,9 @@ func (h *exportWindowHost) Open(hash, jobID string) error {
 	}
 	if jobID == "" {
 		return errExportWindowJob
+	}
+	if h.readBusy != nil && h.readBusy() {
+		return errExportReadRunning
 	}
 	h.mu.Lock()
 	if _, ok := h.windows[jobID]; ok {

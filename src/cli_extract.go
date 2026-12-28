@@ -50,7 +50,7 @@ func runExtract(cs2Dir string, maps []string) {
 
 	// The same steps the app runs (cs2extract.go), in the same order. The
 	// CLI has no progress sink and no budget.
-	rep := runCS2Extraction(cs2Dir, sel, nil, nil, st, nil)
+	rep := runCS2Extraction(cs2Dir, sel, nil, nil, st, nil, nil)
 	for _, st := range rep.Steps {
 		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
 		for _, e := range st.Errors {

@@ -71,13 +71,22 @@ type assetRunItem struct {
 	completed float64
 }
 
+// assetWaitImports is the wait the run names while the import jobs that were
+// already running finish before the read starts.
+const assetWaitImports = "imports"
+
 // assetRunSnapshot is the whole run at one moment: the overall fraction
 // (weighted over every step, never falling) and the rows, in the order the
 // view shows them: failed first, then running, queued, skipped, done.
+// Waiting names the wait in progress ("imports": the running imports must
+// finish first); WorkStarted is the wall clock in ms when the read's own work
+// began (0 while it waits), so the time left never counts the wait.
 type assetRunSnapshot struct {
-	Active   bool           `json:"active"`
-	Fraction float64        `json:"fraction"`
-	Items    []assetRunItem `json:"items"`
+	Active      bool           `json:"active"`
+	Fraction    float64        `json:"fraction"`
+	Waiting     string         `json:"waiting,omitempty"`
+	WorkStarted int64          `json:"workStarted,omitempty"`
+	Items       []assetRunItem `json:"items"`
 }
 
 // assetRun is the live state of one extraction run, fed by the family
@@ -97,6 +106,39 @@ type assetRun struct {
 	// stateChanged is set by any row's state or step change since the last
 	// emit: that emit is never throttled.
 	stateChanged bool
+	// waiting is the wait in progress ("" = none); workStarted is when the
+	// read's own work began (zero while it waits).
+	waiting     string
+	workStarted time.Time
+}
+
+// attach sets the emitter of a run made by beginRun and emits its first
+// snapshot. The run is not yet visible to any step, so nothing races it.
+func (r *assetRun) attach(emit func(assetRunSnapshot)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.emit = emit
+	r.notifyLocked(true)
+}
+
+// beginWait names the wait the run is in (see assetWaitImports) and emits it.
+func (r *assetRun) beginWait(what string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.waiting = what
+	r.notifyLocked(true)
+}
+
+// endWait ends the wait and starts the read's own clock. Calling it again
+// keeps the first start.
+func (r *assetRun) endWait() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.waiting = ""
+	if r.workStarted.IsZero() {
+		r.workStarted = time.Now()
+	}
+	r.notifyLocked(true)
 }
 
 // newAssetRun starts a run with the non-map rows queued. Map rows join with
@@ -327,7 +369,11 @@ func (r *assetRun) snapshotLocked() assetRunSnapshot {
 	sort.SliceStable(items, func(i, j int) bool {
 		return runRank(items[i].State) < runRank(items[j].State)
 	})
-	return assetRunSnapshot{Active: r.active, Fraction: r.overall, Items: items}
+	snap := assetRunSnapshot{Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
+	if !r.workStarted.IsZero() {
+		snap.WorkStarted = r.workStarted.UnixMilli()
+	}
+	return snap
 }
 
 // runRank orders the rows: failed, running, queued, skipped, done.

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -273,8 +274,9 @@ func TestFailedExtractionAnnouncesNothing(t *testing.T) {
 
 // fakeImports records the import-queue calls a CS2 read makes.
 type fakeImports struct {
-	calls []string
-	hold  func() bool
+	calls  []string
+	hold   func() bool
+	onIdle func() // optional: runs inside WaitIdle
 }
 
 func (f *fakeImports) SetHold(hold func() bool) {
@@ -285,8 +287,13 @@ func (f *fakeImports) SetHold(hold func() bool) {
 		f.calls = append(f.calls, "hold")
 	}
 }
-func (f *fakeImports) WaitIdle() { f.calls = append(f.calls, "idle") }
-func (f *fakeImports) Wake()     { f.calls = append(f.calls, "wake") }
+func (f *fakeImports) WaitIdle() {
+	f.calls = append(f.calls, "idle")
+	if f.onIdle != nil {
+		f.onIdle()
+	}
+}
+func (f *fakeImports) Wake() { f.calls = append(f.calls, "wake") }
 
 // TestCS2ReadHoldsTheImportQueueUntilItEnds pins the import gate: a read holds
 // the queue, waits for the jobs already running, and wakes the queue when it
@@ -294,7 +301,7 @@ func (f *fakeImports) Wake()     { f.calls = append(f.calls, "wake") }
 func TestCS2ReadHoldsTheImportQueueUntilItEnds(t *testing.T) {
 	imp := &fakeImports{}
 	var s *MapPackService
-	s = &MapPackService{imports: imp, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, func(mappack.MapEvent)) extractReport {
+	s = &MapPackService{imports: imp, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
 		if imp.hold == nil || !imp.hold() {
 			t.Error("the hold is not up while the read runs")
 		}
@@ -319,7 +326,7 @@ func TestCS2ReadHoldsTheImportQueueUntilItEnds(t *testing.T) {
 // ExtractAll call rejects and shows the error).
 func TestPanickingExtractionStepUnlocksTheRun(t *testing.T) {
 	var s *MapPackService
-	s = &MapPackService{extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, func(mappack.MapEvent)) extractReport {
+	s = &MapPackService{extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
 		if s.AssetRun() == nil {
 			t.Error("the run is not visible while its step runs")
 		}
@@ -338,5 +345,95 @@ func TestPanickingExtractionStepUnlocksTheRun(t *testing.T) {
 	}
 	if s.run != nil {
 		t.Fatal("the run pointer is still set after a panicking step")
+	}
+}
+
+// TestSecondExtractionIsRefusedWhileARunGoes pins the guarded start: a second
+// read during a run returns at once with an error, and the active run, its
+// import hold and the queue calls stay exactly as the first run left them.
+func TestSecondExtractionIsRefusedWhileARunGoes(t *testing.T) {
+	imp := &fakeImports{}
+	var s *MapPackService
+	s = &MapPackService{imports: imp, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
+		first := s.AssetRun()
+		out := s.extractAll("", nil)
+		if out.Error == "" {
+			t.Fatal("a second read during a run was not refused")
+		}
+		if out.Steps != nil || out.PromoteError != "" || out.DBError != "" {
+			t.Errorf("a refused read reports work: %+v", out)
+		}
+		if got := s.AssetRun(); got == nil || got.Fraction != first.Fraction {
+			t.Errorf("the active run changed: before %+v, after %+v", first, got)
+		}
+		if imp.hold == nil || !imp.hold() {
+			t.Error("the refused read dropped the import hold")
+		}
+		return extractReport{}
+	}}
+	s.extractAll("", nil)
+	want := []string{"hold", "idle", "unhold", "wake"}
+	if !slices.Equal(imp.calls, want) {
+		t.Fatalf("import queue calls = %v, want %v (a refused read must not touch the queue)", imp.calls, want)
+	}
+	if s.AssetRun() != nil || s.run != nil {
+		t.Fatal("the run is still set after the first read ended")
+	}
+}
+
+// TestImportWaitIsNamedAndNotCountedInTheClock pins the wait state: while the
+// running imports finish the run says it waits for imports and its work clock
+// has not started; once the wait ends the clock starts and the wait is gone.
+func TestImportWaitIsNamedAndNotCountedInTheClock(t *testing.T) {
+	imp := &fakeImports{}
+	var s *MapPackService
+	imp.onIdle = func() {
+		snap := s.AssetRun()
+		if snap == nil || snap.Waiting != assetWaitImports {
+			t.Errorf("while waiting the run says %+v, want waiting %q", snap, assetWaitImports)
+		}
+		if snap != nil && snap.WorkStarted != 0 {
+			t.Errorf("the work clock started during the wait: %d", snap.WorkStarted)
+		}
+	}
+	s = &MapPackService{imports: imp, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
+		snap := s.AssetRun()
+		if snap == nil || snap.Waiting != "" || snap.WorkStarted == 0 {
+			t.Errorf("after the wait the run says %+v, want no wait and a started clock", snap)
+		}
+		return extractReport{}
+	}}
+	s.extractAll("", nil)
+}
+
+// TestReadRefusedWhileAVideoExportRuns pins the export rule: a read does not
+// start while a video export runs (its window is open), so the map files the
+// export reads are not swapped under it. The refusal touches no queue and no run.
+func TestReadRefusedWhileAVideoExportRuns(t *testing.T) {
+	imp := &fakeImports{}
+	ran := false
+	s := &MapPackService{imports: imp, exportBusy: func() bool { return true }, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
+		ran = true
+		return extractReport{}
+	}}
+	out := s.extractAll("", nil)
+	if out.Error != errExportBusy {
+		t.Fatalf("outcome error = %q, want the export refusal", out.Error)
+	}
+	if ran || len(imp.calls) != 0 || s.AssetRun() != nil {
+		t.Fatalf("a refused read ran=%v calls=%v run=%v", ran, imp.calls, s.AssetRun())
+	}
+}
+
+// TestExportWindowBusyWhileAWindowIsOpen pins the export side of the rule: the
+// host reports busy while a window is registered and idle when none is.
+func TestExportWindowBusyWhileAWindowIsOpen(t *testing.T) {
+	h := &exportWindowHost{windows: map[string]*exportWindowRec{}}
+	if h.Busy() {
+		t.Fatal("an empty host reports an export running")
+	}
+	h.windows["job"] = &exportWindowRec{}
+	if !h.Busy() {
+		t.Fatal("a host with an open window reports no export running")
 	}
 }

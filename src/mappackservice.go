@@ -153,7 +153,14 @@ type MapPackService struct {
 	run   *assetRun
 	// extractSteps runs the staged extraction (runCS2Extraction); nil = the
 	// real one. The test seam for a step that panics or returns early.
-	extractSteps func(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, events func(mappack.MapEvent)) extractReport
+	extractSteps func(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent)) extractReport
+	// swap is the compute lock analysis shares (main.go): the read holds it
+	// around its promote and database update only. nil = no lock (tests).
+	swap sync.Locker
+	// exportBusy reports whether a video export runs (its window is open).
+	// The export reads the map pack through the asset routes, so a read does
+	// not start while one runs. nil = no export surface (tests).
+	exportBusy func() bool
 	// imports holds the import queue while a read runs (main.go wires
 	// Importer.SetHold, WaitIdle and Wake). nil = no import queue (tests).
 	imports importGate
@@ -168,7 +175,33 @@ type importGate interface {
 	Wake()
 }
 
-// setRun sets (or with nil, clears) the run in progress.
+// errRunBusy is the outcome error of a second read started while one runs.
+const errRunBusy = "A CS2 data read is already running. It must finish before another one starts."
+
+// errExportBusy is the outcome error of a read started while a video export
+// runs: the export reads the map files the read is about to replace.
+const errExportBusy = "A video export is running. Wait for it to finish before you read CS2 data."
+
+// beginRun makes a new run the run in progress, unless one already is: the
+// check and the set are one step under runMu, so two starts cannot both win.
+// A refused start returns ok false and touches nothing, not the active run,
+// its import hold or its rows. The run is attached to the emitter after the
+// lock is released, so an emit never runs under runMu.
+func (s *MapPackService) beginRun(app *application.App) (*assetRun, bool) {
+	s.runMu.Lock()
+	if s.run != nil {
+		s.runMu.Unlock()
+		return nil, false
+	}
+	r := newAssetRun(nil)
+	s.run = r
+	s.runMu.Unlock()
+	r.attach(assetRunEmitter(app))
+	return r, true
+}
+
+// setRun sets (or with nil, clears) the run in progress. Tests use it to
+// stage a run; the read itself starts through beginRun.
 func (s *MapPackService) setRun(r *assetRun) {
 	s.runMu.Lock()
 	s.run = r
@@ -178,7 +211,9 @@ func (s *MapPackService) setRun(r *assetRun) {
 // endRun clears the run in progress and closes it. extractAll defers it, so
 // the dialog unlocks however the run ends, a panic included.
 func (s *MapPackService) endRun(r *assetRun) {
-	s.setRun(nil)
+	s.runMu.Lock()
+	s.run = nil
+	s.runMu.Unlock()
 	r.finish()
 	if s.imports != nil {
 		s.imports.SetHold(nil)
@@ -289,6 +324,9 @@ type ExtractAllOutcome struct {
 	// PromoteError is set when every step succeeded but the staged data could
 	// not be applied; the previous data is kept.
 	PromoteError string `json:"promoteError,omitempty"`
+	// Error is set when the read did not start at all (another read is
+	// running): no step ran and nothing was changed.
+	Error string `json:"error,omitempty"`
 	// DBError is set when the files were promoted but the database update failed:
 	// the asset check reports the data incomplete until a run completes.
 	DBError string `json:"dbError,omitempty"`
@@ -357,30 +395,41 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// The run state: the rows and the overall fraction, fed by the same family
 	// payloads and the map events, emitted as spectra:asset-run and read by
 	// AssetRun for a view opened mid-run.
-	run := newAssetRun(assetRunEmitter(app))
-	s.setRun(run)
-	if s.imports != nil {
-		// The queue holds from here: no new import, reprocess or re-run starts
-		// while the read runs, and the read waits for the jobs already running.
-		s.imports.SetHold(func() bool { return s.AssetRun() != nil })
-		s.imports.WaitIdle()
+	on, off := savedMapDeltas(s.kvs)
+	if s.exportBusy != nil && s.exportBusy() {
+		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: errExportBusy}
+	}
+	// A read already running refuses this one at once: the active run, its
+	// hold and its rows stay as they are.
+	run, ok := s.beginRun(app)
+	if !ok {
+		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: errRunBusy}
 	}
 	progressWithRun := func(family, stage string, done, total int) {
 		run.family(family, stage, done, total)
 		progress(family, stage, done, total)
 	}
-	on, off := savedMapDeltas(s.kvs)
 	var rep extractReport
-	// The run is closed by the defer, so a step that panics or returns early
-	// still clears the run state and unlocks the dialog. A panic is passed
-	// on: the frontend's ExtractAll call rejects and shows the error.
+	// The defer is armed straight after the run is set, so nothing between
+	// the two can leave the run or the import hold up. It closes the run
+	// however the read ends (a panic included), and the panic is passed on:
+	// the frontend's ExtractAll call rejects and shows the error.
 	func() {
 		defer s.endRun(run)
+		if s.imports != nil {
+			// The queue holds from here: no new import, reprocess or re-run starts
+			// while the read runs, and the read waits for the jobs already running.
+			// The dialog says so while it waits; the time left starts after it.
+			s.imports.SetHold(func() bool { return s.AssetRun() != nil })
+			run.beginWait(assetWaitImports)
+			s.imports.WaitIdle()
+		}
+		run.endWait()
 		steps := s.extractSteps
 		if steps == nil {
 			steps = runCS2Extraction
 		}
-		rep = steps(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, run.mapEvent)
+		rep = steps(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		// The report settles the rows the progress payloads cannot: a step that
 		// failed, a step that ran clean, and a failed install.
 		stepByName := make(map[string]extractStep, len(rep.Steps))

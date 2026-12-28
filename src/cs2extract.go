@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
@@ -133,7 +134,7 @@ func (r extractReport) Failed(name string) bool {
 // applied to the database in one transaction. A run with any failed step, or
 // a failed promote, writes nothing to the database and leaves the previous
 // data untouched.
-func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, events func(mappack.MapEvent)) extractReport {
+func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent)) extractReport {
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
 			return nil
@@ -167,7 +168,16 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	if fn := sink(assetFamilyPromote, assetStagePromote); fn != nil {
 		fn(0, 0)
 	}
+	// The swap (promote, the geometry hash republish and the database update)
+	// runs under swap, the compute lock analysis shares, so no analysis pass
+	// reads the files or the rows half-replaced. Lock order: this holds no
+	// work token, and nothing under the lock takes one, so it cannot cycle
+	// with an import (a token before the compute lock, see internal/budget).
+	// The lock is released on every path out of the swap.
+	unlockSwap := lockSwap(swap)
+	defer unlockSwap() // idempotent: a panic in the swap still releases it
 	if err := promoteStaged(run); err != nil {
+		unlockSwap()
 		rep.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
 		return rep
 	}
@@ -197,6 +207,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	// above), and publishGeometryHashes reads the promoted files the same
 	// file-first way before republishing their hashes.
 	rulesChanged, err := applyExtraction(st, batch)
+	unlockSwap()
 	if err != nil {
 		rep.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
 		if st != nil {
@@ -214,6 +225,16 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		fn(1, 1)
 	}
 	return rep
+}
+
+// lockSwap takes swap for the swap and returns its release. A nil swap (the
+// CLI, tests) takes nothing.
+func lockSwap(swap sync.Locker) func() {
+	if swap == nil {
+		return func() {}
+	}
+	swap.Lock()
+	return sync.OnceFunc(swap.Unlock)
 }
 
 // promoteStaged applies every unit of the run to the live data root: the

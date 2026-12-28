@@ -155,7 +155,7 @@ func TestRunWritesDatabaseAfterPromote(t *testing.T) {
 			closingDB = [4]int{p, z, w, pr}
 		}
 	}
-	rep := runCS2Extraction("/fake/cs2", runSelection, progress, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", runSelection, progress, nil, st, nil, nil)
 	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
 		t.Fatalf("run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
 	}
@@ -191,7 +191,7 @@ func TestRunFailingAfterPacksWritesNoRows(t *testing.T) {
 		weaponErr: errors.New("weapons: no m_nPrice on any loadout item"),
 	})
 
-	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
 	if !rep.Failed(stepNameWeapons) {
 		t.Fatalf("weapons step did not fail: %+v", rep.Steps)
 	}
@@ -219,7 +219,7 @@ func TestRunPromoteFailureWritesNoRows(t *testing.T) {
 		breakIcons: true, // the staged icons vanish, so promote's rename of the icons unit fails
 	})
 
-	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
 	if rep.PromoteError == "" {
 		t.Fatalf("PromoteError empty, want the failed promote reported")
 	}
@@ -268,7 +268,7 @@ func TestRunRepublishesMapGeometryHashesAfterPromote(t *testing.T) {
 		t.Fatalf("PublishMapGeometryHash: %v", err)
 	}
 
-	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
 	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
 		t.Fatalf("run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
 	}
@@ -327,7 +327,7 @@ func TestExtractOutcomeFlagsGeometryOnlyWhenTheGeometryStepWrites(t *testing.T) 
 			st := openGateStore(t)
 			installRunFixture(t, tc.fixture)
 
-			rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil)
+			rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
 			if rep.GeometryChanged != tc.want {
 				t.Errorf("GeometryChanged = %v, want %v (steps=%+v promote=%q db=%q)",
 					rep.GeometryChanged, tc.want, rep.Steps, rep.PromoteError, rep.DBError)
@@ -352,7 +352,7 @@ func TestRunDatabaseApplyFailureIsRunError(t *testing.T) {
 	bad.Pack.Map = "not_an_official_map" // the pack write rejects it: the whole apply rolls back
 	installRunFixture(t, runFixture{pack: bad, weapons: runWeapons()})
 
-	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
 	if rep.PromoteError != "" {
 		t.Fatalf("PromoteError = %q, want none (the files promote)", rep.PromoteError)
 	}
@@ -374,7 +374,7 @@ func TestRunDatabaseApplyFailureIsRunError(t *testing.T) {
 
 	// A later run that applies its payload clears the pending record.
 	installRunFixture(t, runFixture{pack: runPack("de_mirage"), weapons: runWeapons()})
-	rep = runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil)
+	rep = runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
 	if rep.anyFailed() || rep.DBError != "" {
 		t.Fatalf("second run failed: %+v db=%q", rep.Steps, rep.DBError)
 	}
@@ -399,7 +399,7 @@ func TestZeroMapRunOpensTheMapGate(t *testing.T) {
 	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
 		return nil, mappack.GeometryOutcome{}, nil, nil
 	}
-	rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st, nil, nil)
 	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
 		t.Fatalf("zero-map run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
 	}
@@ -436,7 +436,7 @@ func TestZeroMapGateNeedsWeaponsAndNoPendingRun(t *testing.T) {
 	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
 		return nil, mappack.GeometryOutcome{}, nil, nil
 	}
-	if rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st, nil); rep.anyFailed() {
+	if rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st, nil, nil); rep.anyFailed() {
 		t.Fatalf("zero-map run failed: %+v", rep.Steps)
 	}
 	if !zeroMapRunApplied(st) {
@@ -466,7 +466,7 @@ func TestZeroMapGateStaysClosedWithoutWeapons(t *testing.T) {
 	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
 		return nil, mappack.GeometryOutcome{}, nil, nil
 	}
-	rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st, nil)
+	rep := runCS2Extraction("/fake/cs2", mapSelection{Selected: []string{}}, nil, nil, st, nil, nil)
 	if !rep.Failed("weapons") {
 		t.Fatalf("setup: weapon step did not fail: %+v", rep.Steps)
 	}
