@@ -1007,7 +1007,7 @@ check(
   'R: the buttons read Render, or Render again for a rendered map',
   rowBtn('de_dust2').textContent.trim() === 'Render' && rowBtn('de_mirage').textContent.trim() === 'Render again',
 );
-check('R: the resolution choice runs FHD to 8K', resOptions() === 'fhd,qhd,uhd4k,uhd8k', resOptions());
+check('R: the resolution choice runs FHD to 4K', resOptions() === 'fhd,qhd,uhd4k', resOptions());
 check('R: the list is the one scroll area (no list of its own scrolls)', getComputedStyle(document.querySelector('.mrl')).overflow !== 'auto');
 
 click(rowBtn('de_dust2'));
@@ -1082,7 +1082,7 @@ changeTo('qhd');
 await sleep(40);
 check('R4: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["qhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
 globalThis.__stub.failSetTileDetail = true;
-changeTo('uhd8k');
+changeTo('uhd4k');
 await sleep(40);
 check('R4: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
 check('R4: and says why', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));

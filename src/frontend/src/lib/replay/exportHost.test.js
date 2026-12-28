@@ -32,8 +32,8 @@ const { defaultExportSettings, EXPORT_RESOLUTIONS } = await import('./exportSett
 const { smartCamTarget, smartZoomCap } = await import('./renderer.js');
 const { rhoFor } = await import('./spatialgain.js');
 
-// The four export sizes at or above the 1080-px layout height (1080p, 1440p, 4K, 8K).
-const DENSE_SIZES = ['fhd', 'qhd', 'uhd4k', 'uhd8k'].map((k) => EXPORT_RESOLUTIONS[k]);
+// The three export sizes at or above the 1080-px layout height (1080p, 1440p, 4K).
+const DENSE_SIZES = ['fhd', 'qhd', 'uhd4k'].map((k) => EXPORT_RESOLUTIONS[k]);
 const { EXPORT_CARD_COLUMN_INSET } = await import('./exportCards.js');
 
 const { exportDropLayers } = await import('./exportHost.js');
@@ -452,7 +452,6 @@ test('exportLayout lays 1080p and larger out as a 1920x1080 CSS frame at a highe
   assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.fhd), { width: 1920, height: 1080, dpr: 1 });
   assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.qhd), { width: 1920, height: 1080, dpr: 2560 / 1920 });
   assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.uhd4k), { width: 1920, height: 1080, dpr: 2 });
-  assert.deepEqual(exportLayout(EXPORT_RESOLUTIONS.uhd8k), { width: 1920, height: 1080, dpr: 4 });
 });
 
 test('every export size is backed by exactly its own pixels: round(css * dpr) is the export size', () => {
@@ -463,7 +462,7 @@ test('every export size is backed by exactly its own pixels: round(css * dpr) is
   }
 });
 
-test('the same scene frames identically at 1080p, 1440p, 4K and 8K (same cx, cy and CSS scale)', () => {
+test('the same scene frames identically at 1080p, 1440p and 4K (same cx, cy and CSS scale)', () => {
   const box = { minX: 300, minY: 200, maxX: 700, maxY: 480 };
   const worldPerPx = 4.4; // a radar transform scale, world units per image px
   const fit = 0.5; // the whole-map view's screen scale for this frame
@@ -489,7 +488,6 @@ test('the spatial-audio projection gives the same rho at 1080p and 4K (CSS size,
     return rhoFor(p.project(pos), w, h);
   };
   assert.equal(rhoAt(EXPORT_RESOLUTIONS.fhd), rhoAt(EXPORT_RESOLUTIONS.uhd4k));
-  assert.equal(rhoAt(EXPORT_RESOLUTIONS.fhd), rhoAt(EXPORT_RESOLUTIONS.uhd8k));
 });
 
 test('exportRendererOptions pins the size, the virtual clock and the theme', () => {
@@ -678,7 +676,7 @@ test('the sink receives the bitrate resolved from the settings: standard is the 
   assert.equal(seen[1], defaultVideoBitrate(1920, 1080, 60) * 2);
 });
 
-test('the host canvas and the sink take the chosen resolution and fps: 8K at 90 fps is 7680x4320 with the 90 fps bitrate', async () => {
+test('the host canvas and the sink take the chosen resolution and fps: 4K at 90 fps is 3840x2160 with the 90 fps bitrate', async () => {
   const { bitrateFor } = await import('./exportSettings.js');
   const made = [];
   const seen = [];
@@ -691,11 +689,11 @@ test('the host canvas and the sink take the chosen resolution and fps: 8K at 90 
     made.push(c);
     return c;
   };
-  await runVideoExport(strip(hostArgs([], { settings: settings({ resolution: 'uhd8k', fps: 90 }), extra: { sinkFactory, createCanvas } })));
-  assert.equal(made[0].width, 7680, 'the host canvas width is the 8K width');
-  assert.equal(made[0].height, 4320, 'the host canvas height is the 8K height');
-  assert.equal(seen[0].width, 7680);
-  assert.equal(seen[0].height, 4320);
-  assert.equal(seen[0].videoBitrate, bitrateFor(settings(), 7680, 4320, 90), 'standard bitrate at 8K90');
-  assert.equal(seen[0].videoBitrate, 298598400);
+  await runVideoExport(strip(hostArgs([], { settings: settings({ resolution: 'uhd4k', fps: 90 }), extra: { sinkFactory, createCanvas } })));
+  assert.equal(made[0].width, 3840, 'the host canvas width is the 4K width');
+  assert.equal(made[0].height, 2160, 'the host canvas height is the 4K height');
+  assert.equal(seen[0].width, 3840);
+  assert.equal(seen[0].height, 2160);
+  assert.equal(seen[0].videoBitrate, bitrateFor(settings(), 3840, 2160, 90), 'standard bitrate at 4K90');
+  assert.equal(seen[0].videoBitrate, 74649600);
 });

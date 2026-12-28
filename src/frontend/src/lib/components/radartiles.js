@@ -60,7 +60,7 @@
 // tilesReady is the neededReady wait, renderFrame(tick) draws with radarTilesExact.)
 //
 // Memory. Decoded tiles sit in an LRU capped by bytes (default 256 MB). A 512
-// px RGBA tile is 1 MB, and an 8K frame shows about 160 tiles at its level, so
+// px RGBA tile is 1 MB, and a 4K frame shows about 50 tiles at its level, so
 // the cap holds that frame, its coarser fallbacks and the tiles just panned
 // past. Tiles the last drawTiles drew and tiles a pending neededReady waits on
 // are pinned and never evicted, so a frame keeps its pixels even when it needs

@@ -11,7 +11,7 @@
 //
 // Shape (every field is plain JSON):
 //   container    'mp4' (the file format: H.264 + AAC, the only container)
-//   resolution   'sd' | 'hd' | 'fhd' | 'qhd' | 'uhd4k' | 'uhd8k' (EXPORT_RESOLUTIONS)
+//   resolution   'sd' | 'hd' | 'fhd' | 'qhd' | 'uhd4k' (EXPORT_RESOLUTIONS)
 //   fps          30 | 60 | 90 (EXPORT_FPS)
 //   bitrate      'low' | 'standard' | 'high' (the target size of the video
 //                stream: bitrateFor)
@@ -62,7 +62,6 @@ export const EXPORT_RESOLUTIONS = Object.freeze({
   fhd: Object.freeze({ width: 1920, height: 1080 }),
   qhd: Object.freeze({ width: 2560, height: 1440 }),
   uhd4k: Object.freeze({ width: 3840, height: 2160 }),
-  uhd8k: Object.freeze({ width: 7680, height: 4320 }),
 });
 export const EXPORT_RESOLUTION_DEFAULT = 'fhd';
 // The string key of each resolution's label in strings/export.js (exportVideo.<key>): the one list of
@@ -73,7 +72,6 @@ export const EXPORT_RESOLUTION_LABEL_KEYS = Object.freeze({
   fhd: 'resolutionFhd',
   qhd: 'resolutionQhd',
   uhd4k: 'resolutionUhd4k',
-  uhd8k: 'resolutionUhd8k',
 });
 // The resolutions the radar tiles can be drawn in (the map detail): the ones at least Full HD wide,
 // in EXPORT_RESOLUTIONS order.

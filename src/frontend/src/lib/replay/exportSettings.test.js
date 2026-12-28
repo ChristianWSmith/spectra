@@ -247,13 +247,12 @@ test('parse falls back per field and never throws on junk', () => {
 });
 
 test('exportPixelSize maps the six resolutions in selector order, with the owner labels', () => {
-  assert.deepEqual(Object.keys(EXPORT_RESOLUTIONS), ['sd', 'hd', 'fhd', 'qhd', 'uhd4k', 'uhd8k']);
+  assert.deepEqual(Object.keys(EXPORT_RESOLUTIONS), ['sd', 'hd', 'fhd', 'qhd', 'uhd4k']);
   assert.deepEqual(exportPixelSize({ resolution: 'sd' }), { width: 720, height: 480 });
   assert.deepEqual(exportPixelSize({ resolution: 'hd' }), { width: 1280, height: 720 });
   assert.deepEqual(exportPixelSize({ resolution: 'fhd' }), { width: 1920, height: 1080 });
   assert.deepEqual(exportPixelSize({ resolution: 'qhd' }), { width: 2560, height: 1440 });
   assert.deepEqual(exportPixelSize({ resolution: 'uhd4k' }), { width: 3840, height: 2160 });
-  assert.deepEqual(exportPixelSize({ resolution: 'uhd8k' }), { width: 7680, height: 4320 });
   assert.equal(exportPixelSize({ resolution: '480p' }), undefined, '480p is gone');
   assert.equal(exportPixelSize({ resolution: '1080p' }), undefined, '1080p is gone (saved as the old key, it loads as fhd)');
 });
@@ -284,7 +283,6 @@ test('bitrate at 60 fps per size: the default formula w*h*60*0.1 (standard), wit
     fhd: 12441600,
     qhd: 22118400,
     uhd4k: 49766400,
-    uhd8k: 199065600,
   };
   for (const [key, bps] of Object.entries(expected)) {
     const { width, height } = EXPORT_RESOLUTIONS[key];
@@ -502,15 +500,15 @@ test('bitrate tiers at 90 fps: every size takes half, standard and double of the
     assert.equal(bitrateFor({ ...s, bitrate: 'low' }, width, height, 90), Math.round(base * 0.5), `${key} low`);
     assert.equal(bitrateFor({ ...s, bitrate: 'high' }, width, height, 90), Math.round(base * 2), `${key} high`);
   }
-  // 8K at 90 fps is the largest default: 7680 * 4320 * 90 * 0.1 = 298598400.
-  assert.equal(bitrateFor({ ...s, bitrate: 'standard' }, 7680, 4320, 90), 298598400);
+  // 4K at 90 fps is the largest default: 3840 * 2160 * 90 * 0.1 = 74649600.
+  assert.equal(bitrateFor({ ...s, bitrate: 'standard' }, 3840, 2160, 90), 74649600);
 });
 
-test('bitrateMbps: 8K at 90 fps shows the three tiers as 149.3, 298.6 and 597.2 Mbps', () => {
-  const s = { ...defaultExportSettings({ rounds: ROUNDS }), resolution: 'uhd8k', fps: 90 };
-  assert.equal(bitrateMbps(s, 'low'), 149.3);
-  assert.equal(bitrateMbps(s, 'standard'), 298.6);
-  assert.equal(bitrateMbps(s, 'high'), 597.2);
+test('bitrateMbps: 4K at 90 fps shows the three tiers as 37.3, 74.6 and 149.3 Mbps', () => {
+  const s = { ...defaultExportSettings({ rounds: ROUNDS }), resolution: 'uhd4k', fps: 90 };
+  assert.equal(bitrateMbps(s, 'low'), 37.3);
+  assert.equal(bitrateMbps(s, 'standard'), 74.6);
+  assert.equal(bitrateMbps(s, 'high'), 149.3);
 });
 
 test('team hiding is exclusive: setHiddenTeam hides one team or none, never both', () => {
@@ -548,13 +546,12 @@ test('validation rejects both teams hidden (not a reachable state)', () => {
 });
 
 test('the map detail keys are the export steps at least Full HD wide, with the export labels', () => {
-  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k', 'uhd8k']);
+  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k']);
   for (const key of MAP_DETAIL_KEYS) assert.ok(EXPORT_RESOLUTION_LABEL_KEYS[key], `label of ${key}`);
-  assert.equal(EXPORT_RESOLUTION_LABEL_KEYS.uhd8k, 'resolutionUhd8k');
 });
 
-test('the render resolution: fhd is the default, the four steps from fhd up; unknown reads as the default', () => {
-  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k', 'uhd8k']);
+test('the render resolution: fhd is the default, the three steps from fhd up; unknown reads as the default', () => {
+  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k']);
   assert.equal(MAP_DETAIL_DEFAULT, 'fhd');
   for (const key of MAP_DETAIL_KEYS) assert.equal(mapDetailKey(key), key);
   assert.equal(mapDetailKey('radar'), 'fhd', 'radar is no longer a render resolution');

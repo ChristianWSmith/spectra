@@ -17,7 +17,6 @@
     fhd: t.renderResFhd,
     qhd: t.renderResQhd,
     uhd4k: t.renderResUhd4k,
-    uhd8k: t.renderResUhd8k,
   };
   const itemOf = (name) => (queue.run?.items || []).find((it) => it.kind === 'map' && it.name === name);
 

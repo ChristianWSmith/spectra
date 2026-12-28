@@ -1,5 +1,5 @@
-// tile-detail.dom.mjs — the render resolution choice of the CS2 data dialog (TileDetailChoice): the four
-// steps from FHD to 8K, FHD by default, the one hint line, disabled while the dialog is locked, and a
+// tile-detail.dom.mjs — the render resolution choice of the CS2 data dialog (TileDetailChoice): the three
+// steps from FHD to 4K, FHD by default, the one hint line, disabled while the dialog is locked, and a
 // refused save rolls the choice back with the reason on screen. The backend is not running here, so the
 // reads and the save reject; the choice stays what the page showed.
 // Run (from frontend/):  node test/tile-detail.dom.mjs
@@ -35,9 +35,9 @@ const mountChoice = async (props) => {
   const { target, cleanup } = await mountChoice({ disabled: false });
   const select = target.querySelector('select');
   const options = [...target.querySelectorAll('option')].map((o) => o.value);
-  check('the selector offers the four steps from FHD to 8K, in order', JSON.stringify(options) === '["fhd","qhd","uhd4k","uhd8k"]', options.join(','));
+  check('the selector offers the three steps from FHD to 4K, in order', JSON.stringify(options) === '["fhd","qhd","uhd4k"]', options.join(','));
   check('the default choice is FHD', select && select.value === 'fhd', select && select.value);
-  check('the steps are named with the export labels', target.textContent.includes('FHD (1920x1080)') && target.textContent.includes('8K UHD (7680x4320)'));
+  check('the steps are named with the export labels', target.textContent.includes('FHD (1920x1080)') && target.textContent.includes('4K UHD (3840x2160)'));
   check('the hint line says it applies to the next render', target.textContent.includes('Applies to the next render. Renders you already made are kept.'));
   check('the game radar is not offered any more', !target.textContent.includes('Game radar') && !target.textContent.includes('Drawn by Spectra'));
   check('the selector is enabled when the dialog is not locked', select && !select.disabled);
@@ -57,7 +57,7 @@ const mountChoice = async (props) => {
   const { target, cleanup } = await mountChoice({ disabled: false });
   const select = target.querySelector('select');
   if (select) {
-    select.value = 'uhd8k';
+    select.value = 'uhd4k';
     select.dispatchEvent(new window.Event('change', { bubbles: true }));
     await h.settle(40);
     flushSync();
