@@ -1,0 +1,376 @@
+package main
+
+import (
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/mappack"
+)
+
+// eventAssetRun is the run-state event: the whole snapshot (assetRunSnapshot)
+// after a change. It rides next to spectra:asset-progress, which keeps its
+// per-family payloads for the other emitters.
+const eventAssetRun = "spectra:asset-run"
+
+// assetRunMinInterval throttles the progress-only snapshots. State changes
+// (a row starting, finishing or failing, the run's close) are never throttled.
+const assetRunMinInterval = 100 * time.Millisecond
+
+// Row kinds and states of one CS2 extraction run (assetRunItem).
+const (
+	runKindMap     = "map"
+	runKindIcons   = "icons"
+	runKindSounds  = "sounds"
+	runKindWeapons = "weapons"
+	runKindPromote = "promote"
+
+	runQueued  = "queued"
+	runRunning = "running"
+	runDone    = "done"
+	runFailed  = "failed"
+	runSkipped = "skipped" // still queued when the run ended: it never started
+)
+
+// assetRunStepWeight is the share of the whole run that each non-map step
+// takes, in the same relative units as mappack's map part weights (one fresh
+// seven-map run measured icons 0.3 s, sounds 3.3 s, weapons 0.3 s, promote
+// instant; rounded so each step stays visible). The map jobs take the weight
+// of their part stream (WithPartProgress), so the overall fraction is one
+// weighted sum over every step.
+var assetRunStepWeight = map[string]float64{
+	runKindIcons:   1,
+	runKindSounds:  4,
+	runKindWeapons: 1,
+	runKindPromote: 1,
+}
+
+// assetRunItem is one row of a run: a map job, or the icon, sound, weapon or
+// install step. Name is the map name (maps only). Step is the current step:
+// a mappack.MapStep* name for maps, the family name otherwise. Fraction is the
+// row's own progress 0..1; Done and Total are the drawing blocks of the section
+// in progress (maps) or the step's own item count. Note holds a map's
+// non-failing findings (its tile note); Error is a failure.
+type assetRunItem struct {
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	Name     string  `json:"name,omitempty"`
+	State    string  `json:"state"`
+	Step     string  `json:"step,omitempty"`
+	Fraction float64 `json:"fraction"`
+	Done     int     `json:"done"`
+	Total    int     `json:"total"`
+	Note     string  `json:"note,omitempty"`
+	Error    string  `json:"error,omitempty"`
+
+	// Map bookkeeping (not serialized): the parts the job runs, the part in
+	// progress and its fraction, and the weight of the finished parts.
+	parts     []string
+	curPart   string
+	curFrac   float64
+	completed float64
+}
+
+// assetRunSnapshot is the whole run at one moment: the overall fraction
+// (weighted over every step, never falling) and the rows, in the order the
+// view shows them: failed first, then running, queued, skipped, done.
+type assetRunSnapshot struct {
+	Active   bool           `json:"active"`
+	Fraction float64        `json:"fraction"`
+	Items    []assetRunItem `json:"items"`
+}
+
+// assetRun is the live state of one extraction run, fed by the family
+// progress callback and the map events (mappack.WithMapEvents). It emits a
+// snapshot on every change through emit. One mutex guards every field, so
+// the concurrent map jobs can report at once.
+type assetRun struct {
+	mu       sync.Mutex
+	emit     func(assetRunSnapshot) // nil = no emitter (package tests, the CLI)
+	items    []*assetRunItem
+	byID     map[string]*assetRunItem
+	fam      map[string]float64 // family -> its own fraction, monotone
+	mapTotal float64            // the map part stream's weighted total
+	overall  float64            // the overall fraction last computed, monotone
+	active   bool
+	lastEmit time.Time
+	// stateChanged is set by any row's state or step change since the last
+	// emit: that emit is never throttled.
+	stateChanged bool
+}
+
+// newAssetRun starts a run with the non-map rows queued. Map rows join with
+// their queued event, once the job list is final.
+func newAssetRun(emit func(assetRunSnapshot)) *assetRun {
+	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true}
+	for _, k := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
+		r.add(&assetRunItem{ID: k, Kind: k, State: runQueued})
+	}
+	r.mu.Lock()
+	r.notifyLocked(true)
+	r.mu.Unlock()
+	return r
+}
+
+func (r *assetRun) add(it *assetRunItem) {
+	r.items = append(r.items, it)
+	r.byID[it.ID] = it
+}
+
+// family feeds one spectra:asset-progress payload. The map part stream sets
+// the map weight and fraction; icons, sounds and weapons set their own
+// fraction; the promote announcement starts the install row and its closing
+// payload (done == total > 0) finishes it.
+func (r *assetRun) family(family, stage string, done, total int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch family {
+	case assetFamilyMapPacks:
+		if stage == assetStagePart && total > 0 {
+			r.mapTotal = float64(total)
+			r.setFam(family, float64(done)/float64(total))
+		}
+	case assetFamilyIcons, assetFamilySounds, assetFamilyWeapons:
+		r.setRunning(family, family)
+		if total > 0 {
+			r.setFam(family, float64(done)/float64(total))
+			if it := r.byID[family]; it != nil {
+				it.Done, it.Total = done, total
+				it.Fraction = float64(done) / float64(total)
+			}
+		}
+	case assetFamilyPromote:
+		r.setRunning(runKindPromote, assetFamilyPromote)
+		if total > 0 && done >= total {
+			// The promote runs only after every step succeeded, so its close
+			// means the whole read is done.
+			for fam := range assetRunStepWeight {
+				r.setFam(fam, 1)
+			}
+			r.setFam(assetFamilyMapPacks, 1)
+			r.setFam(assetFamilyPromote, 1)
+			r.finishRow(runKindPromote, "")
+		}
+	default:
+		return
+	}
+	r.notifyLocked(false)
+}
+
+// failRow ends a step's row as failed with errMsg, a state change that is
+// never throttled.
+func (r *assetRun) failRow(id, errMsg string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.finishRow(id, errMsg)
+	r.notifyLocked(true)
+}
+
+func (r *assetRun) setFam(family string, f float64) {
+	if f > r.fam[family] {
+		r.fam[family] = f
+	}
+}
+
+// setRunning moves a queued row into running at step. A row that has ended
+// keeps its state.
+func (r *assetRun) setRunning(id, step string) {
+	it := r.byID[id]
+	if it == nil || it.State == runDone || it.State == runFailed {
+		return
+	}
+	if it.State != runRunning || it.Step != step {
+		r.stateChanged = true
+	}
+	it.State, it.Step = runRunning, step
+}
+
+// finishRow ends a row: failed when errMsg is set, else done.
+func (r *assetRun) finishRow(id, errMsg string) {
+	it := r.byID[id]
+	if it == nil {
+		return
+	}
+	r.stateChanged = true
+	if errMsg != "" {
+		it.State, it.Error = runFailed, errMsg
+	} else {
+		it.State, it.Fraction = runDone, 1
+	}
+}
+
+// mapEvent feeds one mappack.MapEvent (the WithMapEvents callback). mappack
+// serializes the calls.
+func (r *assetRun) mapEvent(ev mappack.MapEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id := "map:" + ev.Map
+	switch ev.Kind {
+	case mappack.MapEventQueued:
+		if r.byID[id] == nil {
+			r.add(&assetRunItem{ID: id, Kind: runKindMap, Name: ev.Map, State: runQueued, parts: ev.Parts})
+			r.stateChanged = true
+		}
+	case mappack.MapEventStep:
+		it := r.byID[id]
+		if it == nil || it.State == runDone || it.State == runFailed {
+			break
+		}
+		if it.State != runRunning || it.Step != ev.Step {
+			r.stateChanged = true
+		}
+		it.State, it.Step = runRunning, ev.Step
+		if part := mappack.MapPartOf(ev.Step); part != it.curPart {
+			if it.curPart != "" {
+				it.completed += float64(mappack.MapPartWeight(it.curPart))
+			}
+			it.curPart, it.curFrac = part, 0
+		}
+		if f := mapPartFraction(ev.Step, ev.Fraction); f > it.curFrac {
+			it.curFrac = f
+		}
+		if ev.Total > 0 {
+			it.Done, it.Total = ev.Done, ev.Total
+		}
+		it.Fraction = it.mapFraction()
+	case mappack.MapEventFinished:
+		it := r.byID[id]
+		if it == nil {
+			break
+		}
+		it.Note = ev.Note
+		r.stateChanged = true
+		if ev.Err != "" {
+			it.State, it.Error = runFailed, ev.Err
+		} else {
+			it.State, it.Fraction = runDone, 1
+		}
+	}
+	r.notifyLocked(false)
+}
+
+// mapPartFraction is the fraction of a map part a step reports: the tile
+// plan is the first tenth of the tiles part, the drawing the rest.
+func mapPartFraction(step string, frac float64) float64 {
+	switch step {
+	case mappack.MapStepPlanning:
+		return 0.1 * frac
+	case mappack.MapStepDrawing:
+		return 0.1 + 0.9*frac
+	}
+	return 0
+}
+
+// mapFraction is the row's weighted fraction over its own parts. It never
+// falls: a part's share only adds.
+func (it *assetRunItem) mapFraction() float64 {
+	var total float64
+	for _, p := range it.parts {
+		total += float64(mappack.MapPartWeight(p))
+	}
+	if total <= 0 {
+		return it.Fraction
+	}
+	f := (it.completed + float64(mappack.MapPartWeight(it.curPart))*it.curFrac) / total
+	if f > 1 {
+		f = 1
+	}
+	if f < it.Fraction {
+		return it.Fraction
+	}
+	return f
+}
+
+// overallLocked is the run's weighted fraction over every step, monotone.
+// Caller holds mu.
+func (r *assetRun) overallLocked() float64 {
+	sum, total := r.fam[assetFamilyMapPacks]*r.mapTotal, r.mapTotal
+	for fam, w := range assetRunStepWeight {
+		total += w
+		sum += r.fam[fam] * w
+	}
+	if total <= 0 {
+		return r.overall
+	}
+	f := sum / total
+	if f > 1 {
+		f = 1
+	}
+	if f < r.overall {
+		return r.overall
+	}
+	return f
+}
+
+// snapshotLocked builds the view. Caller holds mu.
+func (r *assetRun) snapshotLocked() assetRunSnapshot {
+	items := make([]assetRunItem, 0, len(r.items))
+	for _, it := range r.items {
+		items = append(items, *it)
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		return runRank(items[i].State) < runRank(items[j].State)
+	})
+	return assetRunSnapshot{Active: r.active, Fraction: r.overall, Items: items}
+}
+
+// runRank orders the rows: failed, running, queued, skipped, done.
+func runRank(state string) int {
+	switch state {
+	case runFailed:
+		return 0
+	case runRunning:
+		return 1
+	case runQueued:
+		return 2
+	case runSkipped:
+		return 3
+	}
+	return 4
+}
+
+// notifyLocked recomputes the overall fraction and emits the snapshot. A
+// progress-only change (force false) is throttled to assetRunMinInterval.
+// Caller holds mu.
+func (r *assetRun) notifyLocked(force bool) {
+	r.overall = r.overallLocked()
+	if r.emit == nil {
+		r.stateChanged = false
+		return
+	}
+	now := time.Now()
+	if !force && !r.stateChanged && now.Sub(r.lastEmit) < assetRunMinInterval {
+		return
+	}
+	r.stateChanged = false
+	r.lastEmit = now
+	r.emit(r.snapshotLocked())
+}
+
+// finish closes the run: rows still queued never started and become skipped,
+// and the closing snapshot is always emitted, never throttled.
+func (r *assetRun) finish() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, it := range r.items {
+		if it.State == runQueued {
+			it.State = runSkipped
+		}
+	}
+	r.active = false
+	r.notifyLocked(true)
+}
+
+// snapshot is the getter's view: nil when no run is active.
+func (r *assetRun) snapshot() *assetRunSnapshot {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.active {
+		return nil
+	}
+	s := r.snapshotLocked()
+	return &s
+}

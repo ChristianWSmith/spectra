@@ -177,7 +177,7 @@ func TestExtractProgressMapDataStream(t *testing.T) {
 // TestExtractPartProgress pins the map data sub-job stream (WithPartProgress):
 // a zero call with the weighted total once the job list is built, then one
 // weighted tick per finished part, strictly increasing, ending at the total.
-// Each supported map contributes its pack and, with render geometry, its
+// Each supported map contributes its pack, its tiles and, with render geometry, its
 // geometry and floors parts, a failed geometry still ticking its floors.
 func TestExtractPartProgress(t *testing.T) {
 	type call struct{ done, total int }
@@ -202,7 +202,8 @@ func TestExtractPartProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	perMap := mapPartPack + mapPartGeometry + mapPartFloors
+	// A radar job also has its tiles part (the tile share, since the tiles commit).
+	perMap := mapPartPack + mapPartTiles + mapPartGeometry + mapPartFloors
 	want := len(maps) * perMap
 	if len(parts) == 0 || parts[0] != (call{0, want}) {
 		t.Fatalf("part calls = %v, want the announcement {0 %d} first", parts, want)

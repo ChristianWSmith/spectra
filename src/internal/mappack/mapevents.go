@@ -1,0 +1,115 @@
+package mappack
+
+import "context"
+
+// MapEvent is one map job's progress, reported through WithMapEvents. A run
+// emits, per job: "queued" once the job list is final (before any work, so
+// every map of the run has a row from the start), then "step" each time the
+// job takes its work token and enters a step, then exactly one "finished".
+//
+// Steps are the job's parts in order: "pack" (the radar pack), "geometry"
+// (ExtractRenderGeometry), "floors" (writeFloorArtifact), "planning" (the
+// tile plan: overview, collision, walks, geometry, one NewMap per section)
+// and "drawing" (the tile blocks). Fraction is the progress inside planning
+// and drawing (0..1, the whole map's, never falls); Done and Total are the
+// drawing blocks of the section being drawn (0 when unknown).
+//
+// On "finished", Err is the job's failure (the pack's or the geometry's;
+// a failed job is a failed map) and Note its non-failing findings: a
+// map whose tiles could not be made is finished WITHOUT Err, its tile
+// note here.
+type MapEvent struct {
+	Map      string
+	Kind     string   // MapEventQueued, MapEventStep or MapEventFinished
+	Parts    []string // MapEventQueued: the parts the job will run (MapPart*)
+	Step     string   // the MapStep* name, for MapEventStep
+	Fraction float64
+	Done     int
+	Total    int
+	Err      string
+	Note     string
+}
+
+// MapEvent kinds and step names (see MapEvent).
+const (
+	MapEventQueued   = "queued"
+	MapEventStep     = "step"
+	MapEventFinished = "finished"
+
+	MapStepPack     = "pack"
+	MapStepGeometry = "geometry"
+	MapStepFloors   = "floors"
+	MapStepPlanning = "planning"
+	MapStepDrawing  = "drawing"
+)
+
+// WithMapEvents supplies the per-map job event callback (extractConfig.
+// mapEvent). Calls are serialized: the callback never runs concurrently
+// with another event of the same run.
+func WithMapEvents(fn func(MapEvent)) ExtractOption {
+	return func(c *extractConfig) { c.mapEvent = fn }
+}
+
+// tileStageFunc receives a tile plan's or drawing's stage: stage is
+// MapStepPlanning or MapStepDrawing, frac the whole map's fraction of that
+// stage (0..1), done and total the drawing blocks of the section in progress.
+type tileStageFunc func(stage string, frac float64, done, total int)
+
+type tileStageKey struct{}
+
+// withTileStages returns ctx carrying the tile stage callback. The tile code
+// reports its planning and drawing through it; a context without one reports
+// nothing.
+func withTileStages(ctx context.Context, fn tileStageFunc) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, tileStageKey{}, fn)
+}
+
+// reportTileStage forwards one tile stage to the callback ctx carries, if any.
+func reportTileStage(ctx context.Context, stage string, frac float64, done, total int) {
+	if fn, ok := ctx.Value(tileStageKey{}).(tileStageFunc); ok && fn != nil {
+		fn(stage, frac, done, total)
+	}
+}
+
+// The parts of a map job, the unit of its progress weight: the radar pack,
+// the render geometry, the floor map and the tiles (planning and drawing).
+const (
+	MapPartPack     = "pack"
+	MapPartGeometry = "geometry"
+	MapPartFloors   = "floors"
+	MapPartTiles    = "tiles"
+)
+
+// MapPartOf returns the part a MapStep* name belongs to.
+func MapPartOf(step string) string {
+	switch step {
+	case MapStepPack:
+		return MapPartPack
+	case MapStepGeometry:
+		return MapPartGeometry
+	case MapStepFloors:
+		return MapPartFloors
+	case MapStepPlanning, MapStepDrawing:
+		return MapPartTiles
+	}
+	return ""
+}
+
+// MapPartWeight is a part's share of a map job's weight: the same weights
+// the map part stream (WithPartProgress) ticks with.
+func MapPartWeight(part string) int {
+	switch part {
+	case MapPartPack:
+		return mapPartPack
+	case MapPartGeometry:
+		return mapPartGeometry
+	case MapPartFloors:
+		return mapPartFloors
+	case MapPartTiles:
+		return mapPartTiles
+	}
+	return 0
+}

@@ -216,6 +216,8 @@ type extractConfig struct {
 	// mapSet is the run's selected maps (WithMapSet). nil = the default
 	// selection: the active-duty pool plus remembered.
 	mapSet []string
+	// mapEvent, when non-nil, receives each map job's events (WithMapEvents).
+	mapEvent func(MapEvent)
 }
 
 // WithRememberedMaps names the maps the user already has extracted. They join
@@ -434,6 +436,32 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			partTotal += mapPartGeometry + mapPartFloors
 		}
 	}
+	// Every map of the run is queued before any work starts: its row exists
+	// from the first moment, and the job list is final here.
+	mapEv := cfg.mapEvent
+	// emitMap serializes the events: the tile stages report from the job
+	// goroutines, so their calls can overlap; mapMu makes them one at a time.
+	var mapMu sync.Mutex
+	emitMap := func(ev MapEvent) {
+		if mapEv != nil {
+			mapMu.Lock()
+			mapEv(ev)
+			mapMu.Unlock()
+		}
+	}
+	for _, job := range jobs {
+		var parts []string
+		if job.radarPath != "" {
+			parts = append(parts, MapPartPack)
+		}
+		if job.geometry {
+			parts = append(parts, MapPartGeometry, MapPartFloors)
+		}
+		if job.radarPath != "" {
+			parts = append(parts, MapPartTiles)
+		}
+		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts})
+	}
 	partDone := 0
 	var tickPart func(weight int)
 	if cfg.partProgress != nil && partTotal > 0 {
@@ -500,6 +528,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		// wait). nil budget (no WithBudget) = no-op, unchanged.
 		cfg.budget.Acquire()
 		if job.radarPath != "" {
+			emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPack})
 			if extractJobHook != nil {
 				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 			}
@@ -522,6 +551,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			tickPart(mapPartPack)
 		}
 		if job.geometry {
+			emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepGeometry})
 			_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
 			tickPart(mapPartGeometry)
 			if geoErr[i] == nil {
@@ -529,6 +559,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				// geometry error for this map, like the other artifacts. A
 				// walkable face the build could not rasterize is a NOTE for
 				// the run (never an error).
+				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepFloors})
 				geoNote[i], geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
 			}
 			tickPart(mapPartFloors)
@@ -546,11 +577,31 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				}
 			}
 			if packErr[i] == nil {
-				if note := extractMapTiles(context.Background(), cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
+				ctx := withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
+					emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: stage, Fraction: frac, Done: done, Total: total})
+				})
+				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPlanning})
+				if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
 					packNotes[i] = append(packNotes[i], note)
 				}
 			}
 			tickPart(mapPartTiles - ticked)
+		}
+		// The job's end: a failed pack or geometry is the map's failure; the
+		// tile note and the other findings are its note.
+		if mapEv != nil {
+			ev := MapEvent{Map: job.mapName, Kind: MapEventFinished}
+			if e := packErr[i]; e != nil {
+				ev.Err = e.Error()
+			} else if e := geoErr[i]; e != nil {
+				ev.Err = e.Error()
+			}
+			notes := append([]string{}, packNotes[i]...)
+			if geoNote[i] != "" {
+				notes = append(notes, geoNote[i])
+			}
+			ev.Note = strings.Join(notes, "; ")
+			emitMap(ev)
 		}
 		cfg.budget.Release()
 		progMu.Lock()

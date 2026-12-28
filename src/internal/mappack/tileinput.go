@@ -83,6 +83,7 @@ func openRadarTiles(ctx context.Context, cs2Dir, mapName string) (*radarTiles, e
 	if err != nil {
 		return nil, err
 	}
+	reportTileStage(ctx, MapStepPlanning, 0.1, 0, 0)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -90,8 +91,10 @@ func openRadarTiles(ctx context.Context, cs2Dir, mapName string) (*radarTiles, e
 	if err != nil {
 		return nil, err
 	}
+	reportTileStage(ctx, MapStepPlanning, 0.25, 0, 0)
 	t := &radarTiles{ov: ov, areas: ti.areas, zones: radarZones(ti.zones)}
-	for _, sec := range packSectionNames(ov.Sections) {
+	secs := packSectionNames(ov.Sections)
+	for i, sec := range secs {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -105,6 +108,8 @@ func openRadarTiles(ctx context.Context, cs2Dir, mapName string) (*radarTiles, e
 			return nil, fmt.Errorf("radar floor: %w", err)
 		}
 		t.levels = append(t.levels, tileLevelPlan{section: sec, in: in, walk: w})
+		// The walks fill the middle of the planning: 0.25 .. 0.75 over the sections.
+		reportTileStage(ctx, MapStepPlanning, 0.25+0.5*float64(i+1)/float64(len(secs)), 0, 0)
 	}
 	// The collision lumps are released here (readTileInputs kept only their triangles); the render
 	// geometry and its textures are read only now, so they never peak together with the collision.
@@ -116,6 +121,7 @@ func openRadarTiles(ctx context.Context, cs2Dir, mapName string) (*radarTiles, e
 		return nil, err
 	}
 	t.base = base
+	reportTileStage(ctx, MapStepPlanning, 0.9, 0, 0)
 	return t, nil
 }
 
@@ -321,7 +327,16 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, progress 
 			return fmt.Errorf("section %s: %w", sec, err)
 		}
 		base, step := float64(i)/float64(len(secs)), 1/float64(len(secs))
+		// The first section's plan is decided: planning is over and drawing
+		// starts with its first block (the stage's first report below). Later
+		// sections plan inside the drawing step, so they never move it back.
+		if i == 0 {
+			reportTileStage(ctx, MapStepPlanning, 1, 0, 0)
+		}
 		_, err = lv.WriteSet(ctx, filepath.Join(root, sec), tileUnitsPerPx, func(done, total int) {
+			if total > 0 {
+				reportTileStage(ctx, MapStepDrawing, base+step*float64(done)/float64(total), done, total)
+			}
 			if total > 0 && progress != nil {
 				progress(base + step*float64(done)/float64(total))
 			}

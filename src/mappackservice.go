@@ -147,6 +147,36 @@ type MapPackService struct {
 	// wires it in like every other service dependency. nil (package tests,
 	// the CLI) = no announcement, the same handle-less rule ZoneService has.
 	zoneEmit func(name string, payload any)
+	// run is the CS2 extraction run in progress (assetrun.go), nil when none
+	// runs. runMu guards it: the getter reads it from the frontend's calls.
+	runMu sync.Mutex
+	run   *assetRun
+}
+
+// setRun sets (or with nil, clears) the run in progress.
+func (s *MapPackService) setRun(r *assetRun) {
+	s.runMu.Lock()
+	s.run = r
+	s.runMu.Unlock()
+}
+
+// AssetRun returns the extraction run in progress as a snapshot (the rows
+// and the overall fraction), or nil when no run is going. A view opened
+// mid-run reads it once and then follows spectra:asset-run.
+func (s *MapPackService) AssetRun() *assetRunSnapshot {
+	s.runMu.Lock()
+	r := s.run
+	s.runMu.Unlock()
+	return r.snapshot()
+}
+
+// assetRunEmitter is the spectra:asset-run emitter: the snapshot as the
+// event payload, nil (no emitter) without an app handle.
+func assetRunEmitter(app *application.App) func(assetRunSnapshot) {
+	if app == nil {
+		return nil
+	}
+	return func(snap assetRunSnapshot) { app.Event.Emit(eventAssetRun, snap) }
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -298,8 +328,19 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 			fn(done, total)
 		}
 	}
+	// The run state: the rows and the overall fraction, fed by the same family
+	// payloads and the map events, emitted as spectra:asset-run and read by
+	// AssetRun for a view opened mid-run.
+	run := newAssetRun(assetRunEmitter(app))
+	s.setRun(run)
+	progressWithRun := func(family, stage string, done, total int) {
+		run.family(family, stage, done, total)
+		progress(family, stage, done, total)
+	}
 	on, off := savedMapDeltas(s.kvs)
-	rep := runCS2Extraction(cs2Dir, mapSelectionFor(cs2Dir, on, off), progress, s.budget, s.st)
+	rep := runCS2Extraction(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, run.mapEvent)
+	s.setRun(nil)
+	run.finish()
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}
