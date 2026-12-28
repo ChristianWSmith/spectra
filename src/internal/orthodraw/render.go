@@ -9,9 +9,15 @@ import (
 
 // View is a rectangle of the map in world units: W x H pixels of Upp units each, row 0 at the north
 // edge Y1, column 0 at X0.
+//
+// X0, Y1 are the origin of the whole picture (the map's): every pixel centre is at
+// X0 + (Col0+x+.5)*Upp and Y1 - (Row0+y+.5)*Upp. A view that shows part of the picture sets Col0 and
+// Row0 (whole px, supersampled as the view is), so every projection is the same bits as in the whole
+// picture: the coordinates are shifted by whole numbers only.
 type View struct {
 	X0, Y1, Upp float64
 	W, H        int
+	Col0, Row0  int
 }
 
 // Cut is the height above which nothing is seen, per cell: H holds GH rows of GW cells, row 0 at the
@@ -72,11 +78,11 @@ func (s *Scene) Render(v View, cut *Cut, f *Frame) {
 	clear(f.RGBA)
 	colCut := make([]int32, v.W)
 	for x := range colCut {
-		colCut[x] = int32(cutIndex(v.X0+(float64(x)+.5)*v.Upp, cut.GX, cut.Cell, cut.GW))
+		colCut[x] = int32(cutIndex(v.X0+(float64(v.Col0+x)+.5)*v.Upp, cut.GX, cut.Cell, cut.GW))
 	}
 	rowCut := make([]int32, v.H)
 	for y := range rowCut {
-		rowCut[y] = int32(cutIndex(v.Y1-(float64(y)+.5)*v.Upp, cut.GY, cut.Cell, cut.GH))
+		rowCut[y] = int32(cutIndex(v.Y1-(float64(v.Row0+y)+.5)*v.Upp, cut.GY, cut.Cell, cut.GH))
 	}
 	s.over = s.over[:0]
 	for k := range s.setups {
@@ -101,8 +107,8 @@ func (s *Scene) gather(v View) {
 		s.stampID = 1
 	}
 	s.setups = s.setups[:0]
-	x1 := v.X0 + float64(v.W)*v.Upp
-	yLow := v.Y1 - float64(v.H)*v.Upp
+	x1 := v.X0 + float64(v.Col0+v.W)*v.Upp
+	yLow := v.Y1 - float64(v.Row0+v.H)*v.Upp
 	i0, i1 := cellRange(v.X0, x1, s.ox, s.nx)
 	j0, j1 := cellRange(yLow, v.Y1, s.oy, s.ny)
 	g := &s.geo
@@ -140,12 +146,14 @@ func cutIndex(p, org, cell float64, n int) int {
 func (s *Scene) setupFor(t int32, v View) (setup, bool) {
 	g := &s.geo
 	p := g.Pos[9*int(t) : 9*int(t)+9]
-	ax := (float64(p[0]) - v.X0) / v.Upp
-	ay := (v.Y1 - float64(p[1])) / v.Upp
-	bx := (float64(p[3]) - v.X0) / v.Upp
-	by := (v.Y1 - float64(p[4])) / v.Upp
-	cx := (float64(p[6]) - v.X0) / v.Upp
-	cy := (v.Y1 - float64(p[7])) / v.Upp
+	// relative to the whole picture's origin, then shifted by whole px (exact: see View)
+	c0, r0 := float64(v.Col0), float64(v.Row0)
+	ax := (float64(p[0])-v.X0)/v.Upp - c0
+	ay := (v.Y1-float64(p[1]))/v.Upp - r0
+	bx := (float64(p[3])-v.X0)/v.Upp - c0
+	by := (v.Y1-float64(p[4]))/v.Upp - r0
+	cx := (float64(p[6])-v.X0)/v.Upp - c0
+	cy := (v.Y1-float64(p[7]))/v.Upp - r0
 	det := (bx-ax)*(cy-ay) - (cx-ax)*(by-ay)
 	if math.Abs(det) < 1e-9 {
 		return setup{}, false
