@@ -976,7 +976,8 @@ check(
   'V: the game radar first, then the four drawn steps finer than HD, in order',
   JSON.stringify([...detailSel().options].map((o) => o.value)) === '["radar","fhd","qhd","uhd4k","uhd8k"]',
 );
-check('V: a drawn choice says what drawing costs', (panel()?.textContent || '').includes('needs up to 4 GB of free memory') && (panel()?.textContent || '').includes('more disk space'));
+const drawnHint = (await import(pathToFileURL('src/lib/strings/index.js').href)).common.mapDetailHintDrawn;
+check('V: a drawn choice says what drawing costs', (panel()?.textContent || '').includes(drawnHint));
 detailSel().value = 'qhd';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep(60);
@@ -993,7 +994,7 @@ detailSel().value = 'uhd8k';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep(60);
 check('V: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
-check('V: the rolled-back choice says what it draws', (panel()?.textContent || '').includes('needs up to 4 GB of free memory'));
+check('V: the rolled-back choice says what it draws', (panel()?.textContent || '').includes(drawnHint));
 check('V: and says why, in the dialog', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));
 globalThis.__stub.failSetTileDetail = false;
 
@@ -1012,7 +1013,7 @@ detailSel().value = 'fhd';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep(60);
 check('X: a drawn picture is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["fhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
-check('X: its hint says Spectra draws the map', (panel()?.textContent || '').includes("Spectra draws each map from the game's 3D data"));
+check('X: its hint says Spectra draws the map', (panel()?.textContent || '').includes(drawnHint));
 check('X: and it is labelled as drawn', detailSel()?.selectedOptions[0]?.textContent === 'Drawn by Spectra, FHD (1920x1080)', detailSel()?.selectedOptions[0]?.textContent);
 detailSel().value = 'radar';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
