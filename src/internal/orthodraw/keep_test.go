@@ -87,19 +87,19 @@ func bruteKeep(g Geometry, mats []Material, sizes [][2]int, upp float64) []int {
 		hasUV := q[0] == q[0]
 		if hasUV && m.Color >= 0 {
 			lod := lodAt(t, m.Color, float64(m.SU*m.SV))
-			keep[m.Color] = min(keep[m.Color], max(0, level(m.Color, lod)-1))
+			keep[m.Color] = min(keep[m.Color], level(m.Color, lod))
 			if m.Color2 >= 0 {
 				lod2 := lodAt(t, m.Color2, float64(m.SU2*m.SV2))
-				keep[m.Color2] = min(keep[m.Color2], max(0, level(m.Color2, lod2)-1))
+				keep[m.Color2] = min(keep[m.Color2], level(m.Color2, lod2))
 				if m.Mask >= 0 {
-					keep[m.Mask] = min(keep[m.Mask], max(0, level(m.Mask, lod)-1))
+					keep[m.Mask] = min(keep[m.Mask], level(m.Mask, lod))
 				}
 			}
 			if g.Tint != nil && m.Paint >= 0 {
-				keep[m.Paint] = min(keep[m.Paint], max(0, level(m.Paint, lod)-1))
+				keep[m.Paint] = min(keep[m.Paint], level(m.Paint, lod))
 			}
 		} else if hasUV && g.Tint != nil && m.Paint >= 0 {
-			keep[m.Paint] = min(keep[m.Paint], max(0, level(m.Paint, 0)-1))
+			keep[m.Paint] = min(keep[m.Paint], level(m.Paint, 0))
 		}
 	}
 	return keep
@@ -211,4 +211,34 @@ func u8(x []int32) []uint8 {
 		out[4*i], out[4*i+1], out[4*i+2], out[4*i+3] = uint8(v), uint8(v>>8), uint8(v>>16), uint8(v>>24)
 	}
 	return out
+}
+
+// TestSceneAtAnyOrigin renders views at the detail and coarser, with random origins, from a scene made
+// for the detail: the levels kept must be the ones sampled whatever the view's origin, and the pixels
+// must match the full scene.
+func TestSceneAtAnyOrigin(t *testing.T) {
+	rng := rand.New(rand.NewSource(13))
+	cut := &Cut{H: []float32{1e6}, GW: 1, GH: 1, GX: -1e6, GY: -1e6, Cell: 2e6}
+	for trial := 0; trial < 6; trial++ {
+		g, mats, tex := randScene(rng, 5, 400)
+		const detail = .25
+		full, err := NewScene(g, mats, tex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trim, err := NewSceneAt(g, mats, Textures(tex), detail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k := 0; k < 8; k++ {
+			upp := detail * (1 + 3*rng.Float64()*rng.Float64())
+			v := View{X0: -1e4 + 2e4*rng.Float64(), Y1: -1e4 + 2e4*rng.Float64(), Upp: upp, W: 64, H: 64}
+			var fa, fb Frame
+			full.Render(v, cut, &fa)
+			trim.Render(v, cut, &fb)
+			if string(fa.RGBA) != string(fb.RGBA) {
+				t.Fatalf("trial %d view %d (upp %g, origin %g %g): pixels differ", trial, k, upp, v.X0, v.Y1)
+			}
+		}
+	}
 }
