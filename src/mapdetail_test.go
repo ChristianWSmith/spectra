@@ -69,3 +69,22 @@ func TestDetailFlagParsesForExtract(t *testing.T) {
 		t.Errorf("detail without the flag = %q, want empty", plain.detail)
 	}
 }
+
+// TestMapPartFractionFollowsTheDetail pins the bar's split of the tiles part: the planning is its
+// share at the detail (45 of 62 seconds at fhd, 45 of 315 at uhd8k), the drawing the rest, and both ends
+// land on the part's edges whatever the detail.
+func TestMapPartFractionFollowsTheDetail(t *testing.T) {
+	fhd := mappack.TileDetailUpp("fhd")
+	fine := mappack.TileDetailUpp("uhd8k")
+	if got := mapPartFraction(mappack.MapStepPlanning, 1, fhd); got < 0.72 || got > 0.74 {
+		t.Errorf("fhd planning end = %v, want about 45/62", got)
+	}
+	if got := mapPartFraction(mappack.MapStepPlanning, 1, fine); got < 0.14 || got > 0.15 {
+		t.Errorf("uhd8k planning end = %v, want about 45/315", got)
+	}
+	for _, upp := range []float64{fhd, fine} {
+		if got := mapPartFraction(mappack.MapStepDrawing, 1, upp); got != 1 {
+			t.Errorf("drawing end at %v = %v, want 1", upp, got)
+		}
+	}
+}
