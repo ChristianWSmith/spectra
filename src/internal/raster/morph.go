@@ -49,7 +49,7 @@ func Dilate(src Grid[bool], k Kernel, dst Grid[bool]) Grid[bool] {
 	dst = Same(dst, src.W, src.H)
 	clear(dst.Pix)
 	w, h := src.W, src.H
-	runs, first := setRuns(src)
+	runs, first := setRuns(src, true)
 	diff := make([]int32, w+1)
 	for y := 0; y < h; y++ {
 		// Destination row y takes, from source row y+dy, every run widened by the kernel's half width
@@ -86,20 +86,20 @@ func Dilate(src Grid[bool], k Kernel, dst Grid[bool]) Grid[bool] {
 	return dst
 }
 
-// setRuns lists the runs of set pixels of each row as pairs of (first pixel, end pixel exclusive) in
-// one slice. Row y's pairs are runs[first[y]:first[y+1]].
-func setRuns(src Grid[bool]) (runs []int32, first []int) {
+// setRuns lists the runs of pixels equal to on in each row as pairs of (first pixel, end pixel
+// exclusive) in one slice. Row y's pairs are runs[first[y]:first[y+1]].
+func setRuns(src Grid[bool], on bool) (runs []int32, first []int) {
 	first = make([]int, src.H+1)
 	for y := 0; y < src.H; y++ {
 		first[y] = len(runs)
 		row := src.Row(y)
 		for x := 0; x < len(row); {
-			if !row[x] {
+			if row[x] != on {
 				x++
 				continue
 			}
 			a := x
-			for x < len(row) && row[x] {
+			for x < len(row) && row[x] == on {
 				x++
 			}
 			runs = append(runs, int32(a), int32(x))
@@ -111,40 +111,44 @@ func setRuns(src Grid[bool]) (runs []int32, first []int) {
 
 // Erode sets dst to the binary erosion of src by k. Pixels outside the grid count as set, the
 // OpenCV default border for erosion, so the picture edge never erodes by itself. dst is reused
-// when it has src's size and must not alias src.
+// when it has src's size and must not alias src. It is the dual of Dilate: a pixel is cleared when
+// a clear pixel lies within the kernel, so the clear runs are widened and counted the same way,
+// and the cost does not grow with the kernel width either.
 func Erode(src Grid[bool], k Kernel, dst Grid[bool]) Grid[bool] {
 	dst = Same(dst, src.W, src.H)
-	for i := range dst.Pix {
-		dst.Pix[i] = true
-	}
 	w, h := src.W, src.H
-	prefix := make([]int32, w+1) // prefix sums of clear pixels
-	for sy := 0; sy < h; sy++ {
-		srow := src.Row(sy)
+	runs, first := setRuns(src, false)
+	diff := make([]int32, w+1)
+	for y := 0; y < h; y++ {
+		clear(diff)
 		any := false
-		for x, on := range srow {
-			prefix[x+1] = prefix[x]
-			if !on {
-				prefix[x+1]++
-				any = true
-			}
-		}
-		if !any {
-			continue
-		}
 		for dy := -k.R; dy <= k.R; dy++ {
-			y := sy - dy
-			if y < 0 || y >= h {
+			sy := y + dy
+			if sy < 0 || sy >= h {
 				continue
 			}
 			hw := k.Half[dy+k.R]
-			drow := dst.Row(y)
-			for x := 0; x < w; x++ {
-				lo, hi := max(0, x-hw), min(w, x+hw+1)
-				if prefix[hi] > prefix[lo] {
-					drow[x] = false
+			for r := first[sy]; r < first[sy+1]; r += 2 {
+				lo := max(0, int(runs[r])-hw)
+				hi := min(w, int(runs[r+1])+hw)
+				if lo < hi {
+					diff[lo]++
+					diff[hi]--
+					any = true
 				}
 			}
+		}
+		drow := dst.Row(y)
+		if !any {
+			for x := range drow {
+				drow[x] = true
+			}
+			continue
+		}
+		var c int32
+		for x := 0; x < w; x++ {
+			c += diff[x]
+			drow[x] = c == 0
 		}
 	}
 	return dst

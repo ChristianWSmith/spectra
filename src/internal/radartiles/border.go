@@ -54,14 +54,16 @@ func closeAt(a []bool, w, h int, k raster.Kernel) []bool {
 	return raster.Close(raster.Grid[bool]{W: w, H: h, Pix: a}, k, raster.Grid[bool]{}, raster.Grid[bool]{}).Pix
 }
 
+// andAll is the pixel-wise AND of the masks. It runs one mask at a time over the output, so the inner
+// loop is a plain pass over two slices.
 func andAll(a ...[]bool) []bool {
 	out := make([]bool, len(a[0]))
-	for i := range out {
-		v := true
-		for _, s := range a {
-			v = v && s[i]
+	copy(out, a[0])
+	for _, s := range a[1:] {
+		s = s[:len(out)]
+		for i := range out {
+			out[i] = out[i] && s[i]
 		}
-		out[i] = v
 	}
 	return out
 }

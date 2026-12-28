@@ -821,12 +821,15 @@ func (r *bc7Reader) get(n int) uint32 {
 		r.err = true
 		return 0
 	}
+	// the field is taken a byte at a time: each step moves the bits of one byte that the field has
+	// left, so the loop runs once per byte the field touches, not once per bit
 	var v uint32
-	for i := 0; i < n; i++ {
-		b := r.pos + i
-		if r.blk[b>>3]&(1<<(b&7)) != 0 {
-			v |= 1 << i
-		}
+	for got := 0; got < n; {
+		b := r.pos + got
+		take := min(8-b&7, n-got)
+		bits := uint32(r.blk[b>>3]>>(b&7)) & (1<<take - 1)
+		v |= bits << got
+		got += take
 	}
 	r.pos += n
 	return v
