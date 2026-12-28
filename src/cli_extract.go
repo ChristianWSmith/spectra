@@ -97,8 +97,8 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	if detail == "" {
 		detail = mapTileDetailHeadless()
 	}
-	if mappack.NormalizeTileDetail(detail) != detail {
-		fmt.Fprintf(os.Stderr, "render: unknown resolution %q (use fhd, qhd, uhd4k or uhd8k)\n", detail)
+	if !mappack.ValidTileDetail(detail) {
+		fmt.Fprintf(os.Stderr, "render: unknown resolution %q (use fhd, qhd or uhd4k)\n", detail)
 		os.Exit(2)
 	}
 	if cs2Dir == "" {

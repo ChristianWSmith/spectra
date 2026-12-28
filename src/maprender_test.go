@@ -122,9 +122,9 @@ func TestExtractedMapsListsTheRenders(t *testing.T) {
 	useTestDataHome(t)
 	extractMap(t, "de_b")
 	extractMap(t, "de_a")
-	writeRenderTiles(t, "de_a", mappack.TileDetailUpp("uhd8k"), "r")
+	writeRenderTiles(t, "de_a", mappack.TileDetailUpp("uhd4k"), "r")
 	s := &MapPackService{kvs: kvstore.New()}
-	want := []ExtractedMap{{Name: "de_a", Render: "uhd8k"}, {Name: "de_b", Render: ""}}
+	want := []ExtractedMap{{Name: "de_a", Render: "uhd4k"}, {Name: "de_b", Render: ""}}
 	if got := s.ExtractedMaps(); !reflect.DeepEqual(got, want) {
 		t.Errorf("ExtractedMaps = %+v, want %+v", got, want)
 	}
@@ -172,7 +172,7 @@ func TestTileDetailNoteFollowsTheRender(t *testing.T) {
 	useTestDataHome(t)
 	s := &MapPackService{kvs: kvstore.New()}
 	writeRenderTiles(t, "de_qhd", mappack.TileDetailUpp("qhd"), "r")
-	if got := s.TileDetailNote("de_qhd", "uhd8k"); got != "qhd" {
+	if got := s.TileDetailNote("de_qhd", "uhd4k"); got != "qhd" {
 		t.Errorf("finer export note = %q, want qhd", got)
 	}
 	if got := s.TileDetailNote("de_qhd", "qhd"); got != "" {
@@ -181,13 +181,13 @@ func TestTileDetailNoteFollowsTheRender(t *testing.T) {
 	if got := s.TileDetailNote("de_qhd", "sd"); got != "" {
 		t.Errorf("sd export note = %q, want none", got)
 	}
-	if got := s.TileDetailNote("de_none", "uhd8k"); got != "" {
+	if got := s.TileDetailNote("de_none", "uhd4k"); got != "" {
 		t.Errorf("a map with no render names %q", got)
 	}
 	if err := s.SetHighResRadar(false); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.TileDetailNote("de_qhd", "uhd8k"); got != "" {
+	if got := s.TileDetailNote("de_qhd", "uhd4k"); got != "" {
 		t.Errorf("setting off names %q", got)
 	}
 }

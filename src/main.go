@@ -113,7 +113,7 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract and -import (default: auto-detect)")
 	fs.StringVar(&o.render, "render", "", "draw the high-res renders of these maps, comma-separated (e.g. de_dust2,de_nuke), print the result, exit; the maps must be read first")
-	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution fhd, qhd, uhd4k or uhd8k; default the stored setting (Settings > CS2 data)")
+	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution fhd, qhd or uhd4k; default the stored setting (Settings > CS2 data)")
 	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")

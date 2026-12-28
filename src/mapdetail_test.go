@@ -15,7 +15,7 @@ func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 	if got := mapTileDetailPref(kvs); got != "fhd" {
 		t.Errorf("unset = %q, want fhd", got)
 	}
-	for _, key := range []string{"fhd", "qhd", "uhd4k", "uhd8k"} {
+	for _, key := range []string{"fhd", "qhd", "uhd4k"} {
 		if err := kvs.Set(prefsMapTileDetailKey, key); err != nil {
 			t.Fatal(err)
 		}
@@ -37,11 +37,11 @@ func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 // stored as the default) and that the getter reads it back.
 func TestSetTileDetailStoresTheNormalizedKey(t *testing.T) {
 	s := &MapPackService{kvs: kvstore.New()}
-	if err := s.SetTileDetail("uhd8k"); err != nil {
+	if err := s.SetTileDetail("uhd4k"); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.TileDetail(); got != "uhd8k" {
-		t.Errorf("TileDetail = %q, want uhd8k", got)
+	if got := s.TileDetail(); got != "uhd4k" {
+		t.Errorf("TileDetail = %q, want uhd4k", got)
 	}
 	if err := s.SetTileDetail("bogus"); err != nil {
 		t.Fatal(err)
@@ -67,16 +67,16 @@ func TestRenderFlagsParse(t *testing.T) {
 }
 
 // TestMapPartFractionFollowsTheDetail pins the bar's split of the tiles part: the planning is its
-// share at the detail (45 of 62 seconds at fhd, 45 of 315 at uhd8k), the drawing the rest, and both ends
+// share at the detail (45 of 62 seconds at fhd, 45 of 113 at uhd4k), the drawing the rest, and both ends
 // land on the part's edges whatever the detail.
 func TestMapPartFractionFollowsTheDetail(t *testing.T) {
 	fhd := mappack.TileDetailUpp("fhd")
-	fine := mappack.TileDetailUpp("uhd8k")
+	fine := mappack.TileDetailUpp("uhd4k")
 	if got := mapPartFraction(mappack.MapStepPlanning, 1, fhd); got < 0.72 || got > 0.74 {
 		t.Errorf("fhd planning end = %v, want about 45/62", got)
 	}
-	if got := mapPartFraction(mappack.MapStepPlanning, 1, fine); got < 0.14 || got > 0.15 {
-		t.Errorf("uhd8k planning end = %v, want about 45/315", got)
+	if got := mapPartFraction(mappack.MapStepPlanning, 1, fine); got < 0.39 || got > 0.41 {
+		t.Errorf("uhd4k planning end = %v, want about 45/113", got)
 	}
 	for _, upp := range []float64{fhd, fine} {
 		if got := mapPartFraction(mappack.MapStepDrawing, 1, upp); got != 1 {

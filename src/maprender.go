@@ -15,7 +15,7 @@ import (
 const errRenderNoInstall = "Counter-Strike 2 was not found, so the high-res renders cannot be made."
 
 // ExtractedMap is one map the user has extracted (its radar is in the data dir) and whether a high-res
-// render of it is there. Render is the resolution key of the complete render (fhd, qhd, uhd4k, uhd8k), or
+// render of it is there. Render is the resolution key of the complete render (fhd, qhd, uhd4k), or
 // "" when the map has no render.
 type ExtractedMap struct {
 	Name   string `json:"name"`
