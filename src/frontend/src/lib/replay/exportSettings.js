@@ -73,17 +73,27 @@ export const EXPORT_RESOLUTION_LABEL_KEYS = Object.freeze({
   qhd: 'resolutionQhd',
   uhd4k: 'resolutionUhd4k',
 });
-// The resolutions the radar tiles can be drawn in (the map detail): the ones at least Full HD wide,
-// in EXPORT_RESOLUTIONS order.
-export const MAP_DETAIL_KEYS = Object.freeze(
-  Object.keys(EXPORT_RESOLUTIONS).filter((k) => EXPORT_RESOLUTIONS[k].width >= EXPORT_RESOLUTIONS.fhd.width),
-);
+// The resolutions the high-res render can be drawn in (the map detail): every export size, in
+// EXPORT_RESOLUTIONS order. A size is offered per map only while it is finer than the map's game radar
+// (mapDetailAllowed), so SD and HD are never drawn where they would add nothing.
+export const MAP_DETAIL_KEYS = Object.freeze(Object.keys(EXPORT_RESOLUTIONS));
 // The high-res render resolution (the CS2 data dialog's choice, the next render): one of MAP_DETAIL_KEYS.
 // Unset and unknown values read as the default.
 export const MAP_DETAIL_DEFAULT = 'fhd';
 // mapDetailKey(key) → the key when it is a render resolution, else the default.
 export function mapDetailKey(key) {
   return MAP_DETAIL_KEYS.includes(key) ? key : MAP_DETAIL_DEFAULT;
+}
+// mapDetailUpp(key) → the game units per px a render at key is drawn at: the same numbers as the Go side
+// (mappack.TileDetailUpp), fhd's 1.40 scaled by the export width.
+export function mapDetailUpp(key) {
+  return (1.4 * 1920) / EXPORT_RESOLUTIONS[mapDetailKey(key)].width;
+}
+// mapDetailAllowed(key, sourceUpp) → true when a render at key is finer than the map's game radar image,
+// whose own detail is sourceUpp (ExtractedMaps). A missing or zero sourceUpp (a read made before the
+// detail was recorded) is allowed. The same rule as the Go side (mappack.RenderAllowed).
+export function mapDetailAllowed(key, sourceUpp) {
+  return !(sourceUpp > 0) || mapDetailUpp(key) < sourceUpp - 1e-9;
 }
 export const EXPORT_FPS = Object.freeze([30, 60, 90]);
 export const EXPORT_FPS_DEFAULT = 60;

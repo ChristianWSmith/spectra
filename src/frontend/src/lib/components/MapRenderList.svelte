@@ -5,15 +5,23 @@
   // rows come from the queue's state and the run's rows (Go); this component only presents them.
   import * as S from '../strings/index.js';
   import StatusChip from './StatusChip.svelte';
+  import { onMount } from 'svelte';
   import { stepText, stateText } from '../assetrunrows.js';
+  import { mapDetailAllowed } from '../replay/exportSettings.js';
+  import { tileDetail, loadTileDetail } from '../tiledetailstore.js';
 
-  // maps: [{name, render}] from ExtractedMaps. queue: the render queue's state
-  // ({current, waiting, failed, run}). locked: a read runs (every button waits for it).
+  // maps: [{name, render, sourceUpp}] from ExtractedMaps (sourceUpp: the map's game radar detail). queue: the
+  // render queue's state ({current, waiting, failed, run}). locked: a read runs (every button waits for it).
   let { maps = [], queue = { current: null, waiting: [], failed: {}, run: null }, locked = false, onRender, onCancel } =
     $props();
 
   const t = S.common;
+  onMount(() => {
+    loadTileDetail();
+  });
   const SHORT = {
+    sd: t.renderResSd,
+    hd: t.renderResHd,
     fhd: t.renderResFhd,
     qhd: t.renderResQhd,
     uhd4k: t.renderResUhd4k,
@@ -28,6 +36,8 @@
     }
     if (queue.waiting.includes(m.name)) return { kind: 'waiting', text: t.runStateQueued };
     if (queue.failed?.[m.name]) return { kind: 'failed', text: t.runStateFailed, reason: queue.failed[m.name] };
+    // The chosen resolution is not finer than this map's game radar: no usable Render button, with the reason.
+    if (!mapDetailAllowed($tileDetail, m.sourceUpp)) return { kind: 'refused', text: t.renderRefusedReason };
     if (m.render && SHORT[m.render]) return { kind: 'done', text: S.fill(t.renderStateHighRes, { res: SHORT[m.render] }) };
     return { kind: 'none', text: t.renderStateNone };
   }
@@ -51,7 +61,12 @@
           {:else if row.kind === 'running'}
             <button type="button" class="btn" disabled>{t.renderButton}</button>
           {:else}
-            <button type="button" class="btn" disabled={locked} onclick={() => onRender?.(m.name)}>
+            <button
+              type="button"
+              class="btn"
+              disabled={locked || row.kind === 'refused'}
+              onclick={() => onRender?.(m.name)}
+            >
               {m.render ? t.renderAgainButton : t.renderButton}
             </button>
           {/if}
