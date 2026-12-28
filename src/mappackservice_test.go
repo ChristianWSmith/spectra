@@ -271,6 +271,48 @@ func TestFailedExtractionAnnouncesNothing(t *testing.T) {
 	}
 }
 
+// fakeImports records the import-queue calls a CS2 read makes.
+type fakeImports struct {
+	calls []string
+	hold  func() bool
+}
+
+func (f *fakeImports) SetHold(hold func() bool) {
+	f.hold = hold
+	if hold == nil {
+		f.calls = append(f.calls, "unhold")
+	} else {
+		f.calls = append(f.calls, "hold")
+	}
+}
+func (f *fakeImports) WaitIdle() { f.calls = append(f.calls, "idle") }
+func (f *fakeImports) Wake()     { f.calls = append(f.calls, "wake") }
+
+// TestCS2ReadHoldsTheImportQueueUntilItEnds pins the import gate: a read holds
+// the queue, waits for the jobs already running, and wakes the queue when it
+// ends, whatever the read's outcome. While the read runs the hold is up.
+func TestCS2ReadHoldsTheImportQueueUntilItEnds(t *testing.T) {
+	imp := &fakeImports{}
+	var s *MapPackService
+	s = &MapPackService{imports: imp, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, func(mappack.MapEvent)) extractReport {
+		if imp.hold == nil || !imp.hold() {
+			t.Error("the hold is not up while the read runs")
+		}
+		if s.AssetRun() == nil {
+			t.Error("no run while its step runs")
+		}
+		return extractReport{}
+	}}
+	s.extractAll("", nil)
+	want := []string{"hold", "idle", "unhold", "wake"}
+	if !slices.Equal(imp.calls, want) {
+		t.Fatalf("import queue calls = %v, want %v", imp.calls, want)
+	}
+	if imp.hold != nil {
+		t.Error("the hold is still up after the read")
+	}
+}
+
 // TestPanickingExtractionStepUnlocksTheRun pins the unlock: a step that panics
 // must still clear the run in progress and close it, so AssetRun reads nil and
 // the dialog is no longer locked. The panic itself is passed on (the frontend's

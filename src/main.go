@@ -492,7 +492,8 @@ func main() {
 		}
 		kickFloorScan()
 	}
-	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: onCS2Read, libraryMaps: libraryMapNames(st)}))
+	mapPackSvc := &MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: onCS2Read, libraryMaps: libraryMapNames(st), imports: imp}
+	app.RegisterService(application.NewService(mapPackSvc))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	exportWin := newExportWindowHost(app, exports)
@@ -551,6 +552,10 @@ func main() {
 		EnableFileDrop: true,
 	})
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(ev *application.WindowEvent) {
+		// A CS2 data read locks the app: a drop meanwhile is not an import.
+		if mapPackSvc.AssetRun() != nil {
+			return
+		}
 		if files := ev.Context().DroppedFiles(); len(files) > 0 {
 			app.Event.Emit("spectra:files-dropped", filesDroppedEvent{Files: files})
 		}

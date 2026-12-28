@@ -154,6 +154,18 @@ type MapPackService struct {
 	// extractSteps runs the staged extraction (runCS2Extraction); nil = the
 	// real one. The test seam for a step that panics or returns early.
 	extractSteps func(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, events func(mappack.MapEvent)) extractReport
+	// imports holds the import queue while a read runs (main.go wires
+	// Importer.SetHold, WaitIdle and Wake). nil = no import queue (tests).
+	imports importGate
+}
+
+// importGate is the part of the import queue a CS2 read needs: hold it while
+// the read runs, wait for the jobs already running, and wake it when the run
+// has ended.
+type importGate interface {
+	SetHold(hold func() bool)
+	WaitIdle()
+	Wake()
 }
 
 // setRun sets (or with nil, clears) the run in progress.
@@ -168,6 +180,10 @@ func (s *MapPackService) setRun(r *assetRun) {
 func (s *MapPackService) endRun(r *assetRun) {
 	s.setRun(nil)
 	r.finish()
+	if s.imports != nil {
+		s.imports.SetHold(nil)
+		s.imports.Wake()
+	}
 }
 
 // AssetRun returns the extraction run in progress as a snapshot (the rows
@@ -343,6 +359,12 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// AssetRun for a view opened mid-run.
 	run := newAssetRun(assetRunEmitter(app))
 	s.setRun(run)
+	if s.imports != nil {
+		// The queue holds from here: no new import, reprocess or re-run starts
+		// while the read runs, and the read waits for the jobs already running.
+		s.imports.SetHold(func() bool { return s.AssetRun() != nil })
+		s.imports.WaitIdle()
+	}
 	progressWithRun := func(family, stage string, done, total int) {
 		run.family(family, stage, done, total)
 		progress(family, stage, done, total)
