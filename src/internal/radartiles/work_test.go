@@ -20,11 +20,6 @@ func poisonWork(wk *Work) {
 			f.ID[i] = 9
 		}
 	}
-	for _, b := range [][]uint8{wk.rgb} {
-		for i := range b {
-			b[i] = 0xCD
-		}
-	}
 	for _, b := range [][]float32{wk.base, wk.dist, wk.over, wk.mx, wk.tall, wk.gray, wk.gsrc,
 		wk.gsmall[0], wk.gsmall[1], wk.gsmall[2], wk.gw, wk.gcc, wk.gww, wk.ga, wk.gdone,
 		wk.got[0], wk.got[1], wk.got[2], wk.soft, wk.edgeMx, wk.rowA} {

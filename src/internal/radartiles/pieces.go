@@ -170,5 +170,6 @@ func Uncut(l *Level, pc *Pieces, things []bool) []bool {
 	for i := 0; i < 3; i++ {
 		a = raster.Dilate(raster.Grid[bool]{W: w, H: h, Pix: a}, raster.Rect(3, 3), raster.Grid[bool]{}).Pix
 	}
+	l.Work.dropTop() // the open-cut frame of Top is a whole-map frame that nothing else reads
 	return andAll(a, or(room, not(sh.Inside)))
 }
