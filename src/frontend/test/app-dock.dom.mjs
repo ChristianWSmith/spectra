@@ -69,7 +69,7 @@ import './compile-worker-node.mjs';
 import { registerHooks } from 'node:module';
 
 const { JSDOM } = await import('jsdom');
-const { compile } = await import('svelte/compiler');
+const { compile, compileModule } = await import('svelte/compiler');
 const { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } = await import('node:fs');
 const { join } = await import('node:path');
 const { pathToFileURL } = await import('node:url');
@@ -163,7 +163,9 @@ function copyJs(srcDir, destDir) {
     }
     if (!e.name.endsWith('.js')) continue;
     mkdirSync(destDir, { recursive: true });
-    writeFileSync(join(destDir, e.name), readFileSync(join(srcDir, e.name)));
+    // A rune module (.svelte.js) is compiled, everything else is copied as it is.
+    const text = readFileSync(join(srcDir, e.name), 'utf8');
+    writeFileSync(join(destDir, e.name), e.name.endsWith('.svelte.js') ? compileModule(text, { filename: e.name, generate: 'client' }).js.code : text);
   }
 }
 copyJs('src/lib', join(dir, 'lib'));
