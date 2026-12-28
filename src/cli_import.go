@@ -10,9 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
-	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -44,7 +42,8 @@ func runImport(path string) int {
 
 // importWith runs the import on an open library and returns the exit code.
 func importWith(st *store.Store, path string) int {
-	if err := analytics.PublishLiveFingerprints(st); err != nil {
+	computeLock := &sync.Mutex{}
+	if err := startLibrary(st, computeLock); err != nil {
 		fmt.Fprintln(os.Stderr, "import:", err)
 		return 1
 	}
@@ -56,10 +55,6 @@ func importWith(st *store.Store, path string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	computeLock := &sync.Mutex{}
-	if err := library.ReconcileAnalysisStreams(st, computeLock); err != nil {
-		log.Printf("replay analysis: reconcile: %v", err)
-	}
 	imp := newImporter(st, kvs, b, computeLock, nil, func(matchID int64) {
 		importFollowUp(ctx, st, matchID)
 	})
@@ -71,13 +66,10 @@ func importWith(st *store.Store, path string) int {
 		return 1
 	}
 	jobID := ids[0]
-	go func() {
-		<-ctx.Done()
-		stop() // the next Ctrl-C has the default action and ends the process at once
-		if err := imp.Cancel(jobID); err != nil {
-			log.Printf("import: cancel: %v", err)
-		}
-	}()
+	// sig is the interrupt; it is set to nil once it is handled, so the loop
+	// does not wake on a closed channel again. The cancel runs here, not in a
+	// goroutine, so it never runs after the library has closed.
+	sig := ctx.Done()
 
 	for {
 		job, err := importJob(st, jobID)
@@ -98,8 +90,12 @@ func importWith(st *store.Store, path string) int {
 			return 1
 		}
 		select {
-		case <-ctx.Done():
-			// The cancel goroutine marks the job; keep polling until it lands.
+		case <-sig:
+			sig = nil
+			stop() // the next Ctrl-C has the default action and ends the process at once
+			if err := imp.Cancel(jobID); err != nil {
+				log.Printf("import: cancel: %v", err)
+			}
 		case <-time.After(200 * time.Millisecond):
 		}
 	}

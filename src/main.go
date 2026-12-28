@@ -292,9 +292,10 @@ func main() {
 	defer func() { _ = st.Close() }()
 	// Extraction writes its database payload (map packs, zones, weapon stats,
 	// equipment prices) itself, after each run is promoted (extractdb.go).
-	// The live analysis fingerprints under the stored rules: an upgrade that
-	// moved a derivation's Version bumps the metrics it reaches (store.PublishFingerprints).
-	if err := analytics.PublishLiveFingerprints(st); err != nil {
+	// The start-up steps every library opener runs (startLibrary): the live
+	// analysis fingerprints and the replay analysis streams, before the window.
+	computeLock := &sync.Mutex{}
+	if err := startLibrary(st, computeLock); err != nil {
 		log.Fatal(err)
 	}
 	// The metric value read gate: a read computes what it asks for that is
@@ -429,7 +430,6 @@ func main() {
 	// [1, budget.MachineTokens()]); hand-wired
 	// into every consumer below (services take dependencies by hand);
 	// every token is acquired BEFORE the compute lock, never after.
-	computeLock := &sync.Mutex{}
 	b := budget.New(parallelWorkPref(kvs))
 	// The heavy-job marker: written and removed as the running set changes,
 	// and removed at a normal quit (heavymarker.go).
@@ -494,11 +494,6 @@ func main() {
 	// Floor scan (internal/floorlearn): confirms the floors players stood on,
 	// in the background. Kicked at start, after each import and reprocess
 	// (AfterImport), and after CS2 data is read (MapPackService.onCS2Read).
-	// Replay analysis streams (SIDECAR-PLAN S5): a match whose stream is stale
-	// under the stored rules is marked pending before Replay can open it.
-	if err := library.ReconcileAnalysisStreams(st, computeLock); err != nil {
-		log.Printf("replay analysis: reconcile: %v", err)
-	}
 	floorSvc := floorlearn.Start(floorOptions(st, b, func() bool { return imp.Busy() || cs2ReadRunning() }))
 	defer floorSvc.Close()
 	floorSvcRef.Store(floorSvc)
