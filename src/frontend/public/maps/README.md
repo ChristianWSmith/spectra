@@ -4,40 +4,38 @@ One directory per map under `frontend/public/maps/<mapName>/`.
 
 **No map art ships with this directory — ever.** Official radar images are
 Valve IP and are never bundled in public releases, and the app ships no
-schematic stand-ins either: when a map's extracted radar isn't found,
-replay and heatmaps fall back to one generic presentation — a plain
-world-coordinate grid with a "map not found" note. Real pixels come from
-the in-app extractor reading the user's own local CS2 install (see
-*Acquisition posture* below).
+schematic stand-ins either. The map picture is the extracted tile pyramid
+(`tiles/<section>/`, see below). When a map has no tiles (not extracted yet,
+or the extraction of its tiles failed), every view shows a plain background in
+the map's frame with the line "No picture for this map.", and the players,
+zones and heat are drawn on it as usual. Real pixels come from the in-app
+extractor reading the user's own local CS2 install (see *Acquisition posture*
+below).
 
 ## Contract
 
 ```
-maps/<mapName>/meta.json     required — numeric metadata only (see schema);
-                             image-less packs are valid (the six bundled
-                             packs ship no radar)
-maps/<mapName>/<radar file>  optional in the schema, never committed here:
-                             any raster/vector image the webview can draw
-                             (png/webp/svg), filename declared in
-                             meta.json — the single radar.png, or one file
-                             PER LAYER for a multi-floor pack
-                             (radar.png + radar_lower.png, declared in
-                             layers[]). Extracted packs serve these from
-                             the app data dir instead. Missing image
-                             → plain grid fallback.
+maps/<mapName>/meta.json          required — numeric metadata only (see schema);
+                                  picture-less packs are valid (the six bundled
+                                  packs ship no tiles)
+maps/<mapName>/tiles/<section>/   optional, never committed here: the map picture
+                                  of one layer (section = the layer's id, default
+                                  "default"): index.json, then <level>/<x>_<y>.webp.
+                                  Extracted packs serve these from the app data dir
+                                  instead. No index.json (or a tiles.unavailable
+                                  mark) → no picture: the plain background.
 ```
 
 ### meta.json
 
 ```json
 {
-  "radar": { "file": "radar.png", "width": 1024, "height": 1024 },
+  "radar": { "width": 1024, "height": 1024 },
   "transform": { "pos_x": -2000.0, "pos_y": 3250.0, "scale": 5.5 },
   "layers": [
     {
       "id": "default",
       "name": "Upper",
-      "file": "radar.png",
       "width": 1024,
       "height": 1024,
       "z_min": -495,
@@ -46,7 +44,6 @@ maps/<mapName>/<radar file>  optional in the schema, never committed here:
     {
       "id": "lower",
       "name": "Lower",
-      "file": "radar_lower.png",
       "width": 1024,
       "height": 1024,
       "z_min": -10000,
@@ -70,26 +67,20 @@ maps/<mapName>/<radar file>  optional in the schema, never committed here:
   `pos_x`/`pos_y` are the world coordinates of the image's top-left corner;
   `scale` is world units per image pixel. Coverage:
   `[pos_x, pos_x + width*scale] × [pos_y - height*scale, pos_y]`.
-- `radar.width`/`height` — the LOGICAL size of the radar image: the
-  image space the `transform` maps world coordinates into (omitted
-  together with `radar` when no image is involved). The file on disk may
-  be larger — the extractor writes radar/layer PNGs at **2×** this size
-  (a Lanczos-3 resample with a light unsharp-mask pass over the
-  1024×1024 source vtex, which has no larger mip) so zoomed-in views
-  stay sharp. Consumers draw the image destination-size from these
-  dims, so a bigger file only adds sampling detail and never shifts
-  world mapping.
+- `radar.width`/`height` — the LOGICAL size of the map picture: the
+  frame the `transform` maps world coordinates into (omitted together
+  with `radar` when there is no picture). The tiles are cut from the
+  same frame, so the picture's detail never shifts world mapping.
 - `layers` — OPTIONAL (absent = the single-layer contract, unchanged from
   before). One entry per radar floor of a multi-floor map, **default
   first** (the extractor's order — the fallback layer for an unknown Z is
   index 0), each drawn as its own side-by-side panel in the replay
   canvas:
-  - `id` — the section name (`default`, `lower`); `name` — the display
-    label drawn over the panel (`Upper`/`Lower`).
-  - `file`/`width`/`height` — that layer's image and its LOGICAL size
-    (the same convention as `radar.width`/`height`; an extracted file is
-    written at 2× this size — `radar.png` for `default`,
-    `radar_<id>.png` for the rest).
+  - `id` — the section name (`default`, `lower`), which names the layer's
+    tiles folder (`tiles/<id>/`); `name` — the display label drawn over the
+    panel (`Upper`/`Lower`).
+  - `width`/`height` — that layer's LOGICAL size (the same convention as
+    `radar.width`/`height`).
   - `z_min`/`z_max` — the world-Z band the layer claims, from the map's
     own `resource/overviews/<map>.txt` `verticalsections` (real extracted
     values). Convention: **half-open `[z_min, z_max)`** — adjacent bands
@@ -119,10 +110,10 @@ layout and behaves exactly as before.
 A **missing** meta.json → the replay view shows a "map not found" note and
 falls back to a blank grid derived from sample extents. A meta.json
 **without** `radar` (every bundled pack — `de_nuke`, `de_mirage`,
-`de_inferno`, `de_dust2`, `de_cache`, `de_anubis` ship transform + bands
-, no pixels) → transform applies, grid + players
-render, no radar pixels; the elevation marks come from the learned floors,
-not from the pack.
+`de_inferno`, `de_dust2`, `de_cache`, `de_anubis` ship transform + bands,
+no tiles) → transform applies, the plain background + players render, with
+the line "No picture for this map."; the elevation marks come from the learned
+floors, not from the pack.
 
 ## Acquisition posture
 
@@ -139,22 +130,17 @@ first-run prompt): it reads
 `panorama/images/overheadmaps/<map>_radar_psd.vtex_c` (plus each
 `<map>_<section>_radar_psd.vtex_c` layer) and
 `resource/overviews/<map>.txt` from the user's own `pak01_dir.vpk` and
-writes packs (meta.json + radar.png [+ layer images]) into the app data dir
+writes packs (meta.json + the tiles of each layer) into the app data dir
 (`internal/mappack`), which the frontend serves at `/api/mappack/` and
 prefers over these bundled metadata copies. Manual extraction into the same
 on-disk layout also works. Nothing is uploaded; extraction runs locally.
 
 **Refreshing an existing installation:** extraction is idempotent —
-Settings → "Extract all CS2 assets" rewrites every pack (new radar/layer
-images, new `layers` metadata) and the icon set from the current game
-files. Extracted radar/layer images are written at **2×** their logical
-size (1024 source → 2048 px file, `radarUpscale` in
-`internal/mappack/extract.go`; meta.json always declares the logical
-1024, so old 1:1 packs and new 2× packs world-map identically). Packs
-extracted before that upscale shipped keep their smaller files — and
-`meta.json` keeps whatever it already declared — until you re-extract
-here. Every extractor-derived key is overwritten with the current game
-files. Elevation marks are not stored in the pack, so a refresh has nothing
+Settings → "Extract all CS2 assets" rewrites every pack (new tiles,
+new `layers` metadata) and the icon set from the current game files.
+Packs extracted before the tiles existed have no picture until you
+re-extract here. Every extractor-derived key is overwritten with the
+current game files. Elevation marks are not stored in the pack, so a refresh has nothing
 to keep for them.
 Without a re-extract, packs extracted before a feature shipped keep their
 old files: optional metadata does not appear on its own.
@@ -164,7 +150,7 @@ old files: optional metadata does not appear on its own.
 1. `mkdir frontend/public/maps/de_yourmap`
 2. Write `meta.json` with `pos_x/pos_y/scale` from the map's
    `resource/overviews/de_yourmap.txt` (or a community mirror — verify, don't
-   trust a single transcription). No image goes here — radar art is never
+   trust a single transcription). No tiles go here — map art is never
    committed.
 3. Smoke-test: import a demo on that map → open its replay → players land in
-   spawns at freezetime end (grid fallback until packs are extracted).
+   spawns at freezetime end (plain background until packs are extracted).
