@@ -20,13 +20,19 @@ import { downloadCanvasPNG } from '../download.js';
 // onRound/onSkipFreeze: this module stays the key OWNER, never the owner
 // of the status area.
 //
-// settle (optional, the renderer's settleSnapshot): resolves to the tick of the frame the
-// canvas shows once that frame's tiles are sharp. The picture is taken then, and the file is
-// named for that same tick, so the two always match. Without it the picture is taken at once.
-export function snapshot(canvas, matchId, tick, onResult, settle) {
-  const ready = settle ? settle() : Promise.resolve(tick);
+// renderer (optional): when the frame on screen is already sharp, its canvas is copied at
+// once (renderer.sharpSnapshot) and saved with the tick it shows. Otherwise the save waits for
+// the first paint whose own tiles are sharp (renderer.settleSnapshot), and takes the canvas then.
+// The file is named for the tick of the picture, so the two always match.
+export function snapshot(canvas, matchId, tick, onResult, renderer) {
+  const sharp = renderer && renderer.sharpSnapshot ? renderer.sharpSnapshot() : null;
+  let ready;
+  if (sharp) ready = Promise.resolve(sharp);
+  else if (renderer && renderer.settleSnapshot) {
+    ready = renderer.settleSnapshot().then((t) => ({ canvas, tick: t }));
+  } else ready = Promise.resolve({ canvas, tick });
   ready
-    .then((t) => downloadCanvasPNG(canvas, `replay-${matchId}-${t ?? tick}.png`))
+    .then(({ canvas: pic, tick: t }) => downloadCanvasPNG(pic, `replay-${matchId}-${t ?? tick}.png`))
     .then(
       () => onResult?.(null),
       (e) => {
@@ -154,7 +160,7 @@ export function attachReplayInput({
         break;
       case 's':
       case 'S':
-        snapshot(canvas, matchId, engine.state.tick, onSnapshotResult, renderer ? () => renderer.settleSnapshot() : null);
+        snapshot(canvas, matchId, engine.state.tick, onSnapshotResult, renderer);
         break;
       default: {
         // Player slots: 1-9 are slots 0-8, 0 is slot 10 (only in a

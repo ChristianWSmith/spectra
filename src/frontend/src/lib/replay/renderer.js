@@ -49,7 +49,7 @@
 // With no transform (missing pack) one is derived from sample extents so
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
-import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady } from '../components/radartiles.js';
+import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady, viewSharp } from '../components/radartiles.js';
 import { tileView } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -1918,7 +1918,8 @@ export function createRenderer(
   // True between prepareFrame and the renderFrame that paints its frame (see prepareFrame).
   let preparedCamera = false;
   let paintedTick = null; // the tick the last paint showed (settleSnapshot)
-  const paintWaiters = []; // settleSnapshot resolvers, run by the next paint
+  let paintedSharp = false; // the last paint had every visible tile of its frame decoded (or failed)
+  const paintWaiters = []; // settleSnapshot resolvers, run by the next paint that is sharp
   // The deadband's hysteresis state: each group eases while true (from RELEASE until STOP) and
   // holds while false. smartMoving = either group is easing, and it is what arms the settle loop.
   let posEasing = false;
@@ -6381,24 +6382,46 @@ export function createRenderer(
         themeScope = prev;
       }
     }
-    // The paint counter settleSnapshot waits on: the tick this paint shows.
+    // What the paint showed: its tick, and whether its own tiles were all sharp (checked here,
+    // at the paint, not before it). A settle resolves only at a sharp paint.
     paintedTick = engine.state.tick;
-    if (paintWaiters.length) for (const fn of paintWaiters.splice(0)) fn(paintedTick);
+    paintedSharp = frameSharp();
+    if (paintedSharp && paintWaiters.length) for (const fn of paintWaiters.splice(0)) fn(paintedTick);
     return drew;
   }
 
-  // settleSnapshot — resolves to the tick of the first paint after the tiles of the
-  // camera as it stands are decoded (or failed). It does not stamp the camera: the paint it
-  // waits for is the live frame's own, so the saved canvas and the tick it resolves to are
-  // one frame, and the smart camera steps only as it does while playing.
+  // frameSharp — every visible tile of every tile panel, at the camera as it stands, is
+  // decoded or has failed for good (its stand-in is what the paint shows).
+  function frameSharp() {
+    const s = cam.fit * cam.zoom;
+    for (const p of panels) {
+      if (!p.tiles || !isCurrentSet(p.tiles)) continue;
+      const view = tileView(panelTileParams(p, tileRect(p, s)));
+      if (view && !viewSharp(p.tiles, view)) return false;
+    }
+    return true;
+  }
+
+  // sharpSnapshot — the canvas as it shows NOW, copied off-screen, with the tick it shows:
+  // available when the last paint was sharp and the frame still is (the normal case, at the
+  // press). Null otherwise: settleSnapshot waits for the first sharp paint.
+  function sharpSnapshot() {
+    if (!paintedSharp || !frameSharp()) return null;
+    const copy = canvas.ownerDocument.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    copy.getContext('2d').drawImage(canvas, 0, 0);
+    return { canvas: copy, tick: paintedTick };
+  }
+
+  // settleSnapshot — resolves to the tick of the first paint whose own tiles are all sharp,
+  // checked at that paint. It does not stamp the camera and does not touch playback; the
+  // canvas is read in the same turn as the resolution, before the next paint.
   function settleSnapshot() {
-    return frameTilesReady().then(
-      () =>
-        new Promise((resolve) => {
-          paintWaiters.push(resolve);
-          requestDraw();
-        }),
-    );
+    return new Promise((resolve) => {
+      paintWaiters.push(resolve);
+      requestDraw();
+    });
   }
 
   // stampCamera(now, st) — the frame's camera: the smart ease's one step, the follow
@@ -6671,6 +6694,7 @@ export function createRenderer(
   return {
     draw,
     settleSnapshot,
+    sharpSnapshot,
     renderFrame,
     prepareFrame,
     requestDraw,

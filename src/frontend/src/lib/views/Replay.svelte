@@ -4078,7 +4078,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   function doSnapshot() {
     if (canvasEl && engine) {
-      snapshot(canvasEl, id, engine.state.tick, onSnapshotResult, renderer ? () => renderer.settleSnapshot() : null);
+      snapshot(canvasEl, id, engine.state.tick, onSnapshotResult, renderer);
     }
   }
 
