@@ -23,9 +23,7 @@ func runExtract(cs2Dir string, maps []string) {
 	if err := data.EnsureDirs(); err != nil {
 		log.Fatal(err)
 	}
-	if cs2Dir == "" {
-		cs2Dir = mappack.FindCS2("")
-	}
+	cs2Dir = cs2DirHeadless(cs2Dir)
 	if cs2Dir == "" {
 		fmt.Fprintln(os.Stderr, "extract: Counter-Strike 2 not found (pass -cs2 <dir>)")
 		os.Exit(1)
@@ -83,7 +81,7 @@ func runExtract(cs2Dir string, maps []string) {
 }
 
 // runRender draws the high-res renders of the maps (-render) at the resolution detail (-detail, else the
-// stored setting), the same function the CS2 data dialog's Render action runs (mappack.RenderTiles). It
+// stored setting), the same function the CS2 data dialog's Render action runs (runMapRenders). It
 // refuses an unknown map (not read yet) or an unknown resolution before anything is drawn, prints the
 // low-memory warning when a render would be held by free memory, and exits non-zero when a map fails.
 func runRender(cs2Dir string, maps []string, detail string) {
@@ -101,9 +99,7 @@ func runRender(cs2Dir string, maps []string, detail string) {
 		fmt.Fprintf(os.Stderr, "render: unknown resolution %q (use fhd, qhd or uhd4k)\n", detail)
 		os.Exit(2)
 	}
-	if cs2Dir == "" {
-		cs2Dir = mappack.FindCS2("")
-	}
+	cs2Dir = cs2DirHeadless(cs2Dir)
 	if cs2Dir == "" {
 		fmt.Fprintln(os.Stderr, "render: Counter-Strike 2 not found (pass -cs2 <dir>)")
 		os.Exit(1)
@@ -125,11 +121,8 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	mappack.RecoverRenderRootIfIdle(data.MapRendersDir())
 	fmt.Printf("render: CS2 install %s\n", cs2Dir)
 	fmt.Printf("render: maps %s at %s\n", strings.Join(maps, " "), detail)
-	restoreGC := tuneExtractionGC() // as the app's own renders (RenderMaps)
-	failed := mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, mappack.TileDetailUpp(detail),
-		mappack.WithBudget(b),
-	)
-	restoreGC()
+	// The same function the app's Render action runs (RenderMaps): its GC setting and render root.
+	failed := runMapRenders(cs2Dir, maps, detail, b)
 	if len(failed) > 0 {
 		fmt.Fprintf(os.Stderr, "render: %s\n", renderFailureText(failed))
 		os.Exit(1)

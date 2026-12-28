@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
@@ -81,17 +82,14 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 	if run == nil {
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
-	upp := mappack.TileDetailUpp(s.TileDetail())
 	var failed []mappack.RenderFailure
 	func() {
 		defer s.endRun(run)
 		s.holdImports(run)
 		run.endWait()
-		defer tuneExtractionGC()()
 		n := len(maps)
 		run.family(assetFamilyMapPacks, assetStageExtract, 0, n)
-		failed = mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, upp,
-			mappack.WithBudget(s.budget),
+		failed = runMapRenders(cs2Dir, maps, s.TileDetail(), s.budget,
 			mappack.WithMapEvents(run.mapEvent),
 			mappack.WithPartProgress(func(done, total int) {
 				run.family(assetFamilyMapPacks, assetStagePart, done, total)
@@ -103,6 +101,18 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 		out.Error = renderFailureText(failed)
 	}
 	return out
+}
+
+// runMapRenders draws the high-res renders of maps into the render root (mappack.RenderTiles) at the
+// resolution detail (a key of the export dialog). It is the one path both the app's Render action
+// (MapPackService.RenderMaps) and the command line's -render (runRender) take, so their settings cannot
+// drift apart: the extraction garbage collector setting (tuneExtractionGC) and the render root are set
+// here and nowhere else. b is the work-token budget (nil = unbudgeted); opts are the caller's own
+// reporting (events, progress). The caller owns its run, lock, printing and exit codes.
+func runMapRenders(cs2Dir string, maps []string, detail string, b *budget.Budget, opts ...mappack.ExtractOption) []mappack.RenderFailure {
+	defer tuneExtractionGC()()
+	all := append([]mappack.ExtractOption{mappack.WithBudget(b)}, opts...)
+	return mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, mappack.TileDetailUpp(detail), all...)
 }
 
 // renderFailureText is the outcome a user reads after a render in which maps failed: one map is its own
