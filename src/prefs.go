@@ -31,13 +31,13 @@ const (
 	// disk) does not hold, and the maps turned off that it does. Both are
 	// string lists; a map at its default state has no entry. Written through
 	// MapPackService.SetMapSelected, read at every extraction (mapselection.go).
-	prefsMapsOnKey = "mappack_maps_on"
+	prefsMapsOnKey  = "mappack_maps_on"
+	prefsMapsOffKey = "mappack_maps_off"
 
 	// prefsMapTileDetailKey is the detail the radar tiles of every map are drawn in: one of the export
 	// resolution keys (fhd, qhd, uhd4k, uhd8k). Written by MapPackService.SetTileDetail; read by
 	// mapTileDetailPref. Unset or unknown reads as mappack.TileDetailDefault.
 	prefsMapTileDetailKey = "map_tile_detail"
-	prefsMapsOffKey       = "mappack_maps_off"
 
 	// The knife/warmup display pref (show knife + warmup rounds in the
 	// round lists) is RETIRED: the extractor discards knife/warmup
