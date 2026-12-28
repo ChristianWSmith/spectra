@@ -31,6 +31,9 @@ import {
   isExportDestination,
   bitrateMbps,
   MAP_DETAIL_KEYS,
+  MAP_PICTURE_KEYS,
+  MAP_PICTURE_DEFAULT,
+  mapPictureKey,
   EXPORT_RESOLUTION_LABEL_KEYS,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.mp4.js';
@@ -549,4 +552,11 @@ test('the map detail keys are the export steps at least Full HD wide, with the e
   assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k', 'uhd8k']);
   for (const key of MAP_DETAIL_KEYS) assert.ok(EXPORT_RESOLUTION_LABEL_KEYS[key], `label of ${key}`);
   assert.equal(EXPORT_RESOLUTION_LABEL_KEYS.uhd8k, 'resolutionUhd8k');
+});
+
+test('the map picture: the game radar first and the default, then the drawn detail steps; unknown reads as the default', () => {
+  assert.deepEqual(MAP_PICTURE_KEYS, ['radar', 'fhd', 'qhd', 'uhd4k', 'uhd8k']);
+  assert.equal(MAP_PICTURE_DEFAULT, 'radar');
+  for (const key of MAP_PICTURE_KEYS) assert.equal(mapPictureKey(key), key);
+  for (const bad of [undefined, null, '', 'hd', 'sd', 'FHD', 7]) assert.equal(mapPictureKey(bad), 'radar', String(bad));
 });

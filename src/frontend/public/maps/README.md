@@ -5,8 +5,10 @@ One directory per map under `frontend/public/maps/<mapName>/`.
 **No map art ships with this directory — ever.** Official radar images are
 Valve IP and are never bundled in public releases, and the app ships no
 schematic stand-ins either. The map picture is the extracted tile pyramid
-(`tiles/<section>/`, see below). When a map has no tiles (not extracted yet,
-or the extraction of its tiles failed), every view shows a plain background in
+(`tiles/<section>/`, see below). By default the picture is the game's own
+radar image, enlarged and cut into those tiles; the CS2 data window's *Map
+picture* setting can draw the map from the game's 3D data instead. When a map
+has no tiles (not extracted yet, or the extraction of its tiles failed), every view shows a plain background in
 the map's frame with the line "No picture for this map.", and the players,
 zones and heat are drawn on it as usual. Real pixels come from the in-app
 extractor reading the user's own local CS2 install (see *Acquisition posture*

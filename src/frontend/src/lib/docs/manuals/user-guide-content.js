@@ -51,9 +51,12 @@ ship with Spectra.
 - **Retry** appears only when Spectra could not check your install. It runs the check again.
 - Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps: N selected** button here or in the
   CS2 data window (**Settings → CS2 data → Open CS2 data**) to turn other maps on or off. A map you turn off keeps its data but stops being refreshed.
-- **Map detail** in the same window sets how finely the maps are drawn: FHD (the default), QHD, 4K UHD or 8K UHD. Pick the
-  resolution you export videos in. More detail takes longer and more disk space. A new choice applies to the next read;
-  **Redraw maps** draws the maps you already have again. If a redraw fails, the map keeps its old picture.
+- **Map picture** in the same window sets the picture of each map. **Game radar** (the default) uses the game's own radar
+  image, enlarged. It is quick to read. **Drawn by Spectra** draws each map from the game's 3D data instead. The drawn map is
+  sharper when you zoom in. It takes about one to three minutes per map and needs up to 4 GB of free memory. Pick the
+  resolution you export videos in: more detail takes longer and uses more disk space. Choosing a picture starts no work.
+  **Update maps** appears when some maps still show another picture, and makes those pictures again. If an update fails,
+  the map keeps the picture it had.
 - Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
   by itself after a Spectra update, when some map data was read by an older version of Spectra; **Read CS2 data**
   brings it up to date and closes the screen.
@@ -454,7 +457,7 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 
 **Export video** sits beside **Snapshot** in the transport. It renders the chosen part of the replay to an MP4 file (H.264 video, AAC audio). Spectra draws each frame itself, so the file does not depend on what your screen shows while it plays. The popup asks for its own settings. They start from the loop range, or from the whole round when no loop is set, and they do not copy your live replay settings.
 
-- **Resolution** is SD (720x480), HD (1280x720), FHD (1920x1080), QHD (2560x1440), 4K UHD (3840x2160) or 8K UHD (7680x4320), and **Frame rate** is 30, 60 or 90 frames per second. The default is FHD at 60. At 1080p and larger, the same moment has the same framing with more detail. If the map was drawn in less detail than the chosen resolution, a note says it may look soft when zoomed in; change **Map detail** in the CS2 data window (**Settings → CS2 data → Open CS2 data**).
+- **Resolution** is SD (720x480), HD (1280x720), FHD (1920x1080), QHD (2560x1440), 4K UHD (3840x2160) or 8K UHD (7680x4320), and **Frame rate** is 30, 60 or 90 frames per second. The default is FHD at 60. At 1080p and larger, the same moment has the same framing with more detail. If the map is drawn in less detail than the chosen resolution, a note says it may look soft when zoomed in; change **Map picture** in the CS2 data window (**Settings → CS2 data → Open CS2 data**).
 - **Bitrate** is Low (half), Standard or High (double), with the resulting video rate shown beside each. It sets the target size of the video stream: more bits mean more detail and a larger file. Standard is the default, and it does not change how the encoder works.
 - **Encoder quality** is Best or Faster. Best takes longer to make the file and keeps more detail; Faster finishes sooner with less detail, at the same bitrate. Best is the default.
 - **Interval** is a start and an end tick. The loop range fills them when one is set; otherwise the round does.

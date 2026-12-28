@@ -138,7 +138,7 @@
   // probe reads the four kinds and the pack staleness from the Go status and
   // updates the screen's state. It returns the status (null when the probe
   // rejected, after setting the not-found variant with Retry).
-  // The maps drawn in another detail than the chosen one: the Redraw maps offer lists them.
+  // The maps showing another picture than the chosen one: the Update maps offer lists them.
   let toRedraw = $state([]);
   async function loadRedraw() {
     toRedraw = (await mapsToRedraw().catch(() => [])) || [];
@@ -281,7 +281,7 @@
     }
   }
 
-  // Redraw maps: the maps drawn in another detail are drawn again in the chosen one. It is asked for
+  // Update maps: the maps showing another picture are made again in the chosen one. It is asked for
   // the same low-memory question as a read, and it locks the dialog like a read (the run is the read's).
   async function redraw() {
     const dir = pickedDir || (status && status.path) || '';

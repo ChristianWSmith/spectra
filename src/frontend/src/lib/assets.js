@@ -112,7 +112,7 @@ export function runDetail(snap) {
   return S.common.mapPackExtracting;
 }
 
-// redrawAllMaps runs the Redraw maps action: the same run listing as a read (the rows, the label, the
+// redrawAllMaps runs the Update maps action: the same run listing as a read (the rows, the label, the
 // progress of the work pill), then the cached radar tiles are dropped so the maps show the new ones.
 // Resolves to the run's error text ('' on success); a failed map keeps its old tiles (Go).
 export async function redrawAllMaps({ dir = '', onProgress = () => {} } = {}) {

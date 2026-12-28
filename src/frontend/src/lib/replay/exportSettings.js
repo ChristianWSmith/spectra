@@ -80,6 +80,16 @@ export const EXPORT_RESOLUTION_LABEL_KEYS = Object.freeze({
 export const MAP_DETAIL_KEYS = Object.freeze(
   Object.keys(EXPORT_RESOLUTIONS).filter((k) => EXPORT_RESOLUTIONS[k].width >= EXPORT_RESOLUTIONS.fhd.width),
 );
+// The map picture: the game's own radar image (upscaled, the default: 'radar'), or a picture Spectra draws
+// in one of MAP_DETAIL_KEYS. The one list both the dialog's selector and its readers use. Unset and unknown
+// values read as the default.
+export const MAP_PICTURE_RADAR = 'radar';
+export const MAP_PICTURE_DEFAULT = MAP_PICTURE_RADAR;
+export const MAP_PICTURE_KEYS = Object.freeze([MAP_PICTURE_RADAR, ...MAP_DETAIL_KEYS]);
+// mapPictureKey(key) → the key when it is a map picture, else the default.
+export function mapPictureKey(key) {
+  return MAP_PICTURE_KEYS.includes(key) ? key : MAP_PICTURE_DEFAULT;
+}
 export const EXPORT_FPS = Object.freeze([30, 60, 90]);
 export const EXPORT_FPS_DEFAULT = 60;
 // The output container. 'mp4' (H.264 + AAC, written by exportMuxerMp4.js) is the
