@@ -47,6 +47,45 @@ func TestMapsToRedrawListsOnlyTheOtherDetail(t *testing.T) {
 	}
 }
 
+// TestMapsToRedrawSwitchesKinds pins the kinds both ways: the game's radar tiles are listed for a drawn
+// detail and a drawn map for the radar detail, and a radar map at the radar detail is not listed.
+func TestMapsToRedrawSwitchesKinds(t *testing.T) {
+	prevDataHome := xdg.DataHome
+	xdg.DataHome = t.TempDir()
+	t.Cleanup(func() { xdg.DataHome = prevDataHome })
+	s := &MapPackService{kvs: kvstore.New()}
+	writeTileIndex(t, filepath.Join(data.MapsDir(), "de_drawn"), mappack.TileDetailUpp("fhd"))
+	writeRadarIndex(t, filepath.Join(data.MapsDir(), "de_radar"), 0.875)
+	if err := s.SetTileDetail("radar"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.MapsToRedraw(); !reflect.DeepEqual(got, []string{"de_drawn"}) {
+		t.Errorf("radar detail: MapsToRedraw = %v, want [de_drawn]", got)
+	}
+	if err := s.SetTileDetail("fhd"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.MapsToRedraw(); !reflect.DeepEqual(got, []string{"de_radar"}) {
+		t.Errorf("fhd detail: MapsToRedraw = %v, want [de_radar]", got)
+	}
+	if note := s.TileDetailNote("de_radar", "uhd8k"); note != "" {
+		t.Errorf("a radar map gets the note %q", note)
+	}
+}
+
+// writeRadarIndex makes a map folder with one section of the game's radar tiles at upp.
+func writeRadarIndex(t *testing.T, mapDir string, upp float64) {
+	t.Helper()
+	sec := filepath.Join(mapDir, "tiles", "default")
+	if err := os.MkdirAll(sec, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte(`{"tile":512,"upp":` + strconv.FormatFloat(upp, 'f', -1, 64) + `,"width":8192,"height":8192,"levels":1,"have":[[]],"source":"radar"}`)
+	if err := os.WriteFile(filepath.Join(sec, "index.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // writeTileIndex makes a map folder with one section whose index names upp.
 func writeTileIndex(t *testing.T, mapDir string, upp float64) {
 	t.Helper()
