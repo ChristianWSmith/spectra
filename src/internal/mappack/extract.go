@@ -491,10 +491,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	runJobs(poolSize(), len(jobs), func(i int) {
 		job := jobs[i]
 		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
-		// one HEAVY token per map job (budget.AcquireHeavy), held for the
-		// whole pack write AND the map's render geometry and tiles.
-		// Its memory growth is serialized (one job growing at a time, reported
-		// by doneGrowing); the release is deferred so a panic gives both back.
+		// one ordinary token per map job (takeMapToken), held for the whole
+		// pack write AND the map's render geometry and radar tiles. The
+		// release is deferred so a panic gives it back.
 		// Plain blocking acquire: extraction has no cancellation. nil budget
 		// (no WithBudget) = no-op, unchanged.
 		release := cfg.takeMapToken(job.mapName)

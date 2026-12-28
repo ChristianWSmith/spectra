@@ -28,7 +28,9 @@ import (
 // FirstJobReserve is the reserve of a heavy kind that has no measurement
 // yet: a general constant, not a value per map. 4 GiB is the highest peak of
 // the whole process over all supported maps at the default map detail, each
-// drawn alone (2026-12-28: 1.8 to 4.0 GiB, the highest on de_train).
+// drawn alone (2026-12-28: 1.8 to 4.0 GiB, the highest on de_train). It also
+// covers the growth of the ordinary jobs measured that day: a demo import
+// 0.9 to 2.2 GiB, a read of seven maps 1.9, a visibility rebuild 1.6.
 const FirstJobReserve int64 = 4 << 30
 
 // heavySampleEvery is the default cadence of the growth sampling.
