@@ -610,12 +610,8 @@ func tileWaterColour(v map[string][]float64) [3]float32 {
 	return [3]float32{float32(base[0] * .8), float32(base[1] * .8), float32(base[2] * .8)}
 }
 
-// tableSet is the material table of the base with the textures left to the scene (see tileSet).
-func (b *tileBase) tableSet(used []bool, most int) *tileSet {
-	return b.tableSetBad(used, most, nil)
-}
-
-// tableSetBad is tableSet with the textures in bad missing (see tileRetry).
+// tableSetBad is the material table of the base with the textures left to the scene (see tileSet),
+// with the textures in bad missing (see tileRetry).
 func (b *tileBase) tableSetBad(used []bool, most int, bad map[tileTexKey]bool) *tileSet {
 	return tileMaterialSet(b.v, b.Mats, b.Holes, b.Clear, used, most, bad)
 }
