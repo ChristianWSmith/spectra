@@ -675,6 +675,19 @@ export function forgetFailedTiles() {
   }
 }
 
+// viewSharp: every visible tile of the view is decoded, or failed for good (its stand-in is
+// what a draw shows). The check a settle makes after its paint.
+export function viewSharp(set, view) {
+  if (!set || set.gen !== generation) return true;
+  const g = geometry(set, view);
+  if (!g) return true;
+  for (const t of visibleTiles(set, g)) {
+    const url = tileURL(set, g.level, t.key);
+    if (!decoded.has(url) && !failed.has(url) && !set.gone.has(url)) return false;
+  }
+  return true;
+}
+
 // onTilesChanged subscribes fn to "new tiles arrived" (a tile decoded). Calls
 // are coalesced: one call per turn of the event loop, however many tiles
 // arrived. Returns the unsubscribe function.

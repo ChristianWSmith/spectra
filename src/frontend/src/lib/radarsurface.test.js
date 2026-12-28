@@ -196,7 +196,7 @@ test('settleSurfaceTiles resolves only after a paint with the late tile', async 
   const drawn = [];
   const ctx = { calls: [], drawImage(img) { this.calls.push(img.url); } };
   let settled = false;
-  const done = settleSurfaceTiles(set, params(), () => {
+  const done = settleSurfaceTiles(set, () => params(), () => {
     drawn.push(drawSurfaceTiles(ctx, set, params()));
   }).then(() => {
     settled = true;
@@ -207,5 +207,35 @@ test('settleSurfaceTiles resolves only after a paint with the late tile', async 
   await done;
   assert.equal(drawn.length, 1, 'one paint, after the tile decoded');
   assert.deepEqual(ctx.calls, [`${BASE}/tiles/default/3/0_0.webp`], 'the paint draws the sharp tile');
+  globalThis.fetch = realFetch;
+});
+
+test('settleSurfaceTiles checks the painted view: a pan that needs new tiles is waited for again', async () => {
+  reset();
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const held = new Map();
+  setTileImageLoader((url) => new Promise((res) => held.set(url, () => res({ url, width: TILE, height: TILE }))));
+  const set = await loadTileSet(BASE, 'default');
+  let shift = 0; // the view moves after the first paint, to tiles not yet asked for
+  const paramsOf = () => params({ bw: 512, bh: 512, z: 2, tx: -shift }); // a 512 window at zoom 2: tiles 0 first
+  const ctx = { calls: [], drawImage(img) { this.calls.push(img.url); } };
+  let passes = 0;
+  const done = settleSurfaceTiles(set, paramsOf, () => {
+    passes += 1;
+    drawSurfaceTiles(ctx, set, paramsOf());
+    if (passes === 1) shift = 512; // the window moves to tiles 1, not loaded yet
+  });
+  let settled = false;
+  done.then(() => {
+    settled = true;
+  });
+  for (let i = 0; i < 10 && !settled; i++) {
+    for (const [, go] of [...held]) go();
+    held.clear();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  await done;
+  assert.equal(settled, true);
+  assert.ok(passes >= 2, 'the moved view was waited for and painted again');
   globalThis.fetch = realFetch;
 });
