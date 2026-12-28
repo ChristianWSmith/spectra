@@ -85,6 +85,27 @@ type Work struct {
 	ortho              orthodraw.Scratch // Light and Shrink of the blocks
 }
 
+// dropShot gives back the buffers of a shot that the shot does not keep: the cell of every pixel, the
+// scratch of the fill and the floor. The shot's own arrays (frame, Dist, Over, Inside, Near) stay.
+func (wk *Work) dropShot() {
+	wk.base, wk.hole, wk.ground, wk.onFloor = nil, nil, nil, nil
+	wk.cellX, wk.mx, wk.tall = nil, nil, nil
+}
+
+// dropBlur gives back the full-size buffers of groundBlur (the grey picture and the colour channel
+// being resized); the small ones it returns stay.
+func (wk *Work) dropBlur() {
+	wk.gray, wk.gsrc = nil, nil
+}
+
+// dropApply gives back the scratch of Apply: the pieces, the soft mask, the labels and the masks that
+// are not part of its Edge (Shown, Cap and Thing stay).
+func (wk *Work) dropApply() {
+	wk.soft, wk.piece, wk.lab = nil, nil, nil
+	wk.thing, wk.out, wk.notShown, wk.slit = nil, nil, nil, nil
+	wk.rowA, wk.edgeMx = nil, nil
+}
+
 // fit returns s with length n, reusing its memory when it has room. The contents are not cleared.
 func fit[T any](s []T, n int) []T {
 	if cap(s) < n {

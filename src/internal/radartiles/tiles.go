@@ -140,11 +140,14 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 	lv := &Level{In: in, W: w, H: h2, S: sc, Work: wk}
 	q := lv.Shoot(full, decideK, nil)
 	sc.ReleaseView() // the whole-map setups are not kept: every block builds its own
+	wk.dropShot()
 	s := in.Scale
 	dec := Decide(q, pc, things, gaps, s/decideK, decideK)
 	seen := groundColours(q)
+	wk.dropBlur()
 	edge := Apply(q, pc, dec, full, decideK, s/decideK)
 	dec.Gap = slices.Clone(edge.Slit) // the plan of the small gaps, for the blocks' edges
+	wk.dropApply()
 	top := float32(math.Inf(-1))
 	for i := range edge.Shown {
 		if edge.Shown[i] && !edge.Cap[i] && q.Z[i] > top {
