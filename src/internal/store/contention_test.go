@@ -15,6 +15,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -132,6 +133,7 @@ func TestContentionProbe(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	seedProbeMap(t, st, "de_cache") // the import refuses a map without extracted data
 
 	// The golden demo through the real importer, with the sight-line
 	// geometry stubbed to empty walls (the same seam the sidecar route
@@ -418,4 +420,25 @@ func probePercentile(sorted []time.Duration, p float64) time.Duration {
 		i = len(sorted)
 	}
 	return sorted[i-1]
+}
+
+// seedProbeMap makes a map count as extracted for the import gate (library's mapDataExtracted): its
+// pack row, its radar image and its render geometry, in the test's own data folder.
+func seedProbeMap(t *testing.T, st *store.Store, name string) {
+	t.Helper()
+	pack := models.MapPack{Map: name, Radar: "{}", Sites: "{}", Spawns: "{}", Source: "{}"}
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{Packs: []store.MapPackWrite{{Pack: pack}}}); err != nil {
+		t.Fatalf("seed map pack: %v", err)
+	}
+	for _, f := range []string{
+		filepath.Join(data.MapsDir(), name, "radar.png"),
+		filepath.Join(data.RenderGeometryDir(), name+".render"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatalf("seed map data: %v", err)
+		}
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatalf("seed map data: %v", err)
+		}
+	}
 }
