@@ -178,14 +178,13 @@
   // runOpensCS2Screen): an export or an import from the Settings card never opens or changes it.
   function applyRun(snap) {
     const wasActive = !!goRun?.active;
-    const seenKind = snap?.kind === 'read' || snap?.kind === 'render';
     goRun = snap;
     // The clock is the Go work start (workStarted): a wait for running
     // imports is not counted in the time left, and it is 0 until the wait ends.
     if (snap?.active) {
       startedAt = snap.workStarted || 0;
       // A read or render seen while the screen is open is the one a finished view may follow.
-      if (active && seenKind) watchedRun = true;
+      if (active && runOpensCS2Screen(snap)) watchedRun = true;
       if (runOpensCS2Screen(snap)) active = true;
     } else {
       startedAt = 0;

@@ -274,16 +274,18 @@ func (r *assetRun) family(family, stage string, done, total int) {
 func (r *assetRun) settle(steps map[string]extractStep, promoteErr string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for name, id := range map[string]string{stepNameIcons: runKindIcons, stepNameSounds: runKindSounds, stepNameWeapons: runKindWeapons} {
+	// The backstop for a step that never reported its end (stepEnded): the rows in run order, and a row
+	// that has already ended keeps its state (finishRow).
+	for _, name := range cs2ExtractOrder {
+		id, ok := stepRowID(name)
+		if !ok {
+			continue
+		}
 		st, ran := steps[name]
 		if !ran || st.Skipped {
 			continue
 		}
-		if len(st.Errors) > 0 {
-			r.finishRow(id, st.Errors[0])
-		} else {
-			r.finishRow(id, "")
-		}
+		r.endStepRowLocked(id, st)
 	}
 	if promoteErr != "" {
 		r.finishRow(runKindPromote, promoteErr)
@@ -312,9 +314,44 @@ func (r *assetRun) setRunning(id, step string) {
 }
 
 // finishRow ends a row: failed when errMsg is set, else done.
+// stepRowID is the row of an icons, sounds or weapons step.
+func stepRowID(step string) (string, bool) {
+	switch step {
+	case stepNameIcons:
+		return runKindIcons, true
+	case stepNameSounds:
+		return runKindSounds, true
+	case stepNameWeapons:
+		return runKindWeapons, true
+	}
+	return "", false
+}
+
+// stepEnded ends a step's row as the step returns (runCS2ExtractionEnding). A skipped step has no row
+// state to end here, and a row that has ended already is left as it is.
+func (r *assetRun) stepEnded(st extractStep) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id, ok := stepRowID(st.Name)
+	if !ok || st.Skipped {
+		return
+	}
+	r.endStepRowLocked(id, st)
+	r.notifyLocked(true)
+}
+
+// endStepRowLocked ends the row of a step with its error, if any. Caller holds mu.
+func (r *assetRun) endStepRowLocked(id string, st extractStep) {
+	if len(st.Errors) > 0 {
+		r.finishRow(id, st.Errors[0])
+		return
+	}
+	r.finishRow(id, "")
+}
+
 func (r *assetRun) finishRow(id, errMsg string) {
 	it := r.byID[id]
-	if it == nil {
+	if it == nil || it.State == runDone || it.State == runFailed {
 		return
 	}
 	r.stateChanged = true

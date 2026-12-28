@@ -197,7 +197,9 @@ func (s *MapPackService) beginRun(app *application.App) (*assetRun, string) {
 	return s.beginRunKind(app, assetKindRead)
 }
 
-// beginRunKind is beginRun for a read (mapsOnly false) or a map redraw (mapsOnly true, its rows are the maps).
+// beginRunKind starts a run of kind (assetKindRead, assetKindRender, assetKindImport or assetKindExport) and
+// stamps it on every snapshot. A read has the step rows (icons, sounds, weapons, install) and its map rows.
+// The other kinds are map-only runs: they carry map rows, or none, and no step rows (newAssetRunKind).
 func (s *MapPackService) beginRunKind(app *application.App, kind string) (*assetRun, string) {
 	s.runMu.Lock()
 	if s.run != nil {
@@ -475,7 +477,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		if steps := s.extractSteps; steps != nil {
 			rep = steps(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		} else {
-			rep = runCS2Extraction(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
+			rep = runCS2ExtractionEnding(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent, run.stepEnded)
 		}
 		// The report settles the rows the progress payloads cannot: a step that
 		// failed, a step that ran clean, and a failed install.

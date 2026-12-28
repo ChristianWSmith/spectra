@@ -135,7 +135,18 @@ func (r extractReport) Failed(name string) bool {
 // a failed promote, writes nothing to the database and leaves the previous
 // data untouched.
 func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), opts ...mappack.ExtractOption) extractReport {
+	return runCS2ExtractionEnding(cs2Dir, sel, progress, b, st, swap, events, nil, opts...)
+}
+
+// runCS2ExtractionEnding is runCS2Extraction with ended: called with each icons, sounds and weapons step
+// as that step returns (its error in Errors), so the run's row ends at the moment the step really ends.
+func runCS2ExtractionEnding(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), ended func(extractStep), opts ...mappack.ExtractOption) extractReport {
 	defer tuneExtractionGC()()
+	stepEnded := func(s extractStep) {
+		if ended != nil {
+			ended(s)
+		}
+	}
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
 			return nil
@@ -159,13 +170,16 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	events = withGeometryHashes(hashes, run.staged.Render, events)
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
 		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch, events, opts...)
-	rep.Steps = append(rep.Steps,
-		packs,
-		render,
-		stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b)),
-		stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b)),
-		stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch),
-	)
+	rep.Steps = append(rep.Steps, packs, render)
+	icons := stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b))
+	stepEnded(icons)
+	rep.Steps = append(rep.Steps, icons)
+	sounds := stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b))
+	stepEnded(sounds)
+	rep.Steps = append(rep.Steps, sounds)
+	weapons := stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch)
+	stepEnded(weapons)
+	rep.Steps = append(rep.Steps, weapons)
 	if rep.anyFailed() {
 		return rep
 	}

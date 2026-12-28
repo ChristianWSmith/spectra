@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
@@ -427,5 +429,94 @@ func TestOverallBarStaysShortOfFullUntilTheInstallEnds(t *testing.T) {
 	r.family(assetFamilyPromote, assetStagePromote, 4, 4)
 	if last := r.snapshot(); last.Fraction != 1 {
 		t.Fatalf("bar = %v after the install, want 1", last.Fraction)
+	}
+}
+
+// runStepsThroughEnding drives the real read sequence (runCS2ExtractionEnding) into a run and returns it.
+// failIcons makes the icons step return an error; inSounds runs inside the sounds step (after icons has
+// returned, before sounds ends).
+func runStepsThroughEnding(t *testing.T, f runFixture, failIcons bool, inSounds func(r *assetRun)) *assetRun {
+	t.Helper()
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	installRunFixture(t, f)
+	if failIcons {
+		prevIcons := extractIcons
+		extractIcons = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
+			return nil, nil, fmt.Errorf("icons: boom")
+		}
+		t.Cleanup(func() { extractIcons = prevIcons })
+	}
+	r := newAssetRunKind(nil, false)
+	if inSounds != nil {
+		prev := extractSounds
+		extractSounds = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
+			inSounds(r)
+			return prev(cs2Dir, outDir, opts...)
+		}
+		t.Cleanup(func() { extractSounds = prev })
+	}
+	st := openGateStore(t)
+	progress := func(family, stage string, done, total int) { r.family(family, stage, done, total) }
+	rep := runCS2ExtractionEnding("/fake/cs2", runSelection, progress, nil, st, nil, r.mapEvent, r.stepEnded)
+	steps := map[string]extractStep{}
+	for _, s := range rep.Steps {
+		steps[s.Name] = s
+	}
+	r.settle(steps, rep.PromoteError)
+	return r
+}
+
+// doneRowIDs lists the ended rows in the order they ended (the snapshot's order for done rows).
+func doneRowIDs(r *assetRun) []string {
+	var ids []string
+	for _, it := range r.snapshot().Items {
+		if it.State == runDone || it.State == runFailed {
+			ids = append(ids, it.ID)
+		}
+	}
+	return ids
+}
+
+// A finished read's rows end in the order the steps really ended: icons, sounds, weapons, and the install
+// last. (The fixture emits no map events, so the map rows are not in this list.) Icons is done while the sounds step still runs.
+func TestReadRowsEndInStepOrderWithInstallLast(t *testing.T) {
+	var iconsWhileSounds string
+	r := runStepsThroughEnding(t, runFixture{pack: runPack(runMap), weapons: runWeapons()}, false, func(r *assetRun) {
+		if it := r.byID[runKindIcons]; it != nil {
+			iconsWhileSounds = it.State
+		}
+	})
+	if iconsWhileSounds != runDone {
+		t.Errorf("icons while the sounds step runs = %q, want done", iconsWhileSounds)
+	}
+	want := []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote}
+	if got := doneRowIDs(r); !slices.Equal(got, want) {
+		t.Errorf("rows ended in order %v, want %v", got, want)
+	}
+}
+
+// A failed step's row fails when the step returns, and the settle that follows keeps it failed (it is not
+// moved or ended again). A failed read installs nothing.
+func TestFailedStepRowFailsAtOnceAndSettleKeepsIt(t *testing.T) {
+	var iconsWhileSounds string
+	r := runStepsThroughEnding(t, runFixture{pack: runPack(runMap), weapons: runWeapons()}, true, func(r *assetRun) {
+		if it := r.byID[runKindIcons]; it != nil {
+			iconsWhileSounds = it.State
+		}
+	})
+	if iconsWhileSounds != runFailed {
+		t.Errorf("failed icons while sounds runs = %q, want failed at once", iconsWhileSounds)
+	}
+	it := r.byID[runKindIcons]
+	if it.State != runFailed || it.Error == "" {
+		t.Errorf("icons row = %+v, want failed with its error", it)
+	}
+	// The failed read does not install: the other steps still end in order, and the failed icons row
+	// comes first (failed rows sort ahead of done ones) and stays failed after settle.
+	if got, want := doneRowIDs(r), []string{runKindIcons, runKindSounds, runKindWeapons}; !slices.Equal(got, want) {
+		t.Errorf("ended rows = %v, want %v", got, want)
 	}
 }
