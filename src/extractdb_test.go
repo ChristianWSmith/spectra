@@ -46,7 +46,7 @@ func installRunFixture(t *testing.T, f runFixture) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		writeStagingTestFile(t, filepath.Join(dir, "radar.png"), "radar new")
+		writeStagingTestFile(t, filepath.Join(dir, "logo.svg"), "logo new")
 		res := []mappack.ExtractResult{{Map: runMap, Record: f.pack}}
 		geo := mappack.GeometryOutcome{Maps: f.geoMaps, Errors: f.geoErrors}
 		if f.geoMaps == nil {
@@ -150,7 +150,7 @@ func TestRunWritesDatabaseAfterPromote(t *testing.T) {
 	var closingLive string
 	progress := func(family, stage string, done, total int) {
 		if family == assetFamilyPromote && done == 1 {
-			closingLive = readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "radar.png"))
+			closingLive = readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "logo.svg"))
 			p, z, w, pr := dbRowCounts(t, st)
 			closingDB = [4]int{p, z, w, pr}
 		}
@@ -162,7 +162,7 @@ func TestRunWritesDatabaseAfterPromote(t *testing.T) {
 	if !slices.Equal(duringSteps, []int{0}) {
 		t.Errorf("database rows seen during the steps = %v, want none", duringSteps)
 	}
-	if closingLive != "radar new" {
+	if closingLive != "logo new" {
 		t.Errorf("live radar at the closing payload = %q, want the promoted run", closingLive)
 	}
 	if closingDB != [4]int{1, 1, 1, 2} {
@@ -359,7 +359,7 @@ func TestRunDatabaseApplyFailureIsRunError(t *testing.T) {
 	if rep.DBError == "" {
 		t.Fatal("DBError empty, want the database failure reported as a run error")
 	}
-	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "radar.png")); got != "radar new" {
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "logo.svg")); got != "logo new" {
 		t.Errorf("live radar = %q, want the promoted files", got)
 	}
 	if p, z, w, pr := dbRowCounts(t, st); p+z+w+pr != 0 {
