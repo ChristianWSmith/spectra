@@ -163,7 +163,7 @@ type exportWindowHost struct {
 }
 
 // errExportReadRunning is the Open refusal while a CS2 data read runs.
-var errExportReadRunning = errors.New("a CS2 data read is running; wait for it to finish before you export a video")
+var errExportReadRunning = errors.New("Counter-Strike 2 data is being read. Wait until it is done before you export a video")
 
 // Busy reports whether an export window is open or being created: a video
 // export is running, and it reads the map files through the asset routes.
@@ -207,9 +207,6 @@ func (h *exportWindowHost) Open(hash, jobID string) error {
 	if jobID == "" {
 		return errExportWindowJob
 	}
-	if h.readBusy != nil && h.readBusy() {
-		return errExportReadRunning
-	}
 	h.mu.Lock()
 	if _, ok := h.windows[jobID]; ok {
 		h.mu.Unlock()
@@ -219,6 +216,17 @@ func (h *exportWindowHost) Open(hash, jobID string) error {
 	rec := &exportWindowRec{gen: h.gen, trap: newCloseTrap(true)}
 	h.windows[jobID] = rec
 	h.mu.Unlock()
+	// Announce first, then check: the window is registered (Busy sees it), and
+	// only then is the read checked. A read does the mirror image (it claims
+	// the run, then checks Busy), so one of the two always sees the other.
+	if h.readBusy != nil && h.readBusy() {
+		h.mu.Lock()
+		if h.windows[jobID] == rec {
+			delete(h.windows, jobID)
+		}
+		h.mu.Unlock()
+		return errExportReadRunning
+	}
 
 	closeWindow, err := h.create(url, jobID, rec.trap, func() { h.onClosed(jobID, rec.gen) })
 	h.mu.Lock()

@@ -176,28 +176,39 @@ type importGate interface {
 }
 
 // errRunBusy is the outcome error of a second read started while one runs.
-const errRunBusy = "a CS2 data read is already running; it must finish before another one starts"
+const errRunBusy = "Counter-Strike 2 data is already being read. Wait until it is done."
 
 // errExportBusy is the outcome error of a read started while a video export
 // runs: the export reads the map files the read is about to replace.
-const errExportBusy = "a video export is running; wait for it to finish before you read CS2 data"
+const errExportBusy = "A video export is running. Wait until it is done before you read Counter-Strike 2 data."
 
-// beginRun makes a new run the run in progress, unless one already is: the
-// check and the set are one step under runMu, so two starts cannot both win.
-// A refused start returns ok false and touches nothing, not the active run,
-// its import hold or its rows. The run is attached to the emitter after the
-// lock is released, so an emit never runs under runMu.
-func (s *MapPackService) beginRun(app *application.App) (*assetRun, bool) {
+// beginRun makes a new run the run in progress, unless one already is or a
+// video export runs. The check and the set are one step under runMu, so two
+// reads cannot both win. The run claims first and checks the export second;
+// the export registers its window first and checks the read second, so at
+// least one of the two always sees the other. A refused start returns a nil
+// run and the reason, and touches nothing: not the active run, its hold or its
+// rows. The emitter is attached after the export check, so a refused start
+// never shows a run.
+func (s *MapPackService) beginRun(app *application.App) (*assetRun, string) {
 	s.runMu.Lock()
 	if s.run != nil {
 		s.runMu.Unlock()
-		return nil, false
+		return nil, errRunBusy
 	}
 	r := newAssetRun(nil)
 	s.run = r
 	s.runMu.Unlock()
+	if s.exportBusy != nil && s.exportBusy() {
+		s.runMu.Lock()
+		if s.run == r {
+			s.run = nil
+		}
+		s.runMu.Unlock()
+		return nil, errExportBusy
+	}
 	r.attach(assetRunEmitter(app))
-	return r, true
+	return r, ""
 }
 
 // setRun sets (or with nil, clears) the run in progress. Tests use it to
@@ -396,14 +407,11 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// payloads and the map events, emitted as spectra:asset-run and read by
 	// AssetRun for a view opened mid-run.
 	on, off := savedMapDeltas(s.kvs)
-	if s.exportBusy != nil && s.exportBusy() {
-		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: errExportBusy}
-	}
-	// A read already running refuses this one at once: the active run, its
-	// hold and its rows stay as they are.
-	run, ok := s.beginRun(app)
-	if !ok {
-		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: errRunBusy}
+	// A read already running (or an export window open) refuses this one at
+	// once: the active run, its hold and its rows stay as they are.
+	run, refusal := s.beginRun(app)
+	if run == nil {
+		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
 	progressWithRun := func(family, stage string, done, total int) {
 		run.family(family, stage, done, total)

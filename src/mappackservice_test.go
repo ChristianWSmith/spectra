@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -435,5 +437,60 @@ func TestExportWindowBusyWhileAWindowIsOpen(t *testing.T) {
 	h.windows["job"] = &exportWindowRec{}
 	if !h.Busy() {
 		t.Fatal("a host with an open window reports no export running")
+	}
+}
+
+// TestReadAndExportNeverOverlapUnderSimultaneousStarts pins the handshake: a
+// read and a video export that start at the same moment never both run. A read
+// marks itself active while its steps run and checks that no export is active;
+// an export marks itself active once its window is created and checks that no
+// read is active. With the claim-then-check on both sides, at least one of two
+// overlapping starts must see the other and refuse.
+func TestReadAndExportNeverOverlapUnderSimultaneousStarts(t *testing.T) {
+	var readActive, exportActive, overlaps atomic.Int32
+	var s *MapPackService
+	host := &exportWindowHost{windows: map[string]*exportWindowRec{}}
+	s = &MapPackService{exportBusy: host.Busy, extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
+		readActive.Add(1)
+		if exportActive.Load() != 0 {
+			overlaps.Add(1)
+		}
+		time.Sleep(200 * time.Microsecond)
+		readActive.Add(-1)
+		return extractReport{}
+	}}
+	host.readBusy = func() bool { return s.AssetRun() != nil }
+	host.create = func(_, _ string, _ *closeTrap, onClosed func()) (func(), error) {
+		exportActive.Add(1)
+		if readActive.Load() != 0 {
+			overlaps.Add(1)
+		}
+		return func() { exportActive.Add(-1); onClosed() }, nil
+	}
+	var wg sync.WaitGroup
+	var reads, exports atomic.Int32
+	for i := 0; i < 300; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if out := s.extractAll("", nil); out.Error == "" {
+				reads.Add(1)
+			}
+		}()
+		go func(id int) {
+			defer wg.Done()
+			job := fmt.Sprint("job", id)
+			if err := host.Open("#/replay/1?exportwin=1", job); err == nil {
+				exports.Add(1)
+				_ = host.Close(job)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if n := overlaps.Load(); n != 0 {
+		t.Fatalf("%d read/export overlaps (both ran at once)", n)
+	}
+	if reads.Load()+exports.Load() == 0 {
+		t.Fatalf("the test ran no work: reads=%d exports=%d", reads.Load(), exports.Load())
 	}
 }

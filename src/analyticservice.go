@@ -1180,7 +1180,18 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	// the token, and token-before-slot holds either way.
 	stale := make(map[int64]bool)
 	for _, id := range behind {
-		isStale, err := encbuild.Stale(s.st, id, s.encounters)
+		// The probe reads the map's render and door files (through the geometry
+		// cache), so it runs under the compute lock: a video read swaps those
+		// files under the same lock, and the probe takes no work token.
+		var isStale bool
+		var err error
+		if s.computeLock != nil {
+			s.computeLock.Lock()
+		}
+		isStale, err = encbuild.Stale(s.st, id, s.encounters)
+		if s.computeLock != nil {
+			s.computeLock.Unlock()
+		}
 		if err != nil {
 			log.Printf("recompute: probing match %d's encounter build (%v); queueing it as stale", id, err)
 			stale[id] = true
