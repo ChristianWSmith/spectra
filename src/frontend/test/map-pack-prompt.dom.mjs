@@ -955,7 +955,7 @@ crashBox?.querySelector('button').click();
 await sleep();
 check('U: closing removes it and the dialog stays', !document.querySelector('.crash-notice') && open() && globalThis.__crashDismissed === 1);
 
-console.log('V. the map detail selector: saved, disabled while a read runs, a refused save rolls back');
+console.log('V. the map detail selector: saved, hidden while a read runs, a refused save rolls back');
 // Close first, so the next open mounts the selector afresh and it reads the saved detail.
 globalThis.__stub = allPresent();
 await maybePrompt();
@@ -984,10 +984,10 @@ check('V: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetai
 check('V: a change starts no read', globalThis.__vReads === 0, String(globalThis.__vReads));
 emitRun({ active: true, fraction: 0.1, items: [{ id: 'map:de_dust2', kind: 'map', name: 'de_dust2', state: 'running', step: 'pack', fraction: 0.1, done: 0, total: 0 }] });
 await sleep();
-check('V: the selector is disabled while a read runs', detailSel()?.disabled === true);
+check('V: the selector is hidden while a read runs (nothing there can be used)', !detailSel() && !(panel()?.textContent || '').includes('More detail stays sharp'));
 emitRun({ active: false, fraction: 1, items: [] });
 await sleep();
-check('V: and enabled again when it ends', detailSel()?.disabled === false);
+check('V: and shown again when it ends', !!detailSel() && detailSel().disabled === false);
 globalThis.__stub.failSetTileDetail = true;
 detailSel().value = 'uhd8k';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
@@ -1024,7 +1024,9 @@ await sleep();
 buttonNamed('Continue anyway').click();
 await sleep(60);
 check('W2: Continue starts the redraw once', globalThis.__stub.redrawCalls.length === 1);
-check('W2: the button is disabled while it runs', offerBtn()?.disabled === true);
+check('W2: the offer is hidden while it runs', !offerBtn());
+check('W2: the title says Redrawing maps', panel()?.querySelector('.pk-title')?.textContent === 'Redrawing maps', panel()?.querySelector('.pk-title')?.textContent);
+check('W2: the window says it stays open', (panel()?.textContent || '').includes('This window stays open when the redraw is done.') && !(panel()?.textContent || '').includes('closes when it is done'));
 globalThis.__finishRedraw();
 await sleep(80);
 check('W2: the offer goes away after a clean redraw', !offerBtn());

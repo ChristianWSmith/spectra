@@ -8,7 +8,7 @@
   import { MAP_DETAIL_KEYS, EXPORT_RESOLUTION_LABEL_KEYS } from '../replay/exportSettings.js';
   import * as S from '../strings/index.js';
 
-  // disabled: a read is running, so the choice cannot change under it.
+  // disabled: kept for callers. The dialog does not show the choice while a run goes.
   // onchanged: a saved choice, so the maps drawn in another detail can be listed again.
   let { disabled = false, onchanged = () => {} } = $props();
 

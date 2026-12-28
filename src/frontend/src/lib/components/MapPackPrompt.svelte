@@ -55,6 +55,7 @@
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
+  let redrawing = $state(false); // this dialog's run is a redraw of the maps (the dialog stays open)
   let confirm; // the low-memory question (ConfirmDialog), asked before a read starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
@@ -302,6 +303,7 @@
       asking = false;
     }
     busy = true;
+    redrawing = true;
     error = '';
     notes = [];
     run = null;
@@ -312,6 +314,7 @@
     } finally {
       run = null;
       busy = false;
+      redrawing = false;
       void loadRedraw();
     }
   }
@@ -369,12 +372,12 @@
     {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
-    {#if !notFound}
-      <TileDetailChoice disabled={locked} onchanged={loadRedraw} />
+    {#if !notFound && !locked}
+      <TileDetailChoice onchanged={loadRedraw} />
       {#if toRedraw.length > 0}
         <p class="muted pk-fine pk-redraw">
           {S.common.mapDetailRedrawLine}
-          <button type="button" class="btn" disabled={locked || busy} onclick={redraw}>{S.common.mapDetailRedrawButton}</button>
+          <button type="button" class="btn" disabled={busy} onclick={redraw}>{S.common.mapDetailRedrawButton}</button>
         </p>
       {/if}
     {/if}
@@ -388,7 +391,7 @@
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
       <p class="muted pk-fine" role="status">
-        {fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
+        {redrawing ? S.common.cs2RedrawLocked : fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
       </p>
     {/if}
     {#if error}
@@ -403,7 +406,7 @@
   <div class="pk-body">
     <CrashNotice />
     {#if locked}
-      <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
+      <h2 class="pk-title">{redrawing ? S.common.cs2RedrawingTitle : S.common.cs2ReadingTitle}</h2>
     {:else if notFound}
       <h2 class="pk-title">{S.common.mapPackNotFoundTitle}</h2>
     {:else}

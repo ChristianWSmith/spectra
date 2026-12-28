@@ -39,6 +39,8 @@ test('stepText: a map names its step, drawing carries the block count', () => {
   assert.equal(rows.stepText({ step: 'floors' }, t), 'Learning floors');
   assert.equal(rows.stepText({ step: 'planning' }, t), 'Planning the picture');
   assert.equal(rows.stepText({ step: 'drawing', done: 12, total: 43 }, t), 'Drawing tiles, 12 of 43');
+  // a later section's planning reports the drawing with no total: only the step's name
+  assert.equal(rows.stepText({ step: 'drawing', done: 0, total: 0 }, t), 'Drawing tiles');
   assert.equal(rows.stepText({ step: 'promote' }, t), 'Saving the new data');
   assert.equal(rows.stepText({ step: '' }, t), '');
 });
