@@ -1262,7 +1262,7 @@
     <div class="row-between">
       <span class="muted">{S.settings.cs2OpenHint}</span>
       <button class="btn" onclick={(e) => openCS2Setup(e.currentTarget)}>
-        <span class="codicon codicon-folder" aria-hidden="true"></span>
+        <span class="codicon codicon-database" aria-hidden="true"></span>
         {S.common.cs2SetupOpenSettings}
       </button>
     </div>

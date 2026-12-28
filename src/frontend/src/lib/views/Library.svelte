@@ -21,6 +21,7 @@
     onJobDone,
     onLibraryChanged,
     onFilesDropped,
+    onAssetRun,
     onEvent,
     getMatch,
     getRounds,
@@ -110,6 +111,8 @@
   // still shows the job in flight until the post-done read lands (jobview.js). Plain mirrors
   // (livePts, finishedPts) are read by the subscription, which runs inside the mount effect.
   let livePts = new Map();
+  // True while a CS2 data read runs (the Go run state, onAssetRun): drops are ignored.
+  let cs2ReadActive = false;
   let finishedPts = new Map();
   let finishedLive = $state(new Map());
   // First-paint gates for the empty state — the loading ladder's rung 3
@@ -488,8 +491,14 @@
       }),
       // Drop only reaches JS when the pointer is over an element with
       // data-file-drop-target (the drop zone below).
+      // The CS2 data read locks the app (its dialog is up): a drop meanwhile is
+      // ignored, and Go refuses the same import (WindowFilesDropped).
+      onAssetRun((snap) => {
+        cs2ReadActive = !!snap?.active;
+      }),
       onFilesDropped((data) => {
         const files = data && data.files;
+        if (cs2ReadActive) return;
         if (files && files.length) doImportPaths(files);
       }),
     ];

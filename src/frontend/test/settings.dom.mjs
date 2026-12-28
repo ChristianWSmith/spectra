@@ -867,8 +867,8 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
   // the dialog's (no Read or folder button in the card any more).
   const open = byText('Open CS2 data');
   check(
-    'CS2 data: Open CS2 data opens the dialog (codicon-folder)',
-    !!open && !open.disabled && glyph(open, 'folder'),
+    'CS2 data: Open CS2 data opens the dialog (codicon-database)',
+    !!open && !open.disabled && glyph(open, 'database'),
     open ? open.outerHTML.slice(0, 220) : 'missing',
   );
   check(

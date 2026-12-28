@@ -191,6 +191,8 @@
     fromSettings = true;
     error = '';
     notes = [];
+    // The rows of an older run are cleared; a run that is going stays listed.
+    if (!goRun?.active) goRun = null;
     await probe();
     returnFocusTo = returnTo || null;
     active = true;
@@ -302,7 +304,9 @@
     {/if}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
-      <p class="muted pk-fine" role="status">{S.common.cs2SetupLocked}</p>
+      <p class="muted pk-fine" role="status">
+        {fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
+      </p>
     {/if}
     {#if error}
       <ErrorBanner>{error}</ErrorBanner>

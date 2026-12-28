@@ -1,21 +1,32 @@
 <script>
-  // AssetRunList — the one progress list of a CS2 data read, shared by the
-  // first-time dialog and the Settings card. The overall line (count, time
-  // left) sits on top; under it one row per map and per install step: name,
-  // state, the step in words and the row's own progress (StatusChip inline).
-  // Failed rows stay first; the list scrolls past 12 rows at a fixed height.
-  // The rows come from the Go run state (assetRunSnapshot.items); this
-  // component only presents them.
+  // AssetRunList — the one progress list of a CS2 data read. Only the CS2
+  // data dialog (MapPackPrompt) renders it; Settings opens that dialog and
+  // shows nothing of its own. The overall line (count, time left) sits on
+  // top; under it one row per map and per install step: name, state, the
+  // step in words and the row's own progress (StatusChip inline). Failed
+  // rows stay first; the list scrolls past 12 rows at a fixed height. The
+  // rows come from the Go run state (assetRunSnapshot.items); this component
+  // only presents them.
   import * as S from '../strings/index.js';
   import StatusChip from './StatusChip.svelte';
   import { estimateLeftMs, leftText, countLine, stepText, stateText } from '../assetrunrows.js';
 
   // items: the Go rows. fraction: the overall 0..1. startedAt: ms when the
-  // read was first seen (the estimate counts from it).
+  // read was first seen (the estimate counts from it; 0 = no read going).
   let { items = [], fraction = 0, startedAt = 0 } = $props();
 
   const t = S.common;
-  const left = $derived(leftText(estimateLeftMs({ startedAt, now: Date.now(), fraction }), t));
+  // The clock ticks about once a second while a read goes, so the time left
+  // moves between progress payloads. Nothing here is a live region, so the
+  // ticking text is not announced.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!startedAt) return;
+    now = Date.now();
+    const tick = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(tick);
+  });
+  const left = $derived(leftText(estimateLeftMs({ startedAt, now, fraction }), t));
   const rowName = (it) => {
     if (it.kind === 'map') return it.name;
     return {
@@ -72,7 +83,7 @@
   }
   .arl-row {
     display: grid;
-    grid-template-columns: minmax(7rem, 1.2fr) minmax(5rem, 0.8fr) minmax(8rem, 1.6fr) 44px;
+    grid-template-columns: minmax(5.5rem, 1fr) minmax(4.5rem, 0.8fr) minmax(6rem, 1.4fr) 6.5rem;
     gap: 4px 10px;
     align-items: center;
     padding: 4px 0;
