@@ -147,8 +147,8 @@ func saveTestMatch(t *testing.T, s *Store, path, sha string, at time.Time) int64
 // TestOpenBaselineSchemaIdempotent opens a file database, reopens it (the
 // baseline re-applies as a no-op) and checks the schema is complete: a
 // representative table from every schema surface, the core tables' column
-// definitions, and NO schema_version tracking table (the baseline carries
-// no per-file state).
+// definitions, and NO schema_version tracking table (the version is SQLite's
+// user_version, not a table).
 func TestOpenBaselineSchemaIdempotent(t *testing.T) {
 	s, path := openFileStore(t)
 	if err := s.Close(); err != nil {

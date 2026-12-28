@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -475,5 +476,117 @@ func TestZeroMapGateStaysClosedWithoutWeapons(t *testing.T) {
 	}
 	if c := checkAssets(st); c.Packs || c.Shapes {
 		t.Errorf("failed weapon step: Packs=%v Shapes=%v, want the map part closed", c.Packs, c.Shapes)
+	}
+}
+
+// assetRecords reports each asset family's recorded extractor version ("0" when it has no record).
+func assetRecords(t *testing.T, st *store.Store) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, family := range store.AssetFamilies() {
+		v, ok, err := st.AssetExtractorVersion(family)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			out[family] = "0"
+			continue
+		}
+		out[family] = fmt.Sprint(v)
+	}
+	return out
+}
+
+// TestRunRecordsAssetExtractorVersion: a complete read writes the extractor version that made the icons and
+// sounds (mappack.ExtractorVersion, 1) in the same transaction as its payload.
+func TestRunRecordsAssetExtractorVersion(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	seedRunLive(t, dirsUnder(data.RootDir()))
+	st := openGateStore(t)
+	installRunFixture(t, runFixture{pack: runPack("de_mirage"), weapons: runWeapons()})
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil)
+	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
+		t.Fatalf("run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
+	}
+	want := map[string]string{"icons": "1", "sounds": "1"}
+	if got := assetRecords(t, st); !maps.Equal(got, want) {
+		t.Errorf("asset extractor versions after a read = %v, want %v", got, want)
+	}
+	if stale := staleAssetFamilies(st); len(stale) != 0 {
+		t.Errorf("stale families right after a read = %v, want none", stale)
+	}
+}
+
+// TestFailedRunKeepsAssetRecord: a read that fails writes no asset record, so the previous one stays.
+func TestFailedRunKeepsAssetRecord(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	seedRunLive(t, dirsUnder(data.RootDir()))
+	st := openGateStore(t)
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{AssetVersion: 2}); err != nil {
+		t.Fatal(err)
+	}
+	installRunFixture(t, runFixture{pack: runPack("de_mirage"), weapons: runWeapons(), weaponErr: errors.New("boom")})
+	if rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st, nil, nil); !rep.anyFailed() {
+		t.Fatal("the weapons failure did not fail the run")
+	}
+	want := map[string]string{"icons": "2", "sounds": "2"}
+	if got := assetRecords(t, st); !maps.Equal(got, want) {
+		t.Errorf("asset extractor versions after a failed read = %v, want the old %v", got, want)
+	}
+}
+
+// TestMissingAssetRecordIsNotStale: a store with no asset record reads as the first extractor's version, so
+// the families are current and no re-read is asked for.
+func TestMissingAssetRecordIsNotStale(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st := openGateStore(t)
+	if got := assetRecords(t, st); !maps.Equal(got, map[string]string{"icons": "0", "sounds": "0"}) {
+		t.Fatalf("precondition: records = %v, want none", got)
+	}
+	if stale := staleAssetFamilies(st); len(stale) != 0 {
+		t.Errorf("stale families with no record = %v, want none", stale)
+	}
+	if c := checkAssets(st); len(c.StaleAssets) != 0 {
+		t.Errorf("checkAssets.StaleAssets with no record = %v, want none", c.StaleAssets)
+	}
+}
+
+// TestOtherAssetVersionIsStaleAndLeavesFilesAlone: a record that is not this build's extractor version marks
+// its family stale (the setup screen's staleness, not a missing family: the import gate still passes), and
+// the check changes no file and no record.
+func TestOtherAssetVersionIsStaleAndLeavesFilesAlone(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedRunLive(t, live)
+	st := openGateStore(t)
+	missingWithoutRecord := checkAssets(st).missing
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{AssetVersion: mappack.ExtractorVersion + 1}); err != nil {
+		t.Fatal(err)
+	}
+	before := readStagingTestFile(t, filepath.Join(live.Icons, "ak47.svg"))
+	c := checkAssets(st)
+	if want := []string{"icons", "sounds"}; !slices.Equal(c.StaleAssets, want) {
+		t.Errorf("stale families = %v, want %v", c.StaleAssets, want)
+	}
+	if !slices.Equal(c.missing, missingWithoutRecord) {
+		t.Errorf("missing with a stale record = %v, want the same as without one (%v): staleness must not gate imports", c.missing, missingWithoutRecord)
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Icons, "ak47.svg")); got != before {
+		t.Error("the staleness check changed an icon file")
+	}
+	if got := assetRecords(t, st); !maps.Equal(got, map[string]string{"icons": "2", "sounds": "2"}) {
+		t.Errorf("records after the check = %v, want unchanged", got)
 	}
 }

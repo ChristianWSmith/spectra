@@ -260,7 +260,7 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	if err := checkArchiveMaps(run.staged, db, a.Manifest.Maps); err != nil {
 		return importSummary{}, err
 	}
-	batch := &extractBatch{}
+	batch := &extractBatch{assetVersion: mappack.ExtractorVersion}
 	for _, p := range db.Packs {
 		batch.packs = append(batch.packs, mappack.PackRecord{Pack: p.Pack, Zones: p.Zones})
 	}

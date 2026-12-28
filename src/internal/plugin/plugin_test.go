@@ -25,6 +25,7 @@ const goodManifest = `{
   "id": "test-plug",
   "name": "Test Plug",
   "version": "1.0.0",
+  "formatVersion": 1,
   "author": "tester",
   "description": "fixture",
   "capabilities": {"metrics": {}, "report_templates": {}},

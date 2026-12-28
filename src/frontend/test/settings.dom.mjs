@@ -172,6 +172,14 @@ bindings.LibraryService.SetMemoryHeadroom = (mb) => {
   bindings.calls.push({ method: 'SetMemoryHeadroom', args: [mb] });
   return Promise.resolve();
 };
+// First-job reserve control: same shape in MB; default 4096. The flag makes
+// the next Set reject, to pin the rollback.
+let failFirstReserve = false;
+bindings.LibraryService.GetFirstReserve = () => Promise.resolve({ value: 4096, max: 1048576 });
+bindings.LibraryService.SetFirstReserve = (mb) => {
+  bindings.calls.push({ method: 'SetFirstReserve', args: [mb] });
+  return failFirstReserve ? Promise.reject(new Error('pref write failed')) : Promise.resolve();
+};
 // Plugin fixture (w20 icon-wave): ListPlugins was stubbed EMPTY until
 // this wave, so a plugin row never rendered and the row's controls had
 // no pins at all. One valid, enabled plugin makes the row observable;
@@ -621,6 +629,44 @@ console.log('E2. memory headroom: the 0..max MB control beside Parallel work, sa
   await sleep(20);
   check('non-numeric re-saves the current value (never 0 by accident)', mhSets().length === 3 && JSON.stringify(mhSets()[2].args) === '[1048576]', JSON.stringify(mhSets().map((c) => c.args)));
   check('input snaps back to 1048576', mhInput().value === '1048576', mhInput().value);
+}
+
+console.log('E3. first-job reserve: the 0..max MB control under Memory headroom, same card');
+{
+  const frInput = () => document.getElementById('sett-first-reserve');
+  const frSets = () => bindings.calls.filter((c) => c.method === 'SetFirstReserve');
+  check('control present in the Background work card', !!frInput());
+  check('label names it', body().includes('First-job reserve'));
+  check('min = 0 (0 = no extra reserve, a legal reading)', frInput() && frInput().min === '0', frInput() && String(frInput().min));
+  check('max = the backend ceiling (1048576)', frInput() && frInput().max === '1048576', frInput() && frInput().max);
+  check('value seeded from the backend read (4096 MB default)', frInput() && frInput().value === '4096', frInput() && frInput().value);
+  check('hint is the plain first-job-reserve copy', body().includes('Extra free memory (MB) above the headroom that a map drawing needs'));
+  check('no Set call on plain mount', frSets().length === 0, String(frSets().length));
+  check('the reserve row sits directly below Memory headroom', (() => {
+    const row = frInput() && frInput().closest('.row-between');
+    return !!row && row.previousElementSibling === document.getElementById('sett-memory-headroom').closest('.row-between');
+  })());
+
+  // An in-range change reaches the backend verbatim, in MB.
+  type(frInput(), '0');
+  frInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  check('SetFirstReserve(0) for an in-range value', frSets().length === 1 && JSON.stringify(frSets()[0].args) === '[0]', JSON.stringify(frSets().map((c) => c.args)));
+
+  // Above the ceiling clamps before it reaches Go.
+  type(frInput(), '2000000');
+  frInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  check('2000000 clamps to max (1048576)', frSets().length === 2 && JSON.stringify(frSets()[1].args) === '[1048576]', JSON.stringify(frSets().map((c) => c.args)));
+
+  // A failed write rolls the control back to the last stored value and says so.
+  failFirstReserve = true;
+  type(frInput(), '512');
+  frInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  failFirstReserve = false;
+  check('a failed save rolls the input back to 1048576', frInput().value === '1048576', frInput().value);
+  check('a failed save shows the error with a retry', body().includes('pref write failed') && body().includes('Retry'));
 }
 
 console.log('F. the header `?` opens the guide at the settings section (help-buttons)');

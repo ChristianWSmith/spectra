@@ -325,7 +325,7 @@ func (s *MapPackService) GetMapPackStatus() (MapPackStatus, error) {
 		Packs:              c.Packs,
 		Icons:              c.Icons,
 		Sounds:             c.Sounds,
-		StalePacks:         len(stalePacks(s.st, off)) > 0,
+		StalePacks:         len(stalePacks(s.st, off)) > 0 || len(c.StaleAssets) > 0,
 		Complete:           c.complete(),
 		SkipFirstRunPrompt: s.skipFirstRunPrompt,
 	}, nil

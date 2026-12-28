@@ -151,7 +151,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		return rep
 	}
 	defer run.end()
-	batch := &extractBatch{}
+	batch := &extractBatch{assetVersion: mappack.ExtractorVersion}
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
 		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch, events, opts...)
 	rep.Steps = append(rep.Steps,

@@ -98,6 +98,15 @@ const (
 	// touches the raw key. 0 = the gate is off (never hold work).
 	prefsMemoryHeadroomKey = "memory_headroom"
 
+	// prefsFirstReserveKey is the machine-level "first-job reserve"
+	// setting: the free memory, on top of the headroom, that a heavy job
+	// of a kind not measured yet needs before it starts next to another
+	// heavy job (budget.SetFirstReserve). Integer BYTES like the headroom,
+	// DEFAULT budget.FirstJobReserve (4 GiB, unset or unreadable ⇒
+	// firstReservePref decides). Written by LibraryService.SetFirstReserve,
+	// read at startup through wireHeadroom; 0 = no extra reserve.
+	prefsFirstReserveKey = "first_job_reserve"
+
 	// The replay-audio fader levels (voice, guns, utility, C4, announcer,
 	// footsteps and drops; 0..1, default 0.8) are read and written by the frontend directly
 	// through the kvstore service; Go never consumes them, so they have no
@@ -319,15 +328,29 @@ func memoryHeadroomPref(kvs *kvstore.KVStoreService) int64 {
 	return clampMemoryHeadroom(int64(n))
 }
 
-// wireHeadroom is the STARTUP half of the setting (the SetParallelWork
-// precedent's other half): it applies the stored pref to the live
-// budget, and — when publish is non-nil — registers the hold
-// publication that carries budget.EventWorkHold to the frontend. main
-// calls it once per budget it wires (the GUI and the headless import);
-// publish is nil where there is no frontend to tell (headless), and a
-// nil budget is a no-op (the pref-only tests' seam).
+// firstReservePref reads the first_job_reserve pref in bytes. Unset or
+// corrupt ⇒ budget.FirstJobReserve (4 GiB, the default the budget itself
+// uses); a value outside [0, ceiling] clamps like the headroom does.
+func firstReservePref(kvs *kvstore.KVStoreService) int64 {
+	n, ok := prefInt(kvs.Get(prefsFirstReserveKey))
+	if !ok {
+		return budget.FirstJobReserve
+	}
+	return clampMemoryHeadroom(int64(n))
+}
+
+// wireHeadroom is the STARTUP half of the budget settings (the
+// SetParallelWork precedent's other half): it applies the stored
+// headroom and first-job reserve to the live budget, and — when publish
+// is non-nil — registers the hold publication that carries
+// budget.EventWorkHold to the frontend. Both the app (main) and the
+// command line call it once per budget they wire, so both read the same
+// settings through this one path; publish is nil where there is no
+// frontend to tell (headless), and a nil budget is a no-op (the
+// pref-only tests' seam).
 func wireHeadroom(b *budget.Budget, kvs *kvstore.KVStoreService, publish func(held int)) {
 	b.SetHeadroom(memoryHeadroomPref(kvs))
+	b.SetFirstReserve(firstReservePref(kvs))
 	if publish != nil {
 		b.SetHoldNotify(publish)
 	}

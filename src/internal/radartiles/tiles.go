@@ -180,15 +180,40 @@ type Sink func(level, x, y int, im *image.NRGBA) error
 // Progress is told after every block: done and total blocks.
 type Progress func(done, total int)
 
+// IndexVersion is the tile index's format: the "version" key of index.json. It is 1 at the baseline.
+// Raise it only AFTER the first release, when the index layout changes in a way an older reader must
+// refuse; the tile images do not depend on it. An index without the key reads as 1; any other number is
+// an unusable set (CheckIndexVersion), refused by every reader with a reason, never rebuilt over.
+const IndexVersion = 1
+
+// ErrIndexVersion is the reason a set of another index format is unusable. Readers show it, never a guess.
+var ErrIndexVersion = errors.New("tile set was written by a different version of Spectra, so it is not used")
+
+// CheckIndexVersion refuses an index.json whose "version" is another number. A missing key reads as
+// IndexVersion; a document that does not decode is left to the typed reader to report.
+func CheckIndexVersion(raw []byte) error {
+	var v struct {
+		Version *int `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil
+	}
+	if v.Version != nil && *v.Version != IndexVersion {
+		return ErrIndexVersion
+	}
+	return nil
+}
+
 // Index is the index.json document of a set (the frontend loader's contract). Width and Height are the
 // frame at level 0 in px: 1024 frame px at Upp units per px.
 type Index struct {
-	Tile   int        `json:"tile"`
-	Upp    float64    `json:"upp"`
-	Width  int        `json:"width"`
-	Height int        `json:"height"`
-	Levels int        `json:"levels"`
-	Have   [][]string `json:"have"`
+	Version int        `json:"version,omitempty"`
+	Tile    int        `json:"tile"`
+	Upp     float64    `json:"upp"`
+	Width   int        `json:"width"`
+	Height  int        `json:"height"`
+	Levels  int        `json:"levels"`
+	Have    [][]string `json:"have"`
 	// Source is what the tiles show: RadarSource for the game's own radar image upscaled (WriteRadarSet),
 	// "" for a map drawn from its geometry (omitted from the document, so drawn sets are unchanged).
 	Source string `json:"source,omitempty"`
@@ -220,7 +245,7 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 		return nil, err
 	}
 	w := int(math.Round(1024 * m.Scale / upp))
-	return &Index{Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: have}, nil
+	return &Index{Version: IndexVersion, Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: have}, nil
 }
 
 // renderGrid is the tile pipeline of a set: the n px square at level 0 (n a multiple of TileSize) is
@@ -494,6 +519,7 @@ func fileSink(dir string) Sink {
 
 // writeIndex writes dir/index.json, the last file of a set.
 func writeIndex(dir string, idx *Index) error {
+	idx.Version = IndexVersion
 	b, err := json.Marshal(idx)
 	if err != nil {
 		return err

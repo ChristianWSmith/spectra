@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -44,7 +45,17 @@ type ExtractionWrite struct {
 	// supplied map publishes even when the prices turned out unchanged (the
 	// publish is a no-op then, the fps are the same).
 	Fingerprints map[float64]map[string]string
+	// AssetVersion is the extractor version that made the icons and sounds this run delivered
+	// (mappack.ExtractorVersion), written per family into asset_extractor_versions. Zero means the run
+	// delivered no asset record and writes none.
+	AssetVersion int
 }
+
+// assetFamilies are the asset families whose extractor version a read records (AssetVersion).
+var assetFamilies = []string{"icons", "sounds"}
+
+// AssetFamilies lists the asset families whose extractor version is recorded, in a fixed order.
+func AssetFamilies() []string { return slices.Clone(assetFamilies) }
 
 // extractionPayload is ApplyExtraction's op payload: the run's database
 // payload plus the change flags the validate step's reads established
@@ -79,6 +90,14 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 	if p.PricesChanged || p.SidesChanged {
 		if err := writePricesTx(tx, w.Prices, w.Sides); err != nil {
 			return err
+		}
+	}
+	if w.AssetVersion != 0 {
+		for _, family := range assetFamilies {
+			if _, err := tx.Exec(`INSERT INTO asset_extractor_versions (family, extractor_version) VALUES (?, ?)
+				ON CONFLICT(family) DO UPDATE SET extractor_version = excluded.extractor_version`, family, w.AssetVersion); err != nil {
+				return fmt.Errorf("couldn't save the %s extractor version: %w", family, err)
+			}
 		}
 	}
 	if p.PricesChanged {
@@ -128,7 +147,7 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 var extractionWrites = append([]string{
 	"weapons", "equipment_prices", "analysis_config", "analysis_fingerprints",
 	"map_packs", "zone_sets", "zone_set_zones",
-	"match_derivation_stamps", "extraction_pending",
+	"match_derivation_stamps", "extraction_pending", "asset_extractor_versions",
 }, metricBumpTables...)
 
 // ApplyExtraction writes the run's payload in ONE transaction and reports
@@ -177,7 +196,7 @@ var extractionWrites = append([]string{
 // tenant accepts. The caller's rulesChanged answer is set inside the
 // admission (p.PricesChanged), so it never depends on the apply.
 func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error) {
-	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
+	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet && w.AssetVersion == 0 {
 		return false, nil
 	}
 	p := &extractionPayload{Write: w}
@@ -295,6 +314,19 @@ func (s *Store) MarkExtractionPending(reason string) error {
 	p := &markExtractionPendingPayload{Reason: reason}
 	return admitOp(s, "mark-extraction-pending", "couldn't record the pending extraction", "",
 		[]string{"extraction_pending"}, p, applyMarkExtractionPending)
+}
+
+// AssetExtractorVersion reports the extractor version recorded for an asset family ("icons" or
+// "sounds"); ok is false when no record exists (the caller reads that as the first extractor's version).
+func (s *Store) AssetExtractorVersion(family string) (version int, ok bool, err error) {
+	err = s.queryRow(`SELECT extractor_version FROM asset_extractor_versions WHERE family = ?`, family).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("couldn't read the %s extractor version: %w", family, err)
+	}
+	return version, true, nil
 }
 
 // ExtractionPending reports whether a promoted run's database payload is still unapplied, and the

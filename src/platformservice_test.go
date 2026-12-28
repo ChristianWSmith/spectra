@@ -606,6 +606,9 @@ func TestBuildPluginBundle(t *testing.T) {
 	if man.Version != "1.0.0" {
 		t.Errorf("version = %q, want the 1.0.0 default", man.Version)
 	}
+	if man.FormatVersion != 1 || !strings.Contains(out, `"formatVersion": 1`) {
+		t.Errorf("formatVersion = %d (written: %v), want 1 written in the bundle", man.FormatVersion, strings.Contains(out, `"formatVersion": 1`))
+	}
 	if man.Hash != "" {
 		t.Errorf("hash = %q, want empty (a single-file manifest can never pin its own hash)", man.Hash)
 	}

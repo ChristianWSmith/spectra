@@ -70,6 +70,9 @@ export const settings = {
   parallelWorkHint: 'Tasks running at once. 1 = one at a time. Maximum {max}, this machine’s parallelism.',
   memoryHeadroomLabel: 'Memory headroom',
   memoryHeadroomHint: 'Free memory (MB) that must stay available before work starts. 0 = never wait.',
+  firstReserveLabel: 'First-job reserve',
+  firstReserveHint:
+    'Extra free memory (MB) above the headroom that a map drawing needs to start beside another, and that the low-memory warning checks. Used until a drawing is measured, then its real growth counts.',
 
   // CS2 assets panel
   cs2AssetsNote:

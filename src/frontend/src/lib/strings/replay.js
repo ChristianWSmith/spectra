@@ -17,6 +17,9 @@ export const replay = {
 
   // no-sidecar empty state + frame-mismatch note
   noReplayData: 'No replay data for this match',
+  // A match whose replay data another Spectra version wrote (409 from the sidecar route).
+  sidecarFormatVersion: 'This match was recorded by a different version of Spectra.',
+  sidecarFormatUpdate: 'Update Spectra to view it.',
   noSidecarNote:
     'This match was imported without position data — run Re-parse on it in\n          the Library, then come back.',
   positionsMissing: 'No position data for this match. Re-parse it in the Library.',

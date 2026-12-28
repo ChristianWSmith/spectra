@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -193,5 +194,47 @@ func TestStoreRoutesWithoutAStoreDoNotPanic(t *testing.T) {
 	}
 	if !strings.Contains(ErrLibraryUnavailable.Error(), "unavailable") {
 		t.Error("ErrLibraryUnavailable has no user-facing wording")
+	}
+}
+
+// A library of another version is not damaged: the health snapshot says
+// so, offers no reset, and a reset call is refused without touching a file.
+func TestLibraryVersionIsNotOfferedAReset(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "spectra.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("baseline open: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("baseline close: %v", err)
+	}
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`PRAGMA user_version = 2`); err != nil {
+		t.Fatal(err)
+	}
+	_ = raw.Close()
+	before := fileDigest(t, dbPath)
+
+	_, refusal := store.Open(dbPath)
+	if !errors.Is(refusal, store.ErrLibraryVersion) {
+		t.Fatalf("Open = %v; want ErrLibraryVersion", refusal)
+	}
+	svc := &LibraryStatusService{dbPath: dbPath, reason: refusal}
+	h := svc.GetLibraryHealth()
+	if h.OK || h.CanReset || h.Restart || !h.Version {
+		t.Fatalf("health = %+v; want a version notice with no reset", h)
+	}
+	if err := svc.ResetLibrary(resetLibraryToken); err == nil {
+		t.Fatal("reset of a newer library succeeded")
+	}
+	if fileDigest(t, dbPath) != before {
+		t.Fatal("the newer library was changed")
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Fatalf("the library was moved aside: %v", err)
 	}
 }

@@ -232,6 +232,9 @@ func (w *Writer) writeDocument(name string, doc any) error {
 // readDocument returns one replay event document as raw JSON; ErrNoStream when
 // the match directory does not hold it.
 func readDocument(dir, name string) (json.RawMessage, error) {
+	if err := checkDirFormat(dir); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // path is the per-match sidecar dir
 	if err != nil {
 		if os.IsNotExist(err) {

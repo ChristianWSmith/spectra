@@ -127,6 +127,10 @@ export const library = {
   degradedKeepDemos: 'Your demo files are not touched.',
   degradedReimport: 'Matches you imported will need to be imported again.',
   degradedDetailLabel: 'Technical details',
+  // A library written by another Spectra version (Degraded.svelte, no reset).
+  versionTitle: 'Library from another version',
+  versionBody: 'This library was made by a different version of Spectra.',
+  versionUpdate: 'Update Spectra to open it.',
   degradedResetButton: 'Reset library…',
   degradedResetTitle: 'Reset the library?',
   degradedResetMessage: 'The damaged files are renamed with a .corrupt suffix and kept.',

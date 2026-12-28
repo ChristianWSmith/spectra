@@ -477,6 +477,9 @@ func WriteAnalysisFile(dir string, raw []byte) error {
 
 // ReadAnalysis returns analysis.json as raw JSON; ErrNoAnalysis when absent.
 func ReadAnalysis(dir string) (json.RawMessage, error) {
+	if err := checkDirFormat(dir); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, AnalysisName)) //nolint:gosec // path is the per-match sidecar dir
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -496,6 +499,9 @@ func SetAnalysisState(dir string, state AnalysisState) error {
 			return ErrNoSidecar
 		}
 		return fmt.Errorf("couldn't read the match metadata: %w", err)
+	}
+	if err := checkFormatVersion(raw); err != nil {
+		return err
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {

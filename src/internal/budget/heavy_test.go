@@ -386,3 +386,139 @@ func TestMemoryShortIsTheStartRuleMemoryHalf(t *testing.T) {
 		t.Fatal("a gate that is off never warns")
 	}
 }
+
+// TestFirstReserveSetterChangesTheStartRule pins the "First-job reserve"
+// setting: with a reserve of 0 a second heavy job of an unmeasured kind
+// starts with free memory that the default 4 GiB reserve holds back; a
+// LOWERING starts the job already waiting, the hold count follows, and
+// MemoryShort answers with the same number.
+func TestFirstReserveSetterChangesTheStartRule(t *testing.T) {
+	var ram fakeRAM
+	ram.v.Store(100 << 30)
+	ram.install(t)
+	b := New(4)
+	var mem fakeMem
+	mem.install(b)
+
+	h1 := b.AcquireHeavyNamed("a", "") // "a" is measured below
+	h1.DoneGrowing()
+	ram.v.Store(DefaultHeadroom + FirstJobReserve/2) // under the default reserve of "b"
+	if !b.MemoryShort("b") {
+		t.Fatal("with the default reserve, this free memory must warn")
+	}
+	ch2 := startHeavy(b, "b")
+	waitForParkers(t, b, 1, "heavy job b")
+	if !neverDuring(ch2) {
+		t.Fatal("heavy job b started under the default reserve")
+	}
+	if got := b.HoldCount(); got != 1 {
+		t.Fatalf("HoldCount = %d, want 1 before the lowering", got)
+	}
+
+	b.SetFirstReserve(0) // lowering: the waiting job is looked at again now
+	h2, ok := heavyStarted(ch2, arriveTimeout)
+	if !ok || h2 == nil {
+		t.Fatal("lowering the first-job reserve to 0 did not start the waiting job")
+	}
+	if got := b.HoldCount(); got != 0 {
+		t.Fatalf("HoldCount = %d after the job started, want 0", got)
+	}
+	if b.MemoryShort("b") {
+		t.Fatal("with a reserve of 0 and headroom + 2 GiB free, nothing is short")
+	}
+	ram.v.Store(DefaultHeadroom + 1)
+	if b.MemoryShort("b") {
+		t.Fatal("with a reserve of 0, free memory at headroom + 1 must not warn")
+	}
+	h1.Release()
+	h2.Release()
+}
+
+// TestFirstReserveRaisingHoldsAgain: a raised reserve applies to the next
+// grant and holds a new heavy job that the lower reserve admitted.
+func TestFirstReserveRaisingHoldsAgain(t *testing.T) {
+	var ram fakeRAM
+	ram.v.Store(100 << 30)
+	ram.install(t)
+	b := New(4)
+	var mem fakeMem
+	mem.install(b)
+	b.SetFirstReserve(0)
+
+	h1 := b.AcquireHeavyNamed("a", "")
+	h1.DoneGrowing()
+	ram.v.Store(DefaultHeadroom + 1<<30) // 1 GiB above headroom
+	h2, ok := heavyStarted(startHeavy(b, "b"), arriveTimeout)
+	if !ok || h2 == nil {
+		t.Fatal("with a reserve of 0, heavy job b must start with 1 GiB above headroom")
+	}
+	h2.DoneGrowing()
+	b.SetFirstReserve(2 << 30) // raised: 1 GiB above headroom is no longer enough
+	ch3 := startHeavy(b, "c")
+	waitForParkers(t, b, 1, "heavy job c")
+	if !neverDuring(ch3) {
+		t.Fatal("heavy job c started under a raised first-job reserve")
+	}
+	if got := b.HoldCount(); got != 1 {
+		t.Fatalf("HoldCount = %d, want 1: the raised reserve holds c", got)
+	}
+	ram.v.Store(DefaultHeadroom + 3<<30)
+	b.SetFirstReserve(FirstJobReserve) // the default (4 GiB) is still above 3 GiB
+	if !neverDuring(ch3) {
+		t.Fatal("heavy job c started under the default reserve")
+	}
+	h1.Release()
+	h2.Release()
+	h3, ok := heavyStarted(ch3, arriveTimeout)
+	if !ok || h3 == nil {
+		t.Fatal("heavy job c did not start once the others released")
+	}
+	h3.Release()
+}
+
+// TestFirstReserveMeasuredKindUnaffected: a measured kind keeps its
+// measured growth whatever the first-job reserve is.
+func TestFirstReserveMeasuredKindUnaffected(t *testing.T) {
+	var ram fakeRAM
+	ram.v.Store(100 << 30)
+	ram.install(t)
+	b := New(4)
+	var mem fakeMem
+	mem.install(b)
+	mem.v.Store(1000)
+
+	h := b.AcquireHeavyNamed("map", "")
+	mem.v.Store(1000 + 500)
+	h.DoneGrowing()
+	h.Release()
+	for _, v := range []int64{0, 10 << 30} {
+		b.SetFirstReserve(v)
+		b.mu.Lock()
+		if got := b.reserveLocked("map"); got != 500 {
+			t.Fatalf("measured reserve with first-job reserve %d = %d, want 500", v, got)
+		}
+		b.mu.Unlock()
+	}
+}
+
+// TestFirstReserveGetterDefaultClampAndNil: the default is FirstJobReserve,
+// a negative value reads back as 0, and a nil budget is nil-safe.
+func TestFirstReserveGetterDefaultClampAndNil(t *testing.T) {
+	b := New(4)
+	if got := b.FirstReserve(); got != FirstJobReserve {
+		t.Fatalf("default FirstReserve = %d, want %d", got, FirstJobReserve)
+	}
+	b.SetFirstReserve(-5)
+	if got := b.FirstReserve(); got != 0 {
+		t.Fatalf("FirstReserve after -5 = %d, want 0", got)
+	}
+	b.SetFirstReserve(3 << 30)
+	if got := b.FirstReserve(); got != 3<<30 {
+		t.Fatalf("FirstReserve = %d, want 3 GiB", got)
+	}
+	var nilB *Budget
+	nilB.SetFirstReserve(7)
+	if got := nilB.FirstReserve(); got != FirstJobReserve {
+		t.Fatalf("nil FirstReserve = %d, want the default", got)
+	}
+}

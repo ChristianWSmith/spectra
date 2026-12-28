@@ -33,6 +33,20 @@ import (
 // 2026-11-15, store-A); identity is all callers rely on (errors.Is).
 var ErrNotFound = errors.New("not found")
 
+// LibraryVersion is the library's format version, stored in SQLite's
+// user_version. It is 1 at the baseline. Raise it only AFTER the first
+// release, and only when a change to the library's layout needs a number
+// an older reader must refuse; before release it never moves. A library
+// with version 0 (new, or from before versioning) is opened and set to
+// this value; any other number is refused with ErrLibraryVersion.
+const LibraryVersion = 1
+
+// ErrLibraryVersion refuses a library written by a different version of
+// Spectra. The refusal happens before anything is written, and the library
+// is never treated as damaged, moved aside or rebuilt over: the app shows
+// this sentence, and the user updates Spectra.
+var ErrLibraryVersion = errors.New("This library was made by a different version of Spectra. Update Spectra to open it.") //nolint:staticcheck // ST1005: the sentence is shown to the user as written
+
 // interruptedJobErr is stamped into jobs.error (and matches.error, for a
 // match row left lifecycle-pending by a dead process) when Open finds rows
 // left queued/running by a previous process.
@@ -204,6 +218,15 @@ func Open(path string) (*Store, error) {
 		_ = s.Close()
 		return nil, err
 	}
+	// Phase 0 — the library's format version (PRAGMA user_version) is read
+	// before anything else can write: a library of another version is
+	// refused here, with the files untouched, and it is never treated as
+	// damaged (ErrLibraryVersion is not ErrLibraryUnrecoverable). A version
+	// of 0 is a new library or one from before versioning, and reads as
+	// LibraryVersion; the schema op sets it.
+	if err := s.checkLibraryVersion(); err != nil {
+		return fail(err)
+	}
 	// Phase A — everything whose refusal must leave the database
 	// byte-for-byte unchanged runs BEFORE the schema op can write:
 	// plan 3.4's journal guard, the marker read, the journal's
@@ -297,6 +320,20 @@ func Open(path string) (*Store, error) {
 		h.SetMaxIdleConns(readPoolSize)
 	}
 	return s, nil
+}
+
+// checkLibraryVersion is Open's first read: the library's user_version.
+// Runs before the writer's first op, on the only handle, so a refusal
+// leaves the database untouched (see the guard's dbHandleExceptions).
+func (s *Store) checkLibraryVersion() error {
+	var userVersion int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
+		return fmt.Errorf("couldn't open the library: %w", err)
+	}
+	if userVersion != 0 && userVersion != LibraryVersion {
+		return fmt.Errorf("%w (the library is version %d; this Spectra opens version %d)", ErrLibraryVersion, userVersion, LibraryVersion)
+	}
+	return nil
 }
 
 // repairInterruptedJobs is the first half of the restart repair: every job

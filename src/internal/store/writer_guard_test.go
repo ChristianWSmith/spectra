@@ -127,6 +127,7 @@ var dbHandleExceptions = []dbException{
 	{file: "store.go", fn: "Close", why: "Close's s.db.Close(): shutdown order — the writer is stopped first, so nothing can be mid-batch"},
 	{file: "query_store.go", fn: "openRO", why: "openRO's PRAGMA database_list: reads no table rows (sqlTables gives a PRAGMA an empty set) and runs when the pool opens, before any op exists"},
 	{file: "journal.go", fn: "prepareJournal", why: "Open's pre-writer read: single-goroutine, before the first op is enqueued, on the only handle (the read pool does not exist yet)"},
+	{file: "store.go", fn: "checkLibraryVersion", why: "Open's first read: the library's user_version, before the first op is enqueued and before any journal or schema work, on the only handle (the read pool does not exist yet)"},
 	{file: "journal.go", fn: "readMarkers", why: "Open's pre-writer read: same window as prepareJournal — nothing is pending to fence against"},
 	// The four pre-fence leftovers that used to be listed here as known
 	// debt (IsBuiltinComponent, ReadyMatchIDsForMap,

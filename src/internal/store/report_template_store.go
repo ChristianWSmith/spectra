@@ -18,8 +18,8 @@ import (
 // The table holds ONE origin's rows (every insert writes origin 'user'),
 // so there is no origin gate to re-check here (metrics' updateMetric gate
 // exists because the metrics table holds all three origins) and no
-// version/migration machinery (AGENTS "Version nothing until the first
-// release"): this is THE current layout, applied by the one baseline.
+// version/migration machinery (AGENTS "Versioning"): this is THE
+// current layout, applied by the one baseline.
 
 // reportTemplateCols is the report_templates column list in scan order:
 // every column except id (the PRIMARY KEY the readers address rows by),

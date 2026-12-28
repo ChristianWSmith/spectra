@@ -5,6 +5,7 @@
 // the callback receives a WailsEvent `{name, data}` (the Go payload lives
 // in `.data`). There is no `EventsOn`/`EventsOff` in v3.
 import { Events, System } from '@wailsio/runtime';
+import * as S from './strings/index.js';
 import {
   AppService,
   MetricsService,
@@ -467,6 +468,19 @@ export function setMemoryHeadroom(mb) {
   return LibraryService.SetMemoryHeadroom(mb);
 }
 
+// getFirstReserve is Settings' "First-job reserve" control read: {value,
+// max} in MB, the same shape and ceiling as the memory headroom. The
+// reserve is the extra free memory a map drawing needs on top of the
+// headroom before it starts beside another one (until one is measured);
+// Go applies a change to the live budget at once.
+export function getFirstReserve() {
+  return metricValues.readRecordIn('library', 'GetFirstReserve', {}, () => LibraryService.GetFirstReserve());
+}
+
+export function setFirstReserve(mb) {
+  return LibraryService.SetFirstReserve(mb);
+}
+
 // listDemoFiles scans the configured import dirs; rows are demos NOT
 // already in the library (recognised imports are omitted, newest first),
 // so deleting the match brings its file back on the next scan. Wrapped
@@ -624,6 +638,9 @@ export async function getReplayMeta(id) {
 async function fetchSidecarMeta(id) {
   const res = await fetch(`/api/sidecar/${id}/meta`);
   if (res.status === 404) return null;
+  // 409: the match's replay data was written in another sidecar format. The
+  // replay shows this plain message in place of its stage.
+  if (res.status === 409) throw new Error(`${S.replay.sidecarFormatVersion} ${S.replay.sidecarFormatUpdate}`);
   if (!res.ok) throw new Error(`replay meta unavailable (HTTP ${res.status})`);
   const text = await res.text();
   return JSON.parse(text.replace(/("players"\s*:\s*\[)([^\]]*)\]/, (_, head, body) => `${head}${body.replace(/\d+/g, '"$&"')}]`));

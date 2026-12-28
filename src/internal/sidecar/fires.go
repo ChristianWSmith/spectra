@@ -197,6 +197,9 @@ func quantFire(v float32) float64 {
 // directory without the file (a parse before the stream existed)
 // answers it, and the caller fails soft.
 func ReadFires(dir string) (json.RawMessage, error) {
+	if err := checkDirFormat(dir); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, FiresName)) //nolint:gosec // path is the per-match sidecar dir
 	if err != nil {
 		if os.IsNotExist(err) {

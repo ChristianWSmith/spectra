@@ -327,6 +327,7 @@ const HINT_KEYS = {
   'settings.backgroundWorkNote': 'footnote under the parallel-work setting (what shares the budget)',
   'settings.parallelWorkHint': 'hint beside the parallel-work stepper (units, default, ceiling)',
   'settings.memoryHeadroomHint': 'hint beside the memory-headroom stepper (what it holds back, MB units, default, 0 = off)',
+  'settings.firstReserveHint': 'hint beside the first-job-reserve stepper (the extra free memory a map drawing needs, MB, until measured)',
   'settings.cs2AssetsNote': 'footnote under CS2 assets (where they are read from)',
   'settings.extractHint': 'hint under the asset-extraction button (what it extracts)',
   'settings.themeHint': 'hint under the theme picker (default + persistence)',
