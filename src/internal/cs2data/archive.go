@@ -97,7 +97,7 @@ func digestFile(local string) (int64, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	n, err := io.Copy(h, f)
 	if err != nil {
@@ -162,6 +162,9 @@ func Write(dest string, c Contents) error {
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
+	if err := tmp.Chmod(0o644); err != nil {
+		return fmt.Errorf("export: %w", err)
+	}
 	if err := tmp.Sync(); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
@@ -213,8 +216,8 @@ func addFile(zw *zip.Writer, it Item) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	method := uint16(zip.Deflate)
+	defer func() { _ = in.Close() }()
+	method := zip.Deflate
 	if storedExts[strings.ToLower(path.Ext(it.Name))] {
 		method = zip.Store
 	}
@@ -397,7 +400,7 @@ func unpackEntry(zf *zip.File, want FileEntry, dst string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", want.Path, err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
@@ -421,7 +424,7 @@ func verifyEntry(zf *zip.File, want FileEntry) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", want.Path, err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(rc, want.Size+1))
 	if err != nil {
@@ -438,7 +441,7 @@ func readLimited(zf *zip.File, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	var buf bytes.Buffer
 	n, err := io.Copy(&buf, io.LimitReader(rc, limit+1))
 	if err != nil {

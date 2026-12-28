@@ -13,6 +13,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/cs2data"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/diskspace"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -46,17 +47,17 @@ var (
 
 	importFamiliesComplete = func(staged extractDirs) error {
 		if len(mappack.MissingIcons(staged.Icons)) > 0 {
-			return errors.New("The archive's icons are incomplete, so nothing was imported.")
+			return errors.New("the archive's icons are incomplete")
 		}
 		if len(mappack.MissingSounds(staged.Sounds)) > 0 {
-			return errors.New("The archive's sounds are incomplete, so nothing was imported.")
+			return errors.New("the archive's sounds are incomplete")
 		}
 		return nil
 	}
 )
 
 // errExportNoData is the refusal when there is nothing complete to export.
-var errExportNoData = errors.New("There is no complete extracted data to export. Read the CS2 data first.")
+var errExportNoData = errors.New("no complete extracted data to export")
 
 // exportCS2Data writes the extracted data to dest: every complete map (its pack, its render geometry and its
 // complete high-res renders), the icons and sounds, and database.json with the rows a read writes (map packs
@@ -87,6 +88,15 @@ func exportCS2Data(st *store.Store, dest string) (exportSummary, error) {
 	items = append(items, flatItems(data.IconsDir(), "icons")...)
 	items = append(items, flatItems(data.SoundsDir(), "sounds")...)
 
+	var need uint64
+	for _, it := range items {
+		if fi, err := os.Stat(it.Local); err == nil {
+			need += uint64(fi.Size())
+		}
+	}
+	if !diskspace.Enough(filepath.Dir(dest), need) {
+		return exportSummary{}, errors.New("there is not enough free disk space for the export")
+	}
 	db, err := databaseRows(st, maps)
 	if err != nil {
 		return exportSummary{}, err
@@ -191,6 +201,10 @@ func leftover(name string) bool {
 // renders swap in map by map, and the database rows apply. A failure before the commit changes nothing. swap is
 // the compute lock (nil in the CLI and tests).
 func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary, error) {
+	if st == nil {
+		// Refused before anything is staged: the rows could not be applied after promote.
+		return importSummary{}, errors.New("no database to import the data into")
+	}
 	a, err := cs2data.Open(src)
 	if err != nil {
 		return importSummary{}, err
@@ -212,6 +226,13 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 		return importSummary{}, err
 	}
 	defer run.end()
+	var need uint64
+	for _, f := range a.Manifest.Files {
+		need += uint64(f.Size)
+	}
+	if !diskspace.Enough(run.root, need) {
+		return importSummary{}, errors.New("there is not enough free disk space for the archive's data")
+	}
 	if err := a.Unpack(run.root); err != nil {
 		return importSummary{}, err
 	}
@@ -220,7 +241,7 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	}
 	for _, m := range a.Manifest.Maps {
 		if _, err := os.Stat(filepath.Join(run.staged.Maps, m, "loading.png")); err != nil {
-			return importSummary{}, fmt.Errorf("The archive has no map pack for %s, so nothing was imported.", m)
+			return importSummary{}, fmt.Errorf("the archive has no map pack for %s", m)
 		}
 	}
 	batch := &extractBatch{}

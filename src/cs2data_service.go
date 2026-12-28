@@ -129,7 +129,7 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 // layer are already sentences; anything else gets a plain prefix.
 func cs2DataError(err error) string {
 	if errors.Is(err, errExportNoData) {
-		return err.Error()
+		return "There is no complete extracted data to export. Read the CS2 data first."
 	}
 	return fmt.Sprintf("The CS2 data could not be moved: %v", err)
 }

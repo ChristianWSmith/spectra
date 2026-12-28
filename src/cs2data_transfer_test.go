@@ -230,7 +230,7 @@ func TestCS2DataExportLeavesOutUserData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	for _, f := range a.Manifest.Files {
 		for _, bad := range []string{"matches", "avatars", "demos", "settings", "library"} {
 			if strings.HasPrefix(f.Path, bad) {

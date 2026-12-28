@@ -96,7 +96,7 @@ func TestRoundTripUnpacksTheSameBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	if err := a.Check(); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestRoundTripUnpacksTheSameBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	if zr.File[0].Name != ManifestName {
 		t.Fatalf("first entry is %s, want %s", zr.File[0].Name, ManifestName)
 	}
@@ -219,7 +219,7 @@ func TestRefusesDamagedArchives(t *testing.T) {
 			path := make(t, t.TempDir())
 			a, err := Open(path)
 			if err == nil {
-				defer a.Close()
+				defer func() { _ = a.Close() }()
 				err = a.Check()
 			}
 			if err == nil {
