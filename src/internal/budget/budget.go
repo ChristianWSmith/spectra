@@ -213,6 +213,14 @@ type Budget struct {
 	growth       map[string]int64
 	memory       func() uint64
 	sampleEvery  time.Duration
+
+	// The running heavy set (SetHeavyNotify, heavy.go): heavyRun is the
+	// jobs holding a token, guarded by mu; heavyNotify by mu; heavyPublished
+	// by heavyNotifyMu, which serializes each delivery.
+	heavyRun       map[*Heavy]struct{}
+	heavyNotify    func(names []string)
+	heavyNotifyMu  sync.Mutex
+	heavyPublished []string
 }
 
 // New returns a Budget of n tokens; n ≤ 0 falls back to
@@ -420,6 +428,7 @@ func (b *Budget) deliverHold() {
 	if b == nil {
 		return
 	}
+	defer b.deliverHeavy() // the running heavy set changes with the same state changes
 	b.notifyMu.Lock()
 	defer b.notifyMu.Unlock()
 	n := b.HoldCount() // the live figure — the accessor's production read
