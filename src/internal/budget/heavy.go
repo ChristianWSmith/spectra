@@ -25,8 +25,9 @@ import (
 // (DoneGrowing and Release wake it). Ordinary jobs keep the headroom
 // rule exactly as before.
 
-// FirstJobReserve is the reserve of a heavy kind that has no measurement
-// yet: a general constant, not a value per map. 4 GiB is the highest peak of
+// FirstJobReserve is the DEFAULT reserve of a heavy kind that has no
+// measurement yet (the "First-job reserve" setting overrides it per
+// budget, SetFirstReserve): a general constant, not a value per map. 4 GiB is the highest peak of
 // the whole process over all supported maps at the default map detail, each
 // drawn alone (2026-12-28: 1.8 to 4.0 GiB, the highest on de_train). The top
 // detail (4K) stays under it on the largest maps: de_train 3.9, de_inferno 3.7. It also
@@ -239,13 +240,52 @@ func (b *Budget) MemoryShort(kind string) bool {
 	return avail <= b.headroom+b.reserveLocked(kind)
 }
 
+// SetFirstReserve sets the reserve of a heavy kind with no measurement
+// yet (the "First-job reserve" setting), in bytes; a negative value is
+// 0. A measured kind keeps its measured growth. A LOWERING re-grants at
+// once, like SetHeadroom, so a waiting heavy job is looked at again; a
+// raising applies to the next grant. No-op on a nil Budget.
+func (b *Budget) SetFirstReserve(v int64) {
+	if b == nil {
+		return
+	}
+	if v < 0 {
+		v = 0
+	}
+	b.mu.Lock()
+	b.firstReserve, b.firstReserveSet = v, true
+	b.grant()
+	b.mu.Unlock()
+	b.deliverHold()
+}
+
+// FirstReserve reports the reserve of an unmeasured heavy kind in bytes:
+// the set value, or FirstJobReserve when none was set. nil Budget reports
+// the default.
+func (b *Budget) FirstReserve() int64 {
+	if b == nil {
+		return FirstJobReserve
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.firstReserveLocked()
+}
+
+// firstReserveLocked is the unmeasured reserve (b.mu held).
+func (b *Budget) firstReserveLocked() int64 {
+	if b.firstReserveSet {
+		return b.firstReserve
+	}
+	return FirstJobReserve
+}
+
 // reserveLocked is the reserve of a kind: its largest measured growth,
-// or FirstJobReserve while the kind has no measurement.
+// or the first-job reserve (FirstReserve) while the kind has no measurement.
 func (b *Budget) reserveLocked(kind string) int64 {
 	if g, ok := b.growth[kind]; ok {
 		return g
 	}
-	return FirstJobReserve
+	return b.firstReserveLocked()
 }
 
 // headBlockedByMemoryLocked reports whether the head of the queue is

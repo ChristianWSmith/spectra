@@ -183,14 +183,16 @@ type waiter struct {
 // and pairing is pinned by the tests rather than by a hang (deliberate
 // change from the chan implementation).
 type Budget struct {
-	mu       sync.Mutex
-	size     int           // total tokens (the parallel-work knob; SetSize clamps [1, MachineTokens()])
-	held     int           // tokens currently out (never < 0; exceeds size only until holders drain after a shrink)
-	waiters  []*waiter     // FIFO: parked acquires waiting for a slot
-	headroom int64         // free-memory gate, bytes (≤0 = off); SetHeadroom, default DefaultHeadroom
-	hold     int           // jobs currently held by the gate (0 = none) — the published figure
-	recheck  bool          // a recheck timer is armed (guarded by mu)
-	interval time.Duration // recheck cadence (0 = the default; tests inject)
+	mu              sync.Mutex
+	size            int           // total tokens (the parallel-work knob; SetSize clamps [1, MachineTokens()])
+	held            int           // tokens currently out (never < 0; exceeds size only until holders drain after a shrink)
+	waiters         []*waiter     // FIFO: parked acquires waiting for a slot
+	headroom        int64         // free-memory gate, bytes (≤0 = off); SetHeadroom, default DefaultHeadroom
+	firstReserve    int64         // reserve of a heavy kind not measured yet, bytes; SetFirstReserve (zero value: FirstJobReserve)
+	firstReserveSet bool          // firstReserve was set (false = the FirstJobReserve default)
+	hold            int           // jobs currently held by the gate (0 = none) — the published figure
+	recheck         bool          // a recheck timer is armed (guarded by mu)
+	interval        time.Duration // recheck cadence (0 = the default; tests inject)
 
 	// notifyMu serializes hold publications (deliverHold) so the
 	// frontend always ends on the LATEST count even when two state
