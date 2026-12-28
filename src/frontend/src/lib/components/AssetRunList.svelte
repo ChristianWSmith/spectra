@@ -69,7 +69,7 @@
       <StatusChip block={false} progress={fraction} />
     {/if}
   </div>
-  <ul class="arl-rows" role="list" aria-label={t.runListLabel} tabindex="0">
+  <ul class="arl-rows" role="list" aria-label={t.runListLabel}>
     {#each items as it (it.id)}
       <li class="arl-row arl-{it.state}">
         <div class="arl-line">

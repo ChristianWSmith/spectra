@@ -111,6 +111,15 @@ export async function setCS2Dir(path) {
   const s = stub();
   (s.setCS2DirCalls ||= []).push(path);
 }
+// Import data (the CS2 data archive): the picker answers the case's chooseArchive ('' = cancel), the
+// import records its source, waits on importHold (optional) and answers the case's importOutcome.
+export async function chooseCS2DataFile() { return stub().chooseArchive || ''; }
+export async function importCS2Data(src) {
+  const s = stub();
+  (s.importCalls ||= []).push(src);
+  if (s.importHold) await s.importHold();
+  return s.importOutcome ? s.importOutcome(src) : { error: '', maps: [], run: null };
+}
 export async function chooseCS2Dir() { return stub().chooseDir || ''; }
 export function onAssetProgress(cb) {
   const subs = (globalThis.__progressSubs ||= []);
@@ -258,6 +267,8 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'./Dialog.svelte'", "'./dialog.js'")
   .replace("'./StatusChip.svelte'", "'./components/StatusChip.js'")
   .replace("'../cs2setup.svelte.js'", "'./cs2setup.js'")
+  .replace("from '../fmt.js'", `from '${pathToFileURL('src/lib/fmt.js').href}'`)
+  .replace("import SubTabs from './SubTabs.svelte';", "import SubTabs from './subtabs-bundle.js';")
   .replace("'./AssetRunList.svelte'", "'./components/AssetRunList.js'")
   .replace("'./ErrorBanner.svelte'", "'./components/ErrorBanner.js'")
   .replace("'./ConfirmDialog.svelte'", "'./confirm-bundle.js'")
@@ -316,6 +327,11 @@ svelteCompile(
     .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
   'ConfirmDialog.svelte',
   join(dir, 'confirm-bundle.js'),
+);
+svelteCompile(
+  readFileSync('src/lib/components/SubTabs.svelte', 'utf8'),
+  'SubTabs.svelte',
+  join(dir, 'subtabs-bundle.js'),
 );
 svelteCompile(
   readFileSync('test/map-pack-prompt.harness.svelte', 'utf8'),
@@ -414,7 +430,7 @@ check(
   kindStates().includes('CS2 data Outdated'),
   JSON.stringify(kindStates()),
 );
-check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
+check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
 key(panel(), 'Escape');
 click(backdrop());
 await sleep();
@@ -451,7 +467,7 @@ check(
   panel()?.getAttribute('aria-label'),
 );
 check('found variant heading', panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2');
-check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
+check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
 check(
   'one CS2 data status: Missing while the map shapes are absent',
   JSON.stringify(kindStates()) === JSON.stringify(['CS2 data Missing']),
@@ -478,7 +494,7 @@ globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [
 await maybePrompt();
 check('opens', open());
 check('title = not found', panel()?.querySelector('.pk-title')?.textContent === 'Counter-Strike 2 not found');
-check('only Choose folder…', actionLabels().join('|') === 'Choose folder…', actionLabels().join('|'));
+check('Choose folder… and Import data, no read', actionLabels().join('|') === 'Choose folder…|Import data', actionLabels().join('|'));
 key(panel(), 'Escape');
 click(backdrop());
 await sleep();
@@ -953,8 +969,8 @@ check('U: no notice without a crash', open() && !document.querySelector('.crash-
 crashNotice.jobs = ['de_dust2'];
 crashNotice.show = true;
 await sleep();
-const crashBox = document.querySelector('.pk-body .crash-notice');
-check('U: the notice is the first thing in the dialog', !!crashBox && crashBox.parentElement.firstElementChild === crashBox);
+const crashBox = document.querySelector('.pk-head .crash-notice');
+check('U: the notice is the first thing in the dialog head, above the tabs', !!crashBox && crashBox.parentElement.firstElementChild === crashBox);
 check('U: it names the map', (crashBox?.textContent || '').includes('Maps being read: de_dust2.'));
 crashBox?.querySelector('button').click();
 await sleep();
@@ -992,11 +1008,15 @@ globalThis.__stub.lowMemory = () => false;
 globalThis.__stub.render = (name) => new Promise((resolve) => globalThis.__pending.push({ name, resolve }));
 await maybePrompt();
 await sleep(60);
+// The renders sit on the second tab (High-res radars); this section opens it first.
+const rendersTab = () => $('.subtabs .tab').find((b) => b.textContent.trim() === 'High-res radars');
+check('R: the tab strip names the two tabs', $('.subtabs .tab').map((b) => b.textContent.trim()).join('|') === 'CS2 data|High-res radars', $('.subtabs .tab').map((b) => b.textContent.trim()).join('|'));
+click(rendersTab());
+await sleep(40);
 check('R: the dialog opens and lists the three extracted maps', open() && $('.mrl-row').length === 3, String($('.mrl-row').length));
 check(
   'R: the heading and the one hint are there',
-  panel()?.querySelector('.pk-renders h3')?.textContent === 'High-res radars' &&
-    (panel()?.textContent || '').includes("Drawn from the game's 3D data."),
+  (panel()?.textContent || '').includes("Drawn from the game's 3D data."),
 );
 check(
   'R: each map shows its render state',
@@ -1103,10 +1123,71 @@ globalThis.__stub.extractAll = async (d) => {
   readCount += 1;
   return baseExtract(d);
 };
+// The read sits on the first tab: go back to it.
+click($('.subtabs .tab').find((b) => b.textContent.trim() === 'CS2 data'));
+await sleep(40);
 click(primary());
 await sleep(60);
 check('R5: a read starts at once with no question, even with little memory', readCount === 1 && !questionShown(), `reads=${readCount}`);
 globalThis.__stub.lowMemory = () => false;
+
+console.log('S. Import data on the first-start popup: beside the read (and Choose folder… when not found)');
+const importBtn = () => byLabel('Import data');
+const importCalls = () => globalThis.__stub.importCalls || [];
+globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [] }, icons: { extracted: false }, sounds: { extracted: false } };
+await maybePrompt();
+check('S1: not found → Choose folder… and Import data, nothing else', actionLabels().join('|') === 'Choose folder…|Import data', actionLabels().join('|'));
+globalThis.__stub = withStatus({ icons: false });
+await maybePrompt();
+check('S2: found with a kind missing → Choose folder…, Import data, Read CS2 data', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+globalThis.__stub.chooseArchive = '';
+click(importBtn());
+await sleep(40);
+check('S3: cancel of the picker imports nothing and changes nothing', importCalls().length === 0 && open() && !errorLine(), String(importCalls().length));
+check('S3: the actions are back', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
+
+globalThis.__stub.chooseArchive = '/in/spectra-cs2-data.zip';
+globalThis.__stub.importOutcome = () => ({ error: 'The CS2 data could not be imported: the archive is damaged.', maps: [], run: null });
+click(importBtn());
+await sleep(40);
+check('S4: a failed import shows its message', (errorLine() || '').includes('could not be imported'), String(errorLine()));
+check('S4: every action is available again', actionLabels().includes('Import data') && actionLabels().includes('Read CS2 data'), actionLabels().join('|'));
+check('S4: the import was asked for the chosen file', importCalls().at(-1) === '/in/spectra-cs2-data.zip', String(importCalls().at(-1)));
+const dismiss = panel()?.querySelector('button[aria-label="Dismiss error"]');
+check('S4: the error can be dismissed', !!dismiss, '');
+dismiss?.click();
+await sleep(20);
+check('S4: dismissing clears the line', !errorLine(), String(errorLine()));
+
+globalThis.__stub.importOutcome = (src) => {
+  globalThis.__stub.status = { ...allPresent().status };
+  return { error: '', maps: ['de_mirage', 'de_nuke'], run: null, path: src };
+};
+click(importBtn());
+await sleep(60);
+check('S5: a successful import that completes the data closes the popup like a read', !open(), actionLabels().join('|'));
+check('S5: active is false after the import', globalThis.__active() === false);
+
+globalThis.__stub = withStatus({ icons: false });
+await maybePrompt();
+let releaseImport;
+globalThis.__stub.chooseArchive = '/in/spectra-cs2-data.zip';
+globalThis.__stub.importHold = () => new Promise((r) => (releaseImport = r));
+click(importBtn());
+await sleep(40);
+check('S6: the popup is locked while the import runs', actionLabels().length === 0 && !byLabel('Read CS2 data'), actionLabels().join('|'));
+check('S6: the title says the import runs', panel()?.querySelector('.pk-title')?.textContent === 'Importing CS2 data', String(panel()?.querySelector('.pk-title')?.textContent));
+releaseImport();
+await sleep(40);
+check('S6: unlocked when the import ends', actionLabels().includes('Import data'), actionLabels().join('|'));
+globalThis.__stub.importHold = null;
+
+const cs2Mod = await import(pathToFileURL(join(dir, 'cs2setup.js')).href);
+globalThis.__stub = withStatus({ icons: false });
+cs2Mod.openCS2Setup(null);
+await sleep(60);
+check('S7: opened from Settings: no second Import data button', open() && !importBtn(), actionLabels().join('|'));
+check('S7: Settings-opened popup keeps its own actions', actionLabels().includes('Read CS2 data'), actionLabels().join('|'));
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;

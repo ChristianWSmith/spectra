@@ -1983,42 +1983,75 @@ function notifyAssetsChanged() {
 // speeds), so matches may read behind with no kick; an icons/sounds-only run
 // sends no match behind.
 export function extractAll(cs2Dir) {
-  const ended = () => {
-    resetIconManifest();
-    resetSoundManifest();
-    // Extraction rewrites the equipment prices GetEquipmentCatalog
-    // reads (they come off the extracted game files), so the read
-    // cache flushes with the manifests above.
-    invalidate();
-    notifyAssetsChanged();
-  };
   return runWork(
     'assets',
     MapPackService.ExtractAll(cs2Dir || '').then(
       (r) => {
-        ended();
-        if (r && (r.rulesChanged || r.geometryChanged)) {
-          // One kick for both flags (the rules save and the geometry
-          // re-export reach the same behind set): the submission itself is
-          // cheap and its errors are not the extraction's: the batch runs
-          // in the background either way (per-match analysis-done events
-          // drive the UI), so a rejection here is logged, never surfaced
-          // through the run's result.
-          // There is NO in-session recovery for that rejection: nothing else
-          // kicks the batch (SetAnalysisConfig no-ops on unchanged values
-          // and there is no standalone re-run control), so a rejected kick
-          // leaves the matches behind until the next launch's startup
-          // reconciliation.
-          recomputeAll().catch((e) => console.error('recompute after extraction failed', e));
-        }
+        cs2DataRunEnded();
+        cs2DataRunSettled(r);
         return r;
       },
       (e) => {
-        ended();
+        cs2DataRunEnded();
         throw e;
       },
     ),
   );
+}
+
+// The tail of every CS2 data run (a read, an import), the one place it lives: the icon and sound
+// memos and the read cache reset, then onAssetsChanged listeners fire (the tile caches drop there).
+function cs2DataRunEnded() {
+  resetIconManifest();
+  resetSoundManifest();
+  // Extraction rewrites the equipment prices GetEquipmentCatalog
+  // reads (they come off the extracted game files), so the read
+  // cache flushes with the manifests above.
+  invalidate();
+  notifyAssetsChanged();
+}
+
+// cs2DataRunSettled kicks the one background recompute a run earns: rulesChanged (the analysis
+// rule version moved) or geometryChanged (a map's render or door geometry was rewritten) puts
+// analyzed matches behind. Called after cs2DataRunEnded, so the caches have flushed. The
+// submission is cheap and its errors are not the run's, so a rejection is logged, never surfaced.
+// There is NO in-session recovery for that rejection: the matches stay behind until the next
+// launch's startup reconciliation.
+function cs2DataRunSettled(r) {
+  if (r && (r.rulesChanged || r.geometryChanged)) {
+    recomputeAll().catch((e) => console.error('recompute after the CS2 data run failed', e));
+  }
+}
+
+// exportCS2Data writes the extracted CS2 data to dest (the path the save dialog gave) as one zip.
+// Resolves {path, maps, files, bytes, error, run}; a refusal or failure has error set and changed
+// nothing. A run like a read: the same family row, and refused while a read, render or video export runs.
+export function exportCS2Data(dest) {
+  return runWork('assets', MapPackService.ExportCS2Data(dest || ''));
+}
+
+// importCS2Data reads the archive at src (the path the file picker gave) into the data folder. An
+// applied import runs the read's tail: the same memo and cache resets, listeners, and recompute kick.
+// A refused or failed archive changes nothing and resolves with error set.
+export function importCS2Data(src) {
+  return runWork(
+    'assets',
+    MapPackService.ImportCS2Data(src || '').then((r) => {
+      if (!r?.error) {
+        cs2DataRunEnded();
+        cs2DataRunSettled(r);
+      }
+      return r;
+    }),
+  );
+}
+// cs2DataDefaultName is the export dialog's starting file name (spectra-cs2-data-<date>.zip).
+export function cs2DataDefaultName() {
+  return MapPackService.CS2DataDefaultName();
+}
+// chooseCS2DataFile opens the picker for an archive to import; "" means cancel.
+export function chooseCS2DataFile() {
+  return MapPackService.ChooseCS2DataFile();
 }
 
 // --- IconService ---------------------------------------------------------------

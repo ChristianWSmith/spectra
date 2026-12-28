@@ -324,10 +324,13 @@ into this document:
   database update was never applied (the read must run again), and it
   cannot be dismissed. There is no "Not now", and Escape and backdrop clicks do
   nothing. If CS2 is not found the only action is "Choose folder…";
-  otherwise "Read CS2 data". The screen stays open until reading
-  finishes with every kind present, every pack current, and the
-  extraction applied, and the floating work indicator is
-  hidden while it is up, because the read is foreground work. Importing a
+  otherwise "Read CS2 data". "Import data" sits beside that action (and
+  beside "Choose folder…" when CS2 is not found): it reads a CS2 data zip
+  made by Export data in Settings, so a new or freshly cleaned machine can
+  take the data from another one instead of reading the game files. The
+  screen stays open until reading or importing finishes with every kind
+  present, every pack current, and the extraction applied, and the floating
+  work indicator is hidden while it is up, because the read is foreground work. Importing a
   demo is refused when its own map has not been extracted from the game
   files: the import names the map and says to read the CS2 data, and other
   maps stay importable. After setup the screen is gone; a missing kind (a CS2

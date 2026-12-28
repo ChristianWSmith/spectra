@@ -32,10 +32,13 @@
     onAssetRun,
     lowMemoryWarning,
     extractedMaps,
+    chooseCS2DataFile,
+    importCS2Data,
   } from '../services.js';
   import { extractAllAssets, createMapRenderQueue, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
+  import { plural } from '../fmt.js';
   import Dialog from './Dialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
@@ -44,6 +47,7 @@
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
   import CrashNotice from './CrashNotice.svelte';
+  import SubTabs from './SubTabs.svelte';
 
   // active: the screen is up. Bound by App so the work pill stays hidden.
   let { active = $bindable(false) } = $props();
@@ -60,6 +64,10 @@
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
+  // This dialog's own import (Import data) is going: it locks the dialog like a read does.
+  let importing = $state(false);
+  // The result line of the last import that left the screen up (its archive applied, a kind still missing).
+  let importDone = $state('');
   let confirm; // the low-memory question (ConfirmDialog), asked before a render queue starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
@@ -87,7 +95,7 @@
   // Renders run only from this dialog (its queue), so the queue is the render's state.
   const renderNow = $derived(rq.busy);
   // A read running, however started (this dialog or another surface).
-  const readNow = $derived(busy || (goActive && !renderNow));
+  const readNow = $derived(busy || importing || (goActive && !renderNow));
   // Locked while a read or a render runs, however the dialog was opened.
   const locked = $derived(readNow || renderNow);
   // The read's own list. Once this dialog has rendered, the Go run's rows are the renders', and the
@@ -96,6 +104,21 @@
   const showReadList = $derived(!renderNow && !renderedHere && listRows.length > 0);
   // The map list shows when the dialog is not reading (a render shows it).
   const showMaps = $derived(maps.length > 0 && !readNow);
+  // The two tabs (SubTabs): tab 1 is the CS2 data (the read, the folder, the import and their messages),
+  // tab 2 the high-res radars. The second tab exists once a map has been read; before that the popup has
+  // no tabs. The tab of the work that runs is forced: renders show tab 2, a read or import tab 1. The
+  // other tab is disabled while that work runs, and the user's own choice holds otherwise.
+  let tab = $state('cs2');
+  const hasTabs = $derived(maps.length > 0);
+  const activeTab = $derived(!hasTabs ? 'cs2' : renderNow ? 'renders' : readNow ? 'cs2' : tab);
+  const tabItems = $derived([
+    { id: 'cs2', label: S.common.cs2DataName, disabled: renderNow },
+    { id: 'renders', label: S.common.renderHeading, disabled: readNow },
+  ]);
+  function selectTab(id) {
+    if (id === 'cs2' ? renderNow : readNow) return;
+    tab = id;
+  }
   // Only the Settings-opened dialog can be closed, and only when unlocked.
   const canClose = $derived(fromSettings && !locked);
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
@@ -181,6 +204,8 @@
       kinds = { maps: false, icons: false, sounds: false, weapons: false };
       stalePack = false;
       error = `Couldn’t check the CS2 data: ${errText(e)}`;
+      // The message is about the CS2 data, which is tab 1's work.
+      if (!renderNow) tab = 'cs2';
       return null;
     }
     // Every kind is read from the Go status (MapPackStatus): the same
@@ -315,6 +340,39 @@
     void renders.queue(names, dir);
   }
 
+  // importArchive reads a CS2 data zip (Settings' Export data, another machine) into the data
+  // folder. It is the same run as a read: the dialog locks while it goes, and a success closes the
+  // screen by the same check as a read (refresh); a failure shows its message and frees every action.
+  async function importArchive() {
+    if (busy || importing || asking || renderNow) return;
+    importing = true;
+    error = '';
+    notes = [];
+    importDone = '';
+    try {
+      const src = await chooseCS2DataFile();
+      if (!src) return; // cancel: nothing read
+      const r = await importCS2Data(src);
+      if (r.error) {
+        error = r.error;
+      } else {
+        const n = r.maps?.length || 0;
+        importDone = S.fill(S.settings.cs2ImportDone, {
+          count: n,
+          word: plural(n, 'map', 'maps'),
+          file: src.split(/[\\/]/).pop(),
+        });
+      }
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      importing = false;
+    }
+    // The probe after the run, as after a read: the screen closes when every kind is present and current.
+    if (fromSettings) await probe();
+    else await refresh();
+  }
+
   // Retry re-runs the same probe (refresh) after a probe error. It never
   // dismisses the screen: the gate is still refresh's allReady check.
   async function retry() {
@@ -356,6 +414,7 @@
       <p class="muted pk-fine">
         {S.common.mapPackNotFoundFine}
       </p>
+      {#if !fromSettings}<p class="muted pk-fine">{S.common.mapPackImportHint}</p>{/if}
     {:else if !locked}
       <p class="muted">
         {fromSettings && allReady && !stalePack ? S.common.cs2SetupFromSettingsIntro : S.common.mapPackFoundIntro}
@@ -364,6 +423,7 @@
       <p class="muted pk-fine">
         {S.common.mapPackFoundFine}
       </p>
+      {#if !fromSettings}<p class="muted pk-fine">{S.common.mapPackImportHint}</p>{/if}
     {/if}
     {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
@@ -376,38 +436,45 @@
   {/snippet}
   {#snippet result()}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
-    {#if locked}
+    {#if locked && !renderNow}
       <p class="muted pk-fine" role="status">
-        {renderNow ? S.common.renderLocked : fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
+        {fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
       </p>
     {/if}
+    {#if importDone && !locked}<p class="muted pk-fine" role="status">{importDone}</p>{/if}
     {#if error}
-      <ErrorBanner>{error}</ErrorBanner>
+      <ErrorBanner ondismiss={() => (error = '')} dismissLabel={S.common.dismissErrorLine}>{error}</ErrorBanner>
     {/if}
     {#if showReadList}
       <div class="pk-list">
         <AssetRunList items={listRows} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={readNow} />
       </div>
     {/if}
+  {/snippet}
+  {#snippet rendersPanel()}
+    <p class="muted pk-fine">{S.common.renderHint}</p>
+    {#if renderNow}
+      <p class="muted pk-fine" role="status">{S.common.renderLocked}</p>
+    {/if}
+    {#if maps.length > 0}
+      <TileDetailChoice disabled={locked} />
+    {/if}
     {#if showMaps}
-      <section class="pk-renders" aria-labelledby="pk-renders-h">
-        <h3 id="pk-renders-h" class="pk-sub">{S.common.renderHeading}</h3>
-        <p class="muted pk-fine">{S.common.renderHint}</p>
-        <TileDetailChoice disabled={locked} />
-        <MapRenderList
-          {maps}
-          queue={rq}
-          locked={readNow}
-          onRender={(name) => renderMaps([name])}
-          onCancel={(name) => renders.remove(name)}
-        />
-      </section>
+      <MapRenderList
+        {maps}
+        queue={rq}
+        locked={readNow}
+        onRender={(name) => renderMaps([name])}
+        onCancel={(name) => renders.remove(name)}
+      />
     {/if}
   {/snippet}
-  <div class="pk-body">
+  <div class="pk-head">
     <CrashNotice />
     {#if renderNow}
       <h2 class="pk-title">{S.common.renderingTitle}</h2>
+    {:else if importing}
+      <h2 class="pk-title">{S.common.cs2ImportingTitle}</h2>
     {:else if locked}
       <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
     {:else if notFound}
@@ -415,7 +482,20 @@
     {:else}
       <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
     {/if}
-    {#if afterFailures}
+    {#if hasTabs}
+      <SubTabs items={tabItems} selected={activeTab} label={S.common.cs2SetupTabsLabel} onselect={selectTab} />
+    {/if}
+  </div>
+  <!-- The one scroll area: the tab panel (no tabs on the first start, still the same focusable area). -->
+  <div
+    class="pk-body"
+    tabindex="0"
+    role={hasTabs ? 'tabpanel' : undefined}
+    aria-label={hasTabs ? (activeTab === 'renders' ? S.common.renderHeading : S.common.cs2DataName) : S.common.cs2DataName}
+  >
+    {#if activeTab === 'renders'}
+      {@render rendersPanel()}
+    {:else if afterFailures}
       {@render result()}
       <details class="pk-more">
         <summary class="muted">{S.common.cs2MoreDetails}</summary>
@@ -427,24 +507,29 @@
     {/if}
   </div>
   <div class="toolbar pk-actions">
-    {#if !locked}
+    {#if activeTab === 'cs2' && !locked}
       <button class="btn" onclick={pickFolder}>
         {S.common.mapPackChooseFolder}
       </button>
     {/if}
-    {#if probeFailed && !locked}
+    {#if activeTab === 'cs2' && probeFailed && !locked}
       <button class="btn" onclick={retry}>
         {S.common.mapPackRetry}
       </button>
     {/if}
     <span class="spacer"></span>
-    {#if fromSettings}
-      <button class="btn" disabled={!canClose} onclick={closeIt}>{S.common.cs2SetupClose}</button>
+    {#if activeTab === 'cs2' && !fromSettings && !locked}
+      <button class="btn" onclick={importArchive}>
+        {S.common.mapPackImport}
+      </button>
     {/if}
-    {#if !notFound && !locked}
+    {#if activeTab === 'cs2' && !notFound && !locked}
       <button class="btn primary" onclick={accept}>
         {S.common.mapPackExtractAll}
       </button>
+    {/if}
+    {#if fromSettings}
+      <button class="btn" disabled={!canClose} onclick={closeIt}>{S.common.cs2SetupClose}</button>
     {/if}
   </div>
 </Dialog>
@@ -469,6 +554,9 @@
   }
   /* The body is the one scroll area: the intro, the list of maps and the notes scroll together,
      and the actions below stay in view. */
+  .pk-head {
+    flex: none;
+  }
   .pk-body {
     display: flex;
     flex-direction: column;

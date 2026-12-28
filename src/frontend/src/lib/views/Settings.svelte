@@ -36,6 +36,11 @@
     highResRadar,
     setHighResRadar,
     errText,
+    saveFile,
+    cs2DataDefaultName,
+    chooseCS2DataFile,
+    exportCS2Data,
+    importCS2Data,
   } from '../services.js';
   import { openCS2Setup } from '../cs2setup.svelte.js';
   import { invalidateTiles } from '../components/radartiles.js';
@@ -63,6 +68,7 @@
     createOverrideSaver,
   } from '../cssoverrides-apply.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
   import HelpButton from '../components/HelpButton.svelte';
 
@@ -533,6 +539,61 @@
       mpStatus = await getMapPackStatus();
     } catch (e) {
       mpError = errText(e);
+    }
+  }
+
+  // The CS2 data as one zip and back (MapPackService.ExportCS2Data / ImportCS2Data, the same
+  // run a read is). xferBusy names the running call; the result line says where the zip was
+  // saved (or which file it came from) and how many maps it holds; a failure stays until dismissed.
+  let xferBusy = $state(''); // '' | 'export' | 'import'
+  let xferError = $state('');
+  let xferDone = $state('');
+  async function exportData() {
+    xferError = '';
+    xferDone = '';
+    xferBusy = 'export';
+    try {
+      const dest = await saveFile(await cs2DataDefaultName(), ['zip']);
+      if (!dest) return; // cancel: nothing written
+      const r = await exportCS2Data(dest);
+      if (r.error) xferError = r.error;
+      else {
+        const n = r.maps?.length || 0;
+        xferDone = S.fill(S.settings.cs2ExportDone, {
+          path: r.path,
+          count: n,
+          word: plural(n, 'map', 'maps'),
+          size: fmtBytes(r.bytes),
+        });
+      }
+    } catch (e) {
+      xferError = errText(e);
+    } finally {
+      xferBusy = '';
+    }
+  }
+  async function importData() {
+    xferError = '';
+    xferDone = '';
+    xferBusy = 'import';
+    try {
+      const src = await chooseCS2DataFile();
+      if (!src) return; // cancel: nothing read
+      const r = await importCS2Data(src);
+      if (r.error) xferError = r.error;
+      else {
+        const n = r.maps?.length || 0;
+        xferDone = S.fill(S.settings.cs2ImportDone, {
+          count: n,
+          word: plural(n, 'map', 'maps'),
+          file: src.split(/[\\/]/).pop(),
+        });
+      }
+      await refreshMapPacks();
+    } catch (e) {
+      xferError = errText(e);
+    } finally {
+      xferBusy = '';
     }
   }
 
@@ -1303,6 +1364,23 @@
         {S.common.cs2SetupOpenSettings}
       </button>
     </div>
+    <div class="row-between">
+      <span class="muted">{S.settings.cs2TransferNote}</span>
+      <span class="toolbar">
+        <button class="btn" disabled={!cs2Ready || mpBusy || !!xferBusy} onclick={exportData}>
+          <span class="codicon codicon-export" aria-hidden="true"></span>
+          {xferBusy === 'export' ? S.settings.cs2ExportBusy : S.settings.cs2ExportButton}
+        </button>
+        <button class="btn" disabled={mpBusy || !!xferBusy} onclick={importData}>
+          <span class="codicon codicon-desktop-download" aria-hidden="true"></span>
+          {xferBusy === 'import' ? S.settings.cs2ImportBusy : S.settings.cs2ImportButton}
+        </button>
+      </span>
+    </div>
+    {#if xferError}
+      <ErrorBanner ondismiss={() => (xferError = '')} dismissLabel={S.common.dismissErrorLine}>{xferError}</ErrorBanner>
+    {/if}
+    {#if xferDone}<p class="muted" role="status">{xferDone}</p>{/if}
   </section>
   </div>
 

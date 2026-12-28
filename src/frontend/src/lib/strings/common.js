@@ -163,6 +163,9 @@ export const common = {
   mapPackRetry: 'Retry', // re-runs the CS2 probe after a probe error (not shown for not-found)
   mapPackExtracting: 'Reading CS2 data…', // the read button, busy
   mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
+  mapPackImport: 'Import data', // the import button beside the read (and beside Choose folder… when CS2 is not found)
+  mapPackImportHint: 'Import reads a zip made by Export data in Settings, for example from another of your machines. It replaces the maps the zip holds.', // the popup's note on the import
+  cs2ImportingTitle: 'Importing CS2 data', // the title while an import runs from this popup
   // The question before a user-started read when free memory is short (the backend's rule
   // decides; nothing has started yet). Continue starts the read as usual; Cancel starts nothing.
   mapPackLowMemoryTitle: 'Low memory',
@@ -195,6 +198,7 @@ export const common = {
   cs2ReadDone: 'CS2 data read.', // the result line after a successful read
   cs2Finishing: 'Finishing…', // after the last step, while the read is applied
   cs2SetupHeading: 'Set up CS2 data', // the Settings section heading and the screen's lead
+  cs2SetupTabsLabel: 'CS2 data sections', // the tab strip's accessible name (CS2 data and High-res radars)
   // The progress list of a CS2 data read (AssetRunList.svelte). Plain English;
   // the step texts name what the read is doing, the counts follow them.
   runListLabel: 'CS2 data read progress', // the list's accessible name

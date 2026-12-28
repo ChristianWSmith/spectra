@@ -80,6 +80,14 @@ export const settings = {
   factCs2Status: 'Status',
   cs2MissingNote: 'Some CS2 data is missing. Open CS2 data to fill it in.',
   cs2OpenHint: 'Reading, and the list of its progress, happen in the CS2 data window.',
+  cs2TransferNote:
+    'Export writes all extracted CS2 data to one zip file. Import reads such a zip and replaces the maps it holds. Other maps stay.',
+  cs2ExportButton: 'Export data', // the card's button: saves the extracted CS2 data as one zip
+  cs2ImportButton: 'Import data', // the card's button: reads a zip made by Export data
+  cs2ExportBusy: 'Exporting…', // the export button while the zip is written
+  cs2ImportBusy: 'Importing…', // the import button while the zip is read
+  cs2ExportDone: 'Saved to {path}: {count} {word}, {size}.', // the export's result line
+  cs2ImportDone: 'Imported {count} {word} from {file}.', // the import's result line
   extractHint: 'Safe to run again, for example after a CS2 update.',
   chooseFolder: 'Choose folder…',
 
