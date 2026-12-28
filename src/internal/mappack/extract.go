@@ -173,13 +173,14 @@ type extractConfig struct {
 	mapSet []string
 	// mapEvent, when non-nil, receives each map job's events (WithMapEvents).
 	mapEvent func(MapEvent)
-	// tileUpp is the detail the radar tiles are drawn at, in game units per px (WithTileDetail);
-	// 0 means TileDetailDefault.
+	// tileUpp is the detail the tiles are drawn at, in game units per px (WithTileDetail); 0 is the
+	// game's radar image (TileDetailRadar), which is also the default.
 	tileUpp float64
 }
 
-// WithTileDetail draws every map's radar tiles at the detail key (one of the tileDetails keys; an
-// unknown key reads as TileDetailDefault). The detail moves the tiles' weight in the progress too.
+// WithTileDetail makes every map's tiles at the detail key: a drawn detail (one of the tileDetails keys)
+// draws the map, TileDetailRadar copies the game's radar image upscaled. An unknown key reads as
+// TileDetailDefault. The detail moves the tiles' weight in the progress too.
 func WithTileDetail(key string) ExtractOption {
 	return func(c *extractConfig) { c.tileUpp = TileDetailUpp(key) }
 }
@@ -241,7 +242,8 @@ const tilePlanWeight = 45
 // (mapPartTiles minus the planning). An unknown upp (<= 0) reads as the default detail.
 func TileWeights(upp float64) (plan, draw int) {
 	if upp <= 0 {
-		upp = TileDetailUpp(TileDetailDefault)
+		// the game's radar image: no planning, the upscaling is the whole of the tiles
+		return 0, radarTileWeight
 	}
 	scale := tileUppFinest / upp
 	return tilePlanWeight, int(math.Round(float64(mapPartTiles-tilePlanWeight) * scale * scale))
@@ -252,6 +254,10 @@ func TileWeight(upp float64) int {
 	plan, draw := TileWeights(upp)
 	return plan + draw
 }
+
+// radarTileWeight is the tiles' share of a map drawn from the game's radar image (TileDetailRadar): the
+// upscaling and the writing, which take a few seconds a map.
+const radarTileWeight = 40
 
 // tileUppFinest is the finest detail's game units per px (the 8K key), the reference of TileWeights.
 const tileUppFinest = 0.35
@@ -322,9 +328,6 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	var cfg extractConfig
 	for _, opt := range opts {
 		opt(&cfg)
-	}
-	if cfg.tileUpp <= 0 {
-		cfg.tileUpp = TileDetailUpp(TileDetailDefault)
 	}
 	// A missing or unreadable radar pak is fatal for the PACKS only: the
 	// geometry jobs below read the per-map VPKs and still run, as they
@@ -505,9 +508,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		// by doneGrowing); the release is deferred so a panic gives both back.
 		// Plain blocking acquire: extraction has no cancellation. nil budget
 		// (no WithBudget) = no-op, unchanged.
-		heavy := cfg.budget.AcquireHeavyNamed(HeavyKindMapDrawing, job.mapName)
+		heavy, release := cfg.takeMapToken(job.mapName)
 		func() {
-			defer heavy.Release()
+			defer release()
 			if job.pack {
 				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPack})
 				if extractJobHook != nil {
@@ -568,7 +571,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 					})
 					// The last section's first drawn block ends the job's growth (see writeMapTiles).
 					ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
-					emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPlanning})
+					if cfg.drawsTiles() {
+						emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPlanning})
+					}
 					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), cfg.tileUpp, progress); note != "" {
 						packNotes[i] = append(packNotes[i], note)
 					}
@@ -713,6 +718,28 @@ var extractJobHook func(mapName string)
 // HeavyKindMapDrawing is the kind of a map job's memory growth: the map's
 // planning and drawing of radar tiles (budget.Heavy, measured per kind).
 const HeavyKindMapDrawing = "map-drawing"
+
+// drawsTiles reports whether the run draws the maps' tiles from their geometry (a drawn detail) rather
+// than copying the game's radar image (TileDetailRadar).
+func (c *extractConfig) drawsTiles() bool {
+	return c.tileUpp > 0
+}
+
+// takeMapToken takes the work token of a map job and returns the heavy token of the job (nil when the
+// job does not draw) and the func that gives the token back. A drawing job takes the heavy token: its
+// memory growth is serialized (budget.Heavy). A radar job takes an ordinary token, like the other jobs,
+// so the maps run side by side. A nil budget takes nothing.
+func (c *extractConfig) takeMapToken(name string) (*budget.Heavy, func()) {
+	if c.drawsTiles() {
+		h := c.budget.AcquireHeavyNamed(HeavyKindMapDrawing, name)
+		return h, h.Release
+	}
+	if c.budget == nil {
+		return nil, func() {}
+	}
+	c.budget.Acquire()
+	return nil, c.budget.Release
+}
 
 // doneGrowing is the ONE place a map job reports that its growth is done.
 // The memory the job freed is returned to the OS first, so it shows as

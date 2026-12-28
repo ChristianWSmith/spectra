@@ -19,9 +19,11 @@ const (
 	tilesOldDir      = "tiles.old"
 )
 
-// TileDetailDiffers reports whether a map's tiles are drawn at a detail other than upp: some section's
-// index.json names another units per px. A map with no tile index (no tiles yet, or tiles.unavailable)
-// is not counted, since nothing of it is drawn in another detail.
+// TileDetailDiffers reports whether a map's tiles are not the detail upp: a drawn detail (upp > 0) that
+// some section's index.json names another units per px, or the radar image (upp 0, TileDetailRadar) when a
+// section is drawn, and the other way round. The kind is read from the index's source (radartiles.RadarSource),
+// never from the units per px alone. A map with no tile index (no tiles yet, or tiles.unavailable) is not
+// counted, since nothing of it is drawn in another detail.
 func TileDetailDiffers(mapDir string, upp float64) bool {
 	entries, err := os.ReadDir(filepath.Join(mapDir, tilesDirName))
 	if err != nil {
@@ -39,11 +41,20 @@ func TileDetailDiffers(mapDir string, upp float64) bool {
 		if json.Unmarshal(raw, &idx) != nil {
 			continue
 		}
-		if math.Abs(idx.Upp-upp) > 1e-9 {
+		if setDiffers(idx, upp) {
 			return true
 		}
 	}
 	return false
+}
+
+// setDiffers reports whether a set of tiles is not the detail upp (see TileDetailDiffers).
+func setDiffers(idx radartiles.Index, upp float64) bool {
+	radar := idx.Source == radartiles.RadarSource
+	if upp <= 0 {
+		return !radar
+	}
+	return radar || math.Abs(idx.Upp-upp) > 1e-9
 }
 
 // RedrawMapTiles redraws one map's radar tiles at upp in its pack folder mapDir. The tiles are drawn into
@@ -110,9 +121,6 @@ func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) (f
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	if cfg.tileUpp <= 0 {
-		cfg.tileUpp = TileDetailUpp(TileDetailDefault)
-	}
 	var jobs []string
 	for _, m := range maps {
 		if TileDetailDiffers(filepath.Join(outDir, m), cfg.tileUpp) {
@@ -164,15 +172,17 @@ func redrawOne(cfg extractConfig, cs2Dir, outDir, m string, emit func(MapEvent),
 	tilesW := TileWeight(cfg.tileUpp)
 	ticked := 0
 	func() {
-		heavy := cfg.budget.AcquireHeavyNamed(HeavyKindMapDrawing, m)
-		defer heavy.Release()
+		heavy, release := cfg.takeMapToken(m)
+		defer release()
 		defer func() {
 			doneGrowing(heavy) // the growth ends with the work, however it ends
 			if r := recover(); r != nil {
 				note = fmt.Sprintf("%s: redraw failed: %v", m, r)
 			}
 		}()
-		emit(MapEvent{Map: m, Kind: MapEventStep, Step: MapStepPlanning})
+		if cfg.drawsTiles() {
+			emit(MapEvent{Map: m, Kind: MapEventStep, Step: MapStepPlanning})
+		}
 		progress := func(frac float64) {
 			if t := int(float64(tilesW) * frac); t > ticked {
 				tick(t - ticked)
@@ -194,8 +204,9 @@ func redrawOne(cfg extractConfig, cs2Dir, outDir, m string, emit func(MapEvent),
 	return note
 }
 
-// TilesUpp reads the detail a map's tiles are drawn at: the Upp of its first readable section index. ok is
-// false when the map has no tile index.
+// TilesUpp reads the detail a map's tiles are drawn at: the Upp of its first readable section index, or 0
+// for the game's radar image (TileDetailRadar, whose index has no drawn detail). ok is false when the map
+// has no tile index.
 func TilesUpp(mapDir string) (upp float64, ok bool) {
 	entries, err := os.ReadDir(filepath.Join(mapDir, tilesDirName))
 	if err != nil {
@@ -210,7 +221,13 @@ func TilesUpp(mapDir string) (upp float64, ok bool) {
 			continue
 		}
 		var idx radartiles.Index
-		if json.Unmarshal(raw, &idx) == nil && idx.Upp > 0 {
+		if json.Unmarshal(raw, &idx) != nil {
+			continue
+		}
+		if idx.Source == radartiles.RadarSource {
+			return 0, true
+		}
+		if idx.Upp > 0 {
 			return idx.Upp, true
 		}
 	}

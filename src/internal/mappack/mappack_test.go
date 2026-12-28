@@ -895,14 +895,6 @@ func touchMapVPK(t *testing.T, cs2Dir string, maps ...string) {
 	}
 }
 
-// radarPrefix and radarSuffix name the game's radar texture files in the
-// pak. Spectra no longer reads them; the tests of the pak reader and of the
-// world-collision code still use the real names.
-const (
-	radarPrefix = "panorama/images/overheadmaps/"
-	radarSuffix = "_radar_psd.vtex_c"
-)
-
 // addPackFixture makes the install side of a pack job for each map: its
 // overview txt in the pak (the frame and the transform, the one input a pack
 // reads) and its per-map VPK marker under cs2Dir (touchMapVPK).

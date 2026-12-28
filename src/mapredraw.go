@@ -90,7 +90,7 @@ func redrawFailureText(maps []string) string {
 // Empty when the tiles are not finer than the export or the map has no tiles.
 func (s *MapPackService) TileDetailNote(mapName, resolution string) string {
 	upp, ok := mappack.TilesUpp(filepath.Join(data.MapsDir(), mapName))
-	if !ok || !mappack.TileDetailFiner(resolution, upp) {
+	if !ok || upp <= 0 || !mappack.TileDetailFiner(resolution, upp) {
 		return ""
 	}
 	key, _ := mappack.TileDetailKeyOf(upp)
