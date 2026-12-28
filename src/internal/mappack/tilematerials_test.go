@@ -4,6 +4,8 @@ import (
 	"image"
 	"math"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/orthodraw"
 )
 
 // TestTileHalveRoundsHalfUp pins the 2×2 mean of the texture halving: the
@@ -101,14 +103,14 @@ func TestTileMaterialTableNotDrawn(t *testing.T) {
 		t.Fatalf("%d textures read, want none", len(tab.Tex))
 	}
 	for _, i := range []int{1, 2, 4} {
-		if tab.Mats[i].Kind != tileKindNotDrawn {
+		if tab.Mats[i].Kind != orthodraw.KindNotDrawn {
 			t.Errorf("material %d kind %d, want not drawn", i, tab.Mats[i].Kind)
 		}
 	}
-	if m := tab.Mats[0]; m.Kind != tileKindSolid || m.RGB != [3]float32{.4, .4, .4} || m.Color != -1 || m.Paint != -1 || m.Cutoff != .5 {
+	if m := tab.Mats[0]; m.Kind != orthodraw.KindOpaque || m.RGB != [3]float32{.4, .4, .4} || m.Color != -1 || m.Paint != -1 || m.Cutoff != .5 {
 		t.Errorf("lost-colour material = %+v", m)
 	}
-	if m := tab.Mats[3]; m.Kind != tileKindHoles {
+	if m := tab.Mats[3]; m.Kind != orthodraw.KindAlphaTest {
 		t.Errorf("alpha tested material kind %d, want holes", m.Kind)
 	}
 }
