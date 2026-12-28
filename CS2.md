@@ -26,13 +26,14 @@ at the end of the section.
 
 - **Elevation-zone pipeline: RETIRED (2026-12-07).** The zone-box notes below (`elevzone`, `navmesh` zones, `marchzones`, `elevation_regions`) describe a removed pipeline; keep their game facts (step, crouch, jump and walkability numbers), not their method. The method now: a **floor map** (`internal/floors`) — standable heights on the 16-unit lattice (crouch clearance at 54 units over the 18-unit step band), joined into floors by walking (4-neighbour columns, |dz| <= 18, clear midpoint probe), then floors confirmed by where players stood (`internal/floorlearn`) and served as elevation columns.
 
-- **Radar/overview assets in a CS2 install** — where radar images and
-  transform constants live for extraction. Inside
-  `game/csgo/pak01_dir.vpk`: radar textures at
-  `panorama/images/overheadmaps/<map>_radar_psd.vtex_c` (plus
-  `<map>_lower_radar_psd.vtex_c` for two-level maps: nuke, train,
-  vertigo; `_night`/`_v1` variants for ancient etc.; 46 entries total
-  in the 2026-06 build). Transform constants + spawn/site fractions in
+- **Radar/overview assets in a CS2 install** — where the transform
+  constants live for extraction. Spectra no longer reads the game's
+  radar images (`panorama/images/overheadmaps/<map>_radar_psd.vtex_c`,
+  and the `<map>_lower_radar_psd.vtex_c` floors): each map is drawn
+  from its own geometry as tiles, and the overview square below is the
+  frame. The radar textures stay in the install for reference only.
+  Inside `game/csgo/pak01_dir.vpk`, the overview txt is at
+  `resource/overviews/<map>.txt`. Transform constants + spawn/site fractions in
   plain-text `resource/overviews/<map>.txt` (23 entries; keys:
   `pos_x`, `pos_y`, `scale`, `rotate`, `CTSpawn_x/y`, `TSpawn_x/y`,
   `bombA_x/y`, `bombB_x/y`, `inset_*`) — present for all official

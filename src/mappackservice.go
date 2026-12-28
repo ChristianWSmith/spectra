@@ -273,7 +273,7 @@ type MapPackStatus struct {
 	// of the extraction, so it gates the same required screen as the other kinds.
 	Weapons bool `json:"weapons"`
 	// Packs is true when every supported map has its complete map pack
-	// (its map_packs row and radar.png). Icons and Sounds are true when the full
+	// (its map_packs row and its tiles). Icons and Sounds are true when the full
 	// icon and sound tables are on disk. Each is the same predicate
 	// assetgate.go uses for the one completeness answer.
 	Packs  bool `json:"packs"`

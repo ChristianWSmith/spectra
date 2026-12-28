@@ -3454,9 +3454,10 @@ CREATE TABLE IF NOT EXISTS map_zone_selection (
 	zone_set_id INTEGER NOT NULL REFERENCES zone_sets(id) ON DELETE CASCADE
 );
 
--- Extracted map packs: one row per official map the CS2 install's radar pack was read for. The
+-- Extracted map packs: one row per official map the CS2 install's overview was read for. The
 -- manifest fields are JSON documents (the pack's own shape, see mappack packMeta); radar is the
--- radar image's logical size and file name, the PNG itself stays a file. transform, layers and
+-- map frame's logical size (no file: Spectra reads no radar picture), the tiles stay files.
+-- transform, layers and
 -- the zones are NULL/absent when the overview declared none. The zones are NOT here: they live in
 -- the map's extracted zone set (zone_sets). Rolling release: re-extraction replaces the row in
 -- place, there are no row versions — extractor_version instead records WHICH extractor wrote the
