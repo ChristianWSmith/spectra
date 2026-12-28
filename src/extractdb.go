@@ -17,6 +17,9 @@ import (
 type extractBatch struct {
 	packs   []mappack.PackRecord
 	weapons *mappack.WeaponData
+	// assetVersion is the extractor version that made the icons and sounds the run delivers (zero: no
+	// asset record). A read and an import set it to mappack.ExtractorVersion.
+	assetVersion int
 }
 
 // applyExtraction writes the batch into st in one store transaction (store.ApplyExtraction) and
@@ -40,13 +43,13 @@ type extractBatch struct {
 // durability (Durable, §4.5) on the next run, and an in-process failure is
 // reported by the caller as the pending run.
 func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err error) {
-	if b == nil || (len(b.packs) == 0 && b.weapons == nil) {
+	if b == nil || (len(b.packs) == 0 && b.weapons == nil && b.assetVersion == 0) {
 		return false, nil
 	}
 	if st == nil {
 		return false, errors.New("no database to apply the extraction to")
 	}
-	w := store.ExtractionWrite{}
+	w := store.ExtractionWrite{AssetVersion: b.assetVersion}
 	for _, rec := range b.packs {
 		w.Packs = append(w.Packs, store.MapPackWrite{Pack: rec.Pack, Zones: rec.Zones})
 	}

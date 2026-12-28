@@ -76,3 +76,30 @@ func stalePacks(st *store.Store, off []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// staleAssetFamilies lists the asset families (icons, sounds) whose files were made by an OLDER extractor
+// than this build's (mappack.ExtractorVersion, the version a read records per family). A family with no
+// record reads as mappack.UnrecordedAssetExtractorVersion, so it is never stale on that account. A failed
+// read is not stale: it is reported in the log and the family is left out, as a failed pack read is.
+// Sorted in the order of store's asset families. A stale family holds the required setup screen open
+// (StalePacks) and nothing else; the import gate does not read it, as with a stale pack.
+func staleAssetFamilies(st *store.Store) []string {
+	if st == nil {
+		return nil
+	}
+	var out []string
+	for _, family := range store.AssetFamilies() {
+		v, ok, err := st.AssetExtractorVersion(family)
+		if err != nil {
+			slog.Warn("asset extractor version", "family", family, "error", err)
+			continue
+		}
+		if !ok {
+			v = mappack.UnrecordedAssetExtractorVersion
+		}
+		if v != mappack.ExtractorVersion {
+			out = append(out, family)
+		}
+	}
+	return out
+}

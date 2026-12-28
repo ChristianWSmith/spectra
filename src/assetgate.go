@@ -23,6 +23,10 @@ type assetCompleteness struct {
 	Sounds bool
 	// Weapons: the weapons table holds the CS2 weapon data.
 	Weapons bool
+	// StaleAssets are the asset families (icons, sounds) made by an older extractor (staleAssetFamilies).
+	// They are not missing: the files are present and still import, so they do not touch complete(); they
+	// hold the setup screen open for a re-read, as a stale map pack does.
+	StaleAssets []string
 	// Applied: the last promoted extraction run's database payload is in the store
 	// (no pending run, see store.MarkExtractionPending). False means the files and the
 	// database may disagree; the user re-runs the extraction.
@@ -70,6 +74,7 @@ func checkAssets(st *store.Store) assetCompleteness {
 		c.Weapons = false
 		c.missing = append(c.missing, "weapon data")
 	}
+	c.StaleAssets = staleAssetFamilies(st)
 	return c
 }
 
