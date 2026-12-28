@@ -62,12 +62,11 @@ func GaussianBlur(src Grid[float32], sigma float64, dst Grid[float32]) Grid[floa
 	// Three boxes of width 2r+1 have variance 3*((2r+1)^2-1)/12; solve for r at sigma.
 	r := int(math.Round((math.Sqrt(4*sigma*sigma+1) - 1) / 2))
 	copy(tmp, src.Pix)
-	buf := make([]float32, 0)
+	rows := make([]float32, w*h)
 	for pass := 0; pass < 3; pass++ {
-		buf = boxRows(tmp, w, h, r, buf)
-		copy(tmp, buf)
+		boxPass(tmp, w, h, r, rows, dst.Pix)
+		copy(tmp, dst.Pix)
 	}
-	copy(dst.Pix, tmp)
 	return dst
 }
 
@@ -102,17 +101,15 @@ func convolveCols(in []float32, k []float32, dst Grid[float32], w, h int) {
 	}
 }
 
-// boxRows is a box blur of radius r along the rows of in, with reflect-101 borders. out is
-// reused when it has room; the pass result is returned (length w*h).
-func boxRows(in []float32, w, h, r int, out []float32) []float32 {
-	if cap(out) < w*h {
-		out = make([]float32, w*h)
-	}
-	out = out[:w*h]
+// boxPass is one box blur of radius r over in (w*h), reflect-101 borders, into out. rows is scratch
+// of w*h. The row pass runs along each row; the column pass runs row by row with one running sum per
+// column, so memory is read in order. Every column sums the same terms in the same order as a
+// column-at-a-time pass would, so the bits are the same.
+func boxPass(in []float32, w, h, r int, rows, out []float32) {
 	inv := 1 / float32(2*r+1)
 	for y := 0; y < h; y++ {
 		row := in[y*w : (y+1)*w]
-		o := out[y*w : (y+1)*w]
+		o := rows[y*w : (y+1)*w]
 		var s float32
 		for i := -r; i <= r; i++ {
 			s += row[reflect101(i, w)]
@@ -122,20 +119,24 @@ func boxRows(in []float32, w, h, r int, out []float32) []float32 {
 			s += row[reflect101(x+r+1, w)] - row[reflect101(x-r, w)]
 		}
 	}
-	// Columns: the same running sum down each column, reading the row pass output.
-	col := make([]float32, w*h)
-	copy(col, out)
-	for x := 0; x < w; x++ {
-		var s float32
-		for i := -r; i <= r; i++ {
-			s += col[reflect101(i, h)*w+x]
-		}
-		for y := 0; y < h; y++ {
-			out[y*w+x] = s * inv
-			s += col[reflect101(y+r+1, h)*w+x] - col[reflect101(y-r, h)*w+x]
+	sums := make([]float32, w)
+	for i := -r; i <= r; i++ {
+		src := rows[reflect101(i, h)*w:][:w]
+		for x, v := range src {
+			sums[x] += v
 		}
 	}
-	return out
+	for y := 0; y < h; y++ {
+		o := out[y*w : (y+1)*w]
+		for x := range o {
+			o[x] = sums[x] * inv
+		}
+		add := rows[reflect101(y+r+1, h)*w:][:w]
+		sub := rows[reflect101(y-r, h)*w:][:w]
+		for x := range sums {
+			sums[x] += add[x] - sub[x]
+		}
+	}
 }
 
 func clamp(v, lo, hi int) int {
