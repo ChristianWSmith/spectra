@@ -4077,7 +4077,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   function doSnapshot() {
-    if (canvasEl && engine) snapshot(canvasEl, id, engine.state.tick, onSnapshotResult);
+    if (canvasEl && engine) {
+      snapshot(canvasEl, id, engine.state.tick, onSnapshotResult, renderer ? () => renderer.settleSnapshot() : null);
+    }
   }
 
   // --- M4 voice controls (kept for the player-card phase) -------------------

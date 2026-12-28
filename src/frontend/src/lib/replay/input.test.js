@@ -141,3 +141,27 @@ test('a normal drag is unchanged when nothing throws', () => {
     t.restore();
   }
 });
+
+test('snapshot takes the picture only after the settle resolves (the sharp frame)', async () => {
+  const { snapshot } = await import('./input.js');
+  let taken = 0;
+  const canvas = {
+    toBlob(cb) {
+      taken += 1;
+      cb(null); // no encoder here: the save fails, and the test reads the order only
+    },
+  };
+  let release = null;
+  const settle = () => new Promise((resolve) => {
+    release = () => resolve(42);
+  });
+  const seen = [];
+  snapshot(canvas, 'm1', 7, (e) => seen.push(e), settle);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(taken, 0, 'nothing is read while the tiles settle');
+  release();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(taken, 1);
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].message, /no data/);
+});

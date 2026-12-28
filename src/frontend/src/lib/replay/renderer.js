@@ -1917,6 +1917,8 @@ export function createRenderer(
   let syncFrame = false;
   // True between prepareFrame and the renderFrame that paints its frame (see prepareFrame).
   let preparedCamera = false;
+  let paintedTick = null; // the tick the last paint showed (settleSnapshot)
+  const paintWaiters = []; // settleSnapshot resolvers, run by the next paint
   // The deadband's hysteresis state: each group eases while true (from RELEASE until STOP) and
   // holds while false. smartMoving = either group is easing, and it is what arms the settle loop.
   let posEasing = false;
@@ -6368,14 +6370,35 @@ export function createRenderer(
   // draw() paints one frame under the pinned theme when one was given (R4), else reads the
   // document as before. The scope is restored even if a paint throws.
   function draw() {
-    if (!themeSnapshot) return paintFrame();
-    const prev = themeScope;
-    themeScope = themeSnapshot;
-    try {
-      return paintFrame();
-    } finally {
-      themeScope = prev;
+    let drew;
+    if (!themeSnapshot) drew = paintFrame();
+    else {
+      const prev = themeScope;
+      themeScope = themeSnapshot;
+      try {
+        drew = paintFrame();
+      } finally {
+        themeScope = prev;
+      }
     }
+    // The paint counter settleSnapshot waits on: the tick this paint shows.
+    paintedTick = engine.state.tick;
+    if (paintWaiters.length) for (const fn of paintWaiters.splice(0)) fn(paintedTick);
+    return drew;
+  }
+
+  // settleSnapshot — resolves to the tick of the first paint after the tiles of the
+  // camera as it stands are decoded (or failed). It does not stamp the camera: the paint it
+  // waits for is the live frame's own, so the saved canvas and the tick it resolves to are
+  // one frame, and the smart camera steps only as it does while playing.
+  function settleSnapshot() {
+    return frameTilesReady().then(
+      () =>
+        new Promise((resolve) => {
+          paintWaiters.push(resolve);
+          requestDraw();
+        }),
+    );
   }
 
   // stampCamera(now, st) — the frame's camera: the smart ease's one step, the follow
@@ -6647,6 +6670,7 @@ export function createRenderer(
 
   return {
     draw,
+    settleSnapshot,
     renderFrame,
     prepareFrame,
     requestDraw,

@@ -19,14 +19,21 @@ import { downloadCanvasPNG } from '../download.js';
 // surface of its own. The callback is view-owned, the same pattern as
 // onRound/onSkipFreeze: this module stays the key OWNER, never the owner
 // of the status area.
-export function snapshot(canvas, matchId, tick, onResult) {
-  downloadCanvasPNG(canvas, `replay-${matchId}-${tick}.png`).then(
-    () => onResult?.(null),
-    (e) => {
-      if (onResult) onResult(e);
-      else console.error('snapshot save failed:', e);
-    },
-  );
+//
+// settle (optional, the renderer's settleSnapshot): resolves to the tick of the frame the
+// canvas shows once that frame's tiles are sharp. The picture is taken then, and the file is
+// named for that same tick, so the two always match. Without it the picture is taken at once.
+export function snapshot(canvas, matchId, tick, onResult, settle) {
+  const ready = settle ? settle() : Promise.resolve(tick);
+  ready
+    .then((t) => downloadCanvasPNG(canvas, `replay-${matchId}-${t ?? tick}.png`))
+    .then(
+      () => onResult?.(null),
+      (e) => {
+        if (onResult) onResult(e);
+        else console.error('snapshot save failed:', e);
+      },
+    );
 }
 
 // REPEATABLE — the keys whose auto-repeat is welcome: frame stepping and
@@ -147,7 +154,7 @@ export function attachReplayInput({
         break;
       case 's':
       case 'S':
-        snapshot(canvas, matchId, engine.state.tick, onSnapshotResult);
+        snapshot(canvas, matchId, engine.state.tick, onSnapshotResult, renderer ? () => renderer.settleSnapshot() : null);
         break;
       default: {
         // Player slots: 1-9 are slots 0-8, 0 is slot 10 (only in a
