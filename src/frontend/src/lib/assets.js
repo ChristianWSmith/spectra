@@ -180,6 +180,10 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   // Notes are findings that do not fail the run (a pool map that did not
   // extract, a map whose previous data was kept); they are shown as notes.
   const notes = [...(by['map packs']?.notes || []), ...(by['render geometry']?.notes || [])];
+  // A read refused at the start (another read or a video export runs): no
+  // step ran, and the refusal is the whole answer.
+  const refused = (report && report.error) || '';
+  if (refused) failed.push(refused);
   const promoteError = (report && report.promoteError) || '';
   if (promoteError) failed.push(promoteError);
   // The run's database update (applied after the files are promoted) failed: show it like a promote failure.

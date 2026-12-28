@@ -176,11 +176,11 @@ type importGate interface {
 }
 
 // errRunBusy is the outcome error of a second read started while one runs.
-const errRunBusy = "A CS2 data read is already running. It must finish before another one starts."
+const errRunBusy = "a CS2 data read is already running; it must finish before another one starts"
 
 // errExportBusy is the outcome error of a read started while a video export
 // runs: the export reads the map files the read is about to replace.
-const errExportBusy = "A video export is running. Wait for it to finish before you read CS2 data."
+const errExportBusy = "a video export is running; wait for it to finish before you read CS2 data"
 
 // beginRun makes a new run the run in progress, unless one already is: the
 // check and the set are one step under runMu, so two starts cannot both win.
