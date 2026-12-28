@@ -503,7 +503,7 @@ func main() {
 	// The main window's close trap: armed by the frontend while an export runs,
 	// because closing this window ends the export (see the WindowClosing hook).
 	mainTrap := newCloseTrap(false)
-	exportSvc := &ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay, mainTrap: mainTrap}
+	exportSvc := &ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay, mainTrap: mainTrap, readBusy: cs2ReadRunning}
 	app.RegisterService(application.NewService(exportSvc))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
