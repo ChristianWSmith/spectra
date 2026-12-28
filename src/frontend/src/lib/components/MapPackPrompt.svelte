@@ -2,9 +2,11 @@
   // The CS2 data dialog (IMPLEMENTATION.md Part 5, 5.2). ONE instance, mounted
   // in App, opened two ways:
   //  - by itself at launch when the data is missing or a pack is stale. It
-  //    cannot be dismissed while that holds (no close, no Escape, no backdrop).
+  //    cannot be closed while the data is not ready (no close, no Escape, no backdrop).
   //  - from Settings' CS2 card (openCS2Setup, cs2setup.svelte.js). Then it can
   //    be closed, but only while no read runs: a running read locks it.
+  // A read or import that ends with the data ready shows the finished view (Done or Back). Nothing
+  // closes the screen on its own; only Done, Close, Escape or the backdrop do.
   // A read runs in this dialog, and the list of its work (AssetRunList) is
   // the Go run state: rows per map and per install step, one overall value.
   // The lock follows that state too, so a window reloaded during a read
@@ -262,9 +264,8 @@
     return st;
   }
 
-  // refresh probes, then decides whether the screen stays up: it opens (or
-  // stays open) until every kind is present AND no pack is stale. Opened from
-  // Settings it never closes itself.
+  // refresh probes, then decides whether the screen opens: it opens when a kind is missing or a pack is
+  // stale. It never closes an open screen (a status check, a promote payload and a refresh leave it up).
   async function refresh() {
     const st = await probe();
     if (st === null) {
@@ -535,12 +536,12 @@
       <SubTabs items={tabItems} selected={activeTab} label={S.common.cs2SetupTabsLabel} onselect={selectTab} />
     {/if}
   </div>
-  <!-- The one scroll area: the tab panel (no tabs on the first start, still the same focusable area). -->
+  <!-- The one scroll area: the tab panel, named by its tab (on the first start, with no tabs, the same panel). -->
   <div
     class="pk-body"
+    role="tabpanel"
     tabindex="0"
-    role={hasTabs ? 'tabpanel' : undefined}
-    aria-label={hasTabs ? (activeTab === 'renders' ? S.common.renderHeading : S.common.cs2DataName) : S.common.cs2DataName}
+    aria-label={activeTab === 'renders' ? S.common.renderHeading : S.common.cs2DataName}
   >
     {#if finishedView}
       <p class="muted" role="status">{S.common.cs2DoneLine}</p>
@@ -647,13 +648,6 @@
   .pk-list :global(.arl-rows) {
     flex: none;
     overflow: visible;
-  }
-  .pk-renders {
-    margin-top: 12px;
-  }
-  .pk-sub {
-    margin: 0 0 4px;
-    font-size: 1em;
   }
   .pk-title {
     margin: 0 0 8px;

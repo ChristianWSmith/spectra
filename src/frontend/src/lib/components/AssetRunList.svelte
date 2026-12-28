@@ -6,7 +6,7 @@
   // map and per install step: name, what it is doing (the step while it
   // runs, else the state word), and the row's progress while it runs. Notes
   // and errors sit under their row over the full width. The list scrolls
-  // inside half the window. The rows come from the Go run state
+  // inside the panel that holds it (the CS2 data popup's tab panel scrolls). The rows come from the Go run state
   // (assetRunSnapshot.items); this component only presents them.
   import * as S from '../strings/index.js';
   import { untrack } from 'svelte';

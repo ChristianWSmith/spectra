@@ -1329,7 +1329,7 @@ console.log('V. tabs: CS2 data and High-res radars; the tab of the running work;
   globalThis.__stub.extracted = [];
   await maybePrompt();
   check('V5: no tab strip without a read map', !$('.subtabs').length);
-  check('V5: the body is focusable and scrolls without a tab role', tabPanel()?.getAttribute('tabindex') === '0' && !tabPanel()?.getAttribute('role'));
+  check('V5: the body is the one focusable tab panel, named CS2 data, with no tab strip', tabPanel()?.getAttribute('tabindex') === '0' && tabPanel()?.getAttribute('role') === 'tabpanel' && tabPanel()?.getAttribute('aria-label') === 'CS2 data');
   check('V5: the actions are the first-start ones', actionLabels().join('|') === 'Choose folder…|Import data|Read CS2 data', actionLabels().join('|'));
 }
 
