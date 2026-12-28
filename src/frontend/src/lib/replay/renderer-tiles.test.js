@@ -131,7 +131,7 @@ function stubIndex(sections) {
     plan[`${BASE}/tiles/${s}/index.json`] = { tile: TILE, upp: UPP, width: 1024, height: 1024, levels: LEVELS, have: fullHave() };
   }
   globalThis.fetch = async (url) => {
-    const body = plan[String(url)];
+    const body = plan[String(url).split('?')[0]]; // the index URL's ?v= token is not in the plan
     if (body === undefined) return { ok: false, status: 404, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => body };
   };
@@ -381,7 +381,8 @@ test('export frames are identical across two runs of the same clip', async () =>
         await frame.tilesReady;
         canvas.log.length = 0;
         r.renderFrame(f * 5);
-        frames.push(JSON.stringify(canvas.log));
+        // The tile URLs carry the generation token (?v=), which differs between the two runs: compare what is drawn.
+        frames.push(JSON.stringify(canvas.log).replace(/\?v=[a-z0-9-]+/g, ''));
       }
       return frames;
     });

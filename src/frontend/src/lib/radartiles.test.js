@@ -43,7 +43,8 @@ function stubFetch(plan) {
   const calls = [];
   globalThis.fetch = async (url) => {
     calls.push(String(url));
-    const body = plan[String(url)];
+    // The URL carries the set's token (?v=), which the plan does not name.
+    const body = plan[String(url).split('?')[0]];
     if (body === undefined) return { ok: false, status: 404, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => body };
   };
@@ -56,7 +57,10 @@ function fakeLoader(ready = []) {
   const requested = [];
   const held = new Map();
   const readySet = new Set(ready);
-  setTileImageLoader((url) => {
+  // Tile URLs carry the set's token (?v=); the fixtures name the bare path.
+  const bareOf = (u) => String(u).split('?')[0];
+  setTileImageLoader((rawUrl) => {
+    const url = bareOf(rawUrl);
     requested.push(url);
     const img = { url, width: TILE, height: TILE };
     if (readySet.has(url)) return Promise.resolve(img);
@@ -478,7 +482,7 @@ async function levelSet(have, ready = []) {
   return { set, ld };
 }
 
-const urlsOf = (ctx) => ctx.calls.map((c) => c.url.split('/tiles/default/')[1]);
+const urlsOf = (ctx) => ctx.calls.map((c) => c.url.split('?')[0].split('/tiles/default/')[1]);
 
 // The device rects drawn: [x0, y0, x1, y1] per call (drawImage's destination).
 function rectsOf(ctx) {
@@ -622,7 +626,10 @@ test('a failed tile does not hold its group for ever', async () => {
   stubFetch({ [INDEX]: { tile: TILE, upp: UPP, width: 13312, height: 13312, levels: 7, have: list } });
   const set = await loadTileSet(BASE, 'default');
   const ready = new Set([tileUrl(4, '0_0'), tileUrl(3, '0_0'), tileUrl(3, '1_0'), tileUrl(3, '0_1')]);
-  setTileImageLoader((url) => (ready.has(url) ? Promise.resolve({ url, width: TILE, height: TILE }) : Promise.reject(new Error('x'))));
+  setTileImageLoader((url) => {
+    const bare = String(url).split('?')[0];
+    return ready.has(bare) ? Promise.resolve({ url, width: TILE, height: TILE }) : Promise.reject(new Error('x'));
+  });
   drawTiles(ctxStub(), set, viewAt(4));
   await tick();
   drawTiles(ctxStub(), set, viewAt(3));
@@ -802,7 +809,8 @@ test('random views and load orders: no overlap, and no gap where a decoded tile 
 // answers at once. Returns the attempts per URL.
 function failingLoader(fail) {
   const attempts = new Map();
-  setTileImageLoader((url) => {
+  setTileImageLoader((rawUrl) => {
+    const url = String(rawUrl).split('?')[0]; // the token is not part of the tile's identity here
     const n = (attempts.get(url) || 0) + 1;
     attempts.set(url, n);
     if (fail(url, n)) return Promise.reject(new Error('gone'));
@@ -900,4 +908,33 @@ test('a tile that failed for good is not retried on later frames: 100 frames, th
   await tick();
   await exactTilesReady(set, FULL, { pauseMs: 0 });
   assert.equal(attempts.get(tileUrl(3, '1_1')), 6);
+});
+
+// invalidateTiles after a pack is rewritten (a render, a setting): the pack files keep their paths, so
+// the same tile must be asked for under a new URL, and the index and its tiles share one token. A cached
+// picture under the old URL can then never answer the new set.
+test('after invalidateTiles the same tile is asked for under a new URL; the index and its tiles share the token', async () => {
+  const asked = [];
+  setTileImageLoader((url) => {
+    asked.push(String(url));
+    return Promise.resolve({ url, width: TILE, height: TILE });
+  });
+  const tokenOf = (u) => new URL(String(u), 'http://spectra.test').searchParams.get('v');
+  const fetched = stubFetch({ [INDEX]: doc(1, { 0: ['0_0'] }) });
+  invalidateTiles();
+  await loadTileSet(BASE, 'default');
+  await tick();
+  const tile1 = asked.at(-1);
+  invalidateTiles();
+  await loadTileSet(BASE, 'default');
+  await tick();
+  const tile2 = asked.at(-1);
+  const [index1, index2] = fetched;
+  assert.ok(tile1 && tile2, 'the tile was asked for both times');
+  assert.equal(tile1.split('?')[0], tile2.split('?')[0], 'the same file');
+  assert.notEqual(tile2, tile1, 'a new URL after the invalidation');
+  assert.ok(tokenOf(index1) && tokenOf(tile1), 'index and tile carry a token');
+  assert.equal(tokenOf(tile1), tokenOf(index1), 'the index and its tile share the token');
+  assert.equal(tokenOf(tile2), tokenOf(index2), 'the second index and its tile share the token');
+  assert.notEqual(tokenOf(index2), tokenOf(index1), 'the tokens differ across the invalidation');
 });

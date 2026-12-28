@@ -79,10 +79,15 @@
 // stops drawing releases its pins with releaseTiles.
 //
 // Invalidation. invalidateTiles() drops every set and decoded tile, the same
-// signal the views' onAssetsChanged handlers send when an extraction rewrites the pack
-// behind an unchanged URL. A set read before it is stale: its draws and waits
-// do nothing (no loads, no pins), so it can never unpin what a new set pinned. The
-// onTilesChanged listeners are told, so a view on screen reloads its set (reloadTileSet).
+// signal the views' onAssetsChanged handlers send when an extraction or a render rewrites
+// the pack files. The pack files keep their paths, so every URL carries a token: a
+// per-page-load value and the generation the set was read under (`?v=`). The index and
+// all its tiles share the set's token; after an invalidation the same tile is asked for
+// under a new URL, so the web view's image cache can never answer it with an old picture.
+// The index is fetched with no-store. A set read before the invalidation is stale: its
+// draws and waits do nothing (no loads, no pins), so it can never unpin what a new set
+// pinned. The onTilesChanged listeners are told, so a view on screen reloads its set
+// (reloadTileSet).
 //
 // Run the tests: node --test src/lib/radartiles.test.js (from frontend/)
 
@@ -125,6 +130,9 @@ const failed = new Set(); // tile URLs that failed to load, until invalidation
 const pins = new Map(); // tile URL -> number of holders that keep it
 let held = 0; // decoded bytes in the cache
 let generation = 0; // bumped by invalidateTiles: stale loads drop their results
+// pageToken is new on every page load: a picture of an earlier page (the web view's image cache
+// outlives a reload) never answers a URL of this one.
+const pageToken = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const listeners = new Set();
 let notifyQueued = false;
 
@@ -134,14 +142,15 @@ let notifyQueued = false;
 // <base>/tiles/<section>/index.json. Cached per URL; a null answer is cached too
 // until invalidateTiles(), while a network failure is retried on the next call.
 export function loadTileSet(base, section) {
-  const url = `${base}/tiles/${section}/index.json`;
+  const gen = generation;
+  const token = `${pageToken}-${gen}`;
+  const url = `${base}/tiles/${section}/index.json?v=${token}`;
   const hit = sets.get(url);
   if (hit) return hit;
-  const gen = generation;
   const p = (async () => {
     let res;
     try {
-      res = await fetch(url);
+      res = await fetch(url, { cache: 'no-store' });
     } catch {
       if (sets.get(url) === p) sets.delete(url);
       return null;
@@ -153,7 +162,7 @@ export function loadTileSet(base, section) {
     }
     // Not JSON (a dev server's fallback page, a cut file) is no usable set, like a malformed one.
     const doc = await res.json().catch(() => null);
-    return buildSet(base, section, doc, gen);
+    return buildSet(base, section, doc, gen, token);
   })();
   sets.set(url, p);
   return p;
@@ -161,7 +170,7 @@ export function loadTileSet(base, section) {
 
 // buildSet validates an index.json document and starts the coarsest levels'
 // loads. A malformed document answers null (no usable tiles).
-function buildSet(base, section, doc, gen) {
+function buildSet(base, section, doc, gen, token) {
   const tile = doc && doc.tile;
   const upp = doc && doc.upp;
   const levels = doc && doc.levels;
@@ -183,6 +192,7 @@ function buildSet(base, section, doc, gen) {
     levels,
     have,
     gen, // the generation it was read under: a stale set has no effect (see invalidateTiles)
+    token, // the URL token of its index and tiles (see invalidateTiles)
     pinned: new Map(), // holder -> draw entries that holder's last drawTiles (or neededReady) used
     gone: new Map(), // tile url -> its stand-in (or null) once it failed for good (exactTilesReady)
     subs: new Map(), // holder -> (tile url -> stand-in) for an exact frame's failed tiles (exactTilesReady)
@@ -194,7 +204,7 @@ function buildSet(base, section, doc, gen) {
 }
 
 function tileURL(set, level, key) {
-  return `${set.dir}/${level}/${key}.webp`;
+  return `${set.dir}/${level}/${key}.webp?v=${set.token}`;
 }
 
 // startTile returns a promise of the tile's entry (null when it failed), loading

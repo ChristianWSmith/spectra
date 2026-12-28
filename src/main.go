@@ -834,8 +834,11 @@ func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p
 // request, so one map is never served from both). A missing file is a plain
 // 404: a map without tiles, and a tile absent from the pyramid, are both
 // normal. Caching follows the tile files (http.ServeFile's validators,
-// no explicit Cache-Control): an extraction or a render rewrites files behind
-// the same URL, and the frontend drops its tile cache on the same asset signal.
+// Cache-Control no-cache: the browser revalidates every time (http.ServeFile's
+// validators answer 304 while the file is unchanged). The URL carries a token
+// the frontend changes whenever the pack is rewritten (an extraction, a render,
+// the high-res setting), so the path and query are never the same picture twice.
+// The query is ignored here: the route reads the path only.
 func serveMapTile(w http.ResponseWriter, r *http.Request, mapName, rel string) {
 	if !validPackTile(rel) {
 		http.NotFound(w, r)
@@ -854,6 +857,7 @@ func serveMapTile(w http.ResponseWriter, r *http.Request, mapName, rel string) {
 	} else {
 		w.Header().Set("Content-Type", "image/webp")
 	}
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeFile(w, r, path)
 }
 
