@@ -26,9 +26,10 @@ import (
 // rule exactly as before.
 
 // FirstJobReserve is the reserve of a heavy kind that has no measurement
-// yet. PLACEHOLDER: 3 GiB, a general constant; it is to be set from a
-// measurement of all maps.
-const FirstJobReserve int64 = 3 << 30
+// yet: a general constant, not a value per map. 4 GiB is the highest peak of
+// the whole process over all supported maps at the default map detail, each
+// drawn alone (2026-12-28: 1.8 to 4.0 GiB, the highest on de_train).
+const FirstJobReserve int64 = 4 << 30
 
 // heavySampleEvery is the default cadence of the growth sampling.
 const heavySampleEvery = 100 * time.Millisecond
