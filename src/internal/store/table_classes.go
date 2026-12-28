@@ -184,6 +184,9 @@ var tableClasses = map[string]tableClass{
 	"floor_elevations":   {Kind: kindApp, Reason: "the stored elevation document per map (the learner's build, served by /api/elevation)"},
 	"map_packs":          {Kind: kindApp, Reason: "extracted map manifests the replay and zone views read: app state from the CS2 install"},
 	"extraction_pending": {Kind: kindApp},
+
+	// The extractor version that made the icons and sounds (the setup screen's staleness gate reads it).
+	"asset_extractor_versions": {Kind: kindApp},
 }
 
 // Table kinds (informational: no list filters on them).

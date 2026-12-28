@@ -267,3 +267,27 @@ func TestApplyExtractionWritesSidesWithoutMovingRules(t *testing.T) {
 		t.Errorf("prices after a side-only write = %v (%v), want unchanged", p, err)
 	}
 }
+
+// TestApplyExtractionRecordsAssetVersionOnlyWhenSet: a payload with an asset version writes one record per
+// asset family in its transaction; a payload without one writes none, and a family with no record reads
+// as absent.
+func TestApplyExtractionRecordsAssetVersionOnlyWhenSet(t *testing.T) {
+	st := openMem(t)
+	if _, ok, err := st.AssetExtractorVersion("icons"); err != nil || ok {
+		t.Fatalf("icons record before any write = ok %v, err %v; want absent", ok, err)
+	}
+	if _, err := st.ApplyExtraction(ExtractionWrite{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := st.AssetExtractorVersion("icons"); ok {
+		t.Fatal("an empty payload wrote an icons record")
+	}
+	if _, err := st.ApplyExtraction(ExtractionWrite{AssetVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range AssetFamilies() {
+		if v, ok, err := st.AssetExtractorVersion(family); err != nil || !ok || v != 1 {
+			t.Errorf("%s record = %d (ok %v, err %v), want 1", family, v, ok, err)
+		}
+	}
+}
