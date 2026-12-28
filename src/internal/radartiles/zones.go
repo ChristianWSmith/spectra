@@ -135,7 +135,7 @@ func DecideZones(in *Input, sh *Shot, edge *Edge, zones []Zone, areas [][][3]flo
 		for _, hull := range z.Hulls {
 			lo, hi := hullZ(hull)
 			z0, z1 := lo-zoneBody, hi
-			a := hullMaskInto(in, hull, w, h, hullA, &grid)
+			hb := hullMaskInto(in, hull, w, h, hullA, &grid)
 			clear(low)
 			for _, p := range nav {
 				if m := meanZ(p); m > z0 && m < z1 {
@@ -143,17 +143,21 @@ func DecideZones(in *Input, sh *Shot, edge *Edge, zones []Zone, areas [][][3]flo
 				}
 			}
 			near = raster.Dilate(raster.Grid[bool]{W: w, H: h, Pix: low}, disc(zoneNear/upp), raster.Grid[bool]{W: w, H: h, Pix: near}).Pix
-			for i := range here {
-				if !a[i] {
-					continue
-				}
-				if f := floor[i]; f > float32(z0) && f < float32(z1) {
-					here[i] = true
-				}
-				if near[i] && floor[i] >= float32(z1) {
-					under[i] = true
+			for y := hb.y0; y < hb.y1; y++ {
+				for x := hb.x0; x < hb.x1; x++ {
+					i := y*w + x
+					if !hullA[i] {
+						continue
+					}
+					if f := floor[i]; f > float32(z0) && f < float32(z1) {
+						here[i] = true
+					}
+					if near[i] && floor[i] >= float32(z1) {
+						under[i] = true
+					}
 				}
 			}
+			clearBox(hullA, w, hb)
 		}
 		// decideRegion reads its inputs and makes new arrays, so the buffers are free after it
 		out = append(out, decideRegion(colour, w, h, upp, here, under, play, floor))
@@ -188,24 +192,36 @@ func decideRegion(colour [3]float32, w, h int, upp float64, here, under, play []
 
 // levelCut is zones.level(): the zone cut where the floor jumps by a step or more within a few px, so
 // the top of a wall is not the walkway beside it. The window is the disc of the radius of 2 units
-// (cv2.dilate and cv2.erode of the floor, outside the grid ignored).
+// (cv2.dilate and cv2.erode of the floor, outside the grid ignored). Only the box of v is looked at:
+// the cut is v there and clear elsewhere.
 func levelCut(v []bool, floor []float32, w, h int, upp float64) []bool {
 	k := disc(zoneSlack / upp)
-	hi := windowExtreme(floor, w, h, k, true)
-	lo := windowExtreme(floor, w, h, k, false)
 	out := make([]bool, len(v))
-	for i := range out {
-		out[i] = v[i] && hi[i]-lo[i] < Step
+	b := maskBox(v, w)
+	if b.x1 <= b.x0 {
+		return out
+	}
+	hi := windowExtreme(floor, w, h, b, k, true)
+	lo := windowExtreme(floor, w, h, b, k, false)
+	bw := b.x1 - b.x0
+	for y := b.y0; y < b.y1; y++ {
+		for x := b.x0; x < b.x1; x++ {
+			i := y*w + x
+			j := (y-b.y0)*bw + x - b.x0
+			out[i] = v[i] && hi[j]-lo[j] < Step
+		}
 	}
 	return out
 }
 
-// windowExtreme is the largest (or smallest) value under the kernel k around every pixel (outside
-// the grid is ignored), as cv2.dilate (or cv2.erode) of a float image; isMax picks the largest.
-func windowExtreme(src []float32, w, h int, k raster.Kernel, isMax bool) []float32 {
-	out := make([]float32, len(src))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+// windowExtreme is the largest (or smallest) value under the kernel k around every pixel of the box b
+// (outside the grid ignored), as cv2.dilate (or cv2.erode) of a float image; isMax picks the largest.
+// The values are in b's rows, row-major.
+func windowExtreme(src []float32, w, h int, b pixBox, k raster.Kernel, isMax bool) []float32 {
+	bw := b.x1 - b.x0
+	out := make([]float32, bw*(b.y1-b.y0))
+	for y := b.y0; y < b.y1; y++ {
+		for x := b.x0; x < b.x1; x++ {
 			v := src[y*w+x]
 			for dy := -k.R; dy <= k.R; dy++ {
 				yy := y + dy
@@ -219,10 +235,25 @@ func windowExtreme(src []float32, w, h int, k raster.Kernel, isMax bool) []float
 					}
 				}
 			}
-			out[y*w+x] = v
+			out[(y-b.y0)*bw+x-b.x0] = v
 		}
 	}
 	return out
+}
+
+// maskBox is the box of the set pixels of a w-wide mask (empty when there are none).
+func maskBox(v []bool, w int) pixBox {
+	b := pixBox{x0: w, y0: len(v) / w, x1: -1, y1: -1}
+	for i, on := range v {
+		if on {
+			x, y := i%w, i/w
+			b.x0, b.y0, b.x1, b.y1 = min(b.x0, x), min(b.y0, y), max(b.x1, x+1), max(b.y1, y+1)
+		}
+	}
+	if b.x1 < 0 {
+		return pixBox{}
+	}
+	return b
 }
 
 // parts keeps the parts of v that are at least least px in area (slivers behind a wall are no part).
@@ -274,9 +305,20 @@ func toPicture(in *Input, p [3]float64) [2]int32 {
 	return [2]int32{int32(math.Round(x)), int32(math.Round(y))}
 }
 
-// hullMaskInto is the convex hull of the points, filled on the picture into out (w*h, every entry
-// written); grid is the scratch of the rasterizer.
-func hullMaskInto(in *Input, hull [][3]float64, w, h int, out []bool, grid *raster.Grid[uint8]) []bool {
+// pixBox is a half-open rectangle of picture pixels [x0, x1) x [y0, y1).
+type pixBox struct{ x0, y0, x1, y1 int }
+
+// clearBox clears the pixels of b in a w-wide picture.
+func clearBox(out []bool, w int, b pixBox) {
+	for y := b.y0; y < b.y1; y++ {
+		clear(out[y*w+b.x0 : y*w+b.x1])
+	}
+}
+
+// hullMaskInto is the convex hull of the points, filled on the picture into out. Only the box it
+// returns is written: out must be clear outside it on entry, and the caller clears the box after use
+// (clearBox). grid is the scratch of the rasterizer.
+func hullMaskInto(in *Input, hull [][3]float64, w, h int, out []bool, grid *raster.Grid[uint8]) pixBox {
 	pts := make([][2]int32, len(hull))
 	for i, p := range hull {
 		pts[i] = toPicture(in, p)
@@ -284,31 +326,69 @@ func hullMaskInto(in *Input, hull [][3]float64, w, h int, out []bool, grid *rast
 	return polygonMaskInto(pts, w, h, out, grid)
 }
 
-// fillAreaInto sets the pixels of a nav area's polygon (world units) in dst. tmp (w*h) holds the
-// polygon's mask and grid is the rasterizer's scratch.
+// fillAreaInto sets the pixels of a nav area's polygon (world units) in dst. tmp (w*h) is clear on
+// entry and on return, and holds the polygon's mask while it is read; grid is the rasterizer's scratch.
 func fillAreaInto(in *Input, p [][3]float64, dst []bool, w, h int, tmp []bool, grid *raster.Grid[uint8]) {
 	pts := make([][2]int32, len(p))
 	for i, v := range p {
 		pts[i] = toPicture(in, v)
 	}
-	for i, v := range polygonMaskInto(pts, w, h, tmp, grid) {
-		if v {
-			dst[i] = true
+	b := polygonMaskInto(pts, w, h, tmp, grid)
+	for y := b.y0; y < b.y1; y++ {
+		for x := b.x0; x < b.x1; x++ {
+			if i := y*w + x; tmp[i] {
+				dst[i] = true
+			}
 		}
 	}
+	clearBox(tmp, w, b)
 }
 
-// polygonMaskInto fills the convex hull of pts on a w x h picture into out (every entry written).
-func polygonMaskInto(pts [][2]int32, w, h int, out []bool, grid *raster.Grid[uint8]) []bool {
-	clear(out)
+// polygonMaskInto fills the convex hull of pts on a w x h picture into out, inside the returned box
+// only (out must be clear there on entry, see hullMaskInto). The rasterizer runs on the box alone:
+// its rows and columns are the picture's shifted by whole px, which FillPolygon does not see, so
+// the pixels are the ones it would set on the whole picture.
+func polygonMaskInto(pts [][2]int32, w, h int, out []bool, grid *raster.Grid[uint8]) pixBox {
 	if len(pts) < 3 {
-		return out
+		return pixBox{}
 	}
-	*grid = raster.FillPolygon(raster.ConvexHull(pts), w, h, *grid)
-	for i, v := range grid.Pix {
-		out[i] = v != 0
+	minX, minY, maxX, maxY := pts[0][0], pts[0][1], pts[0][0], pts[0][1]
+	for _, p := range pts[1:] {
+		minX, minY, maxX, maxY = min(minX, p[0]), min(minY, p[1]), max(maxX, p[0]), max(maxY, p[1])
 	}
-	return out
+	// one px of margin each side: the spans of FillPolygon stay inside the hull's extent
+	b := pixBox{
+		x0: max(0, int(floorDiv16(minX))-1), y0: max(0, int(floorDiv16(minY))-1),
+		x1: min(w, int(floorDiv16(maxX))+2), y1: min(h, int(floorDiv16(maxY))+2),
+	}
+	if b.x1 <= b.x0 || b.y1 <= b.y0 {
+		return pixBox{}
+	}
+	bw, bh := b.x1-b.x0, b.y1-b.y0
+	shifted := make([][2]int32, len(pts))
+	for i, p := range pts {
+		shifted[i] = [2]int32{p[0] - int32(16*b.x0), p[1] - int32(16*b.y0)}
+	}
+	if cap(grid.Pix) < bw*bh {
+		grid.Pix = make([]uint8, bw*bh)
+	}
+	m := raster.FillPolygon(raster.ConvexHull(shifted), bw, bh, raster.Grid[uint8]{W: bw, H: bh, Pix: grid.Pix[:bw*bh]})
+	for y := 0; y < bh; y++ {
+		row := out[(b.y0+y)*w+b.x0 : (b.y0+y)*w+b.x1]
+		for x, v := range m.Pix[y*bw : (y+1)*bw] {
+			row[x] = v != 0
+		}
+	}
+	return b
+}
+
+// floorDiv16 is floor(v / 16) for a 1/16 px coordinate.
+func floorDiv16(v int32) int32 {
+	q := v / 16
+	if v%16 != 0 && v < 0 {
+		q--
+	}
+	return q
 }
 
 // DrawZones paints the zones into rgb: the block's colours at kb px per radar px (upp units per px),

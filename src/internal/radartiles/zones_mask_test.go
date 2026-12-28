@@ -42,12 +42,13 @@ func TestPolygonMaskIntoEqualsOld(t *testing.T) {
 	for k := 0; k < 400; k++ {
 		pts := randomPolygon(r, w, h)
 		want := polygonMaskOld(pts, w, h)
-		got := polygonMaskInto(pts, w, h, out, &grid)
+		b := polygonMaskInto(pts, w, h, out, &grid)
 		for i := range want {
-			if got[i] != want[i] {
+			if out[i] != want[i] {
 				t.Fatalf("polygon %d (%d points): pixel %d differs", k, len(pts), i)
 			}
 		}
+		clearBox(out, w, b)
 	}
 }
 
@@ -94,11 +95,12 @@ func TestFillAreaIntoEqualsOld(t *testing.T) {
 			hp[i] = toPicture(in, v)
 		}
 		wantHull := polygonMaskOld(hp, w, h)
-		gotHull := hullMaskInto(in, hull, w, h, hullBuf, &grid)
+		hb := hullMaskInto(in, hull, w, h, hullBuf, &grid)
 		for i := range wantHull {
-			if gotHull[i] != wantHull[i] {
+			if hullBuf[i] != wantHull[i] {
 				t.Fatalf("hull %d: pixel %d differs", k, i)
 			}
 		}
+		clearBox(hullBuf, w, hb)
 	}
 }
