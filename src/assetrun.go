@@ -313,7 +313,6 @@ func (r *assetRun) setRunning(id, step string) {
 	r.markStarted(it)
 }
 
-// finishRow ends a row: failed when errMsg is set, else done.
 // stepRowID is the row of an icons, sounds or weapons step.
 func stepRowID(step string) (string, bool) {
 	switch step {
@@ -349,6 +348,7 @@ func (r *assetRun) endStepRowLocked(id string, st extractStep) {
 	r.finishRow(id, "")
 }
 
+// finishRow ends a row: failed when errMsg is set, else done. A row that has ended keeps its state.
 func (r *assetRun) finishRow(id, errMsg string) {
 	it := r.byID[id]
 	if it == nil || it.State == runDone || it.State == runFailed {
