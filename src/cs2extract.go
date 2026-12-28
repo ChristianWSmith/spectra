@@ -134,6 +134,7 @@ func (r extractReport) Failed(name string) bool {
 // a failed promote, writes nothing to the database and leaves the previous
 // data untouched.
 func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store) extractReport {
+	defer tuneExtractionGC()()
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
 			return nil
