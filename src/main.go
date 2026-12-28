@@ -31,6 +31,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/avatars"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/datalock"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/exportsession"
@@ -194,6 +195,22 @@ func main() {
 	if err := data.GuardDevRun(); err != nil {
 		fmt.Fprintln(os.Stderr, "spectra:", err)
 		os.Exit(2)
+	}
+	// One process per data folder (datalock): taken before the library is
+	// opened or anything in the folder is written, and kept until the process
+	// ends. A second start is refused: a command says so on stderr, the app
+	// shows it in a dialog. A file system that cannot lock starts anyway.
+	if _, err := datalock.Acquire(data.RootDir()); err != nil {
+		if errors.Is(err, datalock.ErrHeld) {
+			if commandMode(opts) {
+				refuseSecondCommand()
+			}
+			if err := runHeldWindow(); err != nil {
+				log.Print(err)
+			}
+			os.Exit(1)
+		}
+		log.Printf("spectra: data folder not locked, starting anyway: %v", err)
 	}
 	// Dev-only slow apply (plan 4.6): resolved here — the env and the
 	// version gate live in main — and handed to the writer package
