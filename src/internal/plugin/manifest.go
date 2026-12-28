@@ -93,7 +93,6 @@ type ReportTemplate struct {
 	Body   string `json:"body"`
 }
 
-// Manifest is the spectra-plugin.json contract.
 // ComponentAPIVersion is the version of the functions Spectra offers to
 // component code (the spectra prop's read API). It is 1 at the baseline and
 // the frontend's COMPONENT_API_VERSION (componentruntime/readapi.js)
@@ -119,6 +118,7 @@ type ZoneSetDef struct {
 	Zones []models.Zone `json:"zones"`
 }
 
+// Manifest is the spectra-plugin.json contract.
 type Manifest struct {
 	ID            string            `json:"id"`
 	Name          string            `json:"name"`

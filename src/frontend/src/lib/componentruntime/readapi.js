@@ -169,11 +169,6 @@ function contextBinds(ctx) {
   return out;
 }
 
-// resolveBinds picks the binds of one read. An explicit bind object
-// REPLACES the context's set as a whole (so a career read given a steamId
-// does not pick up the context's match); no object, or an empty one, uses
-// the context. Keys come back in the reserved spelling; giving one bind
-// twice (matchId and match_id) is refused.
 // COMPONENT_API_VERSION is the version of this read API (the `spectra` prop's
 // functions). It is 1 at the baseline. Raise it only AFTER the first release,
 // together with the Go side's plugin.ComponentAPIVersion (internal/plugin/
@@ -181,6 +176,11 @@ function contextBinds(ctx) {
 // apiversion.test.js pins that the two agree.
 export const COMPONENT_API_VERSION = 1;
 
+// resolveBinds picks the binds of one read. An explicit bind object
+// REPLACES the context's set as a whole (so a career read given a steamId
+// does not pick up the context's match); no object, or an empty one, uses
+// the context. Keys come back in the reserved spelling; giving one bind
+// twice (matchId and match_id) is refused.
 export function resolveBinds(binds, ctx) {
   if (binds == null || Object.keys(binds).length === 0) return contextBinds(ctx);
   const out = {};
