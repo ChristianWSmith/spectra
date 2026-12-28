@@ -111,6 +111,9 @@ type assetRun struct {
 	// read's own work began (zero while it waits).
 	waiting     string
 	workStarted time.Time
+	// mapsOnly is a run of the map redraw (RedrawMaps): it has no step rows
+	// and no step weight, only the map rows and the map weight.
+	mapsOnly bool
 }
 
 // attach sets the emitter of a run made by beginRun and emits its first
@@ -145,9 +148,20 @@ func (r *assetRun) endWait() {
 // newAssetRun starts a run with the non-map rows queued. Map rows join with
 // their queued event, once the job list is final.
 func newAssetRun(emit func(assetRunSnapshot)) *assetRun {
-	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true}
-	for _, k := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
-		r.add(&assetRunItem{ID: k, Kind: k, State: runQueued})
+	return newAssetRunKind(emit, false)
+}
+
+// newMapsAssetRun starts a map redraw's run: the map rows only, the map weight only.
+func newMapsAssetRun(emit func(assetRunSnapshot)) *assetRun {
+	return newAssetRunKind(emit, true)
+}
+
+func newAssetRunKind(emit func(assetRunSnapshot), mapsOnly bool) *assetRun {
+	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true, mapsOnly: mapsOnly}
+	if !mapsOnly {
+		for _, k := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
+			r.add(&assetRunItem{ID: k, Kind: k, State: runQueued})
+		}
 	}
 	r.mu.Lock()
 	r.notifyLocked(true)
@@ -347,9 +361,11 @@ func (it *assetRunItem) mapFraction() float64 {
 // Caller holds mu.
 func (r *assetRun) overallLocked() float64 {
 	sum, total := r.fam[assetFamilyMapPacks]*r.mapTotal, r.mapTotal
-	for fam, w := range assetRunStepWeight {
-		total += w
-		sum += r.fam[fam] * w
+	if !r.mapsOnly {
+		for fam, w := range assetRunStepWeight {
+			total += w
+			sum += r.fam[fam] * w
+		}
 	}
 	if total <= 0 {
 		return r.overall

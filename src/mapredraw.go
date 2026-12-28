@@ -51,7 +51,7 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 		return ExtractAllOutcome{Error: errRedrawNoInstall}
 	}
 	maps := s.MapsToRedraw()
-	run, refusal := s.beginRun(s.app)
+	run, refusal := s.beginRunKind(s.app, true)
 	if run == nil {
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}

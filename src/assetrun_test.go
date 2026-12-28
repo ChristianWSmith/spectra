@@ -258,3 +258,31 @@ func TestAssetRunSettleFailsTheInstallRow(t *testing.T) {
 		t.Fatalf("a failed promote must fail the install row: %+v", it)
 	}
 }
+
+// TestRedrawRunHasOnlyMapRows pins that a map redraw's run lists the maps and nothing else: no icons,
+// sounds, weapons or install row, and the overall fraction is the map part stream alone.
+func TestRedrawRunHasOnlyMapRows(t *testing.T) {
+	rec := &recorder{}
+	r := newMapsAssetRun(rec.emit)
+	s := *r.snapshot()
+	if len(s.Items) != 0 {
+		t.Fatalf("a redraw run starts with no rows, got %+v", s.Items)
+	}
+	queueMap(r, "de_dust2", mappack.MapPartPack, mappack.MapPartTiles)
+	r.family(assetFamilyMapPacks, assetStagePart, 1, 2)
+	if got := r.snapshot().Fraction; got != 0.5 {
+		t.Fatalf("half of the map part stream reads %v, want 0.5: no step weight dilutes it", got)
+	}
+	r.family(assetFamilyMapPacks, assetStagePart, 2, 2)
+	r.finish()
+	last := rec.snaps[len(rec.snaps)-1]
+	if len(last.Items) != 1 || last.Items[0].ID != "map:de_dust2" {
+		t.Fatalf("the closing snapshot lists %+v, want the one map row", last.Items)
+	}
+	if last.Items[0].State != runSkipped {
+		t.Errorf("a map that never started reads %q, want skipped", last.Items[0].State)
+	}
+	if last.Fraction != 1 {
+		t.Errorf("the overall fraction of the map part stream at its end = %v, want 1", last.Fraction)
+	}
+}

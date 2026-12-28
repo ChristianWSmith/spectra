@@ -191,12 +191,17 @@ const errExportBusy = "A video export is running. Wait until it is done before y
 // rows. The emitter is attached after the export check, so a refused start
 // never shows a run.
 func (s *MapPackService) beginRun(app *application.App) (*assetRun, string) {
+	return s.beginRunKind(app, false)
+}
+
+// beginRunKind is beginRun for a read (mapsOnly false) or a map redraw (mapsOnly true, its rows are the maps).
+func (s *MapPackService) beginRunKind(app *application.App, mapsOnly bool) (*assetRun, string) {
 	s.runMu.Lock()
 	if s.run != nil {
 		s.runMu.Unlock()
 		return nil, errRunBusy
 	}
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, mapsOnly)
 	s.run = r
 	s.runMu.Unlock()
 	if s.exportBusy != nil && s.exportBusy() {
