@@ -312,6 +312,13 @@ func (l *Level) Top(box Box, k float64) []float32 {
 	return wk.top.Z
 }
 
+// dropTop releases the frame that Top rendered into: the caller has read its heights.
+func (w *Work) dropTop() {
+	if w != nil {
+		w.top = orthodraw.Frame{}
+	}
+}
+
 // openCut lets everything through: one cell that is higher than any height.
 func openCut() *orthodraw.Cut {
 	return &orthodraw.Cut{H: []float32{1e6}, GW: 1, GH: 1, GX: -1e6, GY: -1e6, Cell: 2e6}
