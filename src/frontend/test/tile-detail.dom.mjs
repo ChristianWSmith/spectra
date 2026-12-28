@@ -29,14 +29,16 @@ const mountChoice = async (props) => {
   return { target, cleanup: () => (unmount(instance), target.remove()) };
 };
 
-// 1. Idle: the four steps in order, the labels of the export dialog, the hint line, enabled.
+// 1. Idle, the backend not answering: the game radar is the choice, the game radar first, then the four
+// drawn steps in order, named with the export dialog labels; the hint line describes the game radar; enabled.
 {
   const { target, cleanup } = await mountChoice({ disabled: false });
   const select = target.querySelector('select');
   const options = [...target.querySelectorAll('option')].map((o) => o.value);
-  check('the selector offers the four steps finer than HD', JSON.stringify(options) === '["fhd","qhd","uhd4k","uhd8k"]', options.join(','));
-  check('the labels are the export dialog labels', target.textContent.includes('FHD (1920x1080)') && target.textContent.includes('8K UHD (7680x4320)'));
-  check('the hint line is shown', target.textContent.includes('More detail stays sharp when zooming in larger exports'));
+  check('the selector offers the game radar, then the four drawn steps finer than HD', JSON.stringify(options) === '["radar","fhd","qhd","uhd4k","uhd8k"]', options.join(','));
+  check('the default choice is the game radar', select && select.value === 'radar', select && select.value);
+  check('the drawn steps are named by Spectra and the export labels', target.textContent.includes('Drawn by Spectra, FHD (1920x1080)') && target.textContent.includes('Drawn by Spectra, 8K UHD (7680x4320)'));
+  check('the hint line describes the game radar', target.textContent.includes("The game's own radar image. Quick to read."));
   check('the selector is enabled when no read runs', select && !select.disabled);
   cleanup();
 }
@@ -61,7 +63,7 @@ const mountChoice = async (props) => {
   }
   const err = target.querySelector('[role="alert"]');
   check('a refused save shows the reason', !!err && err.textContent.trim().length > 0);
-  check('a refused save rolls the choice back', select && select.value === 'fhd', select && select.value);
+  check('a refused save rolls the choice back to the game radar', select && select.value === 'radar', select && select.value);
   cleanup();
 }
 

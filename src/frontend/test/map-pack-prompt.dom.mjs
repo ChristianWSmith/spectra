@@ -153,7 +153,7 @@ export async function getCrashNotice() {
 export async function dismissCrashNotice() {
   globalThis.__crashDismissed = (globalThis.__crashDismissed || 0) + 1;
 }
-export async function getTileDetail() { return stub().tileDetail || 'fhd'; }
+export async function getTileDetail() { return stub().tileDetail || 'radar'; }
 export async function setTileDetail(key) {
   const s = stub();
   (s.setTileDetailCalls ||= []).push(key);
@@ -955,7 +955,7 @@ crashBox?.querySelector('button').click();
 await sleep();
 check('U: closing removes it and the dialog stays', !document.querySelector('.crash-notice') && open() && globalThis.__crashDismissed === 1);
 
-console.log('V. the map detail selector: saved, hidden while a read runs, a refused save rolls back');
+console.log('V. the map picture selector: saved, hidden while a read runs, a refused save rolls back');
 // Close first, so the next open mounts the selector afresh and it reads the saved detail.
 globalThis.__stub = allPresent();
 await maybePrompt();
@@ -973,10 +973,10 @@ const detailSel = () => document.querySelector('.tdc select');
 check('V: the dialog opens for the stale pack', open());
 check('V: the selector shows the saved detail', detailSel()?.value === 'uhd4k', detailSel()?.value);
 check(
-  'V: the four steps finer than HD, in order',
-  JSON.stringify([...detailSel().options].map((o) => o.value)) === '["fhd","qhd","uhd4k","uhd8k"]',
+  'V: the game radar first, then the four drawn steps finer than HD, in order',
+  JSON.stringify([...detailSel().options].map((o) => o.value)) === '["radar","fhd","qhd","uhd4k","uhd8k"]',
 );
-check('V: the hint line says what more detail costs', (panel()?.textContent || '').includes('takes longer and more disk space'));
+check('V: a drawn choice says what drawing costs', (panel()?.textContent || '').includes('needs up to 4 GB of free memory') && (panel()?.textContent || '').includes('more disk space'));
 detailSel().value = 'qhd';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep(60);
@@ -984,7 +984,7 @@ check('V: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetai
 check('V: a change starts no read', globalThis.__vReads === 0, String(globalThis.__vReads));
 emitRun({ active: true, fraction: 0.1, items: [{ id: 'map:de_dust2', kind: 'map', name: 'de_dust2', state: 'running', step: 'pack', fraction: 0.1, done: 0, total: 0 }] });
 await sleep();
-check('V: the selector is hidden while a read runs (nothing there can be used)', !detailSel() && !(panel()?.textContent || '').includes('More detail stays sharp'));
+check('V: the selector is hidden while a read runs (nothing there can be used)', !detailSel() && !(panel()?.textContent || '').includes('needs up to 4 GB'));
 emitRun({ active: false, fraction: 1, items: [] });
 await sleep();
 check('V: and shown again when it ends', !!detailSel() && detailSel().disabled === false);
@@ -993,12 +993,36 @@ detailSel().value = 'uhd8k';
 detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep(60);
 check('V: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
+check('V: the rolled-back choice says what it draws', (panel()?.textContent || '').includes('needs up to 4 GB of free memory'));
 check('V: and says why, in the dialog', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));
 globalThis.__stub.failSetTileDetail = false;
 
-console.log('W2. the Redraw maps offer: asks first, shows its run, names a failure, then goes away');
+console.log('X. the map picture: the game radar by default, a drawn one saved, and back to the game radar');
+globalThis.__stub = allPresent();
+await maybePrompt();
 globalThis.__stub = withStatus({ stalePacks: true });
-globalThis.__stub.tileDetail = 'fhd';
+globalThis.__stub.tileDetail = undefined; // never set: the game radar
+globalThis.__stub.setTileDetailCalls = [];
+globalThis.__stub.failSetTileDetail = false;
+await maybePrompt();
+await sleep(60);
+check('X: an unset picture shows the game radar', detailSel()?.value === 'radar', detailSel()?.value);
+check('X: the game radar hint says it is quick to read', (panel()?.textContent || '').includes("The game's own radar image. Quick to read."));
+detailSel().value = 'fhd';
+detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await sleep(60);
+check('X: a drawn picture is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["fhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
+check('X: its hint says Spectra draws the map', (panel()?.textContent || '').includes("Spectra draws each map from the game's 3D data"));
+check('X: and it is labelled as drawn', detailSel()?.selectedOptions[0]?.textContent === 'Drawn by Spectra, FHD (1920x1080)', detailSel()?.selectedOptions[0]?.textContent);
+detailSel().value = 'radar';
+detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await sleep(60);
+check('X: going back to the game radar is saved', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["fhd","radar"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
+check('X: and the hint is the short one again', (panel()?.textContent || '').includes('Quick to read') && !(panel()?.textContent || '').includes('needs up to 4 GB'));
+
+console.log('W2. the Update maps offer: asks first, shows its run, names a failure, then goes away');
+globalThis.__stub = withStatus({ stalePacks: true });
+globalThis.__stub.tileDetail = 'radar';
 globalThis.__stub.redrawList = ['de_dust2', 'de_nuke'];
 globalThis.__stub.redrawCalls = [];
 globalThis.__stub.lowMemory = () => true;
@@ -1011,8 +1035,8 @@ globalThis.__stub.redraw = () =>
   });
 await maybePrompt();
 await sleep(60);
-const offerBtn = () => buttonNamed('Redraw maps');
-check('W2: the offer names the detail and carries the button', (panel()?.textContent || '').includes('Some maps are drawn in another detail') && !!offerBtn());
+const offerBtn = () => buttonNamed('Update maps');
+check('W2: the offer says some maps show another picture and carries the button', (panel()?.textContent || '').includes('Some maps still show another picture. They keep it until you update them.') && !!offerBtn());
 click(offerBtn());
 await sleep();
 check('W2: the low-memory question comes first', questionShown() && globalThis.__stub.redrawCalls.length === 0);
@@ -1025,8 +1049,8 @@ buttonNamed('Continue anyway').click();
 await sleep(60);
 check('W2: Continue starts the redraw once', globalThis.__stub.redrawCalls.length === 1);
 check('W2: the offer is hidden while it runs', !offerBtn());
-check('W2: the title says Redrawing maps', panel()?.querySelector('.pk-title')?.textContent === 'Redrawing maps', panel()?.querySelector('.pk-title')?.textContent);
-check('W2: the window says it stays open', (panel()?.textContent || '').includes('This window stays open when the redraw is done.') && !(panel()?.textContent || '').includes('closes when it is done'));
+check('W2: the title says Updating maps', panel()?.querySelector('.pk-title')?.textContent === 'Updating maps', panel()?.querySelector('.pk-title')?.textContent);
+check('W2: the window says it stays open', (panel()?.textContent || '').includes('This window stays open when the update is done.') && !(panel()?.textContent || '').includes('closes when it is done'));
 globalThis.__finishRedraw();
 await sleep(80);
 check('W2: the offer goes away after a clean redraw', !offerBtn());

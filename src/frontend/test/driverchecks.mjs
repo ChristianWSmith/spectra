@@ -880,7 +880,9 @@ export const EXPECTED = {
   // it again (active false). Measured by a plain run (ALL PASS, 76 ok lines).
   // map-pack-prompt 76 → 152 (2026-12-28): the per-item progress list, the map
   // detail choice with its redraw, and the close rules when opened from Settings.
-  'map-pack-prompt.dom.mjs': 152,
+  // 152 → 160 (2026-12-28): the map picture choice (game radar by default, the drawn
+  // one saved and back, the Update maps line).
+  'map-pack-prompt.dom.mjs': 160,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
@@ -1245,8 +1247,9 @@ export const EXPECTED = {
   'dialog-modal.dom.mjs': 5,
   // the notice after a run that ended while maps were read (2026-12-28).
   'crash-notice.dom.mjs': 12,
-  // the map detail choice in the CS2 data dialog (2026-12-28).
-  'tile-detail.dom.mjs': 7,
+  // the map picture choice in the CS2 data dialog (2026-12-28): the game radar by default, the
+  // five options in order, the default when the backend does not answer. 7 → 8 (the default check).
+  'tile-detail.dom.mjs': 8,
   // settings 74 → 49 (2026-11-15, N1+N2): the analysis-rules card is
   // save = recompute — the "Re-run analysis…" subsection, the behind
   // list machinery and the rules-version display are gone, and the
