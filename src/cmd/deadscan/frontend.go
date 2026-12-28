@@ -441,8 +441,10 @@ func (s *scan) unfedBound(srcCalled map[string]bool, writers map[string]map[stri
 // same field selects for the non-zero case (zeroGuarded). Zero then means
 // "take the default branch", so the field's absence is a normal production
 // state, and a writer that only tests reach does not make the field unfed. A
-// field address with no load (a store or a call argument only) is never a
-// zero-default read.
+// nil test counts the same way, but only when its nil branch computes a value
+// (suppliesValue): a nil branch that returns nothing is no default. A field
+// address with no load (a store or a call argument only) is never a zero-default
+// read.
 func (s *scan) zeroDefaulted(f *ssa.Function, read ssa.Value, key string) bool {
 	var loads []ssa.Value
 	switch read := read.(type) {
@@ -509,7 +511,68 @@ func (s *scan) valueBranch(g *ssa.BasicBlock, ld ssa.Value, key string) *ssa.Bas
 	if n != 1 {
 		return nil
 	}
+	// A nil test selects the value branch only when its nil branch computes a
+	// working default. A nil branch that returns an empty result has no default,
+	// so the field's absence is not a production state the scan can accept.
+	if nilTested(g) {
+		def := g.Succs[0]
+		if def == value {
+			def = g.Succs[1]
+		}
+		if !suppliesValue(def) {
+			return nil
+		}
+	}
 	return value
+}
+
+// nilTested reports whether blk ends with an If on a comparison against the nil
+// constant.
+func nilTested(blk *ssa.BasicBlock) bool {
+	if len(blk.Instrs) == 0 {
+		return false
+	}
+	iff, ok := blk.Instrs[len(blk.Instrs)-1].(*ssa.If)
+	if !ok {
+		return false
+	}
+	bin, ok := iff.Cond.(*ssa.BinOp)
+	return ok && (isNilConst(bin.X) || isNilConst(bin.Y))
+}
+
+// suppliesValue reports whether the default branch blk computes a value: a
+// return of a non-constant value is reached along a path that no other block
+// joins. A branch that only returns nil (or a constant) supplies nothing, and a
+// join block is not the default's own work, so it does not count.
+func suppliesValue(blk *ssa.BasicBlock) bool {
+	stack := []*ssa.BasicBlock{blk}
+	seen := map[*ssa.BasicBlock]bool{}
+	for len(stack) > 0 {
+		b := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[b] {
+			continue
+		}
+		seen[b] = true
+		if len(b.Instrs) == 0 {
+			continue
+		}
+		switch last := b.Instrs[len(b.Instrs)-1].(type) {
+		case *ssa.Return:
+			for _, v := range last.Results {
+				if _, isConst := v.(*ssa.Const); !isConst {
+					return true
+				}
+			}
+		case *ssa.If, *ssa.Jump:
+			for _, next := range b.Succs {
+				if len(next.Preds) == 1 {
+					stack = append(stack, next)
+				}
+			}
+		}
+	}
+	return false
 }
 
 // zeroTested reports whether the load ld of the field key is used only by
@@ -587,8 +650,18 @@ func (s *scan) blockReads(blk *ssa.BasicBlock, key string) bool {
 }
 
 // zeroCompared returns the operand of a comparison that is not a numeric
-// constant zero, when the other operand is one, and nil otherwise.
+// constant zero, when the other operand is one, and nil otherwise. An equality
+// test against nil is the same kind of default test: the nil value selects the
+// default branch (see valueBranch for the requirement on that branch).
 func zeroCompared(bin *ssa.BinOp) ssa.Value {
+	if bin.Op == token.EQL || bin.Op == token.NEQ {
+		if isNilConst(bin.Y) {
+			return bin.X
+		}
+		if isNilConst(bin.X) {
+			return bin.Y
+		}
+	}
 	switch bin.Op {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 	default:
@@ -601,6 +674,13 @@ func zeroCompared(bin *ssa.BinOp) ssa.Value {
 		return bin.Y
 	}
 	return nil
+}
+
+// isNilConst reports whether v is the nil constant of a nillable type (a
+// pointer, func, map, slice, channel or interface).
+func isNilConst(v ssa.Value) bool {
+	c, ok := v.(*ssa.Const)
+	return ok && c.Value == nil
 }
 
 // isZeroConst reports whether v is a numeric constant zero.
