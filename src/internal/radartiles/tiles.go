@@ -189,6 +189,9 @@ type Index struct {
 	Height int        `json:"height"`
 	Levels int        `json:"levels"`
 	Have   [][]string `json:"have"`
+	// Source is what the tiles show: RadarSource for the game's own radar image upscaled (WriteRadarSet),
+	// "" for a map drawn from its geometry (omitted from the document, so drawn sets are unchanged).
+	Source string `json:"source,omitempty"`
 }
 
 // Render draws the map at upp units per px (level 0), sends every tile to sink and returns the index.
@@ -209,10 +212,27 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	k := m.Scale / upp
 	N := int(math.Ceil(1024*k/TileSize)) * TileSize
 	mg := int(math.Ceil(Margin/upp/8)) * 8
+	have, levels, err := renderGrid(ctx, N,
+		func(bx, by int) bool { return m.blockShown(bx, by, k) },
+		func(bx, by int) (*image.NRGBA, error) { return m.drawBlock(bx, by, k, upp, mg) },
+		sink, progress)
+	if err != nil {
+		return nil, err
+	}
+	w := int(math.Round(1024 * m.Scale / upp))
+	return &Index{Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: have}, nil
+}
+
+// renderGrid is the tile pipeline of a set: the n px square at level 0 (n a multiple of TileSize) is
+// drawn block by block (BlockSize px, the blocks shown reports), every block is cut into its tiles at
+// the levels below one tile per block, and the coarser levels are made from the blocks' halves until one
+// tile is left. draw returns the block's BlockSize square (straight alpha). It returns the tile names per
+// level (sorted) and the number of levels.
+func renderGrid(ctx context.Context, n int, shown func(bx, by int) bool, draw func(bx, by int) (*image.NRGBA, error), sink Sink, progress Progress) (have [][]string, levels int, err error) {
 	total := 0
-	for by := 0; by < N; by += BlockSize {
-		for bx := 0; bx < N; bx += BlockSize {
-			if m.blockShown(bx, by, k) {
+	for by := 0; by < n; by += BlockSize {
+		for bx := 0; bx < n; bx += BlockSize {
+			if shown(bx, by) {
 				total++
 			}
 		}
@@ -220,19 +240,18 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	low := map[[2]int]*image.NRGBA{}
 	lowLevel := bits.Len(BlockSize/TileSize) - 1 // the level of one tile per block: 2 for 2048 px, 1 for 1024
 	out := &tileOut{sink: sink}
-	emit := out.emit
 	done := 0
-	for by := 0; by < N; by += BlockSize {
-		for bx := 0; bx < N; bx += BlockSize {
+	for by := 0; by < n; by += BlockSize {
+		for bx := 0; bx < n; bx += BlockSize {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
-			if !m.blockShown(bx, by, k) {
+			if !shown(bx, by) {
 				continue
 			}
-			im, err := m.drawBlock(bx, by, k, upp, mg)
+			im, err := draw(bx, by)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			// the block's tiles at every level below the one tile of the block (lowLevel)
 			cur := im
@@ -242,8 +261,8 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 				}
 				for y := 0; y < BlockSize>>level; y += TileSize {
 					for x := 0; x < BlockSize>>level; x += TileSize {
-						if err := emit(level, (bx>>level+x)/TileSize, (by>>level+y)/TileSize, subImage(cur, x, y, TileSize)); err != nil {
-							return nil, err
+						if err := out.emit(level, (bx>>level+x)/TileSize, (by>>level+y)/TileSize, subImage(cur, x, y, TileSize)); err != nil {
+							return nil, 0, err
 						}
 					}
 				}
@@ -258,7 +277,7 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	for level := lowLevel; len(low) > 0; level++ {
 		for _, p := range sortedKeys(low) {
 			if err := out.emit(level, p[0], p[1], low[p]); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 		}
 		if len(low) == 1 && low[[2]int{0, 0}] != nil {
@@ -266,15 +285,14 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 		}
 		low = coarser(low)
 	}
-	levels := max(out.levels, 1)
+	levels = max(out.levels, 1)
 	for len(out.have) < levels {
 		out.have = append(out.have, []string{})
 	}
 	for _, list := range out.have {
 		sortTiles(list)
 	}
-	w := int(math.Round(1024 * m.Scale / upp))
-	return &Index{Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: out.have}, nil
+	return out.have, levels, nil
 }
 
 // sortedKeys is the keys of low in order of y, then x: map iteration order is random, and the tiles
@@ -452,7 +470,16 @@ func nonEmpty(im *image.NRGBA) bool {
 // with something drawn, then <dir>/index.json last, so a run that is cut short leaves no usable set.
 // The directory is created when missing; existing tiles of other runs are not removed.
 func (m *Map) WriteSet(ctx context.Context, dir string, upp float64, progress Progress) (*Index, error) {
-	sink := func(level, x, y int, im *image.NRGBA) error {
+	idx, err := m.Render(ctx, upp, fileSink(dir), progress)
+	if err != nil {
+		return nil, err
+	}
+	return idx, writeIndex(dir, idx)
+}
+
+// fileSink writes every tile into dir as <level>/<x>_<y>.webp (the WebP tiles of a set).
+func fileSink(dir string) Sink {
+	return func(level, x, y int, im *image.NRGBA) error {
 		b, err := raster.EncodeWebP(im, quality)
 		if err != nil {
 			return err
@@ -463,16 +490,16 @@ func (m *Map) WriteSet(ctx context.Context, dir string, upp float64, progress Pr
 		}
 		return os.WriteFile(filepath.Join(d, fmt.Sprintf("%d_%d.webp", x, y)), b, 0o644)
 	}
-	idx, err := m.Render(ctx, upp, sink, progress)
-	if err != nil {
-		return nil, err
-	}
+}
+
+// writeIndex writes dir/index.json, the last file of a set.
+func writeIndex(dir string, idx *Index) error {
 	b, err := json.Marshal(idx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+		return err
 	}
-	return idx, os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644)
+	return os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644)
 }
