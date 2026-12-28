@@ -233,7 +233,7 @@ export const common = {
   // The high-res render list of the CS2 data dialog (MapPackPrompt, MapRenderList, TileDetailChoice).
   renderHeading: 'High-res radars',
   renderHint:
-    "Drawn from the game's 3D data. Sharper when you zoom in. Takes one to three minutes per map and up to 4 GB of free memory.",
+    "Drawn from the game's 3D data. Sharper when you zoom in. Takes one to three minutes per map at FHD, longer at higher resolutions, and about 4 GB of free memory.",
   renderResolutionLabel: 'Resolution',
   renderResolutionHint: 'Applies to the next render. Renders you already made are kept.',
   renderListLabel: 'Extracted maps',

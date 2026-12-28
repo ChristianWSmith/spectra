@@ -1869,11 +1869,7 @@ export function getTileDetail() {
   return metricValues.readRecordIn('library', 'TileDetail', {}, () => MapPackService.TileDetail());
 }
 export function setTileDetail(key) {
-  // The cached TileDetail and TileDetailNote reads are stale after a saved choice.
-  return MapPackService.SetTileDetail(key).then((r) => {
-    invalidate();
-    return r;
-  });
+  return MapPackService.SetTileDetail(key);
 }
 // tileDetailNote names the high-res render a map's tiles are drawn in when the export resolution is finer
 // than it ('' when the export is not finer, the map shows its game radar, or it has no tiles). A read keyed by its arguments.
@@ -1891,7 +1887,7 @@ export function extractedMaps() {
 // renderMaps renders the named maps in high-res (one call per map from the render queue). Its answer is
 // {error, run}: error is the refusal or failure text ('' on success), run the final snapshot of the run.
 export function renderMaps(cs2Dir, names) {
-  return runWork('assets', MapPackService.RenderMaps(cs2Dir || '', names || [])).finally(() => invalidate());
+  return runWork('assets', MapPackService.RenderMaps(cs2Dir || '', names || []));
 }
 // highResRadar / setHighResRadar: the Appearance setting. On (the default) shows a map's high-res render
 // where one exists; Off shows the game's own radar everywhere. Renders are kept either way.
@@ -1899,10 +1895,7 @@ export function highResRadar() {
   return metricValues.readRecordIn('library', 'HighResRadar', {}, () => MapPackService.HighResRadar());
 }
 export function setHighResRadar(on) {
-  return MapPackService.SetHighResRadar(!!on).then((r) => {
-    invalidate();
-    return r;
-  });
+  return MapPackService.SetHighResRadar(!!on);
 }
 // getCrashNotice / dismissCrashNotice: the start-up notice of a session that
 // ended during heavy work (heavymarker.go). Read by crashnotice.svelte.js.
