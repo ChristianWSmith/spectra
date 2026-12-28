@@ -7,15 +7,14 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
-	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // mapDataExtracted reports whether one map's CS2 data is extracted: its pack
-// row (map_packs), its radar image on disk, its render geometry and its radar
-// tiles (mappack.TilesComplete). The same facts that make a map complete for
-// the asset gate (assetgate.go completeMaps). A pack written by an older
-// extractor still counts: staleness is not part of this gate.
+// row (map_packs), its radar image on disk and its render geometry. The same
+// three facts that make a map complete for the asset gate (assetgate.go
+// completeMaps). A pack written by an older extractor still counts: staleness
+// is not part of this gate.
 func mapDataExtracted(st *store.Store, name string) bool {
 	if st == nil {
 		return false
@@ -26,14 +25,8 @@ func mapDataExtracted(st *store.Store, name string) bool {
 	if _, err := os.Stat(filepath.Join(data.MapsDir(), name, "radar.png")); err != nil {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err != nil {
-		return false
-	}
-	p, ok, err := st.MapPack(name)
-	if err != nil || !ok {
-		return false
-	}
-	return mappack.TilesComplete(filepath.Join(data.MapsDir(), name), mappack.TileSections(p.Layers))
+	_, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render"))
+	return err == nil
 }
 
 // earlyMapRefusal is the admission-time map gate: the not-extracted job error

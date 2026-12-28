@@ -264,7 +264,7 @@ const (
 	mapPartPack     = 4  // the radar pack (extractOne)
 	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
 	mapPartFloors   = 12 // the floor map built from the geometry (writeFloorArtifact)
-	mapPartTiles    = 60 // the radar tiles of every section (extractMapTiles); measured, see the report
+	mapPartTiles    = 60 // the radar tiles of every section (extractMapTiles); an estimate until a run at full detail is measured
 )
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
