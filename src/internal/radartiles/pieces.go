@@ -136,7 +136,7 @@ func walkCell(w *Walk, x, y float64) int {
 // is nil for the first call (compact things only); the second call passes the standing things and
 // keeps the open containers too.
 func Uncut(l *Level, pc *Pieces, things []bool) []bool {
-	sh := l.Shoot(Box{0, 0, 1024, 1024}, 4, nil)
+	sh := l.ShootGeometry(Box{0, 0, 1024, 1024}, 4)
 	top := l.Top(Box{0, 0, 1024, 1024}, 4)
 	w, h := sh.W, sh.H
 	C := pieceOf(sh, pc)

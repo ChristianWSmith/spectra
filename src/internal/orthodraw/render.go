@@ -59,6 +59,18 @@ func resize[T any](s []T, n int) []T {
 // only, no colour); the second shades that one triangle per pixel. See-through fragments are shaded in
 // the first pass and blended at the end.
 func (s *Scene) Render(v View, cut *Cut, f *Frame) {
+	s.render(v, cut, f, true)
+}
+
+// RenderGeometry is Render without the colours: ID, Z and NZ are exactly those of Render, and RGBA is
+// left clear. It is for the callers that read only what is seen and its height (the cut and the
+// masks of a map): the alpha test still reads the colour texture's alpha, as it decides what is seen.
+func (s *Scene) RenderGeometry(v View, cut *Cut, f *Frame) {
+	s.render(v, cut, f, false)
+}
+
+// render is Render (shade) or RenderGeometry (!shade).
+func (s *Scene) render(v View, cut *Cut, f *Frame, shade bool) {
 	if s.minUpp > 0 && v.Upp < s.minUpp*(1-1e-9) {
 		panic(fmt.Sprintf("orthodraw: a view at %g units per px is finer than the scene was made for (%g): its fine mip levels were dropped", v.Upp, s.minUpp))
 	}
@@ -80,10 +92,18 @@ func (s *Scene) Render(v View, cut *Cut, f *Frame) {
 	}
 	s.over = s.over[:0]
 	for k := range s.setups {
-		s.pass1(&s.setups[k], f, cut, colCut, rowCut)
+		s.pass1(&s.setups[k], f, cut, colCut, rowCut, shade)
 	}
-	s.shadeVisible(v, f)
-	s.blendOverlays(f)
+	if shade {
+		s.shadeVisible(v, f)
+		s.blendOverlays(f)
+		return
+	}
+	for i, t := range f.ID {
+		if t >= 0 {
+			f.NZ[i] = s.nz[t]
+		}
+	}
 }
 
 // ReleaseView drops the setups and see-through fragments of the last Render. Each Render rebuilds them,
@@ -194,7 +214,8 @@ func (su *setup) bary(x, y int) (u, v, w float64, ok bool) {
 // pass1 finds, for every pixel the triangle covers, its depth, and keeps the nearest opaque one (on
 // an exact tie the lower triangle index). Alpha tested fragments pass their alpha test here, so the depth
 // they write is the one the research renderer writes. See-through fragments are collected.
-func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32) {
+// shade false leaves out the see-through fragments, which only the colours need.
+func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32, shade bool) {
 	t := su.t
 	p := s.geo.Pos[9*int(t) : 9*int(t)+9]
 	m := &s.mats[s.geo.Mat[t]]
@@ -220,7 +241,9 @@ func (s *Scene) pass1(su *setup, f *Frame, cut *Cut, colCut, rowCut []int32) {
 				if z > cut.H[gj*cut.GW+int(colCut[x])] {
 					continue
 				}
-				s.over = append(s.over, overlay{pix: int32(i), t: t, z: z, c: s.colour(t, su, u, v, w)})
+				if shade {
+					s.over = append(s.over, overlay{pix: int32(i), t: t, z: z, c: s.colour(t, su, u, v, w)})
+				}
 				continue
 			}
 			// Nearer wins; on an exact tie the lower triangle index, which the research renderer draws first.

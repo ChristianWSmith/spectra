@@ -116,7 +116,7 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 		return nil, err
 	}
 	first := &Level{In: in, W: w, H: h2, S: s0, Work: wk}
-	q0 := first.Shoot(full, decideK, nil)
+	q0 := first.ShootGeometry(full, decideK) // only its IDs are read
 	used := make([]bool, nm)
 	copy(used, needed)
 	for _, id := range q0.ID {

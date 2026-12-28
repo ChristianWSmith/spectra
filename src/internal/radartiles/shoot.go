@@ -120,6 +120,18 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	if fill == nil {
 		fill = fillFromGround
 	}
+	return l.shoot(box, k, fill, true)
+}
+
+// ShootGeometry is Shoot without the colours (RGB is clear): the same ID, Z, NZ, Dist, Over, Inside
+// and Near, for the callers that read no colour (the cut of a map, the whole-map decision's IDs).
+func (l *Level) ShootGeometry(box Box, k float64) *Shot {
+	return l.shoot(box, k, fillGeometry, false)
+}
+
+// shoot is Shoot (colour) or ShootGeometry (!colour). fill paints the holes; without colour it only
+// sets their heights, which does not depend on the colours.
+func (l *Level) shoot(box Box, k float64, fill FillFunc, colour bool) *Shot {
 	wk := l.Work
 	if wk == nil {
 		wk = &Work{}
@@ -132,12 +144,17 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	y1 := l.In.PosY - box.Y*s
 	n := l.W.N
 	f := &wk.frame
-	l.S.Render(orthodraw.View{X0: x0, Y1: y1, Upp: upp, W: W, H: H},
-		&orthodraw.Cut{H: l.H.Cut, GW: n, GH: n, GX: l.W.X0, GY: l.W.Y0, Cell: Cell}, f)
+	view := orthodraw.View{X0: x0, Y1: y1, Upp: upp, W: W, H: H}
+	cut := &orthodraw.Cut{H: l.H.Cut, GW: n, GH: n, GX: l.W.X0, GY: l.W.Y0, Cell: Cell}
+	if colour {
+		l.S.Render(view, cut, f)
+	} else {
+		l.S.RenderGeometry(view, cut, f)
+	}
 	// the colours, 3 bytes a pixel, packed in place into the frame's RGBA array: pixel i reads bytes
 	// 4i..4i+2 and writes 3i..3i+2, which no earlier pixel has written, so no second array is needed
 	rgba := f.RGBA
-	for i := 0; i < W*H; i++ {
+	for i := 0; colour && i < W*H; i++ {
 		rgba[3*i], rgba[3*i+1], rgba[3*i+2] = rgba[4*i], rgba[4*i+1], rgba[4*i+2]
 	}
 	sh := &Shot{W: W, H: H, RGB: rgba[:3*W*H], Z: f.Z, NZ: f.NZ, ID: f.ID, work: wk}
@@ -227,6 +244,16 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 			sh.RGB[3*i+k] = uint8(min(max(got[k][g], 0), 255))
 		}
 		sh.Z[i], sh.NZ[i] = floor[i], 1
+	}
+}
+
+// fillGeometry is fillFromGround without the colours: the holes get their floor height and up
+// component, which do not depend on their colour.
+func fillGeometry(sh *Shot, hole, ground []bool, floor []float32) {
+	for i, hl := range hole {
+		if hl {
+			sh.Z[i], sh.NZ[i] = floor[i], 1
+		}
 	}
 }
 
@@ -329,7 +356,7 @@ func (l *Level) Top(box Box, k float64) []float32 {
 	if wk == nil {
 		wk = &Work{}
 	}
-	l.S.Render(orthodraw.View{X0: l.In.PosX + box.X*s, Y1: l.In.PosY - box.Y*s, Upp: s / k, W: W, H: H}, openCut(), &wk.top)
+	l.S.RenderGeometry(orthodraw.View{X0: l.In.PosX + box.X*s, Y1: l.In.PosY - box.Y*s, Upp: s / k, W: W, H: H}, openCut(), &wk.top)
 	return wk.top.Z
 }
 
