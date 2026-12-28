@@ -96,19 +96,28 @@ func writeRender(t *testing.T, root, mapName string, upp float64, content string
 // TestResolutionsAndTheReadsRadarWeight pins the resolution keys: a stored "radar", an unknown key and
 // unset all read as fhd, the four keys are kept, and the read's radar tiles weigh the radar share.
 func TestResolutionsAndTheReadsRadarWeight(t *testing.T) {
-	for in, want := range map[string]string{"fhd": "fhd", "qhd": "qhd", "uhd4k": "uhd4k", "uhd8k": "uhd8k", "radar": "fhd", "": "fhd", "junk": "fhd"} {
+	for in, want := range map[string]string{"fhd": "fhd", "qhd": "qhd", "uhd4k": "uhd4k", "uhd8k": "uhd4k", "radar": "fhd", "": "fhd", "junk": "fhd"} {
 		if got := NormalizeTileDetail(in); got != want {
 			t.Errorf("NormalizeTileDetail(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if TileDetailUpp("uhd8k") != 0.35 || TileDetailUpp("radar") != 1.40 {
-		t.Errorf("units per px: uhd8k %v, radar %v", TileDetailUpp("uhd8k"), TileDetailUpp("radar"))
+	if TileDetailUpp("uhd4k") != 0.70 || TileDetailUpp("uhd8k") != 0.70 || TileDetailUpp("radar") != 1.40 {
+		t.Errorf("units per px: uhd4k %v, uhd8k %v, radar %v", TileDetailUpp("uhd4k"), TileDetailUpp("uhd8k"), TileDetailUpp("radar"))
+	}
+	if ValidTileDetail("uhd8k") || ValidTileDetail("radar") || !ValidTileDetail("uhd4k") {
+		t.Error("ValidTileDetail accepts a cut or unknown resolution")
 	}
 	if got := TileWeight(0); got != radarTileWeight {
 		t.Errorf("read's radar tiles weigh %d, want %d", got, radarTileWeight)
 	}
-	if got := TileWeight(0.35); got != mapPartTiles {
-		t.Errorf("uhd8k render weighs %d, want %d", got, mapPartTiles)
+	// the pinned shares of the kept resolutions: the drawing at uhd4k is the anchor, the others scale from it
+	for upp, want := range map[float64]int{1.40: 17, 1.05: 30, 0.70: 68} {
+		if plan, draw := TileWeights(upp); plan != 45 || draw != want {
+			t.Errorf("TileWeights(%v) = %d+%d, want 45+%d", upp, plan, draw, want)
+		}
+	}
+	if got := TileWeight(0.70); got != 113 {
+		t.Errorf("uhd4k render weighs %d, want 113", got)
 	}
 }
 
@@ -145,7 +154,7 @@ func TestRenderFailureKeepsTheOldRender(t *testing.T) {
 	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &uppSource{secs: []string{"default", "upper"}, failAt: "upper"}, nil
 	})
-	if err := RenderMapTiles(context.Background(), "", "de_x", root, 0.35, nil); err == nil {
+	if err := RenderMapTiles(context.Background(), "", "de_x", root, 0.70, nil); err == nil {
 		t.Fatal("a failing section made a render")
 	}
 	after := snapshotTree(t, root)
@@ -173,7 +182,7 @@ func TestRenderCancelKeepsTheOldRender(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := RenderMapTiles(ctx, "", "de_x", root, 0.35, nil); err == nil {
+	if err := RenderMapTiles(ctx, "", "de_x", root, 0.70, nil); err == nil {
 		t.Fatal("a cancelled render reported success")
 	}
 	if upp, ok := RenderUpp(root, "de_x"); !ok || upp != 1.05 {
@@ -190,15 +199,15 @@ func TestRecoverRenderRootAfterACrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the new one came in and the old one still waits: the old one is removed
-	writeRender(t, root, "b", 0.35, "new-b")
+	writeRender(t, root, "b", 0.70, "new-b")
 	writeRender(t, root, "b.old", 1.40, "old-b")
 	// a render never swapped in is removed
-	writeRender(t, root, "c.new", 0.35, "staged-c")
+	writeRender(t, root, "c.new", 0.70, "staged-c")
 	RecoverRenderRoot(root)
 	if upp, ok := RenderUpp(root, "a"); !ok || upp != 1.40 {
 		t.Errorf("a not restored: %v, %v", upp, ok)
 	}
-	if upp, ok := RenderUpp(root, "b"); !ok || upp != 0.35 {
+	if upp, ok := RenderUpp(root, "b"); !ok || upp != 0.70 {
 		t.Errorf("b not kept: %v, %v", upp, ok)
 	}
 	for _, name := range []string{"a.old", "b.old", "c.new"} {
@@ -229,7 +238,7 @@ func TestReadLeavesTheRenderAlone(t *testing.T) {
 	base := t.TempDir()
 	packs := filepath.Join(base, "maps")
 	renders := filepath.Join(base, "map-renders")
-	writeRender(t, renders, "de_x", 0.35, "render")
+	writeRender(t, renders, "de_x", 0.70, "render")
 	before := snapshotTree(t, renders)
 	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &uppSource{secs: []string{"default"}}, nil
@@ -263,11 +272,11 @@ func TestRenderTilesReturnsTheFailedMaps(t *testing.T) {
 		}
 		return &uppSource{secs: []string{"default"}}, nil
 	})
-	failed := RenderTiles("", root, []string{"de_bad", "de_ok"}, 0.35)
+	failed := RenderTiles("", root, []string{"de_bad", "de_ok"}, 0.70)
 	if len(failed) != 1 || failed[0].Map != "de_bad" || failed[0].Cause != "fake: no nav mesh" {
 		t.Fatalf("failed = %+v, want de_bad with its cause", failed)
 	}
-	if upp, ok := RenderUpp(root, "de_ok"); !ok || upp != 0.35 {
+	if upp, ok := RenderUpp(root, "de_ok"); !ok || upp != 0.70 {
 		t.Errorf("de_ok not rendered: %v, %v", upp, ok)
 	}
 	if upp, ok := RenderUpp(root, "de_bad"); !ok || upp != 1.40 {
@@ -282,7 +291,7 @@ func TestRenderEventsCoverOnlyItsMaps(t *testing.T) {
 		return &uppSource{secs: []string{"default"}}, nil
 	})
 	var queued, finished []string
-	RenderTiles("", root, []string{"de_a"}, 0.35, WithMapEvents(func(ev MapEvent) {
+	RenderTiles("", root, []string{"de_a"}, 0.70, WithMapEvents(func(ev MapEvent) {
 		switch ev.Kind {
 		case MapEventQueued:
 			queued = append(queued, ev.Map)
@@ -307,7 +316,7 @@ func TestRenderFailureCarriesTheInnermostCause(t *testing.T) {
 		if withOld {
 			writeRender(t, root, "de_x", 1.40, "old")
 		}
-		failed := RenderTiles("", root, []string{"de_x"}, 0.35)
+		failed := RenderTiles("", root, []string{"de_x"}, 0.70)
 		if len(failed) != 1 {
 			t.Fatalf("withOld=%v: failed = %+v", withOld, failed)
 		}

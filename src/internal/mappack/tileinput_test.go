@@ -73,7 +73,7 @@ func (fakeLevel) WriteSet(ctx context.Context, dir string, upp float64, progress
 // the extraction tests that run the whole map job do not read the game. The tests that need another
 // source swap it themselves (withTileSource).
 // testTileUpp is the detail the tile tests draw at: the finest one, as the app default was before the setting.
-const testTileUpp = 0.35
+const testTileUpp = 0.70
 
 func TestMain(m *testing.M) {
 	openTileSource = func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {

@@ -16,18 +16,28 @@ import (
 // tileDetails are the resolutions a render is drawn in, by the export resolution keys (the same keys
 // the export dialog stores). The value is game units per px at the finest level of the tiles: the
 // smaller, the more detail, the longer the drawing and the more disk space. One setting serves every map.
-var tileDetails = map[string]float64{"fhd": 1.40, "qhd": 1.05, "uhd4k": 0.70, "uhd8k": 0.35}
+var tileDetails = map[string]float64{"fhd": 1.40, "qhd": 1.05, "uhd4k": 0.70}
 
 // TileDetailDefault is the resolution of a render until the user chooses another.
 const TileDetailDefault = "fhd"
 
-// NormalizeTileDetail returns key when it names a resolution (fhd, qhd, uhd4k, uhd8k), else
-// TileDetailDefault (an unknown or stored "radar" value reads as the default).
+// NormalizeTileDetail returns key when it names a resolution (fhd, qhd, uhd4k), else TileDetailDefault
+// (an unknown or stored "radar" value reads as the default). The one exception: a stored "uhd8k", a
+// resolution that is cut, reads as uhd4k, the nearest one still there.
 func NormalizeTileDetail(key string) string {
 	if _, ok := tileDetails[key]; ok {
 		return key
 	}
+	if key == "uhd8k" {
+		return "uhd4k"
+	}
 	return TileDetailDefault
+}
+
+// ValidTileDetail reports whether key names a resolution the app draws (fhd, qhd, uhd4k).
+func ValidTileDetail(key string) bool {
+	_, ok := tileDetails[key]
+	return ok
 }
 
 // TileDetailUpp is the game units per px of a resolution key (unknown keys read as the default).

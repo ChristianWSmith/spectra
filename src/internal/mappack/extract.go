@@ -208,18 +208,15 @@ func WithPartProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.partProgress = fn }
 }
 
-// The weighted shares of a map job's parts, in wall seconds of one de_dust2 job
-// at full detail (tileUnitsPerPx 0.35), measured by a headless run (the CLI's
-// part ticks): the pack 0.8 s, the render geometry 4.2 s, the floor build 1.1 s,
-// the tiles 315 s (about 50 s of planning, which reports no progress, then the
-// drawing of the blocks, ~265 s). The tiles are most of the job, so their share
-// is most of the bar. They are relative weights, not a promise; the progress
-// stays monotone under any of them.
+// The weighted shares of a map job's parts, in wall seconds of one de_dust2 job,
+// measured by a headless run (the CLI's part ticks): the pack 0.8 s, the render
+// geometry 4.2 s, the floor build 1.1 s. A render's tiles are weighted by
+// TileWeights. They are relative weights, not a promise; the progress stays
+// monotone under any of them.
 const (
-	mapPartPack     = 1   // the radar pack (extractOne)
-	mapPartGeometry = 4   // the render geometry, world, models and props (ExtractRenderGeometry)
-	mapPartFloors   = 1   // the floor map built from the geometry (writeFloorArtifact)
-	mapPartTiles    = 315 // a render's tiles of every section at the finest detail (0.35), planning and drawing
+	mapPartPack     = 1 // the radar pack (extractOne)
+	mapPartGeometry = 4 // the render geometry, world, models and props (ExtractRenderGeometry)
+	mapPartFloors   = 1 // the floor map built from the geometry (writeFloorArtifact)
 )
 
 // tilePlanWeight is the planning of a map's tiles in wall seconds: it takes about the same time whatever
@@ -227,11 +224,12 @@ const (
 const tilePlanWeight = 45
 
 // TileWeights are a render's tile shares at upp game units per px: the planning (tilePlanWeight) and the
-// drawing. The drawing grows with the pixels, the square of 1/upp, from the finest detail's drawing
-// (mapPartTiles minus the planning). The read's radar tiles have no weight of their own: see TileWeight.
+// drawing. The drawing grows with the pixels, the square of 1/upp, from the drawing at the finest
+// resolution kept (tileDrawFinest at tileUppFinest). The read's radar tiles have no weight of their own:
+// see TileWeight.
 func TileWeights(upp float64) (plan, draw int) {
 	scale := tileUppFinest / upp
-	return tilePlanWeight, int(math.Round(float64(mapPartTiles-tilePlanWeight) * scale * scale))
+	return tilePlanWeight, int(math.Round(float64(tileDrawFinest) * scale * scale))
 }
 
 // TileWeight is a map's whole tile share: the read's radar tiles (upp 0) are the upscaling and the
@@ -248,8 +246,12 @@ func TileWeight(upp float64) int {
 // writing, which take a few seconds a map.
 const radarTileWeight = 40
 
-// tileUppFinest is the finest detail's game units per px (the 8K key), the reference of TileWeights.
-const tileUppFinest = 0.35
+// tileUppFinest is the finest resolution a render is drawn at (the uhd4k key), the reference of
+// TileWeights; tileDrawFinest is its drawing share in the same units as the other parts.
+const (
+	tileUppFinest  = 0.70
+	tileDrawFinest = 68
+)
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
 // budget): every per-map pool worker takes ONE token around its
