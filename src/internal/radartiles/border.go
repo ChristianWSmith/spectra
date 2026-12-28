@@ -262,25 +262,58 @@ type Edge struct {
 // CutRGB is the colour of a cut wall (the research program's BGR (38, 33, 30)).
 var CutRGB = [3]uint8{30, 33, 38}
 
+// softOf is the soft mask of the decision: Keep blurred on its grid. It is made once for each decision
+// and kept while the Work is used with that decision (a block reads it row by row).
+func (wk *Work) softOf(d *Decision) []float32 {
+	if wk.softD != d || len(wk.soft) != d.W*d.H {
+		wk.soft = raster.GaussianBlur(raster.Grid[float32]{W: d.W, H: d.H, Pix: boolFloat(d.Keep)}, 1.0,
+			raster.Grid[float32]{W: d.W, H: d.H, Pix: wk.soft}).Pix
+		wk.softD = d
+	}
+	return wk.soft
+}
+
 // Apply lays the decision over the shot sh (box in radar px, sh made at k px per radar px).
-// It writes Cap into sh.RGB where a cut wall is, and returns what is shown.
+// It writes Cap into sh.RGB where a cut wall is, and returns what is shown. The returned Edge lives
+// in the shot's Work, like the shot.
 func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *Edge {
+	wk := sh.work
+	if wk == nil {
+		wk = &Work{}
+	}
 	W, H := sh.W, sh.H
-	soft := raster.GaussianBlur(raster.Grid[float32]{W: d.W, H: d.H, Pix: boolFloat(d.Keep)}, 1.0, raster.Grid[float32]{})
+	soft := wk.softOf(d)
 	// the soft mask sampled per row (the x of every px is the same on every row, the y is one per row)
-	mxRow := make([]float32, W)
+	wk.edgeMx = fit(wk.edgeMx, W)
+	mxRow := wk.edgeMx
 	for x := range mxRow {
 		mxRow[x] = float32((box.X+(float64(x)+.5)/k)*d.K - .5)
 	}
-	C := pieceOf(sh, pc)
+	// the piece of every pixel: the sentinel P for nothing seen (pieceOf)
+	P := int32(len(pc.Lo))
+	wk.piece = fit(wk.piece, W*H)
+	C := wk.piece
+	for i, id := range sh.ID {
+		if id >= 0 {
+			C[i] = pc.Of[id]
+		} else {
+			C[i] = P
+		}
+	}
 	thingTab := withFalse(d.Things)
 	useTab := withFalse(d.Use)
-	thing := andAll(lookupInt(sh.ID), lookup(thingTab, C))
-	out := make([]bool, W*H)
-	var a []float32
+	// thing is lookupInt(ID) and lookup(thingTab, C) at once
+	wk.thing = fit(wk.thing, W*H)
+	thing := wk.thing
+	for i := range thing {
+		thing[i] = sh.ID[i] >= 0 && thingTab[C[i]]
+	}
+	wk.out = fit(wk.out, W*H)
+	out := wk.out
 	for y := 0; y < H; y++ {
 		my := float32((box.Y+(float64(y)+.5)/k)*d.K - .5)
-		a = raster.RemapRow(soft, mxRow, my, a)
+		wk.rowA = raster.RemapRow(raster.Grid[float32]{W: d.W, H: d.H, Pix: soft}, mxRow, my, wk.rowA)
+		a := wk.rowA
 		for x := 0; x < W; x++ {
 			i := y*W + x
 			on := a[x] > .5 || sh.Dist[i] == 0
@@ -290,23 +323,38 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 			out[i] = !on || sh.Inside[i]
 		}
 	}
-	shown := make([]bool, W*H)
+	// shown is the mask of what is drawn before the slits are added
+	wk.shown = fit(wk.shown, W*H)
+	shown := wk.shown
 	for i := range shown {
 		shown[i] = !out[i] || sh.Near[i]
 	}
 	// gaps in the shown part too small to be a hole one sees through are dark
-	lab, st := raster.Components(raster.Grid[bool]{W: W, H: H, Pix: not(shown)}, 4, raster.Grid[int32]{}, nil)
+	wk.notShown = fit(wk.notShown, W*H)
+	for i := range wk.notShown {
+		wk.notShown[i] = !shown[i]
+	}
+	wk.lab = fit(wk.lab, W*H)
+	lab, st := raster.Components(raster.Grid[bool]{W: W, H: H, Pix: wk.notShown}, 4,
+		raster.Grid[int32]{W: W, H: H, Pix: wk.lab}, nil)
 	slitOK := make([]bool, len(st))
 	for l := 1; l < len(st); l++ {
 		s := st[l]
 		area := float64(s.Area)
 		slitOK[l] = area*upp*upp < Slit*Slit && s.X0 > 0 && s.Y0 > 0 && s.X1+1 < W && s.Y1+1 < H
 	}
-	slit := make([]bool, W*H)
+	wk.slit = fit(wk.slit, W*H)
+	slit := wk.slit
 	for i := range slit {
 		slit[i] = slitOK[lab.Pix[i]]
 	}
-	edge := &Edge{Shown: or(shown, slit), Cap: make([]bool, W*H), Thing: make([]bool, W*H)}
+	// Shown is shown or slit: shown is not read again, so it takes the union in place
+	for i := range shown {
+		shown[i] = shown[i] || slit[i]
+	}
+	wk.capW = fit(wk.capW, W*H)
+	wk.thingOut = fit(wk.thingOut, W*H)
+	edge := &Edge{Shown: shown, Cap: wk.capW, Thing: wk.thingOut}
 	for i := range edge.Cap {
 		edge.Cap[i] = (out[i] && sh.Near[i]) || slit[i]
 		edge.Thing[i] = thing[i] && !out[i]
@@ -323,15 +371,6 @@ func boolFloat(a []bool) []float32 {
 		if v {
 			out[i] = 1
 		}
-	}
-	return out
-}
-
-// lookupInt is the mask of the pixels that see a triangle.
-func lookupInt(id []int32) []bool {
-	out := make([]bool, len(id))
-	for i, v := range id {
-		out[i] = v >= 0
 	}
 	return out
 }

@@ -46,13 +46,19 @@ func gaussKernel(sigma float64) []float32 {
 // variances add up to sigma^2, each pass a running sum (O(1) per pixel whatever the sigma); the
 // difference from cv2 is measured in the tests and reported there. dst is reused when it fits.
 func GaussianBlur(src Grid[float32], sigma float64, dst Grid[float32]) Grid[float32] {
+	return GaussianBlurWith(src, sigma, dst, nil, nil)
+}
+
+// GaussianBlurWith is GaussianBlur with its two temporaries given: tmp and rows are reused when they
+// have room (each w*h). They are not read before they are written.
+func GaussianBlurWith(src Grid[float32], sigma float64, dst Grid[float32], tmp, rows []float32) Grid[float32] {
 	dst = Same(dst, src.W, src.H)
 	w, h := src.W, src.H
 	if sigma <= 0 || w < 2 || h < 2 {
 		copy(dst.Pix, src.Pix)
 		return dst
 	}
-	tmp := make([]float32, w*h)
+	tmp = fitF32(tmp, w*h)
 	if sigma <= exactSigma {
 		k := gaussKernel(sigma)
 		convolveRows(src, k, tmp, w, h)
@@ -62,7 +68,7 @@ func GaussianBlur(src Grid[float32], sigma float64, dst Grid[float32]) Grid[floa
 	// Three boxes of width 2r+1 have variance 3*((2r+1)^2-1)/12; solve for r at sigma.
 	r := int(math.Round((math.Sqrt(4*sigma*sigma+1) - 1) / 2))
 	copy(tmp, src.Pix)
-	rows := make([]float32, w*h)
+	rows = fitF32(rows, w*h)
 	for pass := 0; pass < 3; pass++ {
 		boxPass(tmp, w, h, r, rows, dst.Pix)
 		copy(tmp, dst.Pix)
@@ -141,4 +147,12 @@ func boxPass(in []float32, w, h, r int, rows, out []float32) {
 
 func clamp(v, lo, hi int) int {
 	return min(max(v, lo), hi)
+}
+
+// fitF32 returns s with length n, reusing its memory when it has room.
+func fitF32(s []float32, n int) []float32 {
+	if cap(s) < n {
+		return make([]float32, n)
+	}
+	return s[:n]
 }
