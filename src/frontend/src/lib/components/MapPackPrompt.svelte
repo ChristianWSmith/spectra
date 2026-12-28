@@ -330,7 +330,10 @@
     {/if}
     {#if afterFailures}
       {@render result()}
-      {@render intro()}
+      <details class="pk-more">
+        <summary class="muted">{S.common.cs2MoreDetails}</summary>
+        {@render intro()}
+      </details>
     {:else}
       {@render intro()}
       {@render result()}
@@ -384,6 +387,14 @@
   }
   .pk-body > :global(*) {
     flex: none;
+  }
+  .pk-more {
+    flex: none;
+    margin-top: 8px;
+  }
+  .pk-more summary {
+    cursor: pointer;
+    font-size: 0.9em;
   }
   .pk-list {
     flex: 1 1 auto;
