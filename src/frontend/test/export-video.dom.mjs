@@ -415,7 +415,7 @@ resSelect().value = 'uhd4k';
 resSelect().dispatchEvent(new window.Event('change', { bubbles: true }));
 await sleep(60);
 const note = document.querySelector('.ev-note');
-check('J: the note names the detail the map is drawn in', (note?.textContent || '').includes('The map is drawn in QHD (2560x1440); it may look soft when zoomed in.'), note?.textContent || '');
+check('J: the note names the resolution the map is rendered in', (note?.textContent || '').includes('The map is rendered in QHD (2560x1440); it may look soft when zoomed in.'), note?.textContent || '');
 check('J: the note says where to change it', (note?.textContent || '').includes('under CS2 data in Settings'));
 resSelect().value = 'fhd';
 resSelect().dispatchEvent(new window.Event('change', { bubbles: true }));
