@@ -143,6 +143,7 @@ func Shrink(rgb []uint8, shown []bool, w, h, dw, dh int, sc *Scratch) []uint8 {
 			}
 		}
 	}
+	sc.mid = fitF(sc.mid, dw*h*3) // the horizontal pass of the 3 channel picture, the largest
 	sc.cc = raster.AreaResizeWith(cl, w, h, 3, dw, dh, sc.cc, sc.mid)
 	cc := sc.cc
 	sc.ca = raster.AreaResizeWith(cov, w, h, 1, dw, dh, sc.ca, sc.mid)
