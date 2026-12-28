@@ -28,6 +28,7 @@ import {
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
 import { resetSoundManifest } from './replay/sfx.js';
+import { createRunOrder } from './assetrunorder.js';
 import { createMetricValueDrainer } from './metricvaluedrainer.js';
 import { LIVE_OWNER } from './componentruntime/owner.js';
 import { mapIdFromName } from './maps.js';
@@ -780,27 +781,76 @@ export function onAssetProgress(callback) {
 }
 
 // onAssetRun: the CS2 extraction run's state (Go assetRunSnapshot: active,
-// fraction, items). cb gets the snapshot on every spectra:asset-run and, once,
-// the snapshot the getter holds at subscribe time, so a view opened mid-run
-// shows the list; null means no run. A live event that arrives first wins over
-// the getter's answer, which may be older.
-export function onAssetRun(callback) {
-  let seen = false;
-  const off = onEvent('spectra:asset-run', (snap) => {
-    seen = true;
-    callback(snap ?? null);
+// fraction, items, and run and seq for the order). cb gets each snapshot that
+// is not older than the newest one seen (assetrunorder.js: events can arrive
+// out of order) and, once, the getter's answer at subscribe time, so a view
+// opened mid-run shows the list; null means no run. settleAssetRun closes a
+// run whose call has returned when the getter reads no run.
+const runOrder = createRunOrder();
+const runSubs = new Set(); // { cb, got }: got = the subscriber has a state
+let runEventsOn = false;
+
+function publishRun(snap) {
+  for (const sub of runSubs) {
+    sub.got = true;
+    sub.cb(snap);
+  }
+}
+
+function ensureRunEvents() {
+  if (runEventsOn) return;
+  runEventsOn = true;
+  onEvent('spectra:asset-run', (snap) => {
+    const shown = runOrder.accept(snap ?? null);
+    if (shown) publishRun(shown);
   });
+}
+
+export function onAssetRun(callback) {
+  ensureRunEvents();
+  const sub = { cb: callback, got: false };
+  runSubs.add(sub);
   Promise.resolve()
     .then(() => MapPackService.AssetRun())
     .then(
       (snap) => {
-        if (!seen) callback(snap ?? null);
+        const shown = runOrder.accept(snap ?? null);
+        if (shown) publishRun(shown);
+        else if (!sub.got) {
+          sub.got = true;
+          callback(null);
+        }
       },
       () => {
-        if (!seen) callback(null);
+        if (!sub.got) {
+          sub.got = true;
+          callback(null);
+        }
       },
     );
-  return off;
+  return () => {
+    runSubs.delete(sub);
+  };
+}
+
+// settleAssetRun runs once a run's call has returned (the run has ended on the
+// Go side). It reads the getter: a run still reported is shown as it is; no run
+// closes the newest run the page saw, so a lost or overtaken closing event never
+// leaves the dialog locked. It never throws.
+export async function settleAssetRun() {
+  let snap;
+  try {
+    snap = await MapPackService.AssetRun();
+  } catch {
+    return;
+  }
+  if (snap) {
+    const shown = runOrder.accept(snap);
+    if (shown) publishRun(shown);
+    return;
+  }
+  const closed = runOrder.closeNewest();
+  if (closed) publishRun(closed);
 }
 
 // --- Cross-view navigation ---------------------------------------------------

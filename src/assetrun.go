@@ -3,6 +3,7 @@ package main
 import (
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -82,7 +83,14 @@ const assetWaitImports = "imports"
 // Waiting names the wait in progress ("imports": the running imports must
 // finish first); WorkStarted is the wall clock in ms when the read's own work
 // began (0 while it waits), so the time left never counts the wait.
+//
+// Run and Seq order the snapshots of one process: Run is the run's id (it
+// increases with every run), Seq counts the run's state changes (it increases
+// with every change, emitted or not). Events may reach the frontend out of
+// order, so the frontend keeps only the newest by (run, seq).
 type assetRunSnapshot struct {
+	Run         int64          `json:"run"`
+	Seq         int64          `json:"seq"`
 	Active      bool           `json:"active"`
 	Fraction    float64        `json:"fraction"`
 	Waiting     string         `json:"waiting,omitempty"`
@@ -111,6 +119,9 @@ type assetRun struct {
 	// read's own work began (zero while it waits).
 	waiting     string
 	workStarted time.Time
+	// id is the run's id (assetRunIDs) and seq its change counter (see assetRunSnapshot).
+	id  int64
+	seq int64
 	// mapsOnly is a run of the map redraw (RedrawMaps): it has no step rows
 	// and no step weight, only the map rows and the map weight.
 	mapsOnly bool
@@ -156,8 +167,12 @@ func newMapsAssetRun(emit func(assetRunSnapshot)) *assetRun {
 	return newAssetRunKind(emit, true)
 }
 
+// assetRunIDs numbers the runs of this process: each new run takes the next id.
+var assetRunIDs atomic.Int64
+
 func newAssetRunKind(emit func(assetRunSnapshot), mapsOnly bool) *assetRun {
 	r := &assetRun{emit: emit, byID: map[string]*assetRunItem{}, fam: map[string]float64{}, active: true, mapsOnly: mapsOnly}
+	r.id = assetRunIDs.Add(1)
 	if !mapsOnly {
 		for _, k := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
 			r.add(&assetRunItem{ID: k, Kind: k, State: runQueued})
@@ -389,7 +404,7 @@ func (r *assetRun) snapshotLocked() assetRunSnapshot {
 	sort.SliceStable(items, func(i, j int) bool {
 		return runRank(items[i].State) < runRank(items[j].State)
 	})
-	snap := assetRunSnapshot{Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
+	snap := assetRunSnapshot{Run: r.id, Seq: r.seq, Active: r.active, Fraction: r.overall, Waiting: r.waiting, Items: items}
 	if !r.workStarted.IsZero() {
 		snap.WorkStarted = r.workStarted.UnixMilli()
 	}
@@ -416,6 +431,7 @@ func runRank(state string) int {
 // Caller holds mu.
 func (r *assetRun) notifyLocked(force bool) {
 	r.overall = r.overallLocked()
+	r.seq++
 	if r.emit == nil {
 		r.stateChanged = false
 		return

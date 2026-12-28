@@ -286,3 +286,27 @@ func TestRedrawRunHasOnlyMapRows(t *testing.T) {
 		t.Errorf("the overall fraction of the map part stream at its end = %v, want 1", last.Fraction)
 	}
 }
+
+// TestAssetRunSnapshotsCarryOrder pins the order the frontend keeps: every snapshot of a run carries
+// the run's id and a sequence number that rises with each change, and a later run has a larger id.
+func TestAssetRunSnapshotsCarryOrder(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRun(rec.emit)
+	queueMap(r, "de_dust2", mappack.MapPartPack)
+	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.finish()
+	r2 := newAssetRun(nil)
+	if r2.id <= r.id {
+		t.Fatal("a later run must have a larger id")
+	}
+	var prev int64
+	for i, s := range rec.snaps {
+		if s.Run != rec.snaps[0].Run {
+			t.Fatalf("snapshot %d has run %d, want %d", i, s.Run, rec.snaps[0].Run)
+		}
+		if s.Seq <= prev {
+			t.Fatalf("snapshot %d has seq %d, not above %d", i, s.Seq, prev)
+		}
+		prev = s.Seq
+	}
+}

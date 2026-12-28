@@ -11,7 +11,7 @@ import * as S from './strings/index.js';
 // The Go side serializes extraction (mappack's extractMu), so a run started
 // here simply queues behind Replay's background icon auto-extract or another
 // surface's run. Valve IP stays local — see internal/mappack.
-import { extractAll, redrawMaps, onAssetProgress, onAssetRun, errText } from './services.js';
+import { extractAll, redrawMaps, onAssetProgress, onAssetRun, settleAssetRun, errText } from './services.js';
 import { invalidateTiles } from './components/radartiles.js';
 // The held failure line behind the floating indicator (Q2): extractAll is
 // wrapped runWork('assets', …) inside services.js, but THIS function resolves
@@ -143,6 +143,9 @@ export async function redrawAllMaps({ dir = '', onProgress = () => {} } = {}) {
   } catch (e) {
     runError = errText(e) || 'redraw failed';
   } finally {
+    // The call has returned, so the run has ended: a closing event that was
+    // lost or overtaken must not leave the dialog locked.
+    await settleAssetRun();
     ended = true;
     offLabel();
     offRun();
@@ -196,6 +199,7 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   } catch (e) {
     runError = errText(e) || 'extraction failed';
   } finally {
+    await settleAssetRun();
     ended = true;
     offLabel();
     offRun();
