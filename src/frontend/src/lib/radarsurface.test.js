@@ -10,6 +10,7 @@ import {
   invalidateTiles,
   setTileImageLoader,
   setTileCacheBytes,
+  setCanvasFactory,
   DEFAULT_CACHE_BYTES,
   FRAME,
 } from './components/radartiles.js';
@@ -27,12 +28,17 @@ const realFetch = globalThis.fetch;
 const BASE = '/api/mappack/de_nuke';
 const TILE = 512;
 const UPP = 0.35;
+const BORDER_PX = 4; // the crop's transparent border (radartiles.js BORDER)
 const SCALE = 8 * UPP; // level 3 is one frame px per tile: a 2 x 2 grid over the frame
 
 function reset() {
   invalidateTiles();
   setTileCacheBytes(DEFAULT_CACHE_BYTES);
   setTileImageLoader(() => new Promise(() => {}));
+  setCanvasFactory((w, h) => {
+    const ops = [];
+    return { width: w, height: h, ops, getContext: () => ({ drawImage: (img, ...a) => ops.push(a) }) };
+  });
 }
 
 function stubFetch(plan) {
@@ -118,37 +124,36 @@ function fullHave() {
   return have;
 }
 
-// The drawn tiles land on the overlay's mapping: a tile edge at frame px k * tf is at
-// backing px dx + k * tf * kx, within one device px (the tile edges are snapped).
-test('drawn tile edges sit on the overlay mapping at several zooms, pans and ratios', async () => {
+// The drawn picture lands on the overlay's mapping: a frame px of the map is at backing px
+// dx + (f - src.x) * sx (the overlay's rule), at every zoom, pan and pixel ratio (error 1e-6).
+test('the drawn picture sits on the overlay mapping at several zooms, pans and ratios', async () => {
   const cases = [
     params({ z: 1 }),
     params({ z: 2.5, tx: -333.4, ty: -120.2 }),
     params({ z: 4, tx: -1900.7, ty: -1500.1, bw: 1300, bh: 1100 }),
     params({ z: 1.37, tx: 40.6, ty: 10.3, bw: 2048, bh: 2048 }),
   ];
-  const { loadTileSet, neededReady } = await import('./components/radartiles.js');
+  const { loadTileSet, neededReady, tileLevel } = await import('./components/radartiles.js');
   for (const p of cases) {
     reset();
     setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
     stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, fullHave()) });
     const set = await loadTileSet(BASE, 'default');
-    await neededReady(set, tileView(p));
+    const v = tileView({ ...p, holder: {} });
+    await neededReady(set, v);
     const calls = [];
-    const ctx = { drawImage: (img, sx, sy, sw, sh, dx, dy, dw, dh) => calls.push({ url: img.url, dx, dy, dw, dh }) };
-    drawSurfaceTiles(ctx, set, p);
-    assert.ok(calls.length > 0, `something is drawn for ${JSON.stringify(p)}`);
-    for (const c of calls) {
-      const m = /tiles\/default\/(\d+)\/(\d+)_(\d+)\.webp/.exec(c.url);
-      const tf = TILE * 2 ** Number(m[1]) * UPP / SCALE;
-      const tx = Number(m[2]);
-      const ty = Number(m[3]);
-      const ex = (k) => p.dx + k * tf * p.kx;
-      const ey = (k) => p.dy + k * tf * p.ky;
-      assert.ok(Math.abs(c.dx - ex(tx)) <= 1, `left edge of ${c.url}: ${c.dx} vs ${ex(tx)}`);
-      assert.ok(Math.abs(c.dy - ey(ty)) <= 1, `top edge of ${c.url}: ${c.dy} vs ${ey(ty)}`);
-      assert.ok(Math.abs(c.dx + c.dw - ex(tx + 1)) <= 1, `right edge of ${c.url}`);
-      assert.ok(Math.abs(c.dy + c.dh - ey(ty + 1)) <= 1, `bottom edge of ${c.url}`);
+    const ctx = { drawImage: (img, sx, sy, sw, sh, dx, dy, dw, dh) => calls.push({ sx, sw, dx, dw }) };
+    drawSurfaceTiles(ctx, set, { ...p, holder: v.holder });
+    assert.equal(calls.length, 1, `one picture for ${JSON.stringify(p)}`);
+    const { sx, sw, dx, dw } = calls[0];
+    const F = (2 ** tileLevel(set, v) * UPP) / SCALE; // frame px per level px
+    const sxr = v.w / v.src.w; // view px per frame px
+    for (let k = 0; k <= 10; k++) {
+      const f = v.src.x + (k / 10) * v.src.w;
+      const lx = f / F + BORDER_PX; // canvas px (the crop starts at tile 0_0)
+      const mapped = dx + ((lx - sx) * dw) / sw;
+      const overlay = v.x + (f - v.src.x) * sxr;
+      assert.ok(Math.abs(mapped - overlay) <= 1e-6, `frame px ${f}: ${mapped} vs ${overlay}`);
     }
   }
   globalThis.fetch = realFetch;
@@ -228,7 +233,7 @@ test('settleSurfaceTiles resolves only after a paint with the late tile', async 
   setTileImageLoader((url) => new Promise((res) => held.set(url.split('?')[0], () => res({ url, width: TILE, height: TILE }))));
   const set = await loadTileSet(BASE, 'default');
   const drawn = [];
-  const ctx = { calls: [], drawImage(img) { this.calls.push(img.url); } };
+  const ctx = { calls: [], drawImage(img) { this.calls.push(img); } };
   let settled = false;
   const done = settleSurfaceTiles(set, () => params(), () => {
     drawn.push(drawSurfaceTiles(ctx, set, params()));
@@ -240,24 +245,26 @@ test('settleSurfaceTiles resolves only after a paint with the late tile', async 
   held.get(`${BASE}/tiles/default/3/0_0.webp`)();
   await done;
   assert.equal(drawn.length, 1, 'one paint, after the tile decoded');
-  assert.deepEqual(ctx.calls.map((u) => u.split('?')[0]), [`${BASE}/tiles/default/3/0_0.webp`], 'the paint draws the sharp tile');
+  assert.equal(ctx.calls.length, 1, 'the paint draws the level picture once');
+  assert.equal(ctx.calls[0].ops.length, 1, 'the picture holds the late tile');
   globalThis.fetch = realFetch;
 });
 
-test('settleSurfaceTiles checks the painted view: a pan that needs new tiles is waited for again', async () => {
+test('settleSurfaceTiles checks the painted view: a pan to a level not yet assembled is waited for again', async () => {
   reset();
-  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  // Levels 2 and 3 both have 2 x 2 tiles; their loads are held until the test releases them.
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 2: ['0_0', '1_0', '0_1', '1_1'], 3: ['0_0', '1_0', '0_1', '1_1'] }) });
   const held = new Map();
   setTileImageLoader((url) => new Promise((res) => held.set(url.split('?')[0], () => res({ url, width: TILE, height: TILE }))));
   const set = await loadTileSet(BASE, 'default');
-  let shift = 0; // the view moves after the first paint, to tiles not yet asked for
-  const paramsOf = () => params({ bw: 512, bh: 512, z: 2, tx: -shift }); // a 512 window at zoom 2: tiles 0 first
-  const ctx = { calls: [], drawImage(img) { this.calls.push(img.url); } };
+  let zoom = 2; // level 3 at first (a 512 window at zoom 2)
+  const paramsOf = () => params({ bw: 512, bh: 512, z: zoom });
+  const ctx = { calls: 0, drawImage() { this.calls++; } };
   let passes = 0;
   const done = settleSurfaceTiles(set, paramsOf, () => {
     passes += 1;
     drawSurfaceTiles(ctx, set, paramsOf());
-    if (passes === 1) shift = 512; // the window moves to tiles 1, not loaded yet
+    if (passes === 1) zoom = 4; // the view moves to level 2, not assembled yet
   });
   let settled = false;
   done.then(() => {

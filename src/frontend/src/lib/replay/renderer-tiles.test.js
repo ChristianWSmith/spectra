@@ -17,6 +17,7 @@ import {
   setTileImageLoader,
   setTileCacheBytes,
   DEFAULT_CACHE_BYTES,
+  BORDER,
 } from '../components/radartiles.js';
 
 const TILE = 512;
@@ -46,7 +47,10 @@ function recordingCanvas(w, h) {
       if (prop === 'measureText') return (s) => ({ width: 40 * String(s).length });
       return (...args) => {
         if (prop === 'drawImage') {
-          log.push(['drawImage', args[0].url || 'image', ...args.slice(1)]);
+          // An assembled level is a canvas that records its tile draws: its first tile names the level.
+          const img = args[0];
+          const url = img && img.ops && img.ops.length ? img.ops[0].url : (img && img.url) || 'image';
+          log.push(['drawImage', url, ...args.slice(1)]);
         } else {
           log.push([prop, ...args.map((a) => (a !== null && typeof a === 'object' ? 'obj' : a))]);
         }
@@ -98,7 +102,21 @@ async function withStubs(fn) {
   globalThis.cancelAnimationFrame = () => {};
   globalThis.window = { devicePixelRatio: 1 };
   globalThis.document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => recordingCanvas(0, 0).getContext() }),
+    // An assembled level records the tile images it draws (ops); the renderer's own canvases
+    // (its radar cache) get the ordinary recording context.
+    createElement: () => {
+      const ops = [];
+      const own = recordingCanvas(0, 0).getContext();
+      const ctx = new Proxy(own, {
+        get(t, prop) {
+          if (prop !== 'drawImage') return t[prop];
+          return (img, ...args) => {
+            if (img && img.url) ops.push({ url: img.url, args });
+          };
+        },
+      });
+      return { width: 0, height: 0, ops, getContext: () => ctx };
+    },
   };
   try {
     return await fn(queue);
@@ -142,15 +160,17 @@ function stubIndex(sections) {
 function tileLoader({ auto = false, failing = [] } = {}) {
   const held = new Map();
   const requested = [];
+  let open = null; // after release(match), the tiles matching it answer at once
   setTileImageLoader((url) => {
     requested.push(url);
     if (failing.some((f) => url.includes(f))) return Promise.reject(new Error('no such tile'));
-    if (auto) return Promise.resolve({ url, width: TILE, height: TILE });
+    if (auto || (open !== null && url.includes(open))) return Promise.resolve({ url, width: TILE, height: TILE });
     return new Promise((resolve) => held.set(url, resolve));
   });
   return {
     requested,
     release(match = '') {
+      open = match;
       for (const [url, resolve] of [...held]) {
         if (url.includes(match)) {
           held.delete(url);
@@ -204,9 +224,10 @@ function tileDraws(log) {
       url: e[1],
       layer: m[1],
       level: Number(m[2]),
-      tx: Number(m[3]),
-      ty: Number(m[4]),
+      sx: e[2],
+      sy: e[3],
       sw: e[4],
+      sh: e[5],
       dx: e[6],
       dy: e[7],
       dw: e[8],
@@ -257,16 +278,21 @@ test('tile edges land on the projected image grid at several zooms and pans, for
       assert.ok(draws.length > 0, `tiles are drawn at zoom ${v.zoom}`);
       for (const d of draws) {
         const li = d.layer === 'lower' ? 1 : 0;
-        const tf = tileFrame(d.level);
-        // Edges of the tile in frame px, mapped through the camera, compared with the drawn rect.
-        const left = cssOf(cam, li, d.tx * tf, 0).x * dpr;
-        const right = cssOf(cam, li, (d.tx + 1) * tf, 0).x * dpr;
-        const top = cssOf(cam, li, 0, d.ty * tf).y * dpr;
-        const bottom = cssOf(cam, li, 0, (d.ty + 1) * tf).y * dpr;
-        assert.ok(Math.abs(d.dx - left) <= 1, `left edge of ${d.url} at zoom ${v.zoom}: ${d.dx} vs ${left}`);
-        assert.ok(Math.abs(d.dx + d.dw - right) <= 1, `right edge of ${d.url} at zoom ${v.zoom}`);
-        assert.ok(Math.abs(d.dy - top) <= 1, `top edge of ${d.url} at zoom ${v.zoom}`);
-        assert.ok(Math.abs(d.dy + d.dh - bottom) <= 1, `bottom edge of ${d.url} at zoom ${v.zoom}`);
+        // The picture's window in frame px: canvas px p is level px p - BORDER (the crop starts at
+        // tile 0_0), and level px is 2^(level-1) frame px here (see UPP).
+        const F = 2 ** (d.level - 1);
+        const f0x = (d.sx - BORDER) * F;
+        const f1x = (d.sx + d.sw - BORDER) * F;
+        const f0y = (d.sy - BORDER) * F;
+        const f1y = (d.sy + d.sh - BORDER) * F;
+        const left = cssOf(cam, li, f0x, 0).x * dpr;
+        const right = cssOf(cam, li, f1x, 0).x * dpr;
+        const top = cssOf(cam, li, 0, f0y).y * dpr;
+        const bottom = cssOf(cam, li, 0, f1y).y * dpr;
+        assert.ok(Math.abs(d.dx - left) <= 1e-6, `left edge of ${d.url} at zoom ${v.zoom}: ${d.dx} vs ${left}`);
+        assert.ok(Math.abs(d.dx + d.dw - right) <= 1e-6, `right edge of ${d.url} at zoom ${v.zoom}`);
+        assert.ok(Math.abs(d.dy - top) <= 1e-6, `top edge of ${d.url} at zoom ${v.zoom}`);
+        assert.ok(Math.abs(d.dy + d.dh - bottom) <= 1e-6, `bottom edge of ${d.url} at zoom ${v.zoom}`);
       }
       assert.ok(sets.every(Boolean));
     }
@@ -349,30 +375,33 @@ test('export frame: prepareFrame waits for the frame tiles, then draws only thos
     canvas.log.length = 0;
     r.renderFrame(0);
     const draws = tileDraws(canvas.log);
-    assert.ok(draws.length > 0, 'the frame draws its tiles');
-    assert.ok(draws.every((d) => d.sw === TILE), 'every drawn tile is its own (full tile, no fallback sub-rect)');
+    assert.ok(draws.length > 0, 'the frame draws its level');
     assert.equal(queue.length, 0, 'a synchronous export frame schedules no rAF');
+    r.destroy();
   });
 });
 
 test('export frame: a failed tile does not hang the export (its rect stays empty)', async () => {
   await withStubs(async () => {
     invalidateTiles();
-    // At fit zoom the frame is one tile of level 2: that tile fails.
+    // At fit zoom the frame is one tile of level 2, the coarsest level: that tile fails, so the
+    // level fails and there is no coarser level to stand in. The frame resolves and draws nothing.
     tileLoader({ failing: ['/2/0_0.webp'] });
     const { r, canvas } = await makeTiledRenderer({ exact: true });
     const frame = r.prepareFrame(0);
     await frame.tilesReady; // resolves: the failed tile counts as done
     canvas.log.length = 0;
     r.renderFrame(0);
-    assert.equal(tileDraws(canvas.log).length, 0, 'the failed tile draws nothing, and no coarser tile stands in for it');
+    assert.equal(tileDraws(canvas.log).length, 0, 'the failed level draws nothing: no coarser level exists');
+    r.destroy();
   });
 });
 
 test('export frames are identical across two runs of the same clip', async () => {
   const run = async () =>
     withStubs(async () => {
-      invalidateTiles();
+      invalidateTiles(); // the loads of earlier tests (held, never answered) are dropped here
+      await flushTimers();
       tileLoader({ auto: true });
       const { r, canvas } = await makeTiledRenderer({ exact: true, mode: 'free' });
       const frames = [];
@@ -381,9 +410,15 @@ test('export frames are identical across two runs of the same clip', async () =>
         await frame.tilesReady;
         canvas.log.length = 0;
         r.renderFrame(f * 5);
-        // The tile URLs carry the generation token (?v=), which differs between the two runs: compare what is drawn.
-        frames.push(JSON.stringify(canvas.log).replace(/\?v=[a-z0-9-]+/g, ''));
+        // The tile URLs carry the generation token (?v=), which differs between the two runs: compare
+        // what is drawn. A layer whose picture is unchanged is blitted from the renderer's cache
+        // (the same pixels, another draw call), so the picture is compared by its rect where it is
+        // drawn, and the rest of the frame (the overlay) call by call.
+        const pictures = tileDraws(canvas.log).map((d) => [d.layer, d.level, d.sx, d.sy, d.sw, d.sh, d.dx, d.dy, d.dw, d.dh]);
+        const overlay = canvas.log.filter((e) => !(e[0] === 'drawImage' && (String(e[1]).includes('/tiles/') || e[1] === 'image')));
+        frames.push(JSON.stringify({ pictures, overlay }).replace(/\?v=[a-z0-9-]+/g, ''));
       }
+      r.destroy();
       return frames;
     });
   const a = await run();
@@ -461,16 +496,22 @@ test('slow pans: the tile grid is rigid and within one device px of the exact ma
       const s = cam.fit * cam.zoom;
       for (const d of tileDraws(canvas.log)) {
         const li = d.layer === 'lower' ? 1 : 0;
-        const tf = tileFrame(d.level);
-        const ideal = CSS_W / 2 + (layerOffset(li) + d.tx * tf - cam.cx) * s;
+        const F = 2 ** (d.level - 1);
+        const ideal = cssOf(cam, li, (d.sx - BORDER) * F, 0).x;
         worst = Math.max(worst, Math.abs(d.dx - ideal));
-        const size = `${d.dw}x${d.dh}`;
-        assert.equal(sizes.get(d.url) || size, size, `${d.url} changed its size during a pan`);
-        sizes.set(d.url, size);
+        // The picture's size is constant while its window lies inside the map (a window clipped
+        // at the map's edge is the visible part of the map, so it is skipped).
+        const n = Math.max(1, 4 >> d.level);
+        const edge = n * TILE + BORDER;
+        if (d.sx <= BORDER + 1e-9 || d.sx + d.sw >= edge - 1e-9) continue;
+        const key = `${d.layer}:${d.level}`;
+        const was = sizes.get(key);
+        if (was !== undefined) assert.ok(Math.abs(d.dw - was) <= 1e-6, `${key} changed its size during a pan`);
+        sizes.set(key, d.dw);
       }
     }
     assert.ok(sizes.size > 0);
-    assert.ok(worst <= 1 + 1e-9, `worst edge error ${worst} device px`);
+    assert.ok(worst <= 1e-6, `worst edge error ${worst} device px`);
   });
 });
 
