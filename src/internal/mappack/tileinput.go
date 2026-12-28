@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/ChristianWSmith/spectra/internal/orthodraw"
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
@@ -29,6 +30,13 @@ type tileLevel interface {
 	WriteSet(ctx context.Context, dir string, upp float64, progress radartiles.Progress) (*radartiles.Index, error)
 }
 
+// radarLevel is the textured radar of one level of a map, decided once (radartiles.NewMapAt) and ready to
+// draw at any zoom. It is the adapter from the render geometry and the collision world to the plain
+// inputs of radartiles; nothing in radartiles reads files.
+type radarLevel struct {
+	Map *radartiles.Map
+}
+
 // tileSource is what the tile step reads from the game for one map: its section names in draw order
 // and one decided level per section. It is the seam the tests replace; the app uses radarTiles.
 type tileSource interface {
@@ -47,77 +55,115 @@ var openTileSource = func(ctx context.Context, cs2Dir, mapName string) (tileSour
 	return t, nil
 }
 
-// radarTiles is a map's tile source read from the installed game. The order of the reads is the memory
-// plan: the overview, the collision (its triangles, ladders, spawns, zones and nav), and the floor walk of
-// every section come first; the collision is released before the render geometry and its textures are
-// read (buildTileBase), so the two never peak together. The walks are small and kept; each section's
-// level is decided and drawn on its own (Level), so only one section's shot arrays are alive at a time.
+// loadRadarLevel reads a map's render geometry, collision, spawns, ladders and overview frame from the
+// installed game, then decides the level (radartiles.NewMapAt). level is the vertical section's name, ""
+// for a map with one floor. upp is the finest units per px the level will be rendered at (the textures
+// keep only the mip levels that sampling there needs). ctx cancels between the steps.
+func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp float64) (*radarLevel, error) {
+	b, err := buildTileBase(cs2Dir, mapName)
+	if err != nil {
+		return nil, err
+	}
+	defer b.Close()
+	var ov *Overview
+	for _, v := range b.files {
+		if ov, err = readOverview(v, mapName); err != nil || ov != nil {
+			break
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("radar overview: %w", err)
+	}
+	if ov == nil {
+		return nil, fmt.Errorf("radar overview: %s has none", mapName)
+	}
+	col, err := DecodeWorldCollision(cs2Dir, mapName)
+	if err != nil {
+		return nil, fmt.Errorf("radar collision: %w", err)
+	}
+	spawns, err := WorldSpawns(cs2Dir, mapName)
+	if err != nil {
+		return nil, fmt.Errorf("radar spawns: %w", err)
+	}
+	lo, hi := sectionZRange(ov, level)
+	landings, _ := LadderLandings(col)
+	zones, err := WorldZones(cs2Dir, mapName)
+	if err != nil {
+		return nil, fmt.Errorf("radar zones: %w", err)
+	}
+	nav, err := WorldNav(cs2Dir, mapName)
+	if err != nil {
+		return nil, fmt.Errorf("radar nav: %w", err)
+	}
+	in := &radartiles.Input{
+		Scale: ov.Scale, PosX: ov.PosX, PosY: ov.PosY, Z0: lo, Z1: hi,
+		Solids: collisionTris(Solids(col, false)),
+		Clips:  collisionTris(Solids(col, true)),
+		Spawns: spawns, Landings: landings,
+	}
+	w, err := radartiles.BuildWalk(in)
+	if err != nil {
+		return nil, fmt.Errorf("radar floor: %w", err)
+	}
+	geo := tileOrthoGeometry(b.Geo)
+	leafy := append([]bool(nil), b.Holes...)
+	needed := make([]bool, len(b.Holes))
+	for i := range needed {
+		needed[i] = b.Holes[i] || b.Clear[i]
+	}
+	var m *radartiles.Map
+	err = tileRetry(func(bad map[tileTexKey]bool) error {
+		var err error
+		m, err = radartiles.NewMapAt(ctx, upp, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
+			set := b.tableSetBad(used, 1024, bad)
+			return orthoMaterials(tileTable{Mats: set.Mats}), set, nil
+		}, radarZones(zones), navAreas(nav))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &radarLevel{Map: m}, nil
+}
+
+// radarTiles is a map's tile source read from the installed game. Each section is loaded and decided on
+// its own (Level), so only one section's render geometry and shot arrays are alive at a time.
 type radarTiles struct {
-	base   *tileBase
-	ov     *Overview
-	zones  []radartiles.Zone
-	areas  [][][3]float64
-	levels []tileLevelPlan
+	cs2Dir, mapName string
+	sections        []string
 }
 
-// tileLevelPlan is one section's inputs, ready for radartiles.NewMap.
-type tileLevelPlan struct {
-	section string
-	in      *radartiles.Input
-	walk    *radartiles.Walk
-}
-
-// tileInputs is what every section shares, read from the collision and the map's other lumps.
-type tileInputs struct {
-	solids, clips []radartiles.Tri
-	spawns        [][3]float64
-	landings      [][][3]float64
-	zones         []WorldZone
-	areas         [][][3]float64
-}
-
-// openRadarTiles reads a map's overview, collision and walks, then its render geometry (see radarTiles).
-// ctx is checked between the steps.
+// openRadarTiles reads a map's overview frame for its section names (the same read the level loads do).
 func openRadarTiles(ctx context.Context, cs2Dir, mapName string) (*radarTiles, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ov, err := readMapOverview(cs2Dir, mapName)
 	if err != nil {
 		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	ti, err := readTileInputs(cs2Dir, mapName)
-	if err != nil {
-		return nil, err
-	}
-	t := &radarTiles{ov: ov, areas: ti.areas, zones: radarZones(ti.zones)}
-	for _, sec := range packSectionNames(ov.Sections) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		in := &radartiles.Input{
-			Scale: ov.Scale, PosX: ov.PosX, PosY: ov.PosY,
-			Solids: ti.solids, Clips: ti.clips, Spawns: ti.spawns, Landings: ti.landings,
-		}
-		in.Z0, in.Z1 = sectionZRange(ov, sec)
-		w, err := radartiles.BuildWalk(in)
-		if err != nil {
-			return nil, fmt.Errorf("radar floor: %w", err)
-		}
-		t.levels = append(t.levels, tileLevelPlan{section: sec, in: in, walk: w})
-	}
-	// The collision lumps are released here (readTileInputs kept only their triangles); the render
-	// geometry and its textures are read only now, so they never peak together with the collision.
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	base, err := buildTileBase(cs2Dir, mapName)
-	if err != nil {
-		return nil, err
-	}
-	t.base = base
-	return t, nil
+	return &radarTiles{cs2Dir: cs2Dir, mapName: mapName, sections: packSectionNames(ov.Sections)}, nil
 }
+
+// Sections lists the section names in draw order.
+func (t *radarTiles) Sections() []string {
+	return append([]string(nil), t.sections...)
+}
+
+// Level decides one section (loadRadarLevel at tileUnitsPerPx, the finest detail the tiles are drawn at).
+func (t *radarTiles) Level(ctx context.Context, section string) (tileLevel, error) {
+	if !slices.Contains(t.sections, section) {
+		return nil, fmt.Errorf("no section %s", section)
+	}
+	lv, err := loadRadarLevel(ctx, t.cs2Dir, t.mapName, section, tileUnitsPerPx)
+	if err != nil {
+		return nil, err
+	}
+	return lv.Map, nil
+}
+
+// Close has nothing to release: every level loads and releases its own archives.
+func (t *radarTiles) Close() {}
 
 // readMapOverview reads the overview frame of a map from its archive, or the shared one (the same order
 // buildTileBase reads them in). It opens and closes the archives itself.
@@ -142,31 +188,6 @@ func readMapOverview(cs2Dir, mapName string) (*Overview, error) {
 		}
 	}
 	return nil, fmt.Errorf("radar overview: %s has none", mapName)
-}
-
-// readTileInputs reads the collision (solids, clips, ladder landings), spawns, zones and nav mesh. The
-// decoded collision is released when it returns: only its triangles and landings are kept.
-func readTileInputs(cs2Dir, mapName string) (tileInputs, error) {
-	var ti tileInputs
-	col, err := DecodeWorldCollision(cs2Dir, mapName)
-	if err != nil {
-		return ti, fmt.Errorf("radar collision: %w", err)
-	}
-	ti.solids = collisionTris(Solids(col, false))
-	ti.clips = collisionTris(Solids(col, true))
-	ti.landings, _ = LadderLandings(col)
-	if ti.spawns, err = WorldSpawns(cs2Dir, mapName); err != nil {
-		return ti, fmt.Errorf("radar spawns: %w", err)
-	}
-	if ti.zones, err = WorldZones(cs2Dir, mapName); err != nil {
-		return ti, fmt.Errorf("radar zones: %w", err)
-	}
-	nav, err := WorldNav(cs2Dir, mapName)
-	if err != nil {
-		return ti, fmt.Errorf("radar nav: %w", err)
-	}
-	ti.areas = navAreas(nav)
-	return ti, nil
 }
 
 // sectionZRange is the height band of a section: LevelZRange reads the section "default" as "upper".
@@ -197,47 +218,6 @@ func packSectionNames(secs []Section) []string {
 	return out
 }
 
-// Sections lists the section names in draw order.
-func (t *radarTiles) Sections() []string {
-	out := make([]string, len(t.levels))
-	for i, l := range t.levels {
-		out[i] = l.section
-	}
-	return out
-}
-
-// Level decides one section from its planned inputs (radartiles.NewMap) and the shared geometry.
-func (t *radarTiles) Level(ctx context.Context, section string) (tileLevel, error) {
-	for _, p := range t.levels {
-		if p.section != section {
-			continue
-		}
-		leafy := append([]bool(nil), t.base.Holes...)
-		needed := make([]bool, len(t.base.Holes))
-		for i := range needed {
-			needed[i] = t.base.Holes[i] || t.base.Clear[i]
-		}
-		mats := func(used []bool) ([]orthodraw.Material, []orthodraw.Texture, error) {
-			tab := t.base.table(used, 1024)
-			return orthoMaterials(tab), orthoTextures(tab), nil
-		}
-		m, err := radartiles.NewMap(ctx, p.in, p.walk, tileOrthoGeometry(t.base.Geo), leafy, needed, mats, t.zones, t.areas)
-		if err != nil {
-			return nil, err
-		}
-		return m, nil
-	}
-	return nil, fmt.Errorf("no plan for section %s", section)
-}
-
-// Close releases the archives the tile source reads its textures from.
-func (t *radarTiles) Close() {
-	if t.base != nil {
-		t.base.Close()
-		t.base = nil
-	}
-}
-
 // collisionTris turns collision triangles into radartiles triangles (faces as stored).
 func collisionTris(ts []source2.CollisionTri) []radartiles.Tri {
 	out := make([]radartiles.Tri, len(ts))
@@ -266,15 +246,6 @@ func orthoMaterials(t tileTable) []orthodraw.Material {
 			SU2: m.Scale[0], SV2: m.Scale[1], OU2: m.Offset[0], OV2: m.Offset[1],
 			R: m.RGB[0], G: m.RGB[1], B: m.RGB[2], Cutoff: m.Cutoff, Paint: m.Paint, Amount: m.Amount,
 		}
-	}
-	return out
-}
-
-// orthoTextures maps the textures of the table (straight RGBA, top row first).
-func orthoTextures(t tileTable) []orthodraw.Texture {
-	out := make([]orthodraw.Texture, len(t.Tex))
-	for i, im := range t.Tex {
-		out[i] = orthodraw.Texture{Pix: im.Pix, W: im.Rect.Dx(), H: im.Rect.Dy()}
 	}
 	return out
 }

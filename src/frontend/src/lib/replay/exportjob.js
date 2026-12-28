@@ -64,7 +64,8 @@ const IDLE = Object.freeze({
   chunks: 0,
   dest: '',
   error: '',
-  note: '', // a notice about how the job runs (the export window's fallback)
+  note: '', // a notice about how the job runs (the export window's fallback; not shown)
+  notice: '', // a plain note the finished export shows after its result (some tiles could not be read)
   settings: null, // the export settings (resolution, fps) the panel shows
   startedAt: 0, // ms since the epoch, when rendering began (the time estimate)
 });
@@ -107,7 +108,7 @@ function newJobId() {
 
 // The job's final status, as the single-window path has always set it.
 function finishStatus(out) {
-  if (out.state === 'done') patch({ status: 'done' });
+  if (out.state === 'done') patch({ status: 'done', notice: out.degraded ? exportVideo.tilesDegraded : '' });
   else if (out.state === 'cancelled') patch({ status: 'cancelled' });
   return out;
 }

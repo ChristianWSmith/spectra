@@ -72,6 +72,16 @@ func (fakeLevel) WriteSet(ctx context.Context, dir string, upp float64, progress
 	return &radartiles.Index{Tile: radartiles.TileSize, Levels: 1}, nil
 }
 
+// TestMain gives every test of the package a tile source that draws one section without an install, so
+// the extraction tests that run the whole map job do not read the game. The tests that need another
+// source swap it themselves (withTileSource).
+func TestMain(m *testing.M) {
+	openTileSource = func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+		return &fakeTiles{secs: []string{"default"}}, nil
+	}
+	os.Exit(m.Run())
+}
+
 // withTileSource swaps the openTileSource seam for the test.
 func withTileSource(t *testing.T, open func(ctx context.Context, cs2Dir, mapName string) (tileSource, error)) {
 	t.Helper()

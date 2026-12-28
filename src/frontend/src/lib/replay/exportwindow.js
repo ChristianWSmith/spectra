@@ -94,6 +94,7 @@ export function snapshotOf(st) {
     chunks: st.chunks || 0,
     dest: st.dest || '',
     error: st.error || '',
+    notice: st.notice || '', // the finished export's plain note (some tiles could not be read)
   };
 }
 
@@ -166,7 +167,7 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
       if (pollTimer) clearInterval(pollTimer);
       for (const off of offs) off();
       controller.signal.removeEventListener('abort', onAbort);
-      if (out.state === 'done') patch({ status: 'done' });
+      if (out.state === 'done') patch({ status: 'done', notice: out.notice || '' });
       else if (out.state === 'cancelled') patch({ status: 'cancelled' });
       else patch({ status: 'error', error: out.error ? out.error.message || String(out.error) : '' });
       // A failure to close the window is not the job's failure.
@@ -191,7 +192,7 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
       if (FINAL_STATUSES.includes(s.status)) {
         const keepWindow = true;
         if (s.status === 'done') {
-          settle({ state: 'done', result: { bytes: s.bytes || 0, chunks: s.chunks || 0 } }, { keepWindow });
+          settle({ state: 'done', result: { bytes: s.bytes || 0, chunks: s.chunks || 0 }, notice: s.notice || '' }, { keepWindow });
         } else if (s.status === 'cancelled') {
           settle({ state: 'cancelled' }, { keepWindow });
         } else {

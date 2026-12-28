@@ -8,11 +8,14 @@ package mappack
 // kept in memory.
 
 import (
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"sort"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/orthodraw"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
@@ -232,12 +235,28 @@ type tileTexKey struct {
 type tileTexCache struct {
 	v    resourceReader
 	most int
-	ims  []*image.NRGBA
+	bad  map[tileTexKey]bool // textures that read but do not decode: missing, as the eager table had them
+	refs []tileTexRef        // the textures, sized and to be decoded by the scene
 	at   map[tileTexKey]int32
 }
 
-// tex returns the index of a texture in ims, -1 when it is missing or cannot
-// be decoded. An environment layer is applied to the decoded picture.
+// tileTexRef is a texture of a table: its key and its size as decoded.
+type tileTexRef struct {
+	key  tileTexKey
+	w, h int
+}
+
+// tileTexError is a texture that was sized but cannot be decoded (or decodes to another size).
+type tileTexError struct {
+	key tileTexKey
+	err error
+}
+
+func (e *tileTexError) Error() string { return fmt.Sprintf("texture %s: %v", e.key.path, e.err) }
+func (e *tileTexError) Unwrap() error { return e.err }
+
+// tex returns the index of a texture in refs, -1 when it is missing, cannot be sized, or is in bad.
+// An environment layer is applied to the decoded picture (decodeTileTex).
 func (c *tileTexCache) tex(p string, layer tileLayer) int32 {
 	if p == "" {
 		return -1
@@ -247,19 +266,46 @@ func (c *tileTexCache) tex(p string, layer tileLayer) int32 {
 		return i
 	}
 	idx := int32(-1)
-	if im, err := tileTexture(c.v, p, c.most); err == nil {
-		if layer.layered {
-			var mask *image.NRGBA
-			if layer.mask != "" {
-				mask, _ = tileTexture(c.v, layer.mask, c.most)
-			}
-			tileLayerTint(im, mask, layer)
+	if !c.bad[key] {
+		if w, h, err := tileTextureSize(c.v, p, c.most); err == nil {
+			idx = int32(len(c.refs))
+			c.refs = append(c.refs, tileTexRef{key: key, w: w, h: h})
 		}
-		idx = int32(len(c.ims))
-		c.ims = append(c.ims, im)
 	}
 	c.at[key] = idx
 	return idx
+}
+
+// tileRetry runs build with no bad textures; when a texture fails to decode, it is added to the bad set
+// and build runs again, until nothing new fails. That is the eager table's answer (a texture that does
+// not decode is missing), reached at the cost of a second build, which is rare.
+func tileRetry(build func(bad map[tileTexKey]bool) error) error {
+	bad := map[tileTexKey]bool{}
+	for {
+		err := build(bad)
+		var te *tileTexError
+		if !errors.As(err, &te) || bad[te.key] {
+			return err
+		}
+		bad[te.key] = true
+	}
+}
+
+// decodeTileTex decodes a texture of a table to RGBA at its table size, with its environment layer
+// applied when it has one (see tileTexCache.tex).
+func decodeTileTex(v resourceReader, key tileTexKey, most int) (*image.NRGBA, error) {
+	im, err := tileTexture(v, key.path, most)
+	if err != nil {
+		return nil, err
+	}
+	if layer := key.layer; layer.layered {
+		var mask *image.NRGBA
+		if layer.mask != "" {
+			mask, _ = tileTexture(v, layer.mask, most)
+		}
+		tileLayerTint(im, mask, layer)
+	}
+	return im, nil
 }
 
 // tileLayerTint applies an environment layer to its colour picture: the
@@ -380,14 +426,101 @@ func tileHalve(im *image.NRGBA) *image.NRGBA {
 	return out
 }
 
+// tileTextureSize is the size tileTexture gives a texture, read from its header only.
+func tileTextureSize(v resourceReader, path string, most int) (int, int, error) {
+	base := trimExt(path, ".vtex") + ".vtex_c"
+	for _, p := range textureFileCandidates(base) {
+		data, found, err := v.read(p)
+		if err != nil || !found {
+			continue
+		}
+		w, h, err := vtexDims(data)
+		if err != nil {
+			return 0, 0, err
+		}
+		for max(w, h) > most {
+			w, h = max(w/2, 1), max(h/2, 1)
+		}
+		return w, h, nil
+	}
+	return 0, 0, fmt.Errorf("texture %s not found in the install", path)
+}
+
+// vtexDims reads the size of the top mip of a vtex_c from its header, the checks decodeVTex makes
+// before it decodes (vtexRawMip0) and no more.
+func vtexDims(data []byte) (int, int, error) {
+	if len(data) < 16 {
+		return 0, 0, fmt.Errorf("vtex: %d bytes is too short for a header", len(data))
+	}
+	if ver := binary.LittleEndian.Uint16(data[4:6]); ver != 12 {
+		return 0, 0, fmt.Errorf("vtex: header version %d (want 12)", ver)
+	}
+	off, size, err := resourceDataBlock(data, "vtex")
+	if err != nil {
+		return 0, 0, err
+	}
+	if size < 40 {
+		return 0, 0, fmt.Errorf("vtex: missing or truncated DATA block")
+	}
+	d := data[off : off+size]
+	if ver := binary.LittleEndian.Uint16(d[0:2]); ver != 1 {
+		return 0, 0, fmt.Errorf("vtex: texture version %d (want 1)", ver)
+	}
+	w := int(binary.LittleEndian.Uint16(d[20:22]))
+	h := int(binary.LittleEndian.Uint16(d[22:24]))
+	depth := int(binary.LittleEndian.Uint16(d[24:26]))
+	if w <= 0 || h <= 0 || depth <= 0 {
+		return 0, 0, fmt.Errorf("vtex: bad dimensions %dx%dx%d", w, h, depth)
+	}
+	if int(d[27]) < 1 {
+		return 0, 0, fmt.Errorf("vtex: numMips=%d", d[27])
+	}
+	return w, h, nil
+}
+
 // tileNotDrawn is the parameter set of a material that is not drawn.
 func tileNotDrawn() tileMaterial {
 	return tileMaterial{Color: -1, Color2: -1, Mask: -1, Kind: tileKindNotDrawn, Scale: [2]float32{1, 1}, RGB: [3]float32{1, 1, 1}, Cutoff: .5, Paint: -1, Amount: 1}
 }
 
-// tileMaterialTable turns the materials into drawing parameters (radar/materials.py
-// table()). used says which materials are drawn at all; the others are not
-// drawn and their textures are not read. most is the longest side a texture keeps.
+// tileMaterialSet is the material table with its textures only sized: the set decodes each one when the
+// scene loads it (tileSet.Load). bad lists textures that do not decode: they are missing (-1).
+func tileMaterialSet(v resourceReader, mats []vmatParams, holes, clear, used []bool, most int, bad map[tileTexKey]bool) *tileSet {
+	c := &tileTexCache{v: v, most: most, bad: bad, at: map[tileTexKey]int32{}}
+	out := tileMaterials(c, mats, holes, clear, used)
+	return &tileSet{Mats: out, Refs: c.refs, v: v, most: most}
+}
+
+// tileSet is the material table with its textures not yet decoded. It is an orthodraw.TextureSource:
+// the scene asks for each texture's size, then loads them one at a time, so that no more than one
+// full-size picture is held while the mip chains are built.
+type tileSet struct {
+	Mats []tileMaterial
+	Refs []tileTexRef
+	v    resourceReader
+	most int
+}
+
+func (s *tileSet) Count() int            { return len(s.Refs) }
+func (s *tileSet) Size(i int) (int, int) { return s.Refs[i].w, s.Refs[i].h }
+
+// Load decodes texture i. A texture that is sized but fails to decode, or decodes to another size than
+// it was sized to, is a *tileTexError: tileRetry then takes it out of the table and builds it again.
+func (s *tileSet) Load(i int) (orthodraw.Texture, error) {
+	key := s.Refs[i].key
+	im, err := decodeTileTex(s.v, key, s.most)
+	if err != nil {
+		return orthodraw.Texture{}, &tileTexError{key: key, err: err}
+	}
+	if im.Rect.Dx() != s.Refs[i].w || im.Rect.Dy() != s.Refs[i].h {
+		return orthodraw.Texture{}, &tileTexError{key: key, err: fmt.Errorf("decoded %dx%d, sized %dx%d", im.Rect.Dx(), im.Rect.Dy(), s.Refs[i].w, s.Refs[i].h)}
+	}
+	return orthodraw.Texture{Pix: im.Pix, W: im.Rect.Dx(), H: im.Rect.Dy()}, nil
+}
+
+// tileMaterials turns the materials into drawing parameters (radar/materials.py table()). used says
+// which materials are drawn at all; the others are not drawn and their textures are not read. The
+// textures come from c.
 //
 // Paint: the object's own colour goes where the paint texture says (color x
 // (1 + (paint - 1) x mask)). Most materials name the mask of their second
@@ -398,8 +531,7 @@ func tileNotDrawn() tileMaterial {
 //
 // The exporter names the alpha role after the colour texture, so the separate
 // alpha picture of the drawing never applies and is not ported.
-func tileMaterialTable(v resourceReader, mats []vmatParams, holes, clear, used []bool, most int) tileTable {
-	c := &tileTexCache{v: v, most: most, at: map[tileTexKey]int32{}}
+func tileMaterials(c *tileTexCache, mats []vmatParams, holes, clear, used []bool) []tileMaterial {
 	out := make([]tileMaterial, len(mats))
 	for i, j := range mats {
 		t := j.Tex
@@ -453,7 +585,7 @@ func tileMaterialTable(v resourceReader, mats []vmatParams, holes, clear, used [
 			RGB:    rgb, Cutoff: .5, Paint: paint, Amount: amount,
 		}
 	}
-	return tileTable{Mats: out, Tex: c.ims}
+	return out
 }
 
 // tileWaterColour is the colour of water without a picture: the mean of its
@@ -478,8 +610,12 @@ func tileWaterColour(v map[string][]float64) [3]float32 {
 	return [3]float32{float32(base[0] * .8), float32(base[1] * .8), float32(base[2] * .8)}
 }
 
-// table is the material table of the base: the drawing parameters of every
-// material and the textures they use (see tileMaterialTable).
-func (b *tileBase) table(used []bool, most int) tileTable {
-	return tileMaterialTable(b.v, b.Mats, b.Holes, b.Clear, used, most)
+// tableSet is the material table of the base with the textures left to the scene (see tileSet).
+func (b *tileBase) tableSet(used []bool, most int) *tileSet {
+	return b.tableSetBad(used, most, nil)
+}
+
+// tableSetBad is tableSet with the textures in bad missing (see tileRetry).
+func (b *tileBase) tableSetBad(used []bool, most int, bad map[tileTexKey]bool) *tileSet {
+	return tileMaterialSet(b.v, b.Mats, b.Holes, b.Clear, used, most, bad)
 }

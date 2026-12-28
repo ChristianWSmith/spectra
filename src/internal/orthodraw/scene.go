@@ -55,10 +55,30 @@ type level struct {
 	pix  []uint8
 }
 
-// texture holds the mip chain of one Texture, level 0 the full picture.
+// texture holds the mip chain of one Texture, level 0 the full picture. A level whose pix is nil was
+// dropped: the scene keeps only the levels that the views it was made for sample (see NewSceneAt). The
+// sizes of all levels stay, so the level numbering and lodOf do not change.
 type texture struct {
+	id     int
 	levels []level
 }
+
+// TextureSource gives the textures of a scene one at a time. Size reports the size of the picture Load
+// gives, without decoding it, so that the scene decides which mip levels to keep before any is loaded.
+type TextureSource interface {
+	Count() int
+	Size(i int) (w, h int)
+	Load(i int) (Texture, error)
+}
+
+type sliceSource []Texture
+
+func (s sliceSource) Count() int                  { return len(s) }
+func (s sliceSource) Size(i int) (int, int)       { return s[i].W, s[i].H }
+func (s sliceSource) Load(i int) (Texture, error) { return s[i], nil }
+
+// Textures is a TextureSource of textures already in memory.
+func Textures(tex []Texture) TextureSource { return sliceSource(tex) }
 
 // Scene is the geometry prepared for drawing: textures with their mips, the normal of every triangle
 // and the triangles binned into a coarse world grid, so that a view only looks at the triangles near it.
@@ -77,6 +97,7 @@ type Scene struct {
 	stampID   uint32
 	setups    []setup
 	over      []overlay
+	minUpp    float64 // the finest units per px the scene was made for; 0: every level is kept
 }
 
 // binCell is the side of a grid cell in world units.
@@ -100,9 +121,17 @@ type overlay struct {
 	c   [4]float32 // colour, alpha 0..255
 }
 
-// NewScene validates the inputs and prepares the scene. The slices are not copied: the caller keeps them
-// unchanged while the scene is in use.
+// NewScene validates the inputs and prepares the scene with every mip level kept. The slices are not
+// copied: the caller keeps them unchanged while the scene is in use.
 func NewScene(geo Geometry, mats []Material, tex []Texture) (*Scene, error) {
+	return NewSceneAt(geo, mats, Textures(tex), 0)
+}
+
+// NewSceneAt validates the inputs and prepares the scene for views at minUpp units per px or coarser.
+// Textures come from src one at a time: each is loaded, its mip chain built, the levels that no such view
+// samples dropped, and only then is the next one loaded. minUpp 0 keeps every level. A view finer than
+// minUpp is refused by Render. The slices of geo and mats are not copied.
+func NewSceneAt(geo Geometry, mats []Material, src TextureSource, minUpp float64) (*Scene, error) {
 	n := len(geo.Mat)
 	if len(geo.Pos) != 9*n {
 		return nil, fmt.Errorf("orthodraw: %d positions for %d triangles", len(geo.Pos), n)
@@ -119,17 +148,19 @@ func NewScene(geo Geometry, mats []Material, tex []Texture) (*Scene, error) {
 	if geo.Tint != nil && len(geo.Tint) != 3*n {
 		return nil, fmt.Errorf("orthodraw: %d tints for %d triangles", len(geo.Tint), n)
 	}
-	s := &Scene{geo: geo, mats: mats, tex: make([]texture, len(tex))}
-	for i, t := range tex {
-		if len(t.Pix) != t.W*t.H*4 || t.W < 1 || t.H < 1 {
-			return nil, fmt.Errorf("orthodraw: texture %d is %dx%d with %d bytes", i, t.W, t.H, len(t.Pix))
+	nt := src.Count()
+	sizes := make([][2]int, nt)
+	for i := range sizes {
+		w, h := src.Size(i)
+		if w < 1 || h < 1 {
+			return nil, fmt.Errorf("orthodraw: texture %d is %dx%d", i, w, h)
 		}
-		s.tex[i] = makeMips(t)
+		sizes[i] = [2]int{w, h}
 	}
 	for i, m := range mats {
 		for _, x := range []int32{m.Color, m.Color2, m.Mask, m.Paint} {
-			if x >= int32(len(tex)) {
-				return nil, fmt.Errorf("orthodraw: material %d uses texture %d of %d", i, x, len(tex))
+			if x >= int32(nt) {
+				return nil, fmt.Errorf("orthodraw: material %d uses texture %d of %d", i, x, nt)
 			}
 		}
 	}
@@ -138,6 +169,21 @@ func NewScene(geo Geometry, mats []Material, tex []Texture) (*Scene, error) {
 			return nil, fmt.Errorf("orthodraw: triangle %d has material %d of %d", t, m, len(mats))
 		}
 	}
+	keep := make([]int, nt)
+	if minUpp > 0 {
+		keep = keepLevels(geo, mats, sizes, minUpp)
+	}
+	s := &Scene{geo: geo, mats: mats, tex: make([]texture, nt), minUpp: minUpp}
+	for i := range sizes {
+		t, err := src.Load(i)
+		if err != nil {
+			return nil, fmt.Errorf("orthodraw: texture %d: %w", i, err)
+		}
+		if t.W != sizes[i][0] || t.H != sizes[i][1] || len(t.Pix) != t.W*t.H*4 {
+			return nil, fmt.Errorf("orthodraw: texture %d is %dx%d with %d bytes, want %dx%d", i, t.W, t.H, len(t.Pix), sizes[i][0], sizes[i][1])
+		}
+		s.tex[i] = prepare(i, t, keep[i])
+	}
 	s.nz = make([]float32, n)
 	s.stamp = make([]uint32, n)
 	s.slot = make([]int32, n)
@@ -145,13 +191,69 @@ func NewScene(geo Geometry, mats []Material, tex []Texture) (*Scene, error) {
 	return s, nil
 }
 
-// makeMips builds the mip chain as the research renderer does: 2 x 2 box averages, rounded, edges clamped.
-func makeMips(t Texture) texture {
-	top := level{w: t.W, h: t.H, pix: t.Pix}
-	out := texture{levels: []level{top}}
+// mipCount is the number of levels of a w x h texture, level 0 included.
+func mipCount(w, h int) int {
+	n := 1
+	for w > 1 || h > 1 {
+		w, h = max(1, w/2), max(1, h/2)
+		n++
+	}
+	return n
+}
+
+// keepLevels gives, per texture, the first mip level to keep: one level finer than the finest level that
+// a triangle drawn at minUpp units per px samples. The level only grows with units per px, so every
+// coarser view samples kept levels too. A texture that no triangle samples at minUpp or coarser keeps
+// none. The levels are those of setupFor and colour: a triangle's lod comes from its colour texture,
+// Mask and Paint are sampled with the colour's lod, Color2 with its own lod, and Paint with lod 0 where
+// there is no colour. Every triangle that can be drawn at minUpp is counted, the others are not drawn
+// at any coarser view either (their area in pixels only shrinks).
+func keepLevels(geo Geometry, mats []Material, sizes [][2]int, minUpp float64) []int {
+	texs := make([]texture, len(sizes))
+	keep := make([]int, len(sizes))
+	for i, sz := range sizes {
+		texs[i] = texture{id: i, levels: []level{{w: sz[0], h: sz[1]}}}
+		keep[i] = mipCount(sz[0], sz[1])
+	}
+	s := &Scene{geo: geo, mats: mats, tex: texs}
+	need := func(tx int32, lod float32) {
+		n := mipCount(sizes[tx][0], sizes[tx][1])
+		l := int(math.Max(0, math.Min(math.Round(float64(lod)), float64(n-1))))
+		keep[tx] = min(keep[tx], max(0, l-1))
+	}
+	for t := range geo.Mat {
+		m := &mats[geo.Mat[t]]
+		if m.Kind == KindNotDrawn {
+			continue
+		}
+		su, ok := s.setupFor(int32(t), View{Upp: minUpp})
+		if !ok {
+			continue
+		}
+		if su.has && m.Color >= 0 {
+			need(m.Color, su.lod)
+			if m.Color2 >= 0 {
+				need(m.Color2, su.lod2)
+				if m.Mask >= 0 {
+					need(m.Mask, su.lod)
+				}
+			}
+		}
+		if su.has && geo.Tint != nil && m.Paint >= 0 {
+			need(m.Paint, su.lod)
+		}
+	}
+	return keep
+}
+
+// prepare builds the mip chain of t (its picture is level 0) and drops the levels below keep. A finer
+// level is dropped as soon as the next one is built from it.
+func prepare(id int, t Texture, keep int) texture {
+	out := texture{id: id, levels: []level{{w: t.W, h: t.H, pix: t.Pix}}}
 	for w, h := t.W, t.H; w > 1 || h > 1; {
 		W, H := max(1, w/2), max(1, h/2)
-		s := out.levels[len(out.levels)-1]
+		k := len(out.levels) - 1
+		s := out.levels[k]
 		o := make([]uint8, W*H*4)
 		for y := 0; y < H; y++ {
 			y0, y1 := min(2*y, h-1), min(2*y+1, h-1)
@@ -165,8 +267,14 @@ func makeMips(t Texture) texture {
 				}
 			}
 		}
+		if k < keep {
+			out.levels[k].pix = nil
+		}
 		out.levels = append(out.levels, level{w: W, h: H, pix: o})
 		w, h = W, H
+	}
+	if last := len(out.levels) - 1; last < keep {
+		out.levels[last].pix = nil
 	}
 	return out
 }
@@ -266,6 +374,9 @@ func (t *texture) sample(u, v, lod float32, out *[4]float32) {
 	l := math.Round(float64(lod))
 	l = math.Max(0, math.Min(l, float64(len(t.levels)-1)))
 	lv := &t.levels[int(l)]
+	if lv.pix == nil {
+		panic(fmt.Sprintf("orthodraw: texture %d level %d was dropped: the scene keeps only the levels of the views it was made for", t.id, int(l)))
+	}
 	w, h := lv.w, lv.h
 	uu := (u-float32(math.Floor(float64(u))))*float32(w) - .5
 	vv := (v-float32(math.Floor(float64(v))))*float32(h) - .5
@@ -291,3 +402,6 @@ func wrap(a, n int) int {
 	}
 	return a
 }
+
+// makeMips builds the full mip chain of t: 2 x 2 box averages, rounded, edges clamped.
+func makeMips(t Texture) texture { return prepare(0, t, 0) }

@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"math/bits"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/orthodraw"
 	"github.com/ChristianWSmith/spectra/internal/raster"
@@ -34,6 +38,9 @@ const (
 // them; this package reads no files). used is per material.
 type Materials func(used []bool) ([]orthodraw.Material, []orthodraw.Texture, error)
 
+// MaterialSource is Materials with the textures given one at a time (see orthodraw.TextureSource).
+type MaterialSource func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error)
+
 // Map is one map level decided once: what every block is drawn with.
 type Map struct {
 	In     *Input
@@ -48,12 +55,24 @@ type Map struct {
 	Zones  []Region // the zones, decided once on the whole map (nil: none)
 	Top    float32  // the highest seen height, for the light of the nothing-seen pixels
 	Scale  float64  // units per radar px
+	detail float64  // the finest units per px Render is asked for (0: any); the textures keep the levels for it
 }
 
-// NewMap decides a level. leafy and needed are per material: leafy ones are split apart as plants,
-// needed ones are always loaded (the research program's holes and clear materials). The collision
-// solids in in and the walkable grid in w come from BuildWalk. ctx is checked between the steps.
+// NewMap decides a level with every texture level kept (see NewMapAt). leafy and needed are per material:
+// leafy ones are split apart as plants, needed ones are always loaded (the research program's holes and
+// clear materials). The collision solids in in and the walkable grid in w come from BuildWalk. ctx is
+// checked between the steps.
 func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats Materials, zones []Zone, areas [][][3]float64) (*Map, error) {
+	return NewMapAt(ctx, 0, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
+		m, t, err := mats(used)
+		return m, orthodraw.Textures(t), err
+	}, zones, areas)
+}
+
+// NewMapAt is NewMap for renders at detail units per px or coarser (0: any). Give the finest units per px
+// that Render will be asked for, so that the textures are read with only the mip levels such renders
+// sample, and the peak of the decision is low. Render refuses a finer one.
+func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats MaterialSource, zones []Zone, areas [][][3]float64) (*Map, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -70,31 +89,33 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 		return nil, err
 	}
 	full := Box{0, 0, 1024, 1024}
-	h0, err := BuildHeights(in, w, nil)
+	cl := BuildClimb(in, w, Around) // once: the masks below change only the walls
+	h0, err := BuildHeightsFrom(cl, w, nil)
 	if err != nil {
 		return nil, err
 	}
 	pc := SplitPieces(geo, leafy)
-	lv0 := &Level{In: in, W: w, H: h0, S: s0}
+	wk := &Work{} // the buffers of the shots of NewMap; dropped at its end
+	lv0 := &Level{In: in, W: w, H: h0, S: s0, Work: wk}
 	free1 := Uncut(lv0, pc, nil)
 	things := Standing(pc, w, h0)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	h1, err := BuildHeights(in, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free1})
+	h1, err := BuildHeightsFrom(cl, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free1})
 	if err != nil {
 		return nil, err
 	}
-	gaps := Uncut(&Level{In: in, W: w, H: h1, S: s0}, pc, things)
+	gaps := Uncut(&Level{In: in, W: w, H: h1, S: s0, Work: wk}, pc, things)
 	free := make([]bool, len(free1))
 	for i := range free {
 		free[i] = free1[i] || gaps[i]
 	}
-	h2, err := BuildHeights(in, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free})
+	h2, err := BuildHeightsFrom(cl, w, &Mask{W: decideK * 1024, H: decideK * 1024, Pix: free})
 	if err != nil {
 		return nil, err
 	}
-	first := &Level{In: in, W: w, H: h2, S: s0}
+	first := &Level{In: in, W: w, H: h2, S: s0, Work: wk}
 	q0 := first.Shoot(full, decideK, nil)
 	used := make([]bool, nm)
 	copy(used, needed)
@@ -103,16 +124,22 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 			used[geo.Mat[id]] = true
 		}
 	}
-	mm, tex, err := mats(used)
+	mm, src, err := mats(used)
 	if err != nil {
 		return nil, err
 	}
-	sc, err := orthodraw.NewScene(geo, mm, tex)
+	// the whole-map shoot at in.Scale/decideK and the renders at detail/Supersample are the finest views
+	sceneUpp := 0.0
+	if detail > 0 {
+		sceneUpp = min(detail/Supersample, in.Scale/decideK)
+	}
+	sc, err := orthodraw.NewSceneAt(geo, mm, src, sceneUpp)
 	if err != nil {
 		return nil, err
 	}
-	lv := &Level{In: in, W: w, H: h2, S: sc}
+	lv := &Level{In: in, W: w, H: h2, S: sc, Work: wk}
 	q := lv.Shoot(full, decideK, nil)
+	sc.ReleaseView() // the whole-map setups are not kept: every block builds its own
 	s := in.Scale
 	dec := Decide(q, pc, things, gaps, s/decideK, decideK)
 	seen := groundColours(q)
@@ -123,8 +150,9 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 			top = q.Z[i]
 		}
 	}
+	lv.Work = nil // the map shoots with its own buffers, made by Render
 	return &Map{In: in, Walk: w, Geo: geo, Pieces: pc, Things: things, Dec: dec, Level: lv, Seen: seen,
-		Shown: edge.Shown, Top: top, Scale: s, Zones: DecideZones(in, q, edge, zones, areas)}, nil
+		Shown: slices.Clone(edge.Shown), Top: top, Scale: s, detail: detail, Zones: DecideZones(in, q, edge, zones, areas)}, nil
 }
 
 // groundColours is the colour of the ground around every place (tiles.py ground()): the blurred
@@ -134,18 +162,18 @@ func groundColours(q *Shot) []uint8 {
 	for i := range g {
 		g[i] = q.Dist[i] == 0 && q.ID[i] >= 0 && math.Abs(float64(q.Over[i])) < Step
 	}
-	all := make([]bool, q.W*q.H)
-	for i := range all {
-		all[i] = true
-	}
-	cp := &Shot{W: q.W, H: q.H, RGB: append([]uint8(nil), q.RGB...), Z: append([]float32(nil), q.Z...), NZ: append([]float32(nil), q.NZ...)}
-	fillFromGround(cp, all, g, cp.Z)
+	// every pixel is a hole painted from the ground: only the pixels sampled below are needed, so
+	// the blur is read at their cells and the shot is not copied
+	got, sw := groundBlur(q, g, q.work)
 	const f = 8
+	sh8 := q.H / f
 	out := make([]uint8, 0, (q.W/f)*(q.H/f)*3)
 	for y := 0; y < q.H; y += f {
 		for x := 0; x < q.W; x += f {
-			i := (y*q.W + x) * 3
-			out = append(out, cp.RGB[i], cp.RGB[i+1], cp.RGB[i+2])
+			c := min(y/f, sh8-1)*sw + min(x/f, sw-1)
+			for k := range got {
+				out = append(out, uint8(min(max(got[k][c], 0), 255)))
+			}
 		}
 	}
 	return out
@@ -175,9 +203,15 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	if !(upp > 0) {
 		return nil, errors.New("radartiles: units per px must be positive")
 	}
+	if m.detail > 0 && upp < m.detail*(1-1e-9) {
+		return nil, fmt.Errorf("radartiles: %g units per px is finer than the map was decided for (%g)", upp, m.detail)
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	defer m.Level.S.ReleaseView()
+	m.Level.Work = &Work{} // the buffers of this render: every block reuses them
+	defer func() { m.Level.Work = nil }()
 	k := m.Scale / upp
 	N := int(math.Ceil(1024*k/TileSize)) * TileSize
 	mg := int(math.Ceil(Margin/upp/8)) * 8
@@ -190,6 +224,7 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 		}
 	}
 	low := map[[2]int]*image.NRGBA{}
+	lowLevel := bits.Len(BlockSize/TileSize) - 1 // the level of one tile per block: 2 for 2048 px, 1 for 1024
 	out := &tileOut{sink: sink}
 	emit := out.emit
 	done := 0
@@ -205,31 +240,30 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 			if err != nil {
 				return nil, err
 			}
-			for y := 0; y < BlockSize; y += TileSize {
-				for x := 0; x < BlockSize; x += TileSize {
-					if err := emit(0, (bx+x)/TileSize, (by+y)/TileSize, subImage(im, x, y, TileSize)); err != nil {
-						return nil, err
+			// the block's tiles at every level below the one tile of the block (lowLevel)
+			cur := im
+			for level := 0; level < lowLevel; level++ {
+				if level > 0 {
+					cur = halfNRGBA(cur)
+				}
+				for y := 0; y < BlockSize>>level; y += TileSize {
+					for x := 0; x < BlockSize>>level; x += TileSize {
+						if err := emit(level, (bx>>level+x)/TileSize, (by>>level+y)/TileSize, subImage(cur, x, y, TileSize)); err != nil {
+							return nil, err
+						}
 					}
 				}
 			}
-			one := halfNRGBA(im)
-			for y := 0; y < BlockSize/2; y += TileSize {
-				for x := 0; x < BlockSize/2; x += TileSize {
-					if err := emit(1, (bx/2+x)/TileSize, (by/2+y)/TileSize, subImage(one, x, y, TileSize)); err != nil {
-						return nil, err
-					}
-				}
-			}
-			low[[2]int{bx / BlockSize, by / BlockSize}] = halfNRGBA(one)
+			low[[2]int{bx / BlockSize, by / BlockSize}] = halfNRGBA(cur)
 			done++
 			if progress != nil {
 				progress(done, total)
 			}
 		}
 	}
-	for level := 2; len(low) > 0; level++ {
-		for p, im := range low {
-			if err := out.emit(level, p[0], p[1], im); err != nil {
+	for level := lowLevel; len(low) > 0; level++ {
+		for _, p := range sortedKeys(low) {
+			if err := out.emit(level, p[0], p[1], low[p]); err != nil {
 				return nil, err
 			}
 		}
@@ -242,8 +276,45 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	for len(out.have) < levels {
 		out.have = append(out.have, []string{})
 	}
+	for _, list := range out.have {
+		sortTiles(list)
+	}
 	w := int(math.Round(1024 * m.Scale / upp))
 	return &Index{Tile: TileSize, Upp: upp, Width: w, Height: w, Levels: levels, Have: out.have}, nil
+}
+
+// sortedKeys is the keys of low in order of y, then x: map iteration order is random, and the tiles
+// and index.json must come out the same on every run.
+func sortedKeys(low map[[2]int]*image.NRGBA) [][2]int {
+	keys := make([][2]int, 0, len(low))
+	for p := range low {
+		keys = append(keys, p)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i][1] != keys[j][1] {
+			return keys[i][1] < keys[j][1]
+		}
+		return keys[i][0] < keys[j][0]
+	})
+	return keys
+}
+
+// sortTiles orders the "x_y" names of one level by y, then x (numerically, not as text).
+func sortTiles(names []string) {
+	pos := func(s string) (x, y int) {
+		a, b, _ := strings.Cut(s, "_")
+		x, _ = strconv.Atoi(a)
+		y, _ = strconv.Atoi(b)
+		return x, y
+	}
+	sort.Slice(names, func(i, j int) bool {
+		xi, yi := pos(names[i])
+		xj, yj := pos(names[j])
+		if yi != yj {
+			return yi < yj
+		}
+		return xi < xj
+	})
 }
 
 // coarser makes the next level: four tiles of a level are one tile of the level above, halved.
@@ -321,15 +392,17 @@ func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error
 	}
 	q := m.Level.Shoot(box, ks, fill)
 	edge := Apply(q, m.Pieces, m.Dec, box, ks, upp/Supersample)
+	wk := m.Level.Work
 	var free []bool
 	if len(m.Zones) > 0 {
-		free = make([]bool, len(edge.Shown))
+		wk.free = fit(wk.free, len(edge.Shown))
+		free = wk.free
 		for i := range free {
 			free[i] = edge.Shown[i] && !edge.Cap[i] && q.Over[i] <= Step && !edge.Thing[i]
 		}
 	}
 	rgb := orthodraw.Light(orthodraw.Relief{W: q.W, H: q.H, Z: q.Z, NZ: q.NZ, Cap: edge.Cap, RGB: q.RGB,
-		Upp: upp / Supersample, Top: m.Top, HasTop: true}, nil)
+		Upp: upp / Supersample, Top: m.Top, HasTop: true}, &wk.ortho)
 	// the per-pixel arrays of the shot are not needed past this point: let them go before the
 	// scaling, so the peak is the block's colours and not all of its arrays at once
 	shown := edge.Shown
@@ -338,7 +411,7 @@ func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error
 	if free != nil {
 		DrawZones(rgb, q.W, q.H, box, ks, upp/Supersample, free, m.Zones)
 	}
-	rgba := orthodraw.Shrink(rgb, shown, q.W, q.H, n, n)
+	rgba := orthodraw.Shrink(rgb, shown, q.W, q.H, n, n, &wk.ortho)
 	im := &image.NRGBA{Pix: rgba, Stride: 4 * n, Rect: image.Rect(0, 0, n, n)}
 	return subImage(im, mg, mg, BlockSize), nil
 }

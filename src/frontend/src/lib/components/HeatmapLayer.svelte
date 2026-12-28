@@ -121,8 +121,15 @@
     onCanvas(canvas, settleTiles);
     return () => onCanvas(null);
   });
-  const settleTiles = () =>
-    tiles && isCurrentSet(tiles) ? settleSurfaceTiles(tiles, tileParams(pz)) : Promise.resolve();
+  // The set may still be loading: the settle waits for it (settleSetWaiters, run when tiles arrives).
+  let settleSetWaiters = [];
+  $effect(() => {
+    if (tiles !== undefined) settleSetWaiters.splice(0).forEach((f) => f());
+  });
+  const settleTiles = () => {
+    if (tiles === undefined) return new Promise((res) => settleSetWaiters.push(res)).then(settleTiles);
+    return tiles && isCurrentSet(tiles) ? settleSurfaceTiles(tiles, () => tileParams(pz), draw) : Promise.resolve();
+  };
 
   const xf = $derived(pack && pack.transform ? pack.transform : null);
   // The pack's radar panels (makeTransform's ONE pack→layers reader):

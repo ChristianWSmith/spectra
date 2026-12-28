@@ -2,6 +2,7 @@ package orthodraw
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 )
@@ -58,6 +59,9 @@ func resize[T any](s []T, n int) []T {
 // only, no colour); the second shades that one triangle per pixel. See-through fragments are shaded in
 // the first pass and blended at the end.
 func (s *Scene) Render(v View, cut *Cut, f *Frame) {
+	if s.minUpp > 0 && v.Upp < s.minUpp*(1-1e-9) {
+		panic(fmt.Sprintf("orthodraw: a view at %g units per px is finer than the scene was made for (%g): its fine mip levels were dropped", v.Upp, s.minUpp))
+	}
 	f.size(v.W, v.H)
 	s.gather(v)
 	for i := range f.Z {
@@ -80,6 +84,13 @@ func (s *Scene) Render(v View, cut *Cut, f *Frame) {
 	}
 	s.shadeVisible(v, f)
 	s.blendOverlays(f)
+}
+
+// ReleaseView drops the setups and see-through fragments of the last Render. Each Render rebuilds them,
+// so this only frees memory: a whole-map view keeps one setup per triangle in it, which a block does not need.
+func (s *Scene) ReleaseView() {
+	s.setups = nil
+	s.over = nil
 }
 
 // gather lists the triangles whose box meets the view, once each, with their setup in the view.

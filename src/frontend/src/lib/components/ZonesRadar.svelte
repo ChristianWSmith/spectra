@@ -278,10 +278,17 @@
     onCanvas(canvas, settleTiles);
     return () => onCanvas(null);
   });
-  const settleTiles = () =>
-    tiles && isCurrentSet(tiles)
-      ? settleSurfaceTiles(tiles, tileParams(pz, shownW, shownH))
+  // The set may still be loading: the settle waits for it (settleSetWaiters, run when tiles arrives).
+  let settleSetWaiters = [];
+  $effect(() => {
+    if (tiles !== undefined) settleSetWaiters.splice(0).forEach((f) => f());
+  });
+  const settleTiles = () => {
+    if (tiles === undefined) return new Promise((res) => settleSetWaiters.push(res)).then(settleTiles);
+    return tiles && isCurrentSet(tiles)
+      ? settleSurfaceTiles(tiles, () => tileParams(pz, shownW, shownH), draw)
       : Promise.resolve();
+  };
 
   $effect(() => {
     const update = () => (dpr = Math.max(1, window.devicePixelRatio || 1));

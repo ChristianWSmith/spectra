@@ -141,3 +141,52 @@ test('a normal drag is unchanged when nothing throws', () => {
     t.restore();
   }
 });
+
+test('snapshot: a sharp frame is copied at once, with the tick it shows', async () => {
+  const { snapshot } = await import('./input.js');
+  let live = 0;
+  const canvas = { toBlob() { live += 1; } };
+  const copy = { toBlob(cb) { this.read = true; cb(null); } };
+  let settled = 0;
+  const renderer = {
+    sharpSnapshot: () => ({ canvas: copy, tick: 9 }),
+    settleSnapshot: () => {
+      settled += 1;
+      return new Promise(() => {});
+    },
+  };
+  const seen = [];
+  snapshot(canvas, 'm1', 9, (e) => seen.push(e), renderer);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(copy.read, true, 'the copy is read at the press');
+  assert.equal(live, 0, 'the live canvas is not read');
+  assert.equal(settled, 0, 'no wait when the frame is sharp');
+  assert.match(seen[0].message, /no data/);
+});
+
+test('snapshot: a frame not yet sharp waits for the first sharp paint, then reads the live canvas', async () => {
+  const { snapshot } = await import('./input.js');
+  let taken = 0;
+  const canvas = {
+    toBlob(cb) {
+      taken += 1;
+      cb(null); // no encoder here: the save fails, and the test reads the order only
+    },
+  };
+  let release = null;
+  const renderer = {
+    sharpSnapshot: () => null,
+    settleSnapshot: () => new Promise((resolve) => {
+      release = () => resolve(42);
+    }),
+  };
+  const seen = [];
+  snapshot(canvas, 'm1', 7, (e) => seen.push(e), renderer);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(taken, 0, 'nothing is read while the tiles settle');
+  release();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(taken, 1);
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].message, /no data/);
+});
