@@ -25,7 +25,7 @@ export const exportVideo = {
   resolutionQhd: 'QHD (2560x1440)',
   resolutionUhd4k: '4K UHD (3840x2160)',
   // The export note when the map's tiles are coarser than the chosen resolution (ExportVideoDialog).
-  mapSoftNote: 'The map is drawn in {label}; it may look soft when zoomed in. The map picture can be changed under CS2 data in Settings.',
+  mapSoftNote: 'The map is rendered in {label}; it may look soft when zoomed in. Render it at a higher resolution under CS2 data in Settings.',
   // Shown under the Resolution select when a size is greyed out (the probe's answer, ExportVideoDialog).
   resolutionUnsupported: "Greyed-out sizes are not supported by this PC's video encoder.",
   fpsLabel: 'Frame rate',
