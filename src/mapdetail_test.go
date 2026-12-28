@@ -84,18 +84,3 @@ func TestMapPartFractionFollowsTheDetail(t *testing.T) {
 		}
 	}
 }
-
-// TestStoredUhd8kReadsAsUhd4k pins the one rule for the cut resolution: a stored uhd8k reads as uhd4k, the
-// nearest one still there, and the CLI refuses it like any unknown key.
-func TestStoredUhd8kReadsAsUhd4k(t *testing.T) {
-	kvs := kvstore.New()
-	if err := kvs.Set(prefsMapTileDetailKey, "uhd8k"); err != nil {
-		t.Fatal(err)
-	}
-	if got := mapTileDetailPref(kvs); got != "uhd4k" {
-		t.Errorf("stored uhd8k reads %q, want uhd4k", got)
-	}
-	if mappack.ValidTileDetail("uhd8k") {
-		t.Error("uhd8k is still a valid resolution")
-	}
-}

@@ -525,8 +525,7 @@ func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
 }
 
 // TileDetail is the resolution of the next render (a key of the export resolutions: fhd, qhd, uhd4k),
-// the stored choice read with mapTileDetailPref. Unset, unknown and "radar" read as fhd; a stored "uhd8k"
-// reads as uhd4k.
+// the stored choice read with mapTileDetailPref. Unset, unknown and "radar" read as fhd.
 func (s *MapPackService) TileDetail() string {
 	return mapTileDetailPref(s.kvs)
 }

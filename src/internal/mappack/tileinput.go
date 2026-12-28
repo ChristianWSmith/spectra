@@ -22,14 +22,10 @@ var tileDetails = map[string]float64{"fhd": 1.40, "qhd": 1.05, "uhd4k": 0.70}
 const TileDetailDefault = "fhd"
 
 // NormalizeTileDetail returns key when it names a resolution (fhd, qhd, uhd4k), else TileDetailDefault
-// (an unknown or stored "radar" value reads as the default). The one exception: a stored "uhd8k", a
-// resolution that is cut, reads as uhd4k, the nearest one still there.
+// (an unknown or stored "radar" value reads as the default).
 func NormalizeTileDetail(key string) string {
 	if _, ok := tileDetails[key]; ok {
 		return key
-	}
-	if key == "uhd8k" {
-		return "uhd4k"
 	}
 	return TileDetailDefault
 }

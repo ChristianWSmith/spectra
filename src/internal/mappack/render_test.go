@@ -96,15 +96,15 @@ func writeRender(t *testing.T, root, mapName string, upp float64, content string
 // TestResolutionsAndTheReadsRadarWeight pins the resolution keys: a stored "radar", an unknown key and
 // unset all read as fhd, the four keys are kept, and the read's radar tiles weigh the radar share.
 func TestResolutionsAndTheReadsRadarWeight(t *testing.T) {
-	for in, want := range map[string]string{"fhd": "fhd", "qhd": "qhd", "uhd4k": "uhd4k", "uhd8k": "uhd4k", "radar": "fhd", "": "fhd", "junk": "fhd"} {
+	for in, want := range map[string]string{"fhd": "fhd", "qhd": "qhd", "uhd4k": "uhd4k", "radar": "fhd", "": "fhd", "junk": "fhd"} {
 		if got := NormalizeTileDetail(in); got != want {
 			t.Errorf("NormalizeTileDetail(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if TileDetailUpp("uhd4k") != 0.70 || TileDetailUpp("uhd8k") != 0.70 || TileDetailUpp("radar") != 1.40 {
-		t.Errorf("units per px: uhd4k %v, uhd8k %v, radar %v", TileDetailUpp("uhd4k"), TileDetailUpp("uhd8k"), TileDetailUpp("radar"))
+	if TileDetailUpp("uhd4k") != 0.70 || TileDetailUpp("radar") != 1.40 {
+		t.Errorf("units per px: uhd4k %v, radar %v", TileDetailUpp("uhd4k"), TileDetailUpp("radar"))
 	}
-	if ValidTileDetail("uhd8k") || ValidTileDetail("radar") || !ValidTileDetail("uhd4k") {
+	if ValidTileDetail("nope") || ValidTileDetail("radar") || !ValidTileDetail("uhd4k") {
 		t.Error("ValidTileDetail accepts a cut or unknown resolution")
 	}
 	if got := TileWeight(0); got != radarTileWeight {
