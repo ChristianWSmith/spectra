@@ -166,7 +166,7 @@ export function awaitExportWindowJob({ jobId, controller, io, patch, onSession =
       if (pollTimer) clearInterval(pollTimer);
       for (const off of offs) off();
       controller.signal.removeEventListener('abort', onAbort);
-      if (out.state === 'done') patch({ status: 'done' });
+      if (out.state === 'done') patch({ status: 'done', notice: out.degraded ? exportVideo.tilesDegraded : '' });
       else if (out.state === 'cancelled') patch({ status: 'cancelled' });
       else patch({ status: 'error', error: out.error ? out.error.message || String(out.error) : '' });
       // A failure to close the window is not the job's failure.
