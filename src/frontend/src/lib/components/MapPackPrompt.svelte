@@ -60,7 +60,7 @@
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
-  let confirm; // the low-memory question (ConfirmDialog), asked before a read starts
+  let confirm; // the low-memory question (ConfirmDialog), asked before a render queue starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
   // Findings that do not fail the run (an optional map that did not read); each
@@ -254,26 +254,8 @@
 
   async function accept() {
     const dir = pickedDir || (status && status.path) || '';
-    // The backend decides whether to ask (maps among the work and free memory
-    // at or below headroom + reserve). Asked before anything is locked or started:
-    // Cancel returns here and nothing runs.
+    // A read is light and asks nothing (the low-memory question is about renders only).
     if (busy || asking || renderNow) return;
-    asking = true;
-    try {
-      const short = await lowMemoryWarning(dir).catch(() => false);
-      if (short) {
-        const go = await confirm?.ask({
-          title: S.common.mapPackLowMemoryTitle,
-          message: S.common.mapPackLowMemoryMessage,
-          confirmLabel: S.common.mapPackLowMemoryContinue,
-          cancelLabel: S.common.mapPackLowMemoryCancel,
-          danger: false,
-        });
-        if (!go) return;
-      }
-    } finally {
-      asking = false;
-    }
     busy = true;
     renderedHere = false;
     error = '';
@@ -507,6 +489,11 @@
   }
   .pk-list {
     flex: none;
+  }
+  /* The read's rows sit in the body's one scroll area: no list scrolls inside it. */
+  .pk-list :global(.arl-rows) {
+    flex: none;
+    overflow: visible;
   }
   .pk-renders {
     margin-top: 12px;

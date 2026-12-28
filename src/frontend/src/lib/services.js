@@ -1869,7 +1869,11 @@ export function getTileDetail() {
   return metricValues.readRecordIn('library', 'TileDetail', {}, () => MapPackService.TileDetail());
 }
 export function setTileDetail(key) {
-  return MapPackService.SetTileDetail(key);
+  // The cached TileDetail and TileDetailNote reads are stale after a saved choice.
+  return MapPackService.SetTileDetail(key).then((r) => {
+    invalidate();
+    return r;
+  });
 }
 // tileDetailNote names the high-res render a map's tiles are drawn in when the export resolution is finer
 // than it ('' when the export is not finer, the map shows its game radar, or it has no tiles). A read keyed by its arguments.

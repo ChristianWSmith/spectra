@@ -59,7 +59,7 @@
         </span>
       </div>
       {#if row.kind === 'failed'}
-        <p class="error mrl-extra" role="status">{S.fill(t.runRowError, { error: row.reason })}</p>
+        <p class="error mrl-extra" role="status">{row.reason}</p>
       {/if}
     </li>
   {/each}
@@ -80,7 +80,7 @@
   .mrl-line {
     display: grid;
     /* Fixed-width tracks: every row shares them, so the columns line up across the rows. */
-    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 2fr) 128px;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) minmax(0, 1fr) 128px;
     align-items: center;
     gap: 8px 12px;
     font-variant-numeric: tabular-nums;
@@ -92,6 +92,12 @@
   }
   .mrl-state {
     opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mrl-bar {
+    min-width: 0;
   }
   .mrl-bar :global(.chip) {
     width: 100%;

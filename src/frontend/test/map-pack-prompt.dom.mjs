@@ -922,7 +922,7 @@ check('S: Escape does not close during that run', open());
 emitRun({ active: false, fraction: 1, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'done', fraction: 1, done: 0, total: 0 }] });
 await sleep();
 
-console.log('T. a user-started read asks first when the backend says memory is short');
+console.log('T. a user-started read asks nothing, even when the backend says memory is short');
 const buttonNamed = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
 const questionShown = () => (document.body.textContent || '').includes('Spectra may run out of memory. Close other programs first.');
 const extractCalls = () => globalThis.__extractCalls || 0;
@@ -940,25 +940,10 @@ readStub(() => true);
 await maybePrompt();
 check('T: opens for the stale pack', open());
 click(primary());
-await sleep();
-check('T: the question appears with the two buttons', questionShown() && !!buttonNamed('Continue anyway') && !!buttonNamed('Cancel'));
-check('T: nothing started while the question is up', extractCalls() === 0);
-buttonNamed('Cancel').click();
-await sleep();
-check('T: Cancel starts nothing', extractCalls() === 0);
-check('T: the prompt stays open after Cancel', open());
-click(primary());
-await sleep();
-buttonNamed('Continue anyway').click();
 await sleep(120);
-check('T: Continue starts the read as usual', extractCalls() === 1, String(extractCalls()));
+check('T: no question for a read, even with short memory', !questionShown(), String(questionShown()));
+check('T: the read starts at once', extractCalls() === 1, String(extractCalls()));
 check('T: closes once the read reads fresh', !open());
-
-readStub(() => false);
-await maybePrompt();
-click(primary());
-await sleep(120);
-check('T: no question when there is enough memory', !questionShown() && extractCalls() === 1, String(extractCalls()));
 
 console.log('U. the crash notice shows inside the open dialog, above the list, and closes');
 const { crashNotice } = await import(pathToFileURL(join(process.cwd(), dir, 'crashnotice-store.js')).href);
@@ -1102,6 +1087,26 @@ await sleep(40);
 check('R4: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
 check('R4: and says why', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));
 globalThis.__stub.failSetTileDetail = false;
+
+console.log('R5. the low-memory question: a read starts at once, a render asks first');
+globalThis.__stub.lowMemory = () => true;
+globalThis.__stub.renderCalls = [];
+click(rowBtn('de_dust2'));
+await sleep(60);
+check('R5: a render asks the low-memory question first', questionShown() && globalThis.__stub.renderCalls.length === 0);
+buttonNamed('Cancel').click();
+await sleep(60);
+check('R5: Cancel starts no render', globalThis.__stub.renderCalls.length === 0 && rowState('de_dust2') === 'High-res, FHD');
+let readCount = 0;
+const baseExtract = globalThis.__stub.extractAll;
+globalThis.__stub.extractAll = async (d) => {
+  readCount += 1;
+  return baseExtract(d);
+};
+click(primary());
+await sleep(60);
+check('R5: a read starts at once with no question, even with little memory', readCount === 1 && !questionShown(), `reads=${readCount}`);
+globalThis.__stub.lowMemory = () => false;
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;

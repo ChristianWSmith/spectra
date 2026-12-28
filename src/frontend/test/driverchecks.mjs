@@ -882,7 +882,7 @@ export const EXPECTED = {
   // detail choice with its redraw, and the close rules when opened from Settings.
   // 152 → 160 (2026-12-28): the map picture choice (game radar by default, the drawn
   // one saved and back, the Update maps line).
-  'map-pack-prompt.dom.mjs': 161,
+  'map-pack-prompt.dom.mjs': 160,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
