@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// RemapRow must give the same bits as Remap on the whole maps it stands for.
+// RemapRow must give the same bits as the bilinear sample of each px on its own.
 func TestRemapRowEqualsRemap(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	src := Grid[float32]{W: 9, H: 7, Pix: make([]float32, 63)}
@@ -23,13 +23,13 @@ func TestRemapRowEqualsRemap(t *testing.T) {
 			mapY[y*dw+x] = cy
 		}
 	}
-	whole := Remap(src, mapX, mapY, dw, dh, nil)
 	var row []float32
 	for y := 0; y < dh; y++ {
 		row = RemapRow(src, mapX[y*dw:(y+1)*dw], mapY[y*dw], row)
 		for x := 0; x < dw; x++ {
-			if math.Float32bits(row[x]) != math.Float32bits(whole[y*dw+x]) {
-				t.Fatalf("px %d,%d: row %v, whole %v", x, y, row[x], whole[y*dw+x])
+			one := remapAt(src, float64(mapX[y*dw+x]), float64(mapY[y*dw+x]))
+			if math.Float32bits(row[x]) != math.Float32bits(one) {
+				t.Fatalf("px %d,%d: row %v, px alone %v", x, y, row[x], one)
 			}
 		}
 	}

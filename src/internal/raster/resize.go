@@ -105,56 +105,10 @@ func (p AreaPlan) VerticalBand(mid []float32, s0, dy0, dy1, ch int, dst []float3
 	}
 }
 
-// HalfTile is tiles.py half: a half-size RGBA picture whose colour counts by how much is drawn.
-// Colour is premultiplied by alpha, averaged 2 x 2, then divided by the average alpha, so no dark
-// fringe appears at the edge of the drawn part. src is interleaved RGBA of w x h (both even);
-// the result is (w/2) x (h/2) RGBA.
-func HalfTile(src []uint8, w, h int) []uint8 {
-	pre := make([]float32, w*h*4)
-	for i := 0; i < w*h; i++ {
-		a := float32(src[i*4+3])
-		for c := 0; c < 3; c++ {
-			pre[i*4+c] = float32(src[i*4+c]) * (a / 255)
-		}
-		pre[i*4+3] = a
-	}
-	avg := AreaResize(pre, w, h, 4, w/2, h/2, nil)
-	out := make([]uint8, (w/2)*(h/2)*4)
-	for i := 0; i < (w/2)*(h/2); i++ {
-		a := avg[i*4+3]
-		k := 255 / max(a, 1)
-		for c := 0; c < 3; c++ {
-			out[i*4+c] = clampByte(avg[i*4+c] * k)
-		}
-		out[i*4+3] = clampByte(a)
-	}
-	return out
-}
-
-// clampByte rounds half to even like numpy's round and clips into 0..255.
-func clampByte(v float32) uint8 {
-	r := math.RoundToEven(float64(v))
-	return uint8(min(max(r, 0), 255))
-}
-
-// Remap samples src at the fractional positions (mapX[i], mapY[i]) with bilinear interpolation and
-// BORDER_REPLICATE, cv2.remap(src, mapX, mapY, INTER_LINEAR). The maps are dw*dh values each and
-// dst is dw*dh. cv2 quantises the weights to 1/32 of a pixel; the difference is below 1e-3 of the
-// value range.
-func Remap(src Grid[float32], mapX, mapY []float32, dw, dh int, dst []float32) []float32 {
-	if cap(dst) < dw*dh {
-		dst = make([]float32, dw*dh)
-	}
-	dst = dst[:dw*dh]
-	for i := range dst {
-		dst[i] = remapAt(src, float64(mapX[i]), float64(mapY[i]))
-	}
-	return dst
-}
-
-// RemapRow is Remap for one row of a map whose y is the same for every px: mapX holds the x of
-// every px of the row and mapY the one y. dst is len(mapX) values (allocated when cap is short).
-// It gives the same bits as Remap on the full maps, without the maps being whole arrays.
+// RemapRow samples src at the fractional positions (mapX[i], mapY) with bilinear interpolation and
+// BORDER_REPLICATE, cv2.remap(src, mapX, mapY, INTER_LINEAR) for one row of a map whose y is the same
+// for every px: mapX holds the x of every px of the row and mapY the one y. dst is len(mapX) values
+// (allocated when cap is short). The weights are quantised as cv2 does (see remapAt).
 func RemapRow(src Grid[float32], mapX []float32, mapY float32, dst []float32) []float32 {
 	if cap(dst) < len(mapX) {
 		dst = make([]float32, len(mapX))
@@ -166,7 +120,7 @@ func RemapRow(src Grid[float32], mapX []float32, mapY float32, dst []float32) []
 	return dst
 }
 
-// remapAt is the bilinear sample of Remap at (x, y).
+// remapAt is the bilinear sample at (x, y).
 func remapAt(src Grid[float32], x, y float64) float32 {
 	w, h := src.W, src.H
 	x0, y0 := math.Floor(x), math.Floor(y)

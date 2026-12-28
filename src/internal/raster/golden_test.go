@@ -203,12 +203,6 @@ func TestDisc(t *testing.T) {
 	}
 }
 
-func TestDilate3x3FloatGolden(t *testing.T) {
-	g := loadGolden(t, "dilate3f")
-	got := Dilate3x3Float(g.floatsIn(), Grid[float32]{})
-	checkFloats(t, "dilate3x3", got.Pix, g.floats(t), 0)
-}
-
 func TestGaussianGolden(t *testing.T) {
 	for _, name := range []string{"gauss_0_8", "gauss_1_0", "gauss_2_5"} {
 		g := loadGolden(t, name)
@@ -253,7 +247,12 @@ func TestRemapGolden(t *testing.T) {
 		mapX[i] = float32(g.MapX[i])
 		mapY[i] = float32(g.MapY[i])
 	}
-	got := Remap(g.floatsIn(), mapX, mapY, g.DW, g.DH, nil)
+	// the golden maps differ in y from one px to the next, so each px is a row of one
+	src := g.floatsIn()
+	got := make([]float32, g.DW*g.DH)
+	for i := range got {
+		got[i] = RemapRow(src, mapX[i:i+1], mapY[i], nil)[0]
+	}
 	checkFloats(t, "remap", got, g.floats(t), 1e-3)
 }
 

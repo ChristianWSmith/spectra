@@ -7,6 +7,11 @@ import (
 	"testing"
 )
 
+// At is the pixel at (x, y), for the brute-force references, which read the grid pixel by pixel.
+func (g Grid[T]) At(x, y int) T {
+	return g.Pix[y*g.W+x]
+}
+
 // randomMask is a seeded mask for the brute-force checks.
 func randomMask(seed int64, w, h int, density float64) Grid[bool] {
 	r := rand.New(rand.NewSource(seed))
@@ -112,40 +117,6 @@ func TestMorphBruteForce(t *testing.T) {
 	}
 }
 
-// TestComponentsWithinLimits checks the two ends of the limit: an infinite limit gives the plain
-// components, and a zero limit cuts every pixel off from its neighbours.
-func TestComponentsWithinLimits(t *testing.T) {
-	m := randomMask(5, 21, 15, 0.5)
-	vals := NewGrid[float32](m.W, m.H)
-	r := rand.New(rand.NewSource(6))
-	for i := range vals.Pix {
-		vals.Pix[i] = float32(r.Intn(10))
-	}
-	plain, pst := Components(m, 4, Grid[int32]{}, nil)
-	all, ast := ComponentsWithin(m, vals, float32(math.Inf(1)), 4, Grid[int32]{}, nil)
-	for i := range plain.Pix {
-		if plain.Pix[i] != all.Pix[i] {
-			t.Fatalf("infinite limit: pixel %d labelled %d, want %d", i, all.Pix[i], plain.Pix[i])
-		}
-	}
-	if len(pst) != len(ast) {
-		t.Fatalf("infinite limit: %d labels, want %d", len(ast), len(pst))
-	}
-	single, sst := ComponentsWithin(m, vals, 0, 8, Grid[int32]{}, nil)
-	fg := 0
-	for i, on := range m.Pix {
-		if on {
-			fg++
-		}
-		if on != (single.Pix[i] != 0) {
-			t.Fatalf("zero limit: foreground pixel %d lost", i)
-		}
-	}
-	if len(sst)-1 != fg {
-		t.Fatalf("zero limit: %d labels for %d pixels", len(sst)-1, fg)
-	}
-}
-
 func TestFillHolesRing(t *testing.T) {
 	// A 5 x 5 ring around a clear centre, and a clear pixel on the grid edge that is not a hole.
 	m := NewGrid[bool](7, 7)
@@ -202,26 +173,6 @@ func TestAreaResizeKeepsMean(t *testing.T) {
 	}
 }
 
-func TestHalfTileTransparentStaysClear(t *testing.T) {
-	src := make([]uint8, 8*4*4) // 8 x 4 all transparent
-	out := HalfTile(src, 8, 4)
-	for i, v := range out {
-		if v != 0 {
-			t.Fatalf("byte %d is %d, want 0", i, v)
-		}
-	}
-	// An opaque grey stays the same grey.
-	for i := 0; i < 8*4; i++ {
-		src[i*4], src[i*4+1], src[i*4+2], src[i*4+3] = 90, 90, 90, 255
-	}
-	out = HalfTile(src, 8, 4)
-	for i := 0; i < 4*2; i++ {
-		if out[i*4] != 90 || out[i*4+3] != 255 {
-			t.Fatalf("pixel %d: %v, want grey 90 opaque", i, out[i*4:i*4+4])
-		}
-	}
-}
-
 func TestRemapIdentity(t *testing.T) {
 	f := blobFloats(9)
 	mx := make([]float32, 81)
@@ -231,7 +182,10 @@ func TestRemapIdentity(t *testing.T) {
 			mx[y*9+x], my[y*9+x] = float32(x), float32(y)
 		}
 	}
-	got := Remap(f, mx, my, 9, 9, nil)
+	got := make([]float32, 81)
+	for y := 0; y < 9; y++ {
+		copy(got[y*9:], RemapRow(f, mx[y*9:(y+1)*9], my[y*9], nil))
+	}
 	for i := range got {
 		if got[i] != f.Pix[i] {
 			t.Fatalf("pixel %d: %v, want %v", i, got[i], f.Pix[i])

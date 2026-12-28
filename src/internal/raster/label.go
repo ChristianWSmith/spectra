@@ -12,33 +12,13 @@ type Stat struct {
 // Components labels the connected true regions of mask, cv2.connectedComponentsWithStats style:
 // conn 4 or 8 neighbours, labels 1..n numbered in raster order of their first pixel, 0 for
 // background. stats[0] is the background (its box is unused), stats[l] describes label l. labels
-// and stats are reused when they already have the right size.
+// and stats are reused when they already have the right size. It is the two-pass labelling with a
+// union-find over provisional labels. A pixel joins its left, upper-left, upper and (for 8
+// neighbours) upper-right neighbours, when those are in the mask.
 func Components(mask Grid[bool], conn int, labels Grid[int32], stats []Stat) (Grid[int32], []Stat) {
-	return components(mask, nil, 0, conn, labels, stats)
-}
-
-// ComponentsWithin is Components where neighbouring pixels join only when their values differ by
-// less than limit (|a-b| < limit). Pixels outside mask are background. It is the flood-fill
-// grouping of heights: a region climbs over steps smaller than limit only. Stats are per label as
-// in Components.
-func ComponentsWithin(mask Grid[bool], values Grid[float32], limit float32, conn int, labels Grid[int32], stats []Stat) (Grid[int32], []Stat) {
-	return components(mask, values.Pix, limit, conn, labels, stats)
-}
-
-// components is the two-pass labelling with a union-find over provisional labels. A pixel joins
-// its left, upper-left, upper and (for 8 neighbours) upper-right neighbours, when those are in the
-// mask and, if values is given, close enough in value.
-func components(mask Grid[bool], values []float32, limit float32, conn int, labels Grid[int32], stats []Stat) (Grid[int32], []Stat) {
 	labels = Same(labels, mask.W, mask.H)
 	w, h := mask.W, mask.H
 	parent := make([]int32, 1, 1024) // parent[0] is the background
-	joins := func(a, b int) bool {
-		if values == nil {
-			return true
-		}
-		d := values[a] - values[b]
-		return d < limit && -d < limit
-	}
 	find := func(a int32) int32 {
 		for parent[a] != a {
 			parent[a] = parent[parent[a]]
@@ -81,7 +61,7 @@ func components(mask Grid[bool], values []float32, limit float32, conn int, labe
 			}
 			var best int32
 			for _, j := range nb[:n] {
-				if !mask.Pix[j] || !joins(i, j) {
+				if !mask.Pix[j] {
 					continue
 				}
 				l := labels.Pix[j]

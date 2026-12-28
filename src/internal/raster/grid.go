@@ -19,11 +19,6 @@ func NewGrid[T any](w, h int) Grid[T] {
 	return Grid[T]{W: w, H: h, Pix: make([]T, w*h)}
 }
 
-// At returns the pixel at (x, y); the caller keeps x and y inside the grid.
-func (g Grid[T]) At(x, y int) T {
-	return g.Pix[y*g.W+x]
-}
-
 // Row returns row y as a slice that shares the grid's memory.
 func (g Grid[T]) Row(y int) []T {
 	return g.Pix[y*g.W : (y+1)*g.W]
