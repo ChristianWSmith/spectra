@@ -1,12 +1,18 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime/debug"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/adrg/xdg"
@@ -249,5 +255,116 @@ func TestRenderFailureNamesTheMaps(t *testing.T) {
 	want := "The renders could not be made: de_dust2: no space left on device; de_nuke: fake: no nav mesh. They keep the radars they had."
 	if got := renderFailureText(many); got != want {
 		t.Errorf("several = %q", got)
+	}
+}
+
+// TestRunMapRendersSetsAndRestoresGC: the shared render function runs its work at the extraction GC
+// percent and puts the caller's value back after the work, whichever caller runs it.
+func TestRunMapRendersSetsAndRestoresGC(t *testing.T) {
+	useTestDataHome(t)
+	prev := debug.SetGCPercent(100)
+	t.Cleanup(func() { debug.SetGCPercent(prev) })
+	var inside []int
+	probe := mappack.WithMapEvents(func(mappack.MapEvent) {
+		cur := debug.SetGCPercent(-1) // read the current value, then put it back
+		debug.SetGCPercent(cur)
+		inside = append(inside, cur)
+	})
+	runMapRenders(t.TempDir(), []string{"de_guardtest"}, mappack.TileDetailDefault, nil, probe)
+	if len(inside) == 0 {
+		t.Fatal("no map event reached the probe, so the GC during the render was not seen")
+	}
+	for _, got := range inside {
+		if got != extractGCPercent {
+			t.Fatalf("GC percent during the render = %d, want %d", got, extractGCPercent)
+		}
+	}
+	if got := debug.SetGCPercent(100); got != 100 {
+		t.Fatalf("GC percent after the render = %d, want the caller's 100 back", got)
+	}
+}
+
+// TestCS2DirHeadlessSavedFolderAndFlagWins: without -cs2 the saved Settings folder is used headlessly;
+// a -cs2 folder given on the command line wins over it.
+func TestCS2DirHeadlessSavedFolderAndFlagWins(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	saved := filepath.Join(tmp, "saved", "game", "csgo")
+	flagged := filepath.Join(tmp, "flagged", "game", "csgo")
+	for _, dir := range []string{saved, flagged} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "pak01_dir.vpk"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kvs := kvstore.NewWithConfig(&kvstore.Config{Filename: prefsFilename(), AutoSave: true})
+	if err := kvs.Set(prefsMapPackCS2PathKey, filepath.Join(tmp, "saved")); err != nil {
+		t.Fatal(err)
+	}
+	if err := kvs.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := cs2DirHeadless(""); got != saved {
+		t.Fatalf("no -cs2: got %q, want the saved folder %q", got, saved)
+	}
+	if got := cs2DirHeadless(flagged); got != flagged {
+		t.Fatalf("-cs2 %q: got %q, the flag must win", flagged, got)
+	}
+}
+
+// TestRenderTilesOneCallSite: the render of the maps (mappack.RenderTiles) is called from exactly one
+// place in package main, the shared runMapRenders, so the app and the command line cannot take
+// different paths to it. Test files are excluded.
+func TestRenderTilesOneCallSite(t *testing.T) {
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	var calls []string
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != root {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		name := d.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		f, perr := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if perr != nil {
+			return perr
+		}
+		var fn string
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				fn = x.Name.Name
+			case *ast.CallExpr:
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "RenderTiles" {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "mappack" {
+						calls = append(calls, name+":"+fn)
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0] != "maprender.go:runMapRenders" {
+		t.Fatalf("mappack.RenderTiles call sites = %v, want exactly maprender.go:runMapRenders", calls)
 	}
 }

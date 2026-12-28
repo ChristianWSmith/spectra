@@ -262,6 +262,20 @@ func mapTileDetailHeadless() string {
 	return mapTileDetailPref(kvs)
 }
 
+// cs2DirHeadless is the CS2 install a command-line mode uses: the -cs2 folder when given (it wins), else
+// the folder saved in Settings (the manual pref, as the app's own resolution reads it), else auto-detection.
+func cs2DirHeadless(flagDir string) string {
+	if flagDir != "" {
+		return flagDir
+	}
+	manual := ""
+	kvs := kvstore.NewWithConfig(&kvstore.Config{Filename: prefsFilename()})
+	if err := kvs.Load(); err == nil {
+		manual, _ = kvs.Get(prefsMapPackCS2PathKey).(string)
+	}
+	return mappack.FindCS2(manual)
+}
+
 // memoryHeadroomMaxMB is the ceiling on the "memory headroom" control:
 // it exists only to bound a fat-fingered number (any value at or above
 // a machine's total RAM already means "never start", which is a legal
