@@ -26,7 +26,7 @@ export const exportVideo = {
   resolutionUhd4k: '4K UHD (3840x2160)',
   resolutionUhd8k: '8K UHD (7680x4320)',
   // The export note when the map's tiles are coarser than the chosen resolution (ExportVideoDialog).
-  mapSoftNote: 'The map is drawn in {label}; it may look soft when zoomed in. The detail can be changed under CS2 data in Settings.',
+  mapSoftNote: 'The map is drawn in {label}; it may look soft when zoomed in. The map picture can be changed under CS2 data in Settings.',
   fpsLabel: 'Frame rate',
   fps30: '30 fps',
   fps60: '60 fps',

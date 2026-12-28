@@ -1774,27 +1774,27 @@ export function listUserZoneSets() {
 export function lowMemoryWarning(cs2Dir) {
   return MapPackService.LowMemoryWarning(cs2Dir || '');
 }
-// getTileDetail / setTileDetail: the detail the radar tiles are drawn in (an export resolution key).
-// Setting it starts no work and changes no map's completeness.
+// getTileDetail / setTileDetail: the map picture the radar tiles show: 'radar' (the game's own radar image, the
+// default) or a drawn detail (an export resolution key). Setting it starts no work and changes no map's completeness.
 export function getTileDetail() {
   return metricValues.readRecordIn('library', 'TileDetail', {}, () => MapPackService.TileDetail());
 }
 export function setTileDetail(key) {
   return MapPackService.SetTileDetail(key);
 }
-// tileDetailNote names the detail a map's loaded tiles are drawn in when the export resolution is finer
-// than it ('' when the export is not finer or the map has no tiles). A read keyed by its arguments.
+// tileDetailNote names the drawn detail a map's loaded tiles are drawn in when the export resolution is finer
+// than it ('' when the export is not finer, the map shows the game radar, or it has no tiles). A read keyed by its arguments.
 export function tileDetailNote(mapName, resolution) {
   const args = { mapName: mapName || '', resolution: resolution || '' };
   return metricValues.readRecordIn('library', 'TileDetailNote', args, () =>
     MapPackService.TileDetailNote(args.mapName, args.resolution),
   );
 }
-// mapsToRedraw lists the maps drawn in another detail than the chosen one (a read of the maps folder).
+// mapsToRedraw lists the maps whose picture is not the chosen one (a read of the maps folder).
 export function mapsToRedraw() {
   return metricValues.readRecordIn('library', 'MapsToRedraw', {}, () => MapPackService.MapsToRedraw());
 }
-// redrawMaps redraws those maps' radar tiles (the Redraw maps action): a run like a read, its outcome
+// redrawMaps makes those maps' radar tiles again (the Update maps action): a run like a read, its outcome
 // is the run's error ('' on success). Its work shows in the work pill like a read's.
 export function redrawMaps(cs2Dir) {
   return runWork('assets', MapPackService.RedrawMaps(cs2Dir || ''));

@@ -211,8 +211,8 @@ export const common = {
   runStepGeometry: 'Reading geometry',
   runStepFloors: 'Learning floors',
   runStepPlanning: 'Planning the picture',
-  runStepDrawing: 'Drawing tiles, {done} of {total}',
-  runStepDrawingOnly: 'Drawing tiles', // while the total is not known yet (a later section's planning)
+  runStepDrawing: 'Making tiles, {done} of {total}', // the map pictures in tiles, for both a radar picture and a drawn one
+  runStepDrawingOnly: 'Making tiles', // while the total is not known yet (a later section's planning)
   runStepIcons: 'Reading icons',
   runStepSounds: 'Reading sounds',
   runStepWeapons: 'Reading weapon stats',
@@ -230,13 +230,17 @@ export const common = {
   runNamePromote: 'Install',
   cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
   cs2MoreDetails: 'Folder and maps', // folds the intro, folder and map choice under the list after a read with failures
-  mapDetailLabel: 'Map detail', // the selector beside the map choice (TileDetailChoice)
-  mapDetailRedrawLine: 'Some maps are drawn in another detail. They keep their current tiles until they are redrawn.',
-  mapDetailRedrawButton: 'Redraw maps',
-  mapDetailHint: 'More detail stays sharp when zooming in larger exports, but takes longer and more disk space.',
+  mapDetailLabel: 'Map picture', // the selector beside the map choice (TileDetailChoice)
+  mapDetailRadarOption: 'Game radar', // the default choice: the game's own radar image, upscaled
+  mapDetailDrawnOption: 'Drawn by Spectra, {resolution}', // a drawn choice; {resolution} is its export label
+  mapDetailHintRadar: "The game's own radar image. Quick to read.",
+  mapDetailHintDrawn:
+    "Spectra draws each map from the game's 3D data. It is sharper zoomed in. Drawing takes one to three minutes per map and needs up to 4 GB of free memory. More detail takes longer and more disk space.",
+  mapDetailRedrawLine: 'Some maps still show another picture. They keep it until you update them.',
+  mapDetailRedrawButton: 'Update maps',
   cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
-  cs2RedrawingTitle: 'Redrawing maps', // the title while this dialog's redraw runs
-  cs2RedrawLocked: 'This window stays open when the redraw is done.', // the redraw does not close the dialog
+  cs2RedrawingTitle: 'Updating maps', // the title while this dialog's update of the map pictures runs
+  cs2RedrawLocked: 'This window stays open when the update is done.', // the update does not close the dialog
   cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)
   cs2SetupFromSettingsIntro: 'Read again after a game update. Current data stays if a read fails.',
   cs2SetupOpenSettings: 'Open CS2 data', // Settings' button that opens this dialog
