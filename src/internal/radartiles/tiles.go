@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"sort"
@@ -137,18 +138,18 @@ func groundColours(q *Shot) []uint8 {
 	for i := range g {
 		g[i] = q.Dist[i] == 0 && q.ID[i] >= 0 && math.Abs(float64(q.Over[i])) < Step
 	}
-	all := make([]bool, q.W*q.H)
-	for i := range all {
-		all[i] = true
-	}
-	cp := &Shot{W: q.W, H: q.H, RGB: append([]uint8(nil), q.RGB...), Z: append([]float32(nil), q.Z...), NZ: append([]float32(nil), q.NZ...)}
-	fillFromGround(cp, all, g, cp.Z)
+	// every pixel is a hole painted from the ground: only the pixels sampled below are needed, so
+	// the blur is read at their cells and the shot is not copied
+	got, sw := groundBlur(q, g)
 	const f = 8
+	sh8 := q.H / f
 	out := make([]uint8, 0, (q.W/f)*(q.H/f)*3)
 	for y := 0; y < q.H; y += f {
 		for x := 0; x < q.W; x += f {
-			i := (y*q.W + x) * 3
-			out = append(out, cp.RGB[i], cp.RGB[i+1], cp.RGB[i+2])
+			c := min(y/f, sh8-1)*sw + min(x/f, sw-1)
+			for k := range got {
+				out = append(out, uint8(min(max(got[k][c], 0), 255)))
+			}
 		}
 	}
 	return out
@@ -193,6 +194,7 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 		}
 	}
 	low := map[[2]int]*image.NRGBA{}
+	lowLevel := bits.Len(BlockSize/TileSize) - 1 // the level of one tile per block: 2 for 2048 px, 1 for 1024
 	out := &tileOut{sink: sink}
 	emit := out.emit
 	done := 0
@@ -208,29 +210,28 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 			if err != nil {
 				return nil, err
 			}
-			for y := 0; y < BlockSize; y += TileSize {
-				for x := 0; x < BlockSize; x += TileSize {
-					if err := emit(0, (bx+x)/TileSize, (by+y)/TileSize, subImage(im, x, y, TileSize)); err != nil {
-						return nil, err
+			// the block's tiles at every level below the one tile of the block (lowLevel)
+			cur := im
+			for level := 0; level < lowLevel; level++ {
+				if level > 0 {
+					cur = halfNRGBA(cur)
+				}
+				for y := 0; y < BlockSize>>level; y += TileSize {
+					for x := 0; x < BlockSize>>level; x += TileSize {
+						if err := emit(level, (bx>>level+x)/TileSize, (by>>level+y)/TileSize, subImage(cur, x, y, TileSize)); err != nil {
+							return nil, err
+						}
 					}
 				}
 			}
-			one := halfNRGBA(im)
-			for y := 0; y < BlockSize/2; y += TileSize {
-				for x := 0; x < BlockSize/2; x += TileSize {
-					if err := emit(1, (bx/2+x)/TileSize, (by/2+y)/TileSize, subImage(one, x, y, TileSize)); err != nil {
-						return nil, err
-					}
-				}
-			}
-			low[[2]int{bx / BlockSize, by / BlockSize}] = halfNRGBA(one)
+			low[[2]int{bx / BlockSize, by / BlockSize}] = halfNRGBA(cur)
 			done++
 			if progress != nil {
 				progress(done, total)
 			}
 		}
 	}
-	for level := 2; len(low) > 0; level++ {
+	for level := lowLevel; len(low) > 0; level++ {
 		for _, p := range sortedKeys(low) {
 			if err := out.emit(level, p[0], p[1], low[p]); err != nil {
 				return nil, err
