@@ -158,18 +158,26 @@ export async function getCrashNotice() {
 export async function dismissCrashNotice() {
   globalThis.__crashDismissed = (globalThis.__crashDismissed || 0) + 1;
 }
-export async function getTileDetail() { return stub().tileDetail || 'radar'; }
+export async function getTileDetail() { return stub().tileDetail || 'fhd'; }
 export async function setTileDetail(key) {
   const s = stub();
   (s.setTileDetailCalls ||= []).push(key);
   if (s.failSetTileDetail) throw new Error('The detail could not be saved.');
   s.tileDetail = key;
 }
-export async function mapsToRedraw() { return [...(stub().redrawList || [])]; }
-export async function redrawMaps(cs2Dir) {
+// The extracted maps (ExtractedMaps): the case's list, copied per call.
+export async function extractedMaps() { return (stub().extracted || []).map((m) => ({ ...m })); }
+// RenderMaps for one map: the case answers through s.render (a promise the test resolves); a clean
+// answer gives the map its render, as Go does.
+export async function renderMaps(cs2Dir, names) {
   const s = stub();
-  (s.redrawCalls ||= []).push(cs2Dir);
-  return s.redraw ? s.redraw(cs2Dir) : { cs2Dir, error: '' };
+  (s.renderCalls ||= []).push([...names]);
+  const out = s.render ? await s.render(names[0]) : { error: '', run: null };
+  if (!out.error) {
+    const m = (s.extracted || []).find((x) => x.name === names[0]);
+    if (m) m.render = s.renderResolution || 'fhd';
+  }
+  return { error: out.error || '', run: out.run || null };
 }
 export async function setMapsSelected(cs2Dir, names, selected) {
   const s = stub();
@@ -244,6 +252,7 @@ const tileDetailSrc = readFileSync('src/lib/components/TileDetailChoice.svelte',
 svelteCompile(tileDetailSrc, 'TileDetailChoice.svelte', join(dir, 'tiledetail-bundle.js'));
 const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8')
   .replace("import TileDetailChoice from './TileDetailChoice.svelte';", "import TileDetailChoice from './tiledetail-bundle.js';")
+  .replace("import MapRenderList from './MapRenderList.svelte';", "import MapRenderList from './components/MapRenderList.js';")
   .replace("'../services.js'", "'./services-stub.js'")
   .replace("'../assets.js'", "'./assets.js'")
   .replace("'./Dialog.svelte'", "'./dialog.js'")
@@ -272,6 +281,12 @@ svelteCompile(
   'AssetRunList.svelte',
   join(dir, 'components', 'AssetRunList.js'),
 );
+svelteCompile(
+  toRealTree(readFileSync('src/lib/components/MapRenderList.svelte', 'utf8'), 'components').replace("'./StatusChip.svelte'", "'./StatusChip.js'"),
+  'MapRenderList.svelte',
+  join(dir, 'components', 'MapRenderList.js'),
+);
+writeFileSync(join(dir, 'renderqueue.js'), readFileSync('src/lib/renderqueue.js', 'utf8'));
 svelteCompile(
   toRealTree(readFileSync('src/lib/components/StatusChip.svelte', 'utf8'), 'components'),
   'StatusChip.svelte',
@@ -960,125 +975,133 @@ crashBox?.querySelector('button').click();
 await sleep();
 check('U: closing removes it and the dialog stays', !document.querySelector('.crash-notice') && open() && globalThis.__crashDismissed === 1);
 
-console.log('V. the map picture selector: saved, hidden while a read runs, a refused save rolls back');
-// Close first, so the next open mounts the selector afresh and it reads the saved detail.
-globalThis.__stub = allPresent();
-await maybePrompt();
-globalThis.__stub = withStatus({ stalePacks: true });
-globalThis.__stub.tileDetail = 'uhd4k';
-globalThis.__stub.setTileDetailCalls = [];
-globalThis.__vReads = 0;
-globalThis.__stub.extractAll = async () => {
-  globalThis.__vReads += 1;
-  return { cs2Dir: '', steps: [] };
-};
-await maybePrompt();
-await sleep(60);
+console.log('R. the high-res radars: the extracted maps, one render at a time, a queue, a lock, a failure');
+const rowFor = (name) => $('.mrl-row').find((r) => r.querySelector('.mrl-name')?.textContent === name);
+const rowState = (name) => rowFor(name)?.querySelector('.mrl-state')?.textContent.trim();
+const rowBtn = (name) => rowFor(name)?.querySelector('.mrl-action button');
+const rowErr = (name) => rowFor(name)?.querySelector('p.error')?.textContent.trim();
+const titleText = () => panel()?.querySelector('.pk-title')?.textContent.trim();
+const resOptions = () => [...document.querySelectorAll('.tdc select option')].map((o) => o.value).join(',');
 const detailSel = () => document.querySelector('.tdc select');
-check('V: the dialog opens for the stale pack', open());
-check('V: the selector shows the saved detail', detailSel()?.value === 'uhd4k', detailSel()?.value);
-check(
-  'V: the game radar first, then the four drawn steps finer than HD, in order',
-  JSON.stringify([...detailSel().options].map((o) => o.value)) === '["radar","fhd","qhd","uhd4k","uhd8k"]',
-);
-const drawnHint = (await import(pathToFileURL('src/lib/strings/index.js').href)).common.mapDetailHintDrawn;
-check('V: a drawn choice says what drawing costs', (panel()?.textContent || '').includes(drawnHint));
-detailSel().value = 'qhd';
-detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep(60);
-check('V: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["qhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
-check('V: a change starts no read', globalThis.__vReads === 0, String(globalThis.__vReads));
-emitRun({ active: true, fraction: 0.1, items: [{ id: 'map:de_dust2', kind: 'map', name: 'de_dust2', state: 'running', step: 'pack', fraction: 0.1, done: 0, total: 0 }] });
-await sleep();
-check('V: the selector is hidden while a read runs (nothing there can be used)', !detailSel() && !(panel()?.textContent || '').includes('needs up to 4 GB'));
-emitRun({ active: false, fraction: 1, items: [] });
-await sleep();
-check('V: and shown again when it ends', !!detailSel() && detailSel().disabled === false);
-globalThis.__stub.failSetTileDetail = true;
-detailSel().value = 'uhd8k';
-detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep(60);
-check('V: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
-check('V: the rolled-back choice says what it draws', (panel()?.textContent || '').includes(drawnHint));
-check('V: and says why, in the dialog', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));
-globalThis.__stub.failSetTileDetail = false;
-
-console.log('X. the map picture: the game radar by default, a drawn one saved, and back to the game radar');
-globalThis.__stub = allPresent();
-await maybePrompt();
+const changeTo = (v) => {
+  detailSel().value = v;
+  detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+};
+// Resolves the oldest render call the test is waiting on, then lets the queue move on.
+const finishRender = async (error = '') => {
+  const p = globalThis.__pending.shift();
+  p.resolve({ error, run: null });
+  await sleep(60);
+};
+globalThis.__pending = [];
 globalThis.__stub = withStatus({ stalePacks: true });
-globalThis.__stub.tileDetail = undefined; // never set: the game radar
+globalThis.__stub.extracted = [
+  { name: 'de_dust2', render: '' },
+  { name: 'de_mirage', render: 'fhd' },
+  { name: 'de_nuke', render: '' },
+];
+globalThis.__stub.tileDetail = 'fhd';
 globalThis.__stub.setTileDetailCalls = [];
-globalThis.__stub.failSetTileDetail = false;
+globalThis.__stub.renderCalls = [];
+globalThis.__stub.lowMemory = () => false;
+globalThis.__stub.render = (name) => new Promise((resolve) => globalThis.__pending.push({ name, resolve }));
 await maybePrompt();
 await sleep(60);
-check('X: an unset picture shows the game radar', detailSel()?.value === 'radar', detailSel()?.value);
-check('X: the game radar hint says it is quick to read', (panel()?.textContent || '').includes("The game's own radar image. Quick to read."));
-detailSel().value = 'fhd';
-detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep(60);
-check('X: a drawn picture is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["fhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
-check('X: its hint says Spectra draws the map', (panel()?.textContent || '').includes(drawnHint));
-check('X: and it is labelled as drawn', detailSel()?.selectedOptions[0]?.textContent === 'Drawn by Spectra, FHD (1920x1080)', detailSel()?.selectedOptions[0]?.textContent);
-detailSel().value = 'radar';
-detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep(60);
-check('X: going back to the game radar is saved', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["fhd","radar"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
-check('X: and the hint is the short one again', (panel()?.textContent || '').includes('Quick to read') && !(panel()?.textContent || '').includes('needs up to 4 GB'));
+check('R: the dialog opens and lists the three extracted maps', open() && $('.mrl-row').length === 3, String($('.mrl-row').length));
+check(
+  'R: the heading and the one hint are there',
+  panel()?.querySelector('.pk-renders h3')?.textContent === 'High-res radars' &&
+    (panel()?.textContent || '').includes("Drawn from the game's 3D data."),
+);
+check(
+  'R: each map shows its render state',
+  rowState('de_dust2') === 'Game radar' && rowState('de_mirage') === 'High-res, FHD' && rowState('de_nuke') === 'Game radar',
+  [rowState('de_dust2'), rowState('de_mirage'), rowState('de_nuke')].join(' | '),
+);
+check(
+  'R: the buttons read Render, or Render again for a rendered map',
+  rowBtn('de_dust2').textContent.trim() === 'Render' && rowBtn('de_mirage').textContent.trim() === 'Render again',
+);
+check('R: the resolution choice runs FHD to 8K', resOptions() === 'fhd,qhd,uhd4k,uhd8k', resOptions());
+check('R: the list is the one scroll area (no list of its own scrolls)', getComputedStyle(document.querySelector('.mrl')).overflow !== 'auto');
 
-console.log('W2. the Update maps offer: asks first, shows its run, names a failure, then goes away');
-globalThis.__stub = withStatus({ stalePacks: true });
-globalThis.__stub.tileDetail = 'radar';
-globalThis.__stub.redrawList = ['de_dust2', 'de_nuke'];
-globalThis.__stub.redrawCalls = [];
-globalThis.__stub.lowMemory = () => true;
-globalThis.__stub.redraw = () =>
-  new Promise((res) => {
-    globalThis.__finishRedraw = () => {
-      globalThis.__stub.redrawList = [];
-      res({ cs2Dir: '', error: '' });
-    };
-  });
-await maybePrompt();
+click(rowBtn('de_dust2'));
 await sleep(60);
-const offerBtn = () => buttonNamed('Update maps');
-check('W2: the offer says some maps show another picture and carries the button', (panel()?.textContent || '').includes('Some maps still show another picture. They keep it until you update them.') && !!offerBtn());
-click(offerBtn());
-await sleep();
-check('W2: the low-memory question comes first', questionShown() && globalThis.__stub.redrawCalls.length === 0);
+check('R: a render starts and the dialog locks under its heading', titleText() === 'Rendering high-res radars');
+check('R: the running map shows In progress with its button disabled', rowState('de_dust2') === 'In progress' && rowBtn('de_dust2').disabled);
+check('R: the other maps stay usable so more can be queued', !rowBtn('de_nuke').disabled && !rowBtn('de_mirage').disabled);
+check('R: no read button and no folder button while it runs', !byLabel('Read CS2 data') && !byLabel('Choose folder…'));
+check('R: the resolution choice is locked too', detailSel().disabled === true);
+
+click(rowBtn('de_nuke'));
+await sleep(40);
+check('R: a queued map waits, and its button is Cancel', rowState('de_nuke') === 'Waiting' && rowBtn('de_nuke').textContent.trim() === 'Cancel');
+click(rowBtn('de_nuke'));
+await sleep(40);
+check('R: a waiting map can be taken out again', rowState('de_nuke') === 'Game radar' && globalThis.__pending.length === 1);
+click(rowBtn('de_mirage'));
+await sleep(40);
+check('R: Render again queues a rendered map too', rowState('de_mirage') === 'Waiting');
+
+await finishRender('');
+check('R: the finished map shows its render', rowState('de_dust2') === 'High-res, FHD' && rowBtn('de_dust2').textContent.trim() === 'Render again');
+check('R: the next map starts at once and the lock stays', titleText() === 'Rendering high-res radars' && rowState('de_mirage') === 'In progress');
+await finishRender('');
+await sleep(60);
+check('R: the queue ends and the dialog unlocks', titleText() !== 'Rendering high-res radars' && !rowBtn('de_nuke').disabled);
+check(
+  'R: one render call per map, in the order queued',
+  JSON.stringify(globalThis.__stub.renderCalls) === '[["de_dust2"],["de_mirage"]]',
+  JSON.stringify(globalThis.__stub.renderCalls),
+);
+check('R: the cached tiles are dropped after each map', (globalThis.__tilesInvalidated || 0) >= 2, String(globalThis.__tilesInvalidated));
+
+console.log('R2. the low-memory question comes once, before the queue; a failed map names its reason and the queue goes on');
+globalThis.__stub.lowMemory = () => true;
+click(rowBtn('de_nuke'));
+await sleep(60);
+check('R2: the question comes first and nothing renders yet', questionShown() && globalThis.__stub.renderCalls.length === 2);
 buttonNamed('Cancel').click();
-await sleep();
-check('W2: Cancel starts nothing and the offer stays', globalThis.__stub.redrawCalls.length === 0 && !!offerBtn());
-click(offerBtn());
-await sleep();
+await sleep(60);
+check('R2: Cancel starts nothing', globalThis.__stub.renderCalls.length === 2 && rowState('de_nuke') === 'Game radar');
+click(rowBtn('de_nuke'));
+await sleep(60);
 buttonNamed('Continue anyway').click();
 await sleep(60);
-check('W2: Continue starts the redraw once', globalThis.__stub.redrawCalls.length === 1);
-check('W2: the offer is hidden while it runs', !offerBtn());
-check('W2: the title says Updating maps', panel()?.querySelector('.pk-title')?.textContent === 'Updating maps', panel()?.querySelector('.pk-title')?.textContent);
-check('W2: the window says it stays open', (panel()?.textContent || '').includes('This window stays open when the update is done.') && !(panel()?.textContent || '').includes('closes when it is done'));
-globalThis.__finishRedraw();
-await sleep(80);
-check('W2: the offer goes away after a clean redraw', !offerBtn());
-check('W2: the tiles cache is dropped at the end', globalThis.__tilesInvalidated >= 1, String(globalThis.__tilesInvalidated));
-
-globalThis.__stub.redrawList = ['de_dust2'];
-globalThis.__stub.lowMemory = () => false;
-globalThis.__stub.redraw = async () => ({
-  cs2Dir: '',
-  error: 'The tiles of de_dust2 could not be redrawn. Their old tiles stay.',
-});
-await maybePrompt();
+check('R2: Continue starts the render', globalThis.__stub.renderCalls.length === 3);
+click(rowBtn('de_dust2'));
 await sleep(60);
-click(offerBtn());
-await sleep(80);
-check('W2: a failed redraw names the map and the old tiles', (errorLine() || '').includes('The tiles of de_dust2 could not be redrawn'), String(errorLine()));
-check('W2: the offer stays while the map is still drawn in another detail', !!offerBtn());
-globalThis.__stub.redrawList = [];
-globalThis.__stub.redraw = async () => ({ cs2Dir: '', error: '' });
-click(offerBtn());
-await sleep(80);
-check('W2: a later clean redraw removes the offer', !offerBtn());
+check('R2: a map queued during a render asks nothing again', !questionShown() && rowState('de_dust2') === 'Waiting');
+await finishRender('The render could not be written.');
+check(
+  'R2: the failed map says why under its row',
+  rowState('de_nuke') === 'Failed' && (rowErr('de_nuke') || '').includes('The render could not be written.'),
+  String(rowErr('de_nuke')),
+);
+check('R2: the queue goes on with the next map', rowState('de_dust2') === 'In progress');
+await finishRender('');
+await sleep(60);
+check('R2: the queue ends with two maps done and one failed', !globalThis.__pending.length && globalThis.__stub.renderCalls.length === 4);
+globalThis.__stub.lowMemory = () => false;
+
+console.log('R3. a read locks the list, and the list is back when it ends');
+emitRun({ active: true, fraction: 0.1, items: [{ id: 'icons', kind: 'icons', name: 'Icons', state: 'running', step: 'icons', fraction: 0.1, done: 0, total: 0 }] });
+await sleep(40);
+check('R3: the list is hidden while a read runs', $('.mrl').length === 0);
+emitRun({ active: false, fraction: 1, items: [] });
+await sleep(40);
+check('R3: the list is back when the read ends', $('.mrl-row').length === 3);
+
+console.log('R4. the resolution choice: saved once, a refused save rolls back and says so');
+changeTo('qhd');
+await sleep(40);
+check('R4: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["qhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
+globalThis.__stub.failSetTileDetail = true;
+changeTo('uhd8k');
+await sleep(40);
+check('R4: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
+check('R4: and says why', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));
+globalThis.__stub.failSetTileDetail = false;
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;

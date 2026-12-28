@@ -1,0 +1,112 @@
+<script>
+  // MapRenderList: the extracted maps of the CS2 data dialog, one row per map, with its high-res
+  // render state and its button. A render runs one map after another (renderqueue.js): the running
+  // row shows its step and progress, a waiting row can be taken out, a failed row says why. The
+  // rows come from the queue's state and the run's rows (Go); this component only presents them.
+  import * as S from '../strings/index.js';
+  import StatusChip from './StatusChip.svelte';
+  import { stepText, stateText } from '../assetrunrows.js';
+
+  // maps: [{name, render}] from ExtractedMaps. queue: the render queue's state
+  // ({current, waiting, failed, run}). locked: a read runs (every button waits for it).
+  let { maps = [], queue = { current: null, waiting: [], failed: {}, run: null }, locked = false, onRender, onCancel } =
+    $props();
+
+  const t = S.common;
+  const SHORT = {
+    fhd: t.renderResFhd,
+    qhd: t.renderResQhd,
+    uhd4k: t.renderResUhd4k,
+    uhd8k: t.renderResUhd8k,
+  };
+  const itemOf = (name) => (queue.run?.items || []).find((it) => it.kind === 'map' && it.name === name);
+
+  // The one state of a row: running (its step), waiting, failed (with its reason), else the render.
+  function rowOf(m) {
+    if (queue.current === m.name) {
+      const it = itemOf(m.name);
+      return { kind: 'running', text: (it && stepText(it, t)) || stateText('running', t), fraction: it?.fraction ?? 0 };
+    }
+    if (queue.waiting.includes(m.name)) return { kind: 'waiting', text: t.runStateQueued };
+    if (queue.failed?.[m.name]) return { kind: 'failed', text: t.runStateFailed, reason: queue.failed[m.name] };
+    if (m.render && SHORT[m.render]) return { kind: 'done', text: S.fill(t.renderStateHighRes, { res: SHORT[m.render] }) };
+    return { kind: 'none', text: t.renderStateNone };
+  }
+</script>
+
+<ul class="mrl" role="list" aria-label={t.renderListLabel}>
+  {#each maps as m (m.name)}
+    {@const row = rowOf(m)}
+    <li class="mrl-row mrl-{row.kind}">
+      <div class="mrl-line">
+        <span class="mrl-name" title={m.name}>{m.name}</span>
+        <span class="mrl-state">{row.text}</span>
+        <span class="mrl-bar">
+          {#if row.kind === 'running'}
+            <StatusChip inline progress={row.fraction} />
+          {/if}
+        </span>
+        <span class="mrl-action">
+          {#if row.kind === 'waiting'}
+            <button type="button" class="btn" onclick={() => onCancel?.(m.name)}>{t.renderCancelButton}</button>
+          {:else if row.kind === 'running'}
+            <button type="button" class="btn" disabled>{t.renderButton}</button>
+          {:else}
+            <button type="button" class="btn" disabled={locked} onclick={() => onRender?.(m.name)}>
+              {m.render ? t.renderAgainButton : t.renderButton}
+            </button>
+          {/if}
+        </span>
+      </div>
+      {#if row.kind === 'failed'}
+        <p class="error mrl-extra" role="status">{S.fill(t.runRowError, { error: row.reason })}</p>
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+<style>
+  /* One set of tracks for every row, so the columns line up. The list has no scroll of its own:
+     the dialog's body is the one scroll area. */
+  .mrl {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .mrl-row {
+    border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+    padding: 6px 0;
+  }
+  .mrl-line {
+    display: grid;
+    /* Fixed-width tracks: every row shares them, so the columns line up across the rows. */
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 2fr) 128px;
+    align-items: center;
+    gap: 8px 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .mrl-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mrl-state {
+    opacity: 0.85;
+  }
+  .mrl-bar :global(.chip) {
+    width: 100%;
+  }
+  .mrl-action {
+    justify-self: end;
+    white-space: nowrap;
+  }
+  /* The reason under a failed row: plain text in the error colour, not a banner. */
+  .mrl-extra {
+    margin: 4px 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+</style>

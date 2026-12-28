@@ -149,7 +149,7 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
   const promptSrc = src('components/MapPackPrompt.svelte');
   check(
     'MapPackPrompt shows the run list (AssetRunList) with the overall value; Settings has no detail of its own',
-    promptSrc.includes('<AssetRunList items={listItems} fraction={listFraction}') && !settDetail,
+    promptSrc.includes('<AssetRunList items={listRows} fraction={listFraction}') && !settDetail,
     `${JSON.stringify(settDetail.slice(0, 120))}`,
   );
 

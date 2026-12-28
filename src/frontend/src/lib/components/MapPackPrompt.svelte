@@ -10,6 +10,10 @@
   // The lock follows that state too, so a window reloaded during a read
   // opens the dialog locked with the list. It unlocks when the read ends,
   // success, partial or failure.
+  // The high-res renders: the extracted maps listed with their render state
+  // (MapRenderList). A render queue (renderqueue.js, via assets.js) runs one
+  // map after another; the dialog is locked while it goes, and the Render
+  // buttons of the other maps queue more.
   // Two variants: "Counter-Strike 2 not found" (the only action is "Choose
   // folder…") and "Found Counter-Strike 2" (the one action reads the data).
   // A probe error (the probe itself rejects, not "not found") also offers
@@ -27,15 +31,16 @@
     onAssetProgress,
     onAssetRun,
     lowMemoryWarning,
-    mapsToRedraw,
+    extractedMaps,
   } from '../services.js';
-  import { extractAllAssets, redrawAllMaps, PROMOTE_FAMILY } from '../assets.js';
+  import { extractAllAssets, createMapRenderQueue, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
   import TileDetailChoice from './TileDetailChoice.svelte';
+  import MapRenderList from './MapRenderList.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
   import CrashNotice from './CrashNotice.svelte';
@@ -55,7 +60,6 @@
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
-  let redrawing = $state(false); // this dialog's run is a redraw of the maps (the dialog stays open)
   let confirm; // the low-memory question (ConfirmDialog), asked before a read starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
@@ -72,9 +76,26 @@
   // When the read was first seen, for the time-left estimate.
   let startedAt = $state(0);
 
+  // The render queue (one map after another): its state, shown by the list.
+  const renders = createMapRenderQueue({ afterMap: () => void loadMaps() });
+  let rq = $state({ busy: false, current: null, waiting: [], failed: {}, run: null });
+  // The extracted maps (ExtractedMaps): loaded on every probe, after each render and after a read.
+  let maps = $state([]);
+
   const goActive = $derived(!!goRun?.active);
-  // Locked while a read runs, however the dialog was opened.
-  const locked = $derived(busy || goActive);
+  const listRows = $derived(run ? run.items || [] : goRun?.items || []);
+  // Renders run only from this dialog (its queue), so the queue is the render's state.
+  const renderNow = $derived(rq.busy);
+  // A read running, however started (this dialog or another surface).
+  const readNow = $derived(busy || (goActive && !renderNow));
+  // Locked while a read or a render runs, however the dialog was opened.
+  const locked = $derived(readNow || renderNow);
+  // The read's own list. Once this dialog has rendered, the Go run's rows are the renders', and the
+  // read's list comes back only with the next read (renderedHere is cleared when a read starts).
+  let renderedHere = $state(false);
+  const showReadList = $derived(!renderNow && !renderedHere && listRows.length > 0);
+  // The map list shows when the dialog is not reading (a render shows it).
+  const showMaps = $derived(maps.length > 0 && !readNow);
   // Only the Settings-opened dialog can be closed, and only when unlocked.
   const canClose = $derived(fromSettings && !locked);
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
@@ -92,11 +113,10 @@
   );
   // The list shows this dialog's run, or the Go state (a read started
   // elsewhere, or the last read's final rows after it ended).
-  const listItems = $derived(run ? run.items || [] : goRun?.items || []);
   const listFraction = $derived(run ? run.value : goRun?.fraction || 0);
   // After a read with failures the result and the list come first; the intro,
   // the folder and the map choice follow below the list.
-  const afterFailures = $derived(!locked && listItems.some((it) => it.state === 'failed'));
+  const afterFailures = $derived(!locked && showReadList && listRows.some((it) => it.state === 'failed'));
 
   $effect(() => {
     const off = onAssetProgress((p) => {
@@ -125,6 +145,9 @@
     return off;
   });
 
+  // The render queue's state: the list and the lock follow it.
+  $effect(() => renders.subscribe((st) => (rq = st)));
+
   // Opened from Settings: the request counter moves on every openCS2Setup.
   // The first value (0) is the launch state and opens nothing.
   let lastRequest = 0;
@@ -135,17 +158,16 @@
     openFromSettings(cs2Setup.returnTo);
   });
 
+  // loadMaps reads the extracted maps and their render state.
+  async function loadMaps() {
+    maps = (await extractedMaps().catch(() => [])) || [];
+  }
+
   // probe reads the four kinds and the pack staleness from the Go status and
   // updates the screen's state. It returns the status (null when the probe
   // rejected, after setting the not-found variant with Retry).
-  // The maps showing another picture than the chosen one: the Update maps offer lists them.
-  let toRedraw = $state([]);
-  async function loadRedraw() {
-    toRedraw = (await mapsToRedraw().catch(() => [])) || [];
-  }
-
   async function probe() {
-    void loadRedraw();
+    void loadMaps();
     let st = null;
     try {
       st = await getMapPackStatus();
@@ -235,7 +257,7 @@
     // The backend decides whether to ask (maps among the work and free memory
     // at or below headroom + reserve). Asked before anything is locked or started:
     // Cancel returns here and nothing runs.
-    if (busy || asking) return;
+    if (busy || asking || renderNow) return;
     asking = true;
     try {
       const short = await lowMemoryWarning(dir).catch(() => false);
@@ -253,6 +275,7 @@
       asking = false;
     }
     busy = true;
+    renderedHere = false;
     error = '';
     notes = [];
     run = null;
@@ -281,42 +304,33 @@
     }
   }
 
-  // Update maps: the maps showing another picture are made again in the chosen one. It is asked for
-  // the same low-memory question as a read, and it locks the dialog like a read (the run is the read's).
-  async function redraw() {
+  // renderMaps starts the high-res renders of the named maps. The queue runs them one
+  // after the other; a map queued while the queue runs joins it without a new question.
+  // The low-memory question is asked once, before the queue starts (Cancel starts nothing).
+  async function renderMaps(names) {
+    if (readNow || asking || !names.length) return;
     const dir = pickedDir || (status && status.path) || '';
-    if (busy || asking) return;
-    asking = true;
-    try {
-      const short = await lowMemoryWarning(dir).catch(() => false);
-      if (short) {
-        const go = await confirm?.ask({
-          title: S.common.mapPackLowMemoryTitle,
-          message: S.common.mapPackLowMemoryMessage,
-          confirmLabel: S.common.mapPackLowMemoryContinue,
-          cancelLabel: S.common.mapPackLowMemoryCancel,
-          danger: false,
-        });
-        if (!go) return;
+    if (!renders.busy) {
+      asking = true;
+      try {
+        const short = await lowMemoryWarning(dir).catch(() => false);
+        if (short) {
+          const go = await confirm?.ask({
+            title: S.common.mapPackLowMemoryTitle,
+            message: S.common.mapPackLowMemoryMessage,
+            confirmLabel: S.common.mapPackLowMemoryContinue,
+            cancelLabel: S.common.mapPackLowMemoryCancel,
+            danger: false,
+          });
+          if (!go) return;
+        }
+      } finally {
+        asking = false;
       }
-    } finally {
-      asking = false;
     }
-    busy = true;
-    redrawing = true;
     error = '';
-    notes = [];
-    run = null;
-    try {
-      error = await redrawAllMaps({ dir, onProgress: (snap) => (run = snap) });
-    } catch (e) {
-      error = errText(e);
-    } finally {
-      run = null;
-      busy = false;
-      redrawing = false;
-      void loadRedraw();
-    }
+    renderedHere = true;
+    void renders.queue(names, dir);
   }
 
   // Retry re-runs the same probe (refresh) after a probe error. It never
@@ -347,7 +361,7 @@
 <Dialog
   open={active}
   backClass="top"
-  panelClass={listItems.length > 0 ? 'pk-prompt pk-with-list' : 'pk-prompt'}
+  panelClass={listRows.length > 0 || maps.length > 0 ? 'pk-prompt pk-with-list' : 'pk-prompt'}
   label={S.common.cs2SetupHeading}
   dismissable={canClose}
   onClose={closeIt}
@@ -372,15 +386,6 @@
     {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
-    {#if !notFound && !locked}
-      <TileDetailChoice onchanged={loadRedraw} />
-      {#if toRedraw.length > 0}
-        <p class="muted pk-fine pk-redraw">
-          {S.common.mapDetailRedrawLine}
-          <button type="button" class="btn" disabled={busy} onclick={redraw}>{S.common.mapDetailRedrawButton}</button>
-        </p>
-      {/if}
-    {/if}
     {#if !locked}
       <ul class="pk-kinds">
         <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
@@ -391,22 +396,38 @@
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
       <p class="muted pk-fine" role="status">
-        {redrawing ? S.common.cs2RedrawLocked : fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
+        {renderNow ? S.common.renderLocked : fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
       </p>
     {/if}
     {#if error}
       <ErrorBanner>{error}</ErrorBanner>
     {/if}
-    {#if listItems.length > 0}
+    {#if showReadList}
       <div class="pk-list">
-        <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={locked} />
+        <AssetRunList items={listRows} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={readNow} />
       </div>
+    {/if}
+    {#if showMaps}
+      <section class="pk-renders" aria-labelledby="pk-renders-h">
+        <h3 id="pk-renders-h" class="pk-sub">{S.common.renderHeading}</h3>
+        <p class="muted pk-fine">{S.common.renderHint}</p>
+        <TileDetailChoice disabled={locked} />
+        <MapRenderList
+          {maps}
+          queue={rq}
+          locked={readNow}
+          onRender={(name) => renderMaps([name])}
+          onCancel={(name) => renders.remove(name)}
+        />
+      </section>
     {/if}
   {/snippet}
   <div class="pk-body">
     <CrashNotice />
-    {#if locked}
-      <h2 class="pk-title">{redrawing ? S.common.cs2RedrawingTitle : S.common.cs2ReadingTitle}</h2>
+    {#if renderNow}
+      <h2 class="pk-title">{S.common.renderingTitle}</h2>
+    {:else if locked}
+      <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
     {:else if notFound}
       <h2 class="pk-title">{S.common.mapPackNotFoundTitle}</h2>
     {:else}
@@ -464,11 +485,14 @@
     height: calc(100vh - 220px);
     max-height: calc(100vh - 220px);
   }
+  /* The body is the one scroll area: the intro, the list of maps and the notes scroll together,
+     and the actions below stay in view. */
   .pk-body {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
+    overflow-y: auto;
   }
   .pk-body > :global(*) {
     flex: none;
@@ -482,10 +506,14 @@
     font-size: 0.9em;
   }
   .pk-list {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+    flex: none;
+  }
+  .pk-renders {
+    margin-top: 12px;
+  }
+  .pk-sub {
+    margin: 0 0 4px;
+    font-size: 1em;
   }
   .pk-title {
     margin: 0 0 8px;
@@ -503,13 +531,6 @@
   }
   .pk-fine {
     font-size: 0.85em; /* muted already dims it; an opacity on top took it under 4.5:1 */
-  }
-  .pk-redraw {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
   }
   .pk-kinds {
     list-style: none;

@@ -230,17 +230,25 @@ export const common = {
   runNamePromote: 'Install',
   cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
   cs2MoreDetails: 'Folder and maps', // folds the intro, folder and map choice under the list after a read with failures
-  mapDetailLabel: 'Map picture', // the selector beside the map choice (TileDetailChoice)
-  mapDetailRadarOption: 'Game radar', // the default choice: the game's own radar image, upscaled
-  mapDetailDrawnOption: 'Drawn by Spectra, {resolution}', // a drawn choice; {resolution} is its export label
-  mapDetailHintRadar: "The game's own radar image. Quick to read.",
-  mapDetailHintDrawn:
-    "Drawn from the game's 3D data, so it stays sharper when you zoom in. Takes one to three minutes per map and up to 4 GB of free memory. More detail takes longer and uses more disk space.",
-  mapDetailRedrawLine: 'Some maps still show another picture. They keep it until you update them.',
-  mapDetailRedrawButton: 'Update maps',
+  // The high-res render list of the CS2 data dialog (MapPackPrompt, MapRenderList, TileDetailChoice).
+  renderHeading: 'High-res radars',
+  renderHint:
+    "Drawn from the game's 3D data. Sharper when you zoom in. Takes one to three minutes per map and up to 4 GB of free memory.",
+  renderResolutionLabel: 'Resolution',
+  renderResolutionHint: 'Applies to the next render. Renders you already made are kept.',
+  renderListLabel: 'Extracted maps',
+  renderStateNone: 'Game radar', // a map with no high-res render: the game's own radar
+  renderStateHighRes: 'High-res, {res}', // a map with a render; {res} is its short resolution name
+  renderResFhd: 'FHD',
+  renderResQhd: 'QHD',
+  renderResUhd4k: '4K',
+  renderResUhd8k: '8K',
+  renderButton: 'Render',
+  renderAgainButton: 'Render again',
+  renderCancelButton: 'Cancel', // takes a waiting map out of the queue
+  renderingTitle: 'Rendering high-res radars', // the dialog title while renders run
+  renderLocked: 'This window stays open when the renders are done.', // why close is unavailable while renders run
   cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
-  cs2RedrawingTitle: 'Updating maps', // the title while this dialog's update of the map pictures runs
-  cs2RedrawLocked: 'This window stays open when the update is done.', // the update does not close the dialog
   cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)
   cs2SetupFromSettingsIntro: 'Read again after a game update. Current data stays if a read fails.',
   cs2SetupOpenSettings: 'Open CS2 data', // Settings' button that opens this dialog

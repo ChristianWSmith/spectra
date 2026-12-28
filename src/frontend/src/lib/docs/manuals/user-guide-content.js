@@ -51,12 +51,10 @@ ship with Spectra.
 - **Retry** appears only when Spectra could not check your install. It runs the check again.
 - Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps: N selected** button here or in the
   CS2 data window (**Settings → CS2 data → Open CS2 data**) to turn other maps on or off. A map you turn off keeps its data but stops being refreshed.
-- **Map picture** in the same window sets the picture of each map. **Game radar** (the default) uses the game's own radar
-  image, enlarged. It is quick to read. **Drawn by Spectra** draws each map from the game's 3D data instead. The drawn map is
-  sharper when you zoom in. It takes about one to three minutes per map and needs up to 4 GB of free memory. Pick the
-  resolution you export videos in: more detail takes longer and uses more disk space. Choosing a picture starts no work.
-  **Update maps** appears when some maps still show another picture, and makes those pictures again. If an update fails,
-  the map keeps the picture it had.
+- **Read CS2 data** always draws each selected map with the game's own radar image, enlarged. It never draws the sharper pictures, so a read is quick.
+- **High-res radars** lists every map you have read. **Render** makes a sharper picture of one map, drawn from the game's 3D data. It is sharper when you zoom in, takes about one to three minutes per map, and needs up to 4 GB of free memory. Maps render one after the other, and you can queue more while one renders. A waiting map can be taken out with **Cancel**. The **Resolution** choice (FHD to 8K) applies to the next render, and you can pick it before you start.
+- A rendered map keeps its game radar too. **Render again** makes the picture again, for example after a CS2 update. Spectra does not check whether a render is out of date, and nothing deletes a render.
+- **Settings → Appearance → Use high-res radar when available** picks which picture Spectra shows. It is on by default, so a map with a render shows the render in replay, heatmaps, zones and exports. Turn it off to show the game's own radar everywhere. Nothing is deleted either way, and the change applies at once.
 - Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
   by itself after a Spectra update, when some map data was read by an older version of Spectra; **Read CS2 data**
   brings it up to date and closes the screen.
@@ -720,7 +718,7 @@ export const settingsSections = [
     blocks: `**Settings** sits at the bottom of the sidebar. Each panel is covered below.
 
 - **About** — the version, a one-line description, and **Check for Updates…**, which opens the **Software update** dialog with the result.
-- **Appearance** — **Animate new content** fades new pages, panels and rows in. It follows your system's reduced-motion setting by default, and **On** or **Off** overrides it. The **Theme** is **Match system**, **Dark** or **Light**. **Colorblind mode** adds shapes and labels and changes the colors across the app, the replay and the heatmaps. **UI scale** sets small, medium or large, and each choice applies at once. Small and large are saved and each writes its rule into **Custom CSS**; medium is the default, which clears that rule and stores no size.
+- **Appearance** — **Use high-res radar when available** (on by default) shows a map's high-res render where one exists. Off shows the game's own radar everywhere. **Animate new content** fades new pages, panels and rows in. It follows your system's reduced-motion setting by default, and **On** or **Off** overrides it. The **Theme** is **Match system**, **Dark** or **Light**. **Colorblind mode** adds shapes and labels and changes the colors across the app, the replay and the heatmaps. **UI scale** sets small, medium or large, and each choice applies at once. Small and large are saved and each writes its rule into **Custom CSS**; medium is the default, which clears that rule and stores no size.
 - **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay. **Attenuation** is on by default: gunfire, grenades and C4 sounds from outside the replay view are quieter and more muffled. Set it to **Off** to turn that off.`,
   },
   {

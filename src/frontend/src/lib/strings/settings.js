@@ -98,6 +98,12 @@ export const settings = {
   colorblindHint: 'Clearer colors, plus shapes and labels. On also inserts its color rules.',
   colorblindOn: 'On',
   colorblindOff: 'Off',
+  highResName: 'Use high-res radar when available',
+  highResHint:
+    "On shows a map's high-res render where one exists. Off shows the game's own radar everywhere. Renders are kept either way.",
+  highResOn: 'On',
+  highResOff: 'Off',
+  highResFailed: 'The setting could not be saved.',
   appearLabel: 'Animate new content',
   appearName: 'Animations',
   appearHint: 'New content fades in as it appears. Match system follows your motion setting.',

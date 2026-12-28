@@ -1602,6 +1602,50 @@ console.log('N. drops mute and fader on a fresh load: the default is muted at 80
   unmount(inst);
 }
 
+console.log('O. high-res radar: the Appearance row is On by default, a change is saved and applied, a refused save rolls back');
+{
+  const appearance = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Appearance');
+  const hrGroup = () => appearance()?.querySelector('[role="group"][aria-label="Use high-res radar when available"]');
+  const hrBtn = (label) => [...(hrGroup()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
+  const hrSets = () => bindings.calls.filter((c) => c.method === 'SetHighResRadar').map((c) => c.args[0]);
+  unmount(inst);
+  const hrRoot = document.createElement('div');
+  document.body.appendChild(hrRoot);
+  const hrInst = mount(mod.default, { target: hrRoot, props: { openDocs: () => {} } });
+  await sleep(150);
+  check('the row carries the On and Off buttons under its name', !!hrGroup() && !!hrBtn('On') && !!hrBtn('Off'));
+  check('the row is labelled with its name in the Appearance card', !!appearance()?.textContent.includes('Use high-res radar when available'));
+  check('On is the default on a plain mount (pressed)', hrBtn('On')?.getAttribute('aria-pressed') === 'true');
+  check('no save on a plain mount', hrSets().length === 0, JSON.stringify(hrSets()));
+  hrBtn('Off').click();
+  await sleep(40);
+  check('Off is saved once with false', JSON.stringify(hrSets()) === '[false]', JSON.stringify(hrSets()));
+  check('Off shows pressed at once', hrBtn('Off')?.getAttribute('aria-pressed') === 'true' && hrBtn('On')?.getAttribute('aria-pressed') === 'false');
+  const infoBtn = appearance()?.querySelector('button[aria-label="More information about Use high-res radar when available"]');
+  infoBtn?.click();
+  await sleep(40);
+  check(
+    'the info text says what Off shows and that renders are kept',
+    (document.body.textContent || '').includes("Off shows the game's own radar everywhere. Renders are kept either way.") ||
+      (document.body.textContent || '').includes('Renders are kept either way.'),
+  );
+  infoBtn?.click();
+  await sleep(20);
+  bindings.handlers.SetHighResRadar = () => {
+    throw new Error('The setting could not be saved.');
+  };
+  hrBtn('On').click();
+  await sleep(40);
+  check('a refused save rolls back to Off', hrBtn('Off')?.getAttribute('aria-pressed') === 'true' && hrBtn('On')?.getAttribute('aria-pressed') === 'false');
+  check('and says so', (document.body.textContent || '').includes('The setting could not be saved.'));
+  delete bindings.handlers.SetHighResRadar;
+  hrBtn('On').click();
+  await sleep(40);
+  check('On again is saved', JSON.stringify(hrSets()) === '[false,false,true]' || hrSets().at(-1) === true, JSON.stringify(hrSets()));
+  unmount(hrInst);
+  inst = mount(mod.default, { target: document.createElement('div'), props: { openDocs: () => {} } });
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmount();
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

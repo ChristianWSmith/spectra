@@ -1863,30 +1863,42 @@ export function listUserZoneSets() {
 export function lowMemoryWarning(cs2Dir) {
   return MapPackService.LowMemoryWarning(cs2Dir || '');
 }
-// getTileDetail / setTileDetail: the map picture the radar tiles show: 'radar' (the game's own radar image, the
-// default) or a drawn detail (an export resolution key). Setting it starts no work and changes no map's completeness.
+// getTileDetail / setTileDetail: the resolution of the next high-res render (fhd, the default; qhd,
+// uhd4k, uhd8k). Setting it starts no work and changes no map.
 export function getTileDetail() {
   return metricValues.readRecordIn('library', 'TileDetail', {}, () => MapPackService.TileDetail());
 }
 export function setTileDetail(key) {
   return MapPackService.SetTileDetail(key);
 }
-// tileDetailNote names the drawn detail a map's loaded tiles are drawn in when the export resolution is finer
-// than it ('' when the export is not finer, the map shows the game radar, or it has no tiles). A read keyed by its arguments.
+// tileDetailNote names the high-res render a map's tiles are drawn in when the export resolution is finer
+// than it ('' when the export is not finer, the map shows its game radar, or it has no tiles). A read keyed by its arguments.
 export function tileDetailNote(mapName, resolution) {
   const args = { mapName: mapName || '', resolution: resolution || '' };
   return metricValues.readRecordIn('library', 'TileDetailNote', args, () =>
     MapPackService.TileDetailNote(args.mapName, args.resolution),
   );
 }
-// mapsToRedraw lists the maps whose picture is not the chosen one (a read of the maps folder).
-export function mapsToRedraw() {
-  return metricValues.readRecordIn('library', 'MapsToRedraw', {}, () => MapPackService.MapsToRedraw());
+// extractedMaps lists every map the app has extracted: {name, render} where render is the high-res
+// render's resolution ('fhd' | 'qhd' | 'uhd4k' | 'uhd8k') or '' when the map has none.
+export function extractedMaps() {
+  return metricValues.readRecordIn('library', 'ExtractedMaps', {}, () => MapPackService.ExtractedMaps());
 }
-// redrawMaps makes those maps' radar tiles again (the Update maps action): a run like a read, its outcome
-// is the run's error ('' on success). Its work shows in the work pill like a read's.
-export function redrawMaps(cs2Dir) {
-  return runWork('assets', MapPackService.RedrawMaps(cs2Dir || ''));
+// renderMaps renders the named maps in high-res (one call per map from the render queue). Its answer is
+// {error, run}: error is the refusal or failure text ('' on success), run the final snapshot of the run.
+export function renderMaps(cs2Dir, names) {
+  return runWork('assets', MapPackService.RenderMaps(cs2Dir || '', names || [])).finally(() => invalidate());
+}
+// highResRadar / setHighResRadar: the Appearance setting. On (the default) shows a map's high-res render
+// where one exists; Off shows the game's own radar everywhere. Renders are kept either way.
+export function highResRadar() {
+  return metricValues.readRecordIn('library', 'HighResRadar', {}, () => MapPackService.HighResRadar());
+}
+export function setHighResRadar(on) {
+  return MapPackService.SetHighResRadar(!!on).then((r) => {
+    invalidate();
+    return r;
+  });
 }
 // getCrashNotice / dismissCrashNotice: the start-up notice of a session that
 // ended during heavy work (heavymarker.go). Read by crashnotice.svelte.js.

@@ -882,7 +882,7 @@ export const EXPECTED = {
   // detail choice with its redraw, and the close rules when opened from Settings.
   // 152 → 160 (2026-12-28): the map picture choice (game radar by default, the drawn
   // one saved and back, the Update maps line).
-  'map-pack-prompt.dom.mjs': 160,
+  'map-pack-prompt.dom.mjs': 161,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
@@ -1249,7 +1249,7 @@ export const EXPECTED = {
   'crash-notice.dom.mjs': 12,
   // the map picture choice in the CS2 data dialog (2026-12-28): the game radar by default, the
   // five options in order, the default when the backend does not answer. 7 → 8 (the default check).
-  'tile-detail.dom.mjs': 8,
+  'tile-detail.dom.mjs': 9,
   // settings 74 → 49 (2026-11-15, N1+N2): the analysis-rules card is
   // save = recompute — the "Re-run analysis…" subsection, the behind
   // list machinery and the rules-version display are gone, and the
@@ -1359,7 +1359,7 @@ export const EXPECTED = {
   // settings 152 → 180 (2026-12-22, replay-sidecar batch): the plain run measured 177 before this batch
   // (the 152 floor had gone stale); +3 now: the mount writes no spatial pref and notifies no listener,
   // each click notifies the live listener once, a failed write notifies none.
-  'settings.dom.mjs': 180,
+  'settings.dom.mjs': 190,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
