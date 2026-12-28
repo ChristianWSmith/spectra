@@ -527,12 +527,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let ro = null;
   let offChange = null;
   // The per-layer tile sets (radartiles.js) parallel to meta.layers, null where a layer
-  // has none (no picture: the renderer's plain backdrop). Set by the pack stage. Plain
-  // let: only the renderer reads it.
-  let layerTiles = null;
+  // has none (no picture: the renderer's plain backdrop). Set by the pack stage;
+  // the renderer and the no-picture note read it.
+  let layerTiles = $state.raw(null);
   // The map's door geometry (pack stage — GET /api/doorgeom/<map>,
   // fail-soft null): pushed to the renderer beside the pack in
-  // startEngine. Plain let, like layerTiles.
+  // startEngine. Plain let.
   let doorGeom = null;
   // The map's learned elevation index (READ FRESH PER OPEN — its own
   // preload stage, never the pack's: the background floor scan announces
@@ -2678,7 +2678,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (p.total > 0 && p.unit === 'bytes') {
       return ` ${p.stage} — ${fmtBytes(p.done)} of ${fmtBytes(p.total)}`;
     }
-    if (p.total > 0) return ` ${p.stage} — ${p.done} of ${p.total} ${p.unit === 'layers' ? 'layers' : 'images'}`;
+    if (p.total > 0) return ` ${p.stage} — ${p.done} of ${p.total} layers`;
     return ` ${p.stage}…`;
   });
   // The bar's figure is the preload's overall pct (monotone across stages);
