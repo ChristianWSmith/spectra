@@ -35,7 +35,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/exportsession"
-	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/fpview"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -217,6 +216,8 @@ func main() {
 	// before any store (and therefore any writer) exists. A release
 	// build resolves it to zero and delays nothing.
 	writeback.SetSlowApply(devSlowApply())
+	// The store's SPECTRA_TEST_DROP_OPS fault switch is a dev-build switch too.
+	store.SetDropFaultsAllowed(version == "dev")
 	// CLI smoke import: `spectra -import path.dem[.zst]`
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
@@ -241,8 +242,7 @@ func main() {
 			fmt.Println("import: CS2 data missing, reading it first")
 			runExtract(opts.cs2Dir, nil)
 		}
-		runImport(opts.importPath)
-		return
+		os.Exit(runImport(opts.importPath))
 	}
 
 	// Prefs live in a per-app JSON file under the OS config directory.
@@ -486,21 +486,9 @@ func main() {
 
 	// The import's map-content notice reads the same map state the library
 	// service does (pack on disk, CS2 install), so it is built before the importer.
-	imp := library.New(library.Options{
-		Store: st,
-		Parse: extract.Parse,
-		Emit: func(name string, payload any) {
-			app.Event.Emit(name, payload)
-		},
-		ParserVersion:     extract.ParserVersion,
-		CopyEnabled:       copyOnImportPref(kvs),
-		Concurrency:       b.Size,
-		ComputeLock:       computeLock,
-		Budget:            b,
-		AfterImport:       func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
-		EncounterGeometry: renderGeometry.WindowOccluder,
-		EncounterMapHash:  renderGeometry.ContentHash,
-	})
+	imp := newImporter(st, kvs, b, computeLock,
+		func(name string, payload any) { app.Event.Emit(name, payload) },
+		func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() })
 	defer imp.Shutdown()
 
 	// Floor scan (internal/floorlearn): confirms the floors players stood on,
@@ -511,11 +499,7 @@ func main() {
 	if err := library.ReconcileAnalysisStreams(st, computeLock); err != nil {
 		log.Printf("replay analysis: reconcile: %v", err)
 	}
-	floorSvc := floorlearn.Start(floorlearn.Options{
-		Store: st, MatchesDir: data.MatchesDir(), FloorsDir: data.RenderGeometryDir(),
-		Budget: b, Busy: func() bool { return imp.Busy() || cs2ReadRunning() },
-		Republish: func(mapName string) error { return library.RepublishMapFloors(st, mapName) },
-	})
+	floorSvc := floorlearn.Start(floorOptions(st, b, func() bool { return imp.Busy() || cs2ReadRunning() }))
 	defer floorSvc.Close()
 	floorSvcRef.Store(floorSvc)
 	elevationStore.Store(st)
@@ -716,90 +700,6 @@ func initialURL(hash string) string {
 		}
 	}
 	return "/" + hash
-}
-
-// runImport drives one import headlessly: enqueue, poll the job until it
-// terminates, print the outcome, exit non-zero on failure. No window, no
-// updater, no events (Emit nil).
-func runImport(path string) {
-	if err := data.EnsureDirs(); err != nil {
-		log.Fatal(err)
-	}
-	st, err := store.Open(data.DBPath())
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer func() { _ = st.Close() }()
-	// The metric value read gate: a read computes what it asks for that is
-	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
-	metrics.InstallReadGate(st)
-
-	// Same prefs as the GUI, loaded straight (no window, no service
-	// registration): the headless import honors copy_on_import and
-	// parallel_work, and an unset pref keeps the defaults of copying
-	// and of running at the machine's work-token budget
-	// (budget.MachineTokens). Single producer here, but the same ONE
-	// budget shape as the GUI wiring: the job takes one token for its
-	// body (Budget below), and the claim admission reads that same
-	// budget's live size (Concurrency) — consistent, not load-bearing.
-	kvs := kvstore.NewWithConfig(&kvstore.Config{
-		Filename: prefsFilename(),
-		AutoSave: true,
-	})
-	if err := kvs.Load(); err != nil {
-		log.Printf("prefs: load: %v", err)
-	}
-
-	b := budget.New(parallelWorkPref(kvs))
-	wireHeadroom(b, kvs, nil) // the stored gate applies; there is no frontend to tell
-	// Headless import stores the match and marks it ready; no metric value
-	// is computed (the read gate computes values on the first read).
-	imp := library.New(library.Options{
-		Store:             st,
-		Parse:             extract.Parse,
-		ParserVersion:     extract.ParserVersion,
-		CopyEnabled:       copyOnImportPref(kvs),
-		Concurrency:       b.Size,
-		Budget:            b,
-		EncounterGeometry: renderGeometry.WindowOccluder,
-		EncounterMapHash:  renderGeometry.ContentHash,
-	})
-	defer imp.Shutdown()
-
-	ids := imp.Enqueue([]string{path})
-	if len(ids) == 0 {
-		log.Fatal("import: no job created")
-	}
-	deadline := time.Now().Add(15 * time.Minute)
-	for {
-		jobs, err := st.ListJobs()
-		if err != nil {
-			log.Fatal(err)
-		}
-		var job *models.Job
-		for i := range jobs {
-			if jobs[i].ID == ids[0] {
-				job = &jobs[i]
-				break
-			}
-		}
-		if job == nil {
-			log.Fatal("import: job disappeared")
-		}
-		switch job.Status {
-		case models.JobDone:
-			fmt.Printf("import ok: match %d (%s)\n", job.MatchID, path)
-			return
-		case models.JobFailed, models.JobCancelled:
-			fmt.Fprintf(os.Stderr, "import failed: %s\n", job.Error)
-			os.Exit(1)
-		}
-		if time.Now().After(deadline) {
-			fmt.Fprintln(os.Stderr, "import: timed out after 15m")
-			os.Exit(1)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
 }
 
 // handleMapPack serves the extracted map packs from the app data
