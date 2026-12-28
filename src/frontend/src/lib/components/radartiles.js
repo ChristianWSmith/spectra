@@ -528,7 +528,8 @@ export function drawTiles(ctx, set, view) {
     const url = tileURL(set, L, t.key);
     const own = decoded.get(url);
     if (own) {
-      const hold = shown.has(url) ? null : heldAncestor(set, L, t.tx, t.ty, shown, waiting);
+      // A hold can only come from a group still waiting: with none, skip the lookup.
+      const hold = shown.has(url) || waiting.size === 0 ? null : heldAncestor(set, L, t.tx, t.ty, shown, waiting);
       if (hold) {
         drawPiece(ctx, g, hold.entry, hold.sx, hold.sy, hold.sw, hold.sh, t.dx0, t.dx1, t.dy0, t.dy1);
         used.push({ url: hold.entry.url, level: hold.level, kx: hold.kx, ky: hold.ky });
