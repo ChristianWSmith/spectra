@@ -1418,15 +1418,19 @@ Canonical homes (extend these, don't fork them):
   protect: developer data is disposable, stale reads are cleared by wipe
   + re-import, never by a version move. After 1.0, bump versions as the
   changes warrant — that is when the machinery starts earning its keep.
-  Until then the repo also versions NOTHING else it invented — no
-  format-version keys, no compat gates, no "reprocess on version
-  mismatch" branches, no version-history comments. Every contract (the
+  Every lasting format carries a version (owner, 2026-12-28): a file or
+  database that outlives a run or leaves the machine has a version key at
+  its baseline 1, and its reader checks it. A missing version reads as 1,
+  so no local data is wiped for it; any other number is refused with a
+  plain sentence, never misread and never deleted. Until 1.0 there are no
+  migrations, no "reprocess on version mismatch" branches and no
+  version-history comments. Every contract (the
   DB schema, the sidecar streams, map-pack meta) is
   described ONCE as THE current layout: the schema is one baseline
   `internal/store/schema.sql` applied on every Open — there is no
-  `schema_version` table and no upgrade path, so stale local data (a dev
-  DB, an old sidecar) is deleted and re-imported, never
-  detected-and-branched. Schema-reach problems — a new column (or table
+  `schema_version` table (the version is SQLite's `user_version`) and no
+  upgrade path, so stale local data (a dev DB, an old sidecar) is deleted
+  and re-imported, never upgraded in place. Schema-reach problems — a new column (or table
   shape) that cannot reach an existing DB, since the baseline only
   CREATEs — are resolved pre-migration by wipe + re-import
   (`make deep-clean CONFIRM=1`): ALWAYS the answer pre-migration (owner,
