@@ -8,7 +8,7 @@ import (
 )
 
 // The map's square logo rides the PACK pass (maplogo.go): extracted per
-// selected map beside radar.png, skipped silently when the install has
+// selected map beside its tiles, skipped silently when the install has
 // no logo for the map, and reported as a NOTE (never an error) only when
 // a logo the install does carry cannot be decoded or written.
 

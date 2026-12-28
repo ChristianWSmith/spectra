@@ -879,8 +879,6 @@ func TestFindCS2FromSteamRoot(t *testing.T) {
 	}
 }
 
-// --- radar upscale pipeline (Lanczos-3 + unsharp mask) -------------------
-
 // touchMapVPK writes the per-map VPK marker (maps/<map>.vpk) that makes a
 // map a pack job (mapVPKPresent). The file is empty: the pack pass never
 // reads it, only the render geometry does.

@@ -109,7 +109,7 @@ func TestRedrawMapTilesSwapsOnSuccess(t *testing.T) {
 	})
 	mapDir := t.TempDir()
 	writeOldTiles(t, mapDir, 1.40)
-	if err := os.WriteFile(filepath.Join(mapDir, "radar.png"), []byte("pack"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(mapDir, "logo.svg"), []byte("pack"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if note := RedrawMapTiles(context.Background(), "unused", "de_test", mapDir, 0.35, nil); note != "" {
@@ -125,8 +125,8 @@ func TestRedrawMapTilesSwapsOnSuccess(t *testing.T) {
 	if _, ok := files[filepath.Join(tilesOldDir)]; ok {
 		t.Error("the old tiles are left behind")
 	}
-	if files["radar.png"] != "pack" {
-		t.Errorf("the pack's radar.png changed: %q", files["radar.png"])
+	if files["logo.svg"] != "pack" {
+		t.Errorf("the pack's logo.svg changed: %q", files["logo.svg"])
 	}
 }
 
