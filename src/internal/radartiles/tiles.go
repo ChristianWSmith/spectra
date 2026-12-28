@@ -117,6 +117,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 	}
 	lv := &Level{In: in, W: w, H: h2, S: sc}
 	q := lv.Shoot(full, decideK, nil)
+	sc.ReleaseView() // the whole-map setups are not kept: every block builds its own
 	s := in.Scale
 	dec := Decide(q, pc, things, gaps, s/decideK, decideK)
 	seen := groundColours(q)
@@ -182,6 +183,7 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	defer m.Level.S.ReleaseView()
 	k := m.Scale / upp
 	N := int(math.Ceil(1024*k/TileSize)) * TileSize
 	mg := int(math.Ceil(Margin/upp/8)) * 8
