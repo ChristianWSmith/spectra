@@ -27,8 +27,13 @@ type Scratch struct {
 	z, ao, wall, dg, wbg []float32
 	none                 []bool
 	blurTmp, blurRows    []float32
-	cl, cov, cc, ca, mid []float32
+	cl, cov, cc, ca      []float32 // cl, cov: one source row of Shrink; cc, ca: one band of output rows
+	mid, midCov          []float32 // the horizontal pass of the source rows of one band
 }
+
+// shrinkBand is the number of output rows Shrink makes at a time, so the float copies of the picture
+// never exist whole.
+const shrinkBand = 32
 
 // fitF returns s with length n, reusing its memory when it has room.
 func fitF(s []float32, n int) []float32 {
@@ -127,39 +132,51 @@ func Shrink(rgb []uint8, shown []bool, w, h, dw, dh int, sc *Scratch) []uint8 {
 	if sc == nil {
 		sc = &Scratch{}
 	}
-	sc.cl = fitF(sc.cl, 3*w*h)
-	cl := sc.cl
-	sc.cov = fitF(sc.cov, w*h)
-	cov := sc.cov
-	for i := range cov {
-		cov[i] = 0
-		if shown[i] {
-			cov[i] = 255
-		}
-		for c := 0; c < 3; c++ {
-			cl[3*i+c] = 0
-			if shown[i] {
-				cl[3*i+c] = float32(rgb[3*i+c])
-			}
-		}
-	}
-	sc.mid = fitF(sc.mid, dw*h*3) // the horizontal pass of the 3 channel picture, the largest
-	sc.cc = raster.AreaResizeWith(cl, w, h, 3, dw, dh, sc.cc, sc.mid)
-	cc := sc.cc
-	sc.ca = raster.AreaResizeWith(cov, w, h, 1, dw, dh, sc.ca, sc.mid)
-	ca := sc.ca
+	p := raster.NewAreaPlan(w, h, dw, dh)
+	sc.cl = fitF(sc.cl, 3*w)
+	sc.cov = fitF(sc.cov, w)
 	sc.rgba = resize(sc.rgba, 4*dw*dh)
 	out := sc.rgba
-	for i := 0; i < dw*dh; i++ {
-		a := float32(math.RoundToEven(float64(ca[i])))
-		den := math.Max(float64(a), 1)
-		for c := 0; c < 3; c++ {
-			v := float64(cc[3*i+c]) * (255 / den)
-			out[4*i+c] = uint8(math.Max(0, math.Min(math.RoundToEven(v), 255)))
+	for dy0 := 0; dy0 < dh; dy0 += shrinkBand {
+		dy1 := min(dy0+shrinkBand, dh)
+		s0, s1 := p.SourceRows(dy0, dy1)
+		sc.mid = fitF(sc.mid, (s1-s0)*dw*3)
+		sc.midCov = fitF(sc.midCov, (s1-s0)*dw)
+		for y := s0; y < s1; y++ {
+			shrinkRow(rgb, shown, w, y, sc.cl, sc.cov)
+			p.HorizontalRow(sc.cl, 3, sc.mid[(y-s0)*dw*3:(y-s0+1)*dw*3])
+			p.HorizontalRow(sc.cov, 1, sc.midCov[(y-s0)*dw:(y-s0+1)*dw])
 		}
-		out[4*i+3] = uint8(a)
+		sc.cc = fitF(sc.cc, (dy1-dy0)*dw*3)
+		sc.ca = fitF(sc.ca, (dy1-dy0)*dw)
+		p.VerticalBand(sc.mid, s0, dy0, dy1, 3, sc.cc)
+		p.VerticalBand(sc.midCov, s0, dy0, dy1, 1, sc.ca)
+		cc, ca := sc.cc, sc.ca
+		for i := 0; i < (dy1-dy0)*dw; i++ {
+			a := float32(math.RoundToEven(float64(ca[i])))
+			den := math.Max(float64(a), 1)
+			o := dy0*dw + i
+			for c := 0; c < 3; c++ {
+				v := float64(cc[3*i+c]) * (255 / den)
+				out[4*o+c] = uint8(math.Max(0, math.Min(math.RoundToEven(v), 255)))
+			}
+			out[4*o+3] = uint8(a)
+		}
 	}
 	return out
+}
+
+// shrinkRow fills the colour (3 per pixel) and the coverage (0 or 255) of source row y of Shrink.
+func shrinkRow(rgb []uint8, shown []bool, w, y int, cl, cov []float32) {
+	for x := 0; x < w; x++ {
+		i := y*w + x
+		cov[x] = 0
+		cl[3*x], cl[3*x+1], cl[3*x+2] = 0, 0, 0
+		if shown[i] {
+			cov[x] = 255
+			cl[3*x], cl[3*x+1], cl[3*x+2] = float32(rgb[3*i]), float32(rgb[3*i+1]), float32(rgb[3*i+2])
+		}
+	}
 }
 
 // Half halves an RGBA picture (w x h, even sides) and returns RGBA: colour weighted by alpha, averaged,
