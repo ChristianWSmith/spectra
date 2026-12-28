@@ -63,6 +63,7 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	for i := 0; i < W*H; i++ {
 		sh.RGB[3*i], sh.RGB[3*i+1], sh.RGB[3*i+2] = f.RGBA[4*i], f.RGBA[4*i+1], f.RGBA[4*i+2]
 	}
+	f.RGBA = nil // the copy is all that is needed of it
 	// the cell of every pixel, nearest neighbour, as cut.py samples the grid
 	base := make([]float32, W*H)
 	sh.Dist = make([]float32, W*H)
@@ -90,24 +91,26 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	for i := range sh.Over {
 		sh.Over[i] = sh.Z[i] - base[i]
 	}
-	// walls: the cut's tall weight, sampled at the pixel centres (remap, replicate edge)
-	mx := make([]float32, W*H)
-	my := make([]float32, W*H)
+	// walls: the cut's tall weight, sampled at the pixel centres (remap, replicate edge). The x of
+	// the centres is the same on every row and the y is one per row, so the remap is done row by row.
+	mxRow := make([]float32, W)
+	for x := range mxRow {
+		mxRow[x] = float32((x0+(float64(x)+.5)*upp-l.W.X0)/Cell - .5)
+	}
+	tallGrid := raster.Grid[float32]{W: n, H: n, Pix: l.H.Tall}
+	var tall []float32
+	sh.Inside = make([]bool, W*H)
 	for y := 0; y < H; y++ {
 		cy := float32((y1-(float64(y)+.5)*upp-l.W.Y0)/Cell - .5)
+		tall = raster.RemapRow(tallGrid, mxRow, cy, tall)
 		for x := 0; x < W; x++ {
-			mx[y*W+x] = float32((x0+(float64(x)+.5)*upp-l.W.X0)/Cell - .5)
-			my[y*W+x] = cy
+			i := y*W + x
+			noSurface := sh.NZ[i] < 0 || sh.ID[i] < 0
+			low := sh.Over[i] < Step
+			wall := tall[x] > .5 && low
+			room := low && sh.Dist[i] > Around
+			sh.Inside[i] = wall || (sh.Dist[i] > 0 && (noSurface || room))
 		}
-	}
-	tall := raster.Remap(raster.Grid[float32]{W: n, H: n, Pix: l.H.Tall}, mx, my, W, H, nil)
-	sh.Inside = make([]bool, W*H)
-	for i := range sh.Inside {
-		noSurface := sh.NZ[i] < 0 || sh.ID[i] < 0
-		low := sh.Over[i] < Step
-		wall := tall[i] > .5 && low
-		room := low && sh.Dist[i] > Around
-		sh.Inside[i] = wall || (sh.Dist[i] > 0 && (noSurface || room))
 	}
 	onFloor := make([]bool, W*H)
 	for i, d := range sh.Dist {
@@ -124,6 +127,26 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 	if !anyTrue(hole) {
 		return
 	}
+	got, sw := groundBlur(sh, ground)
+	const f = 8
+	sh8 := sh.H / f
+	for i, hl := range hole {
+		if !hl {
+			continue
+		}
+		y, x := i/sh.W, i%sh.W
+		g := min(y/f, sh8-1)*sw + min(x/f, sw-1)
+		for k := 0; k < 3; k++ {
+			// numpy assignment into uint8 truncates, it does not round
+			sh.RGB[3*i+k] = uint8(min(max(got[k][g], 0), 255))
+		}
+		sh.Z[i], sh.NZ[i] = floor[i], 1
+	}
+}
+
+// groundBlur is the colour of the ground at 1/8 of the picture (sw px wide, sh.H/8 high): the
+// blurred colours of the ground pixels, nearest ground counting most. It reads sh and writes nothing.
+func groundBlur(sh *Shot, ground []bool) (got [3][]float32, sw int) {
 	const f = 8
 	sw, sh8 := sh.W/f, sh.H/f
 	gf := make([]float32, sh.W*sh.H)
@@ -150,7 +173,6 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 	}
 	small := sw * sh8
 	done := make([]float32, small)
-	var got [3][]float32
 	for k := range got {
 		got[k] = make([]float32, small)
 	}
@@ -176,18 +198,7 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 			got[k][i] /= d
 		}
 	}
-	for i, hl := range hole {
-		if !hl {
-			continue
-		}
-		y, x := i/sh.W, i%sh.W
-		g := min(y/f, sh8-1)*sw + min(x/f, sw-1)
-		for k := 0; k < 3; k++ {
-			// numpy assignment into uint8 truncates, it does not round
-			sh.RGB[3*i+k] = uint8(min(max(got[k][g], 0), 255))
-		}
-		sh.Z[i], sh.NZ[i] = floor[i], 1
-	}
+	return got, sw
 }
 
 func anyTrue(a []bool) bool {

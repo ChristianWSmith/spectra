@@ -267,26 +267,28 @@ var CutRGB = [3]uint8{30, 33, 38}
 func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *Edge {
 	W, H := sh.W, sh.H
 	soft := raster.GaussianBlur(raster.Grid[float32]{W: d.W, H: d.H, Pix: boolFloat(d.Keep)}, 1.0, raster.Grid[float32]{})
-	mx := make([]float32, W*H)
-	my := make([]float32, W*H)
-	for y := 0; y < H; y++ {
-		for x := 0; x < W; x++ {
-			mx[y*W+x] = float32((box.X+(float64(x)+.5)/k)*d.K - .5)
-			my[y*W+x] = float32((box.Y+(float64(y)+.5)/k)*d.K - .5)
-		}
+	// the soft mask sampled per row (the x of every px is the same on every row, the y is one per row)
+	mxRow := make([]float32, W)
+	for x := range mxRow {
+		mxRow[x] = float32((box.X+(float64(x)+.5)/k)*d.K - .5)
 	}
-	a := raster.Remap(soft, mx, my, W, H, nil)
-	out := make([]bool, W*H)
 	C := pieceOf(sh, pc)
 	thingTab := withFalse(d.Things)
 	useTab := withFalse(d.Use)
 	thing := andAll(lookupInt(sh.ID), lookup(thingTab, C))
-	for i := range a {
-		on := a[i] > .5 || sh.Dist[i] == 0
-		if thing[i] {
-			on = useTab[C[i]]
+	out := make([]bool, W*H)
+	var a []float32
+	for y := 0; y < H; y++ {
+		my := float32((box.Y+(float64(y)+.5)/k)*d.K - .5)
+		a = raster.RemapRow(soft, mxRow, my, a)
+		for x := 0; x < W; x++ {
+			i := y*W + x
+			on := a[x] > .5 || sh.Dist[i] == 0
+			if thing[i] {
+				on = useTab[C[i]]
+			}
+			out[i] = !on || sh.Inside[i]
 		}
-		out[i] = !on || sh.Inside[i]
 	}
 	shown := make([]bool, W*H)
 	for i := range shown {
