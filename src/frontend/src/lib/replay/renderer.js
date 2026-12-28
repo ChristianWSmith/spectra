@@ -29,10 +29,11 @@
 // exactly one panel at offset 0 — the pre-layers geometry, unchanged.
 // Each panel draws its layer's map from the layer's tile set when the map has one
 // (setPack's layerTiles; radartiles.js, the same reader the zones and heatmaps use).
-// A layer without tiles has no picture: its frame is a plain backdrop (no grid). Tile edges are placed from the
-// panel's exact camera rect, so the map and the entities share one frame. A video
-// export calls prepareFrame(tick) first: the camera of the frame is stamped once, and
-// the frame draws only the tiles its tilesReady wait decoded (radarTilesExact).
+// A layer without tiles has no picture: its frame is a plain backdrop (no grid). The map is one
+// picture per level (radartiles.js) drawn at the panel's exact camera rect, with no rounding, so
+// the map and the entities share one frame. A video export calls prepareFrame(tick) first: the
+// camera of the frame is stamped once, and the frame draws only the level its tilesReady wait
+// assembled (radarTilesExact).
 // Elevation indicators (CS2's ⊥/T marks) draw behind their entity when
 // the pack's learned floors (elevation.js elevationAt, fed by setElevation)
 // say the entity stands at the top or bottom of a stacked spot. No data,
@@ -1544,7 +1545,7 @@ export function createRenderer(
   // Export-only radar knobs (exportHost.js exportRendererKnobOptions), all off
   // by default: an opaque colour under the radar (radarBackdrop), unrounded
   // device edges (radarRound), forced 'high' resampling (radarResample), and exact
-  // tile draws (radarTilesExact: a frame never shows a coarser tile, see radartiles.js).
+  // tile draws (radarTilesExact: a frame draws only the level it waited for, see radartiles.js).
   let dpr = 1;
   let cssW = 0;
   let cssH = 0;
@@ -3258,10 +3259,10 @@ export function createRenderer(
     ctx.imageSmoothingQuality = policy; // the state a radar pass leaves when no panel draws
     for (const p of panels) {
       if (p.tiles && isCurrentSet(p.tiles)) {
-        // A tile panel draws from its tiles in DEVICE px (drawTiles rounds the map's origin
-        // from the exact rect, tileRect, and lays a rigid tile grid from it), so the context's dpr transform is dropped for the
-        // pass. Tiles still loading show a coarser decoded tile, or nothing; an exact draw
-        // (a video export frame) never shows a coarser tile.
+        // A tile panel draws its level picture in DEVICE px at the exact rect (tileRect, unrounded),
+        // so the context's dpr transform is dropped for the pass. A level still loading shows the
+        // best complete level, or nothing; an exact draw (a video export frame) draws only the
+        // level it waited for.
         const view = tileView(panelTileParams(p, tileRect(p, s)));
         if (!view) continue;
         ctx.save();
@@ -3280,9 +3281,8 @@ export function createRenderer(
     return true;
   }
 
-  // tileRect — tile panel p's EXACT device rect at scale s (unrounded: the tile reader
-  // rounds its origin and the tile grid itself, so the tiles sit within one device px
-  // of where the camera maps the image, as the entities are placed).
+  // tileRect — tile panel p's EXACT device rect at scale s (unrounded: the picture is drawn
+  // at its fractional place, so the map and the entities share one camera).
   function tileRect(p, s) {
     return radarDeviceRect(p, { cssW, cssH, cx: cam.cx, cy: cam.cy, s, dpr, round: false });
   }
@@ -6515,10 +6515,10 @@ export function createRenderer(
     return { tilesReady: fresh ? fresh.then(frameTilesReady) : frameTilesReady() };
   }
 
-  // frameTilesReady — resolves once every visible tile of every tile panel, at the
-  // camera as it stands, is decoded or has failed for good (exactTilesReady retries a
-  // failed tile and pins its stand-in meanwhile). Resolves to { failed }: how many tiles
-  // of the frame failed for good, so the export can say its frame has less sharp areas.
+  // frameTilesReady — resolves once the level every tile panel needs at the camera as it
+  // stands is assembled, or has failed for good (exactTilesReady retries a failed tile and
+  // draws the next coarser level then). Resolves to { failed }: how many tiles of the frame
+  // failed for good, so the export can say its frame has less sharp areas.
   function frameTilesReady() {
     const s = cam.fit * cam.zoom;
     const waits = [];
