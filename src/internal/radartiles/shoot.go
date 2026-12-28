@@ -53,7 +53,6 @@ type Level struct {
 // the next. A Work is used by one caller at a time.
 type Work struct {
 	frame, top orthodraw.Frame
-	rgb        []uint8
 	base, dist []float32
 	over       []float32
 	hole       []bool
@@ -114,11 +113,13 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	f := &wk.frame
 	l.S.Render(orthodraw.View{X0: x0, Y1: y1, Upp: upp, W: W, H: H},
 		&orthodraw.Cut{H: l.H.Cut, GW: n, GH: n, GX: l.W.X0, GY: l.W.Y0, Cell: Cell}, f)
-	wk.rgb = fit(wk.rgb, 3*W*H)
-	sh := &Shot{W: W, H: H, RGB: wk.rgb, Z: f.Z, NZ: f.NZ, ID: f.ID, work: wk}
+	// the colours, 3 bytes a pixel, packed in place into the frame's RGBA array: pixel i reads bytes
+	// 4i..4i+2 and writes 3i..3i+2, which no earlier pixel has written, so no second array is needed
+	rgba := f.RGBA
 	for i := 0; i < W*H; i++ {
-		sh.RGB[3*i], sh.RGB[3*i+1], sh.RGB[3*i+2] = f.RGBA[4*i], f.RGBA[4*i+1], f.RGBA[4*i+2]
+		rgba[3*i], rgba[3*i+1], rgba[3*i+2] = rgba[4*i], rgba[4*i+1], rgba[4*i+2]
 	}
+	sh := &Shot{W: W, H: H, RGB: rgba[:3*W*H], Z: f.Z, NZ: f.NZ, ID: f.ID, work: wk}
 	// the cell of every pixel, nearest neighbour, as cut.py samples the grid
 	wk.base = fit(wk.base, W*H)
 	base := wk.base
@@ -278,6 +279,8 @@ func groundBlur(sh *Shot, ground []bool, wk *Work) (got [3][]float32, sw int) {
 			got[k][i] /= d
 		}
 	}
+	// the two full size buffers are not used past this point: they live in wk, so let them go now
+	wk.gray, wk.gsrc = nil, nil
 	return got, sw
 }
 
