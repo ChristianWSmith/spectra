@@ -9,13 +9,13 @@ import (
 )
 
 // TestMapTileDetailPrefReadsTheExportKeys pins the reader beside the other prefs: a stored key is the
-// detail, and an unset, unknown or non-string value reads as the default (radar, the game's own image).
+// resolution, and an unset, unknown, non-string or old "radar" value reads as the default (fhd).
 func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 	kvs := kvstore.New()
-	if got := mapTileDetailPref(kvs); got != "radar" {
-		t.Errorf("unset = %q, want radar", got)
+	if got := mapTileDetailPref(kvs); got != "fhd" {
+		t.Errorf("unset = %q, want fhd", got)
 	}
-	for _, key := range []string{"radar", "fhd", "qhd", "uhd4k", "uhd8k"} {
+	for _, key := range []string{"fhd", "qhd", "uhd4k", "uhd8k"} {
 		if err := kvs.Set(prefsMapTileDetailKey, key); err != nil {
 			t.Fatal(err)
 		}
@@ -23,12 +23,12 @@ func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 			t.Errorf("stored %q reads %q", key, got)
 		}
 	}
-	for _, junk := range []any{"480p", "1080p", "", 3, true} {
+	for _, junk := range []any{"480p", "1080p", "", "radar", 3, true} {
 		if err := kvs.Set(prefsMapTileDetailKey, junk); err != nil {
 			t.Fatal(err)
 		}
-		if got := mapTileDetailPref(kvs); got != "radar" {
-			t.Errorf("stored %v reads %q, want radar", junk, got)
+		if got := mapTileDetailPref(kvs); got != "fhd" {
+			t.Errorf("stored %v reads %q, want fhd", junk, got)
 		}
 	}
 }
@@ -51,22 +51,18 @@ func TestSetTileDetailStoresTheNormalizedKey(t *testing.T) {
 	}
 }
 
-// TestDetailFlagParsesForExtract pins the -detail flag: it takes an export key with -extract, and
-// without it the flag is empty (the stored setting applies).
-func TestDetailFlagParsesForExtract(t *testing.T) {
-	opts, err := parseCLIArgs([]string{"-extract", "-detail", "uhd4k"})
+// TestRenderFlagsParse pins the developer command: -render takes the maps and -detail the resolution, and
+// -detail is no longer a flag of the read.
+func TestRenderFlagsParse(t *testing.T) {
+	opts, err := parseCLIArgs([]string{"-render", "de_dust2,de_nuke", "-detail", "uhd4k"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !opts.doExtract || opts.detail != "uhd4k" {
-		t.Errorf("parsed extract=%v detail=%q, want true uhd4k", opts.doExtract, opts.detail)
+	if opts.render != "de_dust2,de_nuke" || opts.detail != "uhd4k" {
+		t.Errorf("parsed render=%q detail=%q", opts.render, opts.detail)
 	}
-	plain, err := parseCLIArgs([]string{"-extract"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plain.detail != "" {
-		t.Errorf("detail without the flag = %q, want empty", plain.detail)
+	if _, err := parseCLIArgs([]string{"-extract", "-detail", "uhd4k"}); err == nil {
+		t.Error("-detail was accepted with -extract")
 	}
 }
 

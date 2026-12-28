@@ -27,13 +27,15 @@ at the end of the section.
 - **Elevation-zone pipeline: RETIRED (2026-12-07).** The zone-box notes below (`elevzone`, `navmesh` zones, `marchzones`, `elevation_regions`) describe a removed pipeline; keep their game facts (step, crouch, jump and walkability numbers), not their method. The method now: a **floor map** (`internal/floors`) — standable heights on the 16-unit lattice (crouch clearance at 54 units over the 18-unit step band), joined into floors by walking (4-neighbour columns, |dz| <= 18, clear midpoint probe), then floors confirmed by where players stood (`internal/floorlearn`) and served as elevation columns.
 
 - **Radar/overview assets in a CS2 install** — where the transform
-  constants live for extraction. Spectra reads the game's radar images
-  again: the default map tiles (`map_tile_detail` = `radar`) are the
-  radar textures `panorama/images/overheadmaps/<map>_radar_psd.vtex_c`
-  (the default section) and `<map>_<section>_radar_psd.vtex_c` (the
-  other floors) from `game/csgo/pak01_dir.vpk`, upscaled with Lanczos-3
-  to the fhd detail. Drawing the map from its geometry (fhd, qhd,
-  uhd4k, uhd8k) is an opt-in. The overview square below is the frame.
+  constants live for extraction. Spectra reads the game's radar images:
+  every map's tiles are the radar textures
+  `panorama/images/overheadmaps/<map>_radar_psd.vtex_c` (the default
+  section) and `<map>_<section>_radar_psd.vtex_c` (the other floors) from
+  `game/csgo/pak01_dir.vpk`, upscaled with Lanczos-3 to the fhd detail.
+  A high-res render draws the map from its geometry at fhd, qhd, uhd4k or
+  uhd8k (the CS2 data dialog, per map); the app shows it when the setting
+  "use high-res radar when available" is on (the default). The overview
+  square below is the frame.
   Inside `game/csgo/pak01_dir.vpk`, the overview txt is at
   `resource/overviews/<map>.txt`. Transform constants + spawn/site fractions in
   plain-text `resource/overviews/<map>.txt` (23 entries; keys:

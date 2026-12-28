@@ -6,7 +6,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -173,16 +172,6 @@ type extractConfig struct {
 	mapSet []string
 	// mapEvent, when non-nil, receives each map job's events (WithMapEvents).
 	mapEvent func(MapEvent)
-	// tileUpp is the detail the tiles are drawn at, in game units per px (WithTileDetail); 0 is the
-	// game's radar image (TileDetailRadar), which is also the default.
-	tileUpp float64
-}
-
-// WithTileDetail makes every map's tiles at the detail key: a drawn detail (one of the tileDetails keys)
-// draws the map, TileDetailRadar copies the game's radar image upscaled. An unknown key reads as
-// TileDetailDefault. The detail moves the tiles' weight in the progress too.
-func WithTileDetail(key string) ExtractOption {
-	return func(c *extractConfig) { c.tileUpp = TileDetailUpp(key) }
 }
 
 // WithRememberedMaps names the maps the user already has extracted. They join
@@ -230,33 +219,33 @@ const (
 	mapPartPack     = 1   // the radar pack (extractOne)
 	mapPartGeometry = 4   // the render geometry, world, models and props (ExtractRenderGeometry)
 	mapPartFloors   = 1   // the floor map built from the geometry (writeFloorArtifact)
-	mapPartTiles    = 315 // the radar tiles of every section at the finest detail (0.35), planning and drawing
+	mapPartTiles    = 315 // a render's tiles of every section at the finest detail (0.35), planning and drawing
 )
 
 // tilePlanWeight is the planning of a map's tiles in wall seconds: it takes about the same time whatever
 // the detail, so it is not scaled.
 const tilePlanWeight = 45
 
-// TileWeights are a map's tile shares at upp game units per px: the planning (tilePlanWeight) and the
+// TileWeights are a render's tile shares at upp game units per px: the planning (tilePlanWeight) and the
 // drawing. The drawing grows with the pixels, the square of 1/upp, from the finest detail's drawing
-// (mapPartTiles minus the planning). An unknown upp (<= 0) reads as the default detail.
+// (mapPartTiles minus the planning). The read's radar tiles have no weight of their own: see TileWeight.
 func TileWeights(upp float64) (plan, draw int) {
-	if upp <= 0 {
-		// the game's radar image: no planning, the upscaling is the whole of the tiles
-		return 0, radarTileWeight
-	}
 	scale := tileUppFinest / upp
 	return tilePlanWeight, int(math.Round(float64(mapPartTiles-tilePlanWeight) * scale * scale))
 }
 
-// TileWeight is a map's whole tile share at upp: its planning plus its drawing (TileWeights).
+// TileWeight is a map's whole tile share: the read's radar tiles (upp 0) are the upscaling and the
+// writing, radarTileWeight; a render at upp is its planning plus its drawing (TileWeights).
 func TileWeight(upp float64) int {
+	if upp <= 0 {
+		return radarTileWeight
+	}
 	plan, draw := TileWeights(upp)
 	return plan + draw
 }
 
-// radarTileWeight is the tiles' share of a map drawn from the game's radar image (TileDetailRadar): the
-// upscaling and the writing, which take a few seconds a map.
+// radarTileWeight is the tiles' share of a map read from the game's radar image: the upscaling and the
+// writing, which take a few seconds a map.
 const radarTileWeight = 40
 
 // tileUppFinest is the finest detail's game units per px (the 8K key), the reference of TileWeights.
@@ -410,7 +399,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	partTotal := 0
 	for _, job := range jobs {
 		if job.pack {
-			partTotal += mapPartPack + TileWeight(cfg.tileUpp)
+			partTotal += mapPartPack + radarTileWeight
 		}
 		if job.geometry {
 			partTotal += mapPartGeometry + mapPartFloors
@@ -440,7 +429,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		if job.pack {
 			parts = append(parts, MapPartTiles)
 		}
-		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts, TileUpp: cfg.tileUpp})
+		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts})
 	}
 	partDone := 0
 	var tickPart func(weight int)
@@ -508,7 +497,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		// by doneGrowing); the release is deferred so a panic gives both back.
 		// Plain blocking acquire: extraction has no cancellation. nil budget
 		// (no WithBudget) = no-op, unchanged.
-		heavy, release := cfg.takeMapToken(job.mapName)
+		release := cfg.takeMapToken(job.mapName)
 		func() {
 			defer release()
 			if job.pack {
@@ -548,17 +537,13 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				}
 				tickPart(mapPartFloors)
 			}
-			// A job with no tiles to draw reports its growth here, after its geometry and floors.
-			if !job.pack || packErr[i] != nil {
-				doneGrowing(heavy)
-			}
 			if job.pack {
 				// The tiles come last: the geometry and the floor build above have released their
 				// memory by now. They are drawn under this job's token into the staged pack, and a
 				// failure there only leaves the pack without tiles (its note).
 				// context.Background: the job list has no context and an extraction cannot be cancelled today.
 				ticked := 0
-				tilesW := TileWeight(cfg.tileUpp)
+				tilesW := radarTileWeight
 				progress := func(frac float64) {
 					if t := int(float64(tilesW) * frac); t > ticked {
 						tickPart(t - ticked)
@@ -569,12 +554,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 					ctx := withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
 						emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: stage, Fraction: frac, Done: done, Total: total})
 					})
-					// The last section's first drawn block ends the job's growth (see writeMapTiles).
-					ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
-					if cfg.drawsTiles() {
-						emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPlanning})
-					}
-					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), cfg.tileUpp, progress); note != "" {
+					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
 						packNotes[i] = append(packNotes[i], note)
 					}
 				}
@@ -715,41 +695,15 @@ func runJobs(workers, n int, fn func(i int)) {
 // so concurrent test goroutines never race on the variable.
 var extractJobHook func(mapName string)
 
-// HeavyKindMapDrawing is the kind of a map job's memory growth: the map's
-// planning and drawing of radar tiles (budget.Heavy, measured per kind).
-const HeavyKindMapDrawing = "map-drawing"
-
-// drawsTiles reports whether the run draws the maps' tiles from their geometry (a drawn detail) rather
-// than copying the game's radar image (TileDetailRadar).
-func (c *extractConfig) drawsTiles() bool {
-	return c.tileUpp > 0
-}
-
-// takeMapToken takes the work token of a map job and returns the heavy token of the job (nil when the
-// job does not draw) and the func that gives the token back. A drawing job takes the heavy token: its
-// memory growth is serialized (budget.Heavy). A radar job takes an ordinary token, like the other jobs,
-// so the maps run side by side. A nil budget takes nothing.
-func (c *extractConfig) takeMapToken(name string) (*budget.Heavy, func()) {
-	if c.drawsTiles() {
-		h := c.budget.AcquireHeavyNamed(HeavyKindMapDrawing, name)
-		return h, h.Release
-	}
+// takeMapToken takes the ordinary work token of a map job and returns the func that gives it back. A read's
+// map job is radar work (the game's radar images, upscaled), so it takes an ordinary token like the other
+// jobs and the maps run side by side. A nil budget takes nothing.
+func (c *extractConfig) takeMapToken(name string) func() {
 	if c.budget == nil {
-		return nil, func() {}
+		return func() {}
 	}
 	c.budget.Acquire()
-	return nil, c.budget.Release
-}
-
-// doneGrowing is the ONE place a map job reports that its growth is done.
-// The memory the job freed is returned to the OS first, so it shows as
-// free to the next start check. A nil heavy (unbudgeted) reports nothing.
-func doneGrowing(h *budget.Heavy) {
-	if h == nil {
-		return
-	}
-	debug.FreeOSMemory()
-	h.DoneGrowing()
+	return c.budget.Release
 }
 
 // acquireSharedToken takes the machine-wide SHARED work token that the

@@ -387,21 +387,16 @@ func (s *MapPackService) ExtractAll(cs2Dir string) ExtractAllOutcome {
 	return s.extractAll(cs2Dir, s.app)
 }
 
-// LowMemoryWarning answers whether a user-started read should ask first: maps
-// are among the read's work AND a map job would be held by free memory right
-// now (the budget's own start rule, budget.MemoryShort). The dialog asks only
-// when this is true, before anything starts; automatic starts never ask.
+// LowMemoryWarning answers whether a high-res render should ask first: a render is heavy work, and a
+// render job would be held by free memory right now (the budget's own start rule, budget.MemoryShort).
+// The dialog asks only when this is true, before the render starts. A read draws nothing and never asks.
 func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
 	if cs2Dir == "" {
 		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 		cs2Dir = mappack.FindCS2(manual)
 	}
-	if !mappack.TileDetailDrawn(s.TileDetail()) {
-		return false // the game's radar images are copied, not drawn: no heavy work to ask about
-	}
-	on, off := savedMapDeltas(s.kvs)
-	if len(mapSelectionFor(cs2Dir, on, off).Selected) == 0 {
-		return false
+	if cs2Dir == "" {
+		return false // no install, no render to ask about
 	}
 	return s.budget.MemoryShort(mappack.HeavyKindMapDrawing)
 }
@@ -463,7 +458,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		if steps := s.extractSteps; steps != nil {
 			rep = steps(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		} else {
-			rep = runCS2Extraction(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent, mappack.WithTileDetail(mapTileDetailPref(s.kvs)))
+			rep = runCS2Extraction(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		}
 		// The report settles the rows the progress payloads cannot: a step that
 		// failed, a step that ran clean, and a failed install.
@@ -529,17 +524,28 @@ func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
 	return probeMapChoices(s.resolveCS2Dir(cs2Dir), known, s.kvs)
 }
 
-// TileDetail is the detail the map tiles are drawn in (a key of the export resolutions) — the stored
-// choice, read with mapTileDetailPref.
+// TileDetail is the resolution of the next render (a key of the export resolutions: fhd, qhd, uhd4k,
+// uhd8k), the stored choice read with mapTileDetailPref. Unset, unknown and "radar" read as fhd.
 func (s *MapPackService) TileDetail() string {
 	return mapTileDetailPref(s.kvs)
 }
 
-// SetTileDetail stores the detail the map tiles are drawn in. It starts no work and changes no
-// map's completeness: the maps drawn in another detail are redrawn by Redraw maps, which the dialog
-// offers (mappack.TileDetailUpp names the detail). An unknown key is stored as the default.
+// SetTileDetail stores the resolution of the next render. It starts no work and deletes no render.
+// An unknown key is stored as the default.
 func (s *MapPackService) SetTileDetail(key string) error {
 	return s.kvs.Set(prefsMapTileDetailKey, mappack.NormalizeTileDetail(key))
+}
+
+// HighResRadar reports whether the app shows a map's high-res render when one is there (the setting
+// "use high-res radar when available"). Unset is on.
+func (s *MapPackService) HighResRadar() bool {
+	return highResRadarPref(s.kvs)
+}
+
+// SetHighResRadar stores the setting "use high-res radar when available". It deletes nothing and starts
+// no work: the app picks the radar or the render when a map's tiles are asked for.
+func (s *MapPackService) SetHighResRadar(on bool) error {
+	return s.kvs.Set(prefsHighResRadarKey, on)
 }
 
 // SetMapsSelected records whether each named map is selected for future reads.

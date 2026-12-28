@@ -13,40 +13,26 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
-// tileDetails are the detail choices a map is drawn in, by the export resolution keys (the same keys
+// tileDetails are the resolutions a render is drawn in, by the export resolution keys (the same keys
 // the export dialog stores). The value is game units per px at the finest level of the tiles: the
 // smaller, the more detail, the longer the drawing and the more disk space. One setting serves every map.
 var tileDetails = map[string]float64{"fhd": 1.40, "qhd": 1.05, "uhd4k": 0.70, "uhd8k": 0.35}
 
-// TileDetailRadar is the detail of the game's own radar image, upscaled (tileradar.go): no drawing, so
-// it has no units per px (TileDetailUpp is 0) and the tiles say so with their source (radartiles.RadarSource).
-const TileDetailRadar = "radar"
+// TileDetailDefault is the resolution of a render until the user chooses another.
+const TileDetailDefault = "fhd"
 
-// TileDetailDefault is the detail of every map until the user chooses another.
-const TileDetailDefault = TileDetailRadar
-
-// NormalizeTileDetail returns key when it names a detail (TileDetailRadar or a drawn one), else
-// TileDetailDefault (an unknown value reads as the default, like an unknown export resolution does).
+// NormalizeTileDetail returns key when it names a resolution (fhd, qhd, uhd4k, uhd8k), else
+// TileDetailDefault (an unknown or stored "radar" value reads as the default).
 func NormalizeTileDetail(key string) string {
-	if key == TileDetailRadar {
-		return key
-	}
 	if _, ok := tileDetails[key]; ok {
 		return key
 	}
 	return TileDetailDefault
 }
 
-// TileDetailUpp is the game units per px of a detail key: 0 for TileDetailRadar, which is not drawn (and
-// for the default, unknown keys). A detail with 0 units per px is the radar image.
+// TileDetailUpp is the game units per px of a resolution key (unknown keys read as the default).
 func TileDetailUpp(key string) float64 {
 	return tileDetails[NormalizeTileDetail(key)]
-}
-
-// TileDetailDrawn reports whether a detail key draws the map (a drawn detail), as opposed to the game's
-// radar image. Only a drawn map is heavy work: its memory grows while it is drawn.
-func TileDetailDrawn(key string) bool {
-	return TileDetailUpp(key) > 0
 }
 
 // tilesDirName is the tile folder of a pack: <map>/tiles/<section>/<level>/<x>_<y>.webp, and
@@ -77,8 +63,11 @@ type tileSource interface {
 	Close()
 }
 
+// radarUpp is the units per px of the read's tiles: 0 is the game's radar image, copied and upscaled, not drawn.
+const radarUpp = 0
+
 // openTileSource opens a map's tile source from the installed game: the game's radar images when upp is 0
-// (TileDetailRadar), else the map drawn at upp. A variable so tests can run the tile step without an install.
+// (the read), else the map drawn at upp (a render). A variable so tests can run the tile step without an install.
 var openTileSource = func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 	if upp <= 0 {
 		t, err := openImageTiles(ctx, cs2Dir, mapName)
@@ -318,12 +307,11 @@ func navAreas(n *source2.NavMesh) [][][3]float64 {
 	return out
 }
 
-// writeMapTiles draws every section of a map into mapDir/tiles/<section>/, one section after the other,
-// and releases each section's level before the next is decided. The old tile folder is removed first,
-// so no tile of an older set is left behind. progress is told the fraction of the whole map done (0 to
-// 1, never falling). A section that fails stops the step with its name in the error.
-func writeMapTiles(ctx context.Context, src tileSource, mapDir string, upp float64, progress func(frac float64)) error {
-	root := filepath.Join(mapDir, tilesDirName)
+// writeMapTiles draws every section of a map into root/<section>/, one section after the other, and
+// releases each section's level before the next is decided. The old content of root is removed first, so
+// no tile of an older set is left behind. progress is told the fraction of the whole map done (0 to 1,
+// never falling). A section that fails stops the step with its name in the error.
+func writeMapTiles(ctx context.Context, src tileSource, root string, upp float64, progress func(frac float64)) error {
 	if err := os.RemoveAll(root); err != nil {
 		return err
 	}
@@ -384,9 +372,9 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, upp float
 	return nil
 }
 
-// renderMapTiles opens the map's tile source, draws it into mapDir and closes the source. A panic in the
-// radar code is an error of this map, not of the run.
-func renderMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp float64, progress func(frac float64)) (err error) {
+// renderMapTiles opens the map's tile source, draws its sections into root and closes the source. A panic
+// in the drawing code is an error of this map, not of the run.
+func renderMapTiles(ctx context.Context, cs2Dir, mapName, root string, upp float64, progress func(frac float64)) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("tiles: %v", r)
@@ -397,16 +385,16 @@ func renderMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp flo
 		return err
 	}
 	defer src.Close()
-	return writeMapTiles(ctx, src, mapDir, upp, progress)
+	return writeMapTiles(ctx, src, root, upp, progress)
 }
 
-// extractMapTiles makes a map's tiles into its pack directory mapDir (the staged one, so a failed run
+// extractMapTiles makes a map's radar tiles into its pack directory mapDir (the staged one, so a failed run
 // leaves nothing of them). It never fails the pack: a map whose tiles cannot be made keeps the rest of
 // its pack, the tile folder is removed, the reason is written to tilesUnavailableFile, and the returned
 // note (empty on success) names the map and the reason for the run's notes.
-func extractMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, upp float64, progress func(frac float64)) string {
+func extractMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, progress func(frac float64)) string {
 	_ = os.Remove(filepath.Join(mapDir, tilesUnavailableFile))
-	err := renderMapTiles(ctx, cs2Dir, mapName, mapDir, upp, progress)
+	err := renderMapTiles(ctx, cs2Dir, mapName, filepath.Join(mapDir, tilesDirName), radarUpp, progress)
 	if err == nil {
 		return ""
 	}
