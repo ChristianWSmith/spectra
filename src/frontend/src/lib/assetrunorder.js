@@ -42,3 +42,52 @@ export function createRunOrder() {
     },
   };
 }
+
+// createRunPoller({ read, onAnswer, schedule, cancel, interval }) — the page asks Go for the run state
+// itself while a run is active. Wails queues events at idle priority on Linux, and a busy window starves
+// them, so the events alone can miss a whole run; the poll is the backup, the events stay the fast path.
+// One request is in flight at a time: the next one is scheduled after the answer. A failed read is
+// skipped and retried on the next tick. start() and stop() are idempotent; stop() cancels the pending tick.
+export function createRunPoller({
+  read,
+  onAnswer,
+  schedule = (fn, ms) => setTimeout(fn, ms),
+  cancel = (id) => clearTimeout(id),
+  interval = 500,
+}) {
+  let active = false;
+  let inFlight = false;
+  let timer = null;
+  const tick = async () => {
+    timer = null;
+    if (!active) return;
+    inFlight = true;
+    let value;
+    let ok = true;
+    try {
+      value = await read();
+    } catch {
+      ok = false;
+    }
+    inFlight = false;
+    if (ok && active) onAnswer(value);
+    if (active) timer = schedule(tick, interval);
+  };
+  return {
+    start() {
+      if (active) return;
+      active = true;
+      if (!inFlight && timer === null) tick();
+    },
+    stop() {
+      active = false;
+      if (timer !== null) {
+        cancel(timer);
+        timer = null;
+      }
+    },
+    isActive() {
+      return active;
+    },
+  };
+}

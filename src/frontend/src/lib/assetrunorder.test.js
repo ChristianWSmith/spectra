@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createRunOrder, isOlder } from './assetrunorder.js';
+import { createRunOrder, createRunPoller, isOlder } from './assetrunorder.js';
 
 const snap = (run, seq, active, extra = {}) => ({
   run,
@@ -73,4 +73,153 @@ test('null snapshots are ignored', () => {
   const order = createRunOrder();
   assert.equal(order.accept(null), null);
   assert.equal(order.newest(), null);
+});
+
+// createRunPoller: the page's poll of the run state. The timers are injected, so each test fires
+// the scheduled tick itself (the fake timer): no real waiting.
+function fakeTimers() {
+  let nextId = 1;
+  const pending = new Map();
+  return {
+    schedule(fn, ms) {
+      const id = nextId++;
+      pending.set(id, { fn, ms });
+      return id;
+    },
+    cancel(id) {
+      pending.delete(id);
+    },
+    count() {
+      return pending.size;
+    },
+    fireOne() {
+      const [id, { fn }] = pending.entries().next().value;
+      pending.delete(id);
+      return fn();
+    },
+  };
+}
+const flush = () => new Promise((r) => setImmediate(r));
+
+test('the poll reads at once when started, then one read per scheduled tick, at the interval', async () => {
+  const timers = fakeTimers();
+  const reads = [];
+  const answers = [];
+  const poll = createRunPoller({
+    read: async () => {
+      reads.push(1);
+      return reads.length;
+    },
+    onAnswer: (v) => answers.push(v),
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+    interval: 500,
+  });
+  poll.start();
+  await flush();
+  assert.equal(reads.length, 1, 'the first read starts with the poll');
+  assert.deepEqual(answers, [1]);
+  assert.equal(timers.count(), 1, 'the next read is scheduled after the answer');
+  await timers.fireOne();
+  assert.equal(reads.length, 2);
+  poll.stop();
+});
+
+test('one request at a time: a start while a read is in flight starts nothing new', async () => {
+  const timers = fakeTimers();
+  let resolveRead;
+  let reads = 0;
+  const poll = createRunPoller({
+    read: () => {
+      reads += 1;
+      return new Promise((r) => {
+        resolveRead = r;
+      });
+    },
+    onAnswer: () => {},
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+  });
+  poll.start();
+  poll.stop();
+  poll.start();
+  await flush();
+  assert.equal(reads, 1, 'a second read is not sent while the first is in flight');
+  resolveRead('x');
+  await flush();
+  assert.equal(timers.count(), 1, 'the answer schedules exactly one next read');
+  poll.stop();
+});
+
+test('stop cancels the scheduled read and no read follows', async () => {
+  const timers = fakeTimers();
+  let reads = 0;
+  const poll = createRunPoller({
+    read: async () => {
+      reads += 1;
+    },
+    onAnswer: () => {},
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+  });
+  poll.start();
+  await flush();
+  assert.equal(timers.count(), 1);
+  poll.stop();
+  assert.equal(timers.count(), 0, 'the pending tick is cancelled');
+  assert.equal(poll.isActive(), false);
+  assert.equal(reads, 1);
+});
+
+test('no polling while idle: a poll that was never started reads nothing and schedules nothing', async () => {
+  const timers = fakeTimers();
+  let reads = 0;
+  createRunPoller({
+    read: async () => {
+      reads += 1;
+    },
+    onAnswer: () => {},
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+  });
+  await flush();
+  assert.equal(reads, 0);
+  assert.equal(timers.count(), 0);
+});
+
+test('a failed read is skipped, never thrown, and the next read is scheduled anyway', async () => {
+  const timers = fakeTimers();
+  const answers = [];
+  let calls = 0;
+  const poll = createRunPoller({
+    read: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('bridge busy');
+      return 'ok';
+    },
+    onAnswer: (v) => answers.push(v),
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+  });
+  poll.start();
+  await flush();
+  assert.deepEqual(answers, [], 'a failed read gives no answer');
+  assert.equal(timers.count(), 1, 'the retry is scheduled');
+  await timers.fireOne();
+  assert.deepEqual(answers, ['ok']);
+  poll.stop();
+});
+
+test('an answer that stops the poll schedules nothing more', async () => {
+  const timers = fakeTimers();
+  let poll;
+  poll = createRunPoller({
+    read: async () => null,
+    onAnswer: () => poll.stop(),
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+  });
+  poll.start();
+  await flush();
+  assert.equal(timers.count(), 0);
 });

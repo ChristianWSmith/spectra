@@ -261,3 +261,33 @@ test('extractAllAssets: a failed promote is an error, never a success message', 
   assert.equal(out.msg, '');
   assert.match(out.error, /previous data kept/);
 });
+
+// The call's answer carries the run's final snapshot: with no event delivered at all, the list
+// still ends on the rows Go ended (never the stale or empty list), and the dialog's run is closed.
+test('extractAllAssets: with zero run events, the call answer sets the final rows', async () => {
+  bindings.resetCalls();
+  const finalRun = {
+    run: 99,
+    seq: 500,
+    active: false,
+    fraction: 1,
+    items: [
+      { id: 'map:de_dust2', kind: 'map', state: 'done', fraction: 1 },
+      { id: 'icons', kind: 'icons', state: 'failed', error: 'icons: boom' },
+    ],
+  };
+  bindings.handlers.ExtractAll = () => ({ ...fullRun(), run: finalRun });
+
+  const snaps = [];
+  await assets.extractAllAssets({ dir: '', onProgress: (snap) => snaps.push(snap) });
+
+  const live = snaps.filter((s) => s !== null);
+  assert.ok(live.length > 0, 'the page shows the run');
+  const last = live.at(-1);
+  assert.deepEqual(
+    last.items.map((it) => it.state),
+    ['done', 'failed'],
+    'the list ends on the rows Go ended',
+  );
+  assert.equal(snaps.at(-1), null, 'the run ends with a null snapshot');
+});
