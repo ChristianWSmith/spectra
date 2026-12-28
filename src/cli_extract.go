@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
@@ -17,11 +20,15 @@ import (
 // holding pak01_dir.vpk; empty means auto-detect. maps, when non-empty, is this
 // run's map list (-maps); otherwise the saved selection (Settings > Maps)
 // applies. It exits non-zero when the install is missing or any extractor
-// reports an error that leaves an asset absent.
+// reports an error that leaves an asset absent. Ctrl-C (or SIGTERM) cancels the
+// read before anything is promoted: it then changes nothing and exits 1; a
+// second Ctrl-C ends the process at once (cliCancelContext).
 func runExtract(cs2Dir string, maps []string) {
 	if err := data.EnsureDirs(); err != nil {
 		log.Fatal(err)
 	}
+	ctx, stop := cliCancelContext()
+	defer stop()
 	cs2Dir = cs2DirHeadless(cs2Dir)
 	if cs2Dir == "" {
 		fmt.Fprintln(os.Stderr, "extract: Counter-Strike 2 not found (pass -cs2 <dir>)")
@@ -53,7 +60,11 @@ func runExtract(cs2Dir string, maps []string) {
 	b := headlessBudget()
 	// The same steps the app runs (cs2extract.go), in the same order. Its
 	// progress goes to stderr (cliProgress).
-	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil)
+	rep := runCS2Extraction(ctx, cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil)
+	if rep.Cancelled {
+		fmt.Fprintln(os.Stderr, "Cancelled. Nothing was changed.")
+		os.Exit(1)
+	}
 	for _, st := range rep.Steps {
 		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
 		for _, e := range st.Errors {
@@ -83,10 +94,14 @@ func runExtract(cs2Dir string, maps []string) {
 // stored setting), the same function the CS2 data dialog's Render action runs (runMapRenders). It
 // refuses an unknown map (not read yet) or an unknown resolution before anything is drawn, prints the
 // low-memory warning when a render would be held by free memory, and exits non-zero when a map fails.
+// Ctrl-C (or SIGTERM) cancels it: the maps finished before the cancel keep their renders, the map being
+// drawn keeps the render it had, and the command exits 1 (cliCancelContext).
 func runRender(cs2Dir string, maps []string, detail string) {
 	if err := data.EnsureDirs(); err != nil {
 		log.Fatal(err)
 	}
+	ctx, stop := cliCancelContext()
+	defer stop()
 	if len(maps) == 0 {
 		fmt.Fprintln(os.Stderr, "render: no map given (-render de_dust2,de_nuke)")
 		os.Exit(2)
@@ -125,12 +140,30 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	fmt.Printf("render: CS2 install %s\n", cs2Dir)
 	fmt.Printf("render: maps %s at %s\n", strings.Join(maps, " "), detail)
 	// The same function the app's Render action runs (RenderMaps): its GC setting and render root.
-	failed := runMapRenders(cs2Dir, maps, detail, b)
+	failed := runMapRenders(ctx, cs2Dir, maps, detail, b)
+	for _, f := range failed {
+		if f.Cancelled {
+			fmt.Fprintln(os.Stderr, "Cancelled. Maps finished before the cancel keep their renders.")
+			os.Exit(1)
+		}
+	}
 	if len(failed) > 0 {
 		fmt.Fprintf(os.Stderr, "render: %s\n", renderFailureText(failed))
 		os.Exit(1)
 	}
 	fmt.Println("render: all maps rendered")
+}
+
+// cliCancelContext is the command line's cancel signal: the first Ctrl-C or SIGTERM cancels the returned
+// context, and the signal handling is then released, so the next one has the default action and ends the
+// process at once. The caller defers the returned stop. The same pattern as -import (runImport).
+func cliCancelContext() (context.Context, func()) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-ctx.Done()
+		stop() // the next signal ends the process at once
+	}()
+	return ctx, stop
 }
 
 // runExportData writes the extracted CS2 data to path (-export-data): the same function the app's Export

@@ -56,11 +56,14 @@ type Heavy struct {
 	released    bool // the token is back
 }
 
-// AcquireHeavyNamed blocks until a heavy job of kind may start (see the
-// file comment) and returns its Heavy; name (the map) is what the running
-// set reports (SetHeavyNotify) while the job holds its token.
-func (b *Budget) AcquireHeavyNamed(kind, name string) *Heavy {
-	return b.acquireHeavy(kind, name, nil)
+// AcquireHeavyNamedWait is AcquireHeavyNamed that gives the wait up when done fires first: ok is false then, and
+// no token is taken. A nil Budget is unbudgeted: a nil Heavy with ok true. Release on the returned Heavy is nil safe.
+func (b *Budget) AcquireHeavyNamedWait(done <-chan struct{}, kind, name string) (h *Heavy, ok bool) {
+	if b == nil {
+		return nil, true
+	}
+	h = b.acquireHeavy(kind, name, done)
+	return h, h != nil
 }
 
 // acquireHeavy blocks until a heavy job of kind may start (see the

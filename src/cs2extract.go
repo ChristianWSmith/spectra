@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -94,6 +95,10 @@ type extractReport struct {
 	// step that wrote nothing, and a run that never promoted all report
 	// false.
 	GeometryChanged bool
+	// Cancelled is set when the run's context was cancelled before the promote: nothing was promoted, the live
+	// files and the database are as they were, and the staging root is removed. The steps may carry the cancel as
+	// step errors; a caller reports Cancelled first.
+	Cancelled bool
 }
 
 // anyFailed reports whether any step has errors. A run with any failed step
@@ -118,7 +123,7 @@ func (r extractReport) Failed(name string) bool {
 	return false
 }
 
-// runCS2Extraction runs every CS2 extraction step in cs2ExtractOrder against
+// runCS2Extraction runs every CS2 extraction step (ctx: see runCS2ExtractionEnding) in cs2ExtractOrder against
 // the install at cs2Dir and reports each one. cs2Dir must already be resolved
 // by the caller (FindCS2 or the saved path); an empty cs2Dir is not detected
 // here, every step reports cs2NotFound and nothing is written. progress, when
@@ -134,13 +139,19 @@ func (r extractReport) Failed(name string) bool {
 // applied to the database in one transaction. A run with any failed step, or
 // a failed promote, writes nothing to the database and leaves the previous
 // data untouched.
-func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), opts ...mappack.ExtractOption) extractReport {
-	return runCS2ExtractionEnding(cs2Dir, sel, progress, b, st, swap, events, nil, opts...)
+func runCS2Extraction(ctx context.Context, cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), opts ...mappack.ExtractOption) extractReport {
+	return runCS2ExtractionEnding(ctx, cs2Dir, sel, progress, b, st, swap, events, nil, opts...)
 }
 
 // runCS2ExtractionEnding is runCS2Extraction with ended: called with each icons, sounds and weapons step
 // as that step returns (its error in Errors), so the run's row ends at the moment the step really ends.
-func runCS2ExtractionEnding(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), ended func(extractStep), opts ...mappack.ExtractOption) extractReport {
+//
+// ctx is the run's cancel signal. A cancel is honoured only before the promote: the steps stop at their next
+// check (a token wait gives up, a map not yet started is not started), and when ctx is done at the point the
+// commit would begin, the run promotes nothing, writes nothing to the database and reports Cancelled. A cancel
+// that arrives once commitStagedRun has started is not honoured: the commit runs to its end. The app passes a
+// context that is never cancelled.
+func runCS2ExtractionEnding(ctx context.Context, cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), ended func(extractStep), opts ...mappack.ExtractOption) extractReport {
 	defer tuneExtractionGC()()
 	stepEnded := func(s extractStep) {
 		if ended != nil {
@@ -163,6 +174,7 @@ func runCS2ExtractionEnding(cs2Dir string, sel mapSelection, progress func(famil
 	}
 	defer run.end()
 	batch := &extractBatch{assetVersion: mappack.ExtractorVersion}
+	opts = append(opts, mappack.WithContext(ctx))
 	// Each map's geometry hash is taken in its own job, right after its geometry is written (the
 	// map's Finished event, inside the job's token), from the staged files the promote will move
 	// live. The promote then publishes these; the hashing is not left to the end of the read.
@@ -171,15 +183,21 @@ func runCS2ExtractionEnding(cs2Dir string, sel mapSelection, progress func(famil
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
 		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch, events, opts...)
 	rep.Steps = append(rep.Steps, packs, render)
-	icons := stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b))
+	icons := stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b), mappack.WithContext(ctx))
 	stepEnded(icons)
 	rep.Steps = append(rep.Steps, icons)
-	sounds := stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b))
+	sounds := stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b), mappack.WithContext(ctx))
 	stepEnded(sounds)
 	rep.Steps = append(rep.Steps, sounds)
-	weapons := stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch)
+	weapons := stepWeapons(ctx, cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch)
 	stepEnded(weapons)
 	rep.Steps = append(rep.Steps, weapons)
+	// The last point a cancel is honoured: nothing is promoted and the database is not touched.
+	// run.end removes the staging root.
+	if ctx.Err() != nil {
+		rep.Cancelled = true
+		return rep
+	}
 	if rep.anyFailed() {
 		return rep
 	}
@@ -666,14 +684,14 @@ var extractWeaponData = mappack.ExtractWeaponData
 // The step is one unit: progress announces it with (0, 1) before the read and
 // closes it with (1, 1) once the data is read. A failed step reports no closing
 // call and leaves batch without weapon data.
-func stepWeapons(cs2Dir string, progress func(done, total int), b *budget.Budget, batch *extractBatch) extractStep {
+func stepWeapons(ctx context.Context, cs2Dir string, progress func(done, total int), b *budget.Budget, batch *extractBatch) extractStep {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameWeapons)
 	}
 	if progress != nil {
 		progress(0, 1)
 	}
-	wd, err := extractWeaponData(cs2Dir, mappack.WithBudget(b))
+	wd, err := extractWeaponData(cs2Dir, mappack.WithBudget(b), mappack.WithContext(ctx))
 	if err != nil {
 		return extractStep{Name: stepNameWeapons, Errors: []string{err.Error()}}
 	}

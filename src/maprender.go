@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -116,7 +117,8 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 		run.endWait()
 		n := len(maps)
 		run.family(assetFamilyMapPacks, assetStageExtract, 0, n)
-		failed = runMapRenders(cs2Dir, maps, s.TileDetail(), s.budget,
+		// The app's render is never cancelled (no cancel button): its context is Background.
+		failed = runMapRenders(context.Background(), cs2Dir, maps, s.TileDetail(), s.budget,
 			mappack.WithMapEvents(run.mapEvent),
 			mappack.WithPartProgress(func(done, total int) {
 				run.family(assetFamilyMapPacks, assetStagePart, done, total)
@@ -135,10 +137,11 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 // (MapPackService.RenderMaps) and the command line's -render (assetKindRender) take, so their settings cannot
 // drift apart: the extraction garbage collector setting (tuneExtractionGC) and the render root are set
 // here and nowhere else. b is the work-token budget (nil = unbudgeted); opts are the caller's own
-// reporting (events, progress). The caller owns its run, lock, printing and exit codes.
-func runMapRenders(cs2Dir string, maps []string, detail string, b *budget.Budget, opts ...mappack.ExtractOption) []mappack.RenderFailure {
+// reporting (events, progress). ctx is the cancel signal: a cancelled render keeps the maps finished before it
+// and reports the rest as Cancelled. The caller owns its run, lock, printing and exit codes.
+func runMapRenders(ctx context.Context, cs2Dir string, maps []string, detail string, b *budget.Budget, opts ...mappack.ExtractOption) []mappack.RenderFailure {
 	defer tuneExtractionGC()()
-	all := append([]mappack.ExtractOption{mappack.WithBudget(b)}, opts...)
+	all := append([]mappack.ExtractOption{mappack.WithBudget(b), mappack.WithContext(ctx)}, opts...)
 	return mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, mappack.TileDetailUpp(detail), all...)
 }
 

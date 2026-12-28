@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,7 +95,7 @@ func TestNoReadableMapIsAnErrorInPlainWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	sel := mapSelection{Pool: nil, Selected: []string{"de_nuke"}}
-	rep := runCS2Extraction(t.TempDir(), sel, nil, nil, nil, nil, nil)
+	rep := runCS2Extraction(context.Background(), t.TempDir(), sel, nil, nil, nil, nil, nil)
 	if !rep.Failed(stepNameMapPacks) {
 		t.Fatalf("no readable map passed: %+v", rep.Steps)
 	}
@@ -120,7 +121,7 @@ func TestEmptySelectionIsAValidRun(t *testing.T) {
 	}
 	// SelectMaps returns a non-nil empty slice for an empty selection; a nil
 	// Selected would mean the default set, so the test passes the empty slice.
-	rep := runCS2Extraction(t.TempDir(), mapSelection{Selected: []string{}}, nil, nil, nil, nil, nil)
+	rep := runCS2Extraction(context.Background(), t.TempDir(), mapSelection{Selected: []string{}}, nil, nil, nil, nil, nil)
 	if !called {
 		t.Fatal("the map pack step did not run for an empty selection")
 	}

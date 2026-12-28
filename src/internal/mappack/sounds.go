@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
 	"os"
@@ -983,7 +984,10 @@ func ExtractSounds(cs2Dir, outDir string, opts ...ExtractOption) (names []string
 	if cfg.progress != nil {
 		cfg.progress(0, len(soundTableNames))
 	}
-	release := cfg.acquireSharedToken("sounds")
+	release, ok := cfg.acquireSharedToken("sounds")
+	if !ok {
+		return nil, nil, context.Canceled
+	}
 	defer release()
 	pak := resolvePak(cs2Dir)
 	if pak == "" {

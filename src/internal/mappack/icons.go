@@ -2,6 +2,7 @@ package mappack
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/xml"
 	"fmt"
@@ -316,7 +317,10 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	if cfg.progress != nil {
 		cfg.progress(0, len(extractTableNames))
 	}
-	release := cfg.acquireSharedToken("icons")
+	release, ok := cfg.acquireSharedToken("icons")
+	if !ok {
+		return nil, nil, context.Canceled
+	}
 	defer release()
 	pak := resolvePak(cs2Dir)
 	if pak == "" {

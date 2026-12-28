@@ -33,9 +33,9 @@ func TestRunningHeavySetFollowsAcquireAndRelease(t *testing.T) {
 	var n notes
 	b.SetHeavyNotify(n.fn)
 
-	a := b.AcquireHeavyNamed("map-drawing", "de_dust2")
+	a := heavyNamed(b, "map-drawing", "de_dust2")
 	a.DoneGrowing() // one heavy job grows at a time
-	c := b.AcquireHeavyNamed("map-drawing", "de_nuke")
+	c := heavyNamed(b, "map-drawing", "de_nuke")
 	if got := n.last(); !reflect.DeepEqual(got, []string{"de_dust2", "de_nuke"}) {
 		t.Fatalf("after second start notified %v", got)
 	}
@@ -58,7 +58,7 @@ func TestRunningHeavyUnnamedUsesKind(t *testing.T) {
 	b.SetHeadroom(0)
 	var n notes
 	b.SetHeavyNotify(n.fn)
-	h := b.AcquireHeavyNamed("k", "")
+	h := heavyNamed(b, "k", "")
 	if got := n.last(); !reflect.DeepEqual(got, []string{"k"}) {
 		t.Fatalf("unnamed start notified %v, want the kind", got)
 	}
@@ -70,7 +70,7 @@ func TestRunningHeavyNilBudgetAndNilCallback(t *testing.T) {
 	nb.SetHeavyNotify(func([]string) { t.Fatal("nil budget must not notify") })
 	b := New(2)
 	b.SetHeadroom(0)
-	h := b.AcquireHeavyNamed("k", "x")
+	h := heavyNamed(b, "k", "x")
 	h.Release() // no callback set: must not panic
 }
 
@@ -93,7 +93,7 @@ func TestRunningHeavyManyJobsInOrderUnderRace(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			h := b.AcquireHeavyNamed("k", string(rune('a'+i%26)))
+			h := heavyNamed(b, "k", string(rune('a'+i%26)))
 			defer h.Release()
 		}(i)
 	}
@@ -106,4 +106,10 @@ func TestRunningHeavyManyJobsInOrderUnderRace(t *testing.T) {
 	if seen == 0 {
 		t.Fatal("no notice delivered")
 	}
+}
+
+// heavyNamed is the named heavy acquire a test waits for without a cancel: a nil done never fires.
+func heavyNamed(b *Budget, kind, name string) *Heavy {
+	h, _ := b.AcquireHeavyNamedWait(nil, kind, name)
+	return h
 }

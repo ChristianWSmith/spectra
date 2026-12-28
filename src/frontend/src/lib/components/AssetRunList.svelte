@@ -208,9 +208,13 @@
     justify-content: flex-end;
     min-width: 0;
   }
+  /* A running row at 0 shows no percent and no bar (StatusChip), so its chip would be only the border
+     and padding: a squashed pill. The chip keeps the height of a chip with a percent, which is the line
+     box of its text (line-height 1.6 of the chip's own font) plus the 1px border and 1px padding each side. */
   .arl-bar :global(.chip) {
     display: flex;
     width: 100%;
+    min-height: calc(1.6em + 4px);
     justify-content: flex-end;
     box-sizing: border-box;
   }
