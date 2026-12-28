@@ -816,23 +816,38 @@ type bc7Reader struct {
 	err bool
 }
 
+// get returns the next n bits (n is at most 8 for BC7 fields) as a value.
+// The block is read as two little-endian 64-bit words, so a field that
+// crosses the word boundary costs two shifts.
 func (r *bc7Reader) get(n int) uint32 {
 	if n <= 0 || r.pos+n > 128 {
 		r.err = true
 		return 0
 	}
-	// the field is taken a byte at a time: each step moves the bits of one byte that the field has
-	// left, so the loop runs once per byte the field touches, not once per bit
-	var v uint32
-	for got := 0; got < n; {
-		b := r.pos + got
-		take := min(8-b&7, n-got)
-		bits := uint32(r.blk[b>>3]>>(b&7)) & (1<<take - 1)
-		v |= bits << got
-		got += take
+	if n <= 8 {
+		// A field of at most 8 bits starting in byte b ends inside bytes
+		// b and b+1 (or only in byte 15 when b is 15).
+		b := r.pos >> 3
+		var v uint32
+		if b <= 14 {
+			v = uint32(binary.LittleEndian.Uint16(r.blk[b:])) >> (r.pos & 7)
+		} else {
+			v = uint32(r.blk[b]) >> (r.pos & 7)
+		}
+		r.pos += n
+		return v & (1<<n - 1)
+	}
+	var v uint64
+	switch {
+	case r.pos == 0:
+		v = binary.LittleEndian.Uint64(r.blk[0:8])
+	case r.pos < 64:
+		v = binary.LittleEndian.Uint64(r.blk[0:8])>>r.pos | binary.LittleEndian.Uint64(r.blk[8:16])<<(64-r.pos)
+	default:
+		v = binary.LittleEndian.Uint64(r.blk[8:16]) >> (r.pos - 64)
 	}
 	r.pos += n
-	return v
+	return uint32(v & (1<<n - 1))
 }
 
 // decodeBC7 decodes BC7 (format 20) blocks into img.
@@ -843,11 +858,10 @@ func decodeBC7(raw []byte, img *image.NRGBA) error {
 	if len(raw) < want {
 		return fmt.Errorf("vtex: BC7 data %d < %d", len(raw), want)
 	}
-	var blk [16]byte
 	for by := 0; by < bh; by++ {
 		for bx := 0; bx < bw; bx++ {
-			copy(blk[:], raw[(by*bw+bx)*16:])
-			if err := decodeBC7Block(&blk, img, bx*4, by*4, w, h); err != nil {
+			blk := (*[16]byte)(raw[(by*bw+bx)*16:])
+			if err := decodeBC7Block(blk, img, bx*4, by*4, w, h); err != nil {
 				return err
 			}
 		}
@@ -879,7 +893,10 @@ func bc7Interp(e0, e1 uint8, idx, prec int) uint8 {
 	return uint8(((64-w)*int(e0) + w*int(e1) + 32) >> 6)
 }
 
-// decodeBC7Block decodes one 16-byte BC7 block onto img at (x0,y0).
+// decodeBC7Block decodes one 16-byte BC7 block onto img at (x0,y0). The
+// colour and alpha of every index value are worked out once per subset
+// (the palette), and each texel is then a table lookup. Texels outside a
+// picture whose size is not a multiple of 4 are not written.
 func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
 	mode := bits.TrailingZeros8(blk[0])
 	if mode > 7 {
@@ -965,20 +982,14 @@ func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
 	case 3:
 		subset = bc7Part3[pid]
 	}
-	anchor := func(s int) int {
-		if s == 0 {
-			return 0
-		}
-		switch info.subsets {
-		case 2:
-			return int(bc7Anchor2[pid])
-		case 3:
-			if s == 1 {
-				return int(bc7Anchor3a[pid])
-			}
-			return int(bc7Anchor3b[pid])
-		}
-		return 0 // single subset: only anchor is texel 0 (handled above)
+	// anc[s] is subset s's anchor texel; subset 0's is always texel 0.
+	var anc [3]int
+	switch info.subsets {
+	case 2:
+		anc[1] = int(bc7Anchor2[pid])
+	case 3:
+		anc[1] = int(bc7Anchor3a[pid])
+		anc[2] = int(bc7Anchor3b[pid])
 	}
 
 	// Primary index stream (all modes), then secondary (modes 4,5). The
@@ -987,7 +998,7 @@ func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
 	var idx1, idx2 [16]uint8
 	for t := 0; t < 16; t++ {
 		nb := info.indexBits
-		if t == anchor(int(subset[t])) {
+		if t == anc[subset[t]] {
 			nb--
 		}
 		idx1[t] = uint8(br.get(nb))
@@ -1005,32 +1016,63 @@ func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
 		return fmt.Errorf("vtex: BC7 block field layout overruns 128 bits")
 	}
 
+	// Palette[stream][subset][index] holds the four channels of one index
+	// value. Stream 0 is the primary index stream, stream 1 the secondary.
+	// Colour takes the secondary stream when the selector is set (mode 4,
+	// sel 1); alpha takes the secondary stream in modes 4 (sel 0) and 5,
+	// and the primary otherwise.
+	colorStream := 0
+	if info.indexSelBits > 0 && sel == 1 {
+		colorStream = 1
+	}
+	alphaStream := 0
+	if info.index2Bits > 0 && !(info.indexSelBits > 0 && sel == 1) {
+		alphaStream = 1
+	}
+	// Only the alpha channel is taken from a palette when the block has alpha.
+	nch := 3
+	if info.alphaBits > 0 {
+		nch = 4
+	}
+	var pal [2][3][16][4]uint8
+	for st := 0; st < 2; st++ {
+		prec, ns := info.indexBits, info.subsets
+		if st == 1 {
+			if info.index2Bits == 0 {
+				break
+			}
+			prec, ns = info.index2Bits, 1
+		}
+		for s := 0; s < ns; s++ {
+			e0, e1 := ep[2*s], ep[2*s+1]
+			for i := 0; i < 1<<prec; i++ {
+				for ch := 0; ch < nch; ch++ {
+					pal[st][s][i][ch] = bc7Interp(e0[ch], e1[ch], i, prec)
+				}
+			}
+		}
+	}
+
+	// px holds the 16 texels in raster order, four bytes each.
+	var px [64]uint8
 	for t := 0; t < 16; t++ {
-		x, y := x0+t%4, y0+t/4
-		if x >= w || y >= h {
-			continue
+		s := subset[t]
+		ci := idx1[t]
+		if colorStream == 1 {
+			ci = idx2[t]
 		}
-		s := int(subset[t])
-		e0, e1 := ep[2*s], ep[2*s+1]
-		// Color index: the selector (mode 4) routes the secondary
-		// stream to color when set; everyone else uses the primary.
-		ci, cp := int(idx1[t]), info.indexBits
-		if info.indexSelBits > 0 && sel == 1 {
-			ci, cp = int(idx2[t]), info.index2Bits
+		ai := idx1[t]
+		if alphaStream == 1 {
+			ai = idx2[t]
 		}
-		var out [4]uint8
-		for ch := 0; ch < 3; ch++ {
-			out[ch] = bc7Interp(e0[ch], e1[ch], ci, cp)
-		}
-		switch {
-		case info.alphaBits == 0:
+		out := px[4*t : 4*t+4 : 4*t+4]
+		out[0] = pal[colorStream][s][ci][0]
+		out[1] = pal[colorStream][s][ci][1]
+		out[2] = pal[colorStream][s][ci][2]
+		if info.alphaBits == 0 {
 			out[3] = 255
-		case info.index2Bits == 0: // modes 6,7: one combined index
-			out[3] = bc7Interp(e0[3], e1[3], ci, cp)
-		case info.indexSelBits > 0 && sel == 1: // mode 4: alpha takes primary
-			out[3] = bc7Interp(e0[3], e1[3], int(idx1[t]), info.indexBits)
-		default: // modes 4 (sel 0) and 5: alpha takes secondary
-			out[3] = bc7Interp(e0[3], e1[3], int(idx2[t]), info.index2Bits)
+		} else {
+			out[3] = pal[alphaStream][s][ai][3]
 		}
 		// Rotation (modes 4,5) swaps the scalar channel back after
 		// interpolation: 1 = A↔R, 2 = A↔G, 3 = A↔B.
@@ -1042,11 +1084,23 @@ func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
 		case 3:
 			out[2], out[3] = out[3], out[2]
 		}
+	}
+
+	if x0+4 <= w && y0+4 <= h {
+		// Whole block inside the picture: each row is one copy.
+		for r := 0; r < 4; r++ {
+			o := img.PixOffset(x0, y0+r)
+			copy(img.Pix[o:o+16], px[16*r:16*r+16])
+		}
+		return nil
+	}
+	for t := 0; t < 16; t++ {
+		x, y := x0+t%4, y0+t/4
+		if x >= w || y >= h {
+			continue
+		}
 		o := img.PixOffset(x, y)
-		img.Pix[o+0] = out[0]
-		img.Pix[o+1] = out[1]
-		img.Pix[o+2] = out[2]
-		img.Pix[o+3] = out[3]
+		copy(img.Pix[o:o+4], px[4*t:4*t+4])
 	}
 	return nil
 }
