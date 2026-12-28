@@ -385,6 +385,22 @@ func (s *MapPackService) ExtractAll(cs2Dir string) ExtractAllOutcome {
 	return s.extractAll(cs2Dir, s.app)
 }
 
+// LowMemoryWarning answers whether a user-started read should ask first: maps
+// are among the read's work AND a map job would be held by free memory right
+// now (the budget's own start rule, budget.MemoryShort). The dialog asks only
+// when this is true, before anything starts; automatic starts never ask.
+func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
+	if cs2Dir == "" {
+		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
+		cs2Dir = mappack.FindCS2(manual)
+	}
+	on, off := savedMapDeltas(s.kvs)
+	if len(mapSelectionFor(cs2Dir, on, off).Selected) == 0 {
+		return false
+	}
+	return s.budget.MemoryShort(mappack.HeavyKindMapDrawing)
+}
+
 // extractAll is the testable core of ExtractAll: the caller has resolved
 // cs2Dir; app (nil in tests = no emission) feeds the progress emitters.
 func (s *MapPackService) extractAll(cs2Dir string, app *application.App) ExtractAllOutcome {
