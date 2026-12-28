@@ -26,13 +26,15 @@ import (
 // rule exactly as before.
 
 // FirstJobReserve is the DEFAULT reserve of a heavy kind that has no
-// measurement yet (the "First-job reserve" setting overrides it per
-// budget, SetFirstReserve): a general constant, not a value per map. 4 GiB is the highest peak of
-// the whole process over all supported maps at the default map detail, each
-// drawn alone (2026-12-28: 1.8 to 4.0 GiB, the highest on de_train). The top
-// detail (4K) stays under it on the largest maps: de_train 3.9, de_inferno 3.7. It also
-// covers the growth of the ordinary jobs measured that day: a demo import
-// 0.9 to 2.2 GiB, a read of seven maps 1.9, a visibility rebuild 1.6.
+// measurement yet. The "First-job reserve" setting overrides it per
+// budget (SetFirstReserve); this constant is what an unset pref means.
+// It is a general constant, not a value per map. 4 GiB is the highest
+// peak of the whole process over all supported maps at the default map
+// detail, each drawn alone (2026-12-28: 1.8 to 4.0 GiB, the highest on
+// de_train). The top detail (4K) stays under it on the largest maps:
+// de_train 3.9, de_inferno 3.7. It also covers the growth of the ordinary
+// jobs measured that day: a demo import 0.9 to 2.2 GiB, a read of seven
+// maps 1.9, a visibility rebuild 1.6.
 const FirstJobReserve int64 = 4 << 30
 
 // heavySampleEvery is the default cadence of the growth sampling.
