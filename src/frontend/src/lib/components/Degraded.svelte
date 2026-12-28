@@ -35,9 +35,14 @@
 </script>
 
 <section class="degraded" aria-labelledby="degraded-title">
-  <h1 id="degraded-title">{S.library.degradedTitle}</h1>
-  <p>{S.library.degradedBody} {S.library.degradedDamage} {S.library.degradedNothingDeleted}</p>
-  <p>{S.library.degradedResetHow} {S.library.degradedKeepDemos} {S.library.degradedReimport}</p>
+  {#if health.version}
+    <h1 id="degraded-title">{S.library.versionTitle}</h1>
+    <p>{S.library.versionBody} {S.library.versionUpdate}</p>
+  {:else}
+    <h1 id="degraded-title">{S.library.degradedTitle}</h1>
+    <p>{S.library.degradedBody} {S.library.degradedDamage} {S.library.degradedNothingDeleted}</p>
+    <p>{S.library.degradedResetHow} {S.library.degradedKeepDemos} {S.library.degradedReimport}</p>
+  {/if}
 
   {#if resetDone || health.restart}
     <p role="status">{S.library.degradedResetDone}</p>

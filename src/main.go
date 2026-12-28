@@ -238,10 +238,11 @@ func main() {
 		log.Printf("heavy marker: %v", err)
 	}
 	st, err := store.Open(data.DBPath())
-	if errors.Is(err, store.ErrLibraryUnrecoverable) {
-		// Damaged library: start without one (degraded.go). Nothing above
-		// has touched the library, and nothing below runs in this mode.
-		log.Printf("spectra: library unrecoverable, starting degraded: %v", err)
+	if errors.Is(err, store.ErrLibraryUnrecoverable) || errors.Is(err, store.ErrLibraryVersion) {
+		// Damaged library, or one of another version: start without one
+		// (degraded.go). Nothing above has touched the library, and nothing
+		// below runs in this mode. A version refusal is never reset.
+		log.Printf("spectra: library not opened, starting degraded: %v", err)
 		if err := runDegraded(kvs, width, height, err, data.DBPath()); err != nil {
 			log.Fatal(err)
 		}

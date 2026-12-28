@@ -20,7 +20,7 @@ export async function checkLibraryHealth(fetchHealth = () => LibraryStatusServic
     return await fetchHealth();
   } catch (err) {
     console.warn('library health check failed; booting as healthy', err);
-    return { ok: true, message: '', detail: '', canReset: false, restart: false };
+    return { ok: true, message: '', detail: '', canReset: false, restart: false, version: false };
   }
 }
 
