@@ -20,8 +20,8 @@ import (
 //	                       first absolute then non-decreasing deltas
 //	  floor ids            one per height; ids are numbered in first-seen order
 //
-// There is no version field: the format is not released yet, so a change is a
-// change of magic word and rebuild. Read rejects anything malformed.
+// The magic word "SPFL" is this format's version 1: a layout change after
+// release gets a new magic word. Read rejects anything malformed.
 
 const fileMagic = "SPFL"
 
