@@ -1250,6 +1250,18 @@ buy_loadouts precedent). The mechanism, end to end:
   formalize it, and adopt it as a principle. Pin the criterion with a test
   where it's mechanical.
 
+### The CLI shares code paths with the app (owner, 2026-12-28)
+
+Wherever possible, a command-line action and the matching action in the app
+run the same function. That function owns everything the work depends on: the
+garbage collector setting, budget, options, input checks, paths and stored
+settings. Each caller keeps only what is its own: the app its run lock, import
+hold, events and progress; the CLI its flags, printed text and exit codes. Do
+not copy a setup step into the second caller; move it into the shared
+function. `runCS2Extraction` (`cs2extract.go`) is the pattern. Why: `-render`
+once lacked the app's garbage collector setting, so memory measured with it
+was up to 2.8 GiB too high.
+
 ### One canonical way (consolidation conventions)
 
 Adopted by the application-wide consolidation pass. Before adding any
