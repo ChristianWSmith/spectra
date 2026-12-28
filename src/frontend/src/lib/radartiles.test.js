@@ -11,6 +11,7 @@ import {
   drawTiles,
   neededReady,
   exactTilesReady,
+  forgetFailedTiles,
   releaseTiles,
   tileLevel,
   onTilesChanged,
@@ -866,4 +867,37 @@ test('two equal exports give equal draw calls, failed tiles included', async () 
   const b = await run();
   assert.equal(a.bad, 1);
   assert.deepEqual(b, a);
+});
+
+test('a tile that failed for good is not retried on later frames: 100 frames, the retries once, the same stand-in', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const attempts = failingLoader((url) => url === tileUrl(3, '1_1'));
+  const first = await (async () => {
+    const t0 = Date.now();
+    const bad = await exactTilesReady(set, FULL, { pauseMs: 20 });
+    assert.equal(bad, 1);
+    assert.ok(Date.now() - t0 >= 40, 'the first frame waited for the two retries');
+    return bad;
+  })();
+  assert.equal(first, 1);
+  const draw = () => {
+    const ctx = ctxStub();
+    drawTiles(ctx, set, { ...FULL, exact: true });
+    return ctx.calls.map((c) => [c.url, ...c.args]);
+  };
+  const expected = draw();
+  const t1 = Date.now();
+  for (let i = 0; i < 100; i++) {
+    assert.equal(await exactTilesReady(set, FULL, { pauseMs: 20 }), 1);
+    assert.deepEqual(draw(), expected);
+  }
+  assert.ok(Date.now() - t1 < 200, 'later frames do not wait for the retries');
+  assert.equal(attempts.get(tileUrl(3, '1_1')), 3, 'the bad tile was tried once with its two retries, never again');
+  // A new export may try once more.
+  forgetFailedTiles();
+  await tick();
+  await exactTilesReady(set, FULL, { pauseMs: 0 });
+  assert.equal(attempts.get(tileUrl(3, '1_1')), 6);
 });

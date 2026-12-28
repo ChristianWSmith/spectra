@@ -184,6 +184,7 @@ function buildSet(base, section, doc, gen) {
     have,
     gen, // the generation it was read under: a stale set has no effect (see invalidateTiles)
     pinned: new Map(), // holder -> draw entries that holder's last drawTiles (or neededReady) used
+    gone: new Map(), // tile url -> its stand-in (or null) once it failed for good (exactTilesReady)
     subs: new Map(), // holder -> (tile url -> stand-in) for an exact frame's failed tiles (exactTilesReady)
   };
   for (let l = Math.max(0, levels - 2); l < levels; l++) {
@@ -594,8 +595,12 @@ export async function exactTilesReady(set, view, opts = {}) {
   pinEntries(urls);
   const extra = [];
   try {
-    await Promise.all(tiles.map((t) => startTile(set, g.level, t.key, false)));
-    let bad = tiles.filter((t) => failed.has(tileURL(set, g.level, t.key)));
+    // A tile that failed for good (its retries spent) is remembered with its stand-in:
+    // later frames take the stand-in at once, with no wait (forgetFailedTiles lifts it).
+    const gone = set.gone;
+    const fresh = tiles.filter((t) => !gone.has(tileURL(set, g.level, t.key)));
+    await Promise.all(fresh.map((t) => startTile(set, g.level, t.key, false)));
+    let bad = fresh.filter((t) => failed.has(tileURL(set, g.level, t.key)));
     for (let r = 0; r < retries && bad.length > 0; r++) {
       await new Promise((res) => setTimeout(res, pauseMs));
       if (set.gen !== generation) return 0;
@@ -607,37 +612,66 @@ export async function exactTilesReady(set, view, opts = {}) {
     const subs = new Map();
     for (const t of bad) {
       const url = tileURL(set, g.level, t.key);
-      for (let m = g.level + 1; m < set.levels; m++) {
-        const div = 2 ** (m - g.level);
-        const ax = Math.floor(t.tx / div);
-        const ay = Math.floor(t.ty / div);
-        const key = `${ax}_${ay}`;
-        if (!set.have[m].has(key)) continue;
-        const entry = await startTile(set, m, key, false);
-        if (!entry) continue;
-        const sub = set.tile / div;
-        const pick = {
-          url: entry.url,
-          level: m,
-          kx: ax,
-          ky: ay,
-          sx: (t.tx - ax * div) * sub,
-          sy: (t.ty - ay * div) * sub,
-          sw: sub,
-          sh: sub,
-        };
+      const pick = await coarserStandIn(set, g.level, t);
+      gone.set(url, pick);
+      if (pick) extra.push(pick);
+    }
+    let failedCount = bad.length;
+    for (const t of tiles) {
+      const url = tileURL(set, g.level, t.key);
+      if (!gone.has(url)) continue;
+      if (!bad.includes(t)) failedCount += 1;
+      const pick = gone.get(url);
+      if (pick) {
         subs.set(url, pick);
-        extra.push(pick);
-        break;
+        if (!extra.includes(pick)) extra.push(pick);
       }
     }
     set.subs.set(holder, subs);
-    return bad.length;
+    return failedCount;
   } finally {
     const list = urls.concat(extra);
     set.pinned.set(holder, (set.pinned.get(holder) || []).concat(list));
     pinEntries(list);
     unpinEntries(urls);
+  }
+}
+
+// coarserStandIn awaits the nearest coarser tile of t that decodes, as a draw entry
+// (sub-rect included), or null when none does.
+async function coarserStandIn(set, level, t) {
+  for (let m = level + 1; m < set.levels; m++) {
+    const div = 2 ** (m - level);
+    const ax = Math.floor(t.tx / div);
+    const ay = Math.floor(t.ty / div);
+    const key = `${ax}_${ay}`;
+    if (!set.have[m].has(key)) continue;
+    const entry = await startTile(set, m, key, false);
+    if (!entry) continue;
+    const sub = set.tile / div;
+    return {
+      url: entry.url,
+      level: m,
+      kx: ax,
+      ky: ay,
+      sx: (t.tx - ax * div) * sub,
+      sy: (t.ty - ay * div) * sub,
+      sw: sub,
+      sh: sub,
+    };
+  }
+  return null;
+}
+
+// forgetFailedTiles lifts the "failed for good" memory of every set: a new export may
+// try those tiles once more (its first frame retries them as any tile).
+export function forgetFailedTiles() {
+  for (const p of sets.values()) {
+    p.then((set) => {
+      if (!set || !set.gone) return;
+      for (const url of set.gone.keys()) failed.delete(url);
+      set.gone.clear();
+    });
   }
 }
 
