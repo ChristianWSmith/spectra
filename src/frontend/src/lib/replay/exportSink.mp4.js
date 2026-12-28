@@ -13,7 +13,7 @@
 //
 // Video: H.264 High at the lowest level that carries the frame size and rate
 // (h264Candidates: 1080p30 is High 4.1, 1080p60 High 4.2, 1440p30 High 5.1,
-// 4K60 High 6, 8K60 High 6.2). Baseline (avc1.42E01F) is the fallback at 1080p
+// 4K60 High 6, 4K90 High 6.1). Baseline (avc1.42E01F) is the fallback at 1080p
 // and below at 60 fps, where the export always offered it; never above that.
 // The encoder runs with avc.format 'avc', so its chunks are length-prefixed and
 // the decoderConfig carries the avcC record the MP4 writer uses.
@@ -27,6 +27,9 @@
 import { createMp4Muxer } from './exportMuxerMp4.js';
 
 export const ENCODE_QUEUE_CAP = 4;
+// The start error when no H.264 config is supported here. It reaches the export
+// window as "Export failed: ..." (the safety net: the window offers only what works).
+export const VIDEO_UNSUPPORTED_MESSAGE = "This PC's video encoder cannot make this size at this frame rate. Choose a smaller size or a lower frame rate.";
 
 export const H264_HIGH_41 = 'avc1.640029';
 export const H264_HIGH_42 = 'avc1.64002A';
@@ -34,7 +37,6 @@ export const H264_HIGH_51 = 'avc1.640033';
 export const H264_HIGH_52 = 'avc1.640034';
 export const H264_HIGH_6 = 'avc1.64003C';
 export const H264_HIGH_61 = 'avc1.64003D';
-export const H264_HIGH_62 = 'avc1.64003E';
 export const H264_BASELINE = 'avc1.42E01F';
 export const AAC_CODEC = 'mp4a.40.2';
 export const OPUS_CODEC = 'opus';
@@ -49,7 +51,6 @@ export const H264_HIGH_LEVELS = Object.freeze([
   Object.freeze({ codec: H264_HIGH_52, maxFs: 36864, maxMbps: 983040 }),
   Object.freeze({ codec: H264_HIGH_6, maxFs: 139264, maxMbps: 2073600 }),
   Object.freeze({ codec: H264_HIGH_61, maxFs: 139264, maxMbps: 4177920 }),
-  Object.freeze({ codec: H264_HIGH_62, maxFs: 139264, maxMbps: 8355840 }),
 ]);
 // Baseline is offered only for the options the export always had: 1080p and
 // below at 60 fps or less. Every larger size or 90 fps gets High only.
@@ -75,6 +76,22 @@ export function h264Candidates(width, height, fps) {
 export const VIDEO_BITRATE_FLOOR = 500_000;
 export function defaultVideoBitrate(width, height, fps) {
   return Math.max(VIDEO_BITRATE_FLOOR, Math.round(width * height * fps * 0.1));
+}
+
+// pickVideoConfig(opts) — the one place that picks the video config, shared by
+// createMp4Sink and the export window's capability check (exportCapability.js),
+// so the two never disagree. opts: width, height, fps, videoBitrate, latencyMode,
+// encoders. It asks VideoEncoder.isConfigSupported for each h264Candidates codec
+// in order and returns { codec, config } for the first the webview supports, or
+// null when none is. It encodes nothing. A throwing check rejects.
+export async function pickVideoConfig({ width, height, fps, videoBitrate, latencyMode = 'quality', encoders = globalThis }) {
+  const { VideoEncoder } = encoders;
+  for (const codec of h264Candidates(width, height, fps)) {
+    const config = { codec, width, height, bitrate: videoBitrate, framerate: fps, latencyMode, avc: { format: 'avc' } };
+    const res = await VideoEncoder.isConfigSupported(config);
+    if (res && res.supported) return { codec, config };
+  }
+  return null;
 }
 
 // createMp4Sink(opts) — opts:
@@ -106,22 +123,11 @@ export async function createMp4Sink({
   if (typeof onData !== 'function') throw new RangeError('createMp4Sink needs onData');
   if (latencyMode !== 'quality' && latencyMode !== 'realtime') throw new RangeError(`latencyMode must be 'quality' or 'realtime' (got ${latencyMode})`);
   const { VideoEncoder, AudioEncoder, VideoFrame, AudioData } = encoders;
-  if (!VideoEncoder || !VideoFrame) throw new Error('export: WebCodecs video is not available in this webview');
-  if (audio && !AudioEncoder) throw new Error('export: WebCodecs audio is not available in this webview');
+  if (!VideoEncoder || !VideoFrame) throw new Error('This web view cannot encode video, so the export cannot start.');
+  if (audio && !AudioEncoder) throw new Error('This web view cannot encode audio, so the export cannot start.');
 
-  const candidates = h264Candidates(width, height, fps);
-  // No listed level carries the size and rate (8K at 90 fps): say so, not a generic encoder error.
-  if (candidates.length === 0) throw new Error(`export: no H.264 level carries ${width}x${height} at ${fps} fps`);
-  let pick = null;
-  for (const codec of candidates) {
-    const cfg = { codec, width, height, bitrate: videoBitrate, framerate: fps, latencyMode, avc: { format: 'avc' } };
-    const res = await VideoEncoder.isConfigSupported(cfg);
-    if (res && res.supported) {
-      pick = { codec, config: cfg };
-      break;
-    }
-  }
-  if (!pick) throw new Error('export: no H.264 video encoder is supported in this webview');
+  const pick = await pickVideoConfig({ width, height, fps, videoBitrate, latencyMode, encoders });
+  if (!pick) throw new Error(VIDEO_UNSUPPORTED_MESSAGE);
 
   let audioConfig = null;
   let audioCodec = null;
@@ -135,7 +141,7 @@ export async function createMp4Sink({
     } else {
       const opus = { codec: OPUS_CODEC, sampleRate: audio.sampleRate, numberOfChannels: audio.channels, bitrate: AUDIO_BITRATE };
       const opusRes = await AudioEncoder.isConfigSupported(opus);
-      if (!opusRes || !opusRes.supported) throw new Error('export: no audio encoder (AAC or Opus) is supported in this webview');
+      if (!opusRes || !opusRes.supported) throw new Error('This PC has no audio encoder for the export (AAC or Opus).');
       audioConfig = opus;
       audioCodec = 'opus';
     }

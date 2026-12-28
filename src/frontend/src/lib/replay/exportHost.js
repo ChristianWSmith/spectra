@@ -63,7 +63,7 @@ export function exportRadarOptions() {
 
 // The frame height the export lays out at. Every export of this height or taller
 // is the same CSS frame drawn at a higher device density (exportLayout), so a
-// 1080p, 1440p, 4K or 8K export of one moment is framed identically.
+// 1080p, 1440p or 4K export of one moment is framed identically.
 export const EXPORT_LAYOUT_HEIGHT = 1080;
 
 // exportLayout(size) → { width, height, dpr }: the CSS frame an export of

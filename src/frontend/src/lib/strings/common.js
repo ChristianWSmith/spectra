@@ -242,7 +242,6 @@ export const common = {
   renderResFhd: 'FHD',
   renderResQhd: 'QHD',
   renderResUhd4k: '4K',
-  renderResUhd8k: '8K',
   renderButton: 'Render',
   renderAgainButton: 'Render again',
   renderCancelButton: 'Cancel', // takes a waiting map out of the queue

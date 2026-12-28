@@ -1864,7 +1864,7 @@ export function lowMemoryWarning(cs2Dir) {
   return MapPackService.LowMemoryWarning(cs2Dir || '');
 }
 // getTileDetail / setTileDetail: the resolution of the next high-res render (fhd, the default; qhd,
-// uhd4k, uhd8k). Setting it starts no work and changes no map.
+// uhd4k). Setting it starts no work and changes no map.
 export function getTileDetail() {
   return metricValues.readRecordIn('library', 'TileDetail', {}, () => MapPackService.TileDetail());
 }
@@ -1880,7 +1880,7 @@ export function tileDetailNote(mapName, resolution) {
   );
 }
 // extractedMaps lists every map the app has extracted: {name, render} where render is the high-res
-// render's resolution ('fhd' | 'qhd' | 'uhd4k' | 'uhd8k') or '' when the map has none.
+// render's resolution ('fhd' | 'qhd' | 'uhd4k') or '' when the map has none.
 export function extractedMaps() {
   return metricValues.readRecordIn('library', 'ExtractedMaps', {}, () => MapPackService.ExtractedMaps());
 }

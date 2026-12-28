@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   createMp4Sink,
   ENCODE_QUEUE_CAP,
+  VIDEO_UNSUPPORTED_MESSAGE,
   h264Candidates,
   H264_HIGH_41,
   H264_HIGH_42,
@@ -16,7 +17,6 @@ import {
   H264_HIGH_52,
   H264_HIGH_6,
   H264_HIGH_61,
-  H264_HIGH_62,
   H264_BASELINE,
   AAC_CODEC,
 } from './exportSink.mp4.js';
@@ -151,8 +151,7 @@ test('h264Candidates: each size and fps asks for the lowest High level that carr
     [2560, 1440, 60, 'avc1.640034', false], // 864000 MBPS: 5.2
     [3840, 2160, 30, 'avc1.640034', false], // 972000 MBPS: 5.2
     [3840, 2160, 60, 'avc1.64003C', false], // 1944000 MBPS: 6.0
-    [7680, 4320, 30, 'avc1.64003D', false], // 3888000 MBPS: 6.1
-    [7680, 4320, 60, 'avc1.64003E', false], // 7776000 MBPS: 6.2
+    [3840, 2160, 90, 'avc1.64003D', false], // 2916000 MBPS: 6.1 (above 6.0's 2073600)
   ];
   for (const [w, h, fps, high, baseline] of cases) {
     const want = baseline ? [high, H264_BASELINE] : [high];
@@ -162,11 +161,10 @@ test('h264Candidates: each size and fps asks for the lowest High level that carr
   assert.equal(H264_HIGH_52, 'avc1.640034');
   assert.equal(H264_HIGH_6, 'avc1.64003C');
   assert.equal(H264_HIGH_61, 'avc1.64003D');
-  assert.equal(H264_HIGH_62, 'avc1.64003E');
 });
 
 test('h264Candidates: no Baseline at 1440p and above (Baseline 3.1 cannot carry those sizes)', () => {
-  for (const [w, h] of [[2560, 1440], [3840, 2160], [7680, 4320]]) {
+  for (const [w, h] of [[2560, 1440], [3840, 2160]]) {
     for (const fps of [30, 60]) {
       assert.equal(h264Candidates(w, h, fps).includes(H264_BASELINE), false, `${w}x${h}@${fps}`);
       assert.equal(h264Candidates(w, h, fps).length, 1, `${w}x${h}@${fps}: one High candidate`);
@@ -211,15 +209,15 @@ test('1080p60 asks for High 4.2 (avc1.64002A) first, not the 4.1 string', async 
   assert.equal(log.videoChecks[0].codec, 'avc1.64002A');
 });
 
-test('a size no H.264 level carries (8K at 90 fps) rejects with a level message before any encoder is asked', async () => {
+test('a size no H.264 level carries (15360x8640 at 60 fps) rejects in plain words before any encoder is asked', async () => {
   const { encoders, log } = fakeEncoders();
-  await assert.rejects(createMp4Sink({ ...BASE, width: 7680, height: 4320, fps: 90, onData() {}, encoders }), /no H\.264 level carries 7680x4320 at 90 fps/);
+  await assert.rejects(createMp4Sink({ ...BASE, width: 15360, height: 8640, fps: 60, onData() {}, encoders }), new RegExp(VIDEO_UNSUPPORTED_MESSAGE.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')));
   assert.equal(log.videoChecks.length, 0);
 });
 
-test('no H.264 encoder at all: the sink rejects before any frame, with a message the driver surfaces', async () => {
+test('no H.264 encoder at all: the sink rejects before any frame, with the plain message the export window shows', async () => {
   const { encoders } = fakeEncoders({ supportedVideo: [] });
-  await assert.rejects(createMp4Sink({ ...BASE, onData() {}, encoders }), /no H\.264 video encoder/);
+  await assert.rejects(createMp4Sink({ ...BASE, onData() {}, encoders }), (e) => e.message === VIDEO_UNSUPPORTED_MESSAGE);
 });
 
 test('AAC unsupported: the sink uses Opus, and reports audioCodec opus', async () => {
@@ -234,7 +232,7 @@ test('neither AAC nor Opus: the sink rejects', async () => {
   const { encoders } = fakeEncoders({ supportedAudio: [] });
   await assert.rejects(
     createMp4Sink({ ...BASE, audio: { sampleRate: 48000, channels: 2 }, onData() {}, encoders }),
-    /no audio encoder \(AAC or Opus\)/,
+    /has no audio encoder for the export \(AAC or Opus\)/,
   );
 });
 

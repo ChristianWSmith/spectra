@@ -1,5 +1,5 @@
 <script>
-  // The render resolution: the one choice for every high-res render (fhd to uhd8k), in the CS2 data
+  // The render resolution: the one choice for every high-res render (fhd to uhd4k), in the CS2 data
   // dialog above the list of maps (MapPackPrompt). It applies to the next render; choosing one starts
   // no work and changes no map. Disabled while renders or a read run.
   import { getTileDetail, setTileDetail, errText } from '../services.js';
