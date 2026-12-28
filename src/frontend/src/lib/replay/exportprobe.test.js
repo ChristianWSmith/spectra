@@ -168,7 +168,6 @@ test('probe settings: every resolution key and fps 30, 60, 90 is kept; old keys 
   for (const r of ['sd', 'hd', 'fhd', 'qhd', 'uhd4k']) {
     assert.equal(probeExportSettings({ settings: { resolution: r } }, opts).resolution, r, r);
   }
-  assert.equal(probeExportSettings({ settings: { resolution: 'uhd8k' } }, opts).resolution, 'uhd4k', 'a stored 8K reads as 4K');
   for (const f of [30, 60, 90]) assert.equal(probeExportSettings({ settings: { fps: f } }, opts).fps, f, `fps ${f}`);
   for (const old of ['480p', '720p', '1080p']) {
     assert.equal(probeExportSettings({ settings: { resolution: old } }, opts).resolution, 'fhd', old);

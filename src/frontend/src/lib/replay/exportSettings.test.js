@@ -19,7 +19,6 @@ import {
   exportRoundNumbers,
   roundIntervalTicks,
   bitrateFor,
-  resolutionKey,
   EXPORT_BITRATES,
   EXPORT_RESOLUTIONS,
   EXPORT_RESOLUTION_DEFAULT,
@@ -254,7 +253,6 @@ test('exportPixelSize maps the six resolutions in selector order, with the owner
   assert.deepEqual(exportPixelSize({ resolution: 'fhd' }), { width: 1920, height: 1080 });
   assert.deepEqual(exportPixelSize({ resolution: 'qhd' }), { width: 2560, height: 1440 });
   assert.deepEqual(exportPixelSize({ resolution: 'uhd4k' }), { width: 3840, height: 2160 });
-  assert.equal(exportPixelSize({ resolution: 'uhd8k' }), undefined, '8K is gone');
   assert.equal(exportPixelSize({ resolution: '480p' }), undefined, '480p is gone');
   assert.equal(exportPixelSize({ resolution: '1080p' }), undefined, '1080p is gone (saved as the old key, it loads as fhd)');
 });
@@ -513,15 +511,6 @@ test('bitrateMbps: 4K at 90 fps shows the three tiers as 37.3, 74.6 and 149.3 Mb
   assert.equal(bitrateMbps(s, 'high'), 149.3);
 });
 
-test('a stored 8K resolution (cut from the app) reads as 4K, in the settings and in the map detail', () => {
-  const fallback = defaultExportSettings({ rounds: ROUNDS });
-  assert.equal(parseExportSettings({ resolution: 'uhd8k' }, fallback).resolution, 'uhd4k');
-  assert.deepEqual(validateExportSettings(parseExportSettings({ resolution: 'uhd8k' }, fallback), { rounds: ROUNDS }), []);
-  assert.equal(resolutionKey('uhd8k'), 'uhd4k');
-  assert.equal(resolutionKey('qhd'), 'qhd');
-  assert.equal(mapDetailKey('uhd8k'), 'uhd4k');
-});
-
 test('team hiding is exclusive: setHiddenTeam hides one team or none, never both', () => {
   const base = defaultExportSettings().visibility;
   assert.deepEqual(base, { teams: { ct: true, t: true } }, 'default shows both');
@@ -559,7 +548,6 @@ test('validation rejects both teams hidden (not a reachable state)', () => {
 test('the map detail keys are the export steps at least Full HD wide, with the export labels', () => {
   assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k']);
   for (const key of MAP_DETAIL_KEYS) assert.ok(EXPORT_RESOLUTION_LABEL_KEYS[key], `label of ${key}`);
-  assert.equal(EXPORT_RESOLUTION_LABEL_KEYS.uhd8k, undefined);
 });
 
 test('the render resolution: fhd is the default, the three steps from fhd up; unknown reads as the default', () => {

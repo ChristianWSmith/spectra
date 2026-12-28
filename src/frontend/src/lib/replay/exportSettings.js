@@ -73,13 +73,6 @@ export const EXPORT_RESOLUTION_LABEL_KEYS = Object.freeze({
   qhd: 'resolutionQhd',
   uhd4k: 'resolutionUhd4k',
 });
-// A resolution key that no longer exists reads as the nearest one still offered: a stored
-// 8K choice (cut from the app) reads as 4K. Used where a stored value enters.
-export const RETIRED_RESOLUTION_KEYS = Object.freeze({ uhd8k: 'uhd4k' });
-// resolutionKey(key) → the key itself, or the one it was retired to.
-export function resolutionKey(key) {
-  return Object.prototype.hasOwnProperty.call(RETIRED_RESOLUTION_KEYS, key) ? RETIRED_RESOLUTION_KEYS[key] : key;
-}
 // The resolutions the radar tiles can be drawn in (the map detail): the ones at least Full HD wide,
 // in EXPORT_RESOLUTIONS order.
 export const MAP_DETAIL_KEYS = Object.freeze(
@@ -90,8 +83,7 @@ export const MAP_DETAIL_KEYS = Object.freeze(
 export const MAP_DETAIL_DEFAULT = 'fhd';
 // mapDetailKey(key) → the key when it is a render resolution, else the default.
 export function mapDetailKey(key) {
-  const k = resolutionKey(key);
-  return MAP_DETAIL_KEYS.includes(k) ? k : MAP_DETAIL_DEFAULT;
+  return MAP_DETAIL_KEYS.includes(key) ? key : MAP_DETAIL_DEFAULT;
 }
 export const EXPORT_FPS = Object.freeze([30, 60, 90]);
 export const EXPORT_FPS_DEFAULT = 60;
@@ -424,7 +416,7 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   const vp = obj(vc.players);
   const vis = obj(obj(r.visibility).teams);
   const out = {
-    resolution: pickOf(resolutionKey(r.resolution), (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
+    resolution: pickOf(r.resolution, (v) => Object.prototype.hasOwnProperty.call(EXPORT_RESOLUTIONS, v), f.resolution),
     fps: pickOf(r.fps, (v) => EXPORT_FPS.includes(v), f.fps),
     bitrate: pickOf(r.bitrate, (v) => EXPORT_BITRATES.includes(v), f.bitrate),
     encoderQuality: pickOf(r.encoderQuality, (v) => EXPORT_ENCODER_QUALITIES.includes(v), f.encoderQuality),
