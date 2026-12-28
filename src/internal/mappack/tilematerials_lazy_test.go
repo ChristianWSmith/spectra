@@ -32,6 +32,13 @@ func tileMaterialTable(v resourceReader, mats []vmatParams, holes, clear, used [
 	}
 }
 
+// decodeTileTex decodes a texture of a table to RGBA at its table size, with its environment layer
+// applied when it has one (see tileTexCache.tex). Only the eager reference reads a texture this way.
+func decodeTileTex(v resourceReader, key tileTexKey, most int) (*image.NRGBA, error) {
+	var h tileHeld
+	return h.decode(tilePicLoader(v), key, most)
+}
+
 // fakeTexReader is a resourceReader over named files.
 type fakeTexReader map[string][]byte
 

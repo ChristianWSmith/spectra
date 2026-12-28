@@ -291,13 +291,6 @@ func tileRetry(build func(bad map[tileTexKey]bool) error) error {
 	}
 }
 
-// decodeTileTex decodes a texture of a table to RGBA at its table size, with its environment layer
-// applied when it has one (see tileTexCache.tex).
-func decodeTileTex(v resourceReader, key tileTexKey, most int) (*image.NRGBA, error) {
-	var h tileHeld
-	return h.decode(tilePicLoader(v), key, most)
-}
-
 // tilePicLoader decodes a file of the install at the size the tables use (tileTexture).
 func tilePicLoader(v resourceReader) tilePicLoad {
 	return func(path string, most int) (*image.NRGBA, error) { return tileTexture(v, path, most) }

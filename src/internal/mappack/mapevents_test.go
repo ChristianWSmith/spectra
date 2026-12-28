@@ -63,7 +63,7 @@ func TestMapPartWeightsCoverEveryPart(t *testing.T) {
 		}
 	}
 	for _, part := range []string{MapPartPack, MapPartGeometry, MapPartFloors, MapPartTiles} {
-		if MapPartWeight(part) <= 0 {
+		if MapPartWeightAt(part, TileDetailUpp(TileDetailDefault)) <= 0 {
 			t.Errorf("part %q has no weight", part)
 		}
 	}
