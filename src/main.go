@@ -182,6 +182,11 @@ func devSlowApply() time.Duration {
 }
 
 func main() {
+	// The self-update's restart runs this program again as its helper, while the old
+	// process is still closing. The helper waits for it, swaps the files and starts the
+	// new version; it never returns from here. It must come before the data-folder lock
+	// and the library, which still belong to the old process.
+	updater.HandleHelperMode()
 	opts, err := parseCLIArgs(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		os.Exit(0)
