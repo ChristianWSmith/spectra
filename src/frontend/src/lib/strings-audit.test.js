@@ -295,6 +295,9 @@ const HINT_KEYS = {
   'match.contentWeaponUnknown': 'an in-place note under the content panel — a weapon the parser named no known way',
   'match.contentWeaponNoName': 'an in-place note under the content panel — a weapon the parser gave no name',
   'match.contentGrenadeUnsupported': 'an in-place note under the content panel — the effect of an unsupported grenade',
+  // the start-up notice after a crash: an in-place note in the CS2 data dialog or under the app title, what happened and what to do
+  'common.crashNoticeTitle': 'an in-place note under the app title or in the CS2 data dialog — what happened',
+  'common.crashNoticeAdvice': 'an in-place note under the app title or in the CS2 data dialog — what to do',
   'heatmaps.noEventRows': 'an in-panel footnote explaining why a click opened no replay',
   'library.refUserCommands': 'a reference footnote under the Explorer’s message list — explains a count',
   'library.refVoiceData': 'a reference footnote under the Explorer’s message list — explains a count',
