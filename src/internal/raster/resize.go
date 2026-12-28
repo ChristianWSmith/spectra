@@ -39,41 +39,70 @@ func AreaResize(src []float32, w, h, ch, dw, dh int, dst []float32) []float32 {
 // AreaResizeWith is AreaResize with its horizontal scratch given: mid is reused when it has room
 // (dw*h*ch). It is not read before it is written.
 func AreaResizeWith(src []float32, w, h, ch, dw, dh int, dst, mid []float32) []float32 {
-	if dw > w || dh > h {
-		panic("raster: AreaResize only downscales")
-	}
+	p := NewAreaPlan(w, h, dw, dh)
 	if cap(dst) < dw*dh*ch {
 		dst = make([]float32, dw*dh*ch)
 	}
 	dst = dst[:dw*dh*ch]
-	wx := makeAreaWeights(w, dw)
-	wy := makeAreaWeights(h, dh)
 	// Horizontal pass into a dh-row scratch of h rows, then vertical; both keep channels.
 	mid = fitF32(mid, dw*h*ch)
 	for y := 0; y < h; y++ {
-		row := src[y*w*ch : (y+1)*w*ch]
-		out := mid[y*dw*ch : (y+1)*dw*ch]
-		for d := 0; d < dw; d++ {
-			for c := 0; c < ch; c++ {
-				var s float64
-				for k, wt := range wx.w[d] {
-					s += wt * float64(row[(wx.first[d]+k)*ch+c])
-				}
-				out[d*ch+c] = float32(s)
+		p.HorizontalRow(src[y*w*ch:(y+1)*w*ch], ch, mid[y*dw*ch:(y+1)*dw*ch])
+	}
+	p.VerticalBand(mid, 0, 0, dh, ch, dst)
+	return dst
+}
+
+// AreaPlan is the area resize of a w x h picture to dw x dh, split so that it can run in bands of
+// output rows: a band needs only the source rows it reads (SourceRows), whose horizontal pass
+// (HorizontalRow) is the same whichever band asks for it. The sums are those of AreaResize, in the
+// same order, so a banded resize gives the same bits.
+type AreaPlan struct {
+	w, h, dw, dh int
+	wx, wy       areaWeights
+}
+
+// NewAreaPlan prepares the resize of w x h to dw x dh. It panics when the picture would grow.
+func NewAreaPlan(w, h, dw, dh int) AreaPlan {
+	if dw > w || dh > h {
+		panic("raster: AreaResize only downscales")
+	}
+	return AreaPlan{w: w, h: h, dw: dw, dh: dh, wx: makeAreaWeights(w, dw), wy: makeAreaWeights(h, dh)}
+}
+
+// SourceRows returns the source rows [s0, s1) that the output rows [dy0, dy1) read.
+func (p AreaPlan) SourceRows(dy0, dy1 int) (s0, s1 int) {
+	last := dy1 - 1
+	return p.wy.first[dy0], p.wy.first[last] + len(p.wy.w[last])
+}
+
+// HorizontalRow resizes one source row of w values per channel (row, interleaved ch channels) into
+// dst, dw values per channel.
+func (p AreaPlan) HorizontalRow(row []float32, ch int, dst []float32) {
+	for d := 0; d < p.dw; d++ {
+		for c := 0; c < ch; c++ {
+			var s float64
+			for k, wt := range p.wx.w[d] {
+				s += wt * float64(row[(p.wx.first[d]+k)*ch+c])
 			}
+			dst[d*ch+c] = float32(s)
 		}
 	}
-	for dy := 0; dy < dh; dy++ {
-		out := dst[dy*dw*ch : (dy+1)*dw*ch]
+}
+
+// VerticalBand writes the output rows [dy0, dy1) into dst, row dy at offset (dy-dy0)*dw*ch. mid holds
+// the horizontal pass of the source rows from s0 on: source row y at offset (y-s0)*dw*ch.
+func (p AreaPlan) VerticalBand(mid []float32, s0, dy0, dy1, ch int, dst []float32) {
+	for dy := dy0; dy < dy1; dy++ {
+		out := dst[(dy-dy0)*p.dw*ch : (dy-dy0+1)*p.dw*ch]
 		for i := range out {
 			var s float64
-			for k, wt := range wy.w[dy] {
-				s += wt * float64(mid[(wy.first[dy]+k)*dw*ch+i])
+			for k, wt := range p.wy.w[dy] {
+				s += wt * float64(mid[(p.wy.first[dy]+k-s0)*p.dw*ch+i])
 			}
 			out[i] = float32(s)
 		}
 	}
-	return dst
 }
 
 // HalfTile is tiles.py half: a half-size RGBA picture whose colour counts by how much is drawn.
