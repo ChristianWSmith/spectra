@@ -130,6 +130,7 @@ type heavyMarkerKeeper struct {
 
 	mu      sync.Mutex // serializes the file operations of one keeper
 	written bool       // a marker of this process is on disk
+	closed  bool       // clear ran: the app is quitting, nothing is written any more
 }
 
 // update writes the marker naming jobs, or removes it when no heavy job runs.
@@ -139,6 +140,9 @@ func (k *heavyMarkerKeeper) update(jobs []string) {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.closed {
+		return
+	}
 	if len(jobs) == 0 {
 		k.removeLocked()
 		return
@@ -151,13 +155,14 @@ func (k *heavyMarkerKeeper) update(jobs []string) {
 }
 
 // clear removes the marker at a normal quit, when heavy jobs may still be
-// running: the quit is not a crash.
+// running: the quit is not a crash. A job that ends or starts after it writes nothing.
 func (k *heavyMarkerKeeper) clear() {
 	if k == nil {
 		return
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.closed = true
 	k.removeLocked()
 }
 

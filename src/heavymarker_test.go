@@ -79,13 +79,19 @@ func TestMarkerRemovedOnPanicAndFailure(t *testing.T) {
 func TestMarkerNormalQuitInTheMiddle(t *testing.T) {
 	dir := t.TempDir()
 	b, k := heavyTestBudget(t, dir)
-	_ = b.AcquireHeavyNamed("map-drawing", "de_cache")
+	h := b.AcquireHeavyNamed("map-drawing", "de_cache")
+	h.DoneGrowing()
+	_ = b.AcquireHeavyNamed("map-drawing", "de_train")
 	if _, ok := readMarkerJobs(t, dir); !ok {
 		t.Fatal("no marker while a job runs")
 	}
 	k.clear() // the quit path, the job still holds its token
 	if _, ok := readMarkerJobs(t, dir); ok {
 		t.Fatal("a normal quit left the marker")
+	}
+	h.Release() // the other job still runs: the change must not bring the marker back
+	if _, ok := readMarkerJobs(t, dir); ok {
+		t.Fatal("a job's end after the quit wrote the marker again")
 	}
 }
 

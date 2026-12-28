@@ -146,6 +146,13 @@ export async function getMapChoices(cs2Dir) {
   if (s.holdChoices) await s.holdChoices();
   return s.choices ? s.choices() : { cs2Dir, found: true, selected: 0, maps: [] };
 }
+// The start-up crash notice: the driver sets the store itself; closing is recorded.
+export async function getCrashNotice() {
+  return { show: false, jobs: [] };
+}
+export async function dismissCrashNotice() {
+  globalThis.__crashDismissed = (globalThis.__crashDismissed || 0) + 1;
+}
 export async function setMapsSelected(cs2Dir, names, selected) {
   const s = stub();
   (s.setMapsCalls ||= []).push({ names: [...names], selected });
@@ -216,6 +223,7 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'./AssetRunList.svelte'", "'./components/AssetRunList.js'")
   .replace("'./ErrorBanner.svelte'", "'./components/ErrorBanner.js'")
   .replace("'./ConfirmDialog.svelte'", "'./confirm-bundle.js'")
+  .replace("'./CrashNotice.svelte'", "'./crashnotice-bundle.js'")
   // plumbing (Strings Stage 3): the prompt imports the strings catalog —
   // resolve it from the real tree.
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
@@ -244,6 +252,18 @@ svelteCompile(
   promptSrc.replace("'./MapChoices.svelte'", "'./mapchoices-bundle.js'"),
   'MapPackPrompt.svelte',
   join(dir, 'mappackprompt-bundle.js'),
+);
+// CrashNotice and its store (rune module) on the stub services.
+writeFileSync(
+  join(dir, 'crashnotice-store.js'),
+  compileModule(readFileSync('src/lib/crashnotice.svelte.js', 'utf8').replace("'./services.js'", "'./services-stub.js'"), { generate: 'client' }).js.code,
+);
+svelteCompile(
+  readFileSync('src/lib/components/CrashNotice.svelte', 'utf8')
+    .replace("'../crashnotice.svelte.js'", "'./crashnotice-store.js'")
+    .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
+  'CrashNotice.svelte',
+  join(dir, 'crashnotice-bundle.js'),
 );
 // ConfirmDialog (the low-memory question) rides the same way: its Dialog and strings from the real tree.
 svelteCompile(
@@ -895,6 +915,21 @@ await maybePrompt();
 click(primary());
 await sleep(120);
 check('T: no question when there is enough memory', !questionShown() && extractCalls() === 1, String(extractCalls()));
+
+console.log('U. the crash notice shows inside the open dialog, above the list, and closes');
+const { crashNotice } = await import(pathToFileURL(join(process.cwd(), dir, 'crashnotice-store.js')).href);
+readStub(() => false);
+await maybePrompt();
+check('U: no notice without a crash', open() && !document.querySelector('.crash-notice'));
+crashNotice.jobs = ['de_dust2'];
+crashNotice.show = true;
+await sleep();
+const crashBox = document.querySelector('.pk-body .crash-notice');
+check('U: the notice is the first thing in the dialog', !!crashBox && crashBox.parentElement.firstElementChild === crashBox);
+check('U: it names the map', (crashBox?.textContent || '').includes('Maps being read: de_dust2.'));
+crashBox?.querySelector('button').click();
+await sleep();
+check('U: closing removes it and the dialog stays', !document.querySelector('.crash-notice') && open() && globalThis.__crashDismissed === 1);
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;
