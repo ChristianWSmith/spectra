@@ -166,6 +166,10 @@ export const common = {
   mapPackImport: 'Import data', // the import button beside the read (and beside Choose folder… when CS2 is not found)
   mapPackImportHint: 'Import reads a zip made by Export data in Settings, for example from another of your machines. It replaces the maps the zip holds.', // the popup's note on the import
   cs2ImportingTitle: 'Importing CS2 data', // the title while an import runs from this popup
+  cs2DoneTitle: 'CS2 data is ready', // the finished view's title after a read or import
+  cs2DoneLine: 'Done goes to the app. Back changes maps or renders high-res radars.', // the finished view's line
+  cs2DoneButton: 'Done', // closes the CS2 data screen
+  cs2BackButton: 'Back', // returns from the finished view to the normal view
   // The question before a user-started read when free memory is short (the backend's rule
   // decides; nothing has started yet). Continue starts the read as usual; Cancel starts nothing.
   mapPackLowMemoryTitle: 'Low memory',

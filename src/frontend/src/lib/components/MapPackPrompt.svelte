@@ -39,6 +39,7 @@
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import { plural } from '../fmt.js';
+  import { tick, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
@@ -68,6 +69,12 @@
   let importing = $state(false);
   // The result line of the last import that left the screen up (its archive applied, a kind still missing).
   let importDone = $state('');
+  // The finished view: a read or import ended with the data ready. The screen stays up with the finished
+  // list and two actions, Done (closes) and Back (the normal view). Only Done or Back leave it.
+  let finishedView = $state(false);
+  let doneBtn = $state(null);
+  // A run was seen while the screen was open (watched by the run effect below): only its end can show the finished view.
+  let watchedRun = false;
   let confirm; // the low-memory question (ConfirmDialog), asked before a render queue starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
@@ -119,8 +126,11 @@
     if (id === 'cs2' ? renderNow : readNow) return;
     tab = id;
   }
-  // Only the Settings-opened dialog can be closed, and only when unlocked.
-  const canClose = $derived(fromSettings && !locked);
+  // The screen can be closed when no work runs and the CS2 data is ready (Settings always, since its
+  // screen is optional; the first start only once every kind is present and current).
+  const canClose = $derived(!locked && (fromSettings || (!notFound && allReady && !stalePack)));
+  // Done is the first start's closing action once the data is ready (Read stays, but not primary).
+  const doneShown = $derived(!fromSettings && !finishedView && canClose);
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The one status word: reading while a run goes, Missing while a kind is
   // absent, Outdated while a pack needs a re-read even though every kind is
@@ -154,19 +164,44 @@
   // The run state from Go: a read running (however started) locks the dialog
   // and opens it, so a window reloaded mid-read shows the list locked.
   $effect(() => {
-    const off = onAssetRun((snap) => {
+    // The callback runs at subscribe time too, synchronously: its reads stay untracked, or the effect
+    // would subscribe again on every change of the run state.
+    const off = onAssetRun((snap) => untrack(() => applyRun(snap)));
+    return off;
+  });
+
+  function applyRun(snap) {
+    {
+      const wasActive = !!goRun?.active;
       goRun = snap;
       // The clock is the Go work start (workStarted): a wait for running
       // imports is not counted in the time left, and it is 0 until the wait ends.
       if (snap?.active) {
         startedAt = snap.workStarted || 0;
+        // A run seen while the screen is open is the one a finished view may follow.
+        if (active) watchedRun = true;
         active = true;
       } else {
         startedAt = 0;
+        // A read or import started elsewhere (Replay's background icons) that ends with the data ready
+        // shows the finished view here too; this screen's own runs are settled by accept and importArchive.
+        const seen = watchedRun;
+        watchedRun = false;
+        if (wasActive && seen && active && !busy && !importing && !renderNow) void finishIfReady(snap);
       }
-    });
-    return off;
-  });
+    }
+  }
+
+  // finishIfReady shows the finished view when a run ended with no failed row and the data is ready.
+  async function finishIfReady(snap) {
+    if ((snap?.items || []).some((it) => it.state === 'failed')) return;
+    const st = await probe();
+    if (active && st && st.complete === true && st.stalePacks !== true) {
+      finishedView = true;
+      await tick();
+      doneBtn?.focus();
+    }
+  }
 
   // The render queue's state: the list and the lock follow it.
   $effect(() => renders.subscribe((st) => (rq = st)));
@@ -236,11 +271,10 @@
       active = true;
       return;
     }
+    // Nothing closes an open screen here: a status check, a promote payload or a refresh never does.
     // skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag
-    // (MapPackStatus): it hides the prompt for this launch only. The kinds
-    // above still report the true state, and nothing is extracted or stored.
+    // (MapPackStatus): it hides the prompt for this launch only.
     if (!fromSettings && (st.skipFirstRunPrompt === true || (st.complete === true && !stalePack))) {
-      active = false;
       return;
     }
     active = true;
@@ -256,6 +290,7 @@
   // element that held focus (the Settings button) gets it back on close.
   async function openFromSettings(returnTo) {
     fromSettings = true;
+    finishedView = false;
     error = '';
     notes = [];
     // The rows of an older run are cleared; a run that is going stays listed.
@@ -266,12 +301,16 @@
   }
   let returnFocusTo = null;
 
-  // closeIt is the Settings-opened dialog's close (close button, Escape, the
-  // backdrop). Refused while a read runs.
+  // closeIt is the screen's close (Done, Close, Escape, the backdrop). Refused while a read runs or
+  // while the data is not ready on the first start.
+  function back() {
+    finishedView = false;
+  }
   function closeIt() {
     if (!canClose) return;
     active = false;
     fromSettings = false;
+    finishedView = false;
     const el = returnFocusTo;
     returnFocusTo = null;
     if (el && typeof el.focus === 'function') el.focus();
@@ -294,21 +333,27 @@
       // The run is over: clear the read before the probe so the kinds are
       // read as settled, not as "Reading…".
       run = null;
-      if (fromSettings) {
-        // Settings-opened: the result stays on screen until the user closes it.
-        await probe();
-      } else {
-        await refresh();
-      }
-      // Still missing after the run: the screen stays up and says why.
-      if (active || fromSettings) error = out.error;
-      if (active || fromSettings) notes = out.notes || [];
+      await probe();
+      error = out.error || '';
+      notes = out.notes || [];
+      // Ready after a run without an error: the finished view (Done or Back). Still missing: the
+      // normal view stays and the error or the missing kinds say why.
+      if (!error) await showFinishedIfReady();
     } catch (e) {
       error = errText(e);
     } finally {
       run = null;
       busy = false;
     }
+  }
+
+  // showFinishedIfReady moves to the finished view once the data is ready; the focus goes to Done.
+  async function showFinishedIfReady() {
+    // A closed screen stays closed: the finished view is for the screen the user is looking at.
+    if (!active || !(allReady && !stalePack)) return;
+    finishedView = true;
+    await tick();
+    doneBtn?.focus();
   }
 
   // renderMaps starts the high-res renders of the named maps. The queue runs them one
@@ -368,9 +413,9 @@
     } finally {
       importing = false;
     }
-    // The probe after the run, as after a read: the screen closes when every kind is present and current.
-    if (fromSettings) await probe();
-    else await refresh();
+    // The probe after the run, as after a read: the finished view when every kind is present and current.
+    await probe();
+    if (!error) await showFinishedIfReady();
   }
 
   // Retry re-runs the same probe (refresh) after a probe error. It never
@@ -378,6 +423,8 @@
   async function retry() {
     error = '';
     await refresh();
+    // Ready after the retry: the finished view, so that Done is the way out (refresh never closes).
+    if (!probeFailed && !notFound && allReady && !stalePack && active) await showFinishedIfReady();
   }
 
   async function pickFolder() {
@@ -471,7 +518,9 @@
   {/snippet}
   <div class="pk-head">
     <CrashNotice />
-    {#if renderNow}
+    {#if finishedView}
+      <h2 class="pk-title">{S.common.cs2DoneTitle}</h2>
+    {:else if renderNow}
       <h2 class="pk-title">{S.common.renderingTitle}</h2>
     {:else if importing}
       <h2 class="pk-title">{S.common.cs2ImportingTitle}</h2>
@@ -482,7 +531,7 @@
     {:else}
       <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
     {/if}
-    {#if hasTabs}
+    {#if hasTabs && !finishedView}
       <SubTabs items={tabItems} selected={activeTab} label={S.common.cs2SetupTabsLabel} onselect={selectTab} />
     {/if}
   </div>
@@ -493,7 +542,14 @@
     role={hasTabs ? 'tabpanel' : undefined}
     aria-label={hasTabs ? (activeTab === 'renders' ? S.common.renderHeading : S.common.cs2DataName) : S.common.cs2DataName}
   >
-    {#if activeTab === 'renders'}
+    {#if finishedView}
+      <p class="muted" role="status">{S.common.cs2DoneLine}</p>
+      {#if showReadList}
+        <div class="pk-list">
+          <AssetRunList items={listRows} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={readNow} />
+        </div>
+      {/if}
+    {:else if activeTab === 'renders'}
       {@render rendersPanel()}
     {:else if afterFailures}
       {@render result()}
@@ -507,6 +563,11 @@
     {/if}
   </div>
   <div class="toolbar pk-actions">
+    {#if finishedView}
+      <span class="spacer"></span>
+      <button class="btn" onclick={back}>{S.common.cs2BackButton}</button>
+      <button class="btn primary" bind:this={doneBtn} onclick={closeIt}>{S.common.cs2DoneButton}</button>
+    {:else}
     {#if activeTab === 'cs2' && !locked}
       <button class="btn" onclick={pickFolder}>
         {S.common.mapPackChooseFolder}
@@ -524,12 +585,16 @@
       </button>
     {/if}
     {#if activeTab === 'cs2' && !notFound && !locked}
-      <button class="btn primary" onclick={accept}>
+      <button class="btn" class:primary={!doneShown} onclick={accept}>
         {S.common.mapPackExtractAll}
       </button>
     {/if}
+    {#if doneShown}
+      <button class="btn primary" bind:this={doneBtn} onclick={closeIt}>{S.common.cs2DoneButton}</button>
+    {/if}
     {#if fromSettings}
       <button class="btn" disabled={!canClose} onclick={closeIt}>{S.common.cs2SetupClose}</button>
+    {/if}
     {/if}
   </div>
 </Dialog>

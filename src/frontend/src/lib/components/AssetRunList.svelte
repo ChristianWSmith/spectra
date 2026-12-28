@@ -9,6 +9,7 @@
   // inside half the window. The rows come from the Go run state
   // (assetRunSnapshot.items); this component only presents them.
   import * as S from '../strings/index.js';
+  import { untrack } from 'svelte';
   import StatusChip from './StatusChip.svelte';
   import { estimateLeftMs, leftText, countLine, stepText, stateText } from '../assetrunrows.js';
 
@@ -57,9 +58,58 @@
   const doing = (it) => (it.state === 'running' && stepText(it, t)) || stateText(it.state, t);
   // Only a running row shows progress: a finished row has no pill.
   const showProgress = (it) => it.state === 'running';
+
+  // Follow: while the work goes the first running row is kept in view, and the list never scrolls when
+  // that row is still the same. The user's own scrolling (wheel, touch, keys, the pointer on the
+  // scroller) ends the following until the next run.
+  let root = $state(null);
+  const firstRunningId = $derived(items.find((it) => it.state === 'running')?.id || '');
+  let followedId = '';
+  let userScrolled = false;
+  // The nearest ancestor that scrolls (the CS2 data popup's tab panel).
+  function scroller() {
+    let el = root?.parentElement ?? null;
+    while (el && el !== document.body) {
+      const o = getComputedStyle(el).overflowY;
+      if (o === 'auto' || o === 'scroll') return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  $effect(() => {
+    const sc = scroller();
+    if (!sc) return;
+    const stop = () => (userScrolled = true);
+    const opts = { passive: true };
+    sc.addEventListener('wheel', stop, opts);
+    sc.addEventListener('touchmove', stop, opts);
+    sc.addEventListener('keydown', stop);
+    sc.addEventListener('pointerdown', stop);
+    return () => {
+      sc.removeEventListener('wheel', stop);
+      sc.removeEventListener('touchmove', stop);
+      sc.removeEventListener('keydown', stop);
+      sc.removeEventListener('pointerdown', stop);
+    };
+  });
+  $effect(() => {
+    const id = firstRunningId;
+    untrack(() => {
+      if (!id) {
+        followedId = '';
+        userScrolled = false;
+        return;
+      }
+      if (id === followedId || userScrolled) return;
+      followedId = id;
+      // nearest: a row that is already in view does not move the list.
+      const row = [...(root?.querySelectorAll('[data-row]') ?? [])].find((el) => el.dataset.row === id);
+      row?.scrollIntoView?.({ block: 'nearest' });
+    });
+  });
 </script>
 
-<div class="arl">
+<div class="arl" bind:this={root}>
   <div class="arl-overall">
     <p class="arl-top">
       <span>{countLine(items, t)}{#if !running && failedCount > 0}, {S.fill(t.runFailedCount, { n: failedCount })}{/if}</span>
@@ -71,7 +121,7 @@
   </div>
   <ul class="arl-rows" role="list" aria-label={t.runListLabel}>
     {#each items as it (it.id)}
-      <li class="arl-row arl-{it.state}">
+      <li class="arl-row arl-{it.state}" data-row={it.id}>
         <div class="arl-line">
           <span class="arl-name" title={rowName(it)}>{rowName(it)}</span>
           <span class="arl-state" title={doing(it)}>{doing(it)}</span>

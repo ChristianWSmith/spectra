@@ -36,6 +36,9 @@ const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom',
+  // The CS2 data archive: an export and an import are runs (a file written, the data folder changed), and
+  // the file dialogs and the default file name are live answers, not database reads.
+  'exportCS2Data', 'importCS2Data', 'cs2DataDefaultName', 'chooseCS2DataFile',
   // The start question before a user-started CS2 read: a live answer from the budget's memory rule,
   // not a database read, so it is never queued behind the drainer.
   'lowMemoryWarning',

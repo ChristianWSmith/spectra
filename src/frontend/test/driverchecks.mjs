@@ -882,7 +882,11 @@ export const EXPECTED = {
   // detail choice with its redraw, and the close rules when opened from Settings.
   // 152 → 160 (2026-12-28): the map picture choice (game radar by default, the drawn
   // one saved and back, the Update maps line).
-  'map-pack-prompt.dom.mjs': 160,
+  // 160 → 216 (2026-12-28): the CS2 data archive (Import data beside the read and Choose folder, its
+  // refusal, cancel and lock), the two tabs (CS2 data and High-res radars: which opens, which is disabled
+  // while a read or renders run, where the errors show, no tabs on the first start) and the finished view
+  // (Done and Back; the screen stays open after a read or import; Done closes it).
+  'map-pack-prompt.dom.mjs': 216,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
@@ -1359,7 +1363,9 @@ export const EXPECTED = {
   // settings 152 → 180 (2026-12-22, replay-sidecar batch): the plain run measured 177 before this batch
   // (the 152 floor had gone stale); +3 now: the mount writes no spatial pref and notifies no listener,
   // each click notifies the live listener once, a failed write notifies none.
-  'settings.dom.mjs': 190,
+  // 190 → 206 (2026-12-28): the CS2 data card's Export data and Import data (cancel, success, failure,
+  // refusal, the buttons off without complete data).
+  'settings.dom.mjs': 206,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
