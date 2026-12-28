@@ -235,7 +235,7 @@ export const common = {
   mapDetailDrawnOption: 'Drawn by Spectra, {resolution}', // a drawn choice; {resolution} is its export label
   mapDetailHintRadar: "The game's own radar image. Quick to read.",
   mapDetailHintDrawn:
-    "Spectra draws each map from the game's 3D data. It is sharper zoomed in. Drawing takes one to three minutes per map and needs up to 4 GB of free memory. More detail takes longer and more disk space.",
+    "Spectra draws each map from the game's 3D data. It stays sharper when you zoom in. Drawing takes one to three minutes per map and needs up to 4 GB of free memory. More detail takes longer and more disk space.",
   mapDetailRedrawLine: 'Some maps still show another picture. They keep it until you update them.',
   mapDetailRedrawButton: 'Update maps',
   cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
