@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/orthodraw"
+	"github.com/ChristianWSmith/spectra/internal/raster"
 )
 
 // zoneWorld is a flat floor, the picture its north west 128 units (256 radar px at 0.5 units per radar
@@ -29,6 +30,11 @@ func pictureIndex(in *Input, w int, x, y float64) int {
 	return py*w + px
 }
 
+// pictureXY is the cell of the world point (x, y) on the whole decision grid (row 0 north).
+func pictureXY(in *Input, x, y float64) (int, int) {
+	return int((x - in.PosX) / in.Scale * decideK), int((in.PosY - y) / in.Scale * decideK)
+}
+
 func TestZoneDecidedInsideTheHull(t *testing.T) {
 	in, sh, edge, zones := zoneWorld(t)
 	regs := DecideZones(in, sh, edge, zones, nil)
@@ -36,13 +42,13 @@ func TestZoneDecidedInsideTheHull(t *testing.T) {
 		t.Fatalf("%d regions, want 1", len(regs))
 	}
 	r := regs[0]
-	c := pictureIndex(in, r.W, 60, 60)  // a point of the zone
-	o := pictureIndex(in, r.W, 100, 60) // a point outside it
-	if !r.Both[c] || r.Depth[c] <= 0 {
-		t.Fatalf("the zone is not decided at its centre: both %v depth %v", r.Both[c], r.Depth[c])
+	cx, cy := pictureXY(in, 60, 60)  // a point of the zone
+	ox, oy := pictureXY(in, 100, 60) // a point outside it
+	if !r.both(cx, cy) || r.depthAt(cx, cy) <= 0 {
+		t.Fatalf("the zone is not decided at its centre: both %v depth %v", r.both(cx, cy), r.depthAt(cx, cy))
 	}
-	if r.Both[o] || r.Depth[o] != 0 {
-		t.Fatalf("outside the zone: both %v depth %v", r.Both[o], r.Depth[o])
+	if r.both(ox, oy) || r.depthAt(ox, oy) != 0 {
+		t.Fatalf("outside the zone: both %v depth %v", r.both(ox, oy), r.depthAt(ox, oy))
 	}
 }
 
@@ -109,5 +115,45 @@ func TestLevelCutUsesTheDiscNotASquare(t *testing.T) {
 	floor[5*n+5], floor[4*n+5] = 0, 40 // now (+2, +1): inside the disc
 	if got := levelCut(v, floor, n, n, 1); got[3*n+3] {
 		t.Fatalf("centre kept although a step of 40 lies inside the disc")
+	}
+}
+
+// The cropped region samples the same depth as the whole grid it was cut from, at every point, edges
+// of the grid included (raster.Remap of the full grid is the reference).
+func TestCroppedRegionSamplesLikeTheWholeGrid(t *testing.T) {
+	const w, h = 40, 30
+	both := make([]bool, w*h)
+	under := make([]bool, w*h)
+	depth := make([]float32, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if x >= 3 && x < 11 && y >= 20 && y < 29 || x >= 0 && x < 2 && y >= 0 && y < 4 {
+				both[y*w+x] = true
+				depth[y*w+x] = float32((x*7+y*3)%11) + .25
+				under[y*w+x] = x%2 == 0 && both[y*w+x]
+			}
+		}
+	}
+	r := cropRegion([3]float32{}, w, h, both, under, depth)
+	full := raster.Grid[float32]{W: w, H: h, Pix: depth}
+	var mx, my []float32
+	for y := -2.0; y < h+2; y += .37 {
+		for x := -2.0; x < w+2; x += .29 {
+			mx = append(mx, float32(x))
+			my = append(my, float32(y))
+		}
+	}
+	want := raster.Remap(full, mx, my, len(mx), 1, nil)
+	for i := range mx {
+		if got := r.remapDepth(mx[i], my[i]); got != want[i] {
+			t.Fatalf("sample at %v,%v: cropped %v, whole grid %v", mx[i], my[i], got, want[i])
+		}
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if r.both(x, y) != both[y*w+x] || r.under(x, y) != under[y*w+x] {
+				t.Fatalf("cell %d,%d differs", x, y)
+			}
+		}
 	}
 }

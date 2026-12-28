@@ -37,11 +37,64 @@ var zoneColour = map[string][3]float32{"bombsite": {240, 80, 0}, "buyzone": {32,
 // where the zone lies on a floor under the visible one (Under), and the distance to the outside of
 // the zone in units (Depth, 0 outside). W, H and K describe the decision grid.
 type Region struct {
-	Colour      [3]float32
-	W, H        int
-	K           float64
-	Both, Under []bool
-	Depth       []float32
+	Colour [3]float32
+	W, H   int
+	K      float64
+	// Both, Under and Depth are stored for the box [X0, X0+BW) x [Y0, Y0+BH) of the decision grid only:
+	// outside it Both and Under are false and Depth is 0 (Under lies in Both, and Depth is 0 outside
+	// Both), so the rest of the whole-map grid is not kept. Read them with the methods below.
+	X0, Y0, BW, BH int
+	Both, Under    []bool
+	Depth          []float32
+}
+
+// inBox reports whether decision grid cell (x, y) is inside the stored box.
+func (r *Region) inBox(x, y int) bool {
+	return x >= r.X0 && y >= r.Y0 && x < r.X0+r.BW && y < r.Y0+r.BH
+}
+
+// both, under and depthAt read the decision grid at a cell of the whole grid (no clamping here).
+func (r *Region) both(x, y int) bool {
+	return r.inBox(x, y) && r.Both[(y-r.Y0)*r.BW+x-r.X0]
+}
+
+func (r *Region) under(x, y int) bool {
+	return r.inBox(x, y) && r.Under[(y-r.Y0)*r.BW+x-r.X0]
+}
+
+func (r *Region) depthAt(x, y int) float32 {
+	if !r.inBox(x, y) {
+		return 0
+	}
+	return r.Depth[(y-r.Y0)*r.BW+x-r.X0]
+}
+
+// cropRegion keeps the box of the cells that are Both (and their Under and Depth) of a whole-grid region.
+func cropRegion(colour [3]float32, w, h int, both, under []bool, depth []float32) Region {
+	x0, y0, x1, y1 := w, h, -1, -1
+	for i, b := range both {
+		if b {
+			x, y := i%w, i/w
+			x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+		}
+	}
+	r := Region{Colour: colour, W: w, H: h, K: decideK}
+	if x1 < 0 {
+		return r
+	}
+	r.X0, r.Y0, r.BW, r.BH = x0, y0, x1-x0+1, y1-y0+1
+	r.Both = make([]bool, r.BW*r.BH)
+	r.Under = make([]bool, r.BW*r.BH)
+	r.Depth = make([]float32, r.BW*r.BH)
+	for y := 0; y < r.BH; y++ {
+		for x := 0; x < r.BW; x++ {
+			i := (y+r.Y0)*w + x + r.X0
+			r.Both[y*r.BW+x] = both[i]
+			r.Under[y*r.BW+x] = under[i]
+			r.Depth[y*r.BW+x] = depth[i]
+		}
+	}
+	return r
 }
 
 // DecideZones decides every zone on the whole map. sh and edge are the whole-map shot and its border
@@ -120,7 +173,7 @@ func decideRegion(colour [3]float32, w, h int, upp float64, here, under, play []
 			depth[i] = 0
 		}
 	}
-	return Region{Colour: colour, W: w, H: h, K: decideK, Both: both, Under: hatch, Depth: depth}
+	return cropRegion(colour, w, h, both, hatch, depth)
 }
 
 // levelCut is zones.level(): the zone cut where the floor jumps by a step or more within a few px, so
@@ -260,7 +313,10 @@ func DrawZones(rgb []uint8, W, H int, box Box, kb, upp float64, free []bool, reg
 				my[y*W+x] = float32((box.Y+(float64(y)+.5)/kb)*r.K - .5)
 			}
 		}
-		depth := raster.Remap(raster.Grid[float32]{W: r.W, H: r.H, Pix: r.Depth}, mx, my, W, H, nil)
+		depth := make([]float32, n)
+		for i := range depth {
+			depth[i] = r.remapDepth(mx[i], my[i])
+		}
 		for y := 0; y < H; y++ {
 			for x := 0; x < W; x++ {
 				i := y*W + x
@@ -268,12 +324,12 @@ func DrawZones(rgb []uint8, W, H int, box Box, kb, upp float64, free []bool, reg
 					continue
 				}
 				gx, gy := clampInt(int(math.Floor(float64(mx[i])+.5)), 0, r.W-1), clampInt(int(math.Floor(float64(my[i])+.5)), 0, r.H-1)
-				if !r.Under[gy*r.W+gx] && !r.Both[gy*r.W+gx] {
+				if !r.under(gx, gy) && !r.both(gx, gy) {
 					continue
 				}
 				d := float64(depth[i])
 				wt := zoneFill + zoneGlow*math.Exp(-(d/(zoneGlowW/2))*(d/(zoneGlowW/2)))
-				if r.Under[gy*r.W+gx] {
+				if r.under(gx, gy) {
 					if hatchStripe(x, y, box, kb, upp) {
 						wt += .12
 					} else {
@@ -289,6 +345,18 @@ func DrawZones(rgb []uint8, W, H int, box Box, kb, upp float64, free []bool, reg
 			}
 		}
 	}
+}
+
+// remapDepth is raster.Remap of the whole decision grid's Depth at (x, y), bit for bit: the bilinear
+// sample with the edges clamped to the grid, read through depthAt.
+func (r *Region) remapDepth(x, y float32) float32 {
+	x0, y0 := math.Floor(float64(x)), math.Floor(float64(y))
+	fx, fy := float32(float64(x)-x0), float32(float64(y)-y0)
+	xa, ya := clampInt(int(x0), 0, r.W-1), clampInt(int(y0), 0, r.H-1)
+	xb, yb := clampInt(int(x0)+1, 0, r.W-1), clampInt(int(y0)+1, 0, r.H-1)
+	top := r.depthAt(xa, ya)*(1-fx) + r.depthAt(xb, ya)*fx
+	bot := r.depthAt(xa, yb)*(1-fx) + r.depthAt(xb, yb)*fx
+	return top*(1-fy) + bot*fy
 }
 
 // hatchStripe is the stripe of the hatch at block pixel (x, y): stripes in map coordinates.

@@ -82,6 +82,13 @@ func (s *Scene) Render(v View, cut *Cut, f *Frame) {
 	s.blendOverlays(f)
 }
 
+// ReleaseView drops the setups and see-through fragments of the last Render. Each Render rebuilds them,
+// so this only frees memory: a whole-map view keeps one setup per triangle in it, which a block does not need.
+func (s *Scene) ReleaseView() {
+	s.setups = nil
+	s.over = nil
+}
+
 // gather lists the triangles whose box meets the view, once each, with their setup in the view.
 func (s *Scene) gather(v View) {
 	s.stampID++
