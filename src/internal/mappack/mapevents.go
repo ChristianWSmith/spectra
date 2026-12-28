@@ -68,9 +68,16 @@ func withTileStages(ctx context.Context, fn tileStageFunc) context.Context {
 	return context.WithValue(ctx, tileStageKey{}, fn)
 }
 
-// withoutTileStages returns ctx with the tile stage callback silenced.
-func withoutTileStages(ctx context.Context) context.Context {
-	return context.WithValue(ctx, tileStageKey{}, tileStageFunc(nil))
+// withDrawingPlan returns the context a later section is planned in. Its planning happens inside the
+// drawing step, so its reports stay the drawing step (the name does not jump back to planning) and move the
+// bar through the first tenth of the section's share (base, step): the loader's planning reports, 0 to 1,
+// map onto base to base + step/10. The fraction never falls below base, so the bar moves monotone.
+func withDrawingPlan(ctx context.Context, base, step float64) context.Context {
+	return withTileStages(ctx, func(stage string, frac float64, done, total int) {
+		if stage == MapStepPlanning {
+			reportTileStage(ctx, MapStepDrawing, base+step*0.1*frac, 0, 0)
+		}
+	})
 }
 
 type lastGrownKey struct{}

@@ -118,3 +118,33 @@ func TestTileDetailNoteNamesOnlyAFinerExport(t *testing.T) {
 		t.Errorf("TileDetailKeyOf(qhd) = %q %v", key, ok)
 	}
 }
+
+// TestLaterSectionPlanningMovesTheDrawingBar pins the second level's planning inside the drawing step: its
+// reports keep the drawing name and move the fraction through the start of the section's share, instead
+// of being silenced (the bar sat still for up to a minute).
+func TestLaterSectionPlanningMovesTheDrawingBar(t *testing.T) {
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
+		return &fakeTiles{secs: []string{"a", "b"}}, nil
+	})
+	type report struct {
+		stage string
+		frac  float64
+	}
+	var got []report
+	ctx := withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
+		got = append(got, report{stage, frac})
+	})
+	if err := writeMapTiles(ctx, &fakeTiles{secs: []string{"a", "b"}}, t.TempDir(), testTileUpp, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Section b's share is [0.5, 1]; its planning (the fake reports 0.5) lands at 0.5 + 0.1 * 0.5 * 0.5.
+	seen := false
+	for _, r := range got {
+		if r.stage == MapStepDrawing && r.frac > 0.5 && r.frac < 0.55 {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Errorf("no drawing report inside the later section's planning share: %+v", got)
+	}
+}

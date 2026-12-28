@@ -313,15 +313,15 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, upp float
 		}
 		// Only the first section's planning is a stage of its own: a later one plans inside the
 		// drawing step, which must not fall back to planning.
+		base, step := float64(i)/float64(len(secs)), 1/float64(len(secs))
 		planCtx := ctx
 		if i > 0 {
-			planCtx = withoutTileStages(ctx)
+			planCtx = withDrawingPlan(ctx, base, step)
 		}
 		lv, err := src.Level(planCtx, sec)
 		if err != nil {
 			return fmt.Errorf("section %s: %w", sec, err)
 		}
-		base, step := float64(i)/float64(len(secs)), 1/float64(len(secs))
 		// The first section's plan is decided: planning is over and drawing
 		// starts with its first block (the stage's first report below).
 		if i == 0 {

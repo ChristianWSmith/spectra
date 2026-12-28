@@ -16,7 +16,8 @@ import (
 func TestLastSectionGrowthReportsAtItsFirstBlock(t *testing.T) {
 	var events []string
 	ctx := withLastGrown(withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
-		if stage == MapStepDrawing {
+		// A drawn block reports its total; the later section's planning, inside the drawing step, does not.
+		if stage == MapStepDrawing && total > 0 {
 			events = append(events, "draw")
 		}
 	}), func() { events = append(events, "planned-last") })
