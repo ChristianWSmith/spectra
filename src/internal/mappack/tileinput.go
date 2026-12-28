@@ -334,6 +334,10 @@ func extractMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, progre
 		return ""
 	}
 	_ = os.RemoveAll(filepath.Join(mapDir, tilesDirName))
+	if ctx.Err() != nil {
+		// A cancelled run says nothing about the map: no mark, so the next run draws the tiles.
+		return fmt.Sprintf("%s: radar tiles cancelled: %v", mapName, err)
+	}
 	note := fmt.Sprintf("%s: radar tiles not made, the pack keeps radar.png: %v", mapName, err)
 	if werr := os.WriteFile(filepath.Join(mapDir, tilesUnavailableFile), []byte(err.Error()+"\n"), 0o644); werr != nil {
 		note += fmt.Sprintf(" (could not record the reason: %v)", werr)

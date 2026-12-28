@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -49,8 +50,8 @@ func runExtract(cs2Dir string, maps []string) {
 	fmt.Printf("extract: maps %s\n", strings.Join(sel.Selected, " "))
 
 	// The same steps the app runs (cs2extract.go), in the same order. The
-	// CLI has no progress sink and no budget.
-	rep := runCS2Extraction(cs2Dir, sel, nil, nil, st)
+	// CLI has no budget; its progress goes to stderr (cliProgress).
+	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), nil, st)
 	for _, st := range rep.Steps {
 		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
 		for _, e := range st.Errors {

@@ -339,3 +339,47 @@ func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 		t.Errorf("part progress ends at %v of %d, want complete", fracs, total)
 	}
 }
+
+// A cancel in the middle of the tiles leaves no tile folder and no unavailable mark: the cancelled map is
+// not complete, so the next run draws it, and the staged pack (never promoted on a cancel) keeps nothing
+// half-drawn.
+func TestExtractMapTilesCancelLeavesNoMark(t *testing.T) {
+	mapDir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var seen []string
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+		return &cancellingTiles{fakeTiles: fakeTiles{secs: []string{"default", "lower"}, seen: &seen}, cancel: cancel, after: "default"}, nil
+	})
+	note := extractMapTiles(ctx, "unused", "de_test", mapDir, nil)
+	if note == "" {
+		t.Fatal("a cancelled step gave no note")
+	}
+	if _, err := os.Stat(filepath.Join(mapDir, tilesDirName)); !os.IsNotExist(err) {
+		t.Errorf("a cancelled run left the tile folder: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(mapDir, tilesUnavailableFile)); !os.IsNotExist(err) {
+		t.Errorf("a cancelled run marked the map as having no tiles: %v", err)
+	}
+	if TilesComplete(mapDir, []string{"default", "lower"}) {
+		t.Error("a cancelled map reads as complete")
+	}
+	if want := []string{"default"}; !reflect.DeepEqual(seen, want) {
+		t.Errorf("sections decided = %v, want %v (the cancel stops before the next)", seen, want)
+	}
+}
+
+// cancellingTiles cancels the run once the section after is decided.
+type cancellingTiles struct {
+	fakeTiles
+	cancel context.CancelFunc
+	after  string
+}
+
+func (c *cancellingTiles) Level(ctx context.Context, section string) (tileLevel, error) {
+	lv, err := c.fakeTiles.Level(ctx, section)
+	if section == c.after {
+		c.cancel()
+	}
+	return lv, err
+}
