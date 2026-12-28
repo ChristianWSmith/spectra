@@ -127,13 +127,9 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	fmt.Printf("render: maps %s at %s\n", strings.Join(maps, " "), detail)
 	failed := mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, mappack.TileDetailUpp(detail),
 		mappack.WithBudget(b),
-		mappack.WithMapEvents(func(ev mappack.MapEvent) {
-			if ev.Kind == mappack.MapEventFinished && ev.Note != "" {
-				fmt.Fprintf(os.Stderr, "render: %s\n", ev.Note)
-			}
-		}))
+	)
 	if len(failed) > 0 {
-		fmt.Fprintf(os.Stderr, "render: failed: %s\n", strings.Join(failed, " "))
+		fmt.Fprintf(os.Stderr, "render: %s\n", renderFailureText(failed))
 		os.Exit(1)
 	}
 	fmt.Println("render: all maps rendered")

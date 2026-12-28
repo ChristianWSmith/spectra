@@ -234,11 +234,20 @@ func TestMapTileServesOneSourcePerMap(t *testing.T) {
 	}
 }
 
-// TestRenderFailureNamesTheMaps pins the outcome text: the maps by name, then that the old render stays.
+// TestRenderFailureNamesTheMaps pins the outcome text: one map by its own wording; several named each with
+// its cause, then that they keep their radars.
 func TestRenderFailureNamesTheMaps(t *testing.T) {
-	got := renderFailureText([]string{"de_dust2", "de_nuke"})
-	want := "The high-res render of de_dust2, de_nuke could not be made. The old render stays."
-	if got != want {
-		t.Errorf("text = %q", got)
+	one := []mappack.RenderFailure{{Map: "de_dust2", Cause: "no space left on device"}}
+	if got, want := renderFailureText(one), "The render could not be made: no space left on device. The map keeps the radar it had."; got != want {
+		t.Errorf("one map = %q", got)
+	}
+	cancelled := []mappack.RenderFailure{{Map: "de_dust2", Cause: "context canceled", Cancelled: true}}
+	if got, want := renderFailureText(cancelled), "The render was cancelled. The map keeps the radar it had."; got != want {
+		t.Errorf("cancel = %q", got)
+	}
+	many := []mappack.RenderFailure{{Map: "de_dust2", Cause: "no space left on device"}, {Map: "de_nuke", Cause: "fake: no nav mesh"}}
+	want := "The renders could not be made: de_dust2: no space left on device; de_nuke: fake: no nav mesh. They keep the radars they had."
+	if got := renderFailureText(many); got != want {
+		t.Errorf("several = %q", got)
 	}
 }

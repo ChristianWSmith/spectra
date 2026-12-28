@@ -82,7 +82,7 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
 	upp := mappack.TileDetailUpp(s.TileDetail())
-	var failed []string
+	var failed []mappack.RenderFailure
 	func() {
 		defer s.endRun(run)
 		s.holdImports(run)
@@ -105,10 +105,21 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 	return out
 }
 
-// renderFailureText is the outcome a user reads after a render in which some maps failed: the maps by
-// name, first, then what stays. The reason of each failure is in the map's row.
-func renderFailureText(maps []string) string {
-	return fmt.Sprintf("The high-res render of %s could not be made. The old render stays.", strings.Join(maps, ", "))
+// renderFailureText is the outcome a user reads after a render in which maps failed: one map is its own
+// wording (RenderFailure.Text); several name each map with its cause, then that they keep their radars.
+func renderFailureText(fails []mappack.RenderFailure) string {
+	if len(fails) == 1 {
+		return fails[0].Text()
+	}
+	parts := make([]string, 0, len(fails))
+	for _, f := range fails {
+		cause := f.Cause
+		if f.Cancelled {
+			cause = "cancelled"
+		}
+		parts = append(parts, f.Map+": "+cause)
+	}
+	return "The renders could not be made: " + strings.Join(parts, "; ") + ". They keep the radars they had."
 }
 
 // recoverRenders finishes or undoes the render swaps a crash interrupted (start-up). A render run that

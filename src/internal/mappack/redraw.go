@@ -3,6 +3,7 @@ package mappack
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -28,15 +29,31 @@ const (
 // render (budget.Heavy, measured per kind).
 const HeavyKindMapDrawing = "map-drawing"
 
+// RenderFailure is a map whose render was not made: its name, the plain cause, and whether a cancel
+// (not a fault) stopped it. The map keeps the radar it had.
+type RenderFailure struct {
+	Map       string
+	Cause     string
+	Cancelled bool
+}
+
+// Text is the one-map wording of a failure: the row's error and the outcome of a single map.
+func (f RenderFailure) Text() string {
+	if f.Cancelled {
+		return "The render was cancelled. The map keeps the radar it had."
+	}
+	return "The render could not be made: " + f.Cause + ". The map keeps the radar it had."
+}
+
 // RenderTiles draws the renders of the maps in root (each <root>/<map>, the render folder of the map) at
 // upp game units per px. Each map is drawn under ONE heavy token named for it (budget.AcquireHeavyNamed),
 // its memory growth is reported at the first drawn block of its last section, and the token is given back
 // on every path: a panic in a map's own work is that map's failure, and the run goes on. The events go to
 // WithMapEvents (serialized) and the progress to WithPartProgress (serialized, monotone). It returns the
-// maps not rendered, in the order of maps; their old render stays, and each one's Finished event carries
-// Err (the row shows as failed) and the reason as Note. The read's radar tiles and the pack are never
-// touched: the root is its own folder. extractMu is held, so no extractor runs beside it.
-func RenderTiles(cs2Dir, root string, maps []string, upp float64, opts ...ExtractOption) (failed []string) {
+// maps not rendered, in the order of maps, each with its cause; their old render stays, and each one's
+// Finished event carries Err (the row's wording, RenderFailure.Text). The read's radar tiles and the pack
+// are never touched: the root is its own folder. extractMu is held, so no extractor runs beside it.
+func RenderTiles(cs2Dir, root string, maps []string, upp float64, opts ...ExtractOption) (failed []RenderFailure) {
 	extractMu.Lock()
 	defer extractMu.Unlock()
 	var cfg extractConfig
@@ -67,25 +84,22 @@ func RenderTiles(cs2Dir, root string, maps []string, upp float64, opts ...Extrac
 		emit(MapEvent{Map: m, Kind: MapEventQueued, Parts: []string{MapPartTiles}, TileUpp: upp})
 	}
 	tick(0)
-	notes := make([]string, len(jobs))
+	failures := make([]*RenderFailure, len(jobs))
 	runJobs(poolSize(), len(jobs), func(i int) {
-		notes[i] = renderOne(cfg, cs2Dir, root, jobs[i], upp, emit, tick)
+		failures[i] = renderOne(cfg, cs2Dir, root, jobs[i], upp, emit, tick)
 	})
-	for i, m := range jobs {
-		if notes[i] != "" {
-			failed = append(failed, m)
+	for _, f := range failures {
+		if f != nil {
+			failed = append(failed, *f)
 		}
 	}
 	return failed
 }
 
-// renderFailedText is the first line a user reads of a map whose render was not made.
-const renderFailedText = "The high-res render could not be made. The old render stays."
-
 // renderOne draws one map's render under its own heavy token and reports its events. It returns the map's
-// note (empty on success). The token is given back by a deferred release inside the work's own func, so
+// failure (nil on success). The token is given back by a deferred release inside the work's own func, so
 // a panic in the work gives it back too, and the panic is this map's failure.
-func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func(MapEvent), tick func(int)) (note string) {
+func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func(MapEvent), tick func(int)) (fail *RenderFailure) {
 	tilesW := TileWeight(upp)
 	ticked := 0
 	func() {
@@ -94,7 +108,7 @@ func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func
 		defer func() {
 			doneGrowing(heavy) // the growth ends with the work, however it ends
 			if r := recover(); r != nil {
-				note = fmt.Sprintf("%s: render failed: %v", m, r)
+				fail = &RenderFailure{Map: m, Cause: fmt.Sprint(r)}
 			}
 		}()
 		emit(MapEvent{Map: m, Kind: MapEventStep, Step: MapStepPlanning})
@@ -108,15 +122,31 @@ func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func
 			emit(MapEvent{Map: m, Kind: MapEventStep, Step: stage, Fraction: frac, Done: d, Total: n})
 		})
 		ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
-		note = RenderMapTiles(ctx, cs2Dir, m, root, upp, progress)
+		if err := RenderMapTiles(ctx, cs2Dir, m, root, upp, progress); err != nil {
+			fail = &RenderFailure{Map: m, Cause: plainCause(err), Cancelled: ctx.Err() != nil}
+		}
 	}()
 	tick(tilesW - ticked)
-	ev := MapEvent{Map: m, Kind: MapEventFinished, Note: note}
-	if note != "" {
-		ev.Err = renderFailedText
+	ev := MapEvent{Map: m, Kind: MapEventFinished}
+	if fail != nil {
+		ev.Err = fail.Text()
+		ev.Note = fail.Map + ": " + fail.Cause
 	}
 	emit(ev)
-	return note
+	return fail
+}
+
+// plainCause is the innermost message of err: the chain of wrapping prefixes is dropped, and a closing
+// full stop is left to the wording that follows it.
+func plainCause(err error) string {
+	for {
+		u := errors.Unwrap(err)
+		if u == nil {
+			break
+		}
+		err = u
+	}
+	return strings.TrimSuffix(strings.TrimSpace(err.Error()), ".")
 }
 
 // doneGrowing is the ONE place a render job reports that its growth is done. The memory the job freed is
@@ -131,8 +161,8 @@ func doneGrowing(h *budget.Heavy) {
 
 // RenderMapTiles draws one map's render at upp into the render root (root/<map>). The sections are drawn
 // into root/<map>.new and swapped in only when every section is drawn; a failure or a cancel leaves the
-// old render as it was. The returned note (empty on success) names the map and the reason.
-func RenderMapTiles(ctx context.Context, cs2Dir, mapName, root string, upp float64, progress func(frac float64)) string {
+// old render as it was (if any). It returns nil on success, else the error that stopped it.
+func RenderMapTiles(ctx context.Context, cs2Dir, mapName, root string, upp float64, progress func(frac float64)) error {
 	live := filepath.Join(root, mapName)
 	staged := live + renderStagingSuffix
 	recoverRenderMap(root, mapName)
@@ -140,14 +170,9 @@ func RenderMapTiles(ctx context.Context, cs2Dir, mapName, root string, upp float
 	defer func() { _ = os.RemoveAll(staged) }()
 	err := renderMapTiles(ctx, cs2Dir, mapName, staged, upp, progress)
 	if err == nil {
-		if err = swapRender(staged, live); err == nil {
-			return ""
-		}
+		err = swapRender(staged, live)
 	}
-	if ctx.Err() != nil {
-		return fmt.Sprintf("%s: render cancelled, the old render stays: %v", mapName, err)
-	}
-	return fmt.Sprintf("%s: render not made, the old render stays: %v", mapName, err)
+	return err
 }
 
 // swapRender puts the staged render in place of live. The old render moves aside first and comes back

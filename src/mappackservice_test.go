@@ -519,7 +519,7 @@ func TestCallAnswerCarriesTheFinalRun(t *testing.T) {
 	out := s.extractAll("", nil)
 	check("extract", out.Run)
 
-	r := newMapsAssetRun(nil)
+	r := newAssetRunKind(nil, true)
 	queueMap(r, "de_dust2", mappack.MapPartTiles)
 	r.finish()
 	check("redraw", r.finalSnapshot())

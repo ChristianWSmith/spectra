@@ -6,7 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
@@ -43,12 +43,16 @@ func (l uppLevel) WriteSet(ctx context.Context, dir string, upp float64, progres
 type uppSource struct {
 	secs   []string
 	failAt string
+	err    error // the error the failing section returns (default: a fake one)
 }
 
 func (s *uppSource) Sections() []string { return s.secs }
 func (s *uppSource) Close()             {}
 func (s *uppSource) Level(ctx context.Context, section string) (tileLevel, error) {
 	if section == s.failAt {
+		if s.err != nil {
+			return uppLevel{fail: s.err}, nil
+		}
 		return uppLevel{fail: errors.New("fake: no nav mesh")}, nil
 	}
 	return uppLevel{}, nil
@@ -116,8 +120,8 @@ func TestRenderSwapsOnSuccess(t *testing.T) {
 	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &uppSource{secs: []string{"default", "upper"}}, nil
 	})
-	if note := RenderMapTiles(context.Background(), "", "de_x", root, 0.70, nil); note != "" {
-		t.Fatalf("render note = %q", note)
+	if err := RenderMapTiles(context.Background(), "", "de_x", root, 0.70, nil); err != nil {
+		t.Fatalf("render: %v", err)
 	}
 	if upp, ok := RenderUpp(root, "de_x"); !ok || upp != 0.70 {
 		t.Fatalf("RenderUpp = %v, %v; want 0.70, true", upp, ok)
@@ -141,9 +145,8 @@ func TestRenderFailureKeepsTheOldRender(t *testing.T) {
 	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &uppSource{secs: []string{"default", "upper"}, failAt: "upper"}, nil
 	})
-	note := RenderMapTiles(context.Background(), "", "de_x", root, 0.35, nil)
-	if !strings.Contains(note, "old render stays") {
-		t.Fatalf("note = %q", note)
+	if err := RenderMapTiles(context.Background(), "", "de_x", root, 0.35, nil); err == nil {
+		t.Fatal("a failing section made a render")
 	}
 	after := snapshotTree(t, root)
 	if len(before) != len(after) {
@@ -170,9 +173,8 @@ func TestRenderCancelKeepsTheOldRender(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	note := RenderMapTiles(ctx, "", "de_x", root, 0.35, nil)
-	if !strings.Contains(note, "cancelled") {
-		t.Fatalf("note = %q", note)
+	if err := RenderMapTiles(ctx, "", "de_x", root, 0.35, nil); err == nil {
+		t.Fatal("a cancelled render reported success")
 	}
 	if upp, ok := RenderUpp(root, "de_x"); !ok || upp != 1.05 {
 		t.Fatalf("old render lost: %v, %v", upp, ok)
@@ -262,8 +264,8 @@ func TestRenderTilesReturnsTheFailedMaps(t *testing.T) {
 		return &uppSource{secs: []string{"default"}}, nil
 	})
 	failed := RenderTiles("", root, []string{"de_bad", "de_ok"}, 0.35)
-	if len(failed) != 1 || failed[0] != "de_bad" {
-		t.Fatalf("failed = %v, want [de_bad]", failed)
+	if len(failed) != 1 || failed[0].Map != "de_bad" || failed[0].Cause != "fake: no nav mesh" {
+		t.Fatalf("failed = %+v, want de_bad with its cause", failed)
 	}
 	if upp, ok := RenderUpp(root, "de_ok"); !ok || upp != 0.35 {
 		t.Errorf("de_ok not rendered: %v, %v", upp, ok)
@@ -290,5 +292,45 @@ func TestRenderEventsCoverOnlyItsMaps(t *testing.T) {
 	}))
 	if len(queued) != 1 || queued[0] != "de_a" || len(finished) != 1 || finished[0] != "de_a" {
 		t.Fatalf("queued %v, finished %v", queued, finished)
+	}
+}
+
+// TestRenderFailureCarriesTheInnermostCause pins the cause a user reads: a full disk is named by the
+// system's own message, not by the prefixes the drawing wraps it in, and the map keeps its radar.
+func TestRenderFailureCarriesTheInnermostCause(t *testing.T) {
+	enospc := &os.PathError{Op: "write", Path: "/x/0_0.webp", Err: syscall.ENOSPC}
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
+		return &uppSource{secs: []string{"default", "upper"}, failAt: "upper", err: enospc}, nil
+	})
+	for _, withOld := range []bool{false, true} {
+		root := t.TempDir()
+		if withOld {
+			writeRender(t, root, "de_x", 1.40, "old")
+		}
+		failed := RenderTiles("", root, []string{"de_x"}, 0.35)
+		if len(failed) != 1 {
+			t.Fatalf("withOld=%v: failed = %+v", withOld, failed)
+		}
+		f := failed[0]
+		if f.Cause != "no space left on device" || f.Cancelled {
+			t.Errorf("withOld=%v: cause %q, cancelled %v", withOld, f.Cause, f.Cancelled)
+		}
+		want := "The render could not be made: no space left on device. The map keeps the radar it had."
+		if f.Text() != want {
+			t.Errorf("withOld=%v: text = %q", withOld, f.Text())
+		}
+		if withOld {
+			if upp, ok := RenderUpp(root, "de_x"); !ok || upp != 1.40 {
+				t.Errorf("the old render was not kept: %v, %v", upp, ok)
+			}
+		}
+	}
+}
+
+// TestRenderFailureWordingForACancel pins the cancelled wording.
+func TestRenderFailureWordingForACancel(t *testing.T) {
+	f := RenderFailure{Map: "de_x", Cause: "context canceled", Cancelled: true}
+	if got := f.Text(); got != "The render was cancelled. The map keeps the radar it had." {
+		t.Errorf("text = %q", got)
 	}
 }

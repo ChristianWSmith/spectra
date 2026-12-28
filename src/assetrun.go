@@ -156,17 +156,6 @@ func (r *assetRun) endWait() {
 	r.notifyLocked(true)
 }
 
-// newAssetRun starts a run with the non-map rows queued. Map rows join with
-// their queued event, once the job list is final.
-func newAssetRun(emit func(assetRunSnapshot)) *assetRun {
-	return newAssetRunKind(emit, false)
-}
-
-// newMapsAssetRun starts a map redraw's run: the map rows only, the map weight only.
-func newMapsAssetRun(emit func(assetRunSnapshot)) *assetRun {
-	return newAssetRunKind(emit, true)
-}
-
 // assetRunIDs numbers the runs of this process: each new run takes the next id.
 var assetRunIDs atomic.Int64
 
