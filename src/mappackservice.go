@@ -339,6 +339,17 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	}
 	on, off := savedMapDeltas(s.kvs)
 	rep := runCS2Extraction(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, run.mapEvent)
+	// The report settles the rows the progress payloads cannot: a step that
+	// failed, a step that ran clean, and a failed install.
+	steps := make(map[string]extractStep, len(rep.Steps))
+	for _, st := range rep.Steps {
+		steps[st.Name] = st
+	}
+	promoteErr := rep.PromoteError
+	if promoteErr == "" {
+		promoteErr = rep.DBError
+	}
+	run.settle(steps, promoteErr)
 	s.setRun(nil)
 	run.finish()
 	if s.onCS2Read != nil {

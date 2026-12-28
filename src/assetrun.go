@@ -157,12 +157,28 @@ func (r *assetRun) family(family, stage string, done, total int) {
 	r.notifyLocked(false)
 }
 
-// failRow ends a step's row as failed with errMsg, a state change that is
-// never throttled.
-func (r *assetRun) failRow(id, errMsg string) {
+// settle closes the run's install and step rows from the run's report, once
+// the run has returned: a step with errors fails its row, a step that ran
+// clean is done (its progress payloads only ever set the running state), and
+// a failed promote or database update fails the install row. The map rows
+// are settled by their own finished events.
+func (r *assetRun) settle(steps map[string]extractStep, promoteErr string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.finishRow(id, errMsg)
+	for name, id := range map[string]string{stepNameIcons: runKindIcons, stepNameSounds: runKindSounds, stepNameWeapons: runKindWeapons} {
+		st, ran := steps[name]
+		if !ran || st.Skipped {
+			continue
+		}
+		if len(st.Errors) > 0 {
+			r.finishRow(id, st.Errors[0])
+		} else {
+			r.finishRow(id, "")
+		}
+	}
+	if promoteErr != "" {
+		r.finishRow(runKindPromote, promoteErr)
+	}
 	r.notifyLocked(true)
 }
 

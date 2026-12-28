@@ -141,7 +141,7 @@ func TestAssetRunFinishSkipsWhatNeverStarted(t *testing.T) {
 	rec := &recorder{}
 	r := newAssetRun(rec.emit)
 	queueMap(r, "a", mappack.MapPartPack)
-	r.failRow(runKindIcons, "icons: boom")
+	r.settle(map[string]extractStep{stepNameIcons: {Name: stepNameIcons, Errors: []string{"icons: boom"}}}, "")
 	r.finish()
 	if r.snapshot() != nil {
 		t.Fatal("a finished run must read as no run")
@@ -223,5 +223,36 @@ func TestAssetRunGetterReadsTheRunInProgress(t *testing.T) {
 	s.setRun(nil)
 	if s.AssetRun() != nil {
 		t.Fatal("cleared run: the getter returns nil")
+	}
+}
+
+func TestAssetRunSettleMarksStepsFromTheReport(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRun(rec.emit)
+	r.settle(map[string]extractStep{
+		stepNameIcons:   {Name: stepNameIcons, Count: 80},
+		stepNameSounds:  {Name: stepNameSounds, Errors: []string{"VPK unreadable"}},
+		stepNameWeapons: {Name: stepNameWeapons, Count: 62},
+	}, "")
+	r.finish()
+	last := rec.snaps[len(rec.snaps)-1]
+	if rowOf(t, last, runKindIcons).State != runDone || rowOf(t, last, runKindWeapons).State != runDone {
+		t.Fatalf("clean steps must read done: %+v", last.Items)
+	}
+	sounds := rowOf(t, last, runKindSounds)
+	if sounds.State != runFailed || sounds.Error != "VPK unreadable" {
+		t.Fatalf("a failed step must read failed with its error: %+v", sounds)
+	}
+	if rowOf(t, last, runKindPromote).State != runSkipped {
+		t.Fatal("a run that never promoted leaves the install row skipped")
+	}
+}
+
+func TestAssetRunSettleFailsTheInstallRow(t *testing.T) {
+	r := newAssetRun(nil)
+	r.settle(nil, "extract: could not apply the new data (previous data kept)")
+	it := rowOf(t, *r.snapshot(), runKindPromote)
+	if it.State != runFailed || it.Error == "" {
+		t.Fatalf("a failed promote must fail the install row: %+v", it)
 	}
 }
