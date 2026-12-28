@@ -53,6 +53,7 @@
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
   let confirm; // the low-memory question (ConfirmDialog), asked before a read starts
+  let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
   // Findings that do not fail the run (an optional map that did not read); each
   // names its map.
@@ -223,16 +224,22 @@
     // The backend decides whether to ask (maps among the work and free memory
     // at or below headroom + reserve). Asked before anything is locked or started:
     // Cancel returns here and nothing runs.
-    const short = await lowMemoryWarning(dir).catch(() => false);
-    if (short) {
-      const go = await confirm?.ask({
-        title: S.common.mapPackLowMemoryTitle,
-        message: S.common.mapPackLowMemoryMessage,
-        confirmLabel: S.common.mapPackLowMemoryContinue,
-        cancelLabel: S.common.mapPackLowMemoryCancel,
-        danger: false,
-      });
-      if (!go) return;
+    if (busy || asking) return;
+    asking = true;
+    try {
+      const short = await lowMemoryWarning(dir).catch(() => false);
+      if (short) {
+        const go = await confirm?.ask({
+          title: S.common.mapPackLowMemoryTitle,
+          message: S.common.mapPackLowMemoryMessage,
+          confirmLabel: S.common.mapPackLowMemoryContinue,
+          cancelLabel: S.common.mapPackLowMemoryCancel,
+          danger: false,
+        });
+        if (!go) return;
+      }
+    } finally {
+      asking = false;
     }
     busy = true;
     error = '';
