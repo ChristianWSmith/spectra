@@ -251,8 +251,9 @@ var wantMetricReadable = map[string]bool{
 	"map_zone_selection":      true,
 	// Extracted map packs (map_packs): the manifest the replay and the zone
 	// views read, app state from the CS2 install, not match facts.
-	"map_packs":          false,
-	"extraction_pending": false,
+	"map_packs":                false,
+	"extraction_pending":       false,
+	"asset_extractor_versions": false,
 	// The owner's pinned grenade throws (utility library): app state kept
 	// beyond their match, not a metric input — denied like the app tables above.
 	"utility_pins": false,

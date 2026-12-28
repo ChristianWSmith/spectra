@@ -154,16 +154,27 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	fmt.Println("render: all maps rendered")
 }
 
-// cliCancelContext is the command line's cancel signal: the first Ctrl-C or SIGTERM cancels the returned
-// context, and the signal handling is then released, so the next one has the default action and ends the
-// process at once. The caller defers the returned stop. The same pattern as -import (runImport).
+// cliCancelContext is the command line's cancel signal: the first Ctrl-C or SIGTERM says so on stderr (the
+// work in hand can take some seconds to stop) and cancels the returned context. The signal handling is
+// released then, so the next one has the default action and ends the process at once. The caller defers the
+// returned stop. -extract, -render and -import all use it.
 func cliCancelContext() (context.Context, func()) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := context.WithCancel(context.Background())
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		<-ctx.Done()
-		stop() // the next signal ends the process at once
+		select {
+		case <-sig:
+			signal.Stop(sig)
+			fmt.Fprintln(os.Stderr, "\nCancelling, this can take some seconds. Press Ctrl-C again to stop at once.")
+			cancel()
+		case <-ctx.Done():
+		}
 	}()
-	return ctx, stop
+	return ctx, func() {
+		signal.Stop(sig)
+		cancel()
+	}
 }
 
 // runExportData writes the extracted CS2 data to path (-export-data): the same function the app's Export
