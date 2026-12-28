@@ -294,18 +294,76 @@ func tileRetry(build func(bad map[tileTexKey]bool) error) error {
 // decodeTileTex decodes a texture of a table to RGBA at its table size, with its environment layer
 // applied when it has one (see tileTexCache.tex).
 func decodeTileTex(v resourceReader, key tileTexKey, most int) (*image.NRGBA, error) {
-	im, err := tileTexture(v, key.path, most)
-	if err != nil {
-		return nil, err
+	var h tileHeld
+	return h.decode(tilePicLoader(v), key, most)
+}
+
+// tilePicLoader decodes a file of the install at the size the tables use (tileTexture).
+func tilePicLoader(v resourceReader) tilePicLoad {
+	return func(path string, most int) (*image.NRGBA, error) { return tileTexture(v, path, most) }
+}
+
+// tilePicLoad decodes a file of the install to RGBA at the most pixels a side.
+type tilePicLoad func(path string, most int) (*image.NRGBA, error)
+
+// tileHeld holds the pictures that loads share when they come one after the other (see tileLoadOrder):
+// the decoded base picture of the last file loaded as a texture, and the decoded mask of the last layer.
+// The base picture is never changed: a layered texture is tinted on a copy of it. release drops both.
+type tileHeld struct {
+	base, mask *image.NRGBA
+	baseKey    string // the file of base
+	maskKey    string // the file of mask, valid when maskHeld
+	maskHeld   bool   // mask was decoded for maskKey (it is nil when that file does not decode)
+}
+
+// decode returns the texture of key: the held base picture (or a fresh decode of its file), tinted on
+// a copy when its layer is layered.
+func (h *tileHeld) decode(load tilePicLoad, key tileTexKey, most int) (*image.NRGBA, error) {
+	if h.base == nil || h.baseKey != key.path {
+		h.base = nil // the old picture goes before the next one is decoded
+		im, err := load(key.path, most)
+		if err != nil {
+			return nil, err
+		}
+		h.base, h.baseKey = im, key.path
 	}
-	if layer := key.layer; layer.layered {
+	layer := key.layer
+	if !layer.layered {
+		return h.base, nil
+	}
+	if !h.maskHeld || h.maskKey != layer.mask {
+		h.mask = nil
 		var mask *image.NRGBA
 		if layer.mask != "" {
-			mask, _ = tileTexture(v, layer.mask, most)
+			mask, _ = load(layer.mask, most)
 		}
-		tileLayerTint(im, mask, layer)
+		h.mask, h.maskKey, h.maskHeld = mask, layer.mask, true
 	}
-	return im, nil
+	im := *h.base
+	im.Pix = append([]uint8(nil), h.base.Pix...)
+	tileLayerTint(&im, h.mask, layer)
+	return &im, nil
+}
+
+// release drops the held pictures.
+func (h *tileHeld) release() { *h = tileHeld{} }
+
+// tileLoadOrder is the order in which the scene loads the textures: grouped by file (and by mask within
+// a file), so that the variants of one file come one after the other and share its held picture. Each
+// texture keeps its index; only the order of the loads changes.
+func tileLoadOrder(refs []tileTexRef) []int {
+	order := make([]int, len(refs))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		ka, kb := refs[order[a]].key, refs[order[b]].key
+		if ka.path != kb.path {
+			return ka.path < kb.path
+		}
+		return ka.layer.mask < kb.layer.mask
+	})
+	return order
 }
 
 // tileLayerTint applies an environment layer to its colour picture: the
@@ -488,32 +546,49 @@ func tileNotDrawn() tileMaterial {
 func tileMaterialSet(v resourceReader, mats []vmatParams, holes, clear, used []bool, most int, bad map[tileTexKey]bool) *tileSet {
 	c := &tileTexCache{v: v, most: most, bad: bad, at: map[tileTexKey]int32{}}
 	out := tileMaterials(c, mats, holes, clear, used)
-	return &tileSet{Mats: out, Refs: c.refs, v: v, most: most}
+	return &tileSet{Mats: out, Refs: c.refs, v: v, most: most, order: tileLoadOrder(c.refs)}
 }
 
 // tileSet is the material table with its textures not yet decoded. It is an orthodraw.TextureSource:
 // the scene asks for each texture's size, then loads them one at a time, so that no more than one
 // full-size picture is held while the mip chains are built.
 type tileSet struct {
-	Mats []tileMaterial
-	Refs []tileTexRef
-	v    resourceReader
-	most int
+	Mats  []tileMaterial
+	Refs  []tileTexRef
+	v     resourceReader
+	most  int
+	order []int    // the load order (tileLoadOrder); nil means index order
+	held  tileHeld // the pictures shared by loads that come one after the other
 }
 
 func (s *tileSet) Count() int            { return len(s.Refs) }
 func (s *tileSet) Size(i int) (int, int) { return s.Refs[i].w, s.Refs[i].h }
 
+// LoadOrder is the order in which the scene loads the textures; it implements orthodraw.LoadOrderer.
+func (s *tileSet) LoadOrder() []int {
+	if s.order != nil {
+		return s.order
+	}
+	order := make([]int, len(s.Refs))
+	for i := range order {
+		order[i] = i
+	}
+	return order
+}
+
 // Load decodes texture i. A texture that is sized but fails to decode, or decodes to another size than
 // it was sized to, is a *tileTexError: tileRetry then takes it out of the table and builds it again.
 func (s *tileSet) Load(i int) (orthodraw.Texture, error) {
 	key := s.Refs[i].key
-	im, err := decodeTileTex(s.v, key, s.most)
+	im, err := s.held.decode(tilePicLoader(s.v), key, s.most)
 	if err != nil {
 		return orthodraw.Texture{}, &tileTexError{key: key, err: err}
 	}
 	if im.Rect.Dx() != s.Refs[i].w || im.Rect.Dy() != s.Refs[i].h {
 		return orthodraw.Texture{}, &tileTexError{key: key, err: fmt.Errorf("decoded %dx%d, sized %dx%d", im.Rect.Dx(), im.Rect.Dy(), s.Refs[i].w, s.Refs[i].h)}
+	}
+	if order := s.LoadOrder(); order[len(order)-1] == i {
+		s.held.release() // the last load: nothing is shared any more
 	}
 	return orthodraw.Texture{Pix: im.Pix, W: im.Rect.Dx(), H: im.Rect.Dy()}, nil
 }
