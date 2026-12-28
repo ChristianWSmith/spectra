@@ -247,9 +247,13 @@ export const common = {
   renderListLabel: 'Extracted maps',
   renderStateNone: 'Game radar', // a map with no high-res render: the game's own radar
   renderStateHighRes: 'High-res, {res}', // a map with a render; {res} is its short resolution name
+  renderResSd: 'SD',
+  renderResHd: 'HD',
   renderResFhd: 'FHD',
   renderResQhd: 'QHD',
   renderResUhd4k: '4K',
+  // A render at the chosen resolution would not be finer than the map's game radar: no Render button there.
+  renderRefusedReason: "The game's radar is already this fine; a render would add no detail.",
   renderButton: 'Render',
   renderAgainButton: 'Render again',
   renderCancelButton: 'Cancel', // takes a waiting map out of the queue

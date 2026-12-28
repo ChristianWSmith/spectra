@@ -16,11 +16,15 @@ import (
 const errRenderNoInstall = "Counter-Strike 2 was not found, so the high-res renders cannot be made."
 
 // ExtractedMap is one map the user has extracted (its radar is in the data dir) and whether a high-res
-// render of it is there. Render is the resolution key of the complete render (fhd, qhd, uhd4k), or
+// render of it is there. Render is the resolution key of the complete render (sd, hd, fhd, qhd, uhd4k), or
 // "" when the map has no render.
+//
+// SourceUpp is the detail of the map's game radar image (the finest of its sections, mappack.RadarSourceUpp):
+// a render is only offered at a resolution finer than it (renderRefusal). 0 when unknown.
 type ExtractedMap struct {
-	Name   string `json:"name"`
-	Render string `json:"render"`
+	Name      string  `json:"name"`
+	Render    string  `json:"render"`
+	SourceUpp float64 `json:"sourceUpp"`
 }
 
 // ExtractedMaps lists the maps the user has extracted, sorted by name: the maps rememberedMaps names, each
@@ -32,6 +36,7 @@ func (s *MapPackService) ExtractedMaps() []ExtractedMap {
 	out := make([]ExtractedMap, 0, len(names))
 	for _, m := range names {
 		em := ExtractedMap{Name: m}
+		em.SourceUpp, _ = mappack.RadarSourceUpp(filepath.Join(data.MapsDir(), m))
 		if upp, ok := mappack.RenderUpp(root, m); ok {
 			if key, ok := mappack.TileDetailKeyOf(upp); ok {
 				em.Render = key
@@ -40,6 +45,25 @@ func (s *MapPackService) ExtractedMaps() []ExtractedMap {
 		out = append(out, em)
 	}
 	return out
+}
+
+// renderRefusal is the one check of a render request, for the app's Render action and the CLI's -render:
+// at the resolution detail, each named map's render must be strictly finer than its game radar image
+// (mappack.RenderAllowed). It returns the refusal text naming the maps that would not be finer, or "" when
+// every map may be rendered. A map with no radar detail on record is allowed.
+func renderRefusal(detail string, maps []string) string {
+	var refused []string
+	for _, m := range maps {
+		upp, _ := mappack.RadarSourceUpp(filepath.Join(data.MapsDir(), m))
+		if !mappack.RenderAllowed(detail, upp) {
+			refused = append(refused, m)
+		}
+	}
+	if len(refused) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s: the game's radar image is already as fine as %s, so a %s render would add no detail. Nothing was rendered; choose a finer resolution.",
+		strings.Join(refused, ", "), detail, detail)
 }
 
 // RenderMaps draws the high-res renders of the named maps (the CS2 data dialog's Render action), one run
@@ -69,6 +93,9 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 	}
 	if len(maps) == 0 {
 		return ExtractAllOutcome{Error: "No map was chosen, so nothing was rendered."}
+	}
+	if msg := renderRefusal(s.TileDetail(), maps); msg != "" {
+		return ExtractAllOutcome{Error: msg}
 	}
 	if cs2Dir == "" {
 		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)

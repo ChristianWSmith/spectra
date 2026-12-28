@@ -31,10 +31,10 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/avatars"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/datalock"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/exportsession"
-	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/fpview"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -112,11 +112,11 @@ type cliOptions struct {
 func parseCLIArgs(args []string) (cliOptions, error) {
 	var o cliOptions
 	fs := flag.NewFlagSet("spectra", flag.ContinueOnError)
-	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing)")
+	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing; no time limit, Ctrl-C cancels it)")
 	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract, -import and -render (default: the folder saved in Settings, else auto-detect)")
 	fs.StringVar(&o.render, "render", "", "draw the high-res renders of these maps, comma-separated (e.g. de_dust2,de_nuke), print the result, exit; the maps must be read first")
-	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution fhd, qhd or uhd4k; default the stored setting (Settings > CS2 data)")
+	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution sd, hd, fhd, qhd or uhd4k; default the stored setting (Settings > CS2 data)")
 	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
@@ -182,6 +182,11 @@ func devSlowApply() time.Duration {
 }
 
 func main() {
+	// The self-update's restart runs this program again as its helper, while the old
+	// process is still closing. The helper waits for it, swaps the files and starts the
+	// new version; it never returns from here. It must come before the data-folder lock
+	// and the library, which still belong to the old process.
+	updater.HandleHelperMode()
 	opts, err := parseCLIArgs(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		os.Exit(0)
@@ -195,11 +200,29 @@ func main() {
 		fmt.Fprintln(os.Stderr, "spectra:", err)
 		os.Exit(2)
 	}
+	// One process per data folder (datalock): taken before the library is
+	// opened or anything in the folder is written, and kept until the process
+	// ends. A second start is refused: a command says so on stderr, the app
+	// shows it in a dialog. A file system that cannot lock starts anyway.
+	if _, err := datalock.Acquire(data.RootDir()); err != nil {
+		if errors.Is(err, datalock.ErrHeld) {
+			if commandMode(opts) {
+				refuseSecondCommand()
+			}
+			if err := runHeldWindow(); err != nil {
+				log.Print(err)
+			}
+			os.Exit(1)
+		}
+		log.Printf("spectra: data folder not locked, starting anyway: %v", err)
+	}
 	// Dev-only slow apply (plan 4.6): resolved here — the env and the
 	// version gate live in main — and handed to the writer package
 	// before any store (and therefore any writer) exists. A release
 	// build resolves it to zero and delays nothing.
 	writeback.SetSlowApply(devSlowApply())
+	// The store's SPECTRA_TEST_DROP_OPS fault switch is a dev-build switch too.
+	store.SetDropFaultsAllowed(version == "dev")
 	// CLI smoke import: `spectra -import path.dem[.zst]`
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
@@ -224,8 +247,7 @@ func main() {
 			fmt.Println("import: CS2 data missing, reading it first")
 			runExtract(opts.cs2Dir, nil)
 		}
-		runImport(opts.importPath)
-		return
+		os.Exit(runImport(opts.importPath))
 	}
 
 	// Prefs live in a per-app JSON file under the OS config directory.
@@ -275,9 +297,10 @@ func main() {
 	defer func() { _ = st.Close() }()
 	// Extraction writes its database payload (map packs, zones, weapon stats,
 	// equipment prices) itself, after each run is promoted (extractdb.go).
-	// The live analysis fingerprints under the stored rules: an upgrade that
-	// moved a derivation's Version bumps the metrics it reaches (store.PublishFingerprints).
-	if err := analytics.PublishLiveFingerprints(st); err != nil {
+	// The start-up steps every library opener runs (startLibrary): the live
+	// analysis fingerprints and the replay analysis streams, before the window.
+	computeLock := &sync.Mutex{}
+	if err := startLibrary(st, computeLock); err != nil {
 		log.Fatal(err)
 	}
 	// The metric value read gate: a read computes what it asks for that is
@@ -412,7 +435,6 @@ func main() {
 	// [1, budget.MachineTokens()]); hand-wired
 	// into every consumer below (services take dependencies by hand);
 	// every token is acquired BEFORE the compute lock, never after.
-	computeLock := &sync.Mutex{}
 	b := budget.New(parallelWorkPref(kvs))
 	// The heavy-job marker: written and removed as the running set changes,
 	// and removed at a normal quit (heavymarker.go).
@@ -469,36 +491,15 @@ func main() {
 
 	// The import's map-content notice reads the same map state the library
 	// service does (pack on disk, CS2 install), so it is built before the importer.
-	imp := library.New(library.Options{
-		Store: st,
-		Parse: extract.Parse,
-		Emit: func(name string, payload any) {
-			app.Event.Emit(name, payload)
-		},
-		ParserVersion:     extract.ParserVersion,
-		CopyEnabled:       copyOnImportPref(kvs),
-		Concurrency:       b.Size,
-		ComputeLock:       computeLock,
-		Budget:            b,
-		AfterImport:       func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
-		EncounterGeometry: renderGeometry.WindowOccluder,
-		EncounterMapHash:  renderGeometry.ContentHash,
-	})
+	imp := newImporter(st, kvs, b, computeLock,
+		func(name string, payload any) { app.Event.Emit(name, payload) },
+		func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() })
 	defer imp.Shutdown()
 
 	// Floor scan (internal/floorlearn): confirms the floors players stood on,
 	// in the background. Kicked at start, after each import and reprocess
 	// (AfterImport), and after CS2 data is read (MapPackService.onCS2Read).
-	// Replay analysis streams (SIDECAR-PLAN S5): a match whose stream is stale
-	// under the stored rules is marked pending before Replay can open it.
-	if err := library.ReconcileAnalysisStreams(st, computeLock); err != nil {
-		log.Printf("replay analysis: reconcile: %v", err)
-	}
-	floorSvc := floorlearn.Start(floorlearn.Options{
-		Store: st, MatchesDir: data.MatchesDir(), FloorsDir: data.RenderGeometryDir(),
-		Budget: b, Busy: func() bool { return imp.Busy() || cs2ReadRunning() },
-		Republish: func(mapName string) error { return library.RepublishMapFloors(st, mapName) },
-	})
+	floorSvc := floorlearn.Start(floorOptions(st, b, func() bool { return imp.Busy() || cs2ReadRunning() }))
 	defer floorSvc.Close()
 	floorSvcRef.Store(floorSvc)
 	elevationStore.Store(st)
@@ -699,90 +700,6 @@ func initialURL(hash string) string {
 		}
 	}
 	return "/" + hash
-}
-
-// runImport drives one import headlessly: enqueue, poll the job until it
-// terminates, print the outcome, exit non-zero on failure. No window, no
-// updater, no events (Emit nil).
-func runImport(path string) {
-	if err := data.EnsureDirs(); err != nil {
-		log.Fatal(err)
-	}
-	st, err := store.Open(data.DBPath())
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer func() { _ = st.Close() }()
-	// The metric value read gate: a read computes what it asks for that is
-	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
-	metrics.InstallReadGate(st)
-
-	// Same prefs as the GUI, loaded straight (no window, no service
-	// registration): the headless import honors copy_on_import and
-	// parallel_work, and an unset pref keeps the defaults of copying
-	// and of running at the machine's work-token budget
-	// (budget.MachineTokens). Single producer here, but the same ONE
-	// budget shape as the GUI wiring: the job takes one token for its
-	// body (Budget below), and the claim admission reads that same
-	// budget's live size (Concurrency) — consistent, not load-bearing.
-	kvs := kvstore.NewWithConfig(&kvstore.Config{
-		Filename: prefsFilename(),
-		AutoSave: true,
-	})
-	if err := kvs.Load(); err != nil {
-		log.Printf("prefs: load: %v", err)
-	}
-
-	b := budget.New(parallelWorkPref(kvs))
-	wireHeadroom(b, kvs, nil) // the stored gate applies; there is no frontend to tell
-	// Headless import stores the match and marks it ready; no metric value
-	// is computed (the read gate computes values on the first read).
-	imp := library.New(library.Options{
-		Store:             st,
-		Parse:             extract.Parse,
-		ParserVersion:     extract.ParserVersion,
-		CopyEnabled:       copyOnImportPref(kvs),
-		Concurrency:       b.Size,
-		Budget:            b,
-		EncounterGeometry: renderGeometry.WindowOccluder,
-		EncounterMapHash:  renderGeometry.ContentHash,
-	})
-	defer imp.Shutdown()
-
-	ids := imp.Enqueue([]string{path})
-	if len(ids) == 0 {
-		log.Fatal("import: no job created")
-	}
-	deadline := time.Now().Add(15 * time.Minute)
-	for {
-		jobs, err := st.ListJobs()
-		if err != nil {
-			log.Fatal(err)
-		}
-		var job *models.Job
-		for i := range jobs {
-			if jobs[i].ID == ids[0] {
-				job = &jobs[i]
-				break
-			}
-		}
-		if job == nil {
-			log.Fatal("import: job disappeared")
-		}
-		switch job.Status {
-		case models.JobDone:
-			fmt.Printf("import ok: match %d (%s)\n", job.MatchID, path)
-			return
-		case models.JobFailed, models.JobCancelled:
-			fmt.Fprintf(os.Stderr, "import failed: %s\n", job.Error)
-			os.Exit(1)
-		}
-		if time.Now().After(deadline) {
-			fmt.Fprintln(os.Stderr, "import: timed out after 15m")
-			os.Exit(1)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
 }
 
 // handleMapPack serves the extracted map packs from the app data

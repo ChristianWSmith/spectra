@@ -258,7 +258,19 @@ const tileDetailSrc = readFileSync('src/lib/components/TileDetailChoice.svelte',
   .replace("'../services.js'", "'./services-stub.js'")
   .replace("from '../replay/exportSettings.js'", `from '${pathToFileURL('src/lib/replay/exportSettings.js').href}'`)
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
-svelteCompile(tileDetailSrc, 'TileDetailChoice.svelte', join(dir, 'tiledetail-bundle.js'));
+// The shared tile detail store (tiledetailstore.js) is written beside the bundles with the services stub, so the
+// choice and the map list read and write one store, as in the app.
+writeFileSync(
+  join(dir, 'tiledetailstore.js'),
+  readFileSync('src/lib/tiledetailstore.js', 'utf8')
+    .replace("'./services.js'", "'./services-stub.js'")
+    .replace("'./replay/exportSettings.js'", `'${pathToFileURL('src/lib/replay/exportSettings.js').href}'`),
+);
+svelteCompile(
+  tileDetailSrc.replace("'../tiledetailstore.js'", "'./tiledetailstore.js'"),
+  'TileDetailChoice.svelte',
+  join(dir, 'tiledetail-bundle.js'),
+);
 const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8')
   .replace("import TileDetailChoice from './TileDetailChoice.svelte';", "import TileDetailChoice from './tiledetail-bundle.js';")
   .replace("import MapRenderList from './MapRenderList.svelte';", "import MapRenderList from './components/MapRenderList.js';")
@@ -294,7 +306,9 @@ svelteCompile(
   join(dir, 'components', 'AssetRunList.js'),
 );
 svelteCompile(
-  toRealTree(readFileSync('src/lib/components/MapRenderList.svelte', 'utf8'), 'components').replace("'./StatusChip.svelte'", "'./StatusChip.js'"),
+  toRealTree(readFileSync('src/lib/components/MapRenderList.svelte', 'utf8').replace("'../tiledetailstore.js'", "'__STORE__'"), 'components')
+    .replace("'__STORE__'", "'../tiledetailstore.js'")
+    .replace("'./StatusChip.svelte'", "'./StatusChip.js'"),
   'MapRenderList.svelte',
   join(dir, 'components', 'MapRenderList.js'),
 );
@@ -1066,6 +1080,8 @@ globalThis.__stub.extracted = [
   { name: 'de_dust2', render: '' },
   { name: 'de_mirage', render: 'fhd' },
   { name: 'de_nuke', render: '' },
+  // a radar at 1.20 game units per px: fhd (1.40) is no finer than it, uhd4k (0.70) is
+  { name: 'de_train', render: '', sourceUpp: 1.2 },
 ];
 globalThis.__stub.tileDetail = 'fhd';
 globalThis.__stub.setTileDetailCalls = [];
@@ -1079,7 +1095,7 @@ const rendersTab = () => $('.subtabs .tab').find((b) => b.textContent.trim() ===
 check('R: the tab strip names the two tabs', $('.subtabs .tab').map((b) => b.textContent.trim()).join('|') === 'CS2 data|High-res radars', $('.subtabs .tab').map((b) => b.textContent.trim()).join('|'));
 click(rendersTab());
 await sleep(40);
-check('R: the dialog opens and lists the three extracted maps', open() && $('.mrl-row').length === 3, String($('.mrl-row').length));
+check('R: the dialog opens and lists the four extracted maps', open() && $('.mrl-row').length === 4, String($('.mrl-row').length));
 check(
   'R: the heading and the one hint are there',
   (panel()?.textContent || '').includes("Drawn from the game's 3D data."),
@@ -1093,8 +1109,22 @@ check(
   'R: the buttons read Render, or Render again for a rendered map',
   rowBtn('de_dust2').textContent.trim() === 'Render' && rowBtn('de_mirage').textContent.trim() === 'Render again',
 );
-check('R: the resolution choice runs FHD to 4K', resOptions() === 'fhd,qhd,uhd4k', resOptions());
+check('R: the resolution choice runs SD to 4K', resOptions() === 'sd,hd,fhd,qhd,uhd4k', resOptions());
 check('R: the list is the one scroll area (no list of its own scrolls)', getComputedStyle(document.querySelector('.mrl')).overflow !== 'auto');
+// A size that is no finer than a map's game radar has no usable Render button there, with the reason
+// (the choice is FHD here; de_train's radar is 1.20). A finer size is offered again.
+check(
+  'R: a size no finer than the game radar is refused on its row, with the reason',
+  rowState('de_train') === "The game's radar is already this fine; a render would add no detail." &&
+    rowBtn('de_train').disabled === true &&
+    rowBtn('de_dust2').disabled === false,
+  rowState('de_train'),
+);
+changeTo('uhd4k');
+await sleep(60);
+check('R: a finer size is offered on that map again', rowState('de_train') === 'Game radar' && rowBtn('de_train').disabled === false, rowState('de_train'));
+changeTo('fhd');
+await sleep(60);
 
 click(rowBtn('de_dust2'));
 await sleep(60);
@@ -1161,9 +1191,10 @@ await sleep(40);
 check('R3: the list is hidden while a read runs', $('.mrl').length === 0);
 emitRun({ active: false, fraction: 1, items: [] });
 await sleep(40);
-check('R3: the list is back when the read ends', $('.mrl-row').length === 3);
+check('R3: the list is back when the read ends', $('.mrl-row').length === 4);
 
 console.log('R4. the resolution choice: saved once, a refused save rolls back and says so');
+globalThis.__stub.setTileDetailCalls = []; // the R checks above chose sizes of their own
 changeTo('qhd');
 await sleep(40);
 check('R4: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["qhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));

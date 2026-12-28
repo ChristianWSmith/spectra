@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -341,5 +342,97 @@ func TestRenderFailureWordingForACancel(t *testing.T) {
 	f := RenderFailure{Map: "de_x", Cause: "context canceled", Cancelled: true}
 	if got := f.Text(); got != "The render was cancelled. The map keeps the radar it had." {
 		t.Errorf("text = %q", got)
+	}
+}
+
+// TestSDAndHDSteps pins the two steps added for the small renders: their units per px follow the export
+// widths (1.40*1920 over 720 and over 1280), their drawing shares scale from the uhd4k anchor, and the old
+// shares (17, 30, 68) are unchanged. The keys are valid, and a radar image's own detail is compared with them.
+func TestSDAndHDSteps(t *testing.T) {
+	if got := TileDetailUpp("sd"); math.Abs(got-1.40*1920/720) > 1e-12 {
+		t.Errorf("sd units per px %v, want 1.40*1920/720", got)
+	}
+	if got := TileDetailUpp("hd"); math.Abs(got-2.10) > 1e-12 {
+		t.Errorf("hd units per px %v, want 2.10", got)
+	}
+	if !ValidTileDetail("sd") || !ValidTileDetail("hd") || NormalizeTileDetail("hd") != "hd" {
+		t.Error("sd and hd are not valid render resolutions")
+	}
+	if key, ok := TileDetailKeyOf(1.40 * 1920 / 720); !ok || key != "sd" {
+		t.Errorf("TileDetailKeyOf(sd) = %q %v", key, ok)
+	}
+	if TileDetailUpp("fhd") != 1.40 || fhdUpp != 1.40 {
+		t.Error("fhd is no longer 1.40 game units per px")
+	}
+	for upp, want := range map[float64]int{1.40: 17, 1.05: 30, 0.70: 68, 2.10: 8, 1.40 * 1920 / 720: 2} {
+		if plan, draw := TileWeights(upp); plan != 45 || draw != want {
+			t.Errorf("TileWeights(%v) = %d+%d, want 45+%d", upp, plan, draw, want)
+		}
+	}
+	if TileDetailFiner("sd", 4.0) != true || TileDetailFiner("fhd", 3.7) != true || TileDetailFiner("sd", 1.40) {
+		t.Error("TileDetailFiner ignores the sd and hd steps")
+	}
+	if TileDetailFiner("sd", TileDetailUpp("sd")) {
+		t.Error("a render is never finer than itself")
+	}
+}
+
+// TestRenderAllowedOnlyWhenFinerThanTheRadar pins the one rule of a high-res render: the render must be
+// strictly finer than the game's radar image. Equal and coarser are refused; an unknown radar detail (0)
+// is allowed, the reading of a read made before the detail was written.
+func TestRenderAllowedOnlyWhenFinerThanTheRadar(t *testing.T) {
+	sd := TileDetailUpp("sd")
+	for _, tc := range []struct {
+		name   string
+		key    string
+		source float64
+		want   bool
+	}{
+		{"finer (Vertigo radar 4.00)", "sd", 4.00, true},
+		{"finer (Nuke radar 7.00)", "sd", 7.00, true},
+		{"equal", "sd", sd, false},
+		{"coarser", "sd", 3.0, false},
+		{"hd against a 2.0 radar", "hd", 2.0, false},
+		{"hd against a 4.0 radar", "hd", 4.0, true},
+		{"fhd against 1.4 (equal)", "fhd", 1.40, false},
+		{"unknown radar detail", "sd", 0, true},
+	} {
+		if got := RenderAllowed(tc.key, tc.source); got != tc.want {
+			t.Errorf("%s: RenderAllowed(%s, %v) = %v, want %v", tc.name, tc.key, tc.source, got, tc.want)
+		}
+	}
+}
+
+// TestRadarSourceUppIsTheFinestSection pins that a map's radar detail is the finest of its sections
+// (a section with no detail, an empty set, does not count), and that a map with none reads as unknown.
+func TestRadarSourceUppIsTheFinestSection(t *testing.T) {
+	dir := t.TempDir()
+	write := func(section, body string) {
+		p := filepath.Join(dir, "tiles", section)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "index.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := RadarSourceUpp(dir); ok {
+		t.Fatal("a map with no tiles has a radar detail")
+	}
+	write("default", `{"upp":1.2,"sourceUpp":4.5}`)
+	write("upper", `{"upp":1.5,"sourceUpp":6.0}`)
+	write("empty", `{"upp":3.0}`)
+	if upp, ok := RadarSourceUpp(dir); !ok || upp != 4.5 {
+		t.Errorf("RadarSourceUpp = %v %v, want 4.5 (the finest section)", upp, ok)
+	}
+	legacy := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(legacy, "tiles", "default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "tiles", "default", "index.json"), []byte(`{"upp":1.2}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := RadarSourceUpp(legacy); ok {
+		t.Error("an index without sourceUpp (read before the field) reads as known")
 	}
 }

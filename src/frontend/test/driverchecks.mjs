@@ -888,7 +888,9 @@ export const EXPECTED = {
   // (Done and Back; the screen stays open after a read or import; Done closes it).
   // 216 → 226 (2026-12-28): a card export or import never opens or changes the screen (only a read or
   // render does, by the run's kind from Go), and while one runs the screen is locked.
-  'map-pack-prompt.dom.mjs': 226,
+  // 226 → 233 (2026-12-28): the map row's size floor (a size no finer than its game radar, SD to 4K), and
+  // the row-order check that the install is not the first row (measured: 233 ok lines).
+  'map-pack-prompt.dom.mjs': 233,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —

@@ -53,7 +53,7 @@ ship with Spectra.
 - Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps: N selected** button here or in the
   CS2 data window (**Settings → CS2 data → Open CS2 data**) to turn other maps on or off. A map you turn off keeps its data but stops being refreshed.
 - **Read CS2 data** always draws each selected map with the game's own radar image, enlarged. It never draws the sharper pictures, so a read is quick.
-- **High-res radars** lists every map you have read. **Render** makes a sharper picture of one map, drawn from the game's 3D data. It is sharper when you zoom in. It takes about one to three minutes per map at FHD, longer at higher resolutions, and needs about 4 GB of free memory. Maps render one after the other, and you can queue more while one renders. A waiting map can be taken out with **Cancel**. The **Resolution** choice (FHD to 4K) applies to the next render, and you can pick it before you start.
+- **High-res radars** lists every map you have read. **Render** makes a sharper picture of one map, drawn from the game's 3D data. It is sharper when you zoom in. It takes about one to three minutes per map at FHD, longer at higher resolutions, and needs about 4 GB of free memory. Maps render one after the other, and you can queue more while one renders. A waiting map can be taken out with **Cancel**. A size is offered only where it is finer than the map's game radar; otherwise the map says so. The **Resolution** choice (SD to 4K) applies to the next render, and you can pick it before you start.
 - A rendered map keeps its game radar too. **Render again** makes the picture again, for example after a CS2 update. Spectra does not check whether a render is out of date, and nothing deletes a render.
 - **Settings → Appearance → Use high-res radar when available** picks which picture Spectra shows. It is on by default, so a map with a render shows the render in replay, heatmaps, zones and exports. Turn it off to show the game's own radar everywhere. Nothing is deleted either way, and the change applies at once.
 - Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
@@ -102,6 +102,7 @@ while it moves through its steps. Imports run in the background, so you can keep
 covers the whole import and only moves forward.
 
 - **Remove** takes a queued import out of line. **Cancel** stops one that is running.
+- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything. The same holds for the command-line modes (\`spectra -import\` and the others).
 - **Settings → Background work → Parallel work** sets how many heavy tasks (imports, asset extraction) run at once. Rule re-runs are light work and run one at a time; only a re-run that rebuilds visibility uses these slots.
 
 If an import fails, the file and the reason appear under **Recent import problems**, at the top of the Library.

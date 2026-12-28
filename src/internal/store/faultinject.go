@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
@@ -53,6 +54,18 @@ func (s *Store) droppedOp(op writeback.Op, seq uint64, err error) {
 	s.overlay.onDrop(op, seq, err)
 }
 
+// dropFaultsAllowed gates the switch the way main gates its dev-only
+// sibling (SPECTRA_WRITEBACK_SLOW_APPLY): a release build turns it off at
+// start (SetDropFaultsAllowed), so the variable does nothing there. It is
+// on by default, which is what the store's own tests rely on.
+var dropFaultsAllowed atomic.Bool
+
+func init() { dropFaultsAllowed.Store(true) }
+
+// SetDropFaultsAllowed turns the SPECTRA_TEST_DROP_OPS switch on or off for
+// this process. main calls it with version == "dev" before any store exists.
+func SetDropFaultsAllowed(on bool) { dropFaultsAllowed.Store(on) }
+
 // dropFault is the process-wide selector state: tests set and clear the
 // environment (t.Setenv), so the parse is keyed by the value last seen
 // rather than taken once at Open.
@@ -70,6 +83,9 @@ var dropFault struct {
 // one fault-injection path exists for is a failing batch apply.
 func dropFaultHit(op *writeback.Op) bool {
 	if op.Class != writeback.ClassDerived || op.OutsideTx || op.Apply == nil {
+		return false
+	}
+	if !dropFaultsAllowed.Load() {
 		return false
 	}
 	v := os.Getenv(testDropEnv)

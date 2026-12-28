@@ -33,6 +33,8 @@ import {
   MAP_DETAIL_KEYS,
   MAP_DETAIL_DEFAULT,
   mapDetailKey,
+  mapDetailUpp,
+  mapDetailAllowed,
   EXPORT_RESOLUTION_LABEL_KEYS,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.mp4.js';
@@ -546,14 +548,27 @@ test('validation rejects both teams hidden (not a reachable state)', () => {
 });
 
 test('the map detail keys are the export steps at least Full HD wide, with the export labels', () => {
-  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k']);
+  assert.deepEqual(MAP_DETAIL_KEYS, ['sd', 'hd', 'fhd', 'qhd', 'uhd4k']);
   for (const key of MAP_DETAIL_KEYS) assert.ok(EXPORT_RESOLUTION_LABEL_KEYS[key], `label of ${key}`);
 });
 
 test('the render resolution: fhd is the default, the three steps from fhd up; unknown reads as the default', () => {
-  assert.deepEqual(MAP_DETAIL_KEYS, ['fhd', 'qhd', 'uhd4k']);
+  assert.deepEqual(MAP_DETAIL_KEYS, ['sd', 'hd', 'fhd', 'qhd', 'uhd4k']);
   assert.equal(MAP_DETAIL_DEFAULT, 'fhd');
   for (const key of MAP_DETAIL_KEYS) assert.equal(mapDetailKey(key), key);
   assert.equal(mapDetailKey('radar'), 'fhd', 'radar is no longer a render resolution');
-  for (const bad of [undefined, null, '', 'hd', 'sd', 'FHD', 7]) assert.equal(mapDetailKey(bad), 'fhd', String(bad));
+  for (const bad of [undefined, null, '', 'FHD', 7]) assert.equal(mapDetailKey(bad), 'fhd', String(bad));
+  // the render's units per px: the Go numbers (1.40 at fhd, 2.10 at hd, 3.7333 at sd, 0.70 at uhd4k)
+  assert.ok(Math.abs(mapDetailUpp('fhd') - 1.4) < 1e-12);
+  assert.ok(Math.abs(mapDetailUpp('hd') - 2.1) < 1e-12);
+  assert.ok(Math.abs(mapDetailUpp('sd') - (1.4 * 1920) / 720) < 1e-12);
+  assert.ok(Math.abs(mapDetailUpp('uhd4k') - 0.7) < 1e-12);
+  // the condition: finer than the game radar only; equal and coarser refused; unknown radar allowed
+  assert.equal(mapDetailAllowed('sd', 4.0), true, 'sd on a 4.00 radar');
+  assert.equal(mapDetailAllowed('sd', 3.7333333333333334), false, 'sd on an sd-sized radar is equal');
+  assert.equal(mapDetailAllowed('hd', 2.0), false, 'hd on a coarser radar');
+  assert.equal(mapDetailAllowed('hd', 4.4), true, 'hd on a dust2 radar');
+  assert.equal(mapDetailAllowed('fhd', 1.4), false, 'fhd on a 1.40 radar is equal');
+  assert.equal(mapDetailAllowed('sd', undefined), true, 'a read without the radar detail is allowed');
+  assert.equal(mapDetailAllowed('sd', 0), true, 'a zero radar detail is unknown and allowed');
 });

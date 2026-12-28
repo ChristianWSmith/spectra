@@ -32,8 +32,11 @@ at the end of the section.
   `panorama/images/overheadmaps/<map>_radar_psd.vtex_c` (the default
   section) and `<map>_<section>_radar_psd.vtex_c` (the other floors) from
   `game/csgo/pak01_dir.vpk`, upscaled with Lanczos-3 to the fhd detail.
-  A high-res render draws the map from its geometry at fhd, qhd or
-  uhd4k (the CS2 data dialog, per map); the app shows it when the setting
+  A high-res render draws the map from its geometry at sd, hd, fhd, qhd or
+  uhd4k (the CS2 data dialog, per map). A size is offered for a map only when
+  it is finer than the game's radar image of that map (the radar's own detail
+  is about 4 to 7 game units per px, against 3.73 at sd); the app shows a
+  render when the setting
   "use high-res radar when available" is on (the default). The overview
   square below is the frame.
   Inside `game/csgo/pak01_dir.vpk`, the overview txt is at
