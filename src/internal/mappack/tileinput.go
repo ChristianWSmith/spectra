@@ -308,7 +308,22 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, progress 
 		if i == 0 {
 			reportTileStage(ctx, MapStepPlanning, 1, 0, 0)
 		}
+		// The last section's growth ends at its first drawn block: the drawing
+		// buffers are allocated with the first block and reused afterwards, so
+		// that is the job's maximum (heavy job, budget.Heavy.DoneGrowing). A
+		// section without blocks reports after its WriteSet.
+		last := i == len(secs)-1
+		grown := false
+		markGrown := func() {
+			if last && !grown {
+				grown = true
+				reportLastGrown(ctx)
+			}
+		}
 		_, err = lv.WriteSet(ctx, filepath.Join(root, sec), tileUnitsPerPx, func(done, total int) {
+			if done >= 1 {
+				markGrown()
+			}
 			if total > 0 {
 				reportTileStage(ctx, MapStepDrawing, base+step*float64(done)/float64(total), done, total)
 			}
@@ -319,6 +334,7 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, progress 
 		if err != nil {
 			return fmt.Errorf("section %s: %w", sec, err)
 		}
+		markGrown()
 		if progress != nil {
 			progress(base + step)
 		}

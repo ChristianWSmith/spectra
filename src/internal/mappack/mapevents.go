@@ -72,6 +72,24 @@ func withoutTileStages(ctx context.Context) context.Context {
 	return context.WithValue(ctx, tileStageKey{}, tileStageFunc(nil))
 }
 
+type lastPlannedKey struct{}
+
+// withLastGrown returns ctx carrying fn, called once the planning of the
+// LAST tile section is done (before its drawing starts).
+func withLastGrown(ctx context.Context, fn func()) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, lastPlannedKey{}, fn)
+}
+
+// reportLastGrown calls the callback ctx carries, if any.
+func reportLastGrown(ctx context.Context) {
+	if fn, ok := ctx.Value(lastPlannedKey{}).(func()); ok && fn != nil {
+		fn()
+	}
+}
+
 // reportTileStage forwards one tile stage to the callback ctx carries, if any.
 func reportTileStage(ctx context.Context, stage string, frac float64, done, total int) {
 	if fn, ok := ctx.Value(tileStageKey{}).(tileStageFunc); ok && fn != nil {
