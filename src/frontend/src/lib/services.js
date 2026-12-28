@@ -1782,6 +1782,15 @@ export function getTileDetail() {
 export function setTileDetail(key) {
   return MapPackService.SetTileDetail(key);
 }
+// mapsToRedraw lists the maps drawn in another detail than the chosen one (a read of the maps folder).
+export function mapsToRedraw() {
+  return metricValues.readRecordIn('library', 'MapsToRedraw', {}, () => MapPackService.MapsToRedraw());
+}
+// redrawMaps redraws those maps' radar tiles (the Redraw maps action): a run like a read, its outcome
+// is the run's error ('' on success). Its work shows in the work pill like a read's.
+export function redrawMaps(cs2Dir) {
+  return runWork('assets', MapPackService.RedrawMaps(cs2Dir || ''));
+}
 export function getMapPackStatus() {
   return metricValues.readRecordIn('library', 'GetMapPackStatus', {}, () => MapPackService.GetMapPackStatus());
 }

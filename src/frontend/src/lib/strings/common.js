@@ -223,6 +223,8 @@ export const common = {
   cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
   cs2MoreDetails: 'Folder and maps', // folds the intro, folder and map choice under the list after a read with failures
   mapDetailLabel: 'Map detail', // the selector beside the map choice (TileDetailChoice)
+  mapDetailRedrawLine: 'Some maps are drawn in another detail. They keep their current tiles until they are redrawn.',
+  mapDetailRedrawButton: 'Redraw maps',
   mapDetailHint: 'More detail stays sharp when zooming in larger exports, but takes longer and more disk space.',
   cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
   cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)

@@ -9,7 +9,8 @@
   import * as S from '../strings/index.js';
 
   // disabled: a read is running, so the choice cannot change under it.
-  let { disabled = false } = $props();
+  // onchanged: a saved choice, so the maps drawn in another detail can be listed again.
+  let { disabled = false, onchanged = () => {} } = $props();
 
   let value = $state('fhd');
   let error = $state('');
@@ -38,6 +39,7 @@
     error = '';
     try {
       await setTileDetail(key);
+      onchanged();
     } catch (e) {
       value = prev; // roll back: the choice did not take
       el.value = prev; // and the control shows it at once, whatever the render order

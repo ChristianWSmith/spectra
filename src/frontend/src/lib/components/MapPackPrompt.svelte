@@ -27,8 +27,9 @@
     onAssetProgress,
     onAssetRun,
     lowMemoryWarning,
+    mapsToRedraw,
   } from '../services.js';
-  import { extractAllAssets, PROMOTE_FAMILY } from '../assets.js';
+  import { extractAllAssets, redrawAllMaps, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
@@ -135,7 +136,14 @@
   // probe reads the four kinds and the pack staleness from the Go status and
   // updates the screen's state. It returns the status (null when the probe
   // rejected, after setting the not-found variant with Retry).
+  // The maps drawn in another detail than the chosen one: the Redraw maps offer lists them.
+  let toRedraw = $state([]);
+  async function loadRedraw() {
+    toRedraw = (await mapsToRedraw().catch(() => [])) || [];
+  }
+
   async function probe() {
+    void loadRedraw();
     let st = null;
     try {
       st = await getMapPackStatus();
@@ -271,6 +279,42 @@
     }
   }
 
+  // Redraw maps: the maps drawn in another detail are drawn again in the chosen one. It is asked for
+  // the same low-memory question as a read, and it locks the dialog like a read (the run is the read's).
+  async function redraw() {
+    const dir = pickedDir || (status && status.path) || '';
+    if (busy || asking) return;
+    asking = true;
+    try {
+      const short = await lowMemoryWarning(dir).catch(() => false);
+      if (short) {
+        const go = await confirm?.ask({
+          title: S.common.mapPackLowMemoryTitle,
+          message: S.common.mapPackLowMemoryMessage,
+          confirmLabel: S.common.mapPackLowMemoryContinue,
+          cancelLabel: S.common.mapPackLowMemoryCancel,
+          danger: false,
+        });
+        if (!go) return;
+      }
+    } finally {
+      asking = false;
+    }
+    busy = true;
+    error = '';
+    notes = [];
+    run = null;
+    try {
+      error = await redrawAllMaps({ dir, onProgress: (snap) => (run = snap) });
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      run = null;
+      busy = false;
+      void loadRedraw();
+    }
+  }
+
   // Retry re-runs the same probe (refresh) after a probe error. It never
   // dismisses the screen: the gate is still refresh's allReady check.
   async function retry() {
@@ -325,7 +369,13 @@
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
     {#if !notFound}
-      <TileDetailChoice disabled={locked} />
+      <TileDetailChoice disabled={locked} onchanged={loadRedraw} />
+      {#if toRedraw.length > 0}
+        <p class="muted pk-fine pk-redraw">
+          {S.common.mapDetailRedrawLine}
+          <button type="button" class="btn" disabled={locked || busy} onclick={redraw}>{S.common.mapDetailRedrawButton}</button>
+        </p>
+      {/if}
     {/if}
     {#if !locked}
       <ul class="pk-kinds">
@@ -448,6 +498,13 @@
   }
   .pk-fine {
     font-size: 0.85em; /* muted already dims it; an opacity on top took it under 4.5:1 */
+  }
+  .pk-redraw {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
   .pk-kinds {
     list-style: none;

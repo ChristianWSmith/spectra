@@ -401,6 +401,18 @@ func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
 	return s.budget.MemoryShort(mappack.HeavyKindMapDrawing)
 }
 
+// holdImports starts the hold of a run: the import queue holds from here, so no new import,
+// reprocess or re-run starts while the run goes, and the run waits for the jobs already running (the
+// dialog says so while it waits; the time left starts after it). The caller ends the wait.
+func (s *MapPackService) holdImports(run *assetRun) {
+	if s.imports == nil {
+		return
+	}
+	s.imports.SetHold(func() bool { return s.AssetRun() != nil })
+	run.beginWait(assetWaitImports)
+	s.imports.WaitIdle()
+}
+
 // extractAll is the testable core of ExtractAll: the caller has resolved
 // cs2Dir; app (nil in tests = no emission) feeds the progress emitters.
 func (s *MapPackService) extractAll(cs2Dir string, app *application.App) ExtractAllOutcome {
@@ -440,14 +452,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// the frontend's ExtractAll call rejects and shows the error.
 	func() {
 		defer s.endRun(run)
-		if s.imports != nil {
-			// The queue holds from here: no new import, reprocess or re-run starts
-			// while the read runs, and the read waits for the jobs already running.
-			// The dialog says so while it waits; the time left starts after it.
-			s.imports.SetHold(func() bool { return s.AssetRun() != nil })
-			run.beginWait(assetWaitImports)
-			s.imports.WaitIdle()
-		}
+		s.holdImports(run)
 		run.endWait()
 		sel := mapSelectionFor(cs2Dir, on, off)
 		if steps := s.extractSteps; steps != nil {

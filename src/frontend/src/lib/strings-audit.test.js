@@ -307,6 +307,7 @@ const HINT_KEYS = {
   'common.mapPackFoundIntro': 'asset-prompt explanatory copy — the paragraph listing what extraction reads',
   'common.mapPackFoundFine': 'asset-prompt explanatory copy — the local-storage assurance',
   'common.mapDetailHint': 'the one line under the map detail choice in the CS2 data dialog — what more detail costs',
+  'common.mapDetailRedrawLine': 'the line under the map detail choice when some maps wait for a redraw — says what stays',
   'library.encKeyStatus': 'in-place note pointing at the per-match key status',
   'library.importDirsNote': 'footnote under the import listing (scan depth + copy semantics)',
   'profiles.sparkFootnote': 'footnote under the match-history sparkline',
