@@ -134,9 +134,11 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 	}
 	w := raster.AreaResize(gf, sh.W, sh.H, 1, sw, sh8, nil)
 	var c [3][]float32
+	// one full size buffer for the three channels: each is resized before the next is filled
+	src := gf
 	for k := range c {
-		src := make([]float32, sh.W*sh.H)
 		for i, g := range ground {
+			src[i] = 0
 			if g {
 				src[i] = float32(sh.RGB[3*i+k])
 			}
