@@ -191,7 +191,7 @@ func TestExtractPartProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A radar job also has its tiles part (the tile share, since the tiles commit).
-	perMap := mapPartPack + TileWeight(TileDetailUpp(TileDetailDefault)) + mapPartGeometry + mapPartFloors
+	perMap := mapPartPack + TileWeight(0) + mapPartGeometry + mapPartFloors
 	want := len(maps) * perMap
 	if len(parts) == 0 || parts[0] != (call{0, want}) {
 		t.Fatalf("part calls = %v, want the announcement {0 %d} first", parts, want)

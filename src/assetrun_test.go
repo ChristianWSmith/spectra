@@ -36,7 +36,7 @@ func queueMap(r *assetRun, name string, parts ...string) {
 }
 
 func TestAssetRunStartsWithTheInstallRowsQueued(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	s := *r.snapshot()
 	if !s.Active {
 		t.Fatal("a new run is active")
@@ -52,7 +52,7 @@ func TestAssetRunStartsWithTheInstallRowsQueued(t *testing.T) {
 }
 
 func TestAssetRunMapStepsAndTileNote(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	queueMap(r, "de_dust2", mappack.MapPartPack, mappack.MapPartTiles)
 	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
 	if it := rowOf(t, *r.snapshot(), "map:de_dust2"); it.State != runRunning || it.Step != mappack.MapStepPack {
@@ -73,7 +73,7 @@ func TestAssetRunMapStepsAndTileNote(t *testing.T) {
 }
 
 func TestAssetRunFailedMapIsFirstAndVisibleAtOnce(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	for i := 0; i < 13; i++ {
 		queueMap(r, fmt.Sprintf("de_map%02d", i), mappack.MapPartPack, mappack.MapPartTiles)
 	}
@@ -88,7 +88,7 @@ func TestAssetRunFailedMapIsFirstAndVisibleAtOnce(t *testing.T) {
 }
 
 func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	queueMap(r, "a", mappack.MapPartPack)
 	queueMap(r, "b", mappack.MapPartPack)
 	r.mapEvent(mappack.MapEvent{Map: "b", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
@@ -105,7 +105,7 @@ func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
 }
 
 func TestAssetRunOverallNeverFalls(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	r.family(assetFamilyMapPacks, assetStagePart, 0, 100)
 	last := 0.0
 	check := func(where string) {
@@ -139,7 +139,7 @@ func TestAssetRunOverallNeverFalls(t *testing.T) {
 
 func TestAssetRunFinishSkipsWhatNeverStarted(t *testing.T) {
 	rec := &recorder{}
-	r := newAssetRun(rec.emit)
+	r := newAssetRunKind(rec.emit, false)
 	queueMap(r, "a", mappack.MapPartPack)
 	r.settle(map[string]extractStep{stepNameIcons: {Name: stepNameIcons, Errors: []string{"icons: boom"}}}, "")
 	r.finish()
@@ -167,7 +167,7 @@ func TestAssetRunNilRunReadsAsNoRun(t *testing.T) {
 
 func TestAssetRunThrottlesProgressButNeverStateChanges(t *testing.T) {
 	rec := &recorder{}
-	r := newAssetRun(rec.emit)
+	r := newAssetRunKind(rec.emit, false)
 	before := len(rec.snaps)
 	// Many progress ticks inside one window: at most one emits.
 	for i := 0; i < 500; i++ {
@@ -186,7 +186,7 @@ func TestAssetRunThrottlesProgressButNeverStateChanges(t *testing.T) {
 }
 
 func TestAssetRunParallelMapJobs(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	var wg sync.WaitGroup
 	for i := 0; i < 16; i++ {
 		name := fmt.Sprintf("de_p%02d", i)
@@ -230,7 +230,7 @@ func TestAssetRunGetterReadsTheRunInProgress(t *testing.T) {
 
 func TestAssetRunSettleMarksStepsFromTheReport(t *testing.T) {
 	rec := &recorder{}
-	r := newAssetRun(rec.emit)
+	r := newAssetRunKind(rec.emit, false)
 	r.settle(map[string]extractStep{
 		stepNameIcons:   {Name: stepNameIcons, Count: 80},
 		stepNameSounds:  {Name: stepNameSounds, Errors: []string{"VPK unreadable"}},
@@ -251,7 +251,7 @@ func TestAssetRunSettleMarksStepsFromTheReport(t *testing.T) {
 }
 
 func TestAssetRunSettleFailsTheInstallRow(t *testing.T) {
-	r := newAssetRun(nil)
+	r := newAssetRunKind(nil, false)
 	r.settle(nil, "extract: could not apply the new data (previous data kept)")
 	it := rowOf(t, *r.snapshot(), runKindPromote)
 	if it.State != runFailed || it.Error == "" {
@@ -263,7 +263,7 @@ func TestAssetRunSettleFailsTheInstallRow(t *testing.T) {
 // sounds, weapons or install row, and the overall fraction is the map part stream alone.
 func TestRedrawRunHasOnlyMapRows(t *testing.T) {
 	rec := &recorder{}
-	r := newMapsAssetRun(rec.emit)
+	r := newAssetRunKind(rec.emit, true)
 	s := *r.snapshot()
 	if len(s.Items) != 0 {
 		t.Fatalf("a redraw run starts with no rows, got %+v", s.Items)
@@ -291,11 +291,11 @@ func TestRedrawRunHasOnlyMapRows(t *testing.T) {
 // the run's id and a sequence number that rises with each change, and a later run has a larger id.
 func TestAssetRunSnapshotsCarryOrder(t *testing.T) {
 	rec := &recorder{}
-	r := newAssetRun(rec.emit)
+	r := newAssetRunKind(rec.emit, false)
 	queueMap(r, "de_dust2", mappack.MapPartPack)
 	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
 	r.finish()
-	r2 := newAssetRun(nil)
+	r2 := newAssetRunKind(nil, false)
 	if r2.id <= r.id {
 		t.Fatal("a later run must have a larger id")
 	}

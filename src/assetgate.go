@@ -44,7 +44,7 @@ func (c assetCompleteness) complete() bool { return len(c.missing) == 0 }
 // zeroMapRunApplied): the maps are chosen by the user (Settings > Maps), so no
 // map is required. A match on a map without data gets a content notice instead.
 func checkAssets(st *store.Store) assetCompleteness {
-	repairTileSwaps(data.MapsDir(), data.RenderGeometryDir()) // a crashed swap is repaired before the maps are judged
+	recoverRenders() // a crashed render swap is repaired before the maps are judged
 	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true, Applied: true}
 	if reason, pending, err := pendingExtraction(st); err != nil {
 		c.Applied = false

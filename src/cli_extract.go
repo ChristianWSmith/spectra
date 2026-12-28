@@ -19,7 +19,7 @@ import (
 // run's map list (-maps); otherwise the saved selection (Settings > Maps)
 // applies. It exits non-zero when the install is missing or any extractor
 // reports an error that leaves an asset absent.
-func runExtract(cs2Dir string, maps []string, detail string) {
+func runExtract(cs2Dir string, maps []string) {
 	if err := data.EnsureDirs(); err != nil {
 		log.Fatal(err)
 	}
@@ -54,18 +54,9 @@ func runExtract(cs2Dir string, maps []string, detail string) {
 	// a budget of the machine's size with the default headroom. A low-memory
 	// start prints the warning and goes on (no question on the command line).
 	b := budget.New(0)
-	// The radar tiles are drawn at the -detail key, or else the stored setting (map_tile_detail).
-	if detail == "" {
-		detail = mapTileDetailHeadless()
-	}
-	detail = mappack.NormalizeTileDetail(detail)
-	if len(sel.Selected) > 0 && mappack.TileDetailDrawn(detail) && b.MemoryShort(mappack.HeavyKindMapDrawing) {
-		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
-	}
-	fmt.Printf("extract: map tiles drawn in %s\n", detail)
 	// The same steps the app runs (cs2extract.go), in the same order. Its
 	// progress goes to stderr (cliProgress).
-	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil, mappack.WithTileDetail(detail))
+	rep := runCS2Extraction(cs2Dir, sel, cliProgress(time.Now()), b, st, nil, nil)
 	for _, st := range rep.Steps {
 		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
 		for _, e := range st.Errors {
@@ -89,4 +80,57 @@ func runExtract(cs2Dir string, maps []string, detail string) {
 		os.Exit(1)
 	}
 	fmt.Println("extract: all assets ready")
+}
+
+// runRender draws the high-res renders of the maps (-render) at the resolution detail (-detail, else the
+// stored setting), the same function the CS2 data dialog's Render action runs (mappack.RenderTiles). It
+// refuses an unknown map (not read yet) or an unknown resolution before anything is drawn, prints the
+// low-memory warning when a render would be held by free memory, and exits non-zero when a map fails.
+func runRender(cs2Dir string, maps []string, detail string) {
+	if err := data.EnsureDirs(); err != nil {
+		log.Fatal(err)
+	}
+	if len(maps) == 0 {
+		fmt.Fprintln(os.Stderr, "render: no map given (-render de_dust2,de_nuke)")
+		os.Exit(2)
+	}
+	if detail == "" {
+		detail = mapTileDetailHeadless()
+	}
+	if mappack.NormalizeTileDetail(detail) != detail {
+		fmt.Fprintf(os.Stderr, "render: unknown resolution %q (use fhd, qhd, uhd4k or uhd8k)\n", detail)
+		os.Exit(2)
+	}
+	if cs2Dir == "" {
+		cs2Dir = mappack.FindCS2("")
+	}
+	if cs2Dir == "" {
+		fmt.Fprintln(os.Stderr, "render: Counter-Strike 2 not found (pass -cs2 <dir>)")
+		os.Exit(1)
+	}
+	known := map[string]bool{}
+	for _, m := range rememberedMaps(data.MapsDir(), data.RenderGeometryDir()) {
+		known[m] = true
+	}
+	for _, m := range maps {
+		if !validPackName(m) || !known[m] {
+			fmt.Fprintf(os.Stderr, "render: %s has not been read yet (run -extract first)\n", m)
+			os.Exit(1)
+		}
+	}
+	b := budget.New(0)
+	if b.MemoryShort(mappack.HeavyKindMapDrawing) {
+		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
+	}
+	mappack.RecoverRenderRootIfIdle(data.MapRendersDir())
+	fmt.Printf("render: CS2 install %s\n", cs2Dir)
+	fmt.Printf("render: maps %s at %s\n", strings.Join(maps, " "), detail)
+	failed := mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, mappack.TileDetailUpp(detail),
+		mappack.WithBudget(b),
+	)
+	if len(failed) > 0 {
+		fmt.Fprintf(os.Stderr, "render: %s\n", renderFailureText(failed))
+		os.Exit(1)
+	}
+	fmt.Println("render: all maps rendered")
 }

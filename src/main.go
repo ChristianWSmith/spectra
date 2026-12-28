@@ -95,7 +95,9 @@ type cliOptions struct {
 	// maps is the -maps list for -extract: the maps this run extracts instead
 	// of the saved selection (comma-separated map names). Empty = saved.
 	maps string
-	// detail is the -detail detail key for the radar tiles of -extract (empty: the stored setting).
+	// render is the -render list: the maps whose high-res render is drawn this run (comma-separated).
+	render string
+	// detail is the -detail resolution key of -render (empty: the stored setting).
 	detail string
 	// skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag.
 	skipFirstRunPrompt bool
@@ -110,12 +112,16 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing)")
 	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract and -import (default: auto-detect)")
-	fs.StringVar(&o.detail, "detail", "", "with -extract: the detail of the map tiles: radar (the game's radar image, upscaled; the default), or a drawn detail fhd, qhd, uhd4k or uhd8k; default the stored setting (Settings > CS2 data)")
+	fs.StringVar(&o.render, "render", "", "draw the high-res renders of these maps, comma-separated (e.g. de_dust2,de_nuke), print the result, exit; the maps must be read first")
+	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution fhd, qhd, uhd4k or uhd8k; default the stored setting (Settings > CS2 data)")
 	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
 	if err := fs.Parse(args); err != nil {
 		return cliOptions{}, err
+	}
+	if o.detail != "" && o.render == "" {
+		return cliOptions{}, errors.New("-detail goes with -render: the read draws no resolution")
 	}
 	return o, nil
 }
@@ -185,13 +191,17 @@ func main() {
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
 	if opts.doExtract {
-		runExtract(opts.cs2Dir, parseMapList(opts.maps), opts.detail)
+		runExtract(opts.cs2Dir, parseMapList(opts.maps))
+		return
+	}
+	if opts.render != "" {
+		runRender(opts.cs2Dir, parseMapList(opts.render), opts.detail)
 		return
 	}
 	if opts.importPath != "" {
 		if ok, _ := assetsReadyAtStart(); !ok {
 			fmt.Println("import: CS2 data missing, reading it first")
-			runExtract(opts.cs2Dir, nil, "")
+			runExtract(opts.cs2Dir, nil)
 		}
 		runImport(opts.importPath)
 		return
@@ -818,17 +828,23 @@ func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p
 
 // serveMapTile serves one pyramid file of a map's tiles:
 // tiles/<section>/index.json or tiles/<section>/<level>/<x>_<y>.webp
-// (the tile format is validPackTile's contract). A missing file is a plain
+// (the tile format is validPackTile's contract). The file is read from the
+// map's high-res render when the setting is on and the map has one, else
+// from the radar tiles of its pack (mapTileIsRender decides for the whole
+// request, so one map is never served from both). A missing file is a plain
 // 404: a map without tiles, and a tile absent from the pyramid, are both
 // normal. Caching follows the tile files (http.ServeFile's validators,
-// no explicit Cache-Control): an extraction rewrites files behind the same
-// URL, and the frontend drops its tile cache on the same asset signal.
+// no explicit Cache-Control): an extraction or a render rewrites files behind
+// the same URL, and the frontend drops its tile cache on the same asset signal.
 func serveMapTile(w http.ResponseWriter, r *http.Request, mapName, rel string) {
 	if !validPackTile(rel) {
 		http.NotFound(w, r)
 		return
 	}
 	path := filepath.Join(data.MapsDir(), mapName, filepath.FromSlash(rel))
+	if mapTileIsRender(mapName) {
+		path = renderTilePath(mapName, rel)
+	}
 	if _, err := os.Stat(path); err != nil {
 		http.NotFound(w, r)
 		return
@@ -839,6 +855,18 @@ func serveMapTile(w http.ResponseWriter, r *http.Request, mapName, rel string) {
 		w.Header().Set("Content-Type", "image/webp")
 	}
 	http.ServeFile(w, r, path)
+}
+
+// mapTileIsRender reports whether a map's tiles are served from its high-res render: the setting
+// "use high-res radar when available" is on and the render folder is there. A render folder is swapped in
+// only when every section is drawn (mappack.RenderMapTiles), so its presence is its completeness.
+func mapTileIsRender(mapName string) bool {
+	s := mapPackSvcRef.Load()
+	if s == nil || !s.HighResRadar() {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(data.MapRendersDir(), mapName))
+	return err == nil && fi.IsDir()
 }
 
 // validPackTile reports whether rel (the path under <map>/) is a tile file:

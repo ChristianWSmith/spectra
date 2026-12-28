@@ -158,3 +158,15 @@ func RenderGeometryDir() string {
 	}
 	return dir
 }
+
+// MapRendersDir returns the high-res map render root ($XDG_DATA_HOME/spectra/map-renders): one <map>/
+// folder per map with <section>/index.json and <section>/<level>/<x>_<y>.webp, the same layout as a pack's
+// tiles/. Written only by the CS2 data dialog's render (MapPackService.RenderMaps), never by a read, so a
+// read leaves it alone. Never committed (Valve IP stays local).
+func MapRendersDir() string {
+	dir := filepath.Join(xdg.DataHome, appName, "map-renders")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return dir
+	}
+	return dir
+}

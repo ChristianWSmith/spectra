@@ -34,10 +34,14 @@ const (
 	prefsMapsOnKey  = "mappack_maps_on"
 	prefsMapsOffKey = "mappack_maps_off"
 
-	// prefsMapTileDetailKey is the detail the radar tiles of every map are drawn in: one of the export
+	// prefsMapTileDetailKey is the resolution of the next high-res render of every map: one of the export
 	// resolution keys (fhd, qhd, uhd4k, uhd8k). Written by MapPackService.SetTileDetail; read by
-	// mapTileDetailPref. Unset or unknown reads as mappack.TileDetailDefault.
+	// mapTileDetailPref. Unset, unknown or "radar" reads as mappack.TileDetailDefault.
 	prefsMapTileDetailKey = "map_tile_detail"
+
+	// prefsHighResRadarKey is the setting "use high-res radar when available": when on (the default,
+	// unset is on) the app shows a map's render where one is complete, else the game's radar.
+	prefsHighResRadarKey = "high_res_radar"
 
 	// The knife/warmup display pref (show knife + warmup rounds in the
 	// round lists) is RETIRED: the extractor discards knife/warmup
@@ -237,6 +241,15 @@ func mapTileDetailPref(kvs *kvstore.KVStoreService) string {
 	}
 	key, _ := kvs.Get(prefsMapTileDetailKey).(string)
 	return mappack.NormalizeTileDetail(key)
+}
+
+// highResRadarPref reads the high_res_radar pref: unset or non-bool is on.
+func highResRadarPref(kvs *kvstore.KVStoreService) bool {
+	if kvs == nil {
+		return true
+	}
+	on, ok := prefBool(kvs.Get(prefsHighResRadarKey))
+	return !ok || on
 }
 
 // mapTileDetailHeadless is mapTileDetailPref for the command line, which has no running kvstore: the
