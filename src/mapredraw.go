@@ -72,7 +72,7 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 			}))
 		run.family(assetFamilyMapPacks, assetStageExtract, n, n)
 	}()
-	out := ExtractAllOutcome{CS2Dir: cs2Dir}
+	out := ExtractAllOutcome{CS2Dir: cs2Dir, Run: run.finalSnapshot()}
 	if len(failed) > 0 {
 		out.Error = redrawFailureText(failed)
 	}

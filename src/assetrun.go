@@ -459,6 +459,18 @@ func (r *assetRun) finish() {
 	r.notifyLocked(true)
 }
 
+// finalSnapshot is the run's snapshot once it has ended (the call's answer):
+// the rows as Go ended them, Active false. Nil for a nil run.
+func (r *assetRun) finalSnapshot() *assetRunSnapshot {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.snapshotLocked()
+	return &s
+}
+
 // snapshot is the getter's view: nil when no run is active.
 func (r *assetRun) snapshot() *assetRunSnapshot {
 	if r == nil {

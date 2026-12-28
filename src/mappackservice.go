@@ -329,6 +329,11 @@ func (s *MapPackService) GetMapPackStatus() (MapPackStatus, error) {
 type ExtractAllOutcome struct {
 	CS2Dir string               `json:"cs2Dir"`
 	Steps  []ExtractStepOutcome `json:"steps"`
+	// Run is the run's final snapshot, taken after the run ended (every row
+	// ended, Active false). Nil when the read was refused at the start. The
+	// page settles its list from it when the call returns, so a lost event
+	// cannot leave stale rows.
+	Run *assetRunSnapshot `json:"run,omitempty"`
 	// PromoteError is set when every step succeeded but the staged data could
 	// not be applied; the previous data is kept.
 	PromoteError string `json:"promoteError,omitempty"`
@@ -475,7 +480,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}
-	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError, DBError: rep.DBError, RulesChanged: rep.RulesChanged, GeometryChanged: rep.GeometryChanged}
+	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError, DBError: rep.DBError, RulesChanged: rep.RulesChanged, GeometryChanged: rep.GeometryChanged, Run: run.finalSnapshot()}
 	for _, st := range rep.Steps {
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))
 	}
