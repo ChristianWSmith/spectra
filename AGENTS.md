@@ -1418,6 +1418,8 @@ Canonical homes (extend these, don't fork them):
   protect: developer data is disposable, stale reads are cleared by wipe
   + re-import, never by a version move. After 1.0, bump versions as the
   changes warrant — that is when the machinery starts earning its keep.
+  **What is forbidden before release is INCREMENTING a version, not having
+  a version field** (owner, 2026-12-28).
   Every lasting format carries a version (owner, 2026-12-28): a file or
   database that outlives a run or leaves the machine has a version key at
   its baseline 1, and its reader checks it. A missing version reads as 1,
