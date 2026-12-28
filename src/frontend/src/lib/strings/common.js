@@ -189,6 +189,8 @@ export const common = {
   runLeftLine: '{time} left', // the time estimate
   runEstimating: 'Estimating time left…', // before the estimate is stable
   runWaitingImports: 'Waiting for running imports to finish', // the read waits; the time left does not count it
+  runFailedCount: '{n} failed', // the overall line after a read, when a row failed
+  cs2ReadingTitle: 'Reading Counter-Strike 2 data', // the title while a read runs
   runSecondsLeft: '{n} s', // duration pieces of the estimate
   runMinutesLeft: '{n} min',
   runHoursLeft: '{h} h {m} min',

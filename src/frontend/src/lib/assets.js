@@ -190,11 +190,11 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   const dbError = (report && report.dbError) || '';
   if (dbError) failed.push(dbError);
   const msg = stepsDone && !failed.length ? S.common.cs2ReadDone : '';
-  const error = failed.length
-    ? `${failed.join('; ')}.`
-    : !stepsDone && !failed.length
-      ? 'Nothing extracted.'
-      : '';
+  // A refusal already ends with its full sentence, so it stands alone.
+  let error = '';
+  if (refused) error = refused;
+  else if (failed.length) error = `${failed.join('; ')}.`;
+  else if (!stepsDone) error = 'Nothing extracted.';
   // Failures are never hidden (Q2): a partial or total failure rides the
   // indicator's error line until the user dismisses it. Silent success —
   // the callers' result lines and notes stay their own business.

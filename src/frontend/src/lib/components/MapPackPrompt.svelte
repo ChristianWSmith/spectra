@@ -270,13 +270,15 @@
 <Dialog
   open={active}
   backClass="top"
-  panelClass="pk-prompt"
+  panelClass={listItems.length > 0 ? 'pk-prompt pk-with-list' : 'pk-prompt'}
   label={S.common.cs2SetupHeading}
   dismissable={canClose}
   onClose={closeIt}
 >
   <div class="pk-body">
-    {#if notFound}
+    {#if locked}
+      <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
+    {:else if notFound}
       <h2 class="pk-title">{S.common.mapPackNotFoundTitle}</h2>
       <p class="muted">
         {S.common.mapPackNotFoundIntro}
@@ -294,14 +296,13 @@
         {S.common.mapPackFoundFine}
       </p>
     {/if}
-    {#if !notFound && !locked}
+    {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
-    <ul class="pk-kinds">
-      <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
-    </ul>
-    {#if listItems.length > 0}
-      <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} />
+    {#if !locked}
+      <ul class="pk-kinds">
+        <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
+      </ul>
     {/if}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
@@ -311,6 +312,11 @@
     {/if}
     {#if error}
       <ErrorBanner>{error}</ErrorBanner>
+    {/if}
+    {#if listItems.length > 0}
+      <div class="pk-list">
+        <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={locked} />
+      </div>
     {/if}
   </div>
   <div class="toolbar pk-actions">
@@ -339,9 +345,34 @@
 <style>
   /* The panel element belongs to Dialog.svelte, so the prompt's own size
      has to reach it through a global selector (pk- = MapPackPrompt). */
+  /* The panel is a column of fixed height up to the window: the list takes
+     the rest and is the only scroll area (the body never scrolls). */
   :global(.dlg-panel.pk-prompt) {
     width: min(640px, 94vw);
     padding: 20px 22px;
+    max-height: calc(100vh - 32px);
+    overflow: hidden;
+  }
+  /* With the list shown the panel is as tall as the window allows, so the
+     list takes the room that is left (its own scroll, and nothing else). */
+  :global(.dlg-panel.pk-prompt.pk-with-list) {
+    height: calc(100vh - 220px);
+    max-height: calc(100vh - 220px);
+  }
+  .pk-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .pk-body > :global(*) {
+    flex: none;
+  }
+  .pk-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .pk-title {
     margin: 0 0 8px;

@@ -16,7 +16,10 @@
   // read's own work began (the estimate counts from it; 0 = no read going or
   // still waiting). waiting: the wait in progress ("imports" while running
   // imports finish); the time left then says so instead of a number.
-  let { items = [], fraction = 0, startedAt = 0, waiting = '' } = $props();
+  // running: a read is going (the overall bar and the time left show). After
+  // a read the overall line gives the result, and no bar is drawn.
+  let { items = [], fraction = 0, startedAt = 0, waiting = '', running = false } = $props();
+  const failedCount = $derived(items.filter((it) => it.state === 'failed').length);
 
   const t = S.common;
   // The clock ticks about once a second while a read goes, so the time left
@@ -32,11 +35,13 @@
   // The time left shows only while the read's own work runs: a wait says so,
   // and a finished read (startedAt 0 again) shows no time left at all.
   const left = $derived(
-    waiting
-      ? t.runWaitingImports
-      : startedAt
-        ? leftText(estimateLeftMs({ startedAt, now, fraction }), t)
-        : '',
+    !running
+      ? ''
+      : waiting
+        ? t.runWaitingImports
+        : startedAt
+          ? leftText(estimateLeftMs({ startedAt, now, fraction }), t)
+          : '',
   );
   const rowName = (it) => {
     if (it.kind === 'map') return it.name;
@@ -57,10 +62,12 @@
 <div class="arl">
   <div class="arl-overall">
     <p class="arl-top">
-      <span>{countLine(items, t)}</span>
+      <span>{countLine(items, t)}{#if !running && failedCount > 0}, {S.fill(t.runFailedCount, { n: failedCount })}{/if}</span>
       <span class="muted">{left}</span>
     </p>
-    <StatusChip block={false} progress={fraction} />
+    {#if running}
+      <StatusChip block={false} progress={fraction} />
+    {/if}
   </div>
   <ul class="arl-rows" role="list" aria-label={t.runListLabel} tabindex="0">
     {#each items as it (it.id)}
@@ -86,8 +93,17 @@
 </div>
 
 <style>
+  /* One set of tracks for every row, so the columns line up and a count that
+     changes moves nothing (tabular figures). */
   .arl {
     min-width: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .arl-overall {
+    flex: none;
   }
   .arl-top {
     display: flex;
@@ -95,6 +111,7 @@
     flex-wrap: wrap;
     gap: 4px 12px;
     margin: 8px 0 6px;
+    font-variant-numeric: tabular-nums;
   }
   /* The overall bar takes the full width: the chip and its bar stretch. */
   .arl-overall :global(.chip) {
@@ -108,13 +125,13 @@
     height: 8px;
     min-width: 0;
   }
+  /* The list takes the rest of the dialog and is the only scroll area. */
   .arl-rows {
     list-style: none;
-    margin: 8px 0;
+    margin: 6px 0 0;
     padding: 0 6px 0 0;
-    /* Half the window at most (the dialog is a column with a fixed top),
-       and never a horizontal scroll: long names wrap inside the line. */
-    max-height: min(50vh, 26rem);
+    flex: 1 1 0;
+    min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
   }
@@ -124,20 +141,37 @@
   }
   .arl-line {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
-    gap: 4px 12px;
+    grid-template-columns: 9rem minmax(0, 1fr) 7.5rem;
+    gap: 0 12px;
     align-items: center;
+    font-variant-numeric: tabular-nums;
   }
-  .arl-name {
-    overflow-wrap: anywhere;
-    min-width: 0;
-  }
+  .arl-name,
   .arl-state {
-    overflow-wrap: anywhere;
     min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .arl-bar {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .arl-bar :global(.chip) {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+    box-sizing: border-box;
   }
   .arl-bar :global(.chip-bar) {
-    width: 5rem;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 2rem;
+  }
+  .arl-bar :global(.chip-pct) {
+    min-width: 3.2ch;
+    text-align: right;
   }
   .arl-extra {
     margin: 4px 0 0;
