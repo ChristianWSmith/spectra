@@ -29,6 +29,7 @@
   {open}
   {rounds}
   {roster}
+  mapName="de_dust2"
   teamNames={{ ct: 'Counter', t: 'Terror' }}
   onStart={(s) => {
     starts.push(s);

@@ -153,6 +153,19 @@ export async function getCrashNotice() {
 export async function dismissCrashNotice() {
   globalThis.__crashDismissed = (globalThis.__crashDismissed || 0) + 1;
 }
+export async function getTileDetail() { return stub().tileDetail || 'fhd'; }
+export async function setTileDetail(key) {
+  const s = stub();
+  (s.setTileDetailCalls ||= []).push(key);
+  if (s.failSetTileDetail) throw new Error('The detail could not be saved.');
+  s.tileDetail = key;
+}
+export async function mapsToRedraw() { return [...(stub().redrawList || [])]; }
+export async function redrawMaps(cs2Dir) {
+  const s = stub();
+  (s.redrawCalls ||= []).push(cs2Dir);
+  return s.redraw ? s.redraw(cs2Dir) : { cs2Dir, error: '' };
+}
 export async function setMapsSelected(cs2Dir, names, selected) {
   const s = stub();
   (s.setMapsCalls ||= []).push({ names: [...names], selected });
@@ -209,12 +222,23 @@ export function reportWorkError(msg) {
 `,
 );
 writeFileSync(
+  join(dir, 'radartiles-stub.js'),
+  `export function invalidateTiles() { globalThis.__tilesInvalidated = (globalThis.__tilesInvalidated || 0) + 1; }\n`,
+);
+writeFileSync(
   join(dir, 'assets.js'),
   readFileSync('src/lib/assets.js', 'utf8')
     .replace("'./services.js'", "'./services-stub.js'")
-    .replace("'./workstate.svelte.js'", "'./workstate-stub.js'"),
+    .replace("'./workstate.svelte.js'", "'./workstate-stub.js'")
+    .replace("'./components/radartiles.js'", "'./radartiles-stub.js'"),
 );
+const tileDetailSrc = readFileSync('src/lib/components/TileDetailChoice.svelte', 'utf8')
+  .replace("'../services.js'", "'./services-stub.js'")
+  .replace("from '../replay/exportSettings.js'", `from '${pathToFileURL('src/lib/replay/exportSettings.js').href}'`)
+  .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
+svelteCompile(tileDetailSrc, 'TileDetailChoice.svelte', join(dir, 'tiledetail-bundle.js'));
 const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8')
+  .replace("import TileDetailChoice from './TileDetailChoice.svelte';", "import TileDetailChoice from './tiledetail-bundle.js';")
   .replace("'../services.js'", "'./services-stub.js'")
   .replace("'../assets.js'", "'./assets.js'")
   .replace("'./Dialog.svelte'", "'./dialog.js'")
@@ -930,6 +954,99 @@ check('U: it names the map', (crashBox?.textContent || '').includes('Maps being 
 crashBox?.querySelector('button').click();
 await sleep();
 check('U: closing removes it and the dialog stays', !document.querySelector('.crash-notice') && open() && globalThis.__crashDismissed === 1);
+
+console.log('V. the map detail selector: saved, disabled while a read runs, a refused save rolls back');
+// Close first, so the next open mounts the selector afresh and it reads the saved detail.
+globalThis.__stub = allPresent();
+await maybePrompt();
+globalThis.__stub = withStatus({ stalePacks: true });
+globalThis.__stub.tileDetail = 'uhd4k';
+globalThis.__stub.setTileDetailCalls = [];
+globalThis.__vReads = 0;
+globalThis.__stub.extractAll = async () => {
+  globalThis.__vReads += 1;
+  return { cs2Dir: '', steps: [] };
+};
+await maybePrompt();
+await sleep(60);
+const detailSel = () => document.querySelector('.tdc select');
+check('V: the dialog opens for the stale pack', open());
+check('V: the selector shows the saved detail', detailSel()?.value === 'uhd4k', detailSel()?.value);
+check(
+  'V: the four steps finer than HD, in order',
+  JSON.stringify([...detailSel().options].map((o) => o.value)) === '["fhd","qhd","uhd4k","uhd8k"]',
+);
+check('V: the hint line says what more detail costs', (panel()?.textContent || '').includes('takes longer and more disk space'));
+detailSel().value = 'qhd';
+detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await sleep(60);
+check('V: a change is saved once', JSON.stringify(globalThis.__stub.setTileDetailCalls) === '["qhd"]', JSON.stringify(globalThis.__stub.setTileDetailCalls));
+check('V: a change starts no read', globalThis.__vReads === 0, String(globalThis.__vReads));
+emitRun({ active: true, fraction: 0.1, items: [{ id: 'map:de_dust2', kind: 'map', name: 'de_dust2', state: 'running', step: 'pack', fraction: 0.1, done: 0, total: 0 }] });
+await sleep();
+check('V: the selector is disabled while a read runs', detailSel()?.disabled === true);
+emitRun({ active: false, fraction: 1, items: [] });
+await sleep();
+check('V: and enabled again when it ends', detailSel()?.disabled === false);
+globalThis.__stub.failSetTileDetail = true;
+detailSel().value = 'uhd8k';
+detailSel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await sleep(60);
+check('V: a refused save rolls the choice back', detailSel()?.value === 'qhd', detailSel()?.value);
+check('V: and says why, in the dialog', (panel()?.querySelector('.tdc-error')?.textContent || '').includes('could not be saved'));
+globalThis.__stub.failSetTileDetail = false;
+
+console.log('W2. the Redraw maps offer: asks first, shows its run, names a failure, then goes away');
+globalThis.__stub = withStatus({ stalePacks: true });
+globalThis.__stub.tileDetail = 'fhd';
+globalThis.__stub.redrawList = ['de_dust2', 'de_nuke'];
+globalThis.__stub.redrawCalls = [];
+globalThis.__stub.lowMemory = () => true;
+globalThis.__stub.redraw = () =>
+  new Promise((res) => {
+    globalThis.__finishRedraw = () => {
+      globalThis.__stub.redrawList = [];
+      res({ cs2Dir: '', error: '' });
+    };
+  });
+await maybePrompt();
+await sleep(60);
+const offerBtn = () => buttonNamed('Redraw maps');
+check('W2: the offer names the detail and carries the button', (panel()?.textContent || '').includes('Some maps are drawn in another detail') && !!offerBtn());
+click(offerBtn());
+await sleep();
+check('W2: the low-memory question comes first', questionShown() && globalThis.__stub.redrawCalls.length === 0);
+buttonNamed('Cancel').click();
+await sleep();
+check('W2: Cancel starts nothing and the offer stays', globalThis.__stub.redrawCalls.length === 0 && !!offerBtn());
+click(offerBtn());
+await sleep();
+buttonNamed('Continue anyway').click();
+await sleep(60);
+check('W2: Continue starts the redraw once', globalThis.__stub.redrawCalls.length === 1);
+check('W2: the button is disabled while it runs', offerBtn()?.disabled === true);
+globalThis.__finishRedraw();
+await sleep(80);
+check('W2: the offer goes away after a clean redraw', !offerBtn());
+check('W2: the tiles cache is dropped at the end', globalThis.__tilesInvalidated >= 1, String(globalThis.__tilesInvalidated));
+
+globalThis.__stub.redrawList = ['de_dust2'];
+globalThis.__stub.lowMemory = () => false;
+globalThis.__stub.redraw = async () => ({
+  cs2Dir: '',
+  error: 'The tiles of de_dust2 could not be redrawn. Their old tiles stay.',
+});
+await maybePrompt();
+await sleep(60);
+click(offerBtn());
+await sleep(80);
+check('W2: a failed redraw names the map and the old tiles', (errorLine() || '').includes('The tiles of de_dust2 could not be redrawn'), String(errorLine()));
+check('W2: the offer stays while the map is still drawn in another detail', !!offerBtn());
+globalThis.__stub.redrawList = [];
+globalThis.__stub.redraw = async () => ({ cs2Dir: '', error: '' });
+click(offerBtn());
+await sleep(80);
+check('W2: a later clean redraw removes the offer', !offerBtn());
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;
