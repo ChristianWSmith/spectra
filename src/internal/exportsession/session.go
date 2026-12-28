@@ -170,9 +170,9 @@ type session struct {
 	chunks    int
 	held      bool // this session holds one budget token
 	lastEmit  time.Time
-	lastState State
-	// lastActive is the last start, grant, chunk or finish: Busy's lease clock.
-	lastActive time.Time // the state in the last report, so a state change is never throttled
+	lastState State // the state in the last report, so a state change is never throttled
+	// lastActive is the last start, grant or chunk: Busy's lease clock.
+	lastActive time.Time
 }
 
 // NewManager creates the export directory and returns a Manager whose sessions

@@ -625,7 +625,14 @@ func TestExportCancelJobEndsLiveAndQueuedOfSameJob(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("export dir not empty after CancelJob: %d entries", len(entries))
 	}
-	if !tokenFree(b) {
-		t.Fatalf("token not released by CancelJob")
+	// The live session's token may be on its way to the queued one when that is
+	// cancelled; its grant goroutine then gives it back, so the token is free soon,
+	// not at once.
+	deadline := time.Now().Add(5 * time.Second)
+	for !tokenFree(b) {
+		if time.Now().After(deadline) {
+			t.Fatalf("token not released by CancelJob")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
