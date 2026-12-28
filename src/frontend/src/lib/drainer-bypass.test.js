@@ -70,6 +70,9 @@ const ACTIONS = [
   // The CS2 run state (in memory, not the database): the getter a view reads
   // once when it opens mid-run, then the spectra:asset-run events. Uncached on purpose.
   'onAssetRun',
+  // The same getter, read once when a read or redraw call has returned (the run has
+  // ended): a run it no longer reports is closed on the page. Uncached on purpose.
+  'settleAssetRun',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of

@@ -131,6 +131,9 @@ export function onAssetRun(cb) {
     if (i >= 0) subs.splice(i, 1);
   };
 }
+// settleAssetRun: the read of the run state once a call has returned. The stub's run is
+// the case's own answer, so there is nothing to close here.
+export async function settleAssetRun() {}
 export function errText(e) { return String((e && e.message) || e); }
 // The start question (the backend's rule): lowMemory(cs2Dir) answers it per case.
 export async function lowMemoryWarning(cs2Dir) {
