@@ -50,6 +50,7 @@
     setHiddenTeam,
   } from '../replay/exportSettings.js';
   import { colorRankOf } from '../replay/playercolor.js';
+  import { tileDetailNote } from '../services.js';
 
   let {
     open = false,
@@ -58,11 +59,34 @@
     teamNames = { ct: 'CT', t: 'T' },
     onStart = () => {},
     onClose = () => {},
+    mapName = '', // the replay's map: its radar tiles' detail decides the export note
   } = $props();
 
   let settings = $state(defaultExportSettings());
   let errorKeys = $state([]);
   let tab = $state('general');
+  // The detail the replay's map is drawn in, when the chosen resolution is finer ('' = no note).
+  let softKey = $state('');
+  // A read per change of the map or the resolution; a late answer for an old pair is dropped.
+  $effect(() => {
+    const map = mapName;
+    const res = settings.resolution;
+    if (!open || !map) {
+      softKey = '';
+      return;
+    }
+    let live = true;
+    tileDetailNote(map, res)
+      .then((key) => {
+        if (live) softKey = key || '';
+      })
+      .catch(() => {
+        if (live) softKey = '';
+      });
+    return () => {
+      live = false;
+    };
+  });
 
   // Each open resets to the defaults (never to the previous edit or the live
   // view). Reads of rounds and roster are untracked: only the open transition resets.
@@ -310,6 +334,9 @@
             {/each}
           </select>
         </label>
+        {#if softKey}
+          <p class="muted ev-note" role="status">{S.fill(S.exportVideo.mapSoftNote, { label: resolutionLabel[softKey]() })}</p>
+        {/if}
         <label class="ev-row">
           <span>{S.exportVideo.fpsLabel}</span>
           <select class="input" bind:value={settings.fps}>

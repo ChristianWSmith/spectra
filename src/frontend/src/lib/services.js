@@ -1782,6 +1782,14 @@ export function getTileDetail() {
 export function setTileDetail(key) {
   return MapPackService.SetTileDetail(key);
 }
+// tileDetailNote names the detail a map's loaded tiles are drawn in when the export resolution is finer
+// than it ('' when the export is not finer or the map has no tiles). A read keyed by its arguments.
+export function tileDetailNote(mapName, resolution) {
+  const args = { mapName: mapName || '', resolution: resolution || '' };
+  return metricValues.readRecordIn('library', 'TileDetailNote', args, () =>
+    MapPackService.TileDetailNote(args.mapName, args.resolution),
+  );
+}
 // mapsToRedraw lists the maps drawn in another detail than the chosen one (a read of the maps folder).
 export function mapsToRedraw() {
   return metricValues.readRecordIn('library', 'MapsToRedraw', {}, () => MapPackService.MapsToRedraw());

@@ -306,6 +306,7 @@ const HINT_KEYS = {
   'common.mapPackNotFoundFine': 'asset-prompt explanatory copy — the offline/local-storage assurance',
   'common.mapPackFoundIntro': 'asset-prompt explanatory copy — the paragraph listing what extraction reads',
   'common.mapPackFoundFine': 'asset-prompt explanatory copy — the local-storage assurance',
+  'exportVideo.mapSoftNote': 'the one note under the export resolution when the map is drawn coarser than it, with its detail',
   'common.mapDetailHint': 'the one line under the map detail choice in the CS2 data dialog — what more detail costs',
   'common.mapDetailRedrawLine': 'the line under the map detail choice when some maps wait for a redraw — says what stays',
   'library.encKeyStatus': 'in-place note pointing at the per-match key status',

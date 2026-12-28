@@ -57,3 +57,26 @@ func writeTileIndex(t *testing.T, mapDir string, upp float64) {
 		t.Fatal(err)
 	}
 }
+
+// TestTileDetailNoteFollowsTheLoadedTiles pins the export note's input: a map whose tiles are at qhd
+// names qhd for a finer export (uhd8k) and nothing for an equal, coarser or SD one, and a map with no
+// tiles names nothing.
+func TestTileDetailNoteFollowsTheLoadedTiles(t *testing.T) {
+	prevDataHome := xdg.DataHome
+	xdg.DataHome = t.TempDir()
+	t.Cleanup(func() { xdg.DataHome = prevDataHome })
+	s := &MapPackService{kvs: kvstore.New()}
+	writeTileIndex(t, filepath.Join(data.MapsDir(), "de_qhd"), mappack.TileDetailUpp("qhd"))
+	if got := s.TileDetailNote("de_qhd", "uhd8k"); got != "qhd" {
+		t.Errorf("finer export note = %q, want qhd", got)
+	}
+	if got := s.TileDetailNote("de_qhd", "qhd"); got != "" {
+		t.Errorf("equal export note = %q, want none", got)
+	}
+	if got := s.TileDetailNote("de_qhd", "sd"); got != "" {
+		t.Errorf("sd export note = %q, want none", got)
+	}
+	if got := s.TileDetailNote("de_none", "uhd8k"); got != "" {
+		t.Errorf("a map with no tiles names %q", got)
+	}
+}

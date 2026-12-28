@@ -97,3 +97,24 @@ func TestTileDetailReachesTheTileStep(t *testing.T) {
 		t.Errorf("opened at %v and drawn at %v, want both at 0.70", opened, drawn)
 	}
 }
+
+// TestTileDetailNoteNamesOnlyAFinerExport pins the export note's rule: an export finer than the loaded
+// detail names that detail; an equal or coarser export, or an SD or HD one, names nothing.
+func TestTileDetailNoteNamesOnlyAFinerExport(t *testing.T) {
+	loaded := TileDetailUpp("qhd")
+	if TileDetailFiner("qhd", loaded) {
+		t.Error("the same detail counts as finer")
+	}
+	if TileDetailFiner("fhd", loaded) {
+		t.Error("a coarser export counts as finer")
+	}
+	if !TileDetailFiner("uhd8k", loaded) {
+		t.Error("uhd8k is finer than the qhd tiles")
+	}
+	if TileDetailFiner("sd", loaded) || TileDetailFiner("hd", loaded) {
+		t.Error("sd or hd counts as a finer detail")
+	}
+	if key, ok := TileDetailKeyOf(loaded); !ok || key != "qhd" {
+		t.Errorf("TileDetailKeyOf(qhd) = %q %v", key, ok)
+	}
+}

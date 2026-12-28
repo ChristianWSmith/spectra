@@ -160,3 +160,43 @@ func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) []
 	}
 	return notes
 }
+
+// TilesUpp reads the detail a map's tiles are drawn at: the Upp of its first readable section index. ok is
+// false when the map has no tile index.
+func TilesUpp(mapDir string) (upp float64, ok bool) {
+	entries, err := os.ReadDir(filepath.Join(mapDir, tilesDirName))
+	if err != nil {
+		return 0, false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(mapDir, tilesDirName, e.Name(), "index.json"))
+		if err != nil {
+			continue
+		}
+		var idx radartiles.Index
+		if json.Unmarshal(raw, &idx) == nil && idx.Upp > 0 {
+			return idx.Upp, true
+		}
+	}
+	return 0, false
+}
+
+// TileDetailKeyOf is the detail key of a units per px value (ok false when no detail has it).
+func TileDetailKeyOf(upp float64) (string, bool) {
+	for key, v := range tileDetails {
+		if math.Abs(v-upp) < 1e-9 {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+// TileDetailFiner reports whether key names a detail finer than upp (the tiles drawn at upp look soft at
+// key's zoom). A key that is not a detail (the export's SD and HD) is never finer.
+func TileDetailFiner(key string, upp float64) bool {
+	v, ok := tileDetails[key]
+	return ok && v < upp-1e-9
+}

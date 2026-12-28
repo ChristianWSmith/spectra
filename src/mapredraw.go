@@ -61,3 +61,15 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 	}()
 	return ExtractAllOutcome{CS2Dir: cs2Dir}
 }
+
+// TileDetailNote is the detail a map's loaded tiles are drawn in, when the export resolution (a key of
+// the export dialog) is finer than it: the export then looks soft when zoomed in, and the dialog says so.
+// Empty when the tiles are not finer than the export or the map has no tiles.
+func (s *MapPackService) TileDetailNote(mapName, resolution string) string {
+	upp, ok := mappack.TilesUpp(filepath.Join(data.MapsDir(), mapName))
+	if !ok || !mappack.TileDetailFiner(resolution, upp) {
+		return ""
+	}
+	key, _ := mappack.TileDetailKeyOf(upp)
+	return key
+}

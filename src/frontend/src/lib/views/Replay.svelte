@@ -5558,6 +5558,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
 <ConfirmDialog bind:this={confirmDlg} />
 <ExportVideoDialog
   open={exportOpen}
+  mapName={matchMap}
   {rounds}
   roster={exportRoster}
   teamNames={{ ct: leftTeamName, t: rightTeamName }}
