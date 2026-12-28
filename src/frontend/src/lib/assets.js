@@ -224,5 +224,6 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   // indicator's error line until the user dismisses it. Silent success —
   // the callers' result lines and notes stay their own business.
   if (error) reportWorkError(error);
-  return { msg, error, notes };
+  // status is the CS2 data's status from the same answer (ExtractAllOutcome.status), null when absent.
+  return { msg, error, notes, status: (report && report.status) || null };
 }

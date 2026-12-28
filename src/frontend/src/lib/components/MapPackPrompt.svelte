@@ -159,7 +159,8 @@
       // The promote closing payload is emitted only after the staged run is
       // live, so a probe here reads the new data, whichever surface started
       // the run (this dialog, Replay's background extract).
-      if (p && p.family === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total) refresh();
+      // This screen's own read settles from its answer (accept), so only another surface's run refreshes here.
+      if (p && p.family === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total && !busy && !importing) refresh();
     });
     return off;
   });
@@ -247,6 +248,13 @@
       if (!renderNow) tab = 'cs2';
       return null;
     }
+    applyStatus(st);
+    return st;
+  }
+
+  // applyStatus sets the screen's kinds, staleness and status from a Go status (MapPackStatus, from a
+  // probe or from a call's own answer).
+  function applyStatus(st) {
     // Every kind is read from the Go status (MapPackStatus): the same
     // completeness answer the import gate uses, never a file listing here.
     kinds = {
@@ -263,7 +271,6 @@
     pickedDir = (st && st.path) || pickedDir;
     notFound = !st || !st.found;
     probeFailed = false;
-    return st;
   }
 
   // refresh probes, then decides whether the screen opens: it opens when a kind is missing or a pack is
@@ -336,7 +343,14 @@
       // The run is over: clear the read before the probe so the kinds are
       // read as settled, not as "Reading…".
       run = null;
-      await probe();
+      // The call's own answer carries the status from the same moment (no second probe): the finished
+      // view follows the answer, and the install row was settled from the same answer.
+      if (out.status) {
+        applyStatus(out.status);
+        void loadMaps();
+      } else {
+        await probe();
+      }
       error = out.error || '';
       notes = out.notes || [];
       // Ready after a run without an error: the finished view (Done or Back). Still missing: the

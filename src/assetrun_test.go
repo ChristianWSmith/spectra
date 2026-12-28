@@ -402,3 +402,30 @@ func TestAssetRunSnapshotCarriesItsKind(t *testing.T) {
 		}
 	}
 }
+
+// The overall bar stays under full while the install row runs: 0.99 at most, however many map rows are
+// done. The install's stages move its row, and the bar reads 100 only when the install row is done.
+func TestOverallBarStaysShortOfFullUntilTheInstallEnds(t *testing.T) {
+	r := newAssetRunKind(nil, false)
+	r.family(assetFamilyMapPacks, assetStagePart, 1000, 1000)
+	r.family(assetFamilyIcons, assetStageExtract, 1, 1)
+	r.family(assetFamilySounds, assetStageExtract, 1, 1)
+	r.family(assetFamilyWeapons, assetStageExtract, 1, 1)
+	r.family(assetFamilyPromote, assetStagePromote, 0, 4)
+	if last := r.snapshot(); last.Fraction > overallInstallCap {
+		t.Fatalf("bar = %v while the install runs, want at most %v", last.Fraction, overallInstallCap)
+	}
+	r.family(assetFamilyPromote, assetStagePromote, 2, 4)
+	if last := r.snapshot(); last.Fraction > overallInstallCap {
+		t.Fatalf("bar = %v mid-install, want at most %v", last.Fraction, overallInstallCap)
+	}
+	for _, it := range r.snapshot().Items {
+		if it.ID == runKindPromote && (it.State != runRunning || it.Fraction != 0.5) {
+			t.Fatalf("install row = %+v, want running at half", it)
+		}
+	}
+	r.family(assetFamilyPromote, assetStagePromote, 4, 4)
+	if last := r.snapshot(); last.Fraction != 1 {
+		t.Fatalf("bar = %v after the install, want 1", last.Fraction)
+	}
+}

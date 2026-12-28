@@ -272,7 +272,7 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	}
 	batch.weapons = &wd
 
-	out := commitStagedRun(run, batch, a.Manifest.Maps, st, swap, nil, func() error {
+	out := commitStagedRun(run, batch, a.Manifest.Maps, nil, st, swap, nil, func() error {
 		return swapArchiveRenders(run.root, a.Manifest.Maps)
 	})
 	// The commit ran: the promote may have moved files even when the database step then failed.

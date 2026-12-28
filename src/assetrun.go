@@ -242,6 +242,14 @@ func (r *assetRun) family(family, stage string, done, total int) {
 		}
 	case assetFamilyPromote:
 		r.setRunning(runKindPromote, assetFamilyPromote)
+		if total > 0 && done < total {
+			// The install's own stages (commitStagedRun): the row and the install's share move with them.
+			r.setFam(assetFamilyPromote, float64(done)/float64(total))
+			if it := r.byID[runKindPromote]; it != nil {
+				it.Done, it.Total = done, total
+				it.Fraction = float64(done) / float64(total)
+			}
+		}
 		if total > 0 && done >= total {
 			// The promote runs only after every step succeeded, so its close
 			// means the whole read is done.
@@ -422,11 +430,19 @@ func (r *assetRun) overallLocked() float64 {
 	if f > 1 {
 		f = 1
 	}
+	// While the install still runs, the bar stops short of full: a bar at 99.7 % rounds to 100 on the page
+	// before the last step ends. The bar reads 100 only once the install's row is done (or the run has ended).
+	if r.active && !r.mapsOnly && r.fam[assetFamilyPromote] < 1 && f > overallInstallCap {
+		f = overallInstallCap
+	}
 	if f < r.overall {
 		return r.overall
 	}
 	return f
 }
+
+// overallInstallCap is the highest overall fraction a run shows while its install row is not done.
+const overallInstallCap = 0.99
 
 // snapshotLocked builds the view. Caller holds mu.
 func (r *assetRun) snapshotLocked() assetRunSnapshot {

@@ -150,7 +150,8 @@ func TestRunWritesDatabaseAfterPromote(t *testing.T) {
 	var closingDB [4]int
 	var closingLive string
 	progress := func(family, stage string, done, total int) {
-		if family == assetFamilyPromote && done == 1 {
+		// The install's closing payload (done == total): after the database apply.
+		if family == assetFamilyPromote && done == promoteStages {
 			closingLive = readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "logo.svg"))
 			p, z, w, pr := dbRowCounts(t, st)
 			closingDB = [4]int{p, z, w, pr}

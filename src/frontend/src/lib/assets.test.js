@@ -64,9 +64,9 @@ test('createRunLabel: the step follows the payloads and never moves back', () =>
 test('extractAllAssets: the overall value and the rows are the Go run state', async () => {
   bindings.resetCalls();
   bindings.handlers.ExtractAll = () => {
-    runtime.fire('spectra:asset-run', { active: true, fraction: 0.4, items: [{ id: 'icons', state: 'running' }] });
+    runtime.fire('spectra:asset-run', { kind: 'read', active: true, fraction: 0.4, items: [{ id: 'icons', state: 'running' }] });
     runtime.fire('spectra:asset-progress', { family: 'icons', stage: 'extract', done: 0, total: 3 });
-    runtime.fire('spectra:asset-run', { active: true, fraction: 0.7, items: [{ id: 'icons', state: 'done' }] });
+    runtime.fire('spectra:asset-run', { kind: 'read', active: true, fraction: 0.7, items: [{ id: 'icons', state: 'done' }] });
     return fullRun();
   };
 
@@ -267,6 +267,7 @@ test('extractAllAssets: a failed promote is an error, never a success message', 
 test('extractAllAssets: with zero run events, the call answer sets the final rows', async () => {
   bindings.resetCalls();
   const finalRun = {
+    kind: 'read',
     run: 99,
     seq: 500,
     active: false,
@@ -290,4 +291,17 @@ test('extractAllAssets: with zero run events, the call answer sets the final row
     'the list ends on the rows Go ended',
   );
   assert.equal(snaps.at(-1), null, 'the run ends with a null snapshot');
+});
+
+// A run that is not this read (a card export or import, kind from Go) never reaches the read's list.
+test('extractAllAssets: another run kind does not reach this read list', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => {
+    runtime.fire('spectra:asset-run', { kind: 'export', active: true, fraction: 0.5, items: [{ id: 'icons', state: 'running' }] });
+    return fullRun();
+  };
+  const snaps = [];
+  await assets.extractAllAssets({ dir: '', onProgress: (snap) => snaps.push(snap) });
+  const live = snaps.slice(0, -1);
+  assert.ok(!live.some((snap) => snap.value === 0.5), 'an export snapshot is not the read');
 });

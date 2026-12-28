@@ -1373,6 +1373,22 @@ console.log('X. a card export or import never opens or changes the CS2 data scre
   await resetScreen();
 }
 
+console.log('Y. the read settles from its own answer: the finished view needs no event and no second status check');
+{
+  await resetScreen();
+  // The status a probe would read is still incomplete (no icons); the call's own answer carries the
+  // complete status from the same moment and no event is sent. Only the answer can show the finished view.
+  globalThis.__stub = withStatus({ icons: false });
+  globalThis.__stub.extractAll = async () => ({ cs2Dir: '', steps: READ_STEPS_OK, status: allPresent().status });
+  await maybePrompt();
+  check('Y: the screen opens with the icons missing', open() && !doneBtnOf());
+  click(primary());
+  await sleep(60);
+  checkFinished('Y1');
+  check('Y1: the read has settled (no run is locked)', !(closeBtn()?.disabled));
+  await resetScreen();
+}
+
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

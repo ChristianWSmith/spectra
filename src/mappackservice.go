@@ -342,6 +342,9 @@ type ExtractAllOutcome struct {
 	// page settles its list from it when the call returns, so a lost event
 	// cannot leave stale rows.
 	Run *assetRunSnapshot `json:"run,omitempty"`
+	// Status is the CS2 data's status after the run (GetMapPackStatus), taken in the same call so the
+	// page moves to its finished view from this answer, with no second probe. Nil when it could not be read.
+	Status *MapPackStatus `json:"status,omitempty"`
 	// PromoteError is set when every step succeeded but the staged data could
 	// not be applied; the previous data is kept.
 	PromoteError string `json:"promoteError,omitempty"`
@@ -392,7 +395,13 @@ func (s *MapPackService) ExtractAll(cs2Dir string) ExtractAllOutcome {
 		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 		cs2Dir = mappack.FindCS2(manual)
 	}
-	return s.extractAll(cs2Dir, s.app)
+	out := s.extractAll(cs2Dir, s.app)
+	if s.kvs != nil {
+		if st, err := s.GetMapPackStatus(); err == nil {
+			out.Status = &st
+		}
+	}
+	return out
 }
 
 // LowMemoryWarning answers whether a high-res render should ask first: a render is heavy work, and a
