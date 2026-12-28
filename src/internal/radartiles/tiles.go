@@ -10,6 +10,7 @@ import (
 	"math/bits"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -79,7 +80,8 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 		return nil, err
 	}
 	pc := SplitPieces(geo, leafy)
-	lv0 := &Level{In: in, W: w, H: h0, S: s0}
+	wk := &Work{} // the buffers of the shots of NewMap; dropped at its end
+	lv0 := &Level{In: in, W: w, H: h0, S: s0, Work: wk}
 	free1 := Uncut(lv0, pc, nil)
 	things := Standing(pc, w, h0)
 	if err := ctx.Err(); err != nil {
@@ -89,7 +91,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 	if err != nil {
 		return nil, err
 	}
-	gaps := Uncut(&Level{In: in, W: w, H: h1, S: s0}, pc, things)
+	gaps := Uncut(&Level{In: in, W: w, H: h1, S: s0, Work: wk}, pc, things)
 	free := make([]bool, len(free1))
 	for i := range free {
 		free[i] = free1[i] || gaps[i]
@@ -98,7 +100,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 	if err != nil {
 		return nil, err
 	}
-	first := &Level{In: in, W: w, H: h2, S: s0}
+	first := &Level{In: in, W: w, H: h2, S: s0, Work: wk}
 	q0 := first.Shoot(full, decideK, nil)
 	used := make([]bool, nm)
 	copy(used, needed)
@@ -115,7 +117,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 	if err != nil {
 		return nil, err
 	}
-	lv := &Level{In: in, W: w, H: h2, S: sc}
+	lv := &Level{In: in, W: w, H: h2, S: sc, Work: wk}
 	q := lv.Shoot(full, decideK, nil)
 	sc.ReleaseView() // the whole-map setups are not kept: every block builds its own
 	s := in.Scale
@@ -128,8 +130,9 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 			top = q.Z[i]
 		}
 	}
+	lv.Work = nil // the map shoots with its own buffers, made by Render
 	return &Map{In: in, Walk: w, Geo: geo, Pieces: pc, Things: things, Dec: dec, Level: lv, Seen: seen,
-		Shown: edge.Shown, Top: top, Scale: s, Zones: DecideZones(in, q, edge, zones, areas)}, nil
+		Shown: slices.Clone(edge.Shown), Top: top, Scale: s, Zones: DecideZones(in, q, edge, zones, areas)}, nil
 }
 
 // groundColours is the colour of the ground around every place (tiles.py ground()): the blurred
@@ -141,7 +144,7 @@ func groundColours(q *Shot) []uint8 {
 	}
 	// every pixel is a hole painted from the ground: only the pixels sampled below are needed, so
 	// the blur is read at their cells and the shot is not copied
-	got, sw := groundBlur(q, g)
+	got, sw := groundBlur(q, g, q.work)
 	const f = 8
 	sh8 := q.H / f
 	out := make([]uint8, 0, (q.W/f)*(q.H/f)*3)
@@ -184,6 +187,8 @@ func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progr
 		return nil, err
 	}
 	defer m.Level.S.ReleaseView()
+	m.Level.Work = &Work{} // the buffers of this render: every block reuses them
+	defer func() { m.Level.Work = nil }()
 	k := m.Scale / upp
 	N := int(math.Ceil(1024*k/TileSize)) * TileSize
 	mg := int(math.Ceil(Margin/upp/8)) * 8
@@ -364,15 +369,17 @@ func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error
 	}
 	q := m.Level.Shoot(box, ks, fill)
 	edge := Apply(q, m.Pieces, m.Dec, box, ks, upp/Supersample)
+	wk := m.Level.Work
 	var free []bool
 	if len(m.Zones) > 0 {
-		free = make([]bool, len(edge.Shown))
+		wk.free = fit(wk.free, len(edge.Shown))
+		free = wk.free
 		for i := range free {
 			free[i] = edge.Shown[i] && !edge.Cap[i] && q.Over[i] <= Step && !edge.Thing[i]
 		}
 	}
 	rgb := orthodraw.Light(orthodraw.Relief{W: q.W, H: q.H, Z: q.Z, NZ: q.NZ, Cap: edge.Cap, RGB: q.RGB,
-		Upp: upp / Supersample, Top: m.Top, HasTop: true}, nil)
+		Upp: upp / Supersample, Top: m.Top, HasTop: true}, &wk.ortho)
 	// the per-pixel arrays of the shot are not needed past this point: let them go before the
 	// scaling, so the peak is the block's colours and not all of its arrays at once
 	shown := edge.Shown
@@ -381,7 +388,7 @@ func (m *Map) drawBlock(bx, by int, k, upp float64, mg int) (*image.NRGBA, error
 	if free != nil {
 		DrawZones(rgb, q.W, q.H, box, ks, upp/Supersample, free, m.Zones)
 	}
-	rgba := orthodraw.Shrink(rgb, shown, q.W, q.H, n, n)
+	rgba := orthodraw.Shrink(rgb, shown, q.W, q.H, n, n, &wk.ortho)
 	im := &image.NRGBA{Pix: rgba, Stride: 4 * n, Rect: image.Rect(0, 0, n, n)}
 	return subImage(im, mg, mg, BlockSize), nil
 }

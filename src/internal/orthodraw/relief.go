@@ -19,13 +19,40 @@ type Relief struct {
 	HasTop bool
 }
 
+// Scratch holds the working buffers of Light and Shrink. One Scratch serves one picture after another;
+// its contents are not kept between calls. The results of Light and Shrink live in it until the next
+// call on the same Scratch.
+type Scratch struct {
+	rgb, rgba            []uint8
+	z, ao, wall, dg, wbg []float32
+	none                 []bool
+	blurTmp, blurRows    []float32
+	cl, cov, cc, ca, mid []float32
+}
+
+// fitF returns s with length n, reusing its memory when it has room.
+func fitF(s []float32, n int) []float32 {
+	if cap(s) < n {
+		return make([]float32, n)
+	}
+	return s[:n]
+}
+
 // Light adds the relief and a soft contact shadow where the ground lies below its surroundings, and
-// returns the RGB bytes in a new slice (out is reused when it fits). Pixels in Cap keep their colour.
-func Light(in Relief, out []uint8) []uint8 {
+// returns the RGB bytes (3 per pixel) in sc's memory. Pixels in Cap keep their colour.
+func Light(in Relief, sc *Scratch) []uint8 {
+	if sc == nil {
+		sc = &Scratch{}
+	}
 	n := in.W * in.H
-	out = resize(out, 3*n)
-	z := make([]float32, n)
-	none := make([]bool, n)
+	sc.rgb = resize(sc.rgb, 3*n)
+	out := sc.rgb
+	z := fitF(sc.z, n)
+	sc.z = z
+	if cap(sc.none) < n {
+		sc.none = make([]bool, n)
+	}
+	none := sc.none[:n]
 	hi := float32(math.Inf(-1))
 	for i, v := range in.Z {
 		none[i] = in.Cap[i] || v < -1e8
@@ -43,32 +70,39 @@ func Light(in Relief, out []uint8) []uint8 {
 			z[i] = top
 		}
 	}
-	wall := make([]float32, n)
+	wall := fitF(sc.wall, n)
+	sc.wall = wall
 	for i, c := range in.Cap {
+		wall[i] = 0
 		if c {
 			wall[i] = 1
 		}
 	}
-	ao := make([]float32, n)
+	ao := fitF(sc.ao, n)
+	sc.ao = ao
 	for i := range ao {
 		ao[i] = 1
 	}
 	zg := raster.Grid[float32]{W: in.W, H: in.H, Pix: z}
 	wg := raster.Grid[float32]{W: in.W, H: in.H, Pix: wall}
-	var dg, wbg raster.Grid[float32]
+	dg := raster.Grid[float32]{W: in.W, H: in.H, Pix: fitF(sc.dg, n)}
+	wbg := raster.Grid[float32]{W: in.W, H: in.H, Pix: fitF(sc.wbg, n)}
+	sc.blurTmp = fitF(sc.blurTmp, n)
+	sc.blurRows = fitF(sc.blurRows, n)
 	for _, p := range [...]struct {
 		u float64
 		a float32
 	}{{6, .22}, {22, .20}} {
 		r := math.Max(p.u/in.Upp, .8)
-		dg = raster.GaussianBlur(zg, r, dg)
-		wbg = raster.GaussianBlur(wg, r, wbg)
+		dg = raster.GaussianBlurWith(zg, r, dg, sc.blurTmp, sc.blurRows)
+		wbg = raster.GaussianBlurWith(wg, r, wbg, sc.blurTmp, sc.blurRows)
 		for i := range ao {
 			side := (dg.Pix[i] - z[i]) / float32(2.0*p.u)
 			side = max(side, wbg.Pix[i]*1.4)
 			ao[i] -= p.a * min(max(side, 0), 1)
 		}
 	}
+	sc.dg, sc.wbg = dg.Pix, wbg.Pix
 	for i := 0; i < n; i++ {
 		nz := min(max(in.NZ[i], 0), 1)
 		k := (.72 + .28*nz) * ao[i]
@@ -85,26 +119,36 @@ func Light(in Relief, out []uint8) []uint8 {
 	return out
 }
 
-// Shrink scales an RGB picture of w x h down to dw x dh and returns RGBA. Pixels not shown are cleared
-// first, and the colour is divided by the coverage (area average of shown), so the edge of the drawn part
-// takes its own colour and gets no dark fringe. Alpha is the coverage, 0..255. Exact halving is the fast
-// path; other sizes use the raster area resize.
-func Shrink(rgb []uint8, shown []bool, w, h, dw, dh int) []uint8 {
-	cl := make([]float32, 3*w*h)
-	cov := make([]float32, w*h)
+// Shrink scales an RGB picture of w x h down to dw x dh and returns RGBA in sc's memory. Pixels not
+// shown are cleared first, and the colour is divided by the coverage (area average of shown), so the
+// edge of the drawn part takes its own colour and gets no dark fringe. Alpha is the coverage, 0..255.
+// Exact halving is the fast path; other sizes use the raster area resize.
+func Shrink(rgb []uint8, shown []bool, w, h, dw, dh int, sc *Scratch) []uint8 {
+	if sc == nil {
+		sc = &Scratch{}
+	}
+	sc.cl = fitF(sc.cl, 3*w*h)
+	cl := sc.cl
+	sc.cov = fitF(sc.cov, w*h)
+	cov := sc.cov
 	for i := range cov {
+		cov[i] = 0
 		if shown[i] {
 			cov[i] = 255
 		}
 		for c := 0; c < 3; c++ {
+			cl[3*i+c] = 0
 			if shown[i] {
 				cl[3*i+c] = float32(rgb[3*i+c])
 			}
 		}
 	}
-	cc := raster.AreaResize(cl, w, h, 3, dw, dh, nil)
-	ca := raster.AreaResize(cov, w, h, 1, dw, dh, nil)
-	out := make([]uint8, 4*dw*dh)
+	sc.cc = raster.AreaResizeWith(cl, w, h, 3, dw, dh, sc.cc, sc.mid)
+	cc := sc.cc
+	sc.ca = raster.AreaResizeWith(cov, w, h, 1, dw, dh, sc.ca, sc.mid)
+	ca := sc.ca
+	sc.rgba = resize(sc.rgba, 4*dw*dh)
+	out := sc.rgba
 	for i := 0; i < dw*dh; i++ {
 		a := float32(math.RoundToEven(float64(ca[i])))
 		den := math.Max(float64(a), 1)

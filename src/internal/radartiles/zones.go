@@ -303,31 +303,29 @@ func polygonMask(pts [][2]int32, w, h int) []bool {
 // with free the pixels where a zone may be painted (shown, not cut, not above the floor, not a thing).
 // The regions are sampled at the block's pixels, so the border follows the decided distance field.
 func DrawZones(rgb []uint8, W, H int, box Box, kb, upp float64, free []bool, regions []Region) {
+	// the sample positions and the depth are read row by row: the x of every px is the same on
+	// every row and the y is one per row, so no whole-block arrays are needed
+	mx := make([]float32, W)
+	depth := make([]float32, W)
 	for _, r := range regions {
-		n := W * H
-		mx := make([]float32, n)
-		my := make([]float32, n)
+		for x := range mx {
+			mx[x] = float32((box.X+(float64(x)+.5)/kb)*r.K - .5)
+		}
 		for y := 0; y < H; y++ {
-			for x := 0; x < W; x++ {
-				mx[y*W+x] = float32((box.X+(float64(x)+.5)/kb)*r.K - .5)
-				my[y*W+x] = float32((box.Y+(float64(y)+.5)/kb)*r.K - .5)
+			my := float32((box.Y+(float64(y)+.5)/kb)*r.K - .5)
+			for x := range depth {
+				depth[x] = r.remapDepth(mx[x], my)
 			}
-		}
-		depth := make([]float32, n)
-		for i := range depth {
-			depth[i] = r.remapDepth(mx[i], my[i])
-		}
-		for y := 0; y < H; y++ {
 			for x := 0; x < W; x++ {
 				i := y*W + x
-				if !free[i] || depth[i] <= 0 {
+				if !free[i] || depth[x] <= 0 {
 					continue
 				}
-				gx, gy := clampInt(int(math.Floor(float64(mx[i])+.5)), 0, r.W-1), clampInt(int(math.Floor(float64(my[i])+.5)), 0, r.H-1)
+				gx, gy := clampInt(int(math.Floor(float64(mx[x])+.5)), 0, r.W-1), clampInt(int(math.Floor(float64(my)+.5)), 0, r.H-1)
 				if !r.under(gx, gy) && !r.both(gx, gy) {
 					continue
 				}
-				d := float64(depth[i])
+				d := float64(depth[x])
 				wt := zoneFill + zoneGlow*math.Exp(-(d/(zoneGlowW/2))*(d/(zoneGlowW/2)))
 				if r.under(gx, gy) {
 					if hatchStripe(x, y, box, kb, upp) {

@@ -33,6 +33,12 @@ func makeAreaWeights(src, dst int) areaWeights {
 // for integer and general factors). Upscaling is not supported: dw, dh must not exceed w, h.
 // dst is reused when it has room and must not alias src.
 func AreaResize(src []float32, w, h, ch, dw, dh int, dst []float32) []float32 {
+	return AreaResizeWith(src, w, h, ch, dw, dh, dst, nil)
+}
+
+// AreaResizeWith is AreaResize with its horizontal scratch given: mid is reused when it has room
+// (dw*h*ch). It is not read before it is written.
+func AreaResizeWith(src []float32, w, h, ch, dw, dh int, dst, mid []float32) []float32 {
 	if dw > w || dh > h {
 		panic("raster: AreaResize only downscales")
 	}
@@ -43,7 +49,7 @@ func AreaResize(src []float32, w, h, ch, dw, dh int, dst []float32) []float32 {
 	wx := makeAreaWeights(w, dw)
 	wy := makeAreaWeights(h, dh)
 	// Horizontal pass into a dh-row scratch of h rows, then vertical; both keep channels.
-	mid := make([]float32, dw*h*ch)
+	mid = fitF32(mid, dw*h*ch)
 	for y := 0; y < h; y++ {
 		row := src[y*w*ch : (y+1)*w*ch]
 		out := mid[y*dw*ch : (y+1)*dw*ch]

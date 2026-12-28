@@ -28,6 +28,8 @@ type Shot struct {
 	Dist   []float32 // distance to the floor, units
 	Inside []bool    // of a cut wall, or of nothing, or of a room nobody gets to
 	Near   []bool    // the floor and the band of wall around it
+
+	work *Work // the buffers the shot lives in
 }
 
 // FillFunc paints the floors that have no visible geometry. hole marks the pixels to paint, ground
@@ -35,12 +37,61 @@ type Shot struct {
 type FillFunc func(sh *Shot, hole, ground []bool, floor []float32)
 
 // Level is what the shots of one level need: the frame, the walkable grid, the cut heights and the
-// scene of the materials in use.
+// scene of the materials in use. Work is the buffer set the shots reuse; nil allocates a fresh one
+// per shot.
 type Level struct {
-	In *Input
-	W  *Walk
-	H  *Heights
-	S  *orthodraw.Scene
+	In   *Input
+	W    *Walk
+	H    *Heights
+	S    *orthodraw.Scene
+	Work *Work
+}
+
+// Work is the working buffers of a map: one set serves every shot made on it, so the garbage of the
+// shots is the first use of each buffer only. The arrays of a Shot alias the Work until the next shot
+// made on it (and Top's result until the next Top), so a caller finishes with one shot before it makes
+// the next. A Work is used by one caller at a time.
+type Work struct {
+	frame, top orthodraw.Frame
+	rgb        []uint8
+	base, dist []float32
+	over       []float32
+	hole       []bool
+	ground     []bool
+	onFloor    []bool
+	inside     []bool
+	near       []bool
+	cellX      []int
+	mx, tall   []float32
+	// the ground colours of fillFromGround
+	gray   []float32
+	gsrc   []float32
+	gsmall [3][]float32
+	gw     []float32
+	gcc    []float32
+	gww    []float32
+	ga     []float32
+	gdone  []float32
+	got    [3][]float32
+	// the soft mask and the edge of Apply
+	softD              *Decision
+	soft, edgeMx, rowA []float32
+	piece              []int32
+	thing, out         []bool
+	notShown, slit     []bool
+	shown, capW        []bool
+	thingOut           []bool
+	lab                []int32
+	free               []bool
+	ortho              orthodraw.Scratch // Light and Shrink of the blocks
+}
+
+// fit returns s with length n, reusing its memory when it has room. The contents are not cleared.
+func fit[T any](s []T, n int) []T {
+	if cap(s) < n {
+		return make([]T, n)
+	}
+	return s[:n]
 }
 
 // Shoot draws box at k px per radar px, cut at the heights of the map. fill (nil: fillFromGround)
@@ -49,6 +100,10 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	if fill == nil {
 		fill = fillFromGround
 	}
+	wk := l.Work
+	if wk == nil {
+		wk = &Work{}
+	}
 	s := l.In.Scale
 	W := int(math.RoundToEven(box.W * k))
 	H := int(math.RoundToEven(box.H * k))
@@ -56,18 +111,21 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 	x0 := l.In.PosX + box.X*s
 	y1 := l.In.PosY - box.Y*s
 	n := l.W.N
-	var f orthodraw.Frame
+	f := &wk.frame
 	l.S.Render(orthodraw.View{X0: x0, Y1: y1, Upp: upp, W: W, H: H},
-		&orthodraw.Cut{H: l.H.Cut, GW: n, GH: n, GX: l.W.X0, GY: l.W.Y0, Cell: Cell}, &f)
-	sh := &Shot{W: W, H: H, RGB: make([]uint8, 3*W*H), Z: f.Z, NZ: f.NZ, ID: f.ID}
+		&orthodraw.Cut{H: l.H.Cut, GW: n, GH: n, GX: l.W.X0, GY: l.W.Y0, Cell: Cell}, f)
+	wk.rgb = fit(wk.rgb, 3*W*H)
+	sh := &Shot{W: W, H: H, RGB: wk.rgb, Z: f.Z, NZ: f.NZ, ID: f.ID, work: wk}
 	for i := 0; i < W*H; i++ {
 		sh.RGB[3*i], sh.RGB[3*i+1], sh.RGB[3*i+2] = f.RGBA[4*i], f.RGBA[4*i+1], f.RGBA[4*i+2]
 	}
-	f.RGBA = nil // the copy is all that is needed of it
 	// the cell of every pixel, nearest neighbour, as cut.py samples the grid
-	base := make([]float32, W*H)
-	sh.Dist = make([]float32, W*H)
-	cellX := make([]int, W)
+	wk.base = fit(wk.base, W*H)
+	base := wk.base
+	wk.dist = fit(wk.dist, W*H)
+	sh.Dist = wk.dist
+	wk.cellX = fit(wk.cellX, W)
+	cellX := wk.cellX
 	for x := range cellX {
 		cellX[x] = clampInt(int(math.Floor((x0+(float64(x)+.5)*upp-l.W.X0)/Cell)), 0, n-1)
 	}
@@ -79,30 +137,34 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 			sh.Dist[y*W+x] = l.H.Dist[c]
 		}
 	}
-	hole := make([]bool, W*H)
-	ground := make([]bool, W*H)
+	wk.hole = fit(wk.hole, W*H)
+	wk.ground = fit(wk.ground, W*H)
+	hole, ground := wk.hole, wk.ground
 	for i := range hole {
 		onFloor := sh.Dist[i] == 0
 		hole[i] = onFloor && sh.ID[i] < 0
 		ground[i] = onFloor && sh.ID[i] >= 0 && math.Abs(float64(sh.Z[i]-base[i])) < Step
 	}
 	fill(sh, hole, ground, base)
-	sh.Over = make([]float32, W*H)
+	wk.over = fit(wk.over, W*H)
+	sh.Over = wk.over
 	for i := range sh.Over {
 		sh.Over[i] = sh.Z[i] - base[i]
 	}
 	// walls: the cut's tall weight, sampled at the pixel centres (remap, replicate edge). The x of
 	// the centres is the same on every row and the y is one per row, so the remap is done row by row.
-	mxRow := make([]float32, W)
+	wk.mx = fit(wk.mx, W)
+	mxRow := wk.mx
 	for x := range mxRow {
 		mxRow[x] = float32((x0+(float64(x)+.5)*upp-l.W.X0)/Cell - .5)
 	}
 	tallGrid := raster.Grid[float32]{W: n, H: n, Pix: l.H.Tall}
-	var tall []float32
-	sh.Inside = make([]bool, W*H)
+	wk.inside = fit(wk.inside, W*H)
+	sh.Inside = wk.inside
 	for y := 0; y < H; y++ {
 		cy := float32((y1-(float64(y)+.5)*upp-l.W.Y0)/Cell - .5)
-		tall = raster.RemapRow(tallGrid, mxRow, cy, tall)
+		wk.tall = raster.RemapRow(tallGrid, mxRow, cy, wk.tall)
+		tall := wk.tall
 		for x := 0; x < W; x++ {
 			i := y*W + x
 			noSurface := sh.NZ[i] < 0 || sh.ID[i] < 0
@@ -112,11 +174,13 @@ func (l *Level) Shoot(box Box, k float64, fill FillFunc) *Shot {
 			sh.Inside[i] = wall || (sh.Dist[i] > 0 && (noSurface || room))
 		}
 	}
-	onFloor := make([]bool, W*H)
+	wk.onFloor = fit(wk.onFloor, W*H)
+	onFloor := wk.onFloor
 	for i, d := range sh.Dist {
 		onFloor[i] = d == 0
 	}
-	sh.Near = raster.Dilate(raster.Grid[bool]{W: W, H: H, Pix: onFloor}, raster.Disc(int(Wall/upp)), raster.Grid[bool]{}).Pix
+	wk.near = fit(wk.near, W*H)
+	sh.Near = raster.Dilate(raster.Grid[bool]{W: W, H: H, Pix: onFloor}, raster.Disc(int(Wall/upp)), raster.Grid[bool]{W: W, H: H, Pix: wk.near}).Pix
 	return sh
 }
 
@@ -127,7 +191,7 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 	if !anyTrue(hole) {
 		return
 	}
-	got, sw := groundBlur(sh, ground)
+	got, sw := groundBlur(sh, ground, sh.work)
 	const f = 8
 	sh8 := sh.H / f
 	for i, hl := range hole {
@@ -145,20 +209,29 @@ func fillFromGround(sh *Shot, hole, ground []bool, floor []float32) {
 }
 
 // groundBlur is the colour of the ground at 1/8 of the picture (sw px wide, sh.H/8 high): the
-// blurred colours of the ground pixels, nearest ground counting most. It reads sh and writes nothing.
-func groundBlur(sh *Shot, ground []bool) (got [3][]float32, sw int) {
+// blurred colours of the ground pixels, nearest ground counting most. It reads sh and writes nothing
+// but the buffers of wk.
+func groundBlur(sh *Shot, ground []bool, wk *Work) (got [3][]float32, sw int) {
+	if wk == nil {
+		wk = &Work{}
+	}
 	const f = 8
 	sw, sh8 := sh.W/f, sh.H/f
-	gf := make([]float32, sh.W*sh.H)
+	small := sw * sh8
+	wk.gray = fit(wk.gray, sh.W*sh.H)
+	gf := wk.gray
+	clear(gf)
 	for i, g := range ground {
 		if g {
 			gf[i] = 1
 		}
 	}
-	w := raster.AreaResize(gf, sh.W, sh.H, 1, sw, sh8, nil)
-	var c [3][]float32
+	wk.gw = fit(wk.gw, small)
+	w := raster.AreaResize(gf, sh.W, sh.H, 1, sw, sh8, wk.gw)
 	// one full size buffer for the three channels: each is resized before the next is filled
-	src := gf
+	wk.gsrc = fit(wk.gsrc, sh.W*sh.H)
+	src := wk.gsrc
+	var c [3][]float32
 	for k := range c {
 		for i, g := range ground {
 			src[i] = 0
@@ -166,24 +239,31 @@ func groundBlur(sh *Shot, ground []bool) (got [3][]float32, sw int) {
 				src[i] = float32(sh.RGB[3*i+k])
 			}
 		}
-		c[k] = raster.AreaResize(src, sh.W, sh.H, 1, sw, sh8, nil)
+		wk.gsmall[k] = fit(wk.gsmall[k], small)
+		c[k] = raster.AreaResize(src, sh.W, sh.H, 1, sw, sh8, wk.gsmall[k])
 		for i, v := range c[k] {
 			c[k][i] = float32(clampByte(v))
 		}
 	}
-	small := sw * sh8
-	done := make([]float32, small)
+	wk.gdone = fit(wk.gdone, small)
+	done := wk.gdone
+	clear(done)
 	for k := range got {
-		got[k] = make([]float32, small)
+		wk.got[k] = fit(wk.got[k], small)
+		got[k] = wk.got[k]
+		clear(got[k])
 	}
+	wk.ga = fit(wk.ga, small)
+	a := wk.ga
 	for _, r := range []float64{3, 9, 27, 81, 243} { // the nearest ground counts most
-		ww := raster.GaussianBlur(raster.Grid[float32]{W: sw, H: sh8, Pix: w}, r, raster.Grid[float32]{}).Pix
-		a := make([]float32, small)
+		wk.gww = raster.GaussianBlur(raster.Grid[float32]{W: sw, H: sh8, Pix: w}, r, raster.Grid[float32]{W: sw, H: sh8, Pix: wk.gww}).Pix
+		ww := wk.gww
 		for i := range a {
 			a[i] = min(max(ww[i]*20, 0), 1) * (1 - done[i])
 		}
 		for k := range c {
-			cc := raster.GaussianBlur(raster.Grid[float32]{W: sw, H: sh8, Pix: c[k]}, r, raster.Grid[float32]{}).Pix
+			wk.gcc = raster.GaussianBlur(raster.Grid[float32]{W: sw, H: sh8, Pix: c[k]}, r, raster.Grid[float32]{W: sw, H: sh8, Pix: wk.gcc}).Pix
+			cc := wk.gcc
 			for i := range a {
 				got[k][i] += cc[i] / max(ww[i], 1e-6) * a[i]
 			}
@@ -221,9 +301,12 @@ func (l *Level) Top(box Box, k float64) []float32 {
 	s := l.In.Scale
 	W := int(math.RoundToEven(box.W * k))
 	H := int(math.RoundToEven(box.H * k))
-	var f orthodraw.Frame
-	l.S.Render(orthodraw.View{X0: l.In.PosX + box.X*s, Y1: l.In.PosY - box.Y*s, Upp: s / k, W: W, H: H}, openCut(), &f)
-	return f.Z
+	wk := l.Work
+	if wk == nil {
+		wk = &Work{}
+	}
+	l.S.Render(orthodraw.View{X0: l.In.PosX + box.X*s, Y1: l.In.PosY - box.Y*s, Upp: s / k, W: W, H: H}, openCut(), &wk.top)
+	return wk.top.Z
 }
 
 // openCut lets everything through: one cell that is higher than any height.

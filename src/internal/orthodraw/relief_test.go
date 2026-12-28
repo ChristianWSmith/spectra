@@ -53,7 +53,7 @@ func TestShrinkHasNoDarkFringe(t *testing.T) {
 	// Only the top left of a 2 x 2 block is drawn, at 200 / 100 / 50: its colour is kept, its coverage is 1 of 4.
 	rgb := []uint8{200, 100, 50, 9, 9, 9, 9, 9, 9, 9, 9, 9}
 	shown := []bool{true, false, false, false}
-	out := Shrink(rgb, shown, 2, 2, 1, 1)
+	out := Shrink(rgb, shown, 2, 2, 1, 1, nil)
 	if out[3] != 64 {
 		t.Fatalf("coverage: %d, want 64 (63.75 rounded)", out[3])
 	}
@@ -67,7 +67,7 @@ func TestShrinkHasNoDarkFringe(t *testing.T) {
 func TestShrinkFullCoverageAveragesColour(t *testing.T) {
 	rgb := []uint8{0, 0, 0, 100, 100, 100, 200, 200, 200, 255, 255, 255}
 	shown := []bool{true, true, true, true}
-	out := Shrink(rgb, shown, 2, 2, 1, 1)
+	out := Shrink(rgb, shown, 2, 2, 1, 1, nil)
 	if out[3] != 255 || out[0] != 139 && out[0] != 138 {
 		t.Fatalf("full coverage: %v, want alpha 255 and about 139", out)
 	}
