@@ -361,7 +361,7 @@ paths (everything else) — resolve project paths against `src/`.
 
 | Path | Role |
 |---|---|
-| `main.go` | composition root: app + services + window + updater wiring; also `spectra -import <path>` headless CLI smoke import |
+| `main.go` | composition root: app + services + window + updater wiring; takes the data-folder lock (`internal/datalock`) first; the command-line modes dispatch from here (`-import` is `cli_import.go`) |
 | `appservice.go` | `AppService` — frontend-callable methods (`GetVersion`, `SaveWindowSize`) and the update-check flow |
 | `libraryservice.go` / `matchservice.go` | `LibraryService` / `MatchService` — the M1 frontend API surface (import/list/jobs/inspectors; match/scoreboard/rounds/events/chat) over `internal/store` |
 | `metricservice.go` | `MetricsService` — metric definitions, the save gate forwarder, metric runs and the metric state reads (`metriccompute.go` owns `GetMetricComputeState` / `GetMetricStatesBatch` / the run registry; nothing computes ahead of a read) |
@@ -1261,6 +1261,27 @@ not copy a setup step into the second caller; move it into the shared
 function. `runCS2Extraction` (`cs2extract.go`) is the pattern. Why: `-render`
 once lacked the app's garbage collector setting, so memory measured with it
 was up to 2.8 GiB too high.
+
+**One Spectra per data folder** (`internal/datalock`). The app and every command
+that opens the library or writes the data folder take an operating-system file
+lock on `spectra.lock` in the data folder before anything there is touched, and
+keep it until the process ends (flock on Unix, LockFileEx on Windows; a crashed
+process releases it, and the file is never deleted). A second start stops at once:
+a command prints "Spectra is already running. Close it, then try again." on stderr
+and exits 1; the app shows the same sentence in a dialog and closes, and the first
+window is untouched. A file system that cannot lock starts anyway and logs it.
+Scratch XDG folders are independent. The lock is taken in `main`, not in
+`store.Open`, so store tests that open temp folders are unaffected.
+
+`-import` (`cli_import.go`) uses `newImporter` (`importsetup.go`), the constructor
+the app builds its importer with, and `headlessBudget` (`budgetsetup.go`) for
+`-extract`, `-render` and `-import`: the saved parallel-work, memory headroom and
+first-job reserve settings. The after-import work (profile pictures, one floor
+scan) runs before the command exits; its failure is logged, not an import failure.
+`-import` has no time limit; Ctrl-C or SIGTERM cancels the job (it ends cancelled)
+and a second Ctrl-C ends at once. `-extract` and `-render` do not yet take a cancel
+context (the map extraction has none), so Ctrl-C ends them only through the OS.
+`SPECTRA_TEST_DROP_OPS` is read only in dev builds (`store.SetDropFaultsAllowed`).
 
 ### CS2 data archive (export and import)
 
