@@ -35,7 +35,7 @@ const DRAINER_FETCHES = ['runAndRecord'];
 const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
-  'setMemoryHeadroom',
+  'setMemoryHeadroom', 'setFirstReserve',
   // The start question before a user-started CS2 read: a live answer from the budget's memory rule,
   // not a database read, so it is never queued behind the drainer.
   'lowMemoryWarning',

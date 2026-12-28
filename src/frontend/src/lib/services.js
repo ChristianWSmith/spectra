@@ -468,6 +468,19 @@ export function setMemoryHeadroom(mb) {
   return LibraryService.SetMemoryHeadroom(mb);
 }
 
+// getFirstReserve is Settings' "First-job reserve" control read: {value,
+// max} in MB, the same shape and ceiling as the memory headroom. The
+// reserve is the extra free memory a map drawing needs on top of the
+// headroom before it starts beside another one (until one is measured);
+// Go applies a change to the live budget at once.
+export function getFirstReserve() {
+  return metricValues.readRecordIn('library', 'GetFirstReserve', {}, () => LibraryService.GetFirstReserve());
+}
+
+export function setFirstReserve(mb) {
+  return LibraryService.SetFirstReserve(mb);
+}
+
 // listDemoFiles scans the configured import dirs; rows are demos NOT
 // already in the library (recognised imports are omitted, newest first),
 // so deleting the match brings its file back on the next scan. Wrapped
