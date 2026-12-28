@@ -22,8 +22,3 @@ func lockFile(f *os.File) error {
 	}
 	return fmt.Errorf("datalock: LockFileEx: %w", err)
 }
-
-func unlockFile(f *os.File) {
-	ol := new(windows.Overlapped)
-	_ = windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, ol)
-}

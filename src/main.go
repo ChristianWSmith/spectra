@@ -204,7 +204,7 @@ func main() {
 	// opened or anything in the folder is written, and kept until the process
 	// ends. A second start is refused: a command says so on stderr, the app
 	// shows it in a dialog. A file system that cannot lock starts anyway.
-	if _, err := datalock.Acquire(data.RootDir()); err != nil {
+	if err := datalock.Acquire(data.RootDir()); err != nil {
 		if errors.Is(err, datalock.ErrHeld) {
 			if commandMode(opts) {
 				refuseSecondCommand()

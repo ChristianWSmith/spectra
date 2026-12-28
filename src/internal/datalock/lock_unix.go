@@ -24,7 +24,3 @@ func lockFile(f *os.File) error {
 		return fmt.Errorf("datalock: flock: %w", err)
 	}
 }
-
-func unlockFile(f *os.File) {
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-}

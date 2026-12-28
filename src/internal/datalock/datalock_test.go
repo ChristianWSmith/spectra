@@ -17,7 +17,7 @@ func TestHolderProcess(t *testing.T) {
 	if dir == "" {
 		t.Skip("child helper")
 	}
-	if _, err := Acquire(dir); err != nil {
+	if err := Acquire(dir); err != nil {
 		t.Fatalf("child: %v", err)
 	}
 	if _, err := os.Stdout.WriteString("held\n"); err != nil {
@@ -49,42 +49,33 @@ func startHolder(t *testing.T, dir string) *exec.Cmd {
 func TestSecondHolderRefusedThenFreedByKill(t *testing.T) {
 	dir := t.TempDir()
 	child := startHolder(t, dir)
-	if _, err := Acquire(dir); !errors.Is(err, ErrHeld) {
+	if err := Acquire(dir); !errors.Is(err, ErrHeld) {
 		_ = child.Process.Kill()
 		_ = child.Wait()
 		t.Fatalf("second holder: want ErrHeld, got %v", err)
 	}
 	_ = child.Process.Kill()
 	_ = child.Wait()
-	l, err := Acquire(dir)
-	if err != nil {
+	if err := Acquire(dir); err != nil {
 		t.Fatalf("after the holder died: %v", err)
-	}
-	if err := l.Release(); err != nil {
-		t.Fatal(err)
 	}
 }
 
 func TestDifferentFoldersAreIndependent(t *testing.T) {
-	a, err := Acquire(t.TempDir())
-	if err != nil {
+	if err := Acquire(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	b, err := Acquire(t.TempDir())
-	if err != nil {
+	if err := Acquire(t.TempDir()); err != nil {
 		t.Fatalf("second folder refused: %v", err)
 	}
-	_ = a.Release()
-	_ = b.Release()
 }
 
+// The file outlives its holder: deleting it would let two processes hold two files of one name.
 func TestLockFileIsKeptNotDeleted(t *testing.T) {
 	dir := t.TempDir()
-	l, err := Acquire(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = l.Release()
+	child := startHolder(t, dir)
+	_ = child.Process.Kill()
+	_ = child.Wait()
 	if _, err := os.Stat(filepath.Join(dir, FileName)); err != nil {
 		t.Fatalf("lock file gone: %v", err)
 	}
