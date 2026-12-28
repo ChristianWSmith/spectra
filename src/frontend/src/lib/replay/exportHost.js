@@ -481,7 +481,7 @@ export async function runVideoExport({
       onProgress,
       ...(sinkFactory ? { sinkFactory } : {}),
     });
-    return { state: out.state, result: out.result, iconFallbacks, degraded: !!out.degraded };
+    return { state: out.state, result: out.result, iconFallbacks };
   } finally {
     if (scene) scene.destroy();
   }
