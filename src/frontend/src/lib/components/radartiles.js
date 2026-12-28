@@ -69,7 +69,9 @@
 //
 // Exact draws. view.exact (set by a video export, which awaited neededReady before
 // the frame) draws only tiles that are decoded: no coarser fallback, so no frame
-// carries a blurrier tile. A failed tile leaves its rect empty.
+// carries a blurrier tile. A tile that failed is retried by exactTilesReady (the export
+// frame wait): after two retries it draws the nearest coarser tile that decodes, the same on
+// every run; with none, its rect stays empty, and the export is told once (see exactTilesReady).
 //
 // Holders. A view passes view.holder (any object, one per view instance; default
 // a shared holder) so that its pins are its own: two views on one set keep their
