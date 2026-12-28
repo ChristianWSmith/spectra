@@ -192,24 +192,36 @@ func decideRegion(colour [3]float32, w, h int, upp float64, here, under, play []
 
 // levelCut is zones.level(): the zone cut where the floor jumps by a step or more within a few px, so
 // the top of a wall is not the walkway beside it. The window is the disc of the radius of 2 units
-// (cv2.dilate and cv2.erode of the floor, outside the grid ignored).
+// (cv2.dilate and cv2.erode of the floor, outside the grid ignored). Only the box of v is looked at:
+// the cut is v there and clear elsewhere.
 func levelCut(v []bool, floor []float32, w, h int, upp float64) []bool {
 	k := disc(zoneSlack / upp)
-	hi := windowExtreme(floor, w, h, k, true)
-	lo := windowExtreme(floor, w, h, k, false)
 	out := make([]bool, len(v))
-	for i := range out {
-		out[i] = v[i] && hi[i]-lo[i] < Step
+	b := maskBox(v, w)
+	if b.x1 <= b.x0 {
+		return out
+	}
+	hi := windowExtreme(floor, w, h, b, k, true)
+	lo := windowExtreme(floor, w, h, b, k, false)
+	bw := b.x1 - b.x0
+	for y := b.y0; y < b.y1; y++ {
+		for x := b.x0; x < b.x1; x++ {
+			i := y*w + x
+			j := (y-b.y0)*bw + x - b.x0
+			out[i] = v[i] && hi[j]-lo[j] < Step
+		}
 	}
 	return out
 }
 
-// windowExtreme is the largest (or smallest) value under the kernel k around every pixel (outside
-// the grid is ignored), as cv2.dilate (or cv2.erode) of a float image; isMax picks the largest.
-func windowExtreme(src []float32, w, h int, k raster.Kernel, isMax bool) []float32 {
-	out := make([]float32, len(src))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+// windowExtreme is the largest (or smallest) value under the kernel k around every pixel of the box b
+// (outside the grid ignored), as cv2.dilate (or cv2.erode) of a float image; isMax picks the largest.
+// The values are in b's rows, row-major.
+func windowExtreme(src []float32, w, h int, b pixBox, k raster.Kernel, isMax bool) []float32 {
+	bw := b.x1 - b.x0
+	out := make([]float32, bw*(b.y1-b.y0))
+	for y := b.y0; y < b.y1; y++ {
+		for x := b.x0; x < b.x1; x++ {
 			v := src[y*w+x]
 			for dy := -k.R; dy <= k.R; dy++ {
 				yy := y + dy
@@ -223,10 +235,25 @@ func windowExtreme(src []float32, w, h int, k raster.Kernel, isMax bool) []float
 					}
 				}
 			}
-			out[y*w+x] = v
+			out[(y-b.y0)*bw+x-b.x0] = v
 		}
 	}
 	return out
+}
+
+// maskBox is the box of the set pixels of a w-wide mask (empty when there are none).
+func maskBox(v []bool, w int) pixBox {
+	b := pixBox{x0: w, y0: len(v) / w, x1: -1, y1: -1}
+	for i, on := range v {
+		if on {
+			x, y := i%w, i/w
+			b.x0, b.y0, b.x1, b.y1 = min(b.x0, x), min(b.y0, y), max(b.x1, x+1), max(b.y1, y+1)
+		}
+	}
+	if b.x1 < 0 {
+		return pixBox{}
+	}
+	return b
 }
 
 // parts keeps the parts of v that are at least least px in area (slivers behind a wall are no part).
