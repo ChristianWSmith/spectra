@@ -13,15 +13,23 @@ import (
 // from the game, so nothing can be drawn.
 const errRedrawNoInstall = "Counter-Strike 2 was not found, so the maps cannot be redrawn."
 
+// repairTileSwaps finishes or undoes the swap a crash interrupted, for every map folder the user has (one
+// stat each). A map whose run holds the lock is skipped: its swap may be in progress (RecoverTileSwapIfIdle).
+func repairTileSwaps(mapsDir, renderDir string) {
+	for _, m := range rememberedMaps(mapsDir, renderDir) {
+		mappack.RecoverTileSwapIfIdle(filepath.Join(mapsDir, m))
+	}
+}
+
 // MapsToRedraw lists the maps whose radar tiles are drawn in another detail than the chosen one (the
 // stored map_tile_detail), in the maps folder's order. It only reads the folder: an empty list when every
 // map is at the chosen detail or none has tiles. Choosing a detail never calls it.
 func (s *MapPackService) MapsToRedraw() []string {
 	upp := mappack.TileDetailUpp(s.TileDetail())
+	repairTileSwaps(data.MapsDir(), data.RenderGeometryDir())
 	var out []string
 	for _, m := range rememberedMaps(data.MapsDir(), data.RenderGeometryDir()) {
 		dir := filepath.Join(data.MapsDir(), m)
-		mappack.RecoverTileSwap(dir) // a crash in a swap is finished or undone before the map is judged
 		if mappack.TileDetailDiffers(dir, upp) {
 			out = append(out, m)
 		}

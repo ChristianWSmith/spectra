@@ -158,7 +158,7 @@ func RedrawTiles(cs2Dir, outDir string, maps []string, opts ...ExtractOption) (f
 const redrawFailedText = "The tiles could not be redrawn. The old tiles stay."
 
 // redrawOne draws one map of RedrawTiles under its own heavy token and reports its events. It returns the
-// map's note (” on success). The token is given back by a deferred release inside the work's own func, so
+// map's note (empty on success). The token is given back by a deferred release inside the work's own func, so
 // a panic in the work gives it back too, and the panic is this map's failure.
 func redrawOne(cfg extractConfig, cs2Dir, outDir, m string, emit func(MapEvent), tick func(int)) (note string) {
 	tilesW := TileWeight(cfg.tileUpp)
@@ -232,6 +232,19 @@ func TileDetailKeyOf(upp float64) (string, bool) {
 func TileDetailFiner(key string, upp float64) bool {
 	v, ok := tileDetails[key]
 	return ok && v < upp-1e-9
+}
+
+// RecoverTileSwapIfIdle is RecoverTileSwap for callers outside a run (the dialog's offer, the start-up
+// check). It takes extractMu without waiting: while a run holds it, a swap may be between its two renames,
+// so nothing is touched and it reports false. A caller inside the package holds the lock and calls
+// RecoverTileSwap directly.
+func RecoverTileSwapIfIdle(mapDir string) bool {
+	if !extractMu.TryLock() {
+		return false
+	}
+	defer extractMu.Unlock()
+	RecoverTileSwap(mapDir)
+	return true
 }
 
 // RecoverTileSwap finishes or undoes a swap that a crash interrupted (swapTiles moves the old tiles aside

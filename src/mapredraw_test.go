@@ -58,6 +58,24 @@ func writeTileIndex(t *testing.T, mapDir string, upp float64) {
 	}
 }
 
+// TestRepairTileSwapsAtStart pins the start-up repair: a map whose swap a crash cut (tiles.old with no
+// tiles) gets its old tiles back before the completeness check. The lock's part is pinned in mappack.
+func TestRepairTileSwapsAtStart(t *testing.T) {
+	maps := t.TempDir()
+	crashed := filepath.Join(maps, "de_dust2")
+	writeTileIndex(t, crashed, 1.40)
+	if err := os.Rename(filepath.Join(crashed, "tiles"), filepath.Join(crashed, "tiles.old")); err != nil {
+		t.Fatal(err)
+	}
+	repairTileSwaps(maps, t.TempDir())
+	if !mappack.TileDetailDiffers(crashed, 0.35) {
+		t.Error("the crashed map's old tiles did not come back at start")
+	}
+	if _, err := os.Stat(filepath.Join(crashed, "tiles.old")); err == nil {
+		t.Error("tiles.old left behind after the repair")
+	}
+}
+
 // TestTileDetailNoteFollowsTheLoadedTiles pins the export note's input: a map whose tiles are at qhd
 // names qhd for a finer export (uhd8k) and nothing for an equal, coarser or SD one, and a map with no
 // tiles names nothing.

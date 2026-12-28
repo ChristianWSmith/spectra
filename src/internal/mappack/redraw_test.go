@@ -210,6 +210,33 @@ func TestRedrawTilesDrawsOnlyTheDifferingMaps(t *testing.T) {
 
 // TestRecoverTileSwapAfterACrash pins the repair of a swap a crash interrupted: old tiles with no tiles
 // go back; new tiles with the old set beside them drop the old set; the new tiles are left alone.
+// TestRecoverTileSwapIfIdleWaitsForTheRun pins the lock: while a run holds extractMu a swap may be between
+// its two renames, so the outside repair touches nothing; once the run ends it repairs.
+func TestRecoverTileSwapIfIdleWaitsForTheRun(t *testing.T) {
+	dir := t.TempDir()
+	writeOldTiles(t, dir, 1.40)
+	if err := os.Rename(filepath.Join(dir, tilesDirName), filepath.Join(dir, tilesOldDir)); err != nil {
+		t.Fatal(err)
+	}
+	extractMu.Lock()
+	if RecoverTileSwapIfIdle(dir) {
+		t.Error("the repair ran while a run held the lock")
+	}
+	if _, err := os.Stat(filepath.Join(dir, tilesOldDir)); err != nil {
+		t.Error("the run's old tiles moved while the lock was held")
+	}
+	if _, err := os.Stat(filepath.Join(dir, tilesDirName)); err == nil {
+		t.Error("tiles came back while the lock was held")
+	}
+	extractMu.Unlock()
+	if !RecoverTileSwapIfIdle(dir) {
+		t.Fatal("the repair did not run once the lock was free")
+	}
+	if !TileDetailDiffers(dir, 0.35) {
+		t.Error("the old tiles did not come back after the wait")
+	}
+}
+
 func TestRecoverTileSwapAfterACrash(t *testing.T) {
 	onlyOld := t.TempDir()
 	writeOldTiles(t, onlyOld, 1.40)
