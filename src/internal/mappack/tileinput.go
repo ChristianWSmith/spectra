@@ -2,18 +2,57 @@ package mappack
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 
 	"github.com/ChristianWSmith/spectra/internal/orthodraw"
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
-// radarLevel is the textured radar of one level of a map, decided once (radartiles.NewMap) and ready to
+// tileUnitsPerPx is the detail of every map's tiles at the finest level: game units per pixel. It is one
+// constant for every map (no setting per map); a variable only so a test can coarsen it for a quick run.
+var tileUnitsPerPx = 0.35
+
+// tilesDirName is the tile folder of a pack: <map>/tiles/<section>/<level>/<x>_<y>.webp, and
+// <map>/tiles/<section>/index.json written last (the sign of a finished section).
+const tilesDirName = "tiles"
+
+// tilesUnavailableFile marks a map whose tiles could not be made; its text is the reason. A pack with
+// the marker is complete (TilesComplete), so the same failure is not retried on every start.
+const tilesUnavailableFile = "tiles.unavailable"
+
+// tileLevel is one section decided and ready to draw (radartiles.Map in the app).
+type tileLevel interface {
+	WriteSet(ctx context.Context, dir string, upp float64, progress radartiles.Progress) (*radartiles.Index, error)
+}
+
+// radarLevel is the textured radar of one level of a map, decided once (radartiles.NewMapAt) and ready to
 // draw at any zoom. It is the adapter from the render geometry and the collision world to the plain
 // inputs of radartiles; nothing in radartiles reads files.
 type radarLevel struct {
 	Map *radartiles.Map
+}
+
+// tileSource is what the tile step reads from the game for one map: its section names in draw order
+// and one decided level per section. It is the seam the tests replace; the app uses radarTiles.
+type tileSource interface {
+	Sections() []string
+	Level(ctx context.Context, section string) (tileLevel, error)
+	Close()
+}
+
+// openTileSource opens a map's tile source from the installed game. A variable so tests can run the
+// tile step without an install.
+var openTileSource = func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+	t, err := openRadarTiles(ctx, cs2Dir, mapName)
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
 }
 
 // loadRadarLevel reads a map's render geometry, collision, spawns, ladders and overview frame from the
@@ -26,6 +65,7 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 		return nil, err
 	}
 	defer b.Close()
+	reportTileStage(ctx, MapStepPlanning, 0.1, 0, 0)
 	var ov *Overview
 	for _, v := range b.files {
 		if ov, err = readOverview(v, mapName); err != nil || ov != nil {
@@ -46,7 +86,7 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	if err != nil {
 		return nil, fmt.Errorf("radar spawns: %w", err)
 	}
-	lo, hi := LevelZRange(ov.Sections, level)
+	lo, hi := sectionZRange(ov, level)
 	landings, _ := LadderLandings(col)
 	zones, err := WorldZones(cs2Dir, mapName)
 	if err != nil {
@@ -56,6 +96,7 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	if err != nil {
 		return nil, fmt.Errorf("radar nav: %w", err)
 	}
+	reportTileStage(ctx, MapStepPlanning, 0.15, 0, 0)
 	in := &radartiles.Input{
 		Scale: ov.Scale, PosX: ov.PosX, PosY: ov.PosY, Z0: lo, Z1: hi,
 		Solids: collisionTris(Solids(col, false)),
@@ -66,6 +107,7 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	if err != nil {
 		return nil, fmt.Errorf("radar floor: %w", err)
 	}
+	reportTileStage(ctx, MapStepPlanning, 0.2, 0, 0)
 	geo := tileOrthoGeometry(b.Geo)
 	leafy := append([]bool(nil), b.Holes...)
 	needed := make([]bool, len(b.Holes))
@@ -76,6 +118,8 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	err = tileRetry(func(bad map[tileTexKey]bool) error {
 		var err error
 		m, err = radartiles.NewMapAt(ctx, upp, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
+			// the geometry passes are done, the textured ones follow
+			reportTileStage(ctx, MapStepPlanning, 0.4, 0, 0)
 			set := b.tableSetBad(used, 1024, bad)
 			return orthoMaterials(tileTable{Mats: set.Mats}), set, nil
 		}, radarZones(zones), navAreas(nav))
@@ -85,6 +129,98 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 		return nil, err
 	}
 	return &radarLevel{Map: m}, nil
+}
+
+// radarTiles is a map's tile source read from the installed game. Each section is loaded and decided on
+// its own (Level), so only one section's render geometry and shot arrays are alive at a time.
+type radarTiles struct {
+	cs2Dir, mapName string
+	sections        []string
+}
+
+// openRadarTiles reads a map's overview frame for its section names (the same read the level loads do).
+func openRadarTiles(ctx context.Context, cs2Dir, mapName string) (*radarTiles, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ov, err := readMapOverview(cs2Dir, mapName)
+	if err != nil {
+		return nil, err
+	}
+	return &radarTiles{cs2Dir: cs2Dir, mapName: mapName, sections: packSectionNames(ov.Sections)}, nil
+}
+
+// Sections lists the section names in draw order.
+func (t *radarTiles) Sections() []string {
+	return append([]string(nil), t.sections...)
+}
+
+// Level decides one section (loadRadarLevel at tileUnitsPerPx, the finest detail the tiles are drawn at).
+func (t *radarTiles) Level(ctx context.Context, section string) (tileLevel, error) {
+	if !slices.Contains(t.sections, section) {
+		return nil, fmt.Errorf("no section %s", section)
+	}
+	lv, err := loadRadarLevel(ctx, t.cs2Dir, t.mapName, section, tileUnitsPerPx)
+	if err != nil {
+		return nil, err
+	}
+	return lv.Map, nil
+}
+
+// Close has nothing to release: every level loads and releases its own archives.
+func (t *radarTiles) Close() {}
+
+// readMapOverview reads the overview frame of a map from its archive, or the shared one (the same order
+// buildTileBase reads them in). It opens and closes the archives itself.
+func readMapOverview(cs2Dir, mapName string) (*Overview, error) {
+	mv, err := openVPK(filepath.Join(cs2Dir, "maps", mapName+".vpk"))
+	if err != nil {
+		return nil, fmt.Errorf("radar overview: %w", err)
+	}
+	defer mv.close()
+	shared, err := openVPK(filepath.Join(cs2Dir, "pak01_dir.vpk"))
+	if err != nil {
+		return nil, fmt.Errorf("radar overview: %w", err)
+	}
+	defer shared.close()
+	for _, v := range []*vpk{mv, shared} {
+		ov, err := readOverview(v, mapName)
+		if err != nil {
+			return nil, fmt.Errorf("radar overview: %w", err)
+		}
+		if ov != nil {
+			return ov, nil
+		}
+	}
+	return nil, fmt.Errorf("radar overview: %s has none", mapName)
+}
+
+// sectionZRange is the height band of a section: LevelZRange reads the section "default" as "upper".
+// A map with one floor has no band.
+func sectionZRange(ov *Overview, section string) (lo, hi float64) {
+	if len(ov.Sections) == 0 {
+		return -1e9, 1e9
+	}
+	level := section
+	if section == "default" {
+		level = "upper"
+	}
+	return LevelZRange(ov.Sections, level)
+}
+
+// packSectionNames lists the section names a pack draws: the verticalsections names in the overview's
+// order (default first), or "default" alone for a map with one floor. Names a pack cannot hold are left out.
+func packSectionNames(secs []Section) []string {
+	if len(secs) == 0 {
+		return []string{"default"}
+	}
+	var out []string
+	for _, s := range secs {
+		if _, ok := packLayerFile(s.Name); ok {
+			out = append(out, s.Name)
+		}
+	}
+	return out
 }
 
 // collisionTris turns collision triangles into radartiles triangles (faces as stored).
@@ -140,4 +276,145 @@ func navAreas(n *source2.NavMesh) [][][3]float64 {
 		out = append(out, poly)
 	}
 	return out
+}
+
+// writeMapTiles draws every section of a map into mapDir/tiles/<section>/, one section after the other,
+// and releases each section's level before the next is decided. The old tile folder is removed first,
+// so no tile of an older set is left behind. progress is told the fraction of the whole map done (0 to
+// 1, never falling). A section that fails stops the step with its name in the error.
+func writeMapTiles(ctx context.Context, src tileSource, mapDir string, progress func(frac float64)) error {
+	root := filepath.Join(mapDir, tilesDirName)
+	if err := os.RemoveAll(root); err != nil {
+		return err
+	}
+	secs := src.Sections()
+	for i, sec := range secs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// Only the first section's planning is a stage of its own: a later one plans inside the
+		// drawing step, which must not fall back to planning.
+		planCtx := ctx
+		if i > 0 {
+			planCtx = withoutTileStages(ctx)
+		}
+		lv, err := src.Level(planCtx, sec)
+		if err != nil {
+			return fmt.Errorf("section %s: %w", sec, err)
+		}
+		base, step := float64(i)/float64(len(secs)), 1/float64(len(secs))
+		// The first section's plan is decided: planning is over and drawing
+		// starts with its first block (the stage's first report below).
+		if i == 0 {
+			reportTileStage(ctx, MapStepPlanning, 1, 0, 0)
+		}
+		// The last section's growth ends at its first drawn block: the drawing
+		// buffers are allocated with the first block and reused afterwards, so
+		// that is the job's maximum (heavy job, budget.Heavy.DoneGrowing). A
+		// section without blocks reports after its WriteSet.
+		last := i == len(secs)-1
+		grown := false
+		markGrown := func() {
+			if last && !grown {
+				grown = true
+				reportLastGrown(ctx)
+			}
+		}
+		_, err = lv.WriteSet(ctx, filepath.Join(root, sec), tileUnitsPerPx, func(done, total int) {
+			if done >= 1 {
+				markGrown()
+			}
+			if total > 0 {
+				reportTileStage(ctx, MapStepDrawing, base+step*float64(done)/float64(total), done, total)
+			}
+			if total > 0 && progress != nil {
+				progress(base + step*float64(done)/float64(total))
+			}
+		})
+		if err != nil {
+			return fmt.Errorf("section %s: %w", sec, err)
+		}
+		markGrown()
+		if progress != nil {
+			progress(base + step)
+		}
+	}
+	return nil
+}
+
+// renderMapTiles opens the map's tile source, draws it into mapDir and closes the source. A panic in the
+// radar code is an error of this map, not of the run.
+func renderMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, progress func(frac float64)) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("tiles: %v", r)
+		}
+	}()
+	src, err := openTileSource(ctx, cs2Dir, mapName)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	return writeMapTiles(ctx, src, mapDir, progress)
+}
+
+// extractMapTiles makes a map's tiles into its pack directory mapDir (the staged one, so a failed run
+// leaves nothing of them). It never fails the pack: a map whose tiles cannot be made keeps its
+// radar.png, the tile folder is removed, the reason is written to tilesUnavailableFile, and the returned
+// note (empty on success) names the map and the reason for the run's notes.
+func extractMapTiles(ctx context.Context, cs2Dir, mapName, mapDir string, progress func(frac float64)) string {
+	_ = os.Remove(filepath.Join(mapDir, tilesUnavailableFile))
+	err := renderMapTiles(ctx, cs2Dir, mapName, mapDir, progress)
+	if err == nil {
+		return ""
+	}
+	_ = os.RemoveAll(filepath.Join(mapDir, tilesDirName))
+	if ctx.Err() != nil {
+		// A cancelled run says nothing about the map: no mark, so the next run draws the tiles.
+		return fmt.Sprintf("%s: radar tiles cancelled: %v", mapName, err)
+	}
+	note := fmt.Sprintf("%s: radar tiles not made, the pack keeps radar.png: %v", mapName, err)
+	if werr := os.WriteFile(filepath.Join(mapDir, tilesUnavailableFile), []byte(err.Error()+"\n"), 0o644); werr != nil {
+		note += fmt.Sprintf(" (could not record the reason: %v)", werr)
+	}
+	return note
+}
+
+// TileSections lists the tile sections of a pack from its layers document (the map_packs layers
+// column): one section per layer id, or "default" alone when the pack has no layers.
+func TileSections(layers string) []string {
+	var ls []packLayer
+	if layers != "" {
+		if err := json.Unmarshal([]byte(layers), &ls); err != nil {
+			ls = nil
+		}
+	}
+	if len(ls) == 0 {
+		return []string{"default"}
+	}
+	out := make([]string, 0, len(ls))
+	for _, l := range ls {
+		if _, ok := packLayerFile(l.ID); ok {
+			out = append(out, l.ID)
+		}
+	}
+	return out
+}
+
+// TilesComplete reports whether a pack directory holds its tiles: every section has its index.json
+// (written last), or the map is marked as having no tiles (tilesUnavailableFile). A pack with neither is
+// incomplete, which is how an install from before the tiles asks for a new read.
+func TilesComplete(mapDir string, sections []string) bool {
+	if _, err := os.Stat(filepath.Join(mapDir, tilesUnavailableFile)); err == nil {
+		return true
+	}
+	if len(sections) == 0 {
+		return false
+	}
+	for _, s := range sections {
+		if _, err := os.Stat(filepath.Join(mapDir, tilesDirName, s, "index.json")); err != nil {
+			return false
+		}
+	}
+	return true
 }

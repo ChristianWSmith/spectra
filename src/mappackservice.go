@@ -147,6 +147,108 @@ type MapPackService struct {
 	// wires it in like every other service dependency. nil (package tests,
 	// the CLI) = no announcement, the same handle-less rule ZoneService has.
 	zoneEmit func(name string, payload any)
+	// run is the CS2 extraction run in progress (assetrun.go), nil when none
+	// runs. runMu guards it: the getter reads it from the frontend's calls.
+	runMu sync.Mutex
+	run   *assetRun
+	// extractSteps runs the staged extraction (runCS2Extraction); nil = the
+	// real one. The test seam for a step that panics or returns early.
+	extractSteps func(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent)) extractReport
+	// swap is the compute lock analysis shares (main.go): the read holds it
+	// around its promote and database update only. nil = no lock (tests).
+	swap sync.Locker
+	// exportBusy reports whether a video export runs (its window is open).
+	// The export reads the map pack through the asset routes, so a read does
+	// not start while one runs. nil = no export surface (tests).
+	exportBusy func() bool
+	// imports holds the import queue while a read runs (main.go wires
+	// Importer.SetHold, WaitIdle and Wake). nil = no import queue (tests).
+	imports importGate
+}
+
+// importGate is the part of the import queue a CS2 read needs: hold it while
+// the read runs, wait for the jobs already running, and wake it when the run
+// has ended.
+type importGate interface {
+	SetHold(hold func() bool)
+	WaitIdle()
+	Wake()
+}
+
+// errRunBusy is the outcome error of a second read started while one runs.
+const errRunBusy = "Counter-Strike 2 data is already being read. Wait until it is done."
+
+// errExportBusy is the outcome error of a read started while a video export
+// runs: the export reads the map files the read is about to replace.
+const errExportBusy = "A video export is running. Wait until it is done before you read Counter-Strike 2 data."
+
+// beginRun makes a new run the run in progress, unless one already is or a
+// video export runs. The check and the set are one step under runMu, so two
+// reads cannot both win. The run claims first and checks the export second;
+// the export registers its window first and checks the read second, so at
+// least one of the two always sees the other. A refused start returns a nil
+// run and the reason, and touches nothing: not the active run, its hold or its
+// rows. The emitter is attached after the export check, so a refused start
+// never shows a run.
+func (s *MapPackService) beginRun(app *application.App) (*assetRun, string) {
+	s.runMu.Lock()
+	if s.run != nil {
+		s.runMu.Unlock()
+		return nil, errRunBusy
+	}
+	r := newAssetRun(nil)
+	s.run = r
+	s.runMu.Unlock()
+	if s.exportBusy != nil && s.exportBusy() {
+		s.runMu.Lock()
+		if s.run == r {
+			s.run = nil
+		}
+		s.runMu.Unlock()
+		return nil, errExportBusy
+	}
+	r.attach(assetRunEmitter(app))
+	return r, ""
+}
+
+// setRun sets (or with nil, clears) the run in progress. Tests use it to
+// stage a run; the read itself starts through beginRun.
+func (s *MapPackService) setRun(r *assetRun) {
+	s.runMu.Lock()
+	s.run = r
+	s.runMu.Unlock()
+}
+
+// endRun clears the run in progress and closes it. extractAll defers it, so
+// the dialog unlocks however the run ends, a panic included.
+func (s *MapPackService) endRun(r *assetRun) {
+	s.runMu.Lock()
+	s.run = nil
+	s.runMu.Unlock()
+	r.finish()
+	if s.imports != nil {
+		s.imports.SetHold(nil)
+		s.imports.Wake()
+	}
+}
+
+// AssetRun returns the extraction run in progress as a snapshot (the rows
+// and the overall fraction), or nil when no run is going. A view opened
+// mid-run reads it once and then follows spectra:asset-run.
+func (s *MapPackService) AssetRun() *assetRunSnapshot {
+	s.runMu.Lock()
+	r := s.run
+	s.runMu.Unlock()
+	return r.snapshot()
+}
+
+// assetRunEmitter is the spectra:asset-run emitter: the snapshot as the
+// event payload, nil (no emitter) without an app handle.
+func assetRunEmitter(app *application.App) func(assetRunSnapshot) {
+	if app == nil {
+		return nil
+	}
+	return func(snap assetRunSnapshot) { app.Event.Emit(eventAssetRun, snap) }
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -233,6 +335,9 @@ type ExtractAllOutcome struct {
 	// PromoteError is set when every step succeeded but the staged data could
 	// not be applied; the previous data is kept.
 	PromoteError string `json:"promoteError,omitempty"`
+	// Error is set when the read did not start at all (another read is
+	// running): no step ran and nothing was changed.
+	Error string `json:"error,omitempty"`
 	// DBError is set when the files were promoted but the database update failed:
 	// the asset check reports the data incomplete until a run completes.
 	DBError string `json:"dbError,omitempty"`
@@ -280,6 +385,22 @@ func (s *MapPackService) ExtractAll(cs2Dir string) ExtractAllOutcome {
 	return s.extractAll(cs2Dir, s.app)
 }
 
+// LowMemoryWarning answers whether a user-started read should ask first: maps
+// are among the read's work AND a map job would be held by free memory right
+// now (the budget's own start rule, budget.MemoryShort). The dialog asks only
+// when this is true, before anything starts; automatic starts never ask.
+func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
+	if cs2Dir == "" {
+		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
+		cs2Dir = mappack.FindCS2(manual)
+	}
+	on, off := savedMapDeltas(s.kvs)
+	if len(mapSelectionFor(cs2Dir, on, off).Selected) == 0 {
+		return false
+	}
+	return s.budget.MemoryShort(mappack.HeavyKindMapDrawing)
+}
+
 // extractAll is the testable core of ExtractAll: the caller has resolved
 // cs2Dir; app (nil in tests = no emission) feeds the progress emitters.
 func (s *MapPackService) extractAll(cs2Dir string, app *application.App) ExtractAllOutcome {
@@ -298,8 +419,53 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 			fn(done, total)
 		}
 	}
+	// The run state: the rows and the overall fraction, fed by the same family
+	// payloads and the map events, emitted as spectra:asset-run and read by
+	// AssetRun for a view opened mid-run.
 	on, off := savedMapDeltas(s.kvs)
-	rep := runCS2Extraction(cs2Dir, mapSelectionFor(cs2Dir, on, off), progress, s.budget, s.st)
+	// A read already running (or an export window open) refuses this one at
+	// once: the active run, its hold and its rows stay as they are.
+	run, refusal := s.beginRun(app)
+	if run == nil {
+		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
+	}
+	progressWithRun := func(family, stage string, done, total int) {
+		run.family(family, stage, done, total)
+		progress(family, stage, done, total)
+	}
+	var rep extractReport
+	// The defer is armed straight after the run is set, so nothing between
+	// the two can leave the run or the import hold up. It closes the run
+	// however the read ends (a panic included), and the panic is passed on:
+	// the frontend's ExtractAll call rejects and shows the error.
+	func() {
+		defer s.endRun(run)
+		if s.imports != nil {
+			// The queue holds from here: no new import, reprocess or re-run starts
+			// while the read runs, and the read waits for the jobs already running.
+			// The dialog says so while it waits; the time left starts after it.
+			s.imports.SetHold(func() bool { return s.AssetRun() != nil })
+			run.beginWait(assetWaitImports)
+			s.imports.WaitIdle()
+		}
+		run.endWait()
+		steps := s.extractSteps
+		if steps == nil {
+			steps = runCS2Extraction
+		}
+		rep = steps(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
+		// The report settles the rows the progress payloads cannot: a step that
+		// failed, a step that ran clean, and a failed install.
+		stepByName := make(map[string]extractStep, len(rep.Steps))
+		for _, st := range rep.Steps {
+			stepByName[st.Name] = st
+		}
+		promoteErr := rep.PromoteError
+		if promoteErr == "" {
+			promoteErr = rep.DBError
+		}
+		run.settle(stepByName, promoteErr)
+	}()
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}

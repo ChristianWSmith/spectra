@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
@@ -17,7 +18,7 @@ import (
 // last place. With no install (cs2Dir "") nothing is detected or written, so
 // every step reports the not-found error.
 func TestCS2ExtractStepOrderIncludesWeapons(t *testing.T) {
-	rep := runCS2Extraction("", testSelection, nil, nil, nil)
+	rep := runCS2Extraction("", testSelection, nil, nil, nil, nil, nil)
 	var names []string
 	for _, st := range rep.Steps {
 		names = append(names, st.Name)
@@ -148,7 +149,7 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 	}
 	t.Cleanup(func() { extractMapPacks = prev })
 
-	rep := runCS2Extraction(t.TempDir(), testSelection, nil, nil, nil)
+	rep := runCS2Extraction(t.TempDir(), testSelection, nil, nil, nil, nil, nil)
 	if !rep.Failed(stepNameMapPacks) {
 		t.Fatalf("map packs step did not fail with %s missing: %+v", gap, rep.Steps)
 	}
@@ -205,4 +206,23 @@ func TestPromoteStagedReplacesLiveData(t *testing.T) {
 	if got := readStagingTestFile(t, filepath.Join(live.Icons, "ak47.svg")); got != "icons new" {
 		t.Errorf("live icon = %q after promote, want the promoted data", got)
 	}
+}
+
+// TestSwapLockIsTakenAndReleasedOnce pins the swap lock helper: a nil lock
+// takes nothing, a real lock is held until its release runs, and a second
+// release (the deferred one after the explicit one) does not unlock twice.
+func TestSwapLockIsTakenAndReleasedOnce(t *testing.T) {
+	lockSwap(nil)()
+	var mu sync.Mutex
+	unlock := lockSwap(&mu)
+	if mu.TryLock() {
+		mu.Unlock()
+		t.Fatal("the swap lock is not held during the swap")
+	}
+	unlock()
+	if !mu.TryLock() {
+		t.Fatal("the swap lock is still held after its release")
+	}
+	mu.Unlock()
+	unlock() // the deferred second release must not panic on an unlocked mutex
 }

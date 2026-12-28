@@ -482,7 +482,8 @@ type Importer struct {
 	encounterMapHash  func(string) (string, error)
 
 	mu        sync.Mutex
-	cond      *sync.Cond // workers wait for work AND a free slot
+	cond      *sync.Cond  // workers wait for work AND a free slot
+	hold      func() bool // SetHold: true = claim nothing (a CS2 data read runs); nil = never
 	queue     []queueItem
 	queued    map[int64]queueItem // jobs sitting in queue (for Cancel): kind+matchID
 	cancels   map[int64]context.CancelFunc
@@ -785,6 +786,33 @@ func (im *Importer) Shutdown() {
 	im.wg.Wait()
 }
 
+// SetHold installs the claim hold: while hold() reports true, workers claim
+// no queued job (imports, reprocesses and re-runs wait in the queue; a
+// running job is not affected). The owner calls Wake when the hold lifts.
+// nil removes the hold. Caller must not hold mu.
+func (im *Importer) SetHold(hold func() bool) {
+	im.mu.Lock()
+	im.hold = hold
+	im.cond.Broadcast()
+	im.mu.Unlock()
+}
+
+// held reports the claim hold. Caller holds mu.
+func (im *Importer) held() bool {
+	return im.hold != nil && im.hold()
+}
+
+// WaitIdle blocks until no job is running. It is meant to follow SetHold:
+// with the hold up no job can be claimed, so the running count only falls
+// and WaitIdle returns. It returns at once on Shutdown.
+func (im *Importer) WaitIdle() {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	for im.running > 0 && !im.stopping {
+		im.cond.Wait()
+	}
+}
+
 // Wake re-checks the claim predicate for every parked worker — the
 // claim cond's broadcast for a BOUND change (no new work arrived and no
 // slot freed). concurrencyLimit reads the admission bound live
@@ -828,7 +856,7 @@ func (im *Importer) worker() {
 	defer im.wg.Done()
 	for {
 		im.mu.Lock()
-		for !im.stopping && (len(im.queue) == 0 || im.running >= im.concurrencyLimit()) {
+		for !im.stopping && (len(im.queue) == 0 || im.running >= im.concurrencyLimit() || im.held()) {
 			im.cond.Wait()
 		}
 		if im.stopping {

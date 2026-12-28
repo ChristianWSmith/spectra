@@ -1,0 +1,258 @@
+package main
+
+import (
+	"fmt"
+	"sync"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/mappack"
+)
+
+// recorder collects every emitted snapshot of a run.
+type recorder struct {
+	mu    sync.Mutex
+	snaps []assetRunSnapshot
+}
+
+func (r *recorder) emit(s assetRunSnapshot) {
+	r.mu.Lock()
+	r.snaps = append(r.snaps, s)
+	r.mu.Unlock()
+}
+
+func rowOf(t *testing.T, s assetRunSnapshot, id string) assetRunItem {
+	t.Helper()
+	for _, it := range s.Items {
+		if it.ID == id {
+			return it
+		}
+	}
+	t.Fatalf("no row %q in %+v", id, s.Items)
+	return assetRunItem{}
+}
+
+func queueMap(r *assetRun, name string, parts ...string) {
+	r.mapEvent(mappack.MapEvent{Map: name, Kind: mappack.MapEventQueued, Parts: parts})
+}
+
+func TestAssetRunStartsWithTheInstallRowsQueued(t *testing.T) {
+	r := newAssetRun(nil)
+	s := *r.snapshot()
+	if !s.Active {
+		t.Fatal("a new run is active")
+	}
+	for _, id := range []string{runKindIcons, runKindSounds, runKindWeapons, runKindPromote} {
+		if it := rowOf(t, s, id); it.State != runQueued {
+			t.Errorf("%s starts %q, want queued", id, it.State)
+		}
+	}
+	if s.Fraction != 0 {
+		t.Errorf("overall fraction before any work = %v, want 0", s.Fraction)
+	}
+}
+
+func TestAssetRunMapStepsAndTileNote(t *testing.T) {
+	r := newAssetRun(nil)
+	queueMap(r, "de_dust2", mappack.MapPartPack, mappack.MapPartTiles)
+	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	if it := rowOf(t, *r.snapshot(), "map:de_dust2"); it.State != runRunning || it.Step != mappack.MapStepPack {
+		t.Fatalf("pack step row = %+v", it)
+	}
+	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventStep, Step: mappack.MapStepPlanning, Fraction: 0.5})
+	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventStep, Step: mappack.MapStepDrawing, Fraction: 0.5, Done: 12, Total: 43})
+	it := rowOf(t, *r.snapshot(), "map:de_dust2")
+	if it.Step != mappack.MapStepDrawing || it.Done != 12 || it.Total != 43 {
+		t.Fatalf("drawing row = %+v, want drawing 12 of 43", it)
+	}
+	// A tile note is a done map WITH its note, not a failure.
+	r.mapEvent(mappack.MapEvent{Map: "de_dust2", Kind: mappack.MapEventFinished, Note: "de_dust2: radar tiles not made"})
+	it = rowOf(t, *r.snapshot(), "map:de_dust2")
+	if it.State != runDone || it.Note == "" || it.Error != "" {
+		t.Fatalf("a map with a tile note = %+v, want done with the note", it)
+	}
+}
+
+func TestAssetRunFailedMapIsFirstAndVisibleAtOnce(t *testing.T) {
+	r := newAssetRun(nil)
+	for i := 0; i < 13; i++ {
+		queueMap(r, fmt.Sprintf("de_map%02d", i), mappack.MapPartPack, mappack.MapPartTiles)
+	}
+	r.mapEvent(mappack.MapEvent{Map: "de_map07", Kind: mappack.MapEventFinished, Err: "pack: bad vpk"})
+	s := *r.snapshot()
+	if len(s.Items) != 17 {
+		t.Fatalf("rows = %d, want 4 install rows and 13 maps", len(s.Items))
+	}
+	if first := s.Items[0]; first.ID != "map:de_map07" || first.State != runFailed || first.Error == "" {
+		t.Fatalf("the failed map is not the first row: %+v", first)
+	}
+}
+
+func TestAssetRunOrdersRunningThenQueuedThenDone(t *testing.T) {
+	r := newAssetRun(nil)
+	queueMap(r, "a", mappack.MapPartPack)
+	queueMap(r, "b", mappack.MapPartPack)
+	r.mapEvent(mappack.MapEvent{Map: "b", Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventFinished})
+	s := *r.snapshot()
+	var order []string
+	for _, it := range s.Items {
+		order = append(order, it.State)
+	}
+	// Running b first, then the queued rows, then done a.
+	if order[0] != runRunning || order[len(order)-1] != runDone {
+		t.Fatalf("row states in order = %v", order)
+	}
+}
+
+func TestAssetRunOverallNeverFalls(t *testing.T) {
+	r := newAssetRun(nil)
+	r.family(assetFamilyMapPacks, assetStagePart, 0, 100)
+	last := 0.0
+	check := func(where string) {
+		t.Helper()
+		f := r.snapshot().Fraction
+		if f < last {
+			t.Fatalf("overall fell at %s: %v after %v", where, f, last)
+		}
+		last = f
+	}
+	for i := 1; i <= 100; i += 7 {
+		r.family(assetFamilyMapPacks, assetStagePart, i, 100)
+		check("maps")
+	}
+	// A late, lower map payload must not pull the overall back.
+	r.family(assetFamilyMapPacks, assetStagePart, 10, 100)
+	check("late map payload")
+	r.family(assetFamilyMapPacks, assetStagePart, 100, 100)
+	check("maps done")
+	r.family(assetFamilyIcons, assetStageExtract, 0, 0)
+	check("icons announce")
+	r.family(assetFamilyIcons, assetStageExtract, 1, 1)
+	check("icons done")
+	r.family(assetFamilyPromote, assetStagePromote, 0, 0)
+	r.family(assetFamilyPromote, assetStagePromote, 1, 1)
+	check("promote")
+	if last != 1 {
+		t.Fatalf("a run that promoted ends at %v, want 1", last)
+	}
+}
+
+func TestAssetRunFinishSkipsWhatNeverStarted(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRun(rec.emit)
+	queueMap(r, "a", mappack.MapPartPack)
+	r.settle(map[string]extractStep{stepNameIcons: {Name: stepNameIcons, Errors: []string{"icons: boom"}}}, "")
+	r.finish()
+	if r.snapshot() != nil {
+		t.Fatal("a finished run must read as no run")
+	}
+	last := rec.snaps[len(rec.snaps)-1]
+	if last.Active {
+		t.Fatal("the closing snapshot still reads active")
+	}
+	if rowOf(t, last, "map:a").State != runSkipped || rowOf(t, last, runKindSounds).State != runSkipped {
+		t.Fatalf("rows that never started must read skipped: %+v", last.Items)
+	}
+	if rowOf(t, last, runKindIcons).State != runFailed {
+		t.Fatal("the failed icons row lost its failure")
+	}
+}
+
+func TestAssetRunNilRunReadsAsNoRun(t *testing.T) {
+	var r *assetRun
+	if r.snapshot() != nil {
+		t.Fatal("a nil run is no run")
+	}
+}
+
+func TestAssetRunThrottlesProgressButNeverStateChanges(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRun(rec.emit)
+	before := len(rec.snaps)
+	// Many progress ticks inside one window: at most one emits.
+	for i := 0; i < 500; i++ {
+		r.family(assetFamilyMapPacks, assetStagePart, i, 500)
+	}
+	if got := len(rec.snaps) - before; got > 2 {
+		t.Fatalf("500 progress ticks in one window emitted %d snapshots", got)
+	}
+	// A state change always emits, whatever the window.
+	before = len(rec.snaps)
+	queueMap(r, "a", mappack.MapPartPack)
+	r.mapEvent(mappack.MapEvent{Map: "a", Kind: mappack.MapEventFinished, Err: "x"})
+	if got := len(rec.snaps) - before; got < 2 {
+		t.Fatalf("state changes emitted %d snapshots, want each one", got)
+	}
+}
+
+func TestAssetRunParallelMapJobs(t *testing.T) {
+	r := newAssetRun(nil)
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		name := fmt.Sprintf("de_p%02d", i)
+		queueMap(r, name, mappack.MapPartPack, mappack.MapPartTiles)
+		wg.Add(1)
+		go func(name string) {
+			defer wg.Done()
+			r.mapEvent(mappack.MapEvent{Map: name, Kind: mappack.MapEventStep, Step: mappack.MapStepPack})
+			r.family(assetFamilyMapPacks, assetStagePart, 1, 2)
+			r.mapEvent(mappack.MapEvent{Map: name, Kind: mappack.MapEventFinished})
+		}(name)
+	}
+	wg.Wait()
+	s := *r.snapshot()
+	for _, it := range s.Items {
+		if it.Kind == runKindMap && it.State != runDone {
+			t.Fatalf("%s ended %q", it.ID, it.State)
+		}
+	}
+}
+
+func TestAssetRunGetterReadsTheRunInProgress(t *testing.T) {
+	s := &MapPackService{}
+	if s.AssetRun() != nil {
+		t.Fatal("no run: the getter returns nil")
+	}
+	r := newAssetRun(nil)
+	queueMap(r, "de_mirage", mappack.MapPartPack)
+	s.setRun(r)
+	got := s.AssetRun()
+	if got == nil || len(got.Items) == 0 {
+		t.Fatalf("a view opened mid-run reads the list, got %+v", got)
+	}
+	s.setRun(nil)
+	if s.AssetRun() != nil {
+		t.Fatal("cleared run: the getter returns nil")
+	}
+}
+
+func TestAssetRunSettleMarksStepsFromTheReport(t *testing.T) {
+	rec := &recorder{}
+	r := newAssetRun(rec.emit)
+	r.settle(map[string]extractStep{
+		stepNameIcons:   {Name: stepNameIcons, Count: 80},
+		stepNameSounds:  {Name: stepNameSounds, Errors: []string{"VPK unreadable"}},
+		stepNameWeapons: {Name: stepNameWeapons, Count: 62},
+	}, "")
+	r.finish()
+	last := rec.snaps[len(rec.snaps)-1]
+	if rowOf(t, last, runKindIcons).State != runDone || rowOf(t, last, runKindWeapons).State != runDone {
+		t.Fatalf("clean steps must read done: %+v", last.Items)
+	}
+	sounds := rowOf(t, last, runKindSounds)
+	if sounds.State != runFailed || sounds.Error != "VPK unreadable" {
+		t.Fatalf("a failed step must read failed with its error: %+v", sounds)
+	}
+	if rowOf(t, last, runKindPromote).State != runSkipped {
+		t.Fatal("a run that never promoted leaves the install row skipped")
+	}
+}
+
+func TestAssetRunSettleFailsTheInstallRow(t *testing.T) {
+	r := newAssetRun(nil)
+	r.settle(nil, "extract: could not apply the new data (previous data kept)")
+	it := rowOf(t, *r.snapshot(), runKindPromote)
+	if it.State != runFailed || it.Error == "" {
+		t.Fatalf("a failed promote must fail the install row: %+v", it)
+	}
+}

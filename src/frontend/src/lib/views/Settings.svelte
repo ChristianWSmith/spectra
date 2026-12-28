@@ -14,8 +14,6 @@
     setPluginEnabled,
     removePlugin,
     getMapPackStatus,
-    setCS2Dir,
-    chooseCS2Dir,
     checkForUpdateNow,
     getPref,
     setPref,
@@ -34,9 +32,10 @@
     freeAllDemoCopies,
     listJobs,
     onAssetProgress,
+    onAssetRun,
     errText,
   } from '../services.js';
-  import { extractAllAssets } from '../assets.js';
+  import { openCS2Setup } from '../cs2setup.svelte.js';
   import { probeAudio } from '../replay/audio.js';
   import {
     AUDIO_VOL_DEFAULT,
@@ -62,8 +61,6 @@
   } from '../cssoverrides-apply.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
-  import StatusChip from '../components/StatusChip.svelte';
-  import MapChoices from '../components/MapChoices.svelte';
   import HelpButton from '../components/HelpButton.svelte';
 
   // The header `?` (HelpButton.svelte) — App hands the view its
@@ -462,17 +459,11 @@
   // Valve IP stays local; status loads on mount; the read below re-runs
   // idempotently after game updates.
   let mpStatus = $state(null); // MapPackStatus
+  // The card shows the facts and opens the CS2 data dialog (MapPackPrompt);
+  // the read itself and its progress list live there. mpBusy follows the Go
+  // run state, so the status reads Reading while a read runs anywhere.
   let mpBusy = $state(false);
-  let mpMsg = $state('');
-  let mpNotes = $state([]);
   let mpError = $state('');
-  // Live extraction progress: mpRun is the overall read of the running
-  // extraction (assets.js extractAllAssets' onProgress snapshot: one value
-  // from start to finish, never backward, under 1 until the run is applied),
-  // null between runs. The same snapshot drives MapPackPrompt.
-  let mpRun = $state(null);
-  const mpPct = $derived(mpRun ? mpRun.value : 0);
-  const mpDetail = $derived(mpRun ? mpRun.detail : '');
   // The one CS2 data status: reading while a read runs, else Ready or Missing.
   const cs2Ready = $derived(
     !!mpStatus && !!(mpStatus.packs && mpStatus.shapes && mpStatus.icons && mpStatus.sounds && mpStatus.weapons),
@@ -502,6 +493,16 @@
     });
     return off;
   });
+  // The read's state from Go: a read running anywhere (the CS2 data dialog
+  // or Replay's background icons) reads as Reading here; its end re-reads the status.
+  $effect(() => {
+    const off = onAssetRun((snap) => {
+      const was = mpBusy;
+      mpBusy = !!snap?.active;
+      if (was && !mpBusy) refreshCS2();
+    });
+    return off;
+  });
 
   function refreshCS2() {
     refreshMapPacks();
@@ -510,54 +511,6 @@
   async function refreshMapPacks() {
     try {
       mpStatus = await getMapPackStatus();
-    } catch (e) {
-      mpError = errText(e);
-    }
-  }
-
-  // One action, all four families: delegate to lib/assets.js — THE
-  // shared extraction (map packs → equipment icons → replay
-  // sounds) whose result message names what succeeded ("…N map packs, M
-  // icons, K sounds") and what failed (every part is attempted even when
-  // the first one fails). This view keeps the render: the mpBusy gate,
-  // the mpRun snapshot in StatusChip's details line, and the refreshes in
-  // finally.
-  async function doExtract() {
-    mpBusy = true;
-    mpMsg = '';
-    mpNotes = [];
-    mpError = '';
-    // Drop any progress a previous run (or MapPackPrompt's own extract)
-    // left behind — the first spectra:asset-progress of THIS run replaces
-    // it; without this the bar could open at a stale "18 of 18".
-    mpRun = null;
-    try {
-      const out = await extractAllAssets({
-        dir: mpStatus?.path || '',
-        onProgress: (snap) => (mpRun = snap),
-      });
-      mpMsg = out.msg;
-      mpNotes = out.notes || [];
-      mpError = out.error;
-    } finally {
-      await refreshCS2();
-      // The Analysis primitives view's loadout cards re-read their prices
-      // and catalog on the onAssetsChanged signal the extraction wrapper
-      // fires for this run too.
-      // Step label + progress die with the run — the row below renders
-      // only while mpBusy AND a step is armed.
-      mpRun = null;
-      mpBusy = false;
-    }
-  }
-
-  async function mpChooseFolder() {
-    try {
-      const dir = await chooseCS2Dir();
-      if (dir) {
-        await setCS2Dir(dir);
-        await refreshMapPacks();
-      }
     } catch (e) {
       mpError = errText(e);
     }
@@ -1305,36 +1258,13 @@
     {:else}
       <p class="muted sett-pending" aria-busy="true">…</p>
     {/if}
-    {#if mpMsg}<p class="ok-msg" role="status">{mpMsg}</p>{/if}
-    {#each mpNotes as note}<p class="ok-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
-    <!-- Live extraction progress: the app's ONE progress widget
-         (StatusChip) in BLOCK mode — the centered ring/spinner with its
-         details text underneath, the presentation every progress display
-         outside a table cell uses (PRODUCT.md "### Defaults"). It shows
-         the one overall read (assets.js), so it never resets between
-         steps; before the first payload it is the spinner. -->
-    {#if mpBusy && mpRun}
-      <p class="muted" role="status">
-        <StatusChip block progress={mpPct} detail={mpDetail} />
-      </p>
-    {/if}
-    <MapChoices cs2Dir={mpStatus?.path || ''} disabled={mpBusy} />
     <div class="row-between">
-      <span class="muted">{S.settings.extractHint}</span>
-      <div class="sett-seg">
-        <button class="btn" disabled={mpBusy} onclick={mpChooseFolder}>
-          <span class="codicon codicon-folder" aria-hidden="true"></span>
-          {S.settings.chooseFolder}
-        </button>
-        <button
-          class="btn primary"
-          disabled={mpBusy || !mpStatus?.found}
-          onclick={doExtract}>
-          <span class="codicon codicon-download" aria-hidden="true"></span>
-          {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
-        </button>
-      </div>
+      <span class="muted">{S.settings.cs2OpenHint}</span>
+      <button class="btn" onclick={(e) => openCS2Setup(e.currentTarget)}>
+        <span class="codicon codicon-database" aria-hidden="true"></span>
+        {S.common.cs2SetupOpenSettings}
+      </button>
     </div>
   </section>
   </div>

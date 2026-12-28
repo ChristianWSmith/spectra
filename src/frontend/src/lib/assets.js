@@ -11,7 +11,7 @@ import * as S from './strings/index.js';
 // The Go side serializes extraction (mappack's extractMu), so a run started
 // here simply queues behind Replay's background icon auto-extract or another
 // surface's run. Valve IP stays local — see internal/mappack.
-import { extractAll, onAssetProgress, errText } from './services.js';
+import { extractAll, onAssetProgress, onAssetRun, errText } from './services.js';
 // The held failure line behind the floating indicator (Q2): extractAll is
 // wrapped runWork('assets', …) inside services.js, but THIS function resolves
 // {error} instead of rejecting, so the aggregated outcome is reported here —
@@ -64,76 +64,38 @@ const ASSET_FAMILIES = [
 // run into its finishing step, which closes the whole read.
 export const PROMOTE_FAMILY = 'promote';
 
-// THE overall read progress (one value for the whole run, both surfaces).
-// RUN_ORDER is the run's steps in order, keyed by payload family. Each step
-// takes a share of the whole read, in seconds measured on one fresh run of
-// seven selected maps (map data 124.7 s, icons 0.3 s, sounds 3.3 s, weapons
-// 0.3 s, promote instant; the cleanup after promote was not timed). Map data
-// is per selected map, since its work is one job per map.
+// The run's steps in order, keyed by payload family. The overall value and
+// the rows come from the Go run state (onAssetRun: weighted there, see
+// assetrun.go); this order only names the step the label says.
 const RUN_ORDER = ['map-packs', 'icons', 'sounds', 'weapons', PROMOTE_FAMILY];
-const MAP_SECONDS = 18;
-const STEP_SECONDS = { icons: 1, sounds: 4, weapons: 1, [PROMOTE_FAMILY]: 1 };
-// The whole read never reads 100% before the promote closes it.
-const RUN_CEILING = 0.99;
 
-// createRunProgress is the pure reducer behind the one overall value. feed()
-// takes each spectra:asset-progress payload; the step index only moves
-// forward, and a step's own fraction only rises within that step, so the
-// value is monotone and a stale or concurrent family's payload can never
-// move it back. value() is 0..1 and reaches 1 only when the promote step
-// closes (the run is applied). A step's zero call (done 0) is its
-// announcement: it moves the step before any file is opened or any work
-// token awaited.
-export function createRunProgress() {
-  let mapCount = 0; // the map-data denominator, once the run announces it
+// createRunLabel is the pure reducer behind the one details line: which step
+// is running and its own count, from the spectra:asset-progress payloads. The
+// step index only moves forward, and a finished step's late payload never moves
+// it back. It carries no progress value: the overall value is Go's.
+export function createRunLabel() {
   let idx = -1; // RUN_ORDER index of the running step (-1 = not started)
-  // The running step's own count (maps, for the label) and, for map data, its
-  // weighted part stream (stage 'part', which moves the value).
-  let cur = { done: 0, total: 0, partDone: 0, partTotal: 0 };
+  let cur = { done: 0, total: 0 }; // the running step's own count
   let finished = false;
-  const weight = (key) => (key === 'map-packs' ? MAP_SECONDS * mapCount : STEP_SECONDS[key]);
-  const frac = () => {
-    if (RUN_ORDER[idx] === 'map-packs' && cur.partTotal > 0) return Math.min(1, cur.partDone / cur.partTotal);
-    return cur.total > 0 ? Math.min(1, cur.done / cur.total) : 0;
-  };
-  const value = () => {
-    if (finished) return 1;
-    const w = RUN_ORDER.map(weight);
-    const sum = w.reduce((a, b) => a + b, 0);
-    if (!(sum > 0) || idx < 0) return 0;
-    let done = 0;
-    for (let i = 0; i < idx; i++) done += w[i];
-    done += w[idx] * frac();
-    return Math.min(RUN_CEILING, done / sum);
-  };
   return {
     feed(p) {
       const i = RUN_ORDER.indexOf(p?.family);
-      if (i < 0 || finished) return;
-      const key = RUN_ORDER[i];
-      if (i < idx) return; // a finished step's late payload
-      // The map count is the job stream's total only: a part payload's total is weighted.
-      if (key === 'map-packs' && p.stage !== 'part' && p.total > 0) mapCount = p.total;
+      if (i < 0 || finished || i < idx) return;
       if (i > idx) {
         idx = i;
-        cur = { done: 0, total: 0, partDone: 0, partTotal: 0 };
+        cur = { done: 0, total: 0 };
       }
-      if (p.total > 0 && p.stage === 'part') {
-        cur.partTotal = p.total;
-        cur.partDone = Math.max(cur.partDone, Math.min(p.done, p.total));
-      } else if (p.total > 0 && p.stage !== 'part') {
+      // The map part stream is weighted, not a count: it names no step item.
+      if (p.stage !== 'part' && p.total > 0) {
         cur.total = p.total;
         cur.done = Math.max(cur.done, Math.min(p.done, p.total));
       }
-      if (key === PROMOTE_FAMILY && frac() >= 1) finished = true;
+      if (RUN_ORDER[i] === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total) finished = true;
     },
-    value,
     // The running step (the first one before any payload) and its own count.
     snapshot() {
-      const key = RUN_ORDER[Math.max(idx, 0)];
       return {
-        value: value(),
-        family: key,
+        family: RUN_ORDER[Math.max(idx, 0)],
         done: idx < 0 ? 0 : cur.done,
         total: idx < 0 ? 0 : cur.total,
       };
@@ -165,14 +127,25 @@ export function runDetail(snap) {
 // The caller owns the busy flag, the post-run refreshes and the screen's
 // rules — this function only runs the call and aggregates.
 export async function extractAllAssets({ dir = '', onProgress = () => {} } = {}) {
-  const run = createRunProgress();
+  const label = createRunLabel();
+  // The Go run state (null before the run is announced): the overall value and the rows.
+  let run = null;
+  let ended = false; // a late getter answer never reopens a finished run
   const emit = () => {
-    const snap = run.snapshot();
-    onProgress({ value: snap.value, detail: runDetail(snap) });
+    onProgress({
+      value: run ? run.fraction : 0,
+      detail: runDetail(label.snapshot()),
+      items: run ? run.items : [],
+    });
   };
   emit();
-  const off = onAssetProgress((p) => {
-    run.feed(p);
+  const offLabel = onAssetProgress((p) => {
+    label.feed(p);
+    emit();
+  });
+  const offRun = onAssetRun((snap) => {
+    if (ended) return;
+    run = snap;
     emit();
   });
   let report = null;
@@ -182,7 +155,9 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   } catch (e) {
     runError = errText(e) || 'extraction failed';
   } finally {
-    off();
+    ended = true;
+    offLabel();
+    offRun();
     onProgress(null);
   }
   const by = Object.fromEntries(((report && report.steps) || []).map((s) => [s.name, s]));
@@ -205,17 +180,21 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   // Notes are findings that do not fail the run (a pool map that did not
   // extract, a map whose previous data was kept); they are shown as notes.
   const notes = [...(by['map packs']?.notes || []), ...(by['render geometry']?.notes || [])];
+  // A read refused at the start (another read or a video export runs): no
+  // step ran, and the refusal is the whole answer.
+  const refused = (report && report.error) || '';
+  if (refused) failed.push(refused);
   const promoteError = (report && report.promoteError) || '';
   if (promoteError) failed.push(promoteError);
   // The run's database update (applied after the files are promoted) failed: show it like a promote failure.
   const dbError = (report && report.dbError) || '';
   if (dbError) failed.push(dbError);
   const msg = stepsDone && !failed.length ? S.common.cs2ReadDone : '';
-  const error = failed.length
-    ? `${failed.join('; ')}.`
-    : !stepsDone && !failed.length
-      ? 'Nothing extracted.'
-      : '';
+  // A refusal already ends with its full sentence, so it stands alone.
+  let error = '';
+  if (refused) error = refused;
+  else if (failed.length) error = `${failed.join('; ')}.`;
+  else if (!stepsDone) error = 'Nothing extracted.';
   // Failures are never hidden (Q2): a partial or total failure rides the
   // indicator's error line until the user dismisses it. Silent success —
   // the callers' result lines and notes stay their own business.

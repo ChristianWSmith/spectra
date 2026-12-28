@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -533,4 +534,33 @@ func TestImportUnpublishedAnalysisNeverReady(t *testing.T) {
 		t.Errorf("job error = %q, want it to name %q", job.Error, errAnalysisNotPublished)
 	}
 	waitMatchStatus(t, st, job.MatchID, models.StatusFailed)
+}
+
+// TestHoldKeepsQueuedJobsWaiting pins the claim hold: while the hold is up no
+// queued job is claimed (its parse never starts), and lifting the hold with a
+// Wake lets the queue run.
+func TestHoldKeepsQueuedJobsWaiting(t *testing.T) {
+	var parsed atomic.Int32
+	parse := func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error) {
+		parsed.Add(1)
+		return fakeParse(ctx, r, opts)
+	}
+	im, st := newTestImporter(t, parse)
+	var held atomic.Bool
+	held.Store(true)
+	im.SetHold(held.Load)
+
+	id := im.Enqueue([]string{writeDemo(t, "held.dem", "held bytes")})[0]
+	time.Sleep(150 * time.Millisecond)
+	if n := parsed.Load(); n != 0 {
+		t.Fatalf("a job was claimed under the hold (%d parses)", n)
+	}
+
+	held.Store(false)
+	im.SetHold(nil)
+	im.Wake()
+	waitStatus(t, st, id, models.JobDone)
+	if n := parsed.Load(); n != 1 {
+		t.Fatalf("parses after the hold lifted = %d, want 1", n)
+	}
 }

@@ -187,7 +187,7 @@
   let leftText = $derived(
     stageText && (stageLeft || (pct != null && stage !== 'queued'))
       ? stageText
-      : LABELS[status] || status || DASH,
+      : LABELS[status] || status || (pct != null ? '' : DASH),
   );
 
   // The details line under the block indicator: caller text + stage +

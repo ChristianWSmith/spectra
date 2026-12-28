@@ -3,6 +3,7 @@
   import { AppService } from '../bindings/github.com/ChristianWSmith/spectra';
   import { getPref, setPref, onAssetsChanged } from './lib/services.js';
   import { scheduleSoundWarm, resetSoundBank } from './lib/replay/soundbank.js';
+  import { invalidateTiles } from './lib/components/radartiles.js';
   import { setSizeStore, loadSizes } from './lib/componentruntime/sizememory.js';
   // Component heights persist as one preference (layout_sizes), read once at startup.
   setSizeStore({ load: () => getPref('layout_sizes'), save: (v) => setPref('layout_sizes', v) });
@@ -627,9 +628,12 @@
     const warmAfterPaint = () => setTimeout(scheduleSoundWarm, 0);
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(warmAfterPaint);
     else warmAfterPaint();
+    // An extraction rewrites the radar tiles behind the same URLs. The tile cache is
+    // module-level, so it is dropped here (always mounted), not only by a zones view.
     const offAssets = onAssetsChanged(() => {
       resetSoundBank();
       scheduleSoundWarm();
+      invalidateTiles();
     });
 
     return () => {

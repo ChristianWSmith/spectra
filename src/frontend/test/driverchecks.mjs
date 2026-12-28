@@ -1236,6 +1236,11 @@ export const EXPECTED = {
   // button's AppService.QuitAnyway call, and a rejected call surfacing through
   // errText in the same error line.
   'saving-dialog.dom.mjs': 15,
+  // dialog-modal 5 (2026-12-27, Dialog's keyboard rule): NEW at 5 — a locked
+  // (non-dismissable) dialog keeps the keys pressed in its panel off the page's
+  // window handlers, stops a key that starts outside the panel, returns focus
+  // to the panel, ignores Escape; a dismissable dialog still closes on Escape.
+  'dialog-modal.dom.mjs': 5,
   // settings 74 → 49 (2026-11-15, N1+N2): the analysis-rules card is
   // save = recompute — the "Re-run analysis…" subsection, the behind
   // list machinery and the rules-version display are gone, and the

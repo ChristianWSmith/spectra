@@ -450,7 +450,7 @@ func main() {
 	}
 	floorSvc := floorlearn.Start(floorlearn.Options{
 		Store: st, MatchesDir: data.MatchesDir(), FloorsDir: data.RenderGeometryDir(),
-		Budget: b, Busy: imp.Busy,
+		Budget: b, Busy: func() bool { return imp.Busy() || cs2ReadRunning() },
 		Republish: func(mapName string) error { return library.RepublishMapFloors(st, mapName) },
 	})
 	defer floorSvc.Close()
@@ -492,14 +492,18 @@ func main() {
 		}
 		kickFloorScan()
 	}
-	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: onCS2Read, libraryMaps: libraryMapNames(st)}))
+	mapPackSvc := &MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: onCS2Read, libraryMaps: libraryMapNames(st), imports: imp, swap: computeLock}
+	mapPackSvcRef.Store(mapPackSvc)
+	app.RegisterService(application.NewService(mapPackSvc))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	exportWin := newExportWindowHost(app, exports)
+	exportWin.readBusy = cs2ReadRunning
+	mapPackSvc.exportBusy = exportWin.Busy
 	// The main window's close trap: armed by the frontend while an export runs,
 	// because closing this window ends the export (see the WindowClosing hook).
 	mainTrap := newCloseTrap(false)
-	exportSvc := &ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay, mainTrap: mainTrap}
+	exportSvc := &ExportService{app: app, mgr: exports, win: exportWin, relay: exportRelay, mainTrap: mainTrap, readBusy: cs2ReadRunning}
 	app.RegisterService(application.NewService(exportSvc))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
@@ -551,6 +555,10 @@ func main() {
 		EnableFileDrop: true,
 	})
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(ev *application.WindowEvent) {
+		// A CS2 data read locks the app: a drop meanwhile is not an import.
+		if mapPackSvc.AssetRun() != nil {
+			return
+		}
 		if files := ev.Context().DroppedFiles(); len(files) > 0 {
 			app.Event.Emit("spectra:files-dropped", filesDroppedEvent{Files: files})
 		}
@@ -1762,6 +1770,17 @@ func initUpdater(app *application.App) {
 // floorSvcRef holds the floor scan service once it is started; kickFloorScan
 // asks it for a pass and does nothing before then.
 var floorSvcRef atomic.Pointer[floorlearn.Service]
+
+// mapPackSvcRef holds the CS2 read service once it is built. The floor scan
+// starts before it exists, so its Busy reads the read's state through this.
+var mapPackSvcRef atomic.Pointer[MapPackService]
+
+// cs2ReadRunning reports whether a CS2 data read is running: the floor scan
+// yields to it, so no scan starts while the data is being swapped.
+func cs2ReadRunning() bool {
+	p := mapPackSvcRef.Load()
+	return p != nil && p.AssetRun() != nil
+}
 
 // kickFloorScan asks the floor scan for a pass (see floorlearn.Service.Kick).
 func kickFloorScan() {

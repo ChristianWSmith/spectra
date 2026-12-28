@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const { startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, exitExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis, activeJobs } =
+const { readRunningRefusal, startVideoExportJob, cancelVideoExport, applyExportProgress, dismissExportJob, exportJob, runInExportWindow, exitExportWindow, cancelJobAtFrame, watchRelayCancel, holdForAnalysis, activeJobs } =
   await import('./exportjob.js');
 const { createAnalysisGate } = await import('./analysisGate.js');
 const { defaultExportSettings } = await import('./exportSettings.js');
@@ -331,6 +331,27 @@ test('the export window cannot open: the job runs in this window, says so, and f
   assert.equal(state().note, exportVideo.jobFallback, 'the panel says the export runs in this window');
   assert.ok(log.includes('start') && log.includes('finish'), 'the export really ran here');
   assert.equal(bridge.emits.length, 0, 'no job events were sent to a window that never opened');
+});
+
+test('a read runs: the export window refuses and the export does not fall back to this window', async () => {
+  const log = [];
+  const { args } = jobArgs(log);
+  const refusal = new Error('export-read-running: Counter-Strike 2 data is being read. Wait until it is done before you export a video');
+  const bridge = fakeBridge({ openError: refusal });
+  const job = startVideoExportJob(args, { exportWindow: bridge, replayId: 'm1', settings: settings() });
+  const out = await settled(job.promise);
+  assert.equal(out.state, 'error', 'the job ends with the refusal');
+  assert.equal(state().status, 'error');
+  assert.equal(state().error, exportVideo.readRunning, 'the reason is shown in the job');
+  assert.equal(log.includes('start'), false, 'no session was started');
+  assert.equal(state().note, '', 'no local fallback note');
+});
+
+test('readRunningRefusal recognises the code, not the sentence', () => {
+  assert.equal(readRunningRefusal(new Error('export-read-running: x')), true);
+  assert.equal(readRunningRefusal(new Error('Counter-Strike 2 data is being read.')), false);
+  assert.equal(readRunningRefusal(new Error('no display')), false);
+  assert.equal(readRunningRefusal('export-read-running: x'), true);
 });
 
 test('the export window runs the job: the first window shows its snapshots and resolves done, and leaves the window open', async () => {

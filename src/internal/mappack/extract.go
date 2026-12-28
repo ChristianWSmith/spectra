@@ -1,12 +1,14 @@
 package mappack
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -215,6 +217,8 @@ type extractConfig struct {
 	// mapSet is the run's selected maps (WithMapSet). nil = the default
 	// selection: the active-duty pool plus remembered.
 	mapSet []string
+	// mapEvent, when non-nil, receives each map job's events (WithMapEvents).
+	mapEvent func(MapEvent)
 }
 
 // WithRememberedMaps names the maps the user already has extracted. They join
@@ -251,18 +255,18 @@ func WithPartProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.partProgress = fn }
 }
 
-// The weighted shares of a map job's parts, in rough wall seconds from one
-// fresh seven-map run (the pack is ~4 s per map; the render geometry and the
-// floor build are the bulk: ~58 s and ~28 s per map under the parallel pool).
-// The floor share is the frame-bounded floor build measured on the dev install
-// (11 offered maps, the build alone: 15.1 s in total, against 11.1 s with the
-// radar keeper it replaced): ~12 s.
-// They are relative weights, not a promise; the progress stays monotone under
-// any of them.
+// The weighted shares of a map job's parts, in wall seconds of one de_dust2 job
+// at full detail (tileUnitsPerPx 0.35), measured by a headless run (the CLI's
+// part ticks): the pack 0.8 s, the render geometry 4.2 s, the floor build 1.1 s,
+// the tiles 315 s (about 50 s of planning, which reports no progress, then the
+// drawing of the blocks, ~265 s). The tiles are most of the job, so their share
+// is most of the bar. They are relative weights, not a promise; the progress
+// stays monotone under any of them.
 const (
-	mapPartPack     = 4  // the radar pack (extractOne)
-	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
-	mapPartFloors   = 12 // the floor map built from the geometry (writeFloorArtifact)
+	mapPartPack     = 1   // the radar pack (extractOne)
+	mapPartGeometry = 4   // the render geometry, world, models and props (ExtractRenderGeometry)
+	mapPartFloors   = 1   // the floor map built from the geometry (writeFloorArtifact)
+	mapPartTiles    = 315 // the radar tiles of every section (extractMapTiles)
 )
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
@@ -426,11 +430,37 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	partTotal := 0
 	for _, job := range jobs {
 		if job.radarPath != "" {
-			partTotal += mapPartPack
+			partTotal += mapPartPack + mapPartTiles
 		}
 		if job.geometry {
 			partTotal += mapPartGeometry + mapPartFloors
 		}
+	}
+	// Every map of the run is queued before any work starts: its row exists
+	// from the first moment, and the job list is final here.
+	mapEv := cfg.mapEvent
+	// emitMap serializes the events: the tile stages report from the job
+	// goroutines, so their calls can overlap; mapMu makes them one at a time.
+	var mapMu sync.Mutex
+	emitMap := func(ev MapEvent) {
+		if mapEv != nil {
+			mapMu.Lock()
+			mapEv(ev)
+			mapMu.Unlock()
+		}
+	}
+	for _, job := range jobs {
+		var parts []string
+		if job.radarPath != "" {
+			parts = append(parts, MapPartPack)
+		}
+		if job.geometry {
+			parts = append(parts, MapPartGeometry, MapPartFloors)
+		}
+		if job.radarPath != "" {
+			parts = append(parts, MapPartTiles)
+		}
+		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts})
 	}
 	partDone := 0
 	var tickPart func(weight int)
@@ -479,7 +509,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// tickPart reports one finished part. It shares progMu with the job
 	// counter, so the part stream is serialized the same way.
 	tickPart = func(weight int) {
-		if cfg.partProgress == nil || partTotal == 0 {
+		// A zero step (a tile fraction that did not move a whole unit) is no part: the stream
+		// reports strictly increasing values only.
+		if cfg.partProgress == nil || partTotal == 0 || weight <= 0 {
 			return
 		}
 		progMu.Lock()
@@ -490,48 +522,98 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	runJobs(poolSize(), len(jobs), func(i int) {
 		job := jobs[i]
 		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
-		// one token per map job, held for the whole decode+upscale+write AND
-		// the map's render geometry. Plain blocking Acquire — asset
-		// extraction has no cancellation, so a map job parked while a
-		// full import batch holds every token waits for the next job
-		// boundary (the accepted tradeoff: an honest, unquantifiable
-		// wait). nil budget (no WithBudget) = no-op, unchanged.
-		cfg.budget.Acquire()
-		if job.radarPath != "" {
-			if extractJobHook != nil {
-				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
-			}
-			packRec[i], packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
-			if packErr[i] == nil {
-				// The tile background (loading.png) and the map's square
-				// logo (logo.svg) ride the same job and token, right beside
-				// the pack write: both best-effort, never an error — a
-				// missing slide is noted, a logo the install has no copy of
-				// is skipped silently, and either file failing to decode or
-				// write is noted (extractLoadingScreen, extractMapLogo).
-				dir := filepath.Join(outDir, job.mapName)
-				if note := extractLoadingScreen(v, job.mapName, dir); note != "" {
-					packNotes[i] = append(packNotes[i], note)
+		// one HEAVY token per map job (budget.AcquireHeavy), held for the
+		// whole decode+upscale+write AND the map's render geometry and tiles.
+		// Its memory growth is serialized (one job growing at a time, reported
+		// by doneGrowing); the release is deferred so a panic gives both back.
+		// Plain blocking acquire: extraction has no cancellation. nil budget
+		// (no WithBudget) = no-op, unchanged.
+		heavy := cfg.budget.AcquireHeavy(HeavyKindMapDrawing)
+		func() {
+			defer heavy.Release()
+			if job.radarPath != "" {
+				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPack})
+				if extractJobHook != nil {
+					extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 				}
-				if note := extractMapLogo(v, job.mapName, dir); note != "" {
-					packNotes[i] = append(packNotes[i], note)
+				packRec[i], packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+				if packErr[i] == nil {
+					// The tile background (loading.png) and the map's square
+					// logo (logo.svg) ride the same job and token, right beside
+					// the pack write: both best-effort, never an error — a
+					// missing slide is noted, a logo the install has no copy of
+					// is skipped silently, and either file failing to decode or
+					// write is noted (extractLoadingScreen, extractMapLogo).
+					dir := filepath.Join(outDir, job.mapName)
+					if note := extractLoadingScreen(v, job.mapName, dir); note != "" {
+						packNotes[i] = append(packNotes[i], note)
+					}
+					if note := extractMapLogo(v, job.mapName, dir); note != "" {
+						packNotes[i] = append(packNotes[i], note)
+					}
 				}
+				tickPart(mapPartPack)
 			}
-			tickPart(mapPartPack)
-		}
-		if job.geometry {
-			_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
-			tickPart(mapPartGeometry)
-			if geoErr[i] == nil {
-				// The floor map rides the same job and token; its failure is a
-				// geometry error for this map, like the other artifacts. A
-				// walkable face the build could not rasterize is a NOTE for
-				// the run (never an error).
-				geoNote[i], geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
+			if job.geometry {
+				emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepGeometry})
+				_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
+				tickPart(mapPartGeometry)
+				if geoErr[i] == nil {
+					// The floor map rides the same job and token; its failure is a
+					// geometry error for this map, like the other artifacts. A
+					// walkable face the build could not rasterize is a NOTE for
+					// the run (never an error).
+					emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepFloors})
+					geoNote[i], geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
+				}
+				tickPart(mapPartFloors)
 			}
-			tickPart(mapPartFloors)
-		}
-		cfg.budget.Release()
+			// A job with no tiles to draw reports its growth here, after its geometry and floors.
+			if job.radarPath == "" || packErr[i] != nil {
+				doneGrowing(heavy)
+			}
+			if job.radarPath != "" {
+				// The tiles come last: the geometry and the floor build above have released their
+				// memory by now. They are drawn under this job's token into the staged pack, after
+				// radar.png, and a failure there only leaves the pack without tiles (its note).
+				// context.Background: the job list has no context and an extraction cannot be cancelled today.
+				ticked := 0
+				progress := func(frac float64) {
+					if t := int(float64(mapPartTiles) * frac); t > ticked {
+						tickPart(t - ticked)
+						ticked = t
+					}
+				}
+				if packErr[i] == nil {
+					ctx := withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
+						emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: stage, Fraction: frac, Done: done, Total: total})
+					})
+					// The last section's first drawn block ends the job's growth (see writeMapTiles).
+					ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
+					emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPlanning})
+					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
+						packNotes[i] = append(packNotes[i], note)
+					}
+				}
+				tickPart(mapPartTiles - ticked)
+			}
+			// The job's end: a failed pack or geometry is the map's failure; the
+			// tile note and the other findings are its note.
+			if mapEv != nil {
+				ev := MapEvent{Map: job.mapName, Kind: MapEventFinished}
+				if e := packErr[i]; e != nil {
+					ev.Err = e.Error()
+				} else if e := geoErr[i]; e != nil {
+					ev.Err = e.Error()
+				}
+				notes := append([]string{}, packNotes[i]...)
+				if geoNote[i] != "" {
+					notes = append(notes, geoNote[i])
+				}
+				ev.Note = strings.Join(notes, "; ")
+				emitMap(ev)
+			}
+		}()
 		progMu.Lock()
 		done++
 		if cfg.progress != nil {
@@ -650,6 +732,21 @@ func runJobs(workers, n int, fn func(i int)) {
 // and restore it after the run returns (the pool has drained by then),
 // so concurrent test goroutines never race on the variable.
 var extractJobHook func(mapName string)
+
+// HeavyKindMapDrawing is the kind of a map job's memory growth: the map's
+// planning and drawing of radar tiles (budget.Heavy, measured per kind).
+const HeavyKindMapDrawing = "map-drawing"
+
+// doneGrowing is the ONE place a map job reports that its growth is done.
+// The memory the job freed is returned to the OS first, so it shows as
+// free to the next start check. A nil heavy (unbudgeted) reports nothing.
+func doneGrowing(h *budget.Heavy) {
+	if h == nil {
+		return
+	}
+	debug.FreeOSMemory()
+	h.DoneGrowing()
+}
 
 // acquireSharedToken takes the machine-wide SHARED work token that the
 // icon and sound jobs (and, once it lands, the weapon data job) each

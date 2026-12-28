@@ -39,6 +39,9 @@ const (
 	DefaultMaxChunkBytes  = 8 << 20
 	DefaultMaxTotalBytes  = 8 << 30
 	DefaultProgressMinGap = 100 * time.Millisecond
+	// DefaultIdleLease is how long an active session may go without a chunk,
+	// a finish or a start before Busy treats it as abandoned and ends it.
+	DefaultIdleLease = 5 * time.Minute
 
 	tempPattern     = "export-*.part"
 	tempPrefix      = "export-"
@@ -130,6 +133,7 @@ type Config struct {
 	ProgressMinGap time.Duration
 	Progress       func(Progress)
 	Now            func() time.Time
+	IdleLease      time.Duration // zero takes DefaultIdleLease
 }
 
 // Manager owns the sessions of this process. Any number may be live at once:
@@ -167,6 +171,8 @@ type session struct {
 	held      bool // this session holds one budget token
 	lastEmit  time.Time
 	lastState State // the state in the last report, so a state change is never throttled
+	// lastActive is the last start, grant or chunk: Busy's lease clock.
+	lastActive time.Time
 }
 
 // NewManager creates the export directory and returns a Manager whose sessions
@@ -187,6 +193,9 @@ func NewManager(ctx context.Context, cfg Config) (*Manager, error) {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.IdleLease <= 0 {
+		cfg.IdleLease = DefaultIdleLease
 	}
 	if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("export: create dir: %w", err)
@@ -263,6 +272,8 @@ func (m *Manager) StartJob(dest, jobID string) (string, error) {
 		state:  StateQueued,
 		path:   f.Name(),
 		file:   f,
+		// The lease starts now: a session queued for a token has no chunks yet.
+		lastActive: m.cfg.Now(),
 	}
 	m.started++
 	s.order = m.started
@@ -290,6 +301,7 @@ func (m *Manager) StartJob(dest, jobID string) (string, error) {
 		}
 		s.held = true
 		s.state = StateActive
+		s.lastActive = m.cfg.Now()
 		close(s.ready)
 		s.emitLocked(false)
 	}()
@@ -332,6 +344,7 @@ func (m *Manager) Append(id string, index int, data []byte) error {
 	s.next++
 	s.chunks++
 	s.bytes += int64(len(data))
+	s.lastActive = m.cfg.Now()
 	s.emitLocked(false)
 	return nil
 }
@@ -377,6 +390,30 @@ func (m *Manager) Cancel(id string) error {
 	defer s.mu.Unlock()
 	s.terminateLocked(StateCancelled)
 	return nil
+}
+
+// Busy reports whether a session is live: queued for a budget token, or active
+// with a recent chunk. An active session idle for the lease is abandoned (its
+// window or page went away without a cancel), so Busy ends it and frees the
+// token and the CS2 read it blocks. A live session blocks a CS2 read (the
+// export reads the map files), so Busy is the export side of that gap.
+func (m *Manager) Busy() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.cfg.Now()
+	busy := false
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		switch {
+		case s.state.terminal():
+		case s.state == StateActive && now.Sub(s.lastActive) >= m.cfg.IdleLease:
+			s.terminateLocked(StateAborted)
+		default:
+			busy = true
+		}
+		s.mu.Unlock()
+	}
+	return busy
 }
 
 // CancelJob is the path for an export window that closed under its job: it

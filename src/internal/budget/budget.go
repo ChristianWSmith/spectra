@@ -31,6 +31,9 @@
 // weight ledger, quantum sizing, TotalRAM ceilings and observation
 // tables are NOT coming back — tokens are plain counts, and the gate
 // compares free memory against ONE user setting.
+// The owner decided a narrower form on 2026-12-27: heavy jobs (heavy.go)
+// serialize only their memory GROWTH, one at a time, with a reserve per
+// job kind measured in memory; no projections are stored or estimated.
 package budget
 
 import (
@@ -106,6 +109,7 @@ const EventWorkHold = "spectra:work-hold"
 type waiter struct {
 	ch      chan struct{}
 	granted bool
+	heavy   *Heavy // non-nil for a heavy acquire (heavy.go): admitted by the growth rule too
 }
 
 // Budget is a pool of `size` work tokens: a COUNTING pool guarded by one
@@ -197,6 +201,18 @@ type Budget struct {
 	notifyMu  sync.Mutex
 	published int
 	notify    func(held int)
+
+	// Heavy jobs (heavy.go): heavyRunning counts the heavy tokens out
+	// (reported or not), heavyGrowing is the ONE heavy job that has not
+	// yet reported "done growing" (nil = none), growth keeps the largest
+	// measured growth per kind until Spectra closes (never on disk),
+	// memory is the sampling seam (nil = processMemory) and sampleEvery
+	// its cadence (0 = heavySampleEvery).
+	heavyRunning int
+	heavyGrowing *Heavy
+	growth       map[string]int64
+	memory       func() uint64
+	sampleEvery  time.Duration
 }
 
 // New returns a Budget of n tokens; n ≤ 0 falls back to
@@ -212,7 +228,7 @@ func New(n int) *Budget {
 	// headroom starts at the user-facing default (1 GiB); production
 	// overwrites it with the stored pref at the wiring seam
 	// (prefs.wireHeadroom), so an unwired budget still gates.
-	return &Budget{size: n, headroom: DefaultHeadroom, interval: recheckInterval}
+	return &Budget{size: n, headroom: DefaultHeadroom, interval: recheckInterval, growth: map[string]int64{}}
 }
 
 // SetHeadroom sets the free-memory gate in bytes: budgeted work is only
@@ -359,7 +375,7 @@ func (b *Budget) headroomAllowsLocked() bool {
 // when a waiter and a free token are both present.
 func (b *Budget) refreshHoldLocked() {
 	hold := 0
-	if len(b.waiters) > 0 && b.held < b.size && !b.headroomAllowsLocked() {
+	if b.headBlockedByMemoryLocked() {
 		hold = len(b.waiters)
 	}
 	b.hold = hold
@@ -433,17 +449,35 @@ func (b *Budget) grant() {
 		if b.held >= b.size {
 			break // count ceiling: Release/SetSize re-grant, no timer needed
 		}
-		if !checked { // one query per pass, not per waiter
-			memOK = b.headroomAllowsLocked()
-			checked = true
-		}
-		if !memOK {
-			break // the gate holds the line (head blocked — no token is handed out)
-		}
 		w := b.waiters[0]
+		if h := w.heavy; h != nil {
+			// A heavy head: with another heavy job running it waits for
+			// that job to report "done growing" (QUEUED, not held by
+			// memory), then for memory above headroom + its reserve.
+			if b.heavyRunning > 0 {
+				if b.heavyGrowing != nil {
+					break
+				}
+				if !b.heavyMemOKLocked(h.kind) {
+					break
+				}
+			}
+		} else {
+			if !checked { // one query per pass, not per waiter
+				memOK = b.headroomAllowsLocked()
+				checked = true
+			}
+			if !memOK {
+				break // the gate holds the line (head blocked — no token is handed out)
+			}
+		}
 		b.waiters = b.waiters[1:]
 		w.granted = true
 		b.held++
+		if h := w.heavy; h != nil {
+			b.startHeavyLocked(h)
+			checked = false // a heavy grant is followed by a fresh memory query
+		}
 		close(w.ch)
 	}
 	b.refreshHoldLocked()
@@ -495,9 +529,15 @@ func (b *Budget) AcquireWait(done <-chan struct{}) bool {
 		b.deliverHold()
 		return true
 	}
-	w := &waiter{ch: make(chan struct{})}
+	return b.parkLocked(&waiter{ch: make(chan struct{})}, done)
+}
+
+// parkLocked enqueues w and waits for its grant or done. Called with
+// b.mu held; it releases the mutex. A grant that is possible at once
+// (a heavy job behind no heavy job) lands here and resolves at once.
+func (b *Budget) parkLocked(w *waiter, done <-chan struct{}) bool {
 	b.waiters = append(b.waiters, w)
-	b.refreshHoldLocked() // the block may be the gate: publish + arm the timer
+	b.grant() // a grant possible right now lands here; grant also publishes the hold
 	b.mu.Unlock()
 	b.deliverHold()
 

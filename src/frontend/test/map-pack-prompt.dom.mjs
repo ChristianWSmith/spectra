@@ -120,7 +120,23 @@ export function onAssetProgress(cb) {
     if (i >= 0) subs.splice(i, 1);
   };
 }
+// The Go run state (onAssetRun): the getter's snapshot at subscribe time, then
+// every run snapshot the test emits (emitRun). The lock follows it.
+export function onAssetRun(cb) {
+  const subs = (globalThis.__runSubs ||= []);
+  subs.push(cb);
+  cb(globalThis.__stub?.run ?? null);
+  return () => {
+    const i = subs.indexOf(cb);
+    if (i >= 0) subs.splice(i, 1);
+  };
+}
 export function errText(e) { return String((e && e.message) || e); }
+// The start question (the backend's rule): lowMemory(cs2Dir) answers it per case.
+export async function lowMemoryWarning(cs2Dir) {
+  const s = stub();
+  return s.lowMemory ? !!s.lowMemory(cs2Dir) : false;
+}
 // The map list (MapChoices): the probe is the stub's choices() and a save is
 // recorded in setMapsCalls, then applied to the stub's own selection.
 export async function getMapChoices(cs2Dir) {
@@ -139,6 +155,22 @@ export async function setMapsSelected(cs2Dir, names, selected) {
 }
 `,
 );
+
+import { compileModule } from 'svelte/compiler';
+mkdirSync(join(dir, 'components'), { recursive: true });
+// .svelte.js modules (runes) are compiled as modules; the dialog's own state
+// store (cs2setup) rides along the same way.
+writeFileSync(
+  join(dir, 'cs2setup.js'),
+  compileModule(readFileSync('src/lib/cs2setup.svelte.js', 'utf8'), { generate: 'client' }).js.code,
+);
+writeFileSync(
+  join(dir, 'assetrunrows.js'),
+  readFileSync('src/lib/assetrunrows.js', 'utf8').replace("'./replay/exportprogress.js'", `'${pathToFileURL('src/lib/replay/exportprogress.js').href}'`),
+);
+// Every relative import of a compiled component points at the real tree.
+const toRealTree = (src, from) =>
+  src.replace(/'\.\.\/([\w./-]+)'/g, (m, rel) => `'${pathToFileURL(join('src/lib', rel)).href}'`);
 
 const svelteCompile = (src, filename, out) => {
   const code = compile(src, { filename, generate: 'client' }).js.code;
@@ -180,7 +212,10 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'../assets.js'", "'./assets.js'")
   .replace("'./Dialog.svelte'", "'./dialog.js'")
   .replace("'./StatusChip.svelte'", "'./components/StatusChip.js'")
+  .replace("'../cs2setup.svelte.js'", "'./cs2setup.js'")
+  .replace("'./AssetRunList.svelte'", "'./components/AssetRunList.js'")
   .replace("'./ErrorBanner.svelte'", "'./components/ErrorBanner.js'")
+  .replace("'./ConfirmDialog.svelte'", "'./confirm-bundle.js'")
   // plumbing (Strings Stage 3): the prompt imports the strings catalog —
   // resolve it from the real tree.
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
@@ -196,9 +231,27 @@ svelteCompile(
 );
 svelteCompile(mapChoicesSrc, 'MapChoices.svelte', join(dir, 'mapchoices-bundle.js'));
 svelteCompile(
+  toRealTree(readFileSync('src/lib/components/AssetRunList.svelte', 'utf8'), 'components').replace("'./StatusChip.svelte'", "'./StatusChip.js'"),
+  'AssetRunList.svelte',
+  join(dir, 'components', 'AssetRunList.js'),
+);
+svelteCompile(
+  toRealTree(readFileSync('src/lib/components/StatusChip.svelte', 'utf8'), 'components'),
+  'StatusChip.svelte',
+  join(dir, 'components', 'StatusChip.js'),
+);
+svelteCompile(
   promptSrc.replace("'./MapChoices.svelte'", "'./mapchoices-bundle.js'"),
   'MapPackPrompt.svelte',
   join(dir, 'mappackprompt-bundle.js'),
+);
+// ConfirmDialog (the low-memory question) rides the same way: its Dialog and strings from the real tree.
+svelteCompile(
+  readFileSync('src/lib/components/ConfirmDialog.svelte', 'utf8')
+    .replace("'./Dialog.svelte'", "'./dialog.js'")
+    .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
+  'ConfirmDialog.svelte',
+  join(dir, 'confirm-bundle.js'),
 );
 svelteCompile(
   readFileSync('test/map-pack-prompt.harness.svelte', 'utf8'),
@@ -238,6 +291,7 @@ const errorLine = () => panel()?.querySelector('p.error[role="alert"]')?.textCon
 const kindStates = () =>
   $('.pk-kinds li').map((li) => [...li.children].map((c) => c.textContent.trim()).join(' '));
 const emitProgress = (p) => [...(globalThis.__progressSubs || [])].forEach((cb) => cb(p));
+const emitRun = (snap) => [...(globalThis.__runSubs || [])].forEach((cb) => cb(snap));
 const maybePrompt = async () => {
   await globalThis.__prompt.maybePrompt();
   await sleep();
@@ -412,8 +466,8 @@ check('opens for the read', open());
 click(primary());
 await sleep(10);
 check('still open while the map data read runs', open());
-check('CS2 data shows Reading… while the read runs', kindStates().includes('CS2 data Reading…'), JSON.stringify(kindStates()));
-check('Choose folder… disabled while reading', byLabel('Choose folder…').disabled === true);
+check('the kinds row is hidden while the read runs (the title says it)', kindStates().length === 0, JSON.stringify(kindStates()));
+check('Choose folder… hidden while reading (the list has the room)', byLabel('Choose folder…') === undefined);
 emitProgress({ family: 'map-packs', stage: 'x', done: 1, total: 2 });
 await sleep(10);
 finish();
@@ -486,10 +540,10 @@ const midRunLabels = [];
 globalThis.__stub.extractAll = async () => {
   emitProgress({ family: 'icons', stage: 'extract', done: 1, total: 2 });
   await sleep();
-  midRunLabels.push(kindStates()[0]);
+  midRunLabels.push(document.querySelector('.pk-title')?.textContent.trim());
   emitProgress({ family: 'icons', stage: 'extract', done: 2, total: 2 });
   await sleep();
-  midRunLabels.push(kindStates()[0]);
+  midRunLabels.push(document.querySelector('.pk-title')?.textContent.trim());
   await new Promise((r) => (releaseRun = r));
   return { cs2Dir: '', steps: [{ name: 'icons', count: 2, items: [], errors: [] }] };
 };
@@ -497,8 +551,8 @@ await maybePrompt();
 check('opens for the icon read', open());
 click(primary());
 await sleep(150); // the stub reports both icon payloads, then parks on releaseRun
-check('CS2 data Reading… while the run is going', midRunLabels[0] === 'CS2 data Reading…', JSON.stringify(midRunLabels));
-check('CS2 data still Reading… after a closing payload (the run is not over)', midRunLabels[1] === 'CS2 data Reading…', JSON.stringify(midRunLabels));
+check('the title reads Reading Counter-Strike 2 data while the run is going', midRunLabels[0] === 'Reading Counter-Strike 2 data', JSON.stringify(midRunLabels));
+check('the title still reads it after a closing payload (the run is not over)', midRunLabels[1] === 'Reading Counter-Strike 2 data', JSON.stringify(midRunLabels));
 releaseRun();
 await sleep(80);
 check('the screen stays up with the run finished (sounds still missing)', open());
@@ -664,7 +718,7 @@ console.log('P. one overall read: never backward, no 100% until the promote clos
 globalThis.__stub = withStatus({ icons: false, sounds: false });
 const readPct = [];
 const samplePct = () => {
-  const d = panel()?.querySelector('.chip-detail')?.textContent || '';
+  const d = panel()?.querySelector('.arl .chip-pct')?.textContent || '';
   const m = d.match(/(\d+)%/);
   if (m) readPct.push(Number(m[1]));
 };
@@ -678,8 +732,10 @@ globalThis.__stub.extractAll = async () => {
     ['weapons', 0, 1], ['weapons', 1, 1],
     ['promote', 0, 0],
   ];
-  for (const [family, done, total] of steps) {
+  for (const [i, [family, done, total]] of steps.entries()) {
     emitProgress({ family, stage: family === 'promote' ? 'promote' : 'extract', done, total });
+    // The overall value and the rows come from the Go run state (onAssetRun).
+    emitRun({ active: true, fraction: ((i + 1) / steps.length) * 0.99, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'running', step: 'pack', fraction: 0.5, done: 0, total: 0 }] });
     await sleep();
     samplePct();
   }
@@ -707,6 +763,138 @@ check('no 100% before the promote closes', !readPct.includes(100), JSON.stringif
 check('the finishing step keeps a percentage under 100', readPct.at(-1) < 100 && readPct.at(-1) > 90, JSON.stringify(readPct));
 releasePromote();
 await sleep(120);
+emitRun({ active: false, fraction: 1, items: [] }); // the run ends: the lock lifts
+await sleep();
+
+console.log('Q. opened from Settings: closable before a read, locked while it runs, closable after');
+const cs2 = await import(pathToFileURL(join(dir, 'cs2setup.js')).href);
+const closeBtn = () => byLabel('Close');
+globalThis.__stub = allPresent();
+await maybePrompt(); // complete data: the launch closes the screen
+check('Q: closed at launch with complete data', !open());
+const settingsBtn = document.createElement('button');
+document.body.appendChild(settingsBtn);
+settingsBtn.focus();
+cs2.openCS2Setup(settingsBtn);
+await sleep();
+check('Q: opens from Settings', open(), JSON.stringify(actionLabels()));
+check('Q: the Close button is offered and enabled', !!closeBtn() && !closeBtn().disabled, JSON.stringify(actionLabels()) + ' ' + panel()?.outerHTML.slice(0,300));
+key(panel(), 'Escape');
+await sleep();
+check('Q: Escape closes it before a read', !open());
+check('Q: focus returns to the Settings button', document.activeElement === settingsBtn, String(document.activeElement?.tagName));
+cs2.openCS2Setup(settingsBtn);
+await sleep();
+let finishRead;
+globalThis.__stub.extractAll = async () => {
+  emitRun({ active: true, fraction: 0.3, items: [{ id: 'icons', kind: 'icons', state: 'running', step: 'icons', fraction: 0.3, done: 1, total: 3 }] });
+  await new Promise((r) => (finishRead = r));
+  emitRun({ active: false, fraction: 1, items: [{ id: 'icons', kind: 'icons', state: 'done', fraction: 1, done: 3, total: 3 }] });
+  return { cs2Dir: '', steps: [
+    { name: 'map packs', count: 1, items: [], errors: [] },
+    { name: 'render geometry', count: 1, items: [], errors: [] },
+    { name: 'icons', count: 3, items: [], errors: [] },
+    { name: 'sounds', count: 1, items: [], errors: [] },
+    { name: 'weapons', count: 1, items: [], errors: [] },
+  ] };
+};
+click(primary());
+await sleep();
+check('Q: locked during a read: Escape does not close', (key(panel(), 'Escape'), open()));
+check('Q: locked during a read: backdrop click does not close', (click(backdrop()), open()));
+check('Q: locked during a read: Close is disabled', closeBtn().disabled === true);
+check('Q: the list shows the running row', $('.arl-row').length > 0);
+finishRead();
+await sleep(60);
+check('Q: unlocked after success: Close enabled again', closeBtn() && !closeBtn().disabled);
+key(panel(), 'Escape');
+await sleep();
+check('Q: closed after the read', !open());
+cs2.openCS2Setup(settingsBtn);
+await sleep();
+globalThis.__stub.extractAll = async () => {
+  emitRun({ active: true, fraction: 0.1, items: [{ id: 'sounds', kind: 'sounds', state: 'running', step: 'sounds', fraction: 0.1, done: 0, total: 4 }] });
+  await sleep(5);
+  emitRun({ active: false, fraction: 0.1, items: [{ id: 'sounds', kind: 'sounds', state: 'failed', fraction: 0.1, done: 0, total: 4, error: 'VPK unreadable' }] });
+  throw new Error('VPK unreadable');
+};
+click(primary());
+await sleep(60);
+check('Q: unlocked after a failed read: Close enabled', closeBtn() && !closeBtn().disabled);
+check('Q: the failure stays on screen', (panel()?.textContent || '').includes('VPK unreadable'));
+key(panel(), 'Escape');
+await sleep();
+check('Q: closed after the failed read', !open());
+
+console.log('R. data missing: never dismissable, no Close button');
+globalThis.__stub = withStatus({ icons: false });
+await maybePrompt();
+check('R: opens with data missing', open());
+check('R: no Close button', !closeBtn());
+key(panel(), 'Escape');
+click(backdrop());
+await sleep();
+check('R: still open after Escape and backdrop', open());
+
+console.log('S. a read running when the dialog is shown is locked');
+globalThis.__stub = withStatus({ icons: true, sounds: true, weapons: true, packs: true, shapes: true });
+globalThis.__stub.stalePacks = false;
+await maybePrompt();
+check('S: closed with complete data', !open());
+emitRun({ active: true, fraction: 0.2, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'running', step: 'pack', fraction: 0.2, done: 0, total: 0 }] });
+await sleep();
+check('S: a run started elsewhere opens the dialog', open());
+check('S: and hides the primary action while it runs', primary() === undefined);
+emitRun({ active: true, waiting: 'imports', fraction: 0, items: [{ id: 'icons', kind: 'icons', state: 'queued', fraction: 0, done: 0, total: 0 }] });
+await sleep();
+check('W: the list says it waits for running imports', ($('.arl')[0]?.textContent || '').includes('Waiting for running imports to finish'));
+emitRun({ active: true, waiting: '', fraction: 0.2, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'running', step: 'pack', fraction: 0.2, done: 0, total: 0 }] });
+await sleep();
+check('W: a running row names its step, not In progress', ($('.arl-state')[0]?.textContent || '') === 'Reading the radar picture' && !($('.arl')[0]?.textContent || '').includes('In progress'));
+check('W: no stray dash on the row progress', !($('.arl')[0]?.textContent || '').includes('—') && !($('.arl')[0]?.textContent || '').includes(' - '));
+key(panel(), 'Escape');
+await sleep();
+check('S: Escape does not close during that run', open());
+emitRun({ active: false, fraction: 1, items: [{ id: 'map:de_mirage', kind: 'map', name: 'de_mirage', state: 'done', fraction: 1, done: 0, total: 0 }] });
+await sleep();
+
+console.log('T. a user-started read asks first when the backend says memory is short');
+const buttonNamed = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+const questionShown = () => (document.body.textContent || '').includes('Spectra may run out of memory. Close other programs first.');
+const extractCalls = () => globalThis.__extractCalls || 0;
+const readStub = (lowMemory) => {
+  globalThis.__extractCalls = 0;
+  globalThis.__stub = withStatus({ stalePacks: true });
+  globalThis.__stub.lowMemory = lowMemory;
+  globalThis.__stub.extractAll = async () => {
+    globalThis.__extractCalls += 1;
+    globalThis.__stub.status = { ...globalThis.__stub.status, stalePacks: false };
+    return { cs2Dir: '', steps: [] };
+  };
+};
+readStub(() => true);
+await maybePrompt();
+check('T: opens for the stale pack', open());
+click(primary());
+await sleep();
+check('T: the question appears with the two buttons', questionShown() && !!buttonNamed('Continue anyway') && !!buttonNamed('Cancel'));
+check('T: nothing started while the question is up', extractCalls() === 0);
+buttonNamed('Cancel').click();
+await sleep();
+check('T: Cancel starts nothing', extractCalls() === 0);
+check('T: the prompt stays open after Cancel', open());
+click(primary());
+await sleep();
+buttonNamed('Continue anyway').click();
+await sleep(120);
+check('T: Continue starts the read as usual', extractCalls() === 1, String(extractCalls()));
+check('T: closes once the read reads fresh', !open());
+
+readStub(() => false);
+await maybePrompt();
+click(primary());
+await sleep(120);
+check('T: no question when there is enough memory', !questionShown() && extractCalls() === 1, String(extractCalls()));
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;

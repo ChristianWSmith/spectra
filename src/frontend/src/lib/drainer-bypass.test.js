@@ -36,6 +36,9 @@ const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom',
+  // The start question before a user-started CS2 read: a live answer from the budget's memory rule,
+  // not a database read, so it is never queued behind the drainer.
+  'lowMemoryWarning',
   // Export session control: create, finish and cancel an export session and its file (commands, like cancelJob).
   'startExport', 'finishExport', 'cancelExport',
   // Two-window export bridge: opens and closes the export window, arms the main-window close guard,
@@ -58,6 +61,9 @@ const ACTIONS = [
   // A kvstore read, uncached on purpose: prefs are a JSON file, not the store, and
   // Replay's saved filters re-list right after a save (lib/replay/prefs.js).
   'getPrefFresh',
+  // The CS2 run state (in memory, not the database): the getter a view reads
+  // once when it opens mid-run, then the spectra:asset-run events. Uncached on purpose.
+  'onAssetRun',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of

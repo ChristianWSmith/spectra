@@ -156,6 +156,12 @@ export const common = {
   mapPackRetry: 'Retry', // re-runs the CS2 probe after a probe error (not shown for not-found)
   mapPackExtracting: 'Reading CS2 data…', // the read button, busy
   mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
+  // The question before a user-started read when free memory is short (the backend's rule
+  // decides; nothing has started yet). Continue starts the read as usual; Cancel starts nothing.
+  mapPackLowMemoryTitle: 'Low memory',
+  mapPackLowMemoryMessage: 'Spectra may run out of memory. Close other programs first.',
+  mapPackLowMemoryContinue: 'Continue anyway',
+  mapPackLowMemoryCancel: 'Cancel',
   // The CS2 data as one status (Ready, Missing, Reading…) on the screen and in
   // Settings; Outdated on the screen when a pack needs a re-read (stale).
   cs2DataName: 'CS2 data', // the whole set the read produces
@@ -182,6 +188,44 @@ export const common = {
   cs2ReadDone: 'CS2 data read.', // the result line after a successful read
   cs2Finishing: 'Finishing…', // after the last step, while the read is applied
   cs2SetupHeading: 'Set up CS2 data', // the Settings section heading and the screen's lead
+  // The progress list of a CS2 data read (AssetRunList.svelte). Plain English;
+  // the step texts name what the read is doing, the counts follow them.
+  runListLabel: 'CS2 data read progress', // the list's accessible name
+  runCountLine: '{done} of {total} done', // the overall line
+  runLeftLine: '{time} left', // the time estimate
+  runEstimating: 'Estimating time left…', // before the estimate is stable
+  runWaitingImports: 'Waiting for running imports to finish', // the read waits; the time left does not count it
+  runFailedCount: '{n} failed', // the overall line after a read, when a row failed
+  cs2ReadingTitle: 'Reading Counter-Strike 2 data', // the title while a read runs
+  runSecondsLeft: '{n} s', // duration pieces of the estimate
+  runMinutesLeft: '{n} min',
+  runHoursLeft: '{h} h {m} min',
+  runStepPack: 'Reading the radar picture', // the step of one map
+  runStepGeometry: 'Reading geometry',
+  runStepFloors: 'Learning floors',
+  runStepPlanning: 'Planning the picture',
+  runStepDrawing: 'Drawing tiles, {done} of {total}',
+  runStepIcons: 'Reading icons',
+  runStepSounds: 'Reading sounds',
+  runStepWeapons: 'Reading weapon stats',
+  runStepPromote: 'Saving the new data',
+  runStateQueued: 'Waiting',
+  runStateRunning: 'In progress',
+  runStateDone: 'Done',
+  runStateFailed: 'Failed',
+  runStateSkipped: 'Not started',
+  runRowNote: 'Note: {note}',
+  runRowError: 'Failed: {error}',
+  runNameIcons: 'Icons', // the install rows' names
+  runNameSounds: 'Sounds',
+  runNameWeapons: 'Weapon stats',
+  runNamePromote: 'Install',
+  cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
+  cs2MoreDetails: 'Folder and maps', // folds the intro, folder and map choice under the list after a read with failures
+  cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
+  cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)
+  cs2SetupFromSettingsIntro: 'Read again after a game update. Current data stays if a read fails.',
+  cs2SetupOpenSettings: 'Open CS2 data', // Settings' button that opens this dialog
   // Body paragraphs of the required setup screen (HINT_KEYS: tier-2 copy).
   mapPackNotFoundIntro:
     'Spectra needs data from your local Counter-Strike 2 installation before it can import matches. Choose the folder where Counter-Strike 2 is installed.',

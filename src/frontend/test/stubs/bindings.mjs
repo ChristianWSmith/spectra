@@ -230,6 +230,7 @@ export const MapPackService = {
   // The one in-app extraction (lib/assets.test.js drives it), then the
   // per-family methods the Replay/Settings wrappers still use.
   ExtractAll: rec('ExtractAll'),
+  AssetRun: rec('AssetRun'),
 };
 export const IconService = {
   ExtractIcons: rec('ExtractIcons'),

@@ -126,7 +126,7 @@ func completeMaps(st *store.Store) []string {
 		if !mappack.IsMapName(name) || !mapPackComplete(name) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err == nil {
+		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err == nil && mapTilesComplete(st, name) {
 			out = append(out, name)
 		}
 	}
@@ -155,6 +155,20 @@ func zeroMapRunApplied(st *store.Store) bool {
 func mapPackComplete(mapName string) bool {
 	_, err := os.Stat(filepath.Join(data.MapsDir(), mapName, "radar.png"))
 	return err == nil
+}
+
+// mapTilesComplete reports whether mapName's radar tiles are on disk for every section
+// of its pack (mappack.TilesComplete), or the map is marked as having none. A pack
+// without tiles, as every install from before the tiles, is incomplete.
+func mapTilesComplete(st *store.Store, mapName string) bool {
+	if st == nil {
+		return false
+	}
+	p, ok, err := st.MapPack(mapName)
+	if err != nil || !ok {
+		return false
+	}
+	return mappack.TilesComplete(filepath.Join(data.MapsDir(), mapName), mappack.TileSections(p.Layers))
 }
 
 // weaponDataReady reports whether the weapons table holds the CS2 weapon data.

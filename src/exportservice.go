@@ -25,6 +25,9 @@ type ExportService struct {
 	mgr   *exportsession.Manager // nil when the export directory could not be created
 	win   *exportWindowHost      // the second window that runs an export (exportwindow.go)
 	relay *exportRelay           // the job state the two windows share (exportrelay.go)
+	// readBusy reports whether a CS2 data read runs (main.go). A session start
+	// refuses then: the export reads the map files the read replaces. nil = never.
+	readBusy func() bool
 	// The main window's close trap while an export runs (SetMainCloseGuard) and
 	// the function that closes the main window once the user confirms (ConfirmMainClose).
 	mainTrap  *closeTrap
@@ -44,7 +47,19 @@ func (s *ExportService) StartExport(dest, jobID string) (string, error) {
 	if s.mgr == nil {
 		return "", errExportUnavailable
 	}
-	return s.mgr.StartJob(dest, jobID)
+	// Announce first, then check: StartJob registers the session (Busy sees
+	// it), and only then is the read checked. A read claims its run before it
+	// checks Busy, so one of the two always sees the other. A refused session
+	// is cancelled at once and frees its place.
+	id, err := s.mgr.StartJob(dest, jobID)
+	if err != nil {
+		return "", err
+	}
+	if s.readBusy != nil && s.readBusy() {
+		_ = s.mgr.Cancel(id)
+		return "", errExportReadRunning
+	}
+	return id, nil
 }
 
 // FinishExport atomically moves the session's file to dest (the path the save

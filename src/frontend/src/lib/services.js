@@ -779,6 +779,30 @@ export function onAssetProgress(callback) {
   return onEvent('spectra:asset-progress', callback);
 }
 
+// onAssetRun: the CS2 extraction run's state (Go assetRunSnapshot: active,
+// fraction, items). cb gets the snapshot on every spectra:asset-run and, once,
+// the snapshot the getter holds at subscribe time, so a view opened mid-run
+// shows the list; null means no run. A live event that arrives first wins over
+// the getter's answer, which may be older.
+export function onAssetRun(callback) {
+  let seen = false;
+  const off = onEvent('spectra:asset-run', (snap) => {
+    seen = true;
+    callback(snap ?? null);
+  });
+  Promise.resolve()
+    .then(() => MapPackService.AssetRun())
+    .then(
+      (snap) => {
+        if (!seen) callback(snap ?? null);
+      },
+      () => {
+        if (!seen) callback(null);
+      },
+    );
+  return off;
+}
+
 // --- Cross-view navigation ---------------------------------------------------
 // Durable event-navigation context (filters, scope, selected landmark,
 // initial tick) rides the ROUTE QUERY — see lib/router.js and
@@ -1745,6 +1769,11 @@ export function listUserZoneSets() {
 // Radar extraction from the user's local CS2 install (Valve IP stays
 // local — see internal/mappack). Packs load through loadMapPack().
 
+// lowMemoryWarning asks the backend whether a user-started read should ask
+// first (maps among its work and free memory short, by the budget's own rule).
+export function lowMemoryWarning(cs2Dir) {
+  return MapPackService.LowMemoryWarning(cs2Dir || '');
+}
 export function getMapPackStatus() {
   return metricValues.readRecordIn('library', 'GetMapPackStatus', {}, () => MapPackService.GetMapPackStatus());
 }

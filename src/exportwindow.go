@@ -152,15 +152,45 @@ type exportWindowHost struct {
 	cancel exportCanceller     // nil: nothing to cancel
 	emit   func(name string, data any)
 
+	// readBusy reports whether a CS2 data read runs (main.go wires it). An
+	// export reads the map pack, icons and sounds through the asset routes,
+	// so it cannot start while the read swaps that data. nil = never.
+	readBusy func() bool
+	// sessions reports the live export sessions (the manager, nil in tests).
+	// A live session is a running export even when its window is gone.
+	sessions interface{ Busy() bool }
+
 	mu      sync.Mutex
 	gen     uint64                      // bumps on every Open
 	windows map[string]*exportWindowRec // by job id; a window being created is present too
+}
+
+// exportReadRunningCode leads the message of a refusal because a CS2 data read
+// runs. The frontend recognises the refusal by this code (exportjob.js), so it
+// never falls back to a local export; the text after the code is what it shows.
+const exportReadRunningCode = "export-read-running"
+
+// errExportReadRunning is the refusal of an export start (Open or StartExport)
+// while a CS2 data read runs.
+var errExportReadRunning = errors.New(exportReadRunningCode + ": Counter-Strike 2 data is being read. Wait until it is done before you export a video")
+
+// Busy reports whether a video export runs: an export window is open or being
+// created, or an export session is live (ExportService.StartExport to Finish or
+// Cancel). Either reads the map files through the asset routes.
+func (h *exportWindowHost) Busy() bool {
+	h.mu.Lock()
+	open := len(h.windows) > 0
+	h.mu.Unlock()
+	return open || (h.sessions != nil && h.sessions.Busy())
 }
 
 // newExportWindowHost builds the host for app. A nil mgr (the export directory
 // could not be created) makes every Open answer unavailable.
 func newExportWindowHost(app *application.App, mgr *exportsession.Manager) *exportWindowHost {
 	h := &exportWindowHost{windows: make(map[string]*exportWindowRec)}
+	if mgr != nil {
+		h.sessions = mgr
+	}
 	if app == nil {
 		return h
 	}
@@ -200,6 +230,17 @@ func (h *exportWindowHost) Open(hash, jobID string) error {
 	rec := &exportWindowRec{gen: h.gen, trap: newCloseTrap(true)}
 	h.windows[jobID] = rec
 	h.mu.Unlock()
+	// Announce first, then check: the window is registered (Busy sees it), and
+	// only then is the read checked. A read does the mirror image (it claims
+	// the run, then checks Busy), so one of the two always sees the other.
+	if h.readBusy != nil && h.readBusy() {
+		h.mu.Lock()
+		if h.windows[jobID] == rec {
+			delete(h.windows, jobID)
+		}
+		h.mu.Unlock()
+		return errExportReadRunning
+	}
 
 	closeWindow, err := h.create(url, jobID, rec.trap, func() { h.onClosed(jobID, rec.gen) })
 	h.mu.Lock()
