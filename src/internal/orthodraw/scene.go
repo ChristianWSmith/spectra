@@ -201,9 +201,9 @@ func mipCount(w, h int) int {
 	return n
 }
 
-// keepLevels gives, per texture, the first mip level to keep: one level finer than the finest level that
-// a triangle drawn at minUpp units per px samples. The level only grows with units per px, so every
-// coarser view samples kept levels too. A texture that no triangle samples at minUpp or coarser keeps
+// keepLevels gives, per texture, the first mip level to keep: the finest level that a triangle drawn at
+// minUpp units per px samples (sample reads exactly the rounded lod, so no finer level is needed). The
+// level only grows with units per px, so every coarser view samples kept levels too. A texture that no triangle samples at minUpp or coarser keeps
 // none. The levels are those of setupFor and colour: a triangle's lod comes from its colour texture,
 // Mask and Paint are sampled with the colour's lod, Color2 with its own lod, and Paint with lod 0 where
 // there is no colour. Every triangle that can be drawn at minUpp is counted, the others are not drawn
@@ -219,7 +219,7 @@ func keepLevels(geo Geometry, mats []Material, sizes [][2]int, minUpp float64) [
 	need := func(tx int32, lod float32) {
 		n := mipCount(sizes[tx][0], sizes[tx][1])
 		l := int(math.Max(0, math.Min(math.Round(float64(lod)), float64(n-1))))
-		keep[tx] = min(keep[tx], max(0, l-1))
+		keep[tx] = min(keep[tx], l)
 	}
 	for t := range geo.Mat {
 		m := &mats[geo.Mat[t]]
