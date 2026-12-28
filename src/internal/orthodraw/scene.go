@@ -395,7 +395,12 @@ func (t *texture) sample(u, v, lod float32, out *[4]float32) {
 	}
 }
 
+// wrap is a modulo n for any a: the texel index of a wrapped texture. A power of two n takes the
+// mask, which gives the same result for negative a too (two's complement).
 func wrap(a, n int) int {
+	if n&(n-1) == 0 {
+		return a & (n - 1)
+	}
 	a %= n
 	if a < 0 {
 		a += n
