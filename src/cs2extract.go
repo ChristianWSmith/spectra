@@ -164,10 +164,33 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	if rep.anyFailed() {
 		return rep
 	}
+	c := commitStagedRun(run, batch, render.Items, st, swap, sink(assetFamilyPromote, assetStagePromote), nil)
+	rep.PromoteError, rep.DBError = c.PromoteError, c.DBError
+	rep.RulesChanged, rep.GeometryChanged = c.RulesChanged, c.GeometryChanged
+	return rep
+}
+
+// commitOutcome is what commitStagedRun reports: the same fields the extraction report carries.
+type commitOutcome struct {
+	PromoteError    string
+	DBError         string
+	RulesChanged    bool
+	GeometryChanged bool
+}
+
+// commitStagedRun is the one tail every staged write runs: the read (runCS2Extraction) and the CS2 data
+// import (importCS2Data). It announces the promote, then under swap (the compute lock) promotes the run's
+// units, runs afterPromote (the import's high-res renders; nil for a read), republishes the geometry hash of
+// every map in geometryMaps, and applies the database payload. A failed promote writes nothing to the database
+// and reports PromoteError. A failed afterPromote or database apply is recorded as the pending run, so the
+// asset check reports the data incomplete until a run completes. announce, when non-nil, gets (0,0) before the
+// promote and (1,1) after the database apply (not after a failed promote), which the dialog reads as "Finishing".
+func commitStagedRun(run *stagingRun, batch *extractBatch, geometryMaps []string, st *store.Store, swap sync.Locker, announce func(done, total int), afterPromote func() error) commitOutcome {
+	var out commitOutcome
 	// The promote announcement: the run is now applying the staged data (and
 	// its cleanup follows in run.end), which the frontend shows as "Finishing".
-	if fn := sink(assetFamilyPromote, assetStagePromote); fn != nil {
-		fn(0, 0)
+	if announce != nil {
+		announce(0, 0)
 	}
 	// The swap (promote, the geometry hash republish and the database update)
 	// runs under swap, the compute lock analysis shares, so no analysis pass
@@ -179,18 +202,29 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	defer unlockSwap() // idempotent: a panic in the swap still releases it
 	if err := promoteStaged(run); err != nil {
 		unlockSwap()
-		rep.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
-		return rep
+		out.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
+		return out
 	}
-	// The files are live: republish the geometry content hash of every map
-	// this run rewrote, so the freshness predicates that compare an
-	// EncounterBuild stamp with map_geometry_hashes see the new geometry at
-	// once (see publishGeometryHashes). Logged, never fatal: the export
-	// itself succeeded, and the next analysis run republishes the hash
-	// anyway (encbuild.mapHashOf).
-	rep.GeometryChanged = len(render.Items) > 0
-	if st != nil && len(render.Items) > 0 {
-		if err := publishGeometryHashes(st, data.RenderGeometryDir(), render.Items); err != nil {
+	// The files are live: republish the geometry content hash of every map this
+	// run rewrote, so the freshness predicates that compare an EncounterBuild stamp
+	// with map_geometry_hashes see the new geometry at once (see publishGeometryHashes).
+	// Logged, never fatal: the export itself succeeded, and the next analysis run
+	// republishes the hash anyway (encbuild.mapHashOf).
+	out.GeometryChanged = len(geometryMaps) > 0
+	if afterPromote != nil {
+		if err := afterPromote(); err != nil {
+			unlockSwap()
+			out.DBError = fmt.Sprintf("extract: the new files are in place but the renders were not all updated; the asset check reports the data incomplete until a run completes: %v", err)
+			if st != nil {
+				if merr := st.MarkExtractionPending(err.Error()); merr != nil {
+					out.DBError += fmt.Sprintf(" (could not record the pending run: %v)", merr)
+				}
+			}
+			return out
+		}
+	}
+	if st != nil && len(geometryMaps) > 0 {
+		if err := publishGeometryHashes(st, data.RenderGeometryDir(), geometryMaps); err != nil {
 			log.Printf("extract: republishing the map geometry hashes: %v", err)
 		}
 	}
@@ -210,22 +244,22 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	rulesChanged, err := applyExtraction(st, batch)
 	unlockSwap()
 	if err != nil {
-		rep.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
+		out.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
 		if st != nil {
 			if merr := st.MarkExtractionPending(err.Error()); merr != nil {
-				rep.DBError += fmt.Sprintf(" (could not record the pending run: %v)", merr)
+				out.DBError += fmt.Sprintf(" (could not record the pending run: %v)", merr)
 			}
 		}
 	} else {
-		rep.RulesChanged = rulesChanged
+		out.RulesChanged = rulesChanged
 	}
 	// The closing payload is the frontend's "live data changed, re-read status"
 	// signal. It follows the database apply, so a status probe made on it sees
 	// the new data (or the pending run after a failed apply).
-	if fn := sink(assetFamilyPromote, assetStagePromote); fn != nil {
-		fn(1, 1)
+	if announce != nil {
+		announce(1, 1)
 	}
-	return rep
+	return out
 }
 
 // lockSwap takes swap for the swap and returns its release. A nil swap (the
