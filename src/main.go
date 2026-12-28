@@ -99,6 +99,9 @@ type cliOptions struct {
 	render string
 	// detail is the -detail resolution key of -render (empty: the stored setting).
 	detail string
+	// exportData and importData are the -export-data and -import-data archive paths (the CS2 data zip).
+	exportData string
+	importData string
 	// skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag.
 	skipFirstRunPrompt bool
 }
@@ -117,11 +120,21 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
+	fs.StringVar(&o.exportData, "export-data", "", "write the extracted CS2 data (maps, renders, icons, sounds, database rows) to this .zip, print the result, exit")
+	fs.StringVar(&o.importData, "import-data", "", "read extracted CS2 data from this .zip into the data folder (no CS2 install needed), print the result, exit")
 	if err := fs.Parse(args); err != nil {
 		return cliOptions{}, err
 	}
 	if o.detail != "" && o.render == "" {
 		return cliOptions{}, errors.New("-detail goes with -render: the read draws no resolution")
+	}
+	if o.exportData != "" || o.importData != "" {
+		if o.exportData != "" && o.importData != "" {
+			return cliOptions{}, errors.New("-export-data and -import-data cannot be given together")
+		}
+		if o.doExtract || o.render != "" || o.importPath != "" {
+			return cliOptions{}, errors.New("-export-data and -import-data run alone: they cannot be given with -extract, -render or -import")
+		}
 	}
 	return o, nil
 }
@@ -190,6 +203,14 @@ func main() {
 	// CLI smoke import: `spectra -import path.dem[.zst]`
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
+	if opts.exportData != "" {
+		runExportData(opts.exportData)
+		return
+	}
+	if opts.importData != "" {
+		runImportData(opts.importData)
+		return
+	}
 	if opts.doExtract {
 		runExtract(opts.cs2Dir, parseMapList(opts.maps))
 		return
