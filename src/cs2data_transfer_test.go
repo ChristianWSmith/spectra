@@ -379,3 +379,31 @@ func completeMapsContain(st *store.Store, name string) bool {
 	}
 	return false
 }
+
+// TestCS2DataExportLeavesOutAHalfDrawnRender: a render folder whose sections are not all indexed is not
+// carried; the map's pack and geometry still are.
+func TestCS2DataExportLeavesOutAHalfDrawnRender(t *testing.T) {
+	relaxedGates(t)
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st := openMemStore(t)
+	seedDataMap(t, "de_dust2", "a")
+	seedDataRows(t, st, []string{"de_dust2"}, 2700)
+	writeFile(t, filepath.Join(data.MapRendersDir(), "de_dust2", "default", "0_0.webp"), "half")
+	zip := filepath.Join(t.TempDir(), "a.zip")
+	if _, err := exportCS2Data(st, zip); err != nil {
+		t.Fatal(err)
+	}
+	a, err := cs2data.Open(zip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	for _, f := range a.Manifest.Files {
+		if strings.HasPrefix(f.Path, "map-renders/") {
+			t.Errorf("a half-drawn render was exported: %s", f.Path)
+		}
+	}
+}

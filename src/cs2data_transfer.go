@@ -77,7 +77,11 @@ func exportCS2Data(st *store.Store, dest string) (exportSummary, error) {
 	var items []cs2data.Item
 	for _, m := range maps {
 		items = append(items, walkItems(filepath.Join(data.MapsDir(), m), "maps/"+m)...)
-		items = append(items, walkItems(filepath.Join(data.MapRendersDir(), m), "map-renders/"+m)...)
+		// A high-res render is carried only when it is complete (every section has its index, see
+		// mappack.RenderUpp); a half-drawn render is never exported.
+		if _, ok := mappack.RenderUpp(data.MapRendersDir(), m); ok {
+			items = append(items, walkItems(filepath.Join(data.MapRendersDir(), m), "map-renders/"+m)...)
+		}
 		for _, ext := range []string{".render", ".render.mats", ".doors"} {
 			local := filepath.Join(data.RenderGeometryDir(), m+ext)
 			if fi, err := os.Stat(local); err == nil && fi.Mode().IsRegular() {
