@@ -107,10 +107,13 @@ func (s *Scene) gather(v View) {
 		s.stampID = 1
 	}
 	s.setups = s.setups[:0]
-	x1 := v.X0 + float64(v.Col0+v.W)*v.Upp
-	yLow := v.Y1 - float64(v.Row0+v.H)*v.Upp
-	i0, i1 := cellRange(v.X0, x1, s.ox, s.nx)
-	j0, j1 := cellRange(yLow, v.Y1, s.oy, s.ny)
+	// the shown part, one px wider on every side so that rounding never drops a triangle at its edge
+	x0 := v.X0 + float64(v.Col0-1)*v.Upp
+	x1 := v.X0 + float64(v.Col0+v.W+1)*v.Upp
+	yHigh := v.Y1 - float64(v.Row0-1)*v.Upp
+	yLow := v.Y1 - float64(v.Row0+v.H+1)*v.Upp
+	i0, i1 := cellRange(x0, x1, s.ox, s.nx)
+	j0, j1 := cellRange(yLow, yHigh, s.oy, s.ny)
 	g := &s.geo
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
@@ -121,7 +124,7 @@ func (s *Scene) gather(v View) {
 				}
 				s.stamp[t] = s.stampID
 				lx, hx, ly, hy := bounds(g.Pos[9*int(t) : 9*int(t)+9])
-				if hx < v.X0 || lx > x1 || hy < yLow || ly > v.Y1 {
+				if hx < x0 || lx > x1 || hy < yLow || ly > yHigh {
 					continue
 				}
 				su, ok := s.setupFor(t, v)
