@@ -22,6 +22,10 @@ func TestLowMemoryWarningFollowsTheBudgetRule(t *testing.T) {
 	t.Cleanup(func() { xdg.DataHome = prevDataHome })
 
 	kvs := kvstore.New()
+	// a drawn detail draws the maps: the question is asked for it (the radar default copies them)
+	if err := kvs.Set(prefsMapTileDetailKey, "fhd"); err != nil {
+		t.Fatal(err)
+	}
 
 	if (&MapPackService{kvs: kvs}).LowMemoryWarning("") {
 		t.Error("a nil budget must never warn")
@@ -37,5 +41,12 @@ func TestLowMemoryWarningFollowsTheBudgetRule(t *testing.T) {
 	short.SetHeadroom(1 << 62) // far above any real free memory
 	if !(&MapPackService{kvs: kvs, budget: short}).LowMemoryWarning("") {
 		t.Error("free memory at or below headroom + reserve must warn when maps are among the work")
+	}
+	// the default detail copies the game's radar images: no heavy work, so no question
+	if err := kvs.Set(prefsMapTileDetailKey, "radar"); err != nil {
+		t.Fatal(err)
+	}
+	if (&MapPackService{kvs: kvs, budget: short}).LowMemoryWarning("") {
+		t.Error("the radar detail must not warn: its maps take no heavy growth")
 	}
 }

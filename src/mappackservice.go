@@ -386,6 +386,9 @@ func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
 		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 		cs2Dir = mappack.FindCS2(manual)
 	}
+	if !mappack.TileDetailDrawn(s.TileDetail()) {
+		return false // the game's radar images are copied, not drawn: no heavy work to ask about
+	}
 	on, off := savedMapDeltas(s.kvs)
 	if len(mapSelectionFor(cs2Dir, on, off).Selected) == 0 {
 		return false

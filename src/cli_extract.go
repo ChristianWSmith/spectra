@@ -54,14 +54,14 @@ func runExtract(cs2Dir string, maps []string, detail string) {
 	// a budget of the machine's size with the default headroom. A low-memory
 	// start prints the warning and goes on (no question on the command line).
 	b := budget.New(0)
-	if len(sel.Selected) > 0 && b.MemoryShort(mappack.HeavyKindMapDrawing) {
-		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
-	}
 	// The radar tiles are drawn at the -detail key, or else the stored setting (map_tile_detail).
 	if detail == "" {
 		detail = mapTileDetailHeadless()
 	}
 	detail = mappack.NormalizeTileDetail(detail)
+	if len(sel.Selected) > 0 && mappack.TileDetailDrawn(detail) && b.MemoryShort(mappack.HeavyKindMapDrawing) {
+		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
+	}
 	fmt.Printf("extract: map tiles drawn in %s\n", detail)
 	// The same steps the app runs (cs2extract.go), in the same order. Its
 	// progress goes to stderr (cliProgress).

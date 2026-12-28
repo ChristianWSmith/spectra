@@ -18,21 +18,35 @@ import (
 // smaller, the more detail, the longer the drawing and the more disk space. One setting serves every map.
 var tileDetails = map[string]float64{"fhd": 1.40, "qhd": 1.05, "uhd4k": 0.70, "uhd8k": 0.35}
 
-// TileDetailDefault is the detail of every map until the user chooses another.
-const TileDetailDefault = "fhd"
+// TileDetailRadar is the detail of the game's own radar image, upscaled (tileradar.go): no drawing, so
+// it has no units per px (TileDetailUpp is 0) and the tiles say so with their source (radartiles.RadarSource).
+const TileDetailRadar = "radar"
 
-// NormalizeTileDetail returns key when it names a detail, else TileDetailDefault (an unknown value reads
-// as the default, like an unknown export resolution does).
+// TileDetailDefault is the detail of every map until the user chooses another.
+const TileDetailDefault = TileDetailRadar
+
+// NormalizeTileDetail returns key when it names a detail (TileDetailRadar or a drawn one), else
+// TileDetailDefault (an unknown value reads as the default, like an unknown export resolution does).
 func NormalizeTileDetail(key string) string {
+	if key == TileDetailRadar {
+		return key
+	}
 	if _, ok := tileDetails[key]; ok {
 		return key
 	}
 	return TileDetailDefault
 }
 
-// TileDetailUpp is the game units per px of a detail key (unknown keys read as the default).
+// TileDetailUpp is the game units per px of a detail key: 0 for TileDetailRadar, which is not drawn (and
+// for the default, unknown keys). A detail with 0 units per px is the radar image.
 func TileDetailUpp(key string) float64 {
 	return tileDetails[NormalizeTileDetail(key)]
+}
+
+// TileDetailDrawn reports whether a detail key draws the map (a drawn detail), as opposed to the game's
+// radar image. Only a drawn map is heavy work: its memory grows while it is drawn.
+func TileDetailDrawn(key string) bool {
+	return TileDetailUpp(key) > 0
 }
 
 // tilesDirName is the tile folder of a pack: <map>/tiles/<section>/<level>/<x>_<y>.webp, and
@@ -63,9 +77,16 @@ type tileSource interface {
 	Close()
 }
 
-// openTileSource opens a map's tile source from the installed game. A variable so tests can run the
-// tile step without an install.
+// openTileSource opens a map's tile source from the installed game: the game's radar images when upp is 0
+// (TileDetailRadar), else the map drawn at upp. A variable so tests can run the tile step without an install.
 var openTileSource = func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
+	if upp <= 0 {
+		t, err := openImageTiles(ctx, cs2Dir, mapName)
+		if err != nil {
+			return nil, err
+		}
+		return t, nil
+	}
 	t, err := openRadarTiles(ctx, cs2Dir, mapName, upp)
 	if err != nil {
 		return nil, err
@@ -307,6 +328,8 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, upp float
 		return err
 	}
 	secs := src.Sections()
+	// The game's radar images have no planning: their step is the upscaling alone.
+	_, radar := src.(*imageTiles)
 	for i, sec := range secs {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -324,7 +347,7 @@ func writeMapTiles(ctx context.Context, src tileSource, mapDir string, upp float
 		}
 		// The first section's plan is decided: planning is over and drawing
 		// starts with its first block (the stage's first report below).
-		if i == 0 {
+		if i == 0 && !radar {
 			reportTileStage(ctx, MapStepPlanning, 1, 0, 0)
 		}
 		// The last section's growth ends at its first drawn block: the drawing

@@ -8,14 +8,14 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
-// TestMapTileDetailPrefReadsTheExportKeys pins the reader beside the other prefs: a stored export key
-// is the detail, and an unset, unknown or non-string value reads as the default (fhd).
+// TestMapTileDetailPrefReadsTheExportKeys pins the reader beside the other prefs: a stored key is the
+// detail, and an unset, unknown or non-string value reads as the default (radar, the game's own image).
 func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 	kvs := kvstore.New()
-	if got := mapTileDetailPref(kvs); got != "fhd" {
-		t.Errorf("unset = %q, want fhd", got)
+	if got := mapTileDetailPref(kvs); got != "radar" {
+		t.Errorf("unset = %q, want radar", got)
 	}
-	for _, key := range []string{"fhd", "qhd", "uhd4k", "uhd8k"} {
+	for _, key := range []string{"radar", "fhd", "qhd", "uhd4k", "uhd8k"} {
 		if err := kvs.Set(prefsMapTileDetailKey, key); err != nil {
 			t.Fatal(err)
 		}
@@ -27,8 +27,8 @@ func TestMapTileDetailPrefReadsTheExportKeys(t *testing.T) {
 		if err := kvs.Set(prefsMapTileDetailKey, junk); err != nil {
 			t.Fatal(err)
 		}
-		if got := mapTileDetailPref(kvs); got != "fhd" {
-			t.Errorf("stored %v reads %q, want fhd", junk, got)
+		if got := mapTileDetailPref(kvs); got != "radar" {
+			t.Errorf("stored %v reads %q, want radar", junk, got)
 		}
 	}
 }
