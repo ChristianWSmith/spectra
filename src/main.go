@@ -95,6 +95,8 @@ type cliOptions struct {
 	// maps is the -maps list for -extract: the maps this run extracts instead
 	// of the saved selection (comma-separated map names). Empty = saved.
 	maps string
+	// detail is the -detail detail key for the radar tiles of -extract (empty: the stored setting).
+	detail string
 	// skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag.
 	skipFirstRunPrompt bool
 }
@@ -108,6 +110,7 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing)")
 	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract and -import (default: auto-detect)")
+	fs.StringVar(&o.detail, "detail", "", "with -extract: the detail the map tiles are drawn in: fhd, qhd, uhd4k or uhd8k; default the stored setting (Settings > CS2 data)")
 	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
@@ -182,13 +185,13 @@ func main() {
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
 	if opts.doExtract {
-		runExtract(opts.cs2Dir, parseMapList(opts.maps))
+		runExtract(opts.cs2Dir, parseMapList(opts.maps), opts.detail)
 		return
 	}
 	if opts.importPath != "" {
 		if ok, _ := assetsReadyAtStart(); !ok {
 			fmt.Println("import: CS2 data missing, reading it first")
-			runExtract(opts.cs2Dir, nil)
+			runExtract(opts.cs2Dir, nil, "")
 		}
 		runImport(opts.importPath)
 		return

@@ -66,6 +66,7 @@ type assetRunItem struct {
 	// Map bookkeeping (not serialized): the parts the job runs, the part in
 	// progress and its fraction, and the weight of the finished parts.
 	parts     []string
+	tileUpp   float64 // the tiles' detail (game units per px) the part weights are read at; 0 = the default
 	curPart   string
 	curFrac   float64
 	completed float64
@@ -266,7 +267,7 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 	switch ev.Kind {
 	case mappack.MapEventQueued:
 		if r.byID[id] == nil {
-			r.add(&assetRunItem{ID: id, Kind: runKindMap, Name: ev.Map, State: runQueued, parts: ev.Parts})
+			r.add(&assetRunItem{ID: id, Kind: runKindMap, Name: ev.Map, State: runQueued, parts: ev.Parts, tileUpp: ev.TileUpp})
 			r.stateChanged = true
 		}
 	case mappack.MapEventStep:
@@ -280,11 +281,11 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 		it.State, it.Step = runRunning, ev.Step
 		if part := mappack.MapPartOf(ev.Step); part != it.curPart {
 			if it.curPart != "" {
-				it.completed += float64(mappack.MapPartWeight(it.curPart))
+				it.completed += float64(mappack.MapPartWeightAt(it.curPart, it.tileUpp))
 			}
 			it.curPart, it.curFrac = part, 0
 		}
-		if f := mapPartFraction(ev.Step, ev.Fraction); f > it.curFrac {
+		if f := mapPartFraction(ev.Step, ev.Fraction, it.tileUpp); f > it.curFrac {
 			it.curFrac = f
 		}
 		if ev.Total > 0 {
@@ -308,13 +309,16 @@ func (r *assetRun) mapEvent(ev mappack.MapEvent) {
 }
 
 // mapPartFraction is the fraction of a map part a step reports: the tile
-// plan is the first tenth of the tiles part, the drawing the rest.
-func mapPartFraction(step string, frac float64) float64 {
+// plan is the planning share of the tiles part at upp (mappack.TileWeights),
+// the drawing the rest.
+func mapPartFraction(step string, frac, upp float64) float64 {
+	plan, draw := mappack.TileWeights(upp)
+	share := float64(plan) / float64(plan+draw)
 	switch step {
 	case mappack.MapStepPlanning:
-		return 0.1 * frac
+		return share * frac
 	case mappack.MapStepDrawing:
-		return 0.1 + 0.9*frac
+		return share + (1-share)*frac
 	}
 	return 0
 }
@@ -324,12 +328,12 @@ func mapPartFraction(step string, frac float64) float64 {
 func (it *assetRunItem) mapFraction() float64 {
 	var total float64
 	for _, p := range it.parts {
-		total += float64(mappack.MapPartWeight(p))
+		total += float64(mappack.MapPartWeightAt(p, it.tileUpp))
 	}
 	if total <= 0 {
 		return it.Fraction
 	}
-	f := (it.completed + float64(mappack.MapPartWeight(it.curPart))*it.curFrac) / total
+	f := (it.completed + float64(mappack.MapPartWeightAt(it.curPart, it.tileUpp))*it.curFrac) / total
 	if f > 1 {
 		f = 1
 	}

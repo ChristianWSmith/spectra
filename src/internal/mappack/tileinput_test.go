@@ -8,7 +8,6 @@ package mappack
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -53,9 +52,6 @@ func (f *fakeTiles) Level(ctx context.Context, section string) (tileLevel, error
 type fakeLevel struct{}
 
 func (fakeLevel) WriteSet(ctx context.Context, dir string, upp float64, progress radartiles.Progress) (*radartiles.Index, error) {
-	if upp != tileUnitsPerPx {
-		return nil, fmt.Errorf("units per px %v, want %v", upp, tileUnitsPerPx)
-	}
 	if err := os.MkdirAll(filepath.Join(dir, "0"), 0o755); err != nil {
 		return nil, err
 	}
@@ -76,15 +72,18 @@ func (fakeLevel) WriteSet(ctx context.Context, dir string, upp float64, progress
 // TestMain gives every test of the package a tile source that draws one section without an install, so
 // the extraction tests that run the whole map job do not read the game. The tests that need another
 // source swap it themselves (withTileSource).
+// testTileUpp is the detail the tile tests draw at: the finest one, as the app default was before the setting.
+const testTileUpp = 0.35
+
 func TestMain(m *testing.M) {
-	openTileSource = func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+	openTileSource = func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &fakeTiles{secs: []string{"default"}}, nil
 	}
 	os.Exit(m.Run())
 }
 
 // withTileSource swaps the openTileSource seam for the test.
-func withTileSource(t *testing.T, open func(ctx context.Context, cs2Dir, mapName string) (tileSource, error)) {
+func withTileSource(t *testing.T, open func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error)) {
 	t.Helper()
 	orig := openTileSource
 	openTileSource = open
@@ -108,7 +107,7 @@ func TestWriteMapTilesFoldersPerSection(t *testing.T) {
 	mapDir := t.TempDir()
 	var seen []string
 	src := &fakeTiles{secs: []string{"default", "lower"}, seen: &seen}
-	if err := writeMapTiles(context.Background(), src, mapDir, nil); err != nil {
+	if err := writeMapTiles(context.Background(), src, mapDir, testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"default", "lower"}; !reflect.DeepEqual(seen, want) {
@@ -136,7 +135,7 @@ func TestWriteMapTilesReplacesOlderSet(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stale, "9_9.webp"), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeMapTiles(context.Background(), &fakeTiles{secs: []string{"default"}}, mapDir, nil); err != nil {
+	if err := writeMapTiles(context.Background(), &fakeTiles{secs: []string{"default"}}, mapDir, testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := listDirNames(t, filepath.Join(mapDir, "tiles")); !reflect.DeepEqual(got, []string{"default"}) {
@@ -148,7 +147,7 @@ func TestWriteMapTilesProgressMonotoneAndComplete(t *testing.T) {
 	mapDir := t.TempDir()
 	var fracs []float64
 	src := &fakeTiles{secs: []string{"default", "lower", "upper2"}}
-	err := writeMapTiles(context.Background(), src, mapDir, func(f float64) { fracs = append(fracs, f) })
+	err := writeMapTiles(context.Background(), src, mapDir, testTileUpp, func(f float64) { fracs = append(fracs, f) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,10 +169,10 @@ func TestExtractMapTilesFailureLeavesUsablePack(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mapDir, packRadarPNG), []byte("png"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &fakeTiles{secs: []string{"default", "lower"}, failAt: "lower"}, nil
 	})
-	note := extractMapTiles(context.Background(), "unused", "de_test", mapDir, nil)
+	note := extractMapTiles(context.Background(), "unused", "de_test", mapDir, testTileUpp, nil)
 	if note == "" {
 		t.Fatal("a failed level gave no note")
 	}
@@ -187,10 +186,10 @@ func TestExtractMapTilesFailureLeavesUsablePack(t *testing.T) {
 		t.Error("a map marked without tiles is not complete: it would be asked for again on every start")
 	}
 	// A later run that succeeds replaces the mark with the set.
-	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &fakeTiles{secs: []string{"default", "lower"}}, nil
 	})
-	if note := extractMapTiles(context.Background(), "unused", "de_test", mapDir, nil); note != "" {
+	if note := extractMapTiles(context.Background(), "unused", "de_test", mapDir, testTileUpp, nil); note != "" {
 		t.Fatalf("successful run note = %q", note)
 	}
 	if _, err := os.Stat(filepath.Join(mapDir, tilesUnavailableFile)); !os.IsNotExist(err) {
@@ -276,7 +275,7 @@ func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 		"resource/overviews/de_mirage.txt":                        overview("de_mirage"),
 	})
 
-	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		if mapName == "de_mirage" {
 			return &fakeTiles{secs: []string{"default"}, failAt: "default"}, nil
 		}
@@ -349,10 +348,10 @@ func TestExtractMapTilesCancelLeavesNoMark(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var seen []string
-	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string) (tileSource, error) {
+	withTileSource(t, func(ctx context.Context, cs2Dir, mapName string, upp float64) (tileSource, error) {
 		return &cancellingTiles{fakeTiles: fakeTiles{secs: []string{"default", "lower"}, seen: &seen}, cancel: cancel, after: "default"}, nil
 	})
-	note := extractMapTiles(ctx, "unused", "de_test", mapDir, nil)
+	note := extractMapTiles(ctx, "unused", "de_test", mapDir, testTileUpp, nil)
 	if note == "" {
 		t.Fatal("a cancelled step gave no note")
 	}

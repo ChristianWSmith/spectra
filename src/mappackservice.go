@@ -449,11 +449,12 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 			s.imports.WaitIdle()
 		}
 		run.endWait()
-		steps := s.extractSteps
-		if steps == nil {
-			steps = runCS2Extraction
+		sel := mapSelectionFor(cs2Dir, on, off)
+		if steps := s.extractSteps; steps != nil {
+			rep = steps(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
+		} else {
+			rep = runCS2Extraction(cs2Dir, sel, progressWithRun, s.budget, s.st, s.swap, run.mapEvent, mappack.WithTileDetail(mapTileDetailPref(s.kvs)))
 		}
-		rep = steps(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, s.swap, run.mapEvent)
 		// The report settles the rows the progress payloads cannot: a step that
 		// failed, a step that ran clean, and a failed install.
 		stepByName := make(map[string]extractStep, len(rep.Steps))
@@ -521,6 +522,19 @@ func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
 // SetMapsSelected records whether each named map is selected for future reads.
 // It saves at once and changes no data: the next read (ExtractAll or the CLI)
 // applies it. Turning a map off keeps its extracted data.
+// TileDetail is the detail the map tiles are drawn in (a key of the export resolutions) — the stored
+// choice, read with mapTileDetailPref.
+func (s *MapPackService) TileDetail() string {
+	return mapTileDetailPref(s.kvs)
+}
+
+// SetTileDetail stores the detail the map tiles are drawn in. It starts no work and changes no
+// map's completeness: the maps drawn in another detail are redrawn by Redraw maps, which the dialog
+// offers (mappack.TileDetailUpp names the detail). An unknown key is stored as the default.
+func (s *MapPackService) SetTileDetail(key string) error {
+	return s.kvs.Set(prefsMapTileDetailKey, mappack.NormalizeTileDetail(key))
+}
+
 func (s *MapPackService) SetMapsSelected(cs2Dir string, names []string, selected bool) error {
 	return setMapsSelected(s.resolveCS2Dir(cs2Dir), names, selected, s.kvs)
 }

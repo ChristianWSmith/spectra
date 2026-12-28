@@ -134,7 +134,7 @@ func (r extractReport) Failed(name string) bool {
 // applied to the database in one transaction. A run with any failed step, or
 // a failed promote, writes nothing to the database and leaves the previous
 // data untouched.
-func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent)) extractReport {
+func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, swap sync.Locker, events func(mappack.MapEvent), opts ...mappack.ExtractOption) extractReport {
 	defer tuneExtractionGC()()
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
@@ -153,7 +153,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	defer run.end()
 	batch := &extractBatch{}
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
-		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch, events)
+		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch, events, opts...)
 	rep.Steps = append(rep.Steps,
 		packs,
 		render,
@@ -296,18 +296,20 @@ type mapSelection struct {
 // Each extracted map's record is collected into batch (applied to the database
 // only after promote). It returns the two report rows: map packs, then render
 // geometry (the geometry row's Errors are the per-map geometry failures).
-func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress, part func(done, total int), b *budget.Budget, batch *extractBatch, events func(mappack.MapEvent)) (packs, render extractStep) {
+func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress, part func(done, total int), b *budget.Budget, batch *extractBatch, events func(mappack.MapEvent), opts ...mappack.ExtractOption) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
-	maps, geo, errs, err := extractMapPacks(cs2Dir, d.Maps,
+	options := append([]mappack.ExtractOption{
 		mappack.WithProgress(progress),
 		mappack.WithPartProgress(part),
 		mappack.WithBudget(b),
 		mappack.WithRenderGeometry(d.Render),
 		mappack.WithRememberedMaps(remembered),
 		mappack.WithMapSet(sel.Selected),
-		mappack.WithMapEvents(events))
+		mappack.WithMapEvents(events),
+	}, opts...)
+	maps, geo, errs, err := extractMapPacks(cs2Dir, d.Maps, options...)
 	var notes []string
 	dropPartialPoolOutput(d, append(append([]string{}, errs...), geo.Errors...), sel.Pool)
 	if err != nil {

@@ -21,7 +21,7 @@ func TestLastSectionGrowthReportsAtItsFirstBlock(t *testing.T) {
 		}
 	}), func() { events = append(events, "planned-last") })
 	src := &fakeTiles{secs: []string{"default", "lower"}}
-	if err := writeMapTiles(ctx, src, t.TempDir(), nil); err != nil {
+	if err := writeMapTiles(ctx, src, t.TempDir(), testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	// fakeLevel reports three drawing blocks per section.
@@ -42,7 +42,7 @@ func TestTileFailureNeverReportsGrowth(t *testing.T) {
 	reported := false
 	ctx := withLastGrown(context.Background(), func() { reported = true })
 	src := &fakeTiles{secs: []string{"default", "lower"}, failAt: "lower"}
-	if err := writeMapTiles(ctx, src, t.TempDir(), nil); err == nil {
+	if err := writeMapTiles(ctx, src, t.TempDir(), testTileUpp, nil); err == nil {
 		t.Fatal("a failed section must fail the tiles")
 	}
 	if reported {
@@ -97,7 +97,7 @@ func (noBlockTiles) Level(ctx context.Context, section string) (tileLevel, error
 func TestSectionWithoutBlocksReportsAfterItsWriteSet(t *testing.T) {
 	reports := 0
 	ctx := withLastGrown(context.Background(), func() { reports++ })
-	if err := writeMapTiles(ctx, noBlockTiles{}, t.TempDir(), nil); err != nil {
+	if err := writeMapTiles(ctx, noBlockTiles{}, t.TempDir(), testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	if reports != 1 {

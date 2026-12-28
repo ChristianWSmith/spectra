@@ -8,6 +8,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
 // Preference keys stored in the app's kvstore (a JSON file under the OS
@@ -30,8 +31,13 @@ const (
 	// disk) does not hold, and the maps turned off that it does. Both are
 	// string lists; a map at its default state has no entry. Written through
 	// MapPackService.SetMapSelected, read at every extraction (mapselection.go).
-	prefsMapsOnKey  = "mappack_maps_on"
-	prefsMapsOffKey = "mappack_maps_off"
+	prefsMapsOnKey = "mappack_maps_on"
+
+	// prefsMapTileDetailKey is the detail the radar tiles of every map are drawn in: one of the export
+	// resolution keys (fhd, qhd, uhd4k, uhd8k). Written by MapPackService.SetTileDetail; read by
+	// mapTileDetailPref. Unset or unknown reads as mappack.TileDetailDefault.
+	prefsMapTileDetailKey = "map_tile_detail"
+	prefsMapsOffKey       = "mappack_maps_off"
 
 	// The knife/warmup display pref (show knife + warmup rounds in the
 	// round lists) is RETIRED: the extractor discards knife/warmup
@@ -221,6 +227,26 @@ func parallelWorkPref(kvs *kvstore.KVStoreService) int {
 		return budget.MachineTokens()
 	}
 	return clampParallelWork(n)
+}
+
+// mapTileDetailPref reads the map_tile_detail pref as a detail key (mappack.NormalizeTileDetail): an
+// unset, unknown or non-string value is the default. The kvstore is internally locked.
+func mapTileDetailPref(kvs *kvstore.KVStoreService) string {
+	if kvs == nil {
+		return mappack.TileDetailDefault
+	}
+	key, _ := kvs.Get(prefsMapTileDetailKey).(string)
+	return mappack.NormalizeTileDetail(key)
+}
+
+// mapTileDetailHeadless is mapTileDetailPref for the command line, which has no running kvstore: the
+// prefs file read on its own (an unreadable file reads as the default).
+func mapTileDetailHeadless() string {
+	kvs := kvstore.NewWithConfig(&kvstore.Config{Filename: prefsFilename()})
+	if err := kvs.Load(); err != nil {
+		return mappack.TileDetailDefault
+	}
+	return mapTileDetailPref(kvs)
 }
 
 // memoryHeadroomMaxMB is the ceiling on the "memory headroom" control:
