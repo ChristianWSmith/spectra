@@ -494,3 +494,33 @@ func TestReadAndExportNeverOverlapUnderSimultaneousStarts(t *testing.T) {
 		t.Fatalf("the test ran no work: reads=%d exports=%d", reads.Load(), exports.Load())
 	}
 }
+
+// TestCallAnswerCarriesTheFinalRun pins the answer the page settles its rows from: a read's answer
+// (ExtractAll, failed steps included) and a redraw's carry the run after it ended, inactive, with
+// every row ended (done, failed or skipped, never queued or running).
+func TestCallAnswerCarriesTheFinalRun(t *testing.T) {
+	check := func(name string, run *assetRunSnapshot) {
+		t.Helper()
+		if run == nil {
+			t.Fatalf("%s: the answer has no run", name)
+		}
+		if run.Active {
+			t.Errorf("%s: the final run reads active", name)
+		}
+		for _, it := range run.Items {
+			if it.State == runQueued || it.State == runRunning {
+				t.Errorf("%s: row %s is still %s", name, it.ID, it.State)
+			}
+		}
+	}
+	s := &MapPackService{extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, sync.Locker, func(mappack.MapEvent)) extractReport {
+		return extractReport{Steps: []extractStep{{Name: stepNameIcons, Errors: []string{"icons: boom"}}}, PromoteError: "promote failed"}
+	}}
+	out := s.extractAll("", nil)
+	check("extract", out.Run)
+
+	r := newMapsAssetRun(nil)
+	queueMap(r, "de_dust2", mappack.MapPartTiles)
+	r.finish()
+	check("redraw", r.finalSnapshot())
+}

@@ -51,7 +51,7 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 		return ExtractAllOutcome{Error: errRedrawNoInstall}
 	}
 	maps := s.MapsToRedraw()
-	run, refusal := s.beginRun(s.app)
+	run, refusal := s.beginRunKind(s.app, true)
 	if run == nil {
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
@@ -72,7 +72,7 @@ func (s *MapPackService) RedrawMaps(cs2Dir string) ExtractAllOutcome {
 			}))
 		run.family(assetFamilyMapPacks, assetStageExtract, n, n)
 	}()
-	out := ExtractAllOutcome{CS2Dir: cs2Dir}
+	out := ExtractAllOutcome{CS2Dir: cs2Dir, Run: run.finalSnapshot()}
 	if len(failed) > 0 {
 		out.Error = redrawFailureText(failed)
 	}

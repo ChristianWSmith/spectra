@@ -70,6 +70,9 @@ const ACTIONS = [
   // The CS2 run state (in memory, not the database): the getter a view reads
   // once when it opens mid-run, then the spectra:asset-run events. Uncached on purpose.
   'onAssetRun',
+  // The poll of the same getter while a run is active (services.js runPoller): it is the backup for
+  // events Wails queues at idle priority. Uncached on purpose.
+  'runPoller',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of
