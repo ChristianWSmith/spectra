@@ -1422,7 +1422,13 @@ Canonical homes (extend these, don't fork them):
   database that outlives a run or leaves the machine has a version key at
   its baseline 1, and its reader checks it. A missing version reads as 1,
   so no local data is wiped for it; any other number is refused with a
-  plain sentence, never misread and never deleted. Until 1.0 there are no
+  plain sentence, never misread and never deleted. The versioned formats:
+  the library (`PRAGMA user_version`, `store.LibraryVersion`), the plugin
+  manifest (`formatVersion`, `plugin.ManifestFormatVersion`), a component's
+  `apiVersion` (`plugin.ComponentAPIVersion`, mirrored in
+  `componentruntime/apiversion.js`), the replay sidecar (`formatVersion` in
+  meta.json, `sidecar.FormatVersion`) and the tile index (`version`,
+  `radartiles.IndexVersion`). Until 1.0 there are no
   migrations, no "reprocess on version mismatch" branches and no
   version-history comments. Every contract (the
   DB schema, the sidecar streams, map-pack meta) is
