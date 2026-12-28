@@ -1426,7 +1426,7 @@ Canonical homes (extend these, don't fork them):
   the library (`PRAGMA user_version`, `store.LibraryVersion`), the plugin
   manifest (`formatVersion`, `plugin.ManifestFormatVersion`), a component's
   `apiVersion` (`plugin.ComponentAPIVersion`, mirrored in
-  `componentruntime/apiversion.js`), the replay sidecar (`formatVersion` in
+  `componentruntime/readapi.js`), the replay sidecar (`formatVersion` in
   meta.json, `sidecar.FormatVersion`) and the tile index (`version`,
   `radartiles.IndexVersion`). Until 1.0 there are no
   migrations, no "reprocess on version mismatch" branches and no

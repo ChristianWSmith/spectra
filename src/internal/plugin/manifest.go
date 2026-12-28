@@ -96,7 +96,7 @@ type ReportTemplate struct {
 // Manifest is the spectra-plugin.json contract.
 // ComponentAPIVersion is the version of the functions Spectra offers to
 // component code (the spectra prop's read API). It is 1 at the baseline and
-// the frontend's COMPONENT_API_VERSION (componentruntime/apiversion.js)
+// the frontend's COMPONENT_API_VERSION (componentruntime/readapi.js)
 // must equal it (a test pins that). Raise it only AFTER the first release,
 // and both sides together. A component without "apiVersion" reads as 1;
 // any other number is refused at install, naming the component.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COMPONENT_API_VERSION } from './apiversion.js';
+import { COMPONENT_API_VERSION } from './readapi.js';
 
 // The Go side's constant (plugin.ComponentAPIVersion) must match this one:
 // a plugin component's "apiVersion" is checked against both.
