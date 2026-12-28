@@ -55,9 +55,9 @@ func TestTileFailureNeverReportsGrowth(t *testing.T) {
 // growing slot, so a waiting map job starts while the reporter still holds its token.
 func TestDoneGrowingUnblocksNextHeavyJob(t *testing.T) {
 	b := budget.New(4)
-	first := b.AcquireHeavy(HeavyKindMapDrawing)
+	first := b.AcquireHeavyNamed(HeavyKindMapDrawing, "")
 	next := make(chan *budget.Heavy, 1)
-	go func() { next <- b.AcquireHeavy(HeavyKindMapDrawing) }()
+	go func() { next <- b.AcquireHeavyNamed(HeavyKindMapDrawing, "") }()
 	select {
 	case <-next:
 		t.Fatal("a second map job started before the first reported growth")

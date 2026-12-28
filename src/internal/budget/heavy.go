@@ -50,24 +50,16 @@ type Heavy struct {
 	released    bool // the token is back
 }
 
-// AcquireHeavy is AcquireHeavyWait without a cancel path.
-func (b *Budget) AcquireHeavy(kind string) *Heavy {
-	return b.AcquireHeavyWait(kind, nil)
-}
-
-// AcquireHeavyNamed is AcquireHeavy for a named job: name (the map) is
-// what the running set reports (SetHeavyNotify) while the job holds its token.
+// AcquireHeavyNamed blocks until a heavy job of kind may start (see the
+// file comment) and returns its Heavy; name (the map) is what the running
+// set reports (SetHeavyNotify) while the job holds its token.
 func (b *Budget) AcquireHeavyNamed(kind, name string) *Heavy {
 	return b.acquireHeavy(kind, name, nil)
 }
 
-// AcquireHeavyWait blocks until a heavy job of kind may start (see the
+// acquireHeavy blocks until a heavy job of kind may start (see the
 // file comment) and returns its Heavy, or nil if done fires first (no
 // token is taken). nil Budget returns nil (unbudgeted).
-func (b *Budget) AcquireHeavyWait(kind string, done <-chan struct{}) *Heavy {
-	return b.acquireHeavy(kind, "", done)
-}
-
 func (b *Budget) acquireHeavy(kind, name string, done <-chan struct{}) *Heavy {
 	if b == nil {
 		return nil
@@ -303,16 +295,6 @@ func (b *Budget) SetHeavyNotify(fn func(names []string)) {
 	b.heavyNotify = fn
 	b.mu.Unlock()
 	b.deliverHeavy()
-}
-
-// RunningHeavy reports the names of the heavy jobs holding a token now, sorted.
-func (b *Budget) RunningHeavy() []string {
-	if b == nil {
-		return nil
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.runningHeavyLocked()
 }
 
 func (b *Budget) runningHeavyLocked() []string {

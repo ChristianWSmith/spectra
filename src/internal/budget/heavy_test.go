@@ -25,10 +25,10 @@ func heavyStarted(ch <-chan *Heavy, d time.Duration) (*Heavy, bool) {
 	}
 }
 
-// startHeavy runs AcquireHeavy in a goroutine and returns its result channel.
+// startHeavy runs AcquireHeavyNamed in a goroutine and returns its result channel.
 func startHeavy(b *Budget, kind string) <-chan *Heavy {
 	ch := make(chan *Heavy, 1)
-	go func() { ch <- b.AcquireHeavy(kind) }()
+	go func() { ch <- b.AcquireHeavyNamed(kind, "") }()
 	return ch
 }
 
@@ -53,7 +53,7 @@ func TestHeavyOnlyOneGrowsAtATime(t *testing.T) {
 	var mem fakeMem
 	mem.install(b)
 
-	h1 := b.AcquireHeavy("map")
+	h1 := b.AcquireHeavyNamed("map", "")
 	if h1 == nil {
 		t.Fatal("the lone heavy job must be granted")
 	}
@@ -90,7 +90,7 @@ func TestHeavyReleaseWithoutReportClears(t *testing.T) {
 	var mem fakeMem
 	mem.install(b)
 
-	h1 := b.AcquireHeavy("map")
+	h1 := b.AcquireHeavyNamed("map", "")
 	ch2 := startHeavy(b, "map")
 	waitForParkers(t, b, 1, "second heavy job")
 	h1.Release()
@@ -113,14 +113,14 @@ func TestHeavyPanicReleasesTokenAndGrowth(t *testing.T) {
 
 	func() {
 		defer func() { _ = recover() }()
-		h := b.AcquireHeavy("map")
+		h := b.AcquireHeavyNamed("map", "")
 		defer h.Release()
 		panic("boom")
 	}()
 	if got := b.heldTokens(); got != 0 {
 		t.Fatalf("held after the panic = %d, want 0", got)
 	}
-	h2 := b.AcquireHeavy("map")
+	h2 := b.AcquireHeavyNamed("map", "")
 	if h2 == nil {
 		t.Fatal("the next heavy job must start after the panic")
 	}
@@ -146,7 +146,7 @@ func TestHeavyFirstJobReserveAndLargestGrowth(t *testing.T) {
 	b.mu.Unlock()
 
 	ram.v.Store(100 << 30)
-	h := b.AcquireHeavy("map")
+	h := b.AcquireHeavyNamed("map", "")
 	mem.v.Store(1000 + 500) // the peak of the first job
 	h.DoneGrowing()
 	b.mu.Lock()
@@ -157,7 +157,7 @@ func TestHeavyFirstJobReserveAndLargestGrowth(t *testing.T) {
 	h.Release()
 
 	mem.v.Store(1000)
-	h = b.AcquireHeavy("map")
+	h = b.AcquireHeavyNamed("map", "")
 	mem.v.Store(1000 + 100) // a smaller growth
 	h.DoneGrowing()
 	h.Release()
@@ -200,7 +200,7 @@ func TestHeavyMemoryBlockedWaitsAndCounts(t *testing.T) {
 	var mem fakeMem
 	mem.install(b)
 
-	h1 := b.AcquireHeavy("a") // "a" is measured below: reserve 0
+	h1 := b.AcquireHeavyNamed("a", "") // "a" is measured below: reserve 0
 	h1.DoneGrowing()
 	ram.v.Store(DefaultHeadroom + FirstJobReserve/2) // above headroom, under the first-job reserve of "b"
 	ch2 := startHeavy(b, "b")
@@ -231,10 +231,10 @@ func TestHeavyCancelWhileQueued(t *testing.T) {
 	var mem fakeMem
 	mem.install(b)
 
-	h1 := b.AcquireHeavy("map")
+	h1 := b.AcquireHeavyNamed("map", "")
 	done := make(chan struct{})
 	res := make(chan *Heavy, 1)
-	go func() { res <- b.AcquireHeavyWait("map", done) }()
+	go func() { res <- b.acquireHeavy("map", "", done) }()
 	waitForParkers(t, b, 1, "cancellable heavy job")
 	close(done)
 	if h, ok := heavyStarted(res, arriveTimeout); !ok || h != nil {
@@ -260,7 +260,7 @@ func TestHeavySizeAndHeadroomWhileQueued(t *testing.T) {
 	var mem fakeMem
 	mem.install(b)
 
-	h1 := b.AcquireHeavy("map")
+	h1 := b.AcquireHeavyNamed("map", "")
 	ch2 := startHeavy(b, "map")
 	waitForParkers(t, b, 1, "queued heavy job")
 	b.SetSize(2)
@@ -281,7 +281,7 @@ func TestHeavySizeAndHeadroomWhileQueued(t *testing.T) {
 // TestHeavyNilIsUnbudgeted: a nil budget and a nil heavy are no-ops.
 func TestHeavyNilIsUnbudgeted(t *testing.T) {
 	var b *Budget
-	h := b.AcquireHeavy("map")
+	h := b.AcquireHeavyNamed("map", "")
 	if h != nil {
 		t.Fatal("a nil budget must return a nil heavy")
 	}
@@ -303,7 +303,7 @@ func TestHeavySamplerTracksPeakAndEnds(t *testing.T) {
 	mem.install(b)
 
 	mem.v.Store(100)
-	h := b.AcquireHeavy("map")
+	h := b.AcquireHeavyNamed("map", "")
 	mem.v.Store(300)
 	b.mu.Lock()
 	h.recordLocked(300)
@@ -339,7 +339,7 @@ func TestHeavyManyGoroutinesOneGrowing(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			h := b.AcquireHeavy("map")
+			h := b.AcquireHeavyNamed("map", "")
 			cur := growing.Add(1)
 			for {
 				m := maxGrowing.Load()
