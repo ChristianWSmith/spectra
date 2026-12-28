@@ -64,10 +64,15 @@ export function drawSurfaceTiles(ctx, set, params) {
   return drawTiles(ctx, set, view);
 }
 
-// settleSurfaceTiles resolves once the tiles of params' view are ready (or failed). The
-// Save path awaits it, so the saved picture is the sharp one, not a coarser fallback.
-export function settleSurfaceTiles(set, params) {
-  return neededReady(set, tileView(params));
+// settleSurfaceTiles resolves once the tiles of params' view are ready (or failed), and
+// once paint() has drawn the canvas with them. The Save path awaits it, so the saved
+// picture is the sharp one. paint is the view's synchronous draw: a repaint is scheduled
+// (rAF) and would land after the Save, and onTilesChanged is itself deferred, so the
+// settle draws now.
+export function settleSurfaceTiles(set, params, paint) {
+  return neededReady(set, tileView(params)).then(() => {
+    if (paint) paint();
+  });
 }
 
 // loadSurfaceTiles resolves the tile set of base/section once it has answered and the

@@ -280,7 +280,7 @@
   });
   const settleTiles = () =>
     tiles && isCurrentSet(tiles)
-      ? settleSurfaceTiles(tiles, tileParams(pz, shownW, shownH))
+      ? settleSurfaceTiles(tiles, tileParams(pz, shownW, shownH), draw)
       : Promise.resolve();
 
   $effect(() => {

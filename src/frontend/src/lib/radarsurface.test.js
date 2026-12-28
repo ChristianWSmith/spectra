@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  loadTileSet,
   invalidateTiles,
   setTileImageLoader,
   setTileCacheBytes,
@@ -17,6 +18,7 @@ import {
   tileView,
   drawSurfaceTiles,
   loadSurfaceTiles,
+  settleSurfaceTiles,
 } from './components/radarsurface.js';
 
 const realFetch = globalThis.fetch;
@@ -182,4 +184,28 @@ test('a set from before invalidateTiles draws nothing', async () => {
 test.after(() => {
   globalThis.fetch = realFetch;
   reset();
+});
+
+// The Save settle: the paint runs after the late tile decoded, so the saved picture has it.
+test('settleSurfaceTiles resolves only after a paint with the late tile', async () => {
+  reset();
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  const held = new Map();
+  setTileImageLoader((url) => new Promise((res) => held.set(url, () => res({ url, width: TILE, height: TILE }))));
+  const set = await loadTileSet(BASE, 'default');
+  const drawn = [];
+  const ctx = { calls: [], drawImage(img) { this.calls.push(img.url); } };
+  let settled = false;
+  const done = settleSurfaceTiles(set, params(), () => {
+    drawn.push(drawSurfaceTiles(ctx, set, params()));
+  }).then(() => {
+    settled = true;
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(settled, false);
+  held.get(`${BASE}/tiles/default/3/0_0.webp`)();
+  await done;
+  assert.equal(drawn.length, 1, 'one paint, after the tile decoded');
+  assert.deepEqual(ctx.calls, [`${BASE}/tiles/default/3/0_0.webp`], 'the paint draws the sharp tile');
+  globalThis.fetch = realFetch;
 });

@@ -122,7 +122,7 @@
     return () => onCanvas(null);
   });
   const settleTiles = () =>
-    tiles && isCurrentSet(tiles) ? settleSurfaceTiles(tiles, tileParams(pz)) : Promise.resolve();
+    tiles && isCurrentSet(tiles) ? settleSurfaceTiles(tiles, tileParams(pz), draw) : Promise.resolve();
 
   const xf = $derived(pack && pack.transform ? pack.transform : null);
   // The pack's radar panels (makeTransform's ONE pack→layers reader):
