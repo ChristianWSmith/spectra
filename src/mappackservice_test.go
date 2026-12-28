@@ -11,6 +11,10 @@ import (
 
 	"github.com/adrg/xdg"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
+
+	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // TestMapPackStatusCarriesNoPromptState pins the launch-prompt contract on
@@ -264,5 +268,33 @@ func TestFailedExtractionAnnouncesNothing(t *testing.T) {
 	s.extractAll("", nil)
 	if len(names) != 0 {
 		t.Fatalf("a run that applied nothing announced: %v", names)
+	}
+}
+
+// TestPanickingExtractionStepUnlocksTheRun pins the unlock: a step that panics
+// must still clear the run in progress and close it, so AssetRun reads nil and
+// the dialog is no longer locked. The panic itself is passed on (the frontend's
+// ExtractAll call rejects and shows the error).
+func TestPanickingExtractionStepUnlocksTheRun(t *testing.T) {
+	var s *MapPackService
+	s = &MapPackService{extractSteps: func(string, mapSelection, func(string, string, int, int), *budget.Budget, *store.Store, func(mappack.MapEvent)) extractReport {
+		if s.AssetRun() == nil {
+			t.Error("the run is not visible while its step runs")
+		}
+		panic("step seam")
+	}}
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("the panic was swallowed; the frontend would show no error")
+			}
+		}()
+		s.extractAll("", nil)
+	}()
+	if got := s.AssetRun(); got != nil {
+		t.Fatalf("AssetRun after a panicking step = %+v, want nil (the run must unlock)", got)
+	}
+	if s.run != nil {
+		t.Fatal("the run pointer is still set after a panicking step")
 	}
 }

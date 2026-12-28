@@ -151,6 +151,9 @@ type MapPackService struct {
 	// runs. runMu guards it: the getter reads it from the frontend's calls.
 	runMu sync.Mutex
 	run   *assetRun
+	// extractSteps runs the staged extraction (runCS2Extraction); nil = the
+	// real one. The test seam for a step that panics or returns early.
+	extractSteps func(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store, events func(mappack.MapEvent)) extractReport
 }
 
 // setRun sets (or with nil, clears) the run in progress.
@@ -158,6 +161,13 @@ func (s *MapPackService) setRun(r *assetRun) {
 	s.runMu.Lock()
 	s.run = r
 	s.runMu.Unlock()
+}
+
+// endRun clears the run in progress and closes it. extractAll defers it, so
+// the dialog unlocks however the run ends, a panic included.
+func (s *MapPackService) endRun(r *assetRun) {
+	s.setRun(nil)
+	r.finish()
 }
 
 // AssetRun returns the extraction run in progress as a snapshot (the rows
@@ -338,20 +348,29 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		progress(family, stage, done, total)
 	}
 	on, off := savedMapDeltas(s.kvs)
-	rep := runCS2Extraction(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, run.mapEvent)
-	// The report settles the rows the progress payloads cannot: a step that
-	// failed, a step that ran clean, and a failed install.
-	steps := make(map[string]extractStep, len(rep.Steps))
-	for _, st := range rep.Steps {
-		steps[st.Name] = st
-	}
-	promoteErr := rep.PromoteError
-	if promoteErr == "" {
-		promoteErr = rep.DBError
-	}
-	run.settle(steps, promoteErr)
-	s.setRun(nil)
-	run.finish()
+	var rep extractReport
+	// The run is closed by the defer, so a step that panics or returns early
+	// still clears the run state and unlocks the dialog. A panic is passed
+	// on: the frontend's ExtractAll call rejects and shows the error.
+	func() {
+		defer s.endRun(run)
+		steps := s.extractSteps
+		if steps == nil {
+			steps = runCS2Extraction
+		}
+		rep = steps(cs2Dir, mapSelectionFor(cs2Dir, on, off), progressWithRun, s.budget, s.st, run.mapEvent)
+		// The report settles the rows the progress payloads cannot: a step that
+		// failed, a step that ran clean, and a failed install.
+		stepByName := make(map[string]extractStep, len(rep.Steps))
+		for _, st := range rep.Steps {
+			stepByName[st.Name] = st
+		}
+		promoteErr := rep.PromoteError
+		if promoteErr == "" {
+			promoteErr = rep.DBError
+		}
+		run.settle(stepByName, promoteErr)
+	}()
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}
