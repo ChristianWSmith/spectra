@@ -181,7 +181,8 @@ function buildSet(base, section, doc, gen) {
     levels,
     have,
     gen, // the generation it was read under: a stale set has no effect (see invalidateTiles)
-    pinned: new Map(), // holder -> tile URLs that holder's last drawTiles (or neededReady) used
+    pinned: new Map(), // holder -> draw entries that holder's last drawTiles (or neededReady) used
+    subs: new Map(), // holder -> (tile url -> stand-in) for an exact frame's failed tiles (exactTilesReady)
   };
   for (let l = Math.max(0, levels - 2); l < levels; l++) {
     for (const key of have[l]) startTile(set, l, key, true);
@@ -392,6 +393,7 @@ function remember(set, view, used) {
 function drawExact(ctx, set, g, view) {
   const used = [];
   let drew = false;
+  const subs = set.subs.get(holderOf(view));
   for (const t of visibleTiles(set, g)) {
     const url = tileURL(set, g.level, t.key);
     used.push({ url, level: g.level, kx: t.tx, ky: t.ty });
@@ -403,6 +405,14 @@ function drawExact(ctx, set, g, view) {
       continue;
     }
     startTile(set, g.level, t.key, false);
+    // A tile that failed for good (exactTilesReady) draws its stand-in, if one decoded.
+    const pick = subs && subs.get(url);
+    const e = pick && decoded.get(pick.url);
+    if (e) {
+      drawPiece(ctx, g, e, pick.sx, pick.sy, pick.sw, pick.sh, t.dx0, t.dx1, t.dy0, t.dy1);
+      used.push(pick);
+      drew = true;
+    }
   }
   remember(set, view, used);
   return drew;
@@ -562,6 +572,72 @@ export function neededReady(set, view) {
   return Promise.all(tiles.map((t) => startTile(set, g.level, t.key, false))).then(hand, hand);
 }
 
+// exactTilesReady(set, view, opts): the wait of a video export frame. It decodes the view's
+// visible tiles like neededReady, but a tile that failed is tried again (opts.retries, default
+// 2, each after a pause of opts.pauseMs, default 250). A tile that still fails takes the nearest
+// coarser tile that decodes: that tile is awaited too, and drawTiles (view.exact) draws its
+// sub-rect for the holder, so the frame is the same on every run. Resolves to the number of
+// tiles that failed for good (their areas show the stand-in, or stay empty when no coarser
+// tile decodes). Tiles that load are unchanged.
+export async function exactTilesReady(set, view, opts = {}) {
+  if (!set || set.gen !== generation) return 0;
+  const g = geometry(set, view);
+  if (!g) return 0;
+  const retries = opts.retries ?? 2;
+  const pauseMs = opts.pauseMs ?? 250;
+  const holder = holderOf(view);
+  const tiles = visibleTiles(set, g);
+  const urls = tiles.map((t) => ({ url: tileURL(set, g.level, t.key), level: g.level, kx: t.tx, ky: t.ty }));
+  pinEntries(urls);
+  const extra = [];
+  try {
+    await Promise.all(tiles.map((t) => startTile(set, g.level, t.key, false)));
+    let bad = tiles.filter((t) => failed.has(tileURL(set, g.level, t.key)));
+    for (let r = 0; r < retries && bad.length > 0; r++) {
+      await new Promise((res) => setTimeout(res, pauseMs));
+      if (set.gen !== generation) return 0;
+      for (const t of bad) failed.delete(tileURL(set, g.level, t.key));
+      await Promise.all(bad.map((t) => startTile(set, g.level, t.key, false)));
+      bad = bad.filter((t) => failed.has(tileURL(set, g.level, t.key)));
+    }
+    if (set.gen !== generation) return 0;
+    const subs = new Map();
+    for (const t of bad) {
+      const url = tileURL(set, g.level, t.key);
+      for (let m = g.level + 1; m < set.levels; m++) {
+        const div = 2 ** (m - g.level);
+        const ax = Math.floor(t.tx / div);
+        const ay = Math.floor(t.ty / div);
+        const key = `${ax}_${ay}`;
+        if (!set.have[m].has(key)) continue;
+        const entry = await startTile(set, m, key, false);
+        if (!entry) continue;
+        const sub = set.tile / div;
+        const pick = {
+          url: entry.url,
+          level: m,
+          kx: ax,
+          ky: ay,
+          sx: (t.tx - ax * div) * sub,
+          sy: (t.ty - ay * div) * sub,
+          sw: sub,
+          sh: sub,
+        };
+        subs.set(url, pick);
+        extra.push(pick);
+        break;
+      }
+    }
+    set.subs.set(holder, subs);
+    return bad.length;
+  } finally {
+    const list = urls.concat(extra);
+    set.pinned.set(holder, (set.pinned.get(holder) || []).concat(list));
+    pinEntries(list);
+    unpinEntries(urls);
+  }
+}
+
 // onTilesChanged subscribes fn to "new tiles arrived" (a tile decoded). Calls
 // are coalesced: one call per turn of the event loop, however many tiles
 // arrived. Returns the unsubscribe function.
@@ -607,6 +683,7 @@ export function releaseTiles(set, holder) {
   if (!set || !holder) return;
   unpinEntries(set.pinned.get(holder) || []);
   set.pinned.delete(holder);
+  set.subs.delete(holder);
 }
 
 // isCurrentSet: a set read after the last invalidateTiles (a stale one draws nothing,

@@ -49,7 +49,7 @@
 // With no transform (missing pack) one is derived from sample extents so
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
-import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, neededReady } from '../components/radartiles.js';
+import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady } from '../components/radartiles.js';
 import { tileView } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -6631,16 +6631,18 @@ export function createRenderer(
   }
 
   // frameTilesReady — resolves once every visible tile of every tile panel, at the
-  // camera as it stands, is decoded or has failed (neededReady pins them meanwhile).
+  // camera as it stands, is decoded or has failed for good (exactTilesReady retries a
+  // failed tile and pins its stand-in meanwhile). Resolves to { failed }: how many tiles
+  // of the frame failed for good, so the export can say its frame has less sharp areas.
   function frameTilesReady() {
     const s = cam.fit * cam.zoom;
     const waits = [];
     for (const p of panels) {
       if (!p.tiles || !isCurrentSet(p.tiles)) continue;
       const view = tileView(panelTileParams(p, tileRect(p, s)));
-      if (view) waits.push(neededReady(p.tiles, view));
+      if (view) waits.push(exactTilesReady(p.tiles, view));
     }
-    return Promise.all(waits).then(() => undefined);
+    return Promise.all(waits).then((counts) => ({ failed: counts.reduce((a, b) => a + b, 0) }));
   }
 
   return {

@@ -10,6 +10,7 @@ import {
   loadTileSet,
   drawTiles,
   neededReady,
+  exactTilesReady,
   releaseTiles,
   tileLevel,
   onTilesChanged,
@@ -793,4 +794,76 @@ test('random views and load orders: no overlap, and no gap where a decoded tile 
       }
     }
   }
+});
+
+// ---- Export frames and failed tiles (exactTilesReady) ----
+// A loader for the tests below: fail(url, attempt) says whether a load fails; every other load
+// answers at once. Returns the attempts per URL.
+function failingLoader(fail) {
+  const attempts = new Map();
+  setTileImageLoader((url) => {
+    const n = (attempts.get(url) || 0) + 1;
+    attempts.set(url, n);
+    if (fail(url, n)) return Promise.reject(new Error('gone'));
+    return Promise.resolve({ url, width: TILE, height: TILE });
+  });
+  return attempts;
+}
+
+test('exactTilesReady: a failed tile is tried again and draws when the retry loads', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const attempts = failingLoader((url, n) => url === tileUrl(3, '0_0') && n === 1);
+  const bad = await exactTilesReady(set, FULL, { pauseMs: 0 });
+  assert.equal(bad, 0);
+  assert.equal(attempts.get(tileUrl(3, '0_0')), 2);
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...FULL, exact: true });
+  assert.equal(ctx.calls.length, 4);
+});
+
+test('exactTilesReady: a tile that fails twice draws the nearest coarser tile, and reports it once', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  const attempts = failingLoader((url) => url === tileUrl(3, '1_1'));
+  const bad = await exactTilesReady(set, FULL, { pauseMs: 0 });
+  assert.equal(bad, 1, 'one tile failed for good');
+  assert.equal(attempts.get(tileUrl(3, '1_1')), 3, 'the first try and two retries');
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...FULL, exact: true });
+  // Three sharp tiles, and the failed area is the coarse tile's bottom-right quarter.
+  assert.equal(ctx.calls.length, 4);
+  const stand = ctx.calls.find((c) => c.url === tileUrl(4, '0_0'));
+  assert.deepEqual(stand.args.slice(0, 4), [256, 256, 256, 256]);
+  assert.deepEqual(stand.args.slice(4), [512, 512, 512, 512]);
+});
+
+test('exactTilesReady: a failed tile with no coarser tile leaves its area empty, and is reported', async () => {
+  reset();
+  stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_1'] }) });
+  const set = await loadTileSet(BASE, 'default');
+  failingLoader((url) => url === tileUrl(3, '1_1'));
+  assert.equal(await exactTilesReady(set, FULL, { pauseMs: 0 }), 1);
+  const ctx = ctxStub();
+  drawTiles(ctx, set, { ...FULL, exact: true });
+  assert.equal(ctx.calls.length, 1);
+});
+
+test('two equal exports give equal draw calls, failed tiles included', async () => {
+  const run = async () => {
+    reset();
+    stubFetch({ [INDEX]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'], 4: ['0_0', '0_1'] }) });
+    const set = await loadTileSet(BASE, 'default');
+    failingLoader((url, n) => url === tileUrl(3, '1_0') || (url === tileUrl(3, '0_1') && n === 1));
+    const bad = await exactTilesReady(set, FULL, { pauseMs: 0 });
+    const ctx = ctxStub();
+    drawTiles(ctx, set, { ...FULL, exact: true });
+    return { bad, calls: ctx.calls };
+  };
+  const a = await run();
+  const b = await run();
+  assert.equal(a.bad, 1);
+  assert.deepEqual(b, a);
 });
