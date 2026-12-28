@@ -111,36 +111,41 @@ func convolveCols(in []float32, k []float32, dst Grid[float32], w, h int) {
 // of w*h. The row pass runs along each row; the column pass runs row by row with one running sum per
 // column, so memory is read in order. Every column sums the same terms in the same order as a
 // column-at-a-time pass would, so the bits are the same.
+// boxPass is a box blur of radius r along rows and then columns. The running sums are float64: a
+// float32 running sum drifts with every step, and the drift starts at the top of the picture, so the
+// same px came out one step apart in a picture that starts elsewhere. The sums are of the same
+// float32 values in either precision; only the drift changes. Only the sums are float64; the
+// pictures stay float32 (rows and out).
 func boxPass(in []float32, w, h, r int, rows, out []float32) {
-	inv := 1 / float32(2*r+1)
+	inv := 1 / float64(2*r+1)
 	for y := 0; y < h; y++ {
 		row := in[y*w : (y+1)*w]
 		o := rows[y*w : (y+1)*w]
-		var s float32
+		var s float64
 		for i := -r; i <= r; i++ {
-			s += row[reflect101(i, w)]
+			s += float64(row[reflect101(i, w)])
 		}
 		for x := 0; x < w; x++ {
-			o[x] = s * inv
-			s += row[reflect101(x+r+1, w)] - row[reflect101(x-r, w)]
+			o[x] = float32(s * inv)
+			s += float64(row[reflect101(x+r+1, w)]) - float64(row[reflect101(x-r, w)])
 		}
 	}
-	sums := make([]float32, w)
+	sums := make([]float64, w)
 	for i := -r; i <= r; i++ {
 		src := rows[reflect101(i, h)*w:][:w]
 		for x, v := range src {
-			sums[x] += v
+			sums[x] += float64(v)
 		}
 	}
 	for y := 0; y < h; y++ {
 		o := out[y*w : (y+1)*w]
 		for x := range o {
-			o[x] = sums[x] * inv
+			o[x] = float32(sums[x] * inv)
 		}
 		add := rows[reflect101(y+r+1, h)*w:][:w]
 		sub := rows[reflect101(y-r, h)*w:][:w]
 		for x := range sums {
-			sums[x] += add[x] - sub[x]
+			sums[x] += float64(add[x]) - float64(sub[x])
 		}
 	}
 }

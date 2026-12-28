@@ -144,6 +144,7 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 	dec := Decide(q, pc, things, gaps, s/decideK, decideK)
 	seen := groundColours(q)
 	edge := Apply(q, pc, dec, full, decideK, s/decideK)
+	dec.Gap = slices.Clone(edge.Slit) // the plan of the small gaps, for the blocks' edges
 	top := float32(math.Inf(-1))
 	for i := range edge.Shown {
 		if edge.Shown[i] && !edge.Cap[i] && q.Z[i] > top {
