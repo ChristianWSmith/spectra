@@ -213,14 +213,16 @@ func TestAssetRunGetterReadsTheRunInProgress(t *testing.T) {
 	if s.AssetRun() != nil {
 		t.Fatal("no run: the getter returns nil")
 	}
-	r := newAssetRun(nil)
+	r, _ := s.beginRun(nil)
+	if r == nil {
+		t.Fatal("a read must start on an idle service")
+	}
 	queueMap(r, "de_mirage", mappack.MapPartPack)
-	s.setRun(r)
 	got := s.AssetRun()
 	if got == nil || len(got.Items) == 0 {
 		t.Fatalf("a view opened mid-run reads the list, got %+v", got)
 	}
-	s.setRun(nil)
+	s.endRun(r)
 	if s.AssetRun() != nil {
 		t.Fatal("cleared run: the getter returns nil")
 	}

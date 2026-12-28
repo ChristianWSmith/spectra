@@ -211,14 +211,6 @@ func (s *MapPackService) beginRun(app *application.App) (*assetRun, string) {
 	return r, ""
 }
 
-// setRun sets (or with nil, clears) the run in progress. Tests use it to
-// stage a run; the read itself starts through beginRun.
-func (s *MapPackService) setRun(r *assetRun) {
-	s.runMu.Lock()
-	s.run = r
-	s.runMu.Unlock()
-}
-
 // endRun clears the run in progress and closes it. extractAll defers it, so
 // the dialog unlocks however the run ends, a panic included.
 func (s *MapPackService) endRun(r *assetRun) {
