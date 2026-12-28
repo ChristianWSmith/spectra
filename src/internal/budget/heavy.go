@@ -205,6 +205,27 @@ func (b *Budget) heavyMemOKLocked(kind string) bool {
 	return avail > b.headroom+b.reserveLocked(kind)
 }
 
+// MemoryShort reports whether a heavy job of kind would be held by free
+// memory right now: free memory at or below headroom + the kind's reserve,
+// the memory half of the start rule itself (nothing is copied from it).
+// False when the gate is off, the query fails, or the budget is nil.
+// Used to warn before a user starts work that will grow heavily.
+func (b *Budget) MemoryShort(kind string) bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.headroom <= 0 {
+		return false
+	}
+	avail, ok := availableRAM()
+	if !ok {
+		return false
+	}
+	return avail <= b.headroom+b.reserveLocked(kind)
+}
+
 // reserveLocked is the reserve of a kind: its largest measured growth,
 // or FirstJobReserve while the kind has no measurement.
 func (b *Budget) reserveLocked(kind string) int64 {

@@ -202,7 +202,7 @@ func TestHeavyMemoryBlockedWaitsAndCounts(t *testing.T) {
 
 	h1 := b.AcquireHeavy("a") // "a" is measured below: reserve 0
 	h1.DoneGrowing()
-	ram.v.Store(int64(DefaultHeadroom) + (2 << 30)) // 2 GiB above headroom: under the 3 GiB first-job reserve of "b"
+	ram.v.Store(DefaultHeadroom + (2 << 30)) // 2 GiB above headroom: under the 3 GiB first-job reserve of "b"
 	ch2 := startHeavy(b, "b")
 	waitForParkers(t, b, 1, "heavy job b")
 	if !neverDuring(ch2) {
@@ -211,7 +211,7 @@ func TestHeavyMemoryBlockedWaitsAndCounts(t *testing.T) {
 	if got := b.HoldCount(); got != 1 {
 		t.Fatalf("HoldCount = %d, want 1: a heavy job held by memory is counted", got)
 	}
-	ram.v.Store(int64(DefaultHeadroom) + (4 << 30))
+	ram.v.Store(DefaultHeadroom + (4 << 30))
 	b.SetHeadroom(DefaultHeadroom) // a re-grant: the gate is evaluated afresh
 	h2, ok := heavyStarted(ch2, arriveTimeout)
 	if !ok || h2 == nil {
@@ -358,5 +358,31 @@ func TestHeavyManyGoroutinesOneGrowing(t *testing.T) {
 	}
 	if got := b.heldTokens(); got != 0 {
 		t.Fatalf("held after all jobs = %d, want 0", got)
+	}
+}
+
+// TestMemoryShortIsTheStartRuleMemoryHalf pins the warning answer: short
+// means free memory at or below headroom + the kind's reserve, the same
+// number the start rule uses; a gate that is off and a nil budget never warn.
+func TestMemoryShortIsTheStartRuleMemoryHalf(t *testing.T) {
+	var ram fakeRAM
+	ram.install(t)
+	var nilB *Budget
+	if nilB.MemoryShort("map") {
+		t.Fatal("a nil budget never warns")
+	}
+	b := New(4)
+	ram.v.Store(DefaultHeadroom + FirstJobReserve) // exactly headroom + reserve: short (<=)
+	if !b.MemoryShort("map") {
+		t.Fatal("free memory at headroom + reserve must warn")
+	}
+	ram.v.Store(DefaultHeadroom + FirstJobReserve + 1)
+	if b.MemoryShort("map") {
+		t.Fatal("free memory above headroom + reserve must not warn")
+	}
+	b.SetHeadroom(0)
+	ram.v.Store(1)
+	if b.MemoryShort("map") {
+		t.Fatal("a gate that is off never warns")
 	}
 }
