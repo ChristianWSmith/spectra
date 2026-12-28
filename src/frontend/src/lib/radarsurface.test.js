@@ -37,7 +37,7 @@ function reset() {
 
 function stubFetch(plan) {
   globalThis.fetch = async (url) => {
-    const body = plan[String(url)];
+    const body = plan[String(url).split('?')[0]]; // the index URL's ?v= token is not in the plan
     if (body === undefined) return { ok: false, status: 404, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => body };
   };
@@ -225,7 +225,7 @@ test('settleSurfaceTiles resolves only after a paint with the late tile', async 
   reset();
   stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
   const held = new Map();
-  setTileImageLoader((url) => new Promise((res) => held.set(url, () => res({ url, width: TILE, height: TILE }))));
+  setTileImageLoader((url) => new Promise((res) => held.set(url.split('?')[0], () => res({ url, width: TILE, height: TILE }))));
   const set = await loadTileSet(BASE, 'default');
   const drawn = [];
   const ctx = { calls: [], drawImage(img) { this.calls.push(img.url); } };
@@ -240,7 +240,7 @@ test('settleSurfaceTiles resolves only after a paint with the late tile', async 
   held.get(`${BASE}/tiles/default/3/0_0.webp`)();
   await done;
   assert.equal(drawn.length, 1, 'one paint, after the tile decoded');
-  assert.deepEqual(ctx.calls, [`${BASE}/tiles/default/3/0_0.webp`], 'the paint draws the sharp tile');
+  assert.deepEqual(ctx.calls.map((u) => u.split('?')[0]), [`${BASE}/tiles/default/3/0_0.webp`], 'the paint draws the sharp tile');
   globalThis.fetch = realFetch;
 });
 
@@ -248,7 +248,7 @@ test('settleSurfaceTiles checks the painted view: a pan that needs new tiles is 
   reset();
   stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
   const held = new Map();
-  setTileImageLoader((url) => new Promise((res) => held.set(url, () => res({ url, width: TILE, height: TILE }))));
+  setTileImageLoader((url) => new Promise((res) => held.set(url.split('?')[0], () => res({ url, width: TILE, height: TILE }))));
   const set = await loadTileSet(BASE, 'default');
   let shift = 0; // the view moves after the first paint, to tiles not yet asked for
   const paramsOf = () => params({ bw: 512, bh: 512, z: 2, tx: -shift }); // a 512 window at zoom 2: tiles 0 first

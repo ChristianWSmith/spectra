@@ -10,7 +10,7 @@
   import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
-  import { loadTileSet } from './radartiles.js';
+  import { loadTileSet, onTilesChanged } from './radartiles.js';
 import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   import { untrack } from 'svelte';
   import { zoneOutlines } from './zonefootprint.js';
@@ -245,9 +245,16 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // "does this map have a picture". undefined while the answer is pending (no note
   // meanwhile), null when it has none (no picture: the view shows the plain backdrop).
   let mainTiles = $state(undefined);
+  // A tile change (an invalidation: a render, a setting) reads the set again: the set this card holds
+  // was read before it, and a stale set draws nothing. The answer of an earlier read is dropped (live).
+  let tilesTick = $state(0);
+  $effect(() => onTilesChanged(() => (tilesTick += 1)));
+  let tilesOf = null; // the pack the held answer belongs to
   $effect(() => {
     const p = pack;
-    mainTiles = undefined;
+    void tilesTick;
+    if (p !== tilesOf) mainTiles = undefined; // another map: no answer until its own is read
+    tilesOf = p;
     if (!p) return;
     let live = true;
     loadTileSet(p.base || '/maps/' + encodeURIComponent(map), 'default').then(
