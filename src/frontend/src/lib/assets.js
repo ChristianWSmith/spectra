@@ -11,7 +11,8 @@ import * as S from './strings/index.js';
 // The Go side serializes extraction (mappack's extractMu), so a run started
 // here simply queues behind Replay's background icon auto-extract or another
 // surface's run. Valve IP stays local — see internal/mappack.
-import { extractAll, onAssetProgress, onAssetRun, errText } from './services.js';
+import { extractAll, redrawMaps, onAssetProgress, onAssetRun, errText } from './services.js';
+import { invalidateTiles } from './components/radartiles.js';
 // The held failure line behind the floating indicator (Q2): extractAll is
 // wrapped runWork('assets', …) inside services.js, but THIS function resolves
 // {error} instead of rejecting, so the aggregated outcome is reported here —
@@ -109,6 +110,46 @@ export function runDetail(snap) {
   if (!snap) return '';
   if (snap.family === PROMOTE_FAMILY) return S.common.cs2Finishing;
   return S.common.mapPackExtracting;
+}
+
+// redrawAllMaps runs the Redraw maps action: the same run listing as a read (the rows, the label, the
+// progress of the work pill), then the cached radar tiles are dropped so the maps show the new ones.
+// Resolves to the run's error text ('' on success); a failed map keeps its old tiles (Go).
+export async function redrawAllMaps({ dir = '', onProgress = () => {} } = {}) {
+  const label = createRunLabel();
+  let run = null;
+  let ended = false;
+  const emit = () => {
+    onProgress({
+      value: run ? run.fraction : 0,
+      detail: runDetail(label.snapshot()),
+      items: run ? run.items : [],
+    });
+  };
+  emit();
+  const offLabel = onAssetProgress((p) => {
+    label.feed(p);
+    emit();
+  });
+  const offRun = onAssetRun((snap) => {
+    if (ended) return;
+    run = snap;
+    emit();
+  });
+  let runError = '';
+  try {
+    const out = await redrawMaps(dir);
+    runError = (out && out.error) || '';
+  } catch (e) {
+    runError = errText(e) || 'redraw failed';
+  } finally {
+    ended = true;
+    offLabel();
+    offRun();
+    onProgress(null);
+    invalidateTiles();
+  }
+  return runError;
 }
 
 // extractAllAssets runs the ONE in-app extraction (extractAll: a single call,

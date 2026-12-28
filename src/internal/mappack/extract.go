@@ -219,6 +219,15 @@ type extractConfig struct {
 	mapSet []string
 	// mapEvent, when non-nil, receives each map job's events (WithMapEvents).
 	mapEvent func(MapEvent)
+	// tileUpp is the detail the radar tiles are drawn at, in game units per px (WithTileDetail);
+	// 0 means TileDetailDefault.
+	tileUpp float64
+}
+
+// WithTileDetail draws every map's radar tiles at the detail key (one of the tileDetails keys; an
+// unknown key reads as TileDetailDefault). The detail moves the tiles' weight in the progress too.
+func WithTileDetail(key string) ExtractOption {
+	return func(c *extractConfig) { c.tileUpp = TileDetailUpp(key) }
 }
 
 // WithRememberedMaps names the maps the user already has extracted. They join
@@ -266,8 +275,32 @@ const (
 	mapPartPack     = 1   // the radar pack (extractOne)
 	mapPartGeometry = 4   // the render geometry, world, models and props (ExtractRenderGeometry)
 	mapPartFloors   = 1   // the floor map built from the geometry (writeFloorArtifact)
-	mapPartTiles    = 315 // the radar tiles of every section (extractMapTiles)
+	mapPartTiles    = 315 // the radar tiles of every section at the finest detail (0.35), planning and drawing
 )
+
+// tilePlanWeight is the planning of a map's tiles in wall seconds: it takes about the same time whatever
+// the detail, so it is not scaled.
+const tilePlanWeight = 45
+
+// TileWeights are a map's tile shares at upp game units per px: the planning (tilePlanWeight) and the
+// drawing. The drawing grows with the pixels, the square of 1/upp, from the finest detail's drawing
+// (mapPartTiles minus the planning). An unknown upp (<= 0) reads as the default detail.
+func TileWeights(upp float64) (plan, draw int) {
+	if upp <= 0 {
+		upp = TileDetailUpp(TileDetailDefault)
+	}
+	scale := tileUppFinest / upp
+	return tilePlanWeight, int(math.Round(float64(mapPartTiles-tilePlanWeight) * scale * scale))
+}
+
+// TileWeight is a map's whole tile share at upp: its planning plus its drawing (TileWeights).
+func TileWeight(upp float64) int {
+	plan, draw := TileWeights(upp)
+	return plan + draw
+}
+
+// tileUppFinest is the finest detail's game units per px (the 8K key), the reference of TileWeights.
+const tileUppFinest = 0.35
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
 // budget): every per-map pool worker takes ONE token around its
@@ -335,6 +368,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	var cfg extractConfig
 	for _, opt := range opts {
 		opt(&cfg)
+	}
+	if cfg.tileUpp <= 0 {
+		cfg.tileUpp = TileDetailUpp(TileDetailDefault)
 	}
 	// A missing or unreadable radar pak is fatal for the PACKS only: the
 	// geometry jobs below read the per-map VPKs and still run, as they
@@ -430,7 +466,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	partTotal := 0
 	for _, job := range jobs {
 		if job.radarPath != "" {
-			partTotal += mapPartPack + mapPartTiles
+			partTotal += mapPartPack + TileWeight(cfg.tileUpp)
 		}
 		if job.geometry {
 			partTotal += mapPartGeometry + mapPartFloors
@@ -460,7 +496,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		if job.radarPath != "" {
 			parts = append(parts, MapPartTiles)
 		}
-		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts})
+		emitMap(MapEvent{Map: job.mapName, Kind: MapEventQueued, Parts: parts, TileUpp: cfg.tileUpp})
 	}
 	partDone := 0
 	var tickPart func(weight int)
@@ -578,8 +614,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				// radar.png, and a failure there only leaves the pack without tiles (its note).
 				// context.Background: the job list has no context and an extraction cannot be cancelled today.
 				ticked := 0
+				tilesW := TileWeight(cfg.tileUpp)
 				progress := func(frac float64) {
-					if t := int(float64(mapPartTiles) * frac); t > ticked {
+					if t := int(float64(tilesW) * frac); t > ticked {
 						tickPart(t - ticked)
 						ticked = t
 					}
@@ -591,11 +628,11 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 					// The last section's first drawn block ends the job's growth (see writeMapTiles).
 					ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
 					emitMap(MapEvent{Map: job.mapName, Kind: MapEventStep, Step: MapStepPlanning})
-					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), progress); note != "" {
+					if note := extractMapTiles(ctx, cs2Dir, job.mapName, filepath.Join(outDir, job.mapName), cfg.tileUpp, progress); note != "" {
 						packNotes[i] = append(packNotes[i], note)
 					}
 				}
-				tickPart(mapPartTiles - ticked)
+				tickPart(tilesW - ticked)
 			}
 			// The job's end: a failed pack or geometry is the map's failure; the
 			// tile note and the other findings are its note.

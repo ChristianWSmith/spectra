@@ -16,12 +16,13 @@ import (
 func TestLastSectionGrowthReportsAtItsFirstBlock(t *testing.T) {
 	var events []string
 	ctx := withLastGrown(withTileStages(context.Background(), func(stage string, frac float64, done, total int) {
-		if stage == MapStepDrawing {
+		// A drawn block reports its total; the later section's planning, inside the drawing step, does not.
+		if stage == MapStepDrawing && total > 0 {
 			events = append(events, "draw")
 		}
 	}), func() { events = append(events, "planned-last") })
 	src := &fakeTiles{secs: []string{"default", "lower"}}
-	if err := writeMapTiles(ctx, src, t.TempDir(), nil); err != nil {
+	if err := writeMapTiles(ctx, src, t.TempDir(), testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	// fakeLevel reports three drawing blocks per section.
@@ -42,7 +43,7 @@ func TestTileFailureNeverReportsGrowth(t *testing.T) {
 	reported := false
 	ctx := withLastGrown(context.Background(), func() { reported = true })
 	src := &fakeTiles{secs: []string{"default", "lower"}, failAt: "lower"}
-	if err := writeMapTiles(ctx, src, t.TempDir(), nil); err == nil {
+	if err := writeMapTiles(ctx, src, t.TempDir(), testTileUpp, nil); err == nil {
 		t.Fatal("a failed section must fail the tiles")
 	}
 	if reported {
@@ -97,7 +98,7 @@ func (noBlockTiles) Level(ctx context.Context, section string) (tileLevel, error
 func TestSectionWithoutBlocksReportsAfterItsWriteSet(t *testing.T) {
 	reports := 0
 	ctx := withLastGrown(context.Background(), func() { reports++ })
-	if err := writeMapTiles(ctx, noBlockTiles{}, t.TempDir(), nil); err != nil {
+	if err := writeMapTiles(ctx, noBlockTiles{}, t.TempDir(), testTileUpp, nil); err != nil {
 		t.Fatal(err)
 	}
 	if reports != 1 {

@@ -27,13 +27,15 @@
     onAssetProgress,
     onAssetRun,
     lowMemoryWarning,
+    mapsToRedraw,
   } from '../services.js';
-  import { extractAllAssets, PROMOTE_FAMILY } from '../assets.js';
+  import { extractAllAssets, redrawAllMaps, PROMOTE_FAMILY } from '../assets.js';
   import { cs2Setup } from '../cs2setup.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import MapChoices from './MapChoices.svelte';
+  import TileDetailChoice from './TileDetailChoice.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import AssetRunList from './AssetRunList.svelte';
   import CrashNotice from './CrashNotice.svelte';
@@ -53,6 +55,7 @@
   // a finished read does not close it: its result stays until the user closes it.
   let fromSettings = $state(false);
   let busy = $state(false); // this dialog's own read is going
+  let redrawing = $state(false); // this dialog's run is a redraw of the maps (the dialog stays open)
   let confirm; // the low-memory question (ConfirmDialog), asked before a read starts
   let asking = false; // the check or the question is open: a second click starts nothing
   let error = $state('');
@@ -135,7 +138,14 @@
   // probe reads the four kinds and the pack staleness from the Go status and
   // updates the screen's state. It returns the status (null when the probe
   // rejected, after setting the not-found variant with Retry).
+  // The maps drawn in another detail than the chosen one: the Redraw maps offer lists them.
+  let toRedraw = $state([]);
+  async function loadRedraw() {
+    toRedraw = (await mapsToRedraw().catch(() => [])) || [];
+  }
+
   async function probe() {
+    void loadRedraw();
     let st = null;
     try {
       st = await getMapPackStatus();
@@ -271,6 +281,44 @@
     }
   }
 
+  // Redraw maps: the maps drawn in another detail are drawn again in the chosen one. It is asked for
+  // the same low-memory question as a read, and it locks the dialog like a read (the run is the read's).
+  async function redraw() {
+    const dir = pickedDir || (status && status.path) || '';
+    if (busy || asking) return;
+    asking = true;
+    try {
+      const short = await lowMemoryWarning(dir).catch(() => false);
+      if (short) {
+        const go = await confirm?.ask({
+          title: S.common.mapPackLowMemoryTitle,
+          message: S.common.mapPackLowMemoryMessage,
+          confirmLabel: S.common.mapPackLowMemoryContinue,
+          cancelLabel: S.common.mapPackLowMemoryCancel,
+          danger: false,
+        });
+        if (!go) return;
+      }
+    } finally {
+      asking = false;
+    }
+    busy = true;
+    redrawing = true;
+    error = '';
+    notes = [];
+    run = null;
+    try {
+      error = await redrawAllMaps({ dir, onProgress: (snap) => (run = snap) });
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      run = null;
+      busy = false;
+      redrawing = false;
+      void loadRedraw();
+    }
+  }
+
   // Retry re-runs the same probe (refresh) after a probe error. It never
   // dismisses the screen: the gate is still refresh's allReady check.
   async function retry() {
@@ -324,6 +372,15 @@
     {#if !locked && !notFound}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
+    {#if !notFound && !locked}
+      <TileDetailChoice onchanged={loadRedraw} />
+      {#if toRedraw.length > 0}
+        <p class="muted pk-fine pk-redraw">
+          {S.common.mapDetailRedrawLine}
+          <button type="button" class="btn" disabled={busy} onclick={redraw}>{S.common.mapDetailRedrawButton}</button>
+        </p>
+      {/if}
+    {/if}
     {#if !locked}
       <ul class="pk-kinds">
         <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
@@ -334,7 +391,7 @@
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
       <p class="muted pk-fine" role="status">
-        {fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
+        {redrawing ? S.common.cs2RedrawLocked : fromSettings ? S.common.cs2SetupLockedFromSettings : S.common.cs2SetupLocked}
       </p>
     {/if}
     {#if error}
@@ -349,7 +406,7 @@
   <div class="pk-body">
     <CrashNotice />
     {#if locked}
-      <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
+      <h2 class="pk-title">{redrawing ? S.common.cs2RedrawingTitle : S.common.cs2ReadingTitle}</h2>
     {:else if notFound}
       <h2 class="pk-title">{S.common.mapPackNotFoundTitle}</h2>
     {:else}
@@ -446,6 +503,13 @@
   }
   .pk-fine {
     font-size: 0.85em; /* muted already dims it; an opacity on top took it under 4.5:1 */
+  }
+  .pk-redraw {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
   .pk-kinds {
     list-style: none;

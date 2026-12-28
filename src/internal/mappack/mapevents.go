@@ -22,6 +22,7 @@ type MapEvent struct {
 	Map      string
 	Kind     string   // MapEventQueued, MapEventStep or MapEventFinished
 	Parts    []string // MapEventQueued: the parts the job will run (MapPart*)
+	TileUpp  float64  // MapEventQueued: the tiles' detail in game units per px (the weights of the parts)
 	Step     string   // the MapStep* name, for MapEventStep
 	Fraction float64
 	Done     int
@@ -67,9 +68,16 @@ func withTileStages(ctx context.Context, fn tileStageFunc) context.Context {
 	return context.WithValue(ctx, tileStageKey{}, fn)
 }
 
-// withoutTileStages returns ctx with the tile stage callback silenced.
-func withoutTileStages(ctx context.Context) context.Context {
-	return context.WithValue(ctx, tileStageKey{}, tileStageFunc(nil))
+// withDrawingPlan returns the context a later section is planned in. Its planning happens inside the
+// drawing step, so its reports stay the drawing step (the name does not jump back to planning) and move the
+// bar through the first tenth of the section's share (base, step): the loader's planning reports, 0 to 1,
+// map onto base to base + step/10. The fraction never falls below base, so the bar moves monotone.
+func withDrawingPlan(ctx context.Context, base, step float64) context.Context {
+	return withTileStages(ctx, func(stage string, frac float64, done, total int) {
+		if stage == MapStepPlanning {
+			reportTileStage(ctx, MapStepDrawing, base+step*0.1*frac, 0, 0)
+		}
+	})
 }
 
 type lastGrownKey struct{}
@@ -121,9 +129,15 @@ func MapPartOf(step string) string {
 	return ""
 }
 
-// MapPartWeight is a part's share of a map job's weight: the same weights
+// MapPartWeight is a part's share of a map job's weight at the default detail: the same weights
 // the map part stream (WithPartProgress) ticks with.
 func MapPartWeight(part string) int {
+	return MapPartWeightAt(part, TileDetailUpp(TileDetailDefault))
+}
+
+// MapPartWeightAt is MapPartWeight with the tiles at the detail upp (game units per px), the weight
+// the run ticks with when it draws at that detail (WithTileDetail).
+func MapPartWeightAt(part string, upp float64) int {
 	switch part {
 	case MapPartPack:
 		return mapPartPack
@@ -132,7 +146,7 @@ func MapPartWeight(part string) int {
 	case MapPartFloors:
 		return mapPartFloors
 	case MapPartTiles:
-		return mapPartTiles
+		return TileWeight(upp)
 	}
 	return 0
 }

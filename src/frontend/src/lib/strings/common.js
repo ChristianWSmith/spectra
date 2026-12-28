@@ -210,6 +210,7 @@ export const common = {
   runStepFloors: 'Learning floors',
   runStepPlanning: 'Planning the picture',
   runStepDrawing: 'Drawing tiles, {done} of {total}',
+  runStepDrawingOnly: 'Drawing tiles', // while the total is not known yet (a later section's planning)
   runStepIcons: 'Reading icons',
   runStepSounds: 'Reading sounds',
   runStepWeapons: 'Reading weapon stats',
@@ -227,7 +228,13 @@ export const common = {
   runNamePromote: 'Install',
   cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
   cs2MoreDetails: 'Folder and maps', // folds the intro, folder and map choice under the list after a read with failures
+  mapDetailLabel: 'Map detail', // the selector beside the map choice (TileDetailChoice)
+  mapDetailRedrawLine: 'Some maps are drawn in another detail. They keep their current tiles until they are redrawn.',
+  mapDetailRedrawButton: 'Redraw maps',
+  mapDetailHint: 'More detail stays sharp when zooming in larger exports, but takes longer and more disk space.',
   cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
+  cs2RedrawingTitle: 'Redrawing maps', // the title while this dialog's redraw runs
+  cs2RedrawLocked: 'This window stays open when the redraw is done.', // the redraw does not close the dialog
   cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)
   cs2SetupFromSettingsIntro: 'Read again after a game update. Current data stays if a read fails.',
   cs2SetupOpenSettings: 'Open CS2 data', // Settings' button that opens this dialog

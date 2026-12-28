@@ -37,6 +37,7 @@
     exportRoundNumbers,
     EXPORT_FPS,
     EXPORT_RESOLUTIONS,
+    EXPORT_RESOLUTION_LABEL_KEYS,
     EXPORT_BITRATES,
     bitrateMbps,
     EXPORT_ENCODER_QUALITIES,
@@ -49,6 +50,7 @@
     setHiddenTeam,
   } from '../replay/exportSettings.js';
   import { colorRankOf } from '../replay/playercolor.js';
+  import { tileDetailNote } from '../services.js';
 
   let {
     open = false,
@@ -57,11 +59,34 @@
     teamNames = { ct: 'CT', t: 'T' },
     onStart = () => {},
     onClose = () => {},
+    mapName = '', // the replay's map: its radar tiles' detail decides the export note
   } = $props();
 
   let settings = $state(defaultExportSettings());
   let errorKeys = $state([]);
   let tab = $state('general');
+  // The detail the replay's map is drawn in, when the chosen resolution is finer ('' = no note).
+  let softKey = $state('');
+  // A read per change of the map or the resolution; a late answer for an old pair is dropped.
+  $effect(() => {
+    const map = mapName;
+    const res = settings.resolution;
+    if (!open || !map) {
+      softKey = '';
+      return;
+    }
+    let live = true;
+    tileDetailNote(map, res)
+      .then((key) => {
+        if (live) softKey = key || '';
+      })
+      .catch(() => {
+        if (live) softKey = '';
+      });
+    return () => {
+      live = false;
+    };
+  });
 
   // Each open resets to the defaults (never to the previous edit or the live
   // view). Reads of rounds and roster are untracked: only the open transition resets.
@@ -213,7 +238,7 @@
   const dropLabel = { guns: () => S.exportVideo.dropGuns, util: () => S.exportVideo.dropUtil, kits: () => S.exportVideo.dropKits };
   const fpsLabel = { 30: () => S.exportVideo.fps30, 60: () => S.exportVideo.fps60, 90: () => S.exportVideo.fps90 };
   // The resolution labels, in EXPORT_RESOLUTIONS order (the selector's order).
-  const resolutionLabel = { sd: () => S.exportVideo.resolutionSd, hd: () => S.exportVideo.resolutionHd, fhd: () => S.exportVideo.resolutionFhd, qhd: () => S.exportVideo.resolutionQhd, uhd4k: () => S.exportVideo.resolutionUhd4k, uhd8k: () => S.exportVideo.resolutionUhd8k };
+  const resolutionLabel = Object.fromEntries(Object.entries(EXPORT_RESOLUTION_LABEL_KEYS).map(([k, name]) => [k, () => S.exportVideo[name]]));
   const bitrateName = { low: () => S.exportVideo.bitrateLow, standard: () => S.exportVideo.bitrateStandard, high: () => S.exportVideo.bitrateHigh };
   const encoderQualityName = { best: () => S.exportVideo.encoderQualityBest, faster: () => S.exportVideo.encoderQualityFaster };
   // The voice rows reuse the live voice popover's strings (VoicePopover).
@@ -309,6 +334,9 @@
             {/each}
           </select>
         </label>
+        {#if softKey}
+          <p class="muted ev-note" role="status">{S.fill(S.exportVideo.mapSoftNote, { label: resolutionLabel[softKey]() })}</p>
+        {/if}
         <label class="ev-row">
           <span>{S.exportVideo.fpsLabel}</span>
           <select class="input" bind:value={settings.fps}>

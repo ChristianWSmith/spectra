@@ -146,6 +146,7 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 	seen := groundColours(q)
 	wk.dropBlur()
 	edge := Apply(q, pc, dec, full, decideK, s/decideK)
+	dec.Gap = slices.Clone(edge.Slit) // the plan of the small gaps, for the blocks' edges
 	wk.dropApply()
 	top := float32(math.Inf(-1))
 	for i := range edge.Shown {

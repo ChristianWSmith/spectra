@@ -30,6 +30,9 @@ type Decision struct {
 	Keep   []bool
 	Things []bool // per piece
 	Use    []bool // per piece: drawn whole
+	// Gap is the whole-map plan of the small gaps (Edge.Slit of the whole-map Apply, W x H). It is
+	// nil while the plan itself is made. A block asks it about the gaps that touch its own edge.
+	Gap []bool
 }
 
 // disc is the research program's disc(r): an ellipse of (2r+1) square, r at least 1 px.
@@ -257,6 +260,7 @@ type Edge struct {
 	Shown []bool // what is drawn at all
 	Cap   []bool // dark cut walls (the colour CAP is written into the shot)
 	Thing []bool // a thing that is drawn whole
+	Slit  []bool // the small gaps drawn dark (see Apply)
 }
 
 // CutRGB is the colour of a cut wall (the research program's BGR (38, 33, 30)).
@@ -338,11 +342,19 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 	lab, st := raster.Components(raster.Grid[bool]{W: W, H: H, Pix: wk.notShown}, 4,
 		raster.Grid[int32]{W: W, H: H, Pix: wk.lab}, nil)
 	slitOK := make([]bool, len(st))
+	// a component that touches the canvas edge is cut off by the canvas, so its size here says
+	// nothing about the gap: the whole-map plan decides it (planGaps)
+	touch := make([]bool, len(st))
 	for l := 1; l < len(st); l++ {
 		s := st[l]
 		area := float64(s.Area)
-		slitOK[l] = area*upp*upp < Slit*Slit && s.X0 > 0 && s.Y0 > 0 && s.X1+1 < W && s.Y1+1 < H
+		if s.X0 > 0 && s.Y0 > 0 && s.X1+1 < W && s.Y1+1 < H {
+			slitOK[l] = area*upp*upp < Slit*Slit
+		} else {
+			touch[l] = true
+		}
 	}
+	planGaps(d, box, k, W, H, lab.Pix, wk.notShown, touch, slitOK)
 	wk.slit = fit(wk.slit, W*H)
 	slit := wk.slit
 	for i := range slit {
@@ -354,7 +366,7 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 	}
 	wk.capW = fit(wk.capW, W*H)
 	wk.thingOut = fit(wk.thingOut, W*H)
-	edge := &Edge{Shown: shown, Cap: wk.capW, Thing: wk.thingOut}
+	edge := &Edge{Shown: shown, Cap: wk.capW, Thing: wk.thingOut, Slit: slit}
 	for i := range edge.Cap {
 		edge.Cap[i] = (out[i] && sh.Near[i]) || slit[i]
 		edge.Thing[i] = thing[i] && !out[i]
@@ -363,6 +375,45 @@ func Apply(sh *Shot, pc *Pieces, d *Decision, box Box, k float64, upp float64) *
 		}
 	}
 	return edge
+}
+
+// planGaps decides the small gaps that touch the canvas edge (touch, by label) from the whole-map plan
+// d.Gap: such a gap is small when most of its px lie on a small gap of the plan. The plan is made on
+// the whole map, where a gap is only cut by the map's own edge, so a gap that crosses a block's edge
+// gets the same answer on both sides. Without a plan (d.Gap nil, while the plan is made) these gaps
+// stay see-through. ok is set per label.
+func planGaps(d *Decision, box Box, k float64, W, H int, lab []int32, notShown, touch, ok []bool) {
+	if len(d.Gap) != d.W*d.H {
+		return
+	}
+	some := false
+	for _, t := range touch {
+		some = some || t
+	}
+	if !some {
+		return
+	}
+	yes := make([]int, len(touch))
+	all := make([]int, len(touch))
+	for y := 0; y < H; y++ {
+		py := clampInt(int(math.Floor((box.Y+(float64(y)+.5)/k)*d.K)), 0, d.H-1)
+		for x := 0; x < W; x++ {
+			i := y*W + x
+			if !notShown[i] || !touch[lab[i]] {
+				continue
+			}
+			px := clampInt(int(math.Floor((box.X+(float64(x)+.5)/k)*d.K)), 0, d.W-1)
+			all[lab[i]]++
+			if d.Gap[py*d.W+px] {
+				yes[lab[i]]++
+			}
+		}
+	}
+	for l := range touch {
+		if touch[l] {
+			ok[l] = all[l] > 0 && 2*yes[l] > all[l]
+		}
+	}
 }
 
 func boolFloat(a []bool) []float32 {

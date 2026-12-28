@@ -6,44 +6,44 @@ import (
 	"testing"
 )
 
-// oldBoxRows is the column-at-a-time box pass that boxPass replaced. The new pass must give the same
-// bits, so the old one stays here as the reference.
-func oldBoxRows(in []float32, w, h, r int) []float32 {
+// refBoxRows is the column-at-a-time box pass boxPass replaced, with the float64 running sums boxPass
+// uses now. The new pass must give the same bits, so this stays here as the reference.
+func refBoxRows(in []float32, w, h, r int) []float32 {
 	out := make([]float32, w*h)
-	inv := 1 / float32(2*r+1)
+	inv := 1 / float64(2*r+1)
 	for y := 0; y < h; y++ {
 		row := in[y*w : (y+1)*w]
 		o := out[y*w : (y+1)*w]
-		var s float32
+		var s float64
 		for i := -r; i <= r; i++ {
-			s += row[reflect101(i, w)]
+			s += float64(row[reflect101(i, w)])
 		}
 		for x := 0; x < w; x++ {
-			o[x] = s * inv
-			s += row[reflect101(x+r+1, w)] - row[reflect101(x-r, w)]
+			o[x] = float32(s * inv)
+			s += float64(row[reflect101(x+r+1, w)]) - float64(row[reflect101(x-r, w)])
 		}
 	}
 	col := make([]float32, w*h)
 	copy(col, out)
 	for x := 0; x < w; x++ {
-		var s float32
+		var s float64
 		for i := -r; i <= r; i++ {
-			s += col[reflect101(i, h)*w+x]
+			s += float64(col[reflect101(i, h)*w+x])
 		}
 		for y := 0; y < h; y++ {
-			out[y*w+x] = s * inv
-			s += col[reflect101(y+r+1, h)*w+x] - col[reflect101(y-r, h)*w+x]
+			out[y*w+x] = float32(s * inv)
+			s += float64(col[reflect101(y+r+1, h)*w+x]) - float64(col[reflect101(y-r, h)*w+x])
 		}
 	}
 	return out
 }
 
-// oldGaussianBoxes is GaussianBlur above exactSigma as it was before boxPass.
+// oldGaussianBoxes is GaussianBlur above exactSigma with refBoxRows (the reference of boxPass).
 func oldGaussianBoxes(src []float32, w, h int, sigma float64) []float32 {
 	r := int(math.Round((math.Sqrt(4*sigma*sigma+1) - 1) / 2))
 	tmp := append([]float32(nil), src...)
 	for pass := 0; pass < 3; pass++ {
-		copy(tmp, oldBoxRows(tmp, w, h, r))
+		copy(tmp, refBoxRows(tmp, w, h, r))
 	}
 	return tmp
 }
@@ -90,5 +90,30 @@ func TestBoxPassReusesDst(t *testing.T) {
 		if fresh.Pix[i] != again.Pix[i] {
 			t.Fatalf("pixel %d: %v with a reused dst, %v fresh", i, again.Pix[i], fresh.Pix[i])
 		}
+	}
+}
+
+// TestBoxPassStartIndependent checks that a block of a picture blurs like the picture: the rows of a
+// window that are far enough from its edges (three box passes of radius r) differ from the whole
+// picture's only by float32 rounding, which the float64 sums keep to one ulp or so.
+func TestBoxPassStartIndependent(t *testing.T) {
+	rng := rand.New(rand.NewSource(11))
+	const w, h, sigma = 40, 300, 9.0
+	src := make([]float32, w*h)
+	for i := range src {
+		src[i] = float32(rng.Float64() * 255)
+	}
+	full := GaussianBlur(Grid[float32]{W: w, H: h, Pix: src}, sigma, Grid[float32]{})
+	const y0, y1 = 60, 240
+	sub := GaussianBlur(Grid[float32]{W: w, H: y1 - y0, Pix: src[y0*w : y1*w]}, sigma, Grid[float32]{})
+	worst := 0.0
+	for y := 90; y < 210; y++ {
+		for x := 0; x < w; x++ {
+			d := math.Abs(float64(full.Pix[y*w+x]) - float64(sub.Pix[(y-y0)*w+x]))
+			worst = math.Max(worst, d)
+		}
+	}
+	if worst > 1e-4 {
+		t.Fatalf("a window blurs differently from the picture: %g", worst)
 	}
 }

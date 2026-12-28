@@ -90,7 +90,13 @@ svelteCompile(
   'InfoPopover.svelte',
   join(dir, 'info-popover.js'),
 );
+// The export note reads the map's detail through the services; the harness answers it per case.
+writeFileSync(
+  join(dir, 'services-stub.js'),
+  `export async function tileDetailNote(mapName, resolution) { return (globalThis.__noteFor || (() => ''))(mapName, resolution); }\n`,
+);
 const evSrc = readFileSync('src/lib/components/ExportVideoDialog.svelte', 'utf8')
+  .replace("import { tileDetailNote } from '../services.js';", `import { tileDetailNote } from '${abs(join(dir, 'services-stub.js'))}';`)
   .replace("import Dialog from './Dialog.svelte';", `import Dialog from '${abs(join(dir, 'dialog.js'))}';`)
   .replace("import SoundBucketControl from './SoundBucketControl.svelte';", `import SoundBucketControl from '${abs(join(dir, 'sound-bucket.js'))}';`)
   .replace("import SubTabs from './SubTabs.svelte';", `import SubTabs from '${abs(join(dir, 'sub-tabs.js'))}';`)
@@ -399,5 +405,21 @@ click(closeBtn());
 await sleep();
 
 if (errors.length) failures += errors.length;
+globalThis.__noteFor = (map, res) => (map === 'de_dust2' && res === 'uhd8k' ? 'qhd' : '');
+const resSelect = () => [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'uhd8k'));
+showDlg(ROUNDS);
+await sleep(60);
+check('J: no note at the default resolution', !document.querySelector('.ev-note') && resSelect()?.value === 'fhd', resSelect()?.value);
+resSelect().value = 'uhd8k';
+resSelect().dispatchEvent(new window.Event('change', { bubbles: true }));
+await sleep(60);
+const note = document.querySelector('.ev-note');
+check('J: the note names the detail the map is drawn in', (note?.textContent || '').includes('The map is drawn in QHD (2560x1440); it may look soft when zoomed in.'), note?.textContent || '');
+check('J: the note says where to change it', (note?.textContent || '').includes('under CS2 data in Settings'));
+resSelect().value = 'fhd';
+resSelect().dispatchEvent(new window.Event('change', { bubbles: true }));
+await sleep(60);
+check('J: a coarser choice clears it', !document.querySelector('.ev-note'));
+
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
