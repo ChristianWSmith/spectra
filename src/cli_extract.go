@@ -125,9 +125,11 @@ func runRender(cs2Dir string, maps []string, detail string) {
 	mappack.RecoverRenderRootIfIdle(data.MapRendersDir())
 	fmt.Printf("render: CS2 install %s\n", cs2Dir)
 	fmt.Printf("render: maps %s at %s\n", strings.Join(maps, " "), detail)
+	restoreGC := tuneExtractionGC() // as the app's own renders (RenderMaps)
 	failed := mappack.RenderTiles(cs2Dir, data.MapRendersDir(), maps, mappack.TileDetailUpp(detail),
 		mappack.WithBudget(b),
 	)
+	restoreGC()
 	if len(failed) > 0 {
 		fmt.Fprintf(os.Stderr, "render: %s\n", renderFailureText(failed))
 		os.Exit(1)
