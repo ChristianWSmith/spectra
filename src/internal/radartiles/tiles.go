@@ -37,6 +37,9 @@ const (
 // them; this package reads no files). used is per material.
 type Materials func(used []bool) ([]orthodraw.Material, []orthodraw.Texture, error)
 
+// MaterialSource is Materials with the textures given one at a time (see orthodraw.TextureSource).
+type MaterialSource func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error)
+
 // Map is one map level decided once: what every block is drawn with.
 type Map struct {
 	In     *Input
@@ -51,12 +54,24 @@ type Map struct {
 	Zones  []Region // the zones, decided once on the whole map (nil: none)
 	Top    float32  // the highest seen height, for the light of the nothing-seen pixels
 	Scale  float64  // units per radar px
+	detail float64  // the finest units per px Render is asked for (0: any); the textures keep the levels for it
 }
 
-// NewMap decides a level. leafy and needed are per material: leafy ones are split apart as plants,
-// needed ones are always loaded (the research program's holes and clear materials). The collision
-// solids in in and the walkable grid in w come from BuildWalk. ctx is checked between the steps.
+// NewMap decides a level with every texture level kept (see NewMapAt). leafy and needed are per material:
+// leafy ones are split apart as plants, needed ones are always loaded (the research program's holes and
+// clear materials). The collision solids in in and the walkable grid in w come from BuildWalk. ctx is
+// checked between the steps.
 func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats Materials, zones []Zone, areas [][][3]float64) (*Map, error) {
+	return NewMapAt(ctx, 0, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
+		m, t, err := mats(used)
+		return m, orthodraw.Textures(t), err
+	}, zones, areas)
+}
+
+// NewMapAt is NewMap for renders at detail units per px or coarser (0: any). Give the finest units per px
+// that Render will be asked for, so that the textures are read with only the mip levels such renders
+// sample, and the peak of the decision is low. Render refuses a finer one.
+func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo orthodraw.Geometry, leafy, needed []bool, mats MaterialSource, zones []Zone, areas [][][3]float64) (*Map, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -107,11 +122,16 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 			used[geo.Mat[id]] = true
 		}
 	}
-	mm, tex, err := mats(used)
+	mm, src, err := mats(used)
 	if err != nil {
 		return nil, err
 	}
-	sc, err := orthodraw.NewScene(geo, mm, tex)
+	// the whole-map shoot at in.Scale/decideK and the renders at detail/Supersample are the finest views
+	sceneUpp := 0.0
+	if detail > 0 {
+		sceneUpp = min(detail/Supersample, in.Scale/decideK)
+	}
+	sc, err := orthodraw.NewSceneAt(geo, mm, src, sceneUpp)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +149,7 @@ func NewMap(ctx context.Context, in *Input, w *Walk, geo orthodraw.Geometry, lea
 		}
 	}
 	return &Map{In: in, Walk: w, Geo: geo, Pieces: pc, Things: things, Dec: dec, Level: lv, Seen: seen,
-		Shown: edge.Shown, Top: top, Scale: s, Zones: DecideZones(in, q, edge, zones, areas)}, nil
+		Shown: edge.Shown, Top: top, Scale: s, detail: detail, Zones: DecideZones(in, q, edge, zones, areas)}, nil
 }
 
 // groundColours is the colour of the ground around every place (tiles.py ground()): the blurred
@@ -179,6 +199,9 @@ type Index struct {
 func (m *Map) Render(ctx context.Context, upp float64, sink Sink, progress Progress) (*Index, error) {
 	if !(upp > 0) {
 		return nil, errors.New("radartiles: units per px must be positive")
+	}
+	if m.detail > 0 && upp < m.detail*(1-1e-9) {
+		return nil, fmt.Errorf("radartiles: %g units per px is finer than the map was decided for (%g)", upp, m.detail)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
