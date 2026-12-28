@@ -101,6 +101,17 @@ function messageOf(err) {
   return String(err);
 }
 
+// The code the Go side leads the refusal with while a CS2 data read runs
+// (exportwindow.go exportReadRunningCode). A refusal carrying it is final: the
+// export does not start here either.
+export const READ_RUNNING_CODE = 'export-read-running';
+
+// readRunningRefusal(err) — true when err is the backend's refusal because a CS2
+// data read runs. Recognised by the code, never by the sentence.
+export function readRunningRefusal(err) {
+  return messageOf(err).startsWith(`${READ_RUNNING_CODE}:`);
+}
+
 function newJobId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -119,6 +130,12 @@ function runLocal(args, entry, chooseDest) {
   const { key, controller } = entry;
   const transport = {
     ...args.transport,
+    // A session refused because a CS2 data read runs ends the job with the reason.
+    start: (dest, jobId) =>
+      Promise.resolve(args.transport.start(dest, jobId)).catch((err) => {
+        if (readRunningRefusal(err)) throw new Error(exportVideo.readRunning);
+        throw err;
+      }),
     // The session is complete on the driver's side; the Go side writes the file now.
     finish: (id, dest) => {
       patch({ status: 'finishing' });
@@ -258,7 +275,10 @@ function startInExportWindow(args, opts) {
         }),
         jobId,
       );
-    } catch {
+    } catch (err) {
+      // A read runs: the export must not start in this window either (it reads the
+      // map files the read replaces). The job ends with the reason.
+      if (readRunningRefusal(err)) throw new Error(exportVideo.readRunning);
       opened = false;
     }
     if (!opened) {

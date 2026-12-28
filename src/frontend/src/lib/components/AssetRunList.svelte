@@ -73,8 +73,8 @@
     {#each items as it (it.id)}
       <li class="arl-row arl-{it.state}">
         <div class="arl-line">
-          <span class="arl-name">{rowName(it)}</span>
-          <span class="arl-state">{doing(it)}</span>
+          <span class="arl-name" title={rowName(it)}>{rowName(it)}</span>
+          <span class="arl-state" title={doing(it)}>{doing(it)}</span>
           <span class="arl-bar">
             {#if showProgress(it)}
               <StatusChip inline progress={it.fraction} />
@@ -172,6 +172,12 @@
   .arl-bar :global(.chip-pct) {
     min-width: 3.2ch;
     text-align: right;
+  }
+  /* A narrower progress column leaves the step text its room (500 px wide). */
+  @media (max-width: 560px) {
+    .arl-line {
+      grid-template-columns: 7rem minmax(0, 1fr) 5rem;
+    }
   }
   .arl-extra {
     margin: 4px 0 0;

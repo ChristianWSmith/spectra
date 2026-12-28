@@ -86,6 +86,9 @@
   // elsewhere, or the last read's final rows after it ended).
   const listItems = $derived(run ? run.items || [] : goRun?.items || []);
   const listFraction = $derived(run ? run.value : goRun?.fraction || 0);
+  // After a read with failures the result and the list come first; the intro,
+  // the folder and the map choice follow below the list.
+  const afterFailures = $derived(!locked && listItems.some((it) => it.state === 'failed'));
 
   $effect(() => {
     const off = onAssetProgress((p) => {
@@ -275,19 +278,15 @@
   dismissable={canClose}
   onClose={closeIt}
 >
-  <div class="pk-body">
-    {#if locked}
-      <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
-    {:else if notFound}
-      <h2 class="pk-title">{S.common.mapPackNotFoundTitle}</h2>
+  {#snippet intro()}
+    {#if notFound}
       <p class="muted">
         {S.common.mapPackNotFoundIntro}
       </p>
       <p class="muted pk-fine">
         {S.common.mapPackNotFoundFine}
       </p>
-    {:else}
-      <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
+    {:else if !locked}
       <p class="muted">
         {fromSettings && allReady && !stalePack ? S.common.cs2SetupFromSettingsIntro : S.common.mapPackFoundIntro}
       </p>
@@ -304,6 +303,8 @@
         <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
       </ul>
     {/if}
+  {/snippet}
+  {#snippet result()}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
       <p class="muted pk-fine" role="status">
@@ -317,6 +318,22 @@
       <div class="pk-list">
         <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} running={locked} />
       </div>
+    {/if}
+  {/snippet}
+  <div class="pk-body">
+    {#if locked}
+      <h2 class="pk-title">{S.common.cs2ReadingTitle}</h2>
+    {:else if notFound}
+      <h2 class="pk-title">{S.common.mapPackNotFoundTitle}</h2>
+    {:else}
+      <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
+    {/if}
+    {#if afterFailures}
+      {@render result()}
+      {@render intro()}
+    {:else}
+      {@render intro()}
+      {@render result()}
     {/if}
   </div>
   <div class="toolbar pk-actions">

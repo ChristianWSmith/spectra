@@ -215,8 +215,8 @@ export const common = {
   runNameWeapons: 'Weapon stats',
   runNamePromote: 'Install',
   cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
-  cs2SetupLocked: 'Reading CS2 data. This window closes when the read ends.', // why close is unavailable (opened by a missing kind)
-  cs2SetupLockedFromSettings: 'Reading CS2 data. The window stays open after the read.', // why close is unavailable (opened from Settings)
+  cs2SetupLocked: 'This window closes when it is done.', // why close is unavailable (opened by a missing kind)
+  cs2SetupLockedFromSettings: 'The window stays open afterwards.', // why close is unavailable (opened from Settings)
   cs2SetupFromSettingsIntro: 'Read again after a game update. Current data stays if a read fails.',
   cs2SetupOpenSettings: 'Open CS2 data', // Settings' button that opens this dialog
   // Body paragraphs of the required setup screen (HINT_KEYS: tier-2 copy).
