@@ -43,6 +43,9 @@ func ReadMeta(dir string) (Meta, error) {
 		}
 		return Meta{}, fmt.Errorf("couldn't read the match metadata: %w", err)
 	}
+	if err := checkFormatVersion(raw); err != nil {
+		return Meta{}, err
+	}
 	var meta Meta
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return Meta{}, fmt.Errorf("couldn't read the match metadata: %w", err)

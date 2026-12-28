@@ -1299,6 +1299,12 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		http.NotFound(w, r)
 		return
 	}
+	// Another sidecar format is a match the frontend shows as a plain
+	// message (409 with the sentence), never a 404 that reads as no replay.
+	if errors.Is(err, sidecar.ErrFormatVersion) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1546,6 +1552,10 @@ func handleVoice(w http.ResponseWriter, r *http.Request, matchDir, idStr, kind s
 	meta, err := sidecar.ReadMeta(matchDir)
 	if errors.Is(err, sidecar.ErrNoSidecar) {
 		http.NotFound(w, r)
+		return
+	}
+	if errors.Is(err, sidecar.ErrFormatVersion) {
+		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	if err != nil {

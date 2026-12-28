@@ -327,6 +327,7 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 		}
 		meta.PlayerColors = row
 	}
+	meta.FormatVersion = FormatVersion
 	meta.DurationTicks = w.facts.DurationTicks
 	meta.Map = w.facts.Map
 	meta.SideSwitches = w.facts.SideSwitches
