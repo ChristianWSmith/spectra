@@ -54,6 +54,7 @@ ship with Spectra.
 - Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
   by itself after a Spectra update, when some map data was read by an older version of Spectra; **Read CS2 data**
   brings it up to date and closes the screen.
+- A read waits for the demo imports that are already running. The window says **Waiting for running imports to finish**, and the time left starts when that wait ends. No new import starts while the read runs. A second read cannot start while one runs, and a read cannot start while a video export is open; the window says so and nothing changes.
 
 **2. Import a demo.** See **Importing demos** below.
 

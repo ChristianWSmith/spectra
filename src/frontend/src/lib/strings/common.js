@@ -188,6 +188,7 @@ export const common = {
   runCountLine: '{done} of {total} done', // the overall line
   runLeftLine: '{time} left', // the time estimate
   runEstimating: 'Estimating time left…', // before the estimate is stable
+  runWaitingImports: 'Waiting for running imports to finish', // the read waits; the time left does not count it
   runSecondsLeft: '{n} s', // duration pieces of the estimate
   runMinutesLeft: '{n} min',
   runHoursLeft: '{h} h {m} min',

@@ -102,8 +102,10 @@
   $effect(() => {
     const off = onAssetRun((snap) => {
       goRun = snap;
+      // The clock is the Go work start (workStarted): a wait for running
+      // imports is not counted in the time left, and it is 0 until the wait ends.
       if (snap?.active) {
-        if (!startedAt) startedAt = Date.now();
+        startedAt = snap.workStarted || 0;
         active = true;
       } else {
         startedAt = 0;
@@ -215,7 +217,6 @@
     error = '';
     notes = [];
     run = null;
-    startedAt = Date.now();
     try {
       const out = await extractAllAssets({
         dir: pickedDir || (status && status.path) || '',
@@ -293,14 +294,14 @@
         {S.common.mapPackFoundFine}
       </p>
     {/if}
-    {#if !notFound}
+    {#if !notFound && !locked}
       <MapChoices cs2Dir={pickedDir || status?.path || ''} disabled={locked} />
     {/if}
     <ul class="pk-kinds">
       <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
     </ul>
     {#if listItems.length > 0}
-      <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} />
+      <AssetRunList items={listItems} fraction={listFraction} startedAt={startedAt} waiting={goRun?.waiting || ''} />
     {/if}
     {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if locked}
@@ -313,11 +314,13 @@
     {/if}
   </div>
   <div class="toolbar pk-actions">
-    <button class="btn" disabled={locked} onclick={pickFolder}>
-      {S.common.mapPackChooseFolder}
-    </button>
-    {#if probeFailed}
-      <button class="btn" disabled={locked} onclick={retry}>
+    {#if !locked}
+      <button class="btn" onclick={pickFolder}>
+        {S.common.mapPackChooseFolder}
+      </button>
+    {/if}
+    {#if probeFailed && !locked}
+      <button class="btn" onclick={retry}>
         {S.common.mapPackRetry}
       </button>
     {/if}
@@ -325,9 +328,9 @@
     {#if fromSettings}
       <button class="btn" disabled={!canClose} onclick={closeIt}>{S.common.cs2SetupClose}</button>
     {/if}
-    {#if !notFound}
-      <button class="btn primary" disabled={locked} onclick={accept}>
-        {locked ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
+    {#if !notFound && !locked}
+      <button class="btn primary" onclick={accept}>
+        {S.common.mapPackExtractAll}
       </button>
     {/if}
   </div>
@@ -337,7 +340,7 @@
   /* The panel element belongs to Dialog.svelte, so the prompt's own size
      has to reach it through a global selector (pk- = MapPackPrompt). */
   :global(.dlg-panel.pk-prompt) {
-    width: min(520px, 94vw);
+    width: min(640px, 94vw);
     padding: 20px 22px;
   }
   .pk-title {
