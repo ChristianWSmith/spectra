@@ -95,6 +95,7 @@ func writeSynthetic(t *testing.T, files map[string]string) string {
 // when its writer is reached only from tests, while an unguarded field with a
 // test-only writer is still reported.
 func TestUnfedBoundZeroDefaultGuardIsNotUnfed(t *testing.T) {
+	requireGoCommand(t)
 	dir := writeSynthetic(t, map[string]string{
 		"syn.go":      zeroDefaultSrc,
 		"syn_test.go": zeroDefaultTestSrc,
