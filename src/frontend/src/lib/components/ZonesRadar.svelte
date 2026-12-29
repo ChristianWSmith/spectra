@@ -60,11 +60,14 @@
   import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
   import { finalZoneShapes, zoneAt } from './zonefootprint.js';
   import { onTilesChanged, isCurrentSet, invalidateTiles } from './radartiles.js';
-  import { loadSurfaceTiles,
+  import {
+    loadSurfaceTiles,
     drawSurfaceTiles,
     settleSurfaceTiles,
     tileSection,
-    fillNoPicture, followSurfaceTiles } from './radarsurface.js';
+    fillNoPicture,
+    followSurfaceTiles,
+  } from './radarsurface.js';
   import { isBareClick } from '../heatselect.js';
   import { placeZoneLabelsCached } from './zonelabel.js';
   import { zoneScale, zoneFill } from './zoneramp.js';
@@ -337,7 +340,15 @@
     const follow = followSurfaceTiles(
       () => tiles,
       (next) => (tiles = next),
-      () => tileParams(pz, W, H),
+      () => {
+        // the view's own map, pack and section now: a late answer for another one is dropped
+        const m = map;
+        const pk = pack;
+        if (!m || !pk) return Promise.resolve(undefined);
+        return loadSurfaceTiles(pk.base || '/maps/' + encodeURIComponent(m), tileSection(liveLayer), () => tileParams(pz, W, H)).then((set) =>
+          m === map && pk === pack ? set : undefined,
+        );
+      },
     );
     return () => {
       off();

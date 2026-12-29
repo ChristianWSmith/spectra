@@ -102,28 +102,33 @@ export async function settleSurfaceTiles(set, paramsOf, paint) {
 // the map has no tiles. paramsOf runs when the set answers, so it reads the surface's
 // current geometry; a caller drops the answer when its own map or layer moved on.
 export function loadSurfaceTiles(base, section, paramsOf) {
+  // A set invalidated while it answered, or while its visible tiles loaded, is read again: an
+  // invalidation sends no further tile change, so the load itself must not hand out a stale set.
   return loadTileSet(base, section).then((set) => {
     if (!set) return null;
-    return neededReady(set, tileView(paramsOf())).then(() => set);
+    if (!isCurrentSet(set)) return loadSurfaceTiles(base, section, paramsOf);
+    return neededReady(set, tileView(paramsOf())).then(() =>
+      isCurrentSet(set) ? set : loadSurfaceTiles(base, section, paramsOf),
+    );
   });
 }
 
-// followSurfaceTiles keeps a held tile set current. When the tiles change (an invalidation: the
-// high-res setting, a render, an extraction) and the set the view holds is stale, the set is read
-// again for the same map and section, and put() receives it once its visible tiles are ready (or
-// null when the map has no picture). The held set is not cleared meanwhile: the view draws its
-// backdrop until the new one answers, which is the load's own length. get() is read at the
-// answer, so a view that moved on (another map, section or pack: its own effect cleared the set)
-// drops the answer. Returns the unsubscribe function, for an effect's cleanup.
-export function followSurfaceTiles(get, put, paramsOf) {
+// followSurfaceTiles keeps a view's tile set current. When the tiles change (an invalidation: the
+// high-res setting, a render, an extraction) and the held set is stale or null, load() reads the
+// view's set again and put() receives it (null: no picture). load() resolves undefined when the
+// view moved on (another map or layer): that answer is dropped. A held set that is still loading
+// (undefined) is left to its own load, which answers with the current tiles. A failed load puts
+// null, so the next change tries again. Returns the unsubscribe function, for an effect's cleanup.
+export function followSurfaceTiles(get, put, load) {
   let alive = true;
   const off = onTilesChanged(() => {
     const cur = get();
-    if (!alive || !cur || isCurrentSet(cur)) return;
+    if (!alive || cur === undefined) return;
+    if (cur && isCurrentSet(cur)) return;
     const hold = () => alive && get() === cur;
-    loadSurfaceTiles(cur.base, cur.section, paramsOf).then(
+    load().then(
       (next) => {
-        if (hold()) put(next);
+        if (next !== undefined && hold()) put(next);
       },
       () => {
         if (hold()) put(null);

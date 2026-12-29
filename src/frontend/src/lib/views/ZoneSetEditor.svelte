@@ -453,7 +453,15 @@
     const follow = followSurfaceTiles(
       () => tiles,
       (next) => (tiles = next),
-      () => tileParamsFor(pz),
+      () => {
+        // the view's own map, pack and section now: a late answer for another one is dropped
+        const m = map;
+        const pk = pack;
+        if (!m || !pk) return Promise.resolve(undefined);
+        return loadSurfaceTiles(pk.base || '/maps/' + encodeURIComponent(m), tileSectionName, () => tileParamsFor(pz)).then((set) =>
+          m === map && pk === pack ? set : undefined,
+        );
+      },
     );
     return () => {
       off();

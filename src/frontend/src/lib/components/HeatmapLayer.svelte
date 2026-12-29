@@ -17,11 +17,14 @@
   import { rafCoalesce } from '../rafcoalesce.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import { onTilesChanged, isCurrentSet } from './radartiles.js';
-  import { loadSurfaceTiles,
+  import {
+    loadSurfaceTiles,
     drawSurfaceTiles,
     settleSurfaceTiles,
     tileSection,
-    fillNoPicture, followSurfaceTiles } from './radarsurface.js';
+    fillNoPicture,
+    followSurfaceTiles,
+  } from './radarsurface.js';
 
   // Canvas heatmap layer: the map-pack picture as base (the radar tiles; a map
   // without tiles has no picture and shows a plain backdrop), HeatmapGrid raster as
@@ -262,7 +265,15 @@
     const follow = followSurfaceTiles(
       () => tiles,
       (next) => (tiles = next),
-      () => tileParams(pz),
+      () => {
+        // the view's own map, pack and section now: a late answer for another one is dropped
+        const m = map;
+        const pk = pack;
+        if (!m || !pk) return Promise.resolve(undefined);
+        return loadSurfaceTiles(pk.base || '/maps/' + encodeURIComponent(m), tileSection(liveLayer), () => tileParams(pz)).then((set) =>
+          m === map && pk === pack ? set : undefined,
+        );
+      },
     );
     return () => {
       off();
