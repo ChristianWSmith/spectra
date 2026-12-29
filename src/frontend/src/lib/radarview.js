@@ -134,13 +134,47 @@ export function panView(view, dx, dy) {
 // AFTER zoomAt (zoom-to-cursor carries the translation outward as z
 // grows). Never inside viewTf — the world-stays-the-truth transform
 // stays the pure composition, and this stays a pure view→view step.
+// PAN_SLACK_FRACTION: the least part of a stage that keeps a radar on screen when it is dragged
+// (the rule of clampPan, shared with the replay's camera through panSlack).
+export const PAN_SLACK_FRACTION = 0.25;
+
+// panSlack: the screen px of the stage that a drawn picture of `drawn` px keeps on it at the
+// pan bound: a quarter of the stage, and at most half of the picture (a picture smaller than
+// that is kept half on screen). stage and drawn are both in the same units.
+export function panSlack(stage, drawn) {
+  return Math.min(PAN_SLACK_FRACTION * stage, drawn / 2);
+}
+
+// camPanBounds: the bounds of a camera centre (image px) on one axis, so that the picture keeps
+// panSlack on the visible band. ext is the picture's extent in image px, s the screen px per
+// image px, stage the stage's size on the axis, and lead/trail the px the host covers at its
+// start and end (theatre mode's side cards: the visible band is stage - lead - trail, centred
+// on the same point as the stage). Converts clampPan's translation bound to the centre:
+// with no insets, lo = (slack - stage/2) / s and hi = ext + (stage/2 - slack) / s.
+export function camPanBounds({ ext, s, stage, lead = 0, trail = 0 }) {
+  const slack = panSlack(stage - lead - trail, ext * s);
+  return {
+    lo: (slack + trail - stage / 2) / s,
+    hi: ext + (stage / 2 - lead - slack) / s,
+  };
+}
+
+// clampCamCenter: a centre within the bounds. A centre that is already outside them (a view
+// that was framed before) may only come nearer: the range is widened to include old, so a drag
+// never snaps the view back.
+export function clampCamCenter(c, bounds, old) {
+  const lo = Math.min(bounds.lo, old);
+  const hi = Math.max(bounds.hi, old);
+  return Math.min(Math.max(c, lo), hi);
+}
+
 export function clampPan(view, bw, bh, fit = null) {
   const fw = fit ? fit.w : bw;
   const fh = fit ? fit.h : bh;
   const fox = fit ? fit.ox : 0;
   const foy = fit ? fit.oy : 0;
-  const slackX = Math.min(0.25 * bw, (fw * view.z) / 2);
-  const slackY = Math.min(0.25 * bh, (fh * view.z) / 2);
+  const slackX = panSlack(bw, fw * view.z);
+  const slackY = panSlack(bh, fh * view.z);
   const tx = Math.min(Math.max(view.tx, slackX - (fox + fw) * view.z), bw - slackX - fox * view.z);
   const ty = Math.min(Math.max(view.ty, slackY - (foy + fh) * view.z), bh - slackY - foy * view.z);
   return { ...view, tx, ty };

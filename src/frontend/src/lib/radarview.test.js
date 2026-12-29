@@ -27,7 +27,7 @@
 //     legal at every z, and every cropped edge reachable at every zoom.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resetView, viewTf, zoomAt, panView, clampPan } from './radarview.js';
+import { resetView, viewTf, zoomAt, panView, clampPan, camPanBounds, clampCamCenter, panSlack } from './radarview.js';
 import { makeTransform } from './components/mapxform.js';
 
 // A real pack transform (the bundled de_mirage shape): pos (-2048, 2048),
@@ -306,4 +306,87 @@ test('clampPan: the cover fit bounds the DRAWN rect, not the backing store', () 
       }
     }
   }
+});
+
+// The replay camera's pan bound (camPanBounds, clampCamCenter) is clampPan's rule on the
+// centre: these pin the conversion, the drag stop, the wheel edge and the no-snap rule.
+const camEdges = (ext, s, stage) => camPanBounds({ ext, s, stage });
+
+test('camPanBounds is clampPan through the conversion at zooms 0.5, 1 and 8', () => {
+  for (const [ext, stage] of [[1024, 800], [512, 1280]]) {
+    for (const zoom of [0.5, 1, 8]) {
+      const s = (Math.min(stage / ext, 1) || 1) * zoom; // a fit-relative scale, as the camera has
+      const fit = { w: ext, h: ext, ox: 0, oy: 0 };
+      const b = camEdges(ext, s, stage);
+      const mid = (b.lo + b.hi) / 2; // inside: the old centre is not the one clamped
+      for (const cx of [-5000, b.lo - 40, (b.lo + b.hi) / 2, b.hi + 40, 9000]) {
+        const tx = stage / 2 - cx * s;
+        const clamped = clampPan({ z: s, tx, ty: 0 }, stage, stage, fit).tx;
+        const back = (stage / 2 - clamped) / s;
+        assert.ok(Math.abs(clampCamCenter(cx, b, mid) - back) < 1e-9, `ext ${ext} stage ${stage} z ${zoom} cx ${cx}`);
+      }
+    }
+  }
+});
+
+test('camPanBounds equals clampPan for a map smaller than the stage', () => {
+  const ext = 300;
+  const stage = 900;
+  const s = 2; // the picture is 600 px: smaller than the stage
+  const fit = { w: ext, h: ext, ox: 0, oy: 0 };
+  const b = camEdges(ext, s, stage);
+  for (const cx of [-1000, 0, 150, 1000]) {
+    const tx = stage / 2 - cx * s;
+    const back = (stage / 2 - clampPan({ z: s, tx, ty: 0 }, stage, stage, fit).tx) / s;
+    assert.ok(Math.abs(clampCamCenter(cx, b, 0) - back) < 1e-9, `cx ${cx}`);
+  }
+});
+
+test('a drag far in every direction stops at the bound', () => {
+  const ext = 1024;
+  const stage = 800;
+  const s = 1.5;
+  const bx = camEdges(ext, s, stage);
+  const by = camEdges(ext, s, 600);
+  // from inside, a huge drag either way lands on the edge and no further
+  assert.equal(clampCamCenter(-1e7, bx, 512), bx.lo);
+  assert.equal(clampCamCenter(1e7, bx, 512), bx.hi);
+  assert.equal(clampCamCenter(-1e7, by, 512), by.lo);
+  assert.equal(clampCamCenter(1e7, by, 512), by.hi);
+  // the picture keeps its quarter of the stage on screen at the edge
+  const slack = panSlack(stage, ext * s);
+  assert.ok(Math.abs((ext - bx.hi) * s + stage / 2 - slack) < 1e-9);
+});
+
+test('wheel zoom-out at an edge: the centre is pulled back inside, not left past the bound', () => {
+  const ext = 1024;
+  const stage = 800;
+  const sNew = 0.9; // zoomed out: the bound moves in
+  const b = camEdges(ext, sNew, stage);
+  const oldInside = b.hi - 1; // the view was inside at the old scale
+  // the anchored centre after the zoom lands past the new bound
+  assert.equal(clampCamCenter(b.hi + 300, b, oldInside), b.hi);
+});
+
+test('an outside view does not snap: a drag may only bring it nearer', () => {
+  const ext = 1024;
+  const stage = 800;
+  const s = 4;
+  const b = camEdges(ext, s, stage);
+  const outside = b.lo - 200; // framed outside the bound (before this rule)
+  assert.equal(clampCamCenter(outside, b, outside), outside, 'no move: no snap');
+  assert.equal(clampCamCenter(outside + 50, b, outside), outside + 50, 'toward the bound: allowed');
+  assert.equal(clampCamCenter(outside - 50, b, outside), outside, 'away from the bound: refused');
+});
+
+test('theatre mode insets move the bound with the visible band', () => {
+  const ext = 1024;
+  const stage = 1000;
+  const s = 1;
+  const plain = camPanBounds({ ext, s, stage });
+  const insets = camPanBounds({ ext, s, stage, lead: 200, trail: 0 });
+  // a left card covers 200 px: the picture's right edge must stay past it, so the centre's upper bound drops
+  assert.ok(insets.hi < plain.hi, 'the picture stays right of the left card');
+  const none = camPanBounds({ ext, s, stage, lead: 0, trail: 0 });
+  assert.deepEqual(none, plain);
 });
