@@ -1367,8 +1367,8 @@ console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-dr
     const bhFit = fitRect[3];
     const stage0 = stageRects[stageRects.length - 1];
     const z = stage0[2] / bwFit;
-    const slackX = Math.min(0.25 * bwFit, (bwFit * z) / 2);
-    const slackY = Math.min(0.25 * bhFit, (bhFit * z) / 2);
+    const slackX = bwFit / 2;
+    const slackY = bhFit / 2;
     pointerOn('pointerdown', 0, 0, { button: 1, cancelable: true });
     pointerOn('pointermove', 10, 10);
     pointerOn('pointerup', 10, 10);

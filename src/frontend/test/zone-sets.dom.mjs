@@ -923,7 +923,7 @@ await settle(12);
     fitXf[0] === 1 && fitXf[5] - 100 < 0 && fitXf[5] - 100 + 900 > 700,
     JSON.stringify(fitXf),
   );
-  // Drag DOWN hard: the map's TOP edge lands at ty + oy = 525 ∈ [0, 700].
+  // Drag DOWN hard: the map's TOP edge lands at ty + oy = 350, the stage's centre.
   cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
   cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY: 20000 }));
   flushSync();
@@ -933,11 +933,11 @@ await settle(12);
     const top = xf[5] - 100;
     check(
       'a hard drag down stops at the cover bound with the map top edge in view',
-      xf[5] === 625 && top >= 0 && top <= 700,
+      xf[5] === 450 && top === 350,
       `ty=${xf[5]} top=${top}`,
     );
   }
-  // Drag UP hard: the map's BOTTOM edge lands at ty + oy + 900 = 175 ∈ [0, 700].
+  // Drag UP hard: the map's BOTTOM edge lands at ty + oy + 900 = 350, the stage's centre.
   await rafFrame(); // let the previous gesture's frame land so this drag's first mark paints sync
   cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
   cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY: -20000 }));
@@ -948,11 +948,11 @@ await settle(12);
     const bottom = xf[5] - 100 + 900;
     check(
       'a hard drag up stops at the cover bound with the map bottom edge in view',
-      xf[5] === -625 && bottom >= 0 && bottom <= 700,
+      xf[5] === -450 && bottom === 350,
       `ty=${xf[5]} bottom=${bottom}`,
     );
   }
-  // Drag RIGHT hard: the map's LEFT edge lands at tx + ox = 675 ∈ [0, 900].
+  // Drag RIGHT hard: the map's LEFT edge lands at tx + ox = 450, the stage's centre.
   await rafFrame(); // let the previous gesture's frame land so this drag's first mark paints sync
   cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
   cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 20000, clientY: 100 }));
@@ -963,7 +963,7 @@ await settle(12);
     const left = xf[4];
     check(
       'a hard drag right stops at the cover bound with the map left edge in view',
-      xf[4] === 675 && left >= 0 && left <= 900,
+      xf[4] === 450 && left >= 0 && left <= 900,
       `tx=${xf[4]} left=${left}`,
     );
   }
@@ -3276,15 +3276,15 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   // --- the pan bound (radarview clampPan) --------------------------------
   // A large middle-drag stops at the bound instead of carrying the image
   // off-stage: the drawn rect keeps overlapping the backing store by at
-  // least slack = min(0.25·bw, bw·z/2) per axis (a radar panned fully
+  // least slack = bw/2 per axis, so the centre stays on it (a radar panned fully
   // off-canvas had no recovery gesture — 2026-12-11). The +120/+80 drag
   // above is inside the bound at z 0.5 and passes untouched; this one is
   // deliberately far outside it.
   await rafFrame(); // let the pan's frame land so this gesture's first mark paints sync
   {
     const zNow = lastXf()[0];
-    const slackX = Math.min(0.25 * canvasA.width, (canvasA.width * zNow) / 2);
-    const slackY = Math.min(0.25 * canvasA.height, (canvasA.height * zNow) / 2);
+    const slackX = canvasA.width / 2;
+    const slackY = canvasA.height / 2;
     pointerOn(canvasA, 'pointerdown', 100, 100, { button: 1, cancelable: true });
     pointerOn(canvasA, 'pointermove', 3000, 3000);
     pointerOn(canvasA, 'pointerup', 3000, 3000);
