@@ -106,7 +106,6 @@ import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.
 import { questionMarkAt } from './questionmark.js';
 import { outlineStroke, outlineBands, isLightTone, HV_INNER, HV_OUTER } from './outline.js';
 
-
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
 // --ct/--t/--team-*/--success/--danger, which are tuned for the light surface too. The tokens are
@@ -2735,9 +2734,11 @@ export function createRenderer(
       // A slower fade than the talking bloom's linear one: the same peak alpha
       // holds longer, so the red stays visible as the ring grows.
       const alpha = VOICE_BLOOM_MAX_A * (1 - bloom.k * bloom.k);
+      // One px heavier than the talking bloom's stroke: red carries less light than white.
       const w = 2.5 * (1 - bloom.k) + 2;
       const c = worldToScreen(p.x, p.y, p.z, scr1);
-      // One px heavier than the talking bloom's stroke: red carries less light than white.
+      // The dark outline under the red stroke: the contrast the talking bloom gets
+      // from white, so the red reads on a light map too.
       if (hvMode) {
         ctx.globalAlpha = alpha;
         hvRing(c.x, c.y, bloom.radius, w);
@@ -3589,7 +3590,6 @@ export function createRenderer(
               ctx.stroke();
             }
             band = bIdx;
-
             ctx.strokeStyle = color;
             ctx.globalAlpha = trailBandAlpha(band);
             ctx.lineWidth = 2;
@@ -3610,7 +3610,6 @@ export function createRenderer(
       }
     }
     ctx.globalAlpha = 1;
-
   }
 
   // iconFor — the preloaded icon for a canonical weapon name, or null
@@ -3753,9 +3752,6 @@ export function createRenderer(
         ctx.moveTo(right, top);
         ctx.lineTo(right, bottom);
       }
-      // The y sides are FLIPPED on screen: worldToScreen maps
-      // world +y to screen −y, so the gy+1 neighbour draws ABOVE
-      // this cell (sharing its TOP edge) and gy−1 below it.
       // The y sides are FLIPPED on screen: worldToScreen maps
       // world +y to screen −y, so the gy+1 neighbour draws ABOVE
       // this cell (sharing its TOP edge) and gy−1 below it.
@@ -3964,7 +3960,6 @@ export function createRenderer(
           hvOutline(edge, 0);
           ctx.fillStyle = fireFill;
           ctx.beginPath();
-
           for (const d of discs) {
             // Each disc starts its OWN subpath at the arc's start point.
             // This moveTo is load-bearing: canvas's arc() JOINS the last
@@ -3985,7 +3980,6 @@ export function createRenderer(
             ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
           }
           ctx.fill();
-
           // The lifetime timer clips to the blob just filled (its path is
           // still current). Drawn only while a cell draws — a fire that has
           // burned out cell-wise but whose recorded end has not landed yet
@@ -4000,7 +3994,6 @@ export function createRenderer(
           ctx.lineWidth = 1;
           edge();
           ctx.stroke();
-
         }
         continue;
       }
@@ -4014,7 +4007,6 @@ export function createRenderer(
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.fill();
-
       ctx.stroke();
       drawLifetimeTimer(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
@@ -4067,7 +4059,6 @@ export function createRenderer(
         // dashes, T short dots (unknown keeps the 4/4 dash).
         ctx.setLineDash(cbMode && side === 'ct' ? [12, 4] : cbMode && side === 't' ? [2, 3] : [4, 4]);
         ctx.beginPath();
-
         // Per-SEGMENT, per-LAYER spans: every consecutive vertex pair is
         // its own flight, so flightSplits runs with THAT hop's z ends (a
         // floor crossing is resolved hop by hop; a same-floor hop is ONE
@@ -4104,7 +4095,6 @@ export function createRenderer(
         ctx.stroke();
         ctx.setLineDash([]);
         if (team) ctx.globalAlpha = 1;
-
         // The icon rides the CONTAINING hop at that hop's constant speed
         // (flightPointAt — arrival exactly at each recorded bounce tick,
         // hold at rest past the last vertex, never a divide-by-zero). Its
@@ -4186,7 +4176,6 @@ export function createRenderer(
         ctx.strokeStyle = '#ffffff';
         ctx.globalAlpha = bloom.alpha;
         ctx.lineWidth = 2.5 * (1 - bloom.k) + 1; // shrinks as it expands
-
         ctx.beginPath();
         ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
         ctx.stroke();
@@ -4222,7 +4211,6 @@ export function createRenderer(
         hvRing(c.x, c.y, r, 3 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(${smokeColorRGB(l)}, ${0.8 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
-
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -4235,7 +4223,6 @@ export function createRenderer(
         hvRing(c.x, c.y, r, 3 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
-
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -4249,12 +4236,9 @@ export function createRenderer(
         //                 faster than the old 0.7 s)
         if (age > dur) continue;
         const k = age / dur;
-        hvRing(c.x, c.y, 4 + k * 26, 2.5 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * (1 - k)})`;
         ctx.lineWidth = 2.5 * (1 - k) + 1;
         hvRing(c.x, c.y, 4 + k * 26, 2.5 * (1 - k) + 1, 1 - k, true);
-
-
         ctx.beginPath();
         ctx.arc(c.x, c.y, 4 + k * 26, 0, Math.PI * 2);
         ctx.stroke();
@@ -4280,7 +4264,6 @@ export function createRenderer(
         hvRing(c.x, c.y, r, 2, 0.9 - age * 0.4);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
-
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -4352,10 +4335,6 @@ export function createRenderer(
   // stays legible on the LIGHT theme as well as the dark radar. Returns
   // false when nothing could be drawn — the caller falls back to its
   // text/vector mark, never an error.
-  // hvIconOutline — the high vis outline of an icon: its silhouette dilated by 2 CSS px (black) and
-  // by 1 CSS px (white), built once per tinted silhouette (WeakMap on the cached canvas) and drawn
-  // under the icon. Dilation stamps the silhouette on a ring of offsets, so the outline follows the
-  // icon's own shape.
   const hvIconCache = new WeakMap(); // black silhouette canvas → { light: ring canvas, two: ring canvas }
   function hvIconRing(black, white, light) {
     const { inner, outer } = outlineBands(light);
@@ -4745,8 +4724,8 @@ export function createRenderer(
   // build, a trail band): the outline strokes the current path, so this keeps it as it is.
   const hvKeepPath = () => {};
 
-  // hvText — a glyph run's 1 px outline: the glyph edge stroked white (2 px wide, 1 px out) and
-  // black (4 px wide, 2 px out), then the caller's fill on top. Replaces the shadow halo.
+  // hvText — a glyph run with its outline (the bands of outline.js, so light text gets the black
+  // line alone), then the fill on top. Replaces the shadow halo.
   function hvText(text, x, y) {
     const { inner, outer } = outlineBands(isLightTone(ctx.fillStyle));
     ctx.shadowBlur = 0;
@@ -5224,6 +5203,13 @@ export function createRenderer(
     const st = engine.state;
     const tick = st.tick;
     const tr = engine.tickRate;
+    // Carrier badges (the carried-C4 marker) are COLLECTED here and
+    // painted AFTER the whole slot loop — the two-pass rule (C2): a
+    // badge inside the loop sat under every dot drawn after its own
+    // slot, so a neighbour's dot/label could cover the objective
+    // marker. The pass paints them above EVERY dot, name label and ring
+    // of the frame. `c` is the shared worldToScreen scratch, so the
+    // badge records its own x/y copy.
     const badges = [];
     // High vis: the outlines of every dot and view arrow go down first, before any fill, so a
     // neighbour's fill sits over another dot's outline and the dots stay separate in a cluster.
@@ -5301,7 +5287,6 @@ export function createRenderer(
           ctx.strokeStyle = '#ffffff';
           ctx.globalAlpha = bloom.alpha;
           ctx.lineWidth = 2.5 * (1 - bloom.k) + 1; // shrinks as it expands
-
           ctx.beginPath();
           ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
           ctx.stroke();
