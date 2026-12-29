@@ -489,7 +489,7 @@ type Importer struct {
 	cancels   map[int64]context.CancelFunc
 	cancelled map[int64]bool           // Cancel() seen but not yet consumed by the worker
 	pending   map[int64]matchLifecycle // match rows Reprocess queued: prior state (key = matchID)
-	ownRows   map[int64]bool           // import jobs that created their match row and have not ended (key = jobID)
+	ownRows   map[int64]bool           // import jobs that created their match row and have not ended (key = jobID, value = the job also made the managed copy)
 	stopping  bool                     // Shutdown started: claims are refused
 	running   int                      // jobs holding a concurrency slot (claimed → body done)
 	sha       *shaGate                 // per-content-hash admission (shagate.go)
@@ -1118,7 +1118,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			return
 		}
 		im.mu.Lock()
-		im.ownRows[jobID] = true
+		im.ownRows[jobID] = createdCopy
 		im.mu.Unlock()
 		rep.setMatch(matchID) // every point from here on carries the match id
 		// The import's row exists now and its job points at it: announce it, so
@@ -1745,9 +1745,12 @@ func (im *Importer) failJobWith(jobID, matchID int64, stage, errMsg string, canc
 	// A cancelled import that created its match row takes the row away
 	// again: a cancel leaves no failed row, the demo is offered as not
 	// imported, and the partial data goes with it (see discardImportRow).
-	discard := cancelled && matchID != 0 && im.discardsOwnRow(jobID)
+	discard, ownCopy := false, false
+	if cancelled && matchID != 0 {
+		discard, ownCopy = im.discardsOwnRow(jobID)
+	}
 	if discard {
-		if err := im.discardImportRow(matchID); err != nil {
+		if err := im.discardImportRow(matchID, ownCopy); err != nil {
 			terminalWrite("discard import", jobID, matchID, stage, err)
 			discard = false
 		}
@@ -1762,11 +1765,16 @@ func (im *Importer) failJobWith(jobID, matchID int64, stage, errMsg string, canc
 			terminalWrite("match failed", jobID, matchID, stage, err)
 		}
 	}
+	if discard {
+		// The row is gone, so the job names no match: the problem list then
+		// knows the import by its file, and a later import of it resolves it.
+		if err := im.st.SetJobMatch(jobID, 0); err != nil {
+			terminalWrite("unlink match", jobID, matchID, stage, err)
+		}
+		matchID = 0
+	}
 	if err := im.st.UpdateJob(jobID, status, stage, 0, errMsg); err != nil {
 		terminalWrite(status, jobID, matchID, stage, err)
-	}
-	if discard {
-		matchID = 0
 	}
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: status, Error: errMsg})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
@@ -1775,18 +1783,21 @@ func (im *Importer) failJobWith(jobID, matchID int64, stage, errMsg string, canc
 // discardsOwnRow reports whether a cancelled job's own match row is removed
 // rather than marked failed. Only an import the user cancelled qualifies: it
 // created the row (ownRows), and a shutdown does not (it keeps the failed row
-// with its reason, as before).
-func (im *Importer) discardsOwnRow(jobID int64) bool {
+// with its reason, as before). ownCopy reports whether the job also made the
+// demo's managed copy.
+func (im *Importer) discardsOwnRow(jobID int64) (discard, ownCopy bool) {
 	im.mu.Lock()
 	defer im.mu.Unlock()
-	return im.ownRows[jobID] && !im.stopping
+	ownCopy, created := im.ownRows[jobID]
+	return created && !im.stopping, ownCopy
 }
 
 // discardImportRow removes a cancelled import's match row with everything
 // the import wrote: the child rows (DeleteMatchData), the sidecar directory
-// and the managed copy, the same cleanup as deleting the match from the
-// Library. The job row keeps its cancelled status.
-func (im *Importer) discardImportRow(matchID int64) error {
+// and, only when this import made it (ownCopy), the managed copy. A copy that
+// was there before the import stays: it can be the only file of that demo. The
+// job row keeps its cancelled status.
+func (im *Importer) discardImportRow(matchID int64, ownCopy bool) error {
 	m, err := im.st.GetMatch(matchID)
 	if err != nil {
 		return err
@@ -1795,7 +1806,9 @@ func (im *Importer) discardImportRow(matchID int64) error {
 		return err
 	}
 	_ = os.RemoveAll(filepath.Join(im.sidecarDir, strconv.FormatInt(matchID, 10)))
-	_, _ = im.RemoveManagedDemo(m.SHA256)
+	if ownCopy {
+		_, _ = im.RemoveManagedDemo(m.SHA256)
+	}
 	return nil
 }
 

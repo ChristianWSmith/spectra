@@ -39,6 +39,9 @@ export function problemEntries(jobs = [], matches = []) {
     if (j.status !== 'done') continue;
     const k = problemKey(j);
     if ((doneMax.get(k) ?? 0) < j.id) doneMax.set(k, j.id);
+    // A finished import has a match, but the older problem of the same file may have none.
+    const file = 'p:' + j.path;
+    if (j.kind === 'import' && (doneMax.get(file) ?? 0) < j.id) doneMax.set(file, j.id);
   }
   const matchPath = new Map(matches.map((m) => [m.id, m.path]));
   const importPath = new Map(); // matchId → the path of that match's import job (newest)
