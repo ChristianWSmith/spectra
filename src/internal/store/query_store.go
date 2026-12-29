@@ -87,11 +87,17 @@ type ROResult struct {
 // roDSN builds the read-only connection string: SQLite's own mode=ro (the
 // VFS refuses every page write to this file) plus query_only (writes on
 // the connection — temp/attached schemas — fail too) and a busy timeout
-// for WAL coordination with the write handle.
+// for WAL coordination with the write handle. A Windows drive path gets
+// forward slashes and a leading one, which keeps "C:" out of the URI's
+// authority (file:///C:/...): SQLite refuses it there.
 func roDSN(absPath string) string {
+	slashPath := filepath.ToSlash(absPath)
+	if !strings.HasPrefix(slashPath, "/") {
+		slashPath = "/" + slashPath
+	}
 	u := &url.URL{
 		Scheme:   "file",
-		Path:     absPath,
+		Path:     slashPath,
 		RawQuery: "mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(5000)",
 	}
 	return u.String()

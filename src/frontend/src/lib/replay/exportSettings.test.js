@@ -38,10 +38,10 @@ import {
   EXPORT_RESOLUTION_LABEL_KEYS,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.mp4.js';
-import { installEsmDirHook } from '../../../test/esm-dir-hook.mjs';
+import { installBindingStubs } from '../../../test/install-binding-stubs.mjs';
 
-// engine.js and sfx.js pull in the service layer (bindings), so the pins read them through the dir-import hook.
-installEsmDirHook();
+// engine.js and sfx.js pull in the service layer, whose generated bindings a fresh checkout does not have.
+installBindingStubs();
 const { SPEEDS } = await import('./engine.js');
 const { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS } = await import('./sfx.js');
 
