@@ -1,10 +1,15 @@
-// Package encounter builds shot-seeded visibility windows (tier-2 encounters).
+// Package encounter builds seeded visibility windows (tier-2 encounters).
 //
 // Rule (owner, 2026-11-22): a shot is a seed only when the shooter has a line of
 // sight to an enemy at that tick. The window for the (shooter, enemy) pair
 // extends backward and forward as far as the pair stays visible and alive,
 // within its round. A shot whose tick falls inside an existing window of the
 // same shooter is skipped as a seed.
+//
+// Owner ruling (2026-12-29): a kill is a seed too (BuildKills). The victim is gone
+// from the kill's own frame, so the kill seeds from the last frame before the death
+// in which both players are present, under the same sight test. A kill by a fired
+// weapon or a knife seeds; a utility grenade, fire, the world and the bomb do not.
 package encounter
 
 import (
@@ -102,15 +107,40 @@ type Encounter struct {
 	Shooter    uint64
 	Enemy      uint64
 	Start, End int
-	Seed       int // tick of the seeding shot
+	Seed       int // tick of the seeding event: the shot, or the kill for a kill seed
 	// Window indexes the Window this encounter reads its samples from (set by
 	// BuildWindows; -1 before that).
 	Window int
 }
 
-// Stats summarizes one build.
+// Kill is one kill with a known killer and victim in a counted round. Its tick is the
+// death: on that frame the victim is already absent from the frame data.
+type Kill struct {
+	Round  int
+	Tick   int
+	Killer uint64
+	Victim uint64
+}
+
+// Stats summarizes one build. The Kill fields count the kill seeds (BuildKills);
+// the first four count the shot seeds (Build).
 type Stats struct {
 	Shots, Seeds, SkippedCovered, NoLineOfSight int
+	Kills, KillSeeds, KillCovered, KillNoFrame  int
+	KillNoLineOfSight                           int
+}
+
+// Add sums o into s.
+func (s *Stats) Add(o Stats) {
+	s.Shots += o.Shots
+	s.Seeds += o.Seeds
+	s.SkippedCovered += o.SkippedCovered
+	s.NoLineOfSight += o.NoLineOfSight
+	s.Kills += o.Kills
+	s.KillSeeds += o.KillSeeds
+	s.KillCovered += o.KillCovered
+	s.KillNoFrame += o.KillNoFrame
+	s.KillNoLineOfSight += o.KillNoLineOfSight
 }
 
 // eyeZ is the eye height above the sampled origin (crouching or standing).
@@ -241,9 +271,10 @@ func pairVisibleAt(f Frame, shooter, enemy uint64, occ Occluder, m Sampler) bool
 	return anyClear(eye(s), e, occ, f.Tick, m)
 }
 
-// Build returns the encounters for the shots, in shot order. frames must be
+// Build returns the shot-seeded encounters, in shot order. frames must be
 // sorted by Tick. maxHalf bounds how far a window may extend from its seed
-// (ticks, each direction); 0 means no bound beyond the round.
+// (ticks, each direction); 0 means no bound beyond the round. BuildKills adds
+// the kill seeds to its result.
 //
 // A kept seed walks every enemy visible at its tick, each as its own (shooter,
 // enemy) pair. A seed is skipped as covered only when every visible enemy already
@@ -339,4 +370,88 @@ func walkPair(frames []Frame, i int, shooter, enemy uint64, lo, hi int, occ Occl
 		last = k
 	}
 	return first, last
+}
+
+// killLookBack bounds how many ticks before its death a kill's seed frame may lie.
+// The seed is the last frame before the death in which both players are present.
+const killLookBack = 4
+
+// BuildKills adds the kill seeds to encs, the shot pass's encounters from Build, and
+// returns the list with the new encounters appended (in kill order). It runs after
+// the shot pass, so every shot-seeded encounter is exactly what Build alone returns.
+//
+// A kill seeds its (killer, victim) pair at the last frame before the death in
+// which both are present (the death tick itself has no victim, so the seed is
+// one frame earlier in the normal case, at most killLookBack ticks back and never
+// across the round start). The pair is tested with the same sight test as a shot
+// seed: a pair not in sight gets no window. A seed frame already covered by an
+// encounter of the same shooter over the same enemy is skipped. The window walks
+// backward and forward from the seed frame within the round, as a shot's does.
+//
+// A kill window ends at the frame before the death, the same as a window whose
+// victim dies to a later shot: the killing frame never holds the victim.
+// Encounter.Seed is the kill's tick.
+func BuildKills(frames []Frame, kills []Kill, rounds map[int]Range, occ Occluder, m Sampler, encs []Encounter) ([]Encounter, Stats) {
+	ks := append([]Kill(nil), kills...)
+	sort.SliceStable(ks, func(i, j int) bool {
+		if ks[i].Tick != ks[j].Tick {
+			return ks[i].Tick < ks[j].Tick
+		}
+		if ks[i].Killer != ks[j].Killer {
+			return ks[i].Killer < ks[j].Killer
+		}
+		return ks[i].Victim < ks[j].Victim
+	})
+	out := append([]Encounter(nil), encs...)
+	byShooter := map[uint64][]Encounter{}
+	for _, e := range out {
+		byShooter[e.Shooter] = append(byShooter[e.Shooter], e)
+	}
+	var st Stats
+	for _, k := range ks {
+		st.Kills++
+		rng, ok := rounds[k.Round]
+		if !ok {
+			st.KillNoFrame++
+			continue
+		}
+		j := seedFrameBefore(frames, k, rng.Start)
+		if j < 0 {
+			st.KillNoFrame++
+			continue
+		}
+		seedTick := frames[j].Tick
+		if pairCovered(byShooter[k.Killer], k.Victim, seedTick) {
+			st.KillCovered++
+			continue
+		}
+		if !pairVisibleAt(frames[j], k.Killer, k.Victim, occ, m) {
+			st.KillNoLineOfSight++
+			continue
+		}
+		st.KillSeeds++
+		first, last := walkPair(frames, j, k.Killer, k.Victim, rng.Start, rng.End, occ, m)
+		enc := Encounter{Round: k.Round, Shooter: k.Killer, Enemy: k.Victim,
+			Start: frames[first].Tick, End: frames[last].Tick, Seed: k.Tick, Window: -1}
+		out = append(out, enc)
+		byShooter[k.Killer] = append(byShooter[k.Killer], enc)
+	}
+	return out, st
+}
+
+// seedFrameBefore returns the index of the last frame before the kill's tick in
+// which both the killer and the victim are present, looking back at most
+// killLookBack ticks and not before the round start (lo). It returns -1 when
+// there is none.
+func seedFrameBefore(frames []Frame, k Kill, roundStart int) int {
+	lo := max(roundStart, k.Tick-killLookBack)
+	i := sort.Search(len(frames), func(x int) bool { return frames[x].Tick >= k.Tick }) - 1
+	for ; i >= 0 && frames[i].Tick >= lo; i-- {
+		_, killer := frames[i].Players[k.Killer]
+		_, victim := frames[i].Players[k.Victim]
+		if killer && victim {
+			return i
+		}
+	}
+	return -1
 }

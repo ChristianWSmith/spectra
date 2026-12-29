@@ -31,7 +31,7 @@ import (
 
 // Inputs are the facts one match's build reads. Frames and Ticks are the
 // analysis sidecar's streams in stored order; Shots, Rounds and Smokes come
-// from the match's events and rounds (see ShotsOf, RoundRangesOf and
+// from the match's events and rounds (see ShotsOf, KillsOf, RoundRangesOf and
 // SmokeVolumesOf); Journals and HE feed the smoke voxel reconstruction.
 type Inputs struct {
 	Frames   []asidecar.Frame
@@ -40,6 +40,7 @@ type Inputs struct {
 	Journals []smokerule.SmokeVoxRecord
 	HE       []smokevox.Blast
 	Shots    []encounter.Shot
+	Kills    []encounter.Kill
 	Rounds   map[int]encounter.Range
 	Smokes   []encounter.SmokeVolume
 	// TickRate is the match's recorded tick rate (0 when none): the speed rule's rate.
@@ -87,6 +88,8 @@ func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
 	gated := smokeGate(occ, rounds, smokes)
 	shots := append([]encounter.Shot(nil), in.Shots...)
 	encs, st := encounter.Build(frames, shots, rounds, gated, 0, rule.Method)
+	encs, kst := encounter.BuildKills(frames, in.Kills, rounds, gated, rule.Method, encs)
+	st.Add(kst)
 	wins, encs := encounter.BuildWindows(frames, encs)
 	wins, encs = encounter.ApplyTimeline(wins, encs, rule.Timeline)
 	return Result{Windows: windowRows(wins, encs, smokes), Stats: st}, nil
