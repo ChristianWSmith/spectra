@@ -405,3 +405,31 @@ func TestExportWindowCloseReachesArmedTrap(t *testing.T) {
 		t.Fatal("Close must confirm the close, so an armed trap lets it through")
 	}
 }
+
+// A close the window did not take (its queued work has not run yet) is asked
+// again by the next Close: the close function stays on the record until the
+// window's close hook removes it. Before, the first Close took it away and the
+// retry did nothing, so a window whose close was missed could never be closed.
+func TestExportWindowCloseIsRetriedAfterAMissedClose(t *testing.T) {
+	asked := 0
+	h := &exportWindowHost{
+		cancel:  &fakeCanceller{},
+		emit:    (&fakeEvents{}).emit,
+		windows: make(map[string]*exportWindowRec),
+		create: func(url, jobID string, trap *closeTrap, onClosed func()) (func(), error) {
+			return func() { asked++ }, nil // a close that does nothing yet
+		},
+	}
+	if err := h.Open(testReplayHash, "job-1"); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := h.Close("job-1"); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := h.Close("job-1"); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if asked != 2 {
+		t.Fatalf("the window was asked to close %d times, want 2 (a missed close must be retried)", asked)
+	}
+}

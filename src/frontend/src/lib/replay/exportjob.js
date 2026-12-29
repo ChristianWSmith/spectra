@@ -398,13 +398,23 @@ export function runInExportWindow(args, { jobId, dest, io, gate = null }) {
   };
 }
 
+// How long the exit waits for the job report before it closes the window anyway.
+const EXIT_REPORT_WAIT_MS = 5000;
+
 // exitExportWindow(io, jobId) — the export window's exit, once the user has agreed to it
 // (or no job needs agreement). A running job is cancelled, then the window closes
 // after the job's final report has left. Closing the window is the only way out:
 // the Go close trap refuses every other close.
-export async function exitExportWindow(io, jobId = '') {
+export async function exitExportWindow(io, jobId = '', { waitMs = EXIT_REPORT_WAIT_MS } = {}) {
   if (live.size) cancelVideoExport();
-  if (windowReport) await windowReport;
+  if (windowReport) {
+    // The wait is bounded: a report that never settles must not keep the window open.
+    let timer = null;
+    const bound = new Promise((resolve) => {
+      timer = setTimeout(resolve, waitMs);
+    });
+    await Promise.race([windowReport, bound]).finally(() => clearTimeout(timer));
+  }
   await io.close(jobId);
 }
 

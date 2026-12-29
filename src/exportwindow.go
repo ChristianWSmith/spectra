@@ -267,9 +267,11 @@ func (h *exportWindowHost) Close(jobID string) error {
 	var fn func()
 	if rec != nil {
 		fn = rec.close
-		rec.close = nil
 	}
 	h.mu.Unlock()
+	// The close function stays on the record: a close that did not close (its
+	// queued work has not run yet) is asked again by the next Close, and the
+	// close hook (onClosed) removes the record once the window has closed.
 	if fn != nil {
 		rec.trap.confirm()
 		fn()
