@@ -521,9 +521,17 @@ function paintCard(c, p, r, side, tokens, opts) {
   }
   const utilRight = edge;
   const util = utilityOf(state ? state.inventory : null);
-  const utilItems = util == null || util.length === 0 ? [{ text: DASH, muted: true }] : util.map((u) => ({ text: u.name, icon: u.name, count: u.count }));
-  const widthAt = (scale) => utilItems.map((it) => utilItemWidth(c, it, p.icons, tokens, scale));
-  const plan = fitUtilRow(widthAt, utilRight - utilLeft);
+  let utilItems = util == null || util.length === 0 ? [{ text: DASH, muted: true }] : util.map((u) => ({ text: u.name, icon: u.name, count: u.count }));
+  const utilMaxW = utilRight - utilLeft;
+  const widthsOf = (items) => (scale) => items.map((it) => utilItemWidth(c, it, p.icons, tokens, scale));
+  let plan = fitUtilRow(widthsOf(utilItems), utilMaxW);
+  if (!plan.fits) {
+    // Too full even with the gaps and icons at their least: the name-only items
+    // (no picture) end with an ellipsis, so the cut is at the end, never the start.
+    c.font = `600 ${CARD_FONT * 0.82}px ${tokens.font}`;
+    utilItems = utilItems.map((it) => (it.icon && iconFor(it.icon, p.icons) ? it : { ...it, text: fitText(c, it.text, utilMaxW) }));
+    plan = fitUtilRow(widthsOf(utilItems), utilMaxW);
+  }
   const boxH = ICON_PX * plan.scale;
   const blockH = plan.lines.length * boxH + (plan.lines.length - 1) * UTIL_LINE_GAP;
   let lineTop = rowMid - blockH / 2;

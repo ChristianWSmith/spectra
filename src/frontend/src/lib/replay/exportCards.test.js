@@ -536,3 +536,16 @@ test('a full buy (five grenades, C4, kit, $16000) never draws over the money', (
   for (const p of utilOnly) assert.ok(p.x >= utilLeft - 0.001, `a utility picture at ${p.x} starts before ${utilLeft}`);
   assert.ok(utilOnly.length >= 5, 'every grenade is drawn, in one or two lines');
 });
+
+test('a name-only utility that is too long for the row ends with an ellipsis, never cut at its start', () => {
+  const { c, placed } = placedContext();
+  // Wider glyphs than the default fake, so the names cannot fit two lines.
+  c.measureText = (t) => ({ width: String(t).length * 12 });
+  const icons = new Map();
+  const long = 'Incendiary Grenade';
+  const inv = [long, 'Decoy Grenade', 'HE Grenade', 'Smoke Grenade', 'Flashbang', 'C4'];
+  paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 16000, inventory: inv }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const texts = placed.filter((p) => p.kind === 'text').map((p) => p.text);
+  assert.ok(!texts.includes(long), 'the full name does not fit the row, so it is shortened');
+  assert.ok(texts.some((t) => t.endsWith('…') && t.startsWith('Ince')), `a shortened name ends with an ellipsis: ${texts.join(' | ')}`);
+});
