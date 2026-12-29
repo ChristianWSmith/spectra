@@ -230,7 +230,7 @@ var Derivations = []Derivation{
 		Upstream:   []string{"RoundAttribution", "FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
 	// FlashBlinds stores the blind rule (the floor flag, the (flash, victim) blind time,
 	// the kill that followed the blind): the floor is a declared Input, the kill credit an upstream.
-	{Name: "FlashBlinds", Version: 5, Tables: []string{"utility_flash_blinds"},
+	{Name: "FlashBlinds", Version: 6, Tables: []string{"utility_flash_blinds"},
 		Inputs:   []string{InBlindFloor},
 		Upstream: []string{"RoundAttribution", "FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
 	// AimFacts writes the knob-free aim facts (store.ReplaceAimFactsTx): the shots, the
