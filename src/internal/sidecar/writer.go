@@ -238,6 +238,21 @@ func (w *Writer) flushBlock() error {
 	return nil
 }
 
+// Abort releases the open files of a writer that will never Close (a failed
+// parse). It writes nothing; the caller removes the folder afterwards, which
+// Windows refuses while a file in it is still open. Safe to call after Close.
+func (w *Writer) Abort() {
+	if w.closed {
+		return
+	}
+	w.closed = true
+	_ = w.bin.Close()
+	if w.st.bin != nil {
+		_ = w.st.bin.Close()
+	}
+	_ = w.enc.Close()
+}
+
 // Close flushes the final partial block, writes positions.idx and
 // meta.json, and returns the recorded metadata. tickRate is the demo's
 // tick rate (values <= 0 fall back to the rate given to NewWriter). Close

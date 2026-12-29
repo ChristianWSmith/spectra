@@ -2,11 +2,23 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 )
+
+// requireGoCommand skips a test that loads a synthetic module the way the
+// scanner does: packages.Load runs the go command. Only a machine without go
+// on PATH skips (Wine's Windows test runs have none; GitHub's Windows runner
+// has it).
+func requireGoCommand(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skipf("needs the go command on PATH: %v", err)
+	}
+}
 
 // syntheticWriters builds a one-package module in a temp directory, loads it
 // the way the scanner does, and returns the writer index as field key ->
@@ -70,6 +82,7 @@ func assertWriters(t *testing.T, writers map[string][]string, typ, field string,
 // its stack slot, a store of a zero value, a store of another value through a
 // pointer) writes no field of its own.
 func TestWriterIndexLiteralWritesFollowKeys(t *testing.T) {
+	requireGoCommand(t)
 	const src = `package syn
 
 type F struct {
@@ -134,6 +147,7 @@ func use() {
 // pointer (a deref store in another function). Passing the address to a call
 // is already a write; storing it as a value must be too.
 func TestWriterIndexAddressStoredThroughPointer(t *testing.T) {
+	requireGoCommand(t)
 	const src = `package syn
 
 type Cam struct {

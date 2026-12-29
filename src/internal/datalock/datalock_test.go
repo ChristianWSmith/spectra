@@ -26,6 +26,18 @@ func TestHolderProcess(t *testing.T) {
 	time.Sleep(time.Hour)
 }
 
+// releaseHeld closes the locks this test process took with Acquire, at the
+// end of the test. A held lock keeps its file open, and Windows will not
+// remove the temp dir while it is.
+func releaseHeld(t *testing.T) {
+	t.Cleanup(func() {
+		for _, f := range held {
+			_ = f.Close()
+		}
+		held = nil
+	})
+}
+
 func startHolder(t *testing.T, dir string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestHolderProcess$")
@@ -48,6 +60,7 @@ func startHolder(t *testing.T, dir string) *exec.Cmd {
 
 func TestSecondHolderRefusedThenFreedByKill(t *testing.T) {
 	dir := t.TempDir()
+	releaseHeld(t)
 	child := startHolder(t, dir)
 	if err := Acquire(dir); !errors.Is(err, ErrHeld) {
 		_ = child.Process.Kill()
@@ -62,10 +75,13 @@ func TestSecondHolderRefusedThenFreedByKill(t *testing.T) {
 }
 
 func TestDifferentFoldersAreIndependent(t *testing.T) {
-	if err := Acquire(t.TempDir()); err != nil {
+	first, second := t.TempDir(), t.TempDir()
+	// Registered after the temp dirs, so it runs before they are removed.
+	releaseHeld(t)
+	if err := Acquire(first); err != nil {
 		t.Fatal(err)
 	}
-	if err := Acquire(t.TempDir()); err != nil {
+	if err := Acquire(second); err != nil {
 		t.Fatalf("second folder refused: %v", err)
 	}
 }

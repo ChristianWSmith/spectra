@@ -3,7 +3,9 @@ package library
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -639,7 +641,11 @@ func TestRemoveDemoFileRefusals(t *testing.T) {
 	refuse("library match's stored path", inLibrary, "already in the library")
 	refuse("non-demo extension", notes, "not a .dem/.dem.zst file")
 	refuse("directory", filepath.Join(root, "folder.dem"), "not a regular file")
-	refuse("missing file", filepath.Join(root, "never.dem"), "no such file")
+	// The missing file is the file system's own not-found error, whose text
+	// is "no such file" on Unix and "file not found" on Windows.
+	if err := sc.RemoveDemoFile(roots, filepath.Join(root, "never.dem")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing file: error %v, want one that is fs.ErrNotExist", err)
+	}
 
 	// Every refused file must still be on disk.
 	for _, p := range []string{outside, managed, inLibrary, notes, filepath.Join(root, "folder.dem")} {

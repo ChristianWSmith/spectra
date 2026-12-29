@@ -47,12 +47,15 @@ func TestGuardRefusalNamesPersonalPath(t *testing.T) {
 
 func TestPersonalRootDataRoot(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", "/tmp/not-personal-xdg")
-	t.Setenv("HOME", "/home/u")
+	// os.UserHomeDir reads HOME on Unix and USERPROFILE on Windows.
+	home := filepath.Join(t.TempDir(), "u")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	got, err := PersonalRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "/home/u/.local/share/spectra"
+	want := filepath.Join(home, ".local", "share", "spectra")
 	if got != want {
 		t.Fatalf("PersonalRoot()=%q, want %q", got, want)
 	}

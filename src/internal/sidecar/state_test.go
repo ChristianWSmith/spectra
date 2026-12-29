@@ -582,9 +582,13 @@ func TestStateAbsentFailsSoft(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, StateBinName)); err != nil {
 		t.Fatalf("state.bin missing after state parse: %v", err)
 	}
-	if _, err := NewWriter(dir, 64); err != nil {
+	w3, err := NewWriter(dir, 64)
+	if err != nil {
 		t.Fatalf("NewWriter #3: %v", err)
 	}
+	// Release the writer's file: Windows will not remove the folder while
+	// positions.bin is open.
+	w3.Abort()
 	if _, err := os.Stat(filepath.Join(dir, StateBinName)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stale state.bin survived NewWriter: %v", err)
 	}

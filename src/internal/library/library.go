@@ -1211,8 +1211,12 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, werr.Error(), false)
 		return
 	}
+	// vw is the voice writer, created further down; cleanupPartial closes
+	// its files too (nil until then).
+	var vw *sidecar.VoiceWriter
 	// cleanupPartial removes the half-written sidecar on every failure path
-	// below, so a failed match never serves a partial parse.
+	// below, so a failed match never serves a partial parse. The writers'
+	// open files are released first: Windows will not remove an open file.
 	//
 	// File side-effect audit (write-back plan §4.7, case 2 import): every
 	// path here either precedes SaveExtracted or runs after it returned an
@@ -1222,6 +1226,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// still journaled, the restart replay lands it against a missing
 	// sidecar (honest "unavailable"), never against a partial one.
 	cleanupPartial := func() {
+		sw.Abort()
+		if vw != nil {
+			vw.Abort()
+		}
 		_ = os.RemoveAll(sidecarPath)
 	}
 	// A panic anywhere below (the parser runs in this goroutine) must not leave
@@ -1247,7 +1255,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, err.Error(), false)
 		return
 	}
-	vw, verr := sidecar.NewVoiceWriter(sidecarPath)
+	var verr error
+	vw, verr = sidecar.NewVoiceWriter(sidecarPath)
 	if verr != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageParse, verr.Error(), false)

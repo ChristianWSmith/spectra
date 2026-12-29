@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 )
 
 // Copy-on-import (the default — the copy_on_import pref in Settings can
@@ -202,11 +205,27 @@ func copyFile(src, dst string, onProgress func(consumed int64)) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
+	if err := renameReplace(tmp, dst); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
 	return nil
+}
+
+// renameReplace renames tmp over dst. On Windows a rename onto a name that
+// another writer is replacing at the same moment (or that a scanner or
+// indexer has just opened) fails with ERROR_ACCESS_DENIED for an instant, so
+// Windows retries that a few times, briefly. Elsewhere it is os.Rename.
+func renameReplace(tmp, dst string) error {
+	err := os.Rename(tmp, dst)
+	if runtime.GOOS != "windows" {
+		return err
+	}
+	for wait := 5 * time.Millisecond; err != nil && errors.Is(err, fs.ErrPermission) && wait <= 160*time.Millisecond; wait *= 2 {
+		time.Sleep(wait)
+		err = os.Rename(tmp, dst)
+	}
+	return err
 }
 
 // samePath reports whether two paths point at the same file location

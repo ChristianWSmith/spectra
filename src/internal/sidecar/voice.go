@@ -149,6 +149,19 @@ func (w *VoiceWriter) Add(c extract.VoiceChunk) error {
 	return nil
 }
 
+// Abort closes the per-player payload files of a writer that will never
+// Close (a failed import), so the caller can remove the folder (Windows
+// refuses to remove an open file). It writes nothing. Safe after Close.
+func (w *VoiceWriter) Abort() {
+	if w.closed {
+		return
+	}
+	w.closed = true
+	for _, vf := range w.files {
+		_ = vf.f.Close()
+	}
+}
+
 // Close flushes and closes every per-player payload file, then writes one
 // <steamid>.idx per player — the rows sorted by tick (sort.SliceStable:
 // ties keep capture order) — and returns the summary plus the index rows
