@@ -58,14 +58,15 @@ To re-check an entry, run its check. If the number changed, change the written v
 - **If outdated.** Floor and ladder reach change. This is a Spectra bound, so a CS2 update matters only if the game changes its slope rule.
 - **Check.** No known way. The owner decides this value.
 
-## Loss bonus: $1400 base, $500 per loss, cap of 4 losses, start at 1
+## Loss bonus cap: 4 losses
 
-- **Meaning.** The money a team gets for a lost round: $1400 at loss count 0, plus $500 for each loss in the team's count. The count is capped at 4, so the top is $3400. Each half starts both teams at count 1.
-- **Copies.** `src/internal/thresholds/thresholds.go`: `LossBonusBase`, `LossBonusStep`, `LossBonusMax`, `LossBonusStart` (written values, Go only). Comments in `src/internal/analytics/lossbonus.go` and `src/frontend/src/lib/econ.js` repeat the values.
-- **Source.** CS2.md, "Loss bonus": a public money wiki and Valve's convar list. Not from the demo.
+- **Meaning.** The loss count after which the loss bonus stops growing. With $1400 at count 0 and $500 per loss, the top is $3400.
+- **Copies.** `src/internal/thresholds/thresholds.go`, `LossBonusMax` (written value, Go only). Comments in `src/internal/analytics/lossbonus.go` and `src/frontend/src/lib/econ.js` repeat the amounts.
+- **Not in this list.** The other loss bonus numbers have a source: `cash_team_loser_bonus` (1400) and `cash_team_loser_bonus_consecutive_rounds` (500) are in the game's `gamemode_competitive.cfg`, and `mp_starting_losses` (1) is among the server settings a demo carries.
+- **Source.** CS2.md, "Loss bonus": a public money wiki and Valve's convar list.
 - **Disagreement to settle.** The code comment names `mp_consecutive_loss_max` for the cap. CS2.md names `mp_consecutive_loss_aversion` for the step down after a win. Settle which convar does what when re-checking.
-- **If outdated.** The loss-bonus analysis (`round_loss_bonus`) is wrong.
-- **Check.** Probably: on a practice server with cheats on, print the values of `cash_team_loser_bonus`, `cash_team_loser_bonus_consecutive_rounds`, `mp_consecutive_loss_max` and `mp_starting_losses` by name. Confidence: medium. The demo carries none of these convars.
+- **If outdated.** The loss-bonus analysis (`round_loss_bonus`) is wrong for teams on long losing streaks.
+- **Check.** Probably: a demo in which one team loses five or more rounds in a row. The money its players get for the fifth and sixth loss should be the same. Confidence: medium. Not yet run.
 
 ## Overtime: 3 rounds per overtime half, and the money reset at round 25
 
