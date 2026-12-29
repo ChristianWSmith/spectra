@@ -220,6 +220,9 @@ func TestExportCancelJobEndsItsSessionsAndRefusesLaterStart(t *testing.T) {
 		t.Fatalf("StartJob a: %v", err)
 	}
 	aSess := waitActive(t, m)
+	// job-a stays live to the end of the test; end it before the temp dir is
+	// removed (Windows will not remove its open .part file).
+	t.Cleanup(func() { m.CancelJob("job-a") })
 	if _, err := m.StartJob(testDest, "job-b"); err != nil {
 		t.Fatalf("StartJob b: %v", err)
 	}
