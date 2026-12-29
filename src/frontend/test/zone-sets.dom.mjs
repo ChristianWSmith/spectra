@@ -912,8 +912,8 @@ await settle(12);
 // --- pan reaches the crop: the bound re-derived for cover -------------------
 // At fit the cover rect is [−100, 800] over the 700 px stage (both y edges
 // cropped; x fits exactly). clampPan's fit rect keeps the DRAWN rect overlapping
-// the stage by slack = min(0.25·stage, drawn/2) → tx ∈ [−675, 675],
-// ty ∈ [−625, 625] at z 1 — so a hard drag brings each cropped edge back in.
+// the stage by slack = stage/2 (the centre stays on it) → tx ∈ [−450, 450],
+// ty ∈ [−450, 450] at z 1 — so a hard drag brings each cropped edge back in.
 {
   const lastXfM = () => viewXfs[viewXfs.length - 1];
   // Fit first: the crop exists (that is what the two drags must reach).

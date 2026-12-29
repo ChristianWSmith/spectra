@@ -1358,7 +1358,7 @@ console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-dr
   // --- the pan bound (radarview clampPan) --------------------------------
   // A large middle-drag stops at the bound instead of carrying the stage
   // off the backing store: the drawn rect keeps overlapping it by at least
-  // slack = min(0.25·bw, bw·z/2) per axis (a radar panned fully off-canvas
+  // slack = bw/2 per axis (a radar panned fully off-canvas
   // had no recovery gesture — 2026-12-11). bw/bh come off the FIT stage
   // rect recorded before this section (z 1 → the rect IS the backing
   // store); the harness's stage fillRect carries it either way.
