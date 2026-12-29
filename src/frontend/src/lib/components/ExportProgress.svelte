@@ -21,9 +21,13 @@
     remainingText,
     settingsText,
   } from '../replay/exportprogress.js';
-  import ConfirmDialog from './ConfirmDialog.svelte';
 
-  let confirm = $state(null);
+  // The close question is drawn here, inside this panel, not in a ConfirmDialog:
+  // the export window's App rule hides every shell child except this panel, so a
+  // modal mounted beside it would be invisible and still take a keypress.
+  let question = $state(null); // { title, message, confirmLabel, cancelLabel } while asked
+  let settle = null; // resolves the pending question: true = cancel the export and close
+  let keepButton = $state(null);
   let asking = false;
   let unsubscribeProgress = () => {};
   let unsubscribeClose = () => {};
@@ -53,6 +57,15 @@
   const size = $derived(job.settings ? exportPixelSize(job.settings) : null);
   const settingsLine = $derived(size ? settingsText(size, job.settings.fps, S.exportVideo) : '');
   const fraction = $derived(progressFraction(job));
+  // The job ended while the question was up: the export is no longer at stake,
+  // so the question goes away and the result shows (a later close needs no question).
+  $effect(() => {
+    if (final && question) answer(false);
+  });
+  // Focus the safe answer when the question opens, so Enter keeps exporting.
+  $effect(() => {
+    if (question && keepButton) keepButton.focus();
+  });
   const remaining = $derived(
     remainingText(
       estimateRemainingMs({ startedAt: job.startedAt, now: Date.now(), frame: job.frame, frameCount: job.frameCount }),
@@ -92,8 +105,29 @@
     }
   });
 
+  function answer(ok) {
+    const resolve = settle;
+    settle = null;
+    question = null;
+    if (resolve) resolve(ok);
+  }
+  function ask(q) {
+    return new Promise((resolve) => {
+      settle = resolve;
+      question = q;
+    });
+  }
+  // Escape keeps exporting; Enter activates the focused button (Keep, see above).
+  function onQuestionKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      answer(false);
+    }
+  }
+
   // The close request from the Go trap. Closing with no job running, or after the
   // job has ended, needs no question. During a job: confirm, then cancel and close.
+  // A second close while the question is up is ignored: the question stays.
   async function askExit() {
     if (asking) return;
     asking = true;
@@ -102,12 +136,11 @@
         await exitExportWindow(exportWindowIO, ownJobId);
         return;
       }
-      const ok = await confirm?.ask({
+      const ok = await ask({
         title: S.exportVideo.exitTitle,
         message: S.exportVideo.exitExportMessage,
         confirmLabel: S.exportVideo.exitConfirm,
         cancelLabel: S.exportVideo.exitKeep,
-        compact: true,
       });
       if (!ok) return;
       await exitExportWindow(exportWindowIO, ownJobId);
@@ -120,10 +153,18 @@
 
 </script>
 
-<ConfirmDialog bind:this={confirm} />
 {#if visible}
   <section class="export-job" aria-label={S.exportVideo.jobRegionLabel} role="status">
-    {#if final}
+    {#if question}
+      <div class="export-job-ask" role="alertdialog" aria-labelledby="export-ask-title" aria-describedby="export-ask-message" onkeydown={onQuestionKey}>
+        <p id="export-ask-title" class="export-ask-title">{question.title}</p>
+        <p id="export-ask-message" class="export-ask-message">{question.message}</p>
+        <div class="export-ask-actions">
+          <button type="button" class="btn" bind:this={keepButton} onclick={() => answer(false)}>{question.cancelLabel}</button>
+          <button type="button" class="btn danger" onclick={() => answer(true)}>{question.confirmLabel}</button>
+        </div>
+      </div>
+    {:else if final}
       <p class="export-job-result" class:export-job-failed={job.status === 'error'}>{resultText}</p>
     {:else}
       <div class="export-job-head">
@@ -229,5 +270,33 @@
   }
   .export-job-under {
     opacity: 0.7;
+  }
+  /* The close question: wraps instead of cutting, and the buttons wrap too. */
+  .export-job-ask {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .export-ask-title,
+  .export-ask-message {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .export-ask-title {
+    font-weight: 600;
+  }
+  .export-ask-message {
+    opacity: 0.85;
+  }
+  .export-ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .export-ask-actions .btn {
+    flex: 0 1 auto;
+    white-space: normal;
   }
 </style>
