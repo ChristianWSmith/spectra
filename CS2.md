@@ -2717,3 +2717,29 @@ at the end of the section.
   crouched, 32 wide), as quoted at
   https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-sdk-beginner-03-scale-dimension-proportion.php
   (2013-02-05, retrieved 2026-12-14).
+
+- **Planted C4 ending sounds (the whine and the warning beeps before the
+  blast)** — the game client plays two sounds in the last seconds of the
+  fuse that demos do not carry. The soundevents are
+  `C4.ExplodeTriggerTrip` → `sounds/items/nvg_on.vsnd_c` (1.76 s, a
+  rising whine; event volume 1.0; distance volume 1.0 near, 0.607 at 3000
+  units) and `C4.ExplodeWarning` → `sounds/ui/arm_bomb.vsnd_c` (1.24 s,
+  12 fast beeps in the first 1.03 s; event volume 0.8; distance volume
+  1.0 near, 0.713 at 3000 units). Every golden demo has `bomb_explode`
+  exactly 2624 ticks (41.0 s) after the plant, i.e. 1 s after the 40 s
+  timer's zero. **Placement (spectra's rule, not a measured game
+  timing):** the warning beeps start 1.0 s before the blast (the timer's
+  zero), inferred from the file's length; the whine starts 2.0 s before
+  the blast, from the owner's description of a whine leading into the
+  beeps. Both are constants in sfx.js (`C4_WHINE_LEAD_S`,
+  `C4_WARN_LEAD_S`). Both play only while the bomb really ticks (a defuse
+  or round end cuts them; with no `bomb_explode` row the 40 s timer is the
+  blast, as for the beeps). **Source** — lead's local read of the game's
+  `game_sounds_items.vsndevts_c` / `game_sounds_ui.vsndevts_c` event
+  values and the golden demos (2026-12-28); owner's description (2026-12-28).
+
+- **HE grenade blast reach and damage (weapon_hegrenade)** — `m_flRange`
+  = **350 units** (the blast's reach, the radius the replay's HE ring is
+  sized from) and `m_nDamage` = **99**. **Source** — the local CS2 install's
+  `scripts/weapons.vdata_c`, `weapon_hegrenade` block, read by the lead on
+  2026-12-28 (not web-verified).

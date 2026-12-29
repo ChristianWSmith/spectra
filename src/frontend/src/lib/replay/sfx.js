@@ -249,6 +249,33 @@ export const BOMB_SONG_GROUP = 'bomb ten seconds';
 export const BOMB_SONG_FALLBACK_S = 12;
 export const BOMB_SONG_GAIN = 0.5;
 
+// The planted C4's ENDING sounds (owner, 2026-12-28): the rising whine
+// (C4.ExplodeTriggerTrip, sounds/items/nvg_on, 1.76 s, event volume 1.0)
+// that leads into the rapid beeps (C4.ExplodeWarning, sounds/ui/arm_bomb,
+// 1.24 s, 12 fast beeps in the first 1.03 s, event volume 0.8). The game
+// client plays both; demos carry neither. PLACEMENT IS NOT FROM THE GAME:
+// the warning's beeps start C4_WARN_LEAD_S before the blast, which is the
+// 40 s timer's zero (the blast lands 1 s after it in every golden demo,
+// so the lead is inferred from the file's length, not measured), and the
+// whine starts C4_WHINE_LEAD_S before the blast (2.0 s, from the owner's
+// description of the sound leading into the beeps). Both leads are
+// measured back from the blast tick (the bomb_explode row, else the timer).
+// Each cue is ONE file on the C4 bus, positioned at the bomb like the
+// beeps; the event volumes are the internal gains (the beeps are the
+// reference at 1.0). Missing files: silence.
+export const C4_WHINE_LEAD_S = 2.0;
+export const C4_WARN_LEAD_S = 1.0;
+export const C4_WHINE_GROUP = 'C4 explode whine';
+export const C4_WARN_GROUP = 'C4 explode warning';
+export const C4_WHINE_LEVEL = 1.0;
+export const C4_WARN_LEVEL = 0.8;
+// The two ending cues, in play order — the live scheduler and the offline
+// mixer both read this list, so the pair cannot drift apart.
+export const C4_ENDING_SLOTS = Object.freeze([
+  Object.freeze({ key: 'whine', group: C4_WHINE_GROUP, lead: C4_WHINE_LEAD_S, level: C4_WHINE_LEVEL }),
+  Object.freeze({ key: 'warn', group: C4_WARN_GROUP, lead: C4_WARN_LEAD_S, level: C4_WARN_LEVEL }),
+]);
+
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
 // detonation sound: every bucket landmarks.js DETONATION_BUCKETS can
 // produce. It used to exclude 'decoy' (CS2 ships no decoy detonation
@@ -1492,6 +1519,20 @@ function firstBeepAfter(ticks, tick) {
   return lo;
 }
 
+// c4EndingWindow — the replay-tick window one ending sound covers for a
+// ticking bomb (c4BombAt's result): it opens `leadS` replay-seconds before
+// the blast (fuseEnd, which is the bomb_explode row's tick, else the
+// 40 s timer's end) and closes where the bomb stops ticking (`stop`:
+// defuse, round end or blast). A defuse before the window opens leaves it
+// empty, so nothing plays; a defuse inside it cuts it. Null when there is
+// no bomb or the window is empty. Pure.
+export function c4EndingWindow(bomb, tr, leadS) {
+  if (!bomb || !Number.isFinite(tr) || tr <= 0 || !Number.isFinite(leadS)) return null;
+  const start = bomb.fuseEnd - leadS * tr;
+  if (!Number.isFinite(start) || !(bomb.stop > start)) return null;
+  return { start, end: bomb.stop };
+}
+
 // cueGapJump — the seek/frame-jump detector for the sound cues (the
 // renderer's fireJump idea, renderer.js): true when the playhead moved
 // somewhere the previous compare point cannot be compared across, so the
@@ -1978,8 +2019,18 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       spatialMode === SPATIAL_MODE.ATTENUATED && !(opts && opts.out) && isDiegeticBucket(bucket) && opts && opts.pos
         ? makeAtten(dest, opts.pos)
         : null;
-    if (atten) src.connect(atten.filter);
-    else src.connect(dest);
+    // opts.level: a per-source gain (the ending sounds' event volume);
+    // absent or 1 builds no node, so every other cue is wired as before.
+    let level = null;
+    let head = src;
+    if (opts && Number.isFinite(opts.level) && opts.level !== 1) {
+      level = ctx.createGain();
+      level.gain.value = opts.level;
+      src.connect(level);
+      head = level;
+    }
+    if (atten) head.connect(atten.filter);
+    else head.connect(dest);
     // Cap the fan-out: drop the OLDEST still-playing source so the
     // newest cue always gets through.
     while (track.length >= cap) {
@@ -1994,9 +2045,16 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       } catch {
         /* already detached */
       }
+      if (oldest.level) {
+        try {
+          oldest.level.disconnect();
+        } catch {
+          /* already detached */
+        }
+      }
       releaseAtten(oldest);
     }
-    const entry = { src, when: when == null ? ctx.currentTime : when, atten: null };
+    const entry = { src, when: when == null ? ctx.currentTime : when, atten: null, level };
     src.onended = () => {
       const at = track.indexOf(entry);
       if (at >= 0) track.splice(at, 1);
@@ -2004,6 +2062,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
         src.disconnect();
       } catch {
         /* already detached */
+      }
+      if (level) {
+        try {
+          level.disconnect();
+        } catch {
+          /* already detached */
+        }
       }
       releaseAtten(entry);
     };
@@ -2256,6 +2321,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     } catch {
       /* already detached */
     }
+    if (entry.level) {
+      try {
+        entry.level.disconnect();
+      } catch {
+        /* already detached */
+      }
+    }
     releaseAtten(entry);
   }
 
@@ -2426,6 +2498,51 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     }
   }
 
+  // --- C4 ending sounds (C4_WHINE_* / C4_WARN_*) ----------------------------
+  // The whine and the warning beeps are two one-shot cues placed at the
+  // blast (c4EndingWindow). Each slot holds at most ONE live source, keyed
+  // by the bomb window it started for and the rate it started at, exactly
+  // like the countdown song: pause, a seek or jump, leaving the window, a
+  // speed change and a window change all stop it; a play or seek that
+  // lands back inside the window restarts it at the new file offset. A
+  // sound that has run out of file never restarts (bombSongOffset).
+  const endingSlots = Object.fromEntries(
+    C4_ENDING_SLOTS.map((s) => [s.key, { ...s, live: [], key: '', speed: 0 }]),
+  );
+  function stopEnding(slot) {
+    for (const entry of slot.live.splice(0)) stopSourceEntry(entry);
+    slot.key = '';
+    slot.speed = 0;
+  }
+  function updateC4Ending(st, jump, running) {
+    if (destroyed || !ctx) return;
+    const bomb = running ? c4BombAt(bombRows, st.tick, tr) : null;
+    for (const slot of Object.values(endingSlots)) {
+      const win = bomb ? c4EndingWindow(bomb, tr, slot.lead) : null;
+      const key = win ? `${bomb.plant.tick}|${win.start}|${win.end}` : '';
+      const inWindow = st.playing && running && bombSongOffset(win, st.tick, tr) !== null;
+      if (slot.live.length && (!inWindow || jump || key !== slot.key || st.speed !== slot.speed)) {
+        stopEnding(slot);
+      }
+      if (!inWindow || slot.live.length) continue;
+      const buf = pickReady(slot.group); // not extracted / not decoded yet — silent
+      if (!buf) continue;
+      const offset = bombSongOffset(win, st.tick, tr, buf.duration);
+      if (offset === null) continue;
+      const pos = spatialMode === SPATIAL_MODE.ATTENUATED ? cuePosOf(bomb.plant) : null;
+      const entry = spawnSource(buf, 'c4', null, slot.live, 1, {
+        offset,
+        rate: st.speed,
+        level: slot.level,
+        pos,
+      });
+      if (entry) {
+        slot.key = key;
+        slot.speed = st.speed;
+      }
+    }
+  }
+
   function onEngineChange(st) {
     if (destroyed) return;
     flushCues(st.tick);
@@ -2442,6 +2559,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     if (jump) cancelQueuedAnnouncer();
     updateC4Beeps(st, jump, running);
     updateBombSong(st, jump, running);
+    updateC4Ending(st, jump, running);
     // Spatial attenuation: glide on camera moves, snap on a seek or jump.
     applyAllAtten(jump);
     if (st.playing && running && !jump) {
@@ -2656,7 +2774,8 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       offChange();
       // Every tracked source, cue and QUEUED beep alike — a scheduled
       // beep must not outlive its engine.
-      for (const entry of live.splice(0).concat(beepLive.splice(0), songLive.splice(0))) {
+      const endingLive = Object.values(endingSlots).flatMap((slot) => slot.live.splice(0));
+      for (const entry of live.splice(0).concat(beepLive.splice(0), songLive.splice(0), endingLive)) {
         stopSourceEntry(entry);
       }
       const c = ctx;

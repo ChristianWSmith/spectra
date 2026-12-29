@@ -61,6 +61,8 @@ import {
   MUTE_DEFAULTS,
   announcerOrder,
   bombSongWindow,
+  C4_ENDING_SLOTS,
+  c4EndingWindow,
   busGain,
   buildSfxCues,
   c4BeepGroup,
@@ -311,6 +313,7 @@ export function createExportAudio({
   const bombRows = cues.bombRows;
   const beeps = [];
   const songs = [];
+  const endings = [];
   const seenBomb = new Set();
   for (const p of bombRows.plants) {
     const bomb = c4BombAt(bombRows, p.tick, tr);
@@ -331,6 +334,20 @@ export function createExportAudio({
       const dur = buf.duration ?? buf.length / (buf.sampleRate || EXPORT_AUDIO_RATE);
       const win = bombSongWindow(bomb, tr, dur);
       if (win) songs.push({ win, buf });
+    }
+  }
+  // The planted C4's ending sounds (the whine and the warning beeps): one
+  // per slot per bomb, placed by the same window the live scheduler uses
+  // (c4EndingWindow via c4BombAt). A group with no decoded file is silent.
+  for (const p of bombRows.plants) {
+    const bomb = c4BombAt(bombRows, p.tick, tr);
+    if (!bomb) continue;
+    for (const slot of C4_ENDING_SLOTS) {
+      const bufs = variantsOf(slot.group);
+      if (!bufs.length) continue;
+      const win = c4EndingWindow(bomb, tr, slot.lead);
+      if (!win) continue;
+      endings.push({ win, buf: bufs[pickIndex(slot.group)], slot, pos: cuePosOf(bomb.plant) });
     }
   }
   const byTick = (a, b) => a.tick - b.tick;
@@ -386,6 +403,7 @@ export function createExportAudio({
     sources: [],
     voiceWindows: new Map(), // `${sid}|${W}` -> W, windows already activated
     songsStarted: new Set(),
+    endingsStarted: new Set(),
   });
 
   // gainOf — the bucket's bus gain (sfx.js busGain: fader × calibration, or 0 muted).
@@ -428,6 +446,32 @@ export function createExportAudio({
     addSource(blk, bankAt(buf, blk.sampleRate), sampleOf(cue.tick) + (cue.delay || 0) * blk.sampleRate, {
       gain: gainOf(cue.bucket) * a.gain,
       cutoffHz: a.cutoffHz,
+    });
+  };
+
+  // activateEndings — a C4 ending sound starts when its window first overlaps
+  // a block, exactly like the countdown song: a window that opened before the
+  // span starts at the span's first sample, offset into the file by the time
+  // already elapsed; a span past the file's end starts nothing. The source
+  // rides the C4 bus at the slot's event volume and the bomb's attenuation.
+  const activateEndings = (blk, sampleOf) => {
+    endings.forEach((e, i) => {
+      if (st.endingsStarted.has(i)) return;
+      if (!(e.win.start < blk.toTick && e.win.end > blk.fromTick)) return;
+      st.endingsStarted.add(i);
+      const fileSec = e.buf.duration ?? e.buf.length / (e.buf.sampleRate || EXPORT_AUDIO_RATE);
+      const offsetSec = Math.max(0, (blk.fromTick - e.win.start) / tr);
+      if (offsetSec >= fileSec) return;
+      const startSample = e.win.start >= blk.fromTick ? sampleOf(e.win.start) : blk.start;
+      const offset = Math.round(offsetSec * blk.sampleRate);
+      const a = attenuationFor({ pos: attenuatesHere('c4', e.pos) ? e.pos : null });
+      addSource(blk, bankAt(e.buf, blk.sampleRate), startSample, {
+        offset,
+        rate: speed,
+        gain: gainOf('c4') * e.slot.level * a.gain,
+        cutoffHz: a.cutoffHz,
+        endTick: e.win.end,
+      });
     });
   };
 
@@ -572,6 +616,7 @@ export function createExportAudio({
         }
       }
       activateSongs(blk, sampleOf);
+      activateEndings(blk, sampleOf);
       await activateVoice(blk, sampleOf);
 
       mixBlock(blk, planes, sampleOf);

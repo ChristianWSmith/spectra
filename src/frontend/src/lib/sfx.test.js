@@ -102,6 +102,12 @@ const {
   bombSongWindow,
   bombSongOffset,
   BOMB_SONG_FALLBACK_S,
+  c4EndingWindow,
+  C4_ENDING_SLOTS,
+  C4_WHINE_LEAD_S,
+  C4_WARN_LEAD_S,
+  C4_WHINE_GROUP,
+  C4_WARN_GROUP,
   createSfxEngine,
   resetSoundManifest,
   cueGroupOrder,
@@ -3284,3 +3290,53 @@ test('engine: the drops bus ships muted at fader 0.8 and unmutes to 0.8 × DROPS
     restoreFetch();
   }
 });
+
+// --- C4 ending sounds (whine + warning beeps) ------------------------------
+// The placement is the owner's and the file lengths': the warning starts
+// 1.0 s before the blast, the whine 2.0 s before it. Both are windows on the
+// bomb's own termination (c4BombAt), so a defuse or round end cuts them.
+const endingWindowAt = (rows, tick, lead) => c4EndingWindow(c4BombAt(c4BeepRows(rows), tick, C4_TR), C4_TR, lead);
+
+test('c4EndingWindow: the leads are the owner-placed 2.0 s whine and 1.0 s warning', () => {
+  assert.equal(C4_WHINE_LEAD_S, 2);
+  assert.equal(C4_WARN_LEAD_S, 1);
+  assert.deepEqual(
+    C4_ENDING_SLOTS.map((s) => [s.key, s.group, s.lead]),
+    [
+      ['whine', C4_WHINE_GROUP, 2],
+      ['warn', C4_WARN_GROUP, 1],
+    ],
+  );
+});
+
+test('c4EndingWindow: opens lead·tr before the explode row and closes on the blast', () => {
+  assert.deepEqual(endingWindowAt(c4Rows('A'), C4_PLANT, 2), { start: C4_EXPLODE - S(2), end: C4_EXPLODE });
+  assert.deepEqual(endingWindowAt(c4Rows('A'), C4_PLANT, 1), { start: C4_EXPLODE - S(1), end: C4_EXPLODE });
+});
+
+test('c4EndingWindow: no explode row → the 40 s timer is the blast', () => {
+  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }];
+  assert.deepEqual(endingWindowAt(plantOnly, C4_PLANT, 1), {
+    start: C4_PLANT + 40 * C4_TR - S(1),
+    end: C4_PLANT + 40 * C4_TR,
+  });
+});
+
+test('c4EndingWindow: a defuse before the window opens leaves nothing; inside it cuts it', () => {
+  const early = [...c4Rows('A').slice(0, 1), { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_PLANT + S(5), round: 5 }];
+  assert.equal(endingWindowAt(early, C4_PLANT + S(6), 1), null);
+  const inside = [...c4Rows('A'), { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_EXPLODE - S(1.5), round: 5 }];
+  assert.deepEqual(endingWindowAt(inside, C4_EXPLODE - S(1.8), 2), {
+    start: C4_EXPLODE - S(2),
+    end: C4_EXPLODE - S(1.5),
+  });
+  // The warning (lead 1) opened after the defuse at -1.5 s: nothing plays.
+  assert.equal(endingWindowAt(inside, C4_EXPLODE - S(1.2), 1), null);
+});
+
+test('c4EndingWindow: no bomb, hostile inputs → null', () => {
+  assert.equal(c4EndingWindow(null, C4_TR, 1), null);
+  assert.equal(c4EndingWindow({ fuseEnd: 100, stop: 100 }, 0, 1), null);
+  assert.equal(c4EndingWindow({ fuseEnd: 100, stop: 100 }, C4_TR, NaN), null);
+});
+
