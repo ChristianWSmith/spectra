@@ -51,13 +51,22 @@ function setup({ panThrows = false } = {}) {
   const origError = console.error;
   console.error = (...args) => errors.push(args);
   let panCalls = 0;
+  const calls = { panned: [], zoomed: [], draw: 0, requestDraw: 0 };
   const renderer = {
-    panBy() {
+    panBy(dx, dy) {
       panCalls++;
+      calls.panned.push([dx, dy]);
       if (panThrows) throw new Error('spatial boom');
     },
-    draw() {},
-    zoomAt() {},
+    draw() {
+      calls.draw++;
+    },
+    requestDraw() {
+      calls.requestDraw++;
+    },
+    zoomAt(factor, sx, sy) {
+      calls.zoomed.push([factor, sx, sy]);
+    },
   };
   const engine = {
     state: { followSlot: null, tick: 0 },
@@ -75,6 +84,7 @@ function setup({ panThrows = false } = {}) {
     canvas,
     input,
     errors,
+    calls,
     restore() {
       console.error = origError;
       delete globalThis.window;
@@ -189,4 +199,31 @@ test('snapshot: a frame not yet sharp waits for the first sharp paint, then read
   assert.equal(taken, 1);
   assert.equal(seen.length, 1);
   assert.match(seen[0].message, /no data/);
+});
+
+test('a burst of pointer moves moves the camera by the full sum and asks for one paint each, never a synchronous draw', () => {
+  const t = setup();
+  try {
+    t.canvas.fire('pointerdown', ev(100, 100));
+    for (let k = 1; k <= 50; k++) t.canvas.fire('pointermove', ev(100 + k * 2, 100 - k));
+    assert.equal(t.calls.panned.length, 50, 'every move reaches panBy (no move is dropped)');
+    const sum = t.calls.panned.reduce((a, [dx, dy]) => [a[0] + dx, a[1] + dy], [0, 0]);
+    assert.deepEqual(sum, [100, -50], 'the camera gets the whole drag');
+    assert.equal(t.calls.requestDraw, 50, 'each move schedules the shared frame paint');
+    assert.equal(t.calls.draw, 0, 'no synchronous full repaint per pointer move');
+  } finally {
+    t.restore();
+  }
+});
+
+test('a wheel tick zooms synchronously and schedules the frame paint, not a draw', () => {
+  const t = setup();
+  try {
+    t.canvas.fire('wheel', { deltaY: -1, clientX: 40, clientY: 30, preventDefault() {} });
+    assert.equal(t.calls.zoomed.length, 1);
+    assert.equal(t.calls.requestDraw, 1);
+    assert.equal(t.calls.draw, 0);
+  } finally {
+    t.restore();
+  }
 });
