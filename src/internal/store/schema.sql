@@ -2944,9 +2944,10 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_counter_strafe_rate', 'Counter-strafing %', '', 'SELECT :steam_id AS subject_key, '''' AS dim, 1.0 * SUM(CASE WHEN s.counter_strafed = 1 THEN 1 ELSE 0 END) / COUNT(s.counter_strafed) AS value FROM aim_shots AS s JOIN matches AS m ON m.id = s.match_id AND {{READY_COND:m}} WHERE s.shooter = :steam_id AND s.counter_strafed IS NOT NULL', 'percent', 'Formula: shots fired while horizontal speed is below 0.34 × the weapon''s max run speed ÷ shots fired with a sampled speed and a known weapon. addressed per player.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Aim and engagements (DESIGN.md 4.8), profile scope: subject = the player (:steam_id),
--- all time, one value per player. The encounter is the shot-seeded window (owner ruling
--- 2026-11-28). Crosshair rows use the stored pitch and yaw (sign and units not yet verified
--- against a real demo). Counter-strafing is a separate metric and is not here.
+-- all time, one value per player. The encounter is the seeded window (a shot or a kill
+-- seed; owner rulings 2026-11-28 and 2026-12-29). Crosshair rows use the stored pitch and
+-- yaw (sign and units not yet verified against a real demo). Counter-strafing is a separate
+-- metric and is not here.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('career_aim_ttd_ms', 'Time to damage', '', 'WITH t AS (SELECT x.start_tick AS st, x.rate AS rate, x.ttd_tick AS ft FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.engaged = 1) {{CAREER_HEAD}}AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL',
  'int',

@@ -279,6 +279,7 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 		Journals: journals,
 		HE:       smokerule.HEBlasts(events),
 		Shots:    ShotsOf(events),
+		Kills:    KillsOf(events),
 		Rounds:   RoundRangesOf(spans, m.DurationTicks),
 		Smokes:   SmokeVolumesOf(events, generic),
 		TickRate: m.TickRate,

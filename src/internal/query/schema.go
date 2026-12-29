@@ -27,8 +27,8 @@ var tableNotes = map[string]string{
 	"chat":                     "in-game chat/user messages (with decryption provenance columns)",
 	"sound_events":             "per-match player sounds (step/jump/land/fall) with tick, round, surface material and side prefix — bots included (event-shaped read)",
 	"encounter_window_samples": "dense per-tick samples of encounter windows: both players' eye and world positions, in-air, horizontal speed u/s and weapon (NULL speed when not derivable), plus the smoked flag (1 = the eye-to-eye sightline passed a live smoke at that tick)",
-	"encounter_windows":        "encounter windows: one row per round and player pair with overlapping shot encounters (the span both players share, P1 the lower steam id)",
-	"encounters":               "encounters: who shot at whom, over which tick span, inside a window; the opening shot is recorded as its tick",
+	"encounter_windows":        "encounter windows: one row per round and player pair with overlapping encounters (opened by a shot or by a kill; the span both players share, P1 the lower steam id)",
+	"encounters":               "encounters: who shot at whom, over which tick span, inside a window; its tick is the one that opened it (the opening shot, or the kill when a kill opened it)",
 	"warnings":                 "parser warnings captured during extraction, per match, ordered",
 	"jobs":                     "import job queue state (queued/running/done/failed + progress)",
 
