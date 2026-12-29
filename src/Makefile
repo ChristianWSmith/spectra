@@ -3,6 +3,8 @@
 # sh.exe already on PATH, and defines PATH_SEP for the PATH line below. On
 # Linux it only defines PATH_SEP (":") — no behaviour changes there.
 include ../scripts/make/shell.mk
+# WINE=1: the same targets for the Windows app, under Wine (Linux only).
+include ../scripts/make/wine.mk
 
 APP := spectra
 GOPATH_BIN := $(shell go env GOPATH)/bin
@@ -38,7 +40,7 @@ deps:
 	fi
 
 build: deps
-	wails3 build
+	wails3 build $(WAILS_BUILD_ARGS)
 
 # The built binary's name: bin/spectra on Linux, bin/spectra.exe on Windows.
 ifeq ($(OS),Windows_NT)
@@ -47,7 +49,7 @@ endif
 
 run: build
 	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
-	$(APP_ENV) ./bin/$(APP)$(EXE_EXT)
+	$(APP_ENV) $(WINE_RUN) ./bin/$(APP)$(EXE_EXT)$(WINE_STOP)
 
 # probe-run — a NON-INTERACTIVE frame-probe session: launches the dev instance
 # (same recipe as `run`, so it builds first) straight onto a replay with
@@ -130,7 +132,7 @@ frontend/dist:
 # It is OPT-IN — plain `make test` is unchanged (one pass) — and CI's test
 # job runs it as the second pass (`make test WRITEBACK=manual`).
 test: | frontend/dist
-	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) go test -short -timeout 60m ./...
+	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP)
 
 lint: | frontend/dist
 	go tool golangci-lint run ./...
@@ -204,7 +206,7 @@ fmt:
 	gofmt -w .
 
 vet: | frontend/dist
-	go vet ./...
+	$(GO_TARGET_ENV) go vet ./...
 
 # linux-deps installs the Wails v3 cgo build dependencies (Linux only):
 # GTK4 + WebKitGTK 6.0 — Ubuntu 24.04+/Debian 13+. Older distros that ship
@@ -243,10 +245,17 @@ artifact: package
 	echo "built $$name"
 
 # clean removes build outputs only — never runtime state (see deep-clean).
+# With WINE=1 it removes everything the WINE=1 targets made, and nothing else.
+ifeq ($(WINE),1)
+clean:
+	-$(WINE_ENV) wineserver -k
+	rm -rf bin/$(APP).exe '$(WINE_PREFIX)' '$(WINE_DATA)'
+else
 clean:
 	rm -rf bin .task frontend/dist frontend/bindings \
 	  $(APP)-linux-* $(APP)-windows-*.exe SHA256SUMS \
 	  ./spectra ./cs2find
+endif
 
 # cs2find runs the in-repo dev tool against the local CS2 install
 # (READ-ONLY search/decode of the VPK; see cs2find --help), e.g.
@@ -306,6 +315,11 @@ APP_CACHE  := $(EFF_XDG_CACHE_HOME)/$(APP)
 ifeq ($(PERSONAL),1)
 INSTANCE := personal install
 APP_ENV := SPECTRA_ALLOW_PERSONAL_CHECKOUT=1
+else ifeq ($(WINE),1)
+# Z: is Wine's name for /, so the Windows app gets absolute Windows paths.
+APP_DATA := $(WINE_DATA)/data/$(APP)
+INSTANCE := development instance under Wine
+APP_ENV := $(WINE_ENV) XDG_CONFIG_HOME='Z:$(WINE_DATA)/config' XDG_DATA_HOME='Z:$(WINE_DATA)/data' XDG_CACHE_HOME='Z:$(WINE_DATA)/cache'
 else
 INSTANCE := development instance (PERSONAL=1 for the personal install)
 APP_ENV := XDG_CONFIG_HOME='$(EFF_XDG_CONFIG_HOME)' XDG_DATA_HOME='$(EFF_XDG_DATA_HOME)' XDG_CACHE_HOME='$(EFF_XDG_CACHE_HOME)'
