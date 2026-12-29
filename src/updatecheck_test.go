@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -160,6 +161,9 @@ type fakeUpdateBackend struct {
 	checks    int
 	skipped   []string
 	installFn func(ctx context.Context) error
+	// staged is what DownloadedPath reports; restartFn replaces Restart.
+	staged    string
+	restartFn func(ctx context.Context) error
 }
 
 func (b *fakeUpdateBackend) Check(ctx context.Context) (*updater.Release, error) {
@@ -181,7 +185,14 @@ func (b *fakeUpdateBackend) DownloadAndInstall(ctx context.Context) error {
 	return nil
 }
 
-func (b *fakeUpdateBackend) Restart(context.Context) error { return nil }
+func (b *fakeUpdateBackend) Restart(ctx context.Context) error {
+	if b.restartFn != nil {
+		return b.restartFn(ctx)
+	}
+	return nil
+}
+
+func (b *fakeUpdateBackend) DownloadedPath() string { return b.staged }
 
 func (b *fakeUpdateBackend) SkipVersion(v string) {
 	b.mu.Lock()
@@ -358,7 +369,7 @@ func TestUpdateInstallCancelIsNotAnError(t *testing.T) {
 		st, _ := rec.last()
 		return st.Phase == updatePhaseAvailable
 	})
-	if st, _ := rec.last(); st.Error != "" || st.Version != "1.1.0" {
+	if st, _ := rec.last(); st.Reason != "" || st.Version != "1.1.0" {
 		t.Fatalf("after cancel state = %+v, want available 1.1.0 with no error", st)
 	}
 }
@@ -370,7 +381,7 @@ func TestUpdateInstallFailureCanRetry(t *testing.T) {
 	b.installFn = func(context.Context) error {
 		calls++
 		if calls == 1 {
-			return errors.New("checksum mismatch")
+			return io.ErrUnexpectedEOF
 		}
 		return nil
 	}
@@ -381,8 +392,8 @@ func TestUpdateInstallFailureCanRetry(t *testing.T) {
 		st, _ := rec.last()
 		return st.Phase == updatePhaseError
 	})
-	if st, _ := rec.last(); st.Error != "checksum mismatch" || st.Version != "1.1.0" {
-		t.Fatalf("error state = %+v, want the message with version 1.1.0 kept", st)
+	if st, _ := rec.last(); st.Reason != updateReasonDownload || st.Version != "1.1.0" {
+		t.Fatalf("error state = %+v, want reason download with version 1.1.0 kept", st)
 	}
 	f.install()
 	waitUpdate(t, "retry to finish", func() bool {

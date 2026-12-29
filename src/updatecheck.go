@@ -2,8 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io"
+	"io/fs"
 	"log/slog"
+	"os"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
@@ -39,7 +45,10 @@ type UpdateState struct {
 	Written int64   `json:"written,omitempty"`
 	Total   int64   `json:"total,omitempty"`
 	Rate    float64 `json:"rate,omitempty"`
-	Error   string  `json:"error,omitempty"`
+	// Reason names why an error phase failed, for the dialog's plain line:
+	// "download", "checksum", "folder" or "other" (strings/update.js). The
+	// raw error goes to the log, never to the dialog.
+	Reason string `json:"reason,omitempty"`
 	// Parser is the demoinfocs lookup; only a manual check sets it.
 	Parser *ParserNotice `json:"parser,omitempty"`
 	// Seq counts the manual checks. A new check is a new state even when its
@@ -54,6 +63,40 @@ type updateBackend interface {
 	DownloadAndInstall(ctx context.Context) error
 	Restart(ctx context.Context) error
 	SkipVersion(v string)
+	// DownloadedPath is the staged file of the last install, "" if none.
+	DownloadedPath() string
+}
+
+// Reasons of an error phase (UpdateState.Reason).
+const (
+	updateReasonDownload = "download"
+	updateReasonChecksum = "checksum"
+	updateReasonFolder   = "folder"
+	updateReasonOther    = "other"
+)
+
+// installFailureReason sorts a failed install into the dialog's cases. The
+// phase is the step the framework was in when it failed. A folder that
+// cannot be written fails with a permission error at staging, whatever the
+// step. The framework's digest error is a plain message with no sentinel,
+// pinned by a test. Anything else is "other".
+func installFailureReason(phase string, err error) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return updateReasonFolder
+	case phase == updatePhaseVerifying && strings.Contains(err.Error(), "digest mismatch"):
+		return updateReasonChecksum
+	case phase == updatePhaseDownloading && (errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || isDownloadError(err)):
+		return updateReasonDownload
+	default:
+		return updateReasonOther
+	}
+}
+
+// isDownloadError is true for the provider's own download failure, which
+// the framework wraps as "github: download: ...".
+func isDownloadError(err error) bool {
+	return strings.Contains(err.Error(), "download:")
 }
 
 // updateFlow runs the in-app update dialog's state machine. The framework
@@ -71,6 +114,11 @@ type updateFlow struct {
 	pending *updater.Release
 	cancel  context.CancelFunc
 	seq     uint64
+	// gate is the app's quit gate (nil in tests): a restart waits for it.
+	gate *quitGate
+	// restarting is set by the first Restart click; a second click does
+	// nothing while the restart is under way.
+	restarting atomic.Bool
 
 	// parserLister looks up demoinfocs versions (a fake in tests).
 	parserLister moduleLister
@@ -175,7 +223,7 @@ func (f *updateFlow) check(manual bool) {
 	if err != nil {
 		slog.Info("update check failed", "error", err)
 		if manual {
-			f.publish(UpdateState{Phase: updatePhaseError, Current: f.current, Error: err.Error()})
+			f.publish(UpdateState{Phase: updatePhaseError, Current: f.current, Reason: updateReasonOther})
 		}
 		return
 	}
@@ -206,7 +254,7 @@ func (f *updateFlow) install() {
 	f.cancel = cancel
 	st := f.state
 	st.Phase = updatePhaseDownloading
-	st.Error = ""
+	st.Reason = ""
 	st.Written, st.Total, st.Rate = 0, 0, 0
 	f.mu.Unlock()
 	f.publish(st)
@@ -223,6 +271,7 @@ func (f *updateFlow) runInstall(ctx context.Context, cancel context.CancelFunc) 
 	f.cancel = nil
 	f.busy = false
 	st := f.state
+	failedIn := st.Phase
 	st.Written, st.Total, st.Rate = 0, 0, 0
 	switch {
 	case err == nil:
@@ -231,9 +280,9 @@ func (f *updateFlow) runInstall(ctx context.Context, cancel context.CancelFunc) 
 		// The user cancelled: not a failure, the release stays available.
 		st.Phase = updatePhaseAvailable
 	default:
-		slog.Info("update install failed", "error", err)
+		slog.Info("update install failed", "phase", failedIn, "error", err)
 		st.Phase = updatePhaseError
-		st.Error = err.Error()
+		st.Reason = installFailureReason(failedIn, err)
 	}
 	f.mu.Unlock()
 	f.publish(st)
@@ -277,21 +326,55 @@ func (f *updateFlow) cancelInstall() {
 	}
 }
 
-// restart swaps the staged release in and relaunches. The framework quits
-// the app on success, so the error path is the only one that publishes.
+// restart swaps the staged release in and relaunches. The shutdown drain
+// runs first, through the quit gate: the framework's helper waits at most
+// 30 s for this process to exit, so it starts only once the app can quit at
+// once. Once the gate is open, the framework's Restart quits the app and the
+// gate lets that quit through. A second click while a restart runs does
+// nothing.
 func (f *updateFlow) restart() {
 	if f.snapshot().Phase != updatePhaseReady {
 		return
 	}
-	go func() {
-		if err := f.backend.Restart(context.Background()); err != nil {
-			slog.Info("update restart failed", "error", err)
-			st := f.snapshot()
-			st.Phase = updatePhaseError
-			st.Error = err.Error()
-			f.publish(st)
+	if !f.restarting.CompareAndSwap(false, true) {
+		return
+	}
+	if p := f.backend.DownloadedPath(); p == "" {
+		f.failRestart(errors.New("no staged file to restart into"))
+		return
+	} else if _, err := os.Stat(p); err != nil {
+		f.failRestart(err)
+		return
+	}
+	if f.gate == nil {
+		go f.runRestart()
+		return
+	}
+	go f.gate.RequestThen(f.runRestart)
+}
+
+// runRestart is the framework's Restart, run once the gate is open. The
+// library is sealed by then, so a failed restart cannot go on: the app quits
+// and the next start offers the update again.
+func (f *updateFlow) runRestart() {
+	if err := f.backend.Restart(context.Background()); err != nil {
+		slog.Error("update restart failed", "error", err)
+		if f.gate != nil {
+			f.gate.QuitOpen()
 		}
-	}()
+	}
+}
+
+// failRestart reports a restart that failed before the drain: nothing was
+// sealed, so the flow goes back to the error state and Restart can be tried
+// again.
+func (f *updateFlow) failRestart(err error) {
+	slog.Error("update restart failed", "error", err)
+	f.restarting.Store(false)
+	st := f.snapshot()
+	st.Phase = updatePhaseError
+	st.Reason = updateReasonOther
+	f.publish(st)
 }
 
 // skip records the pending version as skipped and closes the dialog. The

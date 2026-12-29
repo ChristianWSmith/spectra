@@ -583,6 +583,7 @@ func main() {
 		return imp.Busy() || analyticsSvc.backgroundBusy() || metricsSvc.anyRunsRunning()
 	}
 	svc.gate = gate
+	svc.upd.gate = gate // the restart waits for the drain through the same gate
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     windowTitle,

@@ -68,6 +68,21 @@ export function parserNote(snap) {
   return '';
 }
 
+// errorBody is the plain line for a failed install. The Go side names the
+// case (UpdateState.reason) and logs the raw error; the dialog never shows it.
+export function errorBody(reason) {
+  switch (reason) {
+    case 'download':
+      return U.errorDownloadBody;
+    case 'checksum':
+      return U.errorChecksumBody;
+    case 'folder':
+      return U.errorFolderBody;
+    default:
+      return U.errorOtherBody;
+  }
+}
+
 // viewFor maps a snapshot to what the dialog shows: a heading, a body, the
 // buttons (by action name) and whether the panel may be dismissed.
 export function viewFor(snap) {
@@ -94,8 +109,8 @@ export function viewFor(snap) {
     case 'ready':
       return { ...base, heading: fill(U.readyHeading, { version: v }), body: U.readyBody, buttons: ['restart', 'later'] };
     case 'error':
-      if (v) return { ...base, heading: U.errorInstallHeading, body: snap.error || '', buttons: ['tryAgain', 'close'] };
-      return { ...base, heading: U.errorCheckHeading, body: snap.error || '', buttons: ['tryAgain', 'close'] };
+      if (v) return { ...base, heading: U.errorInstallHeading, body: errorBody(snap.reason), buttons: ['tryAgain', 'close'] };
+      return { ...base, heading: U.errorCheckHeading, body: U.errorOtherBody, buttons: ['tryAgain', 'close'] };
     case 'dev':
       return { ...base, heading: U.devHeading, body: U.devBody, buttons: ['close'] };
     default:
