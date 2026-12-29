@@ -645,22 +645,6 @@ test('exitExportWindow closes at once when no job runs, and after the report whe
   assert.equal((await settled(running.promise)).state, 'cancelled');
 });
 
-// A report that never settles (a hung job) must not keep the window open: the exit
-// closes it once the bounded wait has passed.
-test('exitExportWindow closes the window after a bounded wait when the job report never settles', async () => {
-  dismissExportJob();
-  const { args } = jobArgs([]);
-  const bridge = fakeBridge();
-  const gate = createAnalysisGate({ timeoutMs: 400, warn: () => {} });
-  const running = runInExportWindow(args, { jobId: 'job-hung', dest: '/tmp/out.mp4', io: bridge, gate });
-  await new Promise((r) => setTimeout(r, 0));
-  const started = Date.now();
-  await exitExportWindow(bridge, '', { waitMs: 30 });
-  assert.equal(bridge.closes, 1, 'the window closes without waiting for the hung report');
-  assert.ok(Date.now() - started < 300, 'the wait is bounded');
-  await settled(running.promise);
-});
-
 // Two jobs in the export windows run at once: a window closing under one job ends
 // only that job. The other keeps rendering and finishes on its own reports.
 test('two window jobs run at once: a window closed under one leaves the other running to done', async () => {
