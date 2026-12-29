@@ -57,10 +57,9 @@ const (
 	// speed. 0.34 is CS_PLAYER_SPEED_DUCK_MODIFIER. The 0.95 remap top is not a threshold.
 	CounterStrafeFraction = 0.34
 
-	// Utility metrics (FlashBlinds stores the floor flag and the capped blind time per
-	// blind row; the floor is user-settable, the cap is a game fact). Whole milliseconds.
+	// Utility metrics (FlashBlinds stores the floor flag and the blind time per blind
+	// row; the floor is user-settable). Whole milliseconds.
 	UtilBlindFloorMS = 300
-	UtilBlindCapMS   = 4870
 	// UtilDefaultTickRate is the tick rate assumed when a match has none recorded, and the
 	// CS2 fixed simulation rate (analytics.DefaultTickRate, heat-event fallback).
 	UtilDefaultTickRate = 64
@@ -82,11 +81,14 @@ const (
 	// the burst minimum's is BurstMinShotsMin). The persistence check (analyticservice
 	// checkAimBound) and the Analysis Primitives inputs read these.
 	AimEngageWindowMaxMS = 5000
-	AimShotConeMaxDeg    = 90
-	AimTTKGraceMaxMS     = 2000
-	BurstGapMaxMS        = 2000
-	BurstMinShotsMin     = 1
-	BurstMinShotsMax     = 30
+	// BlindFloorMaxMS is the largest blind floor a setting accepts. It is a sanity limit
+	// of the app, not a game value.
+	BlindFloorMaxMS   = 5000
+	AimShotConeMaxDeg = 90
+	AimTTKGraceMaxMS  = 2000
+	BurstGapMaxMS     = 2000
+	BurstMinShotsMin  = 1
+	BurstMinShotsMax  = 30
 
 	// Movement step heights (CS2.md "Jump height: 56 moving vs 65 stationary crouch"): the zone
 	// editor's bounds are expressed in jumps of these sizes (frontend zoneheights.js).
@@ -191,12 +193,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindOwner, Ref: "0.3 s blind floor (owner-settable default, analysis_settings)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "default of the user-settable blind floor: a flash blind shorter than this is not counted as blinded (0.3 s)",
-	},
-	{
-		Name: "UTIL_BLIND_CAP_MS", Value: UtilBlindCapMS, Unit: "ms",
-		Source:    Source{Kind: KindOwner, Ref: "4.87 s blind cap (game maximum)"},
-		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
-		Doc: "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)",
 	},
 	{
 		Name: "FLOOR_FRAME_RATE", Value: FloorFrameRate, Unit: "frames/s",
@@ -329,6 +325,12 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "250 ms kill grace (aim_metrics_test.go)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)",
+	},
+	{
+		Name: "BLIND_FLOOR_MAX_MS", Value: BlindFloorMaxMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "blind floor bound (analyticservice checkAimBound, Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest flash blind floor a setting accepts",
 	},
 	{
 		Name: "AIM_ENGAGE_WINDOW_MAX_MS", Value: AimEngageWindowMaxMS, Unit: "ms",

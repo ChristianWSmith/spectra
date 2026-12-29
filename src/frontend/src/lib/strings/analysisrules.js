@@ -28,9 +28,9 @@ export const analysisrules = {
     'A death is a missed trade opportunity only if a living teammate of the victim was within this distance of the killer at the death tick. Measured at import; saving recomputes analyzed matches.',
   tradeOppLabel: 'Trade-opportunity distance (units)',
   rangeError:
-    'Enter valid values before saving: trade window 1–30 s, blind floor 0–4870 ms, aim window 0–5000 ms, cone 0–90°, grace and burst gap 0–2000 ms, burst min 1–30, grid 2–5, points 1+, others 0+.',
+    'Enter valid values before saving: trade window 1–30 s, blind floor 0–5000 ms, aim window 0–5000 ms, cone 0–90°, grace and burst gap 0–2000 ms, burst min 1–30, grid 2–5, points 1+, others 0+.',
   blindFloorLabel: 'Flash blind floor (ms)',
-  blindFloorHint: 'A flash blind shorter than this does not count as blinded (default 300; the game cap of 4870 ms is fixed).',
+  blindFloorHint: 'A flash blind shorter than this does not count as blinded. Default 300 ms.',
   aimEngageLabel: 'Aim engagement window (ms)',
   aimEngageHint: 'Damage or fire at the enemy within this long after a sighting counts as an engagement (default 2000).',
   aimConeLabel: 'Aim shot cone (degrees)',

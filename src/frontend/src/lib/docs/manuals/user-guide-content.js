@@ -1110,9 +1110,9 @@ numbers that depend on them.
 
 The other settings in this section are read by the analysis when a match is imported or re-analysed:
 
-- **Flash blind floor (ms)** is the shortest flash blind that counts as blinded. The default is 300; the game's cap of 4870 ms is fixed.
+- **Flash blind floor (ms)** is the shortest flash blind that counts as blinded. The default is 300.
 - **Aim** sets the **Aim engagement window** (ms, default 2000), the **Aim shot cone** (degrees, default 10), the **Aim kill grace** (ms, default 250), the **Burst gap** (ms, default 1000) and the **Burst minimum shots** (default 4).
-Saving checks the ranges first: trade window 1 to 30 seconds, blind floor 0 to 4870 ms, aim window 0 to 5000 ms, cone 0 to 90 degrees, and the grace and burst gap 0 to 2000 ms.
+Saving checks the ranges first: trade window 1 to 30 seconds, blind floor 0 to 5000 ms, aim window 0 to 5000 ms, cone 0 to 90 degrees, and the grace and burst gap 0 to 2000 ms.
 `,
   },
   {

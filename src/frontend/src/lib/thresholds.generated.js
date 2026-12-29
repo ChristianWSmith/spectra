@@ -4,9 +4,6 @@
 // UTIL_BLIND_FLOOR_MS (ms): default of the user-settable blind floor: a flash blind shorter than this is not counted as blinded (0.3 s)
 export const UTIL_BLIND_FLOOR_MS = 300;
 
-// UTIL_BLIND_CAP_MS (ms): per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)
-export const UTIL_BLIND_CAP_MS = 4870;
-
 // FLOOR_REACH (world units): how far (strictly) in x and y a floor column centre may be from a player's feet (the replay's elevation touch radius)
 export const FLOOR_REACH = 24;
 
@@ -45,6 +42,9 @@ export const AIM_SHOT_CONE_DEG = 10;
 
 // AIM_TTK_KILL_GRACE_MS (ms): milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)
 export const AIM_TTK_KILL_GRACE_MS = 250;
+
+// BLIND_FLOOR_MAX_MS (ms): largest flash blind floor a setting accepts
+export const BLIND_FLOOR_MAX_MS = 5000;
 
 // AIM_ENGAGE_WINDOW_MAX_MS (ms): largest aim engagement window a setting accepts
 export const AIM_ENGAGE_WINDOW_MAX_MS = 5000;
