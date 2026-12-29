@@ -59,10 +59,8 @@ func TestGoldenEncounterBuildMatchesImportBuild(t *testing.T) {
 	if err := json.Unmarshal(raw, &want); err != nil {
 		t.Fatalf("parse fixture: %v", err)
 	}
+	requireRenderGeometry(t)
 	dir := data.RenderGeometryDir()
-	if _, err := os.Stat(filepath.Join(dir, "de_cache.render")); err != nil {
-		t.Skipf("render cache absent (%v): extract the CS2 assets to run this", err)
-	}
 	cache := encounter.NewGeometryCache(func() string { return dir })
 	repin := map[string]goldenEncounterFixture{}
 	for name, fx := range want {

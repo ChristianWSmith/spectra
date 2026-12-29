@@ -70,6 +70,7 @@ func aimEngagedCounts(t *testing.T, dbPath string, matchID int64) map[string]int
 // real pipeline and pins the aim facts and the aim rule outcomes it leaves
 // stored. Without -update-aim-counts it compares against the fixture.
 func TestGoldenAimEngagedCounts(t *testing.T) {
+	requireRenderGeometry(t)
 	if testing.Short() {
 		t.Skip("skipping golden-demo aim counts in -short mode")
 	}

@@ -77,16 +77,12 @@ var (
 // TestDerivedDropDifferential is plan 6.8's test: a mismatch means a
 // chaining producer the plan's list (and this repo's fences) missed.
 func TestDerivedDropDifferential(t *testing.T) {
+	requireRenderGeometry(t)
 	if testing.Short() {
 		t.Skip("skipping the derived-drop differential in -short mode")
 	}
 	if skip, reason := shouldSkip(demoPath); skip {
 		t.Skip(reason)
-	}
-	// The encounter build needs the render geometry — the same skip
-	// loadDemoStore takes (the golden acceptance tests' contract).
-	if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), "de_cache.render")); err != nil {
-		t.Skipf("render cache absent (%v): the encounter build needs the geometry", err)
 	}
 	seeds := parseDerivedSeeds(t, *derivedSeeds)
 

@@ -169,7 +169,8 @@ func dmgEquivStore(t *testing.T, path string) (*store.Store, int64) {
 	if err := gst.SaveExtracted(gid, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	src := encbuild.EncounterSource{MatchesDir: matchesDir, Geometry: encounter.NewGeometryCache(func() string { return dir }).WindowOccluder}
+	geoCache := encounter.NewGeometryCache(func() string { return dir })
+	src := encbuild.EncounterSource{MatchesDir: matchesDir, Geometry: geoCache.WindowOccluder, MapHash: geoCache.ContentHash}
 	if err := encbuild.EncounterBuildRun(gst, gid, src); err != nil {
 		t.Fatalf("EncounterBuildRun: %v", err)
 	}
@@ -190,6 +191,7 @@ func dmgEquivStore(t *testing.T, path string) (*store.Store, int64) {
 // TestDmgEntryEquivalenceCapture pins the golden demos' damage credit, entry
 // kills/deaths, best streak and first kill/death. -update rewrites the fixture.
 func TestDmgEntryEquivalenceCapture(t *testing.T) {
+	requireRenderGeometry(t)
 	if testing.Short() {
 		t.Skip("skipping golden-demo capture in -short mode")
 	}

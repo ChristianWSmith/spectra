@@ -141,8 +141,15 @@ frontend/dist:
 # test that passes only because a write happened to be persisted fails here.
 # It is OPT-IN — plain `make test` is unchanged (one pass) — and CI's test
 # job runs it as the second pass (`make test WRITEBACK=manual`).
+# The golden tests that need the extracted CS2 render geometry record their
+# skip in $skips (SPECTRA_GEOMETRY_SKIPS, internal/integration/geometry_gate_test.go);
+# the list is printed after the run, pass or fail, so a machine without the
+# geometry shows which golden checks it did not make. Not a failure: CI has no CS2 data.
 test: | frontend/dist $(WINE_DEP)
-	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP)
+	skips=$$(mktemp); st=0; \
+	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP) || st=$$?; \
+	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
+	unlink $$skips; exit $$st
 
 lint: | frontend/dist $(WINE_HOST_DEPS)
 	$(LINT_CMD) run ./...
