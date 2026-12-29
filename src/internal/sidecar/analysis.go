@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
@@ -537,7 +538,7 @@ func writeFileAtomic(dir, name string, data []byte) error {
 	if err := os.Chmod(tmpName, 0o644); err != nil { //nolint:gosec // per-match sidecar file, read by the app
 		return fmt.Errorf("couldn't write %s: %w", name, err)
 	}
-	if err := os.Rename(tmpName, filepath.Join(dir, name)); err != nil {
+	if err := atomicfile.Rename(tmpName, filepath.Join(dir, name)); err != nil {
 		return fmt.Errorf("couldn't write %s: %w", name, err)
 	}
 	return nil

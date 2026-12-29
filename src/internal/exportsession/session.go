@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 )
 
@@ -475,7 +476,7 @@ func (s *session) commitLocked(dest string) error {
 		return fmt.Errorf("export: close: %w", err)
 	}
 	s.file = nil
-	if err := os.Rename(s.path, dest); err == nil {
+	if err := atomicfile.Rename(s.path, dest); err == nil {
 		return nil
 	}
 	return copyThenRename(s.path, dest)
@@ -507,7 +508,7 @@ func copyThenRename(src, dest string) error {
 		_ = os.Remove(tmp.Name())
 		return fmt.Errorf("export: close copy: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), dest); err != nil {
+	if err := atomicfile.Rename(tmp.Name(), dest); err != nil {
 		_ = os.Remove(tmp.Name())
 		return fmt.Errorf("export: rename into place: %w", err)
 	}

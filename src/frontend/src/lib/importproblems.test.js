@@ -55,7 +55,7 @@ test('a later success on a different match does not resolve a problem', () => {
 test('an import with no match is resolved by a later success of the same file only', () => {
   const failed = job({ id: 5, status: 'failed', path: '/imports/x.dem', matchId: 0 });
   assert.deepEqual(problemEntries([job({ id: 6, path: '/imports/y.dem' }), failed], []).map((e) => e.id), [5]);
-  assert.deepEqual(problemEntries([job({ id: 6, path: '/imports/x.dem' }), failed], []), []);
+  assert.deepEqual(problemEntries([job({ id: 6, path: '/imports/x.dem', matchId: 4 }), failed], []), []);
 });
 
 test('a problem is not resolved by a success older than it', () => {

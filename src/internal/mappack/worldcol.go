@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
@@ -174,7 +175,7 @@ func ExtractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStat
 	if err := tmp.Close(); err != nil {
 		return "", zero, err
 	}
-	if err := os.Rename(tmp.Name(), out); err != nil {
+	if err := atomicfile.Rename(tmp.Name(), out); err != nil {
 		return "", zero, err
 	}
 	return out, stats, nil

@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
@@ -171,7 +172,7 @@ func Write(dest string, c Contents) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
-	if err := os.Rename(tmpName, dest); err != nil {
+	if err := atomicfile.Rename(tmpName, dest); err != nil {
 		_ = os.Remove(tmpName)
 		done = true
 		return fmt.Errorf("export: %w", err)

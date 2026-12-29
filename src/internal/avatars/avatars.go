@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -232,7 +233,7 @@ func (f *Fetcher) write(steamID, ext string, img []byte) error {
 	if err := os.WriteFile(tmp, img, 0o644); err != nil {
 		return fmt.Errorf("couldn't write the picture: %w", err)
 	}
-	if err := os.Rename(tmp, final); err != nil {
+	if err := atomicfile.Rename(tmp, final); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("couldn't save the picture: %w", err)
 	}
