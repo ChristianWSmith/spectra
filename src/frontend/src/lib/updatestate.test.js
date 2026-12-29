@@ -2,7 +2,8 @@
 // closes it, what each Go snapshot shows, and which buttons each state offers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialModel, reduce, viewFor, dismissable, formatBytes, progressFraction } from './updatestate.js';
+import { initialModel, reduce, viewFor, dismissable, formatBytes, progressFraction, errorBody } from './updatestate.js';
+import { update as U } from './strings/index.js';
 
 const snap = (over) => ({ phase: 'idle', current: '1.0.0', ...over });
 const feed = (model, s) => reduce(model, { type: 'snapshot', snap: s });
@@ -86,11 +87,11 @@ test('ready offers restart and later', () => {
 });
 
 test('an error with a pending version retries the install; without one, the check', () => {
-  const install = viewFor(snap({ phase: 'error', version: '1.1.0', error: 'boom' }));
-  assert.equal(install.body, 'boom');
+  const install = viewFor(snap({ phase: 'error', version: '1.1.0', reason: 'checksum' }));
+  assert.match(install.body, /checksum/);
   assert.deepEqual(install.buttons, ['tryAgain', 'close']);
   assert.match(install.heading, /install/i);
-  const check = viewFor(snap({ phase: 'error', error: 'offline' }));
+  const check = viewFor(snap({ phase: 'error', reason: 'other' }));
   assert.match(check.heading, /check/i);
 });
 
@@ -102,4 +103,15 @@ test('up to date and development builds offer only close', () => {
 test('formatBytes uses megabytes with one decimal', () => {
   assert.equal(formatBytes(1500000), '1.5 MB');
   assert.equal(formatBytes(0), '0.0 MB');
+});
+
+test('each failed install reason has a plain line of at most 70 characters', () => {
+  for (const reason of ['download', 'checksum', 'folder', 'other']) {
+    const body = errorBody(reason);
+    assert.ok(body.length <= 70, `${reason}: ${body.length} characters`);
+    assert.ok(!body.includes('\u2014'), `${reason}: no em dash`);
+    assert.ok(!/unexpected|mkdir|\//.test(body), `${reason}: no raw error text`);
+  }
+  assert.equal(errorBody('folder'), U.errorFolderBody);
+  assert.equal(errorBody('nonsense'), U.errorOtherBody);
 });

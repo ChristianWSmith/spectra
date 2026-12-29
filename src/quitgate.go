@@ -77,7 +77,27 @@ type quitGate struct {
 // cancelled: a drain is already running, or this call started one, and
 // the drain re-issues the quit when the flush finishes.
 func (g *quitGate) Request() bool {
+	return g.decide(nil)
+}
+
+// RequestThen is Request for an action that must run once the gate is
+// open: the fast path and the drain call then instead of re-issuing the
+// quit, so an action that quits the app (the update restart) runs only
+// after the flush finished, and the app's own quit then finds the gate
+// open. A second call while a drain runs is ignored, as Request's is.
+func (g *quitGate) RequestThen(then func()) {
+	g.decide(then)
+}
+
+// decide is the one decision both entry points share. after is nil for a
+// plain quit request, which the framework itself continues (true) or
+// which the drain re-issues through g.quit; a non-nil after runs instead
+// of the re-issued quit, and the fast path runs it before returning.
+func (g *quitGate) decide(after func()) bool {
 	if g.open.Load() {
+		if after != nil {
+			after()
+		}
 		return true
 	}
 	if g.draining.Load() {
@@ -86,7 +106,7 @@ func (g *quitGate) Request() bool {
 	if g.busy != nil && g.busy() {
 		// A producer has work in flight: its stop would block, so the
 		// fast path is not decidable at once. The drain waits it out.
-		g.startDrain()
+		g.startDrain(after)
 		return false
 	}
 	// Fast path: the stops are instant when idle, TrySeal fails instead
@@ -98,27 +118,30 @@ func (g *quitGate) Request() bool {
 	}
 	if g.st.TrySeal() && g.st.DurablePending() == 0 {
 		g.open.Store(true)
+		if after != nil {
+			after()
+		}
 		return true
 	}
-	g.startDrain()
+	g.startDrain(after)
 	return false
 }
 
 // startDrain starts the drain goroutine at most once: every later
 // Request while it runs is ignored.
-func (g *quitGate) startDrain() {
+func (g *quitGate) startDrain(after func()) {
 	if g.draining.CompareAndSwap(false, true) {
-		go g.drain()
+		go g.drain(after)
 	}
 }
 
 // drain is the slow path: announce the popup, stop every producer in
 // order (waiting for each), seal admission — which waits for
-// admissions already in flight — flush the Durable writes, and
-// re-issue the quit. A halted flush logs the writer's halt error and
-// reports the user-domain message instead; the gate stays shut and the
-// popup offers Quit anyway.
-func (g *quitGate) drain() {
+// admissions already in flight — flush the Durable writes, and then
+// continue: re-issue the quit, or run after. A halted flush logs the
+// writer's halt error and reports the user-domain message instead; the
+// gate stays shut, after never runs, and the popup offers Quit anyway.
+func (g *quitGate) drain(after func()) {
 	g.emitEvent(eventSaving, nil)
 	for _, stop := range g.producers {
 		stop()
@@ -135,6 +158,10 @@ func (g *quitGate) drain() {
 		return
 	}
 	if g.open.CompareAndSwap(false, true) {
+		if after != nil {
+			after()
+			return
+		}
 		g.quit()
 	}
 }
@@ -146,6 +173,14 @@ func (g *quitGate) QuitAnyway() {
 	if g.open.CompareAndSwap(false, true) {
 		g.quit()
 	}
+}
+
+// QuitOpen quits with the gate open whatever its state: the path after a
+// restart failed once the gate was open (the library sealed), where
+// QuitAnyway's compare-and-swap would find the gate open and do nothing.
+func (g *quitGate) QuitOpen() {
+	g.open.Store(true)
+	g.quit()
 }
 
 // emitEvent publishes one of the drain's events through emit; a
