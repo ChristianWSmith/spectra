@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   loadTileSet,
   invalidateTiles,
+  isCurrentSet,
   setTileImageLoader,
   setTileCacheBytes,
   setCanvasFactory,
@@ -19,6 +20,7 @@ import {
   tileView,
   drawSurfaceTiles,
   loadSurfaceTiles,
+  followSurfaceTiles,
   settleSurfaceTiles,
   fillNoPicture,
   NO_PICTURE_BACKDROP,
@@ -278,5 +280,141 @@ test('settleSurfaceTiles checks the painted view: a pan to a level not yet assem
   await done;
   assert.equal(settled, true);
   assert.ok(passes >= 2, 'the moved view was waited for and painted again');
+  globalThis.fetch = realFetch;
+});
+
+// followSurfaceTiles: a held set that an invalidation made stale is read again and handed back
+// (put), and the picture draws again; a view that moved on, or one that unmounted, gets nothing.
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+test('followSurfaceTiles: a stale held set is read again and draws after an invalidation', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  let held = await loadSurfaceTiles(BASE, 'default', () => params());
+  const puts = [];
+  const off = followSurfaceTiles(() => held, (next) => { puts.push(next); held = next; }, () => loadSurfaceTiles(BASE, 'default', () => params()));
+  invalidateTiles();
+  await settle();
+  assert.equal(puts.length, 1);
+  assert.ok(held && isCurrentSet(held), 'the swapped-in set is current');
+  const calls = [];
+  assert.equal(drawSurfaceTiles({ drawImage: () => calls.push(1) }, held, params()), true);
+  assert.ok(calls.length > 0);
+  off();
+  globalThis.fetch = realFetch;
+});
+
+test('followSurfaceTiles: a map without any picture answers null', async () => {
+  reset();
+  stubFetch({});
+  let held = await loadSurfaceTiles(BASE, 'default', () => params());
+  assert.equal(held, null);
+  // a held set of the same map that has since lost its index (a null answer is cached per URL: read again)
+  invalidateTiles();
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  held = await loadTileSet(BASE, 'default');
+  const puts = [];
+  const off = followSurfaceTiles(() => held, (next) => puts.push(next), () => loadSurfaceTiles(BASE, 'default', () => params()));
+  stubFetch({});
+  invalidateTiles();
+  await settle();
+  assert.deepEqual(puts, [null]);
+  off();
+  globalThis.fetch = realFetch;
+});
+
+test('followSurfaceTiles: two quick switches end on the current set; unmount stops the answers', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  let held = await loadSurfaceTiles(BASE, 'default', () => params());
+  const puts = [];
+  const off = followSurfaceTiles(() => held, (next) => { puts.push(next); held = next; }, () => loadSurfaceTiles(BASE, 'default', () => params()));
+  invalidateTiles();
+  invalidateTiles();
+  await settle();
+  assert.ok(held && isCurrentSet(held));
+  off();
+  const before = puts.length;
+  invalidateTiles();
+  await settle();
+  assert.equal(puts.length, before, 'an unmounted view takes no answer');
+  globalThis.fetch = realFetch;
+});
+
+test('followSurfaceTiles: an answer for a set the view has moved on from is dropped', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  let held = await loadSurfaceTiles(BASE, 'default', () => params());
+  const puts = [];
+  const off = followSurfaceTiles(() => held, (next) => puts.push(next), () => loadSurfaceTiles(BASE, 'default', () => params()));
+  invalidateTiles();
+  held = undefined; // the view's own effect cleared the set (another map): no answer lands
+  await settle();
+  assert.deepEqual(puts, []);
+  off();
+  globalThis.fetch = realFetch;
+});
+
+// Edge cases of the held set: a load that an invalidation overtakes, a view holding no picture
+// while its own source has one, and a failed reload that the next change tries again.
+test('loadSurfaceTiles: an invalidation during the first load does not hand out a stale set', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0', '1_0', '0_1', '1_1'] }) });
+  const pending = loadSurfaceTiles(BASE, 'default', () => params());
+  invalidateTiles(); // no further tile change will follow this one
+  const set = await pending;
+  assert.ok(set && isCurrentSet(set), 'the answer is the current set, not a stale one');
+  const calls = [];
+  assert.equal(drawSurfaceTiles({ drawImage: () => calls.push(1) }, set, params()), true);
+  globalThis.fetch = realFetch;
+});
+
+test('followSurfaceTiles: a view with no picture reloads from its own source when a change comes', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  const OTHER = '/api/mappack/de_other';
+  stubFetch({ [`${OTHER}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  let held = null; // the view's own source had no picture when it loaded
+  const puts = [];
+  const off = followSurfaceTiles(
+    () => held,
+    (next) => { puts.push(next); held = next; },
+    () => loadSurfaceTiles(OTHER, 'default', () => params()),
+  );
+  invalidateTiles();
+  await settle();
+  assert.ok(held && isCurrentSet(held), 'the view picked up its picture');
+  assert.equal(held.base, OTHER);
+  off();
+  globalThis.fetch = realFetch;
+});
+
+test('followSurfaceTiles: a failed reload puts null, and the next change tries again', async () => {
+  reset();
+  setTileImageLoader((url) => Promise.resolve({ url, width: TILE, height: TILE }));
+  stubFetch({ [`${BASE}/tiles/default/index.json`]: doc(7, { 3: ['0_0'] }) });
+  let held = await loadSurfaceTiles(BASE, 'default', () => params());
+  let calls = 0;
+  const off = followSurfaceTiles(
+    () => held,
+    (next) => { held = next; },
+    () => {
+      calls++;
+      if (calls === 1) return Promise.reject(new Error('network'));
+      return loadSurfaceTiles(BASE, 'default', () => params());
+    },
+  );
+  invalidateTiles();
+  await settle();
+  assert.equal(held, null, 'the failed reload leaves no picture');
+  invalidateTiles();
+  await settle();
+  assert.equal(calls, 2, 'the next change asked again');
+  assert.ok(held && isCurrentSet(held));
+  off();
   globalThis.fetch = realFetch;
 });

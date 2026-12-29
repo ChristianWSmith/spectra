@@ -1044,6 +1044,26 @@
         {/if}
       {/if}
     {/if}
+    <div class="row-between">
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.spatialAudioLabel}</span>
+        <InfoPopover name={S.settings.spatialAudioLabel} text={S.settings.spatialAudioHint} />
+      </span>
+      <div class="sett-seg" role="group" aria-label={S.settings.spatialAudioLabel}>
+        <button
+          class="btn"
+          class:primary={spatialMode === 'attenuated'}
+          aria-pressed={spatialMode === 'attenuated'}
+          onclick={() => setSpatialMode('attenuated')}>{S.settings.spatialOn}</button
+        >
+        <button
+          class="btn"
+          class:primary={spatialMode !== 'attenuated'}
+          aria-pressed={spatialMode !== 'attenuated'}
+          onclick={() => setSpatialMode('off')}>{S.settings.spatialOff}</button
+        >
+      </div>
+    </div>
     <!-- The seven replay-audio faders: same kvstore keys (and defaults)
          as the transport's Volume popover — moving one here moves the
          other, and both survive restarts. -->
@@ -1173,26 +1193,6 @@
         {@render muteButton('drops')}
       </div>
     </div>
-    <div class="row-between">
-      <span class="sett-row-head">
-        <span class="muted">{S.settings.spatialAudioLabel}</span>
-        <InfoPopover name={S.settings.spatialAudioLabel} text={S.settings.spatialAudioHint} />
-      </span>
-      <div class="sett-seg" role="group" aria-label={S.settings.spatialAudioLabel}>
-        <button
-          class="btn"
-          class:primary={spatialMode === 'attenuated'}
-          aria-pressed={spatialMode === 'attenuated'}
-          onclick={() => setSpatialMode('attenuated')}>{S.settings.spatialOn}</button
-        >
-        <button
-          class="btn"
-          class:primary={spatialMode !== 'attenuated'}
-          aria-pressed={spatialMode !== 'attenuated'}
-          onclick={() => setSpatialMode('off')}>{S.settings.spatialOff}</button
-        >
-      </div>
-    </div>
     <p class="muted">{S.settings.audioMuteNote}</p>
     <p class="muted">
       {S.settings.soundEffectsNote}
@@ -1222,11 +1222,11 @@
           <div class="sett-dir-row">
             <span class="mono sett-dir-path" title={dir}>{dir}</span>
             <button
-              class="btn small danger"
-              aria-label={`Remove ${dir}`}
-              title={S.settings.remove}
+              class="btn small ghost"
+              aria-label={`Remove ${dir} from the list`}
+              title={S.settings.removeDirFromList}
               onclick={() => removeDemoDir(dir)}
-              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
+              ><span class="codicon codicon-close" aria-hidden="true"></span></button
             >
           </div>
         {/each}

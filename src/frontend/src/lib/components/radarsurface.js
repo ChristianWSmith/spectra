@@ -19,7 +19,7 @@
 //
 // Run the tests: node --test src/lib/radarsurface.test.js (from frontend/)
 
-import { loadTileSet, drawTiles, neededReady, viewSharp } from './radartiles.js';
+import { loadTileSet, drawTiles, neededReady, viewSharp, onTilesChanged, isCurrentSet } from './radartiles.js';
 
 // The backdrop of a surface with no picture: the stage colour the views already draw
 // behind the tiles (the replay's grid stage, the export's backdrop).
@@ -102,8 +102,41 @@ export async function settleSurfaceTiles(set, paramsOf, paint) {
 // the map has no tiles. paramsOf runs when the set answers, so it reads the surface's
 // current geometry; a caller drops the answer when its own map or layer moved on.
 export function loadSurfaceTiles(base, section, paramsOf) {
+  // A set invalidated while it answered, or while its visible tiles loaded, is read again: an
+  // invalidation sends no further tile change, so the load itself must not hand out a stale set.
   return loadTileSet(base, section).then((set) => {
     if (!set) return null;
-    return neededReady(set, tileView(paramsOf())).then(() => set);
+    if (!isCurrentSet(set)) return loadSurfaceTiles(base, section, paramsOf);
+    return neededReady(set, tileView(paramsOf())).then(() =>
+      isCurrentSet(set) ? set : loadSurfaceTiles(base, section, paramsOf),
+    );
   });
+}
+
+// followSurfaceTiles keeps a view's tile set current. When the tiles change (an invalidation: the
+// high-res setting, a render, an extraction) and the held set is stale or null, load() reads the
+// view's set again and put() receives it (null: no picture). load() resolves undefined when the
+// view moved on (another map or layer): that answer is dropped. A held set that is still loading
+// (undefined) is left to its own load, which answers with the current tiles. A failed load puts
+// null, so the next change tries again. Returns the unsubscribe function, for an effect's cleanup.
+export function followSurfaceTiles(get, put, load) {
+  let alive = true;
+  const off = onTilesChanged(() => {
+    const cur = get();
+    if (!alive || cur === undefined) return;
+    if (cur && isCurrentSet(cur)) return;
+    const hold = () => alive && get() === cur;
+    load().then(
+      (next) => {
+        if (next !== undefined && hold()) put(next);
+      },
+      () => {
+        if (hold()) put(null);
+      },
+    );
+  });
+  return () => {
+    alive = false;
+    off();
+  };
 }

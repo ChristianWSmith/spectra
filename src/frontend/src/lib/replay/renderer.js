@@ -51,6 +51,7 @@
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
 import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady, viewSharp } from '../components/radartiles.js';
+import { camPanBounds, clampCamCenter } from '../radarview.js';
 import { tileView, fillNoPicture } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -458,34 +459,22 @@ const BLIND_PEAK_ALPHA = 0.6; // the flash overlay's PEAK alpha: the dot
 //                              through) — never a solid white disc
 const DEATH_X_HALF = 7; // px — half-diagonal of a death marker
 // The death X's outline (a dark halo under the team-colour stroke). The last-seen question mark
-// takes the same outline and stroke width, so its glyph matches the dead marker.
+// takes the same outline and stroke width, so the question mark matches the dead marker.
 const DEATH_OUTLINE = 'rgba(0,0,0,0.55)';
 const DEATH_OUTLINE_W = 5; // px — the dark outline under the stroke
 const DEATH_STROKE_W = 2.5; // px — the team-colour stroke
-// The last-seen question mark (drawQuestionMarks): the glyph is sized so its height (the cap of
-// the '?') spans the death X's full extent (2 × DEATH_X_HALF). QUESTION_GLYPH_CAP is the '?' cap
-// height as a share of the font size (sans-serif, approximate). Drawn centred on the position.
-const QUESTION_GLYPH_CAP = 0.72;
-const QUESTION_MARK_PX = Math.round((2 * DEATH_X_HALF) / QUESTION_GLYPH_CAP);
-// The shared death-marker geometry (the death X and the question mark's glyph): exported so the
-// renderer test pins the glyph to the X's size and outline.
+// The death X's visible colour run: its stroke plus the round caps at the two ends of the X.
+const DEATH_X_VISIBLE = 2 * DEATH_X_HALF + DEATH_STROKE_W; // px
+// The shared death-marker geometry (the death X and the last-seen question mark): exported so the
+// renderer test pins the question mark to the X's size and outline.
 export const DEATH_MARK = Object.freeze({
   half: DEATH_X_HALF,
   outline: DEATH_OUTLINE,
   outlineWidth: DEATH_OUTLINE_W,
   strokeWidth: DEATH_STROKE_W,
-  questionPx: QUESTION_MARK_PX,
+  visible: DEATH_X_VISIBLE,
 });
-// The question mark's own glyph stroke (drawQuestionMarks). Thinner than the death X's pair
-// (DEATH_OUTLINE_W / DEATH_STROKE_W), which stays as it is: the bold '?' glyph reads heavier
-// under the same 5 px halo and 2.5 px stroke. The outline colour is the death X's.
-const QUESTION_OUTLINE_W = 3; // px — the dark halo under the stroke (was 5)
-const QUESTION_STROKE_W = 1.5; // px — the team-colour stroke (was 2.5)
-export const QUESTION_MARK = Object.freeze({
-  outline: DEATH_OUTLINE,
-  outlineWidth: QUESTION_OUTLINE_W,
-  strokeWidth: QUESTION_STROKE_W,
-});
+
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
@@ -2165,6 +2154,9 @@ export function createRenderer(
     pack = newPack || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
     layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
+    // A set read before the last invalidation (a memoized bundle outlives the high-res switch) is
+    // read again now: a stale set draws nothing, and no tile change may come to repaint it.
+    refreshTiles();
     fit();
   }
 
@@ -2889,8 +2881,22 @@ export function createRenderer(
   function panBy(dx, dy) {
     if (camMode === 'smart') takeOver(); // manual drag → free camera
     const s = cam.fit * cam.zoom;
+    const ox = cam.cx;
+    const oy = cam.cy;
     cam.cx -= dx / s;
     cam.cy -= dy / s;
+    boundCamera(ox, oy);
+  }
+
+  // boundCamera: the free camera's centre stays within the pan bound (radarview.js camPanBounds,
+  // the clampPan rule on the visible band), and a centre the view already has outside it may
+  // only come nearer (clampCamCenter). The smart camera and follow never come here.
+  function boundCamera(oldX, oldY) {
+    const s = cam.fit * cam.zoom;
+    const bx = camPanBounds({ ext: extW, s, stage: cssW, lead: sideInsets.left, trail: sideInsets.right });
+    const by = camPanBounds({ ext: extH, s, stage: cssH });
+    cam.cx = clampCamCenter(cam.cx, bx, oldX);
+    cam.cy = clampCamCenter(cam.cy, by, oldY);
   }
 
   function zoomAt(factor, sx, sy) {
@@ -2913,11 +2919,14 @@ export function createRenderer(
     // ratio: ZOOM_MIN/MAX are about how much map is visible, so they
     // must mean the same thing whatever the canvas/image size is.
     const eff = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cam.fit * cam.zoom * factor));
+    const ox = cam.cx;
+    const oy = cam.cy;
     cam.zoom = eff / cam.fit;
     if (following) return; // the center belongs to the followed player
     const s = cam.fit * cam.zoom;
     cam.cx = bx - (sx - cssW / 2) / s;
     cam.cy = by - (sy - cssH / 2) / s;
+    boundCamera(ox, oy);
   }
 
   // --- smart camera ---------------------------------------------------------
@@ -3493,18 +3502,6 @@ export function createRenderer(
     return SMOKE_GRAY;
   }
 
-  // fireHex — the colour of ONE fire row (a molotov / incendiary inferno,
-  // thrown by l.attacker): while ANY team is hidden every fire is null (the
-  // danger red, whichever team threw it — anyTeamHidden); otherwise
-  // teamColor of the thrower's side at the start tick. null too when the
-  // thrower cannot be placed: the caller keeps the danger-red fallback — a
-  // side is NEVER guessed.
-  function fireHex(l) {
-    if (anyTeamHidden()) return null;
-    const side = throwerSideAt(l.attacker, l.tick);
-    return side === 'ct' || side === 't' ? teamColor(side) : null;
-  }
-
   // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
   function smokeLetter(x, y, side) {
     ctx.save();
@@ -3882,15 +3879,12 @@ export function createRenderer(
         fireCells && Number.isFinite(l.fireEntity)
           ? fireCells.get(fireCellKey(l.round, l.fireEntity))
           : null;
-      // The owning team's colour (fireHex: the thrower's side, or the danger
-      // red while any team is hidden). An unplaceable thrower keeps the danger red.
-      const fh = fireHex(l);
-      const fireFill = fh ? rgbaOf(fh, 0.3) : 'rgba(235, 70, 55, 0.3)';
-      const fireEdge = fh ? rgbaOf(fh, 0.55) : 'rgba(245, 90, 70, 0.55)';
+      // Fires are always the danger red, whichever side threw them (owner, 2026-12-28).
+      const fireFill = 'rgba(235, 70, 55, 0.3)';
+      const fireEdge = 'rgba(245, 90, 70, 0.55)';
       if (cells) {
-        // Molotov/incendiary areas take the owning team's colour (the
-        // fallback is the old danger red) — the SAME fill/stroke as the
-        // circle below.
+        // Molotov/incendiary areas are the danger red — the SAME fill/stroke
+        // as the circle below.
         // Drawn as ONE BLOB (owner ruling 2026-12-06, after the squares
         // rework was rejected): every burning cell is a circle of
         // FIRE_CELL_RADIUS on a single compound path — circles at the
@@ -4170,15 +4164,13 @@ export function createRenderer(
         if (age > dur) continue;
         const k = age / dur;
         const r = 6 + k * (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
-        // The owning team's ring + core (fireHex — the same colour as the
-        // lingering area it hands off to); the danger red when unplaceable.
-        const fh = fireHex(l);
-        ctx.strokeStyle = fh ? rgbaOf(fh, 0.92 * (1 - k)) : `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
+        // The danger red, the same as the lingering area it hands off to.
+        ctx.strokeStyle = `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = fh ? rgbaOf(fh, 0.6 * (1 - k)) : `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
+        ctx.fillStyle = `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 7 * (1 - k) + 2, 0, Math.PI * 2);
         ctx.fill();
@@ -4758,6 +4750,17 @@ export function createRenderer(
     if (tint === 'shown') return voiceColors[slot] || null;
     return null;
   }
+  // questionPath(ctx, x, y) — the last-seen '?' as a centreline path, not a font glyph: a hook (radius 4)
+  // whose top sits at y − DEATH_X_HALF, a stem, and a dot centred at y + DEATH_X_HALF. With the stroke's
+  // round caps the visible run is the death X's (DEATH_X_VISIBLE), centred on (x, y).
+  function questionPath(ctx, x, y) {
+    const h = DEATH_X_HALF;
+    ctx.beginPath();
+    ctx.arc(x, y - h + 4, 4, Math.PI, 2 * Math.PI + 0.5);
+    ctx.quadraticCurveTo(x, y + 1, x, y + 3.5);
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + h); // a zero-length subpath: the round cap draws the dot
+  }
   // drawQuestionMarks(tick) — the hidden team's last-seen marks (questionmark.js): a red '?' centred
   // on the player's last sampled position before they left every shown player's sight, fading over
   // QUESTION_MARK_SECONDS of game time (the engine's tick rate). Drawn only for a slot the tint
@@ -4765,8 +4768,8 @@ export function createRenderer(
   // (prevRoundStartTick) and at the player's death (kills, the same source as the death X). No mark
   // is drawn for a slot while the reveal applies (opponentDeadOf): the mark returns on the normal rules
   // once the reveal stops.
-  // The glyph takes the death X's size and outline colour; its stroke widths are QUESTION_MARK's
-  // (thinner than the death X's DEATH_OUTLINE_W / DEATH_STROKE_W).
+  // The '?' is a path (questionPath) with the death X's outline and stroke recipe, so its visible
+  // height is the X's whatever font the canvas has.
   function drawQuestionMarks(tick) {
     if (!teamTintOf || !enemyRangesOf || !store) return;
     const tr = engine.tickRate;
@@ -4791,32 +4794,20 @@ export function createRenderer(
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
       ctx.save();
       ctx.globalAlpha = mark.alpha;
-      ctx.font = `700 ${QUESTION_MARK_PX}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      // Outline first, then the team-colour stroke, then the fill (the death X's recipe).
-      ctx.strokeStyle = QUESTION_MARK.outline;
-      ctx.lineWidth = QUESTION_MARK.outlineWidth;
-      ctx.strokeText('?', c.x, c.y);
+      questionPath(ctx, c.x, c.y);
+      // The death X's recipe: the dark outline under the team-colour stroke.
+      ctx.strokeStyle = DEATH_OUTLINE;
+      ctx.lineWidth = DEATH_OUTLINE_W;
+      ctx.stroke();
       ctx.strokeStyle = HIDDEN_TEAM_RED;
-      ctx.lineWidth = QUESTION_MARK.strokeWidth;
-      ctx.strokeText('?', c.x, c.y);
-      ctx.fillStyle = HIDDEN_TEAM_RED;
-      ctx.fillText('?', c.x, c.y);
+      ctx.lineWidth = DEATH_STROKE_W;
+      ctx.stroke();
       ctx.restore();
     }
   }
 
-  // anyTeamHidden() — true while a team is hidden (some slot's team tint is 'hidden').
-  // The fire rule's test: the hidden-team state itself, not one thrower's tint.
-  function anyTeamHidden() {
-    if (!teamTintOf || !store) return false;
-    for (let slot = 0; slot < store.slots.length; slot++) {
-      if (teamTintOfSlot(slot) === 'hidden') return true;
-    }
-    return false;
-  }
   // tintOfSteam(steamId) — tintedColor for the player with this steamId (null when unresolvable).
   function tintOfSteam(steamId) {
     const slot = slotOfSteam.get(String(steamId || ''));

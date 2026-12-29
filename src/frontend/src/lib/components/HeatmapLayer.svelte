@@ -23,6 +23,7 @@
     settleSurfaceTiles,
     tileSection,
     fillNoPicture,
+    followSurfaceTiles,
   } from './radarsurface.js';
 
   // Canvas heatmap layer: the map-pack picture as base (the radar tiles; a map
@@ -257,7 +258,28 @@
     };
   });
   // A tile that arrives repaints the view (coalesced by the paint effect below).
-  $effect(() => onTilesChanged(() => (tileTick += 1)));
+  // A tile change reads the held set again when it is stale (an invalidation: the high-res
+  // setting, a render), and the new set takes its place (followSurfaceTiles).
+  $effect(() => {
+    const off = onTilesChanged(() => (tileTick += 1));
+    const follow = followSurfaceTiles(
+      () => tiles,
+      (next) => (tiles = next),
+      () => {
+        // the view's own map, pack and section now: a late answer for another one is dropped
+        const m = map;
+        const pk = pack;
+        if (!m || !pk) return Promise.resolve(undefined);
+        return loadSurfaceTiles(pk.base || '/maps/' + encodeURIComponent(m), tileSection(liveLayer), () => tileParams(pz)).then((set) =>
+          m === map && pk === pack ? set : undefined,
+        );
+      },
+    );
+    return () => {
+      off();
+      follow();
+    };
+  });
 
   // The tile geometry of this view (radarsurface.js): the zoom and pan in backing px,
   // the backing store, the live layer's image size and transform scale.
