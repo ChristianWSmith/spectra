@@ -51,6 +51,7 @@
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
 import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady, viewSharp } from '../components/radartiles.js';
+import { camPanBounds, clampCamCenter } from '../radarview.js';
 import { tileView, fillNoPicture } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -2124,6 +2125,9 @@ export function createRenderer(
     pack = newPack || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
     layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
+    // A set read before the last invalidation (a memoized bundle outlives the high-res switch) is
+    // read again now: a stale set draws nothing, and no tile change may come to repaint it.
+    refreshTiles();
     fit();
   }
 
@@ -2719,8 +2723,22 @@ export function createRenderer(
   function panBy(dx, dy) {
     if (camMode === 'smart') takeOver(); // manual drag → free camera
     const s = cam.fit * cam.zoom;
+    const ox = cam.cx;
+    const oy = cam.cy;
     cam.cx -= dx / s;
     cam.cy -= dy / s;
+    boundCamera(ox, oy);
+  }
+
+  // boundCamera: the free camera's centre stays within the pan bound (radarview.js camPanBounds,
+  // the clampPan rule on the visible band), and a centre the view already has outside it may
+  // only come nearer (clampCamCenter). The smart camera and follow never come here.
+  function boundCamera(oldX, oldY) {
+    const s = cam.fit * cam.zoom;
+    const bx = camPanBounds({ ext: extW, s, stage: cssW, lead: sideInsets.left, trail: sideInsets.right });
+    const by = camPanBounds({ ext: extH, s, stage: cssH });
+    cam.cx = clampCamCenter(cam.cx, bx, oldX);
+    cam.cy = clampCamCenter(cam.cy, by, oldY);
   }
 
   function zoomAt(factor, sx, sy) {
@@ -2743,11 +2761,14 @@ export function createRenderer(
     // ratio: ZOOM_MIN/MAX are about how much map is visible, so they
     // must mean the same thing whatever the canvas/image size is.
     const eff = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cam.fit * cam.zoom * factor));
+    const ox = cam.cx;
+    const oy = cam.cy;
     cam.zoom = eff / cam.fit;
     if (following) return; // the center belongs to the followed player
     const s = cam.fit * cam.zoom;
     cam.cx = bx - (sx - cssW / 2) / s;
     cam.cy = by - (sy - cssH / 2) / s;
+    boundCamera(ox, oy);
   }
 
   // --- smart camera ---------------------------------------------------------
