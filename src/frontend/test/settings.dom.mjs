@@ -34,8 +34,8 @@ import { copyClosure } from './copy-closure.mjs';
 //      trash/folder/discard/download/check), its gating (no install /
 //      defaults in effect / empty demo
 //      list) and its title, except the import-dir remove row, which is
-//      ICON-ONLY (empty textContent, codicon-trash, the dir aria-label
-//      kept, the word surviving verbatim as its title).
+//      ICON-ONLY (empty textContent, a neutral codicon-close, the dir
+//      aria-label kept, its title saying the folder is not deleted).
 //   I. Plugin rows (the pin gap this section closes — ListPlugins was
 //      stubbed EMPTY, so a plugin row never rendered): a fixture
 //      renders one row — its structure, the enable toggle's TEXT form
@@ -885,17 +885,17 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
       free.textContent.includes('Free all demo copies'),
     free ? `${free.className} · title=${free.title} · disabled=${free.disabled}` : 'missing',
   );
-  // 12 — Import dirs remove row (ICON-ONLY: the word survives as aria-label + title)
+  // 12 — Import dirs remove row (ICON-ONLY X, neutral: it only drops the folder from the list)
   const dirRow = $('.sett-dir-row')[0];
   const dirRm = dirRow && dirRow.querySelector('button');
   check(
-    'Import dirs: the row remove is icon-only — codicon-trash, no text, dir aria-label kept, the word as its title',
+    'Import dirs: the row remove is icon-only — codicon-close, neutral (no danger), no text, dir aria-label kept, the not-deleted title',
     !!dirRm &&
       !dirRm.textContent.trim() &&
-      glyph(dirRm, 'trash') &&
-      dirRm.classList.contains('danger') &&
-      dirRm.getAttribute('aria-label') === 'Remove /demos' &&
-      dirRm.title === 'Remove',
+      glyph(dirRm, 'close') &&
+      !dirRm.classList.contains('danger') &&
+      dirRm.getAttribute('aria-label') === 'Remove /demos from the list' &&
+      dirRm.title === 'Remove from the list (the folder is not deleted)',
     dirRm ? dirRm.outerHTML.slice(0, 260) : 'no import-dir row',
   );
   // 13 / 14 — Add folder… / Reset to defaults

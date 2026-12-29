@@ -15,7 +15,7 @@ registerHooks({
 });
 
 const { createExportAudio, resampleLinear, EXPORT_AUDIO_RATE } = await import('./exportAudio.js');
-const { AUDIO_VOL_DEFAULT, GUNS_GAIN_SCALE } = await import('./sfx.js');
+const { AUDIO_VOL_DEFAULT, GUNS_GAIN_SCALE, C4_GAIN_SCALE, busGain, C4_WHINE_GROUP, C4_WARN_GROUP } = await import('./sfx.js');
 const { voiceWindowTicks } = await import('./voicewindows.js');
 
 const SR = EXPORT_AUDIO_RATE;
@@ -431,4 +431,102 @@ test('voice: a whole-match export from the sidecar meta requests no window past 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// --- the C4 ending sounds (whine at -2 s, warning beeps at -1 s) ----------
+// One bomb: planted at tick 1000, detonated 41 s later (the bomb_explode row
+// at 1000 + 41·TR). Samples == ticks in these renders, so the cue's sample is
+// its tick. The whine is a 480-sample run of ones, the warning a 240-sample one.
+const C4_OUT = busGain('c4', AUDIO_VOL_DEFAULT, false); // the C4 bus gain at the default fader
+const BLAST = 1000 + 41 * TR; // 3624
+const WHINE = Float32Array.from({ length: 480 }, () => 1);
+const WARN = Float32Array.from({ length: 240 }, () => 1);
+const endingBank = () => bankOf({ [C4_WHINE_GROUP]: [WHINE], [C4_WARN_GROUP]: [WARN] });
+const bombRows = (extra = []) => [
+  { kind: 'bomb_plant', bucket: 'plant', tick: 1000, round: 5, site: 'A' },
+  { kind: 'bomb_explode', bucket: 'explode', tick: BLAST, round: 5 },
+  ...extra,
+];
+const endingAudio = (over = {}) =>
+  createExportAudio({
+    matchId: 'm',
+    tickRate: TR,
+    cueInputs: { landmarkRows: bombRows() },
+    settings: {},
+    bank: endingBank(),
+    rand: seeded(1),
+    ...over,
+  });
+
+test('the C4 ending: the whine starts 2 s before the blast, the warning 1 s before, at the bus gains', async () => {
+  const planes = await endingAudio().render(block(0, BLAST + 100, BLAST + 100));
+  const at = (t) => planes[0][t];
+  assert.equal(at(BLAST - 2 * TR - 1), 0, 'silent before the whine');
+  assert.ok(Math.abs(at(BLAST - 2 * TR) - C4_OUT * 1.0) < 1e-6, 'whine at full event volume');
+  assert.ok(Math.abs(at(BLAST - TR - 1) - C4_OUT * 1.0) < 1e-6, 'whine only, before the warning');
+  assert.ok(Math.abs(at(BLAST - TR) - C4_OUT * (1.0 + 0.8)) < 1e-6, 'warning joins at 0.8 of the whine');
+  assert.ok(Math.abs(planes[1][BLAST - TR] - C4_OUT * (1.0 + 0.8)) < 1e-6, 'both channels');
+});
+
+test('the C4 ending: a defuse before the window opens plays nothing', async () => {
+  const audio = endingAudio({
+    cueInputs: { landmarkRows: bombRows([{ kind: 'bomb_defuse', bucket: 'defuse', tick: 1000 + 5 * TR, round: 5 }]) },
+  });
+  const planes = await audio.render(block(0, BLAST + 100, BLAST + 100));
+  assert.ok(planes[0].every((v) => v === 0));
+});
+
+test('the C4 ending: a defuse inside the whine cuts it at the defuse tick', async () => {
+  const cut = BLAST - TR - 20; // after the whine starts, before the warning
+  const audio = endingAudio({
+    cueInputs: { landmarkRows: bombRows([{ kind: 'bomb_defuse', bucket: 'defuse', tick: cut, round: 5 }]) },
+  });
+  const planes = await audio.render(block(0, BLAST + 100, BLAST + 100));
+  assert.ok(Math.abs(planes[0][cut - 1] - C4_OUT) < 1e-6, 'whine plays up to the defuse');
+  assert.equal(planes[0][cut + 5], 0, 'and stops there');
+});
+
+test('the C4 ending: a muted C4 bus or a missing file is silent, never an error', async () => {
+  const muted = await endingAudio({ settings: { mutes: { c4: true } } }).render(block(0, BLAST + 100, BLAST + 100));
+  assert.ok(muted[0].every((v) => v === 0));
+  const missing = await endingAudio({ bank: bankOf({}) }).render(block(0, BLAST + 100, BLAST + 100));
+  assert.ok(missing[0].every((v) => v === 0));
+});
+
+test('the C4 ending: a span split in blocks renders the same audio as one block', async () => {
+  const whole = await endingAudio().render(block(0, BLAST + 100, BLAST + 100));
+  const split = endingAudio();
+  const a = await split.render(block(0, BLAST - 300, BLAST - 300));
+  const b = await split.render(block(BLAST - 300, BLAST + 100, 400));
+  const joined = Float32Array.from([...a[0], ...b[0]]);
+  assert.equal(joined.length, whole[0].length);
+  for (let i = 0; i < joined.length; i++) {
+    if (Math.abs(joined[i] - whole[0][i]) > 1e-6) assert.fail(`sample ${i}: ${joined[i]} vs ${whole[0][i]}`);
+  }
+});
+
+test('C4_GAIN_SCALE pins the bus the ending sounds ride', () => {
+  assert.equal(C4_OUT, AUDIO_VOL_DEFAULT * C4_GAIN_SCALE);
+});
+
+
+// --- the sound pulse's audibility in the export (heard) -------------------
+// The same predicate the live engine answers (soundpulse.js soundHeard):
+// the export's own bus (level and mute), the group's file in the bank.
+test('heard: a group the export would play is heard; a muted bus, volume 0 or a missing file is not', () => {
+  const bank = bankOf({ 'AK-47': [CLICK] });
+  const make = (settings) =>
+    createExportAudio({ matchId: 'm', tickRate: TR, cueInputs: {}, settings, bank, rand: seeded(1) });
+  assert.equal(make({}).heard('guns', 'AK-47', null), true);
+  assert.equal(make({ mutes: { guns: true } }).heard('guns', 'AK-47', null), false, 'muted');
+  assert.equal(make({ levels: { guns: 0 } }).heard('guns', 'AK-47', null), false, 'volume 0');
+  assert.equal(make({}).heard('guns', 'Desert Eagle', null), false, 'no file in the bank');
+});
+
+test('heard: a footstep bus that ships muted is not heard until unmuted', () => {
+  const bank = bankOf({ 'player/footsteps/concrete': [CLICK] });
+  const make = (settings) =>
+    createExportAudio({ matchId: 'm', tickRate: TR, cueInputs: {}, settings, bank, rand: seeded(1) });
+  assert.equal(make({ mutes: { footsteps: true } }).heard('footsteps', 'player/footsteps/concrete', null), false);
+  assert.equal(make({ mutes: { footsteps: false } }).heard('footsteps', 'player/footsteps/concrete', null), true);
 });

@@ -52,7 +52,7 @@ export const settings = {
   importDirsNote:
     'files found in these import dirs and imports them with one click — originals are never moved, modified or deleted. Subfolders are scanned four levels deep; demos already in the Library are left out.',
   noImportDirs: 'No import dirs — the Library won’t offer any demos to import.',
-  remove: 'Remove',
+  removeDirFromList: 'Remove from the list (the folder is not deleted)',
   retry: 'Retry',
   defaultsCustom: 'Saved as your list — the defaults no longer apply.',
   defaultsEffect:

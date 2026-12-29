@@ -58,7 +58,7 @@
   import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
   import { rafCoalesce } from '../rafcoalesce.js';
   import { onTilesChanged, isCurrentSet } from '../components/radartiles.js';
-  import { loadSurfaceTiles, drawSurfaceTiles, tileSection, fillNoPicture } from '../components/radarsurface.js';
+  import { loadSurfaceTiles, drawSurfaceTiles, tileSection, fillNoPicture, followSurfaceTiles } from '../components/radarsurface.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -446,7 +446,28 @@
     };
   });
   // A tile that arrives repaints the pane (the paint effect reads tileTick).
-  $effect(() => onTilesChanged(() => (tileTick += 1)));
+  // A tile change reads the held set again when it is stale (an invalidation: the high-res
+  // setting, a render), and the new set takes its place (followSurfaceTiles).
+  $effect(() => {
+    const off = onTilesChanged(() => (tileTick += 1));
+    const follow = followSurfaceTiles(
+      () => tiles,
+      (next) => (tiles = next),
+      () => {
+        // the view's own map, pack and section now: a late answer for another one is dropped
+        const m = map;
+        const pk = pack;
+        if (!m || !pk) return Promise.resolve(undefined);
+        return loadSurfaceTiles(pk.base || '/maps/' + encodeURIComponent(m), tileSectionName, () => tileParamsFor(pz)).then((set) =>
+          m === map && pk === pack ? set : undefined,
+        );
+      },
+    );
+    return () => {
+      off();
+      follow();
+    };
+  });
   // The tile geometry for a zoom and pan (radarsurface.js): the backing store, the fit
   // (backing px per image px, its offset) and the zoom and pan, which are in backing px.
   function tileParamsFor(zoom) {

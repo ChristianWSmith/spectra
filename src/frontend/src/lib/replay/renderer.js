@@ -51,6 +51,7 @@
 // a blank coordinate grid still frames the players.
 import { makeTransform } from '../components/mapxform.js';
 import { onTilesChanged, isCurrentSet, reloadTileSet, drawTiles, exactTilesReady, viewSharp } from '../components/radartiles.js';
+import { camPanBounds, clampCamCenter } from '../radarview.js';
 import { tileView, fillNoPicture } from '../components/radarsurface.js';
 // (bucketing/classification lives in ./landmarks.js — rows arrive
 // pre-bucketed from normalizeEvent; see setLandmarks.)
@@ -101,6 +102,7 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
+import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
@@ -457,34 +459,22 @@ const BLIND_PEAK_ALPHA = 0.6; // the flash overlay's PEAK alpha: the dot
 //                              through) — never a solid white disc
 const DEATH_X_HALF = 7; // px — half-diagonal of a death marker
 // The death X's outline (a dark halo under the team-colour stroke). The last-seen question mark
-// takes the same outline and stroke width, so its glyph matches the dead marker.
+// takes the same outline and stroke width, so the question mark matches the dead marker.
 const DEATH_OUTLINE = 'rgba(0,0,0,0.55)';
 const DEATH_OUTLINE_W = 5; // px — the dark outline under the stroke
 const DEATH_STROKE_W = 2.5; // px — the team-colour stroke
-// The last-seen question mark (drawQuestionMarks): the glyph is sized so its height (the cap of
-// the '?') spans the death X's full extent (2 × DEATH_X_HALF). QUESTION_GLYPH_CAP is the '?' cap
-// height as a share of the font size (sans-serif, approximate). Drawn centred on the position.
-const QUESTION_GLYPH_CAP = 0.72;
-const QUESTION_MARK_PX = Math.round((2 * DEATH_X_HALF) / QUESTION_GLYPH_CAP);
-// The shared death-marker geometry (the death X and the question mark's glyph): exported so the
-// renderer test pins the glyph to the X's size and outline.
+// The death X's visible colour run: its stroke plus the round caps at the two ends of the X.
+const DEATH_X_VISIBLE = 2 * DEATH_X_HALF + DEATH_STROKE_W; // px
+// The shared death-marker geometry (the death X and the last-seen question mark): exported so the
+// renderer test pins the question mark to the X's size and outline.
 export const DEATH_MARK = Object.freeze({
   half: DEATH_X_HALF,
   outline: DEATH_OUTLINE,
   outlineWidth: DEATH_OUTLINE_W,
   strokeWidth: DEATH_STROKE_W,
-  questionPx: QUESTION_MARK_PX,
+  visible: DEATH_X_VISIBLE,
 });
-// The question mark's own glyph stroke (drawQuestionMarks). Thinner than the death X's pair
-// (DEATH_OUTLINE_W / DEATH_STROKE_W), which stays as it is: the bold '?' glyph reads heavier
-// under the same 5 px halo and 2.5 px stroke. The outline colour is the death X's.
-const QUESTION_OUTLINE_W = 3; // px — the dark halo under the stroke (was 5)
-const QUESTION_STROKE_W = 1.5; // px — the team-colour stroke (was 2.5)
-export const QUESTION_MARK = Object.freeze({
-  outline: DEATH_OUTLINE,
-  outlineWidth: QUESTION_OUTLINE_W,
-  strokeWidth: QUESTION_STROKE_W,
-});
+
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
@@ -1323,6 +1313,25 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
   };
 }
 
+// heRingRadius — the HE blast ring's radius in css px at loop progress k
+// (age / its duration, in [0, 1]). It grows from the old 4 px start to the
+// blast's own size on screen: the larger of the old 24 px maximum and
+// HE_BLAST_REACH_U world units at this zoom (screenPerUnit: css px per
+// world unit at the blast's panel, the playerDotRadius basis). So the
+// ring never shrinks below today's size, and zoomed in it reaches the
+// real reach. A null or non-positive screenPerUnit keeps the fixed 24 px
+// (no pack transform). Pure — head-tested in src/lib/renderer.test.js.
+export const HE_RING_START_PX = 4;
+export const HE_RING_MIN_MAX_PX = 24;
+export const HE_BLAST_REACH_U = 350; // weapon_hegrenade m_flRange (CS2.md)
+export function heRingRadius(k, screenPerUnit) {
+  const kk = Math.max(0, Math.min(1, Number.isFinite(k) ? k : 0));
+  const reachPx =
+    Number.isFinite(screenPerUnit) && screenPerUnit > 0 ? HE_BLAST_REACH_U * screenPerUnit : 0;
+  const maxPx = Math.max(HE_RING_MIN_MAX_PX, reachPx);
+  return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
+}
+
 // fireJump — the seek/frame-jump detector — was removed with the
 // attack-edge firing indicator: tracers no longer arm from state edges
 // (bullets.js's pre-derived rows are seek-correct by construction —
@@ -1960,6 +1969,15 @@ export function createRenderer(
     return panelToScreen(panelForZ(z), wx, wy, out);
   }
 
+  // stepPosAt(cue) — where a footstep cue happened: the maker's sampled
+  // position at the cue's own frame (null when the maker has no sample then).
+  function stepPosAt(cue) {
+    const slot = slotOfSteam.get(String(cue.steamId || ''));
+    if (slot == null || !store || !engine || !engine.frameForTick) return null;
+    const frame = engine.frameForTick(Math.max(engine.firstTick, cue.tick));
+    return playerPosAt(slot, frame);
+  }
+
   // playerPosAt — a slot's sampled world position at a frame, read-only (the
   // spatial-audio gunshot position; the same sample the tracers read). null when
   // there is no sample (dead or absent slot, frame out of range).
@@ -2136,6 +2154,9 @@ export function createRenderer(
     pack = newPack || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
     layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
+    // A set read before the last invalidation (a memoized bundle outlives the high-res switch) is
+    // read again now: a stale set draws nothing, and no tile change may come to repaint it.
+    refreshTiles();
     fit();
   }
 
@@ -2596,6 +2617,135 @@ export function createRenderer(
     draw();
   }
 
+  // setSoundPulseGate(fn, keyFn): the sound pulse's audibility test — fn(bucket,
+  // group, pos) → true when the replay would PLAY that sound now (soundpulse.js
+  // soundHeard; the live engine and the export each supply their own). No
+  // gate (null) means no pulse: a pulse only ever shows a sound that plays.
+  // keyFn() → a string of what the gate reads besides a cue's position (the
+  // live engine's pulseKey: bus volumes, mutes, the attenuation view). It is
+  // read on each pulse index build, so a fader or mute change rebuilds the
+  // index; absent, the gate is taken as constant.
+  let soundPulseGate = null;
+  let soundPulseKeyOf = null;
+  function setSoundPulseGate(fn, keyFn) {
+    soundPulseGate = typeof fn === 'function' ? fn : null;
+    soundPulseKeyOf = typeof keyFn === 'function' ? keyFn : null;
+    draw();
+  }
+  // setPlayerSoundCues(fn): fn() → the maker cues the playback reads (sfx.js
+  // playerSoundCues: footsteps, detonations, throws, plant and defuse). The same
+  // array until the playback's lists change, so the index is keyed on identity.
+  let playerSoundCuesOf = null;
+  function setPlayerSoundCues(fn) {
+    playerSoundCuesOf = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
+  // The pulse index (soundpulse.js buildPulseIndex): built once per change of
+  // the shot list, the maker cues, the team tint, the gate or its key, and
+  // kept until one changes. A draw then only reads the window of the index that
+  // its bloom covers (pulsesFromIndex), never the whole match.
+  let pulseCache = null;
+  // soundCueAt(c) — where a maker cue happened: its own position, or the
+  // maker's sampled position at the cue's frame (a footstep carries none).
+  function soundCueAt(c) {
+    return c.pos || stepPosAt(c);
+  }
+  function pulseIndexes() {
+    const cues = playerSoundCuesOf ? playerSoundCuesOf() || [] : [];
+    const gateKey = soundPulseKeyOf ? soundPulseKeyOf() : '';
+    // The team tint per slot: a hide/show change moves the hidden team, and the
+    // tint function itself is the same closure, so the signature is read here.
+    const tint = (players || []).map((_, i) => teamTintOfSlot(i)).join(',');
+    const c = pulseCache;
+    if (c && c.bullets === bullets && c.cues === cues && c.tint === tint
+        && c.gate === soundPulseGate && c.gateKey === gateKey) return c;
+    const tr = engine.tickRate;
+    const cycleTicks = VOICE_BLOOM_PERIOD_S * tr;
+    // A team maker (plant, defuse) is on the hidden team at the cue's own tick
+    // (teamMakerHidden): sides swap at half-time and in overtime.
+    const sideAtTick = (slot, tick) => {
+      const f = engine.frameForTick(Math.max(engine.firstTick, tick));
+      return Number.isFinite(f) ? sideAtFrame(slot, f) : '';
+    };
+    const shots = buildPulseIndex(bullets, {
+      plan: (b) => (Number.isInteger(b.slot) && teamTintOfSlot(b.slot) === 'hidden'
+        ? { chain: `g${b.slot}`, thin: true } : null),
+      heard: (b) => {
+        const p = playerPosAt(b.slot, b.frame);
+        return !!p && soundPulseGate('guns', b.weapon, p);
+      },
+      cycleTicks,
+    });
+    const sounds = buildPulseIndex(cues, {
+      plan: (c) => {
+        if (c.maker) {
+          const hidden = teamMakerHidden({ maker: c.maker, tick: c.tick, slots: store.slots.length, tintOf: teamTintOfSlot, sideAt: sideAtTick });
+          return hidden ? { chain: null, thin: false } : null;
+        }
+        const slot = slotOfSteam.get(String(c.steamId || ''));
+        if (slot == null || teamTintOfSlot(slot) !== 'hidden') return null;
+        // Footsteps (and landings, a footstep-bucket cue) are one stream per
+        // maker: thinned. Throws, detonations and the rest are each a pulse.
+        if (c.bucket === 'footsteps') return { chain: `s${slot}|footsteps`, thin: true };
+        return { chain: null, thin: false };
+      },
+      heard: (c) => {
+        const p = soundCueAt(c);
+        return !!p && soundPulseGate(c.bucket || 'utility', c.name, p);
+      },
+      cycleTicks,
+    });
+    pulseCache = { bullets, cues, tint, gate: soundPulseGate, gateKey, shots, sounds };
+    return pulseCache;
+  }
+
+  // drawSoundPulses(tick) — the red SOUND PULSE: one bloom per sound a hidden
+  // team made that the replay would play (see pulseIndexes; gunfire and footsteps
+  // are one bloom per burst cycle, everything else is one bloom each). Pinned to
+  // the sound's own point (a shot: the shooter's frame; a team's plant or defuse:
+  // the bomb), never moving with the player. The look is the talking bloom's
+  // (same size and duration, in the hidden team's red) with a dark outline so it
+  // reads on sand and dark maps as well as the white talking bloom does, and a
+  // slightly slower fade. Nothing while no team is hidden.
+  function drawSoundPulses(tick) {
+    if (!teamTintOf || !soundPulseGate || !store) return;
+    const idx = pulseIndexes();
+    const tr = engine.tickRate;
+    const hits = pulsesFromIndex(idx.shots, tick, tr, VOICE_BLOOM_PERIOD_S)
+      .map(({ row }) => ({ row, shot: true }))
+      .concat(pulsesFromIndex(idx.sounds, tick, tr, VOICE_BLOOM_PERIOD_S).map(({ row }) => ({ row, shot: false })));
+    for (const h of hits) {
+      const row = h.row;
+      const p = h.shot ? playerPosAt(row.slot, row.frame) : soundCueAt(row);
+      if (!p) continue;
+      const bloom = shotBloom(tick, row.tick, tr, dotRadiusAt(p.z));
+      if (!bloom) continue;
+      // A slower fade than the talking bloom's linear one: the same peak alpha
+      // holds longer, so the red stays visible as the ring grows.
+      const alpha = VOICE_BLOOM_MAX_A * (1 - bloom.k * bloom.k);
+      // One px heavier than the talking bloom's stroke: red carries less light than white.
+      const w = 2.5 * (1 - bloom.k) + 2;
+      const c = worldToScreen(p.x, p.y, p.z, scr1);
+      // The dark outline under the red stroke: the contrast the talking bloom gets
+      // from white, so the red reads on a light map too.
+      ctx.strokeStyle = `rgba(0,0,0,${(0.55 * alpha).toFixed(3)})`;
+      ctx.lineWidth = w + 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = rgbaOf(HIDDEN_TEAM_RED, alpha);
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = rgbaOf(HIDDEN_TEAM_RED, 0.7 * (1 - bloom.k));
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3 * (1 - bloom.k) + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // setEnemyRanges(fn): the enemy-visibility ranges per slot (see the enemyRangesOf declaration).
   function setEnemyRanges(fn) {
     enemyRangesOf = typeof fn === 'function' ? fn : null;
@@ -2731,8 +2881,22 @@ export function createRenderer(
   function panBy(dx, dy) {
     if (camMode === 'smart') takeOver(); // manual drag → free camera
     const s = cam.fit * cam.zoom;
+    const ox = cam.cx;
+    const oy = cam.cy;
     cam.cx -= dx / s;
     cam.cy -= dy / s;
+    boundCamera(ox, oy);
+  }
+
+  // boundCamera: the free camera's centre stays within the pan bound (radarview.js camPanBounds,
+  // the clampPan rule on the visible band), and a centre the view already has outside it may
+  // only come nearer (clampCamCenter). The smart camera and follow never come here.
+  function boundCamera(oldX, oldY) {
+    const s = cam.fit * cam.zoom;
+    const bx = camPanBounds({ ext: extW, s, stage: cssW, lead: sideInsets.left, trail: sideInsets.right });
+    const by = camPanBounds({ ext: extH, s, stage: cssH });
+    cam.cx = clampCamCenter(cam.cx, bx, oldX);
+    cam.cy = clampCamCenter(cam.cy, by, oldY);
   }
 
   function zoomAt(factor, sx, sy) {
@@ -2755,11 +2919,14 @@ export function createRenderer(
     // ratio: ZOOM_MIN/MAX are about how much map is visible, so they
     // must mean the same thing whatever the canvas/image size is.
     const eff = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cam.fit * cam.zoom * factor));
+    const ox = cam.cx;
+    const oy = cam.cy;
     cam.zoom = eff / cam.fit;
     if (following) return; // the center belongs to the followed player
     const s = cam.fit * cam.zoom;
     cam.cx = bx - (sx - cssW / 2) / s;
     cam.cy = by - (sy - cssH / 2) / s;
+    boundCamera(ox, oy);
   }
 
   // --- smart camera ---------------------------------------------------------
@@ -3335,18 +3502,6 @@ export function createRenderer(
     return SMOKE_GRAY;
   }
 
-  // fireHex — the colour of ONE fire row (a molotov / incendiary inferno,
-  // thrown by l.attacker): while ANY team is hidden every fire is null (the
-  // danger red, whichever team threw it — anyTeamHidden); otherwise
-  // teamColor of the thrower's side at the start tick. null too when the
-  // thrower cannot be placed: the caller keeps the danger-red fallback — a
-  // side is NEVER guessed.
-  function fireHex(l) {
-    if (anyTeamHidden()) return null;
-    const side = throwerSideAt(l.attacker, l.tick);
-    return side === 'ct' || side === 't' ? teamColor(side) : null;
-  }
-
   // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
   function smokeLetter(x, y, side) {
     ctx.save();
@@ -3724,15 +3879,12 @@ export function createRenderer(
         fireCells && Number.isFinite(l.fireEntity)
           ? fireCells.get(fireCellKey(l.round, l.fireEntity))
           : null;
-      // The owning team's colour (fireHex: the thrower's side, or the danger
-      // red while any team is hidden). An unplaceable thrower keeps the danger red.
-      const fh = fireHex(l);
-      const fireFill = fh ? rgbaOf(fh, 0.3) : 'rgba(235, 70, 55, 0.3)';
-      const fireEdge = fh ? rgbaOf(fh, 0.55) : 'rgba(245, 90, 70, 0.55)';
+      // Fires are always the danger red, whichever side threw them (owner, 2026-12-28).
+      const fireFill = 'rgba(235, 70, 55, 0.3)';
+      const fireEdge = 'rgba(245, 90, 70, 0.55)';
       if (cells) {
-        // Molotov/incendiary areas take the owning team's colour (the
-        // fallback is the old danger red) — the SAME fill/stroke as the
-        // circle below.
+        // Molotov/incendiary areas are the danger red — the SAME fill/stroke
+        // as the circle below.
         // Drawn as ONE BLOB (owner ruling 2026-12-06, after the squares
         // rework was rejected): every burning cell is a circle of
         // FIRE_CELL_RADIUS on a single compound path — circles at the
@@ -4012,15 +4164,13 @@ export function createRenderer(
         if (age > dur) continue;
         const k = age / dur;
         const r = 6 + k * (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
-        // The owning team's ring + core (fireHex — the same colour as the
-        // lingering area it hands off to); the danger red when unplaceable.
-        const fh = fireHex(l);
-        ctx.strokeStyle = fh ? rgbaOf(fh, 0.92 * (1 - k)) : `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
+        // The danger red, the same as the lingering area it hands off to.
+        ctx.strokeStyle = `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = fh ? rgbaOf(fh, 0.6 * (1 - k)) : `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
+        ctx.fillStyle = `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 7 * (1 - k) + 2, 0, Math.PI * 2);
         ctx.fill();
@@ -4046,7 +4196,12 @@ export function createRenderer(
         // scaled so the ring still reaches the same maximum radius.
         const dur = 1.3;
         if (age > dur) continue;
-        const r = 4 + age * (20 / dur);
+        // The blast's own size on screen (heRingRadius): an HE grows to its
+        // real reach at this zoom, a decoy keeps the fixed 24 px pop (it is
+        // a 'he' style too, but its pop is not the grenade's blast).
+        const heBlast = style === 'he' && l.weapon !== 'Decoy Grenade';
+        const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
+        const r = heRingRadius(age / dur, spu);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -4595,6 +4750,17 @@ export function createRenderer(
     if (tint === 'shown') return voiceColors[slot] || null;
     return null;
   }
+  // questionPath(ctx, x, y) — the last-seen '?' as a centreline path, not a font glyph: a hook (radius 4)
+  // whose top sits at y − DEATH_X_HALF, a stem, and a dot centred at y + DEATH_X_HALF. With the stroke's
+  // round caps the visible run is the death X's (DEATH_X_VISIBLE), centred on (x, y).
+  function questionPath(ctx, x, y) {
+    const h = DEATH_X_HALF;
+    ctx.beginPath();
+    ctx.arc(x, y - h + 4, 4, Math.PI, 2 * Math.PI + 0.5);
+    ctx.quadraticCurveTo(x, y + 1, x, y + 3.5);
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + h); // a zero-length subpath: the round cap draws the dot
+  }
   // drawQuestionMarks(tick) — the hidden team's last-seen marks (questionmark.js): a red '?' centred
   // on the player's last sampled position before they left every shown player's sight, fading over
   // QUESTION_MARK_SECONDS of game time (the engine's tick rate). Drawn only for a slot the tint
@@ -4602,8 +4768,8 @@ export function createRenderer(
   // (prevRoundStartTick) and at the player's death (kills, the same source as the death X). No mark
   // is drawn for a slot while the reveal applies (opponentDeadOf): the mark returns on the normal rules
   // once the reveal stops.
-  // The glyph takes the death X's size and outline colour; its stroke widths are QUESTION_MARK's
-  // (thinner than the death X's DEATH_OUTLINE_W / DEATH_STROKE_W).
+  // The '?' is a path (questionPath) with the death X's outline and stroke recipe, so its visible
+  // height is the X's whatever font the canvas has.
   function drawQuestionMarks(tick) {
     if (!teamTintOf || !enemyRangesOf || !store) return;
     const tr = engine.tickRate;
@@ -4628,32 +4794,20 @@ export function createRenderer(
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
       ctx.save();
       ctx.globalAlpha = mark.alpha;
-      ctx.font = `700 ${QUESTION_MARK_PX}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      // Outline first, then the team-colour stroke, then the fill (the death X's recipe).
-      ctx.strokeStyle = QUESTION_MARK.outline;
-      ctx.lineWidth = QUESTION_MARK.outlineWidth;
-      ctx.strokeText('?', c.x, c.y);
+      questionPath(ctx, c.x, c.y);
+      // The death X's recipe: the dark outline under the team-colour stroke.
+      ctx.strokeStyle = DEATH_OUTLINE;
+      ctx.lineWidth = DEATH_OUTLINE_W;
+      ctx.stroke();
       ctx.strokeStyle = HIDDEN_TEAM_RED;
-      ctx.lineWidth = QUESTION_MARK.strokeWidth;
-      ctx.strokeText('?', c.x, c.y);
-      ctx.fillStyle = HIDDEN_TEAM_RED;
-      ctx.fillText('?', c.x, c.y);
+      ctx.lineWidth = DEATH_STROKE_W;
+      ctx.stroke();
       ctx.restore();
     }
   }
 
-  // anyTeamHidden() — true while a team is hidden (some slot's team tint is 'hidden').
-  // The fire rule's test: the hidden-team state itself, not one thrower's tint.
-  function anyTeamHidden() {
-    if (!teamTintOf || !store) return false;
-    for (let slot = 0; slot < store.slots.length; slot++) {
-      if (teamTintOfSlot(slot) === 'hidden') return true;
-    }
-    return false;
-  }
   // tintOfSteam(steamId) — tintedColor for the player with this steamId (null when unresolvable).
   function tintOfSteam(steamId) {
     const slot = slotOfSteam.get(String(steamId || ''));
@@ -6411,6 +6565,7 @@ export function createRenderer(
       // trace from the fire position, not a per-dot stub).
       drawBulletTracers(st.tick);
       drawHitTracers(st.tick);
+      drawSoundPulses(st.tick);
       tS = probeEnd('draw.tracers', tS);
       drawPlayers();
       tS = probeEnd('draw.players', tS);
@@ -6560,6 +6715,8 @@ export function createRenderer(
     setBlinds,
     setChat,
     setBullets,
+    setSoundPulseGate,
+    setPlayerSoundCues,
     setDecoyPlan,
     setGrenadeTracks,
     setFireCells,

@@ -432,6 +432,10 @@ export async function runVideoExport({
       projection: projectionFor(started.renderer, { width: layout.width, height: layout.height }),
       rand: replay.rand,
     });
+    // The sound pulse's gate for the export: the export's own volumes and
+    // mutes answer whether a hidden team's shot would sound in the video.
+    started.renderer.setSoundPulseGate((bucket, group, pos) => audio.heard(bucket, group, pos));
+    started.renderer.setPlayerSoundCues(() => audio.makerSounds);
 
     const wrapped = {
       start: async () => {
