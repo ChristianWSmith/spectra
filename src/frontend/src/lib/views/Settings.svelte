@@ -1222,11 +1222,11 @@
           <div class="sett-dir-row">
             <span class="mono sett-dir-path" title={dir}>{dir}</span>
             <button
-              class="btn small danger"
-              aria-label={`Remove ${dir}`}
-              title={S.settings.remove}
+              class="btn small ghost"
+              aria-label={`Remove ${dir} from the list`}
+              title={S.settings.removeDirFromList}
               onclick={() => removeDemoDir(dir)}
-              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
+              ><span class="codicon codicon-close" aria-hidden="true"></span></button
             >
           </div>
         {/each}
