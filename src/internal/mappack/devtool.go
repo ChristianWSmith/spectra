@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -661,9 +662,9 @@ func (dt *devTool) cmdGet(v *vpk, args []string) int {
 		dt.errorf("get: %s: %v\n", vpkPath, err)
 		return 1
 	}
-	name := strings.TrimSuffix(filepath.Base(vpkPath), ".vtex_c")
-	if name == "" || name == filepath.Base(vpkPath) {
-		name = strings.TrimSuffix(filepath.Base(vpkPath), filepath.Ext(vpkPath))
+	name := strings.TrimSuffix(path.Base(vpkPath), ".vtex_c")
+	if name == "" || name == path.Base(vpkPath) {
+		name = strings.TrimSuffix(path.Base(vpkPath), path.Ext(vpkPath))
 	}
 	dest := devToolDest(out, name, ".png", true)
 

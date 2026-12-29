@@ -22,7 +22,7 @@ import (
 // voice reads never touch SQLite.
 
 // voiceDecoderName identifies the pinned pure-Go decoder for Settings.
-const voiceDecoderName = "pion/opus e7b8aa5 (pure Go)"
+const voiceDecoderName = "pion/opus v0.2.0 (pure Go)"
 
 // voiceDefaultBuckets is the GetVoiceLanes density bucket count when the
 // caller passes <= 0.

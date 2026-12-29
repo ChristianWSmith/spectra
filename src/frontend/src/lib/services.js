@@ -1,6 +1,6 @@
 // Thin async wrappers over the generated bindings + event glue.
 //
-// Event subscription: @wailsio/runtime 3.0.0 exposes the event API on the
+// Event subscription: @wailsio/runtime 3.1.0 exposes the event API on the
 // `Events` namespace — `Events.On(name, cb)` returns an unsubscribe fn and
 // the callback receives a WailsEvent `{name, data}` (the Go payload lives
 // in `.data`). There is no `EventsOn`/`EventsOff` in v3.

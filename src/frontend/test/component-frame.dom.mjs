@@ -36,7 +36,7 @@ const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', 
 for (const k of [
   'window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLButtonElement', 'HTMLMediaElement', 'HTMLVideoElement', 'HTMLAnchorElement',
   'SVGElement', 'Element', 'Node', 'Text', 'Comment', 'DocumentFragment', 'getComputedStyle',
-  'requestAnimationFrame', 'cancelAnimationFrame', 'CustomEvent', 'Event', 'KeyboardEvent',
+  'requestAnimationFrame', 'cancelAnimationFrame', 'CustomEvent', 'Event', 'WebKitCSSMatrix', 'customElements', 'KeyboardEvent',
   'MouseEvent', 'MutationObserver', 'location',
 ]) {
   if (!(k in dom.window)) continue;

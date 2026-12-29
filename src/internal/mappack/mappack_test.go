@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -208,8 +209,8 @@ func buildVPK(t *testing.T, dir string, files map[string][]byte) string {
 	}
 	var recs []fileRec
 	for full, data := range files {
-		d := filepath.Dir(full)
-		base := filepath.Base(full)
+		d := path.Dir(full)
+		base := path.Base(full)
 		ext := ""
 		if i := len(base) - 1; i > 0 {
 			for j := i; j >= 0; j-- {

@@ -127,9 +127,14 @@ function licenseFiles(dir) {
 // Owner-approved overrides: these packages declare "license": "MIT" but ship no
 // LICENSE file. The standard MIT text is generated here, with the copyright
 // holder taken from the package's own package.json "author" (or the first
-// "contributors" entry). Keyed by exact name@version so a new release cannot
-// inherit an override silently.
-const MIT_OVERRIDES = new Set(["@wailsio/runtime@3.0.0", "is-reference@3.0.3", "locate-character@3.0.0"]);
+// "contributors" entry). Name -> the approved holder. The approval covers new
+// versions as long as they say the same: "license" is exactly MIT and the holder
+// is this one. Any other licence or holder fails the build for the owner to rule on.
+const MIT_OVERRIDES = new Map([
+  ["@wailsio/runtime", "The Wails Team"],
+  ["is-reference", "Rich Harris"],
+  ["locate-character", "Rich Harris"],
+]);
 const GENERATED_NOTE = "license text generated from package.json metadata (no LICENSE file in package)";
 
 function holderOf(pkg) {
@@ -167,9 +172,9 @@ const packages = [...found.values()].map((p) => {
   const files = licenseFiles(p.dir);
   let generated = false;
   const hasOwnLicense = files.some((f) => LICENSE_FILE.test(f.rel.split("/").pop()));
-  if (!hasOwnLicense && MIT_OVERRIDES.has(`${p.name}@${version}`) && licenseIdentifier(p.pkg) === "MIT") {
+  if (!hasOwnLicense && MIT_OVERRIDES.has(p.name) && licenseIdentifier(p.pkg) === "MIT") {
     const holder = holderOf(p.pkg);
-    if (holder) {
+    if (holder === MIT_OVERRIDES.get(p.name)) {
       files.push({ rel: "LICENSE (generated)", text: mitText(holder), generated: true });
       generated = true;
     }

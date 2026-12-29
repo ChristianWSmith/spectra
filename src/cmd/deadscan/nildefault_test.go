@@ -72,6 +72,7 @@ func TestWriters(t *testing.T) {
 // when its writer is test-only, while a nil check whose nil branch returns an
 // empty result, and an unchecked read, are still reported.
 func TestUnfedBoundNilDefaultIsNotUnfed(t *testing.T) {
+	requireGoCommand(t)
 	dir := writeSynthetic(t, map[string]string{
 		"syn.go":      nilDefaultSrc,
 		"syn_test.go": nilDefaultTestSrc,
