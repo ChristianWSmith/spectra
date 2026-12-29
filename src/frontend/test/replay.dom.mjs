@@ -179,6 +179,8 @@ for (const rel of [
 // ProfileLink's strings and builtinhelpers come in by closure (the services stub is written below).
 // content.js: the no-radar note's line for a map Spectra does not support (Replay's packNote).
 copyClosure({ dir, entries: ['strings/index.js', 'builtinhelpers.js', 'keys.js', 'content.js'] });
+// exportSettings.js: Replay decodes the remembered export choices itself.
+copyClosure({ dir, entries: ['replay/exportSettings.js'] });
 writeFileSync(
   join(dir, 'replay', 'landmarks.js'),
   readFileSync('src/lib/replay/landmarks.js', 'utf8'),
