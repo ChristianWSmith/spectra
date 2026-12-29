@@ -119,10 +119,17 @@ var modelEventKinds = []string{
 	// weapon_drop / weapon_pickup (the dropped-gun/util map evidence):
 	// weapon_drop is read back from death_drops (TestGolden counts it
 	// through GetEvents, drops included: 273 on de_cache — a gun + at most
-	// one util + a kit per death); weapon_pickup counts only gun/util
+	// one util + a kit per death) plus the voluntary gun drops (events rows,
+	// source inventory: 119 on de_cache, cac1b4a9 and dbed1332), so 392;
+	// weapon_pickup counts only gun/util
 	// item_pickup rows (buys included — the frontend rule filters them).
 	models.EventWeaponDrop,
 	models.EventWeaponPickup,
+	// item_land (models.EventItemLand, 19b433af): a weapon/defuser Impact
+	// landing, 1,923 rows on the golden demo after the (source entity, tick,
+	// name) dedupe. The vocabulary lacked it, so its rows reached eventTotal
+	// and eventKindsDistinct without a fixture entry.
+	models.EventItemLand,
 	// decoy_activated is the decoy ACTIVATION (models.EventDecoyActivated):
 	// the golden demo has no decoys, so its fixture entry is exactly 0
 	// — the one expected diff when this kind was added.

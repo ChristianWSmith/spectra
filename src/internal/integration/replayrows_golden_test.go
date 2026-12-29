@@ -218,15 +218,18 @@ func oracleRows(t *testing.T, st *store.Store, matchID int64) []sidecar.RowFact 
 			PosX: e.PosX, PosY: e.PosY, PosZ: e.PosZ,
 			AttackerPosX: e.AttackerPosX, AttackerPosY: e.AttackerPosY, AttackerPosZ: e.AttackerPosZ,
 		}
-		if e.Kind == "grenade" || e.Kind == "grenade_throw" || e.Kind == "grenade_bounce" || e.Kind == "weapon_pickup" {
+		if e.Kind == "grenade" || e.Kind == "grenade_throw" || e.Kind == "grenade_bounce" || e.Kind == "weapon_pickup" || e.Kind == "item_land" {
 			dets, err := st.GetEventDetails([]int64{e.ID})
 			if err != nil {
 				t.Fatalf("GetEventDetails: %v", err)
 			}
 			if len(dets) == 1 {
-				if e.Kind == "weapon_pickup" {
+				switch e.Kind {
+				case "weapon_pickup":
 					f.Cat = oraclePickupCat(dets[0].DetailJSON)
-				} else {
+				case "item_land":
+					f.Weapon = oracleItemLandCategory(dets[0].DetailJSON)
+				default:
 					f.Entity = oracleEntity(dets[0].DetailJSON)
 				}
 			}
@@ -234,6 +237,18 @@ func oracleRows(t *testing.T, st *store.Store, matchID int64) []sidecar.RowFact 
 		out = append(out, f)
 	}
 	return out
+}
+
+// oracleItemLandCategory is library.itemLandCategory: an item_land row's
+// category (detail_json category) is rows.json's weapon column, the one
+// string column a landing row has; a missing payload reads "".
+func oracleItemLandCategory(detail string) string {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return ""
+	}
+	cat, _ := p["category"].(string)
+	return cat
 }
 
 // oracleEntity is world.js grenadeEntity: Number(entity), kept when positive.
