@@ -461,30 +461,54 @@ const DEATH_X_HALF = 7; // px — half-diagonal of a death marker
 const DEATH_OUTLINE = 'rgba(0,0,0,0.55)';
 const DEATH_OUTLINE_W = 5; // px — the dark outline under the stroke
 const DEATH_STROKE_W = 2.5; // px — the team-colour stroke
-// The last-seen question mark (drawQuestionMarks): the glyph is sized so its height (the cap of
-// the '?') spans the death X's full extent (2 × DEATH_X_HALF). QUESTION_GLYPH_CAP is the '?' cap
-// height as a share of the font size (sans-serif, approximate). Drawn centred on the position.
-const QUESTION_GLYPH_CAP = 0.72;
-const QUESTION_MARK_PX = Math.round((2 * DEATH_X_HALF) / QUESTION_GLYPH_CAP);
+// The last-seen question mark (drawQuestionMarks). Its size is MEASURED, not a font-size guess: the
+// '?' glyph's ink height plus its own stroke must come to the death X's visible height, so the two
+// marks read the same size at every zoom (both are screen-px marks; neither scales with the camera).
+// The X's visible colour run is its stroke plus the round caps: 2 × DEATH_X_HALF + DEATH_STROKE_W.
+const DEATH_X_VISIBLE = 2 * DEATH_X_HALF + DEATH_STROKE_W; // px
+// The question mark's own glyph stroke (drawQuestionMarks). Thinner than the death X's pair
+// (DEATH_OUTLINE_W / DEATH_STROKE_W): the bold '?' glyph reads heavier under the same halo and stroke.
+// The outline colour is the death X's.
+const QUESTION_OUTLINE_W = 3; // px — the dark halo under the stroke (was 5)
+const QUESTION_STROKE_W = 1.5; // px — the team-colour stroke (was 2.5); it adds this to the glyph's ink height
+const QUESTION_INK_PX = DEATH_X_VISIBLE - QUESTION_STROKE_W; // px — the '?' ink height the glyph must measure
+// The fallback size, for a canvas that reports no ink box (measureText gives only a width, as the
+// test harness does): the '?' cap is about 0.7 of the font size in the common sans-serifs.
+const QUESTION_GLYPH_CAP = 0.7;
+const QUESTION_MARK_PX = Math.round(QUESTION_INK_PX / QUESTION_GLYPH_CAP);
+// questionGlyph(ctx) — the '?' font size whose MEASURED ink height is QUESTION_INK_PX in the
+// canvas's own sans-serif, and the baseline offset that centres that ink on the anchor. Falls back
+// to QUESTION_MARK_PX with no offset (textBaseline middle) when the canvas reports no ink box.
+function questionGlyph(ctx) {
+  ctx.save();
+  ctx.font = '700 100px sans-serif';
+  const m = ctx.measureText('?');
+  ctx.restore();
+  const asc = m.actualBoundingBoxAscent;
+  const desc = m.actualBoundingBoxDescent;
+  const ink = asc + desc;
+  if (!(Number.isFinite(ink) && ink > 0)) return { px: QUESTION_MARK_PX, lift: null };
+  const px = Math.round((QUESTION_INK_PX * 100) / ink);
+  // The ink runs from baseline − asc to baseline + desc: its centre sits (asc − desc) / 2 above the baseline.
+  return { px, lift: ((asc - desc) / 2) * (px / 100) };
+}
 // The shared death-marker geometry (the death X and the question mark's glyph): exported so the
-// renderer test pins the glyph to the X's size and outline.
+// renderer test pins the glyph to the X's size and outline. questionPx is the fallback size.
 export const DEATH_MARK = Object.freeze({
   half: DEATH_X_HALF,
   outline: DEATH_OUTLINE,
   outlineWidth: DEATH_OUTLINE_W,
   strokeWidth: DEATH_STROKE_W,
+  visible: DEATH_X_VISIBLE,
   questionPx: QUESTION_MARK_PX,
 });
-// The question mark's own glyph stroke (drawQuestionMarks). Thinner than the death X's pair
-// (DEATH_OUTLINE_W / DEATH_STROKE_W), which stays as it is: the bold '?' glyph reads heavier
-// under the same 5 px halo and 2.5 px stroke. The outline colour is the death X's.
-const QUESTION_OUTLINE_W = 3; // px — the dark halo under the stroke (was 5)
-const QUESTION_STROKE_W = 1.5; // px — the team-colour stroke (was 2.5)
 export const QUESTION_MARK = Object.freeze({
   outline: DEATH_OUTLINE,
   outlineWidth: QUESTION_OUTLINE_W,
   strokeWidth: QUESTION_STROKE_W,
+  inkPx: QUESTION_INK_PX,
 });
+
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
@@ -4585,12 +4609,14 @@ export function createRenderer(
   // (prevRoundStartTick) and at the player's death (kills, the same source as the death X). No mark
   // is drawn for a slot while the reveal applies (opponentDeadOf): the mark returns on the normal rules
   // once the reveal stops.
-  // The glyph takes the death X's size and outline colour; its stroke widths are QUESTION_MARK's
-  // (thinner than the death X's DEATH_OUTLINE_W / DEATH_STROKE_W).
+  // The glyph's size is measured (questionGlyph) to the death X's visible height, and it takes the
+  // death X's outline colour; its stroke widths are QUESTION_MARK's (thinner than DEATH_OUTLINE_W /
+  // DEATH_STROKE_W).
   function drawQuestionMarks(tick) {
     if (!teamTintOf || !enemyRangesOf || !store) return;
     const tr = engine.tickRate;
     const roundStart = prevRoundStartTick(tick, roundStarts);
+    let glyph = null;
     for (let slot = 0; slot < store.slots.length; slot++) {
       if (teamTintOfSlot(slot) !== 'hidden') continue;
       // A force-revealed hidden player (the opposing team is all dead) shows on the radar, not as a mark.
@@ -4609,21 +4635,25 @@ export function createRenderer(
       if (!pos) continue;
       const c = worldToScreen(pos.x, pos.y, pos.z, scr1);
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
+      if (!glyph) glyph = questionGlyph(ctx);
       ctx.save();
       ctx.globalAlpha = mark.alpha;
-      ctx.font = `700 ${QUESTION_MARK_PX}px sans-serif`;
+      ctx.font = `700 ${glyph.px}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      // The measured ink centre sits on the anchor (alphabetic baseline lifted by the glyph's own
+      // half-ink); with no ink box the em-box middle is the anchor, as before.
+      ctx.textBaseline = glyph.lift === null ? 'middle' : 'alphabetic';
+      const gy = glyph.lift === null ? c.y : c.y + glyph.lift;
       ctx.lineJoin = 'round';
       // Outline first, then the team-colour stroke, then the fill (the death X's recipe).
       ctx.strokeStyle = QUESTION_MARK.outline;
       ctx.lineWidth = QUESTION_MARK.outlineWidth;
-      ctx.strokeText('?', c.x, c.y);
+      ctx.strokeText('?', c.x, gy);
       ctx.strokeStyle = HIDDEN_TEAM_RED;
       ctx.lineWidth = QUESTION_MARK.strokeWidth;
-      ctx.strokeText('?', c.x, c.y);
+      ctx.strokeText('?', c.x, gy);
       ctx.fillStyle = HIDDEN_TEAM_RED;
-      ctx.fillText('?', c.x, c.y);
+      ctx.fillText('?', c.x, gy);
       ctx.restore();
     }
   }

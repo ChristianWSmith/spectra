@@ -3332,7 +3332,10 @@ test('last-seen question mark: the glyph takes the dead marker size and outline,
   const strokes = canvas.log.slice(mark).filter((e) => e.op === 'strokeText' && e.args[0] === '?');
   // Size: the glyph's font is the shared dead-marker size (the death X's full extent is 2 × half).
   assert.equal(glyph[0].font, `700 ${DEATH_MARK.questionPx}px sans-serif`, 'the glyph font is the shared size');
-  assert.ok(Math.abs(DEATH_MARK.questionPx * 0.72 - 2 * DEATH_MARK.half) <= 1, 'the glyph cap spans the X extent');
+  // The glyph is measured to the X's visible height: its ink (the fallback cap, no ink box in the
+  // recording canvas) plus its own stroke is the X's visible colour run, to within a pixel.
+  assert.ok(Math.abs(DEATH_MARK.questionPx * 0.7 + QUESTION_MARK.strokeWidth - DEATH_MARK.visible) <= 1, 'the glyph ink + stroke spans the X extent');
+  assert.ok(Math.abs(DEATH_MARK.visible - (2 * DEATH_MARK.half + DEATH_MARK.strokeWidth)) < 1e-9, 'the X visible run is its stroke plus the round caps');
   // Outline: the death X's dark outline colour under the team-colour stroke, at the question
   // mark's own (thinner) widths. The death X's constants are unchanged.
   assert.equal(strokes.length, 2, 'outline and stroke');
