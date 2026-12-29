@@ -64,7 +64,7 @@ make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the dev instance's data+config+
 `<repo>/.xdg/wine` with its data in `<repo>/.xdg/windows`, never `~/.wine` and never
 the Linux instance's data. Each Wine run stops its own `wineserver` afterwards.
 Linters and dead-code scans run as host-built Linux tools that analyse the
-Windows build. `make dev` and `make linux-deps` refuse `WINE=1`, and so does any
+Windows build. `make linux-deps` refuses `WINE=1`, and so does any
 other target that is not in the list in `scripts/make/wine.mk`; the refusal says why.
 `make clean WINE=1` deletes the Windows instance's library too.
 

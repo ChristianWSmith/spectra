@@ -54,12 +54,12 @@ build: deps
 ifeq ($(OS),Windows_NT)
 EXE_EXT := .exe
 endif
+DEV_CMD ?= wails3 dev
 RUN_APP ?= ./bin/$(APP)$(EXE_EXT)
 
 run: build $(WINE_DEP) $(WINE_RUN_DEP)
 	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
-	$(WINE_RUN_NOTE)
-	$(APP_ENV) $(WINE_RUN) $(RUN_APP)$(WINE_STOP)
+	$(APP_ENV) $(RUN_APP)$(WINE_STOP)
 
 # probe-run — a NON-INTERACTIVE frame-probe session: launches the dev instance
 # (same recipe as `run`, so it builds first) straight onto a replay with
@@ -115,9 +115,9 @@ probe-matches:
 # dev: wails3 compiles the Go code inside this environment, so the Go build
 # cache and go env file are pinned to their normal locations first (the XDG
 # dirs would otherwise move GOCACHE / the go env file).
-dev: deps
+dev: deps $(WINE_DEP) $(WINE_RUN_DEP)
 	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
-	GOCACHE="$$(go env GOCACHE)" GOENV="$$(go env GOENV)" $(APP_ENV) wails3 dev
+	GOCACHE="$$(go env GOCACHE)" GOENV="$$(go env GOENV)" $(APP_ENV) $(DEV_CMD)$(WINE_STOP)
 
 # Regenerates the platform build assets (Windows version resources,
 # .desktop, nfpm metadata) from build/config.yml's info block —
