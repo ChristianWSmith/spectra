@@ -168,7 +168,7 @@ function harness(opts = {}) {
     engine,
     rounds: [],
     skips: [],
-    renderer: { draw() {}, panBy() {}, zoomAt() {} },
+    renderer: { draw() {}, requestDraw() {}, panBy() {}, zoomAt() {} },
     press(k, o) {
       win.dispatch('keydown', key(k, o));
     },

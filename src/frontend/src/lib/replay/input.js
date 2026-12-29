@@ -204,17 +204,22 @@ export function attachReplayInput({
     }
   }
 
-  // A throw anywhere in the pan path (panBy → onUserCamera → spatial
-  // refresh, or draw) must not leave the drag latched: the catch ends the
-  // pan and releases the capture, so the cursor and clicks recover. The
-  // error is logged, not rethrown, so the listener does not spam uncaught.
+  // Each move moves the camera at once (panBy is synchronous, so no movement
+  // is lost) and asks for ONE paint on the next animation frame (requestDraw
+  // paints the latest camera). A mouse reports 125 to 1000 moves a second: a
+  // synchronous paint per move repainted the whole replay several times in one
+  // display frame. A throw in the synchronous pan path (panBy → onUserCamera →
+  // spatial refresh) must not leave the drag latched: the catch ends the pan
+  // and releases the capture, so the cursor and clicks recover. The paint runs
+  // later, in the frame callback, so a paint error is no longer caught here; it
+  // surfaces as an uncaught error, and the next pointerup still ends the drag.
   function onPointerMove(e) {
     if (!panning) return;
     try {
       renderer.panBy(e.clientX - lastX, e.clientY - lastY);
       lastX = e.clientX;
       lastY = e.clientY;
-      renderer.draw();
+      renderer.requestDraw();
     } catch (err) {
       endPan(e.pointerId);
       console.error('replay pan failed; drag ended:', err);
@@ -235,7 +240,7 @@ export function attachReplayInput({
       e.clientX - rect.left,
       e.clientY - rect.top,
     );
-    renderer.draw();
+    renderer.requestDraw();
   }
 
   window.addEventListener('keydown', onKey);
