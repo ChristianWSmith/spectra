@@ -2,7 +2,8 @@
 // SVG charts' script-side colours cannot take a var(), so the chart code reads the computed
 // token value. This is the plain (rune-free) half so the replay renderer and other node-loaded
 // modules can import it; chartcolors.svelte.js wraps it with a reactive version for components.
-// A theme switch changes data-theme on <html>, and the colorblind setting changes data-colorblind;
+// A theme switch changes data-theme on <html>, the colorblind setting changes data-colorblind, and
+// the high vis setting changes data-highvis;
 // the observer below bumps `version` and tells the listeners registered with onChartThemeChange.
 let version = 0;
 const listeners = new Set();
@@ -11,7 +12,7 @@ if (typeof document !== 'undefined' && typeof MutationObserver === 'function') {
   new MutationObserver(() => {
     version += 1;
     for (const fn of listeners) fn(version);
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-colorblind'] });
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-colorblind', 'data-highvis'] });
 }
 
 // onChartThemeChange registers fn(version) to run on each theme switch; returns an unsubscribe.

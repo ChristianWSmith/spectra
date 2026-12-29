@@ -11220,3 +11220,86 @@ test('heRingRadius: no usable scale keeps the fixed 24 px ring; the progress is 
   assert.equal(heRingRadius(9, 0), 24);
 });
 
+
+// --- high vis replay (lib/highvis.js, replay/outline.js) ----------------------
+//
+// The mode is read per frame from data-highvis on <html>, or from the theme snapshot an export
+// pins at its start. Off: no outline call runs, so no black outline stroke exists. On: every
+// outlined mark gets one '#000000' outline stroke, drawn before the mark's fill.
+
+function setHighVisAttr(on) {
+  globalThis.document.documentElement = {
+    getAttribute: (k) => (k === 'data-highvis' && on ? 'on' : null),
+  };
+}
+const HV_OUTER_OPS = (seq) => seq.filter((e) => e.op === 'stroke' && e.strokeStyle === '#000000');
+
+// A voxel smoke and two players, the same scene the colorblind smoke test uses.
+function highVisScene(theme) {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS, ...(theme ? { theme } : {}) });
+  const rows = [
+    normalizeEvent({ id: 1, seq: 1, tick: 150, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 100, posY: 100, posZ: 64 }, {}),
+  ];
+  rows[0].smokeEntity = 42;
+  r.setLandmarks(rows);
+  r.setSmokeVoxels(
+    parseSmokeVoxDoc({
+      smokes: [{ r: 1, e: 42, dt: 150, p: [100, 100, 64], cells: [[160, [mortonEncode(9, 9, 10), mortonEncode(10, 9, 10)]]] }],
+    }),
+  );
+  r.resize();
+  engine.seekTick(300);
+  return { r, canvas };
+}
+
+test('high vis: off draws no outline; on outlines the marks, the smoke black outline first', () => {
+  const { r, canvas } = highVisScene();
+  try {
+    setHighVisAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    const off = canvas.log.slice(mark);
+    assert.equal(HV_OUTER_OPS(off).length, 0, 'mode off: no outline stroke at all');
+
+    setHighVisAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    const on = canvas.log.slice(mark);
+    const outlines = HV_OUTER_OPS(on);
+    assert.ok(outlines.length >= 3, `mode on: outlines drawn (${outlines.length})`);
+    const smokeOutline = on.findIndex((e) => e.op === 'stroke' && e.strokeStyle === '#000000' && e.lineWidth === 4);
+    const firstFill = on.findIndex((e) => e.op === 'fill');
+    assert.ok(smokeOutline >= 0 && smokeOutline < firstFill, 'the outline is stroked before the first fill');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('high vis: an export reads the mode from its theme snapshot, not the live document', () => {
+  const pinnedOn = highVisScene({ dataTheme: null, dataColorblind: null, dataHighVis: 'on' });
+  try {
+    setHighVisAttr(false);
+    const mark = pinnedOn.canvas.log.length;
+    pinnedOn.r.draw();
+    assert.ok(HV_OUTER_OPS(pinnedOn.canvas.log.slice(mark)).length > 0, 'a snapshot On outlines with the live Off');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  pinnedOn.r.destroy();
+
+  const pinnedOff = highVisScene({ dataTheme: null, dataColorblind: null, dataHighVis: null });
+  try {
+    setHighVisAttr(true);
+    const mark = pinnedOff.canvas.log.length;
+    pinnedOff.r.draw();
+    assert.equal(HV_OUTER_OPS(pinnedOff.canvas.log.slice(mark)).length, 0, 'a snapshot Off stays off with the live On');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  pinnedOff.r.destroy();
+});

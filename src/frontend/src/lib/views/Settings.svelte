@@ -61,6 +61,7 @@
   import { getTheme, applyTheme, reconcileTheme, PREF as THEME_PREF } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
+  import { getHighVis, applyHighVis, reconcileHighVis } from '../highvis.js';
   import { getAppear, applyAppear, reconcileAppear, systemReducesMotion } from '../appear.js';
   import { applyPreset, clearCategory, resetText } from '../cssoverrides.js';
   import {
@@ -145,6 +146,16 @@
     colorblind = applyColorblind(on);
     setPref('colorblind', colorblind).catch((e) => (error = errText(e)));
     overrides = colorblind ? applyPreset(overrides, 'on') : clearCategory(overrides, 'colorblind');
+  }
+
+  // High vis replay: a plain On/Off setting (default Off). applyHighVis sets data-highvis on <html>
+  // at once; a replay open now repaints its outlines, and an export reads the value when it starts.
+  let highVis = $state(getHighVis());
+
+  function setHighVis(on) {
+    error = '';
+    highVis = applyHighVis(on);
+    setPref('highvis', highVis).catch((e) => (error = errText(e)));
   }
 
   // High-res radar: On (the default) shows a map's high-res render where one exists, Off the game's own
@@ -812,6 +823,9 @@
     reconcileColorblind()
       .then((v) => (colorblind = v))
       .catch(() => {});
+    reconcileHighVis()
+      .then((v) => (highVis = v))
+      .catch(() => {});
     reconcileAppear()
       .then((v) => (appear = v))
       .catch(() => {});
@@ -967,6 +981,26 @@
           class:primary={!colorblind}
           aria-pressed={!colorblind}
           onclick={() => setColorblind(false)}>{S.settings.colorblindOff}</button
+        >
+      </div>
+    </div>
+    <div class="row-between">
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.highVisName}</span>
+        <InfoPopover name={S.settings.highVisName} text={S.settings.highVisHint} />
+      </span>
+      <div class="sett-seg" role="group" aria-label={S.settings.highVisName}>
+        <button
+          class="btn"
+          class:primary={highVis}
+          aria-pressed={highVis}
+          onclick={() => setHighVis(true)}>{S.settings.highVisOn}</button
+        >
+        <button
+          class="btn"
+          class:primary={!highVis}
+          aria-pressed={!highVis}
+          onclick={() => setHighVis(false)}>{S.settings.highVisOff}</button
         >
       </div>
     </div>

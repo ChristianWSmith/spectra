@@ -1395,6 +1395,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         theme: {
           dataTheme: document.documentElement.getAttribute('data-theme'),
           dataColorblind: document.documentElement.getAttribute('data-colorblind'),
+          dataHighVis: document.documentElement.getAttribute('data-highvis'),
         },
       },
       chooseDest: (defaultName) => saveFile(defaultName, [defaultName.split('.').pop()]),

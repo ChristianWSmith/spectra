@@ -440,7 +440,7 @@ svelteCompile(buildDlgSrc, 'PluginBuildDialog.svelte', join(dir, 'plugindialog.j
 const rewrite = (src, from, to) => src.split(`from '${from}'`).join(`from '${to}'`);
 let settSrc = readFileSync('src/lib/views/Settings.svelte', 'utf8');
 for (const rel of [
-  'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js', 'colorblind.js', 'appear.js',
+  'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js', 'colorblind.js', 'highvis.js', 'appear.js',
   'cssoverrides.js', 'cssoverrides-apply.js',
   'replay/audio.js', 'replay/sfx.js', 'strings/index.js', 'nav.js',
 ]) {
@@ -759,6 +759,7 @@ console.log('H0b. row descriptions sit behind info popovers; Attenuation is an O
     ['Animations', 'New content fades in as it appears.'],
     ['Theme', 'Match system follows your OS.'],
     ['Colorblind mode', 'Clearer colors, plus shapes and labels.'],
+    ['High vis replay', 'Adds a thin white and black outline to replay and exported map marks, so they stand out on busy maps. Off by default.'],
     ['UI scale', 'Sets the base size.'],
     ['Audio self-test', 'Checks Spectra can open your audio device.'],
     ['Voice volume', "The players' radio chatter in the replay."],
@@ -1521,6 +1522,24 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   check('Off removes the attribute', !document.documentElement.hasAttribute('data-colorblind'));
   check('Off removes the colorblind block and nothing else', ta().value === overrideTextBefore, ta().value);
   check('the pref is written false on the way off', cbSets().length === 3 && cbSets()[2].args[1] === false, JSON.stringify(cbSets()));
+
+  // High vis replay: a plain On/Off row right after Colorblind mode, Off by default. On sets
+  // data-highvis and writes the kvstore pref; Off clears both. It inserts no CSS block.
+  const hvGroup = () => document.querySelector('[role="group"][aria-label="High vis replay"]');
+  const hvBtn = (label) => [...(hvGroup()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
+  const hvSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'highvis');
+  const groupLabels = [...document.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
+  check('the high vis row sits right after Colorblind mode', groupLabels.indexOf('High vis replay') === groupLabels.indexOf('Colorblind mode') + 1, JSON.stringify(groupLabels));
+  check('the high vis radios are ordered On then Off', hvBtn('On') && hvBtn('Off') && hvGroup().querySelectorAll('button')[0] === hvBtn('On') && hvGroup().querySelectorAll('button')[1] === hvBtn('Off'));
+  check('high vis is Off-pressed by default, with no data-highvis attribute', hvBtn('Off').getAttribute('aria-pressed') === 'true' && !document.documentElement.hasAttribute('data-highvis'));
+  const overrideBeforeHv = ta().value;
+  hvBtn('On').click();
+  await sleep(20);
+  check('On sets data-highvis="on" and writes the pref true', document.documentElement.getAttribute('data-highvis') === 'on' && hvSets().length === 1 && hvSets()[0].args[1] === true, JSON.stringify(hvSets()));
+  check('On is pressed and inserts no CSS block', hvBtn('On').getAttribute('aria-pressed') === 'true' && ta().value === overrideBeforeHv, ta().value);
+  hvBtn('Off').click();
+  await sleep(20);
+  check('Off removes data-highvis and writes the pref false', !document.documentElement.hasAttribute('data-highvis') && hvSets().length === 2 && hvSets()[1].args[1] === false, JSON.stringify(hvSets()));
 
   // A malformed override is just text: the element takes it, nothing throws.
   type(ta(), 'p { color: ; } }}} {{{ not css');

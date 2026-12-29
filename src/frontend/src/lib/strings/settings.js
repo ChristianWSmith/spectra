@@ -109,6 +109,10 @@ export const settings = {
   colorblindHint: 'Clearer colors, plus shapes and labels. On also inserts its color rules.',
   colorblindOn: 'On',
   colorblindOff: 'Off',
+  highVisName: 'High vis replay',
+  highVisHint: 'Adds a thin white and black outline to replay and exported map marks, so they stand out on busy maps. Off by default.',
+  highVisOn: 'On',
+  highVisOff: 'Off',
   highResName: 'Use high-res radar when available',
   highResHint:
     "On shows a map's high-res render where one exists. Off shows the game's own radar everywhere. Renders are kept either way.",

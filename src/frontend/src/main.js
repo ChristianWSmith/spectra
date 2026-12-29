@@ -15,6 +15,7 @@ import { applyTheme, getTheme, followSystemTheme, reconcileTheme, PREF as THEME_
 import { getPref, systemIsDark, onSystemThemeChanged } from './lib/services.js'
 import { applyFontSize, getFontSize, reconcileFontSize } from './lib/fontsize.js'
 import { applyColorblind, getColorblind, reconcileColorblind } from './lib/colorblind.js'
+import { applyHighVis, getHighVis, reconcileHighVis } from './lib/highvis.js'
 import { startAppear, reconcileAppear } from './lib/appear.js'
 import { applyStoredOverrides, reconcileOverrides } from './lib/cssoverrides-apply.js'
 
@@ -27,12 +28,15 @@ applyTheme(getTheme())
 // theme — the persisted small/medium/large size paints immediately. The
 // kvstore pref is the durable source of truth and reconciles right after
 // mount (never-set / corrupt → "medium").
-// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
+// DATA-BOUNDARY-EXCEPTION-9 — Six pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 applyFontSize(getFontSize())
 
 // Colorblind mode: the same pre-paint cache pattern. The attribute swaps the team/side/win-loss
 // tokens before the first frame; the kvstore pref reconciles after mount.
 applyColorblind(getColorblind())
+
+// High vis replay: the same pre-paint cache pattern (the replay outlines read the attribute).
+applyHighVis(getHighVis())
 
 // CSS overrides: the cached text is applied before first paint, on top of the
 // base theme and size. The kvstore copy reconciles after mount.
@@ -73,6 +77,7 @@ followSystemTheme({ isDarkMode: systemIsDark, subscribe: onSystemThemeChanged })
 // the boot path free of unhandled-rejection noise.
 reconcileFontSize().catch(() => {})
 reconcileColorblind().catch(() => {})
+reconcileHighVis().catch(() => {})
 reconcileAppear().catch(() => {})
 // The kvstore theme wins over the cache (a valid value only; see reconcileTheme).
 getPref(THEME_PREF).then(reconcileTheme).catch(() => {})
