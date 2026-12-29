@@ -124,7 +124,7 @@ for (const k of [
   'window', 'document', 'navigator', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLSelectElement',
   'SVGElement', 'Element', 'Node', 'Text', 'Comment', 'DocumentFragment',
   'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
-  'CustomEvent', 'Event', 'MouseEvent', 'MutationObserver', 'DOMParser',
+  'CustomEvent', 'Event', 'WebKitCSSMatrix', 'customElements', 'MouseEvent', 'MutationObserver', 'DOMParser',
 ]) {
   if (!(k in dom.window)) continue;
   try {

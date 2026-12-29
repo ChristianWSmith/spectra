@@ -29,7 +29,7 @@ const { pathToFileURL } = await import('node:url');
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true, url: 'http://localhost/' });
 for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLButtonElement',
-  'Element', 'Node', 'Text', 'Comment', 'DocumentFragment', 'getComputedStyle', 'CustomEvent', 'Event',
+  'Element', 'Node', 'Text', 'Comment', 'DocumentFragment', 'getComputedStyle', 'CustomEvent', 'Event', 'WebKitCSSMatrix', 'customElements',
   'KeyboardEvent', 'MouseEvent', 'MutationObserver']) {
   if (!(k in dom.window)) continue;
   try {

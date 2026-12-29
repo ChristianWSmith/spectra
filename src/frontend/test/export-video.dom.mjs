@@ -42,7 +42,7 @@ for (const k of [
   'HTMLMediaElement', 'HTMLVideoElement', 'HTMLAnchorElement', 'HTMLCanvasElement',
   'SVGElement', 'Element', 'Node', 'Text', 'Comment', 'DocumentFragment',
   'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
-  'CustomEvent', 'Event', 'KeyboardEvent', 'MouseEvent', 'MutationObserver', 'Node',
+  'CustomEvent', 'Event', 'WebKitCSSMatrix', 'customElements', 'KeyboardEvent', 'MouseEvent', 'MutationObserver', 'Node',
   'DOMParser',
 ]) {
   if (!(k in dom.window)) continue;

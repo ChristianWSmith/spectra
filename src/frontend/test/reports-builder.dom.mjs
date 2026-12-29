@@ -45,6 +45,9 @@ installEsmDirHook();
 const stub = (name) => pathToFileURL(join('test', 'stubs', name)).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('svelte/')) {
+      return nextResolve(specifier, { ...context, conditions: ['browser', ...(context.conditions || [])] });
+    }
     if (specifier === 'svelte') {
       return { url: pathToFileURL('node_modules/svelte/src/index-client.js').href, shortCircuit: true };
     }
@@ -63,7 +66,7 @@ for (const k of [
   'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLMediaElement', 'HTMLVideoElement',
   'HTMLAnchorElement', 'SVGElement', 'Element', 'Node', 'Text', 'Comment', 'DocumentFragment',
   'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
-  'CustomEvent', 'Event', 'KeyboardEvent', 'MouseEvent', 'MutationObserver',
+  'CustomEvent', 'Event', 'WebKitCSSMatrix', 'customElements', 'KeyboardEvent', 'MouseEvent', 'MutationObserver',
   'DOMParser', 'localStorage',
 ]) {
   if (!(k in dom.window)) continue;

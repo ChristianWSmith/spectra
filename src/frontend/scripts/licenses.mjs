@@ -129,7 +129,7 @@ function licenseFiles(dir) {
 // holder taken from the package's own package.json "author" (or the first
 // "contributors" entry). Keyed by exact name@version so a new release cannot
 // inherit an override silently.
-const MIT_OVERRIDES = new Set(["@wailsio/runtime@3.0.0", "is-reference@3.0.3", "locate-character@3.0.0"]);
+const MIT_OVERRIDES = new Set(["@wailsio/runtime@3.1.0", "is-reference@3.0.3", "locate-character@3.0.0"]);
 const GENERATED_NOTE = "license text generated from package.json metadata (no LICENSE file in package)";
 
 function holderOf(pkg) {

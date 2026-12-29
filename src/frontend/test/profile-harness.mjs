@@ -37,7 +37,7 @@ export async function boot(cacheName = 'profile-panels') {
     'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLMediaElement', 'HTMLVideoElement', 'HTMLAnchorElement',
     'SVGElement', 'Element', 'Node', 'Text', 'Comment',
     'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
-    'CustomEvent', 'Event', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'MutationObserver', 'localStorage',
+    'CustomEvent', 'Event', 'WebKitCSSMatrix', 'customElements', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'MutationObserver', 'localStorage',
   ]) {
     if (!(k in dom.window)) continue;
     try {

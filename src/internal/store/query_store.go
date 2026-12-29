@@ -28,7 +28,7 @@ import (
 //     page write to the main file and query_only refuses writes on the
 //     connection (temp/attached schemas), so no statement can mutate data
 //     even if (1) were bypassed. The write connection is never used here.
-//  3. A context deadline or cancel is enforced server-side: modernc.org/sqlite v1.61
+//  3. A context deadline or cancel is enforced server-side: modernc.org/sqlite v1.64
 //     installs sqlite3_progress_handler (every 1000 VM steps) plus
 //     sqlite3_interrupt when the context is done, so a runaway statement
 //     (e.g. a recursive-CTE bomb) is interrupted during its FIRST
