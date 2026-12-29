@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -724,17 +725,31 @@ func mustJobs(t *testing.T, st *store.Store) []models.Job {
 	return jobs
 }
 
+// waitIdle waits until the importer has no job holding a slot. Cancel marks
+// the job cancelled before the worker's own cleanup (the match row removal)
+// runs, so a check on the row has to wait for the worker to finish.
+func waitIdle(t *testing.T, im *Importer) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for im.Busy() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if im.Busy() {
+		t.Fatal("importer still busy after the cancelled job")
+	}
+}
+
 // TestCancelStateMachine pins the four cancel outcomes (the Library's
 // cancel/dequeue buttons):
-//   - running import  → job cancelled, match row failed/"cancelled"
-//     (openable again: Reprocess/Delete gate only on queued/parsing);
+//   - running import  → job cancelled, the import's own match row removed
+//     (no failed row left; a shutdown keeps the failed row instead);
 //   - queued import   → dequeue: job cancelled, NO match row ever exists;
 //   - queued reprocess → dequeue: job cancelled, match row handed back to
 //     the state Reprocess queued it from (ready here);
 //   - running reprocess → job cancelled, match row failed/"cancelled"
 //     (the row is usable again — not stuck on parsing).
 func TestCancelStateMachine(t *testing.T) {
-	t.Run("running import cancel fails the match row", func(t *testing.T) {
+	t.Run("running import cancel leaves no match row", func(t *testing.T) {
 		var calls atomic.Int32
 		im, st := newTestImporter(t, blockingParse(0, &calls))
 		id := im.Enqueue([]string{writeDemo(t, "cancel-run.dem", "x")})[0]
@@ -744,15 +759,54 @@ func TestCancelStateMachine(t *testing.T) {
 			t.Fatalf("Cancel: %v", err)
 		}
 		waitStatus(t, st, id, models.JobCancelled)
-		// Cancel marks the job terminal synchronously, but an import's
-		// match row is created only after hash+copy — the JobRunning
-		// snapshot can carry match_id = 0. Resolve the link fresh (the
-		// claimed worker creates and links the row even with a cancelled
-		// ctx — no ctx check before CreateMatchRow), then wait for
-		// failJob's match-row write.
-		m := waitMatchStatus(t, st, waitJobMatch(t, st, id), models.StatusFailed)
-		if m.Error != "cancelled" {
-			t.Errorf("match error = %q, want cancelled", m.Error)
+		// The claimed worker creates the import's row even with a cancelled
+		// ctx (no ctx check before CreateMatchRow), and the parse stops on
+		// the cancel. The cancel removes that row, so no failed row is left
+		// for the Library to show and the demo is offered as not imported.
+		matchID := waitJobMatch(t, st, id)
+		waitIdle(t, im)
+		if _, err := st.GetMatch(matchID); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("GetMatch(%d) after a cancelled import: err = %v, want ErrNotFound", matchID, err)
+		}
+		rows, err := st.ListMatches("", "extracted_at", false)
+		if err != nil {
+			t.Fatalf("ListMatches: %v", err)
+		}
+		if len(rows) != 0 {
+			t.Errorf("match rows = %d after a cancelled import, want 0", len(rows))
+		}
+	})
+
+	t.Run("shutdown during an import keeps the failed row", func(t *testing.T) {
+		var calls atomic.Int32
+		im, st := newTestImporter(t, blockingParse(0, &calls))
+		id := im.Enqueue([]string{writeDemo(t, "shutdown-run.dem", "s")})[0]
+		waitStatus(t, st, id, models.JobRunning)
+		matchID := waitJobMatch(t, st, id)
+		im.Shutdown()
+		m, err := st.GetMatch(matchID)
+		if err != nil {
+			t.Fatalf("GetMatch after shutdown: %v", err)
+		}
+		if m.Status != models.StatusFailed || m.Error != "cancelled" {
+			t.Errorf("match after shutdown = %q/%q, want failed/cancelled", m.Status, m.Error)
+		}
+	})
+
+	t.Run("cancelled import leaves no sidecar directory", func(t *testing.T) {
+		var calls atomic.Int32
+		im, st := newTestImporter(t, blockingParse(0, &calls))
+		id := im.Enqueue([]string{writeDemo(t, "cancel-dir.dem", "d")})[0]
+		waitStatus(t, st, id, models.JobRunning)
+		if err := im.Cancel(id); err != nil {
+			t.Fatalf("Cancel: %v", err)
+		}
+		waitStatus(t, st, id, models.JobCancelled)
+		matchID := waitJobMatch(t, st, id)
+		waitIdle(t, im)
+		dir := filepath.Join(im.sidecarDir, strconv.FormatInt(matchID, 10))
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Errorf("sidecar directory %s of the cancelled import still exists (stat err = %v)", dir, err)
 		}
 	})
 
