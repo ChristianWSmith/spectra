@@ -1542,11 +1542,11 @@ console.log('T. pan and zoom: wheel zoom-to-cursor, middle-drag pan, the drill r
   // --- the pan bound (radarview clampPan) --------------------------------
   // A large middle-drag stops at the bound instead of carrying the radar
   // off-stage: the drawn image rect keeps overlapping the backing store by
-  // at least slack = min(0.25·bw, bw·z/2) on each axis (a radar panned
+  // at least slack = bw/2 on each axis, so the centre stays on it (a radar panned
   // fully off-canvas had no recovery gesture — 2026-12-11).
   {
     const z = radarDest()[2] / bw;
-    const slack = Math.min(0.25 * bw, (bw * z) / 2);
+    const slack = bw / 2;
     await pointerOn('pointerdown', 100, 100, { button: 1, cancelable: true });
     await pointerOn('pointermove', 4000, 4000);
     await pointerOn('pointerup', 4000, 4000);

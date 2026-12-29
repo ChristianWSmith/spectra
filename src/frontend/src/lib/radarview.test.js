@@ -130,27 +130,26 @@ test('zoomAt then viewTf: the composed transform still round-trips world', () =>
 });
 
 // The pan bound (clampPan): the drawn image rect [tx, tx + bw·z] must keep
-// overlapping the backing store [0, bw] by at least slack per axis. A
+// overlapping the backing store [0, bw] by at least slack per axis (half
+// the stage, so the view's centre stays on the image). A
 // non-square stage pins the two axes apart.
 const BW = 1024;
 const BH = 768;
-const slackOf = (size, z) => Math.min(0.25 * size, (size * z) / 2);
+const slackOf = (size) => size / 2;
 const overlapX = (v) => Math.min(v.tx + BW * v.z, BW) - Math.max(v.tx, 0);
 const overlapY = (v) => Math.min(v.ty + BH * v.z, BH) - Math.max(v.ty, 0);
 const inBound = (v) =>
-  overlapX(v) >= slackOf(BW, v.z) - 1e-9 && overlapY(v) >= slackOf(BH, v.z) - 1e-9;
+  overlapX(v) >= slackOf(BW) - 1e-9 && overlapY(v) >= slackOf(BH) - 1e-9;
 
 test('clampPan: exact bounds at z 0.5, 1 and 8; identity when in bounds', () => {
-  // slack = min(0.25·size, size·z/2): throughout z ∈ [0.5, 8] the first
-  // term wins (0.25·size ≤ size·z/2 ⟺ z ≥ 0.5), so slack is a quarter of
-  // the stage and the bound is [slack − size·z, size − slack].
+  // slack is half of the stage; the bound is [slack − size·z, size − slack].
   for (const [z, loX, hiX] of [
-    [0.5, -256, 768], // slack − bw·z = 256 − 512, bw − slack = 1024 − 256
-    [1, -768, 768],
-    [8, -7936, 768],
+    [0.5, 0, 512], // slack − bw·z = 512 − 512, bw − slack = 1024 − 512
+    [1, -512, 512],
+    [8, -7680, 512],
   ]) {
-    const loY = 192 - BH * z;
-    const hiY = BH - 192;
+    const loY = 384 - BH * z;
+    const hiY = BH - 384;
     // Exactly at the bound: unchanged (a drag stops smoothly ON it).
     assert.deepEqual(clampPan({ z, tx: hiX, ty: hiY }, BW, BH), { z, tx: hiX, ty: hiY });
     assert.deepEqual(clampPan({ z, tx: loX, ty: loY }, BW, BH), { z, tx: loX, ty: loY });
@@ -183,19 +182,12 @@ test('clampPan: exact bounds at z 0.5, 1 and 8; identity when in bounds', () => 
   });
 });
 
-test('clampPan: slack is capped at half the image below the zoom floor', () => {
-  // z 0.1 is below zoomAt's 0.5 floor — clampPan must not assume the
-  // floor: there 0.25·size would exceed half the image, so the cap
-  // (size·z/2) wins and the bound stays sane.
+test('clampPan: a picture smaller than half the stage still keeps the view centre on it', () => {
+  // z 0.1 is below zoomAt's 0.5 floor: the picture is 102.4 × 76.8 px.
   const z = 0.1;
-  const slackX = (BW * z) / 2; // 51.2 < 256 — the cap, not 0.25·bw
-  const slackY = (BH * z) / 2; // 38.4 < 192
   const v = clampPan({ z, tx: 99999, ty: -99999 }, BW, BH);
-  assert.equal(v.tx, BW - slackX);
-  assert.equal(v.ty, slackY - BH * z);
-  // …and it still keeps that much of the stage showing the image.
-  assert.ok(overlapX(v) >= slackX - 1e-9);
-  assert.ok(overlapY(v) >= slackY - 1e-9);
+  assert.equal(v.tx, BW / 2); // its left edge at the centre
+  assert.ok(Math.abs(v.ty + BH * z - BH / 2) < 1e-9); // its bottom edge at the centre
 });
 
 test('clampPan: panView→clampPan never yields zero overlap', () => {
@@ -251,11 +243,11 @@ const coverFit = { w: 900, h: 900, ox: 0, oy: -100 };
 
 test('clampPan: the cover fit bounds the DRAWN rect, not the backing store', () => {
   // Exact per-axis bounds: drawn left = ox·z + tx ∈ [slack − drawnW, bw − slack],
-  // drawn top likewise (slack = min(0.25·stage, drawn/2) = 225 / 175 here).
+  // drawn top likewise (slack = stage/2 = 450 / 350 here).
   for (const [z, loX, hiX, loY, hiY] of [
-    [0.5, -225, 675, -225, 575],
-    [1, -675, 675, -625, 625],
-    [8, -6975, 675, -6225, 1325],
+    [0.5, 0, 450, -50, 400],
+    [1, -450, 450, -450, 450],
+    [8, -6750, 450, -6050, 1150],
   ]) {
     assert.deepEqual(clampPan({ z, tx: hiX, ty: hiY }, CBW, CBH, coverFit), { z, tx: hiX, ty: hiY });
     assert.deepEqual(clampPan({ z, tx: loX, ty: loY }, CBW, CBH, coverFit), { z, tx: loX, ty: loY });
@@ -294,7 +286,7 @@ test('clampPan: the cover fit bounds the DRAWN rect, not the backing store', () 
   // the stage — the bound never strands the cropped overflow.
   for (const z of [0.5, 1, 2, 4, 8]) {
     const W = coverFit.w * z;
-    const slackX = Math.min(0.25 * CBW, W / 2);
+    const slackX = CBW / 2;
     for (const u of [0, W / 3, (2 * W) / 3, W]) {
       for (const t of [0, CBW]) {
         const want = Math.min(Math.max(t - u, slackX - W), CBW - slackX);
@@ -353,8 +345,8 @@ test('a drag far in every direction stops at the bound', () => {
   assert.equal(clampCamCenter(1e7, bx, 512), bx.hi);
   assert.equal(clampCamCenter(-1e7, by, 512), by.lo);
   assert.equal(clampCamCenter(1e7, by, 512), by.hi);
-  // the picture keeps its quarter of the stage on screen at the edge
-  const slack = panSlack(stage, ext * s);
+  // the centre of the view is on the picture's edge there
+  const slack = panSlack(stage);
   assert.ok(Math.abs((ext - bx.hi) * s + stage / 2 - slack) < 1e-9);
 });
 

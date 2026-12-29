@@ -83,15 +83,11 @@ export function panView(view, dx, dy) {
   return { ...view, tx: view.tx + dx, ty: view.ty + dy };
 }
 
-// PAN_SLACK_FRACTION: the least part of a stage that keeps a radar on screen when it is dragged
-// (the rule of clampPan, shared with the replay's camera through panSlack).
-export const PAN_SLACK_FRACTION = 0.25;
-
-// panSlack: the screen px of the stage that a drawn picture of `drawn` px keeps on it at the
-// pan bound: a quarter of the stage, and at most half of the picture (a picture smaller than
-// that is kept half on screen). stage and drawn are both in the same units.
-export function panSlack(stage, drawn) {
-  return Math.min(PAN_SLACK_FRACTION * stage, drawn / 2);
+// panSlack: how far, in screen px, a picture's edge must reach into the stage at the pan bound:
+// half of it, so the centre of the view always stays on the picture, at any zoom (the rule of
+// clampPan, shared with the replay's camera).
+export function panSlack(stage) {
+  return stage / 2;
 }
 
 // camPanBounds: the bounds of a camera centre (image px) on one axis, so that the picture keeps
@@ -101,7 +97,7 @@ export function panSlack(stage, drawn) {
 // on the same point as the stage). Converts clampPan's translation bound to the centre:
 // with no insets, lo = (slack - stage/2) / s and hi = ext + (stage/2 - slack) / s.
 export function camPanBounds({ ext, s, stage, lead = 0, trail = 0 }) {
-  const slack = panSlack(stage - lead - trail, ext * s);
+  const slack = panSlack(stage - lead - trail);
   return {
     lo: (slack + trail - stage / 2) / s,
     hi: ext + (stage / 2 - lead - slack) / s,
@@ -119,11 +115,11 @@ export function clampCamCenter(c, bounds, old) {
 
 // clampPan — THE pan bound for the radar surfaces (one canonical home,
 // shared by the heatmap layer, the zones radar and the zone-set editor):
-// per axis, the DRAWN image rect must keep overlapping the backing
-// store [0, bw] (bh likewise) by at least slack:
+// per axis, the centre of the backing store [0, bw] (bh likewise) must
+// stay on the DRAWN image rect:
 //
 //   drawn = [fit.ox·z + tx,  fit.ox·z + tx + fit.w·z]
-//   slack = min(0.25·bw, fit.w·z / 2)
+//   slack = bw / 2
 //   tx ∈ [slack − (fit.ox + fit.w)·z,  bw − slack − fit.ox·z]
 //
 // `fit` ({ w, h, ox, oy }) is the image's drawn rect at z 1 in backing
@@ -141,7 +137,7 @@ export function clampCamCenter(c, bounds, old) {
 // same rule. Cover properties (fit.w ≥ bw because s ≥ stage/image):
 //   - the centred state (tx 0, ty 0) is legal at every z in [0.5, 8]:
 //     fit.ox ≤ 0 clears the upper bound, and the lower bound
-//     slack − (fit.ox + fit.w)·z ≤ 0 because slack ≤ fit.w·z/2;
+//     slack − (fit.ox + fit.w)·z ≤ 0 because fit.ox + fit.w ≥ bw;
 //   - every part of the map is reachable at every z: the legal drawn
 //     left edge spans [slack − fit.w·z − fit.ox·z, bw − slack −
 //     fit.ox·z] (length fit.w·z − bw + 2·slack ≥ 0); at the lower
@@ -155,14 +151,10 @@ export function clampCamCenter(c, bounds, old) {
 // Contain properties (the default fit): the fit state (tx 0) is legal
 // at every z in [0.5, 8]; every part of the image stays reachable at
 // z 8 (the bound spans bw·z + bw − 2·slack, which is ≥ bw·z because
-// slack ≤ bw/2); at least a quarter of the stage always shows the
-// radar; and a drag that pushes the image off-stage stops smoothly at
-// the bound instead of losing it (before this bound a radar panned
-// fully off-canvas was lost until process restart — there is no reset
-// gesture, only zooming back out). The slack cap at half the DRAWN
-// image keeps the bound sane below the zoom floor too (a caller with a
-// smaller min, or a degenerate z), where 0.25·bw would exceed the
-// image itself.
+// slack = bw/2); and a drag that pushes the image off-stage stops
+// smoothly at the bound instead of losing it (before this bound a radar
+// panned fully off-canvas was lost until process restart — there is no
+// reset gesture, only zooming back out).
 //
 // Compose AFTER panView (a pan stops at the bound) and defensively
 // AFTER zoomAt (zoom-to-cursor carries the translation outward as z
@@ -173,8 +165,8 @@ export function clampPan(view, bw, bh, fit = null) {
   const fh = fit ? fit.h : bh;
   const fox = fit ? fit.ox : 0;
   const foy = fit ? fit.oy : 0;
-  const slackX = panSlack(bw, fw * view.z);
-  const slackY = panSlack(bh, fh * view.z);
+  const slackX = panSlack(bw);
+  const slackY = panSlack(bh);
   const tx = Math.min(Math.max(view.tx, slackX - (fox + fw) * view.z), bw - slackX - fox * view.z);
   const ty = Math.min(Math.max(view.ty, slackY - (foy + fh) * view.z), bh - slackY - foy * view.z);
   return { ...view, tx, ty };
