@@ -37,6 +37,7 @@ import { compileWork, compileRequested } from './compileclient.js';
 import * as svelteClientRuntime from 'svelte/internal/client';
 import * as svelteDiscloseVersion from 'svelte/internal/disclose-version';
 import * as svelteRoot from 'svelte';
+import * as svelteStore from 'svelte/store'; // the main bundle holds it already (tiledetailstore.js)
 
 // The registry: every specifier a compiled user module may import. The
 // runes-only compile emits client and disclose-version (flags/async only
@@ -54,7 +55,7 @@ const RUNTIME_MODULES = {
   'svelte/events': () => import('svelte/events'),
   'svelte/motion': () => import('svelte/motion'),
   'svelte/reactivity': () => import('svelte/reactivity'),
-  'svelte/store': () => import('svelte/store'),
+  'svelte/store': () => svelteStore,
   'svelte/transition': () => import('svelte/transition'),
 };
 
