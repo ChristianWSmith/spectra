@@ -9,6 +9,8 @@ export const REPLAY_PREF = {
   skipFreeze: 'replay.skip_freeze',
   uiLayers: 'replay.ui_layers',
   dropLayers: 'replay.drop_layers',
+  // The export popup's remembered choices (rememberedExportSettings): one JSON object.
+  exportSettings: 'replay.export_settings',
 };
 
 // The saved landmark filters: read uncached, since a save or delete is re-listed at once.

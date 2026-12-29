@@ -33,6 +33,7 @@
   import { createReplayScene } from '../replay/scene.js';
   import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
+  import { decodeRememberedExportSettings } from '../replay/exportSettings.js';
   import { parseUiLayers, UI_LAYER_TOKENS } from '../replay/uilayers.js';
   import { startProbeReport } from '../replay/probereport.js';
   import { closeReopenProbe } from '../replay/closereopenprobe.js';
@@ -1258,6 +1259,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // by default). Export settings are never read from the live view: the rounds
   // are the match's facts, not a view toggle.
   let exportOpen = $state(false);
+  // The export preference as stored (null when absent): read before the popup opens.
+  let exportRemembered = $state(null);
+  async function openExport() {
+    exportRemembered = decodeRememberedExportSettings(await getPref(REPLAY_PREF.exportSettings).catch(() => null));
+    exportOpen = true;
+  }
   // The sound decode budget for an export: the replay's load gate uses 8 s, a
   // whole render's sounds get longer before the first audio block.
   const EXPORT_DECODE_TIMEOUT_MS = 120000;
@@ -5094,7 +5101,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             id="rp-export"
             aria-label={S.exportVideo.buttonAria}
             title={S.exportVideo.buttonTitle}
-            onclick={() => (exportOpen = true)}
+            onclick={openExport}
             ><span class="codicon codicon-file-media" aria-hidden="true"></span></button
           >
 
@@ -5554,4 +5561,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   teamNames={{ ct: leftTeamName, t: rightTeamName }}
   onStart={onExportStart}
   onClose={() => (exportOpen = false)}
+  remembered={exportRemembered}
+  onRemember={(choice) => setPref(REPLAY_PREF.exportSettings, JSON.stringify(choice)).catch(() => {})}
 />

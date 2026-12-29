@@ -24,6 +24,8 @@
   //             (color: the raw card colour, orders the player voice rows).
   //   teamNames { ct, t } — the live team names (the card column headers).
   //   onStart   (settings) => void — called with the validated settings copy.
+  //   remembered  the stored export preference (decoded), or null: applied on each open.
+  //   onRemember  (choice) => void — the export-only choices the user made, saved on Export.
   //   onClose   () => void — the X button, Escape, or a backdrop click.
   import { untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
@@ -48,6 +50,8 @@
     playerVoiceMuted,
     hiddenTeamOf,
     setHiddenTeam,
+    applyRememberedExportSettings,
+    rememberedExportSettings,
   } from '../replay/exportSettings.js';
   import { colorRankOf } from '../replay/playercolor.js';
   import { probeExportCapability, effectiveExportChoice, SIZE_KEYS } from '../replay/exportCapability.js';
@@ -60,6 +64,8 @@
     teamNames = { ct: 'CT', t: 'T' },
     onStart = () => {},
     onClose = () => {},
+    remembered = null,
+    onRemember = () => {},
     mapName = '', // the replay's map: its radar tiles' detail decides the export note
   } = $props();
 
@@ -124,7 +130,8 @@
   $effect.pre(() => {
     if (!open) return;
     untrack(() => {
-      settings = defaultExportSettings({ rounds, players: roster });
+      const defaults = defaultExportSettings({ rounds, players: roster });
+      settings = remembered ? applyRememberedExportSettings(remembered, defaults) : defaults;
       errorKeys = [];
       tab = 'general';
     });
@@ -188,6 +195,8 @@
       return;
     }
     errorKeys = [];
+    // The user's own choices are remembered (not the size the probe forces for this window).
+    onRemember(rememberedExportSettings($state.snapshot(settings)));
     // The export gets the size and rate the window shows (the nearest supported one when the choice is not).
     const payload = $state.snapshot(settings);
     if (effective) {

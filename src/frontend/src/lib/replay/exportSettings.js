@@ -475,6 +475,54 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   return out;
 }
 
+// The export preference (replay.export_settings, one JSON value). Only the
+// export-only choices are remembered: the file format, the size and rate, the
+// encoder choices, the playback speed, the cards and the on-screen layers. Nothing
+// tied to one match, team or player is: the round range, the hidden team, the voice
+// levels and mutes, the volumes and mutes, skip freeze and spatial audio are taken
+// from the defaults (or, where the popup takes them from the replay view, from there).
+export const EXPORT_REMEMBERED_FIELDS = Object.freeze([
+  'container',
+  'resolution',
+  'fps',
+  'bitrate',
+  'encoderQuality',
+  'speed',
+  'playerCards',
+  'overlays',
+]);
+
+// rememberedExportSettings(s) → the remembered part of a settings object, as the
+// user chose it (not the size the encoder probe may force for this window).
+export function rememberedExportSettings(s) {
+  const full = serializeExportSettings(s);
+  return Object.fromEntries(EXPORT_REMEMBERED_FIELDS.map((k) => [k, full[k]]));
+}
+
+// decodeRememberedExportSettings(text) → the stored object, or null when the value
+// is absent or not a JSON object. Never throws.
+export function decodeRememberedExportSettings(text) {
+  if (typeof text !== 'string' || text === '') return null;
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// applyRememberedExportSettings(raw, defaults) → the settings an open starts from:
+// each remembered field from raw when it is valid (parseExportSettings: an invalid
+// or absent value takes the default), every other field from defaults. A remembered
+// resolution the encoder does not offer is NOT changed here: the popup shows the
+// nearest legal choice and the stored value stays the user's.
+export function applyRememberedExportSettings(raw, defaults) {
+  const parsed = parseExportSettings(raw, defaults);
+  const out = { ...defaults };
+  for (const k of EXPORT_REMEMBERED_FIELDS) out[k] = parsed[k];
+  return out;
+}
+
 // exportPixelSize(s) — the output frame size for a settings object.
 export function exportPixelSize(s) {
   return EXPORT_RESOLUTIONS[s.resolution];
