@@ -57,6 +57,12 @@ function sh(cmd, args, opts = {}) {
 }
 
 const git = (repo, args) => sh('git', ['-C', repo, ...args])
+
+// Settings the Makefile passes through the environment (WINE=1, scripts/make/wine.mk):
+// SPECTRA_GO_TEST_EXEC is the -exec program of the go test runs (wine), and
+// SPECTRA_MAKE_ARGS are extra make words for the vet/lint gate (WINE=1).
+const GO_TEST_EXEC = process.env.SPECTRA_GO_TEST_EXEC ? ['-exec', process.env.SPECTRA_GO_TEST_EXEC] : []
+const MAKE_ARGS = (process.env.SPECTRA_MAKE_ARGS || '').split(/\s+/).filter(Boolean)
 const posix = (p) => p.split(path.sep).join('/')
 
 // ------------------------------------------------------------- change set --
@@ -579,7 +585,7 @@ function execute(plan, { repo }) {
 
   // Gates first, fail-fast, through the Makefile's own recipes (MAKEFLAGS is
   // cleared so the nested make does not inherit our jobserver).
-  const gate = sh('make', ['vet', 'lint'], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
+  const gate = sh('make', ['vet', 'lint', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
   process.stdout.write(gate.out)
   process.stderr.write(gate.err)
   if (gate.status !== 0) return gate.status
@@ -595,8 +601,8 @@ function execute(plan, { repo }) {
   }
 
   const go = plan.go
-  if (go.mode === 'closure') step('go tests (affected packages)', 'go', ['test', '-short', '-timeout', '60m', ...go.packages], { cwd: src })
-  else if (go.mode === 'all') step('go tests (full suite, cache-scoped)', 'go', ['test', '-short', '-timeout', '60m', './...'], { cwd: src })
+  if (go.mode === 'closure') step('go tests (affected packages)', 'go', ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, ...go.packages], { cwd: src })
+  else if (go.mode === 'all') step('go tests (full suite, cache-scoped)', 'go', ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, './...'], { cwd: src })
 
   const fe = plan.frontend
   if (fe && (fe.mode === 'selected' || fe.mode === 'all')) {
@@ -623,7 +629,7 @@ function runFullWithoutSelection(repo) {
   const src = path.join(repo, 'src')
   const frontend = path.join(src, 'frontend')
   let status = 0
-  const gate = sh('make', ['vet', 'lint', 'test'], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
+  const gate = sh('make', ['vet', 'lint', 'test', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
   process.stdout.write(gate.out)
   process.stderr.write(gate.err)
   status = status || gate.status

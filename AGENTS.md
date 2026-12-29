@@ -57,6 +57,17 @@ make cs2find ARGS='find --prefix sounds/weapons/c4/'  # in-repo dev tool (read-o
 make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the dev instance's data+config+cache dirs (library DB included); runs `clean` FIRST (bin/dist/bindings), then without CONFIRM=1 prints the listing and refuses (also refuses while spectra runs); add PERSONAL=1 for the personal install
 ```
 
+**`WINE=1` (Linux only): the same targets for the Windows app, under Wine.**
+`make build WINE=1`, `make run WINE=1`, `make test WINE=1`, `make lint WINE=1`,
+`make test-full WINE=1`, `make clean WINE=1` and the other targets of
+`scripts/make/wine.mk` build, analyse, test or run `spectra.exe` in the prefix
+`<repo>/.xdg/wine` with its data in `<repo>/.xdg/windows`, never `~/.wine` and never
+the Linux instance's data. Each Wine run stops its own `wineserver` afterwards.
+Linters and dead-code scans run as host-built Linux tools that analyse the
+Windows build. `make dev` and `make linux-deps` refuse `WINE=1`, and so does any
+other target that is not in the list in `scripts/make/wine.mk`; the refusal says why.
+`make clean WINE=1` deletes the Windows instance's library too.
+
 On Windows the same targets run from PowerShell or cmd: the Makefiles locate
 a POSIX shell for the recipes themselves (Git for Windows' bundled sh.exe and
 its coreutils, or any sh.exe already on PATH — `scripts/make/shell.mk`), and

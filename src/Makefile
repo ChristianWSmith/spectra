@@ -6,6 +6,14 @@ include ../scripts/make/shell.mk
 # WINE=1: the same targets for the Windows app, under Wine (Linux only).
 include ../scripts/make/wine.mk
 
+# The commands the lint, deadscan, cs2find and demosearch recipes run. WINE=1
+# (scripts/make/wine.mk) swaps them for host-built tools or Wine runs.
+LINT_CMD ?= go tool golangci-lint
+APPLYCHECK_CMD ?= go run ./cmd/applycheck
+DEADSCAN_CMD ?= go run ./cmd/deadscan
+GO_RUN_CMD ?= go run
+PROBE_PATH_PREFIX ?=
+
 APP := spectra
 GOPATH_BIN := $(shell go env GOPATH)/bin
 # Pin the CLI to the same version the app imports: go.mod is the single
@@ -46,10 +54,12 @@ build: deps
 ifeq ($(OS),Windows_NT)
 EXE_EXT := .exe
 endif
+RUN_APP ?= ./bin/$(APP)$(EXE_EXT)
 
-run: build
+run: build $(WINE_DEP) $(WINE_RUN_DEP)
 	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
-	$(APP_ENV) $(WINE_RUN) ./bin/$(APP)$(EXE_EXT)$(WINE_STOP)
+	$(WINE_RUN_NOTE)
+	$(APP_ENV) $(WINE_RUN) $(RUN_APP)$(WINE_STOP)
 
 # probe-run — a NON-INTERACTIVE frame-probe session: launches the dev instance
 # (same recipe as `run`, so it builds first) straight onto a replay with
@@ -92,7 +102,7 @@ probe-run:
 #   make probe-export MATCH=<id> PROBE=/home/me/scratchpad/export-a.json
 probe-export:
 	@test -n "$(MATCH)" -a -n "$(PROBE)" || { echo "usage: make probe-export MATCH=<match id> PROBE=<json file or inline JSON>" >&2; exit 2; }
-	GDK_BACKEND=x11 SPECTRA_START_HASH='#/replay/$(MATCH)?probe=1' SPECTRA_PROBE_EXPORT='$(if $(filter {%,$(PROBE)),$(PROBE),$(abspath $(PROBE)))' $(MAKE) run
+	GDK_BACKEND=x11 SPECTRA_START_HASH='#/replay/$(MATCH)?probe=1' SPECTRA_PROBE_EXPORT='$(if $(filter {%,$(PROBE)),$(PROBE),$(PROBE_PATH_PREFIX)$(abspath $(PROBE)))' $(MAKE) run
 
 # probe-matches — the most recent matches in the dev library (id, map, server,
 # playback length) via a READ-ONLY sqlite query; no store open, no writes.
@@ -131,15 +141,15 @@ frontend/dist:
 # test that passes only because a write happened to be persisted fails here.
 # It is OPT-IN — plain `make test` is unchanged (one pass) — and CI's test
 # job runs it as the second pass (`make test WRITEBACK=manual`).
-test: | frontend/dist
+test: | frontend/dist $(WINE_DEP)
 	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP)
 
-lint: | frontend/dist
-	go tool golangci-lint run ./...
+lint: | frontend/dist $(WINE_HOST_DEPS)
+	$(LINT_CMD) run ./...
 	# the writeback payload rule (plan 4.4): a custom go/analysis
 	# analyzer can't load into golangci-lint's fixed govet set, so it
 	# runs through its own singlechecker driver over the same pattern.
-	go run ./cmd/applycheck ./...
+	$(APPLYCHECK_CMD) ./...
 
 # bindings — the Wails bindings the frontend imports (gitignored; regenerated
 # by every build/dev run). `npm run build`, the last step of test-full, needs
@@ -153,9 +163,9 @@ bindings: deps
 # test-full — THE canonical full suite (AGENTS.md "Canonical full suite"): Go vet, lint and tests,
 # then the frontend's test:all (the node unit suite, every DOM harness, the production build).
 # Run it before a commit that touches either side, and before any push to main.
-test-full: | frontend/dist bindings
+test-full: | frontend/dist bindings $(WINE_HOST_DEPS)
 	$(MAKE) vet lint test
-	go run ./cmd/deadscan -js frontend/src,frontend/test
+	$(DEADSCAN_CMD) -js frontend/src,frontend/test
 	cd frontend && node scripts/deadscan.mjs
 	cd frontend && npm test && npm run test:dom && npm run build
 
@@ -188,18 +198,18 @@ require-auto-base:
 	  exit 1; \
 	fi
 
-test-auto-fast: require-auto-base | frontend/dist
-	node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)
+test-auto-fast: require-auto-base | frontend/dist $(WINE_DEP)
+	$(AUTO_TEST_ENV) node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)
 
-test-auto: require-auto-base | frontend/dist
-	node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)
+test-auto: require-auto-base | frontend/dist $(WINE_DEP)
+	$(AUTO_TEST_ENV) node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)
 
 # deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
 # CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either
 # scanner, and test-full runs both, so a finding fails the suite. Every finding is a
 # candidate to verify by hand (see the script headers).
-deadscan:
-	go run ./cmd/deadscan -js frontend/src,frontend/test
+deadscan: $(WINE_HOST_DEPS)
+	$(DEADSCAN_CMD) -js frontend/src,frontend/test
 	cd frontend && node scripts/deadscan.mjs
 
 fmt:
@@ -224,17 +234,29 @@ linux-deps:
 # the built binary itself is the payload, so build is enough.
 package: build
 
+ifeq ($(WINE),1)
+artifact-name:
+	@echo "$(APP)-windows-amd64.exe"
+else
 artifact-name:
 	@case "$$(go env GOOS)" in \
 	linux) echo "$(APP)-linux-$$(go env GOARCH)" ;; \
 	windows) echo "$(APP)-windows-$$(go env GOARCH).exe" ;; \
 	*) echo "unsupported GOOS $$(go env GOOS)" >&2; exit 1 ;; \
 	esac
+endif
 
 # artifact produces the release asset the in-app updater downloads for this
 # platform. Names must contain GOOS+GOARCH (the GitHub provider's
 # DefaultAssetMatcher picks by substring). The release skill adds a
 # SHA256SUMS sidecar over all assets.
+ifeq ($(WINE),1)
+artifact: package
+	@set -eu; \
+	name="$(APP)-windows-amd64.exe"; \
+	cp bin/$(APP).exe "$$name"; \
+	echo "built $$name"
+else
 artifact: package
 	@set -eu; \
 	name="$$($(MAKE) -s artifact-name)"; \
@@ -243,13 +265,14 @@ artifact: package
 	windows) cp bin/$(APP).exe "$$name" ;; \
 	esac; \
 	echo "built $$name"
+endif
 
 # clean removes build outputs only — never runtime state (see deep-clean).
 # With WINE=1 it removes everything the WINE=1 targets made, and nothing else.
 ifeq ($(WINE),1)
 clean:
 	-$(WINE_ENV) wineserver -k
-	rm -rf bin/$(APP).exe '$(WINE_PREFIX)' '$(WINE_DATA)'
+	rm -rf bin/$(APP).exe bin/host-tools $(APP)-windows-*.exe '$(WINE_PREFIX)' '$(WINE_DATA)' '$(DEV_XDG)/wine-downloads'
 else
 clean:
 	rm -rf bin .task frontend/dist frontend/bindings \
@@ -260,14 +283,14 @@ endif
 # cs2find runs the in-repo dev tool against the local CS2 install
 # (READ-ONLY search/decode of the VPK; see cs2find --help), e.g.
 # `make cs2find ARGS='find --prefix sounds/weapons/c4/'`.
-cs2find:
-	go run ./cmd/cs2find $(ARGS)
+cs2find: $(WINE_DEP)
+	$(GO_RUN_CMD) ./cmd/cs2find $(ARGS)$(WINE_STOP)
 
 # demosearch is the read-only dev tool that parses ONE demo in memory and
 # prints its sound/game events by name substring and tick range (see
 # demosearch -h), e.g. `make demosearch ARGS='-name bounce ../golden/de_cache.dem.zst'`.
-demosearch:
-	go run ./cmd/demosearch $(ARGS)
+demosearch: $(WINE_DEP)
+	$(GO_RUN_CMD) ./cmd/demosearch $(ARGS)$(WINE_STOP)
 
 # Instance isolation. Runs of the app (run, dev) and deep-clean default to a
 # development instance under <repo>/.xdg/{config,data,cache} (gitignored), so
@@ -305,6 +328,11 @@ $(eval $(call resolve_xdg,XDG_CACHE_HOME,$(HOME)/.cache,cache))
 APP_DATA   := $(EFF_XDG_DATA_HOME)/$(APP)
 APP_CONFIG := $(EFF_XDG_CONFIG_HOME)/$(APP)
 APP_CACHE  := $(EFF_XDG_CACHE_HOME)/$(APP)
+# WINE=1: the Windows instance's config and cache live in its own tree (see below).
+ifeq ($(WINE),1)
+APP_CONFIG := $(WINE_DATA)/config/$(APP)
+APP_CACHE  := $(WINE_DATA)/cache/$(APP)
+endif
 
 # APP_ENV prefixes a recipe command that starts or wipes the app. Only those
 # recipes get it: exporting the XDG dirs globally would move GOCACHE (derived
@@ -329,6 +357,36 @@ endif
 # without CONFIRM=1 and while a spectra process is running; cleans ONLY the
 # development instance (<repo>/.xdg) unless PERSONAL=1 is given. Not a
 # prerequisite of anything.
+ifeq ($(WINE),1)
+# WINE=1: the Windows instance only (<repo>/.xdg/windows). It does not run clean
+# first (clean would wipe the library before the confirmation), and its running
+# check looks for a spectra.exe whose environment names this prefix, never the
+# owner's Linux app.
+deep-clean:
+	@set -eu; \
+	for d in "$(APP_DATA)" "$(APP_CONFIG)" "$(APP_CACHE)"; do \
+	  [ -n "$$d" ] && [ "$$(basename "$$d")" = "$(APP)" ] || \
+	    { echo "refusing suspicious path: '$$d'" >&2; exit 1; }; \
+	done; \
+	if [ "$${CONFIRM:-}" != "1" ]; then \
+	  echo "deep-clean DELETES the $(INSTANCE) runtime state:"; \
+	  for d in "$(APP_DATA)" "$(APP_CONFIG)" "$(APP_CACHE)"; do \
+	    printf '  %-40s %s\n' "$$d" "$$(du -sh "$$d" 2>/dev/null | cut -f1 || true)"; \
+	  done; \
+	  echo "  * $(APP_DATA)/spectra.db = the imported library (IRRECOVERABLE)"; \
+	  echo "  * $(APP_DATA)/spectra.wbj + $(APP_DATA)/wbj/ = the write-back journal and its spill files (IRRECOVERABLE)"; \
+	  echo "  * maps/icons/sounds re-extract from the CS2 install (minutes)"; \
+	  echo "Re-run with WINE=1 CONFIRM=1."; \
+	  exit 1; \
+	fi; \
+	for p in $$(pgrep -x $(APP).exe 2>/dev/null || true); do \
+	  if tr '\0' '\n' < /proc/$$p/environ 2>/dev/null | grep -qx 'WINEPREFIX=$(WINE_PREFIX)'; then \
+	    echo "error: a $(APP).exe of this Wine prefix is running (pid $$p) — close it first." >&2; exit 1; \
+	  fi; \
+	done; \
+	rm -rf "$(APP_DATA)" "$(APP_CONFIG)" "$(APP_CACHE)"; \
+	echo "removed data+config+cache: $(APP_DATA) $(APP_CONFIG) $(APP_CACHE)"
+else
 deep-clean: clean
 	@set -eu; \
 	if [ "$$(uname -s)" != "Linux" ]; then \
@@ -354,3 +412,4 @@ deep-clean: clean
 	fi; \
 	rm -rf "$(APP_DATA)" "$(APP_CONFIG)" "$(APP_CACHE)"; \
 	echo "removed data+config: $(APP_DATA) $(APP_CONFIG) $(APP_CACHE)"
+endif
