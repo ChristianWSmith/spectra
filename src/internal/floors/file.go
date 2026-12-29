@@ -7,6 +7,8 @@ import (
 	"os"
 
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 )
 
 // The floor file is the magic word "SPFL" followed by one zstd frame holding
@@ -282,7 +284,7 @@ func WriteFile(path string, f *File) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := atomicfile.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}

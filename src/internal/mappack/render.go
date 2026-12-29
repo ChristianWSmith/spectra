@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
@@ -65,7 +66,8 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 		_ = os.Remove(tmp) // best-effort cleanup; the original error is returned
 		return "", 0, err
 	}
-	if err := os.Rename(tmp, out); err != nil {
+	if err := atomicfile.Rename(tmp, out); err != nil {
+		_ = os.Remove(tmp)
 		return "", 0, err
 	}
 	if err := writeMaterials(out+".mats", sw.table, allMats, labels); err != nil {
@@ -206,7 +208,11 @@ func writeDoorArtifact(v resourceReader, outDir, mapName string, manifestChildre
 		_ = os.Remove(tmp) // best-effort cleanup; the original error is returned
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := atomicfile.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // drawCall is one range of a render model's index buffer, with its material.
@@ -849,7 +855,11 @@ func writeMaterials(path string, table []string, mats [][]uint16, labels []uint8
 		_ = os.Remove(tmp) // best-effort cleanup; the original error is returned
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := atomicfile.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // readMaterials is the reader for writeMaterials — the sidecar's format

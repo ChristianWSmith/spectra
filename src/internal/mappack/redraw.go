@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
 )
@@ -190,14 +191,14 @@ func swapRender(staged, live string) error {
 	}
 	hadOld := false
 	if _, err := os.Stat(live); err == nil {
-		if err := os.Rename(live, old); err != nil {
+		if err := atomicfile.Rename(live, old); err != nil {
 			return err
 		}
 		hadOld = true
 	}
-	if err := os.Rename(staged, live); err != nil {
+	if err := atomicfile.Rename(staged, live); err != nil {
 		if hadOld {
-			_ = os.Rename(old, live)
+			_ = atomicfile.Rename(old, live)
 		}
 		return err
 	}
@@ -233,7 +234,7 @@ func recoverRenderMap(root, mapName string) {
 		return
 	}
 	if _, err := os.Stat(live); err != nil {
-		_ = os.Rename(old, live)
+		_ = atomicfile.Rename(old, live)
 		return
 	}
 	_ = os.RemoveAll(old)
