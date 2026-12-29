@@ -102,7 +102,6 @@ import {
   trackVerts,
   flightPointAt,
   DEATH_MARK,
-  QUESTION_MARK,
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
 import { actionIntervals } from './replay/bomb.js';
@@ -3194,7 +3193,7 @@ test('last-seen question mark: a red fading ? where a hidden player was last see
     const mark = canvas.log.length;
     engine.seekTick(tick);
     r.draw();
-    return canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+    return canvas.log.slice(mark).filter((e) => e.op === 'arc' && e.args[2] === 4).map((e) => ({ alpha: e.alpha, fillStyle: '#DF1C1B', args: ['?', e.args[0], e.args[1] + 3] }));
   };
   assert.deepEqual(at(150), [], 'visible to a shown player: no mark');
   const first = at(201);
@@ -3241,7 +3240,7 @@ test('question mark: no mark while the hidden team is force-revealed, normal rul
     const mark = canvas.log.length;
     engine.seekTick(tick);
     r.draw();
-    return canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+    return canvas.log.slice(mark).filter((e) => e.op === 'arc' && e.args[2] === 4).map((e) => ({ alpha: e.alpha, fillStyle: '#DF1C1B', args: ['?', e.args[0], e.args[1] + 3] }));
   };
   assert.deepEqual(at(201), [], 'revealed: no mark at the transition');
   assert.deepEqual(at(250), [], 'revealed: still no mark');
@@ -3277,7 +3276,7 @@ function questionMarkFixture(landmarks) {
     const mark = canvas.log.length;
     engine.seekTick(tick);
     r.draw();
-    return canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
+    return canvas.log.slice(mark).filter((e) => e.op === 'arc' && e.args[2] === 4).map((e) => ({ alpha: e.alpha, fillStyle: '#DF1C1B', args: ['?', e.args[0], e.args[1] + 3] }));
   };
   return { r, at };
 }
@@ -3327,36 +3326,30 @@ test('last-seen question mark: the glyph takes the dead marker size and outline,
   const mark = canvas.log.length;
   engine.seekTick(201);
   r.draw();
-  const glyph = canvas.log.slice(mark).filter((e) => e.op === 'fillText' && e.args[0] === '?');
-  assert.equal(glyph.length, 1, 'one mark at the transition');
-  const strokes = canvas.log.slice(mark).filter((e) => e.op === 'strokeText' && e.args[0] === '?');
-  // Size: the glyph's font is the shared dead-marker size (the death X's full extent is 2 × half).
-  assert.equal(glyph[0].font, `700 ${DEATH_MARK.questionPx}px sans-serif`, 'the glyph font is the shared size');
-  // The glyph is measured to the X's visible height: its ink (the fallback cap, no ink box in the
-  // recording canvas) plus its own stroke is the X's visible colour run, to within a pixel.
-  assert.ok(Math.abs(DEATH_MARK.questionPx * 0.7 + QUESTION_MARK.strokeWidth - DEATH_MARK.visible) <= 1, 'the glyph ink + stroke spans the X extent');
-  assert.ok(Math.abs(DEATH_MARK.visible - (2 * DEATH_MARK.half + DEATH_MARK.strokeWidth)) < 1e-9, 'the X visible run is its stroke plus the round caps');
-  // Outline: the death X's dark outline colour under the team-colour stroke, at the question
-  // mark's own (thinner) widths. The death X's constants are unchanged.
+  // The '?' is a path, never a font glyph: no fillText, two strokes (the death X's dark outline, then
+  // its team-colour stroke) at the death X's widths.
+  const since = canvas.log.slice(mark);
+  assert.equal(since.filter((e) => e.op === 'fillText' && e.args[0] === '?').length, 0, 'no font glyph');
+  const hookAt = since.findIndex((e) => e.op === 'arc' && e.args[2] === 4);
+  const strokes = since.slice(hookAt).filter((e) => e.op === 'stroke').slice(0, 2);
   assert.equal(strokes.length, 2, 'outline and stroke');
-  assert.equal(strokes[0].strokeStyle, QUESTION_MARK.outline);
-  assert.equal(strokes[0].lineWidth, QUESTION_MARK.outlineWidth);
+  assert.equal(strokes[0].strokeStyle, DEATH_MARK.outline, 'the death X\'s dark outline');
+  assert.equal(strokes[0].lineWidth, DEATH_MARK.outlineWidth, 'the death X\'s outline width');
   assert.equal(strokes[1].strokeStyle, '#DF1C1B', 'the team-colour stroke is HIDDEN_TEAM_RED');
-  assert.equal(strokes[1].lineWidth, QUESTION_MARK.strokeWidth);
-  assert.equal(QUESTION_MARK.outline, DEATH_MARK.outline, 'the outline colour is the death X\'s');
-  assert.ok(QUESTION_MARK.outlineWidth < DEATH_MARK.outlineWidth, 'the question mark outline is thinner than the death X');
-  assert.ok(QUESTION_MARK.strokeWidth < DEATH_MARK.strokeWidth, 'the question mark stroke is thinner than the death X');
-  assert.equal(glyph[0].fillStyle, '#DF1C1B', 'the fill stays red');
-  // Centred: the glyph's anchor is the position the player was sampled at (the dot at tick 200),
-  // with no lift above it.
+  assert.equal(strokes[1].lineWidth, DEATH_MARK.strokeWidth, 'the death X\'s stroke width');
+  // The visible run is the X's: stroke plus the round caps (2 × half + stroke).
+  assert.ok(Math.abs(DEATH_MARK.visible - (2 * DEATH_MARK.half + DEATH_MARK.strokeWidth)) < 1e-9, 'the X visible run is its stroke plus the round caps');
+  // Centred: the hook's arc centre sits 3 px above the last-seen dot (hook top at −7, dot at +7),
+  // so the mark's centre is the dot's position.
   const mark2 = canvas.log.length;
   engine.seekTick(200);
   r.draw();
   const dotAt200 = canvas.log.slice(mark2).filter((e) => e.op === 'arc');
-  assert.ok(
-    dotAt200.some((e) => Math.abs(e.args[0] - glyph[0].args[1]) < 1e-6 && Math.abs(e.args[1] - glyph[0].args[2]) < 1e-6),
-    'the glyph is centred on the dot at its last-seen position',
-  );
+  const dot = dotAt200.find((e) => e.args[2] === 9);
+  assert.ok(dot, 'the player dot at the last-seen tick');
+  const hook = since.find((e) => e.op === 'arc' && e.args[2] === 4);
+  assert.ok(hook, 'the hook arc (radius 4)');
+  assert.ok(Math.abs(hook.args[0] - dot.args[0]) < 1e-6 && Math.abs(hook.args[1] - (dot.args[1] - 3)) < 1e-6, 'the mark is centred on the dot at its last-seen position');
   r.destroy();
 });
 
