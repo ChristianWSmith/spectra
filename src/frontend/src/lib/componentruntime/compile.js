@@ -36,6 +36,7 @@ import { compileWork, compileRequested } from './compileclient.js';
 // (helperbarrel.js) so that loading this module outside the bundler is safe.
 import * as svelteClientRuntime from 'svelte/internal/client';
 import * as svelteDiscloseVersion from 'svelte/internal/disclose-version';
+import * as svelteInitOperations from 'svelte/internal/init-operations';
 import * as svelteRoot from 'svelte';
 
 // The registry: every specifier a compiled user module may import. The
@@ -46,6 +47,9 @@ import * as svelteRoot from 'svelte';
 const RUNTIME_MODULES = {
   'svelte/internal/client': () => svelteClientRuntime,
   'svelte/internal/disclose-version': () => svelteDiscloseVersion,
+  // Svelte 5.63 emits this bare import at the top of DOM components; it sets up
+  // the DOM operations once, so a static import splits nothing (client runtime).
+  'svelte/internal/init-operations': () => svelteInitOperations,
   'svelte/internal/flags/legacy': () => import('svelte/internal/flags/legacy'),
   'svelte/internal/flags/async': () => import('svelte/internal/flags/async'),
   svelte: () => svelteRoot,
