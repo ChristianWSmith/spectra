@@ -226,13 +226,13 @@ check('closed', !isOpen());
 
 console.log('I. an error retries the install when a release is pending, the check otherwise');
 seq++;
-await publish({ ...base, phase: 'error', version: '1.1.0', error: 'checksum mismatch' });
-check('shows the error text', $('.up-msg')[0]?.textContent === 'checksum mismatch', $('.up-msg')[0]?.textContent);
+await publish({ ...base, phase: 'error', version: '1.1.0', reason: 'checksum' });
+check('says why in plain words', $('.up-msg')[0]?.textContent === 'The file does not match its published checksum. Nothing was changed.', $('.up-msg')[0]?.textContent);
 check('buttons: Try again, Close', JSON.stringify(labels()) === JSON.stringify(['Try again', 'Close']), JSON.stringify(labels()));
 const installBefore2 = callsOf('InstallUpdate');
 click(buttons()[0]);
 check('Try again installs', callsOf('InstallUpdate') === installBefore2 + 1);
-await publish({ ...base, phase: 'error', error: 'offline' });
+await publish({ ...base, phase: 'error', reason: 'other' });
 const checkBefore = callsOf('CheckForUpdateNow');
 click(buttons()[0]);
 check('Try again without a release checks again', callsOf('CheckForUpdateNow') === checkBefore + 1);
