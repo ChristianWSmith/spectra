@@ -38,11 +38,28 @@ export function createReplayScene({
 } = {}) {
   const engine = engineFactory(data, tickRate);
   let renderer = null;
+  // The sound pulse's audibility gate (renderer.setSoundPulseGate). Held here
+  // so it reaches the renderer whenever the renderer is (re)built, and so a
+  // gate set before the renderer exists still lands.
+  let soundPulseGate = null;
+  let playerSoundCuesOf = null;
 
   return {
     engine,
     get renderer() {
       return renderer;
+    },
+
+    // setSoundPulseGate(fn) — the live sfx engine's heardAt, or null (no pulses).
+    setSoundPulseGate(fn) {
+      soundPulseGate = typeof fn === 'function' ? fn : null;
+      if (renderer) renderer.setSoundPulseGate(soundPulseGate);
+    },
+
+    // setPlayerSoundCues(fn) — the live sfx engine's playerSoundCues, or null.
+    setPlayerSoundCues(fn) {
+      playerSoundCuesOf = typeof fn === 'function' ? fn : null;
+      if (renderer) renderer.setPlayerSoundCues(playerSoundCuesOf);
     },
 
     // Sets the round windows and the skip-freeze choice on the engine, builds
@@ -73,6 +90,8 @@ export function createReplayScene({
       renderer.setSlotPresence(inputs.radarPresence);
       // The team tint (hidden team red, shown team player colour): the same hide source.
       renderer.setTeamTint(inputs.teamTintOf);
+      renderer.setSoundPulseGate(soundPulseGate);
+      renderer.setPlayerSoundCues(playerSoundCuesOf);
       // The last-seen question marks of the hidden team: the same enemy-visibility ranges the radar gate reads.
       renderer.setEnemyRanges(inputs.enemyRangesOf);
       // The reveal (the radar's opponent-dead override): a force-revealed hidden player has no question mark.

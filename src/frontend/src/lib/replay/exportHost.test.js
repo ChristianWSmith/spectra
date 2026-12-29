@@ -89,6 +89,8 @@ function fakeScene(log, { throwAtFrame = -1, followCalls = [] } = {}) {
       frame += 1;
     },
     worldToScreen: (x, y) => ({ x, y }),
+    setSoundPulseGate() {},
+    setPlayerSoundCues() {},
     playerPosAt: () => null,
     // The export's card hook (exportCards.js): recorded, and never called by the fake.
     postPaint: null,
@@ -573,6 +575,8 @@ function hudScene(huds) {
     },
     worldToScreen: (x, y) => ({ x, y }),
     playerPosAt: () => null,
+    setSoundPulseGate() {},
+    setPlayerSoundCues() {},
     setPostPaint() {},
     setFeedFloor() {},
     setChatFloor() {},

@@ -136,6 +136,7 @@ import { createResumeRetry } from './audioresume.js';
 import { frameProbe, probeTimed } from './frameprobe.js';
 import { loadSoundManifest } from './soundmanifest.js';
 import { soundBank, manifestSoundUrls } from './soundbank.js';
+import { soundHeard } from './soundpulse.js';
 import {
   SPATIAL_CONSTANTS,
   SPATIAL_MODE,
@@ -379,7 +380,23 @@ export function cuePosOf(row) {
 function withPos(cue, row) {
   const p = cuePosOf(row);
   if (p) cue.pos = p;
+  // The maker (grenade rows carry the thrower as their attacker): the sound
+  // pulse reads it. Absent on the world's own cues (the bomb).
+  if (row && row.steamId) cue.steamId = String(row.steamId);
   return cue;
+}
+
+// makerCues — the cues with a player behind them, in tick order: the footstep
+// and landing rows (already carrying steamId), plus the grenade detonation
+// cues and throw cues that carry their thrower's steamId. The sound pulse
+// reads this one list live and in the export, so the two cannot disagree on
+// who made a sound. Pure.
+export function makerCues({ stepCues = [], utilCues = [], throwHits = [] } = {}) {
+  const out = [];
+  for (const c of stepCues) if (c && c.steamId) out.push(c);
+  for (const c of utilCues) if (c && c.steamId) out.push(c);
+  for (const c of throwHits) if (c && c.steamId) out.push(c);
+  return out.sort((a, b) => a.tick - b.tick);
 }
 
 // grenadeCues — landmark rows → the tick-sorted detonation cue list
@@ -454,6 +471,8 @@ export function grenadeCues(rows, rounds) {
     };
     const pos = cuePosOf(row) || (kind === 'bomb_explode' ? plantPosFor(row) : null);
     if (pos) cue.pos = pos;
+    // The thrower (a grenade row's attacker): the sound pulse's maker. The C4 has none.
+    if (kind === 'grenade' && row.steamId) cue.steamId = String(row.steamId);
     out.push(cue);
   }
   out.sort((a, b) => a.tick - b.tick);
@@ -1751,6 +1770,25 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     if (onError) onError(msg);
   }
 
+  // busState — one bus's fader level and mute (the same fields applyGains
+  // reads); an unknown bucket reads the utility bus, as busFor does.
+  function busState(bucket) {
+    switch (bucket) {
+      case 'guns':
+        return { vol: gunVol, muted: gunMuted };
+      case 'c4':
+        return { vol: c4Vol, muted: c4Muted };
+      case 'announcer':
+        return { vol: annVol, muted: annMuted };
+      case 'footsteps':
+        return { vol: stepVol, muted: stepMuted };
+      case 'drops':
+        return { vol: dropsVol, muted: dropsMuted };
+      default:
+        return { vol: utilVol, muted: utilMuted };
+    }
+  }
+
   function applyGains() {
     // Internal mix calibration (see GUNS_GAIN_SCALE): the fader keeps
     // its user-facing 0..1 meaning, the bus gain carries the reduction.
@@ -2764,6 +2802,34 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       else if (bucket === 'footsteps') stepMuted = !!m;
       else if (bucket === 'drops') dropsMuted = !!m;
       applyGains();
+    },
+    // playerSoundCues — the cues a player made (makerCues: footsteps, landings,
+    // grenade detonations and throws, each with its steamId), tick-sorted,
+    // rebuilt first when a push made them stale. Read by the renderer's sound
+    // pulse, which asks the same heard predicate about each cue's bus.
+    playerSoundCues() {
+      if (destroyed) return [];
+      if (cuesDirty) {
+        cuesDirty = false;
+        rebuildCues();
+      }
+      return makerCues({ stepCues, utilCues, throwHits });
+    },
+    // heardAt(bucket, group, pos) — would this group, on this bucket, be
+    // heard NOW? The live half of the sound-pulse predicate (soundpulse.js
+    // soundHeard): the bus's gain (volume and mute as the fader holds them),
+    // the group's file present in the manifest, and in attenuated mode the
+    // gain at the position's distance. Read by the renderer's pulse gate.
+    heardAt(bucket, group, pos) {
+      if (destroyed) return false;
+      const b = busState(bucket);
+      const hasFile = buffers.has(group) && buffers.get(group).length > 0;
+      let attenGain = null;
+      if (pos && spatialMode === SPATIAL_MODE.ATTENUATED && isDiegeticBucket(bucket) && spatialView && spatialView.project) {
+        const size = spatialView.size ? spatialView.size() : null;
+        if (size) attenGain = attenuationAt(rhoFor(spatialView.project(pos), size.w, size.h)).gain;
+      }
+      return soundHeard({ master: true, busGain: busGain(bucket, b.vol, b.muted), hasFile, attenGain });
     },
     // getCtx — the AudioContext (null before it exists). Read-only; the
     // dev-only close-and-reopen probe (closereopenprobe.js) reads it.

@@ -101,6 +101,7 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
+import { pulsesAt } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
@@ -1979,6 +1980,15 @@ export function createRenderer(
     return panelToScreen(panelForZ(z), wx, wy, out);
   }
 
+  // stepPosAt(cue) — where a footstep cue happened: the maker's sampled
+  // position at the cue's own frame (null when the maker has no sample then).
+  function stepPosAt(cue) {
+    const slot = slotOfSteam.get(String(cue.steamId || ''));
+    if (slot == null || !store || !engine || !engine.frameForTick) return null;
+    const frame = engine.frameForTick(Math.max(engine.firstTick, cue.tick));
+    return playerPosAt(slot, frame);
+  }
+
   // playerPosAt — a slot's sampled world position at a frame, read-only (the
   // spatial-audio gunshot position; the same sample the tracers read). null when
   // there is no sample (dead or absent slot, frame out of range).
@@ -2613,6 +2623,82 @@ export function createRenderer(
   function setTeamTint(fn) {
     teamTintOf = typeof fn === 'function' ? fn : null;
     draw();
+  }
+
+  // setSoundPulseGate(fn): the sound pulse's audibility test — fn(bucket,
+  // group, pos) → true when the replay would PLAY that sound now (soundpulse.js
+  // soundHeard; the live engine and the export each supply their own). No
+  // gate (null) means no pulse: a pulse only ever shows a sound that plays.
+  let soundPulseGate = null;
+  function setSoundPulseGate(fn) {
+    soundPulseGate = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+  // setPlayerSoundCues(fn): fn() → the footstep rows ({tick, name, steamId})
+  // the playback reads (sfx.js playerSoundCues). Read every draw, so a
+  // rebuilt list is seen on the redraw it triggers.
+  let playerSoundCuesOf = null;
+  function setPlayerSoundCues(fn) {
+    playerSoundCuesOf = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
+  // drawSoundPulses(tick) — the red SOUND PULSE: one bloom per hidden-team
+  // gunshot that the replay would play (latestPulsePerMaker: the newest shot
+  // of each hidden player inside one bloom cycle). Pinned to the shooter's
+  // position at its own frame, so it never moves with the player; drawn on
+  // the floor panel of that position only (worldToScreen takes its panel).
+  // The look is the talking bloom's (voiceBloom / shotBloom: same size and
+  // duration), in the hidden team's red. Nothing while no team is hidden.
+  function drawSoundPulses(tick) {
+    if (!teamTintOf || !soundPulseGate || !store) return;
+    const tr = engine.tickRate;
+    // A shot: the shooter's slot and the frame of the shot (bullets.js rows).
+    const shots = bullets.length
+      ? pulsesAt(bullets, tick, tr, VOICE_BLOOM_PERIOD_S, {
+          makerOf: (b) => (Number.isInteger(b.slot) && teamTintOfSlot(b.slot) === 'hidden' ? b.slot : null),
+          heard: (b) => {
+            const p = playerPosAt(b.slot, b.frame);
+            return !!p && soundPulseGate('guns', b.weapon, p);
+          },
+        })
+      : [];
+    // The other makers' sounds (sfx.js makerCues): footsteps and landings
+    // (bus 'footsteps'), grenade detonations and throws (bus 'utility'). Each is
+    // pinned where it happened: the cue's own position, or the maker's sampled
+    // position at the cue's frame (a footstep carries no position of its own).
+    const cueOf = (c) => c.pos || stepPosAt(c);
+    const sounds = playerSoundCuesOf
+      ? pulsesAt(playerSoundCuesOf() || [], tick, tr, VOICE_BLOOM_PERIOD_S, {
+          makerOf: (c) => {
+            const slot = slotOfSteam.get(String(c.steamId || ''));
+            return slot != null && teamTintOfSlot(slot) === 'hidden' ? slot : null;
+          },
+          heard: (c) => {
+            const p = cueOf(c);
+            return !!p && soundPulseGate(c.bucket || 'utility', c.name, p);
+          },
+        })
+      : [];
+    const hits = shots.map(({ row, age }) => ({ row, age, shot: true }))
+      .concat(sounds.map(({ row, age }) => ({ row, age, shot: false })));
+    for (const h of hits) {
+      const row = h.row;
+      const p = h.shot ? playerPosAt(row.slot, row.frame) : cueOf(row);
+      if (!p) continue;
+      const bloom = shotBloom(tick, row.tick, tr, dotRadiusAt(p.z));
+      if (!bloom) continue;
+      const c = worldToScreen(p.x, p.y, p.z, scr1);
+      ctx.strokeStyle = rgbaOf(HIDDEN_TEAM_RED, bloom.alpha);
+      ctx.lineWidth = 2.5 * (1 - bloom.k) + 1;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = rgbaOf(HIDDEN_TEAM_RED, 0.7 * (1 - bloom.k));
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3 * (1 - bloom.k) + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // setEnemyRanges(fn): the enemy-visibility ranges per slot (see the enemyRangesOf declaration).
@@ -6435,6 +6521,7 @@ export function createRenderer(
       // trace from the fire position, not a per-dot stub).
       drawBulletTracers(st.tick);
       drawHitTracers(st.tick);
+      drawSoundPulses(st.tick);
       tS = probeEnd('draw.tracers', tS);
       drawPlayers();
       tS = probeEnd('draw.players', tS);
@@ -6584,6 +6671,8 @@ export function createRenderer(
     setBlinds,
     setChat,
     setBullets,
+    setSoundPulseGate,
+    setPlayerSoundCues,
     setDecoyPlan,
     setGrenadeTracks,
     setFireCells,

@@ -103,6 +103,7 @@ const {
   bombSongOffset,
   BOMB_SONG_FALLBACK_S,
   c4EndingWindow,
+  makerCues,
   C4_ENDING_SLOTS,
   C4_WHINE_LEAD_S,
   C4_WARN_LEAD_S,
@@ -3338,5 +3339,32 @@ test('c4EndingWindow: no bomb, hostile inputs → null', () => {
   assert.equal(c4EndingWindow(null, C4_TR, 1), null);
   assert.equal(c4EndingWindow({ fuseEnd: 100, stop: 100 }, 0, 1), null);
   assert.equal(c4EndingWindow({ fuseEnd: 100, stop: 100 }, C4_TR, NaN), null);
+});
+
+// makerCues: the cues a player made, tick-sorted, from the three lists the
+// sound pulse reads. A cue with no steamId (the bomb's own) is not a maker's.
+test('makerCues: footsteps, detonations and throws with a steamId, tick-sorted; the bomb is not a maker', () => {
+  const out = makerCues({
+    stepCues: [{ tick: 30, name: 'step', bucket: 'footsteps', steamId: '3' }],
+    utilCues: [
+      { tick: 50, name: 'HE Grenade', bucket: 'utility', steamId: '7', pos: { x: 1, y: 2, z: 0 } },
+      { tick: 20, name: 'C4', bucket: 'c4' }, // the bomb's explosion: no maker
+    ],
+    throwHits: [{ tick: 10, name: 'HE Grenade throw', steamId: '7' }],
+  });
+  assert.deepEqual(
+    out.map((c) => c.name),
+    ['HE Grenade throw', 'step', 'HE Grenade'],
+  );
+});
+
+test('grenadeCues / throwCues carry the thrower as steamId; a bomb row carries none', () => {
+  const det = grenadeCues([{ kind: 'grenade', bucket: 'he', tick: 100, weapon: 'HE Grenade', steamId: '7', x: 1, y: 2, z: 3 }], null);
+  assert.equal(det[0].steamId, '7');
+  assert.deepEqual(det[0].pos, { x: 1, y: 2, z: 3 });
+  const thr = throwCues([{ kind: 'grenade_throw', tick: 90, weapon: 'HE Grenade', steamId: '7' }], null);
+  assert.equal(thr[0].steamId, '7');
+  const bomb = grenadeCues([{ kind: 'bomb_explode', bucket: 'explode', tick: 200, steamId: '' }], null);
+  assert.equal(bomb[0].steamId, undefined);
 });
 

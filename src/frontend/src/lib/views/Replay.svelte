@@ -3592,6 +3592,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
       });
       sfx.setRounds(rounds); // freeze gate + the counted gate for the cue lists
       sfx.setTeams(analysisTeams); // the clinch flags (the analysis stream's teams rows; [] while pending)
+      // The sound pulse's gate: a hidden team's shot pulses only while the live engine would play it.
+      if (scene) scene.setSoundPulseGate((bucket, group, pos) => (sfx ? sfx.heardAt(bucket, group, pos) : false));
+      if (scene) scene.setPlayerSoundCues(() => (sfx ? sfx.playerSoundCues() : []));
       // THE world push for the sfx engine: the SAME world rows (kill
       // rows carry the pre-normalization victimHelmet stamp world.js
       // joined) and the SAME decoy plan the renderer just got — one

@@ -62,6 +62,7 @@ import {
   announcerOrder,
   bombSongWindow,
   C4_ENDING_SLOTS,
+  makerCues,
   c4EndingWindow,
   busGain,
   buildSfxCues,
@@ -83,6 +84,7 @@ import {
   normalizeSpatialMode,
   rhoFor,
 } from './spatialgain.js';
+import { soundHeard } from './soundpulse.js';
 import { stretchPCM } from './stretch.js';
 import { buildVoiceWindowIndex, voiceWindowTicks, windowHasVoice } from './voicewindows.js';
 
@@ -588,6 +590,27 @@ export function createExportAudio({
     // 'absent' (attenuation requested but no projection: every cue is gain 1).
     attenuation,
     counters,
+    // makerSounds — the cues a player made (sfx.js makerCues over the export's
+    // own cue lists): the same list the live engine's playerSoundCues returns.
+    makerSounds: makerCues(cues),
+    // heard(bucket, group, pos) — would this group be heard in this export?
+    // The offline half of the sound-pulse predicate (soundpulse.js soundHeard):
+    // the export's own bus gain (levels and mutes), the group's file in the
+    // bank, and the attenuation at the position's distance. The live engine's
+    // heardAt answers the same question for the live replay.
+    heard(bucket, group, pos) {
+      let attenGain = null;
+      if (pos && attenuationActive && isDiegeticBucket(bucket)) {
+        const size = projection.size ? projection.size() : null;
+        if (size) attenGain = attenuationAt(rhoFor(projection.project(pos), size.w, size.h)).gain;
+      }
+      return soundHeard({
+        master: true,
+        busGain: gainOf(bucket),
+        hasFile: variantsOf(group).length > 0,
+        attenGain,
+      });
+    },
     async render({ fromTick, toTick, samples, sampleRate, channels }) {
       if (!Number.isFinite(fromTick) || !Number.isFinite(toTick) || toTick < fromTick) {
         throw new RangeError('render needs finite fromTick <= toTick');

@@ -509,3 +509,24 @@ test('C4_GAIN_SCALE pins the bus the ending sounds ride', () => {
   assert.equal(C4_OUT, AUDIO_VOL_DEFAULT * C4_GAIN_SCALE);
 });
 
+
+// --- the sound pulse's audibility in the export (heard) -------------------
+// The same predicate the live engine answers (soundpulse.js soundHeard):
+// the export's own bus (level and mute), the group's file in the bank.
+test('heard: a group the export would play is heard; a muted bus, volume 0 or a missing file is not', () => {
+  const bank = bankOf({ 'AK-47': [CLICK] });
+  const make = (settings) =>
+    createExportAudio({ matchId: 'm', tickRate: TR, cueInputs: {}, settings, bank, rand: seeded(1) });
+  assert.equal(make({}).heard('guns', 'AK-47', null), true);
+  assert.equal(make({ mutes: { guns: true } }).heard('guns', 'AK-47', null), false, 'muted');
+  assert.equal(make({ levels: { guns: 0 } }).heard('guns', 'AK-47', null), false, 'volume 0');
+  assert.equal(make({}).heard('guns', 'Desert Eagle', null), false, 'no file in the bank');
+});
+
+test('heard: a footstep bus that ships muted is not heard until unmuted', () => {
+  const bank = bankOf({ 'player/footsteps/concrete': [CLICK] });
+  const make = (settings) =>
+    createExportAudio({ matchId: 'm', tickRate: TR, cueInputs: {}, settings, bank, rand: seeded(1) });
+  assert.equal(make({ mutes: { footsteps: true } }).heard('footsteps', 'player/footsteps/concrete', null), false);
+  assert.equal(make({ mutes: { footsteps: false } }).heard('footsteps', 'player/footsteps/concrete', null), true);
+});
