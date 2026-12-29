@@ -386,16 +386,24 @@ function withPos(cue, row) {
   return cue;
 }
 
-// makerCues — the cues with a player behind them, in tick order: the footstep
-// and landing rows (already carrying steamId), plus the grenade detonation
-// cues and throw cues that carry their thrower's steamId. The sound pulse
-// reads this one list live and in the export, so the two cannot disagree on
-// who made a sound. Pure.
-export function makerCues({ stepCues = [], utilCues = [], throwHits = [] } = {}) {
+// makerCues — the cues with a maker behind them, in tick order. A player
+// maker: the footstep and landing rows (steamId), the grenade detonation and
+// throw cues that carry their thrower's steamId. A TEAM maker: the plant
+// sounds (C4 plant start, made by T) and the defuse sounds (C4 defuse start
+// and complete, made by CT), each at the bomb's position (maker 'T' | 'CT').
+// The bomb's own sounds (beeps, whine, warning, blast) are not in any of
+// these lists, so they never pulse. The sound pulse reads this one list live
+// and in the export, so the two cannot disagree on who made a sound. Pure.
+const TEAM_MAKER_OF_ACTION = { 'C4 plant start': 'T', 'C4 defuse start': 'CT', 'C4 defuse complete': 'CT' };
+export function makerCues({ stepCues = [], utilCues = [], throwHits = [], actionCues = [] } = {}) {
   const out = [];
   for (const c of stepCues) if (c && c.steamId) out.push(c);
   for (const c of utilCues) if (c && c.steamId) out.push(c);
   for (const c of throwHits) if (c && c.steamId) out.push(c);
+  for (const c of actionCues) {
+    const maker = c && TEAM_MAKER_OF_ACTION[c.name];
+    if (maker) out.push({ tick: c.tick, name: c.name, bucket: 'c4', pos: c.pos || null, maker });
+  }
   return out.sort((a, b) => a.tick - b.tick);
 }
 
@@ -1737,6 +1745,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   let knifeHits = []; // knifeCues(landmarkRows, rounds) — tick-sorted
   let headshotHits = []; // headshotKillCues(landmarkRows, rounds) — tick-sorted
   let actionCues = []; // bombActionCues(landmarkRows, rounds) — tick-sorted
+  let makerCache = null; // makerCues over the lists above; null when stale
   let announcerCues = []; // roundEndCues + bombAnnouncerCues + matchPointCues merged, tick-sorted
   let matchPointList = []; // matchPointCues alone — the JUMP path's own list (no full scan)
   // The JUMP path's once-per-cue-tick guard (deliberate exception #2):
@@ -2663,6 +2672,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     knifeHits = c.knifeHits;
     headshotHits = c.headshotHits;
     actionCues = c.actionCues;
+    makerCache = null;
     stepCues = c.stepCues;
     dropCues = c.dropCues;
     matchPointList = c.matchPointList;
@@ -2813,7 +2823,25 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
         cuesDirty = false;
         rebuildCues();
       }
-      return makerCues({ stepCues, utilCues, throwHits });
+      // Cached until the cue lists are rebuilt: the same array identity
+      // between frames, so the renderer's pulse index is not rebuilt per draw.
+      if (!makerCache) makerCache = makerCues({ stepCues, utilCues, throwHits, actionCues });
+      return makerCache;
+    },
+    // pulseKey() — a string of everything the heard predicate reads that is
+    // not a cue's own position: the bus volumes and mutes, the spatial mode and
+    // the view size (the attenuation projection). The renderer's pulse index is
+    // rebuilt when it changes (a fader or a mute), and never per frame.
+    pulseKey() {
+      if (destroyed) return 'destroyed';
+      const parts = [spatialMode];
+      for (const b of ['guns', 'utility', 'c4', 'announcer', 'footsteps', 'drops']) {
+        const st = busState(b);
+        parts.push(b, st.vol, st.muted ? 1 : 0);
+      }
+      const size = spatialView && spatialView.size ? spatialView.size() : null;
+      if (size) parts.push(size.w, size.h);
+      return parts.join('|');
     },
     // heardAt(bucket, group, pos) — would this group, on this bucket, be
     // heard NOW? The live half of the sound-pulse predicate (soundpulse.js

@@ -2,7 +2,7 @@
 // (what the replay would play) and the one-pulse-per-maker selection.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { soundHeard, pulsesAt, SOUND_PULSE_SILENCE_GAIN } from './soundpulse.js';
+import { soundHeard, buildPulseIndex, pulsesFromIndex, SOUND_PULSE_SILENCE_GAIN } from './soundpulse.js';
 
 const ok = { master: true, busGain: 0.5, hasFile: true, attenGain: null };
 
@@ -45,48 +45,95 @@ const rows = [
   { tick: 170, slot: 0, weapon: 'AK-47' },
   { tick: 300, slot: 3, weapon: 'AWP' },
 ];
-const byMaker = (r) => r.slot;
 // tickRate 64, period 1 s: one bloom cycle is 64 ticks.
+// plan: a gunfire row is a thinned chain per slot; every other row is its own pulse.
+const planShots = (r) => ({ chain: `g${r.slot}`, thin: true });
+const build = (list, heard = null, plan = planShots) =>
+  buildPulseIndex(list, { plan, heard, cycleTicks: 64 });
+const shown = (idx, tick) => pulsesFromIndex(idx, tick, 64, 1).map((p) => [p.row.slot, p.row.tick]);
 
-test('pulsesAt: one bloom per maker, started by the first shot of a burst cycle', () => {
-  // Maker 0's first shot at 100 starts its bloom; the shots at 130 and 150 fall
-  // inside that cycle and start nothing; the one at 170 is also inside it.
-  const out = pulsesAt(rows, 120, 64, 1, { makerOf: byMaker });
+test('pulsesFromIndex: a burst from one maker is one bloom per cycle, started by its first shot', () => {
+  // Maker 0's first shot at 100 starts its bloom; 130, 150 and 170 fall inside it.
+  const idx = build(rows);
+  const out = pulsesFromIndex(idx, 120, 64, 1);
   assert.deepEqual(out.map((p) => [p.row.slot, p.row.tick]), [[0, 100], [1, 110]]);
   assert.ok(Math.abs(out[0].age - 20 / 64) < 1e-9);
 });
 
-test('pulsesAt: a new bloom starts at the first shot one full cycle after the last one', () => {
-  // Maker 0's bloom from 100 ends at 164; the shot at 170 is the next start.
-  const at = pulsesAt(rows, 170 + 10, 64, 1, { makerOf: byMaker }).filter((p) => p.row.slot === 0);
-  assert.deepEqual(at.map((p) => p.row.tick), [170]);
-  // Just before 164 the first bloom still runs (no restart yet).
-  const before = pulsesAt(rows, 163, 64, 1, { makerOf: byMaker }).filter((p) => p.row.slot === 0);
-  assert.deepEqual(before.map((p) => p.row.tick), [100]);
+test('pulsesFromIndex: a new bloom starts at the first shot one full cycle after the last one', () => {
+  const idx = build(rows);
+  assert.deepEqual(shown(idx, 180).filter((p) => p[0] === 0), [[0, 170]]);
+  assert.deepEqual(shown(idx, 163).filter((p) => p[0] === 0), [[0, 100]]);
 });
 
-test('pulsesAt: a bloom whose cycle is over, or a shot not yet fired, makes no pulse', () => {
-  // Maker 2's only shot at 10 is still pulsing one tick short of its cycle, and over at 10 + 64.
-  assert.deepEqual(pulsesAt(rows, 10 + 63, 64, 1, { makerOf: byMaker }).map((p) => p.row.slot), [2]);
-  assert.deepEqual(pulsesAt(rows, 10 + 64, 64, 1, { makerOf: byMaker }).map((p) => p.row.slot), []);
-  // Nothing before the first shot.
-  assert.deepEqual(pulsesAt(rows, 5, 64, 1, { makerOf: byMaker }), []);
+test('pulsesFromIndex: a bloom whose cycle is over, or a sound not yet made, draws nothing', () => {
+  const idx = build(rows);
+  assert.deepEqual(shown(idx, 10 + 63), [[2, 10]]);
+  assert.deepEqual(shown(idx, 10 + 64), []);
+  assert.deepEqual(shown(idx, 5), []);
 });
 
-test('pulsesAt: a row with no eligible maker (null) makes no pulse', () => {
-  const out = pulsesAt(rows, 120, 64, 1, { makerOf: (r) => (r.slot === 1 ? null : r.slot) });
-  assert.deepEqual(out.map((p) => p.row.slot), [0]);
+test('pulsesFromIndex: the window lookup agrees with a full scan at every tick', () => {
+  const many = [];
+  for (let t = 0; t < 2000; t += 7) many.push({ tick: t, slot: t % 3, weapon: 'AK-47' });
+  const idx = build(many);
+  for (let tick = 0; tick < 2100; tick += 3) {
+    const fast = pulsesFromIndex(idx, tick, 64, 1).map((p) => p.row.tick);
+    const slow = idx.entries.filter((e) => tick - e.tick >= 0 && tick - e.tick < 64).map((e) => e.row.tick);
+    assert.deepEqual(fast, slow, `tick ${tick}`);
+  }
 });
 
-test('pulsesAt: the heard test runs on the bloom start; an unheard start draws nothing', () => {
-  // Maker 0's bloom starts at 100; when that shot is not heard, the cycle is
-  // silent (its later shots start nothing), even though they would be heard.
-  const out = pulsesAt(rows, 120, 64, 1, { makerOf: byMaker, heard: (r) => r.tick !== 100 });
-  assert.deepEqual(out.map((p) => p.row.slot), [1]);
+test('a row with no eligible maker (plan null) makes no pulse', () => {
+  const idx = build(rows, null, (r) => (r.slot === 1 ? null : { chain: `g${r.slot}`, thin: true }));
+  assert.deepEqual(shown(idx, 120).map((p) => p[0]), [0]);
 });
 
-test('pulsesAt: bad inputs are empty, not a crash', () => {
-  assert.deepEqual(pulsesAt(null, 1, 64, 1, { makerOf: byMaker }), []);
-  assert.deepEqual(pulsesAt(rows, NaN, 64, 1, { makerOf: byMaker }), []);
-  assert.deepEqual(pulsesAt(rows, 1, 0, 1, { makerOf: byMaker }), []);
+test('an unheard shot never hides a heard one of the same maker (the chain runs over heard sounds)', () => {
+  // Maker 0: 100 (not heard), 130 (heard). 130 is the bloom start, not hidden by 100.
+  const list = [{ tick: 100, slot: 0 }, { tick: 130, slot: 0 }];
+  const idx = build(list, (r) => r.tick !== 100);
+  assert.deepEqual(shown(idx, 140), [[0, 130]]);
+});
+
+test('thinning is per chain: different buckets of one maker never hide each other', () => {
+  // Maker 0's footstep at 100 and shot at 110 are two chains: both pulse.
+  const list = [
+    { tick: 100, slot: 0, kind: 'step' },
+    { tick: 110, slot: 0, kind: 'shot' },
+  ];
+  const plan = (r) => ({ chain: `${r.kind}${r.slot}`, thin: true });
+  const idx = build(list, null, plan);
+  assert.deepEqual(shown(idx, 115).map((x) => x[1]).sort(), [100, 110]);
+});
+
+test('unthinned sounds are each their own pulse: a grenade throw and a detonation of one player both show', () => {
+  // A throw at 100 and a detonation at 120 by the same maker: never thinned.
+  const list = [
+    { tick: 100, slot: 0, kind: 'throw' },
+    { tick: 120, slot: 0, kind: 'boom' },
+  ];
+  const plan = () => ({ chain: null, thin: false });
+  const idx = build(list, null, plan);
+  assert.deepEqual(shown(idx, 130).map((x) => x[1]).sort(), [100, 120]);
+});
+
+test('an unheard grenade of a maker does not hide an audible one within a cycle, and a far detonation is not swallowed by a footstep', () => {
+  // Footstep (thinned) at 100 is muted; a grenade (unthinned) at 110 by the same
+  // maker is audible and must show. A detonation at 105 far away shows too.
+  const list = [
+    { tick: 100, slot: 0, kind: 'step', far: false },
+    { tick: 105, slot: 0, kind: 'boom', far: true },
+    { tick: 110, slot: 0, kind: 'throw', far: false },
+  ];
+  const plan = (r) => (r.kind === 'step' ? { chain: 'step0', thin: true } : { chain: null, thin: false });
+  const heard = (r) => r.kind !== 'step'; // footsteps muted
+  const idx = build(list, heard, plan);
+  assert.deepEqual(shown(idx, 115).map((x) => x[1]).sort(), [105, 110]);
+});
+
+test('a plant, defuse or any other single sound is one pulse at its own tick', () => {
+  const list = [{ tick: 100, slot: 0, kind: 'plant' }, { tick: 101, slot: 0, kind: 'plant' }];
+  const plan = () => ({ chain: null, thin: false });
+  assert.deepEqual(shown(build(list, null, plan), 110).map((x) => x[1]), [100, 101]);
 });

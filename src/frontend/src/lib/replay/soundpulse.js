@@ -1,5 +1,5 @@
 // soundpulse.js — the red SOUND PULSE: a hidden team's positional sound
-// (today: gunfire) shown on the map as one red bloom pinned to the point it
+// (gunfire, footsteps, grenades, the team's plant and defuse) shown on the map as one red bloom pinned to the point it
 // happened. Pure helpers, shared by the live replay and the video export.
 //
 // Two rules decide what shows:
@@ -13,10 +13,8 @@
 //      team's sounds, the bomb's own sounds, the announcer and the music
 //      never pulse.
 //
-// Selection is one pulse per maker: the newest eligible sound of a maker
-// inside one bloom cycle (SOUND_PULSE_PERIOD_S is the voice bloom's own
-// period, so the look and the duration match the talking pulse). A burst of
-// fire from one player is one red bloom, not a stack of them.
+// Selection is in the pulse index below. The bloom's period is the voice
+// bloom's own, so the look and the duration match the talking pulse.
 
 // The gain below which a positional sound counts as silent. The attenuation
 // curve's floor is -36 dB (spatialgain.js GAIN_FLOOR_DB), so today no
@@ -41,37 +39,66 @@ export function soundHeard({ master, busGain, hasFile, attenGain = null } = {}) 
   return true;
 }
 
-// pulsesAt — the pulses to draw at replay tick `tick`, one bloom per maker
-// at a time. A maker's sounds come in bursts (a rifle fires ten shots a
-// second), so a bloom is started by a shot that comes at least one bloom
-// cycle (periodS) after the last bloom started, and the bloom runs its one
-// cycle from that shot. A burst therefore draws one full bloom per cycle,
-// the same as the talking pulse's loop, rather than a bloom restarting on
-// every shot and never getting past the dot. Each maker is walked in tick
-// order from its first shot, so the answer depends only on the tick (a seek
-// lands on the same bloom). `rows` must be tick-sorted (deriveBullets'
-// contract). `makerOf(row)` is the maker's key, or null for a row that is
-// not eligible; `heard(row)` is asked only for the bloom's starting shot, so
-// a bloom whose sound would not play is not drawn. Returns [{ row, age }] in
-// maker order, age in seconds since the bloom's start. Pure.
-export function pulsesAt(rows, tick, tickRate, periodS, { makerOf, heard }) {
-  if (!Array.isArray(rows) || !Number.isFinite(tick) || !(tickRate > 0) || !(periodS > 0)) return [];
-  const cycle = periodS * tickRate; // ticks per bloom cycle
-  const start = new Map(); // maker → the row that started its current bloom
-  for (const r of rows) {
-    if (!r || !Number.isFinite(r.tick)) continue;
-    if (r.tick > tick) break; // tick-sorted: nothing later can have started yet
-    const key = makerOf(r);
-    if (key == null) continue;
-    const cur = start.get(key);
-    if (!cur || r.tick - cur.tick >= cycle) start.set(key, r);
+// The pulse index. Every sound is its own pulse at its own point, with ONE
+// exception: a stream of the same kind from one maker (a rifle's shots, one
+// player's footsteps) is thinned to one bloom per cycle, so a burst is one
+// bloom and not a stack. The thinning chain is per maker AND bucket, and
+// it runs over the HEARD sounds only, so a sound that would not play never
+// takes a bloom slot from one that would. Throws, detonations, grenade
+// landings, plant and defuse sounds have no chain and are never thinned.
+//
+// buildPulseIndex(rows, { plan, heard, cycleTicks }) — the one-off pass,
+// cached by the caller until its lists change:
+//   plan(row)  → null (not a pulse: not a hidden maker, or not a sound
+//                 this list draws), or { chain, thin }: chain is the
+//                 maker+bucket key of a thinned stream, thin says whether
+//                 the row is in one
+//   heard(row) → would this sound play now (the gate, at the row's point)
+//   cycleTicks → the bloom cycle in ticks (the bloom's own period)
+// Returns { entries: [{tick, row}] } tick-sorted, the starts only. A row that
+// is not heard is skipped before the chain check, so it cannot hide another.
+export function buildPulseIndex(rows, { plan, heard, cycleTicks }) {
+  const sorted = (rows || [])
+    .filter((r) => r && Number.isFinite(r.tick))
+    .slice()
+    .sort((a, b) => a.tick - b.tick);
+  const last = new Map(); // chain → tick of its last bloom start
+  const entries = [];
+  for (const r of sorted) {
+    const p = plan(r);
+    if (!p) continue;
+    if (heard && !heard(r)) continue;
+    if (p.thin) {
+      const prev = last.get(p.chain);
+      if (prev != null && r.tick - prev < cycleTicks) continue;
+      last.set(p.chain, r.tick);
+    }
+    entries.push({ tick: r.tick, row: r });
+  }
+  return { entries, cycleTicks };
+}
+
+// pulsesFromIndex(index, tick, tickRate, periodS) — the pulses to draw at
+// `tick`: the entries whose bloom is running, i.e. started in the window
+// (tick - period, tick]. A binary search finds the window, so a draw costs
+// the window's size, not the list's. Returns [{ row, age }], age in seconds
+// since the bloom's start. Pure.
+export function pulsesFromIndex(index, tick, tickRate, periodS) {
+  if (!index || !Array.isArray(index.entries)) return [];
+  if (!Number.isFinite(tick) || !(tickRate > 0) || !(periodS > 0)) return [];
+  const lo = tick - periodS * tickRate; // exclusive
+  const es = index.entries;
+  let a = 0;
+  let b = es.length;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (es[mid].tick > lo) b = mid;
+    else a = mid + 1;
   }
   const out = [];
-  for (const [, row] of start) {
-    const age = (tick - row.tick) / tickRate;
-    if (!(age >= 0 && age < periodS)) continue;
-    if (heard && !heard(row)) continue;
-    out.push({ row, age });
+  for (let i = a; i < es.length && es[i].tick <= tick; i++) {
+    const age = (tick - es[i].tick) / tickRate;
+    if (age >= 0 && age < periodS) out.push({ row: es[i].row, age });
   }
   return out;
 }

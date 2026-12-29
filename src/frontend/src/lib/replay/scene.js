@@ -42,6 +42,7 @@ export function createReplayScene({
   // so it reaches the renderer whenever the renderer is (re)built, and so a
   // gate set before the renderer exists still lands.
   let soundPulseGate = null;
+  let soundPulseKeyOf = null;
   let playerSoundCuesOf = null;
 
   return {
@@ -51,9 +52,10 @@ export function createReplayScene({
     },
 
     // setSoundPulseGate(fn) — the live sfx engine's heardAt, or null (no pulses).
-    setSoundPulseGate(fn) {
+    setSoundPulseGate(fn, keyFn = null) {
       soundPulseGate = typeof fn === 'function' ? fn : null;
-      if (renderer) renderer.setSoundPulseGate(soundPulseGate);
+      soundPulseKeyOf = typeof keyFn === 'function' ? keyFn : null;
+      if (renderer) renderer.setSoundPulseGate(soundPulseGate, soundPulseKeyOf);
     },
 
     // setPlayerSoundCues(fn) — the live sfx engine's playerSoundCues, or null.
@@ -90,7 +92,7 @@ export function createReplayScene({
       renderer.setSlotPresence(inputs.radarPresence);
       // The team tint (hidden team red, shown team player colour): the same hide source.
       renderer.setTeamTint(inputs.teamTintOf);
-      renderer.setSoundPulseGate(soundPulseGate);
+      renderer.setSoundPulseGate(soundPulseGate, soundPulseKeyOf);
       renderer.setPlayerSoundCues(playerSoundCuesOf);
       // The last-seen question marks of the hidden team: the same enemy-visibility ranges the radar gate reads.
       renderer.setEnemyRanges(inputs.enemyRangesOf);

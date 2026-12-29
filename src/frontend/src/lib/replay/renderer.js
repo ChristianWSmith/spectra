@@ -101,7 +101,7 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
-import { pulsesAt } from './soundpulse.js';
+import { buildPulseIndex, pulsesFromIndex } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
@@ -2625,72 +2625,121 @@ export function createRenderer(
     draw();
   }
 
-  // setSoundPulseGate(fn): the sound pulse's audibility test — fn(bucket,
+  // setSoundPulseGate(fn, keyFn): the sound pulse's audibility test — fn(bucket,
   // group, pos) → true when the replay would PLAY that sound now (soundpulse.js
   // soundHeard; the live engine and the export each supply their own). No
   // gate (null) means no pulse: a pulse only ever shows a sound that plays.
+  // keyFn() → a string of what the gate reads besides a cue's position (the
+  // live engine's pulseKey: bus volumes, mutes, the attenuation view). It is
+  // read on each pulse index build, so a fader or mute change rebuilds the
+  // index; absent, the gate is taken as constant.
   let soundPulseGate = null;
-  function setSoundPulseGate(fn) {
+  let soundPulseKeyOf = null;
+  function setSoundPulseGate(fn, keyFn) {
     soundPulseGate = typeof fn === 'function' ? fn : null;
+    soundPulseKeyOf = typeof keyFn === 'function' ? keyFn : null;
     draw();
   }
-  // setPlayerSoundCues(fn): fn() → the footstep rows ({tick, name, steamId})
-  // the playback reads (sfx.js playerSoundCues). Read every draw, so a
-  // rebuilt list is seen on the redraw it triggers.
+  // setPlayerSoundCues(fn): fn() → the maker cues the playback reads (sfx.js
+  // playerSoundCues: footsteps, detonations, throws, plant and defuse). The same
+  // array until the playback's lists change, so the index is keyed on identity.
   let playerSoundCuesOf = null;
   function setPlayerSoundCues(fn) {
     playerSoundCuesOf = typeof fn === 'function' ? fn : null;
     draw();
   }
 
-  // drawSoundPulses(tick) — the red SOUND PULSE: one bloom per hidden-team
-  // gunshot that the replay would play (latestPulsePerMaker: the newest shot
-  // of each hidden player inside one bloom cycle). Pinned to the shooter's
-  // position at its own frame, so it never moves with the player; drawn on
-  // the floor panel of that position only (worldToScreen takes its panel).
-  // The look is the talking bloom's (voiceBloom / shotBloom: same size and
-  // duration), in the hidden team's red. Nothing while no team is hidden.
+  // The pulse index (soundpulse.js buildPulseIndex): built once per change of
+  // the shot list, the maker cues, the team tint, the gate or its key, and
+  // kept until one changes. A draw then only reads the window of the index that
+  // its bloom covers (pulsesFromIndex), never the whole match.
+  let pulseCache = null;
+  // soundCueAt(c) — where a maker cue happened: its own position, or the
+  // maker's sampled position at the cue's frame (a footstep carries none).
+  function soundCueAt(c) {
+    return c.pos || stepPosAt(c);
+  }
+  function pulseIndexes() {
+    const cues = playerSoundCuesOf ? playerSoundCuesOf() || [] : [];
+    const gateKey = soundPulseKeyOf ? soundPulseKeyOf() : '';
+    // The team tint per slot: a hide/show change moves the hidden team, and the
+    // tint function itself is the same closure, so the signature is read here.
+    const tint = (players || []).map((_, i) => teamTintOfSlot(i)).join(',');
+    const c = pulseCache;
+    if (c && c.bullets === bullets && c.cues === cues && c.tint === tint
+        && c.gate === soundPulseGate && c.gateKey === gateKey) return c;
+    const tr = engine.tickRate;
+    const cycleTicks = VOICE_BLOOM_PERIOD_S * tr;
+    // The hidden team's sides (a team maker's plant or defuse is that side's).
+    const hiddenSides = new Set();
+    (players || []).forEach((p, i) => {
+      if (p && p.side && teamTintOfSlot(i) === 'hidden') hiddenSides.add(p.side);
+    });
+    const shots = buildPulseIndex(bullets, {
+      plan: (b) => (Number.isInteger(b.slot) && teamTintOfSlot(b.slot) === 'hidden'
+        ? { chain: `g${b.slot}`, thin: true } : null),
+      heard: (b) => {
+        const p = playerPosAt(b.slot, b.frame);
+        return !!p && soundPulseGate('guns', b.weapon, p);
+      },
+      cycleTicks,
+    });
+    const sounds = buildPulseIndex(cues, {
+      plan: (c) => {
+        if (c.maker) return hiddenSides.has(String(c.maker).toLowerCase()) ? { chain: null, thin: false } : null;
+        const slot = slotOfSteam.get(String(c.steamId || ''));
+        if (slot == null || teamTintOfSlot(slot) !== 'hidden') return null;
+        // Footsteps (and landings, a footstep-bucket cue) are one stream per
+        // maker: thinned. Throws, detonations and the rest are each a pulse.
+        if (c.bucket === 'footsteps') return { chain: `s${slot}|footsteps`, thin: true };
+        return { chain: null, thin: false };
+      },
+      heard: (c) => {
+        const p = soundCueAt(c);
+        return !!p && soundPulseGate(c.bucket || 'utility', c.name, p);
+      },
+      cycleTicks,
+    });
+    pulseCache = { bullets, cues, tint, gate: soundPulseGate, gateKey, shots, sounds };
+    return pulseCache;
+  }
+
+  // drawSoundPulses(tick) — the red SOUND PULSE: one bloom per sound a hidden
+  // team made that the replay would play (see pulseIndexes; gunfire and footsteps
+  // are one bloom per burst cycle, everything else is one bloom each). Pinned to
+  // the sound's own point (a shot: the shooter's frame; a team's plant or defuse:
+  // the bomb), never moving with the player. The look is the talking bloom's
+  // (same size and duration, in the hidden team's red) with a dark outline so it
+  // reads on sand and dark maps as well as the white talking bloom does, and a
+  // slightly slower fade. Nothing while no team is hidden.
   function drawSoundPulses(tick) {
     if (!teamTintOf || !soundPulseGate || !store) return;
+    const idx = pulseIndexes();
     const tr = engine.tickRate;
-    // A shot: the shooter's slot and the frame of the shot (bullets.js rows).
-    const shots = bullets.length
-      ? pulsesAt(bullets, tick, tr, VOICE_BLOOM_PERIOD_S, {
-          makerOf: (b) => (Number.isInteger(b.slot) && teamTintOfSlot(b.slot) === 'hidden' ? b.slot : null),
-          heard: (b) => {
-            const p = playerPosAt(b.slot, b.frame);
-            return !!p && soundPulseGate('guns', b.weapon, p);
-          },
-        })
-      : [];
-    // The other makers' sounds (sfx.js makerCues): footsteps and landings
-    // (bus 'footsteps'), grenade detonations and throws (bus 'utility'). Each is
-    // pinned where it happened: the cue's own position, or the maker's sampled
-    // position at the cue's frame (a footstep carries no position of its own).
-    const cueOf = (c) => c.pos || stepPosAt(c);
-    const sounds = playerSoundCuesOf
-      ? pulsesAt(playerSoundCuesOf() || [], tick, tr, VOICE_BLOOM_PERIOD_S, {
-          makerOf: (c) => {
-            const slot = slotOfSteam.get(String(c.steamId || ''));
-            return slot != null && teamTintOfSlot(slot) === 'hidden' ? slot : null;
-          },
-          heard: (c) => {
-            const p = cueOf(c);
-            return !!p && soundPulseGate(c.bucket || 'utility', c.name, p);
-          },
-        })
-      : [];
-    const hits = shots.map(({ row, age }) => ({ row, age, shot: true }))
-      .concat(sounds.map(({ row, age }) => ({ row, age, shot: false })));
+    const hits = pulsesFromIndex(idx.shots, tick, tr, VOICE_BLOOM_PERIOD_S)
+      .map(({ row }) => ({ row, shot: true }))
+      .concat(pulsesFromIndex(idx.sounds, tick, tr, VOICE_BLOOM_PERIOD_S).map(({ row }) => ({ row, shot: false })));
     for (const h of hits) {
       const row = h.row;
-      const p = h.shot ? playerPosAt(row.slot, row.frame) : cueOf(row);
+      const p = h.shot ? playerPosAt(row.slot, row.frame) : soundCueAt(row);
       if (!p) continue;
       const bloom = shotBloom(tick, row.tick, tr, dotRadiusAt(p.z));
       if (!bloom) continue;
+      // A slower fade than the talking bloom's linear one: the same peak alpha
+      // holds longer, so the red stays visible as the ring grows.
+      const alpha = VOICE_BLOOM_MAX_A * (1 - bloom.k * bloom.k);
+      // One px heavier than the talking bloom's stroke: red carries less light than white.
+      const w = 2.5 * (1 - bloom.k) + 2;
       const c = worldToScreen(p.x, p.y, p.z, scr1);
-      ctx.strokeStyle = rgbaOf(HIDDEN_TEAM_RED, bloom.alpha);
-      ctx.lineWidth = 2.5 * (1 - bloom.k) + 1;
+      // The dark outline under the red stroke: the contrast the talking bloom gets
+      // from white, so the red reads on a light map too.
+      ctx.strokeStyle = `rgba(0,0,0,${(0.55 * alpha).toFixed(3)})`;
+      ctx.lineWidth = w + 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = rgbaOf(HIDDEN_TEAM_RED, alpha);
+      ctx.lineWidth = w;
       ctx.beginPath();
       ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
       ctx.stroke();
