@@ -44,6 +44,7 @@ type derivationPin struct {
 // without its Version changing: the rows are the contract, the Version is the
 // manual signal that the contract moved, and the pin holds the two together.
 func TestDerivationOutputsPinned(t *testing.T) {
+	requireRenderGeometry(t)
 	if testing.Short() {
 		t.Skip("skipping golden-demo derivation pin in -short mode")
 	}
@@ -111,10 +112,8 @@ func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch,
 // database at dbPath; it also returns dbPath so a caller can read the stored rows.
 func loadDemoStore(t *testing.T, demo, dbPath string) (*store.Store, int64, *models.ExtractedMatch, analytics.Config, string) {
 	t.Helper()
+	requireRenderGeometry(t)
 	dir := data.RenderGeometryDir()
-	if _, err := os.Stat(filepath.Join(dir, "de_cache.render")); err != nil {
-		t.Skipf("render cache absent (%v): the encounter build needs the geometry", err)
-	}
 	f, err := os.Open(demo) //nolint:gosec // path is a fixed repo-root golden demo
 	if err != nil {
 		t.Fatalf("open golden demo: %v", err)
@@ -163,16 +162,24 @@ func loadDemoStore(t *testing.T, demo, dbPath string) (*store.Store, int64, *mod
 	if err := encbuild.EncounterBuildRun(gst, gid, src); err != nil {
 		t.Fatalf("EncounterBuildRun: %v", err)
 	}
-	cfg := analytics.ConfigFrom(models.AnalysisConfig{
-		TradeWindowS:     5.0,
-		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
-		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
-	}, defaultBuy(), 0)
+	// The seeded defaults, every field: a hand-copied list left the aim and
+	// blind-floor settings at zero (a zero burst gap makes every shot its own
+	// burst, so the pins would hold for the wrong reason).
+	cfg := analytics.ConfigFrom(store.DefaultConfig, defaultBuy(), 0)
 	if err := analytics.PublishLiveFingerprints(gst); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
 	if err := analytics.ComputeContextDeferCareer(context.Background(), gst, gid, cfg, nil); err != nil {
 		t.Fatalf("analytics.ComputeContextDeferCareer: %v", err)
+	}
+	// The derivation writes are queued (writeback), and the pass returns before
+	// the last ones land: read the rows only after every derivation's write has.
+	names := make([]string, 0, len(analytics.Derivations))
+	for _, d := range analytics.Derivations {
+		names = append(names, d.Name)
+	}
+	if err := gst.FenceDerivations(context.Background(), gid, names...); err != nil {
+		t.Fatalf("FenceDerivations: %v", err)
 	}
 	return gst, gid, m, cfg, dbPath
 }

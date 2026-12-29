@@ -27,6 +27,7 @@ var updateSpeedThrowDigest = flag.Bool("update-speed-throw-digest", false, "rege
 // tables the speed and throw-snapshot rules write. The digests must equal the committed baseline
 // exactly; a difference must be explained in the commit that moves it.
 func TestGoldenSpeedThrowDigest(t *testing.T) {
+	requireRenderGeometry(t)
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
 	}

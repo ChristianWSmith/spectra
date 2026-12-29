@@ -33,6 +33,7 @@ import (
 // cat, mag and reserve), the merged encounter windows, and floors null (no
 // floor file in the test render directory).
 func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
+	requireRenderGeometry(t)
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
 	}
@@ -43,10 +44,8 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no golden demos present")
 	}
+	requireRenderGeometry(t)
 	dir := data.RenderGeometryDir()
-	if _, err := os.Stat(filepath.Join(dir, "de_cache.render")); err != nil {
-		t.Skipf("render cache absent (%v): extract the CS2 assets to run this", err)
-	}
 	cache := encounter.NewGeometryCache(func() string { return dir })
 	for _, path := range files {
 		name := filepath.Base(path)
