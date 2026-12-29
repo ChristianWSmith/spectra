@@ -5229,7 +5229,8 @@ export function createRenderer(
     // neighbour's fill sits over another dot's outline and the dots stay separate in a cluster.
     if (hvMode) {
       for (let slot = 0; slot < store.slots.length; slot++) {
-        if (slotPresence && !slotPresence(slot, tick)) continue;
+        const present = slotPresence ? slotPresence(slot, tick) : true; // the same radar gate as below
+        if (!present) continue;
         engine.lerpAt(slot, tmp);
         if (!tmp.alive) continue;
         const c = worldToScreen(tmp.x, tmp.y, tmp.z, scr1);
