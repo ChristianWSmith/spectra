@@ -10,7 +10,7 @@ require (
 	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0-rc.2
 	github.com/pierrec/lz4/v4 v4.2.0
 	github.com/pion/opus v0.2.0
-	github.com/wailsapp/wails/v3 v3.2.0
+	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/tools v0.54.0
