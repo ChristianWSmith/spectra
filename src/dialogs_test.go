@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -158,7 +159,12 @@ func TestSaveExport(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat: %v", err)
 		}
-		if perm := info.Mode().Perm(); perm != 0o644 {
+		// Windows keeps no group or other bits: a writable file reads as 0666.
+		if perm, want := info.Mode().Perm(), os.FileMode(0o644); runtime.GOOS == "windows" {
+			if perm != 0o666 {
+				t.Errorf("perm = %o, want 666 (Windows has no 644)", perm)
+			}
+		} else if perm != want {
 			t.Errorf("perm = %o, want 644", perm)
 		}
 	})

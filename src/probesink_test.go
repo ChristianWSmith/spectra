@@ -363,21 +363,41 @@ func TestProbeSinkCycleRoute(t *testing.T) {
 
 // The export probe input: the Go side owns the JSON object, the digits-only
 // matchId and the absolute .mp4 dest; everything else is the frontend's.
+// probeDestJSON is an absolute destination in dir as a JSON string. "/tmp/x"
+// is not absolute on Windows, so the test builds the path the OS would call
+// absolute.
+func probeDestJSON(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := json.Marshal(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// probeExportJSON is a probe export object with the given matchId JSON
+// value and an absolute dest in dir.
+func probeExportJSON(t *testing.T, matchID, dir, name string) string {
+	t.Helper()
+	return `{"matchId":` + matchID + `,"dest":` + probeDestJSON(t, dir, name) + `}`
+}
+
 func TestValidateProbeExport(t *testing.T) {
+	dir := t.TempDir()
 	cases := map[string]struct {
 		in  string
 		bad bool
 	}{
-		"valid mp4":     {`{"matchId":"123","dest":"/tmp/out.mp4"}`, false},
-		"webm refused":  {`{"matchId":"123","dest":"/tmp/out.webm"}`, true},
-		"numeric id":    {`{"matchId":123,"dest":"/tmp/out.MP4"}`, false},
+		"valid mp4":     {probeExportJSON(t, `"123"`, dir, "out.mp4"), false},
+		"webm refused":  {probeExportJSON(t, `"123"`, dir, "out.webm"), true},
+		"numeric id":    {probeExportJSON(t, `123`, dir, "out.MP4"), false},
 		"bad JSON":      {`{"matchId":`, true},
 		"missing dest":  {`{"matchId":"123"}`, true},
 		"relative dest": {`{"matchId":"123","dest":"out.mp4"}`, true},
-		"other ext":     {`{"matchId":"123","dest":"/tmp/out.mkv"}`, true},
-		"no ext":        {`{"matchId":"123","dest":"/tmp/out"}`, true},
-		"bad match id":  {`{"matchId":"12a","dest":"/tmp/out.mp4"}`, true},
-		"empty match":   {`{"dest":"/tmp/out.mp4"}`, true},
+		"other ext":     {probeExportJSON(t, `"123"`, dir, "out.mkv"), true},
+		"no ext":        {probeExportJSON(t, `"123"`, dir, "out"), true},
+		"bad match id":  {probeExportJSON(t, `"12a"`, dir, "out.mp4"), true},
+		"empty match":   {`{"dest":` + probeDestJSON(t, dir, "out.mp4") + `}`, true},
 	}
 	for name, c := range cases {
 		err := validateProbeExport([]byte(c.in))
@@ -391,11 +411,12 @@ func TestValidateProbeExport(t *testing.T) {
 }
 
 func TestProbeExportFromEnv(t *testing.T) {
+	dir := t.TempDir()
 	t.Setenv(probeExportEnv, "")
 	if got := probeExportFromEnv(); got != nil {
 		t.Errorf("unset: got %q, want nil", got)
 	}
-	t.Setenv(probeExportEnv, `{"matchId":"7","dest":"/tmp/a.mp4"}`)
+	t.Setenv(probeExportEnv, probeExportJSON(t, `"7"`, dir, "a.mp4"))
 	if got := probeExportFromEnv(); got == nil {
 		t.Error("inline JSON refused")
 	}
@@ -404,7 +425,7 @@ func TestProbeExportFromEnv(t *testing.T) {
 		t.Error("relative dest accepted from env")
 	}
 	file := filepath.Join(t.TempDir(), "probe.json")
-	if err := os.WriteFile(file, []byte(`{"matchId":"7","dest":"/tmp/a.mp4"}`), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(probeExportJSON(t, `"7"`, dir, "a.mp4")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(probeExportEnv, file)
