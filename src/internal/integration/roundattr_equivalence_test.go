@@ -315,6 +315,26 @@ func storedRounds(t *testing.T, m *models.ExtractedMatch) map[string][]int {
 // the capture did not know. Every other kind is in the universe unchanged.
 func roundAttrInFixture(t *testing.T, kind, detail string) bool {
 	t.Helper()
+	// Rows the capture's import did not store: the item landings (19b433af)
+	// and the voluntary gun drops (cac1b4a9, detail source "inventory").
+	// Death drops are not events rows (they live in death_drops), so a
+	// weapon_drop events row is always a voluntary drop here. Same rule as
+	// the pickups below: a row only the new import stores is out of this
+	// pin's scope.
+	if kind == models.EventItemLand {
+		return false
+	}
+	if kind == models.EventWeaponDrop {
+		var d struct {
+			Source string `json:"source"`
+		}
+		if err := json.Unmarshal([]byte(detail), &d); err != nil {
+			t.Fatalf("parse the %s detail payload %q: %v", kind, detail, err)
+		}
+		if d.Source == "inventory" {
+			return false
+		}
+	}
 	if kind != models.EventWeaponPickup {
 		return true
 	}
