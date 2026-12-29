@@ -623,14 +623,16 @@
     align-items: center;
     gap: 0.5rem;
   }
+  /* The map tiles are twice the kind toggles' square, the picture and its padding with them. */
   .util-map-tile {
-    flex: 0 0 var(--util-filter-size);
-    width: var(--util-filter-size);
-    height: var(--util-filter-size);
+    --util-map-tile-size: calc(var(--util-filter-size) * 2);
+    flex: 0 0 var(--util-map-tile-size);
+    width: var(--util-map-tile-size);
+    height: var(--util-map-tile-size);
     min-width: 0;
   }
   .util-map-tile :global(.maps-tile) {
-    padding: 6px;
+    padding: 12px;
   }
   .btn.util-kind-toggle {
     flex: 0 0 auto;
