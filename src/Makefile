@@ -25,7 +25,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-export probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find demosearch clean deep-clean test-select test-auto test-auto-fast bindings
+.PHONY: build run probe-run probe-export probe-matches dev build-assets test test-golden lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find demosearch clean deep-clean test-select test-auto test-auto-fast bindings
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -145,9 +145,49 @@ frontend/dist:
 # skip in $skips (SPECTRA_GEOMETRY_SKIPS, internal/integration/geometry_gate_test.go);
 # the list is printed after the run, pass or fail, so a machine without the
 # geometry shows which golden checks it did not make. Not a failure: CI has no CS2 data.
+# The go test line runs in a subshell: WINE_STOP ends with its own exit, and the
+# status must still come back here to print the list and clean up the temp file.
 test: | frontend/dist $(WINE_DEP)
 	skips=$$(mktemp); st=0; \
-	$(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP) || st=$$?; \
+	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP) ) || st=$$?; \
+	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
+	unlink $$skips; exit $$st
+
+# test-golden — the long golden tests: every test that `make test` (go test -short)
+# skips or runs only without -short, run without -short under a 90 min limit. The
+# names are GOLDEN_NAMES: keep them equal to the testing.Short() tests of these
+# packages. The golden checks need the CS2 render geometry; without it those tests
+# skip and are listed as `make test` lists them. Not a CI gate (CI has no CS2 data).
+GOLDEN_PKGS := ./internal/integration/ ./internal/extract/ ./internal/library/ ./internal/store/ ./internal/sidecar/ .
+DOLLAR := $$
+EMPTY :=
+SPACE := $(EMPTY) $(EMPTY)
+# the continued names above join with blanks; test names have none
+GOLDEN_RE = $(subst $(SPACE),,$(GOLDEN_NAMES))
+GOLDEN_NAMES := TestAnalysisDoorsWithoutOccluder|TestAnalysisSidecarGolden|TestContentionProbe|\
+  TestCrashKillRecovery|TestCrashRecovery|TestCrashTenantReplay|TestDerivationOutputsPinned|\
+  TestDerivedDropDifferential|TestDmgEntryEquivalenceCapture|TestGolden|TestGoldenAimEngagedCounts|\
+  TestGoldenCombatProfileSurfaces|TestGoldenContentNotices|\
+  TestGoldenEncounterBuildMatchesImportBuild|TestGoldenFireCellsAgreeWithPin|TestGoldenFireOutStamp|\
+  TestGoldenHeadlineMatchesStoredMetrics|TestGoldenInfernoCellsNetworked|\
+  TestGoldenInfernoTypeMatchesThrownWeapon|TestGoldenKillAttackerInAirMatchesRawPayload|\
+  TestGoldenKitEvidenceReproducesOldRule|TestGoldenNukeDoorStateTransmitted|\
+  TestGoldenNukeDoorTimeline|TestGoldenProfileWeaponsGate|\
+  TestGoldenReplayAnalysisStreamEqualsDatabase|TestGoldenReplayDetailsEqualDatabase|\
+  TestGoldenReplayEventsEqualDatabase|TestGoldenReplayFactsEqualDatabase|\
+  TestGoldenReplayFeedFilterFixture|TestGoldenReplayFeedFilterTeamCases|\
+  TestGoldenReplayRowsEqualDatabase|TestGoldenRoundScoreLastRoundIsFinalScore|\
+  TestGoldenSmokeClearCueCensus|TestGoldenSmokeDoorOutputsPinned|TestGoldenSmokeVoxelCapture|\
+  TestGoldenSmokeVoxelFormat|TestGoldenSmokeVoxelNetworked|TestGoldenSmokeVoxelReconstruction|\
+  TestGoldenSpeedThrowDigest|TestGoldenStateStream|TestGoldenZoneMetricsCompute|\
+  TestGrenadeRowsStableWithTracks|TestHeavyMarkerSurvivesSIGKILL|TestMapHeatmapPoolsAllReadyMatches|\
+  TestPrefixKillRecovery|TestQuitRejectsNothing|TestRealDemoConcurrentImportSmoke|TestReplaySidecar|\
+  TestRoundAttributionEquivalence|TestSidecarRouteServesWithEmptyStore|TestSnapshotMetricSameness|\
+  TestStartburnRowWeaponDistribution|TestStreamRuleEquivalenceCapture|TestTeamSidesEquivalence|\
+  TestTradeForcedOpportunitiesOnDemo|TestTradeKillsOpportunityRuleOnDemo
+test-golden: | frontend/dist $(WINE_DEP)
+	skips=$$(mktemp); st=0; \
+	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) go test -count=1 -timeout 90m $(GO_TEST_EXEC) -run '^($(GOLDEN_RE))$(DOLLAR)' $(GOLDEN_PKGS)$(WINE_STOP) ) || st=$$?; \
 	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
 	unlink $$skips; exit $$st
 

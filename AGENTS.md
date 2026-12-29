@@ -41,6 +41,7 @@ make dev            # hot reload: wails3 dev (Go rebuilds + Vite dev server), de
 make build-assets   # regenerate platform metadata from build/config.yml
 make bindings       # generate the Wails bindings the frontend build imports (gitignored)
 make test           # go test -short ./...   (CI's test command)
+make test-golden    # the long golden tests, without -short (90 min): the ones `make test` skips; lists the golden checks skipped for missing CS2 geometry
 make test-auto-fast # vet + lint + the tests the change set selects, speed-first profile
 make test-auto      # vet + lint + the tests the change set selects, confidence-first profile
 make test-select    # print that selection plan (PROFILE=fast|normal, JSON=1, VERBOSE=1); runs nothing
@@ -103,7 +104,11 @@ starts the window fullscreen (`SPECTRA_WINDOW_FULLSCREEN=1`, the jank repro swit
 `make test-full` is the one full suite (run it before a commit that touches Go
 or the frontend, and before any push to main). It runs, in order:
 
-1. `make vet`, `make lint`, `make test` (Go).
+1. `make vet`, `make lint`, `make test` (Go). Before a push to main, also run
+   `make test-golden`: the golden tests that `make test` cannot run (the
+   `-short` skip), without `-short`. It needs the CS2 render geometry for the
+   golden checks; without it the tests skip and the run prints their names, so
+   read that list before a push.
 2. the dead-code scans (`make deadscan` performs these two between the
    Go and the frontend halves): `go run ./cmd/deadscan -js
    frontend/src,frontend/test` and `cd frontend && node
