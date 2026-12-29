@@ -30,13 +30,15 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Fetch golden demo (Git LFS)
+        if: runner.os == 'Linux'
         shell: bash
-        # golden/*.dem.zst is LFS-backed; internal/integration skips cleanly
-        # when it's a pointer file, but CI runs the golden assertions
-        # so pull the real bytes.
+        # LFS downloads count against the owner's monthly quota (10 GiB on the
+        # free plan), and all of golden/ is about 1.5 GB. So only the
+        # acceptance demo is fetched, on one OS; tests that need another demo
+        # skip on its pointer file. The full local suite reads them all.
         run: |
           git lfs install --local
-          git lfs pull
+          git lfs pull --include "golden/de_cache.dem.zst"
 
       - name: Set up Go
         uses: actions/setup-go@v7
