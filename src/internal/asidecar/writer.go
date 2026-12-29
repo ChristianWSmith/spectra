@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -443,7 +444,7 @@ func (w *Writer) Close() (Meta, error) {
 	if err := os.WriteFile(tmp, out, 0o644); err != nil {
 		return Meta{}, fmt.Errorf("asidecar: write: %w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := atomicfile.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return Meta{}, fmt.Errorf("asidecar: rename: %w", err)
 	}

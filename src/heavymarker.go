@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 )
 
 // heavyMarkerName is the marker's file name in the data folder.
@@ -64,7 +66,7 @@ func writeHeavyMarkerFile(path string, m heavyMarker) (err error) {
 	if err = tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return atomicfile.Rename(tmp.Name(), path)
 }
 
 // readHeavyMarkerFile reads the marker at path. present is false when there is

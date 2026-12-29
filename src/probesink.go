@@ -462,6 +462,7 @@ func (p *probeSink) write(matchID string, body []byte, at time.Time) (string, er
 		return "", err
 	}
 	if err := os.Rename(tmp, latest); err != nil {
+		_ = os.Remove(tmp)
 		return "", err
 	}
 	return stamped, nil

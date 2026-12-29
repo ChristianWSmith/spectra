@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
@@ -293,7 +294,7 @@ func (r *stagingRun) promote(units ...extractUnit) error {
 				_ = os.RemoveAll(s.to)
 			}
 			if s.movedOld {
-				_ = os.Rename(s.prev, s.to)
+				_ = atomicfile.Rename(s.prev, s.to)
 			}
 		}
 	}
@@ -304,14 +305,14 @@ func (r *stagingRun) promote(units ...extractUnit) error {
 				rollback()
 				return fmt.Errorf("promote %s: %w", u.name(), err)
 			}
-			if err := os.Rename(s.to, s.prev); err != nil {
+			if err := atomicfile.Rename(s.to, s.prev); err != nil {
 				rollback()
 				return fmt.Errorf("promote %s: move previous aside: %w", u.name(), err)
 			}
 			s.movedOld = true
 		}
 		done = append(done, s)
-		if err := os.Rename(r.staged.of(u), s.to); err != nil {
+		if err := atomicfile.Rename(r.staged.of(u), s.to); err != nil {
 			rollback()
 			return fmt.Errorf("promote %s: %w", u.name(), err)
 		}
@@ -340,7 +341,7 @@ func cleanStaleExtraction(base string) {
 				continue
 			}
 			_ = os.RemoveAll(live.of(u))
-			_ = os.Rename(prev, live.of(u))
+			_ = atomicfile.Rename(prev, live.of(u))
 		}
 		_ = os.RemoveAll(root)
 	}
