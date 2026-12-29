@@ -1323,6 +1323,25 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
   };
 }
 
+// heRingRadius — the HE blast ring's radius in css px at loop progress k
+// (age / its duration, in [0, 1]). It grows from the old 4 px start to the
+// blast's own size on screen: the larger of the old 24 px maximum and
+// HE_BLAST_REACH_U world units at this zoom (screenPerUnit: css px per
+// world unit at the blast's panel, the playerDotRadius basis). So the
+// ring never shrinks below today's size, and zoomed in it reaches the
+// real reach. A null or non-positive screenPerUnit keeps the fixed 24 px
+// (no pack transform). Pure — head-tested in src/lib/renderer.test.js.
+export const HE_RING_START_PX = 4;
+export const HE_RING_MIN_MAX_PX = 24;
+export const HE_BLAST_REACH_U = 350; // weapon_hegrenade m_flRange (CS2.md)
+export function heRingRadius(k, screenPerUnit) {
+  const kk = Math.max(0, Math.min(1, Number.isFinite(k) ? k : 0));
+  const reachPx =
+    Number.isFinite(screenPerUnit) && screenPerUnit > 0 ? HE_BLAST_REACH_U * screenPerUnit : 0;
+  const maxPx = Math.max(HE_RING_MIN_MAX_PX, reachPx);
+  return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
+}
+
 // fireJump — the seek/frame-jump detector — was removed with the
 // attack-edge firing indicator: tracers no longer arm from state edges
 // (bullets.js's pre-derived rows are seek-correct by construction —
@@ -4046,7 +4065,12 @@ export function createRenderer(
         // scaled so the ring still reaches the same maximum radius.
         const dur = 1.3;
         if (age > dur) continue;
-        const r = 4 + age * (20 / dur);
+        // The blast's own size on screen (heRingRadius): an HE grows to its
+        // real reach at this zoom, a decoy keeps the fixed 24 px pop (it is
+        // a 'he' style too, but its pop is not the grenade's blast).
+        const heBlast = style === 'he' && l.weapon !== 'Decoy Grenade';
+        const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
+        const r = heRingRadius(age / dur, spu);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
         ctx.beginPath();

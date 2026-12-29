@@ -86,6 +86,8 @@ import {
   voiceBloom,
   playerDotRadius,
   shotBloom,
+  heRingRadius,
+  HE_BLAST_REACH_U,
   killEndTick,
   scoreLineWidth,
   scoreLineLayout,
@@ -11201,5 +11203,24 @@ test('tintedIconPx keeps dpr 1 as today and doubles the bitmap at dpr 2', () => 
   assert.deepEqual(tintedIconPx(1.5, 20, 2), { w: 60, h: 40, density: 2 });
   assert.deepEqual(tintedIconPx(1, 20, 0), { w: 20, h: 20, density: 1 }, 'a bad dpr is 1');
   assert.deepEqual(tintedIconPx(1, 0.2, 1), { w: 1, h: 1, density: 1 }, 'never under 1 px');
+});
+
+// heRingRadius: the HE blast ring starts at 4 px and grows to the larger of
+// the old 24 px maximum and the 350-unit reach on screen (m_flRange).
+test('heRingRadius: 4 px at the blast, 24 px floor at a far zoom, the 350-unit reach when zoomed in', () => {
+  assert.equal(heRingRadius(0, 0.01), 4);
+  // far: 350 u is 3.5 px, below the floor, so the ring stops at 24 px.
+  assert.equal(heRingRadius(1, 0.01), 24);
+  // close: 350 u at 0.2 px per unit is 70 px, the ring's full radius.
+  assert.ok(Math.abs(heRingRadius(1, 0.2) - HE_BLAST_REACH_U * 0.2) < 1e-9);
+  assert.ok(Math.abs(heRingRadius(0.5, 0.2) - (4 + 0.5 * (70 - 4))) < 1e-9, 'linear in the loop progress');
+});
+
+test('heRingRadius: no usable scale keeps the fixed 24 px ring; the progress is clamped', () => {
+  assert.equal(heRingRadius(1, 0), 24);
+  assert.equal(heRingRadius(1, NaN), 24);
+  assert.equal(heRingRadius(1, undefined), 24);
+  assert.equal(heRingRadius(-3, 0), 4);
+  assert.equal(heRingRadius(9, 0), 24);
 });
 
