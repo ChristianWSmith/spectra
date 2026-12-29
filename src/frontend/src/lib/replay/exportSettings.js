@@ -477,10 +477,11 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
 
 // The export preference (replay.export_settings, one JSON value). Only the
 // export-only choices are remembered: the file format, the size and rate, the
-// encoder choices, the playback speed, the cards and the on-screen layers. Nothing
-// tied to one match, team or player is: the round range, the hidden team, the voice
-// levels and mutes, the volumes and mutes, skip freeze and spatial audio are taken
-// from the defaults (or, where the popup takes them from the replay view, from there).
+// encoder choices, the playback speed, skip freeze, spatial audio, the cards, the
+// on-screen layers, and the volume and mute of every sound bucket (the general voice
+// bucket included). Not remembered, because each is tied to one match, team or player:
+// the round range, the hidden team, the team and player voice levels and mutes, and
+// the destination path (which the driver asks for).
 export const EXPORT_REMEMBERED_FIELDS = Object.freeze([
   'container',
   'resolution',
@@ -488,8 +489,12 @@ export const EXPORT_REMEMBERED_FIELDS = Object.freeze([
   'bitrate',
   'encoderQuality',
   'speed',
+  'skipFreeze',
+  'spatialAudio',
   'playerCards',
   'overlays',
+  'volume',
+  'muted',
 ]);
 
 // rememberedExportSettings(s) → the remembered part of a settings object, as the

@@ -583,7 +583,8 @@ test('the remembered part is the export-only choices and nothing tied to a match
   const s = defaultExportSettings({ rounds: ROUNDS, players: [{ steamId: '7656' }] });
   const r = rememberedExportSettings(s);
   assert.deepEqual(Object.keys(r).sort(), [...EXPORT_REMEMBERED_FIELDS].sort());
-  for (const k of ['interval', 'visibility', 'voice', 'volume', 'muted', 'skipFreeze', 'spatialAudio']) assert.ok(!(k in r), k);
+  for (const k of ['interval', 'visibility', 'voice']) assert.ok(!(k in r), k);
+  for (const k of ['volume', 'muted', 'skipFreeze', 'spatialAudio']) assert.ok(k in r, k);
 });
 
 test('a remembered choice survives the round trip through the stored text', () => {
@@ -593,6 +594,10 @@ test('a remembered choice survives the round trip through the stored text', () =
   s.bitrate = 'high';
   s.overlays.trails = false;
   s.speed = 2;
+  s.skipFreeze = true;
+  s.spatialAudio = 'off';
+  s.volume.voice = 0.3;
+  s.muted.guns = true;
   const text = JSON.stringify(rememberedExportSettings(s));
   const next = applyRememberedExportSettings(decodeRememberedExportSettings(text), defaultExportSettings({ rounds: ROUNDS }));
   assert.equal(next.resolution, 'qhd');
@@ -600,6 +605,10 @@ test('a remembered choice survives the round trip through the stored text', () =
   assert.equal(next.bitrate, 'high');
   assert.equal(next.overlays.trails, false);
   assert.equal(next.speed, 2);
+  assert.equal(next.skipFreeze, true);
+  assert.equal(next.spatialAudio, 'off');
+  assert.equal(next.volume.voice, 0.3);
+  assert.equal(next.muted.guns, true);
 });
 
 test('an open applies the remembered choices but keeps this match’s range, team and voice from the defaults', () => {
