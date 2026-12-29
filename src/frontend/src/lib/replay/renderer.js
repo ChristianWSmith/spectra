@@ -2136,6 +2136,9 @@ export function createRenderer(
     pack = newPack || null;
     packTf = transform || (pack ? makeTransform(pack) : null);
     layerTiles = Array.isArray(layerTileSets) ? layerTileSets.slice() : [];
+    // A set read before the last invalidation (a memoized bundle outlives the high-res switch) is
+    // read again now: a stale set draws nothing, and no tile change may come to repaint it.
+    refreshTiles();
     fit();
   }
 

@@ -19,7 +19,7 @@
 //
 // Run the tests: node --test src/lib/radarsurface.test.js (from frontend/)
 
-import { loadTileSet, drawTiles, neededReady, viewSharp } from './radartiles.js';
+import { loadTileSet, drawTiles, neededReady, viewSharp, onTilesChanged, isCurrentSet } from './radartiles.js';
 
 // The backdrop of a surface with no picture: the stage colour the views already draw
 // behind the tiles (the replay's grid stage, the export's backdrop).
@@ -106,4 +106,32 @@ export function loadSurfaceTiles(base, section, paramsOf) {
     if (!set) return null;
     return neededReady(set, tileView(paramsOf())).then(() => set);
   });
+}
+
+// followSurfaceTiles keeps a held tile set current. When the tiles change (an invalidation: the
+// high-res setting, a render, an extraction) and the set the view holds is stale, the set is read
+// again for the same map and section, and put() receives it once its visible tiles are ready (or
+// null when the map has no picture). The held set is not cleared meanwhile: the view draws its
+// backdrop until the new one answers, which is the load's own length. get() is read at the
+// answer, so a view that moved on (another map, section or pack: its own effect cleared the set)
+// drops the answer. Returns the unsubscribe function, for an effect's cleanup.
+export function followSurfaceTiles(get, put, paramsOf) {
+  let alive = true;
+  const off = onTilesChanged(() => {
+    const cur = get();
+    if (!alive || !cur || isCurrentSet(cur)) return;
+    const hold = () => alive && get() === cur;
+    loadSurfaceTiles(cur.base, cur.section, paramsOf).then(
+      (next) => {
+        if (hold()) put(next);
+      },
+      () => {
+        if (hold()) put(null);
+      },
+    );
+  });
+  return () => {
+    alive = false;
+    off();
+  };
 }

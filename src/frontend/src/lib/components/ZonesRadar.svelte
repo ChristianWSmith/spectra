@@ -60,13 +60,11 @@
   import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
   import { finalZoneShapes, zoneAt } from './zonefootprint.js';
   import { onTilesChanged, isCurrentSet, invalidateTiles } from './radartiles.js';
-  import {
-    loadSurfaceTiles,
+  import { loadSurfaceTiles,
     drawSurfaceTiles,
     settleSurfaceTiles,
     tileSection,
-    fillNoPicture,
-  } from './radarsurface.js';
+    fillNoPicture, followSurfaceTiles } from './radarsurface.js';
   import { isBareClick } from '../heatselect.js';
   import { placeZoneLabelsCached } from './zonelabel.js';
   import { zoneScale, zoneFill } from './zoneramp.js';
@@ -332,7 +330,20 @@
     };
   });
   // A tile that arrives repaints the radar (the paint effect below reads tileTick).
-  $effect(() => onTilesChanged(() => (tileTick += 1)));
+  // A tile change reads the held set again when it is stale (an invalidation: the high-res
+  // setting, a render), and the new set takes its place (followSurfaceTiles).
+  $effect(() => {
+    const off = onTilesChanged(() => (tileTick += 1));
+    const follow = followSurfaceTiles(
+      () => tiles,
+      (next) => (tiles = next),
+      () => tileParams(pz, W, H),
+    );
+    return () => {
+      off();
+      follow();
+    };
+  });
 
   // The tile geometry of this radar (radarsurface.js) for a backing store bw x bh and
   // an image of w x h: the zoom and pan are in backing px, as drawImage places the image.

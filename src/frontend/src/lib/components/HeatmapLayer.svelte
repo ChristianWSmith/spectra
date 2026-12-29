@@ -17,13 +17,11 @@
   import { rafCoalesce } from '../rafcoalesce.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import { onTilesChanged, isCurrentSet } from './radartiles.js';
-  import {
-    loadSurfaceTiles,
+  import { loadSurfaceTiles,
     drawSurfaceTiles,
     settleSurfaceTiles,
     tileSection,
-    fillNoPicture,
-  } from './radarsurface.js';
+    fillNoPicture, followSurfaceTiles } from './radarsurface.js';
 
   // Canvas heatmap layer: the map-pack picture as base (the radar tiles; a map
   // without tiles has no picture and shows a plain backdrop), HeatmapGrid raster as
@@ -257,7 +255,20 @@
     };
   });
   // A tile that arrives repaints the view (coalesced by the paint effect below).
-  $effect(() => onTilesChanged(() => (tileTick += 1)));
+  // A tile change reads the held set again when it is stale (an invalidation: the high-res
+  // setting, a render), and the new set takes its place (followSurfaceTiles).
+  $effect(() => {
+    const off = onTilesChanged(() => (tileTick += 1));
+    const follow = followSurfaceTiles(
+      () => tiles,
+      (next) => (tiles = next),
+      () => tileParams(pz),
+    );
+    return () => {
+      off();
+      follow();
+    };
+  });
 
   // The tile geometry of this view (radarsurface.js): the zoom and pan in backing px,
   // the backing store, the live layer's image size and transform scale.
