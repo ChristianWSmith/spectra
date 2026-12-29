@@ -104,7 +104,8 @@ import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBu
 import { HIDDEN_TEAM_RED } from './playercolor.js';
 import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
-import { outlineStroke, HV_INNER, HV_OUTER, HV_STEP } from './outline.js';
+import { outlineStroke, outlineBands, isLightTone, HV_INNER, HV_OUTER } from './outline.js';
+
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -4120,6 +4121,7 @@ export function createRenderer(
         if (!drawn) {
           // no icon for this weapon (or no drawable vertex) — today's
           // vector drawing (the orange origin dot), never an error.
+          hvDisc(a.x, a.y, 3, 0.8);
           ctx.fillStyle = originTone(0.8, side);
           ctx.beginPath();
           ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
@@ -4127,6 +4129,7 @@ export function createRenderer(
         }
       } else {
         // unpaired throw / unknown ticks: today's origin dot, no motion.
+        hvDisc(a.x, a.y, 3, 0.8);
         ctx.fillStyle = originTone(0.8, throwerSideAt(pl.from.steamId, pl.from.tick));
         ctx.beginPath();
         ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
@@ -4170,6 +4173,7 @@ export function createRenderer(
       const img = iconFor('Decoy Grenade');
       const drawn = img ? drawIcon(img, c.x, c.y, NADE_ICON_PX, team || originTone(0.85, p.side)) : false;
       if (!drawn) {
+        hvDisc(c.x, c.y, 3, 0.8);
         ctx.fillStyle = originTone(0.8, p.side);
         ctx.beginPath();
         ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
@@ -4178,7 +4182,7 @@ export function createRenderer(
       for (const s of p.shots || []) {
         const bloom = shotBloom(tick, s.tick, tr, NADE_ICON_PX / 2);
         if (!bloom) continue; // outside this sound's single cycle
-        hvRing(c.x, c.y, bloom.radius, 2.5 * (1 - bloom.k) + 1, bloom.alpha);
+        hvRing(c.x, c.y, bloom.radius, 2.5 * (1 - bloom.k) + 1, bloom.alpha, true);
         ctx.strokeStyle = '#ffffff';
         ctx.globalAlpha = bloom.alpha;
         ctx.lineWidth = 2.5 * (1 - bloom.k) + 1; // shrinks as it expands
@@ -4235,6 +4239,7 @@ export function createRenderer(
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
+        hvDisc(c.x, c.y, 7 * (1 - k) + 2, 0.6 * (1 - k));
         ctx.fillStyle = `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 7 * (1 - k) + 2, 0, Math.PI * 2);
@@ -4247,10 +4252,13 @@ export function createRenderer(
         hvRing(c.x, c.y, 4 + k * 26, 2.5 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * (1 - k)})`;
         ctx.lineWidth = 2.5 * (1 - k) + 1;
+        hvRing(c.x, c.y, 4 + k * 26, 2.5 * (1 - k) + 1, 1 - k, true);
+
 
         ctx.beginPath();
         ctx.arc(c.x, c.y, 4 + k * 26, 0, Math.PI * 2);
         ctx.stroke();
+        hvDisc(c.x, c.y, 6 * (1 - k) + 1.5, 0.7 * (1 - k), true);
         ctx.fillStyle = `rgba(255, 255, 255, ${0.7 * (1 - k)})`;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 6 * (1 - k) + 1.5, 0, Math.PI * 2);
@@ -4348,37 +4356,56 @@ export function createRenderer(
   // by 1 CSS px (white), built once per tinted silhouette (WeakMap on the cached canvas) and drawn
   // under the icon. Dilation stamps the silhouette on a ring of offsets, so the outline follows the
   // icon's own shape.
-  const hvIconCache = new WeakMap();
-  function hvIconOutline(img, size, cx, cy) {
+  const hvIconCache = new WeakMap(); // black silhouette canvas → { light: ring canvas, two: ring canvas }
+  function hvIconRing(black, white, light) {
+    const { inner, outer } = outlineBands(light);
+    const pad = Math.ceil(2 * outer * dpr);
+    const W = black.width + 2 * pad;
+    const H = black.height + 2 * pad;
+    let cv = null;
+    if (typeof document !== 'undefined' && document.createElement) cv = document.createElement('canvas');
+    else if (typeof OffscreenCanvas === 'function') cv = new OffscreenCanvas(W, H);
+    if (!cv) return null;
+    cv.width = W;
+    cv.height = H;
+    const c2 = cv.getContext('2d');
+    if (!c2) return null;
+    // Dilate the silhouette: a black band out to `outer`, a white band out to `inner` on top.
+    const stamp = (src, radius) => {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        c2.drawImage(src, pad + Math.round(radius * Math.cos(a)), pad + Math.round(radius * Math.sin(a)));
+      }
+      c2.drawImage(src, pad, pad);
+    };
+    stamp(black, outer * dpr);
+    if (inner > 0) stamp(white, inner * dpr);
+    // The ring is OUTSIDE the silhouette only: the icon's own shape (and its inner holes) is cut
+    // out, so the icon drawn on top is unchanged and nothing is filled inside it.
+    c2.globalCompositeOperation = 'destination-out';
+    c2.drawImage(black, pad, pad);
+    c2.globalCompositeOperation = 'source-over';
+    return { canvas: cv, pad };
+  }
+  // hvIconOutline — the high vis outline of an icon (the one rule in outline.js): the outer
+  // silhouette's edge gets a white band and a black band outside it; a light icon (light = true)
+  // gets the black band alone. Rings are cached per tinted silhouette (WeakMap on the cached canvas).
+  function hvIconOutline(img, size, cx, cy, light) {
     const black = tintedIcon(img, HV_OUTER, size);
-    const white = tintedIcon(img, HV_INNER, size);
-    if (!black || !white) return;
-    let ol = hvIconCache.get(black);
-    if (!ol || ol.white !== white) {
-      const pad = Math.ceil(2 * dpr);
-      const W = black.width + 2 * pad;
-      const H = black.height + 2 * pad;
-      let cv = null;
-      if (typeof document !== 'undefined' && document.createElement) cv = document.createElement('canvas');
-      else if (typeof OffscreenCanvas === 'function') cv = new OffscreenCanvas(W, H);
-      if (!cv) return;
-      cv.width = W;
-      cv.height = H;
-      const c2 = cv.getContext('2d');
-      if (!c2) return;
-      const stamp = (src, radius) => {
-        const n = 16;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          c2.drawImage(src, pad + Math.round(radius * Math.cos(a)), pad + Math.round(radius * Math.sin(a)));
-        }
-        c2.drawImage(src, pad, pad);
-      };
-      stamp(black, 2 * dpr);
-      stamp(white, 1 * dpr);
-      ol = { canvas: cv, pad, white };
-      hvIconCache.set(black, ol);
+    const white = light ? null : tintedIcon(img, HV_INNER, size);
+    if (!black || (!light && !white)) return;
+    let byKind = hvIconCache.get(black);
+    if (!byKind) {
+      byKind = {};
+      hvIconCache.set(black, byKind);
     }
+    const kind = light ? 'light' : 'two';
+    if (!byKind[kind] || byKind[kind].white !== white) {
+      const ring = hvIconRing(black, white, light);
+      if (!ring) return;
+      byKind[kind] = { ...ring, white };
+    }
+    const ol = byKind[kind];
     const w = black.width / dpr;
     const h = black.height / dpr;
     const padCss = ol.pad / dpr;
@@ -4386,7 +4413,7 @@ export function createRenderer(
   }
   function drawIcon(img, cx, cy, size, tint = null) {
     const w = size * iconAspect(img);
-    if (hvMode) hvIconOutline(img, size, cx, cy);
+    if (hvMode) hvIconOutline(img, size, cx, cy, tint == null || isLightTone(tint));
     else {
       const halo = tintedIcon(img, 'rgba(8, 10, 14, 0.85)', size);
       if (halo) ctx.drawImage(halo, cx - w / 2 - 1, cy - size / 2 - 1, w + 2, size + 2);
@@ -4409,7 +4436,8 @@ export function createRenderer(
     ctx.fillStyle = '#fbac18';
     ctx.font = 'bold 10px "Noto Sans Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('C4', c.x, c.y + 3);
+    if (hvMode) hvText('C4', c.x, c.y + 3);
+    else ctx.fillText('C4', c.x, c.y + 3);
   }
 
   // drawCarrierBadge — the carried-C4 marker on a player's DOT: the
@@ -4436,7 +4464,8 @@ export function createRenderer(
     ctx.fillStyle = '#fbac18';
     ctx.font = 'bold 8px "Noto Sans Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('C4', right - size / 2, top + 8);
+    if (hvMode) hvText('C4', right - size / 2, top + 8);
+    else ctx.fillText('C4', right - size / 2, top + 8);
   }
 
   // drawElevationIndicator — CS2's radar elevation marks (T / ⊥ — CS2.md
@@ -4480,7 +4509,7 @@ export function createRenderer(
       ctx.moveTo(cx - ELEV_IND_BAR_W / 2 - pad, barY);
       ctx.lineTo(cx + ELEV_IND_BAR_W / 2 + pad, barY);
     };
-    if (hvMode) hvOutline(() => markPath(0), ELEV_IND_BAR_T);
+    if (hvMode) hvOutline(() => markPath(0), ELEV_IND_BAR_T, isLightTone(ELEV_IND_TINT));
     else {
       ctx.strokeStyle = 'rgba(8, 10, 14, 0.85)'; // halo
       ctx.lineWidth = ELEV_IND_BAR_T + 2;
@@ -4659,24 +4688,28 @@ export function createRenderer(
         // text-fallback convention, kept NEUTRAL — never a side color).
         ctx.font = 'bold 8px "Noto Sans Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.shadowColor = 'rgba(0,0,0,0.9)';
-        ctx.shadowBlur = SHADOW_BLUR;
+        if (!hvMode) {
+          ctx.shadowColor = 'rgba(0,0,0,0.9)';
+          ctx.shadowBlur = SHADOW_BLUR;
+        }
         ctx.fillStyle = '#d7dde8';
-        ctx.fillText(String(row.weapon || '?'), c.x, c.y + 3);
+        if (hvMode) hvText(String(row.weapon || '?'), c.x, c.y + 3);
+        else ctx.fillText(String(row.weapon || '?'), c.x, c.y + 3);
         ctx.shadowBlur = 0;
         continue; // the ammo baseline would sit under text of unknown extent
       }
       if (cat === 'gun' && row.dropAmmo && Number.isFinite(row.dropAmmo.mag)) {
         ctx.font = '9px "Noto Sans Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.shadowColor = 'rgba(0,0,0,0.9)';
-        ctx.shadowBlur = SHADOW_BLUR;
+        if (!hvMode) {
+          ctx.shadowColor = 'rgba(0,0,0,0.9)';
+          ctx.shadowBlur = SHADOW_BLUR;
+        }
         ctx.fillStyle = '#d7dde8'; // neutral — ammo belongs to no side
-        ctx.fillText(
-          `${row.dropAmmo.mag}/${row.dropAmmo.reserve}`,
-          c.x,
-          c.y + size / 2 + DROP_AMMO_GAP + (elev ? DROP_AMMO_ELEV : 0),
-        );
+        const ammoText = `${row.dropAmmo.mag}/${row.dropAmmo.reserve}`;
+        const ammoY = c.y + size / 2 + DROP_AMMO_GAP + (elev ? DROP_AMMO_ELEV : 0);
+        if (hvMode) hvText(ammoText, c.x, ammoY);
+        else ctx.fillText(ammoText, c.x, ammoY);
         ctx.shadowBlur = 0;
       }
     }
@@ -4691,22 +4724,22 @@ export function createRenderer(
   // hvOutline — THE high vis outline call (replay/outline.js): the two-tone 1 px line around the
   // mark pathFn builds, drawn under the mark's fill or stroke. strokeWidth is the mark's own stroke
   // width (0 for a fill). A no-op with the mode off, so off issues exactly the calls it did before.
-  function hvOutline(pathFn, strokeWidth = 0) {
-    if (hvMode) outlineStroke(ctx, pathFn, strokeWidth);
+  function hvOutline(pathFn, strokeWidth = 0, light = false) {
+    if (hvMode) outlineStroke(ctx, pathFn, strokeWidth, light);
   }
   // hvRing / hvDisc — the same outline for a circle: a ring of stroke width w, or a filled disc.
-  function hvRing(x, y, r, w, a = 1) {
+  function hvRing(x, y, r, w, a = 1, light = false) {
     if (!hvMode) return;
     const pa = ctx.globalAlpha;
     ctx.globalAlpha = pa * a;
     hvOutline(() => {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-    }, w);
+    }, w, light);
     ctx.globalAlpha = pa;
   }
-  function hvDisc(x, y, r, a = 1) {
-    hvRing(x, y, r, 0, a);
+  function hvDisc(x, y, r, a = 1, light = false) {
+    hvRing(x, y, r, 0, a, light);
   }
   // hvKeepPath — for a path already built that the caller strokes again (a line set after its
   // build, a trail band): the outline strokes the current path, so this keeps it as it is.
@@ -4715,14 +4748,17 @@ export function createRenderer(
   // hvText — a glyph run's 1 px outline: the glyph edge stroked white (2 px wide, 1 px out) and
   // black (4 px wide, 2 px out), then the caller's fill on top. Replaces the shadow halo.
   function hvText(text, x, y) {
+    const { inner, outer } = outlineBands(isLightTone(ctx.fillStyle));
     ctx.shadowBlur = 0;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = HV_OUTER;
-    ctx.lineWidth = 4 * HV_STEP;
+    ctx.lineWidth = 2 * outer;
     ctx.strokeText(text, x, y);
-    ctx.strokeStyle = HV_INNER;
-    ctx.lineWidth = 2 * HV_STEP;
-    ctx.strokeText(text, x, y);
+    if (inner > 0) {
+      ctx.strokeStyle = HV_INNER;
+      ctx.lineWidth = 2 * inner;
+      ctx.strokeText(text, x, y);
+    }
     ctx.lineJoin = 'miter';
     ctx.fillText(text, x, y);
   }
@@ -5188,14 +5224,29 @@ export function createRenderer(
     const st = engine.state;
     const tick = st.tick;
     const tr = engine.tickRate;
-    // Carrier badges (the carried-C4 marker) are COLLECTED here and
-    // painted AFTER the whole slot loop — the two-pass rule (C2): a
-    // badge inside the loop sat under every dot drawn after its own
-    // slot, so a neighbour's dot/label could cover the objective
-    // marker. The pass paints them above EVERY dot, name label and ring
-    // of the frame. `c` is the shared worldToScreen scratch, so the
-    // badge records its own x/y copy.
     const badges = [];
+    // High vis: the outlines of every dot and view arrow go down first, before any fill, so a
+    // neighbour's fill sits over another dot's outline and the dots stay separate in a cluster.
+    if (hvMode) {
+      for (let slot = 0; slot < store.slots.length; slot++) {
+        if (slotPresence && !slotPresence(slot, tick)) continue;
+        engine.lerpAt(slot, tmp);
+        if (!tmp.alive) continue;
+        const c = worldToScreen(tmp.x, tmp.y, tmp.z, scr1);
+        if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
+        const r = dotRadiusAt(tmp.z);
+        const side = sideAtFrame(slot, st.frame);
+        const pts = chevronPath(c.x, c.y, (-tmp.yaw) * Math.PI / 180, r * 1.8, chevScratch);
+        hvOutline(() => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          ctx.lineTo(pts[1][0], pts[1][1]);
+          ctx.lineTo(pts[2][0], pts[2][1]);
+        }, 2.75);
+        hvOutline(() => bodyPath(c.x, c.y, r, side));
+      }
+    }
+
     for (let slot = 0; slot < store.slots.length; slot++) {
       // Marker presence — THE gate the cards render through (view push:
       // playerConnected → playercard.js presentAt): a slot outside its
@@ -5245,7 +5296,7 @@ export function createRenderer(
       if (voiceSpeaking && voiceSpeaking(slot, tick)) {
         const bloom = voiceBloom(tick, tr, r);
         if (bloom) {
-          hvRing(c.x, c.y, bloom.radius, 2.5 * (1 - bloom.k) + 1, bloom.alpha);
+          hvRing(c.x, c.y, bloom.radius, 2.5 * (1 - bloom.k) + 1, bloom.alpha, true);
           ctx.strokeStyle = '#ffffff';
           ctx.globalAlpha = bloom.alpha;
           ctx.lineWidth = 2.5 * (1 - bloom.k) + 1; // shrinks as it expands
@@ -5253,6 +5304,7 @@ export function createRenderer(
           ctx.beginPath();
           ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
           ctx.stroke();
+          hvDisc(c.x, c.y, 3 * (1 - bloom.k) + 1, 0.7 * (1 - bloom.k), true);
           ctx.fillStyle = '#ffffff';
           ctx.globalAlpha = 0.7 * (1 - bloom.k);
           ctx.beginPath();
@@ -5271,12 +5323,6 @@ export function createRenderer(
       // clearly visible without competing with the dot itself.
       const pts = chevronPath(c.x, c.y, angle, r * 1.8, chevScratch);
       ctx.globalAlpha = 0.9;
-      hvOutline(() => {
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        ctx.lineTo(pts[1][0], pts[1][1]);
-        ctx.lineTo(pts[2][0], pts[2][1]);
-      }, 2.75);
       ctx.lineWidth = 2.75;
       ctx.strokeStyle = color;
       ctx.beginPath();
@@ -5292,7 +5338,6 @@ export function createRenderer(
       // are MINIMAL: a 1 px stroke over a thin dark underlay so they
       // read on the dark radar and the light theme alike.
       const voice = voiceColors[slot] || null;
-      hvOutline(() => bodyPath(c.x, c.y, r, side));
       ctx.fillStyle = color;
       bodyPath(c.x, c.y, r, side);
       ctx.fill();
@@ -5336,6 +5381,7 @@ export function createRenderer(
         if (hit > 0) {
           const hr = r + 2.5 * hit;
           ctx.globalAlpha = 0.75 * hit;
+          hvDisc(c.x, c.y, hr, 1, true);
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
           ctx.arc(c.x, c.y, hr, 0, Math.PI * 2);
