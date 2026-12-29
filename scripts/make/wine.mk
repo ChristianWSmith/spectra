@@ -41,7 +41,7 @@ ifneq ($(filter linux-deps,$(MAKECMDGOALS)),)
 $(error WINE=1 refuses linux-deps: it installs the Linux GTK4/WebKitGTK packages with apt, nothing Wine can use; run it without WINE=1)
 endif
 # Goals that run under WINE=1 (the same list the Makefiles print when refusing).
-WINE_GOALS := build run dev test vet lint deadscan package artifact artifact-name \
+WINE_GOALS := build run dev test test-golden vet lint deadscan package artifact artifact-name \
   cs2find demosearch probe-run probe-export probe-matches clean deep-clean \
   test-full test-auto test-auto-fast test-select fmt deps bindings build-assets \
   frontend/dist wine-host-tools wine-prefix wine-start wine-webview2-install

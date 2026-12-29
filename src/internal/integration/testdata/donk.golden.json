@@ -36,12 +36,13 @@
     "round_end": 23,
     "round_start": 23,
     "start_failed": 4,
-    "weapon_drop": 273,
+    "weapon_drop": 392,
     "weapon_fire": 3880,
-    "weapon_pickup": 1405
+    "weapon_pickup": 1405,
+    "item_land": 1923
   },
-  "eventTotal": 8612,
-  "eventKindsDistinct": 22,
+  "eventTotal": 10654,
+  "eventKindsDistinct": 23,
   "genericDistinct": 43,
   "genericTotal": 20647,
   "chat": 33,
