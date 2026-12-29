@@ -173,7 +173,6 @@ const panelOut = svelteCompile(
     ["import { isExportDestination } from '../replay/exportSettings.js';", `import { isExportDestination } from '${abs('src/lib/replay/exportSettings.js')}';`],
     ["} from '../replay/exportprogress.js';", `} from '${abs('src/lib/replay/exportprogress.js')}';`],
     ["import * as S from '../strings/index.js';", `import * as S from '${abs('src/lib/strings/index.js')}';`],
-    ["import ConfirmDialog from './ConfirmDialog.svelte';", `import ConfirmDialog from '${fileUrl(confirmOut)}';`],
   ]),
   'ExportProgress.svelte',
   join(dir, 'export-progress-bundle.js'),
@@ -228,6 +227,12 @@ const storeStatus = () => {
   jobs.exportJob.subscribe((x) => (v = x))();
   return v.status;
 };
+const questionShown = () => document.querySelector('section.export-job .export-job-ask') !== null;
+const questionButtons = () => $('section.export-job .export-job-ask button');
+const keepQuestion = () => click(questionButtons()[0]);
+const cancelQuestion = () => click(questionButtons()[1]);
+const escapeQuestion = () =>
+  document.querySelector('.export-job-ask').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 const flush = async () => {
   await sleep();
   await sleep();
@@ -301,19 +306,18 @@ check('no button while queued', buttons().length === 0);
 
 // ---------------------------------------------------------------------------
 console.log('5c. a close before the render starts (saving) asks first too');
-globalThis.__asks.length = 0;
-globalThis.__answer = false;
 setStore({ status: 'saving', jobId: 'j-s', dest: '/x.mp4', settings: { resolution: 'fhd', fps: 60 } });
 await flush();
 closeRequest('export');
 await flush();
-check('a close while saving is asked', globalThis.__asks.length === 1, String(globalThis.__asks.length));
-check('Keep while saving leaves the job in place', storeStatus() === 'saving', storeStatus());
+check('a close while saving is asked in the panel', questionShown(), text());
+keepQuestion();
+await flush();
+check('Keep while saving leaves the job in place', storeStatus() === 'saving' && !questionShown(), storeStatus());
 
 // ---------------------------------------------------------------------------
 console.log('6. closing the window during a job asks first; Keep leaves it open; Confirm cancels it');
 const { startVideoExportJob } = jobs;
-globalThis.__asks.length = 0;
 const { promise } = startVideoExportJob({
   transport: { finish: async () => ({}) },
   chooseDest: async () => '/home/user/Videos/match.mp4',
@@ -327,18 +331,28 @@ run.opts.onProgress({ frame: 30, frameCount: 100 });
 await flush();
 check('a rendering job shows the rendering panel', text().includes('/home/user/Videos/match.mp4'), text());
 
-globalThis.__answer = false;
 const closesAtAsk = svc.bridge.closes;
 closeRequest('export');
 await flush();
-check('the close during a job is asked', globalThis.__asks.length === 1, String(globalThis.__asks.length));
-check('the question names the cancel (not a plain close)', globalThis.__asks[0]?.confirmLabel === S.exitConfirm);
-check('the export window asks the compact, shorter question', globalThis.__asks[0]?.compact === true && globalThis.__asks[0]?.message === S.exitExportMessage, JSON.stringify(globalThis.__asks[0]));
-check('Keep leaves the export running', run.aborts === 0 && storeStatus() === 'rendering', storeStatus());
+check('the close during a job is asked in the panel', questionShown(), text());
+check('the question names the cancel (not a plain close)', questionButtons()[1]?.textContent.trim() === S.exitConfirm);
+check('the question text is the export message', text().includes(S.exitExportMessage));
+check('the question is inside the panel the export window shows', !!document.querySelector('section.export-job .export-job-ask'));
+check('the question has focus on Keep', document.activeElement === questionButtons()[0]);
+check('a second close while asked does not stack a second question', (closeRequest('export'), await flush(), questionShown() && document.querySelectorAll('.export-job-ask').length === 1));
+check('Escape keeps exporting', (escapeQuestion(), await flush(), !questionShown()) && run.aborts === 0 && storeStatus() === 'rendering', storeStatus());
 check('Keep leaves the window open', svc.bridge.closes === closesAtAsk);
 
-globalThis.__answer = true;
 closeRequest('export');
+await flush();
+check('Enter on the focused Keep keeps exporting', questionShown());
+keepQuestion();
+await flush();
+check('Keep leaves the export running', run.aborts === 0 && storeStatus() === 'rendering', storeStatus());
+
+closeRequest('export');
+await flush();
+cancelQuestion();
 await flush();
 check('Confirm cancels the export through the job', run.aborts === 1 && storeStatus() === 'cancelling', `${run.aborts} ${storeStatus()}`);
 run.resolve({ state: 'cancelled' });
@@ -348,9 +362,10 @@ check('Confirm closes the export window after the cancel', svc.bridge.closes > c
 
 // A request for the main window is not this panel's concern.
 const asksBeforeMain = globalThis.__asks.length;
+const questionsBeforeMain = document.querySelectorAll('.export-job-ask').length;
 closeRequest('main');
 await flush();
-check('a main-window request is ignored by the export panel', globalThis.__asks.length === asksBeforeMain);
+check('a main-window request is ignored by the export panel', document.querySelectorAll('.export-job-ask').length === questionsBeforeMain && globalThis.__asks.length === asksBeforeMain);
 
 // ---------------------------------------------------------------------------
 console.log('7. the main window shows no export progress and holds its close while a job runs');

@@ -12,9 +12,12 @@ import {
   paintCardColumns,
   cardTokens,
   mixHex,
+  fitUtilRow,
+  wrapUtilLines,
   EXPORT_CARD_COLUMN_INSET,
   CARD_COLUMN_WIDTH,
 } from './exportCards.js';
+import { moneyText } from './playercard.js';
 import { deadOverlayRect } from './cardmodel.js';
 
 const PLAYERS = [
@@ -436,4 +439,113 @@ test('the team name follows the hidden-team rule: hidden red, shown in its side 
   assert.equal(firstNameFill(null), TOKENS.teamA, 'no team hidden: the team identity colour, as before');
   assert.equal(firstNameFill('hidden'), '#DF1C1B', 'the hidden team is red');
   assert.equal(firstNameFill('shown'), TOKENS.ct, 'the shown team takes the side colour of the side it is on (this layout column is on CT)');
+});
+
+// --- The utility row: drawn widths, the live wrap, and no overlap with the money ----
+
+test('wrapUtilLines puts items on a line while they fit and wraps the rest, as the live .pc-util does', () => {
+  assert.deepEqual(wrapUtilLines([15, 15, 15], 40, 5), [[0, 1], [2]]);
+  assert.deepEqual(wrapUtilLines([15, 15, 15], 100, 5), [[0, 1, 2]]);
+});
+
+test('fitUtilRow keeps full size and gap when the row fits on one line', () => {
+  const plan = fitUtilRow(() => [15, 15, 15], 100);
+  assert.equal(plan.fits, true);
+  assert.equal(plan.scale, 1);
+  assert.equal(plan.gap, 5);
+  assert.equal(plan.lines.length, 1);
+});
+
+test('fitUtilRow gives the gap way before the icons: a tighter gap that holds two lines wins', () => {
+  const plan = fitUtilRow(() => [15, 15, 15, 15], 32);
+  assert.equal(plan.fits, true);
+  assert.equal(plan.scale, 1);
+  assert.equal(plan.gap, 2);
+  assert.deepEqual(plan.lines, [[0, 1], [2, 3]]);
+});
+
+test('fitUtilRow shrinks the icons only after every gap has been tried at full size', () => {
+  // At full size no gap holds two per line (15+15 > 20). At 0.9 none does either, and
+  // at 0.6 (9 px icons) the first gap that holds two per line is 2 px.
+  const plan = fitUtilRow((scale) => [15 * scale, 15 * scale, 15 * scale, 15 * scale], 20);
+  assert.equal(plan.fits, true);
+  assert.equal(plan.scale, 0.6);
+  assert.equal(plan.gap, 2);
+});
+
+test('fitUtilRow reports a row that cannot fit, so the painter clips it at the money', () => {
+  assert.equal(fitUtilRow(() => [100], 20).fits, false);
+});
+
+// A recording context: every drawImage and fillText with its x, and the text align.
+function placedContext() {
+  const { c } = recordingContext();
+  const placed = [];
+  c.rect = () => {};
+  c.clip = () => {};
+  c.drawImage = (img, x, y, w) => placed.push({ kind: 'img', img, x, w });
+  c.fillText = (text, x) => placed.push({ kind: 'text', text: String(text), x });
+  return { c, placed };
+}
+const picture = (w, h) => ({ naturalWidth: w, naturalHeight: h, complete: true });
+
+test('a utility with a count draws its icon and then the count, which the text fallback keeps too', () => {
+  const smoke = picture(30, 30);
+  const icons = new Map([['Smoke Grenade', smoke]]);
+  const { c, placed } = placedContext();
+  paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 800, inventory: ['Smoke Grenade', 'Smoke Grenade'] }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const img = placed.find((p) => p.kind === 'img' && p.img === smoke);
+  const count = placed.find((p) => p.kind === 'text' && p.text === '\u00d72');
+  assert.ok(img, 'the grenade icon is drawn');
+  assert.ok(count, 'the x2 count is drawn with the icon');
+  assert.equal(img.w, 15, 'a utility icon is a 15 px box, whatever its aspect');
+  assert.ok(Math.abs(count.x - (img.x + 15 + 1)) < 0.001, 'the count sits one px after the icon');
+});
+
+test('the drawn width of a utility item is its icon box, so the next item advances by the drawn width, not the text width', () => {
+  const flash = picture(30, 30);
+  const smoke = picture(30, 30);
+  const icons = new Map([['Flashbang', flash], ['Smoke Grenade', smoke]]);
+  const { c, placed } = placedContext();
+  paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 0, inventory: ['Flashbang', 'Smoke Grenade'] }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const f = placed.find((p) => p.kind === 'img' && p.img === flash);
+  const s = placed.find((p) => p.kind === 'img' && p.img === smoke);
+  assert.ok(f && s, 'both grenades are drawn');
+  assert.ok(Math.abs(s.x - f.x - (15 + 5)) < 0.001, 'the next grenade is 5 px after the first 15 px icon, not its text width');
+});
+
+test('a full buy (five grenades, C4, kit, $16000) never draws over the money', () => {
+  const pictures = new Map();
+  const names = ['Smoke Grenade', 'HE Grenade', 'Flashbang', 'Incendiary Grenade', 'Decoy Grenade'];
+  for (const n of names) pictures.set(n, picture(40, 20));
+  pictures.set('C4', picture(20, 20));
+  pictures.set('Defuse Kit', picture(20, 20));
+  const money = moneyText({ money: 16000 });
+  const inventory = [...names, 'C4'];
+  const state = { hp: 100, armor: 100, helmet: true, weapon: 'AK-47', money: 16000, inventory };
+  const card = { ...oneCardLayout(state, pictures).left.cards[0], kit: true };
+  const layout = { left: { teamName: 'Alpha', finalSide: 'ct', side: 'ct', cards: [card] }, right: { teamName: '', finalSide: '', side: '', cards: [] } };
+  const { c, placed } = placedContext();
+  paintCardColumns(c, layout, { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const moneyDraw = placed.find((p) => p.kind === 'text' && p.text === money);
+  assert.ok(moneyDraw, 'the money is drawn');
+  // The money cell is 7 "0" glyphs wide (6 px each in the fake), then the 6 px econ gap.
+  const utilLeft = moneyDraw.x + 7 * 6 + 6;
+  const econ = placed.filter((p) => p !== moneyDraw && p.kind === 'img' && p.img !== undefined && [...pictures.values()].includes(p.img) && p.img !== undefined);
+  const utilOnly = econ.filter((p) => names.some((n) => pictures.get(n) === p.img));
+  for (const p of utilOnly) assert.ok(p.x >= utilLeft - 0.001, `a utility picture at ${p.x} starts before ${utilLeft}`);
+  assert.ok(utilOnly.length >= 5, 'every grenade is drawn, in one or two lines');
+});
+
+test('a name-only utility that is too long for the row ends with an ellipsis, never cut at its start', () => {
+  const { c, placed } = placedContext();
+  // Wider glyphs than the default fake, so the names cannot fit two lines.
+  c.measureText = (t) => ({ width: String(t).length * 12 });
+  const icons = new Map();
+  const long = 'Incendiary Grenade';
+  const inv = [long, 'Decoy Grenade', 'HE Grenade', 'Smoke Grenade', 'Flashbang', 'C4'];
+  paintCardColumns(c, oneCardLayout({ hp: 100, armor: 0, helmet: false, weapon: null, money: 16000, inventory: inv }, icons), { cssW: 1920, cssH: 1080 }, TOKENS, { dpr: 1 });
+  const texts = placed.filter((p) => p.kind === 'text').map((p) => p.text);
+  assert.ok(!texts.includes(long), 'the full name does not fit the row, so it is shortened');
+  assert.ok(texts.some((t) => t.endsWith('…') && t.startsWith('Ince')), `a shortened name ends with an ellipsis: ${texts.join(' | ')}`);
 });

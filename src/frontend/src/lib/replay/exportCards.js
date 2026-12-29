@@ -51,6 +51,13 @@ const WEAPON_H = CARD_FONT * 1.5; // .pc-weapon-row
 const ECON_H = 2 * 15 + 2; // .pc-econ: calc(2 * 15px + 2px)
 const STATS_H = CARD_FONT * 0.86 * 1.4; // .pc-stats: 1.4em of its own 0.86em font
 const ICON_PX = 15; // .pc-ico
+const MONEY_CH = 7; // .pc-money min-width: 7ch (the account ceiling, no reflow)
+const ECON_GAP = 6; // .pc-econ gap
+const C4_CELL_W = 18; // the C4 badge cell (fixed, as the live card's cell)
+const KIT_CELL_W = 22; // the defuse kit badge cell
+const UTIL_COUNT_GAP = 1; // .pc-nade gap before the count
+const UTIL_COUNT_SCALE = 0.72; // .pc-count font-size in em of the card font
+const UTIL_LINE_GAP = 2; // .pc-util row gap
 const BAR_H = 5;
 const DEAD_OPACITY = 0.55; // .pc-dead
 const RING_INNER = 2; // .pc-card.pc-color box-shadow spreads
@@ -487,37 +494,71 @@ function paintCard(c, p, r, side, tokens, opts) {
     wx += drawIconOrText(c, held, p.icons, held, wx, rowY(y, WEAPON_H), tokens, body, { fallbackSize: 0.82, lineSized: true }) + 4;
   }
 
-  // Econ row: money, utility, C4 and kit badges.
+  // Econ row: money, then the utility (wrapped like the live .pc-util), then the
+  // C4 and kit cells at the right edge: the live order and gaps (.pc-econ gap 6px).
+  // The utility never reaches the money: its left bound is the money cell's right
+  // edge plus the gap, and when the row is too full the gaps give way first, then
+  // the icons shrink, and the last resort clips at that bound.
   y += WEAPON_H + ROW_GAP;
+  const rowMid = rowY(y, ECON_H);
   const money = moneyText(state);
   c.font = font(600, CARD_FONT);
   c.textAlign = 'left';
   c.fillStyle = tokens.text;
-  c.fillText(money, x0, rowY(y, ECON_H));
-  let ux = right;
-  const util = utilityOf(state ? state.inventory : null);
-  const utilItems = util == null ? [{ text: DASH, muted: true }] : util.length === 0 ? [{ text: DASH, muted: true }] : util.map((u) => ({ text: u.count > 1 ? `${u.name} ×${u.count}` : u.name, icon: u.name }));
-  c.textAlign = 'right';
-  for (let i = utilItems.length - 1; i >= 0; i--) {
-    const it = utilItems[i];
-    c.fillStyle = it.muted ? tokens.muted : tokens.text;
-    c.font = font(600, CARD_FONT * 0.82);
-    const w = c.measureText(it.text).width;
-    ux -= w;
-    c.textAlign = 'left';
-    drawIconOrText(c, it.icon || null, p.icons, it.text, ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
-    c.textAlign = 'right';
-    ux -= 5;
+  c.fillText(money, x0, rowMid);
+  const moneyCellW = Math.max(c.measureText(money).width, c.measureText('0').width * MONEY_CH);
+  const utilLeft = x0 + moneyCellW + ECON_GAP;
+  let edge = right;
+  let kitX = null;
+  let c4X = null;
+  if (p.kit === true) {
+    kitX = edge - KIT_CELL_W;
+    edge = kitX - ECON_GAP;
   }
   if (carriesC4(state ? state.inventory : null)) {
-    ux -= 18;
-    c.textAlign = 'left';
-    drawIconOrText(c, 'C4', p.icons, 'C4', ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
+    c4X = edge - C4_CELL_W;
+    edge = c4X - ECON_GAP;
   }
-  if (p.kit === true) {
-    ux -= 22;
+  const utilRight = edge;
+  const util = utilityOf(state ? state.inventory : null);
+  let utilItems = util == null || util.length === 0 ? [{ text: DASH, muted: true }] : util.map((u) => ({ text: u.name, icon: u.name, count: u.count }));
+  const utilMaxW = utilRight - utilLeft;
+  const widthsOf = (items) => (scale) => items.map((it) => utilItemWidth(c, it, p.icons, tokens, scale));
+  let plan = fitUtilRow(widthsOf(utilItems), utilMaxW);
+  if (!plan.fits) {
+    // Too full even with the gaps and icons at their least: the name-only items
+    // (no picture) end with an ellipsis, so the cut is at the end, never the start.
+    c.font = `600 ${CARD_FONT * 0.82}px ${tokens.font}`;
+    utilItems = utilItems.map((it) => (it.icon && iconFor(it.icon, p.icons) ? it : { ...it, text: fitText(c, it.text, utilMaxW) }));
+    plan = fitUtilRow(widthsOf(utilItems), utilMaxW);
+  }
+  const boxH = ICON_PX * plan.scale;
+  const blockH = plan.lines.length * boxH + (plan.lines.length - 1) * UTIL_LINE_GAP;
+  let lineTop = rowMid - blockH / 2;
+  c.save();
+  if (!plan.fits) {
+    c.beginPath();
+    c.rect(utilLeft, rowMid - ECON_H / 2, utilRight - utilLeft, ECON_H);
+    c.clip();
+  }
+  plan.lines.forEach((line) => {
+    const widths = line.map((i) => plan.widths[i]);
+    let x = utilRight - (widths.reduce((a, w) => a + w, 0) + plan.gap * (line.length - 1));
+    const mid = lineTop + boxH / 2;
+    line.forEach((i, k) => {
+      drawUtilItem(c, utilItems[i], p.icons, tokens, body, x, mid, plan.scale);
+      x += widths[k] + plan.gap;
+    });
+    lineTop += boxH + UTIL_LINE_GAP;
+  });
+  c.restore();
+  if (c4X != null) {
     c.textAlign = 'left';
-    drawIconOrText(c, 'Defuse Kit', p.icons, S.common.playerCardKitLabel, ux, rowY(y, ECON_H), tokens, body, { fallbackSize: 0.82 });
+    drawIconOrText(c, 'C4', p.icons, 'C4', c4X, rowMid, tokens, body, { fallbackSize: 0.82 });
+  }
+  if (kitX != null) {
+    c.textAlign = 'left';
+    drawIconOrText(c, 'Defuse Kit', p.icons, S.common.playerCardKitLabel, kitX, rowMid, tokens, body, { fallbackSize: 0.82 });
   }
 
   // Stats row.
@@ -544,26 +585,107 @@ function iconFor(name, icons) {
   if (!img || img.complete === false || img.naturalWidth === 0) return null;
   return img;
 }
-function iconOrTextWidth(c, name, icons, text, tokens) {
-  if (iconFor(name, icons)) return ICON_PX;
-  c.font = `600 ${CARD_FONT * 0.82}px ${tokens.font}`;
+// The drawn box of a picture, the ONE rule for layout and paint alike. A firearm or
+// a held item (opts.lineSized) keeps its aspect at 1.5em, the line's subject. A badge
+// is a square box (opts.box, default 15 px: .pc-ico) with the picture contained in it,
+// so the layout width is the box width whatever the picture's aspect.
+function iconBox(img, opts = {}) {
+  if (opts.lineSized) {
+    const h = CARD_FONT * 1.5;
+    const w = img.naturalWidth && img.naturalHeight ? (h * img.naturalWidth) / img.naturalHeight : h;
+    return { w: w || h, h, contained: false };
+  }
+  const box = opts.box ?? ICON_PX;
+  return { w: box, h: box, contained: true };
+}
+function drawPicture(c, img, x, midY, opts) {
+  const box = iconBox(img, opts);
+  if (!box.contained) {
+    c.drawImage(img, x, midY - box.h / 2, box.w, box.h);
+    return box.w;
+  }
+  const ar = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+  const dw = ar >= 1 ? box.w : box.w * ar;
+  const dh = ar >= 1 ? box.w / ar : box.w;
+  c.drawImage(img, x + (box.w - dw) / 2, midY - dh / 2, dw, dh);
+  return box.w;
+}
+function iconOrTextWidth(c, name, icons, text, tokens, opts = {}) {
+  const img = name ? iconFor(name, icons) : null;
+  if (img) return iconBox(img, opts).w;
+  c.font = `600 ${CARD_FONT * (opts.fallbackSize || 1)}px ${tokens.font}`;
   return c.measureText(text || '').width;
 }
-// drawIconOrText(...) → drawn width. An image is drawn at its icon size; with
-// no image the canonical text is drawn (the mandatory fallback).
+// drawIconOrText(...) → drawn width. An image is drawn at its box; with no image the
+// canonical text is drawn (the mandatory fallback).
 function drawIconOrText(c, name, icons, text, x, midY, tokens, body, opts = {}) {
   const img = name ? iconFor(name, icons) : null;
-  if (img) {
-    // A held item or a firearm is the line's subject: it fills the weapon line
-    // (the 1.5em height), every badge keeps the 15px square.
-    const h = opts.lineSized ? CARD_FONT * 1.5 : ICON_PX;
-    const w = (img.naturalWidth && img.naturalHeight ? (h * img.naturalWidth) / img.naturalHeight : h) || h;
-    c.drawImage(img, x, midY - h / 2, w, h);
-    return w;
-  }
+  if (img) return drawPicture(c, img, x, midY, opts);
   if (!text) return 0;
   c.font = `600 ${CARD_FONT * (opts.fallbackSize || 1)}px ${tokens.font}`;
   c.fillStyle = tokens.text;
   c.fillText(text, x, midY);
   return c.measureText(text).width;
+}
+
+// One utility entry: its picture (or its name when there is none) and the count
+// badge after it. The count is shown with an icon too, as the live card's .pc-count.
+function utilItemWidth(c, it, icons, tokens, scale) {
+  const w = it.icon ? iconOrTextWidth(c, it.icon, icons, it.text, tokens, { box: ICON_PX * scale, fallbackSize: 0.82 }) : iconOrTextWidth(c, null, icons, it.text, tokens, { fallbackSize: 0.82 });
+  if (!(it.count > 1)) return w;
+  c.font = `600 ${CARD_FONT * UTIL_COUNT_SCALE}px ${tokens.font}`;
+  return w + UTIL_COUNT_GAP + c.measureText(utilCountText(it)).width;
+}
+function utilCountText(it) {
+  return `\u00d7${it.count}`;
+}
+function drawUtilItem(c, it, icons, tokens, body, x, midY, scale) {
+  c.textAlign = 'left';
+  c.fillStyle = it.muted ? tokens.muted : tokens.text;
+  const w = drawIconOrText(c, it.icon || null, icons, it.text, x, midY, tokens, body, { box: ICON_PX * scale, fallbackSize: 0.82 });
+  if (!(it.count > 1)) return w;
+  c.font = `600 ${CARD_FONT * UTIL_COUNT_SCALE}px ${tokens.font}`;
+  c.fillStyle = tokens.muted;
+  c.fillText(utilCountText(it), x + w + UTIL_COUNT_GAP, midY);
+  return w;
+}
+
+// The util's wrap, as the live .pc-util lays it out: items in a row with `gap`
+// between them, a new line when the next item does not fit, lines right-aligned.
+export function wrapUtilLines(widths, maxW, gap) {
+  const lines = [];
+  let cur = [];
+  let curW = 0;
+  widths.forEach((w, i) => {
+    const next = cur.length ? curW + gap + w : w;
+    if (cur.length && next > maxW) {
+      lines.push(cur);
+      cur = [i];
+      curW = w;
+    } else {
+      cur.push(i);
+      curW = next;
+    }
+  });
+  if (cur.length) lines.push(cur);
+  return lines;
+}
+// fitUtilRow(widthsAt, maxW): the first plan that keeps the util within two lines
+// (the .pc-econ height) and within maxW. widthsAt(scale) gives the item widths at an
+// icon scale. Order of give-way: the gap shrinks first (5, 2, 0 px), then the icons
+// (scale 1 down to 0.6). When nothing fits, the last plan comes back with fits false.
+export const UTIL_GAPS = [5, 2, 0];
+export const UTIL_SCALES = [1, 0.9, 0.8, 0.7, 0.6];
+export function fitUtilRow(widthsAt, maxW, maxLines = 2) {
+  let last = null;
+  for (const scale of UTIL_SCALES) {
+    const widths = widthsAt(scale);
+    for (const gap of UTIL_GAPS) {
+      const lines = wrapUtilLines(widths, maxW, gap);
+      last = { scale, gap, lines, widths, fits: false };
+      const fits = lines.length <= maxLines && lines.every((l) => l.reduce((a, i) => a + widths[i], 0) + gap * (l.length - 1) <= maxW);
+      if (fits) return { ...last, fits: true };
+    }
+  }
+  return last;
 }

@@ -7,6 +7,10 @@ import {
   validateExportSettings,
   serializeExportSettings,
   parseExportSettings,
+  rememberedExportSettings,
+  decodeRememberedExportSettings,
+  applyRememberedExportSettings,
+  EXPORT_REMEMBERED_FIELDS,
   hiddenTeamOf,
   setHiddenTeam,
   exportPixelSize,
@@ -571,4 +575,59 @@ test('the render resolution: fhd is the default, the three steps from fhd up; un
   assert.equal(mapDetailAllowed('fhd', 1.4), false, 'fhd on a 1.40 radar is equal');
   assert.equal(mapDetailAllowed('sd', undefined), true, 'a read without the radar detail is allowed');
   assert.equal(mapDetailAllowed('sd', 0), true, 'a zero radar detail is unknown and allowed');
+});
+
+// --- The remembered export choices (replay.export_settings) ------------------------
+
+test('the remembered part is the export-only choices and nothing tied to a match, team or player', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS, players: [{ steamId: '7656' }] });
+  const r = rememberedExportSettings(s);
+  assert.deepEqual(Object.keys(r).sort(), [...EXPORT_REMEMBERED_FIELDS].sort());
+  for (const k of ['interval', 'visibility', 'voice']) assert.ok(!(k in r), k);
+  for (const k of ['volume', 'muted', 'skipFreeze', 'spatialAudio']) assert.ok(k in r, k);
+});
+
+test('a remembered choice survives the round trip through the stored text', () => {
+  const s = defaultExportSettings({ rounds: ROUNDS });
+  s.resolution = 'qhd';
+  s.fps = 90;
+  s.bitrate = 'high';
+  s.overlays.trails = false;
+  s.speed = 2;
+  s.skipFreeze = true;
+  s.spatialAudio = 'off';
+  s.volume.voice = 0.3;
+  s.muted.guns = true;
+  const text = JSON.stringify(rememberedExportSettings(s));
+  const next = applyRememberedExportSettings(decodeRememberedExportSettings(text), defaultExportSettings({ rounds: ROUNDS }));
+  assert.equal(next.resolution, 'qhd');
+  assert.equal(next.fps, 90);
+  assert.equal(next.bitrate, 'high');
+  assert.equal(next.overlays.trails, false);
+  assert.equal(next.speed, 2);
+  assert.equal(next.skipFreeze, true);
+  assert.equal(next.spatialAudio, 'off');
+  assert.equal(next.volume.voice, 0.3);
+  assert.equal(next.muted.guns, true);
+});
+
+test('an open applies the remembered choices but keeps this match’s range, team and voice from the defaults', () => {
+  const defaults = defaultExportSettings({ rounds: ROUNDS, players: [{ steamId: '7656' }] });
+  const raw = { resolution: 'qhd', interval: { startRound: 1, endRound: 1 }, visibility: { teams: { ct: false, t: true } }, voice: { teams: { ct: { level: 0, muted: true } } } };
+  const next = applyRememberedExportSettings(raw, defaults);
+  assert.equal(next.resolution, 'qhd');
+  assert.deepEqual(next.interval, defaults.interval);
+  assert.deepEqual(next.visibility, defaults.visibility);
+  assert.deepEqual(next.voice, defaults.voice);
+});
+
+test('an absent, broken or invalid stored value gives the defaults, and a bad field does not spoil the others', () => {
+  const defaults = defaultExportSettings({ rounds: ROUNDS });
+  assert.equal(decodeRememberedExportSettings(null), null);
+  assert.equal(decodeRememberedExportSettings('{not json'), null);
+  assert.equal(decodeRememberedExportSettings('[1]'), null);
+  assert.deepEqual(applyRememberedExportSettings(null, defaults).resolution, defaults.resolution);
+  const next = applyRememberedExportSettings({ resolution: 'nope', fps: 90 }, defaults);
+  assert.equal(next.resolution, defaults.resolution);
+  assert.equal(next.fps, 90);
 });
