@@ -235,6 +235,21 @@ var soundTable = map[string][]string{
 	// cadence (sfx.js c4BeepRate / c4BeepTicks).
 	"C4 beep A": {"sounds/weapons/c4/c4_beep2.vsnd_c"},
 	"C4 beep B": {"sounds/weapons/c4/c4_beep3.vsnd_c"},
+	// The planted C4's ENDING sounds (owner, 2026-12-28): the high
+	// rising whine that leads into the beeps, and the rapid beeps the
+	// game plays as the fuse runs out. One soundevent each, one
+	// single-file group each (distinct moments, never variants):
+	// C4.ExplodeTriggerTrip → sounds/items/nvg_on.vsnd_c (1.76 s rising
+	// whine, event volume 1.0) and C4.ExplodeWarning →
+	// sounds/ui/arm_bomb.vsnd_c (1.24 s, 12 fast beeps in the first
+	// 1.03 s, event volume 0.8). THEIR PLACEMENT IS NOT FROM THE GAME:
+	// the warning is placed 1.0 s before the blast (the 40 s timer's
+	// zero; the blast lands 1 s after it, measured in every golden
+	// demo) by inference from its length, and the whine 2.0 s before
+	// the blast from the owner's description. The two leads are
+	// sfx.js's C4_WHINE_LEAD_S / C4_WARN_LEAD_S.
+	"C4 explode whine":   {"sounds/items/nvg_on.vsnd_c"},
+	"C4 explode warning": {"sounds/ui/arm_bomb.vsnd_c"},
 	// The plant/defuse CUE groups — ONE file per cue, because these are
 	// four DISTINCT moments, not variants of one (the manifest's
 	// pickVariant picks randomly WITHIN a group — a shared key would let

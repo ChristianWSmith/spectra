@@ -136,6 +136,7 @@ import { createResumeRetry } from './audioresume.js';
 import { frameProbe, probeTimed } from './frameprobe.js';
 import { loadSoundManifest } from './soundmanifest.js';
 import { soundBank, manifestSoundUrls } from './soundbank.js';
+import { soundHeard } from './soundpulse.js';
 import {
   SPATIAL_CONSTANTS,
   SPATIAL_MODE,
@@ -249,6 +250,33 @@ export const BOMB_SONG_GROUP = 'bomb ten seconds';
 export const BOMB_SONG_FALLBACK_S = 12;
 export const BOMB_SONG_GAIN = 0.5;
 
+// The planted C4's ENDING sounds (owner, 2026-12-28): the rising whine
+// (C4.ExplodeTriggerTrip, sounds/items/nvg_on, 1.76 s, event volume 1.0)
+// that leads into the rapid beeps (C4.ExplodeWarning, sounds/ui/arm_bomb,
+// 1.24 s, 12 fast beeps in the first 1.03 s, event volume 0.8). The game
+// client plays both; demos carry neither. PLACEMENT IS NOT FROM THE GAME:
+// the warning's beeps start C4_WARN_LEAD_S before the blast, which is the
+// 40 s timer's zero (the blast lands 1 s after it in every golden demo,
+// so the lead is inferred from the file's length, not measured), and the
+// whine starts C4_WHINE_LEAD_S before the blast (2.0 s, from the owner's
+// description of the sound leading into the beeps). Both leads are
+// measured back from the blast tick (the bomb_explode row, else the timer).
+// Each cue is ONE file on the C4 bus, positioned at the bomb like the
+// beeps; the event volumes are the internal gains (the beeps are the
+// reference at 1.0). Missing files: silence.
+export const C4_WHINE_LEAD_S = 2.0;
+export const C4_WARN_LEAD_S = 1.0;
+export const C4_WHINE_GROUP = 'C4 explode whine';
+export const C4_WARN_GROUP = 'C4 explode warning';
+export const C4_WHINE_LEVEL = 1.0;
+export const C4_WARN_LEVEL = 0.8;
+// The two ending cues, in play order — the live scheduler and the offline
+// mixer both read this list, so the pair cannot drift apart.
+export const C4_ENDING_SLOTS = Object.freeze([
+  Object.freeze({ key: 'whine', group: C4_WHINE_GROUP, lead: C4_WHINE_LEAD_S, level: C4_WHINE_LEVEL }),
+  Object.freeze({ key: 'warn', group: C4_WARN_GROUP, lead: C4_WARN_LEAD_S, level: C4_WARN_LEVEL }),
+]);
+
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
 // detonation sound: every bucket landmarks.js DETONATION_BUCKETS can
 // produce. It used to exclude 'decoy' (CS2 ships no decoy detonation
@@ -352,7 +380,31 @@ export function cuePosOf(row) {
 function withPos(cue, row) {
   const p = cuePosOf(row);
   if (p) cue.pos = p;
+  // The maker (grenade rows carry the thrower as their attacker): the sound
+  // pulse reads it. Absent on the world's own cues (the bomb).
+  if (row && row.steamId) cue.steamId = String(row.steamId);
   return cue;
+}
+
+// makerCues — the cues with a maker behind them, in tick order. A player
+// maker: the footstep and landing rows (steamId), the grenade detonation and
+// throw cues that carry their thrower's steamId. A TEAM maker: the plant
+// sounds (C4 plant start, made by T) and the defuse sounds (C4 defuse start
+// and complete, made by CT), each at the bomb's position (maker 'T' | 'CT').
+// The bomb's own sounds (beeps, whine, warning, blast) are not in any of
+// these lists, so they never pulse. The sound pulse reads this one list live
+// and in the export, so the two cannot disagree on who made a sound. Pure.
+const TEAM_MAKER_OF_ACTION = { 'C4 plant start': 'T', 'C4 defuse start': 'CT', 'C4 defuse complete': 'CT' };
+export function makerCues({ stepCues = [], utilCues = [], throwHits = [], actionCues = [] } = {}) {
+  const out = [];
+  for (const c of stepCues) if (c && c.steamId) out.push(c);
+  for (const c of utilCues) if (c && c.steamId) out.push(c);
+  for (const c of throwHits) if (c && c.steamId) out.push(c);
+  for (const c of actionCues) {
+    const maker = c && TEAM_MAKER_OF_ACTION[c.name];
+    if (maker) out.push({ tick: c.tick, name: c.name, bucket: 'c4', pos: c.pos || null, maker });
+  }
+  return out.sort((a, b) => a.tick - b.tick);
 }
 
 // grenadeCues — landmark rows → the tick-sorted detonation cue list
@@ -427,6 +479,8 @@ export function grenadeCues(rows, rounds) {
     };
     const pos = cuePosOf(row) || (kind === 'bomb_explode' ? plantPosFor(row) : null);
     if (pos) cue.pos = pos;
+    // The thrower (a grenade row's attacker): the sound pulse's maker. The C4 has none.
+    if (kind === 'grenade' && row.steamId) cue.steamId = String(row.steamId);
     out.push(cue);
   }
   out.sort((a, b) => a.tick - b.tick);
@@ -1492,6 +1546,20 @@ function firstBeepAfter(ticks, tick) {
   return lo;
 }
 
+// c4EndingWindow — the replay-tick window one ending sound covers for a
+// ticking bomb (c4BombAt's result): it opens `leadS` replay-seconds before
+// the blast (fuseEnd, which is the bomb_explode row's tick, else the
+// 40 s timer's end) and closes where the bomb stops ticking (`stop`:
+// defuse, round end or blast). A defuse before the window opens leaves it
+// empty, so nothing plays; a defuse inside it cuts it. Null when there is
+// no bomb or the window is empty. Pure.
+export function c4EndingWindow(bomb, tr, leadS) {
+  if (!bomb || !Number.isFinite(tr) || tr <= 0 || !Number.isFinite(leadS)) return null;
+  const start = bomb.fuseEnd - leadS * tr;
+  if (!Number.isFinite(start) || !(bomb.stop > start)) return null;
+  return { start, end: bomb.stop };
+}
+
 // cueGapJump — the seek/frame-jump detector for the sound cues (the
 // renderer's fireJump idea, renderer.js): true when the playhead moved
 // somewhere the previous compare point cannot be compared across, so the
@@ -1677,6 +1745,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   let knifeHits = []; // knifeCues(landmarkRows, rounds) — tick-sorted
   let headshotHits = []; // headshotKillCues(landmarkRows, rounds) — tick-sorted
   let actionCues = []; // bombActionCues(landmarkRows, rounds) — tick-sorted
+  let makerCache = null; // makerCues over the lists above; null when stale
   let announcerCues = []; // roundEndCues + bombAnnouncerCues + matchPointCues merged, tick-sorted
   let matchPointList = []; // matchPointCues alone — the JUMP path's own list (no full scan)
   // The JUMP path's once-per-cue-tick guard (deliberate exception #2):
@@ -1708,6 +1777,25 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     reported = true;
     error = msg;
     if (onError) onError(msg);
+  }
+
+  // busState — one bus's fader level and mute (the same fields applyGains
+  // reads); an unknown bucket reads the utility bus, as busFor does.
+  function busState(bucket) {
+    switch (bucket) {
+      case 'guns':
+        return { vol: gunVol, muted: gunMuted };
+      case 'c4':
+        return { vol: c4Vol, muted: c4Muted };
+      case 'announcer':
+        return { vol: annVol, muted: annMuted };
+      case 'footsteps':
+        return { vol: stepVol, muted: stepMuted };
+      case 'drops':
+        return { vol: dropsVol, muted: dropsMuted };
+      default:
+        return { vol: utilVol, muted: utilMuted };
+    }
   }
 
   function applyGains() {
@@ -1978,8 +2066,18 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       spatialMode === SPATIAL_MODE.ATTENUATED && !(opts && opts.out) && isDiegeticBucket(bucket) && opts && opts.pos
         ? makeAtten(dest, opts.pos)
         : null;
-    if (atten) src.connect(atten.filter);
-    else src.connect(dest);
+    // opts.level: a per-source gain (the ending sounds' event volume);
+    // absent or 1 builds no node, so every other cue is wired as before.
+    let level = null;
+    let head = src;
+    if (opts && Number.isFinite(opts.level) && opts.level !== 1) {
+      level = ctx.createGain();
+      level.gain.value = opts.level;
+      src.connect(level);
+      head = level;
+    }
+    if (atten) head.connect(atten.filter);
+    else head.connect(dest);
     // Cap the fan-out: drop the OLDEST still-playing source so the
     // newest cue always gets through.
     while (track.length >= cap) {
@@ -1994,9 +2092,16 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       } catch {
         /* already detached */
       }
+      if (oldest.level) {
+        try {
+          oldest.level.disconnect();
+        } catch {
+          /* already detached */
+        }
+      }
       releaseAtten(oldest);
     }
-    const entry = { src, when: when == null ? ctx.currentTime : when, atten: null };
+    const entry = { src, when: when == null ? ctx.currentTime : when, atten: null, level };
     src.onended = () => {
       const at = track.indexOf(entry);
       if (at >= 0) track.splice(at, 1);
@@ -2004,6 +2109,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
         src.disconnect();
       } catch {
         /* already detached */
+      }
+      if (level) {
+        try {
+          level.disconnect();
+        } catch {
+          /* already detached */
+        }
       }
       releaseAtten(entry);
     };
@@ -2256,6 +2368,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     } catch {
       /* already detached */
     }
+    if (entry.level) {
+      try {
+        entry.level.disconnect();
+      } catch {
+        /* already detached */
+      }
+    }
     releaseAtten(entry);
   }
 
@@ -2426,6 +2545,51 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     }
   }
 
+  // --- C4 ending sounds (C4_WHINE_* / C4_WARN_*) ----------------------------
+  // The whine and the warning beeps are two one-shot cues placed at the
+  // blast (c4EndingWindow). Each slot holds at most ONE live source, keyed
+  // by the bomb window it started for and the rate it started at, exactly
+  // like the countdown song: pause, a seek or jump, leaving the window, a
+  // speed change and a window change all stop it; a play or seek that
+  // lands back inside the window restarts it at the new file offset. A
+  // sound that has run out of file never restarts (bombSongOffset).
+  const endingSlots = Object.fromEntries(
+    C4_ENDING_SLOTS.map((s) => [s.key, { ...s, live: [], key: '', speed: 0 }]),
+  );
+  function stopEnding(slot) {
+    for (const entry of slot.live.splice(0)) stopSourceEntry(entry);
+    slot.key = '';
+    slot.speed = 0;
+  }
+  function updateC4Ending(st, jump, running) {
+    if (destroyed || !ctx) return;
+    const bomb = running ? c4BombAt(bombRows, st.tick, tr) : null;
+    for (const slot of Object.values(endingSlots)) {
+      const win = bomb ? c4EndingWindow(bomb, tr, slot.lead) : null;
+      const key = win ? `${bomb.plant.tick}|${win.start}|${win.end}` : '';
+      const inWindow = st.playing && running && bombSongOffset(win, st.tick, tr) !== null;
+      if (slot.live.length && (!inWindow || jump || key !== slot.key || st.speed !== slot.speed)) {
+        stopEnding(slot);
+      }
+      if (!inWindow || slot.live.length) continue;
+      const buf = pickReady(slot.group); // not extracted / not decoded yet — silent
+      if (!buf) continue;
+      const offset = bombSongOffset(win, st.tick, tr, buf.duration);
+      if (offset === null) continue;
+      const pos = spatialMode === SPATIAL_MODE.ATTENUATED ? cuePosOf(bomb.plant) : null;
+      const entry = spawnSource(buf, 'c4', null, slot.live, 1, {
+        offset,
+        rate: st.speed,
+        level: slot.level,
+        pos,
+      });
+      if (entry) {
+        slot.key = key;
+        slot.speed = st.speed;
+      }
+    }
+  }
+
   function onEngineChange(st) {
     if (destroyed) return;
     flushCues(st.tick);
@@ -2442,6 +2606,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     if (jump) cancelQueuedAnnouncer();
     updateC4Beeps(st, jump, running);
     updateBombSong(st, jump, running);
+    updateC4Ending(st, jump, running);
     // Spatial attenuation: glide on camera moves, snap on a seek or jump.
     applyAllAtten(jump);
     if (st.playing && running && !jump) {
@@ -2507,6 +2672,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     knifeHits = c.knifeHits;
     headshotHits = c.headshotHits;
     actionCues = c.actionCues;
+    makerCache = null;
     stepCues = c.stepCues;
     dropCues = c.dropCues;
     matchPointList = c.matchPointList;
@@ -2647,6 +2813,52 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       else if (bucket === 'drops') dropsMuted = !!m;
       applyGains();
     },
+    // playerSoundCues — the cues a player made (makerCues: footsteps, landings,
+    // grenade detonations and throws, each with its steamId), tick-sorted,
+    // rebuilt first when a push made them stale. Read by the renderer's sound
+    // pulse, which asks the same heard predicate about each cue's bus.
+    playerSoundCues() {
+      if (destroyed) return [];
+      if (cuesDirty) {
+        cuesDirty = false;
+        rebuildCues();
+      }
+      // Cached until the cue lists are rebuilt: the same array identity
+      // between frames, so the renderer's pulse index is not rebuilt per draw.
+      if (!makerCache) makerCache = makerCues({ stepCues, utilCues, throwHits, actionCues });
+      return makerCache;
+    },
+    // pulseKey() — a string of everything the heard predicate reads that is
+    // not a cue's own position: the bus volumes and mutes, the spatial mode and
+    // the view size (the attenuation projection). The renderer's pulse index is
+    // rebuilt when it changes (a fader or a mute), and never per frame.
+    pulseKey() {
+      if (destroyed) return 'destroyed';
+      const parts = [spatialMode];
+      for (const b of ['guns', 'utility', 'c4', 'announcer', 'footsteps', 'drops']) {
+        const st = busState(b);
+        parts.push(b, st.vol, st.muted ? 1 : 0);
+      }
+      const size = spatialView && spatialView.size ? spatialView.size() : null;
+      if (size) parts.push(size.w, size.h);
+      return parts.join('|');
+    },
+    // heardAt(bucket, group, pos) — would this group, on this bucket, be
+    // heard NOW? The live half of the sound-pulse predicate (soundpulse.js
+    // soundHeard): the bus's gain (volume and mute as the fader holds them),
+    // the group's file present in the manifest, and in attenuated mode the
+    // gain at the position's distance. Read by the renderer's pulse gate.
+    heardAt(bucket, group, pos) {
+      if (destroyed) return false;
+      const b = busState(bucket);
+      const hasFile = buffers.has(group) && buffers.get(group).length > 0;
+      let attenGain = null;
+      if (pos && spatialMode === SPATIAL_MODE.ATTENUATED && isDiegeticBucket(bucket) && spatialView && spatialView.project) {
+        const size = spatialView.size ? spatialView.size() : null;
+        if (size) attenGain = attenuationAt(rhoFor(spatialView.project(pos), size.w, size.h)).gain;
+      }
+      return soundHeard({ master: true, busGain: busGain(bucket, b.vol, b.muted), hasFile, attenGain });
+    },
     // getCtx — the AudioContext (null before it exists). Read-only; the
     // dev-only close-and-reopen probe (closereopenprobe.js) reads it.
     getCtx: () => ctx,
@@ -2656,7 +2868,8 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       offChange();
       // Every tracked source, cue and QUEUED beep alike — a scheduled
       // beep must not outlive its engine.
-      for (const entry of live.splice(0).concat(beepLive.splice(0), songLive.splice(0))) {
+      const endingLive = Object.values(endingSlots).flatMap((slot) => slot.live.splice(0));
+      for (const entry of live.splice(0).concat(beepLive.splice(0), songLive.splice(0), endingLive)) {
         stopSourceEntry(entry);
       }
       const c = ctx;

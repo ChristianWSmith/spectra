@@ -1082,6 +1082,8 @@ export function createRenderer() {
     setIcons() {},
     setVoices() {},
     setTeamTint() {},
+    setSoundPulseGate() {},
+    setPlayerSoundCues() {},
     setEnemyRanges() {},
     setOpponentDead() {},
     setSlotPresence(v) {

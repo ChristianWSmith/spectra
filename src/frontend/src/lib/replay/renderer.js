@@ -102,6 +102,7 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
+import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
@@ -1312,6 +1313,25 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
   };
 }
 
+// heRingRadius — the HE blast ring's radius in css px at loop progress k
+// (age / its duration, in [0, 1]). It grows from the old 4 px start to the
+// blast's own size on screen: the larger of the old 24 px maximum and
+// HE_BLAST_REACH_U world units at this zoom (screenPerUnit: css px per
+// world unit at the blast's panel, the playerDotRadius basis). So the
+// ring never shrinks below today's size, and zoomed in it reaches the
+// real reach. A null or non-positive screenPerUnit keeps the fixed 24 px
+// (no pack transform). Pure — head-tested in src/lib/renderer.test.js.
+export const HE_RING_START_PX = 4;
+export const HE_RING_MIN_MAX_PX = 24;
+export const HE_BLAST_REACH_U = 350; // weapon_hegrenade m_flRange (CS2.md)
+export function heRingRadius(k, screenPerUnit) {
+  const kk = Math.max(0, Math.min(1, Number.isFinite(k) ? k : 0));
+  const reachPx =
+    Number.isFinite(screenPerUnit) && screenPerUnit > 0 ? HE_BLAST_REACH_U * screenPerUnit : 0;
+  const maxPx = Math.max(HE_RING_MIN_MAX_PX, reachPx);
+  return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
+}
+
 // fireJump — the seek/frame-jump detector — was removed with the
 // attack-edge firing indicator: tracers no longer arm from state edges
 // (bullets.js's pre-derived rows are seek-correct by construction —
@@ -1947,6 +1967,15 @@ export function createRenderer(
 
   function worldToScreen(wx, wy, z, out) {
     return panelToScreen(panelForZ(z), wx, wy, out);
+  }
+
+  // stepPosAt(cue) — where a footstep cue happened: the maker's sampled
+  // position at the cue's own frame (null when the maker has no sample then).
+  function stepPosAt(cue) {
+    const slot = slotOfSteam.get(String(cue.steamId || ''));
+    if (slot == null || !store || !engine || !engine.frameForTick) return null;
+    const frame = engine.frameForTick(Math.max(engine.firstTick, cue.tick));
+    return playerPosAt(slot, frame);
   }
 
   // playerPosAt — a slot's sampled world position at a frame, read-only (the
@@ -2586,6 +2615,135 @@ export function createRenderer(
   function setTeamTint(fn) {
     teamTintOf = typeof fn === 'function' ? fn : null;
     draw();
+  }
+
+  // setSoundPulseGate(fn, keyFn): the sound pulse's audibility test — fn(bucket,
+  // group, pos) → true when the replay would PLAY that sound now (soundpulse.js
+  // soundHeard; the live engine and the export each supply their own). No
+  // gate (null) means no pulse: a pulse only ever shows a sound that plays.
+  // keyFn() → a string of what the gate reads besides a cue's position (the
+  // live engine's pulseKey: bus volumes, mutes, the attenuation view). It is
+  // read on each pulse index build, so a fader or mute change rebuilds the
+  // index; absent, the gate is taken as constant.
+  let soundPulseGate = null;
+  let soundPulseKeyOf = null;
+  function setSoundPulseGate(fn, keyFn) {
+    soundPulseGate = typeof fn === 'function' ? fn : null;
+    soundPulseKeyOf = typeof keyFn === 'function' ? keyFn : null;
+    draw();
+  }
+  // setPlayerSoundCues(fn): fn() → the maker cues the playback reads (sfx.js
+  // playerSoundCues: footsteps, detonations, throws, plant and defuse). The same
+  // array until the playback's lists change, so the index is keyed on identity.
+  let playerSoundCuesOf = null;
+  function setPlayerSoundCues(fn) {
+    playerSoundCuesOf = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
+  // The pulse index (soundpulse.js buildPulseIndex): built once per change of
+  // the shot list, the maker cues, the team tint, the gate or its key, and
+  // kept until one changes. A draw then only reads the window of the index that
+  // its bloom covers (pulsesFromIndex), never the whole match.
+  let pulseCache = null;
+  // soundCueAt(c) — where a maker cue happened: its own position, or the
+  // maker's sampled position at the cue's frame (a footstep carries none).
+  function soundCueAt(c) {
+    return c.pos || stepPosAt(c);
+  }
+  function pulseIndexes() {
+    const cues = playerSoundCuesOf ? playerSoundCuesOf() || [] : [];
+    const gateKey = soundPulseKeyOf ? soundPulseKeyOf() : '';
+    // The team tint per slot: a hide/show change moves the hidden team, and the
+    // tint function itself is the same closure, so the signature is read here.
+    const tint = (players || []).map((_, i) => teamTintOfSlot(i)).join(',');
+    const c = pulseCache;
+    if (c && c.bullets === bullets && c.cues === cues && c.tint === tint
+        && c.gate === soundPulseGate && c.gateKey === gateKey) return c;
+    const tr = engine.tickRate;
+    const cycleTicks = VOICE_BLOOM_PERIOD_S * tr;
+    // A team maker (plant, defuse) is on the hidden team at the cue's own tick
+    // (teamMakerHidden): sides swap at half-time and in overtime.
+    const sideAtTick = (slot, tick) => {
+      const f = engine.frameForTick(Math.max(engine.firstTick, tick));
+      return Number.isFinite(f) ? sideAtFrame(slot, f) : '';
+    };
+    const shots = buildPulseIndex(bullets, {
+      plan: (b) => (Number.isInteger(b.slot) && teamTintOfSlot(b.slot) === 'hidden'
+        ? { chain: `g${b.slot}`, thin: true } : null),
+      heard: (b) => {
+        const p = playerPosAt(b.slot, b.frame);
+        return !!p && soundPulseGate('guns', b.weapon, p);
+      },
+      cycleTicks,
+    });
+    const sounds = buildPulseIndex(cues, {
+      plan: (c) => {
+        if (c.maker) {
+          const hidden = teamMakerHidden({ maker: c.maker, tick: c.tick, slots: store.slots.length, tintOf: teamTintOfSlot, sideAt: sideAtTick });
+          return hidden ? { chain: null, thin: false } : null;
+        }
+        const slot = slotOfSteam.get(String(c.steamId || ''));
+        if (slot == null || teamTintOfSlot(slot) !== 'hidden') return null;
+        // Footsteps (and landings, a footstep-bucket cue) are one stream per
+        // maker: thinned. Throws, detonations and the rest are each a pulse.
+        if (c.bucket === 'footsteps') return { chain: `s${slot}|footsteps`, thin: true };
+        return { chain: null, thin: false };
+      },
+      heard: (c) => {
+        const p = soundCueAt(c);
+        return !!p && soundPulseGate(c.bucket || 'utility', c.name, p);
+      },
+      cycleTicks,
+    });
+    pulseCache = { bullets, cues, tint, gate: soundPulseGate, gateKey, shots, sounds };
+    return pulseCache;
+  }
+
+  // drawSoundPulses(tick) — the red SOUND PULSE: one bloom per sound a hidden
+  // team made that the replay would play (see pulseIndexes; gunfire and footsteps
+  // are one bloom per burst cycle, everything else is one bloom each). Pinned to
+  // the sound's own point (a shot: the shooter's frame; a team's plant or defuse:
+  // the bomb), never moving with the player. The look is the talking bloom's
+  // (same size and duration, in the hidden team's red) with a dark outline so it
+  // reads on sand and dark maps as well as the white talking bloom does, and a
+  // slightly slower fade. Nothing while no team is hidden.
+  function drawSoundPulses(tick) {
+    if (!teamTintOf || !soundPulseGate || !store) return;
+    const idx = pulseIndexes();
+    const tr = engine.tickRate;
+    const hits = pulsesFromIndex(idx.shots, tick, tr, VOICE_BLOOM_PERIOD_S)
+      .map(({ row }) => ({ row, shot: true }))
+      .concat(pulsesFromIndex(idx.sounds, tick, tr, VOICE_BLOOM_PERIOD_S).map(({ row }) => ({ row, shot: false })));
+    for (const h of hits) {
+      const row = h.row;
+      const p = h.shot ? playerPosAt(row.slot, row.frame) : soundCueAt(row);
+      if (!p) continue;
+      const bloom = shotBloom(tick, row.tick, tr, dotRadiusAt(p.z));
+      if (!bloom) continue;
+      // A slower fade than the talking bloom's linear one: the same peak alpha
+      // holds longer, so the red stays visible as the ring grows.
+      const alpha = VOICE_BLOOM_MAX_A * (1 - bloom.k * bloom.k);
+      // One px heavier than the talking bloom's stroke: red carries less light than white.
+      const w = 2.5 * (1 - bloom.k) + 2;
+      const c = worldToScreen(p.x, p.y, p.z, scr1);
+      // The dark outline under the red stroke: the contrast the talking bloom gets
+      // from white, so the red reads on a light map too.
+      ctx.strokeStyle = `rgba(0,0,0,${(0.55 * alpha).toFixed(3)})`;
+      ctx.lineWidth = w + 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = rgbaOf(HIDDEN_TEAM_RED, alpha);
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = rgbaOf(HIDDEN_TEAM_RED, 0.7 * (1 - bloom.k));
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3 * (1 - bloom.k) + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // setEnemyRanges(fn): the enemy-visibility ranges per slot (see the enemyRangesOf declaration).
@@ -4038,7 +4196,12 @@ export function createRenderer(
         // scaled so the ring still reaches the same maximum radius.
         const dur = 1.3;
         if (age > dur) continue;
-        const r = 4 + age * (20 / dur);
+        // The blast's own size on screen (heRingRadius): an HE grows to its
+        // real reach at this zoom, a decoy keeps the fixed 24 px pop (it is
+        // a 'he' style too, but its pop is not the grenade's blast).
+        const heBlast = style === 'he' && l.weapon !== 'Decoy Grenade';
+        const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
+        const r = heRingRadius(age / dur, spu);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -6402,6 +6565,7 @@ export function createRenderer(
       // trace from the fire position, not a per-dot stub).
       drawBulletTracers(st.tick);
       drawHitTracers(st.tick);
+      drawSoundPulses(st.tick);
       tS = probeEnd('draw.tracers', tS);
       drawPlayers();
       tS = probeEnd('draw.players', tS);
@@ -6551,6 +6715,8 @@ export function createRenderer(
     setBlinds,
     setChat,
     setBullets,
+    setSoundPulseGate,
+    setPlayerSoundCues,
     setDecoyPlan,
     setGrenadeTracks,
     setFireCells,

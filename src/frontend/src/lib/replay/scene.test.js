@@ -32,7 +32,7 @@ function fakeRendererFactory(log) {
     for (const name of WORLD_SETTERS) r[name] = (...args) => log.push([name, ...args]);
     const setters = [
       'setPack', 'setDoorGeom', 'setElevation', 'setBlinds', 'setChat', 'setIcons',
-      'setVoices', 'setSlotPresence', 'setTeamTint', 'setEnemyRanges', 'setOpponentDead', 'setCameraPresence', 'setSideInsets',
+      'setVoices', 'setSlotPresence', 'setTeamTint', 'setSoundPulseGate', 'setPlayerSoundCues', 'setEnemyRanges', 'setOpponentDead', 'setCameraPresence', 'setSideInsets',
       'setStateIndex', 'setSideIndex', 'setBullets', 'resize', 'setCameraMode',
       'setDropLayers', 'setOverlayLayers', 'setTrails', 'setOverlaysVisible',
     ];
@@ -127,7 +127,7 @@ test('start pushes rounds and skip-freeze first, then the renderer inputs in ord
   assert.deepEqual(names.slice(0, 4), ['createEngine', 'setRounds', 'setSkipFreeze', 'createRenderer']);
   assert.deepEqual(names.slice(4), [
     'setPack', 'setDoorGeom', 'setElevation', 'setBlinds', 'setChat', 'setIcons',
-    'setVoices', 'setSlotPresence', 'setTeamTint', 'setEnemyRanges', 'setOpponentDead', 'setCameraPresence', 'setSideInsets',
+    'setVoices', 'setSlotPresence', 'setTeamTint', 'setSoundPulseGate', 'setPlayerSoundCues', 'setEnemyRanges', 'setOpponentDead', 'setCameraPresence', 'setSideInsets',
     'setStateIndex', 'setSideIndex', 'setBullets', 'resize', 'setCameraMode',
     'setDropLayers', 'setOverlayLayers', 'setTrails', 'setOverlaysVisible',
   ]);

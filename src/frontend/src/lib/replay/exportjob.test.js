@@ -93,6 +93,8 @@ function fakeScene({ throwAtRender = -1, onRender = null } = {}) {
     },
     worldToScreen: (x, y) => ({ x, y }),
     playerPosAt: () => null,
+    setSoundPulseGate() {},
+    setPlayerSoundCues() {},
     postPaint: null,
     setPostPaint(fn) {
       renderer.postPaint = fn;

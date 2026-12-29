@@ -102,6 +102,13 @@ const {
   bombSongWindow,
   bombSongOffset,
   BOMB_SONG_FALLBACK_S,
+  c4EndingWindow,
+  makerCues,
+  C4_ENDING_SLOTS,
+  C4_WHINE_LEAD_S,
+  C4_WARN_LEAD_S,
+  C4_WHINE_GROUP,
+  C4_WARN_GROUP,
   createSfxEngine,
   resetSoundManifest,
   cueGroupOrder,
@@ -3284,3 +3291,101 @@ test('engine: the drops bus ships muted at fader 0.8 and unmutes to 0.8 × DROPS
     restoreFetch();
   }
 });
+
+// --- C4 ending sounds (whine + warning beeps) ------------------------------
+// The placement is the owner's and the file lengths': the warning starts
+// 1.0 s before the blast, the whine 2.0 s before it. Both are windows on the
+// bomb's own termination (c4BombAt), so a defuse or round end cuts them.
+const endingWindowAt = (rows, tick, lead) => c4EndingWindow(c4BombAt(c4BeepRows(rows), tick, C4_TR), C4_TR, lead);
+
+test('c4EndingWindow: the leads are the owner-placed 2.0 s whine and 1.0 s warning', () => {
+  assert.equal(C4_WHINE_LEAD_S, 2);
+  assert.equal(C4_WARN_LEAD_S, 1);
+  assert.deepEqual(
+    C4_ENDING_SLOTS.map((s) => [s.key, s.group, s.lead]),
+    [
+      ['whine', C4_WHINE_GROUP, 2],
+      ['warn', C4_WARN_GROUP, 1],
+    ],
+  );
+});
+
+test('c4EndingWindow: opens lead·tr before the explode row and closes on the blast', () => {
+  assert.deepEqual(endingWindowAt(c4Rows('A'), C4_PLANT, 2), { start: C4_EXPLODE - S(2), end: C4_EXPLODE });
+  assert.deepEqual(endingWindowAt(c4Rows('A'), C4_PLANT, 1), { start: C4_EXPLODE - S(1), end: C4_EXPLODE });
+});
+
+test('c4EndingWindow: no explode row → the 40 s timer is the blast', () => {
+  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }];
+  assert.deepEqual(endingWindowAt(plantOnly, C4_PLANT, 1), {
+    start: C4_PLANT + 40 * C4_TR - S(1),
+    end: C4_PLANT + 40 * C4_TR,
+  });
+});
+
+test('c4EndingWindow: a defuse before the window opens leaves nothing; inside it cuts it', () => {
+  const early = [...c4Rows('A').slice(0, 1), { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_PLANT + S(5), round: 5 }];
+  assert.equal(endingWindowAt(early, C4_PLANT + S(6), 1), null);
+  const inside = [...c4Rows('A'), { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_EXPLODE - S(1.5), round: 5 }];
+  assert.deepEqual(endingWindowAt(inside, C4_EXPLODE - S(1.8), 2), {
+    start: C4_EXPLODE - S(2),
+    end: C4_EXPLODE - S(1.5),
+  });
+  // The warning (lead 1) opened after the defuse at -1.5 s: nothing plays.
+  assert.equal(endingWindowAt(inside, C4_EXPLODE - S(1.2), 1), null);
+});
+
+test('c4EndingWindow: no bomb, hostile inputs → null', () => {
+  assert.equal(c4EndingWindow(null, C4_TR, 1), null);
+  assert.equal(c4EndingWindow({ fuseEnd: 100, stop: 100 }, 0, 1), null);
+  assert.equal(c4EndingWindow({ fuseEnd: 100, stop: 100 }, C4_TR, NaN), null);
+});
+
+// makerCues — the plant is made by T and the defuse by CT, at the bomb; the
+// bomb's own sounds (beeps, whine, warning, blast) are never in the list.
+test('makerCues: plant start is T, defuse start and complete are CT, each at the bomb; no other C4 sound', () => {
+  const pos = { x: 1, y: 2, z: 3 };
+  const out = makerCues({
+    actionCues: [
+      { tick: 100, name: 'C4 plant start', bucket: 'c4', pos },
+      { tick: 300, name: 'C4 defuse start', bucket: 'c4', pos },
+      { tick: 320, name: 'C4 defuse complete', bucket: 'c4', pos },
+    ],
+    // The bomb's own sounds are not in any list the maker reads: a beep row
+    // with no maker is dropped even if it is passed in.
+    utilCues: [{ tick: 150, name: 'C4 beep A', bucket: 'c4', pos }],
+  });
+  assert.deepEqual(out.map((c) => [c.tick, c.maker, c.bucket, c.pos]), [
+    [100, 'T', 'c4', pos],
+    [300, 'CT', 'c4', pos],
+    [320, 'CT', 'c4', pos],
+  ]);
+});
+
+// makerCues: the cues a player made, tick-sorted, from the three lists the
+// sound pulse reads. A cue with no steamId (the bomb's own) is not a maker's.
+test('makerCues: footsteps, detonations and throws with a steamId, tick-sorted; the bomb is not a maker', () => {
+  const out = makerCues({
+    stepCues: [{ tick: 30, name: 'step', bucket: 'footsteps', steamId: '3' }],
+    utilCues: [
+      { tick: 50, name: 'HE Grenade', bucket: 'utility', steamId: '7', pos: { x: 1, y: 2, z: 0 } },
+      { tick: 20, name: 'C4', bucket: 'c4' }, // the bomb's explosion: no maker
+    ],
+    throwHits: [{ tick: 10, name: 'HE Grenade throw', steamId: '7' }],
+  });
+  assert.deepEqual(
+    out.map((c) => c.name),
+    ['HE Grenade throw', 'step', 'HE Grenade'],
+  );
+});
+
+test('grenadeCues / throwCues carry the thrower as steamId; a bomb row carries none', () => {
+  const det = grenadeCues([{ kind: 'grenade', bucket: 'he', tick: 100, weapon: 'HE Grenade', steamId: '7', x: 1, y: 2, z: 3 }], null);
+  assert.equal(det[0].steamId, '7');
+  assert.deepEqual(det[0].pos, { x: 1, y: 2, z: 3 });
+  const thr = throwCues([{ kind: 'grenade_throw', tick: 90, weapon: 'HE Grenade', steamId: '7' }], null);
+  assert.equal(thr[0].steamId, '7');
+  const bomb = grenadeCues([{ kind: 'bomb_explode', bucket: 'explode', tick: 200, steamId: '' }], null);
+  assert.equal(bomb[0].steamId, undefined);
+});
+

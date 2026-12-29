@@ -5,6 +5,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -231,6 +233,10 @@ func TestDecodeVSndV5Synthetic(t *testing.T) {
 var internalSoundGroups = map[string]bool{
 	"C4 beep A": true, // site A's planted-C4 beep
 	"C4 beep B": true, // site B's (the lower-pitched, longer one)
+	// The planted C4's ending sounds (sfx.js updateC4Explode): the
+	// rising whine and the warning beeps, one file each.
+	"C4 explode whine":   true,
+	"C4 explode warning": true,
 	// The item-landing (drops bus) groups: one per item category (sounds.go soundTable).
 	"Rifle drop":      true,
 	"Pistol drop":     true,
@@ -416,6 +422,10 @@ func TestSoundTableKeysInIconTable(t *testing.T) {
 		// names).
 		"C4 beep A": {"sounds/weapons/c4/c4_beep2.vsnd_c"},
 		"C4 beep B": {"sounds/weapons/c4/c4_beep3.vsnd_c"},
+		// The ending sounds: the whine (C4.ExplodeTriggerTrip) and the
+		// warning beeps (C4.ExplodeWarning), one file each.
+		"C4 explode whine":   {"sounds/items/nvg_on.vsnd_c"},
+		"C4 explode warning": {"sounds/ui/arm_bomb.vsnd_c"},
 		// The plant/defuse cue groups — ONE file per cue (each is its
 		// own soundevent — c4.initiate / c4.plant / c4.disarmstart /
 		// c4.disarmfinish — never a variant of another; see the
@@ -987,6 +997,10 @@ func TestExtractRealCS2Sounds(t *testing.T) {
 		{"c4_plant", "sounds/weapons/c4/c4_plant.vsnd_c", soundExtWAV, 44100, 1},
 		{"c4_disarmstart", "sounds/weapons/c4/c4_disarmstart.vsnd_c", soundExtWAV, 44100, 2},
 		{"c4_disarmfinish", "sounds/weapons/c4/c4_disarmfinish.vsnd_c", soundExtWAV, 44100, 2},
+		// The ending sounds: the whine and the warning beeps (the event
+		// files; channel counts are decoder facts, the header pins them).
+		{"nvg_on", "sounds/items/nvg_on.vsnd_c", soundExtWAV, 44100, 1},
+		{"arm_bomb", "sounds/ui/arm_bomb.vsnd_c", soundExtWAV, 44100, 2},
 		// The headshot kill cue pair's files (dink single-file, bare set's
 		// first variant): both PCM16 44.1 kHz stereo (cs2find sound,
 		// 2026-11-11).
@@ -1080,5 +1094,33 @@ func TestExtractRealCS2Sounds(t *testing.T) {
 	}
 	if got := SoundFiles(out); len(got) != len(files) {
 		t.Errorf("SoundFiles with stray = %d keys, want %d", len(got), len(files))
+	}
+}
+
+// TestMissingSoundsNamesOnlyTheNewEndingSounds pins the "an existing
+// extraction reports missing sounds" path for the C4 ending pair: a folder
+// holding every table file EXCEPT the two ending groups reports exactly
+// those two as missing (the app then asks for the CS2 data to be read
+// again, through the same MissingSounds check as any new sound).
+func TestMissingSoundsNamesOnlyTheNewEndingSounds(t *testing.T) {
+	dir := t.TempDir()
+	skip := map[string]bool{"C4 explode whine": true, "C4 explode warning": true}
+	for name, paths := range soundTable {
+		if skip[name] {
+			continue
+		}
+		for _, vp := range paths {
+			for _, ext := range []string{soundExtWAV, soundExtMP3} {
+				if err := os.WriteFile(filepath.Join(dir, soundStem(vp)+ext), []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	got := MissingSounds(dir)
+	want := []string{"C4 explode warning", "C4 explode whine"}
+	sort.Strings(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("MissingSounds = %v, want %v", got, want)
 	}
 }
