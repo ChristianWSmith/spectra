@@ -3335,18 +3335,6 @@ export function createRenderer(
     return SMOKE_GRAY;
   }
 
-  // fireHex — the colour of ONE fire row (a molotov / incendiary inferno,
-  // thrown by l.attacker): while ANY team is hidden every fire is null (the
-  // danger red, whichever team threw it — anyTeamHidden); otherwise
-  // teamColor of the thrower's side at the start tick. null too when the
-  // thrower cannot be placed: the caller keeps the danger-red fallback — a
-  // side is NEVER guessed.
-  function fireHex(l) {
-    if (anyTeamHidden()) return null;
-    const side = throwerSideAt(l.attacker, l.tick);
-    return side === 'ct' || side === 't' ? teamColor(side) : null;
-  }
-
   // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
   function smokeLetter(x, y, side) {
     ctx.save();
@@ -3724,15 +3712,12 @@ export function createRenderer(
         fireCells && Number.isFinite(l.fireEntity)
           ? fireCells.get(fireCellKey(l.round, l.fireEntity))
           : null;
-      // The owning team's colour (fireHex: the thrower's side, or the danger
-      // red while any team is hidden). An unplaceable thrower keeps the danger red.
-      const fh = fireHex(l);
-      const fireFill = fh ? rgbaOf(fh, 0.3) : 'rgba(235, 70, 55, 0.3)';
-      const fireEdge = fh ? rgbaOf(fh, 0.55) : 'rgba(245, 90, 70, 0.55)';
+      // Fires are always the danger red, whichever side threw them (owner, 2026-12-28).
+      const fireFill = 'rgba(235, 70, 55, 0.3)';
+      const fireEdge = 'rgba(245, 90, 70, 0.55)';
       if (cells) {
-        // Molotov/incendiary areas take the owning team's colour (the
-        // fallback is the old danger red) — the SAME fill/stroke as the
-        // circle below.
+        // Molotov/incendiary areas are the danger red — the SAME fill/stroke
+        // as the circle below.
         // Drawn as ONE BLOB (owner ruling 2026-12-06, after the squares
         // rework was rejected): every burning cell is a circle of
         // FIRE_CELL_RADIUS on a single compound path — circles at the
@@ -4012,15 +3997,13 @@ export function createRenderer(
         if (age > dur) continue;
         const k = age / dur;
         const r = 6 + k * (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
-        // The owning team's ring + core (fireHex — the same colour as the
-        // lingering area it hands off to); the danger red when unplaceable.
-        const fh = fireHex(l);
-        ctx.strokeStyle = fh ? rgbaOf(fh, 0.92 * (1 - k)) : `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
+        // The danger red, the same as the lingering area it hands off to.
+        ctx.strokeStyle = `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = fh ? rgbaOf(fh, 0.6 * (1 - k)) : `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
+        ctx.fillStyle = `rgba(255, 110, 90, ${0.6 * (1 - k)})`;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 7 * (1 - k) + 2, 0, Math.PI * 2);
         ctx.fill();
@@ -4645,15 +4628,6 @@ export function createRenderer(
     }
   }
 
-  // anyTeamHidden() — true while a team is hidden (some slot's team tint is 'hidden').
-  // The fire rule's test: the hidden-team state itself, not one thrower's tint.
-  function anyTeamHidden() {
-    if (!teamTintOf || !store) return false;
-    for (let slot = 0; slot < store.slots.length; slot++) {
-      if (teamTintOfSlot(slot) === 'hidden') return true;
-    }
-    return false;
-  }
   // tintOfSteam(steamId) — tintedColor for the player with this steamId (null when unresolvable).
   function tintOfSteam(steamId) {
     const slot = slotOfSteam.get(String(steamId || ''));
