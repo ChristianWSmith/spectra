@@ -47,6 +47,23 @@ export function soundHeard({ master, busGain, hasFile, attenGain = null } = {}) 
 // takes a bloom slot from one that would. Throws, detonations, grenade
 // landings, plant and defuse sounds have no chain and are never thinned.
 //
+// teamMakerHidden({ maker, tick, slots, tintOf, sideAt }) — is a team maker
+// (the plant by 'T', the defuse by 'CT') on the HIDDEN team at this tick?
+// The side is resolved at the cue's own tick: teams swap sides at half-time
+// and in overtime, so a match-long side per player would be wrong. The maker
+// is hidden when some slot with tint 'hidden' has side `maker` at `tick`
+// (sideAt(slot, tick) → 'ct' | 't' | ''). A slot with no side at that tick
+// is skipped, never guessed. Pure.
+export function teamMakerHidden({ maker, tick, slots, tintOf, sideAt }) {
+  const want = String(maker || '').toLowerCase();
+  if (want !== 't' && want !== 'ct') return false;
+  for (let i = 0; i < slots; i++) {
+    if (tintOf(i) !== 'hidden') continue;
+    if (sideAt(i, tick) === want) return true;
+  }
+  return false;
+}
+
 // buildPulseIndex(rows, { plan, heard, cycleTicks }) — the one-off pass,
 // cached by the caller until its lists change:
 //   plan(row)  → null (not a pulse: not a hidden maker, or not a sound

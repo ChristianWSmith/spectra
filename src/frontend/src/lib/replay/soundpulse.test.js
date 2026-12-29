@@ -2,7 +2,7 @@
 // (what the replay would play) and the one-pulse-per-maker selection.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { soundHeard, buildPulseIndex, pulsesFromIndex, SOUND_PULSE_SILENCE_GAIN } from './soundpulse.js';
+import { soundHeard, buildPulseIndex, pulsesFromIndex, teamMakerHidden, SOUND_PULSE_SILENCE_GAIN } from './soundpulse.js';
 
 const ok = { master: true, busGain: 0.5, hasFile: true, attenGain: null };
 
@@ -136,4 +136,50 @@ test('a plant, defuse or any other single sound is one pulse at its own tick', (
   const list = [{ tick: 100, slot: 0, kind: 'plant' }, { tick: 101, slot: 0, kind: 'plant' }];
   const plan = () => ({ chain: null, thin: false });
   assert.deepEqual(shown(build(list, null, plan), 110).map((x) => x[1]), [100, 101]);
+});
+
+// teamMakerHidden: the side is resolved at the cue's own tick. Ten slots; the
+// first half (ticks < 1000) has slots 0-4 on CT and 5-9 on T; the second half
+// swaps them; overtime (ticks >= 2000) swaps back. Slot 7 has no side at
+// tick 2500 (the fixture drops it: skipped, never guessed).
+const sideFixture = (slot, tick) => {
+  if (slot === 7 && tick >= 2400 && tick < 2600) return '';
+  const firstHalfCT = slot < 5;
+  const swapped = tick >= 1000 && tick < 2000; // second half only
+  const ct = swapped ? !firstHalfCT : firstHalfCT;
+  return ct ? 'ct' : 't';
+};
+const hiddenOf = (hiddenSlots) => (i) => (hiddenSlots.includes(i) ? 'hidden' : 'shown');
+const hiddenAt = (maker, tick, hiddenSlots) =>
+  teamMakerHidden({ maker, tick, slots: 10, tintOf: hiddenOf(hiddenSlots), sideAt: sideFixture });
+
+test('teamMakerHidden: hidden CT (slots 0-4), plant by T and defuse by CT, first half and second half', () => {
+  const ctHidden = [0, 1, 2, 3, 4];
+  // First half: CT is slots 0-4, so CT is hidden; T is not.
+  assert.equal(hiddenAt('CT', 500, ctHidden), true, 'defuse by CT in first half is hidden');
+  assert.equal(hiddenAt('T', 500, ctHidden), false, 'plant by T in first half is shown');
+  // Second half: sides swap; the hidden slots are now on T.
+  assert.equal(hiddenAt('T', 1500, ctHidden), true, 'plant by T in second half is hidden');
+  assert.equal(hiddenAt('CT', 1500, ctHidden), false, 'defuse by CT in second half is shown');
+});
+
+test('teamMakerHidden: hidden T (slots 5-9), the same halves swapped', () => {
+  const tHidden = [5, 6, 7, 8, 9];
+  assert.equal(hiddenAt('T', 500, tHidden), true, 'plant by T in first half is hidden');
+  assert.equal(hiddenAt('CT', 500, tHidden), false, 'defuse by CT in first half is shown');
+  assert.equal(hiddenAt('CT', 1500, tHidden), true, 'defuse by CT in second half is hidden');
+  assert.equal(hiddenAt('T', 1500, tHidden), false, 'plant by T in second half is shown');
+});
+
+test('teamMakerHidden: overtime swaps back, and a slot with no side at that tick is skipped', () => {
+  // Overtime (tick 2500): slots 0-4 are back on CT, so a hidden CT slot 0 counts.
+  assert.equal(hiddenAt('CT', 2500, [0]), true);
+  // Slot 7 alone hidden, no side at tick 2500: nothing to match, so not hidden.
+  assert.equal(hiddenAt('T', 2500, [7]), false);
+  assert.equal(hiddenAt('CT', 2500, [7]), false);
+});
+
+test('teamMakerHidden: no hidden team, or an unknown maker, is never hidden', () => {
+  assert.equal(hiddenAt('CT', 500, []), false);
+  assert.equal(hiddenAt('', 500, [0, 1, 2, 3, 4]), false);
 });

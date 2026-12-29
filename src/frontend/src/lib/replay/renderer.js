@@ -101,7 +101,7 @@ import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBudget } from './killfeed.js';
 import { HIDDEN_TEAM_RED } from './playercolor.js';
-import { buildPulseIndex, pulsesFromIndex } from './soundpulse.js';
+import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
@@ -2670,11 +2670,12 @@ export function createRenderer(
         && c.gate === soundPulseGate && c.gateKey === gateKey) return c;
     const tr = engine.tickRate;
     const cycleTicks = VOICE_BLOOM_PERIOD_S * tr;
-    // The hidden team's sides (a team maker's plant or defuse is that side's).
-    const hiddenSides = new Set();
-    (players || []).forEach((p, i) => {
-      if (p && p.side && teamTintOfSlot(i) === 'hidden') hiddenSides.add(p.side);
-    });
+    // A team maker (plant, defuse) is on the hidden team at the cue's own tick
+    // (teamMakerHidden): sides swap at half-time and in overtime.
+    const sideAtTick = (slot, tick) => {
+      const f = engine.frameForTick(Math.max(engine.firstTick, tick));
+      return Number.isFinite(f) ? sideAtFrame(slot, f) : '';
+    };
     const shots = buildPulseIndex(bullets, {
       plan: (b) => (Number.isInteger(b.slot) && teamTintOfSlot(b.slot) === 'hidden'
         ? { chain: `g${b.slot}`, thin: true } : null),
@@ -2686,7 +2687,10 @@ export function createRenderer(
     });
     const sounds = buildPulseIndex(cues, {
       plan: (c) => {
-        if (c.maker) return hiddenSides.has(String(c.maker).toLowerCase()) ? { chain: null, thin: false } : null;
+        if (c.maker) {
+          const hidden = teamMakerHidden({ maker: c.maker, tick: c.tick, slots: store.slots.length, tintOf: teamTintOfSlot, sideAt: sideAtTick });
+          return hidden ? { chain: null, thin: false } : null;
+        }
         const slot = slotOfSteam.get(String(c.steamId || ''));
         if (slot == null || teamTintOfSlot(slot) !== 'hidden') return null;
         // Footsteps (and landings, a footstep-bucket cue) are one stream per
