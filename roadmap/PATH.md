@@ -170,7 +170,7 @@ Statistics — descriptive batch (aggregate L, [stats-descriptive](stats-descrip
 - [x] **Per-player blind-time aggregate** · S — **2026-12-14: done** —
   `match_enemy_blind_ms`, `match_enemy_blind_time_per_flash`,
   `career_enemy_blind_time_per_flash` over `utility_flash_blinds`
-  (the `FlashBlinds` derivation, 4.87 s cap).
+  (the `FlashBlinds` derivation, uncapped blind time).
 - [x] **Grenades thrown by type** · XS — **2026-12-14: done** —
   `match_flashes_thrown`, `match_smokes_thrown`, `match_he_thrown`,
   `match_molotovs_thrown`, `match_decoys_thrown`, `match_util_nades`

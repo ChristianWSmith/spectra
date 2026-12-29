@@ -1230,7 +1230,7 @@ buy_loadouts precedent). The mechanism, end to end:
   `views/AnalysisPrimitives.svelte` with a `CFG_RANGE` bound and a `saveCfg` payload key.
 - Metrics never read the setting: a rule outcome is stored by the derivation at analyze
   time (for the blind floor: `utility_flash_blinds.counts`), and the metric aggregates it.
-- A value that is a game fact (the 4.87 s blind cap) is a plain threshold, not a setting.
+- A value that is a game fact (the CS2 fixed simulation rate, UTIL_DEFAULT_TICK_RATE) is a plain threshold, not a setting.
 
 ### New builtins share from the start (owner, 2026-12-08)
 

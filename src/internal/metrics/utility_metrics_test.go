@@ -23,7 +23,7 @@ import (
 //	E1 @1010 2000 ms        (flash 1)
 //	E1 @1200  200 ms        (both windows; below the 0.3 s floor)
 //	E2 @1150 4000 ms        (both windows: the overlap case)
-//	E3 @1005 3000 ms and E3 @1006 3000 ms (flash 1; the cap case)
+//	E3 @1005 3000 ms and E3 @1006 3000 ms (flash 1; the two-row case)
 //	M  @1050 3000 ms        (teammate, flash 1)
 //	F  @1030 1000 ms        (self, flash 1)
 //
@@ -39,9 +39,9 @@ import (
 // Rounds: F and M each played rounds 1-4.
 //
 // Expected (F): flashes thrown 10; success 0.2 (2/10); enemies blinded per
-// flash 0.4 (4 distinct enemy blinds/10); blind time per flash 1.527 s
-// (flash 1: E1 2200 + E2 4000 + E3 min(6000, 4870) = 11070; flash 2: E2 4000
-// + E1 200 = 4200; total 15270 / 10). Blind kills 2. Flash assists 3. Team
+// flash 0.4 (4 distinct enemy blinds/10); blind time per flash 1.640 s
+// (flash 1: E1 2200 + E2 4000 + E3 6000 = 12200; flash 2: E2 4000
+// + E1 200 = 4200; total 16400 / 10). Blind kills 2. Flash assists 3. Team
 // flashes 1, team flash time 3000 ms, self-flashes 1. HE damage per HE 8.0
 // (40/5). Utility damage per round 10 (40 / 4 over the stored utility_events.damage;
 // the old damage_credit basis gave 41 / 4 = 10.25).

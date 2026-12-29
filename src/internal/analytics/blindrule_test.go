@@ -27,7 +27,7 @@ func blindRuleFixture() ([]models.FlashBlind, []models.Event, map[int]map[string
 	return pairs, evs, sides
 }
 
-// TestApplyBlindRuleFlags: the floor flag, the capped (flash, victim) group time and the
+// TestApplyBlindRuleFlags: the floor flag, the (flash, victim) group time and the
 // blind / assist kill of every stored blind row.
 func TestApplyBlindRuleFlags(t *testing.T) {
 	pairs, evs, sides := blindRuleFixture()
@@ -37,9 +37,9 @@ func TestApplyBlindRuleFlags(t *testing.T) {
 		{FlashSeq: 1, BlindSeq: 10, Round: 1, Thrower: "T", Victim: "E1", BlindTick: 100, FlashEndTick: 500, DurMs: pairs[0].DurMs,
 			Counts: false, CappedMS: 200, KilledWhileBlind: true, AssistSeq: seq(51), Killer: "M", KillerOnThrowerSide: true},
 		{FlashSeq: 1, BlindSeq: 11, Round: 1, Thrower: "T", Victim: "E2", BlindTick: 100, FlashEndTick: 500, DurMs: pairs[1].DurMs,
-			Counts: true, CappedMS: 4870, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
+			Counts: true, CappedMS: 6000, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
 		{FlashSeq: 1, BlindSeq: 12, Round: 1, Thrower: "T", Victim: "E2", BlindTick: 120, FlashEndTick: 500, DurMs: pairs[2].DurMs,
-			Counts: true, CappedMS: 4870, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
+			Counts: true, CappedMS: 6000, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
 		{FlashSeq: 1, BlindSeq: 13, Round: 1, Thrower: "T", Victim: "E3", BlindTick: 100, FlashEndTick: 500, CappedMS: 0},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -69,5 +69,18 @@ func TestBlindFloorIsAnInputOfFlashBlindsOnly(t *testing.T) {
 	slices.Sort(changed)
 	if want := []string{"FlashBlinds"}; !reflect.DeepEqual(changed, want) {
 		t.Fatalf("a floor change moved %v, want %v", changed, want)
+	}
+}
+
+// TestBlindTimeIsNotCapped: a single blind longer than the old 4870 ms cap keeps its
+// recorded duration in the (flash, victim) group time.
+func TestBlindTimeIsNotCapped(t *testing.T) {
+	ms := 5170
+	pairs := []models.FlashBlind{
+		{FlashSeq: 7, BlindSeq: 20, Round: 1, Thrower: "T", Victim: "E1", BlindTick: 100, FlashEndTick: 500, DurMs: &ms},
+	}
+	got := ApplyBlindRule(pairs, nil, nil, Config{BlindFloorMS: 300})
+	if len(got) != 1 || got[0].CappedMS != 5170 || !got[0].Counts {
+		t.Fatalf("ApplyBlindRule = %+v, want the 5170 ms blind kept whole and counted", got)
 	}
 }

@@ -471,8 +471,8 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if next.TradeOppDistance < 0 {
 		return AnalysisConfigView{}, errors.New("trade-opportunity distance can't be negative")
 	}
-	if !(next.BlindFloorMS >= 0 && next.BlindFloorMS <= thresholds.UtilBlindCapMS) {
-		return AnalysisConfigView{}, fmt.Errorf("blind floor must be between 0 and %d ms (the game's blind cap)", thresholds.UtilBlindCapMS)
+	if !(next.BlindFloorMS >= 0 && next.BlindFloorMS <= thresholds.BlindFloorMaxMS) {
+		return AnalysisConfigView{}, fmt.Errorf("blind floor must be between 0 and %d ms", thresholds.BlindFloorMaxMS)
 	}
 	// The aim bounds (the same numbers the Analysis Primitives inputs carry).
 	if err := checkAimBound("aim engagement window", "ms", next.AimEngageWindowMS, 0, thresholds.AimEngageWindowMaxMS); err != nil {

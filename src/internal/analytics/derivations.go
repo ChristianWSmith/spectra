@@ -228,13 +228,11 @@ var Derivations = []Derivation{
 		Inputs:     []string{InTickRate},
 		Thresholds: []string{"UTIL_BURN_WINDOW_S", "UTIL_HE_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"RoundAttribution", "FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
-	// FlashBlinds stores the blind rule (the floor flag, the capped blind time, the
-	// kill that followed the blind): the floor is a declared Input, the cap a declared
-	// threshold, the kill credit an upstream.
+	// FlashBlinds stores the blind rule (the floor flag, the (flash, victim) blind time,
+	// the kill that followed the blind): the floor is a declared Input, the kill credit an upstream.
 	{Name: "FlashBlinds", Version: 5, Tables: []string{"utility_flash_blinds"},
-		Inputs:     []string{InBlindFloor},
-		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
-		Upstream:   []string{"RoundAttribution", "FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
+		Inputs:   []string{InBlindFloor},
+		Upstream: []string{"RoundAttribution", "FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
 	// AimFacts writes the knob-free aim facts (store.ReplaceAimFactsTx): the shots, the
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill

@@ -30,7 +30,7 @@
     TRADE_WINDOW_S,
     TRADE_OPP_DISTANCE,
     UTIL_BLIND_FLOOR_MS,
-    UTIL_BLIND_CAP_MS,
+    BLIND_FLOOR_MAX_MS,
     AIM_ENGAGE_WINDOW_MS,
     AIM_SHOT_CONE_DEG,
     AIM_TTK_KILL_GRACE_MS,
@@ -163,12 +163,12 @@
   // and blocks Save. A typed 0 is a real 0 (the server judges it).
   const tradeNum = (x) => (x == null || String(x).trim() === '' ? NaN : Number(x));
   // The bounds are the registry's (thresholds TRADE_WINDOW_MIN_S..TRADE_WINDOW_MAX_S,
-  // distance >= 0, the blind floor 0..the game's blind cap); SetAnalysisConfig enforces
+  // distance >= 0, the blind floor 0..the sanity limit); SetAnalysisConfig enforces
   // the same bounds (models.MinTradeWindowS reads the registry too).
   const CFG_RANGE = {
     tradeWindowS: [TRADE_WINDOW_MIN_S, TRADE_WINDOW_MAX_S],
     tradeOppDistance: [0, Infinity],
-    blindFloorMS: [0, UTIL_BLIND_CAP_MS],
+    blindFloorMS: [0, BLIND_FLOOR_MAX_MS],
     aimEngageWindowMS: [0, AIM_ENGAGE_WINDOW_MAX_MS],
     aimShotConeDeg: [0, AIM_SHOT_CONE_MAX_DEG],
     aimTTKGraceMS: [0, AIM_TTK_KILL_GRACE_MAX_MS],
@@ -596,8 +596,8 @@
               </div>
               <div class="field-col ap-field">
                 {@render fieldHead('ap-blind-floor', S.analysisrules.blindFloorLabel, S.analysisrules.blindFloorHint)}
-                <input class="input ap-input" id="ap-blind-floor" type="number" min="0" max={UTIL_BLIND_CAP_MS} step="10" bind:value={cfg.blindFloorMS} />
-                <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, UTIL_BLIND_CAP_MS)}</span>
+                <input class="input ap-input" id="ap-blind-floor" type="number" min="0" max={BLIND_FLOOR_MAX_MS} step="10" bind:value={cfg.blindFloorMS} />
+                <span class="muted ap-hint">{unitLine(S.analysisrules.unitMs, 0, BLIND_FLOOR_MAX_MS)}</span>
               </div>
             </div>
           </section>
