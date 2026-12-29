@@ -10,13 +10,13 @@
 // excluded — they may name the stores to pin them). Comments are
 // stripped first: the amended comments themselves NAME the forbidden
 // stores, which is the point of the wording. sessionStorage must not
-// survive as code ANYWHERE; localStorage is confined to the five
+// survive as code ANYWHERE; localStorage is confined to the six
 // pre-existing durable-PREF sites below — theme, the font-size
 // pre-paint cache are preferences that legitimately
 // survive a restart (they are not view state; moving them onto the
 // kvstore is a separate decision, out of scope for the registry
 // ruling). A NEW reference anywhere fails.
-// DATA-BOUNDARY-EXCEPTION-9 — Five pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
+// DATA-BOUNDARY-EXCEPTION-9 — Six pre-paint preferences keep a synchronous localStorage cache read before boot; the kvstore pref is the durable record; never view or navigation state; declared in PRODUCT.md data-boundary exceptions list (pre-paint prefs).
 // Run: node --test src/lib/webstorage.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,6 +29,7 @@ const PREF_SITES = new Set([
   'lib/theme.js', // 'spectra:theme' — the only store the theme has
   'lib/fontsize.js', // 'spectra:font-size' — pre-paint cache; kvstore is truth
   'lib/colorblind.js', // 'spectra:colorblind' — pre-paint cache; kvstore is truth
+  'lib/highvis.js', // 'spectra:highvis' — pre-paint cache; kvstore is truth
   'lib/appear.js', // 'spectra:animations' — pre-paint cache of the animation choice; kvstore is truth
   'lib/cssoverrides-apply.js', // 'spectra:css-overrides' — pre-paint cache of a preference; kvstore is truth
   // Builder and the Profile panels left this list with pinning (ruling 33):

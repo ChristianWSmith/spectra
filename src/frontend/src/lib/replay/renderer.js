@@ -104,6 +104,7 @@ import { KILL_FEED_LH, KILL_FEED_PITCH, KILL_FEED_EDGE, feedRowBudget, chatRowBu
 import { HIDDEN_TEAM_RED } from './playercolor.js';
 import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
+import { outlineStroke, HV_INNER, HV_OUTER, HV_STEP } from './outline.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -171,6 +172,15 @@ function stageTones() {
 // dash patterns. draw() reads the attribute once per frame into cbMode; with the mode off every
 // path issues the same canvas calls as before.
 let cbMode = false;
+// High vis replay (lib/highvis.js): data-highvis="on" adds the two-tone outline (replay/outline.js)
+// around every mark. Read once per frame into hvMode from the same place as cbMode, so an export
+// keeps the value its theme snapshot pinned at start. Off: no outline call runs.
+let hvMode = false;
+function readHighVisMode() {
+  if (themeScope) return themeScope.dataHighVis === 'on';
+  const el = typeof document === 'undefined' ? null : document.documentElement;
+  return el?.getAttribute?.('data-highvis') === 'on';
+}
 function readColorblindMode() {
   if (themeScope) return themeScope.dataColorblind === 'on';
   const el = typeof document === 'undefined' ? null : document.documentElement;
@@ -2724,16 +2734,20 @@ export function createRenderer(
       // A slower fade than the talking bloom's linear one: the same peak alpha
       // holds longer, so the red stays visible as the ring grows.
       const alpha = VOICE_BLOOM_MAX_A * (1 - bloom.k * bloom.k);
-      // One px heavier than the talking bloom's stroke: red carries less light than white.
       const w = 2.5 * (1 - bloom.k) + 2;
       const c = worldToScreen(p.x, p.y, p.z, scr1);
-      // The dark outline under the red stroke: the contrast the talking bloom gets
-      // from white, so the red reads on a light map too.
-      ctx.strokeStyle = `rgba(0,0,0,${(0.55 * alpha).toFixed(3)})`;
-      ctx.lineWidth = w + 2;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      // One px heavier than the talking bloom's stroke: red carries less light than white.
+      if (hvMode) {
+        ctx.globalAlpha = alpha;
+        hvRing(c.x, c.y, bloom.radius, w);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.strokeStyle = `rgba(0,0,0,${(0.55 * alpha).toFixed(3)})`;
+        ctx.lineWidth = w + 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.strokeStyle = rgbaOf(HIDDEN_TEAM_RED, alpha);
       ctx.lineWidth = w;
       ctx.beginPath();
@@ -3569,8 +3583,12 @@ export function createRenderer(
         if (hasPrev && prevPanel === panel && trailConnects(store.ticks, p, f, engine.tickRate)) {
           const bIdx = trailBandIndex((frame - f) / TRAIL_FRAMES);
           if (bIdx !== band) {
-            if (open) ctx.stroke();
+            if (open) {
+              hvOutline(hvKeepPath, 2);
+              ctx.stroke();
+            }
             band = bIdx;
+
             ctx.strokeStyle = color;
             ctx.globalAlpha = trailBandAlpha(band);
             ctx.lineWidth = 2;
@@ -3585,9 +3603,13 @@ export function createRenderer(
         hasPrev = true;
         prevPanel = panel;
       }
-      if (open) ctx.stroke();
+      if (open) {
+        hvOutline(hvKeepPath, 2);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
+
   }
 
   // iconFor — the preloaded icon for a canonical weapon name, or null
@@ -3701,6 +3723,52 @@ export function createRenderer(
   // decoy explosion also renders as — BaseGrenade.Explode), flash white
   // pop, team-tinted smoke bloom (the same thrower tint as the lingering
   // smoke area it hands off to), fire ring.
+  // voxFootprint — the deduped footprint of a voxel smoke: one entry per drawn cell position
+  // (key → any cell that drew it), so a vertical stack collapses to one footprint.
+  function voxFootprint(voxCells, det) {
+    const footprint = new Map();
+    for (const cell of voxCells) {
+      const g = smokeCellGrid(det, cell, voxGrid);
+      footprint.set(voxKey(g.layer, g.gx, g.gy), cell);
+    }
+    return footprint;
+  }
+  // voxSilhouetteEdges — the union's rim: four axis-aligned edges per cell, emitted only where the
+  // far-side cell is missing (holes included). Appends to the CURRENT path; the caller strokes it.
+  function voxSilhouetteEdges(footprint, det) {
+    for (const cell of footprint.values()) {
+      const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+      const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+      const g = smokeCellGrid(det, cell, voxGrid);
+      const left = cc.x - half;
+      const right = cc.x + half;
+      const top = cc.y - half;
+      const bottom = cc.y + half;
+      if (!footprint.has(voxKey(g.layer, g.gx - 1, g.gy))) {
+        ctx.moveTo(left, top);
+        ctx.lineTo(left, bottom);
+      }
+      if (!footprint.has(voxKey(g.layer, g.gx + 1, g.gy))) {
+        ctx.moveTo(right, top);
+        ctx.lineTo(right, bottom);
+      }
+      // The y sides are FLIPPED on screen: worldToScreen maps
+      // world +y to screen −y, so the gy+1 neighbour draws ABOVE
+      // this cell (sharing its TOP edge) and gy−1 below it.
+      // The y sides are FLIPPED on screen: worldToScreen maps
+      // world +y to screen −y, so the gy+1 neighbour draws ABOVE
+      // this cell (sharing its TOP edge) and gy−1 below it.
+      if (!footprint.has(voxKey(g.layer, g.gx, g.gy - 1))) {
+        ctx.moveTo(left, bottom);
+        ctx.lineTo(right, bottom);
+      }
+      if (!footprint.has(voxKey(g.layer, g.gx, g.gy + 1))) {
+        ctx.moveTo(left, top);
+        ctx.lineTo(right, top);
+      }
+    }
+  }
+
   function drawGrenades(tick) {
     const tr = engine.tickRate;
     // smoke / fire areas first (under the lines)
@@ -3780,13 +3848,17 @@ export function createRenderer(
           // panel, same (x, y) → the identical rect), so every boundary
           // edge below is emitted EXACTLY once — stroking the same
           // segment twice would double the outline alpha.
-          const footprint = new Map();
+          const footprint = voxFootprint(voxCells, vox.det);
+          // High vis: the silhouette's outline under the fill (the same edges as the rim below).
+          hvOutline(() => {
+            ctx.beginPath();
+            voxSilhouetteEdges(footprint, vox.det);
+          });
+          ctx.beginPath();
           for (const cell of voxCells) {
             const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
             const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
             ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
-            const g = smokeCellGrid(vox.det, cell, voxGrid);
-            footprint.set(voxKey(g.layer, g.gx, g.gy), cell);
           }
           ctx.fill();
           drawLifetimeTimer(
@@ -3801,39 +3873,13 @@ export function createRenderer(
           // per-frame allocation) — the union's rim traced once,
           // stepped and voxel-honest, no smoothing.
           ctx.beginPath();
-          for (const cell of footprint.values()) {
-            const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
-            const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
-            const g = smokeCellGrid(vox.det, cell, voxGrid);
-            const left = cc.x - half;
-            const right = cc.x + half;
-            const top = cc.y - half;
-            const bottom = cc.y + half;
-            if (!footprint.has(voxKey(g.layer, g.gx - 1, g.gy))) {
-              ctx.moveTo(left, top);
-              ctx.lineTo(left, bottom);
-            }
-            if (!footprint.has(voxKey(g.layer, g.gx + 1, g.gy))) {
-              ctx.moveTo(right, top);
-              ctx.lineTo(right, bottom);
-            }
-            // The y sides are FLIPPED on screen: worldToScreen maps
-            // world +y to screen −y, so the gy+1 neighbour draws ABOVE
-            // this cell (sharing its TOP edge) and gy−1 below it.
-            if (!footprint.has(voxKey(g.layer, g.gx, g.gy - 1))) {
-              ctx.moveTo(left, bottom);
-              ctx.lineTo(right, bottom);
-            }
-            if (!footprint.has(voxKey(g.layer, g.gx, g.gy + 1))) {
-              ctx.moveTo(left, top);
-              ctx.lineTo(right, top);
-            }
-          }
+          voxSilhouetteEdges(footprint, vox.det);
           ctx.stroke();
           if (cbMode && (smokeSide === 'ct' || smokeSide === 't')) smokeLetter(c.x, c.y, smokeSide);
         }
         continue;
       }
+      hvDisc(c.x, c.y, r);
       ctx.fillStyle = `rgba(${rgb}, ${SMOKE_FILL_A * fade})`;
       ctx.strokeStyle = `rgba(${rgb}, ${SMOKE_STROKE_A * fade})`;
       ctx.lineWidth = 1.5;
@@ -3906,8 +3952,18 @@ export function createRenderer(
               r: (FIRE_CELL_RADIUS / scaleForZ(cell.z)) * cam.fit * cam.zoom,
             };
           });
+          const edgeArcs = unionArcs(discs);
+          const edge = () => {
+            ctx.beginPath();
+            for (const s of edgeArcs) {
+              ctx.moveTo(s.x + s.r * Math.cos(s.a0), s.y + s.r * Math.sin(s.a0));
+              ctx.arc(s.x, s.y, s.r, s.a0, s.a1);
+            }
+          };
+          hvOutline(edge, 0);
           ctx.fillStyle = fireFill;
           ctx.beginPath();
+
           for (const d of discs) {
             // Each disc starts its OWN subpath at the arc's start point.
             // This moveTo is load-bearing: canvas's arc() JOINS the last
@@ -3928,6 +3984,7 @@ export function createRenderer(
             ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
           }
           ctx.fill();
+
           // The lifetime timer clips to the blob just filled (its path is
           // still current). Drawn only while a cell draws — a fire that has
           // burned out cell-wise but whose recorded end has not landed yet
@@ -3940,24 +3997,23 @@ export function createRenderer(
           );
           ctx.strokeStyle = fireEdge;
           ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (const s of unionArcs(discs)) {
-            ctx.moveTo(s.x + s.r * Math.cos(s.a0), s.y + s.r * Math.sin(s.a0));
-            ctx.arc(s.x, s.y, s.r, s.a0, s.a1);
-          }
+          edge();
           ctx.stroke();
+
         }
         continue;
       }
       // No cell stream for this fire: the fixed-radius circle exactly as
       // it has always drawn (the fallback, never removed — R2's CS:GO
       // radius comments above stand for it too).
+      hvDisc(c.x, c.y, r);
       ctx.fillStyle = fireFill;
       ctx.strokeStyle = fireEdge;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.fill();
+
       ctx.stroke();
       drawLifetimeTimer(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
@@ -4010,6 +4066,7 @@ export function createRenderer(
         // dashes, T short dots (unknown keeps the 4/4 dash).
         ctx.setLineDash(cbMode && side === 'ct' ? [12, 4] : cbMode && side === 't' ? [2, 3] : [4, 4]);
         ctx.beginPath();
+
         // Per-SEGMENT, per-LAYER spans: every consecutive vertex pair is
         // its own flight, so flightSplits runs with THAT hop's z ends (a
         // floor crossing is resolved hop by hop; a same-floor hop is ONE
@@ -4042,9 +4099,11 @@ export function createRenderer(
             ctx.lineTo(s1.x, s1.y);
           }
         }
+        hvOutline(hvKeepPath, 1.5);
         ctx.stroke();
         ctx.setLineDash([]);
         if (team) ctx.globalAlpha = 1;
+
         // The icon rides the CONTAINING hop at that hop's constant speed
         // (flightPointAt — arrival exactly at each recorded bounce tick,
         // hold at rest past the last vertex, never a divide-by-zero). Its
@@ -4119,9 +4178,11 @@ export function createRenderer(
       for (const s of p.shots || []) {
         const bloom = shotBloom(tick, s.tick, tr, NADE_ICON_PX / 2);
         if (!bloom) continue; // outside this sound's single cycle
+        hvRing(c.x, c.y, bloom.radius, 2.5 * (1 - bloom.k) + 1, bloom.alpha);
         ctx.strokeStyle = '#ffffff';
         ctx.globalAlpha = bloom.alpha;
         ctx.lineWidth = 2.5 * (1 - bloom.k) + 1; // shrinks as it expands
+
         ctx.beginPath();
         ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
         ctx.stroke();
@@ -4154,8 +4215,10 @@ export function createRenderer(
         const r = 6 + k * (SMOKE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
         // the same thrower-team tint as the lingering area it hands off
         // to (neutral gray when the side is unknown — never guessed)
+        hvRing(c.x, c.y, r, 3 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(${smokeColorRGB(l)}, ${0.8 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
+
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -4165,8 +4228,10 @@ export function createRenderer(
         const k = age / dur;
         const r = 6 + k * (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
         // The danger red, the same as the lingering area it hands off to.
+        hvRing(c.x, c.y, r, 3 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(240, 75, 60, ${0.92 * (1 - k)})`;
         ctx.lineWidth = 3 * (1 - k) + 1;
+
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -4179,8 +4244,10 @@ export function createRenderer(
         //                 faster than the old 0.7 s)
         if (age > dur) continue;
         const k = age / dur;
+        hvRing(c.x, c.y, 4 + k * 26, 2.5 * (1 - k) + 1, 1 - k);
         ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * (1 - k)})`;
         ctx.lineWidth = 2.5 * (1 - k) + 1;
+
         ctx.beginPath();
         ctx.arc(c.x, c.y, 4 + k * 26, 0, Math.PI * 2);
         ctx.stroke();
@@ -4202,8 +4269,10 @@ export function createRenderer(
         const heBlast = style === 'he' && l.weapon !== 'Decoy Grenade';
         const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
         const r = heRingRadius(age / dur, spu);
+        hvRing(c.x, c.y, r, 2, 0.9 - age * 0.4);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
+
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -4275,10 +4344,54 @@ export function createRenderer(
   // stays legible on the LIGHT theme as well as the dark radar. Returns
   // false when nothing could be drawn — the caller falls back to its
   // text/vector mark, never an error.
+  // hvIconOutline — the high vis outline of an icon: its silhouette dilated by 2 CSS px (black) and
+  // by 1 CSS px (white), built once per tinted silhouette (WeakMap on the cached canvas) and drawn
+  // under the icon. Dilation stamps the silhouette on a ring of offsets, so the outline follows the
+  // icon's own shape.
+  const hvIconCache = new WeakMap();
+  function hvIconOutline(img, size, cx, cy) {
+    const black = tintedIcon(img, HV_OUTER, size);
+    const white = tintedIcon(img, HV_INNER, size);
+    if (!black || !white) return;
+    let ol = hvIconCache.get(black);
+    if (!ol || ol.white !== white) {
+      const pad = Math.ceil(2 * dpr);
+      const W = black.width + 2 * pad;
+      const H = black.height + 2 * pad;
+      let cv = null;
+      if (typeof document !== 'undefined' && document.createElement) cv = document.createElement('canvas');
+      else if (typeof OffscreenCanvas === 'function') cv = new OffscreenCanvas(W, H);
+      if (!cv) return;
+      cv.width = W;
+      cv.height = H;
+      const c2 = cv.getContext('2d');
+      if (!c2) return;
+      const stamp = (src, radius) => {
+        const n = 16;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          c2.drawImage(src, pad + Math.round(radius * Math.cos(a)), pad + Math.round(radius * Math.sin(a)));
+        }
+        c2.drawImage(src, pad, pad);
+      };
+      stamp(black, 2 * dpr);
+      stamp(white, 1 * dpr);
+      ol = { canvas: cv, pad, white };
+      hvIconCache.set(black, ol);
+    }
+    const w = black.width / dpr;
+    const h = black.height / dpr;
+    const padCss = ol.pad / dpr;
+    ctx.drawImage(ol.canvas, cx - w / 2 - padCss, cy - h / 2 - padCss, w + 2 * padCss, h + 2 * padCss);
+  }
   function drawIcon(img, cx, cy, size, tint = null) {
     const w = size * iconAspect(img);
-    const halo = tintedIcon(img, 'rgba(8, 10, 14, 0.85)', size);
-    if (halo) ctx.drawImage(halo, cx - w / 2 - 1, cy - size / 2 - 1, w + 2, size + 2);
+    if (hvMode) hvIconOutline(img, size, cx, cy);
+    else {
+      const halo = tintedIcon(img, 'rgba(8, 10, 14, 0.85)', size);
+      if (halo) ctx.drawImage(halo, cx - w / 2 - 1, cy - size / 2 - 1, w + 2, size + 2);
+    }
+
     const body = tint ? tintedIcon(img, tint, size) : img;
     if (!body) return false;
     ctx.drawImage(body, cx - w / 2, cy - size / 2, w, size);
@@ -4360,18 +4473,24 @@ export function createRenderer(
     // it reads on the dark radar and the light theme); the second is the
     // tinted body. Both in one path per pass: the stem/bar junction
     // composites as a single op — no double-blended seam.
-    const mark = (color, width, pad) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+    const markPath = (pad) => {
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx, barY);
       ctx.moveTo(cx - ELEV_IND_BAR_W / 2 - pad, barY);
       ctx.lineTo(cx + ELEV_IND_BAR_W / 2 + pad, barY);
-      ctx.stroke();
     };
-    mark('rgba(8, 10, 14, 0.85)', ELEV_IND_BAR_T + 2, 1); // halo
-    mark(ELEV_IND_TINT, ELEV_IND_BAR_T, 0); // body
+    if (hvMode) hvOutline(() => markPath(0), ELEV_IND_BAR_T);
+    else {
+      ctx.strokeStyle = 'rgba(8, 10, 14, 0.85)'; // halo
+      ctx.lineWidth = ELEV_IND_BAR_T + 2;
+      markPath(1);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = ELEV_IND_TINT; // body
+    ctx.lineWidth = ELEV_IND_BAR_T;
+    markPath(0);
+    ctx.stroke();
   }
 
   function drawBomb(tick, now) {
@@ -4399,6 +4518,10 @@ export function createRenderer(
       const elev = elevationAt(elevIndex, l.x, l.y, l.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const pulse = 10 + 4 * Math.sin(now / 200);
+      hvOutline(() => {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, pulse, 0, Math.PI * 2);
+      }, 2);
       ctx.strokeStyle = 'rgba(251, 172, 24, 0.95)';
       ctx.fillStyle = 'rgba(251, 172, 24, 0.25)';
       ctx.lineWidth = 2;
@@ -4419,6 +4542,10 @@ export function createRenderer(
       const elev = elevationAt(elevIndex, ev.x, ev.y, ev.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const pulse = 9 + 3 * Math.sin(now / 240);
+      hvOutline(() => {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, pulse, 0, Math.PI * 2);
+      }, 2);
       ctx.strokeStyle = 'rgba(251, 172, 24, 0.9)';
       ctx.fillStyle = 'rgba(251, 172, 24, 0.16)';
       ctx.lineWidth = 2;
@@ -4441,6 +4568,10 @@ export function createRenderer(
       if (age < 0 || age > 3) continue;
       const c = worldToScreen(l.x, l.y, l.z, scr1);
       const r = 12 + age * 28;
+      hvOutline(() => {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      }, 3);
       ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.3);
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -4454,6 +4585,10 @@ export function createRenderer(
       const age = (tick - l.tick) / tr;
       if (age < 0 || age > 2) continue;
       const c = worldToScreen(l.x, l.y, l.z, scr1);
+      hvOutline(() => {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 6, 0, Math.PI * 2);
+      });
       ctx.fillStyle = rgbaOf(stageTones().ct, 0.8 - age * 0.4);
       ctx.beginPath();
       ctx.arc(c.x, c.y, 6, 0, Math.PI * 2);
@@ -4553,15 +4688,55 @@ export function createRenderer(
   // shot filter, tested in src/lib/bullets.test.js), so there is no
   // edge state to re-seed across a seek and no per-draw detector.
 
+  // hvOutline — THE high vis outline call (replay/outline.js): the two-tone 1 px line around the
+  // mark pathFn builds, drawn under the mark's fill or stroke. strokeWidth is the mark's own stroke
+  // width (0 for a fill). A no-op with the mode off, so off issues exactly the calls it did before.
+  function hvOutline(pathFn, strokeWidth = 0) {
+    if (hvMode) outlineStroke(ctx, pathFn, strokeWidth);
+  }
+  // hvRing / hvDisc — the same outline for a circle: a ring of stroke width w, or a filled disc.
+  function hvRing(x, y, r, w, a = 1) {
+    if (!hvMode) return;
+    const pa = ctx.globalAlpha;
+    ctx.globalAlpha = pa * a;
+    hvOutline(() => {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }, w);
+    ctx.globalAlpha = pa;
+  }
+  function hvDisc(x, y, r, a = 1) {
+    hvRing(x, y, r, 0, a);
+  }
+  // hvKeepPath — for a path already built that the caller strokes again (a line set after its
+  // build, a trail band): the outline strokes the current path, so this keeps it as it is.
+  const hvKeepPath = () => {};
+
+  // hvText — a glyph run's 1 px outline: the glyph edge stroked white (2 px wide, 1 px out) and
+  // black (4 px wide, 2 px out), then the caller's fill on top. Replaces the shadow halo.
+  function hvText(text, x, y) {
+    ctx.shadowBlur = 0;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = HV_OUTER;
+    ctx.lineWidth = 4 * HV_STEP;
+    ctx.strokeText(text, x, y);
+    ctx.strokeStyle = HV_INNER;
+    ctx.lineWidth = 2 * HV_STEP;
+    ctx.strokeText(text, x, y);
+    ctx.lineJoin = 'miter';
+    ctx.fillText(text, x, y);
+  }
   // haloRing — a colored ring with a thin dark halo underneath so it
   // reads on BOTH the dark radar and the light theme (the assigned
   // voice colors include near-white yellows).
   function haloRing(x, y, radius, color, width) {
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = width + 2;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.stroke();
+    if (!hvMode) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = width + 2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.beginPath();
@@ -4603,10 +4778,12 @@ export function createRenderer(
       haloRing(x, y, r, color, width);
       return;
     }
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = width + 2;
-    bodyPath(x, y, r, side);
-    ctx.stroke();
+    if (!hvMode) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = width + 2;
+      bodyPath(x, y, r, side);
+      ctx.stroke();
+    }
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     bodyPath(x, y, r, side);
@@ -4633,6 +4810,10 @@ export function createRenderer(
     // Colorblind mode: the defuse arc is segmented, so plant and defuse differ without hue.
     const dashed = cbMode && action === 'defuse';
     if (dashed) ctx.setLineDash([4, 4]);
+    hvOutline(() => {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+    }, ACTION_RING_W);
     ctx.beginPath();
     ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
     ctx.stroke();
@@ -4690,23 +4871,32 @@ export function createRenderer(
           ctx.lineTo(c.x - d, c.y);
           ctx.closePath();
         };
-        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.lineWidth = 3.5;
-        diamond();
-        ctx.stroke();
+        if (hvMode) hvOutline(diamond, 1.5);
+        else {
+          ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+          ctx.lineWidth = 3.5;
+          diamond();
+          ctx.stroke();
+        }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
         diamond();
         ctx.stroke();
       }
-      ctx.strokeStyle = DEATH_OUTLINE;
-      ctx.lineWidth = DEATH_OUTLINE_W;
-      ctx.beginPath();
-      for (const [x1, y1, x2, y2] of segs) {
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+      const crossSegs = () => {
+        ctx.beginPath();
+        for (const [x1, y1, x2, y2] of segs) {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+        }
+      };
+      if (hvMode) hvOutline(crossSegs, DEATH_STROKE_W);
+      else {
+        ctx.strokeStyle = DEATH_OUTLINE;
+        ctx.lineWidth = DEATH_OUTLINE_W;
+        crossSegs();
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.strokeStyle = color;
       ctx.lineWidth = DEATH_STROKE_W;
       ctx.beginPath();
@@ -4798,9 +4988,12 @@ export function createRenderer(
       ctx.lineJoin = 'round';
       questionPath(ctx, c.x, c.y);
       // The death X's recipe: the dark outline under the team-colour stroke.
-      ctx.strokeStyle = DEATH_OUTLINE;
-      ctx.lineWidth = DEATH_OUTLINE_W;
-      ctx.stroke();
+      if (hvMode) hvOutline(() => questionPath(ctx, c.x, c.y), DEATH_STROKE_W);
+      else {
+        ctx.strokeStyle = DEATH_OUTLINE;
+        ctx.lineWidth = DEATH_OUTLINE_W;
+        ctx.stroke();
+      }
       ctx.strokeStyle = HIDDEN_TEAM_RED;
       ctx.lineWidth = DEATH_STROKE_W;
       ctx.stroke();
@@ -4862,18 +5055,22 @@ export function createRenderer(
     const y1 = ay + uy * (head - d);
     const x2 = ax + ux * head;
     const y2 = ay + uy * head;
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+    const seg = () => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+    };
+    if (!hvMode) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 4;
+      seg();
+      ctx.stroke();
+    }
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     if (cbMode && side === 't') ctx.setLineDash([2, 2]);
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
+    hvOutline(seg, 2);
+    seg();
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
@@ -5048,9 +5245,11 @@ export function createRenderer(
       if (voiceSpeaking && voiceSpeaking(slot, tick)) {
         const bloom = voiceBloom(tick, tr, r);
         if (bloom) {
+          hvRing(c.x, c.y, bloom.radius, 2.5 * (1 - bloom.k) + 1, bloom.alpha);
           ctx.strokeStyle = '#ffffff';
           ctx.globalAlpha = bloom.alpha;
           ctx.lineWidth = 2.5 * (1 - bloom.k) + 1; // shrinks as it expands
+
           ctx.beginPath();
           ctx.arc(c.x, c.y, bloom.radius, 0, Math.PI * 2);
           ctx.stroke();
@@ -5072,6 +5271,12 @@ export function createRenderer(
       // clearly visible without competing with the dot itself.
       const pts = chevronPath(c.x, c.y, angle, r * 1.8, chevScratch);
       ctx.globalAlpha = 0.9;
+      hvOutline(() => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+      }, 2.75);
       ctx.lineWidth = 2.75;
       ctx.strokeStyle = color;
       ctx.beginPath();
@@ -5087,6 +5292,7 @@ export function createRenderer(
       // are MINIMAL: a 1 px stroke over a thin dark underlay so they
       // read on the dark radar and the light theme alike.
       const voice = voiceColors[slot] || null;
+      hvOutline(() => bodyPath(c.x, c.y, r, side));
       ctx.fillStyle = color;
       bodyPath(c.x, c.y, r, side);
       ctx.fill();
@@ -5135,6 +5341,10 @@ export function createRenderer(
           ctx.arc(c.x, c.y, hr, 0, Math.PI * 2);
           ctx.fill();
           ctx.globalAlpha = 0.9 * hit;
+          hvOutline(() => {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, hr, 0, Math.PI * 2);
+          }, 2);
           ctx.strokeStyle = 'rgba(255,70,70,0.95)';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -5151,6 +5361,10 @@ export function createRenderer(
 
       // follow ring
       if (st.followSlot === slot) {
+        hvOutline(() => {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r + 5, 0, Math.PI * 2);
+        }, 2);
         ctx.strokeStyle = '#fbac18';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -5213,10 +5427,14 @@ export function createRenderer(
       const name = slotNames[slot] || `#${slot}`;
       ctx.font = '11px "Noto Sans", sans-serif';
       ctx.textAlign = 'center';
-      ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = SHADOW_BLUR;
+      if (!hvMode) {
+        ctx.shadowColor = 'rgba(0,0,0,0.9)';
+        ctx.shadowBlur = SHADOW_BLUR;
+      }
       ctx.fillStyle = '#d7dde8';
-      ctx.fillText(name, c.x, c.y + r + 13 + (elev ? ELEV_NAME_DROP : 0));
+      // High vis: the glyph outline replaces the shadow halo (hvText).
+      if (hvMode) hvText(name, c.x, c.y + r + 13 + (elev ? ELEV_NAME_DROP : 0));
+      else ctx.fillText(name, c.x, c.y + r + 13 + (elev ? ELEV_NAME_DROP : 0));
       ctx.shadowBlur = 0;
     }
 
@@ -6336,11 +6554,15 @@ export function createRenderer(
       if (dashed) ctx.setLineDash([5, 3]);
       const seg = doorLeafSegment(doorLeafPoints(d, doorYawAt(d.runs, tick)));
       const panel = panelForZ(d.o[2]);
-      ctx.beginPath();
-      panelToScreen(panel, seg[0][0], seg[0][1], pt);
-      ctx.moveTo(pt.x, pt.y);
-      panelToScreen(panel, seg[1][0], seg[1][1], pt);
-      ctx.lineTo(pt.x, pt.y);
+      const wall = () => {
+        ctx.beginPath();
+        panelToScreen(panel, seg[0][0], seg[0][1], pt);
+        ctx.moveTo(pt.x, pt.y);
+        panelToScreen(panel, seg[1][0], seg[1][1], pt);
+        ctx.lineTo(pt.x, pt.y);
+      };
+      hvOutline(wall, DOOR_LINE_W);
+      wall();
       ctx.stroke();
       if (dashed) ctx.setLineDash([]);
     }
@@ -6486,6 +6708,7 @@ export function createRenderer(
   function paintFrame() {
     if (!cssW || !cssH) return;
     cbMode = readColorblindMode();
+    hvMode = readHighVisMode();
     // The probe times on performance.now whatever clock drives the paint (an injected export
     // clock is virtual; subtracting it from performance.now would record nonsense).
     const probeT0 = frameProbe.enabled ? performance.now() : 0;

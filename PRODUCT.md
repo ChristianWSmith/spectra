@@ -249,8 +249,8 @@ into this document:
   the same guarded population** the stored `match_zone_*` metrics read —
   a stored metric cannot answer HeatmapFilter predicates. Rule:
   `AGENTS.md` Conventions → **Shared statistics are metrics**.
-- **DATA-BOUNDARY-EXCEPTION-9 — five pre-paint preference caches**
-  (theme, font-size, colorblind, animations, css-overrides) keep a
+- **DATA-BOUNDARY-EXCEPTION-9 — six pre-paint preference caches**
+  (theme, font-size, colorblind, high vis, animations, css-overrides) keep a
   synchronous localStorage copy read before boot; the kvstore pref is
   the durable record; never view or navigation state. Rule: `AGENTS.md`
   Conventions → **Prefs**.
