@@ -365,7 +365,7 @@ and library db.
 ## Layout
 
 The table below lists both repo-root entries (`AGENTS.md`, `CLAUDE.md`,
-`README.md`, `PRODUCT.md`, `CS2.md`, `LICENSE`, `golden/`, `roadmap/`,
+`README.md`, `PRODUCT.md`, `CS2.md`, `CS2-CONSTANTS.md`, `LICENSE`, `golden/`, `roadmap/`,
 `scripts/`, `.github/`, `.opencode/`, `.claude/` and the root forwarder
 `Makefile`) and `src/`-relative project
 paths (everything else) — resolve project paths against `src/`.
@@ -398,6 +398,7 @@ paths (everything else) — resolve project paths against `src/`.
 | `Makefile` (in `src/`) | the single source of build/package commands, shared with CI; the repo-root `Makefile` is a thin forwarder (`make -C src <target>`) |
 | `README.md` | repo-root front page: player-facing product copy (features, download); the full rule lives in `PRODUCT.md` |
 | `CS2.md` | domain-knowledge cache for CS2 facts (formats, mechanics, rules, events); see "CS2 domain knowledge" |
+| `CS2-CONSTANTS.md` | the CS2 numbers Spectra hardcodes that neither the demo nor the game files give: copies, sources and how to re-check each after a CS2 update |
 | `golden/` | the demo pool, all tracked via **Git LFS** (`.gitattributes`): `de_cache.dem.zst` is the golden acceptance demo (formerly `donk.dem.zst`), the other `de_*.dem.zst` files are archived map demos not yet onboarded to tests; acceptance tests parse the golden one and skip if absent; regenerate golden fixtures deliberately when extraction changes |
 
 After cloning, run `git lfs pull` if the golden demo is needed.
@@ -1732,3 +1733,7 @@ infer them from context.
   a URL and retrieval date still go in the `CS2.md` entry.
 - Keep entries short and sourced; re-verify and update stale entries
   rather than piling on contradicting ones.
+- A new hardcoded CS2 number first gets a check: does the demo (entities,
+  events, server settings) or the installed game files carry it? If so,
+  read it from there. If neither does, add it to `CS2-CONSTANTS.md` with
+  its copies, source and re-check step.
