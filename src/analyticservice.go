@@ -1707,7 +1707,7 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 	// round range, the player list, the team side and the z band are applied by
 	// rasterPoints to the points this stream yields.
 	present := make([]bool, len(srcs))
-	var single0 []asidecar.Frame // the one source's frames, held between the walks
+	var cachedFrames []asidecar.Frame // the one source's frames, held between the walks
 	stream := func(extent bool, visit func([]heatPoint) error) error {
 		var buf []heatPoint
 		flush := func() error {
@@ -1745,13 +1745,13 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 				present[i] = true
 				frames = loaded
 				if single {
-					single0 = frames
+					cachedFrames = frames
 				}
 			} else {
 				if !present[i] {
 					continue
 				}
-				frames = single0
+				frames = cachedFrames
 				if !single {
 					// A multi-source deposit walk reloads each sidecar (one match's
 					// frames held at a time); the reload fills the raster unit's
