@@ -678,7 +678,7 @@ func (s *Store) DeleteZoneSet(id int64) error {
 // in one transaction. The set is named for its map (the bare map id,
 // "de_mirage": the origin chip already says it was extracted); when a user
 // or plugin set already holds that name, the first free "<map> N" (N from
-// 2) is used, so the name is deterministic for a given database. An
+// 2) is used, so the name is deterministic for a given database.
 // Returns the set id. The map's name is checked by the caller (the pack
 // write's official-map gate runs first). The practically unreachable
 // name-exhaustion of freeExtractedName (999 sets already holding
