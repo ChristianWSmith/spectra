@@ -203,3 +203,38 @@ func TestNormalizePeakMemory(t *testing.T) {
 	t.Logf("fixture %s (%d bytes): stored %s %dx%d; peak RSS before %d kB, after %d kB",
 		filepath.Base(path), len(data), p.Mime, p.Width, p.Height, before, vmHWM())
 }
+
+// TestOrientedMapsCorners checks each EXIF orientation against where the source's corner pixel
+// lands: the marker of a 3 by 2 picture (R = x, G = y) at the destination's top-left corner.
+func TestOrientedMapsCorners(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 3, 2))
+	for y := 0; y < 2; y++ {
+		for x := 0; x < 3; x++ {
+			src.Set(x, y, color.NRGBA{uint8(x), uint8(y), 0, 255})
+		}
+	}
+	want := map[int][2]uint8{
+		1: {0, 0}, // identity: the top-left stays
+		2: {2, 0}, // mirrored left to right
+		3: {2, 1}, // turned half way: the bottom-right comes to the top-left
+		4: {0, 1}, // mirrored top to bottom
+		5: {0, 0}, // transposed: the top-left stays, the size is 2 by 3
+		6: {0, 1}, // a quarter turn clockwise: the bottom-left comes to the top-left
+		7: {2, 1}, // transverse: the bottom-right comes to the top-left
+		8: {2, 0}, // a quarter turn counter-clockwise: the top-right comes to the top-left
+	}
+	for o, marker := range want {
+		dst := oriented(src, o)
+		px := dst.NRGBAAt(0, 0)
+		if px.R != marker[0] || px.G != marker[1] {
+			t.Errorf("orientation %d: top-left marker (%d,%d), want (%d,%d)", o, px.R, px.G, marker[0], marker[1])
+		}
+		wantW, wantH := 3, 2
+		if o >= 5 {
+			wantW, wantH = 2, 3
+		}
+		if dst.Rect.Dx() != wantW || dst.Rect.Dy() != wantH {
+			t.Errorf("orientation %d: size %dx%d, want %dx%d", o, dst.Rect.Dx(), dst.Rect.Dy(), wantW, wantH)
+		}
+	}
+}
