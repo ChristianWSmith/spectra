@@ -55,6 +55,7 @@
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import SuggestInput from '../components/SuggestInput.svelte';
   import { utilKindLabel } from '../heatkinds.js';
+  import { refreshUtilPins } from '../utilitypins.svelte.js';
   import HelpButton from '../components/HelpButton.svelte';
 
   // query is the route query: #/library?map=<MapName>&player=<steamid>
@@ -968,6 +969,9 @@
     }
     try {
       const removedDemo = await deleteMatch(m.id, alsoFile);
+      // The shared pin set the Utility library follows still names this match's pins: re-read it
+      // now, before the other refreshes, so a later failure cannot leave them listed.
+      refreshUtilPins().catch(() => {});
       if (alsoFile && !removedDemo) {
         notice = 'The demo file was kept — Spectra only deletes the copy it imported.';
       }

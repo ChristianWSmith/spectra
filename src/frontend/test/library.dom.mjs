@@ -2418,12 +2418,16 @@ console.log('L. match delete names its pinned throws; a failed pin read stops it
   // A confirmed delete goes through, and the second (demo file) prompt is cancelled.
   globalThis.__pins = [pinOf(1)];
   await askDelete();
+  const readsBefore = bindings.callCount('ListUtilityPins');
   click(dlgBtn('Delete'));
   await sleep(60);
   if (dlgOpen()) {
     await cancelDlg();
   }
   await sleep(300);
+  await sleep(120);
+  check('the shared pin set re-reads after the delete', bindings.callCount('ListUtilityPins') > readsBefore,
+    String(bindings.callCount('ListUtilityPins') - readsBefore));
   check('confirmed delete reaches the backend once with the demo file kept',
     globalThis.__deleted.length === deletesBefore + 1 && globalThis.__deleted[deletesBefore][0] === 4 && globalThis.__deleted[deletesBefore][1] === false,
     JSON.stringify(globalThis.__deleted.slice(deletesBefore)));
