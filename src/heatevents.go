@@ -215,8 +215,8 @@ type heatEventCand struct {
 // a buffer trimmed to offset+limit, so memory is bounded by the page
 // position, not by the row count.
 func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
-	if kind == "presence" {
-		return HeatmapEventList{}, errors.New("presence is a sample raster with no events; it has no event list")
+	if kind == "presence" || kind == heatmapKindComms {
+		return HeatmapEventList{}, errors.New(kind + " is a sample raster with no events; it has no event list")
 	}
 	if err := validHeatmapKind(kind); err != nil {
 		return HeatmapEventList{}, err
@@ -764,8 +764,8 @@ func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, 
 	if mapName == "all" || mapName == "" {
 		return HeatmapEventList{}, fmt.Errorf("career heatmap needs one map; the scope's map is %q", mapName)
 	}
-	if kind == "presence" {
-		return HeatmapEventList{}, errors.New("presence is a sample raster with no events; it has no event list")
+	if kind == "presence" || kind == heatmapKindComms {
+		return HeatmapEventList{}, errors.New(kind + " is a sample raster with no events; it has no event list")
 	}
 	if err := validHeatmapKind(kind); err != nil {
 		return HeatmapEventList{}, err
