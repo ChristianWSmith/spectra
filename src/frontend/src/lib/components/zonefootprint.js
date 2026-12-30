@@ -16,8 +16,8 @@ import { unionRects, unionPieces, convexMinus, convexContains, isConvex, areaOf,
 //
 // Status (what the zone layer can say about this pack):
 //   'ok'        — at least one zone has a footprint to draw.
-//   'reextract' — the pack has zone volumes but no footprints: it was
-//                 extracted before footprints existed; re-extract to draw.
+//   'reextract' — the pack has zone volumes but none has an outline to draw
+//                 (a volume with no area in the top-down view, so no footprint).
 //   'missing'   — the pack has no zone geometry, or no pack at all. Vertigo
 //                 reads this way only because it is a RESERVES map group in
 //                 the install (gamemodes.txt grouptype; CS2.md "Competitive
