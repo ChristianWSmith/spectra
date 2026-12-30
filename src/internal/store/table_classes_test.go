@@ -159,7 +159,8 @@ var wantMetricReadable = map[string]bool{
 	"players": true,
 	// The per-match voice presence fact (Phase 1 of the voice plan): a fact
 	// table, readable, so a voice metric can gate on status.
-	"match_voice": true,
+	"match_voice":   true,
+	"comm_segments": true,
 	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
 	"generic_events": true,
 
