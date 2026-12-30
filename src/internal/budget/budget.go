@@ -31,9 +31,10 @@
 // weight ledger, quantum sizing, TotalRAM ceilings and observation
 // tables are NOT coming back — tokens are plain counts, and the gate
 // compares free memory against ONE user setting.
-// The owner decided a narrower form on 2026-12-27: heavy jobs (heavy.go)
-// serialize only their memory GROWTH, one at a time, with a reserve per
-// job kind measured in memory; no projections are stored or estimated.
+// The owner's rule of 2026-12-30 (job.go) replaces the one-job-growing rule
+// of 2026-12-27: every budgeted job takes a kind and a placeholder, and is
+// admitted on the memory allowance of the whole machine. Nothing is stored
+// or estimated; the peaks are measured.
 package budget
 
 import (
@@ -78,7 +79,7 @@ const DefaultHeadroom int64 = 1 << 30
 // platform query (platformAvailableRAM in ram_*.go — MemAvailable on
 // Linux, AvailPhys on Windows, fail-off elsewhere), tests inject a
 // fixed answer and restore it with t.Cleanup. ok = false means "query
-// unavailable" = the gate fails OFF (headroomAllowsLocked) — never a
+// unavailable" = the gate fails OFF (admitLocked) — never a
 // guessed size, never a stall.
 var availableRAM = platformAvailableRAM
 
@@ -104,12 +105,12 @@ const EventWorkHold = "spectra:work-hold"
 
 // waiter is ONE parked acquire, waiting on its own hand-off channel.
 // granted records that a slot was handed to it (set under the pool
-// mutex before ch closes), which is what lets an AcquireWait whose done
+// mutex before ch closes), which is what lets an Acquire whose done
 // fired concurrently resolve the race without losing the token.
 type waiter struct {
 	ch      chan struct{}
 	granted bool
-	heavy   *Heavy // non-nil for a heavy acquire (heavy.go): admitted by the growth rule too
+	job     *Job // the job this acquire is for (job.go): admitted on the memory allowance
 }
 
 // Budget is a pool of `size` work tokens: a COUNTING pool guarded by one
@@ -134,7 +135,7 @@ type waiter struct {
 // on its channel until a grant closes it.
 //
 // NIL RECEIVER = UNBUDGETED, and every method is a deliberate no-op on
-// it: Acquire/AcquireWait return immediately (AcquireWait reports true
+// it: Acquire returns (nil, true) at once (reports true
 // = "proceed"), Release and SetSize do nothing, Size reports
 // MachineTokens() (an unbudgeted caller imposes no budget of its own —
 // a worker pool sizing itself from it gets the whole machine). This is
@@ -154,27 +155,24 @@ type waiter struct {
 // mutex itself is a leaf: it is never held while calling out, so no
 // caller's lock can cycle against it either. ONE documented exception,
 // inherited from the salvaged budgetmem gate: the free-memory query
-// (headroomAllowsLocked) runs UNDER the mutex — it is a /proc/meminfo
+// (admitLocked) runs UNDER the mutex — it is a /proc/meminfo
 // read or a single GlobalMemoryStatusEx call, it never blocks on our
 // own heap and it takes no caller's lock, so it cannot cycle either
 // (and holding the gate decision under the mutex is what makes a grant
 // and its hold-count publication atomic).
 //
-// The gate, precisely (owner spec 2026-12-07, pinned by the headroom
-// tests): the memory check happens BEFORE the token is handed out, so a
-// held waiter owns NO token and holds no compute lock — with every job
-// held, the pool is at held == 0 and the whole case is purely
-// external-memory-bound (timer-woken), which is what makes it
-// deadlock-free. Exact boundary: free memory <= headroom BLOCKS, >
-// ALLOWS (headroomAllowsLocked). Fail-off: a failed platform query
-// admits (ok = false → no gate), so a broken probe can never stall the
-// pipeline. ADVISORY, not a guarantee: the check runs at start and
-// memory can drop immediately after it (TOCTOU) — same honesty as the
-// original budgetmem's live check — the headroom is an admission
-// nudge, not a reservation, and nothing here re-checks a job already
-// running. A held job is WOKEN two ways: our own Release re-checks
-// (a finished job returning its memory), and the recheckInterval timer
-// covers memory freed by external processes (see its note).
+// The gate, precisely (job.go): the memory check happens BEFORE the token is
+// handed out, so a held waiter owns NO token and holds no compute lock — with
+// every job held, the pool is at held == 0 and the whole case is purely
+// memory-bound (timer-woken), which is what makes it deadlock-free. A job
+// starts when the allowance is above headroom + its placeholder; nothing
+// running always starts. Fail-off: a failed platform query admits (ok = false
+// → no gate), so a broken probe can never stall the pipeline. ADVISORY, not a
+// guarantee: the check runs at start and memory can drop immediately after it
+// (TOCTOU), and the placeholders are estimates until measured, so the headroom
+// is an admission nudge, not a reservation. A held job is WOKEN two ways: our
+// own Release re-checks (a finished job returning its memory), and the
+// recheckInterval timer covers memory freed by external processes (see its note).
 //
 // Pairing: every Release must follow a successful Acquire. The counting
 // pool cannot reproduce the old channel's stray-Release hang (a send on
@@ -188,7 +186,7 @@ type Budget struct {
 	held            int           // tokens currently out (never < 0; exceeds size only until holders drain after a shrink)
 	waiters         []*waiter     // FIFO: parked acquires waiting for a slot
 	headroom        int64         // free-memory gate, bytes (≤0 = off); SetHeadroom, default DefaultHeadroom
-	firstReserve    int64         // reserve of a heavy kind not measured yet, bytes; SetFirstReserve (zero value: FirstJobReserve)
+	firstReserve    int64         // starting placeholder of a render with no measurement yet, bytes; SetFirstReserve (zero value: FirstJobReserve)
 	firstReserveSet bool          // firstReserve was set (false = the FirstJobReserve default)
 	hold            int           // jobs currently held by the gate (0 = none) — the published figure
 	recheck         bool          // a recheck timer is armed (guarded by mu)
@@ -204,22 +202,25 @@ type Budget struct {
 	published int
 	notify    func(held int)
 
-	// Heavy jobs (heavy.go): heavyRunning counts the heavy tokens out
-	// (reported or not), heavyGrowing is the ONE heavy job that has not
-	// yet reported "done growing" (nil = none), growth keeps the largest
-	// measured growth per kind until Spectra closes (never on disk),
-	// memory is the sampling seam (nil = processMemory) and sampleEvery
-	// its cadence (0 = heavySampleEvery).
-	heavyRunning int
-	heavyGrowing *Heavy
-	growth       map[string]int64
-	memory       func() uint64
-	sampleEvery  time.Duration
+	// The memory allowance (job.go). running is the jobs holding a token,
+	// perKind their count per kind, placed the sum of their placeholders,
+	// idle the machine's Spectra memory with no job running (fixed at the
+	// first start), idleSample the sample taken when the last job ended
+	// (haveIdle), peaks the measured peak per kind. stopSampler ends the
+	// memory sampling while nothing runs (nil then).
+	running     map[*Job]struct{}
+	perKind     map[string]int
+	placed      int64
+	idle        int64
+	idleSample  int64
+	haveIdle    bool
+	peaks       map[string]int64
+	memory      func() uint64 // the sampling seam (nil = processMemory)
+	sampleEvery time.Duration
+	stopSampler chan struct{}
 
-	// The running heavy set (SetHeavyNotify, heavy.go): heavyRun is the
-	// jobs holding a token, guarded by mu; heavyNotify by mu; heavyPublished
-	// by heavyNotifyMu, which serializes each delivery.
-	heavyRun       map[*Heavy]struct{}
+	// The running named set (SetHeavyNotify, job.go): heavyNotify by mu;
+	// heavyPublished by heavyNotifyMu, which serializes each delivery.
 	heavyNotify    func(names []string)
 	heavyNotifyMu  sync.Mutex
 	heavyPublished []string
@@ -238,12 +239,15 @@ func New(n int) *Budget {
 	// headroom starts at the user-facing default (1 GiB); production
 	// overwrites it with the stored pref at the wiring seam
 	// (prefs.wireHeadroom), so an unwired budget still gates.
-	return &Budget{size: n, headroom: DefaultHeadroom, interval: recheckInterval, growth: map[string]int64{}}
+	return &Budget{
+		size: n, headroom: DefaultHeadroom, interval: recheckInterval,
+		running: map[*Job]struct{}{}, perKind: map[string]int{}, peaks: map[string]int64{},
+	}
 }
 
 // SetHeadroom sets the free-memory gate in bytes: budgeted work is only
 // GRANTED a token while system free memory is strictly above this
-// value (<= blocks, > allows — see headroomAllowsLocked). v <= 0 turns
+// value (<= blocks, > allows — see admitLocked). v <= 0 turns
 // the gate off (nothing is ever held). A LOWERING re-grants immediately
 // (held jobs start without waiting for the timer); a RAISING never
 // revokes a token a holder already has — it applies to the next grant.
@@ -344,35 +348,6 @@ func (b *Budget) SetSize(n int) {
 	b.deliverHold()
 }
 
-// headroomAllowsLocked answers the gate: may a token be granted right
-// now? True when the gate is off (headroom <= 0), when the platform
-// query FAILED (fail-off — a broken probe must never deadlock the
-// pipeline: no query = no gate = work starts), and when free memory is
-// STRICTLY above the headroom. The boundary is exact and pinned by the
-// tests: avail <= headroom BLOCKS, avail > headroom ALLOWS.
-//
-// The metric is MemAvailable (Linux) / AvailPhys (Windows) — memory a
-// new workload can take WITHOUT swapping, so reclaimable page cache
-// COUNTS (deliberately not MemFree: an app that reads a lot of files
-// would look starved while the kernel happily reclaims cache). This is
-// the salvaged budgetmem query (ram_*.go), verbatim.
-//
-// ADVISORY: this runs at START only — see the type doc. It is an
-// admission nudge, not a reservation; memory may drop the instant after
-// this returns true, and a job already running is never re-checked.
-// Called with b.mu held (the documented leaf exception in the type
-// doc).
-func (b *Budget) headroomAllowsLocked() bool {
-	if b.headroom <= 0 {
-		return true // gate off (a headroom of 0 = never hold)
-	}
-	avail, ok := availableRAM()
-	if !ok {
-		return true // fail-off: the query is unavailable, so there is no gate
-	}
-	return avail > b.headroom
-}
-
 // refreshHoldLocked recomputes the hold count (the figure behind
 // EventWorkHold) and re-arms the re-check timer while — and ONLY while
 // — the gate is holding something. A waiter counts as HELD only when it
@@ -430,7 +405,7 @@ func (b *Budget) deliverHold() {
 	if b == nil {
 		return
 	}
-	defer b.deliverHeavy() // the running heavy set changes with the same state changes
+	defer b.deliverRunning() // the running set changes with the same state changes
 	b.notifyMu.Lock()
 	defer b.notifyMu.Unlock()
 	n := b.HoldCount() // the live figure — the accessor's production read
@@ -445,107 +420,61 @@ func (b *Budget) deliverHold() {
 }
 
 // grant hands free slots to the longest-waiting waiters (FIFO), one per
-// waiter, while BOTH conditions hold: a free token (held < size) AND —
-// the gate — enough system free memory (headroomAllowsLocked). Called
-// with b.mu held: it only touches pool state and closes hand-off
-// channels (a close never blocks), so the mutex is never held across a
-// park. A grow, every Release, the recheck timer and SetHeadroom all
-// run it. Strict head-blocking: a head that cannot be admitted stops
-// the line (no scanning ahead — the owner's "wait in queue"), and a
-// memory-blocked head arms the re-check timer so externally freed
-// memory is noticed (see refreshHoldLocked).
+// waiter, while there is a free token (held < size) AND the memory allowance
+// admits the head's placeholder (admitLocked). Called with b.mu held: it only
+// touches pool state and closes hand-off channels (a close never blocks), so
+// the mutex is never held across a park. A grow, every Release, the recheck
+// timer and SetHeadroom all run it. Strict head-blocking: a head that cannot
+// be admitted stops the line (no scanning ahead — the owner's "wait in
+// queue"), and a memory-blocked head arms the re-check timer so externally
+// freed memory is noticed (see refreshHoldLocked).
 func (b *Budget) grant() {
-	memOK, checked := false, false
-	for len(b.waiters) > 0 {
-		if b.held >= b.size {
-			break // count ceiling: Release/SetSize re-grant, no timer needed
-		}
+	for len(b.waiters) > 0 && b.held < b.size {
 		w := b.waiters[0]
-		if h := w.heavy; h != nil {
-			// A heavy head: with another heavy job running it waits for
-			// that job to report "done growing" (QUEUED, not held by
-			// memory), then for memory above headroom + its reserve.
-			if b.heavyRunning > 0 {
-				if b.heavyGrowing != nil {
-					break
-				}
-				if !b.heavyMemOKLocked(h.kind) {
-					break
-				}
-			}
-		} else {
-			if !checked { // one query per pass, not per waiter
-				memOK = b.headroomAllowsLocked()
-				checked = true
-			}
-			if !memOK {
-				break // the gate holds the line (head blocked — no token is handed out)
-			}
+		ph := b.reserveLocked(w.job.kind)
+		if !b.admitLocked(ph) {
+			break
 		}
 		b.waiters = b.waiters[1:]
 		w.granted = true
 		b.held++
-		if h := w.heavy; h != nil {
-			b.startHeavyLocked(h)
-			checked = false // a heavy grant is followed by a fresh memory query
-		}
+		b.startLocked(w.job, ph)
 		close(w.ch)
 	}
 	b.refreshHoldLocked()
 }
 
-// Acquire blocks until a token is taken out of the pool. No-op on a
-// nil Budget (unbudgeted — see the type doc).
-func (b *Budget) Acquire() {
-	// A nil done never fires, so this IS the plain blocking wait: the
-	// fast path takes a free slot, otherwise we park FIFO like every
-	// other acquire.
-	_ = b.AcquireWait(nil)
-}
-
-// AcquireWait blocks until a token is taken AND the free-memory gate
-// admits a start (see the type doc) — returning false WITHOUT taking
-// one if done fires first — the cancel/shutdown path (a token-waiting
-// import job's ctx, so Shutdown/Cancel unblocks its worker; see
-// library.worker). nil Budget reports true immediately. A job parked by
-// the gate holds NO token: it is simply queued, and it starts when
-// memory frees (Release or the recheck timer) or when the setting is
-// lowered.
+// Acquire takes one budgeted job out of the pool: it blocks until a token is
+// free AND the memory allowance admits the job's placeholder (see job.go),
+// and returns the job, whose Release gives the token back. kind is the type
+// of the work (a KindXxx constant, or the caller's own name for a kind with no
+// measurement yet); name is the map of a render (listed in the running set),
+// "" otherwise. It returns (nil, false) without taking a token if done fires
+// first: the cancel/shutdown path. A job held by memory holds NO token and no
+// compute lock; it starts when memory frees (a Release or the recheck timer)
+// or when the setting is lowered. A nil Budget is unbudgeted: (nil, true).
 //
-// When done has ALREADY fired and a token is also free AND the queue is
-// empty, the token check wins (this reports true): the caller got a
-// token it must Release and it must still respect done itself — the
-// import pipeline does (its parse aborts on the cancelled ctx). The
-// chan implementation picked randomly in that state; either outcome was
-// always legal, and taking the token is the cheaper, allocation-free
-// one. Otherwise a fired done resolves through the park path below and
-// reports false — a cancelled job never starts behind the gate either.
-//
-// done firing while we are parked resolves under the pool mutex: if a
-// grant landed in the same instant (w.granted), the token is already
-// ours and this reports true; otherwise we remove ourselves from the
-// queue and report false with no token taken — no token can be lost to
-// the race because grants and removals serialize on the same mutex.
-func (b *Budget) AcquireWait(done <-chan struct{}) bool {
+// done firing while we are parked resolves under the pool mutex: if a grant
+// landed in the same instant (w.granted), the token is already ours and this
+// reports true; otherwise we remove ourselves from the queue and report false
+// with no token taken — no token can be lost to the race because grants and
+// removals serialize on the same mutex. A done that has already fired still
+// lets an immediately admitted job through (the caller must Release it).
+func (b *Budget) Acquire(done <-chan struct{}, kind, name string) (*Job, bool) {
 	if b == nil {
-		return true
+		return nil, true
 	}
+	j := &Job{b: b, kind: kind, name: name}
 	b.mu.Lock()
-	// Fast path: queue EMPTY (nobody may jump a parked waiter — with the
-	// gate, waiters can sit on free tokens, so barging would be visible),
-	// a free token, AND the gate allows a start.
-	if len(b.waiters) == 0 && b.held < b.size && b.headroomAllowsLocked() {
-		b.held++
-		b.mu.Unlock()
-		b.deliverHold()
-		return true
+	if b.parkLocked(&waiter{ch: make(chan struct{}), job: j}, done) {
+		return j, true
 	}
-	return b.parkLocked(&waiter{ch: make(chan struct{})}, done)
+	return nil, false
 }
 
 // parkLocked enqueues w and waits for its grant or done. Called with
-// b.mu held; it releases the mutex. A grant that is possible at once
-// (a heavy job behind no heavy job) lands here and resolves at once.
+// b.mu held; it releases the mutex. A grant that is possible at once lands
+// here and resolves at once.
 func (b *Budget) parkLocked(w *waiter, done <-chan struct{}) bool {
 	b.waiters = append(b.waiters, w)
 	b.grant() // a grant possible right now lands here; grant also publishes the hold
@@ -577,24 +506,4 @@ func (b *Budget) parkLocked(w *waiter, done <-chan struct{}) bool {
 		b.deliverHold()
 		return false
 	}
-}
-
-// Release hands a held token back to the pool: the slot is granted to
-// the longest-waiting waiter when there is one (held drops, then grant
-// hands it straight on — and grant re-runs the free-memory gate, so a
-// token returned while the machine is still low on memory does NOT start
-// the next job), else held simply drops. This is wake source (a) for
-// the gate: memory freed by OUR jobs finishes here. No-op on a nil
-// Budget.
-func (b *Budget) Release() {
-	if b == nil {
-		return
-	}
-	b.mu.Lock()
-	if b.held > 0 {
-		b.held--
-	}
-	b.grant()
-	b.mu.Unlock()
-	b.deliverHold()
 }
