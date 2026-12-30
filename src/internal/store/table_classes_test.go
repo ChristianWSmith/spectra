@@ -127,6 +127,7 @@ var wantMetricReadable = map[string]bool{
 	"encounters":                true,
 	"encounter_windows":         true,
 	"encounter_window_samples":  true,
+	"comm_segments":             true,
 	"rounds":                    true,
 	"player_stats":              true,
 	"player_round_stats":        true,
