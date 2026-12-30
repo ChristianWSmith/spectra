@@ -121,9 +121,11 @@ wine-host-tools: | frontend/dist
 	GOOS=linux GOARCH=amd64 go build -o $(WINE_TOOLS)/deadscan ./cmd/deadscan
 	GOOS=linux GOARCH=amd64 go build -o $(WINE_TOOLS)/applycheck ./cmd/applycheck
 	cp "$$(GOOS=linux GOARCH=amd64 go tool -n golangci-lint)" $(WINE_TOOLS)/golangci-lint
-LINT_CMD = $(GO_TARGET_ENV) $(WINE_TOOLS)/golangci-lint
-APPLYCHECK_CMD = $(GO_TARGET_ENV) $(WINE_TOOLS)/applycheck
-DEADSCAN_CMD = $(GO_TARGET_ENV) $(WINE_TOOLS)/deadscan
+# `env` makes the assignments part of the command: the warnings gate (NOWARN) starts
+# its command without a shell.
+LINT_CMD = env $(GO_TARGET_ENV) $(WINE_TOOLS)/golangci-lint
+APPLYCHECK_CMD = env $(GO_TARGET_ENV) $(WINE_TOOLS)/applycheck
+DEADSCAN_CMD = env $(GO_TARGET_ENV) $(WINE_TOOLS)/deadscan
 # cs2find / demosearch: go run builds the Windows program, -exec runs it under wine.
 GO_RUN_CMD = $(GO_TEST_ENV) go run $(GO_TEST_EXEC)
 # The Windows program reads Z:/ paths for the Linux files it is given (Wine maps Z: to /).
