@@ -14,24 +14,9 @@ import (
 // (created by the baseline schema — G1).
 //
 // COORDINATION CONTRACT with the metrics engine (M5 §2.1): the metrics
-// table this file writes against is exactly:
+// table this file writes against is the one schema.sql creates on every
+// Open. Its columns are pinned by metricColumnsContract (metrics_store_test.go).
 //
-//	CREATE TABLE IF NOT EXISTS metrics (
-//		id INTEGER PRIMARY KEY AUTOINCREMENT,
-//		name TEXT UNIQUE NOT NULL,
-//		title TEXT NOT NULL DEFAULT '',
-//		short_name TEXT NOT NULL DEFAULT '',
-//		expr TEXT NOT NULL,
-//		format TEXT NOT NULL DEFAULT '',
-//		doc TEXT NOT NULL DEFAULT '',
-//		origin TEXT NOT NULL DEFAULT 'user',
-//		plugin_id TEXT NOT NULL DEFAULT '',
-//		version INTEGER NOT NULL DEFAULT 1,
-//		created_at DATETIME
-//
-// ensureMetricsTable creates that table IF NOT EXISTS before any plugin
-// metric write: a no-op once the baseline schema has created it, and a
-// safety net if this code ever runs against a database that predates it.
 // Full expression validation belongs to the metrics engine on preview/use
 // (plugin metric budget) — the plugin loader enforces structural sanity
 // (name + expr non-empty) and runs the engine gate at install.
@@ -67,74 +52,6 @@ type PluginMetricDef struct {
 	// Deps are the metric names the statement reads (its metric() references), the
 	// dependency edges the row carries. The plugin loader gets them from the gate.
 	Deps []string
-}
-
-// metricsTableDDL is the exact coordination contract (see file doc).
-const metricsTableDDL = `CREATE TABLE IF NOT EXISTS metrics (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	name TEXT UNIQUE NOT NULL,
-	title TEXT NOT NULL DEFAULT '',
-	short_name TEXT NOT NULL DEFAULT '',
-	expr TEXT NOT NULL,
-	-- The expanded form of expr: the plain SQL that runs. expr keeps the macro form
-	-- (what the editor shows); ExpandMetricMacros writes this at every save.
-	run_expr TEXT NOT NULL DEFAULT '',
-	format TEXT NOT NULL DEFAULT '',
-	doc TEXT NOT NULL DEFAULT '',
-	origin TEXT NOT NULL DEFAULT 'user',
-	plugin_id TEXT NOT NULL DEFAULT '',
-	-- The physical tables the metric's compiled statement reads, comma-
-	-- joined and sorted, derived by the save
-	-- gate. '' means not derived (builtins until their port; plugin rows
-	-- after an upsert until the next gate pass).
-	touched TEXT NOT NULL DEFAULT '',
-	version INTEGER NOT NULL DEFAULT 1,
-	created_at DATETIME,
-	held INTEGER NOT NULL DEFAULT 0,
-	-- 0 = disabled: the row, its values and edges stay, but nothing computes it (SetMetricEnabled).
-	enabled INTEGER NOT NULL DEFAULT 1,
-	-- The side a larger value favours: higher | lower | neutral (neutral = no side; the default for
-	-- user and plugin rows). Best marks and tone classes read it from the catalog, never a view set.
-	direction TEXT NOT NULL DEFAULT 'neutral',
-	-- The pooled career metric shown as the trend panel's reference line (never a window mean;
-	-- '' = none). The panel reads it from the catalog.
-	career_twin TEXT NOT NULL DEFAULT ''
-)`
-
-// ensureMetricsTable creates the metrics table when missing (no-op when
-// the baseline schema already created it). It is one Durable op: it is a
-// write, and the writer owns every write (plan 4.1), so both of its
-// callers (the collision check and the plugin-metric replace) wait for
-// it like any other.
-func (s *Store) ensureMetricsTable() error {
-	p := metricsEnsureOp{out: &metricsEnsureResult{}}
-	if err := admitOp(s, "metrics.ensure-table", "metrics.ensure-table", "", []string{"metrics"}, p, applyEnsureMetricsTable); err != nil {
-		return err
-	}
-	return nil
-}
-
-// metricsEnsureOp is ensureMetricsTable's payload; metricsEnsureResult
-// carries the apply's own error back to the caller (the runOp rule).
-type metricsEnsureOp struct {
-	out *metricsEnsureResult
-}
-
-type metricsEnsureResult struct {
-	Err error
-}
-
-// applyEnsureMetricsTable runs the defensive CREATE TABLE IF NOT EXISTS
-// on the batch's transaction.
-func applyEnsureMetricsTable(tx *sql.Tx, p metricsEnsureOp) error {
-	_, err := tx.Exec(metricsTableDDL)
-	if err != nil {
-		err = fmt.Errorf("couldn't prepare the metrics table: %w", err)
-	}
-	if p.out != nil {
-		p.out.Err = err
-	}
-	return err
 }
 
 // pluginCols is the plugins-registry row (G1): the ONE list — the upsert
@@ -361,9 +278,6 @@ func applyPluginDelete(tx *sql.Tx, p pluginDeleteOp) error {
 // and admitLocks' fence on pluginMetricCollisionReads is what keeps a
 // name taken in between from ever overwriting a built-in.
 func (s *Store) CheckBuiltinMetricCollisions(defs []PluginMetricDef) error {
-	if err := s.ensureMetricsTable(); err != nil {
-		return err
-	}
 	return checkBuiltinMetricCollisions(fencedReads{s}, defs)
 }
 
@@ -511,9 +425,6 @@ func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef,
 // 10 placeholders) plus an ON CONFLICT upsert clause — neither fits the
 // helper's `WHERE match_id = ?` + plain-VALUES body.
 func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) error {
-	if err := s.ensureMetricsTable(); err != nil {
-		return err
-	}
 	p := pluginMetricsReplaceOp{PluginID: pluginID, Defs: defs, out: &pluginMetricsResult{}}
 	p.IDs = s.ids.nextN(fencedReads{s}, "metrics", len(defs))
 	// Both user-facing refusals run INSIDE the admission (plan 4.5 item

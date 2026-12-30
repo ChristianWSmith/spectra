@@ -68,7 +68,6 @@ var durablePayloads = map[string]any{
 	"metric.hold.clear":         metricReleaseOp{ID: 4, out: &metricReleaseResult{}},
 	"metric.delete":             metricDeleteOp{ID: 4, out: &metricDeleteResult{}},
 	"metric.save":               metricSaveOp{M: models.MetricRow{ID: 4, Name: "m", Title: "T", Expr: "SELECT 1", RunExpr: "SELECT 1", Touched: []string{"matches"}, Format: "0.0"}, Deps: []string{"other"}, SemanticBump: true, Ov: &MetricOverrideWrite{Shipped: "s"}, RunExpr: "SELECT 1", Touched: []string{"matches"}, out: &metricSaveResult{}},
-	"metrics.ensure-table":      metricsEnsureOp{out: &metricsEnsureResult{}},
 	"plugin.upsert":             pluginUpsertOp{Row: PluginRow{ID: "p1", Name: "plug", Version: "1.0", Path: "/p", Hash: "h", Enabled: true}, out: &pluginUpsertResult{}},
 	"plugin.enable":             pluginEnableOp{ID: "p1", Enabled: true, out: &pluginRowResult{}},
 	"plugin.delete":             pluginDeleteOp{ID: "p1", out: &pluginRowResult{}},

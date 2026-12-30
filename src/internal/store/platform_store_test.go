@@ -67,31 +67,6 @@ func TestPluginRowsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestMetricsTableDDLByteEqual pins the coordination contract's byte
-// level: metricsTableDDL (this file's defensive ensureMetricsTable copy,
-// mirrored in its file-doc contract block) must be BYTE-IDENTICAL to the
-// metrics CREATE in the embedded baseline schema. Column compatibility
-// alone (metricColumnsContract) is not enough — a CHECK/DEFAULT/position
-// drift would fork two definitions of the same table. The extraction
-// mirrors TestAnalysisConfigDDLDefaultsMatchGoSeed's schemaSQL walk.
-func TestMetricsTableDDLByteEqual(t *testing.T) {
-	start := strings.Index(schemaSQL, "CREATE TABLE IF NOT EXISTS metrics (")
-	if start < 0 {
-		t.Fatal("metrics DDL missing from schema.sql")
-	}
-	// The table closes on its own line; a ");" inside a comment is not the end.
-	end := strings.Index(schemaSQL[start:], "\n);")
-	if end < 0 {
-		t.Fatal("metrics DDL block not terminated")
-	}
-	// Through the closing ')' — metricsTableDDL carries no trailing ';'.
-	block := schemaSQL[start : start+end+2]
-	if block != metricsTableDDL {
-		t.Fatalf("metricsTableDDL drifted from schema.sql\n--- schema.sql ---\n%s\n--- metricsTableDDL ---\n%s", block, metricsTableDDL)
-	}
-	t.Log("byte-equal: True")
-}
-
 func TestPluginMetricsRows(t *testing.T) {
 	s := openMem(t)
 	defs := []PluginMetricDef{

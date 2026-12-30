@@ -104,9 +104,6 @@ func init() {
 	registerSlotKind("metric.delete", 1, metricDeleteWrites,
 		func() metricDeleteOp { return metricDeleteOp{out: &metricDeleteResult{}} },
 		applyMetricDelete)
-	registerSlotKind("metrics.ensure-table", 1, []string{"metrics"},
-		func() metricsEnsureOp { return metricsEnsureOp{out: &metricsEnsureResult{}} },
-		applyEnsureMetricsTable)
 	registerSlotKind("plugin.upsert", 1, []string{"plugins"},
 		func() pluginUpsertOp { return pluginUpsertOp{out: &pluginUpsertResult{}} },
 		applyPluginUpsert)

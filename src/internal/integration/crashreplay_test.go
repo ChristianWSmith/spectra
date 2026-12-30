@@ -59,13 +59,10 @@ package integration_test
 // Deliberately skipped: `upsert-extracted-zone-set` (no live enqueue
 // path — since the extraction moved to its own transaction this payload
 // travels only through the journal so older records still replay), a
-// crash TARGET for `plugin.metrics.replace` (ReplacePluginMetrics
-// unconditionally enqueues its `metrics.ensure-table` prelude first:
-// at after-journal the child would die on the prelude's fsync and at
-// after-commit on its commit, both before the replace enqueues — the
-// kind is still covered as the settled seed of plugin-metrics-delete,
-// where its record is acknowledged, decoded at Open and skipped via
-// durable_seq), `set-equipment-prices` of tenant 11 (the same
+// crash TARGET for `plugin.metrics.replace` (the kind is covered as the
+// settled seed of plugin-metrics-delete, where its record is
+// acknowledged, decoded at Open and skipped via durable_seq),
+// `set-equipment-prices` of tenant 11 (the same
 // replay-only shape: no live enqueue path anywhere in the tree, its
 // payload pinned by the kinds round trip — tenant 11 is covered by its
 // other five kinds), and every kind × point combination outside the
