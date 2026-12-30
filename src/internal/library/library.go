@@ -564,7 +564,7 @@ func (im *Importer) concurrencyLimit() int {
 // copyOn is the copy-on-import decision for ONE job, read when the job
 // runs (never at Enqueue/Reprocess time), so flipping the setting in
 // Settings applies to jobs already queued. A nil CopyEnabled (no pref
-// wired — tests, and every construction site that predates the setting)
+// wired — tests, and every construction site that does not set it)
 // means "copy", the default.
 func (im *Importer) copyOn() bool {
 	if im.copyEnabled == nil {
