@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -98,6 +100,11 @@ func (im *Importer) reprocessContentRefusal(ctx context.Context, matchID int64, 
 		return "", nil
 	}
 	stored, err := im.st.ContentSHA256(matchID)
+	if errors.Is(err, store.ErrNotFound) {
+		// The match was never extracted (its import failed), so there is no data to
+		// protect: a repaired or re-downloaded file may be parsed.
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}

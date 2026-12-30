@@ -144,6 +144,19 @@ func TestImportRefusesTruncatedZstAfterParse(t *testing.T) {
 	if !strings.Contains(job.Error, "could not be read to its end") {
 		t.Errorf("job error = %q, want the unreadable-to-its-end message", job.Error)
 	}
+
+	// The match never got any data, so the repaired file at the same path is accepted.
+	if err := os.WriteFile(path, zst, 0o644); err != nil {
+		t.Fatalf("write whole zst: %v", err)
+	}
+	reID, err := im.Reprocess(job.MatchID)
+	if err != nil {
+		t.Fatalf("Reprocess repaired: %v", err)
+	}
+	waitStatus(t, st, reID, models.JobDone)
+	if got, _ := st.ContentSHA256(job.MatchID); got != sha256Hex(demoPayload()) {
+		t.Errorf("identity after the repair = %s, want the whole stream's hash", got)
+	}
 }
 
 // TestReprocessRefusesChangedContent pins the reprocess rule: a file whose content changed is
