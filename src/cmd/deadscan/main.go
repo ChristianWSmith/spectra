@@ -22,8 +22,8 @@
 //   - interface-satisfied: a method that satisfies an interface used as a type
 //     in production code (types.Implements). Kept even with no direct caller.
 //   - test infrastructure: test-only code that exists to feed tests real data:
-//     a function that reads a go:embed-backed var (an embedded fixture), or a
-//     function of a package that no production package imports, and the
+//     a function that reads a go:embed-backed var (an embedded fixture), a
+//     declaration of a package that no production package imports, and the
 //     test-only declarations that only such code uses. Listed, not failing.
 //   - test-only: not reached from production, reached from tests. Listed with
 //     every test call site. A reviewer decides; it is not dead by default.
