@@ -505,6 +505,12 @@ var All = []Entry{
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "the widest tick gap between two of one player's voice chunks that still belongs to the same talk segment; a wider gap starts a new segment. A fixed tick count, like the other tick windows: it is not scaled by the match's tick rate (32 ticks is 0.5 s at 64 tick, 0.25 s at 128)",
 	},
+	{
+		Name: "VOICE_EVENT_WINDOW_MS", Value: VoiceEventWindowMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "talk around events (schema.sql comm event metrics)"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "half-width of the window either side of a kill, bomb plant or first blood inside which a call-out's start counts as talk around that event (5 s each side; the match's tick rate turns it into ticks)",
+	},
 }
 
 // Defuse-kit rule (analytics/defusekits.go: the kit holds and the kit ground windows the replay
@@ -531,6 +537,10 @@ const (
 	// VoiceSilenceTicks is the widest silence (ticks) between two of one player's voice chunks
 	// that keeps them in one talk segment: half a second at 64 ticks (internal, owner-free).
 	VoiceSilenceTicks = 32
+
+	// VoiceEventWindowMS is the half-width (ms) of the window around a kill, plant or first
+	// blood in which a call-out's start counts as talk around that event: five seconds each side.
+	VoiceEventWindowMS = 5000
 )
 
 // The plant attempt's fixed game duration (CS2.md "Plant / defuse durations

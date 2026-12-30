@@ -3339,6 +3339,42 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('map_comm_talk_over_teammates', 'Talking over teammates', 'OVER %', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_callouts_over'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_callouts'')), 0) AS value WHERE :map_name <> ''''', 'percent', 'Formula: call-outs that started while a teammate was already talking ÷ call-outs, over this map''s matches with readable voice, humans only. No data without a call-out.', 'builtin', CURRENT_TIMESTAMP),
 ('map_comm_readable_matches', 'Matches with readable voice', '', 'SELECT '''' AS subject_key, '''' AS dim, COUNT(*) AS value FROM matches AS m JOIN match_voice AS mv ON mv.match_id = m.id AND mv.status = ''present'' WHERE m.status = ''ready'' AND m.map = :map_name', 'int', 'Formula: count(ready matches on this map with readable voice). The matches every communication figure on the map page is drawn from.', 'builtin', CURRENT_TIMESTAMP);
 
+-- Zone and event talk (voice plan phase 5): where the talk was and what it was said around. Both
+-- read comm_seg (comm_sql.go): live segments only, so talk that starts in a round's freeze time is
+-- left out, as the comms heatmap leaves it out. Zone rows key on the anchor zone; a segment with no
+-- zone (dead, unsampled, or no zone set) is kept under dim '' and is not dropped. Event rows key on
+-- the event kind (kill, plant, first_blood) and count a call-out whose start lies within
+-- VOICE_EVENT_WINDOW_MS of the event in the same round. Absent or unknown voice is no data, as above.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_comm_zone_talk_seconds', 'Talk time by zone', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, COALESCE(zone, '''') AS dim, 0.01 * SUM(chunks) AS value FROM comm_seg WHERE live = 1 GROUP BY steam_id, COALESCE(zone, '''')', 'float1',
+ 'Formula: seconds of voice (chunks x 10 ms) by the zone each talk segment starts in, per player; dim '''' = no zone. Freeze-time talk is left out. No data without readable voice.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_comm_zone_callouts', 'Call-outs by zone', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, COALESCE(zone, '''') AS dim, COUNT(*) AS value FROM comm_seg WHERE live = 1 GROUP BY steam_id, COALESCE(zone, '''')', 'int',
+ 'Formula: call-outs by the zone each one starts in, per player; dim '''' = no zone. Freeze-time starts are left out. No data without readable voice.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_comm_event_talk_seconds', 'Talk time around events', '', 'WITH {{COMM_CTE}}, ev AS (SELECT e.round AS round, e.tick AS tick, ''kill'' AS dim FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq AND kc.counts_as_kill = 1 WHERE e.match_id = :match_id AND e.kind = ''kill'' UNION ALL SELECT e.round AS round, e.tick AS tick, ''plant'' AS dim FROM events AS e WHERE e.match_id = :match_id AND e.kind = ''bomb_plant'' UNION ALL SELECT k.round AS round, MIN(k.tick) AS tick, ''first_blood'' AS dim FROM (SELECT e.round AS round, e.tick AS tick FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq AND kc.counts_as_kill = 1 WHERE e.match_id = :match_id AND e.kind = ''kill'') AS k GROUP BY k.round), tk AS (SELECT NULLIF(tick_rate, 0) AS rate FROM matches WHERE id = :match_id) SELECT cs.steam_id AS subject_key, d.dim AS dim, 0.01 * SUM(cs.chunks) AS value FROM comm_seg AS cs CROSS JOIN (SELECT ''kill'' AS dim UNION ALL SELECT ''plant'' UNION ALL SELECT ''first_blood'') AS d WHERE cs.live = 1 AND EXISTS (SELECT 1 FROM ev WHERE ev.dim = d.dim AND ev.round = cs.round AND ABS(ev.tick - cs.start_tick) * 1000.0 <= {{CONST:VOICE_EVENT_WINDOW_MS}} * (SELECT rate FROM tk)) GROUP BY cs.steam_id, d.dim', 'float1',
+ 'Formula: seconds of voice in call-outs starting within VOICE_EVENT_WINDOW_MS of a kill, plant or first_blood of the round, per player. Freeze-time starts left out. No data without readable voice.',
+ 'builtin', CURRENT_TIMESTAMP),
+('career_comm_zone_talk_seconds', 'Talk time by zone', '', '{{DIM_SUM:match_comm_zone_talk_seconds}}', 'float1',
+ 'Formula: summed match_comm_zone_talk_seconds over readable matches, per player and zone. No data when no match has readable voice.',
+ 'builtin', CURRENT_TIMESTAMP),
+('career_comm_zone_callouts', 'Call-outs by zone', '', '{{DIM_SUM:match_comm_zone_callouts}}', 'int',
+ 'Formula: summed match_comm_zone_callouts over readable matches, per player and zone.',
+ 'builtin', CURRENT_TIMESTAMP),
+('career_comm_event_talk_seconds', 'Talk time around events', '', '{{DIM_SUM:match_comm_event_talk_seconds}}', 'float1',
+ 'Formula: summed match_comm_event_talk_seconds over readable matches, per player and event (kill, plant, first_blood).',
+ 'builtin', CURRENT_TIMESTAMP),
+('map_comm_zone_talk_seconds', 'Talk time by zone', '', '{{MAP_DIM_SUM:match_comm_zone_talk_seconds}}', 'float1',
+ 'Formula: summed match_comm_zone_talk_seconds over readable matches on this map, humans only, per player and zone.',
+ 'builtin', CURRENT_TIMESTAMP),
+('map_comm_zone_callouts', 'Call-outs by zone', '', '{{MAP_DIM_SUM:match_comm_zone_callouts}}', 'int',
+ 'Formula: summed match_comm_zone_callouts over readable matches on this map, humans only, per player and zone.',
+ 'builtin', CURRENT_TIMESTAMP),
+('map_comm_event_talk_seconds', 'Talk time around events', '', '{{MAP_DIM_SUM:match_comm_event_talk_seconds}}', 'float1',
+ 'Formula: summed match_comm_event_talk_seconds over readable matches on this map, humans only, per player and event.',
+ 'builtin', CURRENT_TIMESTAMP);
+
+
 -- Encounter windows: the high-fidelity span for one pair of players in one round
 -- (internal/encounter.BuildWindows). encounter_window_samples holds one row per tick
 -- in the window with both players present; the samples belong to the window, not to
