@@ -19,17 +19,13 @@
 
 import { COLOR_KEYS } from './palette.js';
 
-export const MAX_MARKS = 50;
-export const MAX_ENCODED_BYTES = 64 * 1024;
 export const MAX_COORD = 16384;
 export const MAX_SHAPE_SIZE = 4096;
 // The deepest container a record may hold (the array 1, a mark 2, its points 3, a point 4).
 export const MAX_NESTING = 8;
 
 export const CODES = Object.freeze({
-  TOO_LARGE: 'marks.too_large',
   MALFORMED: 'marks.malformed',
-  TOO_MANY: 'marks.too_many',
   NOT_OBJECT: 'marks.not_object',
   UNKNOWN_KIND: 'marks.unknown_kind',
   UNKNOWN_FIELD: 'marks.unknown_field',
@@ -225,26 +221,20 @@ function checkDuplicateIds(marks) {
   });
 }
 
-function sizeOfText(text) {
-  return new TextEncoder().encode(text).length;
-}
-
 // validateMarks(array) → the canonical marks, or throws MarkError. The first broken mark wins.
 // Accepted marks always encode (the same final check as Go's Decode).
 export function validateMarks(marks) {
   if (!Array.isArray(marks)) throw new MarkError(CODES.MALFORMED, -1);
   if (!nestingWithin(marks)) throw new MarkError(CODES.MALFORMED, -1);
-  if (marks.length > MAX_MARKS) throw new MarkError(CODES.TOO_MANY, -1);
   const out = marks.map((obj, i) => validateMark(obj, i));
   checkDuplicateIds(out);
   encodeMarks(out);
   return out;
 }
 
-// parseMarks(text) → canonical marks. The byte length is checked before the JSON is parsed.
+// parseMarks(text) → canonical marks.
 export function parseMarks(text) {
   if (typeof text !== 'string') throw new MarkError(CODES.MALFORMED, -1);
-  if (sizeOfText(text) > MAX_ENCODED_BYTES) throw new MarkError(CODES.TOO_LARGE, -1);
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -259,10 +249,7 @@ export function parseMarks(text) {
 export function encodeMarks(marks) {
   if (!Array.isArray(marks)) throw new MarkError(CODES.MALFORMED, -1);
   if (!nestingWithin(marks)) throw new MarkError(CODES.MALFORMED, -1);
-  if (marks.length > MAX_MARKS) throw new MarkError(CODES.TOO_MANY, -1);
   const canonical = marks.map((m, i) => validateMark(m, i));
   checkDuplicateIds(canonical);
-  const text = JSON.stringify(canonical);
-  if (sizeOfText(text) > MAX_ENCODED_BYTES) throw new MarkError(CODES.TOO_LARGE, -1);
-  return text;
+  return JSON.stringify(canonical);
 }

@@ -6,6 +6,7 @@
 // freeze · S snapshot PNG.
 
 import { downloadCanvasPNG } from '../download.js';
+import { DRAW_BLOCKED_KEYS, isRedoKey, isUndoKey } from '../annotations/telestration.js';
 
 // snapshot saves the canvas as replay-<matchId>-<tick>.png through the
 // native save dialog (lib/save.js → download.js).
@@ -84,6 +85,11 @@ function isControlTarget(t) {
 // the owner of those decisions. onSnapshotResult does the same for the S
 // key's PNG save (the settle contract in snapshot above): the view owns
 // the status chip, so a failed save surfaces there instead of the console.
+// draw (optional) is the draw mode's adapter (annotations/drawsession.svelte.js, through the view):
+// { active(), down(x, y), move(x, y), up(x, y), cancel(), escape(), undo(), redo() } in CSS px of the
+// canvas. While active, a left press is a mark's gesture, not a pan; a middle press or Shift+press
+// still pans; the keys draw mode holds back are refused; Escape and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
+// are its own.
 // isActive (optional) gates EVERY handler — the keep-alive mini-player
 // dock passes () => active: while the replay is collapsed the window
 // keys (Space etc.) and the canvas pointer/wheel must be inert (audio
@@ -101,8 +107,10 @@ export function attachReplayInput({
   onSkipFreeze,
   onSnapshotResult,
   isActive,
+  draw,
 }) {
   let lastSlot = 0;
+  const drawing = () => !!draw && draw.active();
 
   // The F-resume target mirrors the VIEW's lastFollowed: any engine
   // change reporting a follow records it, so F after a Free/Smart detour
@@ -113,6 +121,18 @@ export function attachReplayInput({
 
   function onKey(e) {
     if (isActive && !isActive()) return; // collapsed to the mini dock
+    if (drawing() && !e.defaultPrevented && !isTextEntry(e)) {
+      if (isUndoKey(e)) {
+        e.preventDefault();
+        draw.undo();
+        return;
+      }
+      if (isRedoKey(e)) {
+        e.preventDefault();
+        draw.redo();
+        return;
+      }
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return; // browser/app shortcuts
     // A focused component that already handled the key wins (a
     // role=button row preventDefaults its own Space).
@@ -121,6 +141,16 @@ export function attachReplayInput({
     if (e.repeat && !REPEATABLE.has(e.key)) return; // no strobing toggles
     if (e.key === ' ' && isControlTarget(e.target)) return; // native activation
     if (isRange(e) && e.key.startsWith('Arrow')) return; // native scrub/fader step
+    if (drawing()) {
+      if (e.key === 'Escape') {
+        if (draw.escape()) e.preventDefault();
+        return;
+      }
+      if (DRAW_BLOCKED_KEYS.includes(e.key)) {
+        e.preventDefault();
+        return;
+      }
+    }
     switch (e.key) {
       case ' ':
         e.preventDefault();
@@ -183,9 +213,26 @@ export function attachReplayInput({
   let lastX = 0;
   let lastY = 0;
 
+  // The canvas-local CSS px of a pointer event.
+  function local(e) {
+    const r = canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  // drawGesture: a left press that began a mark in draw mode; its moves and its release belong to
+  // the draw mode until the release. Its press never releases the follow or starts a pan.
+  let drawGesture = false;
+
   function onPointerDown(e) {
     if (isActive && !isActive()) return; // collapsed: no pan, no follow release
-    if (e.button !== 0) return;
+    const drawNow = drawing();
+    if (drawNow && e.button === 0 && !e.shiftKey) {
+      drawGesture = true;
+      canvas.setPointerCapture(e.pointerId);
+      draw.down(...local(e));
+      return;
+    }
+    if (e.button !== 0 && !(drawNow && e.button === 1)) return;
     panning = true;
     lastX = e.clientX;
     lastY = e.clientY;
@@ -214,6 +261,10 @@ export function attachReplayInput({
   // later, in the frame callback, so a paint error is no longer caught here; it
   // surfaces as an uncaught error, and the next pointerup still ends the drag.
   function onPointerMove(e) {
+    if (drawGesture) {
+      draw.move(...local(e));
+      return;
+    }
     if (!panning) return;
     try {
       renderer.panBy(e.clientX - lastX, e.clientY - lastY);
@@ -227,8 +278,27 @@ export function attachReplayInput({
   }
 
   function onPointerUp(e) {
+    if (drawGesture) {
+      drawGesture = false;
+      draw.up(...local(e));
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch {
+        /* already released */
+      }
+      return;
+    }
     if (!panning) return;
     endPan(e.pointerId);
+  }
+
+  function onPointerCancel(e) {
+    if (drawGesture) {
+      drawGesture = false;
+      draw.cancel();
+      return;
+    }
+    onPointerUp(e);
   }
 
   function onWheel(e) {
@@ -247,7 +317,7 @@ export function attachReplayInput({
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
   return {
@@ -257,7 +327,7 @@ export function attachReplayInput({
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('wheel', onWheel);
     },
   };

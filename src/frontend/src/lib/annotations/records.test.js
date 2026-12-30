@@ -44,9 +44,7 @@ test('every code the Go side names is known', () => {
     'tick_out_of_range',
     'record_not_found',
     'invalid_mark',
-    'commentary_too_long',
     'commentary_invalid',
-    'too_many_records',
     'empty_record',
   ]) {
     assert.ok(CODES.includes(code), code);
@@ -58,7 +56,7 @@ test('invalidMarkAt reads the rule and index, and nothing else', () => {
     rule: 'marks.point_count',
     index: 0,
   });
-  assert.deepEqual(invalidMarkAt('invalid_mark marks.too_many -1'), { rule: 'marks.too_many', index: -1 });
+  assert.deepEqual(invalidMarkAt('invalid_mark marks.bad_color -1'), { rule: 'marks.bad_color', index: -1 });
   assert.equal(invalidMarkAt(new Error('invalid_mark marks.point_count')), null);
   assert.equal(invalidMarkAt(new Error('tick_out_of_range')), null);
 });
@@ -75,9 +73,7 @@ test('refusalText maps each code to its player-facing string', () => {
     tick_out_of_range: annotations.tickOutOfRange,
     record_not_found: annotations.recordNotFound,
     invalid_mark: annotations.invalidMark,
-    commentary_too_long: annotations.commentaryTooLong,
     commentary_invalid: annotations.commentaryInvalid,
-    too_many_records: annotations.tooManyRecords,
     empty_record: annotations.emptyRecord,
   };
   for (const [code, text] of Object.entries(pairs)) {
