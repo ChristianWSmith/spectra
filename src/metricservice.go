@@ -24,9 +24,7 @@ import (
 //
 // The groupBy parameter is gone from every signature (PreviewMetric,
 // ValidateExpr and the frontend wrappers), and SaveMetric validates + writes
-// the real scope — the W1
-// ignored-arg shims and the forced scope 'match' are retired with the
-// frontend form change that ships in the same wave.
+// the real scope.
 //
 // W2b (composability save-side) adds metric('name') references as a
 // save-time graph: the service RESOLVES each reference against the
@@ -373,8 +371,8 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	// it is validated here, beside the format check, and written with the
 	// row. The three catalog words are the whole vocabulary; an EMPTY one
 	// means "the stored side stands" on an edit and neutral on a create, so
-	// a payload that never carried direction (a legacy client, a partial
-	// caller) can never wipe a stored 'lower' to ''.
+	// a caller that leaves direction unset (the Go zero value) can never wipe
+	// a stored 'lower' to ''.
 	m.Direction = strings.TrimSpace(m.Direction)
 	switch m.Direction {
 	case "", "neutral", "higher", "lower":
