@@ -85,7 +85,7 @@ const svelteCompile = (src, filename, out) => {
 // Plain-ESM deps copied verbatim so their relative imports keep working
 // at their new location: landmarks.js → rounds.js + fmt.js + teams.js
 // (the chat export helpers — teams → rounds), nav.js → router.js +
-// replay/landmarks.js, fmt.js → rounds.js (its isCounted import; the row
+// replay/landmarks.js, fmt.js → rounds.js (its round lookup; the row
 // time cell itself renders the match clock via fmtClock/tickSeconds).
 for (const rel of ['rounds.js', 'router.js', 'nav.js', 'fmt.js', 'teams.js']) {
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
@@ -165,7 +165,7 @@ click(killLinks[0]);
 check('name click opens the profile', JSON.stringify(globalThis.__nav) === '["/player/76561198012345678"]', JSON.stringify(globalThis.__nav));
 check('name click does not select the row', globalThis.__selected.length === 0, JSON.stringify(globalThis.__selected));
 
-click(killSlot.querySelector('.lm-tick'));
+click(killSlot.querySelector('.lm-time'));
 check('row click selects the landmark', JSON.stringify(globalThis.__selected) === '["e:1"]', JSON.stringify(globalThis.__selected));
 
 console.log('B. keyboard: Enter on the row selects, Enter on a link does not');
@@ -219,28 +219,6 @@ check(
   timedSlot.querySelector('.lm-time').getAttribute('title') === 'tick 3000',
   timedSlot.querySelector('.lm-time').getAttribute('title'),
 );
-check('no legacy tick cell alongside the new columns', timedSlot.querySelector('.lm-tick') === null);
-const knifeSlot = slot('knife-row');
-check(
-  // BEHAVIOR RE-PIN note (knife/warmup discard): the letter comes from
-  // the NUMBER rule now — roundIndexLabel's flag branch died with the
-  // discard (no row carries pregame/warmup), the label itself stays as
-  // legacy tolerance so a pre-reprocess row never shows a raw "-2".
-  'knife round labels K (roundIndexLabel number rule)',
-  text(knifeSlot.querySelector('.lm-round')) === 'K',
-  text(knifeSlot.querySelector('.lm-round')),
-);
-check(
-  'knife round time cell renders the match clock (2100 / 64 = 0:33)',
-  text(knifeSlot.querySelector('.lm-time')) === '0:33',
-  text(knifeSlot.querySelector('.lm-time')),
-);
-check(
-  'rows without the lookup keep the legacy tick cell',
-  killSlot.querySelector('.lm-tick') !== null && text(killSlot.querySelector('.lm-tick')) === '1024',
-  text(killSlot.querySelector('.lm-tick')),
-);
-
 console.log('G. round_start rows (tick === round.startTick)');
 const roundStartSlot = slot('round-start-row');
 check(
