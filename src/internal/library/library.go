@@ -1011,6 +1011,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	if kind == jobKindReprocess {
 		msg, err := im.reprocessContentRefusal(ctx, matchID, item.path, sha)
 		if err != nil {
+			if ctx.Err() != nil {
+				im.failJob(jobID, matchID, models.StageQueued, "cancelled", true)
+				return
+			}
 			im.refuseReprocess(jobID, matchID, item.prior, "couldn't check the demo file against the match: "+err.Error())
 			return
 		}
