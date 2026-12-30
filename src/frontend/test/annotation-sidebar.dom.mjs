@@ -556,15 +556,16 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
   const realFetch = globalThis.fetch;
   const uploads = [];
   let hold = null;
-  // A picture's hash is its file's last digit repeated; "SVG" content is refused as the server does.
-  const digest = (d) => d.repeat(64);
+  // A picture's hash is its content in hex, padded to 64 digits: the same content is the same hash.
+  // "SVG" content is refused as the server does.
+  const digest = (d) => Buffer.from('PNG-' + d).toString('hex').padEnd(64, '0').slice(0, 64);
   globalThis.fetch = async (url, init) => {
     if (!String(url).startsWith('/api/annotation-media/')) return realFetch(url, init);
     uploads.push(init.body);
     if (hold) await hold;
     const text = await init.body.text();
     if (text.startsWith('SVG')) return new Response('image_unsupported\n', { status: 422 });
-    return new Response(JSON.stringify({ sha256: digest(text.slice(-1)), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
+    return new Response(JSON.stringify({ sha256: Buffer.from(text).toString('hex').padEnd(64, '0').slice(0, 64), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
   };
   const file = (name) => new Blob([`PNG-${name}`], { type: 'image/png' });
   const pickFiles = (files) => {
@@ -600,11 +601,13 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
   pickFiles([file('3'), file('4')]);
   await flush();
   check('four images fill the note', thumbs().length === 4);
-  check('Add image is off at the limit', buttonByText('Add image').disabled === true);
-  const before = uploads.length;
+  check('Add image stays on with four images', buttonByText('Add image').disabled === false);
   paste(file('5'));
   await flush();
-  check('a fifth image is refused before any upload', thumbs().length === 4 && uploads.length === before && alertText() === 'A note holds at most 4 images. Remove one to add another.', alertText());
+  check('a fifth image is accepted: a note has no image limit', thumbs().length === 5 && alertText() === '', String(thumbs().length));
+  $('.note-thumb-edit button')[4].click();
+  await flush();
+  check('remove drops the image just added', thumbs().length === 4);
   $('.note-thumb-edit button')[0].click();
   await flush();
   check('remove drops that image', thumbs().length === 3);
@@ -662,6 +665,59 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
   buttonByText('Cancel').click();
   await flush();
 
+  globalThis.fetch = realFetch;
+  await unmountPanel(p);
+}
+
+console.log('P. a note of 30 images: add in one go, save, reload in order, remove one in the middle');
+{
+  if (live) await unmountPanel(live);
+  live = null;
+  const realFetch = globalThis.fetch;
+  const digestOf = (d) => Buffer.from('PNG-' + d).toString('hex').padEnd(64, '0').slice(0, 64);
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('/api/annotation-media/')) return realFetch(url, init);
+    const text = await init.body.text();
+    return new Response(JSON.stringify({ sha256: Buffer.from(text).toString('hex').padEnd(64, '0').slice(0, 64), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
+  };
+  // Names p1 … p29, and p1 again as the thirtieth: the same picture twice is kept twice.
+  const names = [...Array.from({ length: 29 }, (_, i) => `p${i + 1}`), 'p1'];
+  const expected = names.map(digestOf);
+  records = [];
+  nickname = 'Ann';
+  globalThis.__ctl.playing = false;
+  globalThis.__ctl.frame = globalThis.__frameOf(2900);
+  let p = await mountPanel();
+  buttonByText('Add note').click();
+  await flush();
+  const input = document.querySelector('.notes-editor input[type=file]');
+  Object.defineProperty(input, 'files', { value: names.map((n) => new Blob(['PNG-' + n], { type: 'image/png' })), configurable: true });
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(600);
+  const thumbsNow = () => $('.note-thumb-edit img');
+  check('thirty images are in the editor', thumbsNow().length === 30, String(thumbsNow().length));
+  check('the last one is named as thirtieth', thumbsNow()[29]?.alt === 'Image 30 of 30', thumbsNow()[29]?.alt);
+  check('thumbnails load lazily with their size reserved', thumbsNow()[0]?.getAttribute('loading') === 'lazy' && thumbsNow()[0]?.getAttribute('width') === '8');
+  buttonByText('Save').click();
+  await sleep(100);
+  const sent = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  check('save sends all thirty in order, the duplicate kept', JSON.stringify(sent[5]) === JSON.stringify(expected), String(sent[5]?.length));
+  await unmountPanel(p);
+  p = await mountPanel();
+  await sleep(100);
+  const reloaded = () => $('.note-pictures img').map((i) => i.getAttribute('src'));
+  check('a reload shows thirty pictures in order', reloaded().length === 30 && JSON.stringify(reloaded()) === JSON.stringify(expected.map((h) => '/api/annotation-media/' + h)), String(reloaded().length));
+  rows()[0].querySelector('button[aria-label="Edit note"]').click();
+  await flush();
+  check('edit opens with all thirty', thumbsNow().length === 30);
+  $('.note-thumb-edit button')[14].click();
+  await flush();
+  check('removing the one in the middle leaves twenty-nine', thumbsNow().length === 29);
+  buttonByText('Save').click();
+  await sleep(100);
+  const after = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  const without = expected.filter((_, i) => i !== 14);
+  check('the save keeps the rest in order', JSON.stringify(after[5]) === JSON.stringify(without), String(after[5]?.length));
   globalThis.fetch = realFetch;
   await unmountPanel(p);
 }

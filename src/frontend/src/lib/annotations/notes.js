@@ -19,8 +19,6 @@ export const COMMENTARY_LIMIT = 2000;
 export const COUNTER_NEAR = 1800;
 // The preview keeps this many characters of the first two lines.
 export const PREVIEW_CHARS = 140;
-// The most images one note holds (internal/annotation MaxImagesPerNote).
-export const IMAGE_LIMIT = 4;
 
 // imagesOf(record) is a note's images in order ([] when it has none).
 export function imagesOf(record) {

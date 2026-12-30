@@ -1088,8 +1088,8 @@ export const EXPECTED = {
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
   // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
   // paste, refusal, limit, remove, save lock, draft, edit, resting strip, large view).
-  // Measured by a plain run: 91 checks, ALL PASS.
-  'annotation-sidebar.dom.mjs': 91,
+  // Measured by a plain run: 100 checks, ALL PASS.
+  'annotation-sidebar.dom.mjs': 100,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

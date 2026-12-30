@@ -176,7 +176,6 @@ test('the picture refusals each read as their own sentence', () => {
     image_unsupported: annotations.imageUnsupported,
     image_unreadable: annotations.imageUnreadable,
     image_animated: annotations.imageAnimated,
-    too_many_images: annotations.tooManyImages,
     image_not_found: annotations.imageNotFound,
   };
   for (const [code, text] of Object.entries(cases)) {

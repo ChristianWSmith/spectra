@@ -20,7 +20,6 @@
     restingRecords,
     imagesOf,
     imageAltText,
-    IMAGE_LIMIT,
   } from '../annotations/notes.js';
   import { draftOf, newDraftKey, setDraft, subscribeDraft } from '../annotations/drafts.js';
 
@@ -166,10 +165,6 @@
     if (!editor || editor.busy || adding) return;
     const list = [...files];
     if (!list.length) return;
-    if (editor.images.length + list.length > IMAGE_LIMIT) {
-      editor = { ...editor, error: A.imageLimitReached };
-      return;
-    }
     const key = editor.key;
     adding = true;
     editor = { ...editor, error: '' };
@@ -393,7 +388,13 @@
         <ul class="note-pictures-edit" aria-label={A.imageLarge}>
           {#each editor.images as im, i (im.sha256 + ':' + i)}
             <li class="note-thumb-edit">
-              <img src={imageUrl(im.sha256)} alt={imageAltText(i + 1, editor.images.length)} />
+              <img
+                src={imageUrl(im.sha256)}
+                alt={imageAltText(i + 1, editor.images.length)}
+                width={im.width}
+                height={im.height}
+                loading="lazy"
+              />
               <button
                 class="btn small ghost"
                 aria-label={A.imageRemove}
@@ -419,7 +420,7 @@
         <button
           class="btn small"
           onclick={() => fileEl?.click()}
-          disabled={editor.busy || adding || editor.images.length >= IMAGE_LIMIT}
+          disabled={editor.busy || adding}
         >
           <span class="codicon codicon-file-media" aria-hidden="true"></span>
           {adding ? A.addingImage : A.addImage}
@@ -477,7 +478,13 @@
               <span class="note-pictures">
                 {#each imagesOf(r) as im, i (im.sha256 + ':' + i)}
                   <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(r, i)}>
-                    <img src={imageUrl(im.sha256)} alt={imageAltText(i + 1, imagesOf(r).length)} />
+                    <img
+                      src={imageUrl(im.sha256)}
+                      alt={imageAltText(i + 1, imagesOf(r).length)}
+                      width={im.width}
+                      height={im.height}
+                      loading="lazy"
+                    />
                   </button>
                 {/each}
               </span>

@@ -481,7 +481,7 @@ Select a row to jump the replay to that moment. The replay pauses there and show
 
 The first note you save asks for a nickname, once. The nickname signs the notes you write, and the panel shows it as **Signed as**. Press **Change** beside it to use another. **Delete note** asks you to confirm, then removes the note and its marks.
 
-A note can carry up to four images. Choose **Add image** in the editor, or paste one from the clipboard into the text. PNG, JPEG and WebP images are accepted, up to 20 MB and 25 megapixels; an animated image or an SVG is refused, and the panel says why. The image is saved as a copy with its metadata removed, scaled so its longest side is at most 2560 pixels. A resting note shows its images, and clicking one opens it large. Escape closes the large view and leaves the replay as it was.
+A note can carry any number of images. Choose **Add image** in the editor, or paste one from the clipboard into the text. PNG, JPEG and WebP images are accepted, up to 20 MB and 25 megapixels; an animated image or an SVG is refused, and the panel says why. The image is saved as a copy with its metadata removed, scaled so its longest side is at most 2560 pixels. A resting note shows its images, and clicking one opens it large. Escape closes the large view and leaves the replay as it was.
 
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 

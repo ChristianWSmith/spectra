@@ -24,7 +24,6 @@ export const CODES = Object.freeze([
   'image_unsupported',
   'image_unreadable',
   'image_animated',
-  'too_many_images',
   'image_not_found',
 ]);
 
@@ -81,8 +80,6 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.imageUnreadable;
     case 'image_animated':
       return annotations.imageAnimated;
-    case 'too_many_images':
-      return annotations.tooManyImages;
     case 'image_not_found':
       return annotations.imageNotFound;
     default:

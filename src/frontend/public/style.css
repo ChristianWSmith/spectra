@@ -3731,6 +3731,12 @@ button.rcut.rcut-side-hidden {
   list-style: none;
 }
 
+/* Any number of pictures: the strips wrap, and a long strip scrolls inside its own height. */
+.note-pictures-edit {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
 .note-pictures {
   flex-basis: 100%;
   padding: 0 6px 6px;
