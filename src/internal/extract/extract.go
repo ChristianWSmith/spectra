@@ -484,7 +484,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// and the replay renders blank through its existing frames === 0
 		// guards — the ruling read literally: with no first pistol round,
 		// EVERY byte is pre-pistol. Deliberate, not a bug; no fallback is
-		// guessed (pre-release policy: never invent data).
+		// guessed (never invent data).
 		gateOpen := len(a.rounds) > 0
 		// Counted frames: the samples of the counted rounds (the same population as the state
 		// stream). a.discarding marks a knife/warmup/post-match round, and while the gate is

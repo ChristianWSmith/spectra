@@ -695,7 +695,7 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone, n
 	err = tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		name, err := freeExtractedName(tx, mapName, 0)
+		name, err := freeExtractedName(tx, mapName)
 		if err != nil {
 			return 0, err
 		}
@@ -722,16 +722,15 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone, n
 	return id, nil
 }
 
-// freeExtractedName is the map id, or the first "<map> N" (N from 2) that no other set holds. self is
-// the extracted set being named (0 for a new one): its own name does not count as taken.
-func freeExtractedName(q zoneQueryer, mapName string, self int64) (string, error) {
+// freeExtractedName is the map id, or the first "<map> N" (N from 2) that no set holds.
+func freeExtractedName(q zoneQueryer, mapName string) (string, error) {
 	for n := 1; n < 1000; n++ {
 		name := mapName
 		if n > 1 {
 			name = fmt.Sprintf("%s %d", mapName, n)
 		}
 		var hit int
-		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ? AND id <> ?`, name, self).Scan(&hit)
+		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ?`, name).Scan(&hit)
 		if errors.Is(err, sql.ErrNoRows) {
 			return name, nil
 		}
