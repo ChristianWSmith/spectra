@@ -15,10 +15,7 @@
 //                            names its sub-tab as a third segment, e.g.
 //                            #/match/:id/aim/weapons. No segment, or an
 //                            unknown one, is the tab's default sub-tab.
-//   #/match/:id/round/:n     round numbers can be negative (a pre-
-//                            reprocess match's knife/warmup rows still
-//                            carry negative indices), so the round
-//                            segment allows "-?"; ?back=<path> remembers the
+//   #/match/:id/round/:n     ?back=<path> remembers the
 //                            originating view for the return trip
 //   #/player/:steamid        17-digit Steam id
 //                            ?back=<path> the origin
@@ -49,18 +46,8 @@
 //                            (bounds, then arm), re-armed only for a
 //                            distinct range, and dropped from the URL
 //                            when the user edits a bound.
-//   #/utility-library[?pin]  the Utility library (one table; its kind filter is view state)
+//   #/utility-library[/kind][?pin]  the Utility library (one table; its kind filter is view state)
 //   #/builder | #/sql | #/profiles | #/reportbuilder | #/componentbuilder | #/zones[?map&set] | #/settings
-//
-// Legacy raw-event routes resolve to the canonical Replay landmark feed
-// with the equivalent scope (the Timeline tab, the Match Chat tab and the
-// Context tab no longer exist as tabs):
-//   #/match/:id/timeline           → #/replay/:id
-//   #/match/:id/chat               → #/replay/:id   (Q3a: the chat feed
-//                                     is gone — a legacy chat link lands
-//                                     on the default event browser)
-//   #/match/:id/context            → #/replay/:id?cat=connects (the only
-//                                     survivor of chat,connects,team_changes)
 //
 // Prefix routes (builder/reportbuilder/componentbuilder/zones/sql/profiles/explorer/
 // settings) match with startsWith, so "#/settings/foo" is still Settings;
@@ -68,10 +55,9 @@
 
 // Canonical match-tab list (display order). Shared by Match.svelte's tab
 // bar and the route table so a deep link can never drift from the tabs
-// that exist: slug = tab.toLowerCase(). Raw/Timeline/Chat/Context are not
-// tabs — their content lives in Replay's landmark feed, and their legacy
-// slugs redirect to #/replay/:id above instead of parsing as tabs. Details
-// (the import details and diagnostics) and Reports are tabs of the match view.
+// that exist: slug = tab.toLowerCase(). Raw events live in Replay's landmark
+// feed, not in a match tab. Details (the import details and diagnostics) and
+// Reports are tabs of the match view.
 import { MAP_RE } from './profilescope.js';
 
 // UTILITY_KINDS: the Utility library's kind tabs, in tab order ("fire" is molotov and incendiary).
@@ -166,16 +152,6 @@ export function buildHash(path, query) {
   return parts.length ? `${path}?${parts.join('&')}` : path;
 }
 
-// legacyTabRedirect: the canonical hash for a legacy Weapons link, or null.
-// The Weapons tab was merged into Aim's Weapons sub-tab (CR3-070), so
-// #/match/:id/weapons[?query] becomes #/match/:id/aim/weapons[?query], which
-// opens Aim with its Weapons sub-tab selected. App.svelte replaces the hash
-// with it (no history entry) before it parses the route.
-export function legacyTabRedirect(hash) {
-  const m = String(hash).replace(/^#/, '').match(/^(\/match\/\d+)\/weapons(\?.*)?$/);
-  return m ? `#${m[1]}/aim/weapons${m[2] || ''}` : null;
-}
-
 export function parseHash(hash) {
   const raw = hash.replace(/^#/, '') || '/library';
   // Split "path?query": only the query-carrying routes attach a `query`
@@ -184,53 +160,20 @@ export function parseHash(hash) {
   const path = qi >= 0 ? raw.slice(0, qi) : raw;
   const query =
     qi >= 0 ? Object.fromEntries(new URLSearchParams(raw.slice(qi + 1))) : null;
-  // Merges the parsed query onto the route (a route-supplied default,
-  // e.g. the legacy chat/context redirects' cat, is overridden by real
-  // query params); routes without params keep their exact shape.
+  // Merges the parsed query onto the route (a route-supplied default is
+  // overridden by real query params); routes without params keep their exact shape.
   const withQuery = (route) => {
     if (!query || Object.keys(query).length === 0) return route;
     return { ...route, query: { ...(route.query || {}), ...query } };
   };
 
   // A round is no longer a page: it opens on the Rounds tab, expanded in place. The old
-  // #/match/:id/round/:n link lands there with the round asked open. Round numbers can be
-  // negative (a knife or warmup row), so the segment allows "-?"; checked before the tab
+  // #/match/:id/round/:n link lands there with the round asked open. Checked before the tab
   // segment so "round" never reads as a tab slug.
-  let m = path.match(/^\/match\/(\d+)\/round\/(-?\d+)$/);
+  let m = path.match(/^\/match\/(\d+)\/round\/(\d+)$/);
   if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Rounds', query: { round: Number(m[2]) } });
 
-  // Legacy raw-event tabs → the canonical Replay landmark feed with the
-  // equivalent scope (checked before the tab segment: they are not tabs).
-  // A query on the legacy URL wins over the mapped default.
-  m = path.match(/^\/match\/(\d+)\/timeline$/);
-  if (m) return withQuery({ name: 'replay', id: Number(m[1]) });
-  // Q3a: `chat` and `team_changes` are no longer filter categories, so
-  // these legacy tabs map to what still exists — /chat to the plain feed
-  // (its whole scope is gone) and /context to `connects` (the one
-  // category of its old trio that survived the gameplay-only ruling).
-  m = path.match(/^\/match\/(\d+)\/chat$/);
-  if (m) return withQuery({ name: 'replay', id: Number(m[1]) });
-  m = path.match(/^\/match\/(\d+)\/context$/);
-  if (m)
-    return withQuery({
-      name: 'replay',
-      id: Number(m[1]),
-      query: { cat: 'connects', ...(query || {}) },
-    });
-
-  // The Heatmaps tab is folded into Positioning (owner decision 2026-11-29): its old
-  // #/match/:id/heatmaps link lands on Positioning, where the heatmaps now sit.
-  m = path.match(/^\/match\/(\d+)\/heatmaps$/);
-  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Positioning' });
-
-  // The Weapons tab is merged into Aim's Weapons sub-tab (CR3-070): its old
-  // #/match/:id/weapons link lands on the Aim tab (see legacyTabRedirect, which
-  // App.svelte uses to rewrite the hash itself).
-  m = path.match(/^\/match\/(\d+)\/weapons$/);
-  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Aim', sub: 'weapons' });
-
-  // Any match tab: #/match/:id/<tab-slug>[/<sub-slug>]. An unknown tab segment (or a
-  // non-tab such as "raw") is not a route — it falls through to the
+  // Any match tab: #/match/:id/<tab-slug>[/<sub-slug>]. An unknown tab segment is not a route — it falls through to the
   // library default, same as any other unmatched shape. A sub-tab segment
   // that the tab does not have is dropped (the default sub-tab), never a
   // broken route; the sub key appears only for a valid sub-tab.
@@ -266,8 +209,8 @@ export function parseHash(hash) {
   if (path === '/maps') return withQuery({ name: 'maps' });
   m = path.match(/^\/map\/([^/]+)$/);
   if (m && MAP_RE.test(m[1])) return withQuery({ name: 'map', mapName: m[1] });
-  // The Utility library (a top-level view, not the Match "Utility" tab): one table. An older kind
-  // segment is accepted and ignored (the kind is a filter in the view now).
+  // The Utility library (a top-level view, not the Match "Utility" tab): one table. The optional
+  // segment is the kind it opens on; any other value falls back to flash.
   m = path.match(/^\/utility-library(?:\/([a-z]+))?$/);
   if (m) return withQuery({ name: 'utilitylibrary', kind: UTILITY_KINDS.includes(m[1]) ? m[1] : 'flash' });
   // The player directory (the sidebar's Profiles entry) — prefix route,

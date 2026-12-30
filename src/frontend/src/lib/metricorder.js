@@ -3,9 +3,8 @@
 // Every metric list shows its DEFAULT rank order: the fixed entries (the
 // scoreboard's Name, Team and Score) and the metrics, sequenced by
 // DEFAULT_RANKS (negative fixed ranks lead; a metric with no rank appends in
-// catalog order). Ruling 33 retired the user metric order, hiding,
-// the economy placement and the transposed toggle: none of them is stored or
-// read, and no list takes a saved order. A view shows what its component shows.
+// catalog order). No user metric order, hiding, economy placement or transposed
+// toggle is stored or read, and no list takes a saved order. A view shows what its component shows.
 //
 // Identity is the metric NAME. Names are unique and stable (ids churn on
 // plugin replace); a name that is not in the catalog drops out of the sequence.
@@ -36,10 +35,8 @@
 // 3K #14 < 4K #15 < 5K #16 < Open K #17 < Trade #18 < Streak #20. w13d
 // (owner, 2026-11-16) added kda beside K/D (rank 6 — the scoreboard's
 // KDA column left the fixed block for the metric system) and
-// entry_deaths beside entry_kills (rank 12 — the halves of the retired
-// compound cell now stand as their own columns), shifting two_k …
-// best_streak up by one; everything else was never on the scoreboard
-// (rank ∞).
+// entry_deaths beside entry_kills (rank 12), shifting two_k … best_streak
+// up by one; everything else is not on the scoreboard (rank ∞).
 export const DEFAULT_RANKS = Object.freeze({
   match: Object.freeze({
     // The former '@'-entries' slots (byte-identical relative order:
@@ -104,8 +101,7 @@ export const DEFAULT_RANKS = Object.freeze({
 // RAW_FIELDS derives from it below, never a second list. `key` and
 // `short` are byte-identical to the pre-W13b flat label, so every
 // stored pref, every FIXED_RANKS key, every data-mo-name and colByLabel
-// key keeps working with zero migration — identity never churns
-// (pre-release no-versioning policy).
+// key keeps working — identity never churns.
 //
 // UNIFICATION: the count entries that had
 // metric twins LEFT the block — @K/@D/@DMG/@Util/@MVPs (seeds kills /
@@ -197,7 +193,7 @@ export const FIXED_RANKS = Object.freeze({
 // drops SILENTLY BY CONSTRUCTION (the precedent w13d set for
 // `raw:kda`): a selection never resolves items — `picked` filters the
 // ITEM UNIVERSE (appendixItems) by the selection, so an id no universe
-// carries simply never matches, no writer and no migration needed.
+// carries simply never matches.
 // Those five stats offer through the metric catalog instead — one
 // entity per stat, never a raw twin beside it.
 export const RAW_FIELDS = Object.freeze(

@@ -25,7 +25,7 @@ registerHooks({
 });
 const copies = await import('./helperdefs.js');
 import { fmtMs, fmtClock, fmtMoney, fmtInt, roundClock, fmtZeroDash, chatClock, chatTag } from './fmt.js';
-import { roundIndexLabel, roundScoreAt, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick, isCounted } from './rounds.js';
+import { roundIndexLabel, roundScoreAt, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick } from './rounds.js';
 import { teamNames, playerSideAt, playerTeamClass, teamClass } from './teams.js';
 import { econValue, lossPips } from './econ.js';
 import { entryLoopAround, entryLoopSpan } from './nav.js';
@@ -49,7 +49,6 @@ test('the formatters are the fmt.js functions, not copies', () => {
   assert.equal(copies.fmtZeroDash, fmtZeroDash);
   assert.equal(copies.roundClock, roundClock);
   assert.equal(copies.chatClock, chatClock);
-  assert.equal(copies.isCounted, isCounted);
 });
 
 test('the number formatters match fmt.js on a grid of values', () => {

@@ -416,8 +416,6 @@ const TRAVEL_S = 0.1; // tracer TRAVEL — demo seconds for the dash to slide
 //                     // teleport, no slow crawl), and it is the tracer's
 //                     // WHOLE lifetime: a miss fades to 0 exactly at
 //                     // arrival, a hit stops drawing at progress ≥ 1.
-//                     // (The old 0.22 s static window retired with the
-//                     // solid line.)
 const TRACER_DASH_PX = 14; // px — the dash's LENGTH along its path: inside
 //                         // the 10–16 px "short dash" band, ~1/6 of the
 //                         // 85 px bullet reach, so the head/tail motion
@@ -436,10 +434,8 @@ const DAMAGE_FLASH_S = 0.35; // victim-hit flash window after a damage event
 // 1 − progress: exactly 0 at arrival); the stroke is the SHOOTER's side
 // color at row.frame (CT blue / T amber via teamColor; an unresolvable
 // side is white — never guessed). WHICH bullets animate: ALL of them —
-// the `draw` selection (semi every shot, auto first + every 3rd) lived
-// in bullets.js and was retired by spec ("every third tracer" rule
-// gone); gun-only and freeze-time filtering still happen there — the
-// renderer re-derives or re-gates none of it.
+// gun-only and freeze-time filtering happen in bullets.js; the renderer
+// re-derives or re-gates none of it.
 const MUZZLE_REACH = 76; // px from the tracer's ORIGIN (the fire position) —
 //                        // the reach was doubled twice over its history
 //                        // (was 38, before that 20; the original ray
@@ -977,9 +973,9 @@ export function joinBounceVerts(from, to, bounces) {
 // sidecar tracks.json, extracted per frame in internal/extract/
 // grenadepath.go). Returns the vertex list [throw, sample…, det] in tick
 // order, or NULL when no usable track exists — the caller then falls back
-// to joinBounceVerts' stored-endpoint chord (a match imported before the
-// track stream, or a projectile the sampler never saw: the chord is what
-// the replay draws today, never an error and never a guessed path).
+// to joinBounceVerts' stored-endpoint chord (the track stream is missing,
+// or a projectile the sampler never saw: the chord is what the replay
+// draws, never an error and never a guessed path).
 //
 // Samples strictly INSIDE the [throw, det] window join: the throw row's
 // own origin opens the path (it IS the stored throw position) and the
@@ -1715,8 +1711,8 @@ export function createRenderer(
   // ruling 2026-11-17: the covering bot's dot appears and disappears in
   // exactly its card's window, and at takeover the identity hands off to
   // the controlling human with continuous positions). null = no gate
-  // pushed (every slot visible — the default for hosts/tests that predate
-  // the push; Replay always pushes).
+  // pushed (every slot visible — the default for hosts/tests that never
+  // push one; Replay always pushes).
   let slotPresence = null;
   // cameraPresence: (slot, tick) => boolean — the smart camera's framing
   // gate: the card presence rule ALONE. A radar hide (slotPresence) never
@@ -1742,9 +1738,8 @@ export function createRenderer(
   // the stage and its overlays (the export's canvas player cards, exportCards.js).
   // info = { frame, tick, cssW, cssH, dpr }. Null (the live view) = no hook.
   let postPaint = null;
-  // stateIndex: lib/replay/state.js buildStateIndex output (or null — an
-  // older import with no state stream: the carried-C4 badge degrades to
-  // nothing). Consumed through slotStateAt in drawPlayers (the badge);
+  // stateIndex: lib/replay/state.js buildStateIndex output (or null — no
+  // state stream: the carried-C4 badge degrades to nothing). Consumed through slotStateAt in drawPlayers (the badge);
   // tracers do NOT read it — they come from setBullets (bullets.js is
   // the one filter).
   let stateIndex = null;
@@ -2852,7 +2847,7 @@ export function createRenderer(
   // bullets.js deriveBullets (the ONE filter: magAmmo step = a bullet —
   // see bullets.js's header; the sfx engine gets the SAME rows, so a
   // tracer and its gunshot can never disagree). Every row animates a
-  // tracer now (the `draw` selection was retired by spec). Stored
+  // tracer. Stored
   // verbatim like setLandmarks: pure data, redraw on set; the renderer
   // re-derives NOTHING here — it only travels and paints what arrives.
   // Absent/null clears the tracers.
@@ -2878,7 +2873,7 @@ export function createRenderer(
   }
 
   // setStateIndex(index): lib/replay/state.js buildStateIndex output (or
-  // null — no state stream / older import). Only the carried-C4 badge
+  // null — no state stream). Only the carried-C4 badge
   // reads it now (slotStateAt in drawPlayers); tracers are NOT armed
   // from the state stream — they arrive pre-derived via setBullets.
   function setStateIndex(index) {
@@ -3371,9 +3366,8 @@ export function createRenderer(
   // one canvas total, never accumulated. The residue capture is the
   // complete set the radar pass can write (the smoothing state, plus the
   // font/align/baseline/fill/shadow the pass leaves in force — today only
-  // the smoothing fields are written here, the panel-label draw being
-  // retired 2026-12-07, but a miss must still hand the layers above
-  // exactly the state a miss has always handed them): if the radar pass
+  // the smoothing fields are written here, but a miss must still hand the
+  // layers above exactly the state a miss has always handed them): if the radar pass
   // grows a new state write, add it here — a missed field means a hit
   // would diverge from a miss.
   function snapshotRadarCache(key) {
@@ -5092,9 +5086,7 @@ export function createRenderer(
   }
 
   // drawBulletTracers — the bullet tracers: a traveling dash for EVERY
-  // row (the old `draw` selection — semi every shot, auto first + every
-  // 3rd — was retired by spec: "animate all tracers") — from where the
-  // shot was FIRED (the shooter's sampled position at row.frame) along
+  // row — from where the shot was FIRED (the shooter's sampled position at row.frame) along
   // that frame's yaw to r + MUZZLE_REACH: a trace of the shot's ORIGIN,
   // not of the dot, which has moved on by the time the travel paints.
   // The rows arrive pre-derived from setBullets (lib/replay/bullets.js
@@ -5386,8 +5378,7 @@ export function createRenderer(
         }
       }
 
-      // (24 retired) — the firing indicator is GONE from the dot:
-      // tracers are bullet rows (setBullets → drawBulletTracers)
+      // The firing indicator is not drawn on the dot: tracers are bullet rows (setBullets → drawBulletTracers)
       // painted UNDER the dots in draw(), not a per-dot stub armed by
       // an attack edge.
 
@@ -5786,8 +5777,8 @@ export function createRenderer(
   // its segments out around the SCORE segment — scoreLineLayout pins it
   // dead-center of the box so unequal team names pad the shorter side
   // instead of pushing the score off-center; the default 'left' keeps
-  // each line's own HUD_PAD inset (the retired bottom readout's style —
-  // every current caller centers, both spellings stay).
+  // each line's own HUD_PAD inset (every current caller centers; both
+  // spellings stay).
   // `metrics` (optional) is the caller's measureLine pass for these
   // lines — pass it whenever the caller already measured (drawHUD's
   // centered box), so a box never measures the same line twice; `w` the

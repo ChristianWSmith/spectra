@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { heatKindLabel } from '../heatkinds.js';
-  import { isCounted, roundScoreAt, roundScoreLabel } from '../rounds.js';
+  import { roundScoreAt, roundScoreLabel } from '../rounds.js';
   import { KIND_GROUPS, heatDefaults } from '../heatmapshared.js';
 
   // The ONE control group of a heat surface (HM-ZONES items 5 and 2): the
@@ -136,9 +136,7 @@
         <label class="field-label" for="heat-from">{S.heatmaps.roundsFrom}</label>
         <select class="input" id="heat-from" bind:value={roundFrom}>
           <option value={-1}>{S.heatmaps.allRounds}</option>
-          <!-- Counted rounds only (lib/rounds.js): knife/warmup rounds are
-               numbered negatively, and -1 is this range's "all" sentinel. -->
-          {#each rounds.filter(isCounted) as r (r.number)}
+          {#each rounds as r (r.number)}
             <option value={r.number}>{roundScoreLabel(r.number, roundScoreAt(roundScores, r.number))}</option>
           {/each}
         </select>
@@ -147,7 +145,7 @@
         <label class="field-label" for="heat-to">{S.heatmaps.roundsTo}</label>
         <select class="input" id="heat-to" bind:value={roundTo}>
           <option value={-1}>{S.heatmaps.allRounds}</option>
-          {#each rounds.filter(isCounted) as r (r.number)}
+          {#each rounds as r (r.number)}
             <option value={r.number}>{roundScoreLabel(r.number, roundScoreAt(roundScores, r.number))}</option>
           {/each}
         </select>

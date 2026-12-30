@@ -48,7 +48,7 @@
 // dialog maps codes to catalog strings.
 
 import { parseUiLayers } from './uilayers.js';
-import { isCounted, roundPlayRange } from '../rounds.js';
+import { roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
 import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
 
@@ -90,16 +90,15 @@ export function mapDetailUpp(key) {
   return (1.4 * 1920) / EXPORT_RESOLUTIONS[mapDetailKey(key)].width;
 }
 // mapDetailAllowed(key, sourceUpp) → true when a render at key is finer than the map's game radar image,
-// whose own detail is sourceUpp (ExtractedMaps). A missing or zero sourceUpp (a read made before the
-// detail was recorded) is allowed. The same rule as the Go side (mappack.RenderAllowed).
+// whose own detail is sourceUpp (ExtractedMaps). A missing or zero sourceUpp (a map with no radar
+// image to measure) is allowed. The same rule as the Go side (mappack.RenderAllowed).
 export function mapDetailAllowed(key, sourceUpp) {
   return !(sourceUpp > 0) || mapDetailUpp(key) < sourceUpp - 1e-9;
 }
 export const EXPORT_FPS = Object.freeze([30, 60, 90]);
 export const EXPORT_FPS_DEFAULT = 60;
 // The output container. 'mp4' (H.264 + AAC, written by exportMuxerMp4.js) is the
-// only one. Settings saved with any other container (a retired 'webm', or none
-// at all) load as 'mp4', so an old saved object never fails to load.
+// only one. A stored setting with any other container, or none at all, loads as 'mp4'.
 export const EXPORT_CONTAINERS = Object.freeze(['mp4']);
 export const EXPORT_CONTAINER_DEFAULT = 'mp4';
 // exportExtension(settings) → 'mp4', the file extension the save dialog and the
@@ -192,12 +191,12 @@ function defaultOverlays() {
   };
 }
 
-// exportRoundNumbers(rounds) → the counted round numbers, ascending. The
-// interval can only name these (knife and warmup rows are not counted play).
+// exportRoundNumbers(rounds) → the round numbers, ascending. The
+// interval can only name these.
 export function exportRoundNumbers(rounds) {
   const nums = new Set();
   for (const r of rounds || []) {
-    if (isCounted(r) && Number.isInteger(r.number)) nums.add(r.number);
+    if (r && Number.isInteger(r.number) && r.number >= 1) nums.add(r.number);
   }
   return [...nums].sort((a, b) => a - b);
 }

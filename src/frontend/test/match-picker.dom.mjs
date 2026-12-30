@@ -95,7 +95,7 @@ const svelteCompile = (src, filename, out) => {
 };
 
 // fmt.js (plain ESM) → local copy (+ its rounds.js dependency — fmt's
-// chatClock applies the canonical isCounted rule from lib/rounds.js).
+// chatClock reads the round lookup from lib/rounds.js).
 writeFileSync(join(dir, 'fmt.js'), readFileSync('src/lib/fmt.js', 'utf8'));
 writeFileSync(join(dir, 'rounds.js'), readFileSync('src/lib/rounds.js', 'utf8'));
 

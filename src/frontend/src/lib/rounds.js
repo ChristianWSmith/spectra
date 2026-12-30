@@ -1,6 +1,6 @@
 import { LAST_TICK } from './nav.js';
 // Round helpers — the ONE frontend home for round rules: the
-// round-number predicate (isCounted), the round-number → start/end-tick
+// round-number → start/end-tick
 // lookups behind every "jump to round N" link and every round-span loop
 // range, the scoreline-through-a-round aggregate, the round-option label
 // every round <select> renders (roundScoreLabel), the round-group
@@ -14,30 +14,13 @@ import { LAST_TICK } from './nav.js';
 //     knife/warmup/post-match rounds at ingest (extract.agg.roundStart —
 //     the rows are never stamped), so the rounds table holds only
 //     counted play; its doc comment names this file.
-//   - isCounted's rule (number >= 1) reads the numbering extract used to
-//     stamp: the first real round is 1 and knife/warmup rounds took
-//     NEGATIVE numbers (-2 knife, -1 warmup, round 0 never exists). New
-//     imports carry no negative rows; a LEGACY match (imported before
-//     the discard, never reprocessed) still does, and every rule here
-//     tolerates them: roundIndexLabel renders their W/K letters, the
-//     separator gating keeps them from shifting a marker, scoreThrough
-//     keeps their wins out of the scoreline.
+//   - the extractor numbers the counted rounds 1..N (knife and warmup
+//     rounds are discarded at ingest, so no stored round is negative or 0).
 //   - the SQL twin `warmup = 0 AND pregame = 0` (store.GetEconomy) died
 //     with the columns.
 //
 // Used by every round range/select (Heatmaps' from/to ranges, Match's
 // chat round picker, FilterBar's round from/to bounds).
-
-// isCounted reports whether a round row is counted play (number >= 1).
-// Every STORED round is counted since the discard — over new data this
-// is an identity (mirror: Go analytics.CountedRounds) — and the function
-// survives as THE canonical guard for LEGACY negative rows wherever the
-// cadence, score and stat math must not let them through: if a
-// non-counted round ever reaches an input again, this is the ONE place
-// the filter lives (never re-spell `number >= 1` at a call site).
-export function isCounted(r) {
-  return !!r && r.number >= 1;
-}
 
 // separatorAfter — THE one round-ribbon separator rule (RoundStrip's
 // `.round-split` marker): true for the counted round a separator
@@ -47,11 +30,10 @@ export function isCounted(r) {
 // 31 32 33 | …), i.e. 12, 24, 27, 30, 33, …. Round numbering stays
 // dense 1..N through OT (extract's renumber never resets per half —
 // see the cross-layer twin note above), so the argument is the
-// counted-round NUMBER itself; knife/warmup negatives are never
-// separators (callers gate on isCounted first).
+// counted-round NUMBER itself.
 //
 // Companion rule kept OUT of this predicate on purpose: whether a marker
-// actually RENDERS depends on the visible row list (counted-gating and
+// actually RENDERS depends on the visible row list (ordinal and
 // trailing suppression) — that composition is separatorFlags below.
 //
 // Display convention, not side parity: the real side switches fall at
@@ -90,13 +72,10 @@ export function moneyResetIndexes(rows) {
 // the two render-time rules that depend on the visible list — the
 // semantics that used to live inline in RoundStrip.svelte:
 //
-//   - counted-gating: only a counted row can carry a separator, counted
-//     by its ORDINAL among the counted rows of this list (legacy
-//     negative knife/warmup rows never increment the counter, so
-//     rendering them — every row renders now, the visibility pref is
-//     dead — can never shift a marker);
-//   - trailing suppression: the LAST counted row never carries one (the
-//     boundary needs at least one more counted round after it), so a
+//   - ordinal: the marker follows the row at the cadence's position in
+//     this list (every row of the list is a counted round);
+//   - trailing suppression: the LAST row never carries one (the
+//     boundary needs at least one more round after it), so a
 //     match ending exactly on 12/24/27/30/33 gets no dangling marker.
 //
 // Consumers: RoundStrip renders its `.round-split` span right after a
@@ -107,29 +86,17 @@ export function moneyResetIndexes(rows) {
 // cannot exist past the last row. Non-array input reads as [].
 export function separatorFlags(rows) {
   const list = Array.isArray(rows) ? rows : [];
-  const countedTotal = list.filter(isCounted).length;
-  let seen = 0;
-  return list.map((r) =>
-    isCounted(r) ? ++seen < countedTotal && separatorAfter(seen) : false,
-  );
+  return list.map((r, i) => !!r && i + 1 < list.length && separatorAfter(i + 1));
 }
 
-// roundIndexLabel renders a round's DISPLAY label: counted rounds show
-// their number ("12"); a LEGACY negative ingest index (extract's old
-// renumber — only a pre-reprocess match still carries one) shows a
-// single letter — "-2" is the knife round ("K"), every other negative
-// index is a warmup ("W"). The round ROW's warmup/pregame flags used to
-// pick the letter when present; those fields died with the discard (no
-// read ever delivers them), so the number rule is the whole rule — a
-// label is never the raw negative number. Used by the Match ribbon
-// (RoundStrip) and the Replay landmark feed's round column.
+// roundIndexLabel renders a round's DISPLAY label: its number ("12"). Round 0
+// is "no round" and has no label, so it reads as an empty string. Used by the
+// Match ribbon (RoundStrip) and the Replay landmark feed's round column.
 export function roundIndexLabel(r) {
   if (r && typeof r === 'object') return roundIndexLabel(r.number);
   if (r == null || r === '') return '';
   const n = Number(r);
-  if (!Number.isFinite(n)) return '';
-  if (n >= 1) return String(n);
-  return n === -2 ? 'K' : 'W';
+  return n >= 1 ? String(n) : '';
 }
 
 // roundsByNumber — the round number → round row lookup over a GetRounds
@@ -195,9 +162,8 @@ export function roundEndTick(rounds, number) {
 // "play this round" button loops: from its start tick to the tick BEFORE
 // the next round's start, so the freeze, the round's end and the dead
 // time up to the next round are all inside the loop. The next round is
-// the one with the lowest start tick above this round's, whatever its
-// kind (knife, warmup and legacy rows carry their own start ticks and
-// are ordered by them, not by number). The last round has no next start:
+// the one with the lowest start tick above this round's. Rounds are ordered by
+// their start ticks, not by number. The last round has no next start:
 // its `to` is LAST_TICK (-1), "to the demo's last tick", whatever its end
 // tick says — the replay resolves it, the views never see a tick there.
 // Returns { from, to }, or null when the round or its start is unknown —
@@ -431,8 +397,7 @@ export function inFreezeTime(rounds, tick) {
 // through `roundNumber` inclusive, as { ct, t } where ct is the team that FINISHED on CT and t the
 // team that finished on T (the lib/teams.js key). A round is won by the team in `r.winnerTeam`: the
 // STORED per-round winning team (rounds.winner_team, TeamSides' output), never a side. Rounds are
-// numbered in time order, so "number <= round" is "through this round"; isCounted keeps legacy
-// negative rows' wins out of the scoreline, and a round with no winnerTeam ('' : an unknown or
+// numbered in time order, so "number <= round" is "through this round", and a round with no winnerTeam ('' : an unknown or
 // drawn round, or a round whose team row the caller has not merged) counts for neither team.
 // The third argument is accepted for the caller's signature and is not read: the team is stored.
 // The replay is the remaining caller (Replay's HUD score passes the last round that ENDED at the
@@ -448,7 +413,7 @@ export function scoreThrough(rounds, roundNumber, sideSwitches) {
   let ct = 0;
   let t = 0;
   for (const r of rounds || []) {
-    if (!isCounted(r) || !Number.isFinite(n) || r.number > n) continue;
+    if (!r || !Number.isFinite(n) || r.number > n) continue;
     const team = r.winnerTeam === 'ct' || r.winnerTeam === 't' ? r.winnerTeam : '';
     if (team === 'ct') ct++;
     else if (team === 't') t++;
@@ -475,8 +440,7 @@ export function roundScoreAt(scoreRows, roundNumber) {
 
 // roundScoreLabel — THE round-option label for a round <select>: the canonical ``RD<n> | <ct>-<t>``
 // spelling every round picker renders (Utility's throw log, Combat's kill tags filter, Heatmaps' round
-// ranges). Composed from roundIndexLabel (the display label: counted numbers, W/K for a legacy
-// negative row) and the team score the caller read through roundScoreAt. ct is the team that finished
+// ranges). Composed from roundIndexLabel (the display label: the round number) and the team score the caller read through roundScoreAt. ct is the team that finished
 // CT, t the team that finished T. A null score (pending or missing) labels the round with a dash, never
 // 0-0.
 export function roundScoreLabel(number, score) {
