@@ -5,7 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeTransform } from '../components/mapxform.js';
 import {
-  LABEL_RADIUS,
   LAYER_GAP,
   arrowhead,
   boundsOf,
@@ -13,11 +12,16 @@ import {
   hitMark,
   hitTest,
   panelLayout,
+  projectOnPanel,
   screenToWorld,
   worldToScreen,
+  worldUnitsPerPx,
 } from './geometry.js';
 
 const EPS = 1e-9;
+// A label's badge radius in world units, as the caller passes it (the renderer's badge radius in px
+// times worldUnitsPerPx; the tests use a fixed value).
+const LABEL_R = 16;
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < EPS, `${msg ?? ''} ${a} vs ${b}`);
 
 // A single-layer pack (no layers key): one shared transform.
@@ -186,19 +190,22 @@ test('a cross is hit on either diagonal only', () => {
 
 test('a label is hit within its badge radius plus tolerance', () => {
   const m = { id: ID, kind: 'label', layer: 'default', color: 'c6', at: [10, 10], text: '3' };
-  assert.equal(hitMark(m, 10 + LABEL_RADIUS, 10, 0), true);
-  assert.equal(hitMark(m, 10 + LABEL_RADIUS + 2, 10, 1), false);
-  assert.equal(hitMark(m, 10 + LABEL_RADIUS + 2, 10, 2), true);
+  assert.equal(hitMark(m, 10 + LABEL_R, 10, 0, LABEL_R), true);
+  assert.equal(hitMark(m, 10 + LABEL_R + 2, 10, 1, LABEL_R), false);
+  assert.equal(hitMark(m, 10 + LABEL_R + 2, 10, 2, LABEL_R), true);
 });
 
 test('hitTest returns the topmost mark on that layer, and ignores other layers', () => {
   const low = { id: ID, kind: 'circle', layer: 'default', color: 'c1', center: [0, 0], radius: 10 };
   const top = { id: ID.replace('70', '71'), kind: 'label', layer: 'default', color: 'c2', at: [0, 0], text: 'A' };
   const other = { id: ID.replace('70', '72'), kind: 'label', layer: 'lower', color: 'c3', at: [0, 0], text: 'B' };
-  assert.equal(hitTest([low, top], 'default', 0, 0, 0), top);
-  assert.equal(hitTest([low, other], 'default', 0, 0, 0), null);
-  assert.equal(hitTest([low, other], 'lower', 0, 0, 0), other);
-  assert.equal(hitTest([low], 'default', 100, 100, 1), null);
+  assert.equal(hitTest([low, top], 'default', 0, 0, 0, LABEL_R), top);
+  assert.equal(hitTest([low, other], 'default', 10, 0, 0, LABEL_R), low, 'the circle answers on its own layer');
+  assert.equal(hitTest([low, other], 'default', 0, 0, 0, LABEL_R), null, 'a label on another layer never answers');
+  assert.equal(hitTest([low, other], 'lower', 0, 0, 0, LABEL_R), other);
+  assert.equal(hitTest([low], 'default', 100, 100, 1, LABEL_R), null);
+  assert.equal(hitTest([top], 'default', 20, 0, 0, 2), null, 'a label is hit only inside its caller radius');
+  assert.equal(hitTest([top], 'default', 20, 0, 0, 25), top, 'a larger caller radius widens it');
 });
 
 // --- Bounds ---------------------------------------------------------------------
@@ -208,8 +215,8 @@ test('bounds of each kind', () => {
   assert.deepEqual(boundsOf({ id: ID, kind: 'circle', layer: 'default', color: 'c1', center: [1, 1], radius: 2 }), { minX: -1, minY: -1, maxX: 3, maxY: 3 });
   assert.deepEqual(boundsOf({ id: ID, kind: 'square', layer: 'default', color: 'c1', center: [0, 0], size: 4 }), { minX: -2, minY: -2, maxX: 2, maxY: 2 });
   assert.deepEqual(boundsOf({ id: ID, kind: 'cross', layer: 'default', color: 'c1', center: [0, 0], size: 4 }), { minX: -2, minY: -2, maxX: 2, maxY: 2 });
-  const label = boundsOf({ id: ID, kind: 'label', layer: 'default', color: 'c1', at: [5, 5], text: '1' });
-  assert.deepEqual(label, { minX: 5 - LABEL_RADIUS, minY: 5 - LABEL_RADIUS, maxX: 5 + LABEL_RADIUS, maxY: 5 + LABEL_RADIUS });
+  const label = boundsOf({ id: ID, kind: 'label', layer: 'default', color: 'c1', at: [5, 5], text: '1' }, LABEL_R);
+  assert.deepEqual(label, { minX: 5 - LABEL_R, minY: 5 - LABEL_R, maxX: 5 + LABEL_R, maxY: 5 + LABEL_R });
 });
 
 test('a curve bound contains every sampled point of the curve', () => {
@@ -264,4 +271,24 @@ test('no arrowhead without the arrow flag, for a shape, or for a non-positive si
   assert.equal(arrowhead(line({ arrow: false }), 4), null);
   assert.equal(arrowhead({ id: ID, kind: 'circle', layer: 'default', color: 'c1', center: [0, 0], radius: 3 }, 4), null);
   assert.equal(arrowhead(line({ arrow: true }), 0), null);
+});
+
+test('projectOnPanel is the formula worldToScreen uses, and writes into a scratch point', () => {
+  const cam = { cx: 300, cy: 200, zoom: 2.5, fit: 0.7 };
+  const view = viewOf(layeredMeta, cam, 640, 480);
+  const layout = view.layout;
+  const scratch = { x: 0, y: 0 };
+  const got = projectOnPanel(layout.panels[0], cam, 640, 480, 100, 700, scratch);
+  assert.equal(got, scratch, 'the scratch point is returned');
+  const want = worldToScreen(view, 0, 100, 700);
+  assert.equal(got.x, want.x);
+  assert.equal(got.y, want.y);
+});
+
+test('worldUnitsPerPx: a constant screen length is a world length that shrinks as the view zooms in', () => {
+  const low = viewOf(sharedMeta, { cx: 0, cy: 0, zoom: 1, fit: 1 }, 100, 100);
+  const high = viewOf(sharedMeta, { cx: 0, cy: 0, zoom: 4, fit: 1 }, 100, 100);
+  // One CSS px spans tf.scale (10) world units at fit * zoom = 1; at zoom 4 a quarter of that.
+  assert.equal(worldUnitsPerPx(low, 0), 10);
+  assert.equal(worldUnitsPerPx(high, 0), 2.5);
 });
