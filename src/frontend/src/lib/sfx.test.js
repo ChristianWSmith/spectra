@@ -1358,6 +1358,7 @@ const bombRow = (over) => ({
   tick: 1000,
   round: 5,
   site: 'A',
+  c4TimerS: 40,
   ...over,
 });
 
@@ -1742,7 +1743,7 @@ const C4_TR = 64;
 const C4_PLANT = 1000;
 const C4_EXPLODE = C4_PLANT + 41 * C4_TR;
 const c4Rows = (site) => [
-  { kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site },
+  { kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site, c4TimerS: 40 },
   { kind: 'bomb_explode', bucket: 'explode', tick: C4_EXPLODE, round: 5, weapon: 'C4' },
 ];
 
@@ -1812,7 +1813,7 @@ test('engine: no beep is queued inside the ending window (bomb_explode row, and 
       { name: 'bomb_explode row', rows: c4Rows('A'), blast: C4_EXPLODE },
       {
         name: '40 s fallback',
-        rows: [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }],
+        rows: [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A', c4TimerS: 40 }],
         blast: C4_PLANT + 40 * C4_TR,
       },
     ];
@@ -2752,7 +2753,7 @@ test('bombSongWindow: a missing or non-positive duration → null', () => {
 });
 
 test('bombSongWindow: no explode row → the 40 s timer is the blast (fallback)', () => {
-  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }];
+  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A', c4TimerS: 40 }];
   const win = songWindowAt(plantOnly, C4_PLANT);
   assert.deepEqual(win, {
     start: C4_PLANT + 40 * C4_TR - SONG_S * C4_TR,
@@ -3380,7 +3381,7 @@ test('c4EndingWindow: opens lead·tr before the explode row and closes on the bl
 });
 
 test('c4EndingWindow: no explode row → the 40 s timer is the blast', () => {
-  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }];
+  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A', c4TimerS: 40 }];
   assert.deepEqual(endingWindowAt(plantOnly, C4_PLANT, 1), {
     start: C4_PLANT + 40 * C4_TR - S(1),
     end: C4_PLANT + 40 * C4_TR,
@@ -3453,3 +3454,14 @@ test('grenadeCues / throwCues carry the thrower as steamId; a bomb row carries n
   assert.equal(bomb[0].steamId, undefined);
 });
 
+test('c4BombAt: an unknown timer and no explode row → no ticking bomb (no countdown, no beeps)', () => {
+  const tr = 64;
+  const rows = c4BeepRows([bombRow({ tick: 1000, c4TimerS: null })]);
+  // The bomb is planted but nothing in the demo says when it blows: no beep, no song.
+  assert.equal(c4BombAt(rows, 1000 + 10 * tr, tr), null);
+  // A known timer on the same plant is ticking again (the same rows, the demo's 45 s).
+  const timed = c4BeepRows([bombRow({ tick: 1000, c4TimerS: 45 })]);
+  const live = c4BombAt(timed, 1000 + 10 * tr, tr);
+  assert.ok(live, 'a known timer ticks');
+  assert.equal(live.fuseEnd, 1000 + 45 * tr);
+});

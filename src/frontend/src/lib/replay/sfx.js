@@ -1421,15 +1421,18 @@ export function c4BeepRows(rows) {
 //             is imported, never re-implemented here;
 //   fuseEnd — the detonation timeline the cadence is measured AGAINST
 //             (c4BeepTicks stops the beeps one ending lead before it):
-//             the plant's own bomb_explode row, else the 40 s C4 timer
-//             (mp_c4timer — CS2.md). Computed through the SAME
+//             the plant's own bomb_explode row, else the plant's C4 timer
+//             (plantTimerS, read from the demo). Computed through the SAME
 //             bombEndTick call with only the explode list, so "earliest
 //             same-round terminator, 40 s fallback when none is loaded"
 //             has exactly one home. Deliberately NOT cut by a defuse: a
 //             bomb defused at half its fuse beeps at the half-fuse
 //             cadence, not a cadence racing toward a blast that never
 //             happens.
-// Null when nothing is planted or the round already resolved it.
+// Null when nothing is planted or the round already resolved it, and null when
+// the detonation timeline is unknown (no explode row and no C4 timer in the
+// demo): no countdown, no beeps, no song. The bomb still ends at its defuse or
+// the round's end (stop), and nothing is drawn as a countdown.
 // Pure — unit-tested by frontend/src/lib/sfx.test.js.
 export function c4BombAt(bombRows, tick, tr) {
   if (!bombRows || !Number.isFinite(tick) || !Number.isFinite(tr) || tr <= 0) return null;
@@ -1441,6 +1444,7 @@ export function c4BombAt(bombRows, tick, tr) {
   const stop = bombEndTick(plant, tr, bombRows.explodes, bombRows.defuses, bombRows.roundStarts);
   if (!(tick < stop)) return null;
   const fuseEnd = bombEndTick(plant, tr, bombRows.explodes, null, null);
+  if (!Number.isFinite(fuseEnd)) return null;
   return { plant, stop, fuseEnd, site: String(plant.site || '') };
 }
 

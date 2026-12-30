@@ -7631,7 +7631,7 @@ test('plant/defuse progress ring: red arc on the planter, growing, seek-safe', (
   const rows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
-    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS: 10 }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
   r.setLandmarks(rows);
@@ -7740,7 +7740,7 @@ test('an aborted attempt’s ring stops at the abort tick (no completion)', () =
   r.destroy();
 });
 
-test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)', () => {
+test('defuse ring denominator: the demo\'s defuseS (10 s vs 5 s), and no ring when unknown', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -7755,14 +7755,6 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
   });
   r.resize();
   const mk = (ev) => normalizeEvent(ev, {});
-  const rows = [
-    mk({ id: 1, seq: 1, tick: 0, round: 1, kind: 'round_start' }),
-    // bob holds a kit from 500 (the stream's holds block, below) — BEFORE
-    // the attempt begins at 600, so hasKitAt('2', 600) answers true.
-    mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit', cat: 'kit' }),
-    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
-    mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
-  ];
   const at = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -7771,25 +7763,31 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
       .slice(mark)
       .filter((e) => e.op === 'arc' && e.strokeStyle === '#4caf7d' && e.args[2] === 13)[0];
   };
+  const attempt = (defuseS) => [
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS }),
+    mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
+  ];
 
-  // BEFORE setKitEvidence: no hasKitAt → conservative 10 s (640 ticks)
-  // → at 760, (760−600)/640 = 0.25 → a quarter turn (end angle 0).
-  r.setLandmarks(rows);
-  r.setBombActions(actionIntervals(rows)); // the producer's pairing (stream `bomb`)
-  const noKit = at(760);
-  assert.ok(noKit, 'the defuse rings before any kit evidence arrives');
-  assert.ok(Math.abs(noKit.args[4] - 0) < 1e-9, 'no kit evidence → 10 s denominator → a quarter turn');
+  // defuseS 10 (the golden no-kit length): at 760, (760−600)/640 = 0.25 → a quarter turn.
+  const ten = attempt(10);
+  r.setLandmarks(ten);
+  r.setBombActions(actionIntervals(ten));
+  const quarter = at(760);
+  assert.ok(quarter, 'the defuse rings with a known length');
+  assert.ok(Math.abs(quarter.args[4] - 0) < 1e-9, '10 s → 640 ticks → a quarter turn at 160 ticks in');
 
-  // AFTER setKitEvidence — pushed AFTER setLandmarks on purpose: the
-  // two setters are independent (the duration stamps lazily at draw, see
-  // setKitEvidence's ordering note). hasKitAt('2', 600) === true → the
-  // 5 s (320-tick) denominator → at 760, (760−600)/320 = 0.5 → half a
-  // turn (end angle π/2) — the SAME attempt, the SAME tick.
-  r.setKitEvidence(buildKitEvidence(rows, { holds: [['2', 500, null]], windows: [] }));
-  const withKit = at(760);
-  assert.ok(withKit, 'the defuse still rings with kit evidence');
-  assert.ok(Math.abs(withKit.args[4] - Math.PI / 2) < 1e-9, 'kit at the attempt start → 5 s denominator → half a turn');
-  assert.ok(noKit.args[4] < withKit.args[4], 'kit evidence strictly grows the sweep at the same tick');
+  // defuseS 5 (the golden kit length) on the same tick: (760−600)/320 = 0.5 → half a turn.
+  const five = attempt(5);
+  r.setLandmarks(five);
+  r.setBombActions(actionIntervals(five));
+  const half = at(760);
+  assert.ok(half && Math.abs(half.args[4] - Math.PI / 2) < 1e-9, '5 s → 320 ticks → half a turn');
+
+  // A demo that did not carry the length: no ring at all, never a guessed 10 s or 5 s.
+  const unknown = attempt(undefined);
+  r.setLandmarks(unknown);
+  r.setBombActions(actionIntervals(unknown));
+  assert.equal(at(760), undefined, 'an unknown defuse length draws no ring');
   r.destroy();
 });
 
@@ -10170,7 +10168,7 @@ test('colorblind: the defuse arc is dashed, the plant arc stays solid', () => {
   const ringRows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
-    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS: 10 }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
   r.setLandmarks(ringRows);
