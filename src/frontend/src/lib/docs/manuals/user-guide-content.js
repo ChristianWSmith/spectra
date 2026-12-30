@@ -500,6 +500,8 @@ A note can carry any number of images. Choose **Add image** in the editor, or pa
 
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
+**Export notes** at the foot of the panel writes your notes on the match to one file you choose, with the extension .spectra-annot. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes. Importing such a file is not available yet.
+
 # Keyboard shortcuts
 
 | Key | Action | Key | Action |

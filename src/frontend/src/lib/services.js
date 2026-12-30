@@ -2202,5 +2202,6 @@ export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJ
 }
 export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
 export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }
+export function exportAnnotationBundle(matchId, path) { return AnnotationService.ExportBundle(matchId, path); }
 export function getAnnotatorIdentity() { return AppService.GetAnnotatorIdentity(); }
 export function setAnnotatorNickname(name) { return AppService.SetAnnotatorNickname(name); }

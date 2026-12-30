@@ -23,6 +23,8 @@ export const annotations = {
   saveFailed: "Couldn't save the note.",
   deleteFailed: "Couldn't delete the note.",
   loadFailed: "Couldn't load the notes.",
+  noNotes: 'There are no notes to export yet.',
+  exportFailed: "Couldn't export the notes.",
 
   // the panel
   panelToggleOpen: 'Show notes',
@@ -88,6 +90,11 @@ export const annotations = {
   colourC4: 'Violet',
   colourC5: 'Red',
   colourC6: 'Yellow',
+
+  // export
+  exportNotes: 'Export notes',
+  exporting: 'Exporting…',
+  exportDone: 'Notes exported.',
 
   // delete
   deleteTitle: 'Delete this note?',

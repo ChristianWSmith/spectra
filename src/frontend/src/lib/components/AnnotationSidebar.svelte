@@ -9,7 +9,7 @@
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
   import { annotationTemplates as T } from '../strings/annotations.js';
-  import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl } from '../annotations/api.js';
+  import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl, exportBundle } from '../annotations/api.js';
   import { parseMarks } from '../annotations/marks.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
   import {
@@ -56,6 +56,10 @@
   let choice = $state(false);
   // actionError: a delete that failed (the editor shows its own save errors)
   let actionError = $state('');
+  // exporting: the bundle is being written; exportDone and exportError are the last outcome
+  let exporting = $state(false);
+  let exportDone = $state(false);
+  let exportError = $state('');
 
   // The telestration copy by tool and by colour key (strings/annotations.js).
   const TOOL_TEXT = {
@@ -74,6 +78,9 @@
   const COLOUR_TEXT = { c1: A.colourC1, c2: A.colourC2, c3: A.colourC3, c4: A.colourC4, c5: A.colourC5, c6: A.colourC6 };
 
   const records = $derived(notes.records);
+  // The export is offered for a loaded note list; with none, the panel says why it is off.
+  const exportReady = $derived(notes.status === 'ready' && !notes.unidentified && records.length > 0);
+  const exportReason = $derived(notes.status === 'ready' && !notes.unidentified && !records.length ? A.noNotes : '');
   const restingIds = $derived(new Set(resting.map((r) => r.id)));
 
   // A draft the session kept for this match comes back as the open editor, locked while its save
@@ -347,6 +354,21 @@
     }
   }
 
+  // onExport writes the notes to a file the owner picks. Only saved notes are in the bundle.
+  async function onExport() {
+    if (!exportReady || exporting) return;
+    exporting = true;
+    exportDone = false;
+    exportError = '';
+    try {
+      exportDone = !!(await exportBundle(matchId));
+    } catch (err) {
+      exportError = refusalText(err, A.exportFailed);
+    } finally {
+      exporting = false;
+    }
+  }
+
   function onEditorKey(e) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -598,6 +620,16 @@
       </ol>
     {/if}
   </div>
+  <footer class="notes-foot">
+    <button class="btn small ghost" onclick={onExport} disabled={!exportReady || exporting}
+      aria-describedby={exportReason ? 'rp-notes-export-reason' : undefined}>
+      <span class="codicon codicon-save" aria-hidden="true"></span>
+      {exporting ? A.exporting : A.exportNotes}
+    </button>
+    {#if exportReason}<span id="rp-notes-export-reason" class="muted">{exportReason}</span>{/if}
+    {#if exportDone}<span class="muted" role="status">{A.exportDone}</span>{/if}
+    {#if exportError}<span class="error" role="alert">{exportError}</span>{/if}
+  </footer>
   <ConfirmDialog bind:this={confirmDlg} />
 </aside>
 

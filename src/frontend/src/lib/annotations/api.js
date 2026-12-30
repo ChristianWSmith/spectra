@@ -6,6 +6,8 @@ import {
   saveAnnotationRecord,
   deleteAnnotationRecord,
   deleteAnnotationDocument as removeAnnotationDocument,
+  exportAnnotationBundle as writeAnnotationBundle,
+  saveFile,
   getAnnotatorIdentity as readAnnotatorIdentity,
   setAnnotatorNickname as writeAnnotatorNickname,
   onEvent,
@@ -66,6 +68,16 @@ export function setAnnotatorNickname(name) {
 // deleteRecord removes one record of the match's document.
 export function deleteRecord(matchId, id) {
   return deleteAnnotationRecord(matchId, id);
+}
+
+// exportBundle asks where to save, then writes this annotator's notes on the match there as one
+// bundle (internal/annotation/bundle.go). Resolves to the path written, or '' when the dialog is
+// cancelled. Refusals reject with their code as the message (no_notes when there are none).
+export async function exportBundle(matchId, defaultName = 'spectra-notes.spectra-annot') {
+  const path = await saveFile(defaultName, ['spectra-annot']);
+  if (!path) return '';
+  await writeAnnotationBundle(matchId, path);
+  return path;
 }
 
 // deleteDocument removes the whole document (every record) on the match.
