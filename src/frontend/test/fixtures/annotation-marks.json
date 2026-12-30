@@ -1,0 +1,229 @@
+{
+  "comment": "Shared mark-validation vectors. Read by internal/annotation/marks_test.go (Go, the authority) and frontend/src/lib/annotations/marks.test.js (JS). Each case is one marks array. A case with a code must fail validation with that rule code at that index; a case without one must pass, and when it carries canonical it must encode to exactly that. Regenerate by hand only, with the diff explained: a change here changes both validators.",
+  "cases": [
+    {
+      "name": "straight line, two points",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": true, "points": [[10, 20], [300.5, -40]] }
+      ]
+    },
+    {
+      "name": "curved line, three points (middle is the control point)",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e02", "kind": "line", "layer": "lower", "color": "c6", "curved": true, "arrow": false, "points": [[0, 0], [50, 120], [100, 0]] }
+      ]
+    },
+    {
+      "name": "circle outline",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e03", "kind": "circle", "layer": "default", "color": "c2", "center": [-120, 64], "radius": 75 }
+      ]
+    },
+    {
+      "name": "cross, square and triangle",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e04", "kind": "cross", "layer": "default", "color": "c3", "center": [1, 2], "size": 40 },
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e05", "kind": "square", "layer": "default", "color": "c4", "center": [1, 2], "size": 40 },
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e06", "kind": "triangle", "layer": "default", "color": "c5", "center": [1, 2], "size": 4096 }
+      ]
+    },
+    {
+      "name": "labels: one or two digits, one letter, upper bound 99",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e07", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0], "text": "0" },
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e08", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0], "text": "99" },
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e09", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0], "text": "Z" }
+      ]
+    },
+    {
+      "name": "empty array is a valid record",
+      "marks": []
+    },
+    {
+      "name": "coordinates round to two decimals on encode",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e10", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[1.004, 2.006], [16384, -16384]] }
+      ],
+      "canonical": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e10", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[1, 2.01], [16384, -16384]] }
+      ]
+    },
+    {
+      "name": "mark is not an object",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e11", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 1 }, 7],
+      "code": "marks.not_object",
+      "index": 1
+    },
+    {
+      "name": "unknown kind",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e12", "kind": "freehand", "layer": "default", "color": "c1", "points": [[0, 0], [1, 1]] }],
+      "code": "marks.unknown_kind",
+      "index": 0
+    },
+    {
+      "name": "unknown field on a line",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e13", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[0, 0], [1, 1]], "tick_end": 900 }],
+      "code": "marks.unknown_field",
+      "index": 0
+    },
+    {
+      "name": "a stored start tick is an unknown field",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e14", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5, "start_tick": 100 }],
+      "code": "marks.unknown_field",
+      "index": 0
+    },
+    {
+      "name": "a circle may not carry line fields",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e15", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5, "points": [[0, 0], [1, 1]] }],
+      "code": "marks.unknown_field",
+      "index": 0
+    },
+    {
+      "name": "a line without the arrow flag",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e16", "kind": "line", "layer": "default", "color": "c1", "curved": false, "points": [[0, 0], [1, 1]] }],
+      "code": "marks.missing_field",
+      "index": 0
+    },
+    {
+      "name": "a label without text",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e17", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0] }],
+      "code": "marks.missing_field",
+      "index": 0
+    },
+    {
+      "name": "id is not a UUID",
+      "marks": [{ "id": "not-a-uuid", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_id",
+      "index": 0
+    },
+    {
+      "name": "duplicate id on the second mark",
+      "marks": [
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e18", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5 },
+        { "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e18", "kind": "cross", "layer": "default", "color": "c2", "center": [0, 0], "size": 5 }
+      ],
+      "code": "marks.duplicate_id",
+      "index": 1
+    },
+    {
+      "name": "missing layer",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e19", "kind": "circle", "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.missing_field",
+      "index": 0
+    },
+    {
+      "name": "layer with upper case and a space",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e20", "kind": "circle", "layer": "Lower Floor", "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_layer",
+      "index": 0
+    },
+    {
+      "name": "layer with a hyphen (pack ids are [a-z0-9_])",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e21", "kind": "circle", "layer": "lower-floor", "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_layer",
+      "index": 0
+    },
+    {
+      "name": "colour given as a hex value",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e22", "kind": "circle", "layer": "default", "color": "#ff0000", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_color",
+      "index": 0
+    },
+    {
+      "name": "colour key outside c1..c6",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e23", "kind": "circle", "layer": "default", "color": "c7", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_color",
+      "index": 0
+    },
+    {
+      "name": "straight line with three points",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e24", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[0, 0], [1, 1], [2, 2]] }],
+      "code": "marks.point_count",
+      "index": 0
+    },
+    {
+      "name": "curved line with two points",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e25", "kind": "line", "layer": "default", "color": "c1", "curved": true, "arrow": false, "points": [[0, 0], [1, 1]] }],
+      "code": "marks.point_count",
+      "index": 0
+    },
+    {
+      "name": "a point with three numbers",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e26", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[0, 0, 0], [1, 1]] }],
+      "code": "marks.bad_point",
+      "index": 0
+    },
+    {
+      "name": "coordinate beyond 16384",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e27", "kind": "cross", "layer": "default", "color": "c1", "center": [16385, 0], "size": 5 }],
+      "code": "marks.bad_point",
+      "index": 0
+    },
+    {
+      "name": "straight line with two equal points",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e28", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": true, "points": [[5, 5], [5, 5]] }],
+      "code": "marks.zero_length",
+      "index": 0
+    },
+    {
+      "name": "curved line whose ends meet",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e29", "kind": "line", "layer": "default", "color": "c1", "curved": true, "arrow": false, "points": [[0, 0], [50, 50], [0, 0]] }],
+      "code": "marks.zero_length",
+      "index": 0
+    },
+    {
+      "name": "circle radius of zero",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e30", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 0 }],
+      "code": "marks.bad_radius",
+      "index": 0
+    },
+    {
+      "name": "circle radius above 4096",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e31", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 4097 }],
+      "code": "marks.bad_radius",
+      "index": 0
+    },
+    {
+      "name": "square size negative",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e32", "kind": "square", "layer": "default", "color": "c1", "center": [0, 0], "size": -3 }],
+      "code": "marks.bad_size",
+      "index": 0
+    },
+    {
+      "name": "triangle size above 4096",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e33", "kind": "triangle", "layer": "default", "color": "c1", "center": [0, 0], "size": 5000 }],
+      "code": "marks.bad_size",
+      "index": 0
+    },
+    {
+      "name": "label of three digits",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e34", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0], "text": "100" }],
+      "code": "marks.bad_label",
+      "index": 0
+    },
+    {
+      "name": "label of two letters",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e35", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0], "text": "AB" }],
+      "code": "marks.bad_label",
+      "index": 0
+    },
+    {
+      "name": "label with a leading space",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e36", "kind": "label", "layer": "default", "color": "c1", "at": [0, 0], "text": " 1" }],
+      "code": "marks.bad_label",
+      "index": 0
+    },
+    {
+      "name": "radius sent as a string",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e37", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": "5" }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "curved flag sent as a number",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e38", "kind": "line", "layer": "default", "color": "c1", "curved": 1, "arrow": false, "points": [[0, 0], [1, 1]] }],
+      "code": "marks.bad_type",
+      "index": 0
+    }
+  ]
+}
