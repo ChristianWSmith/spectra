@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/gen-builtin-sources.mjs && vite",
-    "build:dev": "node scripts/gen-builtin-sources.mjs && vite build --minify false --mode development",
-    "build": "node scripts/gen-builtin-sources.mjs && vite build --mode production",
-    "test": "node scripts/gen-builtin-sources.mjs && node --test 'src/**/*.test.js' scripts/deadscan.test.mjs",
-    "test:dom": "node scripts/test-dom.mjs",
+    "build:dev": "node scripts/gen-builtin-sources.mjs && node ../../scripts/no-warnings.mjs frontend-build-dev -- vite build --minify false --mode development",
+    "build": "node scripts/gen-builtin-sources.mjs && node ../../scripts/no-warnings.mjs frontend-build -- vite build --mode production",
+    "test": "node scripts/gen-builtin-sources.mjs && node ../../scripts/no-warnings.mjs frontend-test -- node --test 'src/**/*.test.js' scripts/deadscan.test.mjs ../../scripts/no-warnings.test.mjs",
+    "test:dom": "node ../../scripts/no-warnings.mjs frontend-dom -- node scripts/test-dom.mjs",
     "test:all": "npm test && npm run test:dom && npm run build",
     "preview": "vite preview"
   },

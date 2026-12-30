@@ -39,3 +39,38 @@ jobs:
 
       - name: DOM harnesses (exit code and FAIL/UNCAUGHT lines)
         run: npm run test:dom
+
+  # The production build: Vite and Svelte warnings fail it (svelte.config.js onwarn and the
+  # no-warnings wrapper in npm run build). It needs the Wails bindings, so it sets up Go and
+  # builds them the way lint.yml does, instead of a second copy of the build steps.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: src/go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install Wails Build Dependencies (Linux)
+        run: make linux-deps
+
+      - name: Generate the Wails bindings
+        run: make bindings
+
+      - name: Install frontend deps
+        working-directory: src/frontend
+        run: npm ci
+
+      - name: Production build (a warning fails it)
+        working-directory: src/frontend
+        run: npm run build
