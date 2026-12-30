@@ -105,14 +105,15 @@ bindings.handlers.SetAnnotatorNickname = (name) => {
   nickname = String(name).trim();
   return nickname;
 };
-bindings.handlers.SaveAnnotationRecord = (matchId, id, tick, commentary, marksJSON) => {
+bindings.handlers.SaveAnnotationRecord = (matchId, id, tick, commentary, marksJSON, images = []) => {
   if (!nickname) throw new Error('nickname_required');
   const at = new Date().toISOString();
+  const pics = images.map((sha256) => ({ sha256, mime: 'image/png', width: 8, height: 6 }));
   if (id) {
-    records = records.map((r) => (r.id === id ? { ...r, tick, commentary, marks: marksJSON } : r));
+    records = records.map((r) => (r.id === id ? { ...r, tick, commentary, marks: marksJSON, images: pics } : r));
     return records.find((r) => r.id === id);
   }
-  const rec = { id: `new-${records.length + 1}`, tick, commentary, marks: marksJSON, createdAt: at, updatedAt: at };
+  const rec = { id: `new-${records.length + 1}`, tick, commentary, marks: marksJSON, images: pics, createdAt: at, updatedAt: at };
   records = [...records, rec];
   return rec;
 };
@@ -548,7 +549,180 @@ console.log('N6. nickname errors read as our sentences, never the store text');
   await flush();
 }
 
-await unmountPanel(live);
+console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edit, resting, large view');
+{
+  if (live) await unmountPanel(live);
+  live = null;
+  const realFetch = globalThis.fetch;
+  const uploads = [];
+  let hold = null;
+  // A picture's hash is its content in hex, padded to 64 digits: the same content is the same hash.
+  // "SVG" content is refused as the server does.
+  const digest = (d) => Buffer.from('PNG-' + d).toString('hex').padEnd(64, '0').slice(0, 64);
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('/api/annotation-media/')) return realFetch(url, init);
+    uploads.push(init.body);
+    if (hold) await hold;
+    const text = await new Response(init.body).text();
+    if (text.startsWith('SVG')) return new Response('image_unsupported\n', { status: 422 });
+    return new Response(JSON.stringify({ sha256: Buffer.from(text).toString('hex').padEnd(64, '0').slice(0, 64), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
+  };
+  const file = (name) => new Blob([`PNG-${name}`], { type: 'image/png' });
+  const pickFiles = (files) => {
+    const input = document.querySelector('.notes-editor input[type=file]');
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  };
+  const paste = (blob) => {
+    const ev = new dom.window.Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: { items: [{ kind: 'file', type: blob.type, getAsFile: () => blob }] } });
+    document.querySelector('.notes-editor textarea').dispatchEvent(ev);
+  };
+  const thumbs = () => $('.note-thumb-edit img');
+  const alertText = () => $('.notes-editor [role=alert]')[0]?.textContent ?? '';
+
+  records = [];
+  nickname = 'Ann';
+  globalThis.__ctl.playing = false;
+  globalThis.__ctl.frame = globalThis.__frameOf(2900);
+  let p = await mountPanel();
+  buttonByText('Add note').click();
+  await flush();
+  pickFiles([file('1')]);
+  await flush();
+  check('a picked image shows as a thumbnail', thumbs().length === 1);
+  check('its alt text names its place', thumbs()[0]?.alt === 'Image 1 of 1', thumbs()[0]?.alt);
+  paste(file('2'));
+  await flush();
+  check('a pasted image joins the list', thumbs().length === 2 && thumbs()[1].alt === 'Image 2 of 2');
+  pickFiles([new Blob(['SVG'], { type: 'image/svg+xml' })]);
+  await flush();
+  check('a refused image says why and adds nothing', thumbs().length === 2 && alertText() === 'Only PNG, JPEG and WebP images can be added.', alertText());
+  pickFiles([file('3'), file('4')]);
+  await flush();
+  check('four images fill the note', thumbs().length === 4);
+  check('Add image stays on with four images', buttonByText('Add image').disabled === false);
+  paste(file('5'));
+  await flush();
+  check('a fifth image is accepted: a note has no image limit', thumbs().length === 5 && alertText() === '', String(thumbs().length));
+  $('.note-thumb-edit button')[4].click();
+  await flush();
+  check('remove drops the image just added', thumbs().length === 4);
+  $('.note-thumb-edit button')[0].click();
+  await flush();
+  check('remove drops that image', thumbs().length === 3);
+
+  let release;
+  hold = new Promise((r) => (release = r));
+  pickFiles([file('6')]);
+  await flush();
+  check('Save is locked while an image is added', buttonByText('Save').disabled === true && buttonByText('Adding image…') !== undefined);
+  release();
+  hold = null;
+  await flush();
+  check('Save unlocks when the image is in', buttonByText('Save').disabled === false);
+
+  await unmountPanel(p);
+  p = await mountPanel();
+  check('the draft keeps its images on remount', thumbs().length === 4, String(thumbs().length));
+  buttonByText('Save').click();
+  await flush();
+  const sent = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  check('save sends the images in order', JSON.stringify(sent[5]) === JSON.stringify([digest('2'), digest('3'), digest('4'), digest('6')]), JSON.stringify(sent[5]));
+  const row = rows()[0];
+  check('the list row counts its images', row?.querySelector('.note-images')?.textContent.trim() === '4', row?.querySelector('.note-images')?.textContent);
+  check('a resting note shows its images', $('.note-pictures .note-thumb img').length === 4);
+
+  row.querySelector('button[aria-label="Edit note"]').click();
+  await flush();
+  check('edit opens with the note\'s images', thumbs().length === 4);
+  buttonByText('Save').click();
+  await flush();
+  const resent = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  check('an edit keeps the images unless removed', JSON.stringify(resent[5]) === JSON.stringify([digest('2'), digest('3'), digest('4'), digest('6')]), JSON.stringify(resent[5]));
+
+  row.querySelector('button[aria-label="Edit note"]').click();
+  await flush();
+  $('.note-thumb-edit button')[3].click();
+  await flush();
+  buttonByText('Save').click();
+  await flush();
+  const trimmed = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  check('an edit that removes an image sends the rest', JSON.stringify(trimmed[5]) === JSON.stringify([digest('2'), digest('3'), digest('4')]), JSON.stringify(trimmed[5]));
+
+  $('.note-thumb')[1].click();
+  await flush();
+  check('a click opens the image large', $('.preview-overlay .note-large').length === 1);
+  check('the large view names the image', $('.preview-overlay .note-large')[0]?.alt === 'Image 2 of 3', $('.preview-overlay .note-large')[0]?.alt);
+  $('.note-item button[aria-label="Edit note"]')[0].click();
+  await flush();
+  $('.note-thumb')[0].click();
+  await flush();
+  keydown(document.querySelector('.preview-overlay'), { key: 'Escape' });
+  await flush();
+  check('Escape closes the large view only', $('.preview-overlay').length === 0 && document.querySelector('.notes-editor') !== null);
+  check('the list stays after Escape', rows().length === 1);
+  buttonByText('Cancel').click();
+  await flush();
+
+  globalThis.fetch = realFetch;
+  await unmountPanel(p);
+}
+
+console.log('P. a note of 30 images: add in one go, save, reload in order, remove one in the middle');
+{
+  if (live) await unmountPanel(live);
+  live = null;
+  const realFetch = globalThis.fetch;
+  const digestOf = (d) => Buffer.from('PNG-' + d).toString('hex').padEnd(64, '0').slice(0, 64);
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('/api/annotation-media/')) return realFetch(url, init);
+    const text = await new Response(init.body).text();
+    return new Response(JSON.stringify({ sha256: Buffer.from(text).toString('hex').padEnd(64, '0').slice(0, 64), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
+  };
+  // Names p1 … p29, and p1 again as the thirtieth: the same picture twice is kept twice.
+  const names = [...Array.from({ length: 29 }, (_, i) => `p${i + 1}`), 'p1'];
+  const expected = names.map(digestOf);
+  records = [];
+  nickname = 'Ann';
+  globalThis.__ctl.playing = false;
+  globalThis.__ctl.frame = globalThis.__frameOf(2900);
+  let p = await mountPanel();
+  buttonByText('Add note').click();
+  await flush();
+  const input = document.querySelector('.notes-editor input[type=file]');
+  Object.defineProperty(input, 'files', { value: names.map((n) => new Blob(['PNG-' + n], { type: 'image/png' })), configurable: true });
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(600);
+  const thumbsNow = () => $('.note-thumb-edit img');
+  check('thirty images are in the editor', thumbsNow().length === 30, String(thumbsNow().length));
+  check('the last one is named as thirtieth', thumbsNow()[29]?.alt === 'Image 30 of 30', thumbsNow()[29]?.alt);
+  check('thumbnails load lazily with their size reserved', thumbsNow()[0]?.getAttribute('loading') === 'lazy' && thumbsNow()[0]?.getAttribute('width') === '8');
+  buttonByText('Save').click();
+  await sleep(100);
+  const sent = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  check('save sends all thirty in order, the duplicate kept', JSON.stringify(sent[5]) === JSON.stringify(expected), String(sent[5]?.length));
+  await unmountPanel(p);
+  p = await mountPanel();
+  await sleep(100);
+  const reloaded = () => $('.note-pictures img').map((i) => i.getAttribute('src'));
+  check('a reload shows thirty pictures in order', reloaded().length === 30 && JSON.stringify(reloaded()) === JSON.stringify(expected.map((h) => '/api/annotation-media/' + h)), String(reloaded().length));
+  rows()[0].querySelector('button[aria-label="Edit note"]').click();
+  await flush();
+  check('edit opens with all thirty', thumbsNow().length === 30);
+  $('.note-thumb-edit button')[14].click();
+  await flush();
+  check('removing the one in the middle leaves twenty-nine', thumbsNow().length === 29);
+  buttonByText('Save').click();
+  await sleep(100);
+  const after = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  const without = expected.filter((_, i) => i !== 14);
+  check('the save keeps the rest in order', JSON.stringify(after[5]) === JSON.stringify(without), String(after[5]?.length));
+  globalThis.fetch = realFetch;
+  await unmountPanel(p);
+}
+
+if (live) await unmountPanel(live);
 
 if (errors.length) failures += errors.length;
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

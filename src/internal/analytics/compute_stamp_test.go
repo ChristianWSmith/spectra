@@ -55,6 +55,12 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 	if err := saveEncounterWindowsForTest(st, id, nil, fps[store.EncounterBuildDerivation]); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
+	// The talk segment step runs beside the import the same way: it writes its stamp
+	// (no rows: the fixture has no voice facts) before the compute pass.
+	if err := st.WriteDerivation(id, store.CommSegmentsDerivation, fps[store.CommSegmentsDerivation], []models.CommSegment(nil),
+		store.Stamped(store.ReplaceCommSegmentsTx)); err != nil {
+		t.Fatalf("WriteDerivation(CommSegments): %v", err)
+	}
 	// The behind facet only counts ready matches — the state the analyze
 	// stage leaves the match in.
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
@@ -142,6 +148,12 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 	// Import's EncounterBuild stamp (zero windows still stamp); ComputeContextDeferCareer never writes it.
 	if err := saveEncounterWindowsForTest(st, id, nil, fps[store.EncounterBuildDerivation]); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
+	// The talk segment step runs beside the import the same way: it writes its stamp
+	// (no rows: the fixture has no voice facts) before the compute pass.
+	if err := st.WriteDerivation(id, store.CommSegmentsDerivation, fps[store.CommSegmentsDerivation], []models.CommSegment(nil),
+		store.Stamped(store.ReplaceCommSegmentsTx)); err != nil {
+		t.Fatalf("WriteDerivation(CommSegments): %v", err)
 	}
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")

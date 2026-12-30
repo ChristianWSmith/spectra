@@ -41,7 +41,6 @@ func TestMarkerAppearsChangesAndDisappears(t *testing.T) {
 	if jobs, ok := readMarkerJobs(t, dir); !ok || !reflect.DeepEqual(jobs, []string{"de_dust2"}) {
 		t.Fatalf("after first job: present=%v jobs=%v", ok, jobs)
 	}
-	a.DoneGrowing()
 	c := heavyNamed(b, "map-drawing", "de_nuke")
 	if jobs, _ := readMarkerJobs(t, dir); !reflect.DeepEqual(jobs, []string{"de_dust2", "de_nuke"}) {
 		t.Fatalf("after second job: jobs=%v", jobs)
@@ -80,7 +79,6 @@ func TestMarkerNormalQuitInTheMiddle(t *testing.T) {
 	dir := t.TempDir()
 	b, k := heavyTestBudget(t, dir)
 	h := heavyNamed(b, "map-drawing", "de_cache")
-	h.DoneGrowing()
 	_ = heavyNamed(b, "map-drawing", "de_train")
 	if _, ok := readMarkerJobs(t, dir); !ok {
 		t.Fatal("no marker while a job runs")
@@ -105,9 +103,6 @@ func TestMarkerManyJobsUnderRace(t *testing.T) {
 			defer wg.Done()
 			h := heavyNamed(b, "map-drawing", fmt.Sprintf("de_map%02d", i))
 			defer h.Release()
-			if i%7 == 0 {
-				h.DoneGrowing()
-			}
 		}(i)
 	}
 	wg.Wait()
@@ -284,8 +279,8 @@ func TestHeavyMarkerSurvivesSIGKILL(t *testing.T) {
 	}
 }
 
-// heavyNamed is the named heavy acquire a test waits for without a cancel: a nil done never fires.
-func heavyNamed(b *budget.Budget, kind, name string) *budget.Heavy {
-	h, _ := b.AcquireHeavyNamedWait(nil, kind, name)
+// heavyNamed is the named acquire a test waits for without a cancel: a nil done never fires.
+func heavyNamed(b *budget.Budget, kind, name string) *budget.Job {
+	h, _ := b.Acquire(nil, kind, name)
 	return h
 }

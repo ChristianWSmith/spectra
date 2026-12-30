@@ -2,7 +2,7 @@ package budget
 
 // Unit pins for the machine-wide token pool: the bound is real (N
 // tokens never run N+1 units), Release hands off to a parked waiter,
-// AcquireWait aborts on done (the cancel/shutdown path), the nil
+// Acquire gives up on done (the cancel/shutdown path), the nil
 // receiver is a no-op (the unbudgeted seam every existing subsystem
 // test constructs), New(0) sizes itself from MachineTokens(), and the
 // RESIZE path (SetSize — the "parallel work" setting) grows into
@@ -59,6 +59,18 @@ func TestNewSizesFromMachineTokens(t *testing.T) {
 	}
 }
 
+// testKind is the kind of the pool tests' jobs: no placeholder (no
+// measurement), so the memory gate sees only the real memory.
+const testKind = "test"
+
+// take takes one job of testKind and returns it. The pool tests call it
+// where the job is expected to be granted at once or parked for a
+// token; they check the parking, not the result.
+func take(b *Budget) *Job {
+	j, _ := b.Acquire(nil, testKind, "")
+	return j
+}
+
 // parkedWaiters reports how many acquires are queued inside the pool —
 // the test-only observation that a waiter has actually PARKED (it locks
 // the pool mutex exactly like the implementation, so it can never race
@@ -91,11 +103,11 @@ func waitForParkers(t *testing.T, b *Budget, n int, what string) {
 // the arrival can only come from the grow's wakeup.
 func TestSetSizeGrowWakesWaiter(t *testing.T) {
 	b := New(1)
-	b.Acquire() // the only token is out
+	take(b) // the only token is out
 
 	got := make(chan struct{})
 	go func() {
-		b.Acquire()
+		take(b)
 		close(got)
 	}()
 	waitForParkers(t, b, 1, "the second Acquire")
@@ -118,9 +130,7 @@ func TestSetSizeGrowWakesWaiter(t *testing.T) {
 // succeeds, the next parks until a Release.
 func TestSetSizeShrinkKeepsHolders(t *testing.T) {
 	b := New(3)
-	b.Acquire()
-	b.Acquire()
-	b.Acquire() // three holders — at the old size
+	h1, h2, h3 := take(b), take(b), take(b) // three holders — at the old size
 	b.SetSize(1)
 	if got := b.Size(); got != 1 {
 		t.Fatalf("Size after SetSize(1) = %d, want 1", got)
@@ -131,9 +141,9 @@ func TestSetSizeShrinkKeepsHolders(t *testing.T) {
 	// negative held, no lost tokens).
 	done := make(chan struct{})
 	go func() {
-		b.Release()
-		b.Release()
-		b.Release()
+		h1.Release()
+		h2.Release()
+		h3.Release()
 		close(done)
 	}()
 	select {
@@ -144,10 +154,10 @@ func TestSetSizeShrinkKeepsHolders(t *testing.T) {
 
 	// The drain landed at the NEW bound: exactly one token comes back
 	// out, the second acquire parks until the holder releases.
-	b.Acquire()
+	held := take(b)
 	got := make(chan struct{})
 	go func() {
-		b.Acquire()
+		take(b)
 		close(got)
 	}()
 	waitForParkers(t, b, 1, "the acquire above the new size")
@@ -156,7 +166,7 @@ func TestSetSizeShrinkKeepsHolders(t *testing.T) {
 		t.Fatal("acquired a second token while the shrunk pool held only one")
 	default:
 	}
-	b.Release()
+	held.Release()
 	select {
 	case <-got:
 	case <-time.After(arriveTimeout):
@@ -210,13 +220,13 @@ func TestBoundNeverExceedsN(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			b.Acquire()
+			j := take(b)
 			ran.Add(1)
 			trackMax(&maxActive, active.Add(1))
 			entered <- struct{}{}
 			<-release
 			active.Add(-1)
-			b.Release()
+			j.Release()
 		}()
 	}
 
@@ -259,11 +269,11 @@ func TestBoundNeverExceedsN(t *testing.T) {
 // channels, no sleeps-as-sync.
 func TestReleaseHandsOffToWaiter(t *testing.T) {
 	b := New(1)
-	b.Acquire() // the pool's only token is out
+	held := take(b) // the pool's only token is out
 
 	got := make(chan struct{})
 	go func() {
-		b.Acquire() // must park: the test holds the only token
+		take(b) // must park: the test holds the only token
 		close(got)
 	}()
 	select {
@@ -272,7 +282,7 @@ func TestReleaseHandsOffToWaiter(t *testing.T) {
 	default: // deterministic: the token is held, so this cannot fire
 	}
 
-	b.Release()
+	held.Release()
 	select {
 	case <-got:
 	case <-time.After(arriveTimeout):
@@ -280,17 +290,18 @@ func TestReleaseHandsOffToWaiter(t *testing.T) {
 	}
 }
 
-// TestAcquireWaitDonePaths pins both AcquireWait outcomes: a free token
-// with an open done grants (and takes the token), while done firing
-// while every token is held returns false WITHOUT taking one (the
-// cancel/shutdown path a token-waiting import worker rides).
-func TestAcquireWaitDonePaths(t *testing.T) {
+// TestAcquireDonePaths pins both Acquire outcomes: a free token with an
+// open done grants (and takes the token), while done firing while every
+// token is held returns false WITHOUT taking one (the cancel/shutdown
+// path a token-waiting import worker rides).
+func TestAcquireDonePaths(t *testing.T) {
 	b := New(1)
 
-	// Grant path: token free, done open → true, token taken out.
+	// Grant path: token free, done open → a job, token taken out.
 	open := make(chan struct{})
-	if !b.AcquireWait(open) {
-		t.Fatal("AcquireWait = false with a free token and an open done channel")
+	held, ok := b.Acquire(open, testKind, "")
+	if !ok || held == nil {
+		t.Fatal("Acquire = false with a free token and an open done channel")
 	}
 
 	// Abort path: the pool's only token is held, done fires later →
@@ -298,45 +309,49 @@ func TestAcquireWaitDonePaths(t *testing.T) {
 	// fire: token held, done open), closing done is what frees it.
 	done := make(chan struct{})
 	result := make(chan bool, 1)
-	go func() { result <- b.AcquireWait(done) }()
+	go func() {
+		_, ok := b.Acquire(done, testKind, "")
+		result <- ok
+	}()
 	select {
 	case <-result:
-		t.Fatal("AcquireWait returned while its only token was held and done was open")
+		t.Fatal("Acquire returned while its only token was held and done was open")
 	default: // deterministic: token held, done open — it must be parked
 	}
 	close(done)
 	select {
 	case ok := <-result:
 		if ok {
-			t.Error("AcquireWait = true after done fired while every token was held — want false")
+			t.Error("Acquire = true after done fired while every token was held — want false")
 		}
 	case <-time.After(arriveTimeout):
-		t.Fatal("AcquireWait never returned after done fired")
+		t.Fatal("Acquire never returned after done fired")
 	}
 
 	// The abort took NO token: Release hands the held token back and a
 	// fresh wait grants it again (round trip — a token stolen by the
 	// abort would strand the pool at zero).
-	b.Release()
-	if !b.AcquireWait(make(chan struct{})) {
+	held.Release()
+	if _, ok := b.Acquire(make(chan struct{}), testKind, ""); !ok {
 		t.Error("round trip after an aborted wait did not grant a free token")
 	}
 }
 
 // TestNilBudgetIsANoOp: a nil *Budget is the unbudgeted seam — every
-// method proceeds/returns without panicking, and AcquireWait reports
-// true (proceed) so call sites stay uniform.
+// method proceeds/returns without panicking, Acquire reports (nil, true)
+// (proceed) so call sites stay uniform, and a nil Job releases nothing.
 func TestNilBudgetIsANoOp(t *testing.T) {
 	var b *Budget
-	b.Acquire()
-	b.Release()
-	if !b.AcquireWait(make(chan struct{})) {
-		t.Error("nil Budget.AcquireWait = false, want true (unbudgeted proceeds)")
+	j, ok := b.Acquire(nil, testKind, "")
+	if !ok {
+		t.Error("nil Budget.Acquire = false, want true (unbudgeted proceeds)")
 	}
+	j.Release()
+	j.Release()
 	closed := make(chan struct{})
 	close(closed)
-	if !b.AcquireWait(closed) {
-		t.Error("nil Budget.AcquireWait(closed) = false, want true (a nil budget never aborts)")
+	if _, ok := b.Acquire(closed, testKind, ""); !ok {
+		t.Error("nil Budget.Acquire(closed) = false, want true (a nil budget never aborts)")
 	}
 }
 
@@ -345,13 +360,15 @@ func TestNilBudgetIsANoOp(t *testing.T) {
 // Release, never a later arrival ahead of an earlier one.
 func TestParkedAcquiresGrantInArrivalOrder(t *testing.T) {
 	b := New(1)
-	b.Acquire()
+	held := take(b)
 	const n = 4
 	order := make(chan int, n)
+	jobs := make(chan *Job, n)
 	for i := 0; i < n; i++ {
 		go func(i int) {
-			b.Acquire()
+			j := take(b)
 			order <- i
+			jobs <- j
 		}(i)
 		// Park this waiter before the next starts, so arrival order is i.
 		deadline := time.Now().Add(arriveTimeout)
@@ -368,8 +385,9 @@ func TestParkedAcquiresGrantInArrivalOrder(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 	}
+	cur := held
 	for want := 0; want < n; want++ {
-		b.Release()
+		cur.Release()
 		select {
 		case got := <-order:
 			if got != want {
@@ -378,5 +396,6 @@ func TestParkedAcquiresGrantInArrivalOrder(t *testing.T) {
 		case <-time.After(arriveTimeout):
 			t.Fatalf("waiter %d never granted", want)
 		}
+		cur = <-jobs
 	}
 }

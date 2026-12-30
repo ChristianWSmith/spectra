@@ -156,10 +156,11 @@ func isCtxErr(err error) bool {
 // loaded (token before compute, the lock order), then reads the shared world
 // with no lock held. The caller holds no lock.
 func (s *Service) render(ctx context.Context, mapName string, cam Camera) (Result, error) {
-	if !s.Budget.AcquireWait(ctx.Done()) {
+	job, ok := s.Budget.Acquire(ctx.Done(), "still", "")
+	if !ok {
 		return Result{}, ctx.Err()
 	}
-	defer s.Budget.Release()
+	defer job.Release()
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}

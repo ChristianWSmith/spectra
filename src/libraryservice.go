@@ -243,7 +243,7 @@ func (s *LibraryService) GetFirstReserve() FirstReserve {
 
 // SetFirstReserve stores the first-job reserve in MB (converted to bytes),
 // clamped to [0, Max], then applies it to the LIVE budget at once: a
-// lowering re-looks at a waiting heavy job, a raising applies to the next
+// lowering re-looks at the waiting renders, a raising applies to the next
 // start. Persist first, then re-gate, like SetMemoryHeadroom.
 func (s *LibraryService) SetFirstReserve(mb int) error {
 	if mb < 0 {

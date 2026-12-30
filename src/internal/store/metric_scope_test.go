@@ -333,6 +333,11 @@ var analysisComputeWrites = []string{
 // producer is EncounterBuild, and that is the only producer they may name.
 var importStampedWrites = []string{"encounter_windows", "encounters", "encounter_window_samples"}
 
+// stepStampedWrites are the tables a derivation's own step writes beside its stamp, not
+// ComputeContextDeferCareer: commseg.Step writes comm_segments under the CommSegments stamp,
+// so that stamp is the only producer they may name.
+var stepStampedWrites = map[string]string{"comm_segments": CommSegmentsDerivation}
+
 // TestAnalysisTablesCoverEveryAnalysisWrite pins the rule axis's table
 // vocabulary against the analytics writes: every ComputeContextDeferCareer-written table has a
 // classification with Producers; a write on the rule axis is metric-readable
@@ -364,6 +369,12 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 		if slices.Contains(importStampedWrites, name) {
 			if !slices.Equal(c.Producers, []string{EncounterBuildDerivation}) {
 				t.Errorf("import-stamped table %q has Producers %v, want [%s]", name, c.Producers, EncounterBuildDerivation)
+			}
+			continue
+		}
+		if want, ok := stepStampedWrites[name]; ok {
+			if !slices.Equal(c.Producers, []string{want}) {
+				t.Errorf("step-stamped table %q has Producers %v, want [%s]", name, c.Producers, want)
 			}
 			continue
 		}

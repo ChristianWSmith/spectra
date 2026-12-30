@@ -200,11 +200,12 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 		if f == nil {
 			continue
 		}
-		if !s.acquire(ctx) {
+		job, ok := s.o.Budget.Acquire(ctx.Done(), "floor-learn", "")
+		if !ok {
 			return scanned, ctx.Err()
 		}
 		stored, err := s.scanMatch(ctx, m, f, key)
-		s.release()
+		job.Release()
 		if stored > 0 {
 			// Spots stored before an interruption or a failure are still floors
 			// the map's streams must carry.
@@ -281,21 +282,6 @@ func (s *Service) waitIdle(ctx context.Context) bool {
 		}
 	}
 	return true
-}
-
-// acquire takes one machine work token for a match scan (budget.Acquire
-// precedent: the token is held for the whole scan of one match).
-func (s *Service) acquire(ctx context.Context) bool {
-	if s.o.Budget == nil {
-		return true
-	}
-	return s.o.Budget.AcquireWait(ctx.Done())
-}
-
-func (s *Service) release() {
-	if s.o.Budget != nil {
-		s.o.Budget.Release()
-	}
 }
 
 func (s *Service) floorPath(mapName string) string {

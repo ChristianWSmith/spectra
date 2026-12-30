@@ -93,7 +93,7 @@ func TestStillCancelledIsNotCached(t *testing.T) {
 func TestStillTakesBudgetTokenAroundRender(t *testing.T) {
 	svc := wallService(t, 1)
 	b := svc.Budget
-	b.Acquire()
+	hold, _ := b.Acquire(nil, "test", "")
 
 	done := make(chan error, 1)
 	go func() {
@@ -104,7 +104,7 @@ func TestStillTakesBudgetTokenAroundRender(t *testing.T) {
 	if got := svc.renders.Load(); got != 0 {
 		t.Fatalf("render ran with no token free: renders = %d", got)
 	}
-	b.Release()
+	hold.Release()
 	if err := <-done; err != nil {
 		t.Fatalf("Still: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestStillTakesBudgetTokenAroundRender(t *testing.T) {
 func TestStillCancelWhileWaitingForToken(t *testing.T) {
 	svc := wallService(t, 1)
 	b := svc.Budget
-	b.Acquire()
+	hold, _ := b.Acquire(nil, "test", "")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -134,7 +134,7 @@ func TestStillCancelWhileWaitingForToken(t *testing.T) {
 	if got := svc.renders.Load(); got != 0 {
 		t.Fatalf("renders = %d, want 0", got)
 	}
-	b.Release()
+	hold.Release()
 	if !tokenFree(b) {
 		t.Fatal("the cancelled request left a work token held")
 	}
@@ -186,10 +186,11 @@ func TestPNGBestSpeedDecodesIdentical(t *testing.T) {
 func tokenFree(b *budget.Budget) bool {
 	done := make(chan struct{})
 	close(done)
-	if !b.AcquireWait(done) {
+	j, ok := b.Acquire(done, "test", "")
+	if !ok {
 		return false
 	}
-	b.Release()
+	j.Release()
 	return true
 }
 

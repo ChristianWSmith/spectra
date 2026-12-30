@@ -969,7 +969,7 @@ check(
 check(
   'the addendum carries its title explanation (what it means + that it resumes)',
   (pill()?.querySelector('.note-amber')?.getAttribute('title') || '') ===
-    'Background work is waiting to start until system memory rises above your Memory headroom setting.',
+    'Background work is waiting to start until enough memory is free above your Memory headroom setting.',
   pill()?.querySelector('.note-amber')?.getAttribute('title') || '',
 );
 fire('spectra:work-hold', 0);

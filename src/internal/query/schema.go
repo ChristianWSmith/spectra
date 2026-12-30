@@ -30,6 +30,7 @@ var tableNotes = map[string]string{
 	"encounter_windows":        "encounter windows: one row per round and player pair with overlapping encounters (opened by a shot or by a kill; the span both players share, P1 the lower steam id)",
 	"encounters":               "encounters: who shot at whom, over which tick span, inside a window; its tick is the one that opened it (the opening shot, or the kill when a kill opened it)",
 	"match_voice":              "per-match voice presence, one row per match: status (present; absent; unknown = none seen, but encrypted messages arrived without a key, so voice may be hidden), voice_messages (raw messages seen), and the chunks, speakers and casters kept for analysis",
+	"comm_segments":            "talk segments: one row per continuous stretch of one player's voice inside one round (round, steam_id, start_tick, end_tick, chunk_count); talk time = chunk_count × 10 ms, end_tick - start_tick also includes short pauses; written by analyze (CommSegments)",
 	"warnings":                 "parser warnings captured during extraction, per match, ordered",
 	"jobs":                     "import job queue state (queued/running/done/failed + progress)",
 
@@ -67,6 +68,8 @@ var tableNotes = map[string]string{
 	"match_content_identity":   "the match's content hash: SHA-256 of the decompressed demo stream (the same value for a .dem and its .dem.zst), written with the extract; the annotations key on it",
 	"annotation_documents":     "the owner's annotation documents: one per annotator (UUID and nickname snapshot) and match content hash, with the match label at the time of writing; private notes, not match data",
 	"annotation_records":       "the owner's annotation records: one per moment (tick, plain-text commentary, marks JSON) inside an annotation document; private notes that survive reprocess and deletion of the match",
+	"annotation_media":         "the owner's annotation media: one row per stored picture (sha256 names the file on disk, mime and size, dimensions); the bytes are not in the database; unreferenced rows are swept after a grace period",
+	"annotation_media_refs":    "which annotation record holds which picture, in what slot; removed with the record",
 	"utility_flash_blinds":     "flash → blind pairs: each blind paired with its nearest same-thrower flash detonation at or before the blind's tick inside [detonation, detonation + 5 s] (flash_seq = the flash's utility_events.seq, blind_seq = events.seq of the blind, one row per blind), with the stored blind rule: counts (blind floor met), blind_ms (the flash-victim blind time, summed), and the kill inside the window (kill_seq = the thrower's kill, assist_seq = a teammate's kill on the thrower side)",
 	"event_zones":              "which zone each stored event and grenade row sits in, resolved against the map's active zone set when the match was analyzed: src names the table seq points into (event = events.seq, utility = utility_events.seq), role the party (attacker/victim, throw/det); zone is NULL when it is honestly unknown",
 	"match_trade_opps":         "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.ComputeContextDeferCareer under the match's rule version",

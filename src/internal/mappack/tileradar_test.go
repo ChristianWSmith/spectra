@@ -45,7 +45,7 @@ func TestRadarFactorIsTheSmallestPowerForFhd(t *testing.T) {
 func TestReadMapTakesOnlyAnOrdinaryToken(t *testing.T) {
 	b := budget.New(1)
 	c := extractConfig{budget: b}
-	release, _ := c.takeMapToken("de_radar")
+	release, _ := c.takeMapToken()
 	if workTokenFree(b) {
 		t.Error("a radar map holds no work token")
 	}
@@ -54,7 +54,7 @@ func TestReadMapTakesOnlyAnOrdinaryToken(t *testing.T) {
 		t.Error("release did not give the work token back")
 	}
 	var none extractConfig
-	release, _ = none.takeMapToken("x")
+	release, _ = none.takeMapToken()
 	release()
 }
 
@@ -63,8 +63,8 @@ func TestReadMapTakesOnlyAnOrdinaryToken(t *testing.T) {
 func workTokenFree(b *budget.Budget) bool {
 	done := make(chan struct{})
 	close(done)
-	if b.AcquireWait(done) {
-		b.Release()
+	if j, ok := b.Acquire(done, "test", ""); ok {
+		j.Release()
 		return true
 	}
 	return false

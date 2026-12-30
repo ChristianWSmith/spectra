@@ -27,6 +27,12 @@ const (
 	CodeCommentaryInvalid = "commentary_invalid"
 	CodeTooManyRecords    = "too_many_records"
 	CodeEmptyRecord       = "empty_record"
+	CodeImageTooLarge     = "image_too_large"
+	CodeImageTooManyPixel = "image_too_many_pixels"
+	CodeImageUnsupported  = "image_unsupported"
+	CodeImageUnreadable   = "image_unreadable"
+	CodeImageAnimated     = "image_animated"
+	CodeImageNotFound     = "image_not_found"
 )
 
 // Refusal is a refused annotation write or read. Its text is the stable code.
@@ -93,10 +99,10 @@ func DecodeMarks(data string) ([]Mark, error) {
 	return marks, nil
 }
 
-// CheckRecordContent refuses a record that has neither commentary nor marks: a
-// moment with nothing in it has nothing to show when playback reaches it.
-func CheckRecordContent(commentary string, marks []Mark) error {
-	if commentary == "" && len(marks) == 0 {
+// CheckRecordContent refuses a record that has neither commentary, marks nor an
+// image: a moment with nothing in it has nothing to show when playback reaches it.
+func CheckRecordContent(commentary string, marks []Mark, images int) error {
+	if commentary == "" && len(marks) == 0 && images == 0 {
 		return &Refusal{Code: CodeEmptyRecord}
 	}
 	return nil

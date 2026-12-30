@@ -418,7 +418,7 @@ func (s *MapPackService) LowMemoryWarning(cs2Dir string) bool {
 	if cs2Dir == "" {
 		return false // no install, no render to ask about
 	}
-	return s.budget.MemoryShort(mappack.HeavyKindMapDrawing)
+	return s.budget.MemoryShort(budget.KindMapDrawing)
 }
 
 // holdImports starts the hold of a run: the import queue holds from here, so no new import,

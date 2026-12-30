@@ -36,6 +36,18 @@ func TestBuiltinComponentNamesAreSeededAndPermanent(t *testing.T) {
 	}
 }
 
+// The Communication tabs' panels (Match, Profile and Map) are seeded builtin components, so the
+// Component builder can open them and a user component cannot take their names.
+func TestCommunicationBuiltinComponentsAreSeeded(t *testing.T) {
+	s := openMem(t)
+	for _, name := range []string{"match-comms", "profile-comms", "map-comms"} {
+		ok, err := s.IsBuiltinComponent(name)
+		if err != nil || !ok {
+			t.Fatalf("%s not a seeded builtin: %v %v", name, ok, err)
+		}
+	}
+}
+
 // A component another component mounts by name cannot be renamed or deleted out from under it.
 func TestComponentReferencedByAnotherCannotBeRenamedOrDeleted(t *testing.T) {
 	s := openMem(t)
