@@ -1397,16 +1397,25 @@ CREATE TABLE IF NOT EXISTS game_settings (
 	value INTEGER NOT NULL
 );
 
--- Communications: the voice presence header + encrypted-chat provenance.
--- The voice CHUNK index is deliberately NOT here: it is one fixed-record
--- <steamid>.idx per player beside its Opus payloads in the match's sidecar
--- (<matchDir>/voice, internal/sidecar) — voice is ~77% of a match's rows,
--- and the index belongs with the audio it addresses. Every voice table FKs
--- to matches(id) ON DELETE CASCADE so delete/reprocess stay one-pass (they
--- join childTables).
---
--- Deliberate deviation from plan §3: there is no voice_players table —
--- per-player summaries are read-time derivations over the sidecar index.
+-- Communications: the per-match voice presence fact.
+-- match_voice is written by SaveExtracted from the import's raw counts. status is
+-- 'present' (raw voice messages were seen), 'unknown' (none seen, but encrypted
+-- messages arrived without a net key) or 'absent' (neither). A match imported
+-- before this table existed has NO row: readers must treat that as 'unknown',
+-- never as 'absent'. voice_messages counts raw voice messages; chunks, speakers
+-- and casters count the chunks the analysis sidecar holds (its voice section).
+-- The voice facts themselves (tick, speaker, caster, section; never audio) live
+-- in the analysis sidecar, and the audio in the replay sidecar (<matchDir>/voice).
+-- The table FKs to matches(id) ON DELETE CASCADE and joins childTables, so
+-- delete and reprocess stay one-pass.
+CREATE TABLE IF NOT EXISTS match_voice (
+	match_id INTEGER PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE,
+	status TEXT NOT NULL CHECK (status IN ('present', 'absent', 'unknown')),
+	voice_messages INTEGER NOT NULL DEFAULT 0,
+	chunks INTEGER NOT NULL DEFAULT 0,
+	speakers INTEGER NOT NULL DEFAULT 0,
+	casters INTEGER NOT NULL DEFAULT 0
+);
 
 -- Custom metric engine + read-only SQL console (plan §2.1–2.2).
 --

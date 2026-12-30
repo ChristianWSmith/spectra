@@ -1073,6 +1073,17 @@ func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 	if err := affectedOrNotFound(res, "saving the match data"); err != nil {
 		return err
 	}
+	// The voice presence row. An extract output without provenance (a test
+	// double, a hand-built match) writes no row, which readers take as unknown.
+	if em.Voice.Status != "" {
+		if _, err := tx.Exec(
+			`INSERT INTO match_voice (match_id, status, voice_messages, chunks, speakers, casters)
+			 VALUES (?, ?, ?, ?, ?, ?)`,
+			matchID, em.Voice.Status, em.Voice.VoiceMessages, em.Voice.Chunks, em.Voice.Speakers, em.Voice.Casters,
+		); err != nil {
+			return fmt.Errorf("saving the match data: %w", err)
+		}
+	}
 	// Every player the save replaced, before and after: a reprocess can drop
 	// a player whose career the old rows fed.
 	newPlayers, err := playerIDsOf(tx, []int64{matchID})
