@@ -14,9 +14,9 @@ import (
 
 // This file is the utility library's pins (utility_pins, schema.sql). A pin is one grenade throw
 // the owner kept. The row is a SNAPSHOT taken at pin time from the grenade_throw event (kind,
-// thrower, map, round, tick, throw zone, origin and facing), so it reads the same after the match
-// is deleted. The detonation's damage, blind and affected players are joined live from
-// utility_events while the match exists (ListUtilityPins).
+// thrower, map, round, tick, throw zone, origin and facing). The detonation's damage, blind and
+// affected players are joined live from utility_events (ListUtilityPins). Deleting a match deletes
+// its pins (applyDeleteMatchData), so a pin always has its match.
 //
 // Validation triple: a pin is keyed by (match_id, throw_seq) and records (throw_tick, thrower,
 // kind). PinUtility refuses a caller whose triple no longer matches the stored event (a stale list
@@ -257,16 +257,15 @@ func applyUnpinUtility(tx *sql.Tx, p *utilityUnpinPayload) error {
 
 // ListUtilityPins returns the pins of one utility kind ("" = every kind), newest pin first. Each
 // row carries its snapshot; the detonation's damage, blind and affected players are joined live
-// from utility_events when the match exists and the pin's triple still matches the event. State
-// is "current" (the throw still reads as pinned), "stale" (the throw's event changed after a
-// reprocess) or "missing" (the match was deleted; the pin stays, its live values read as dashes).
+// from utility_events when the pin's triple still matches the event. State is "current" (the
+// throw still reads as pinned) or "stale" (the throw's event changed after a reprocess).
 func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 	// A decoy's detonation (utility_events.tick) is the explosion; its "detonation" in the library
 	// is the moment it came to rest, the decoy_activated row for the same thrower and round at or
 	// after the throw (the nearest one). No such row keeps the explosion tick.
 	q := `SELECT p.match_id, p.throw_seq, p.throw_tick, p.thrower, p.thrower_name, p.kind, p.map, p.round,
 		COALESCE(tz.zone, p.zone), p.pos_json, p.ang_json, p.eye_z, p.pinned_at,
-		m.id IS NOT NULL, ev.tick, ev.attacker, ev.weapon,
+		ev.tick, ev.attacker, ev.weapon,
 		u.damage, u.flash_ms, u.affected,
 		COALESCE(CASE WHEN p.kind = 'decoy' THEN (
 			SELECT MIN(d.tick) FROM events d
@@ -275,7 +274,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 		COALESCE(ct.name, ''), COALESCE(t.name, ''), m.score_ct, m.score_t,
 		COALESCE(` + throwDetailMergedOf("ev") + `, ''), COALESCE(dz.zone, ''), u.tick
 	FROM utility_pins p
-	LEFT JOIN matches m ON m.id = p.match_id` + matchTeamsJoin + `
+	JOIN matches m ON m.id = p.match_id` + matchTeamsJoin + `
 	LEFT JOIN events ev ON ev.match_id = p.match_id AND ev.seq = p.throw_seq AND ev.kind = ?
 	LEFT JOIN throw_facts f ON f.match_id = ev.match_id AND f.seq = ev.seq
 	LEFT JOIN utility_events u ON u.match_id = p.match_id AND u.seq = (
@@ -327,7 +326,6 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			posJSON, angJSON     string
 			eyeZ                 sql.NullFloat64
 			pinnedAt             time.Time
-			matchOK              bool
 			evTick               sql.NullInt64
 			evAttacker, evWeapon sql.NullString
 			damage, flashMs      sql.NullInt64
@@ -339,7 +337,7 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			scoreCT, scoreT      sql.NullInt64
 		)
 		if err := rows.Scan(&r.MatchID, &r.ThrowSeq, &r.ThrowTick, &r.Thrower, &r.ThrowerName, &r.Kind, &r.Map,
-			&r.Round, &r.Zone, &posJSON, &angJSON, &eyeZ, &pinnedAt, &matchOK, &evTick, &evAttacker, &evWeapon,
+			&r.Round, &r.Zone, &posJSON, &angJSON, &eyeZ, &pinnedAt, &evTick, &evAttacker, &evWeapon,
 			&damage, &flashMs, &affected, &detTick, &ctName, &tName, &scoreCT, &scoreT, &r.Detail, &detZone, &explodeTick); err != nil {
 			return nil, fmt.Errorf("couldn't load the utility library: %w", err)
 		}
@@ -353,15 +351,13 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			r.EyeZ = &e
 		}
 		switch {
-		case !matchOK:
-			r.State = models.UtilityPinMissing
 		case !evTick.Valid || int(evTick.Int64) != r.ThrowTick || evAttacker.String != r.Thrower ||
 			utilityKindOfWeapon(evWeapon.String) != r.Kind:
 			r.State = models.UtilityPinStale
 		default:
 			r.State = models.UtilityPinCurrent
 		}
-		if matchOK && r.State == models.UtilityPinCurrent && damage.Valid {
+		if r.State == models.UtilityPinCurrent && damage.Valid {
 			d, f, a := int(damage.Int64), int(flashMs.Int64), affected.String
 			r.Damage, r.FlashMs, r.Affected = &d, &f, &a
 			if detTick.Valid {

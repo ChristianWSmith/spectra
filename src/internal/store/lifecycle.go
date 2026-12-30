@@ -1227,6 +1227,12 @@ func applyDeleteMatchData(tx *sql.Tx, p *deleteMatchDataPayload) error {
 	if _, err := tx.Exec(`DELETE FROM floor_scans WHERE match_id = ?`, id); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
+	// The match's pinned throws go with it: a pin is a snapshot of one of
+	// the match's throws, so it cannot outlive the match. (Not in childTables:
+	// a reprocess clears childTables and must keep the pins.)
+	if _, err := tx.Exec(`DELETE FROM utility_pins WHERE match_id = ?`, id); err != nil {
+		return fmt.Errorf("couldn't delete the match data: %w", err)
+	}
 	if _, err := tx.Exec(`DELETE FROM matches WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
@@ -1234,11 +1240,11 @@ func applyDeleteMatchData(tx *sql.Tx, p *deleteMatchDataPayload) error {
 }
 
 // deleteMatchDataWrites is DeleteMatchData's table set: every child table
-// it removes, floor_scans, the matches row itself and the freshness
-// marks it makes before the rows go.
+// it removes, floor_scans, utility_pins, the matches row itself and the
+// freshness marks it makes before the rows go.
 var deleteMatchDataWrites = func() []string {
 	out := append([]string{}, childTables...)
-	out = append(out, "floor_scans", "matches")
+	out = append(out, "floor_scans", "utility_pins", "matches")
 	return append(out, metricMarkTables...)
 }()
 

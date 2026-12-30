@@ -164,8 +164,9 @@ progress bar and the current step. Each row offers the actions that fit its stat
 - **Re-parse** reads the demo again, from Spectra's copy if it has one, or from your original file if not. Use it
   when a match has no replay data.
 - **Free copy**, when Spectra has a copy of the demo, deletes that copy after you confirm.
-- **Delete** removes the match's data after you confirm. If Spectra has a copy of the demo, a second prompt
-  offers to delete that copy as well. Your original file is never touched.`,
+- **Delete** removes the match's data after you confirm. The confirm also lists any pinned throws from the match, which
+  are deleted with it. If Spectra has a copy of the demo, a second prompt offers to delete that copy as well. Your
+  original file is never touched.`,
   },
   {
     id: 'library-problems',
@@ -698,8 +699,8 @@ from the heatmap popup: the pin button sits beside the copy button in the throw'
 no recorded tick cannot be pinned, so its button is disabled.
 
 Each pin keeps a snapshot of the throw: its kind, thrower, map, round, throw tick, throw zone, and the throw's origin and facing.
-The snapshot stays when you delete the match the pin came from. Damage, blind time and players affected are read from the match
-while it exists; a pin whose match was deleted shows dashes for them.
+Deleting a match deletes its pinned throws too, and the delete confirm lists them. Damage, blind time and players affected are
+read from the match.
 
 A pin reads **Changed since pinned** when a reprocess changed the throw it was made from. Its live values are not joined, so
 they never show a detonation that belongs to a different throw. Unpin a throw with the pin button in the library.
@@ -707,7 +708,7 @@ they never show a detonation that belongs to a different throw. Unpin a throw wi
 Click a row to open its pinned throw full screen: the row's snapshot and live values sit at the top, and **Close** (the X in
 the top right) returns to the library. The **Replay** tab opens first and loops the throw from 5 seconds before it was thrown to
 5 seconds after it detonated, with the rest of the match hidden. The **Render** tab is for a still of the throw, which is being
-prepared. A stale or deleted pin has no replay.
+prepared. A stale pin has no replay.
 
 The library is one table of every pinned throw, with a map column. Above it, the **Maps** buttons show or hide the throws of
 each map, and the **Kind** buttons (each with its grenade's icon; **Fire** is molotov and incendiary together) show or hide each

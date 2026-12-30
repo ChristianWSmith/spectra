@@ -2,8 +2,8 @@
 // one table of every kind and map, the map and kind filters, the sortable columns, the map as the
 // leftmost cell of the rows and the popup header; a row click (or Enter/Space) opens the popup, the
 // popup header carries the row's fields, the Replay tab opens first (Render is the still, not yet
-// rendered), a stale pin shows its notice and no replay, a missing pin shows the snapshot
-// with its notice, and a current detonated pin mounts the Replay tab. The view mounts with the
+// rendered), a stale pin shows its notice and no replay, and a current detonated pin
+// mounts the Replay tab. The view mounts with the
 // real Svelte compiler (the load hook below), and the service is the bindings stand-in.
 //
 // From frontend/ run:   node --test test/utility-library.dom.mjs   (or: node test/utility-library.dom.mjs)
@@ -92,7 +92,7 @@ const pin = (over) => ({
 const rows = [
   pin({ matchId: 7, throwTick: 500, throwSeq: 11, detail: JSON.stringify({ crouch: true, speed: 0, jump: false, dir: 'f', pos: [1, 2, 3], ang: [0, 90] }) }),
   pin({ matchId: 8, throwTick: 900, throwSeq: 12, state: 'stale', detTick: null, flashMs: null, affected: null, zone: '' }),
-  pin({ matchId: 9, throwTick: 300, throwSeq: 13, state: 'missing', detTick: null, map: '', throwerName: 'Bob' }),
+  pin({ matchId: 9, throwTick: 300, throwSeq: 13, detTick: null, map: '', throwerName: 'Bob' }),
   pin({ matchId: 10, throwTick: 700, throwSeq: 14, detTick: null, throwerName: 'Carol' }),
 ];
 // The shared set reads every kind ('' = all), so the stub answers the all-kinds read with the same rows.
@@ -322,11 +322,11 @@ check('a stale pin shows the changed notice on the Replay tab',
   dialog().textContent.includes('This throw changed after it was pinned'), dialog().textContent.slice(0, 200));
 check('a stale pin mounts no replay canvas', dialog().querySelector('canvas') === null);
 
-// 4. A missing pin shows the snapshot with its notice.
+// 4. A pin always has its match (a delete removes the pin), so a pin reads its snapshot and
+// its own undetonated notice, never a match-deleted one.
 await show({ pin: `9:300:${THROWER}` });
-check('a missing pin shows the snapshot fields', dialog() && dialog().textContent.includes('Bob'));
-check('a missing pin shows the match-deleted notice',
-  dialog() && dialog().textContent.includes('The match was deleted'));
+check('a pin shows the snapshot fields', dialog() && dialog().textContent.includes('Bob'));
+check('a pin never reads as its match deleted', dialog() && !dialog().textContent.includes('The match was deleted'));
 
 // 5. A current throw that never detonated has no replay window.
 await show({ pin: `10:700:${THROWER}` });

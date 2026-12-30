@@ -377,6 +377,11 @@ const imSrc = readFileSync('src/lib/iconmanifest.svelte.js', 'utf8')
   .replace("from './services.js'", `from '${fileURL('src/lib/services.js')}'`)
   .replace("from './replay/icons.js'", `from '${fileURL('src/lib/replay/icons.js')}'`);
 writeFileSync(join(dir, 'iconmanifest.svelte.js'), compileModule(imSrc, { filename: 'iconmanifest.svelte.js', generate: 'client' }).js.code);
+// The shared pin set reads through the same services module as the view, so a delete's cache flush
+// reaches its re-read (section L).
+const upSrc = readFileSync('src/lib/utilitypins.svelte.js', 'utf8')
+  .replace("from './services.js'", `from '${fileURL('src/lib/services.js')}'`);
+writeFileSync(join(dir, 'utilitypins.svelte.js'), compileModule(upSrc, { filename: 'utilitypins.svelte.js', generate: 'client' }).js.code);
 const loadBoxSrc = readFileSync('src/lib/components/LoadBox.svelte', 'utf8').replace(
   "from '../componentruntime/sizememory.js'",
   `from '${fileURL('src/lib/componentruntime/sizememory.js')}'`,
@@ -2358,6 +2363,103 @@ const roleStatus = () =>
 // horizontal cell padding through a rule scoped to that class (never
 // `.view .data-table` — that would hit Match/Combat/…), so the tables fit
 // the default window's budget instead of trailing off its right edge.
+// Section L: deleting a match names the pinned throws it also removes, in the
+// first confirm. The pin read is the library's cached ListUtilityPins; a
+// library-changed event invalidates it, so each case re-reads what it set.
+console.log('L. match delete names its pinned throws; a failed pin read stops it');
+{
+  const pinOf = (i) => ({
+    matchId: 4, throwSeq: i, throwTick: 100 + i, thrower: '7656' + i, throwerName: 'Player' + i,
+    kind: 'smoke', map: 'de_overpass', round: 3, zone: 'A Site', state: 'current',
+  });
+  globalThis.__pins = [];
+  globalThis.__pinsFail = false;
+  bindings.handlers.ListUtilityPins = () =>
+    globalThis.__pinsFail ? Promise.reject(new Error('pin read broke')) : globalThis.__pins;
+  const lines = () => [...document.querySelectorAll('.cf-list li')].map((li) => li.textContent.trim());
+  const heading = () => document.querySelector('.cf-list-head')?.textContent.trim() ?? '';
+  const deleteRow = () => deleteBtn(windowRows().find((tr) => tr.querySelector('.row-actions')));
+  const cancelDlg = async () => {
+    click(dlgBtn('Cancel'));
+    await sleep(40);
+  };
+  const askDelete = async () => {
+    fire('spectra:library-changed');
+    await sleep(20);
+    click(deleteRow());
+    await sleep(60);
+  };
+  const deletesBefore = globalThis.__deleted.length;
+
+  // No pins: the first confirm is the plain one, with no list.
+  await askDelete();
+  check('no pins: the first confirm opens with no pin list',
+    dlgOpen() && !document.querySelector('.cf-list') && !document.body.textContent.includes('This also deletes'),
+    document.querySelector('.cf-prompt')?.textContent.replace(/\s+/g, ' ').slice(0, 160) ?? '');
+  await cancelDlg();
+  check('cancel on the plain confirm deletes nothing', globalThis.__deleted.length === deletesBefore && !dlgOpen());
+
+  // Two pins of this match and one of another: only the two are named.
+  globalThis.__pins = [pinOf(1), pinOf(2), { ...pinOf(3), matchId: 9 }];
+  await askDelete();
+  check('two pins: heading names the count',
+    heading() === 'This also deletes 2 pinned throws:', heading());
+  check('two pins: one line per pin, other match left out',
+    lines().length === 2 && lines()[0] === 'smoke by Player1, round 3, A Site' && lines()[1] === 'smoke by Player2, round 3, A Site',
+    JSON.stringify(lines()));
+  check('two pins: the confirm text is the plain text plus the list',
+    document.querySelector('.cf-msg')?.textContent.startsWith('Removes everything Spectra saved for this match') && dlgOpen());
+  await cancelDlg();
+  check('cancel with pins deletes nothing', globalThis.__deleted.length === deletesBefore && !dlgOpen());
+
+  // Eight pins: six lines, then "and 2 more".
+  globalThis.__pins = Array.from({ length: 8 }, (_, i) => pinOf(i + 1));
+  await askDelete();
+  check('eight pins: heading names the count', heading() === 'This also deletes 8 pinned throws:', heading());
+  check('eight pins: six lines then "and 2 more"',
+    lines().length === 7 && lines()[6] === 'and 2 more', JSON.stringify(lines()));
+  await cancelDlg();
+
+  // A confirmed delete goes through, and the second (demo file) prompt is cancelled.
+  // The shared pin set (what the Utility library follows) drops the match's pin and keeps the other.
+  const utilPins = await import(fileURL(join(dir, 'utilitypins.svelte.js')));
+  const pinnedIn = (p) => utilPins.isUtilPinned(p.matchId, p.throwTick, p.thrower, p.kind);
+  const otherPin = { ...pinOf(3), matchId: 9 };
+  const plainDelete = bindings.handlers.DeleteMatch;
+  bindings.handlers.DeleteMatch = (id, also) => {
+    globalThis.__pins = globalThis.__pins.filter((p) => p.matchId !== id);
+    return plainDelete(id, also);
+  };
+  globalThis.__pins = [pinOf(1), otherPin];
+  await askDelete();
+  await utilPins.refreshUtilPins();
+  check('before the delete the shared pin set holds both pins', pinnedIn(pinOf(1)) && pinnedIn(otherPin));
+  click(dlgBtn('Delete'));
+  await sleep(60);
+  if (dlgOpen()) {
+    await cancelDlg();
+  }
+  await sleep(300);
+  check('confirmed delete reaches the backend once with the demo file kept',
+    globalThis.__deleted.length === deletesBefore + 1 && globalThis.__deleted[deletesBefore][0] === 4 && globalThis.__deleted[deletesBefore][1] === false,
+    JSON.stringify(globalThis.__deleted.slice(deletesBefore)));
+  check('after the delete the shared pin set drops only that match\'s pin', !pinnedIn(pinOf(1)) && pinnedIn(otherPin));
+  bindings.handlers.DeleteMatch = plainDelete;
+
+  // A failed pin read stops the delete: the read's error shows, no confirm, no delete.
+  const deletesAtFail = globalThis.__deleted.length;
+  globalThis.__pinsFail = true;
+  await askDelete();
+  check('failed pin read: no confirm opens', !dlgOpen());
+  check('failed pin read: the read error shows', document.querySelector('p.error')?.textContent.includes('pin read broke') ?? false,
+    document.querySelector('p.error')?.textContent ?? '');
+  check('failed pin read: nothing is deleted', globalThis.__deleted.length === deletesAtFail);
+  globalThis.__pinsFail = false;
+  globalThis.__pins = [];
+  fire('spectra:library-changed');
+  await sleep(20);
+}
+
 console.log('J. reserved column widths: status, actions, job-row demo name');
 
 const css = readFileSync(join('public', 'style.css'), 'utf8');

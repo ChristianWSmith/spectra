@@ -77,6 +77,12 @@ export const library = {
   freeCopyConfirmTitle: 'Free Spectra’s copy of the demo?',
   freeCopyConfirmMsg: 'Deletes Spectra’s copy. Your original file and match data stay.',
   deleteMatchTitle: 'Delete this match’s data',
+  deletePinsOne: 'This also deletes 1 pinned throw:',
+  deletePinsMany: 'This also deletes {count} pinned throws:',
+  deletePinsMore: 'and {count} more',
+  deletePinBy: '{kind} by {thrower}',
+  deletePinNoThrower: 'an unknown thrower',
+  deletePinRound: 'round {round}',
   deleteLabel: 'Delete',
   // Cancel/Remove — one backend call, two labels: a queued job is
   // waiting in line (Remove takes it out), a running one is being worked

@@ -12,6 +12,7 @@
     listPlayers,
     listJobs,
     deleteMatch,
+    loadUtilityPins,
     evictDemoCopy,
     reprocess,
     cancelJob,
@@ -53,6 +54,8 @@
   import SortTh from '../components/SortTh.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import SuggestInput from '../components/SuggestInput.svelte';
+  import { utilKindLabel } from '../heatkinds.js';
+  import { refreshUtilPins } from '../utilitypins.svelte.js';
   import HelpButton from '../components/HelpButton.svelte';
 
   // query is the route query: #/library?map=<MapName>&player=<steamid>
@@ -898,9 +901,43 @@
     }
   }
 
+  // The pinned throws a match delete also removes, as the first confirm's list: a heading
+  // with the count, then one line per pin (at most PIN_LIST_MAX, then "and N more").
+  const PIN_LIST_MAX = 6;
+  function pinDeleteList(pins) {
+    const items = pins.slice(0, PIN_LIST_MAX).map((p) => {
+      const who = p.throwerName || p.thrower || '';
+      const parts = [
+        S.fill(S.library.deletePinBy, {
+          kind: utilKindLabel(p.kind),
+          thrower: who || S.library.deletePinNoThrower,
+        }),
+      ];
+      if (p.round > 0) parts.push(S.fill(S.library.deletePinRound, { round: p.round }));
+      if (p.zone) parts.push(p.zone);
+      return parts.join(', ');
+    });
+    if (pins.length > PIN_LIST_MAX) {
+      items.push(S.fill(S.library.deletePinsMore, { count: pins.length - PIN_LIST_MAX }));
+    }
+    return {
+      heading: pins.length === 1 ? S.library.deletePinsOne : S.fill(S.library.deletePinsMany, { count: pins.length }),
+      items,
+    };
+  }
+
   async function onDelete(m, ev) {
     ev.stopPropagation();
     notice = '';
+    // The match's pins go with it, so the first dialog names them. A failed read stops the
+    // delete: the user must not confirm a delete whose pinned throws they could not see.
+    let pins;
+    try {
+      pins = (await loadUtilityPins('')).filter((p) => p.matchId === m.id);
+    } catch (e) {
+      error = errText(e);
+      return;
+    }
     if (
       !(await confirmDlg?.ask({
         title: 'Delete this match’s data?',
@@ -908,6 +945,7 @@
           'Removes everything Spectra saved for this match (rounds, events, voice, positions). ' +
           'The demo file itself is not touched.',
         confirmLabel: 'Delete',
+        list: pins.length ? pinDeleteList(pins) : null,
       }))
     ) {
       return;
@@ -931,6 +969,9 @@
     }
     try {
       const removedDemo = await deleteMatch(m.id, alsoFile);
+      // The shared pin set the Utility library follows still names this match's pins: re-read it
+      // now, before the other refreshes, so a later failure cannot leave them listed.
+      refreshUtilPins().catch(() => {});
       if (alsoFile && !removedDemo) {
         notice = 'The demo file was kept — Spectra only deletes the copy it imported.';
       }

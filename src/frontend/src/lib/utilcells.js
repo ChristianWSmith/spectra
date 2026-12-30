@@ -14,7 +14,7 @@ export function utilKindGroup(kind) {
 }
 
 // utilSortValue(key, p): the sort value of one utility library pin (the raw pin, ListUtilityPins), per
-// column key. A value the pin does not have is null, never zero: a stale, missing or undetonated pin has
+// column key. A value the pin does not have is null, never zero: a stale or undetonated pin has
 // no live damage, blind or affected count, and sortRows puts a null last in both directions. Text values
 // are the cell's own text; numbers are the stored counts.
 export function utilSortValue(key, p) {
@@ -22,9 +22,7 @@ export function utilSortValue(key, p) {
     case 'map':
       return p.map || null;
     case 'match':
-      return p.state === 'missing'
-        ? null
-        : scoreline({ ctName: p.ctName, tName: p.tName, scoreCt: p.scoreCt, scoreT: p.scoreT });
+      return scoreline({ ctName: p.ctName, tName: p.tName, scoreCt: p.scoreCt, scoreT: p.scoreT });
     case 'kind':
       return p.kind ? utilKindLabel(p.kind) : null;
     case 'thrower':

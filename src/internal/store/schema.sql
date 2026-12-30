@@ -1492,11 +1492,10 @@ CREATE TABLE IF NOT EXISTS saved_queries (
 
 -- Utility library pins (internal/store/utility_store.go): one row per grenade throw the owner
 -- pinned, keyed by the throw's events.seq. The row is a SNAPSHOT of the throw taken at pin time
--- (kind, thrower, map, round, tick, throw zone, origin and facing), so it outlives its match.
--- throw_tick, thrower and kind are the validation triple: the live detonation values are joined
--- only while the stored event still carries that triple. There is deliberately NO foreign key to
--- matches and the row is NOT in the match delete lists (the floor_spots precedent): a pin
--- survives deleting the match it came from.
+-- (kind, thrower, map, round, tick, throw zone, origin and facing). throw_tick, thrower and kind
+-- are the validation triple: the live detonation values are joined only while the stored event
+-- still carries that triple. Deleting the match deletes its pins (applyDeleteMatchData); a
+-- reprocess keeps them. There is deliberately NO foreign key to matches.
 CREATE TABLE IF NOT EXISTS utility_pins (
 	match_id INTEGER NOT NULL DEFAULT 0,
 	throw_seq INTEGER NOT NULL DEFAULT 0,
