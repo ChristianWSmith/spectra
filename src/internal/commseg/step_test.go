@@ -140,3 +140,20 @@ func TestStepPresentWithoutAnalysisFileFails(t *testing.T) {
 		t.Fatalf("a failed run left a stamp %q", stamp)
 	}
 }
+
+// TestStepDeleteRemovesRows: deleting the match's data leaves no comm_segments rows behind.
+func TestStepDeleteRemovesRows(t *testing.T) {
+	st, id, dir := stepFixture(t, models.VoicePresent, []extract.VoiceFact{{Tick: 10, Speaker: 7}})
+	if _, err := Step(st, id, Source{MatchesDir: dir}); err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	if got, _ := st.CommSegments(id); len(got) != 1 {
+		t.Fatalf("rows before delete = %d, want 1", len(got))
+	}
+	if err := st.DeleteMatchData(id); err != nil {
+		t.Fatalf("DeleteMatchData: %v", err)
+	}
+	if got, _ := st.CommSegments(id); len(got) != 0 {
+		t.Fatalf("rows after delete = %d, want 0", len(got))
+	}
+}
