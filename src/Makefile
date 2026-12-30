@@ -152,7 +152,7 @@ frontend/dist:
 # status must still come back here to print the list and clean up the temp file.
 test: | frontend/dist $(WINE_DEP)
 	skips=$$(mktemp); st=0; \
-	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) $(NOWARN) test --sh 'go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP)' ) || st=$$?; \
+	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) $(NOWARN) --sh test -- 'go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP)' ) || st=$$?; \
 	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
 	unlink $$skips; exit $$st
 
@@ -190,7 +190,7 @@ GOLDEN_NAMES := TestAnalysisDoorsWithoutOccluder|TestAnalysisSidecarGolden|TestC
   TestTradeForcedOpportunitiesOnDemo|TestTradeKillsOpportunityRuleOnDemo
 test-golden: | frontend/dist $(WINE_DEP)
 	skips=$$(mktemp); st=0; \
-	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) $(NOWARN) test --sh "go test -count=1 -timeout 90m $(GO_TEST_EXEC) -run '^($(GOLDEN_RE))$(DOLLAR)' $(GOLDEN_PKGS)$(WINE_STOP)" ) || st=$$?; \
+	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) $(NOWARN) --sh test -- "go test -count=1 -timeout 90m $(GO_TEST_EXEC) -run '^($(GOLDEN_RE))$(DOLLAR)' $(GOLDEN_PKGS)$(WINE_STOP)" ) || st=$$?; \
 	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
 	unlink $$skips; exit $$st
 
@@ -249,10 +249,10 @@ require-auto-base:
 	fi
 
 test-auto-fast: require-auto-base | frontend/dist $(WINE_DEP)
-	$(AUTO_TEST_ENV) $(NOWARN) --partial --sh 'node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)'
+	$(AUTO_TEST_ENV) $(NOWARN) --partial --sh test-auto-fast -- 'node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)'
 
 test-auto: require-auto-base | frontend/dist $(WINE_DEP)
-	$(AUTO_TEST_ENV) $(NOWARN) --partial --sh 'node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)'
+	$(AUTO_TEST_ENV) $(NOWARN) --partial --sh test-auto -- 'node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)'
 
 # deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
 # CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either
