@@ -162,6 +162,10 @@ func waitStatus(t *testing.T, st *store.Store, jobID int64, want string) models.
 			if j.ID == jobID && j.Status == want {
 				return j
 			}
+			// A failed job stays failed, so waiting longer cannot reach want.
+			if j.ID == jobID && j.Status == models.JobFailed {
+				t.Fatalf("job %d failed while waiting for status %q: %s", jobID, want, j.Error)
+			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

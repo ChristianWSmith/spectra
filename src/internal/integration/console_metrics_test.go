@@ -319,7 +319,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 			if err != nil {
 				t.Fatalf("count stored rows: %v", err)
 			}
-			if n := res.Rows[0][0].(int64); n == 0 && !emptyOK[name] {
+			// The talk metrics read only matches whose voice is present, and this corpus records none.
+			noVoice := strings.HasPrefix(name, "match_comm_") || strings.HasPrefix(name, "career_comm_")
+			if n := res.Rows[0][0].(int64); n == 0 && !emptyOK[name] && !noVoice {
 				t.Fatalf("raw run stored no rows")
 			}
 		})
@@ -362,8 +364,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-21: + the five career_record_*_match companions restored (profile scope): 109 profile.
 	// 2026-12-21: + the four match-based partner win rates (career_teammate/opponent_match_win_with/_without,
 	// profile scope): 113 profile. The window-scope live row (profile_window_matches) is in neither split.
-	if scopes["match"] != 205 || scopes["profile"] != 113 || scopes["map"] != 25 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 205 / 113 / 25", scopes["match"], scopes["profile"], scopes["map"])
+	// 2026-12-30: + the 31 communication metrics (16 match, 8 profile, 7 map).
+	if scopes["match"] != 221 || scopes["profile"] != 121 || scopes["map"] != 32 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 221 / 121 / 32", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 
