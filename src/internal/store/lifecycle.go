@@ -786,6 +786,10 @@ func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 	if _, err := tx.Exec(`DELETE FROM floor_scans WHERE match_id = ?`, matchID); err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
+	if _, err := tx.Exec(`INSERT INTO match_content_identity (match_id, content_sha256, computed_at)
+		VALUES (?, ?, ?)`, matchID, em.ContentSHA256, time.Now().UTC()); err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
 
 	teamsStmt, err := tx.Prepare(
 		`INSERT INTO teams (match_id, side, name, flag, score)

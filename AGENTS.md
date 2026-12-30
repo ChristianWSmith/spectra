@@ -511,6 +511,15 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   before boot so the first paint is right; the kvstore value is
   reconciled after boot. Never view or navigation state.
   DATA-BOUNDARY-EXCEPTION-9.
+- **Annotations are not child data.** `annotation_documents` and `annotation_records` hold the
+  owner's notes. A document is keyed by the match's content hash and the install's annotator UUID
+  (the `annotator_uuid` pref, created by `annotatorUUID` in `annotator.go`). They have NO foreign key
+  to `matches` and are NOT in `childTables`, so a reprocess or delete of the match leaves them as
+  they were. The content hash, `match_content_identity`, IS per-match derived data (a child table,
+  written by `applySaveExtracted` in the save's transaction): SHA-256 of the decompressed demo
+  stream, taken by the import (`internal/library/contenthash.go`). A reprocess whose demo content
+  changed is refused before anything is touched. Annotation tables are denied to metrics
+  (`tableClasses`, like `utility_pins`) and listed in the SQL console with their notes.
 - **version.go stays stamp-only.** The CI stamp step replaces the file
   wholesale.
 - **`build/config.yml` is the identity file.** After changing `info:`, run

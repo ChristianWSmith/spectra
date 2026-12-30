@@ -1416,6 +1416,17 @@ CREATE TABLE IF NOT EXISTS match_voice (
 	casters INTEGER NOT NULL DEFAULT 0
 );
 
+-- The content identity of each match: the SHA-256 of the DECOMPRESSED demo stream (a .dem and
+-- its .dem.zst give the same value; matches.sha256 is the raw file's and differs between them).
+-- It is written by SaveExtracted from the import's stream hash, so a reprocess replaces it with
+-- the rest of the match's rows. The annotation tables key on this value, not on match_id.
+CREATE TABLE IF NOT EXISTS match_content_identity (
+	match_id INTEGER PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE,
+	content_sha256 TEXT NOT NULL,
+	computed_at DATETIME NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_match_content_identity_sha ON match_content_identity(content_sha256);
+
 -- Custom metric engine + read-only SQL console (plan §2.1–2.2).
 --
 -- Coordination contract: the `metrics` table column list below is FIXED —
@@ -1521,6 +1532,36 @@ CREATE TABLE IF NOT EXISTS utility_pins (
 	UNIQUE (match_id, throw_seq)
 );
 CREATE INDEX IF NOT EXISTS idx_utility_pins_kind ON utility_pins(kind, pinned_at);
+
+-- Annotations (the replay's drawn and written notes on a match). A document is one annotator's
+-- notes on one match, keyed by the match's content hash (match_content_identity) and the
+-- annotator's per-install UUID (prefs). A record is one moment: a tick, plain-text commentary and
+-- the marks JSON. These rows belong to the owner's notes, not to the match: they are NEVER in
+-- childTables, have NO foreign key to matches, and survive deleting or reprocessing the match.
+-- A record's document is removed only with the document itself (the FK inside this family).
+CREATE TABLE IF NOT EXISTS annotation_documents (
+	match_hash TEXT NOT NULL,
+	annotator_uuid TEXT NOT NULL,
+	annotator_nickname TEXT NOT NULL DEFAULT '',
+	match_label TEXT NOT NULL DEFAULT '',
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	PRIMARY KEY (match_hash, annotator_uuid)
+);
+CREATE TABLE IF NOT EXISTS annotation_records (
+	match_hash TEXT NOT NULL,
+	annotator_uuid TEXT NOT NULL,
+	record_id TEXT NOT NULL,
+	tick INTEGER NOT NULL,
+	commentary TEXT NOT NULL DEFAULT '',
+	marks_json TEXT NOT NULL DEFAULT '[]',
+	schema_version INTEGER NOT NULL DEFAULT 1,
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	PRIMARY KEY (match_hash, annotator_uuid, record_id),
+	FOREIGN KEY (match_hash, annotator_uuid) REFERENCES annotation_documents(match_hash, annotator_uuid) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_annotation_records_tick ON annotation_records(match_hash, tick);
 
 -- User report templates — the Reports Builder's authored documents.
 -- Document-shaped like saved_queries above (one row = one document: a
