@@ -48,28 +48,19 @@
   }
 
   // docBody routes the body's clicks and keeps its search marks in step with the HTML and the needle.
-  function docBody(node, params) {
-    let p = params;
-    function onClick(e) {
-      const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
-      if (!a || !node.contains(a)) return;
-      e.preventDefault();
-      p.onNav?.(a.getAttribute('href').slice(1));
-    }
-    function apply() {
+  // It is a factory: the attachment built from the current {html, needle, onNav} re-runs when any of them changes.
+  function docBody(p) {
+    return (node) => {
+      function onClick(e) {
+        const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
+        if (!a || !node.contains(a)) return;
+        e.preventDefault();
+        p.onNav?.(a.getAttribute('href').slice(1));
+      }
       unmark(node);
       if (p.needle) markIn(node, p.needle);
-    }
-    node.addEventListener('click', onClick);
-    apply();
-    return {
-      update(next) {
-        p = next;
-        apply();
-      },
-      destroy() {
-        node.removeEventListener('click', onClick);
-      },
+      node.addEventListener('click', onClick);
+      return () => node.removeEventListener('click', onClick);
     };
   }
 </script>

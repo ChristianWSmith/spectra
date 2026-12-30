@@ -156,7 +156,7 @@
 {#if visible}
   <section class="export-job" aria-label={S.exportVideo.jobRegionLabel} role="status">
     {#if question}
-      <div class="export-job-ask" role="alertdialog" aria-labelledby="export-ask-title" aria-describedby="export-ask-message" onkeydown={onQuestionKey}>
+      <div class="export-job-ask" role="alertdialog" tabindex="-1" aria-labelledby="export-ask-title" aria-describedby="export-ask-message" onkeydown={onQuestionKey}>
         <p id="export-ask-title" class="export-ask-title">{question.title}</p>
         <p id="export-ask-message" class="export-ask-message">{question.message}</p>
         <div class="export-ask-actions">
