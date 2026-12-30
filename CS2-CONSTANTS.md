@@ -11,7 +11,7 @@ To re-check an entry, run its check. If the number changed, change the written v
   - `src/internal/thresholds/thresholds.go`, `SmokeRadius` (the written value)
   - `src/frontend/src/lib/thresholds.generated.js`, `SMOKE_RADIUS` (generated)
   - `src/internal/encounter/smoke.go`, `SmokeRadius` (points at the threshold)
-  - `src/internal/smokevox/smokevox.go`, `RadiusU` (a literal 144.0, not linked to the threshold, so it can drift)
+  - `src/internal/smokevox/smokevox.go`, `RadiusU` (linked: it is `thresholds.SmokeRadius`)
   - Comments only: `src/frontend/src/lib/replay/renderer.js`, `src/internal/extract/smoke_voxel_format_test.go`
   - Not a copy: `CarveRadiusU` in `src/internal/smokevox/smokevox.go` is also 144, but it is the owner-ratified HE carve radius (CS2.md, "HE carve model constants RATIFIED"). Check it under that entry.
 - **Source.** CS:GO's documented radius (288 units across), as quoted in CS2.md, "Grenade throw mechanics, and the smoke volume model (CS2)". CS2 has no published value. Not measured.
@@ -45,7 +45,7 @@ To re-check an entry, run its check. If the number changed, change the written v
 ## Step height: 18 world units (walk up a ledge without jumping)
 
 - **Meaning.** The largest height a player walks over without jumping. It is the `sv_stepsize` convar.
-- **Copies.** `src/internal/thresholds/thresholds.go`, `FloorStepHeight` (written value). `src/frontend/src/lib/thresholds.generated.js`, `FLOOR_STEP_HEIGHT` (generated). `src/frontend/src/lib/replay/elevation.js`, `STEP_HEIGHT` (alias). `src/internal/mappack/ladders.go`, `ladderStep` (literal 18.0, not linked).
+- **Copies.** `src/internal/thresholds/thresholds.go`, `FloorStepHeight` (written value). `src/frontend/src/lib/thresholds.generated.js`, `FLOOR_STEP_HEIGHT` (generated). `src/frontend/src/lib/replay/elevation.js`, `STEP_HEIGHT` (alias). `src/internal/mappack/ladders.go`, `ladderStep` (linked: it is `thresholds.FloorStepHeight`).
 - **Source.** The Source engine default, from CS2.md, "Player step height (walk up without jumping)". CS 1.6, CS:Source and CS:GO use 18. CS2's default is not confirmed. The convar exists in CS2's convar list.
 - **If outdated.** The floor map and the elevation split are wrong: floors a player can walk up to are included or missed.
 - **Check.** Probably: a practice server with cheats on, reading `sv_stepsize` by name in the console. Confidence: low. Demo check, probably: the largest upward step a pawn takes without a jump, on stairs. Confidence: low.
@@ -53,7 +53,7 @@ To re-check an entry, run its check. If the number changed, change the written v
 ## Walkable slope: normal z of 0.7 (about 45.6 degrees)
 
 - **Meaning.** The steepest surface a player may stand on: a face whose normal z is at least 0.7.
-- **Copies.** `src/internal/thresholds/thresholds.go`, `FloorWalkableNormalZ` (written value, Go only). `src/internal/floors/floors.go`, `WalkableNormalZ` (alias). `src/internal/mappack/ladders.go`, `ladderCos` (literal .7, not linked).
+- **Copies.** `src/internal/thresholds/thresholds.go`, `FloorWalkableNormalZ` (written value, Go only). `src/internal/floors/floors.go`, `WalkableNormalZ` (alias). `src/internal/mappack/ladders.go`, `ladderCos` (linked: it is `thresholds.FloorWalkableNormalZ`).
 - **Source.** Owner-given bound. The code says so (`KindOwner`, "owner-given slope bound"). It is not a game read.
 - **If outdated.** Floor and ladder reach change. This is a Spectra bound, so a CS2 update matters only if the game changes its slope rule.
 - **Check.** No known way. The owner decides this value.
@@ -61,8 +61,8 @@ To re-check an entry, run its check. If the number changed, change the written v
 ## Loss bonus cap: 4 losses
 
 - **Meaning.** The loss count after which the loss bonus stops growing. With $1400 at count 0 and $500 per loss, the top is $3400.
-- **Copies.** `src/internal/thresholds/thresholds.go`, `LossBonusMax` (written value, Go only). Comments in `src/internal/analytics/lossbonus.go` and `src/frontend/src/lib/econ.js` repeat the amounts.
-- **Not in this list.** The other loss bonus numbers have a source: `cash_team_loser_bonus` (1400) and `cash_team_loser_bonus_consecutive_rounds` (500) are in the game's `gamemode_competitive.cfg`, and `mp_starting_losses` (1) is among the server settings a demo carries.
+- **Copies.** `src/internal/thresholds/thresholds.go`, `LossBonusMax` (written value, Go only). The amounts are not repeated in code: `src/frontend/src/lib/econ.js` comments name the convars.
+- **Not in this list.** The base and step are not constants. `cash_team_loser_bonus` (1400) and `cash_team_loser_bonus_consecutive_rounds` (500) are read from the install's `gamemode_competitive.cfg` (`src/internal/mappack/gamesettings.go`, stored in `game_settings`, the LossBonus derivation's input). Without them no `round_loss_bonus` rows are stored. The same file sets `mp_starting_losses` to 1, which is still `LossBonusStart` in `thresholds.go` and is not yet read from the file.
 - **Source.** CS2.md, "Loss bonus": a public money wiki and Valve's convar list.
 - **Disagreement to settle.** The code comment names `mp_consecutive_loss_max` for the cap. CS2.md names `mp_consecutive_loss_aversion` for the step down after a win. Settle which convar does what when re-checking.
 - **If outdated.** The loss-bonus analysis (`round_loss_bonus`) is wrong for teams on long losing streaks.
@@ -87,10 +87,34 @@ To re-check an entry, run its check. If the number changed, change the written v
 ## Ladder reach: 64 world units
 
 - **Meaning.** A crouch jump reaches a ladder that starts up to 64 units higher, or the next ladder across a gap of up to 64 units.
-- **Copies.** `src/internal/mappack/ladders.go`, `ladderGap` (the only copy). The other ladder constants in that block (`ladderStep`, `ladderHead`, `ladderHalf`, `ladderArm`) come from the same port.
+- **Copies.** `src/internal/mappack/ladders.go`, `ladderGap` (the only copy). The ladder step and slope in that block are the step height and walkable slope above. The other ladder constants (`ladderHead`, `ladderHalf`, `ladderArm`) come from the same port.
 - **Source.** Source unknown. The code cites `radar/ladders.py`, which is not in this repository. CS2.md has no entry on ladder reach.
 - **If outdated.** Ladder landings on the map are placed wrongly.
 - **Check.** No known way. Probably a practice-server test with cheats on: a crouch jump onto a ladder top, measured with `getpos`. Confidence: low. Not in CS2.md.
+
+## C4 ending sound lead times: 2.0 s (whine) and 1.0 s (warning)
+
+- **Meaning.** The C4 ending sounds start before the blast. The whine (`C4_WHINE_LEAD_S`, 2.0 s) starts 2.0 s before the detonation. The warning (`C4_WARN_LEAD_S`, 1.0 s) starts 1.0 s before the blast, where the fast beeps begin. Both are measured back from the blast tick (the `bomb_explode` row, else the 40 s timer's zero).
+- **Copies.** `src/frontend/src/lib/replay/sfx.js`, `C4_WHINE_LEAD_S` and `C4_WARN_LEAD_S` (the only copies).
+- **Source.** Not from the game. The 1.0 s warning lead is inferred from the sound file's length: the blast lands 1 s after the timer's zero in every golden demo. The 2.0 s whine lead is the owner's ear: the sound before the beeps. The game client plays both sounds; demos carry neither.
+- **If outdated.** The C4 ending sounds are placed at the wrong time relative to the blast, or overlap the beeps.
+- **Check.** Probably: listen to a golden demo's replay against the blast, and compare the sound files' lengths with the leads. Confidence: low. Not yet run.
+
+## C4 beep curve: a CS:GO fit, applied to CS2's 40 s timer
+
+- **Meaning.** The beep rate of the planted C4 at fraction p of the beeping span: g(p) = 1.04865 · e^(0.24402·p + 1.76380·p²) beeps per second, about 1.05 a second right after the plant and about 7.8 a second (128 ms apart) at p = 1, where the ending sound starts. `c4BeepRate` in `src/frontend/src/lib/replay/sfx.js` evaluates it, and `c4BeepTicks` maps the span to the detonation minus the ending's lead.
+- **Copies.** `src/frontend/src/lib/replay/sfx.js`, `c4BeepRate` (the only copy of the fit). `c4BeepTicks` in the same file uses it.
+- **Source.** A community fit to CS:GO's 45 s fuse (gritter.nl, "csgo bomb beep pattern", 2020-07-21). Not measured in CS2. The curve is evaluated against CS2's 40 s timer (`C4_TIMER_S`), so the shape is taken from CS:GO and the timing is not claimed to match CS2.
+- **If outdated.** The replay's beeps come too fast or too slow over the fuse, and the warning begins at the wrong pace.
+- **Check.** Probably: the real beep spacing in a CS2 recording of a planted bomb, compared with the curve over the same span. Confidence: low. Not yet run.
+
+## Grenade carry limits: 4 grenades, of which 2 flashbangs
+
+- **Meaning.** In Competitive, Premier and Wingman a player holds at most 4 grenades in total (`UtilCarryMax`, `UTIL_CARRY_MAX`) and at most 2 flashbangs (`UtilFlashCarryMax`, `UTIL_FLASH_CARRY_MAX`). The loadout editor and the loadout validation check a loadout against them.
+- **Copies.** `src/internal/thresholds/thresholds.go`, `UtilCarryMax` and `UtilFlashCarryMax` (written values). `src/frontend/src/lib/thresholds.generated.js`, `UTIL_CARRY_MAX` and `UTIL_FLASH_CARRY_MAX` (generated). `src/frontend/src/lib/loadoutdefs.js` imports the generated pair. `src/analyticservice.go`, `validateCarryCaps`, reads the Go constants.
+- **Source.** CS2.md, "Grenade purchase / carry limits". Game rule, not read from the install.
+- **If outdated.** Loadouts are refused or allowed that the game would not let a player buy.
+- **Check.** Probably: a practice match with the buy menu, buying past the fourth grenade and the third flashbang. Confidence: medium. Not yet run.
 
 ## Fallbacks
 
@@ -98,4 +122,4 @@ Used only when a demo lacks the real value.
 
 - **Smoke life, 1412 ticks.** `src/frontend/src/lib/replay/renderer.js`, `SMOKE_AREA_FALLBACK_TICKS`. Used when a smoke has no expired event. CS2.md measures it from demos (detonate to expired).
 - **Fire life, 352 ticks (incendiary) and 450 ticks (molotov, and the default for an unknown type).** `renderer.js`, `FIRE_AREA_FALLBACK_TICKS` and `FIRE_AREA_FALLBACK_UNKNOWN_TICKS`. Used when a fire has no paired end event. CS2.md measures 352 and 449 or 450. The 450 is an owner setting (2026-11-12).
-- **Tick rate, 64.** `src/internal/thresholds/thresholds.go`, `UtilDefaultTickRate` (generated as `UTIL_DEFAULT_TICK_RATE`). Literal fallbacks also sit in `src/frontend/src/lib/fmt.js` and `src/frontend/src/lib/replay/roundcut.js`. Used when a match stores no tick rate.
+- **Tick rate, 64.** `src/internal/thresholds/thresholds.go`, `UtilDefaultTickRate` (generated as `UTIL_DEFAULT_TICK_RATE`). `src/frontend/src/lib/fmt.js` and `src/frontend/src/lib/replay/roundcut.js` use the same generated constant. Used when a match stores no tick rate.
