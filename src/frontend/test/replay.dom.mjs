@@ -359,6 +359,7 @@ export const setAnnotatorNickname = async (n) => n;
 export const onAnnotationsChanged = () => () => {};
 export const uploadImage = async () => { throw new Error('image_unreadable'); };
 export const imageUrl = (sha256) => '/api/annotation-media/' + sha256;
+export const exportBundle = async () => null;
 `,
 );
 writeFileSync(
