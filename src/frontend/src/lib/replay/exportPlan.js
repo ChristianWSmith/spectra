@@ -21,6 +21,15 @@
 //   - Freeze windows come from rounds.js freezeWindows(), the same source
 //     the live engine uses, so the export cannot disagree with playback.
 //
+// Callouts (notes). opts.notes is a list of { tick } (any order; the plan keeps
+// the chronological order, ties in input order). A note with startTick <= tick <
+// endTick holds the replay on its moment: the first frame at or after the note's
+// tick (the frame the live replay rests on) becomes noteFrames frames that repeat
+// that tick, so game time stops for the hold and the moment is shown for exactly
+// that long. Notes on one frame are held one after the other, in order. A note
+// after the last frame holds on the last frame.
+// holdOf[i] is the index into plan.notes of the note whose hold frame i is, or -1.
+//
 // Errors: every bad input throws RangeError. There is no silent default
 // for tickRate, fps, speed or the span.
 
@@ -91,10 +100,21 @@ export function snapFreeze(tick, windows) {
 // Returns {
 //   startTick, endTick, fps, speed, tickRate, skipFreeze,
 //   step,        game ticks per output frame (tickRate * speed / fps)
-//   ticks,       Float64 values, ascending, length frameCount
-//   frameCount,  ticks.length
+//   ticks,       Float64 values, ascending (a hold repeats its tick), length frameCount
+//   holdOf,      Int32 per frame: the index into notes of its hold, or -1
+//   notes,       the notes held in this span, chronological
+//   noteFrames,  frames per hold (0 without notes)
+//   frameCount,  ticks.length (hold frames included)
 //   durationSec, frameCount / fps
 // }
+// noteHoldFrames(seconds, fps) — the frames one note's hold lasts: the display
+// duration rounded to whole frames, never less than one.
+export function noteHoldFrames(seconds, fps) {
+  requireFinitePositive('note seconds', seconds);
+  validateFps(fps);
+  return Math.max(1, Math.round(seconds * fps));
+}
+
 export function buildExportPlan(opts) {
   if (!opts || typeof opts !== 'object') {
     throw new RangeError('buildExportPlan needs an options object');
@@ -116,6 +136,14 @@ export function buildExportPlan(opts) {
     throw new RangeError(`tick step (${step}) must be a finite number > 0`);
   }
 
+  const noteList = [];
+  for (const n of opts.notes || []) {
+    requireFiniteTick('note tick', n.tick);
+    if (n.tick >= startTick && n.tick < endTick) noteList.push(n);
+  }
+  noteList.sort((a, b) => a.tick - b.tick);
+  const noteFrames = noteList.length ? validateNoteFrames(opts.noteFrames) : 0;
+
   const windows = skipFreeze ? freezeWindows(opts.rounds || []) : [];
   const span = endTick - startTick;
   const estimate = Math.ceil(span / step);
@@ -123,14 +151,14 @@ export function buildExportPlan(opts) {
     throw new RangeError(`export would need about ${estimate} frames (limit ${MAX_EXPORT_FRAMES})`);
   }
 
-  const ticks = [];
+  const walk = [];
   if (windows.length === 0) {
     // Index multiplication, not repeated addition: no float drift.
     for (let i = 0; ; i++) {
       const t = startTick + i * step;
       if (!(t < endTick)) break;
-      ticks.push(t);
-      if (ticks.length > MAX_EXPORT_FRAMES) {
+      walk.push(t);
+      if (walk.length > MAX_EXPORT_FRAMES) {
         throw new RangeError(`export exceeds ${MAX_EXPORT_FRAMES} frames`);
       }
     }
@@ -139,12 +167,35 @@ export function buildExportPlan(opts) {
     // snapping applies, exactly as engine.js does once per playback frame.
     let t = snapFreeze(startTick, windows);
     while (t < endTick) {
-      ticks.push(t);
-      if (ticks.length > MAX_EXPORT_FRAMES) {
+      walk.push(t);
+      if (walk.length > MAX_EXPORT_FRAMES) {
         throw new RangeError(`export exceeds ${MAX_EXPORT_FRAMES} frames`);
       }
       t = snapFreeze(t + step, windows);
     }
+  }
+
+  // Merge the holds: a walk frame that a note's moment reaches is replaced by that note's hold.
+  const ticks = [];
+  const holdOf = [];
+  let k = 0;
+  if (walk.length > 0) {
+    for (const t of walk) {
+      if (k < noteList.length && noteList[k].tick <= t) {
+        while (k < noteList.length && noteList[k].tick <= t) {
+          k = pushHold(ticks, holdOf, t, k, noteFrames);
+        }
+      } else {
+        ticks.push(t);
+        holdOf.push(-1);
+      }
+    }
+    // Notes between the last frame and endTick hold on the last frame.
+    const last = walk[walk.length - 1];
+    while (k < noteList.length) k = pushHold(ticks, holdOf, last, k, noteFrames);
+  }
+  if (ticks.length > MAX_EXPORT_FRAMES) {
+    throw new RangeError(`export exceeds ${MAX_EXPORT_FRAMES} frames`);
   }
 
   return {
@@ -156,9 +207,28 @@ export function buildExportPlan(opts) {
     skipFreeze,
     step,
     ticks: Float64Array.from(ticks),
+    holdOf: Int32Array.from(holdOf),
+    notes: noteList,
+    noteFrames,
     frameCount: ticks.length,
     durationSec: ticks.length / fps,
   };
+}
+
+function validateNoteFrames(n) {
+  if (!Number.isInteger(n) || n < 1) {
+    throw new RangeError(`noteFrames must be an integer >= 1 when notes are given (got ${n})`);
+  }
+  return n;
+}
+
+// pushHold — appends the hold frames of note k at tick t; returns k + 1.
+function pushHold(ticks, holdOf, t, k, noteFrames) {
+  for (let j = 0; j < noteFrames; j++) {
+    ticks.push(t);
+    holdOf.push(k);
+  }
+  return k + 1;
 }
 
 // frameTimeMs(index, fps) — output presentation time of frame `index`, in

@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { planExport, runExport, MAX_CHUNK_BYTES } from './exportDriver.js';
+import { frameTick } from './exportPlan.js';
 import { createExportClock } from './exportClock.js';
 
 const TR = 64;
@@ -513,4 +514,113 @@ test('a frame whose tiles failed for good marks the export degraded, and a clean
   const out = await run(2);
   assert.equal(out.state, 'done');
   assert.equal(out.degraded, true);
+});
+
+// ---- Note holds ----
+// BASE: 0..640 at 64 ticks/s and 10 fps (100 game frames). A note at tick 60 holds frames 10..14
+// on tick 64 (the frame the replay reaches), so the export has 104 frames.
+function holdRenderer(log) {
+  return {
+    prepareFrame() {
+      return { tilesReady: Promise.resolve() };
+    },
+    renderFrame(tick, note) {
+      log.renders.push({ tick, note: note ? note.tick : null });
+    },
+    async prepareCallout(note) {
+      log.callouts.push(note.tick);
+    },
+  };
+}
+
+test('a note hold renders its moment once with the callout, re-encodes the canvas for the rest, and holds the game time', async () => {
+  const log = { ...newLog(), renders: [], callouts: [] };
+  const notes = [{ tick: 60, commentary: 'x', marks: '[]', images: [] }];
+  const canvas = { id: 'canvas' };
+  const settings = { ...BASE, callouts: { notes, holdFrames: 5 } };
+  const out = await runExport({
+    settings,
+    scene: { renderer: holdRenderer(log), canvas },
+    transport: fakeTransport(log),
+    dest: '/d.mp4',
+    sinkFactory: fakeSinkFactory(log),
+  });
+  assert.equal(out.state, 'done');
+  assert.equal(log.videoSubmits.length, 104, 'every held frame is encoded');
+  assert.deepEqual(log.callouts, [60], 'the callout is painted once, for its note');
+  assert.equal(log.renders.length, 100, 'the moment is rendered once, at the first hold frame');
+  const held = log.renders.filter((r) => r.note !== null);
+  assert.equal(held.length, 1);
+  assert.equal(held[0].tick, 64);
+  // The hold's frames all carry the same canvas (no render between them).
+  assert.ok(log.videoSubmits.slice(10, 15).every((v) => v.source === canvas));
+  // Frames after the hold continue the playback from one step on.
+  assert.equal(log.renders[log.renders.length - 1].note, null);
+});
+
+test('two notes on one frame are held one after the other, each with its own callout', async () => {
+  const log = { ...newLog(), renders: [], callouts: [] };
+  const notes = [{ tick: 61, commentary: 'second' }, { tick: 60, commentary: 'first' }];
+  await runExport({
+    settings: { ...BASE, callouts: { notes, holdFrames: 2 } },
+    scene: { renderer: holdRenderer(log), canvas: {} },
+    transport: fakeTransport(log),
+    dest: '/d.mp4',
+    sinkFactory: fakeSinkFactory(log),
+  });
+  assert.equal(log.videoSubmits.length, 103);
+  assert.deepEqual(log.callouts, [60, 61]);
+  assert.deepEqual(log.renders.filter((r) => r.note !== null).map((r) => r.note), [60, 61]);
+});
+
+test('audio during a hold is silence; after it the audio is back on the frames\' ticks', async () => {
+  // Each rendered block is filled with its from-tick, so a submitted block shows what it played:
+  // zeros for a held moment, the tick it started on otherwise.
+  const log = { ...newLog(), renders: [], callouts: [] };
+  const audio = {
+    render: async (req) => [new Float32Array(req.samples).fill(req.fromTick), new Float32Array(req.samples).fill(req.fromTick)],
+  };
+  const notes = [{ tick: 60, commentary: '' }];
+  const settings = { ...BASE, audio: true, sampleRate: 48000, callouts: { notes, holdFrames: 5 } };
+  const plan = planExport(settings);
+  const shown = new Map();
+  const sinkFactory = async (opts) => {
+    const base = fakeSinkFactory(log)(opts);
+    return base.then((sink) => ({
+      ...sink,
+      async submitAudio(planes, timestampUs) {
+        shown.set(timestampUs, planes[0][0]);
+        return sink.submitAudio(planes, timestampUs);
+      },
+    }));
+  };
+  await runExport({
+    settings,
+    scene: { renderer: holdRenderer(log), canvas: {}, audio },
+    transport: fakeTransport(log),
+    dest: '/d.mp4',
+    sinkFactory,
+  });
+  // The hold covers 1.0 s .. 1.5 s (frames 10..14): every block that starts in it is silence.
+  for (const [ts, v] of shown) {
+    if (ts >= 1_000_000 && ts < 1_500_000) assert.equal(v, 0, `block at ${ts} us is silent`);
+  }
+  // Blocks before the hold play, and the first block after it plays the tick frame 15 shows.
+  assert.ok(shown.get(980_000) > 0);
+  // The planes are Float32, so the tick carries float32 rounding.
+  assert.ok(Math.abs(shown.get(1_500_000) - frameTick(plan, 15)) < 1e-4, 'the audio is back in step with the frames');
+  assert.equal(log.audioSubmits.length, Math.ceil((plan.durationSec * 48000) / 960));
+});
+
+test('a note outside the export span adds no hold', async () => {
+  const log = { ...newLog(), renders: [], callouts: [] };
+  await runExport({
+    settings: { ...BASE, callouts: { notes: [{ tick: 9999 }], holdFrames: 5 } },
+    scene: { renderer: holdRenderer(log), canvas: {} },
+    transport: fakeTransport(log),
+    dest: '/d.mp4',
+    sinkFactory: fakeSinkFactory(log),
+  });
+  assert.equal(log.videoSubmits.length, 100);
+  assert.deepEqual(log.callouts, []);
 });

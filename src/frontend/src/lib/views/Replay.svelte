@@ -44,6 +44,9 @@
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
   import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
+  import { openImageElement } from '../replay/exportCallout.js';
+  import { getMatchAnnotations, imageUrl } from '../annotations/api.js';
+  import { compareRecords } from '../annotations/records.js';
   import { createAnalysisGate } from '../replay/analysisGate.js';
   import { readExportWindowRequest } from '../replay/exportwindow.js';
   import { isExportDestination } from '../replay/exportSettings.js';
@@ -968,6 +971,10 @@
         // request reached the server with fromTick = steamId, toTick = window
         // start, which the route rejects as "empty tick range" (HTTP 400).
         fetchVoicePCM,
+        // The match's notes, read when the export includes them (exportHost.js): the same
+        // records the sidebar lists, in their order, and each picture's served file.
+        loadNotes: async () => ((await getMatchAnnotations(id))?.records ?? []).slice().sort(compareRecords),
+        openNoteImage: (sha256) => openImageElement(imageUrl(sha256)),
         theme: {
           dataTheme: document.documentElement.getAttribute('data-theme'),
           dataColorblind: document.documentElement.getAttribute('data-colorblind'),
@@ -4732,4 +4739,7 @@
   onClose={() => (exportOpen = false)}
   remembered={exportRemembered}
   onRemember={(choice) => setPref(REPLAY_PREF.exportSettings, JSON.stringify(choice)).catch(() => {})}
+  notes={notes?.records ?? []}
+  tickRate={meta?.tickRate ?? 0}
+  lastTick={data?.ticks?.length ? data.ticks[data.ticks.length - 1] : 0}
 />

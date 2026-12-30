@@ -53,6 +53,16 @@ export const exportVideo = {
   speedLabel: 'Playback speed',
   skipFreezeLabel: 'Skip freeze time',
 
+  sectionNotes: 'Notes',
+  notesLabel: 'Notes',
+  notesExclude: 'Leave out',
+  notesInclude: 'Show as callouts',
+  notesSecondsLabel: 'Each note holds for',
+  notesSecondsOption: '{n} s',
+  notesHint: 'At each note the replay stops and shows its text, marks and pictures.',
+  lengthLine: 'Video about {total}',
+  lengthHeldLine: '{held} of it held on {n} notes',
+
 
   sectionOverlays: 'On-screen layers',
   overlayScore: 'Score and timer',

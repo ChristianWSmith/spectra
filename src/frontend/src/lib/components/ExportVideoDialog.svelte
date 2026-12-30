@@ -10,7 +10,7 @@
   // levels are the defaults. The export always renders the smart camera.
   //
   // The popup is tabbed (SubTabs, the app's second-level tab strip):
-  //   General  Interval, Playback
+  //   General  Interval, Playback, Notes (the callouts at each note's moment)
   //   Video    Output, On-screen layers (score, feed, chat, trails, player
   //            cards, drops, team visibility)
   //   Audio    Sound (spatial audio, the sound buckets), Team voice, Player voice
@@ -52,7 +52,10 @@
     setHiddenTeam,
     applyRememberedExportSettings,
     rememberedExportSettings,
+    EXPORT_NOTE_SECONDS,
+    exportLengthEstimate,
   } from '../replay/exportSettings.js';
+  import { fmtDuration } from '../fmt.js';
   import { colorRankOf } from '../replay/playercolor.js';
   import { probeExportCapability, effectiveExportChoice, SIZE_KEYS } from '../replay/exportCapability.js';
   import { tileDetailNote } from '../services.js';
@@ -67,6 +70,9 @@
     remembered = null,
     onRemember = () => {},
     mapName = '', // the replay's map: its radar tiles' detail decides the export note
+    notes = [], // the match's notes (records with tick), for the length estimate
+    tickRate = 0, // the match's tick rate and last tick: the round interval's span
+    lastTick = 0,
   } = $props();
 
   let settings = $state(defaultExportSettings());
@@ -138,6 +144,8 @@
   });
 
   const roundNumbers = $derived(exportRoundNumbers(rounds));
+  // The length the settings make, the holds included (the export's own plan: exportPlan.js).
+  const lengthEstimate = $derived(exportLengthEstimate(settings, { rounds, notes, tickRate, lastTick }));
   const roundLabel = (n) => S.exportVideo.roundOption.replace('{n}', String(n));
   const tabItems = $derived([
     { id: 'general', label: S.exportVideo.tabGeneral },
@@ -366,6 +374,44 @@
         </div>
       </fieldset>
 
+      <fieldset class="ev-group">
+        <legend>{S.exportVideo.sectionNotes}</legend>
+        <div class="ev-row">
+          <span class="sett-row-head">
+            <span class="muted">{S.exportVideo.notesLabel}</span>
+          </span>
+          <div class="sett-seg" role="group" aria-label={S.exportVideo.notesLabel}>
+            <button
+              class={["btn", { primary: settings.notes.include !== true }]}
+              aria-pressed={settings.notes.include !== true}
+              onclick={() => (settings.notes.include = false)}>{S.exportVideo.notesExclude}</button
+            >
+            <button
+              class={["btn", { primary: settings.notes.include === true }]}
+              aria-pressed={settings.notes.include === true}
+              onclick={() => (settings.notes.include = true)}>{S.exportVideo.notesInclude}</button
+            >
+          </div>
+        </div>
+        {#if settings.notes.include === true}
+          <label class="ev-row">
+            <span>{S.exportVideo.notesSecondsLabel}</span>
+            <select class="input" bind:value={settings.notes.seconds}>
+              {#each EXPORT_NOTE_SECONDS as n (n)}
+                <option value={n}>{S.fill(S.exportVideo.notesSecondsOption, { n })}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+        <p class="muted">{S.exportVideo.notesHint}</p>
+      </fieldset>
+
+      {#if lengthEstimate}
+        <p class="muted">
+          {S.fill(S.exportVideo.lengthLine, { total: fmtDuration(lengthEstimate.videoSec) })}{#if settings.notes.include === true},
+            {S.fill(S.exportVideo.lengthHeldLine, { held: fmtDuration(lengthEstimate.heldSec), n: lengthEstimate.noteCount })}{/if}
+        </p>
+      {/if}
     </div>
 
     <div role="tabpanel" aria-label={S.exportVideo.tabVideo} hidden={tab !== 'video'}>
