@@ -83,12 +83,12 @@ func waitState(t *testing.T, s *session, want State) {
 }
 
 // tokenFree reports whether the pool has a free token right now. A closed done
-// channel makes AcquireWait take the fast path or fail at once, never park.
+// channel makes Acquire take the token at once or fail at once, never park.
 func tokenFree(b *budget.Budget) bool {
 	done := make(chan struct{})
 	close(done)
-	if b.AcquireWait(done) {
-		b.Release()
+	if j, ok := b.Acquire(done, "test", ""); ok {
+		j.Release()
 		return true
 	}
 	return false
@@ -403,7 +403,7 @@ func TestExportReleasesTokenOnContextCancel(t *testing.T) {
 func TestExportQueuedAbortLeaksNoToken(t *testing.T) {
 	b := newBudget(t)
 	// Another job holds the only token, so the session stays queued.
-	b.Acquire()
+	hold, _ := b.Acquire(nil, "test", "")
 	ctx, stop := context.WithCancel(context.Background())
 	dir := t.TempDir()
 	m, err := NewManager(ctx, Config{Dir: dir, Budget: b})
@@ -416,7 +416,7 @@ func TestExportQueuedAbortLeaksNoToken(t *testing.T) {
 	s := latest(m)
 	stop()
 	waitState(t, s, StateAborted)
-	b.Release() // the other job finishes; the aborted session must not have taken it
+	hold.Release() // the other job finishes; the aborted session must not have taken it
 	if !tokenFree(b) {
 		t.Fatalf("aborted queued session left the token held")
 	}
@@ -585,7 +585,7 @@ func TestExportCancelJobLeavesFinishedSession(t *testing.T) {
 // it never took one) is released by CancelJob, and the next Start is accepted.
 func TestExportCancelJobReleasesQueuedSessionForNextStart(t *testing.T) {
 	b := newBudget(t)
-	b.Acquire() // another job holds the only token, so the session stays queued
+	hold, _ := b.Acquire(nil, "test", "") // another job holds the only token, so the session stays queued
 	m, dir := newManager(t, b, Config{})
 	if _, err := m.StartJob(testDest, "j1"); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -597,7 +597,7 @@ func TestExportCancelJobReleasesQueuedSessionForNextStart(t *testing.T) {
 		t.Fatalf("Start after CancelJob of a queued session: %v (want the session released)", err)
 	}
 	m.CancelJob("j2") // the second session is queued too
-	b.Release()       // the other job finishes
+	hold.Release()    // the other job finishes
 	if !tokenFree(b) {
 		t.Fatalf("token not free after both queued sessions were cancelled")
 	}

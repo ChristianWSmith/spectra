@@ -87,8 +87,8 @@ func TestRecomputeBatchNeverOverlapsComputes(t *testing.T) {
 func TestRecomputeTakesNoBudgetToken(t *testing.T) {
 	b := budget.New(1)
 	b.SetHeadroom(0)
-	b.Acquire() // the fake import holds the only token
-	defer b.Release()
+	hold, _ := b.Acquire(nil, "test", "") // the fake import holds the only token
+	defer hold.Release()
 
 	r := &recomputeRunner{}
 	r.useBudget(b)

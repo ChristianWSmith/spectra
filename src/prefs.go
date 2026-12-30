@@ -89,9 +89,9 @@ const (
 	prefsMemoryHeadroomKey = "memory_headroom"
 
 	// prefsFirstReserveKey is the machine-level "first-job reserve"
-	// setting: the free memory, on top of the headroom, that a heavy job
-	// of a kind not measured yet needs before it starts next to another
-	// heavy job (budget.SetFirstReserve). Integer BYTES like the headroom,
+	// setting: the starting placeholder of a map render until one is
+	// measured, the memory it counts on top of the headroom before it
+	// starts beside others (budget.SetFirstReserve). Integer BYTES like the headroom,
 	// DEFAULT budget.FirstJobReserve (4 GiB, unset or unreadable ⇒
 	// firstReservePref decides). Written by LibraryService.SetFirstReserve,
 	// read at startup through wireHeadroom; 0 = no extra reserve.
