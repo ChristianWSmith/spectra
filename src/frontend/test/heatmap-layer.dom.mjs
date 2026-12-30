@@ -38,7 +38,7 @@ import './compile-worker-node.mjs';
 //   node --conditions browser test/heatmap-layer.dom.mjs
 // (must be run with frontend/ as the working directory)
 import { registerHooks } from 'node:module';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 
 // svelte's package exports pick the SERVER build without the `browser`
 // condition (mount() then throws "lifecycle_function_unavailable"), so
@@ -211,7 +211,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'heatmap-layer');
+const dir = freshCache('heatmap-layer');
 mkdirSync(join(dir, 'components'), { recursive: true });
 const compileTo = (src, filename, out) =>
   writeFileSync(out, compile(src, { filename, generate: 'client' }).js.code);

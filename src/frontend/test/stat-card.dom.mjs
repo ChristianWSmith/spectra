@@ -17,7 +17,7 @@ import { compile } from 'svelte/compiler';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 
 // svelte's package exports pick the SERVER build without the `browser`
 // condition (mount() then throws "lifecycle_function_unavailable"), so
@@ -72,7 +72,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'stat-card');
+const dir = freshCache('stat-card');
 mkdirSync(join(dir, 'replay'), { recursive: true });
 mkdirSync(join(dir, 'components'), { recursive: true });
 

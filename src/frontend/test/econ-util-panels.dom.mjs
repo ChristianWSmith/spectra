@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for the Economy and Utility builtins. Each view mounts through the real
@@ -92,7 +93,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as match-panels.dom.mjs) ---------------------------------------
-const cacheDir = join('.dom-cache', 'econ-util-panels');
+const cacheDir = freshCache('econ-util-panels');
 mkdirSync(cacheDir, { recursive: true });
 const panelStub = join(cacheDir, 'panels-stub.js');
 writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n');

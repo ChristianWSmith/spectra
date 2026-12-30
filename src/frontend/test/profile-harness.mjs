@@ -6,6 +6,7 @@
 // (test/stubs/bindings.mjs): a test scripts the backend through `bindings`.
 //
 // Run from frontend/ through a driver, e.g. test/profile-panels.dom.mjs.
+import { freshCache } from './copy-closure.mjs';
 import { reachesSvelte } from './bundle-reach.mjs';
 import { JSDOM } from 'jsdom';
 import { compile, compileModule } from 'svelte/compiler';
@@ -61,7 +62,7 @@ export async function boot(cacheName = 'profile-panels') {
   });
 
   // --- bundling -------------------------------------------------------------
-  const dir = join('.dom-cache', cacheName);
+  const dir = freshCache(cacheName);
   mkdirSync(dir, { recursive: true });
   const bundled = new Map();
   let seq = 0;

@@ -10,7 +10,7 @@
 //   node --conditions browser test/heat-events-preview.dom.mjs
 import './compile-worker-node.mjs';
 import { registerHooks } from 'node:module';
-import { copyClosure, fillServiceStub } from './copy-closure.mjs';
+import { copyClosure, fillServiceStub, freshCache } from './copy-closure.mjs';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -61,7 +61,7 @@ const check = (name, ok, detail = '') => {
 const navigated = [];
 globalThis.__spectra = { navigate: (h) => navigated.push(h), report: () => {}, track: (p) => p };
 
-const dir = join('.dom-cache', 'heat-events-preview');
+const dir = freshCache('heat-events-preview');
 mkdirSync(join(dir, 'components'), { recursive: true });
 // The Utility pins reader (reached through the throw-log rows) must answer an array, as the real
 // loadUtilityPins does (`rows || []`); the generic services stub answers null, which refreshUtilPins

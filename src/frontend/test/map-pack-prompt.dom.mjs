@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 // jsdom driver for MapPackPrompt: the REQUIRED first-run CS2 data screen
 // (IMPLEMENTATION.md Part 5). Gate logic (any kind missing → open; a stale
 // map pack → open even with every kind present; Map data
@@ -75,7 +75,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'map-pack-prompt');
+const dir = freshCache('map-pack-prompt');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({

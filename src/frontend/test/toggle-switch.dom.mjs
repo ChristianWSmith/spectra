@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for ToggleSwitch: the parent owns the value, so a click
 // reports the requested state and the box returns to the owned value (a refused
@@ -70,7 +71,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'toggle-switch');
+const dir = freshCache('toggle-switch');
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {

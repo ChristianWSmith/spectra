@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure, fillServiceStub } from './copy-closure.mjs';
+import { copyClosure, fillServiceStub, freshCache } from './copy-closure.mjs';
 // jsdom driver for the three Zones panels (match-zones, profile-zones, map-zones), mounted
 // side by side with scripted services (no Wails backend). It pins the panels' coherence rule:
 // a row's key is its POSITION in the map's ACTIVE zone set, so labels and figures must move
@@ -98,7 +98,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'zones-panels');
+const dir = freshCache('zones-panels');
 const S = await import(STRINGS);
 // The three panels and everything they reach are copied by closure (test/copy-closure.mjs);
 // services.js is scripted below and never walked.

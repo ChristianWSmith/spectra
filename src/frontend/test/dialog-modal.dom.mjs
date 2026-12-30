@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for Dialog's keyboard rule. A dialog that cannot be dismissed
 // (dismissable false) is modal for the keyboard: a key pressed inside its panel
@@ -60,7 +61,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'dialog-modal');
+const dir = freshCache('dialog-modal');
 mkdirSync(dir, { recursive: true });
 const compileTo = (file, out, fromDir, local = {}) => {
   let src = readFileSync(file, 'utf8');

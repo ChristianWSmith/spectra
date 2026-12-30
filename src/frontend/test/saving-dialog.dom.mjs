@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for SavingDialog: the shutdown "Saving" popup over the quit
 // gate's two events (spectra:saving, spectra:saving-error — emitted by Go
@@ -74,7 +75,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'saving-dialog');
+const dir = freshCache('saving-dialog');
 mkdirSync(dir, { recursive: true });
 
 // Compile a component to a local bundle. Its relative imports are rewritten

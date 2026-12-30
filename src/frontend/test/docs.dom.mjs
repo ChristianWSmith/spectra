@@ -13,10 +13,11 @@
 // From frontend/ run:
 //   node --conditions browser test/docs.dom.mjs
 // (must be run with frontend/ as the working directory)
+import { freshCache } from './copy-closure.mjs';
 import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { compile } from 'svelte/compiler';
-import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -69,8 +70,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- build: the lib tree is copied into the cache so the popup and the registry share one module instance.
-const dir = join('.dom-cache', 'docs');
-rmSync(dir, { recursive: true, force: true });
+const dir = freshCache('docs');
 mkdirSync(dir, { recursive: true });
 cpSync('src/lib', join(dir, 'lib'), { recursive: true });
 

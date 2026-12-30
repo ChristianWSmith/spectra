@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for App's replay keep-alive dock (the mini-player panel —
 // src/App.svelte's .rp-keepalive wrapper): the wrapper's ONE expand path
@@ -146,7 +147,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- Build App's module tree in a cache dir ---------------------------------
-const dir = join('.dom-cache', 'app-dock');
+const dir = freshCache('app-dock');
 mkdirSync(join(dir, 'lib', 'views'), { recursive: true });
 mkdirSync(join(dir, 'lib', 'components'), { recursive: true });
 

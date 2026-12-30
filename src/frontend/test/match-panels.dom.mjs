@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for the Match view's panels: each panel mounts through the real
@@ -100,7 +101,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as component-context.dom.mjs) --------------------------------
-const cacheDir = join('.dom-cache', 'match-panels');
+const cacheDir = freshCache('match-panels');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;

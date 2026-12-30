@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for UpdateDialog: the in-app update dialog over the Go
 // update state. Snapshots arrive on spectra:update-state (fired here through
@@ -72,7 +73,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'update-dialog');
+const dir = freshCache('update-dialog');
 mkdirSync(dir, { recursive: true });
 
 // Compile a component to a local bundle. Its relative imports are rewritten

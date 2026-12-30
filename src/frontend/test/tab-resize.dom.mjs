@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for the top-level match switch cost (owner report: a visible delay when
 // switching top-level tabs to and from the match view; other tabs unaffected).
@@ -110,7 +111,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- App's module tree (as app-dock.dom.mjs) ------------------------------------------
-const dir = join('.dom-cache', 'tab-resize');
+const dir = freshCache('tab-resize');
 mkdirSync(join(dir, 'lib', 'views'), { recursive: true });
 mkdirSync(join(dir, 'lib', 'components'), { recursive: true });
 function copyJs(srcDir, destDir) {

@@ -1,6 +1,6 @@
 import './compile-worker-node.mjs';
 import { aliasHelpers } from './helpers-alias.mjs';
-import { copyClosure, fillServiceStub } from './copy-closure.mjs';
+import { copyClosure, fillServiceStub, freshCache } from './copy-closure.mjs';
 // jsdom driver for Combat: the Kill tags card's column order (round →
 // time into round → killer vs victim → distance in metres — no raw-tick
 // and no "won by" column), ONE-ROW-PER-KILL merging (a kill's trade +
@@ -89,7 +89,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'combat');
+const dir = freshCache('combat');
 mkdirSync(join(dir, 'replay'), { recursive: true });
 mkdirSync(join(dir, 'components'), { recursive: true });
 mkdirSync(join(dir, 'views'), { recursive: true });
