@@ -45,9 +45,6 @@ func Open(matchDir string) (*Reader, error) {
 	if ix.Version != Version {
 		return nil, fmt.Errorf("%w: index version %d", ErrCorrupt, ix.Version)
 	}
-	if !ix.EyeHeight {
-		return nil, ErrNoEyeColumn
-	}
 	r := &Reader{data: data, ix: ix}
 	for _, refs := range [][]blockRef{ix.Frames, ix.Ticks} {
 		for _, b := range refs {
@@ -338,7 +335,6 @@ func decodeFrameBlock(raw []byte, keys []uint64) ([]Frame, error) {
 				Side:    side,
 				EyeZ:    math.Float32frombits(uint32(cols[5][k])),
 			}
-
 			filled++
 		}
 	}

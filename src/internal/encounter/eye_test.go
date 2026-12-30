@@ -89,3 +89,20 @@ func TestEyeHalfwayChangesSight(t *testing.T) {
 		t.Fatalf("the halfway eye sees what the crouched eye sees: %s", recorded)
 	}
 }
+
+// TestWindowSampleSkipsNoEye: inside a window, a tick where one player has no recorded eye
+// height gives no sample (no height is stored in its place); the neighbouring ticks are kept.
+func TestWindowSampleSkipsNoEye(t *testing.T) {
+	frames := []Frame{
+		{Tick: 10, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}},
+		{Tick: 11, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t"}}},
+		{Tick: 12, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 46}}},
+	}
+	got := samplesFor(frames, 1, 2, 10, 12)
+	if len(got) != 2 || got[0].Tick != 10 || got[1].Tick != 12 {
+		t.Fatalf("samples = %+v, want ticks 10 and 12 only", got)
+	}
+	if got[1].P2Eye[2] != 46 {
+		t.Fatalf("tick 12 enemy eye z = %v, want the recorded 46", got[1].P2Eye[2])
+	}
+}

@@ -400,7 +400,7 @@ func (w *Writer) Close() (Meta, error) {
 	w.flushFrames()
 	w.flushTicks()
 
-	ix := index{Version: Version, Keys: w.keys, Weapons: w.weapon, EyeHeight: true}
+	ix := index{Version: Version, Keys: w.keys, Weapons: w.weapon}
 	if ix.Keys == nil {
 		ix.Keys = []uint64{}
 	}

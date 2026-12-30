@@ -218,20 +218,6 @@ func buildWithRule(st *store.Store, matchID int64, src EncounterSource, rule Rul
 	return res, err
 }
 
-// preSidecarError is a match imported before the analysis sidecar existed: its
-// build can never run, and the fix is a re-import (pre-release policy: no migration).
-// It unwraps to the missing-file error, and its text is the user-facing message.
-type preSidecarError struct{ cause error }
-
-func (e *preSidecarError) Error() string {
-	if errors.Is(e.cause, asidecar.ErrNoEyeColumn) {
-		return "this match was imported before eye heights were recorded, so its encounter windows can't be built; re-import this match to fix it"
-	}
-	return "this match was imported before encounter analysis existed, so its encounter windows can't be built; re-import this match to fix it"
-}
-
-func (e *preSidecarError) Unwrap() error { return e.cause }
-
 // LoadInputs reads one match's build inputs from its analysis sidecar under
 // matchesDir and the store, and returns them with the match's map name. The
 // geometry is not loaded here: the caller leases it for the map and doors.
@@ -243,10 +229,8 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrNoEyeColumn) {
-			// A match imported before the analysis sidecar existed, or before its eye column,
-			// has no usable sidecar and no migration path (pre-release policy: re-import).
-			return Inputs{}, "", &preSidecarError{cause: err}
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrCorrupt) {
+			return Inputs{}, "", asidecar.Unreadable(err)
 		}
 		return Inputs{}, "", fmt.Errorf("couldn't read the analysis sidecar: %w", err)
 	}

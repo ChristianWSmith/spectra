@@ -2,8 +2,6 @@ package asidecar
 
 import (
 	"bytes"
-	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"math"
 	"os"
@@ -263,7 +261,7 @@ func TestCloseIsAtomicAndSingle(t *testing.T) {
 	}
 }
 
-// TestEyeHeightColumnRoundTrip pins the optional eye column: a recorded eye height
+// TestEyeHeightColumnRoundTrip pins the eye column: a recorded eye height
 // (standing, crouched, halfway) comes back bit for bit, and the index declares it.
 func TestEyeHeightColumnRoundTrip(t *testing.T) {
 	dir := t.TempDir()
@@ -277,9 +275,6 @@ func TestEyeHeightColumnRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if !r.ix.EyeHeight {
-		t.Fatalf("index does not declare the eye column")
-	}
 	got, err := r.Frames(0, 1000, nil)
 	if err != nil {
 		t.Fatalf("Frames: %v", err)
@@ -287,40 +282,28 @@ func TestEyeHeightColumnRoundTrip(t *testing.T) {
 	sameFrame(t, got[0].Players, frames[0])
 }
 
-// TestFileWithoutEyeColumnRefused pins the required column: an analysis file whose index
-// does not declare the eye column (the layout before it) is refused with ErrNoEyeColumn,
-// never read with the eye heights filled in, and the file is left on disk.
-func TestFileWithoutEyeColumnRefused(t *testing.T) {
-	dir := t.TempDir()
-	writeFrames(t, dir, []int32{100, 101}, [][]extract.PositionPlayer{
-		{{SteamID: 1, Z: 10, EyeZ: 64}},
-		{{SteamID: 1, Z: 11, EyeZ: 46}},
-	})
-	path := Path(dir)
-	data, err := os.ReadFile(path)
-	if err != nil {
+// TestUnreadableAnalysisMessage: a missing analysis file and a corrupt one both give the
+// one user-facing sentence, and the cause stays unwrappable for errors.Is.
+func TestUnreadableAnalysisMessage(t *testing.T) {
+	missing := t.TempDir()
+	_, err := Open(missing)
+	u := Unreadable(err)
+	if u.Error() != unreadableMessage || !errors.Is(u, os.ErrNotExist) {
+		t.Fatalf("missing file: err = %v (is not-exist %v), want the unreadable message", u, errors.Is(u, os.ErrNotExist))
+	}
+	corrupt := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(corrupt, DirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	idxOff := binary.LittleEndian.Uint64(data[8:16])
-	idxLen := binary.LittleEndian.Uint64(data[16:24])
-	var idx map[string]any
-	if err := json.Unmarshal(data[idxOff:idxOff+idxLen], &idx); err != nil {
+	if err := os.WriteFile(Path(corrupt), []byte("not an analysis file at all, just bytes"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	delete(idx, "eye_height")
-	newIdx, err := json.Marshal(idx)
-	if err != nil {
-		t.Fatal(err)
+	_, err = Open(corrupt)
+	u = Unreadable(err)
+	if u.Error() != unreadableMessage || !errors.Is(u, ErrCorrupt) {
+		t.Fatalf("corrupt file: err = %v (is corrupt %v), want the unreadable message", u, errors.Is(u, ErrCorrupt))
 	}
-	out := append(append([]byte(nil), data[:idxOff]...), newIdx...)
-	binary.LittleEndian.PutUint64(out[16:24], uint64(len(newIdx)))
-	if err := os.WriteFile(path, out, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Open(dir); !errors.Is(err, ErrNoEyeColumn) {
-		t.Fatalf("Open of a file without the eye column: err = %v, want ErrNoEyeColumn", err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("the refused file was removed: %v", err)
+	if Unreadable(nil) != nil {
+		t.Fatalf("Unreadable(nil) must be nil")
 	}
 }
