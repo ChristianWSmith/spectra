@@ -125,9 +125,9 @@ func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func
 				ticked = t
 			}
 		}
-		ctx := withTileStages(cfg.context(), func(stage string, frac float64, d, n int) {
+		ctx := withSpare(withTileStages(cfg.context(), func(stage string, frac float64, d, n int) {
 			emit(MapEvent{Map: m, Kind: MapEventStep, Step: stage, Fraction: frac, Done: d, Total: n})
-		})
+		}), cfg.budget)
 		if err := RenderMapTiles(ctx, cs2Dir, m, root, upp, progress); err != nil {
 			fail = &RenderFailure{Map: m, Cause: plainCause(err), Cancelled: ctx.Err() != nil}
 		}

@@ -80,7 +80,7 @@ func TestBC7PictureSameAsOracle(t *testing.T) {
 		want := image.NewNRGBA(image.Rect(0, 0, w, h))
 		got := image.NewNRGBA(image.Rect(0, 0, w, h))
 		wantErr := oracleDecodeBC7(raw, want)
-		gotErr := decodeBC7(raw, got)
+		gotErr := decodeBC7(raw, got, nil)
 		if (wantErr == nil) != (gotErr == nil) {
 			t.Fatalf("picture %dx%d: error %v, want %v", w, h, gotErr, wantErr)
 		}
@@ -104,7 +104,7 @@ func BenchmarkDecodeBC7(b *testing.B) {
 	b.SetBytes(int64(len(raw)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if err := decodeBC7(raw, img); err != nil {
+		if err := decodeBC7(raw, img, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
