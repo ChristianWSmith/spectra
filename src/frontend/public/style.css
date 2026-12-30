@@ -3748,6 +3748,18 @@ button.rcut.rcut-side-hidden {
   cursor: pointer;
 }
 
+.note-thumb {
+  display: block;
+  overflow: hidden;
+}
+
+.note-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .note-thumb-edit {
   position: relative;
 }

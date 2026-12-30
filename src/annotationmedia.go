@@ -73,7 +73,7 @@ func writeFileAtomic(dir, path string, data []byte) error {
 	if err != nil {
 		return fmt.Errorf("couldn't save the picture: %w", err)
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
 		return fmt.Errorf("couldn't save the picture: %w", err)
@@ -89,8 +89,8 @@ func writeFileAtomic(dir, path string, data []byte) error {
 		return fmt.Errorf("couldn't save the picture: %w", err)
 	}
 	if d, err := os.Open(dir); err == nil {
-		d.Sync()
-		d.Close()
+		_ = d.Sync()
+		_ = d.Close()
 	}
 	return nil
 }
@@ -123,7 +123,7 @@ func (m *AnnotationMediaService) serveMedia(w http.ResponseWriter, r *http.Reque
 	if r.Method == http.MethodHead {
 		return
 	}
-	io.Copy(w, f)
+	_, _ = io.Copy(w, f)
 }
 
 // handleAnnotationMedia serves the annotation picture routes: POST /api/annotation-media/ ingests
@@ -146,7 +146,7 @@ func handleAnnotationMedia(m *AnnotationMediaService, w http.ResponseWriter, r *
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(info)
+		_ = json.NewEncoder(w).Encode(info)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
