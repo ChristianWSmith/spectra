@@ -220,3 +220,67 @@ func TestReprocessRefusesChangedContent(t *testing.T) {
 		t.Errorf("sidecar meta changed by a refused reprocess")
 	}
 }
+
+// TestContentHashOfGoldenDemo pins the identity on a real archived demo: the golden .dem.zst and
+// its decompressed .dem (written to a temp dir at test time) hash to the same content value and
+// to different raw values. Skipped when the golden pool is absent (git lfs pull).
+func TestContentHashOfGoldenDemo(t *testing.T) {
+	zstPath := filepath.Join("..", "..", "..", "golden", "de_anubis.dem.zst")
+	if fi, err := os.Stat(zstPath); err != nil || fi.Size() < 1<<20 {
+		t.Skipf("golden demo absent (run git lfs pull): %s", zstPath)
+	}
+	in, err := os.Open(zstPath)
+	if err != nil {
+		t.Fatalf("open golden: %v", err)
+	}
+	defer in.Close()
+	dec, err := zstd.NewReader(in)
+	if err != nil {
+		t.Fatalf("zstd reader: %v", err)
+	}
+	defer dec.Close()
+	demPath := filepath.Join(t.TempDir(), "de_anubis.dem")
+	out, err := os.Create(demPath)
+	if err != nil {
+		t.Fatalf("create dem: %v", err)
+	}
+	if _, err := io.Copy(out, dec); err != nil {
+		t.Fatalf("decompress golden: %v", err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatalf("close dem: %v", err)
+	}
+
+	ctx := context.Background()
+	zstHash, err := contentSHA256(ctx, zstPath)
+	if err != nil {
+		t.Fatalf("contentSHA256(.zst): %v", err)
+	}
+	demHash, err := contentSHA256(ctx, demPath)
+	if err != nil {
+		t.Fatalf("contentSHA256(.dem): %v", err)
+	}
+	if zstHash != demHash {
+		t.Errorf("content hashes differ: .zst %s, .dem %s", zstHash, demHash)
+	}
+	rawZst := fileSHA256(t, zstPath)
+	rawDem := fileSHA256(t, demPath)
+	if rawZst == rawDem {
+		t.Errorf("raw hashes are equal (%s); they should differ between .dem and .dem.zst", rawZst)
+	}
+}
+
+// fileSHA256 is the raw SHA-256 of a file's bytes (the matches.sha256 of an import).
+func fileSHA256(t *testing.T, path string) string {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		t.Fatalf("hash %s: %v", path, err)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
