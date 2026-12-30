@@ -355,8 +355,8 @@ The kinds are grouped as:
 
 The grenade types are HE, Flash, Smoke, Fire (Molotov and Incendiary together) and Decoy.
 
-On a kind with events, drag a box over the map to open the replay filtered to what happened inside it. A click
-opens the area around that cell. Presence has no events, so clicking it does nothing.
+On a kind with events, drag a box over the map, or click a cell, to list the events inside that area. Presence has no
+events, so clicking it does nothing.
 
 # Aim
 
@@ -471,13 +471,19 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 
 **Start** asks where to save the file. The export then runs in the background as a heavy job. It takes one of the app's heavy-work slots, so it waits while another heavy job holds them. A progress line appears on every view, with its frame count while it renders. **Cancel** stops the export and removes the partial file. The output is MP4 only.
 
-# The event feed
+# Notes
 
-Open the event feed from the top bar. It lists the match's events. **Filters** narrows them by category, round,
-player, side, weapon, distance and position. Save a set of filters as a preset, and delete the selected preset with its ✕ —
-deleting asks you to confirm first. Select an event to see its
-details. **Export** saves the feed as CSV or JSON. The **▶** on an event plays five seconds either side of it.
-**Hear around the event** does the same with voice on.
+Notes are short written remarks on a moment of a match, with optional marks drawn on the radar. Open the notes panel with the **Notes** button at the top right of the replay. It lists the match's notes in order. Each row shows the moment as the round and its clock, or as **Warmup**, **Freeze time, round N** or **After round N** when the moment falls there. The row shows the first lines of the note and a count of its marks when it has any. A note with marks and no text shows **Marks only**.
+
+Select a row to jump the replay to that moment. The replay pauses there and shows the whole note. Its marks are drawn on the radar while the replay rests on the moment. Playing the replay, or moving away from the moment, clears them. Each note also shows as a diamond on the timeline, and clicking the diamond does what selecting its row does.
+
+**Add note** pauses the replay at the current moment and opens the editor. If that moment already has a note, the panel asks first: **Edit note** opens the one there, and **Add another note here** writes a second. Type the text and press **Save**, or Ctrl+Enter. **Cancel**, or Escape, drops the text. A draft you have not saved stays put while you visit other views. A note is limited to 2000 characters, and a counter appears as you near the limit.
+
+The first note you save asks for a nickname, once. The nickname signs the notes you write, and the panel shows it as **Signed as**. Press **Change** beside it to use another. **Delete note** asks you to confirm, then removes the note and its marks.
+
+**Pause at notes** is the button beside skip freeze time in the bottom control group. It is on by default and remembered. While the replay plays forward, it stops on each note's moment and shows the note: the note's marks are drawn on the radar, and if the notes panel is closed it opens for that stop. Press play to carry on to the next note. A note that falls inside a skipped freeze time still stops. Turn it off and playback passes notes without stopping. Selecting a row or a diamond still jumps to the note and shows it either way. The replay does not stop at notes while it is docked in the mini player, and a video export never pauses at notes. In theater mode the panel is hidden, so a stop there shows only the marks.
+
+Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
 # Keyboard shortcuts
 

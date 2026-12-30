@@ -29,7 +29,7 @@
   import {
     S, errText, metricCatalog, settledValue, loadThen, whileCurrent,
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
-    seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady,
+    seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady, ZONE_KIND_GROUPS,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
     zoneDrill, zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
@@ -275,6 +275,7 @@
     <p class="muted">{S.heatmaps.zoneMapUnknown}</p>
   {:else}
     <HeatControls
+      kindGroups={ZONE_KIND_GROUPS}
       bind:kind
       bind:player
       bind:team

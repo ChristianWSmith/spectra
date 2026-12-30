@@ -790,7 +790,6 @@ export const EXPECTED = {
   // inside the children block) and CR-072's legend-centering half became an
   // absence pin (.heat-view .heat-legend rule gone) — same count there.
   'heatmap-layer.dom.mjs': 135,
-  'landmark-row.dom.mjs': 29,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
   // (owner ruling: BOTH W and L are keyed to the side each team started
@@ -907,7 +906,6 @@ export const EXPECTED = {
   // leg re-lettered to D. Measured by a plain run (ALL PASS, 9 ok lines).
   'maps.dom.mjs': 9,
   'match-picker.dom.mjs': 43,
-  'payload-tree.dom.mjs': 20,
   // player-card 174 → 177 (2026-12-11, the popover pre-warm): +1 the
   // card voice panel's preload structure pin (the mute button's popover
   // mounts behind a hidden slot), and the row was already two behind the
@@ -977,7 +975,9 @@ export const EXPECTED = {
   // progress-presentation 17 → 16 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 16 by a plain run and re-checked at
   // 16 under `node --test` (the liveness probe's mode); both modes agree.
-  'progress-presentation.dom.mjs': 16,
+  // progress-presentation 16 → 12 (2026-12-30): the feed empty-state, payload-pending
+  // and Load-more checks went with the event viewer.
+  'progress-presentation.dom.mjs': 12,
   // replay 450 → 452 (2026-11-15, help-buttons): +2 section A (the
   // header `?` rides the top bar right of the ribbon — immediately
   // left of the rail toggle — with the shared labels + glyph, and
@@ -1078,7 +1078,18 @@ export const EXPECTED = {
   // controls stay disabled while it is outstanding and the replay starts once it
   // settles (the cold-open hang fix in progressive.js onSettle). Measured by a plain
   // run (618 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 617,
+  // replay 618 → 481 (2026-12-30, the event viewer removed): the feed, filter,
+  // saved-filter, export-row, detail-pane, ?sel= and marker-answer sections went with
+  // it; the rail toggle and aside checks became a single absence pin. Measured by a
+  // plain run (481 executed `ok` lines, ALL PASS).
+  // replay 481 → 494 (the notes panel: the toggle, the remembered open flag, the scrubber
+  // markers, the resting note's text and marks, and play clearing them). Measured by a plain run.
+  // replay 494 → 510 (2026-12-30, pause at notes): +16 section XP (the toggle, the stop list, a stop
+  // that shows its note, off passing notes, theater, docked). Measured by a plain run.
+  'replay.dom.mjs': 510,
+  // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
+  // edit / cancel / delete, the nickname ask, the draft, the change event). Measured by a plain run.
+  'annotation-sidebar.dom.mjs': 70,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

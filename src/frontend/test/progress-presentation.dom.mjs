@@ -65,30 +65,6 @@ console.log('B. Replay’s four loading sites (harness exists but never holds a 
       replay.includes('load-progress'),
     '',
   );
-  // Owner rule: no view body is held for data. The feed and payload panels draw their chrome at once
-  // and show a pending marker (aria-busy) while their data loads; no LoadBox holds them.
-  check(
-    'feed empty-state: the loading state of the feed is a pending marker, not a hold',
-    /class="lm-pending muted" aria-busy="true"/.test(replay) && !/<LoadBox [^>]*name="replay-feed"/.test(replay),
-    '',
-  );
-  check(
-    'load-more follow-up: no hint hold under the button (the button label carries the state)',
-    !/name="replay-feed-more"/.test(replay),
-    '',
-  );
-  check(
-    'detail pane: the payloads loading is a pending marker, not a hold',
-    /class="payload-pending muted" aria-busy="true"/.test(replay) && !/<LoadBox [^>]*name="replay-payloads"/.test(replay),
-    '',
-  );
-  // The busy LOAD-MORE button keeps its label (the busy-button
-  // exemption) — the spinner only ever sits OUTSIDE the button.
-  check(
-    'Load more keeps its busy label as plain button text',
-    /\{feedLoading \? 'Loading…' : 'Load more…'\}/.test(replay),
-    '',
-  );
 }
 
 console.log('C. busy-button labels stay plain text (owner ruling: the exemption)');

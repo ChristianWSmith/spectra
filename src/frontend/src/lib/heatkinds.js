@@ -19,12 +19,17 @@ import { sideVal } from './replay/landmarks.js';
 
 export const HEAT_CORE_KINDS = ['presence', 'kills', 'deaths', 'damage', 'kd'];
 
+// The talk kinds: where players are when they talk (comms, the voice facts placed
+// at each speaker's position). They are heatmap-only: the zones views do not take them.
+export const HEAT_TALK_KINDS = ['comms'];
+
 export const HEAT_GRENADE_TYPES = ['he', 'flash', 'smoke', 'molotov', 'decoy'];
 export const HEAT_GRENADE_THROW_KINDS = HEAT_GRENADE_TYPES.map((t) => `${t}_thrown`);
 export const HEAT_GRENADE_DET_KINDS = HEAT_GRENADE_TYPES.map((t) => `${t}_det`);
 
 export const HEAT_KINDS = [
   ...HEAT_CORE_KINDS,
+  ...HEAT_TALK_KINDS,
   ...HEAT_GRENADE_THROW_KINDS,
   ...HEAT_GRENADE_DET_KINDS,
 ];
@@ -56,6 +61,7 @@ const CORE_LABELS = {
   kills: 'Kills',
   deaths: 'Deaths',
   damage: 'Damage',
+  comms: 'Comms',
 };
 
 // heatKindLabel — selector text for a raw kind id, title-cased: "kd"
@@ -86,6 +92,8 @@ export function heatKindLabel(kind) {
 //             A kind without one does not navigate (HeatmapLayer and
 //             Heatmaps.onRegion gate on this predicate, never a kind name).
 //   signed  — the signed combine: cells read net kills (+) / net deaths (−).
+//   timed   — the cells are seconds of time (presence dwell, comms talk): the
+//             legend reads a decimal maximum and the unit names the seconds.
 //
 // The event kinds project onto the categories their rows carry, so the drill's
 // bbox arrives with POSITION-BEARING rows (round-start rows store no position,
@@ -94,20 +102,21 @@ export function heatKindLabel(kind) {
 // death IS a kill row. Damage keeps the kills+damage pairing. kd spans both
 // views but keeps the kills projection (owner ruling). Presence has NO event
 // counterpart (a sampled position grid), so it has no drill.
-const HEAT_NO_DRILL = Object.freeze({ cats: undefined, drill: false, signed: false });
+const HEAT_NO_DRILL = Object.freeze({ cats: undefined, drill: false, signed: false, timed: false });
 
 const HEAT_DESCRIPTORS = {
-  presence: HEAT_NO_DRILL,
-  kills: { cats: ['kills'], drill: true, signed: false },
-  deaths: { cats: ['deaths'], drill: true, signed: false },
-  damage: { cats: ['kills', 'damage'], drill: true, signed: false },
-  kd: { cats: ['kills'], drill: true, signed: true },
+  presence: { ...HEAT_NO_DRILL, timed: true },
+  kills: { cats: ['kills'], drill: true, signed: false, timed: false },
+  deaths: { cats: ['deaths'], drill: true, signed: false, timed: false },
+  damage: { cats: ['kills', 'damage'], drill: true, signed: false, timed: false },
+  kd: { cats: ['kills'], drill: true, signed: true, timed: false },
+  comms: { ...HEAT_NO_DRILL, timed: true },
 };
 for (const k of HEAT_GRENADE_THROW_KINDS) {
-  HEAT_DESCRIPTORS[k] = { cats: ['grenade_throws'], drill: true, signed: false };
+  HEAT_DESCRIPTORS[k] = { cats: ['grenade_throws'], drill: true, signed: false, timed: false };
 }
 for (const k of HEAT_GRENADE_DET_KINDS) {
-  HEAT_DESCRIPTORS[k] = { cats: ['grenade_dets'], drill: true, signed: false };
+  HEAT_DESCRIPTORS[k] = { cats: ['grenade_dets'], drill: true, signed: false, timed: false };
 }
 
 // heatKindDescriptor — the descriptor of a kind id. An id with no descriptor
@@ -127,6 +136,12 @@ export function heatRegionCats(kind) {
 // a bbox-less kind does not navigate at all, and an unknown id has no drill.
 export function heatRegionTakesBBox(kind) {
   return heatKindDescriptor(kind).drill;
+}
+
+// heatKindTimed — whether the kind's cells are seconds of time (presence dwell,
+// comms talk): the legend's maximum reads a decimal and the unit names seconds.
+export function heatKindTimed(kind) {
+  return heatKindDescriptor(kind).timed;
 }
 
 // heatKindSigned — whether the kind's cells are signed (the kd combine): the

@@ -21,7 +21,6 @@
 package library
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -437,6 +436,9 @@ type queueItem struct {
 	kind    string
 	path    string
 	matchID int64 // reprocess only; 0 for import
+	// prior is the match row's state before Reprocess queued it (reprocess only): a
+	// refused reprocess puts the row back to it, since the claim has dropped pending.
+	prior matchLifecycle
 }
 
 // matchLifecycle is a match row's lifecycle state as it stood BEFORE
@@ -693,7 +695,8 @@ func (im *Importer) Reprocess(matchID int64) (int64, error) {
 		im.failNewJob(id, matchID, playerJobError(models.StageQueued, err.Error()))
 		return 0, err
 	}
-	if !im.push(queueItem{jobID: id, kind: jobKindReprocess, path: path, matchID: matchID}) {
+	if !im.push(queueItem{jobID: id, kind: jobKindReprocess, path: path, matchID: matchID,
+		prior: matchLifecycle{status: m.Status, errMsg: m.Error}}) {
 		im.restoreMatch(matchID)
 		im.failNewJob(id, matchID, shuttingDownErr)
 		return 0, errShuttingDown
@@ -1003,6 +1006,23 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	rep.emit(models.StageHash, 1)
 	sha := hex.EncodeToString(hasher.Sum(nil))
+	// A reprocess of a demo whose content changed is refused here, before the
+	// sidecar, the copy or the parse touch anything: the match keeps its data.
+	if kind == jobKindReprocess {
+		msg, err := im.reprocessContentRefusal(ctx, matchID, item.path, sha)
+		if err != nil {
+			if ctx.Err() != nil {
+				im.failJob(jobID, matchID, models.StageQueued, "cancelled", true)
+				return
+			}
+			im.refuseReprocess(jobID, matchID, item.prior, "couldn't check the demo file against the match: "+err.Error())
+			return
+		}
+		if msg != "" {
+			im.refuseReprocess(jobID, matchID, item.prior, msg)
+			return
+		}
+	}
 	// A reprocess whose managed copy already exists skips the copy stage: its
 	// bar re-normalizes over the stages that run (the job-wide point stays put).
 	if kind != jobKindImport && copyOn && im.ManagedDemoPath(sha) != "" {
@@ -1165,14 +1185,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// FILE stream (compressed bytes for a .zst), so decompress and parse are
 	// one continuum across the parse range.
 	rep.emit(models.StageDecompress, 0)
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		im.failJob(jobID, matchID, models.StageDecompress, err.Error(), ctx.Err() != nil)
-		return
-	}
-	var magic [4]byte
-	n, _ := io.ReadFull(f, magic[:]) // short files just aren't zstd
-	isZstd := n == len(zstdMagic) && bytes.Equal(magic[:], zstdMagic)
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	isZstd, err := sniffZstd(f)
+	if err != nil {
 		im.failJob(jobID, matchID, models.StageDecompress, err.Error(), ctx.Err() != nil)
 		return
 	}
@@ -1193,6 +1207,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		defer dec.Close()
 		reader = dec
 	}
+	// The content hash: every byte the parser reads from the decompressed
+	// stream is hashed on the way; the rest is drained after the parse.
+	contentHash := sha256.New()
+	reader = io.TeeReader(reader, contentHash)
 
 	rep.emit(models.StageParse, 0)
 
@@ -1335,6 +1353,20 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, "cancelled", true)
 		return
 	}
+	// The parser may stop before the end of the file: the rest of the
+	// decompressed stream is hashed now, so the identity covers the whole
+	// demo. A read error here means the content is not fully known, and the
+	// import fails rather than store a hash of a prefix.
+	if err := drainStream(ctx, reader); err != nil {
+		cleanupPartial()
+		if ctx.Err() != nil {
+			im.failJob(jobID, matchID, models.StageParse, "cancelled", true)
+			return
+		}
+		im.failJob(jobID, matchID, models.StageParse, "the demo could not be read to its end: "+err.Error(), false)
+		return
+	}
+	em.ContentSHA256 = hex.EncodeToString(contentHash.Sum(nil))
 
 	// An extraction with no players or no rounds must NOT be stored as a
 	// "ready" match (2026-11-17, owner bug: a demo whose entity stream

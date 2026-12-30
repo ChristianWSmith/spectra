@@ -29,7 +29,6 @@ export const heatmaps = {
   kindOverview: "Overview",
   kindGrenadeThrown: "Grenade thrown",
   kindGrenadeDetonation: "Grenade detonation",
-  regionFiltered: "filtered by region",
   regionNotApplied: "region not applied",
   noMapName: "map name unknown — heatmap overlay unavailable",
   loadingMapPack: "loading map pack…",
@@ -58,7 +57,6 @@ export const heatmaps = {
   zoneListLabel: "Zone figures", // the text list's aria-label (the radar's alternative)
   zoneRadarNoMap: "no map data for {map} — zones cannot be placed on a radar",
   noEventRows: "{kind} has no event rows behind it — nothing to query, so the click did not open the replay",
-  bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 
   // The region list: a drag or click on the Profile and Maps heatmaps opens the events inside the box.
   listTitle: "{kind} · {count} events in selection",
@@ -86,5 +84,9 @@ export const heatmaps = {
 
   // Builtin panel copy.
   unitCount: "count",
+  // Comms: where players are when they talk (seconds of talk, not presence).
+  commsUnit: "seconds of talk · live play",
+  commsVoiceAbsent: "This demo has no voice messages, so nothing is plotted.",
+  commsVoiceUnknown: "Voice unknown: encrypted messages, no key, so voice may be hidden.",
 
 };

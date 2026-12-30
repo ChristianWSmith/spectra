@@ -362,7 +362,7 @@
       expandReplay();
       return;
     }
-    nav(replayHash(id, {}, { back: backPath() }));
+    nav(replayHash(id, { back: backPath() }));
   }
 
 

@@ -152,12 +152,11 @@ const svelteCompile = (src, filename, out) => {
 
 // Plain-ESM deps copied verbatim with their relative layout intact
 // (fmt → rounds, nav → router + replay/landmarks → rounds — the same copy
-// the landmark-row / combat drivers do); teams/rounds/router
+// the combat driver does); teams/rounds/router
 // are RoundStrip's own copy set (it reads no kvstore key — the
-// knife/warmup visibility pref is retired); csv.js and payloadTree.js are
-// import-free.
+// knife/warmup visibility pref is retired); csv.js is import-free.
 for (const rel of [
-  'rounds.js', 'router.js', 'nav.js', 'fmt.js', 'csv.js', 'payloadTree.js',
+  'rounds.js', 'router.js', 'nav.js', 'fmt.js', 'csv.js',
   'teams.js',
   // current.js is the load-currency guard Replay's analysis-done refresh
   // gates its late responses with (whenCurrent/isCurrent); it imports
@@ -253,15 +252,6 @@ for (const rel of [
   // door geometry through it, renderer.js composes the draw list from
   // both) — copy it or those graphs fail to link above.
   'doors.js',
-  // feed.js is THE feed runtime (the one filter → query composer, the
-  // source descriptors with their paging/merge, the ?sel= + export
-  // shaping) — Replay imports it beside landmarks.js; copy it or the
-  // feed graph fails to link above.
-  'feed.js',
-  // rowfilter.js is THE typed-event filter language over the replay rows
-  // (feed.js's typed read and the scrubber markers run it) — copy it or the
-  // feed graph fails to link above.
-  'rowfilter.js',
   // selfkill.js is THE disconnect-self-kill criterion (the feed list's
   // rendering gate through feedDisplayRows, and renderer.js's kill/
   // death-marker gate) — copy it or both graphs fail to link above.
@@ -355,6 +345,20 @@ export const iconURL = (name, manifest) =>
 // Wails backend or a real render loop: sidecar meta resolves, every feed
 // read is empty except the CONNECTION rows (the card-visibility rule),
 // and the engine/renderer/input are inert objects.
+// The notes calls (lib/annotations/api.js) reach the generated bindings, which this harness does not
+// load: a scripted stub with the same exports. The records are globalThis.__notesRecords.
+mkdirSync(join(dir, 'annotations'), { recursive: true });
+writeFileSync(
+  join(dir, 'annotations', 'api.js'),
+  `export const getMatchAnnotations = async () => ({ document: null, records: (globalThis.__notesRecords || []).map((r) => ({ ...r })) });
+export const saveRecord = async () => { throw new Error('nickname_required'); };
+export const deleteRecord = async () => {};
+export const deleteDocument = async () => {};
+export const getAnnotatorIdentity = async () => ({ uuid: 'u', nickname: 'Ann' });
+export const setAnnotatorNickname = async (n) => n;
+export const onAnnotationsChanged = () => () => {};
+`,
+);
 writeFileSync(
   join(dir, 'services.js'),
   fillServiceStub(`const META = {
@@ -787,6 +791,26 @@ export function createEngine(data, tickRate) {
   // stub never pumps loop(), so the freeze skip itself — a PLAYBACK rule
   // — is pinned in src/lib/engine.test.js against the real engine.
   function setRounds() {}
+  // Stops (engine.js setStopTicks / onStop): the view pushes its note ticks, and a stop is fired
+  // by globalThis.__fireStop(tick) — this stub never pumps loop(), so the stop rule itself is
+  // pinned in src/lib/engine.test.js against the real engine.
+  let stopTicks = [];
+  const stopSubs = new Set();
+  function setStopTicks(list) {
+    stopTicks = list ? list : [];
+    globalThis.__stopTicks = stopTicks.slice();
+  }
+  function onStop(fn) {
+    stopSubs.add(fn);
+    return () => stopSubs.delete(fn);
+  }
+  globalThis.__fireStop = (tick) => {
+    state.playing = false;
+    state.tick = tick;
+    state.frame = frameForTick(tick);
+    emit?.(state);
+    for (const fn of stopSubs) fn(tick);
+  };
   // skipFreeze state/setters, mirrored from the REAL engine (engine.js)
   // so the toolbar toggle's aria-pressed/warn round trip is observable.
   function setSkipFreeze(on) {
@@ -941,6 +965,8 @@ export function createEngine(data, tickRate) {
     toggleLoop,
     frameForTick,
     setRounds,
+    setStopTicks,
+    onStop,
     setSkipFreeze,
     toggleSkipFreeze,
     setFollow(s) {
@@ -1148,6 +1174,10 @@ export function createRenderer() {
     // must exist, or Replay's onScrub would throw on the very first
     // scrubber input event.
     requestDraw() {},
+    // The notes' marks (renderer.setAnnotations): recorded so the notes section can read what is drawn.
+    setAnnotations(marks) {
+      globalThis.__annMarks = marks || [];
+    },
     setCameraMode() {},
     destroy() {},
   };
@@ -1215,7 +1245,6 @@ export const snapshot = (canvas, matchId, tick, onResult) => {
 // cancel ("") → a silent null settle.
 // eventstream.js: the replay event-stream reader (world.js, preload.js, Replay.svelte).
 writeFileSync(join(dir, 'replay', 'prefs.js'), readFileSync('src/lib/replay/prefs.js', 'utf8'));
-writeFileSync(join(dir, 'replay', 'savedfilters.js'), readFileSync('src/lib/replay/savedfilters.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'eventstream.js'), readFileSync('src/lib/replay/eventstream.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'input-real.js'), readFileSync('src/lib/replay/input.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'sides.js'), readFileSync('src/lib/replay/sides.js', 'utf8'));
@@ -1312,7 +1341,7 @@ export const downloadCanvasPNG = (...a) => stage('png', a);
 // rewrite anymore — RoundStrip reads no preference key (the
 // knife/warmup visibility setting is retired).
 for (const name of [
-  'ProfileLink', 'FilterBar', 'EventFlags', 'PayloadTree', 'LandmarkRow', 'Popover', 'RoundStrip',
+  'ProfileLink', 'Popover', 'RoundStrip',
   'PlayerCard', 'TeamColumn',
   // VoicePopover — the volume popover the card and team mute buttons open
   // (PlayerCard and TeamColumn both import it; the card graph fails to
@@ -1325,9 +1354,8 @@ for (const name of [
   'LoadBox',
   // HelpButton — the top bar's `?` (help-buttons wave, 2026-11-15).
   'HelpButton',
-  // ConfirmDialog — deleting a saved filter preset asks first (the shared
-  // modal); Dialog is the leaf it renders through.
-  'Dialog', 'ConfirmDialog',
+  // Dialog — the modal leaf ExportVideoDialog renders through.
+  'Dialog',
 ]) {
   const src = readFileSync(`src/lib/components/${name}.svelte`, 'utf8').replace(
     /from '\.\/(\w+)\.svelte'/g,
@@ -1414,7 +1442,7 @@ function check(name, cond, detail = '') {
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 const children = (el) => [...el.children];
 
-console.log('A. fresh replay: no header/title; close + minimize + theater + ribbon + rail toggle share ONE top line of the main column');
+console.log('A. fresh replay: no header/title; close + minimize + theater + ribbon + help share ONE top line of the main column');
 const stage = target.querySelector('.replay-stage');
 check('stage rendered', !!stage);
 check('no view header and no Replay title', !target.querySelector('.view-header') && !target.querySelector('h1'));
@@ -1458,35 +1486,28 @@ check(
     !target.querySelector('.replay-transport #rp-theater'),
   theaterCell ? theaterCell.outerHTML : 'missing',
 );
-const toggle = topbar?.querySelector('.side-toggle');
-check(
-  'collapsed rail toggle lives in the top bar, NOT inside the stage',
-  !!toggle && !stage.querySelector('.side-toggle'),
-  'missing top-bar .side-toggle',
-);
 // The bar's THREE cells (V11, owner answer Q3 2026-11-16): the two
 // wings (.rp-cluster / .rp-tools) are equal-width flex cells around the
 // ribbon, which is what centers the ribbon over the radar stage — the
 // wing rules themselves are pinned in section C.
 const tools = topbar?.querySelector(':scope > .rp-tools');
 check(
-  'bar shape: left wing (Close, Minimize, Theater) FIRST, ribbon cell in the MIDDLE, right wing (?, rail toggle) LAST — three cells, ribbon between two wings',
+  'bar shape: left wing (Close, Minimize, Theater) FIRST, ribbon cell in the MIDDLE, right wing (?) LAST — three cells, ribbon between two wings',
   topbar && children(topbar).length === 3 &&
     children(topbar)[0] === cluster && children(topbar)[1]?.classList.contains('rp-ribbon') &&
     children(topbar)[2] === tools &&
-    !!tools && children(tools)[children(tools).length - 1] === toggle,
+    !!tools && children(tools).length === 2 && children(tools)[1].classList.contains('rp-notes-toggle'),
   (topbar ? children(topbar).map((el) => el.className || el.tagName).join(' | ') : 'no topbar'),
 );
 // The header `?` (help-buttons wave, 2026-11-15): the shared
-// HelpButton heads the bar's RIGHT wing — the rail toggle immediately
+// HelpButton heads the bar's RIGHT wing — the only cell there
 // to its right — ONE per view header, primary chrome only, opening the
 // guide at the `replay` section.
 const helpCell = topbar?.querySelector('button[aria-label="Help for this view"]');
 const helpIdx = helpCell && tools ? children(tools).indexOf(helpCell) : -1;
 check(
-  'the ? rides the top bar\'s right wing — first cell of it, right of the ribbon, immediately left of the rail toggle — shared labels + question glyph',
+  'the ? rides the top bar\'s right wing — its first cell, right of the ribbon — shared labels + question glyph',
   !!helpCell && !!tools && helpIdx === 0 &&
-    helpIdx === children(tools).indexOf(toggle) - 1 &&
     children(topbar).indexOf(tools) === 2 &&
     helpCell.getAttribute('title') === 'Help for this view' &&
     helpCell.classList.contains('btn') && !!helpCell.querySelector('.codicon-question'),
@@ -1503,17 +1524,7 @@ check(
     (globalThis.__nav || []).length === navDocs0,
   `docs=${JSON.stringify((globalThis.__docs || []).slice(docs0))} nav+${(globalThis.__nav || []).length - navDocs0}`,
 );
-check('no .replay-side while collapsed', !target.querySelector('.replay-side'));
-check('toggle aria-expanded=false', toggle?.getAttribute('aria-expanded') === 'false', toggle?.getAttribute('aria-expanded'));
-check(
-  'toggle title/aria-label carry the event count',
-  toggle?.getAttribute('aria-label') === 'Events (1 events)' &&
-    toggle?.getAttribute('title') === 'Events (1 events)',
-  toggle?.getAttribute('aria-label'),
-);
-check('collapsed handle shows the chevron-left glyph', !!toggle?.querySelector('.codicon-chevron-left'));
-check('feed toolbar absent while collapsed', !target.querySelector('.lm-toolbar'));
-check('landmark list absent while collapsed', !target.querySelector('.landmark-list'));
+check('no right-hand panel: no .replay-side aside and no event viewer markup', !target.querySelector('.replay-side') && !target.querySelector('.lm-toolbar') && !target.querySelector('.landmark-list'));
 
 // Close vs Minimize are genuinely different: Close tears down through
 // App's closeReplay (the onClose prop — the dock X's exact handler) and
@@ -1560,28 +1571,6 @@ check(
   (globalThis.__nav || []).slice(navA0).filter((h) => h === '/match/1').length === 2,
   JSON.stringify((globalThis.__nav || []).slice(navA0)),
 );
-
-console.log('B. the top-bar handle expands the panel (existing eventsOpen toggle)');
-click(toggle);
-await sleep();
-const aside = target.querySelector('.replay-side');
-check('aside expanded', !!aside && !aside.classList.contains('collapsed'));
-check('top-bar toggle gone while expanded', !topbar.querySelector('.side-toggle'));
-check(
-  'expanded aside joins the view row beside the main column',
-  view?.querySelector(':scope > .replay-side') === aside,
-  'aside not a direct child of .replay-view',
-);
-const head = aside?.querySelector('.side-toggle');
-check('expanded header owns the toggle', !!head);
-check('header aria-expanded=true', head?.getAttribute('aria-expanded') === 'true', head?.getAttribute('aria-expanded'));
-check('expanded header renders the count', head?.querySelector('.num')?.textContent === '1', head?.querySelector('.num')?.textContent);
-check('feed toolbar present', !!aside?.querySelector('.lm-toolbar'));
-check('landmark list present (empty state)', !!aside?.querySelector('.landmark-list'));
-check('expanded panel keeps its scroll body', !!aside?.querySelector('.lm-scroll'));
-click(head);
-await sleep();
-check('header chevron collapses the rail again', !target.querySelector('.replay-side') && !!topbar.querySelector('.side-toggle'));
 
 console.log('C. round ribbon: rides the top line (the .rp-ribbon cell), centered above the stage');
 const ribbon = topbar?.querySelector(':scope > .rp-ribbon > .round-strip-wrap');
@@ -2199,10 +2188,10 @@ check(
 // load() and written back on every click.
 const skipBtn = controls.querySelector('#rp-skip-freeze');
 check(
-  'skip-freeze toggle sits immediately LEFT of the loop control',
-  !!skipBtn && skipBtn.nextElementSibling === controls.querySelector('.rp-loop'),
+  'skip-freeze toggle sits LEFT of the pause-at-notes toggle, which sits left of the loop control',
+  !!skipBtn && skipBtn.nextElementSibling?.id === 'rp-pause-at-notes' && skipBtn.nextElementSibling.nextElementSibling === controls.querySelector('.rp-loop'),
   skipBtn
-    ? `next = ${skipBtn.nextElementSibling?.className || skipBtn.nextElementSibling?.tagName}`
+    ? `next = ${skipBtn.nextElementSibling?.id || skipBtn.nextElementSibling?.tagName}`
     : 'missing #rp-skip-freeze',
 );
 check(
@@ -3448,149 +3437,6 @@ check(
   readoutTick(),
 );
 
-console.log('G. filter surface: the category multi-select dropdown + the FilterBar rows');
-// Section B collapsed the rail again — re-expand it, then open the ONE
-// Filters toggle that governs the whole filter surface.
-click(topbar.querySelector('.side-toggle'));
-await sleep();
-const rail = target.querySelector('.replay-side');
-check('rail re-expanded for the filter surface', !!rail);
-const filtersBtn = rail?.querySelector('.lm-toolbar button[aria-expanded]');
-check('Filters toggle present', !!filtersBtn);
-click(filtersBtn);
-await sleep();
-const panel = rail?.querySelector('.lm-filter-panel');
-check('filter panel opens', !!panel);
-check(
-  'no category pill buttons — .lm-cats is ONE dropdown now',
-  !!panel && !panel.querySelector('.lm-cat-chip') && !panel.querySelector('button.lm-cat-chip'),
-);
-const catsWrap = panel?.querySelector('.lm-cats');
-const catsBtn = catsWrap?.querySelector('button');
-check('category dropdown trigger with its enabled count', !!catsBtn &&
-  catsBtn.getAttribute('aria-expanded') === 'false' &&
-  catsBtn.querySelector('.lm-filter-count')?.textContent.trim() === '1',
-  catsBtn ? catsBtn.textContent.trim() : 'missing trigger');
-check('no checkbox list until the dropdown opens', hiddenIn(panel, '.lm-cat-menu'));
-click(catsBtn);
-await sleep();
-const catMenu = panel?.querySelector('.lm-cat-menu');
-check('dropdown opens a checkbox list (multi-select)', shownEl(catMenu));
-const catBoxes = catMenu ? [...catMenu.querySelectorAll('input[type="checkbox"]')] : [];
-// 15 = the registry after THREE owner rulings: − convars (server settings
-// left the FE — the owner's ConVars-out ruling; the Go labeler still
-// labels those rows), + Deaths (the SECOND view of the kill kind —
-// lib/replay/landmarks.js, shared claim), then − chat / team changes /
-// game events + Buys (Q3a — the filters are gameplay-only; the store
-// keeps those rows, only the filter stops offering them), then + the
-// Footsteps sound source (Q3b — its own `source: 'sound'` path). The
-// checked-list pin below stays 'Round starts' only: every addition is
-// opt-in, default OFF.
-check('one checkbox per category', catBoxes.length === 15, String(catBoxes.length));
-const catLabel = (cb) => (cb.closest('label')?.textContent || '').trim();
-// Q3a: the three cut categories are gone from the dropdown and `buys`
-// (the one generic category left) is there — same shape as the convars
-// pin below.
-check(
-  'the cut categories are GONE from the dropdown (Q3a — gameplay-only)',
-  !['Chat', 'Team changes', 'Game events'].some((l) =>
-    catBoxes.some((cb) => catLabel(cb) === l),
-  ),
-  catBoxes.map(catLabel).join(', '),
-);
-check(
-  'the Buys category is in the dropdown (Q3a — the one generic left)',
-  !!catBoxes.find((cb) => catLabel(cb) === 'Buys'),
-  catBoxes.map(catLabel).join(', '),
-);
-// Q3b: the footsteps source renders as a checkbox straight off
-// CATEGORIES (the FilterBar is registry-driven — no view wiring) and is
-// opt-in like every non-sparse category.
-const stepsBox = catBoxes.find((cb) => catLabel(cb) === 'Footsteps');
-check('the Footsteps category is in the dropdown (Q3b — the sound path)', !!stepsBox, catBoxes.map(catLabel).join(', '));
-check('Footsteps is opt-in (default OFF — the checked list stays Round starts)', !!stepsBox && !stepsBox.checked, stepsBox ? String(stepsBox.checked) : 'missing');
-check(
-  'the gname name-picker is gone with game_events (Q3a)',
-  !panel?.querySelector('#lm-gname'),
-  panel?.querySelector('#lm-gname') ? 'still rendered' : '',
-);
-check(
-  'default selection: round starts ON, kills and round wins OFF',
-  catBoxes.filter((cb) => cb.checked).map(catLabel).join(',') === 'Round starts',
-  catBoxes.filter((cb) => cb.checked).map(catLabel).join(','),
-);
-check(
-  'the convars category is GONE from the dropdown (owner ruling — ConVars out of the FE)',
-  !catBoxes.some((cb) => catLabel(cb) === 'Server setting changes'),
-  catBoxes.map(catLabel).join(', '),
-);
-// Checking another category navigates with the new set — the route query
-// IS the filter (toggleCat → navigateFilter → serializeLandmarkFilter).
-const navBeforeCats = (globalThis.__nav || []).length;
-const killsBox = catBoxes.find((cb) => catLabel(cb) === 'Kills');
-killsBox?.click();
-await sleep();
-const navCats = globalThis.__nav || [];
-check(
-  'toggling a category writes the new cat= list',
-  navCats.length > navBeforeCats && navCats[navCats.length - 1].includes('cat=round_starts,kills'),
-  navCats[navCats.length - 1] || 'no navigation',
-);
-// Deaths sits RIGHT AFTER kills in the registry (the shared-claim order
-// — categoryOfKind's first claim must stay 'kills'), toggles on like
-// every other category, and rides the URL in CATEGORIES order.
-const deathsBox = catBoxes.find((cb) => catLabel(cb) === 'Deaths');
-check(
-  'the Deaths checkbox sits right after Kills (the shared-claim order)',
-  !!deathsBox && !!killsBox && catBoxes.indexOf(deathsBox) === catBoxes.indexOf(killsBox) + 1,
-  catBoxes.map(catLabel).join(', '),
-);
-deathsBox?.click();
-await sleep();
-const navCats2 = globalThis.__nav || [];
-// The harness query is STATIC (documented in section H): each toggle
-// starts from the default set, so this navigation carries
-// round_starts+deaths rather than accumulating the previous click —
-// what the pin cares about is the Deaths id landing in the URL.
-check(
-  'toggling Deaths writes its category into the cat= list',
-  navCats2.length > navCats.length && navCats2[navCats2.length - 1].includes('cat=round_starts,deaths'),
-  navCats2[navCats2.length - 1] || 'no navigation',
-);
-
-const bar = panel?.querySelector('.filt-bar');
-check('FilterBar present in the panel', !!bar);
-check('the exact-round select is gone', !!bar && !bar.querySelector('#filt-round'));
-check(
-  'round from/to number inputs (step 1, negatives allowed)',
-  !!bar?.querySelector('#filt-round-from[type="number"]') &&
-    !!bar?.querySelector('#filt-round-to[type="number"]') &&
-    !bar.querySelector('#filt-round-from').hasAttribute('min'),
-);
-check(
-  'no tick window and no damage range',
-  !!bar &&
-    !bar.querySelector('[aria-label="From tick"]') &&
-    !bar.querySelector('[aria-label="To tick"]') &&
-    !bar.querySelector('[aria-label="Minimum damage"]') &&
-    !bar.querySelector('[aria-label="Maximum damage"]') &&
-    !bar.querySelector('#filt-dist'),
-);
-
-// --- U: opening a popover reaches the renderer NOWHERE (the pre-warm fix) --
-// The owner's stutter fix pre-warms the seven popovers (the five transport
-// controls, the categories menu and the follow selector): each panel mounts
-// ONCE behind a `hidden` slot and opening flips the attribute — no mount,
-// no style/layout/paint block mid-playback. The hypothesis research
-// ruled OUT (a redraw coupling between a popover's open flag and the
-// renderer) is pinned here so it can never come back: an open→close cycle
-// of every popover must leave every counter the renderer stub records
-// IDENTICAL. Snapshots are taken AROUND each cycle, so earlier sections'
-// traffic cannot leak into the comparison (the J snapshot precedent).
-// The preload STRUCTURE is pinned first, on the speed popover: the panel node
-// exists while closed, the slot carries `hidden`, opening clears it on
-// the SAME node and closing restores it — plus the source shape that
-// makes that true.
 console.log('U. preload pre-warm: the structure of a hidden mount, and no renderer call on open');
 const spHost = controls.querySelector('#rp-speed');
 const spPanel = spHost?.querySelector('.rp-speed-pop');
@@ -3686,7 +3532,6 @@ await popoverCycle(controls, '.rp-loop > button', '.rp-loop-pop', 'loop popover'
 await popoverCycle(controls, '#rp-cam > button', '.rp-cam-pop', 'camera popover');
 await popoverCycle(controls, '#rp-ui', '.rp-ui-pop', 'UI-overlays popover');
 await popoverCycle(controls, '.rp-vol > button', '.rp-vol-pop', 'volume popover');
-await popoverCycle(panel, '.lm-cats > button', '.lm-cat-menu', 'categories popover');
 // The follow selector only EXISTS in Follow mode — the {#if camMode ===
 // 'follow'} gate around its host stays — so the cycle enters the mode
 // first (chooseCam's own traffic settles BEFORE the snapshot popoverCycle
@@ -3699,205 +3544,6 @@ await chooseCam('Follow');
 await popoverCycle(controls, '#rp-follow > button', '.rp-follow-pop', 'follow popover');
 await chooseCam('Free');
 
-// --- Conditional fields — the HIDE half (the owner's ruling) ----------
-// harness1 mounts with the SPARSE default (round starts): round_start
-// carries no player endpoint, is outside the Side/Team scope clause and
-// writes no weapon/distance/headshot, so every value field except ROUND
-// hides — the empty-list footgun the ruling complained about, pinned
-// from the DOM. C20 re-pins the exception: the POSITION row is FIELD-
-// gated (it renders whenever landmarks.applicableFilterFields says the
-// field applies — the event source is on under round_starts), so under
-// the default it shows too: four empty spinners, seeded from a null
-// f.bbox, never a value-gated chip. The PRESENCE / clearing / URL-write
-// half needs an endpoint-scoped selection and mounts below (G2 —
-// kills-seeded harness8); the dist/player/weapon/headshot pins moved
-// there with it.
-check(
-  'default selection: every field except ROUND and POSITION hides (hide-and-clear ruling)',
-  !!bar &&
-    !bar.querySelector('#filt-player') &&
-    !bar.querySelector('#filt-side') &&
-    !bar.querySelector('#filt-team') &&
-    !bar.querySelector('#filt-weapon') &&
-    !bar.querySelector('#filt-dist-min') &&
-    !bar.querySelector('#filt-dist-max') &&
-    !bar.querySelector('#filt-hs') &&
-    !!bar.querySelector('.filt-bbox') &&
-    !!bar.querySelector('#filt-bbox-min-x') &&
-    !!bar.querySelector('#filt-bbox-max-y'),
-  bar ? [...bar.children].map((el) => el.className).join(' | ') : 'no bar',
-);
-check(
-  'the POSITION row is seeded EMPTY under the default (field-gated, not value-gated)',
-  ['min-x', 'min-y', 'max-x', 'max-y'].every(
-    (k) => bar?.querySelector(`#filt-bbox-${k}`)?.value === '',
-  ),
-  ['min-x', 'min-y', 'max-x', 'max-y']
-    .map((k) => `${k}=${JSON.stringify(bar?.querySelector(`#filt-bbox-${k}`)?.value)}`)
-    .join(' '),
-);
-check(
-  'the POSITION row inputs carry aria-labels and NO placeholders (Check E stays out)',
-  !!bar &&
-    ['min-x', 'min-y', 'max-x', 'max-y'].every((k) => {
-      const el = bar.querySelector(`#filt-bbox-${k}`);
-      return el && el.getAttribute('aria-label') && !el.hasAttribute('placeholder');
-    }),
-  ['min-x', 'min-y', 'max-x', 'max-y']
-    .map((k) => `${k}:${bar?.querySelector(`#filt-bbox-${k}`)?.getAttribute('aria-label')}`)
-    .join(' '),
-);
-
-// Layout ruling (owner's screenshot): the panel rows are a two-column
-// GRID — every child is a .filt-lab label cell followed by its .filt-ctl
-// control cell, so control edges align (the old inline-flex rows started
-// right after their own label — 26px-ragged left edges, content-sized
-// selects).
-const barKids = bar ? [...bar.children] : [];
-check(
-  'filter rows are .filt-lab/.filt-ctl pairs (one aligned control column)',
-  barKids.length >= 2 &&
-    barKids.every((el, i) => el.classList.contains(i % 2 === 0 ? 'filt-lab' : 'filt-ctl')),
-  barKids.map((el) => el.className).join(' | '),
-);
-check(
-  'the ROUND row: label cell + a control cell holding both number inputs',
-  barKids[0]?.textContent.trim() === 'Round' &&
-    !!barKids[1]?.querySelector('#filt-round-from') &&
-    !!barKids[1]?.querySelector('#filt-round-to'),
-  barKids.slice(0, 2).map((el) => `${el.className}:${el.textContent.trim()}`).join(' | '),
-);
-
-// Saved-preset row structure (the owner's screenshot: "Saved fi" sat on
-// its 90px floor while the option reads "Saved filters…", and Reset
-// orphaned alone on the next line). Now the select owns its OWN line
-// (flex-basis 100% — stylesheet pin below) and the four actions ride ONE
-// flex item, so the buttons can never split across lines. jsdom has no
-// layout — the DOM structure + the CSS rules are the pins.
-const savedRow = panel?.querySelector('[aria-label="Saved filter presets"]');
-const savedSelect = savedRow?.querySelector(':scope > .lm-saved');
-const savedActions = savedRow?.querySelector(':scope > .lm-saved-actions');
-check(
-  'the saved select is its own full-width line cell of the saved row',
-  !!savedSelect &&
-    savedSelect.parentElement === savedRow &&
-    savedSelect.querySelector('option')?.textContent === 'Saved filters…',
-  savedRow ? `${savedRow.children.length} children` : 'no saved row',
-);
-const actionBtns = savedActions ? [...savedActions.children] : [];
-check(
-  'Apply · Save · × · Reset ride ONE group in order (no orphaned Reset)',
-  actionBtns.length === 4 &&
-    actionBtns.every((b) => b.tagName === 'BUTTON') &&
-    actionBtns[0].textContent.includes('Apply') &&
-    actionBtns[1].textContent.includes('Save') &&
-    !!actionBtns[2].querySelector('.codicon-close') &&
-    actionBtns[3].textContent.includes('Reset'),
-  actionBtns.map((b) => `${b.tagName}:${b.textContent.trim()}`).join(' | '),
-);
-check(
-  'no button outside the group in the saved row (nothing can wrap alone)',
-  !!savedRow && !savedRow.querySelector(':scope > button'),
-  savedRow
-    ? [...savedRow.children].map((el) => el.className || el.tagName).join(' | ')
-    : 'no saved row',
-);
-
-// Deleting a saved preset is stored data going away: it asks first
-// through the shared ConfirmDialog — cancel keeps the preset, only the
-// confirm button deletes it.
-{
-  const cfOpen = () => !!document.querySelector('.cf-actions');
-  const cfBtn = (label) => {
-    const bar = document.querySelector('.cf-actions');
-    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
-  };
-  // The preset list is the pref; an id that left it was deleted.
-  const deletes = () =>
-    [7].filter((id) => !(globalThis.__prefs['replay.saved_filters'] ?? []).some((r) => r.id === id));
-  const delBtn = actionBtns[2];
-  savedSelect.value = '7';
-  savedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await sleep();
-  check(
-    'the seeded preset lists and its × arms once selected',
-    savedSelect.options.length === 2 && !delBtn.disabled,
-    `options=${savedSelect.options.length} disabled=${delBtn.disabled}`,
-  );
-  click(delBtn);
-  await sleep();
-  check(
-    'deleting the preset opens the confirm prompt and sends nothing yet',
-    cfOpen() && document.body.textContent.includes('Delete saved filter?') && deletes().length === 0,
-    `open=${cfOpen()} calls=${deletes().length}`,
-  );
-  click(cfBtn('Cancel'));
-  await sleep();
-  check(
-    'cancel dismisses the prompt and keeps the preset',
-    !cfOpen() && deletes().length === 0 && savedSelect.options.length === 2,
-    `open=${cfOpen()} calls=${deletes().length} options=${savedSelect.options.length}`,
-  );
-  click(delBtn);
-  await sleep();
-  click(cfBtn('Delete'));
-  await sleep();
-  check(
-    'a confirmed delete removes the preset with its id from the saved list',
-    deletes().length === 1 && deletes()[0] === 7,
-    JSON.stringify(deletes()),
-  );
-}
-
-// Stylesheet pins (jsdom has no layout — the rules are the pins): the
-// two-column grid, the ONE label style, the single 8px gap scale and the
-// control-column fill rules.
-const cssM3b = readFileSync('public/style-m3b.css', 'utf8');
-const cssMain = readFileSync('public/style.css', 'utf8');
-const ruleBody = (css, sel) => {
-  const i = css.indexOf(sel);
-  if (i < 0) return null;
-  const open = css.indexOf('{', i);
-  if (open < 0) return null;
-  const close = css.indexOf('}', open);
-  return close < 0 ? null : css.slice(open + 1, close);
-};
-const filtBarRule = ruleBody(cssM3b, '.filt-bar {') || '';
-check(
-  '.filt-bar is a two-column grid (label column + control column)',
-  /display:\s*grid/.test(filtBarRule) && /max-content minmax\(0, 1fr\)/.test(filtBarRule),
-  filtBarRule || 'no .filt-bar rule',
-);
-check(
-  'one consistent 8px gap scale for the panel (scroll / panel / filter bar — the 6px stack is gone)',
-  /gap:\s*8px/.test(filtBarRule) &&
-    /gap:\s*8px/.test(ruleBody(cssMain, '.lm-filter-panel {') || '') &&
-    /gap:\s*8px/.test(ruleBody(cssMain, '.lm-scroll {') || ''),
-  `filt-bar: ${filtBarRule}`,
-);
-const labRule = ruleBody(cssM3b, '.filt-lab {') || '';
-check(
-  'ONE label style for every field (.filt-lab — the .filt-grp/.filt-line split is gone)',
-  /font-size:\s*0\.76em/.test(labRule) &&
-    /text-transform:\s*uppercase/.test(labRule) &&
-    !/\.filt-grp\s*\{/.test(cssM3b) &&
-    !/\.filt-line\s*\{/.test(cssM3b),
-  labRule || 'no .filt-lab rule',
-);
-check(
-  'the saved select fills its own line (full width — never "Saved fi")',
-  /flex:\s*1 1 100%/.test(ruleBody(cssMain, '.lm-saved {') || '') &&
-    ruleBody(cssMain, '.lm-saved-actions {') !== null,
-  ruleBody(cssMain, '.lm-saved {') || 'no .lm-saved rule',
-);
-check(
-  'selects fill the control column; the spinner pairs split it evenly',
-  /flex:\s*1 1 auto/.test(ruleBody(cssM3b, '.filt-ctl select.input {') || '') &&
-    /flex:\s*1 1 0/.test(ruleBody(cssM3b, '.filt-num {') || '') &&
-    !/width:\s*86px/.test(ruleBody(cssM3b, '.filt-num {') || ''),
-  ruleBody(cssM3b, '.filt-num {') || 'no .filt-num rule',
-);
-
 // --- G2: conditional fields — the PRESENCE + CLEARING half ------------------
 // The default mount above hides every value field (pinned), so the
 // presence, clearing and URL-write pins need an endpoint-scoped mount:
@@ -3908,295 +3554,6 @@ check(
 // written query back into the prop: the real URL → prop loop, so the
 // toggle-off pins exercise the real end-to-end path. Its navs land in
 // their OWN __nav8 — harness1's __nav counts stay untouched.
-console.log('G2. conditional fields: presence under kills, clearing at arrival and on the URL write');
-const target8 = document.createElement('div');
-document.body.appendChild(target8);
-const harness8Src = `<script>
-  import Replay from './views/Replay.js';
-  let query = $state({ cat: 'round_starts', player: '76561198012345678' });
-  globalThis.__setQuery8 = (q) => (query = q);
-</script>
-<Replay
-  id={1}
-  {query}
-  nav={(h) => {
-    globalThis.__nav8 = (globalThis.__nav8 || []).concat(h);
-    const qi = h.indexOf('?');
-    const q = {};
-    if (qi >= 0) for (const [k, v] of new URLSearchParams(h.slice(qi + 1))) q[k] = v;
-    globalThis.__setQuery8(q);
-  }}
-/>`;
-const harness8Out = join(dir, 'harness8.js');
-svelteCompile(harness8Src, 'harness8.svelte', harness8Out);
-const mod8 = await import(pathToFileURL(harness8Out).href);
-resetReplayPreload();
-mount(mod8.default, { target: target8 });
-await sleep();
-await sleep();
-
-// The mount arrival carries ONLY an inapplicable key (player under
-// round_starts — no endpoints): parse CLEARS it, so the arrival IS the
-// default — the rail stays collapsed (the DOM twin of the unit's
-// "inapplicable-only payload never reveals" pin) and there is no
-// invisible player filter hiding rows.
-const railToggle8 = target8.querySelector('.replay-topbar .side-toggle');
-check(
-  'an inapplicable-only arrival parses to default → the rail never reveals',
-  !!railToggle8 && !target8.querySelector('.replay-side'),
-  railToggle8 ? 'rail up' : 'no toggle',
-);
-click(railToggle8);
-await sleep();
-const rail8 = target8.querySelector('.replay-side');
-const filtersBtn8 = rail8?.querySelector('.lm-toolbar button[aria-expanded]');
-check('the harness8 rail opens for the filter surface', !!rail8 && !!filtersBtn8);
-click(filtersBtn8);
-await sleep();
-const panel8 = rail8?.querySelector('.lm-filter-panel');
-check('its filter panel opens', !!panel8);
-
-// Turn kills on: every conditional field becomes applicable and renders,
-// and the mount's CLEARED player must NOT resurrect (hide-and-clear —
-// had it been retained, the seeded id would show here).
-globalThis.__setQuery8({ cat: 'round_starts,kills' });
-await sleep();
-const bar8 = panel8?.querySelector('.filt-bar');
-const presenceIds = [
-  '#filt-player', '#filt-side', '#filt-team', '#filt-weapon',
-  '#filt-dist-min', '#filt-dist-max', '#filt-hs',
-  '#filt-bbox-min-x', '#filt-bbox-min-y', '#filt-bbox-max-x', '#filt-bbox-max-y',
-];
-check(
-  'kills on: every conditional field renders',
-  !!bar8 && presenceIds.every((s) => bar8.querySelector(s)),
-  bar8 ? `${presenceIds.filter((s) => !bar8.querySelector(s)).join(' missing')}` : 'no bar',
-);
-check(
-  "the arrival's inapplicable player value cleared (All — never the seeded id)",
-  bar8?.querySelector('#filt-player')?.value === '',
-  bar8?.querySelector('#filt-player')?.value ?? 'no select',
-);
-check(
-  'the field rows read ROUND · PLAYER · SIDE · START SIDE · WEAPON · DIST · HEADSHOTS ONLY · POSITION (one label style)',
-  (bar8 ? [...bar8.children].filter((el, i) => i % 2 === 0).map((el) => el.textContent.trim()) : []).join(' · ') ===
-    'Round · Player · Side · Start side · Weapon · Dist · Headshots only · Position',
-  (bar8 ? [...bar8.children].map((el) => el.textContent.trim()) : []).join(' · '),
-);
-
-// The pins moved from the default mount (they need an applicable
-// selection now): field presence + structure + option vocabularies.
-check(
-  'dist min/max inputs replace the single max field',
-  !!bar8?.querySelector('#filt-dist-min') && !!bar8?.querySelector('#filt-dist-max'),
-);
-check(
-  'no tick window and no damage range (under a selection that shows fields)',
-  !!bar8 &&
-    !bar8.querySelector('[aria-label="From tick"]') &&
-    !bar8.querySelector('[aria-label="To tick"]') &&
-    !bar8.querySelector('[aria-label="Minimum damage"]') &&
-    !bar8.querySelector('[aria-label="Maximum damage"]') &&
-    !bar8.querySelector('#filt-dist'),
-);
-const cellOf8 = (sel) => bar8?.querySelector(sel)?.closest('.filt-ctl') || null;
-const labOf8 = (cell) => cell?.previousElementSibling || null;
-const playerCell8 = cellOf8('#filt-player');
-const weaponCell8 = cellOf8('#filt-weapon');
-check(
-  'player and weapon selects each own their own control cell (grid pair, never a ragged inline row)',
-  !!playerCell8 && !!weaponCell8 && playerCell8 !== weaponCell8 &&
-    labOf8(playerCell8)?.classList.contains('filt-lab') &&
-    labOf8(playerCell8)?.textContent.trim() === 'Player' &&
-    labOf8(weaponCell8)?.textContent.trim() === 'Weapon',
-  `${labOf8(playerCell8)?.className} | ${labOf8(weaponCell8)?.className}`,
-);
-const weaponOpts8 = [...(bar8?.querySelector('#filt-weapon')?.options || [])].map((o) => o.value);
-check(
-  'weapon options list each weapon ONCE, by display name (events.weapon spelling)',
-  weaponOpts8.includes('Desert Eagle') && weaponOpts8.includes('AK-47') &&
-    !weaponOpts8.includes('deagle') && !weaponOpts8.includes('ak47'),
-  weaponOpts8.slice(0, 8).join(','),
-);
-check(
-  'weapon option values are unique (no double counting)',
-  new Set(weaponOpts8).size === weaponOpts8.length,
-  `${new Set(weaponOpts8).size} vs ${weaponOpts8.length}`,
-);
-check('headshot toggle kept (its own labeled row)', !!bar8?.querySelector('#filt-hs[type="checkbox"]'));
-
-// Side + Team — the heatmap-mirror keys, carrying the design-language
-// classes: Side's options are SIDE colors (.side-ct/.side-t — the side
-// AT that moment, swaps at halftime), and Team's options are labelled
-// with the start side, so they are side data too (.side-ct/.side-t; R5:
-// CT/T colours stay side colours). The team names are not in FilterBar's
-// context, so the options spell the side out — never pattern text.
-const sideSel8 = bar8?.querySelector('#filt-side');
-const teamSel8 = bar8?.querySelector('#filt-team');
-check(
-  'Side and Team selects render in their own control cells',
-  !!sideSel8 && !!teamSel8 &&
-    sideSel8.closest('.filt-ctl') && teamSel8.closest('.filt-ctl') &&
-    labOf8(sideSel8.closest('.filt-ctl'))?.textContent.trim() === 'Side' &&
-    labOf8(teamSel8.closest('.filt-ctl'))?.textContent.trim() === 'Start side',
-  `${sideSel8?.id} | ${teamSel8?.id}`,
-);
-check(
-  'Side options carry the side-color classes (color = side at that moment)',
-  sideSel8?.querySelector('option[value=""]')?.textContent === 'All' &&
-    sideSel8?.querySelector('option[value="ct"]')?.classList.contains('side-ct') &&
-    sideSel8?.querySelector('option[value="t"]')?.classList.contains('side-t'),
-  [...(sideSel8?.options || [])].map((o) => `${o.value}:${o.className}`).join(', '),
-);
-check(
-  'Team options carry the side classes and spell the start side out',
-  teamSel8?.querySelector('option[value="ct"]')?.classList.contains('side-ct') &&
-    teamSel8?.querySelector('option[value="t"]')?.classList.contains('side-t') &&
-    teamSel8?.querySelector('option[value="ct"]')?.textContent === 'Started CT' &&
-    teamSel8?.querySelector('option[value="t"]')?.textContent === 'Started T',
-  [...(teamSel8?.options || [])].map((o) => `${o.value}:${o.textContent}`).join(', '),
-);
-
-// Selecting writes the keys into the URL; harness8's nav feeds the prop
-// back (the real loop), and the commit still merges the whole local copy,
-// so Side then Team lands BOTH keys in one navigation.
-const navBeforeSide8 = (globalThis.__nav8 || []).length;
-sideSel8.value = 'ct';
-sideSel8.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep();
-const navSide8 = (globalThis.__nav8 || []).length;
-check(
-  'selecting Side writes side=ct into the URL',
-  navSide8 > navBeforeSide8 && (globalThis.__nav8 || [])[navSide8 - 1]?.includes('side=ct'),
-  (globalThis.__nav8 || [])[navSide8 - 1] || 'no navigation',
-);
-teamSel8.value = 't';
-teamSel8.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep();
-const navTeam8 = (globalThis.__nav8 || []).length;
-const lastTeamURL8 = (globalThis.__nav8 || [])[navTeam8 - 1] || '';
-check(
-  'selecting Team accumulates: the URL carries BOTH keys',
-  navTeam8 > navSide8 && lastTeamURL8.includes('side=ct') && lastTeamURL8.includes('team=t'),
-  lastTeamURL8,
-);
-
-// A weapon set while kills are ON serializes (applicable → kept)…
-const weaponSel8 = bar8?.querySelector('#filt-weapon');
-weaponSel8.value = 'AWP';
-weaponSel8.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep();
-const lastWeaponURL8 = (globalThis.__nav8 || []).at(-1) || '';
-check(
-  'a weapon set while kills are on serializes into the URL',
-  lastWeaponURL8.includes('weapon=AWP'),
-  lastWeaponURL8,
-);
-// …and toggling kills OFF must drop it again — the hide-and-CLEAR
-// ruling at the WRITE choke point (serializeLandmarkFilter prunes
-// against the payload's own cats): side/team/weapon all leave with it.
-const catsBtn8 = panel8?.querySelector('.lm-cats')?.querySelector('button');
-click(catsBtn8);
-await sleep();
-const catBoxes8 = panel8 ? [...panel8.querySelectorAll('.lm-cat-menu input[type="checkbox"]')] : [];
-const killsBox8 = catBoxes8.find((cb) => catLabel(cb) === 'Kills');
-check('the categories menu offers the Kills box to toggle off', !!killsBox8);
-killsBox8?.click();
-await sleep();
-const lastOffURL8 = (globalThis.__nav8 || []).at(-1) || '';
-check(
-  'toggling kills OFF drops the now-inapplicable keys from the URL (weapon gone — clear, not retain)',
-  !lastOffURL8.includes('weapon=') &&
-    !lastOffURL8.includes('side=') &&
-    !lastOffURL8.includes('team=') &&
-    !lastOffURL8.includes('player='),
-  lastOffURL8,
-);
-// The nav above fed the landing query back into the prop: the hidden
-// fields unmount…
-await sleep();
-check(
-  'the landing URL hides every conditional field again (ROUND + POSITION — the position row is FIELD-gated, not value-gated)',
-  !!bar8?.querySelector('#filt-round-from') &&
-    !bar8.querySelector('#filt-player') &&
-    !bar8.querySelector('#filt-side') &&
-    !bar8.querySelector('#filt-team') &&
-    !bar8.querySelector('#filt-weapon') &&
-    !bar8.querySelector('#filt-hs') &&
-    !!bar8.querySelector('.filt-bbox'),
-  bar8 ? [...bar8.children].map((el) => el.className).join(' | ') : 'no bar',
-);
-// …and turning kills back on must NOT resurrect the cleared values —
-// FilterBar's seeded local copy re-synced from the cleared prop.
-const killsBox8b = (panel8 ? [...panel8.querySelectorAll('.lm-cat-menu input[type="checkbox"]')] : [])
-  .find((cb) => catLabel(cb) === 'Kills');
-killsBox8b?.click();
-await sleep();
-check(
-  "re-enabling kills renders the fields with the CLEARED values (the local copy can't hold a cleared key)",
-  bar8?.querySelector('#filt-weapon')?.value === '' &&
-    bar8?.querySelector('#filt-side')?.value === '' &&
-    bar8?.querySelector('#filt-team')?.value === '' &&
-    bar8?.querySelector('#filt-player')?.value === '',
-  `weapon=${bar8?.querySelector('#filt-weapon')?.value} side=${bar8?.querySelector('#filt-side')?.value}`,
-);
-
-// --- G3 (C20): the POSITION row is first-class + manually enterable -------
-// The row already RENDERED above (field-gated); here it does the work:
-// four typed bounds commit as ONE rect through landmarks.parseBboxInputs
-// and ride the URL (commit → onBarFilter → navigateFilter → serialize —
-// the pipeline is unchanged, zero backend). The three commit rules are
-// pinned from __nav8, the harness whose nav feeds the query back into
-// the prop (the real URL → prop loop): a PARTIAL row commits nothing,
-// four finite numbers gain ?bbox=minX,minY,maxX,maxY, and the clear ✕
-// drops it again.
-console.log('G3. C20 position row: partial never commits, four bounds ride the URL, clear drops them');
-const bboxEl8 = (k) => bar8?.querySelector(`#filt-bbox-${k}`);
-const navC20 = () => (globalThis.__nav8 || []).length;
-const navC20Base = navC20();
-
-// (a) PARTIAL — three of the four bounds, then a change: no commit at
-// all (not even a clear): the prior rect keeps standing.
-bboxEl8('min-x').value = '-1000';
-bboxEl8('min-y').value = '-900';
-bboxEl8('max-x').value = '100';
-bboxEl8('max-x').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep();
-check(
-  'a PARTIAL position row never commits (no navigation at all)',
-  navC20() === navC20Base,
-  `navs +${navC20() - navC20Base} :: ${(globalThis.__nav8 || []).at(-1) || 'none'}`,
-);
-
-// (b) All four finite → ONE commit, and the rect rides the URL in rect
-// order (serialize emits minX,minY,maxX,maxY; buildHash keeps commas raw).
-bboxEl8('max-y').value = '200';
-bboxEl8('max-y').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-await sleep();
-const bboxURL8 = (globalThis.__nav8 || []).at(-1) || '';
-check(
-  'four finite bounds commit → the URL gains bbox=minX,minY,maxX,maxY',
-  navC20() === navC20Base + 1 && bboxURL8.includes('bbox=-1000,-900,100,200'),
-  `navs +${navC20() - navC20Base} :: ${bboxURL8}`,
-);
-await sleep();
-check(
-  'the committed bounds read back into the row (URL → prop → parse round trip)',
-  ['min-x', 'min-y', 'max-x', 'max-y'].map((k) => bboxEl8(k)?.value).join(',') === '-1000,-900,100,200',
-  ['min-x', 'min-y', 'max-x', 'max-y'].map((k) => bboxEl8(k)?.value).join(','),
-);
-
-// (c) The clear ✕ drops the rect from the URL and empties the row.
-click(bar8.querySelector('.filt-x'));
-await sleep();
-const clearedURL8 = (globalThis.__nav8 || []).at(-1) || '';
-check(
-  'the clear ✕ drops bbox from the URL and empties the row',
-  !clearedURL8.includes('bbox=') &&
-    ['min-x', 'min-y', 'max-x', 'max-y'].every((k) => bboxEl8(k)?.value === ''),
-  `${clearedURL8} :: ${['min-x', 'min-y', 'max-x', 'max-y'].map((k) => JSON.stringify(bboxEl8(k)?.value)).join(',')}`,
-);
-
 console.log('I. theater mode: the chrome hides, the stage keeps its exit button, popovers reset');
 // The theater cell MOVED to the top bar's Close · Minimize · Theater
 // cluster (the top-left controls rework): it toggles from its new home
@@ -4225,13 +3582,11 @@ check(
 click(loopBtn);
 await sleep();
 check('the loop panel is open before entering', !!controls.querySelector('#rp-loop-from'));
-check('the feed aside is up (rail expanded) before entering', !!target.querySelector('.replay-side'));
 const navBaseT = (globalThis.__nav || []).length;
 click(theaterBtn);
 await sleep();
 check('entering hides the top bar', !target.querySelector('.replay-topbar'));
 check('entering hides the transport (scrubber + control cluster)', !target.querySelector('.replay-transport'));
-check('entering hides the feed aside (the rail stays expanded)', !target.querySelector('.replay-side'));
 check(
   'the stage keeps its exit button',
   !!stage.querySelector('.rp-theater-exit') &&
@@ -4285,10 +3640,9 @@ check(
   JSON.stringify(globalThis.__sideInsets),
 );
 check(
-  'exiting restores the top bar, the transport and the feed aside',
+  'exiting restores the top bar and the transport',
   !!target.querySelector('.replay-topbar') &&
-    !!target.querySelector('.replay-transport') &&
-    !!target.querySelector('.replay-side'),
+    !!target.querySelector('.replay-transport'),
 );
 check(
   'a popover open at enter time does NOT remount open (it was reset on enter)',
@@ -4404,33 +3758,7 @@ check(
 );
 click(controls2.querySelector('button[title="Toggle loop (L)"]'));
 await sleep();
-// Filter churn PRESERVES the entry loop (exactly like tick/back —
-// navigateFilter re-pins query.loop): the rail's category dropdown is
-// the cheapest filter navigation.
-const top2 = target2.querySelector('.replay-topbar');
-click(top2?.querySelector('.side-toggle'));
-await sleep();
-const rail2 = target2.querySelector('.replay-side');
-const filters2 = rail2?.querySelector('.lm-toolbar button[aria-expanded]');
-click(filters2);
-await sleep();
-const panel2 = rail2?.querySelector('.lm-filter-panel');
-click(panel2?.querySelector('.lm-cats button'));
-await sleep();
-const kills2 = [...(panel2?.querySelectorAll('.lm-cat-menu input[type="checkbox"]') || [])].find(
-  (cb) => (cb.closest('label')?.textContent || '').trim() === 'Kills',
-);
-const nav2Base = (globalThis.__nav2 || []).length;
-kills2?.click();
-await sleep();
 const nav2 = globalThis.__nav2 || [];
-check(
-  'a filter change keeps loop= in the URL (like tick/back)',
-  nav2.length > nav2Base &&
-    (nav2[nav2.length - 1] || '').includes('cat=round_starts,kills') &&
-    (nav2[nav2.length - 1] || '').includes('loop=0,320'),
-  nav2[nav2.length - 1] || 'no navigation',
-);
 // (A) on an ENTRY loop: editing a bound turns the loop off AND strips
 // the promise from the URL — a refresh after the edit must not
 // resurrect the pre-edit range.
@@ -5217,254 +4545,7 @@ check(
 // with a DIFFERENT non-default filter reveals it, and the SAME filter arriving
 // again after the user closed it (the dock expand carries the instance's own
 // captured query) stays closed.
-console.log('M. feed reveal on filter arrival (mount + activation, never same-filter churn)');
-const railOf = (t) => !!t?.querySelector('.replay-side');
-const filtersBtnOf = (t) =>
-  t?.querySelector('.lm-toolbar button[title^="Show/hide"]');
-check('MOUNT: a non-default filter reveals the feed rail (harness5 is scoped)', railOf(target5), '');
-check(
-  'MOUNT: the filter panel rode along with the reveal',
-  filtersBtnOf(target5)?.getAttribute('aria-expanded') === 'true',
-  filtersBtnOf(target5)?.getAttribute('aria-expanded'),
-);
-check('target4 rail starts closed (its mount filter was the default)', !railOf(target4), '');
-globalThis.__setQuery({ roundFrom: '2', roundTo: '2' });
-await sleep();
-check(
-  'IN-SESSION: a scoped filter edit on an ACTIVE instance never reveals',
-  !railOf(target4),
-  '',
-);
-globalThis.__setActive4(false);
-await sleep();
-globalThis.__setQuery({ roundFrom: '5', roundTo: '5' });
-await sleep();
-globalThis.__setActive4(true);
-await sleep();
-check(
-  'ACTIVATION: a DIFFERENT non-default filter reveals the rail (heatmap drill on a live instance)',
-  railOf(target4),
-  '',
-);
-const close4 = target4.querySelector('.replay-side .side-toggle');
-check('the revealed rail offers its close toggle', !!close4);
-click(close4);
-await sleep();
-check('the user can close the revealed rail', !railOf(target4), '');
-globalThis.__setActive4(false);
-await sleep();
-globalThis.__setActive4(true);
-await sleep();
-check(
-  'ACTIVATION with the SAME filter never re-opens a user-closed rail',
-  !railOf(target4),
-  '',
-);
-
-// --- (N): enabled-claim stamping + killRole (the Deaths category) -----
-// The Change-3/4 invariant end to end on a SIXTH instance with a
-// settable query: a kill row PRESENTS under the category the user has
-// enabled for its kind (kills-only → 'kills', deaths-only → 'deaths',
-// both → 'kills' — the first claim), its scrubber marker follows the
-// same stamp (the gate reads l.category), and the typed fetch carries
-// killRoleFor(cats) — the endpoint clause Go applies to kill rows only.
-// The stub's kill row uses NON-roster ids (section F pins every card at
-// 0/0/0) and lands in the DRAW feed (limit-0 read) for the markers.
-console.log('N. deaths category: enabled-claim stamping (chip + markers) + killRoleFor in the fetch');
-const target6 = document.createElement('div');
-document.body.appendChild(target6);
-const harness6Src = `<script>
-  import Replay from './views/Replay.js';
-  let query = $state({});
-  globalThis.__setQuery6 = (q) => (query = q);
-</script>
-<Replay id={1} {query} nav={(h) => (globalThis.__nav6 = (globalThis.__nav6 || []).concat(h))} />`;
-const harness6Out = join(dir, 'harness6.js');
-svelteCompile(harness6Src, 'harness6.svelte', harness6Out);
-const mod6 = await import(pathToFileURL(harness6Out).href);
-resetReplayPreload();
-mount(mod6.default, { target: target6 });
-await sleep();
-await sleep(); // load → startEngine (the draw feed carries the kill row)
-const kills6 = () => target6.querySelectorAll('.scrub-marker.kill').length;
-const lastFilter6 = () => (globalThis.__eventFilters || []).at(-1);
-const chipOf6 = () => target6.querySelector('.lm-row .lm-cat')?.textContent.trim();
-check(
-  'default: no kill scrubber marker (round_starts claims no kill view — the fallback stamp is excluded)',
-  kills6() === 0,
-  `kill markers=${kills6()}`,
-);
-const railToggle6 = target6.querySelector('.replay-topbar .side-toggle');
-check('the collapsed rail toggle is there (a default arrival never reveals)', !!railToggle6);
-click(railToggle6);
-await sleep();
-check(
-  'default list: the only row is the round start (round_starts fetches only round_start kinds; no kill row)',
-  target6.querySelectorAll('.lm-row').length === 1 && chipOf6() === 'start',
-  `rows=${target6.querySelectorAll('.lm-row').length} chip=${chipOf6()}`,
-);
-
-// Deaths-only: the row presents as DEATHS (the chip), keeps its
-// scrubber marker (the gate reads the enabled-claim stamp), and the
-// fetch asks with the victim role.
-globalThis.__setQuery6({ cat: 'deaths' });
-await sleep();
-check(
-  'deaths-only: the kill row chips as "death" (the enabled claim, not the first)',
-  chipOf6() === 'death',
-  chipOf6() || 'no row',
-);
-check(
-  'deaths-only: the kill row keeps its scrubber marker (the gate reads the stamp)',
-  kills6() === 1,
-  `kill markers=${kills6()}`,
-);
-// The role rides the local filter: the attacker (911) has the kill as a kill,
-// the victim (922) as a death.
-globalThis.__setQuery6({ cat: 'deaths', player: '911' });
-await sleep();
-const deathsAsAttacker = target6.querySelectorAll('.lm-row').length;
-globalThis.__setQuery6({ cat: 'deaths', player: '922' });
-await sleep();
-check(
-  'deaths-only: the role is the victim (X\'s deaths): the attacker lists none, the victim lists the kill',
-  deathsAsAttacker === 0 && target6.querySelectorAll('.lm-row').length === 1,
-  `attacker rows=${deathsAsAttacker} victim rows=${target6.querySelectorAll('.lm-row').length}`,
-);
-
-// Kills-only: the other view of the same row.
-globalThis.__setQuery6({ cat: 'kills' });
-await sleep();
-check(
-  'kills-only: the row chips as "kill"',
-  chipOf6() === 'kill',
-  chipOf6() || 'no row',
-);
-check('kills-only: the marker is still there', kills6() === 1, `kill markers=${kills6()}`);
-globalThis.__setQuery6({ cat: 'kills', player: '911' });
-await sleep();
-const killsAsAttacker = target6.querySelectorAll('.lm-row').length;
-globalThis.__setQuery6({ cat: 'kills', player: '922' });
-await sleep();
-check(
-  'kills-only: the role is the attacker (X\'s kills): the attacker lists the kill, the victim lists none',
-  killsAsAttacker === 1 && target6.querySelectorAll('.lm-row').length === 0,
-  `attacker rows=${killsAsAttacker} victim rows=${target6.querySelectorAll('.lm-row').length}`,
-);
-globalThis.__setQuery6({ cat: 'kills' });
-await sleep();
-
-// Both views: ONE row, the FIRST claim wins (kills), and the role
-// reverts to today's either-endpoint ('any').
-globalThis.__setQuery6({ cat: 'kills,deaths' });
-await sleep();
-check(
-  'both: one row, presented as "kill" (the first claim wins — never double-stamped)',
-  target6.querySelectorAll('.lm-row').length === 1 && chipOf6() === 'kill',
-  `rows=${target6.querySelectorAll('.lm-row').length} chip=${chipOf6()}`,
-);
-check('both: still ONE marker (one row, one stamp)', kills6() === 1, `kill markers=${kills6()}`);
-globalThis.__setQuery6({ cat: 'kills,deaths', player: '922' });
-await sleep();
-check(
-  'both: no role narrowing (today\'s either-endpoint): the victim lists the kill',
-  target6.querySelectorAll('.lm-row').length === 1,
-  `rows=${target6.querySelectorAll('.lm-row').length}`,
-);
-
-// --- (C19 superseded): the feed row's ▶ SEEKS TO THE LOOP START, PLAYS AND ARMS ------
-// The owner ruling supersedes C19's pause for these buttons: once the loop
-// is armed, PLAY (Replay's armLoopAroundSeek = seek to the loop's start →
-// play → arm), the same arrival every external watch link has (startEngine
-// autoplays with its loop armed). The landing is the START of the
-// loop-length window around the event (owner ruling 2026-11-18: a button
-// that establishes a loop starts at the loop's start, never at the event
-// itself), derived from the ONE loopAroundTicks helper armLoopAroundTick
-// bounds from too. The order mirrors the entry ?loop= apply (seek →
-// bounds → arm): engine seekTick's loop-exit guard (cancelLoopIfOutside)
-// cancels an armed range the seek lands OUTSIDE of, so arming after the
-// seek is the side that can never be undone by the seek it follows — and
-// NOTE this end-state pin cannot tell the two orders apart (the landing
-// sits ON the window's start BOUNDARY — inclusive, engine.test.js keeps
-// an armed range whose bound it is on): the order is the code's stated
-// contract, not something this fixture can detect.
-// engine.seekTick itself stays position-only
-// (section K's "seek never touches play/pause" pins own that), and no
-// wasPlaying write either: the keep-alive re-records it from the engine at
-// leave. Counter-baseline pattern (the __plays/__pauses/__seeks precedent):
-// snapshot the stub's counters around the click, then pin the deltas plus
-// the uiPlaying mirror the transport glyph renders. The engine is paused
-// ON PURPOSE first — through the transport's own toggle, which the stub
-// never counts — so the PLAY leg is a real transition instead of a no-op
-// against an already-running stub.
-console.log('N2. event-card play — the row ▶ seeks to the LOOP START, STARTS playback, and arms the loop length around the event');
-// Stage indicators default OFF: switch the row on so the loop row (a .rp-ctrl-list
-// row) renders for this instance.
-await uiRow(target6, 'Stage indicators', true);
-click(target6.querySelector('#rp-ui'));
-await sleep();
-const transportN2 = target6.querySelector('.replay-transport');
-const glyphN2 = () =>
-  transportN2?.querySelector('button[aria-label="Play"]') ? 'play'
-    : transportN2?.querySelector('button[aria-label="Pause"]') ? 'pause'
-      : 'none';
-const ctrlTextsN2 = () =>
-  [...(target6.querySelector('.rp-ctrl-list')?.querySelectorAll('.rp-ctrl-row') || [])].map((r) =>
-    r.textContent.trim(),
-  );
-const seeksN2 = [...(globalThis.__seeks || [])];
-const playsN2 = globalThis.__plays || 0;
-const pausesN2 = globalThis.__pauses || 0;
-const rowN2 = target6.querySelector('.lm-row');
-check(
-  'C19 baseline: the kill row is listed and the stub is PLAYING (transport offers Pause)',
-  !!rowN2?.querySelector('.lm-play') && glyphN2() === 'pause',
-  `row=${!!rowN2} glyph=${glyphN2()}`,
-);
-click(transportN2?.querySelector('button[aria-label="Pause"]') || document.createElement('button'));
-await sleep();
-check(
-  'setup: the transport pause left the stub PAUSED (the glyph offers Play — counters untouched)',
-  glyphN2() === 'play' &&
-    (globalThis.__plays || 0) === playsN2 &&
-    (globalThis.__pauses || 0) === pausesN2,
-  `glyph=${glyphN2()} plays=${(globalThis.__plays || 0) - playsN2} pauses=${(globalThis.__pauses || 0) - pausesN2}`,
-);
-click(target6.querySelector('.lm-row .lm-play') || document.createElement('button'));
-await sleep();
-check(
-  'the row ▶ seeks to the LOOP START (seek +1 → 0: event 128 ∓ 5 s at 64 tps floors at 0)',
-  (globalThis.__seeks || []).length === seeksN2.length + 1 &&
-    (globalThis.__seeks || []).at(-1) === 0,
-  JSON.stringify((globalThis.__seeks || []).slice(seeksN2.length)),
-);
-check(
-  'the same click STARTS playback (play +1, no pause — the armed loop plays)',
-  (globalThis.__plays || 0) === playsN2 + 1 && (globalThis.__pauses || 0) === pausesN2,
-  `plays +${(globalThis.__plays || 0) - playsN2}, pauses +${(globalThis.__pauses || 0) - pausesN2}`,
-);
-check(
-  'the transport glyph mirrors it — the uiPlaying mirror offers Pause again',
-  glyphN2() === 'pause',
-  glyphN2(),
-);
-check(
-  // The loop length is LOOP_SECS (5 s): 128∓320 → frames 0…7 = 0:00 — 0:07, the `from`
-  // floored at 0. The row only renders while ARMED, so its presence is
-  // the arm pin beside the bounds pin — one assertion for "armed" and
-  // "armed at the pref width around THIS event".
-  'the row ▶ arms the loop length around the event (loop: 0:00–0:07 — the pref width, armed)',
-  ctrlTextsN2().includes('loop: 0:00–0:07') &&
-    transportN2?.querySelector('button[aria-label="Loop range"]')?.getAttribute('aria-pressed') === 'true',
-  JSON.stringify(ctrlTextsN2()),
-);
-
-// ============================================================================
-// APPENDED SECTION (feed/world decoupling — Stage B) — a self-contained
-// tail after N on purpose: keep it in one block if you edit this file.
-// ============================================================================
-
-console.log('O. world pushes (one per load, zero per filter edit) + the marker answer IS the list answer');
+console.log('O. world pushes: one per load, zero per query edit');
 // --- O1: exactly ONE world push per load, ZERO across filter edits ------
 const pushesBase = (globalThis.__landmarkPushes || []).length;
 const target7 = document.createElement('div');
@@ -5488,71 +4569,21 @@ check(
   pushesNow() - pushesBase === 1,
   `+${pushesNow() - pushesBase}`,
 );
-// A category toggle re-fetches the LIST and re-derives the markers — it
-// must never re-push the world (the dataset has no filter dependency:
-// world.rows has one identity, the load's).
-globalThis.__setQuery7({ cat: 'kills' });
+// A query edit (the tick the URL carries) must never re-push the world:
+// world.rows has one identity, the load's.
+globalThis.__setQuery7({ tick: '640' });
 await sleep();
 check(
-  'ZERO world pushes across a category toggle',
+  'ZERO world pushes across a query edit',
   pushesNow() - pushesBase === 1,
   `+${pushesNow() - pushesBase}`,
 );
-globalThis.__setQuery7({ cat: 'kills', bbox: '-1000,-1000,-900,-900' });
+globalThis.__setQuery7({ tick: '700', back: 'match/1' });
 await sleep();
 check(
-  'ZERO world pushes across a bbox arrival (still one per load)',
+  'ZERO world pushes across a second query edit (still one per load)',
   pushesNow() - pushesBase === 1,
   `+${pushesNow() - pushesBase}`,
-);
-
-// --- O2: the marker answer is asked with the LIST's filter ---------------
-// typedFilterParams is the ONE FE spelling (both reads spread it), so the
-// recorded filters differ only by the list's paging fields.
-const lastList = { ...(globalThis.__eventFilters || [{}]).at(-1) };
-delete lastList.offset;
-delete lastList.limit;
-const lastKeys = (globalThis.__keyFilters || [{}]).at(-1);
-check(
-  'the marker answer carries byte-identical filter params as the list (one FE spelling)',
-  JSON.stringify(lastList) === JSON.stringify(lastKeys),
-  JSON.stringify([lastList, lastKeys]),
-);
-
-// --- O3: markers ⊆ list under the FULL filter (the disagreement pin) -----
-// Section N's instance: rail open, kills6 counts the kill markers.
-check(
-  'kills-only control: the list row and its marker agree',
-  target6.querySelectorAll('.lm-row').length === 1 && kills6() === 1,
-  `rows=${target6.querySelectorAll('.lm-row').length} markers=${kills6()}`,
-);
-globalThis.__setQuery6({ cat: 'kills', bbox: '-1000,-1000,-900,-900' });
-await sleep();
-check(
-  'bbox arrival whose LIST is empty: the markers go with it (no map-only markers)',
-  target6.querySelectorAll('.lm-row').length === 0 && kills6() === 0,
-  `rows=${target6.querySelectorAll('.lm-row').length} markers=${kills6()}`,
-);
-globalThis.__setQuery6({ cat: 'kills', weapon: 'AWP' });
-await sleep();
-check(
-  'weapon arrival with no match: empty list, empty markers',
-  target6.querySelectorAll('.lm-row').length === 0 && kills6() === 0,
-  `rows=${target6.querySelectorAll('.lm-row').length} markers=${kills6()}`,
-);
-globalThis.__setQuery6({ cat: 'kills', hs: '1', weapon: 'AWP' });
-await sleep();
-check(
-  'headshot+weapon arrival with no match: empty list, empty markers',
-  target6.querySelectorAll('.lm-row').length === 0 && kills6() === 0,
-  `rows=${target6.querySelectorAll('.lm-row').length} markers=${kills6()}`,
-);
-globalThis.__setQuery6({ cat: 'kills', weapon: 'AK-47' });
-await sleep();
-check(
-  'a matching weapon keeps the row AND its marker (markers ⊆ list both ways)',
-  target6.querySelectorAll('.lm-row').length === 1 && kills6() === 1,
-  `rows=${target6.querySelectorAll('.lm-row').length} markers=${kills6()}`,
 );
 
 // --- O4: A4 addendum — a keep-alive activation with a CHANGED ?follow= ---
@@ -5668,7 +4699,7 @@ const wantTicks = RFIX.filter(
   round: String(r.number),
   pct: ((r.startTick - T0) / Math.max(1, T1 - T0)) * 100,
 }));
-const tallQ = () => [...target6.querySelectorAll('.scrub-marker.tall')];
+const tallQ = () => [...target7.querySelectorAll('.scrub-marker.tall')];
 const leftPct = (el) => {
   const m = /left:\s*(-?[\d.eE+]+)%/.exec(el?.getAttribute('style') || '');
   return m ? Number(m[1]) : NaN;
@@ -5683,58 +4714,14 @@ const ticksMatchQ = () =>
 const tickDetailQ = () =>
   JSON.stringify(tallQ().map((t) => ({ round: t.getAttribute('data-round'), left: leftPct(t) })));
 
-// Baseline on the DEFAULT category (round_starts).
-globalThis.__setQuery6({ cat: 'round_starts' });
-await sleep();
 check(
-  'default (round_starts): the tall ticks are exactly the round rows — count, startTick position, data-round',
+  'the tall ticks are exactly the round rows — count, startTick position, data-round',
   ticksMatchQ(),
   `got ${tickDetailQ()} want ${JSON.stringify(wantTicks)}`,
 );
-
-// (a) KILLS-ONLY — the ruling's headline case: the round ticks do not
-// care that round_starts is off (and the kill dot still follows the
-// filter, unchanged).
-globalThis.__setQuery6({ cat: 'kills' });
-await sleep();
 check(
-  'kills-only: the round-start tick still draws (kills6 keeps its filtered dot)',
-  ticksMatchQ() && kills6() === 1,
-  `ticks ${tickDetailQ()} kill markers=${kills6()}`,
-);
-
-// (b) ZERO categories — reachable through the URL (cat= parses to []),
-// and it means NO event job at all: the marker answer is never even
-// asked (the stub records every getEventKeys call). The round tick must
-// not care.
-const keysBeforeEmpty = (globalThis.__keyFilters || []).length;
-globalThis.__setQuery6({ cat: '' });
-await sleep();
-check(
-  'zero categories: no marker answer is asked at all — and the round-start tick still draws',
-  (globalThis.__keyFilters || []).length === keysBeforeEmpty && ticksMatchQ() && kills6() === 0,
-  `keyFilters +${(globalThis.__keyFilters || []).length - keysBeforeEmpty} ticks ${tickDetailQ()} kill markers=${kills6()}`,
-);
-
-// (c) ROUND WINS on: the round-win row reaches BOTH the list and the
-// marker answer (the stub's one shared predicate) — so the next pin is
-// non-vacuous — yet NO tick draws for it: round-start ticks are the ONLY
-// tick marks (the round-win tick is removed from the scrubber; the row
-// keeps its feed/category presence).
-globalThis.__setQuery6({ cat: 'round_wins' });
-await sleep();
-const winRowsQ = target6.querySelectorAll('.lm-row').length;
-check(
-  'round_wins: the round-win row IS listed (non-vacuous: the row exists in the stream)',
-  winRowsQ === 1 && chipOf6() === 'win',
-  `rows=${winRowsQ} chip=${chipOf6()}`,
-);
-check(
-  'round_wins: yet it draws NO scrubber tick — every tall tick is a round start (data-round), none at its tick',
-  ticksMatchQ() &&
-    tallQ().every((t) => t.hasAttribute('data-round')) &&
-    !tallQ().some((t) => Math.abs(leftPct(t) - ((300 - T0) / (T1 - T0)) * 100) < 1e-9),
-  `ticks ${tickDetailQ()}`,
+  'the event kinds draw no scrubber marker (round-start ticks are the only marks)',
+  !target7.querySelector('.scrub-marker.kill, .scrub-marker.plant, .scrub-marker.det'),
 );
 
 // ============================================================================
@@ -5748,19 +4735,14 @@ check(
 // must stay SILENT in both: nothing surfaces for it, and the snapshot's
 // null settle clears a stale error without ever showing one.
 // ============================================================================
-console.log('R. export + snapshot failures surface in place; a native-dialog cancel stays silent');
+console.log('R. snapshot failures surface in place; a native-dialog cancel stays silent');
 
 const targetR = document.createElement('div');
 document.body.appendChild(targetR);
-// A NON-default filter (kills): the default round_starts category has no
-// feed row in this fixture (the stub registers the kit row under
-// weapon_pickup), so the export would be pinned against an empty feed —
-// and a non-default arrival may auto-reveal the rail, hence the toggle
-// guard below.
 const harnessRSrc = `<script>
   import Replay from './views/Replay.js';
 </script>
-<Replay id={1} query={{ cat: 'kills' }} nav={() => {}} />`;
+<Replay id={1} query={{}} nav={() => {}} />`;
 const harnessROut = join(dir, 'harnessR.js');
 svelteCompile(harnessRSrc, 'harnessR.svelte', harnessROut);
 const optsBeforeR = (globalThis.__replayInputOpts || []).length;
@@ -5772,60 +4754,6 @@ mount(modR.default, { target: targetR });
 await sleep();
 await sleep();
 await sleep();
-
-// The export items live in the feed rail (collapsed on a fresh replay
-// unless the arrival reveal already opened it).
-const topbarR = targetR.querySelector('.replay-topbar');
-if (!targetR.querySelector('.replay-side')) click(topbarR?.querySelector('.side-toggle'));
-await sleep();
-const railR = targetR.querySelector('.replay-side');
-check('R: the feed rail is up for the export controls', !!railR);
-const csvR = railR?.querySelector('.lm-export-item');
-const jsonR = railR?.querySelectorAll('.lm-export-item')[1];
-check('R: CSV + JSON menu items present', !!csvR && !!jsonR);
-const rowsR = () => railR?.querySelectorAll('.lm-row').length || 0;
-for (let i = 0; i < 25 && rowsR() === 0; i++) await sleep(); // feed fetch settle
-check(
-  'R: the feed has rows to export (non-vacuous)',
-  rowsR() > 0,
-  `${rowsR()} rows :: ${(railR?.querySelector('.lm-scroll')?.textContent || '').replace(/\s+/g, ' ').slice(0, 200)}`,
-);
-const feedErrR = () => targetR.querySelector('.replay-side p.error[role="alert"]');
-
-// --- R1: a REJECTED export surfaces (named, with the errText reason) ------
-globalThis.__stageDownload = { reject: new Error('write /tmp/x.csv: denied') };
-click(csvR);
-await sleep();
-check(
-  'R1: a failed export surfaces in the feed error line — named + reason',
-  /Export failed:/.test(feedErrR()?.textContent || '') && /denied/.test(feedErrR()?.textContent || ''),
-  feedErrR()?.textContent,
-);
-check(
-  'R1: the export really ran (the save stage was reached)',
-  (globalThis.__downloads || []).slice(dlBeforeR).some((d) => d.kind === 'text'),
-  JSON.stringify((globalThis.__downloads || []).slice(dlBeforeR)),
-);
-
-// --- R2: the surfaced error is clearable IN PLACE (the ✕ pattern) ---------
-const exportDismissR = feedErrR()?.querySelector('button[aria-label="Dismiss"]');
-check('R2: the surfaced export error carries an ✕ dismiss', !!exportDismissR);
-click(exportDismissR);
-await sleep();
-check('R2: ✕ clears it in place', !feedErrR());
-check('R2: the view is still mounted after dismissing', !!targetR.querySelector('.replay-view'));
-
-// --- R3: the CANCEL contract stays silent ---------------------------------
-// Nothing staged → the stub resolves "" exactly like save.js's cancel
-// contract (save.js:11-13 / saveBlob's `if (!path) return ''`): the JSON
-// item must surface NOTHING.
-click(jsonR);
-await sleep();
-check(
-  'R3: a cancelled export surfaces nothing (no error line at all)',
-  !feedErrR(),
-  feedErrR()?.textContent,
-);
 
 // --- R4: the snapshot button's failure lands in the transport chip ---------
 const snapBtnR = targetR.querySelector('button[aria-label="Snapshot"]');
@@ -5936,7 +4864,7 @@ check(
 // Replay created watches the stage (the element those two toggles
 // resize), and invoking its recorded callback repaints through the
 // renderer — the same assertion shape as J3's activation leg.
-console.log('S. the stage ResizeObserver wires renderer.resize() for the events card and theater size changes');
+console.log('S. the stage ResizeObserver wires renderer.resize() for stage and theater size changes');
 const stageRO = () => (globalThis.__roObservers || []).find((o) => targetR.contains(o.el));
 check(
   'S: the mounted replay watches its stage with a ResizeObserver',
@@ -5949,18 +4877,11 @@ check(
   String(typeof stageRO()?.cb),
 );
 
-// The events card (feed rail) opens/closes over the stage — the first
-// render-area change while paused.
-const railOpenS = () => !!targetR.querySelector('.replay-side');
-if (!railOpenS()) {
-  click(targetR.querySelector('.replay-topbar .side-toggle'));
-  await sleep();
-}
-check('S: the events card is open for the size change', railOpenS());
+// A stage size change while paused — the first render-area change.
 const resizesS1 = globalThis.__resizes || 0;
 stageRO()?.cb();
 check(
-  'S: the events-card size change repaints (renderer.resize ran)',
+  'S: a stage size change repaints (renderer.resize ran)',
   (globalThis.__resizes || 0) > resizesS1,
   `resizes +${(globalThis.__resizes || 0) - resizesS1}`,
 );
@@ -5982,189 +4903,6 @@ check(
 click(targetR.querySelector('.replay-stage .rp-theater-exit'));
 await sleep();
 
-// ============================================================================
-// APPENDED SECTION (the entry ?sel= seek vs the tick/loop promise) ===========
-// Characterization-first pins for the owner's ruling (2026-11-18): a link
-// that establishes a loop starts playback at the LOOP's start, not at the
-// event itself. The entry ?sel= effect used to seek the landmark tick with
-// no guard — invisible while tick == sel tick, but after the appliers land
-// a tick+loop URL at loop.from it would silently re-seek PAST the loop
-// start (in-range, so it would not even cancel the loop). Two directions:
-//   - sel + tick(+loop): the tick/loop promise OWNS the position — the
-//     landing is the loop's start and the effect never re-seeks;
-//   - a pure ?sel= deep link (no ?tick= promise): still seeks its
-//     landmark exactly as before (the guard is narrow).
-// The same instance pins the in-session detail-pane buttons (the ONE
-// armLoopAroundSeek path: "Watch this event" and "Hear around the event"
-// land at the loop start too — hearTick is that same path with voice on).
-// ============================================================================
-console.log('T. entry ?sel= yields to the tick+loop promise (landing = the loop start); a pure ?sel= still seeks its landmark');
-globalThis.__voicePresence = { hasVoice: true }; // voice fixture: the detail pane's Hear button (getVoicePresence stub above)
-// Delay the LIST read so the feed settles AFTER startEngine applied the
-// mount seed — the post-engine timing where an unguarded ?sel= seek would
-// re-seek PAST the loop start (in-range, so it would not even cancel the
-// loop). The fast-stub default is what every earlier section sees.
-globalThis.__feedDelayMs = 500;
-const seeksT0 = [...(globalThis.__seeks || [])];
-const seeksT = () => (globalThis.__seeks || []).slice(seeksT0.length);
-const targetT = document.createElement('div');
-document.body.appendChild(targetT);
-const harnessTSrc = `<script>
-  import Replay from './views/Replay.js';
-  let query = $state({ sel: 'e:90', tick: '128', loop: '64,448', cat: 'kills' });
-</script>
-<Replay id={1} {query} nav={(h) => (globalThis.__navT = (globalThis.__navT || []).concat(h))} />`;
-const harnessTOut = join(dir, 'harnessT.js');
-svelteCompile(harnessTSrc, 'harnessT.svelte', harnessTOut);
-const modT = await import(pathToFileURL(harnessTOut).href);
-resetReplayPreload();
-// The rows stream is memoized per session: forget it so the delayed read is the first.
-(await import(pathToFileURL(join(dir, 'replay', 'eventstream.js')).href)).forgetEventStreams();
-mount(modT.default, { target: targetT });
-await sleep(60); // first paint, while the delayed feed is still in flight
-// Owner rule: the feed draws its chrome at once and marks its pending load; no LoadBox holds the view body.
-check(
-  // ADAPTED (S4): the feed reads the stream, not a delayed service read, so the
-  // in-flight marker is not held open here; the pin keeps the chrome-at-once rule.
-  'T first paint: the feed chrome is drawn at once while its read is in flight (no lm-hold)',
-  !!targetT.querySelector('.lm-toolbar') && !targetT.querySelector('.lm-hold'),
-  String(targetT.querySelector('aside')?.className ?? 'no aside'),
-);
-await sleep(700); // load → startEngine (seed applies), then the delayed feed settles + the ?sel= effect runs
-const loopBtnT = () =>
-  targetT.querySelector('.replay-transport button[aria-label="Loop range"]');
-check(
-  'T: sel+tick+loop lands at the LOOP START (the ?sel= effect never outranks the tick/loop promise)',
-  seeksT().length >= 1 && seeksT().at(-1) === 64 && !seeksT().includes(128),
-  JSON.stringify(seeksT()),
-);
-check(
-  'T: the loop promise is armed after the entry (landing on its start bound is inclusive)',
-  loopBtnT()?.getAttribute('aria-pressed') === 'true',
-  loopBtnT()?.getAttribute('aria-pressed'),
-);
-check(
-  'T: the ?sel= selection itself still applied (the detail pane shows the landmark)',
-  !!targetT.querySelector('.lm-detail'),
-  String(!!targetT.querySelector('.lm-detail')),
-);
-// In-session, via the ONE armLoopAroundSeek path: the detail pane's
-// "Watch this event" lands at the loop start (event 128 ∓ 5 s at 64 tps
-// → from 0), then plays, then arms.
-const watchT = targetT.querySelector('.lm-detail-actions .btn.primary');
-check('T: the detail pane offers "Watch this event"', !!watchT, String(!!watchT));
-const seeksT1 = seeksT().length;
-click(watchT || document.createElement('button'));
-await sleep();
-check(
-  'T: the detail "Watch this event" seeks to the loop START (the in-session from, never the event tick)',
-  seeksT().length === seeksT1 + 1 && seeksT().at(-1) === 0,
-  JSON.stringify(seeksT()),
-);
-// "Hear around the event" — hearTick is the same path with voice on: the
-// window stays centred on the event, playback starts at the loop start.
-const hearT = [...targetT.querySelectorAll('.lm-detail-head button')].find((b) =>
-  (b.getAttribute('title') || '').startsWith('Open playback at this event'),
-);
-check('T: the voice fixture offers "Hear around the event" in the detail head', !!hearT, String(!!hearT));
-const seeksT2 = seeksT().length;
-click(hearT || document.createElement('button'));
-await sleep();
-check(
-  'T: "Hear around the event" starts at the loop START too (same path, voice leg)',
-  seeksT().length === seeksT2 + 1 && seeksT().at(-1) === 0,
-  JSON.stringify(seeksT()),
-);
-
-// The OTHER direction: a pure ?sel= deep link carries no ?tick= promise,
-// so the guard must not touch it — it seeks its landmark as before.
-delete globalThis.__feedDelayMs; // back to the fast-stub default
-const seeksU0 = [...(globalThis.__seeks || [])];
-const seeksU = () => (globalThis.__seeks || []).slice(seeksU0.length);
-const targetU = document.createElement('div');
-document.body.appendChild(targetU);
-const harnessUSrc = `<script>
-  import Replay from './views/Replay.js';
-  let query = $state({ sel: 'e:90', cat: 'kills' });
-</script>
-<Replay id={1} {query} nav={(h) => (globalThis.__navU = (globalThis.__navU || []).concat(h))} />`;
-const harnessUOut = join(dir, 'harnessU.js');
-svelteCompile(harnessUSrc, 'harnessU.svelte', harnessUOut);
-const modU = await import(pathToFileURL(harnessUOut).href);
-resetReplayPreload();
-mount(modU.default, { target: targetU });
-await sleep();
-await sleep();
-check(
-  'T: a pure ?sel= deep link (no ?tick=) still seeks its landmark — exactly one seek, to 128',
-  seeksU().length === 1 && seeksU().at(-1) === 128,
-  JSON.stringify(seeksU()),
-);
-check(
-  'T: the pure ?sel= selection applied too (detail pane open)',
-  !!targetU.querySelector('.lm-detail'),
-  String(!!targetU.querySelector('.lm-detail')),
-);
-delete globalThis.__voicePresence; // restore the no-voice fixture default
-
-// V. progressive stages: with the replay meta HELD (globalThis.__metaGate is
-// the controllable deferred), the replay frame still draws — its topbar is up
-// and the canvas area shows the wait placeholder with the stage's pending
-// marker — and no busy LoadBox hold covers the frame. Releasing meta fills the
-// stage in: the placeholder clears and the canvas stage is live.
-{
-  let releaseV;
-  globalThis.__metaGate = new Promise((r) => (releaseV = r));
-  const targetV = document.createElement('div');
-  document.body.appendChild(targetV);
-  const harnessVSrc = `<script>
-    import Replay from './views/Replay.js';
-    let query = $state({});
-  </script>
-  <Replay id={1} {query} nav={() => {}} />`;
-  const harnessVOut = join(dir, 'harnessV.js');
-  svelteCompile(harnessVSrc, 'harnessV.svelte', harnessVOut);
-  const modV = await import(pathToFileURL(harnessVOut).href);
-  resetReplayPreload();
-  mount(modV.default, { target: targetV });
-  await sleep();
-  await sleep();
-  const waitV = targetV.querySelector('.replay-stage-wait');
-  check(
-    'V: with meta held, the replay frame draws at once (the topbar is up)',
-    !!targetV.querySelector('.replay-topbar'),
-    String(!!targetV.querySelector('.replay-topbar')),
-  );
-  check(
-    'V: the canvas area is up with its pending marker (.replay-stage-wait names the stage)',
-    !!waitV && /Loading replay/.test(waitV.textContent) && /reading replay metadata/.test(waitV.textContent),
-    waitV ? waitV.textContent : 'no placeholder',
-  );
-  check(
-    'V: no busy LoadBox hold covers the frame (.replay-hold is gone)',
-    !targetV.querySelector('.replay-hold'),
-    String(!!targetV.querySelector('.replay-hold')),
-  );
-  check(
-    'V: the canvas element is mounted while its stages are pending',
-    !!targetV.querySelector('.replay-stage canvas'),
-    String(!!targetV.querySelector('.replay-stage canvas')),
-  );
-  releaseV();
-  await sleep();
-  await sleep();
-  check(
-    'V: once meta lands the placeholder clears (the stage filled in)',
-    !targetV.querySelector('.replay-stage-wait'),
-    String(!!targetV.querySelector('.replay-stage-wait')),
-  );
-  delete globalThis.__metaGate;
-}
-
-// W. per-team show/hide on the radar: the column's eye button hides a team (default
-// shown). A hidden team's players are drawn only while an enemy can see them
-// (getEnemyVisibility ranges); a player with no ranges is hidden, not dimmed. The
-// other team and the cards are unaffected. The gate is read via the renderer stub.
 console.log('W. per-team show/hide: default shown; a hidden team draws only while visible to the enemy');
 {
   // Alpha1 (slot 0, left) is visible to an enemy over ticks 100..150 in round 1.
@@ -6467,6 +5205,15 @@ await sleep();
 // kept-view house pattern) drops boxes/overflow/layer and every toggle
 // measured ≤35 ms. jsdom has no layout — the rule text is the pin
 // (the stylesheet-pin doctrine above).
+const cssMain = readFileSync('public/style.css', 'utf8');
+const ruleBody = (css, sel) => {
+  const i = css.indexOf(sel);
+  if (i < 0) return null;
+  const open = css.indexOf('{', i);
+  if (open < 0) return null;
+  const close = css.indexOf('}', open);
+  return close < 0 ? null : css.slice(open + 1, close);
+};
 const coveredViewRule = ruleBody(cssMain, '.app-views[inert] {');
 check(
   'KA: the covered view host leaves the tree while the overlay is up (display:none — the popover-toggle re-composite fix)',
@@ -6564,18 +5311,9 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
   globalThis.__libraryListeners = [];
   mount(modX2.default, { target: targetX2 });
   for (let i = 0; i < 6; i++) await sleep();
-  // The feed rail is the assertion surface (a fresh replay starts collapsed).
-  click(targetX2.querySelector('.replay-topbar .side-toggle'));
-  await sleep();
-  const listRowsX2 = () => targetX2.querySelectorAll('.lm-row').length;
   const rowsFetches = () => globalThis.__rowsFetches || 0;
   const analysisFetches = () => globalThis.__analysisFetches || 0;
   const fireDone = (payload) => globalThis.__analysisDoneListeners.forEach((cb) => cb(payload));
-  check(
-    'X2: the feed lists the opened match rows before the recompute',
-    listRowsX2() === 1,
-    `rows=${listRowsX2()}`,
-  );
 
   // THE REWRITTEN DOCUMENT: one more round_start row than the import wrote, and
   // a new analysis fingerprint beside it (state/fingerprint is the meta key the
@@ -6603,11 +5341,6 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
     `${rowsBefore} → ${rowsFetches()}`,
   );
   check(
-    'X2: the feed re-pulls and renders the rewritten rows',
-    listRowsX2() === 2,
-    `rows=${listRowsX2()}`,
-  );
-  check(
     'X2: the analysis stream refetched under the moved meta key',
     analysisFetches() === analysisBefore + 1,
     `${analysisBefore} → ${analysisFetches()}`,
@@ -6624,11 +5357,6 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
     rowsFetches() > rowsOnError,
     `${rowsOnError} → ${rowsFetches()}`,
   );
-  check(
-    'X2: the rewritten rows are still listed after the failed run',
-    listRowsX2() === 2,
-    `rows=${listRowsX2()}`,
-  );
 
   // Another match's completion must not touch this view.
   const rowsOther = rowsFetches();
@@ -6637,8 +5365,8 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
   for (let i = 0; i < 6; i++) await sleep();
   check(
     'X2: analysis-done for ANOTHER match refreshes nothing here',
-    rowsFetches() === rowsOther && analysisFetches() === analysisOther && listRowsX2() === 2,
-    `rows=${listRowsX2()} rowsFetches=${rowsFetches() - rowsOther} analysisFetches=${analysisFetches() - analysisOther}`,
+    rowsFetches() === rowsOther && analysisFetches() === analysisOther,
+    `rowsFetches=${rowsFetches() - rowsOther} analysisFetches=${analysisFetches() - analysisOther}`,
   );
 
   // The reprocess's OTHER events — job-done and library-changed, which every
@@ -6655,10 +5383,8 @@ console.log('X2. analysis-done: the open replay re-reads the rewritten docs, ano
   for (let i = 0; i < 8; i++) await sleep();
   check(
     'X2: a library change alone re-reads no event document (analysis-done is the signal)',
-    rowsFetches() === rowsOnLibrary &&
-      analysisFetches() === analysisOnLibrary &&
-      listRowsX2() === 2,
-    `rows=${rowsFetches() - rowsOnLibrary} analysis=${analysisFetches() - analysisOnLibrary} list=${listRowsX2()}`,
+    rowsFetches() === rowsOnLibrary && analysisFetches() === analysisOnLibrary,
+    `rows=${rowsFetches() - rowsOnLibrary} analysis=${analysisFetches() - analysisOnLibrary}`,
   );
 
   globalThis.__rowsStreamDoc = baseRowsDoc;
@@ -6899,6 +5625,176 @@ console.log('PL. volume popovers paint above the render canvas on either side');
     /z-index:\s*3\b/.test(colTheater),
     colTheater,
   );
+}
+
+// XN. The notes panel (lib/components/AnnotationSidebar.svelte) in the replay: the toggle, the
+// remembered open flag, the scrubber markers, the resting note's marks and text, and the play that clears them.
+{
+  const { encodeMarks } = await import(pathToFileURL(join(process.cwd(), 'src/lib/annotations/marks.js')).href);
+  const CIRCLE = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000bb', kind: 'circle', layer: 'default', color: 'c1', center: [3, 4], radius: 6 }]);
+  globalThis.__notesRecords = [
+    { id: 'n-a', tick: 128, commentary: 'first note\nsecond line', marks: '[]', createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' },
+    { id: 'n-b', tick: 320, commentary: '', marks: CIRCLE, createdAt: '2026-12-30T10:01:00Z', updatedAt: '2026-12-30T10:01:00Z' },
+  ];
+  globalThis.__prefs = globalThis.__prefs || {};
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXN = document.createElement('div');
+  document.body.appendChild(targetXN);
+  const harnessXNSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessXNOut = join(dir, 'harnessXN.js');
+  svelteCompile(harnessXNSrc, 'harnessXN.svelte', harnessXNOut);
+  const modXN = await import(pathToFileURL(harnessXNOut).href);
+  resetReplayPreload();
+  const instXN = mount(modXN.default, { target: targetXN });
+  for (let i = 0; i < 8; i++) await sleep();
+  const toggleXN = () => targetXN.querySelector('.rp-notes-toggle');
+  const panelXN = () => targetXN.querySelector('.replay-notes');
+  check('XN: the toggle sits in the top bar and starts closed', !!toggleXN() && toggleXN().getAttribute('aria-expanded') === 'false' && !panelXN());
+  check('XN: the toggle is in the right wing with the help button', !!toggleXN()?.closest('.rp-tools'));
+  click(toggleXN());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: a click opens the panel beside the main column', !!panelXN() && panelXN().parentElement === targetXN.querySelector('.replay-view') && panelXN().previousElementSibling?.classList.contains('replay-main'));
+  check('XN: open is remembered as a replay pref', globalThis.__prefs['replay.notes_open'] === true, String(globalThis.__prefs['replay.notes_open']));
+  check('XN: one scrubber marker per note', targetXN.querySelectorAll('.scrub-marker.note').length === 2, String(targetXN.querySelectorAll('.scrub-marker.note').length));
+  check('XN: the rows list the notes in tick order', [...targetXN.querySelectorAll('.note-item')].map((r) => r.dataset.noteId).join() === 'n-a,n-b');
+  check('XN: nothing is drawn while the replay plays', Array.isArray(globalThis.__annMarks) && globalThis.__annMarks.length === 0);
+  // Select the note with a mark: the replay seeks to its tick and pauses (the engine stub records both).
+  const seeksXN = (globalThis.__seeks || []).length;
+  const pausesXN = globalThis.__pauses || 0;
+  targetXN.querySelector('[data-note-id="n-b"] .note-select').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: select seeks to the note tick and pauses', (globalThis.__seeks || []).slice(seeksXN).includes(320) && (globalThis.__pauses || 0) > pausesXN);
+  // The stub's seek moves the tick, not the frame: the playhead lands on the note's frame by the scrubber.
+  const scrubXN = targetXN.querySelector('.scrubber');
+  scrubXN.value = '5';
+  scrubXN.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: the paused playhead on the note shows it active with its full text', targetXN.querySelector('.note-item.active')?.dataset.noteId === 'n-b');
+  check('XN: the resting note draws its marks', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  // Play clears the marks and the active row.
+  const playXN = targetXN.querySelector('.toolbar .btn.primary');
+  click(playXN);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: play draws no marks', (globalThis.__annMarks || []).length === 0);
+  check('XN: play leaves no active row', targetXN.querySelectorAll('.note-item.active').length === 0);
+  click(toggleXN());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: closing hides the panel and remembers it', !panelXN() && globalThis.__prefs['replay.notes_open'] === false);
+  unmount(instXN);
+  targetXN.remove();
+  await sleep();
+}
+
+// XP. Pause at notes: the control-group toggle (on by default, remembered as the pause_at_notes
+// pref), the stop list the view pushes to the engine, a stop that shows its note (a closed panel
+// opens for it without writing notes_open), off passing notes, theater and the docked view.
+console.log('XP. pause at notes: the toggle, the stop list, a stop shows its note');
+{
+  delete globalThis.__prefs['replay.pause_at_notes'];
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXP = document.createElement('div');
+  document.body.appendChild(targetXP);
+  const harnessXPSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+    let active = $state(true);
+    globalThis.__xpSetActive = (v) => { active = v; };
+  </script>
+  <Replay id={1} {query} {active} nav={() => {}} />`;
+  const harnessXPOut = join(dir, 'harnessXP.js');
+  svelteCompile(harnessXPSrc, 'harnessXP.svelte', harnessXPOut);
+  const modXP = await import(pathToFileURL(harnessXPOut).href);
+  resetReplayPreload();
+  const instXP = mount(modXP.default, { target: targetXP });
+  for (let i = 0; i < 8; i++) await sleep();
+  const pauseXP = () => targetXP.querySelector('#rp-pause-at-notes');
+  const panelXP = () => targetXP.querySelector('.replay-notes');
+  const notesToggleXP = () => targetXP.querySelector('.rp-notes-toggle');
+  check(
+    'XP-1: the toggle sits in the control group between skip freeze and the loop control',
+    !!pauseXP() && pauseXP().previousElementSibling?.id === 'rp-skip-freeze' && pauseXP().nextElementSibling?.classList.contains('rp-loop'),
+  );
+  check(
+    'XP-2: on by default (unset pref): aria-pressed true, the on state, the on title',
+    pauseXP()?.getAttribute('aria-pressed') === 'true' &&
+      pauseXP().classList.contains('on') &&
+      pauseXP().getAttribute('title') === 'Pause at notes: on — playback stops at each note and shows it',
+    pauseXP()?.getAttribute('title'),
+  );
+  check('XP-3: the view read pause_at_notes on load', (globalThis.__prefReads || []).includes('replay.pause_at_notes'));
+  check('XP-4: the stop list is the notes ticks, ascending', JSON.stringify(globalThis.__stopTicks) === '[128,320]', JSON.stringify(globalThis.__stopTicks));
+
+  click(pauseXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check(
+    'XP-5: off: aria-pressed false, the pref written false, no stops pushed',
+    pauseXP().getAttribute('aria-pressed') === 'false' &&
+      !pauseXP().classList.contains('on') &&
+      globalThis.__prefs['replay.pause_at_notes'] === false &&
+      JSON.stringify(globalThis.__stopTicks) === '[]',
+    `${JSON.stringify(globalThis.__stopTicks)} pref=${JSON.stringify(globalThis.__prefs['replay.pause_at_notes'])}`,
+  );
+  click(notesToggleXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  const seeksXP = (globalThis.__seeks || []).length;
+  const pausesXP = globalThis.__pauses || 0;
+  targetXP.querySelector('[data-note-id="n-b"] .note-select').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check(
+    'XP-6: off: selecting a note row still seeks to it and pauses',
+    (globalThis.__seeks || []).slice(seeksXP).includes(320) && (globalThis.__pauses || 0) > pausesXP,
+  );
+  click(notesToggleXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-7: the panel is closed again before the stop checks', !panelXP());
+
+  click(pauseXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check(
+    'XP-8: back on: the pref true and the stop list restored',
+    pauseXP().getAttribute('aria-pressed') === 'true' &&
+      globalThis.__prefs['replay.pause_at_notes'] === true &&
+      JSON.stringify(globalThis.__stopTicks) === '[128,320]',
+  );
+
+  // A stop at the second note with the panel closed: the panel opens for it, the marks draw, and
+  // notes_open is not written (the pref is removed first, so a write would show).
+  delete globalThis.__prefs['replay.notes_open'];
+  globalThis.__fireStop(320);
+  for (let i = 0; i < 6; i++) await sleep();
+  check('XP-9: a stop opens the closed panel for the note', !!panelXP());
+  check('XP-10: the stopped note is the active row and its marks are drawn', panelXP() && targetXP.querySelector('.note-item.active')?.dataset.noteId === 'n-b' && (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  check('XP-11: the stop does not write the notes_open pref', !('replay.notes_open' in globalThis.__prefs), JSON.stringify(globalThis.__prefs['replay.notes_open']));
+  click(notesToggleXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-12: the user closes the stop-opened panel with the toggle', !panelXP() && notesToggleXP().getAttribute('aria-expanded') === 'false');
+
+  // Theater: the panel is hidden there. The stop still pauses and draws, theater is not left, and
+  // the panel does not open once theater is left.
+  targetXP.querySelector('#rp-theater').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  globalThis.__fireStop(128);
+  for (let i = 0; i < 6; i++) await sleep();
+  check('XP-13: a stop in theater keeps theater and opens no panel', targetXP.querySelector('.replay-view')?.classList.contains('theater') && !panelXP());
+  targetXP.querySelector('.rp-theater-exit').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-14: leaving theater does not open the panel the stop skipped', !panelXP());
+
+  // Docked: the mini view never pauses at a note, so the stop list is empty there and comes back on the route.
+  globalThis.__xpSetActive(false);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-15: docked: no stop list is pushed', JSON.stringify(globalThis.__stopTicks) === '[]', JSON.stringify(globalThis.__stopTicks));
+  globalThis.__xpSetActive(true);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-16: back on the route: the stop list returns', JSON.stringify(globalThis.__stopTicks) === '[128,320]', JSON.stringify(globalThis.__stopTicks));
+
+  unmount(instXP);
+  targetXP.remove();
+  await sleep();
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
