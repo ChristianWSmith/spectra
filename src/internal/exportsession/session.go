@@ -169,7 +169,7 @@ type session struct {
 	next      int      // the next chunk index expected
 	bytes     int64
 	chunks    int
-	held      bool // this session holds one budget token
+	job       *budget.Job // this session's budget job, held from start until the session ends
 	lastEmit  time.Time
 	lastState State // the state in the last report, so a state change is never throttled
 	// lastActive is the last start, grant or chunk: Busy's lease clock.
@@ -290,17 +290,18 @@ func (m *Manager) StartJob(dest, jobID string) (string, error) {
 	}()
 	// Takes the token in the background. Cancelling ctx unblocks the wait.
 	go func() {
-		if !m.cfg.Budget.AcquireWait(ctx.Done()) {
+		job, ok := m.cfg.Budget.Acquire(ctx.Done(), "export", "")
+		if !ok {
 			return // the watcher above ends the session
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.state != StateQueued {
 			// Ended while the grant was in flight: the token is ours, give it back.
-			m.cfg.Budget.Release()
+			job.Release()
 			return
 		}
-		s.held = true
+		s.job = job
 		s.state = StateActive
 		s.lastActive = m.cfg.Now()
 		close(s.ready)
@@ -530,10 +531,8 @@ func (s *session) terminateLocked(state State) {
 		s.file = nil
 	}
 	_ = os.Remove(s.path) // already renamed away on a successful finish: ENOENT is fine
-	if s.held {
-		s.held = false
-		s.m.cfg.Budget.Release()
-	}
+	s.job.Release()
+	s.job = nil
 	s.emitLocked(true)
 }
 

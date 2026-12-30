@@ -102,7 +102,7 @@ while it moves through its steps. Imports run in the background, so you can keep
 covers the whole import and only moves forward.
 
 - **Remove** takes a queued import out of line. **Cancel** stops one that is running.
-- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything. The same holds for the command-line modes (\`spectra -import\` and the others).
+- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything.
 - **Settings → Background work → Parallel work** sets how many heavy tasks (imports, asset extraction) run at once. Rule re-runs are light work and run one at a time; only a re-run that rebuilds visibility uses these slots.
 
 If an import fails, the file and the reason appear under **Recent import problems**, at the top of the Library.
@@ -753,7 +753,7 @@ export const settingsSections = [
     title: 'Data and imports',
     blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
-- **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
+- **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while the memory left free, after what the running tasks still need, is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
 - **CS2 data** — shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**, and your CS2 install. **Open CS2 data** opens the CS2 data window, which has the tabs **CS2 data** (the maps Spectra reads, **Maps: N selected**, **Choose folder…** for your install, **Read CS2 data** and the list of each map and step with its progress) and **High-res radars** (the renders). You can close the window when no read runs. Re-run the read after a CS2 update.`,
   },
   {

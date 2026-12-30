@@ -1,8 +1,8 @@
 package main
 
-// The heavy-job marker: a small file in the data folder that names the heavy
-// jobs running now (the map jobs, budget.SetHeavyNotify). It exists while a
-// heavy job runs and is removed when the last one ends, on a normal quit, and
+// The heavy-job marker: a small file in the data folder that names the
+// renders running now (the map jobs, budget.SetHeavyNotify). It exists while a
+// render runs and is removed when the last one ends, on a normal quit, and
 // at the next start it tells the app that the last session ended in the middle
 // of heavy work (out of memory, a crash, a power loss). Only the app uses it:
 // the headless modes return before any of this runs.
@@ -28,7 +28,7 @@ import (
 const heavyMarkerName = "heavy-running.json"
 
 // heavyMarker is the marker's content. PID is the writing process; Jobs are
-// the names of the heavy jobs (map names) running when it was written.
+// the names of the renders (map names) running when it was written.
 type heavyMarker struct {
 	PID  int      `json:"pid"`
 	Jobs []string `json:"jobs"`
@@ -135,7 +135,7 @@ type heavyMarkerKeeper struct {
 	closed  bool       // clear ran: the app is quitting, nothing is written any more
 }
 
-// update writes the marker naming jobs, or removes it when no heavy job runs.
+// update writes the marker naming jobs, or removes it when no render runs.
 func (k *heavyMarkerKeeper) update(jobs []string) {
 	if k == nil {
 		return
@@ -156,7 +156,7 @@ func (k *heavyMarkerKeeper) update(jobs []string) {
 	k.written = true
 }
 
-// clear removes the marker at a normal quit, when heavy jobs may still be
+// clear removes the marker at a normal quit, when renders may still be
 // running: the quit is not a crash. A job that ends or starts after it writes nothing.
 func (k *heavyMarkerKeeper) clear() {
 	if k == nil {

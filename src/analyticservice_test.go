@@ -14,6 +14,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -1658,4 +1659,23 @@ func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
 	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &ok}); err != nil {
 		t.Fatalf("legal CT-only item rejected: %v", err)
 	}
+}
+
+// TestVisibilityRunWaitGivesUpAtShutdown: a visibility run queued behind a held budget token gives its wait up
+// when the machinery stops. It is not computed, and the token it waited for is left to its holder.
+func TestVisibilityRunWaitGivesUpAtShutdown(t *testing.T) {
+	b := budget.New(1)
+	hold, _ := b.Acquire(nil, "test", "")
+	rc := &recomputeRunner{}
+	rc.useBudget(b)
+	ran := make(chan struct{}, 1)
+	rc.spawnJob(1, func(string, any) {}, func() error { ran <- struct{}{}; return nil }, nil, true)
+	time.Sleep(50 * time.Millisecond) // the run is parked behind the token
+	rc.stopBackground()
+	select {
+	case <-ran:
+		t.Fatal("a visibility run computed while its budget token was still held at shutdown")
+	case <-time.After(200 * time.Millisecond):
+	}
+	hold.Release()
 }
