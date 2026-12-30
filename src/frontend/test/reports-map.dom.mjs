@@ -145,7 +145,7 @@ console.log('A. the tab strip lists Overview, Economy, Player Advantage, Positio
 {
   const labels = tabs(r);
   check('the five tabs render in the view order',
-    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'Player Advantage', 'Positioning', 'Reports']),
+    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'Player Advantage', 'Positioning', 'Communication', 'Reports']),
     JSON.stringify(labels));
   check('Reports is the last tab', labels.at(-1) === 'Reports', JSON.stringify(labels));
   check('Overview is the tab shown first',
