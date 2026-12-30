@@ -572,7 +572,7 @@ class UnverifiedIntegrationNote(unittest.TestCase):
         self.assertIsNotNone(decision)
         self.assertNotIn("decision", decision)
         self.assertEqual(decision["systemMessage"],
-                         "Unverified integration: w1; run lint and the full suite on %s, "
+                         "Unverified integration: w1; run make test-auto-fast on %s, "
                          "then set verified=%s" % (sha, sha))
 
     def test_missing_verified_emits_non_blocking_note(self):
@@ -636,7 +636,7 @@ class BoardVerifiedGate(unittest.TestCase):
         r = self.tool("done", "w1")
         self.assertEqual(r.returncode, 1)
         self.assertIn("board: refusing to mark w1 done: no passing gate recorded for its commit "
-                      "(set verified=<sha> after lint and the full suite pass on that commit)",
+                      "(set verified=<sha> after make test-auto-fast passes on that commit)",
                       r.stderr)
         self.assertEqual(self.status("w1"), "running")
 
@@ -684,7 +684,7 @@ class BoardVerifiedGate(unittest.TestCase):
                       "worktree=%s" % self.wt)
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertIn("board: refusing to mark x2 done: no passing gate recorded for its commit "
-                      "(set verified=<sha> after lint and the full suite pass on that commit)",
+                      "(set verified=<sha> after make test-auto-fast passes on that commit)",
                       r.stderr)
         ids = [it["id"] for it in json.loads(self.board.read_text(encoding="utf-8"))]
         self.assertNotIn("x2", ids)

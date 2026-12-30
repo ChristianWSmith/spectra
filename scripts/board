@@ -442,7 +442,7 @@ def refuse_if_unverified(item):
             and (head.startswith(ver.lower()) or ver.lower().startswith(head))):
         return
     die("refusing to mark %s done: no passing gate recorded for its commit "
-        "(set verified=<sha> after lint and the full suite pass on that commit)"
+        "(set verified=<sha> after make test-auto-fast passes on that commit)"
         % item.get("id"), 1)
 
 
