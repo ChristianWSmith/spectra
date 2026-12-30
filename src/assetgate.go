@@ -95,17 +95,6 @@ func detailSuffix(reason string) string {
 	return ": " + reason
 }
 
-// assetsReadyAtStart is assetsReady for the headless paths that run before the
-// store is opened for the app: it opens the store for the one check.
-func assetsReadyAtStart() (bool, []string) {
-	st, err := store.Open(data.DBPath())
-	if err != nil {
-		return false, []string{err.Error()}
-	}
-	defer func() { _ = st.Close() }()
-	return assetsReady(st)
-}
-
 // assetsReady reports whether every CS2-derived asset is complete (see
 // checkAssets). missing lists what is incomplete. The import and CLI gates
 // call it.

@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -87,58 +86,6 @@ const (
 	minWindowHeight = 600
 )
 
-// cliOptions is the parsed command line (see parseCLIArgs).
-type cliOptions struct {
-	importPath string
-	doExtract  bool
-	cs2Dir     string
-	// maps is the -maps list for -extract: the maps this run extracts instead
-	// of the saved selection (comma-separated map names). Empty = saved.
-	maps string
-	// render is the -render list: the maps whose high-res render is drawn this run (comma-separated).
-	render string
-	// detail is the -detail resolution key of -render (empty: the stored setting).
-	detail string
-	// exportData and importData are the -export-data and -import-data archive paths (the CS2 data zip).
-	exportData string
-	importData string
-	// skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag.
-	skipFirstRunPrompt bool
-}
-
-// parseCLIArgs parses the command line (args excludes the program name). It
-// uses its own FlagSet so the flag definitions are testable; ContinueOnError
-// returns the error (flag.ErrHelp for -h) instead of exiting.
-func parseCLIArgs(args []string) (cliOptions, error) {
-	var o cliOptions
-	fs := flag.NewFlagSet("spectra", flag.ContinueOnError)
-	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing; no time limit, Ctrl-C cancels it)")
-	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit; Ctrl-C cancels it before anything is changed")
-	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract, -import and -render (default: the folder saved in Settings, else auto-detect)")
-	fs.StringVar(&o.render, "render", "", "draw the high-res renders of these maps, comma-separated (e.g. de_dust2,de_nuke), print the result, exit; the maps must be read first; Ctrl-C keeps the maps already finished")
-	fs.StringVar(&o.detail, "detail", "", "with -render: the resolution sd, hd, fhd, qhd or uhd4k; default the stored setting (Settings > CS2 data)")
-	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
-	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
-		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
-	fs.StringVar(&o.exportData, "export-data", "", "write the extracted CS2 data (maps, renders, icons, sounds, database rows) to this .zip, print the result, exit")
-	fs.StringVar(&o.importData, "import-data", "", "read extracted CS2 data from this .zip into the data folder (no CS2 install needed), print the result, exit")
-	if err := fs.Parse(args); err != nil {
-		return cliOptions{}, err
-	}
-	if o.detail != "" && o.render == "" {
-		return cliOptions{}, errors.New("-detail goes with -render: the read draws no resolution")
-	}
-	if o.exportData != "" || o.importData != "" {
-		if o.exportData != "" && o.importData != "" {
-			return cliOptions{}, errors.New("-export-data and -import-data cannot be given together")
-		}
-		if o.doExtract || o.render != "" || o.importPath != "" {
-			return cliOptions{}, errors.New("-export-data and -import-data run alone: they cannot be given with -extract, -render or -import")
-		}
-	}
-	return o, nil
-}
-
 // slowApplyEnv is the dev-only switch that delays every Durable apply
 // (write-back plan §7 step 4.6): while testing the shutdown drain, each
 // Durable op holds the writer's batch for this long, which makes the
@@ -187,13 +134,7 @@ func main() {
 	// new version; it never returns from here. It must come before the data-folder lock
 	// and the library, which still belong to the old process.
 	updater.HandleHelperMode()
-	opts, err := parseCLIArgs(os.Args[1:])
-	if errors.Is(err, flag.ErrHelp) {
-		os.Exit(0)
-	}
-	if err != nil {
-		os.Exit(2)
-	}
+	opts := parseCommandLine(os.Args[1:])
 	// Checkout-only guard: a raw dev run from a git checkout must not write
 	// to the personal data root. Runs before any data path is touched.
 	if err := data.GuardDevRun(); err != nil {
@@ -206,9 +147,7 @@ func main() {
 	// shows it in a dialog. A file system that cannot lock starts anyway.
 	if err := datalock.Acquire(data.RootDir()); err != nil {
 		if errors.Is(err, datalock.ErrHeld) {
-			if commandMode(opts) {
-				refuseSecondCommand()
-			}
+			refuseHeldCommand(opts)
 			if err := runHeldWindow(); err != nil {
 				log.Print(err)
 			}
@@ -223,31 +162,8 @@ func main() {
 	writeback.SetSlowApply(devSlowApply())
 	// The store's SPECTRA_TEST_DROP_OPS fault switch is a dev-build switch too.
 	store.SetDropFaultsAllowed(version == "dev")
-	// CLI smoke import: `spectra -import path.dem[.zst]`
-	// runs the full pipeline headlessly, prints the result, and exits —
-	// used by dev smoke tests and useful for batch import scripting.
-	if opts.exportData != "" {
-		runExportData(opts.exportData)
+	if runCommandModes(opts) {
 		return
-	}
-	if opts.importData != "" {
-		runImportData(opts.importData)
-		return
-	}
-	if opts.doExtract {
-		runExtract(opts.cs2Dir, parseMapList(opts.maps))
-		return
-	}
-	if opts.render != "" {
-		runRender(opts.cs2Dir, parseMapList(opts.render), opts.detail)
-		return
-	}
-	if opts.importPath != "" {
-		if ok, _ := assetsReadyAtStart(); !ok {
-			fmt.Println("import: CS2 data missing, reading it first")
-			runExtract(opts.cs2Dir, nil)
-		}
-		os.Exit(runImport(opts.importPath))
 	}
 
 	// Prefs live in a per-app JSON file under the OS config directory.

@@ -355,7 +355,7 @@ same `<repo>/.xdg`). Rules:
   shares that profile.
 
 **Convention: every agent-launched instance that is started without make
-(GUI smoke, `spectra -import`, a binary run by hand) exports per-worktree
+(GUI smoke, a dev binary run by hand) exports per-worktree
 dirs first** (`$REPO` = worktree root; `make run` and `make dev` already do
 this, so only direct binary launches need it):
 
@@ -401,7 +401,8 @@ paths (everything else) — resolve project paths against `src/`.
 
 | Path | Role |
 |---|---|
-| `main.go` | composition root: app + services + window + updater wiring; takes the data-folder lock (`internal/datalock`) first; the command-line modes dispatch from here (`-import` is `cli_import.go`) |
+| `main.go` | composition root: app + services + window + updater wiring; takes the data-folder lock (`internal/datalock`) first; calls the command-line hooks (`parseCommandLine`, `refuseHeldCommand`, `runCommandModes`) |
+| `cli_flags.go`, `cli_extract.go`, `cli_import.go`, `cli_extract_progress.go` | the command-line modes (`-import`, `-extract`, `-render`, `-export-data`, `-import-data`, `-skip-first-run-prompt`). Build tag `!production`: dev builds and `go test` only. `cli_release.go` (tag `production`) is the stub: a release binary takes no flags, ignores its arguments and always opens the window |
 | `appservice.go` | `AppService` — frontend-callable methods (`GetVersion`, `SaveWindowSize`) and the update-check flow |
 | `libraryservice.go` / `matchservice.go` | `LibraryService` / `MatchService` — the M1 frontend API surface (import/list/jobs/inspectors; match/scoreboard/rounds/events/chat) over `internal/store` |
 | `metricservice.go` | `MetricsService` — metric definitions, the save gate forwarder, metric runs and the metric state reads (`metriccompute.go` owns `GetMetricComputeState` / `GetMetricStatesBatch` / the run registry; nothing computes ahead of a read) |
@@ -1334,6 +1335,10 @@ window is untouched. A file system that cannot lock starts anyway and logs it.
 Scratch XDG folders are independent. The lock is taken in `main`, not in
 `store.Open`, so store tests that open temp folders are unaffected.
 
+The command-line modes exist in non-production builds only (`//go:build !production`);
+a release build (`-tags production`) has none of them, and the Settings data
+export and import are the way users move data. The text below describes the dev modes.
+
 `-import` (`cli_import.go`) uses `newImporter` (`importsetup.go`), the constructor
 the app builds its importer with, and `headlessBudget` (`budgetsetup.go`) for
 `-extract`, `-render` and `-import`: the saved parallel-work, memory headroom and
@@ -1356,7 +1361,7 @@ first when it is missing, through `runExtract`, so the same cancel applies there
 ### CS2 data archive (export and import)
 
 `exportCS2Data` and `importCS2Data` (`cs2data_transfer.go`) are the one path for moving extracted data
-between machines (`MapPackService.ExportCS2Data` / `ImportCS2Data`, and the CLI `-export-data` /
+between machines (`MapPackService.ExportCS2Data` / `ImportCS2Data`, and in dev builds the CLI `-export-data` /
 `-import-data`). The archive format lives in `internal/cs2data`: `manifest.json` first (format, archive
 version, extractor version, app version, maps, per-file size and SHA-256), then the data files and
 `database.json` (the rows a read writes: map packs with the game's extracted zones, weapons, prices,
@@ -1507,7 +1512,7 @@ Canonical homes (extend these, don't fork them):
 - **Which picture the app shows** is one function, `serveMapTile` through `mapTileIsRender` (`main.go`, `maprender.go`): the setting `high_res_radar` (`MapPackService.HighResRadar`, `prefsHighResRadarKey`, unset is on) and a render folder present for the map give the render root; otherwise the map's pack. The request decides for the whole request, so one tile is never mixed from both. The URLs do not change. `RenderUpp` reads a render's resolution (`ExtractedMaps` lists it per map, `TileDetailNote` names a render finer than the export). The resolution of the next render is `map_tile_detail` (`prefsMapTileDetailKey`, `MapPackService.TileDetail`/`SetTileDetail`): sd, hd, fhd, qhd or uhd4k; unset, unknown and the old `radar` read as fhd. Changing either setting deletes nothing and starts no work.
 - **The page's radar reader** (`frontend/src/lib/components/radartiles.js`, used by the replay, the heatmaps, the zones and the zone set editor through `radarsurface.js`). A floor's level is assembled once, off screen, from its 512 px tiles into one canvas cropped to the used tiles plus a 4 px transparent border; each view draws it with ONE `drawImage` at the exact fractional place of its camera, so nothing is rounded per tile (the map and the entities share one camera). A level shows only when complete; until then the best complete level is drawn, and an export frame draws only the level it waited for (`exactTilesReady`; a failed level makes it draw the next coarser one, reported). The level per view has a hysteresis band (`HYSTERESIS`, 0.08 log2, about 5.6 % zoom) so a wobble never flips it. Assembled canvases and direct tiles are an LRU capped by bytes (`DEFAULT_CACHE_BYTES`, 512 MB; pinned ones are never evicted, a freed canvas has width 0); the two coarsest levels are kept, the coarsest first, the finer neighbour of a drawn level in idle time. A tile load that does not answer in 20 s counts as failed; an invalidated set stops its assembly. **Direct levels:** a level that cannot be merged is drawn tile by tile instead: when its crop exceeds the cache cap by itself, when a canvas of its size does not read back an opaque pixel at its far corner (`canvasUsable`: probed once per size on a separate canvas, so the drawing canvas is never read back; the answer is kept for the page), or when making or drawing its canvas throws. The decision is per set and level, with one `console.warn`. A direct level keeps only its visible tiles (same queue, retries and invalidation), each an LRU record in the same byte cap, drawn at exact fractional places with 1 px strips of the right and bottom edge over the neighbour (no seams); the coarser merged level is drawn under them while they load; a tile that failed for good keeps the coarser level there; an export waits for the visible tiles and that coarser level. The dev flag `exp=tiledirect` (with `probe=1`) forces the finest levels direct, for a look at the direct path. Node tests: `src/lib/radartiles.test.js`.
 - **Weights and memory.** A read's radar tiles weigh `radarTileWeight` (40 units of the map's part). A render's weight is its planning (`tilePlanWeight`, 45 s whatever the resolution) plus its drawing (`TileWeights`: 68 s at uhd4k, scaled by (0.70/upp)^2). `LowMemoryWarning` (`MemoryShort`) asks about a render only: a read never asks. It uses the same allowance as the start rule.
-- **Developer render.** `spectra -render de_dust2,de_nuke -detail fhd` (`runRender`, `cli_extract.go`) runs the same `runMapRenders(ctx, ...)` (so the same GC setting and render root) for maps the read has already made; Ctrl-C cancels it (`mappack.WithContext`), keeping the finished maps; with no `-cs2` it uses the folder saved in Settings, else auto-detect. It refuses an unknown map or resolution before anything is drawn. `-detail` without `-render` is refused (`parseCLIArgs`).
+- **Developer render** (dev builds only, `!production`). `spectra -render de_dust2,de_nuke -detail fhd` (`runRender`, `cli_extract.go`) runs the same `runMapRenders(ctx, ...)` (so the same GC setting and render root) for maps the read has already made; Ctrl-C cancels it (`mappack.WithContext`), keeping the finished maps; with no `-cs2` it uses the folder saved in Settings, else auto-detect. It refuses an unknown map or resolution before anything is drawn. `-detail` without `-render` is refused (`parseCLIArgs`, `cli_flags.go`).
 - **A read and a render set GC percent 20** (`tuneExtractionGC`, `src/extractgc.go`): the default heap grows to about twice what is alive. It restores the previous value on every path and keeps a lower user GOGC.
 - **Library queue lifecycle:** `Enqueue` merges a path with a non-terminal
   job into that job (`store.FindPendingJobByPath`), `Reprocess`

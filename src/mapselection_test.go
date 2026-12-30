@@ -115,16 +115,6 @@ func TestTurnedOnMapWithoutPoolIsSelected(t *testing.T) {
 	}
 }
 
-// TestParseMapList pins the -maps flag: comma-separated, blanks dropped.
-func TestParseMapList(t *testing.T) {
-	if got := parseMapList(" de_dust2, de_nuke ,,"); !reflect.DeepEqual(got, []string{"de_dust2", "de_nuke"}) {
-		t.Errorf("parseMapList = %v", got)
-	}
-	if got := parseMapList(""); got != nil {
-		t.Errorf("empty list = %v, want nil (the saved selection)", got)
-	}
-}
-
 // TestLibraryMapNamesReadsTheLibrary checks the names the probe treats as known
 // come from the matches already in the library: the workshop prefix is dropped
 // and each name appears once, sorted.

@@ -102,7 +102,7 @@ while it moves through its steps. Imports run in the background, so you can keep
 covers the whole import and only moves forward.
 
 - **Remove** takes a queued import out of line. **Cancel** stops one that is running.
-- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything. The same holds for the command-line modes (\`spectra -import\` and the others).
+- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything.
 - **Settings → Background work → Parallel work** sets how many heavy tasks (imports, asset extraction) run at once. Rule re-runs are light work and run one at a time; only a re-run that rebuilds visibility uses these slots.
 
 If an import fails, the file and the reason appear under **Recent import problems**, at the top of the Library.
