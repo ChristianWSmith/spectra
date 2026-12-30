@@ -425,7 +425,7 @@ func applySaveUserZoneSet(tx *sql.Tx, p *saveUserZoneSetPayload) error {
 	now := time.Now()
 	if set.ID == 0 {
 		res, err := tx.Exec(`INSERT INTO zone_sets (id, name, map, origin, plugin_id, created_at, updated_at)
-			VALUES (?, ?, ?, 'user', '', ?, ?)`, idArg(p.NewID), set.Name, set.Map, now, now)
+			VALUES (?, ?, ?, 'user', '', ?, ?)`, p.NewID, set.Name, set.Map, now, now)
 		if err != nil {
 			return fmt.Errorf("couldn't save the zone set: %w", err)
 		}
@@ -671,33 +671,6 @@ func (s *Store) DeleteZoneSet(id int64) error {
 	})
 }
 
-// upsertExtractedZoneSetPayload is the extracted-set write's op payload:
-// the map's zones, the id the allocator reserved for a create (plan 4.5
-// item 2 — a re-extraction that finds the set already there skips it),
-// and — filled by the apply — the set id it wrote. The live write is the
-// extraction's (applyExtraction inside ApplyExtraction); this payload and
-// its apply travel only through the journal now, so a record an older
-// build appended still replays (kinds.go).
-type upsertExtractedZoneSetPayload struct {
-	MapName string
-	Zones   []models.Zone
-	NewID   int64
-	ID      int64
-}
-
-// applyUpsertExtractedZoneSet runs the extracted-set write through the
-// op's own transaction. The live write is the extraction's
-// (upsertExtractedZoneSetTx inside applyExtraction); only the journal's
-// replay reaches this apply now.
-func applyUpsertExtractedZoneSet(tx *sql.Tx, p *upsertExtractedZoneSetPayload) error {
-	id, err := upsertExtractedZoneSetTx(tx, p.MapName, p.Zones, p.NewID)
-	if err != nil {
-		return err
-	}
-	p.ID = id
-	return nil
-}
-
 // upsertExtractedZoneSetTx is the extracted-set write's transactional
 // body: applyExtraction runs it inside the extraction batch's
 // transaction, beside the map's pack row. The map keeps ONE extracted
@@ -705,9 +678,7 @@ func applyUpsertExtractedZoneSet(tx *sql.Tx, p *upsertExtractedZoneSetPayload) e
 // in one transaction. The set is named for its map (the bare map id,
 // "de_mirage": the origin chip already says it was extracted); when a user
 // or plugin set already holds that name, the first free "<map> N" (N from
-// 2) is used, so the name is deterministic for a given database. An
-// existing extracted set is renamed to its map's name on the next
-// extraction (its name follows the rule above, not its old label).
+// 2) is used, so the name is deterministic for a given database.
 // Returns the set id. The map's name is checked by the caller (the pack
 // write's official-map gate runs first). The practically unreachable
 // name-exhaustion of freeExtractedName (999 sets already holding
@@ -729,7 +700,7 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone, n
 			return 0, err
 		}
 		res, err := tx.Exec(`INSERT INTO zone_sets (id, name, map, origin, plugin_id, created_at, updated_at)
-			VALUES (?, ?, ?, 'extracted', '', ?, ?)`, idArg(newID), name, mapName, now, now)
+			VALUES (?, ?, ?, 'extracted', '', ?, ?)`, newID, name, mapName, now, now)
 		if err != nil {
 			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 		}
@@ -737,12 +708,7 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone, n
 	case err != nil:
 		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 	default:
-		// Sets written before the rule kept "<map> (extracted)": the name follows the rule now.
-		name, err := freeExtractedName(tx, mapName, id)
-		if err != nil {
-			return 0, err
-		}
-		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, updated_at = ? WHERE id = ?`, name, now, id); err != nil {
+		if _, err := tx.Exec(`UPDATE zone_sets SET updated_at = ? WHERE id = ?`, now, id); err != nil {
 			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 		}
 	}

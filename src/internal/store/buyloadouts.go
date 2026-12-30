@@ -17,8 +17,8 @@ import (
 // equipment_prices holds the extracted game prices they are valued
 // against. Neither the derived per-player values nor the derived team
 // thresholds are ever stored: every read re-derives them from these two
-// rows, so an extraction that changes a price shifts the thresholds with
-// no migration (a price change moves the published fingerprints below → the affected
+// rows, so an extraction that changes a price shifts the thresholds (a
+// price change moves the published fingerprints below → the affected
 // matches go behind → RecomputeAll re-analyzes under the new prices).
 
 // loadoutCols is the buy_loadouts row WITHOUT id (the INSERT names id
@@ -153,69 +153,6 @@ func decodeLoadouts(ft, fc, xt, xc string, scanErr error) (models.BuyLoadouts, e
 	}
 	return l, nil
 }
-
-// setEquipmentPricesPayload is the price write's op payload: the
-// delivered prices. The live write is the extraction's (applyExtraction
-// inside ApplyExtraction); this payload and its apply travel only
-// through the journal now, so a record an older build appended still
-// replays (kinds.go). The apply re-reads the stored ones through its own
-// transaction — the "it differs" decision is the read-modify-write half
-// of this write, so it belongs to the transaction that performs it (a
-// price write landing in between can no longer be undone by a comparison
-// made before it).
-// delivered prices. The apply re-reads the stored ones through its own
-// transaction — the "it differs" decision is the read-modify-write half
-// of this write, so it belongs to the transaction that performs it (a
-// price write landing in between can no longer be undone by a comparison
-// made before it).
-type setEquipmentPricesPayload struct {
-	Prices  map[string]int
-	changed bool
-}
-
-// applySetEquipmentPrices replaces the extracted price table when it
-// DIFFERS from the stored one (p.changed = false when it is already
-// current; an empty input never reaches here — an empty set is never a
-// wipe, so a failed extraction must not erase the prices).
-//
-// A changed price set is a rule-input change: the four team thresholds are
-// DERIVED from these prices, so the apply marks the round-classification
-// tables affected in the SAME transaction (round_classifications +
-// round_side_classes, their metrics pushed behind) — exactly what a loadout
-// save does. The marking happens inside that transaction
-// (markRuleInputsChangedTx), never from state read before it, so a rule
-// save landing in between cannot be undone. Every analyzed match then
-// reads behind → RecomputeAll re-classifies under the current prices,
-// which is how a game price change reaches stored round classes without a
-// migration.
-func applySetEquipmentPrices(tx *sql.Tx, p *setEquipmentPricesPayload) error {
-	old, err := equipmentPricesOf(tx)
-	if err != nil {
-		return err
-	}
-	if samePrices(old, p.Prices) {
-		return nil
-	}
-	// The sides are read inside this transaction (the write path is one
-	// transaction), so they are the sides that go with these prices.
-	sides, err := equipmentSidesOf(tx)
-	if err != nil {
-		return err
-	}
-	if err := writePricesTx(tx, p.Prices, sides); err != nil {
-		return err
-	}
-	if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
-		return err
-	}
-	p.changed = true
-	return nil
-}
-
-// equipmentPriceWrites is the price write's table set: the price rows,
-// the config row the rule-input marking seeds, and the metrics that
-// marking bumps.
-var equipmentPriceWrites = append([]string{"equipment_prices", "analysis_config"}, metricBumpTables...)
 
 // priceRuleTables are the derived tables a changed price set makes stale: the round classes
 // (the four team thresholds are derived from the prices).

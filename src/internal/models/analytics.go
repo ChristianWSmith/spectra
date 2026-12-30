@@ -88,8 +88,7 @@ type AnalysisConfig struct {
 // RoundInfo is one round's summary for the analytics pass (read from the
 // rounds table). Number is the dense counted-round index: the extractor
 // discards knife/warmup rounds at ingest, so every stored round is
-// counted play (analytics.CountedRounds is a documented identity over
-// this set).
+// counted play.
 type RoundInfo struct {
 	Number        int    `json:"number"`
 	Winner        string `json:"winner"` // "ct" | "t" | ""

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"strings"
 	"testing"
 )
 
@@ -64,59 +62,5 @@ func TestCopyOnImportPrefKey(t *testing.T) {
 func TestParallelWorkPrefKey(t *testing.T) {
 	if prefsParallelWorkKey != "parallel_work" {
 		t.Errorf("parallel-work key = %q, want %q", prefsParallelWorkKey, "parallel_work")
-	}
-}
-
-// Removal pin for the retired import-scoped concurrency setting: the
-// machine-level "parallel work" knob subsumed it (ONE budget governs
-// every heavy task — imports, rules re-runs, asset extraction), so the
-// old key is orphaned and never read (pre-release no-migration policy).
-// If this fails, someone is reintroducing a second, import-only knob —
-// don't; there is exactly ONE budget and ONE setting for it.
-func TestRetiredImportConcurrencyPrefGone(t *testing.T) {
-	src, err := os.ReadFile("prefs.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, retired := range []string{"import_concurrency", "prefsImportConcurrencyKey", "maxConcurrentImports", "importConcurrencyPref"} {
-		if strings.Contains(string(src), retired) {
-			t.Errorf("prefs.go mentions %q — the import-scoped concurrency setting is retired; parallel_work is the one knob", retired)
-		}
-	}
-}
-
-// Removal pin for the retired knife/warmup display pref: the extractor
-// discards knife/warmup/post-match rounds at ingest, so every stored
-// round is a counted round and a visibility toggle has nothing to filter
-// (a stale kvstore value is orphaned and ignored — no migration, per the
-// pre-release policy). If this fails, someone is reintroducing the
-// setting — don't; the rows it hid are never stored.
-func TestRetiredKnifeWarmupRoundsPrefGone(t *testing.T) {
-	src, err := os.ReadFile("prefs.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, retired := range []string{"show_knife_warmup_rounds", "prefsShowKnifeWarmupRoundsKey"} {
-		if strings.Contains(string(src), retired) {
-			t.Errorf("prefs.go mentions %q — the knife/warmup display pref is retired; its rows are discarded at ingest", retired)
-		}
-	}
-}
-
-// Removal pin for the retired prompt-suppression pref: the launch prompt
-// gate is recomputed on EVERY launch (it re-opens while an asset is
-// missing or an extracted pack is stale — "Not now" is session-only), so
-// there is deliberately no durable declined/done state to store. If this
-// fails, someone is reintroducing a suppression pref — don't; change the
-// gate instead.
-func TestRetiredPromptSuppressionPrefGone(t *testing.T) {
-	src, err := os.ReadFile("prefs.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, retired := range []string{"mappack_prompt_state", "prefsMapPackPromptKey"} {
-		if strings.Contains(string(src), retired) {
-			t.Errorf("prefs.go mentions %q — the prompt gate is recomputed every launch; nothing about it may be persisted", retired)
-		}
 	}
 }

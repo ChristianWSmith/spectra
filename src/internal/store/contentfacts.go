@@ -13,7 +13,8 @@ import (
 // is also a thrown grenade is a grenade, not a gun (models.EvaluateContent
 // excludes the knife and the rest). Only counted rounds count: warmup and
 // knife rounds are never stored (extract discards them), and the round >= 1
-// and post_match = 0 guards keep legacy negative rows and post-match play out.
+// guard keeps events outside any round (round 0) and post_match = 0 keeps
+// post-match play out.
 func (s *Store) ContentFacts(matchID int64) (models.ContentFacts, error) {
 	var f models.ContentFacts
 	if err := s.queryRow(`SELECT map FROM matches WHERE id = ?`, matchID).Scan(&f.Map); err != nil {

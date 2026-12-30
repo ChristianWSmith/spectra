@@ -51,7 +51,7 @@ type createMatchRowPayload struct {
 func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 	res, err := tx.Exec(
 		`INSERT INTO matches (id, path, sha256, size, status, imported_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		idArg(p.ID), scrub(p.Path), scrub(p.SHA), p.Size, models.StatusQueued, time.Now(),
+		p.ID, scrub(p.Path), scrub(p.SHA), p.Size, models.StatusQueued, time.Now(),
 	)
 	if err != nil {
 		// A row with this sha already exists: an EXPECTED answer, not an
@@ -69,9 +69,8 @@ func applyCreateMatchRow(tx *sql.Tx, p *createMatchRowPayload) error {
 		}
 		return fmt.Errorf("couldn't create the match: %w", err)
 	}
-	// The row's own id: the allocator's when the payload carries one, and
-	// SQLite's own for a replayed record written before ids moved into the
-	// app — either way the mark must name the row that now exists.
+	// The row's own id is the one the allocator reserved at enqueue; the
+	// mark must name the row that now exists.
 	id, err := res.LastInsertId()
 	if err != nil {
 		return fmt.Errorf("couldn't create the match: %w", err)
@@ -368,7 +367,7 @@ func applyCreateJob(tx *sql.Tx, p *createJobPayload) error {
 	_, err := tx.Exec(
 		`INSERT INTO jobs (id, kind, path, status, stage, progress, error, created_at, match_id)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		idArg(p.ID), scrub(p.Kind), scrub(p.Path), models.JobQueued, models.StageQueued, 0.0, "", time.Now(), int64(0),
+		p.ID, scrub(p.Kind), scrub(p.Path), models.JobQueued, models.StageQueued, 0.0, "", time.Now(), int64(0),
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't create the job: %w", err)

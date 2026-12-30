@@ -48,12 +48,11 @@ const (
 // attribution uses the per-round sides — sides carries the extractor's
 // exact samples; a round without them yields no kill tag rows).
 func KillTags(events []models.Event, rounds []RoundInfo, players []PlayerRef, sides map[int]map[string]string, answered map[DeathKey]bool) []KillTag {
-	real := CountedRounds(rounds)
-	if len(real) == 0 {
+	if len(rounds) == 0 {
 		return nil
 	}
 	realSet := map[int]bool{}
-	for _, r := range real {
+	for _, r := range rounds {
 		realSet[r.Number] = true
 	}
 	byRound := map[int][]models.Event{}
@@ -79,7 +78,7 @@ func KillTags(events []models.Event, rounds []RoundInfo, players []PlayerRef, si
 		})
 	}
 
-	for _, r := range real {
+	for _, r := range rounds {
 		teamR := resolveRoundSides(sides, r.Number)
 		roundEvents := byRound[r.Number]
 		firstKillDone := false

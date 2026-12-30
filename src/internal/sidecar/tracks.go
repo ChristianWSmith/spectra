@@ -21,11 +21,11 @@ import (
 // Why a sidecar file and not rows: the tracks are derived replay
 // geometry, they only ever serve the replay's draw path, and keeping them
 // out of SQLite leaves the schema (and the utility_events.trajectory_ref
-// hook) untouched. A match whose parse predates the stream — or that has
-// no grenade flights at all — simply has no file: readers fail soft with
+// hook) untouched. A match with no grenade flights at all simply has no
+// file: readers fail soft with
 // ErrNoTracks and the replay draws the straight chord between the stored
 // endpoints it already has (pre-release policy: absence is ordinary
-// runtime behavior, never a version branch).
+// runtime behavior).
 //
 // Wire format (one JSON document, written at Writer.Close):
 //
@@ -40,8 +40,7 @@ import (
 const TracksName = "tracks.json"
 
 // ErrNoTracks is ReadTracks' absence answer: the match directory has no
-// tracks.json (a parse before the stream existed, or one with nothing to
-// write). Absence is not corruption — callers fail soft.
+// tracks.json (a parse with nothing to write). Absence is not corruption — callers fail soft.
 var ErrNoTracks = errors.New("no recorded grenade flight paths for this match")
 
 // wireTrack / wireTracks describe tracks.json (see the file header).
@@ -122,7 +121,7 @@ func quantTrack(v float32) float64 {
 // ReadTracks reads a match's tracks.json as the raw JSON document the
 // replay consumes (the wire format in the file header — no layer
 // re-encodes it). ErrNoTracks is absence, not failure: a match directory
-// without the file (a parse before the stream existed) answers it, and
+// without the file (a parse with no grenade flights) answers it, and
 // the caller fails soft.
 func ReadTracks(dir string) (json.RawMessage, error) {
 	if err := checkDirFormat(dir); err != nil {

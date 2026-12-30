@@ -184,7 +184,7 @@ func replacePluginZoneSetsTx(tx *sql.Tx, pluginID string, valid []models.ZoneSet
 			continue
 		}
 		res, err := tx.Exec(`INSERT INTO zone_sets (id, name, map, origin, plugin_id, created_at, updated_at)
-			VALUES (?, ?, ?, 'plugin', ?, ?, ?)`, idArgAt(ids, i), scrub(v.Name), v.Map, scrub(pluginID), now, now)
+			VALUES (?, ?, ?, 'plugin', ?, ?, ?)`, ids[i], scrub(v.Name), v.Map, scrub(pluginID), now, now)
 		if err != nil {
 			if isUniqueErr(err) {
 				return fmt.Errorf("a zone set named %q already exists", v.Name)

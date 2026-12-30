@@ -84,10 +84,8 @@ func init() {
 	registerKind("save-user-zone-set", 1, zoneSetOpWrites, applySaveUserZoneSet)
 	registerKind("restore-extracted-zone-set", 1, zoneSetOpWrites, applyRestoreExtractedZoneSet)
 	registerKind("delete-zone-set", 1, zoneSetOpWrites, applyDeleteZoneSet)
-	registerKind("upsert-extracted-zone-set", 1, zoneSetOpWrites, applyUpsertExtractedZoneSet)
 	registerKind("set-active-zone-set", 1, zoneSetOpWrites, applySetActiveZoneSet)
 	registerKind("clear-active-zone-set", 1, zoneSetOpWrites, applyClearActiveZoneSet)
-	registerKind("set-equipment-prices", 1, equipmentPriceWrites, applySetEquipmentPrices)
 	registerKind("save-builtin-override", 1, []string{"builtin_overrides"}, applySaveBuiltinOverride)
 	registerKind("delete-builtin-override", 1, []string{"builtin_overrides"}, applyDeleteBuiltinOverride)
 
@@ -104,9 +102,6 @@ func init() {
 	registerSlotKind("metric.delete", 1, metricDeleteWrites,
 		func() metricDeleteOp { return metricDeleteOp{out: &metricDeleteResult{}} },
 		applyMetricDelete)
-	registerSlotKind("metrics.ensure-table", 1, []string{"metrics"},
-		func() metricsEnsureOp { return metricsEnsureOp{out: &metricsEnsureResult{}} },
-		applyEnsureMetricsTable)
 	registerSlotKind("plugin.upsert", 1, []string{"plugins"},
 		func() pluginUpsertOp { return pluginUpsertOp{out: &pluginUpsertResult{}} },
 		applyPluginUpsert)

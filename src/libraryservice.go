@@ -182,9 +182,7 @@ type MemoryHeadroom struct {
 // now — the pref is how it is persisted, and startup applies it through
 // wireHeadroom); a service built without a budget (the pref-only tests)
 // reads the stored pref instead. Stored values are whole MiB (the
-// setter writes mb<<20, and the pre-MB clamp only ever wrote whole
-// GiB), so the byte shift is exact — an old whole-GiB value converts
-// losslessly, no migration. This is the display half; the live gate
+// setter writes mb<<20), so the byte shift is exact. This is the display half; the live gate
 // follows SetMemoryHeadroom.
 func (s *LibraryService) GetMemoryHeadroom() MemoryHeadroom {
 	b := memoryHeadroomPref(s.kvs)

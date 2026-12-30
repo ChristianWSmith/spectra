@@ -20,10 +20,9 @@ const (
 
 	// prefsMapPackCS2PathKey holds a manually chosen CS2 folder (empty =
 	// auto-detect through Steam). Written through
-	// MapPackService.SetCS2Dir — the prompt-state pref that used to sit
-	// beside it is GONE on purpose: the launch prompt is computed fresh
-	// every launch (it re-opens while an asset is missing or an extracted
-	// pack is stale), so there is nothing to persist but the folder.
+	// MapPackService.SetCS2Dir. Nothing else is persisted for the launch
+	// prompt: it is computed fresh every launch (it re-opens while an asset
+	// is missing or an extracted pack is stale).
 	prefsMapPackCS2PathKey = "mappack_cs2_path"
 
 	// prefsMapsOnKey and prefsMapsOffKey hold the user's map deltas: the maps
@@ -42,13 +41,6 @@ const (
 	// prefsHighResRadarKey is the setting "use high-res radar when available": when on (the default,
 	// unset is on) the app shows a map's render where one is complete, else the game's radar.
 	prefsHighResRadarKey = "high_res_radar"
-
-	// The knife/warmup display pref (show knife + warmup rounds in the
-	// round lists) is RETIRED: the extractor discards knife/warmup
-	// rounds at ingest, so every stored round is a counted round and
-	// there is nothing left to filter (a stale value in a user's
-	// kvstore is orphaned and ignored — pinned gone by
-	// TestRetiredKnifeWarmupRoundsPrefGone).
 
 	// prefsDemoDirsKey holds the "import dirs" folder list the
 	// Library scans (absolute paths, normalized by library.NormalizeDirs).
@@ -76,9 +68,7 @@ const (
 	// live budget), read at startup to size the budget (main) and on
 	// every setting read — surfaced by GetParallelWork; the frontend
 	// never touches the raw key. It subsumed the import-scoped
-	// concurrency setting (retired with it — that stored value is
-	// orphaned and never read, per the pre-release no-migration
-	// policy), so there is exactly ONE concurrency knob now.
+	// concurrency setting, so there is exactly ONE concurrency knob.
 	prefsParallelWorkKey = "parallel_work"
 
 	// prefsMemoryHeadroomKey is the machine-level "memory headroom"

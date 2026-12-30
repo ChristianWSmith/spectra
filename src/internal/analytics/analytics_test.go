@@ -18,7 +18,7 @@ func pf(v float64) *float64 { return &v }
 // extractor stamps them from the freeze-end samples).
 func exactSides(rounds []RoundInfo, players []PlayerRef) map[int]map[string]string {
 	out := map[int]map[string]string{}
-	for _, r := range CountedRounds(rounds) {
+	for _, r := range rounds {
 		m := make(map[string]string, len(players))
 		for _, p := range players {
 			m[p.SteamID] = p.Side

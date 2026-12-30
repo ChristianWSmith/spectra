@@ -658,7 +658,7 @@ func applyAppendQueryHistory(tx *sql.Tx, p *appendQueryHistoryPayload) error {
 	e := p.E
 	if _, err := tx.Exec(
 		`INSERT INTO query_history (id, `+queryHistoryCols+`) VALUES (?, ?, ?, ?, ?, ?)`,
-		idArg(p.NewID),
+		p.NewID,
 		scrub(e.SQL), e.MS, e.Rows, b2i(e.OK), e.RanAt,
 	); err != nil {
 		return fmt.Errorf("couldn't save the query history: %w", err)
@@ -961,7 +961,7 @@ type saveQueryPayload struct {
 func applySaveQuery(tx *sql.Tx, p *saveQueryPayload) error {
 	if _, err := tx.Exec(
 		`INSERT INTO saved_queries (id, `+savedQueryCols+`) VALUES (?, ?, ?, ?, ?)`,
-		idArg(p.NewID),
+		p.NewID,
 		scrub(p.Name), scrub(p.Description), scrub(p.Query), time.Now(),
 	); err != nil {
 		if isUniqueErr(err) {

@@ -15,7 +15,7 @@ import "sort"
 // values are never stored: the one authoritative representation is the item
 // lists, re-valued against the CURRENT extracted prices (equipment_prices,
 // written by the CS2 extractor from the game's own m_nPrice keys) on every
-// read. A price change therefore shifts every threshold with no migration.
+// read. A price change therefore shifts every threshold.
 
 // LoadoutItem is one item in a loadout definition: the canonical equipment
 // id (the icon-manifest / demoinfocs equipment name — "AK-47",

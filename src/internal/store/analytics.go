@@ -934,14 +934,11 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
 // particular is a STORED value (the LossBonus derivation's rows), not a
 // read-time reconstruction. Every stored round is counted play — the
 // extractor discards knife/warmup rounds at ingest (extract.agg.roundStart),
-// so the counted-rounds predicate that used to sit in this query's WHERE
-// (`warmup = 0 AND pregame = 0`) is dead and went away with the columns
-// (the Go twin is analytics.CountedRounds, now a documented identity).
+// so this query carries no counted-rounds predicate.
 //
 // READ CONTRACT (AGENTS.md "Analysis-rule derived values"): the per-side
 // ClassCT/ClassT/ClassWhy* fields are the STORED round_side_classes rows,
-// fetched verbatim — a match with no stored rows (never analyzed, or
-// analyzed before this table existed) reads ""/"" for both sides, which
+// fetched verbatim — a match with no stored rows (never analyzed) reads ""/"" for both sides, which
 // the UI renders as its honest "unknown" chip; this function never
 // re-classifies (the retired read-time fill lived in analytics.EconomyRows
 // and survives only as the reference oracle in internal/analytics' eco
@@ -1151,7 +1148,7 @@ func (s *Store) GetRoundInfos(matchID int64) ([]models.RoundInfo, error) {
 // classification input: how many players on a side reached the per-player
 // full-buy threshold). A round or side with no rows is absent — the
 // caller then counts zero qualifying players there and never invents a
-// value (a match imported before the table existed simply has no rows).
+// value (a match with no freeze-end samples simply has no rows).
 func (s *Store) GetRoundFreezeEquip(matchID int64) (map[int]map[string][]int, error) {
 	rows, err := s.query(
 		`SELECT round, side, equip FROM round_player_freeze_equip

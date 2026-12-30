@@ -520,7 +520,7 @@ func runCrashScenario(t *testing.T, scenario, point string) {
 	journalCount := make(map[string]int, len(manifest))
 	for _, r := range crashRecs {
 		if !targetKinds[r.Kind] {
-			continue // repair-jobs / repair-matches / metrics.ensure-table: infrastructure
+			continue // repair-jobs / repair-matches: infrastructure
 		}
 		journalCount[r.Kind+"\x00"+crashPayloadKey(t, r)]++
 	}

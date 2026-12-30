@@ -466,9 +466,8 @@ func scoreboardSections(m *metricSet, blocks []matchBlock, rep *MatchReport) []S
 // roundKillCells is the Rounds table's Kills column: the stored
 // round_counted_kills value of every COUNTED round of this match — the CREDITED
 // kill count, read through the metric's own unit (one read per round, the same
-// unit the tab reads), keyed by round number. A legacy pre-match row (number <
-// 1) has no unit and is not read, and a round with no fresh row is absent: both
-// keep the honest dash, never a fabricated 0 (Q8), and a stored 0 stays 0.
+// unit the tab reads), keyed by round number. A round with no fresh row is
+// absent and keeps the honest dash, never a fabricated 0 (Q8), and a stored 0 stays 0.
 // A catalog without the definition leaves every cell at the dash (the same
 // honest-empty contract reportMetricSeeds gives a missing seed).
 func roundKillCells(st *store.Store, matchID int64, rounds []models.RoundRow) (map[int64]string, error) {
@@ -481,9 +480,6 @@ func roundKillCells(st *store.Store, matchID int64, rounds []models.RoundRow) (m
 	}
 	out := make(map[int64]string, len(rounds))
 	for _, r := range rounds {
-		if r.Number < 1 {
-			continue // a round that never played has no metric unit
-		}
 		values, err := st.GetMetricValuesForRound(matchID, int64(r.Number), []int64{def.ID})
 		if err != nil {
 			return nil, fmt.Errorf("couldn't load the kill count of round %d: %w", r.Number, err)

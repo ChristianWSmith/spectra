@@ -158,14 +158,13 @@ type Meta struct {
 	// m_iCompTeammateColor of each slot-table player (CS2.md "Player
 	// scoreboard/radar colors": 0 blue, 1 green, 2 yellow, 3 orange,
 	// 4 purple, -1 none/GOTV), delivered by extract's RosterSink at the
-	// end of the parse. Absent (nil) in sidecars written before the
-	// field or in parses that carried no roster — consumers report "no
+	// end of the parse. Absent (nil) when the parse carried no roster — consumers report "no
 	// color" for a missing or short entry, never a guessed one.
 	PlayerColors []int `json:"playerColors,omitempty"`
 
 	// DurationTicks is the match timeline length in ticks (the replay and
-	// voice clock). Written at extraction (MatchFacts); absent (0) in a
-	// sidecar written before the field.
+	// voice clock). Written at extraction (MatchFacts); 0 when the parse
+	// recorded no duration.
 	DurationTicks int `json:"durationTicks,omitempty"`
 
 	// Map is the match's map name as the extract recorded it (MatchFacts).
@@ -181,33 +180,30 @@ type Meta struct {
 
 	// Roster is every participant of the match (MatchFacts), in extract
 	// order: identity, final side and the bot flag. It is the replay's
-	// roster and the source of its names. Absent in a sidecar written
-	// before the facts were carried: readers treat that as no replay
-	// sidecar (re-import), never as an empty roster.
+	// roster and the source of its names. Absent when the parse carried no
+	// roster: readers treat that as no replay data, never as an empty roster.
 	Roster []RosterEntry `json:"roster,omitempty"`
 
 	// Rounds are the match's round rows in round-number order (MatchFacts):
 	// the replay's round ribbon, counted-round gate and playhead round. Kill
-	// counts are not here (they are analysis output; see RoundFact). Absent in
-	// a sidecar written before the facts were carried: readers treat that as
-	// no replay sidecar (re-import).
+	// counts are not here (they are analysis output; see RoundFact). Absent
+	// when the parse carried no rounds: readers treat that as no replay data.
 	Rounds []RoundFact `json:"rounds,omitempty"`
 
 	// RoundSides are the per-round side samples (MatchFacts): one entry per
 	// (round, player) the extractor sampled, the same rows round_player_sides
 	// stores. The replay's side and team filters read them; a missing entry is
-	// an unknown side (never a guess). Absent = no samples (or a sidecar written
-	// before the facts were carried).
+	// an unknown side (never a guess). Absent = no samples.
 	RoundSides []RoundSide `json:"roundSides,omitempty"`
 
-	// Voice is the voice presence header (MatchFacts). Nil = a sidecar
-	// written before the header — readers report no voice, never an error.
+	// Voice is the voice presence header (MatchFacts). Nil = no voice header
+	// was written (no voice data) — readers report no voice, never an error.
 	Voice *VoiceHeader `json:"voice,omitempty"`
 
 	// Analysis is the analysis stream's state (analysis.go): "pending" until the
 	// producer publishes analysis.json for the live fingerprint, then "current".
-	// Nil = a sidecar written before the stream existed (readers treat it as
-	// pending: the stream is absent).
+	// Nil = no analysis state recorded yet (readers treat it as pending: the
+	// stream is absent).
 	Analysis *AnalysisState `json:"analysis,omitempty"`
 }
 
@@ -220,8 +216,7 @@ type VoiceHeader struct {
 	Casters  int  `json:"casters"`
 	KeyFound bool `json:"keyFound"`
 	// ChatLocked is the header's chat-lock state: the match carried encrypted chat (EncryptedMessages > 0)
-	// and no decryption key was found on import. Written at import from the extract's counter; a sidecar
-	// written before this field reads false until it is reprocessed.
+	// and no decryption key was found on import. Written at import from the extract's counter.
 	ChatLocked bool `json:"chatLocked"`
 }
 

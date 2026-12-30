@@ -55,10 +55,9 @@ type Profile struct {
 
 // The Sides, Maps and Weapons tables no longer ride this DTO: they read
 // their partitioned builtin rows (side_*/map_*/weapon_* seeds) through
-// the canonical stored-value read in PlayerProfile.svelte — the Go folds
-// that used to fill them (store.GetPlayerSideSplits, the history fold +
-// store.GetPlayerMapADR, and the weapon JSON fold over
-// the retired weapon JSON fold) survive ONLY as the equivalence tests'
+// the canonical stored-value read in PlayerProfile.svelte. The Go folds
+// (store.GetPlayerSideSplits, the history fold + store.GetPlayerMapADR,
+// and the weapon JSON fold) survive ONLY as the equivalence tests'
 // oracles (internal/metrics/profile_splits_equivalence_test.go and the M7
 // gate in internal/integration/profile_weapons_gate_test.go).
 

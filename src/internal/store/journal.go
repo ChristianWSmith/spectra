@@ -63,9 +63,9 @@ func (s *Store) prepareJournal(path string) (*preState, error) {
 	err := s.db.QueryRow(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'writeback_applied'`).Scan(&one)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		// No table: only a fresh or pre-marker library. A journal can
-		// only have been written by a version that had the table (plan
-		// 3.4), so records here mean the two disagree — refuse with
+		// No table: a fresh library. A journal can only have been
+		// written by a version that had the table (plan 3.4), so records
+		// here mean the two disagree — refuse with
 		// both files untouched, before the schema op creates anything.
 		if s.inMem {
 			return pre, nil // no file, hence no journal to disagree with

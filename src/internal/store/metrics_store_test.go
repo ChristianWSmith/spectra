@@ -11,7 +11,7 @@ import (
 )
 
 // metricColumnsContract is the coordination contract with
-// platform_store.go (its metricsTableDDL must stay column-compatible).
+// platform_store.go (the plugin writer's INSERT list names these columns).
 // The pragma order below IS the schema.sql column order — drift breaks
 // the plugin writer's explicit INSERT list.
 //

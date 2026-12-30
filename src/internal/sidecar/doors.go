@@ -24,8 +24,7 @@ import (
 // route (main.go's "doors" case). The sight-line occluder reads the
 // ANALYSIS sidecar's raw door facts with doorrule.Derive applied on read
 // (encbuild's ruleFacts), never this file. Keeping it out of SQLite leaves
-// the schema untouched. A match whose parse predates the stream — or that
-// carried no door entities at all (the common case: whole maps' demos
+// the schema untouched. A match that carried no door entities at all (the common case: whole maps' demos
 // have none) — has no file: readers fail soft with ErrNoDoors and the
 // replay draws every door of the map at its CLOSED lump pose, the same
 // PVS-gap / unknown default the occluder uses (render_policy.go,
@@ -53,8 +52,7 @@ import (
 const DoorsName = "doors.json"
 
 // ErrNoDoors is ReadDoors' absence answer: the match directory has no
-// doors.json (a parse before the stream existed, or one with no door
-// entities in its stream). Absence is not corruption — callers fail soft.
+// doors.json (a parse whose stream held no door entities). Absence is not corruption — callers fail soft.
 var ErrNoDoors = errors.New("no recorded door poses for this match")
 
 // wireDoor / wireDoors describe doors.json (see the file header).
@@ -156,8 +154,7 @@ func quantYawDegrees(deg float64) float64 {
 // ReadDoors reads a match's doors.json as the raw JSON document the
 // replay consumes (the wire format in the file header — no layer
 // re-encodes it). ErrNoDoors is absence, not failure: a match directory
-// without the file (a parse before the stream existed, or one with no
-// door entities) answers it, and the caller fails soft.
+// without the file (a parse with no door entities) answers it, and the caller fails soft.
 func ReadDoors(dir string) (json.RawMessage, error) {
 	if err := checkDirFormat(dir); err != nil {
 		return nil, err

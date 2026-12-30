@@ -564,7 +564,7 @@ func (im *Importer) concurrencyLimit() int {
 // copyOn is the copy-on-import decision for ONE job, read when the job
 // runs (never at Enqueue/Reprocess time), so flipping the setting in
 // Settings applies to jobs already queued. A nil CopyEnabled (no pref
-// wired — tests, and every construction site that predates the setting)
+// wired — tests, and every construction site that does not set it)
 // means "copy", the default.
 func (im *Importer) copyOn() bool {
 	if im.copyEnabled == nil {
@@ -1036,7 +1036,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// terminal exit — row-create, store, parse or cancel — drops the copy
 	// again, so failed imports stop hoarding copies. The sha-unique dedupe
 	// above means an import job is the copy's only owner: a copy that
-	// already existed (orphan from an older import, or a reprocess reading
+	// already existed (an orphan left by an interrupted import, or a reprocess reading
 	// a pre-existing backup) makes createdCopy false, and is NEVER this
 	// job's to delete — a failed reprocess can therefore never delete a
 	// backup it did not make. Analytics failure is past SaveExtracted:
@@ -1202,9 +1202,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// removes the half-written sidecar (a failed match never serves stale
 	// or partial frames). The sparse player-state stream (state.bin/idx)
 	// is written by the same Writer — created lazily on the first state
-	// sample, removed with the directory on failure, and never migrated:
-	// matches imported before it simply lack the files (readers fail
-	// soft; Reprocess re-parses to gain them).
+	// sample, removed with the directory on failure: a match whose parse
+	// produced no state sample lacks the files (readers fail soft).
 	//
 	// Voice sidecar mirrors the positions lifecycle exactly: wiped +
 	// created before the parse, payloads stream into per-player .opus
