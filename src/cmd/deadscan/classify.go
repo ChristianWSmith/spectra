@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"path"
 	"sort"
 
 	"golang.org/x/tools/go/callgraph"
@@ -117,6 +118,11 @@ func (s *scan) markTestInfra() {
 	for _, p := range s.plain {
 		if p.Name != "main" && !imported[p.PkgPath] {
 			testOnlyPkg[p.PkgPath] = true
+			for _, f := range p.Syntax {
+				if file, _, ok := s.relPos(f.Pos()); ok {
+					s.testOnlyDir[path.Dir(file)] = true
+				}
+			}
 		}
 	}
 	if s.testRes == nil {
@@ -265,10 +271,13 @@ func (s *scan) codecDriver(fn *ssa.Function, byteWriterPkgs map[string]bool) boo
 }
 
 // isTestInfraDecl reports whether a non-function declaration exists only to
-// feed tests: an embed-backed var, or a declaration that no test file uses
-// directly and that only test infrastructure uses.
-func (s *scan) isTestInfraDecl(k string) bool {
-	if s.embedKeys[k] {
+// feed tests: an embed-backed var, a declaration of a package that no
+// production package imports (the rule markTestInfra applies to functions), or
+// a declaration that no test file uses directly and that only test
+// infrastructure uses.
+func (s *scan) isTestInfraDecl(d decl) bool {
+	k := d.key
+	if s.embedKeys[k] || s.testOnlyDir[path.Dir(d.file)] {
 		return true
 	}
 	if s.testFileUse[k] || len(s.useFuncs[k]) == 0 {
@@ -445,7 +454,7 @@ func (s *scan) classify() buckets {
 		switch {
 		case s.prodUse[d.key]:
 			b.live++
-		case len(s.testUse[d.key]) > 0 && s.isTestInfraDecl(d.key):
+		case len(s.testUse[d.key]) > 0 && s.isTestInfraDecl(d):
 			f.callers = s.testUse[d.key]
 			b.infra = append(b.infra, f)
 		case len(s.testUse[d.key]) > 0:

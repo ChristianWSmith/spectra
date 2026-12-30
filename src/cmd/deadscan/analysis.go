@@ -69,6 +69,9 @@ type scan struct {
 	// infra holds the keys of test-only functions that exist to feed tests
 	// (see markTestInfra).
 	infra map[string]bool
+	// testOnlyDir marks the module-relative directories of packages that no
+	// production package imports: their declarations exist for tests.
+	testOnlyDir map[string]bool
 	// useFuncs lists, per non-function declaration, the test-reached
 	// functions that use it; testFileUse marks declarations a _test.go file
 	// uses. A declaration used only by infrastructure is infrastructure.
@@ -198,6 +201,7 @@ func loadScan(root string) (*scan, error) {
 		embedKeys:    map[string]bool{},
 		embedReaders: map[string]bool{},
 		infra:        map[string]bool{},
+		testOnlyDir:  map[string]bool{},
 		useFuncs:     map[string][]string{},
 		testFileUse:  map[string]bool{},
 		bound:        map[string]*boundMethod{},
