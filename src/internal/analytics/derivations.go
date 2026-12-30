@@ -286,6 +286,12 @@ var Derivations = []Derivation{
 		Upstream:   []string{"RoundAttribution"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
+	// CommSegments is the talk segment rule (internal/commseg, run by commseg.Step from the analysis
+	// sidecar's voice section and the match's stored rounds). Its rows and its stamp commit in one
+	// transaction (store.WriteDerivation). Its one input is the silence threshold; its stamp is the
+	// fingerprint itself (no geometry hash). It runs beside EncounterBuild, not in the compute pass.
+	{Name: store.CommSegmentsDerivation, Version: 1, Tables: []string{"comm_segments"},
+		Thresholds: []string{"VOICE_SILENCE_TICKS"}},
 	// The rollups below are written by ComputeContextDeferCareer's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
@@ -294,13 +300,13 @@ var Derivations = []Derivation{
 
 // computeStampedNames is the per-match derivations ComputeContextDeferCareer stamps, in registry
 // (ComputeContextDeferCareer) order: every entry that writes tables, is not a rollup, and is not
-// EncounterBuild (the encounter build step writes its own stamp). compute's
+// run by its own step (EncounterBuild and CommSegments write their own stamps). compute's
 // progress total is its length plus the career rebuild, so the progress
 // bar's units track the registry and never a hand-kept count.
 func computeStampedNames() []string {
 	out := make([]string, 0, len(Derivations))
 	for _, d := range Derivations {
-		if len(d.Tables) == 0 || d.Rollup || d.Name == store.EncounterBuildDerivation {
+		if len(d.Tables) == 0 || d.Rollup || d.Name == store.EncounterBuildDerivation || d.Name == store.CommSegmentsDerivation {
 			continue
 		}
 		out = append(out, d.Name)
@@ -485,6 +491,12 @@ func fingerprintOf(name string, cfg Config, memo map[string]string) (string, err
 // text (encounter.RuleText): the published (global) fingerprint for the rule.
 func EncounterBuildFingerprintFor(rule string) (string, error) {
 	return fingerprintOf(store.EncounterBuildDerivation, Config{EncounterRule: rule}, map[string]string{})
+}
+
+// CommSegmentsFingerprint is the CommSegments stamp a talk segment build writes: the
+// fingerprint under the live thresholds (it declares no other input).
+func CommSegmentsFingerprint() (string, error) {
+	return fingerprintOf(store.CommSegmentsDerivation, Config{}, map[string]string{})
 }
 
 // EncounterBuildStamp is the stamp one match's EncounterBuild build writes: the
