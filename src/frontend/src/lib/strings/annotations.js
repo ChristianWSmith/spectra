@@ -38,6 +38,7 @@ export const annotations = {
   editNote: 'Edit note',
   deleteNote: 'Delete note',
   marksOnly: 'Marks only',
+  imagesOnly: 'Images only',
   addImage: 'Add image',
   addingImage: 'Adding image…',
   imageRemove: 'Remove image',

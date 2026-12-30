@@ -24,7 +24,8 @@ export function getMatchAnnotations(matchId) {
 export async function uploadImage(blob) {
   const res = await fetch('/api/annotation-media/', {
     method: 'POST',
-    body: blob,
+    // Raw bytes, as the video export sends its chunks to this handler.
+    body: await blob.arrayBuffer(),
     headers: blob.type ? { 'Content-Type': blob.type } : {},
   });
   const text = (await res.text()).trim();

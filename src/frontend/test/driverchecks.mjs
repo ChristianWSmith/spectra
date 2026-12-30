@@ -1087,7 +1087,7 @@ export const EXPECTED = {
   'replay.dom.mjs': 494,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
   // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
-  // paste, refusal, limit, remove, save lock, draft, edit, resting strip, large view).
+  // paste, refusal, many at once, remove, save lock, draft, edit, resting strip, large view).
   // Measured by a plain run: 100 checks, ALL PASS.
   'annotation-sidebar.dom.mjs': 100,
   // reports 18 → 20: section G gained the

@@ -158,9 +158,9 @@
     persist();
   }
 
-  // addImages uploads each picked or pasted image and adds it to the editor's list. The limit is
-  // checked before an upload; a refusal names its reason and leaves the list as it was. An editor
-  // closed mid-upload drops the rest; the uploaded file is swept unless a note keeps it.
+  // addImages uploads each picked or pasted image and adds it to the editor's list. A refusal
+  // names its reason and keeps the images already added. An editor closed mid-upload drops the
+  // rest; the uploaded file is swept unless a note keeps it.
   async function addImages(files) {
     if (!editor || editor.busy || adding) return;
     const list = [...files];
@@ -200,6 +200,11 @@
     if (!editor || editor.busy || adding) return;
     editor = { ...editor, images: editor.images.filter((_, j) => j !== i), error: '' };
     persist();
+  }
+
+  // wordless is what the list says for a note with no text.
+  function wordless(r) {
+    return marksCount(r) ? A.marksOnly : A.imagesOnly;
   }
 
   function openLarge(r, i) {
@@ -457,9 +462,9 @@
             >
               <span class="note-moment mono">{momentLabel(r.tick)}</span>
               {#if restingIds.has(r.id)}
-                <span class="note-full">{r.commentary || A.marksOnly}</span>
+                <span class="note-full">{r.commentary || wordless(r)}</span>
               {:else}
-                <span class="note-preview">{previewText(r.commentary) || A.marksOnly}</span>
+                <span class="note-preview">{previewText(r.commentary) || wordless(r)}</span>
               {/if}
               {#if marksCount(r)}
                 <span class="note-marks muted" title={fill(T.marksCount, { n: marksCount(r) })}>

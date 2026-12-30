@@ -1575,7 +1575,7 @@ CREATE TABLE IF NOT EXISTS annotation_media (
 	height INTEGER NOT NULL,
 	created_at DATETIME NOT NULL
 );
--- One row per image slot of a record: slot is the image's position in the note (0 to 3). The
+-- One row per image slot of a record: slot is the image's position in the note, from 0. The
 -- refs go with their record (the record's FK cascades), so an edit that drops an image and a
 -- delete of the note both remove the ref.
 CREATE TABLE IF NOT EXISTS annotation_media_refs (
