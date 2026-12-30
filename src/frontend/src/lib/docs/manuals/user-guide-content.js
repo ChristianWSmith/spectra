@@ -281,8 +281,6 @@ value Spectra worked out from the demo rather than read from it.
 The **loss bonus** is the money a team gets after losing. Each loss raises it by $500, to a maximum of $3,400. Each
 win lowers it by one step. Losing a pistol round pays $1,900.
 
-A match imported before loadouts were recorded shows no gear. Re-parse records it.
-
 # Utility
 
 - **Summary** counts each kind of grenade thrown, and how well each kind worked: flash success, enemies blinded, blind time per flash, HE damage and the other effect measures. **Waste at death** shows the value of the utility each player still held when they died.

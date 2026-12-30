@@ -14,10 +14,8 @@
   //   resolveSteam — optional name → SteamId resolver for generic rows
   //                  (Replay resolves `who` against the sidecar slot
   //                  table; without it a generic name stays plain text)
-  //   roundByNumber — optional round lookup (Replay's roundsByNumber):
-  //                  with it the row shows the ROUND + TIME columns
-  //                  (roundIndexLabel / the match clock); without it
-  //                  the legacy tick cell renders unchanged
+  //   roundByNumber — the round lookup (Replay's roundsByNumber): the row
+  //                  shows the ROUND + TIME columns (roundIndexLabel / the match clock)
   //   tickRate     — match tick rate for the time cell (null or 0 → a dash, never a guessed rate)
   //   players, roundSides — optional side inputs for chat rows'
   //                  channel tag (fmt.chatTag + teams.playerSideAt): the
@@ -48,7 +46,7 @@
     selected = false,
     nav = () => {},
     resolveSteam = null,
-    roundByNumber = null,
+    roundByNumber,
     tickRate = null,
     players = null,
     roundSides = null,
@@ -64,7 +62,7 @@
   // has no row — the ROUND column falls back to the raw round number
   // then; the time cell is match-relative for every row, so no clock
   // arithmetic depends on it).
-  const roundRow = $derived(roundByNumber ? roundByNumber.get(row.round) ?? null : null);
+  const roundRow = $derived(roundByNumber.get(row.round) ?? null);
 
   // Secondary text: the event's weapon / damage / distance bits, or a
   // generic row's label when its name already took the primary slot.
@@ -133,7 +131,7 @@
   {:else if row.source === 'chat'}
     <!-- THE chat display rule: linked name, channel/side tag, ': ' + text
          (fmt.chatTag — [ALL] always, [T]/[CT] only for team chat with a
-         resolved side; no tag → the legacy `name: text` line). -->
+         resolved side; no tag → the plain `name: text` line). -->
     {@render person(row.steamId, row.who)}{#if chatTagText}{' '}{chatTagText}{/if}: {row.label}
   {:else if row.who}
     <!-- Generic rows carry no id — link only when the caller's resolver
@@ -167,22 +165,15 @@
     title="{cat?.label || row.category}{S.common.landmarkRowTitleInfix}{row.tick}"
     {...mainRow}
   >
-    {#if roundByNumber}
-      <!-- Round + match clock (the feed's canonical readout): the round
-           label via lib/rounds.js roundIndexLabel (12 / K / W) and the
-           time cell as the MATCH-relative clock — fmtClock(tick /
-           tickRate) via fmt.tickSeconds — for EVERY row kind, so a
-           round_start row (tick === its round's startTick) never reads
-           0:00 and no row silently changes shape by kind. The raw tick
-           stays in the tooltip. -->
-      <span class="chip round-chip lm-round" title="{S.common.landmarkRowRoundPrefix}{roundIndexLabel(roundRow ?? row.round)}">{roundIndexLabel(roundRow ?? row.round)}</span>
-      <span class="mono lm-time" title="{S.common.landmarkRowTickTitle}{row.tick}">{fmtClock(tickSeconds(row.tick, tickRate))}</span>
-    {:else}
-      <!-- Legacy cell (no round lookup passed): tick + raw round chip,
-           the round prefix spelled RD like every other round label. -->
-      <span class="mono lm-tick">{row.tick}</span>
-      <span class="chip round-chip">{row.round >= 1 ? `RD${row.round}` : roundIndexLabel(row.round)}</span>
-    {/if}
+    <!-- Round + match clock (the feed's canonical readout): the round
+         label via lib/rounds.js roundIndexLabel (12) and the
+         time cell as the MATCH-relative clock — fmtClock(tick /
+         tickRate) via fmt.tickSeconds — for EVERY row kind, so a
+         round_start row (tick === its round's startTick) never reads
+         0:00 and no row silently changes shape by kind. The raw tick
+         stays in the tooltip. -->
+    <span class="chip round-chip lm-round" title="{S.common.landmarkRowRoundPrefix}{roundIndexLabel(roundRow ?? row.round)}">{roundIndexLabel(roundRow ?? row.round)}</span>
+    <span class="mono lm-time" title="{S.common.landmarkRowTickTitle}{row.tick}">{fmtClock(tickSeconds(row.tick, tickRate))}</span>
     <span class="chip kind lm-cat" class:lm-cat-generic={row.source !== 'event'} title={cat?.label}>{cat?.short || cat?.label || row.category}</span>
     <span class="lm-text">{@render primaryText()}</span>
     {#if secondary}<span class="muted lm-sec">{secondary}</span>{/if}

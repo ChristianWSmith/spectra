@@ -1,7 +1,4 @@
-// Tests for lib/rounds.js — the canonical round helpers: the
-// round-number predicate (isCounted — today an identity over stored
-// rows, the legacy guard over a pre-reprocess match's negative numbers),
-// roundStartTick / roundEndTick, the round-number → start/end-tick
+// Tests for lib/rounds.js — the canonical round helpers: roundStartTick / roundEndTick, the round-number → start/end-tick
 // lookups behind every "jump to round N" link (the watch/drill links'
 // stamped ?tick=) and every round-span loop
 // range (nav.entryLoopSpan, Replay's round ribbon),
@@ -19,28 +16,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isCounted, roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreAt, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, loopAroundSkippingFreeze, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
+import { roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreAt, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, loopAroundSkippingFreeze, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { LAST_TICK } from './nav.js';
 
 const ROUNDS = [
-  { number: -2, startTick: 100 }, // knife
-  { number: -1, startTick: 400 }, // warmup
   { number: 1, startTick: 1200 },
   { number: 7, startTick: 24500 },
 ];
-
-// isCounted pins the ONE number rule (number >= 1): over stored rows it
-// is an IDENTITY (the extractor discards knife/warmup rounds at ingest)
-// — the negative rows here are the LEGACY shape a pre-reprocess match
-// still delivers, and keeping them out of the cadence/score/stat math is
-// the function's whole surviving job (the null/junk guards too).
-test('isCounted: only positive-numbered rounds are counted play', () => {
-  assert.equal(isCounted(ROUNDS[2]), true);
-  assert.equal(isCounted(ROUNDS[0]), false); // knife
-  assert.equal(isCounted(ROUNDS[1]), false); // warmup
-  assert.equal(isCounted(null), false);
-  assert.equal(isCounted(undefined), false);
-});
 
 // separatorAfter — the ONE ribbon separator cadence (… 11 12 | 13 … 23
 // 24 | 25 26 27 | 28 29 30 | …): MR12 halftime after 12, regulation end
@@ -63,10 +45,8 @@ test('separatorAfter: everything else does not separate', () => {
   for (let n = 1; n <= 11; n++) {
     assert.equal(separatorAfter(n), false, `round ${n} should not separate`);
   }
-  // Legacy knife/warmup negatives, round 0 and junk are never separators.
+  // Round 0 and junk are never separators.
   assert.equal(separatorAfter(0), false);
-  assert.equal(separatorAfter(-12), false);
-  assert.equal(separatorAfter(-2), false);
   assert.equal(separatorAfter(null), false);
   assert.equal(separatorAfter(undefined), false);
   assert.equal(separatorAfter('x'), false);
@@ -127,36 +107,6 @@ test('separatorFlags: trailing suppression — a boundary on the LAST row never 
   assert.deepEqual(flagAt(separatorFlags(countedRows(33)), countedRows(33)), [12, 24, 27, 30], '33 rows: after 33 suppressed');
 });
 
-test('separatorFlags: negative knife/warmup rows never flag nor shift a boundary', () => {
-  // The LEGACY pre-reprocess shape (old imports only): three pre-match
-  // rows (negatives) ahead of the counted rounds — every rendered row
-  // now reaches separatorFlags (the visibility pref is dead), so this
-  // gating is what keeps a legacy row from shifting a marker.
-  const preMatch = [
-    { number: -3 },
-    { number: -2 },
-    { number: -1 },
-  ];
-  const rows = [...preMatch, ...countedRows(13)];
-  const flags = separatorFlags(rows);
-  assert.equal(flags.length, 16);
-  assert.deepEqual(flags.slice(0, 3), [false, false, false], 'negatives never flag');
-  // Round 12 sits at index 14 — its flag must NOT have been pushed to 15.
-  assert.equal(flags[14], true, 'round 12 still carries the boundary');
-  assert.equal(flags[15], false);
-  // Trailing suppression also sees through the negatives.
-  const rows24 = [...preMatch, ...countedRows(24)];
-  assert.deepEqual(
-    flagAt(separatorFlags(rows24), rows24),
-    [12],
-    '24 counted + negatives: after 12 only, after 24 suppressed',
-  );
-  assert.deepEqual(
-    flagAt(separatorFlags([...preMatch, ...countedRows(25)]), [...preMatch, ...countedRows(25)]),
-    [12, 24],
-  );
-});
-
 test('separatorFlags: empty, short and junk input degrade to no separators', () => {
   assert.deepEqual(separatorFlags([]), []);
   assert.deepEqual(separatorFlags(null), [], 'null list → []');
@@ -191,8 +141,6 @@ test('moneyResetIndexes: reads the stored flags, index 0 never, junk → []', ()
 test('roundStartTick resolves a round number to its start tick', () => {
   assert.equal(roundStartTick(ROUNDS, 1), 1200);
   assert.equal(roundStartTick(ROUNDS, 7), 24500);
-  // Negative-numbered rounds resolve too (knife/warmup are real rounds).
-  assert.equal(roundStartTick(ROUNDS, -2), 100);
   // Numeric strings coerce — a <select> value or a route query param.
   assert.equal(roundStartTick(ROUNDS, '7'), 24500);
 });
@@ -210,8 +158,6 @@ test('roundStartTick returns null instead of a guessed time', () => {
 // roundPlayRange is the whole-round loop: from the round's start tick to
 // the tick before the NEXT round's start, whatever that next row's kind.
 const PLAY_ROUNDS = [
-  { number: -2, startTick: 100, endTick: 380 }, // knife
-  { number: -1, startTick: 400, endTick: 900 }, // warmup
   { number: 1, startTick: 1200, endTick: 24000 },
   { number: 2, startTick: 24500, endTick: 40000 },
   { number: 3, startTick: 41000, endTick: 60000 }, // a gap after round 2
@@ -220,9 +166,6 @@ const PLAY_ROUNDS = [
 test('roundPlayRange: a middle round runs to the tick before the next round starts', () => {
   assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 1), { from: 1200, to: 24499 });
   assert.deepEqual(roundPlayRange(PLAY_ROUNDS, '2'), { from: 24500, to: 40999 });
-  // Demo order, not number order decides the end: the warmup row starts
-  // next, so the knife's range stops before it.
-  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, -2), { from: 100, to: 399 });
 });
 
 test('roundPlayRange: the last round ends at LAST_TICK (the demo end is the replay’s to resolve)', () => {
@@ -259,7 +202,6 @@ test('roundPlayRange returns null instead of a guessed range', () => {
 // won, not where the round stops (a play-the-round bound is roundPlayRange).
 // Same never-a-guess contract.
 const END_ROUNDS = [
-  { number: -2, startTick: 100, endTick: 380 }, // knife
   { number: 1, startTick: 1200, endTick: 24000 },
   { number: 7, startTick: 24500, endTick: 30000 },
 ];
@@ -267,8 +209,6 @@ const END_ROUNDS = [
 test('roundEndTick resolves a round number to its end tick', () => {
   assert.equal(roundEndTick(END_ROUNDS, 1), 24000);
   assert.equal(roundEndTick(END_ROUNDS, 7), 30000);
-  // Negative-numbered rounds resolve too (knife/warmup are real rounds).
-  assert.equal(roundEndTick(END_ROUNDS, -2), 380);
   // Numeric strings coerce — a <select> value or a route query param.
   assert.equal(roundEndTick(END_ROUNDS, '7'), 30000);
 });
@@ -289,28 +229,6 @@ test('roundIndexLabel: counted rounds show their number', () => {
   assert.equal(roundIndexLabel({ number: 12 }), '12');
 });
 
-// BEHAVIOR RE-PIN, labeled (knife/warmup discard, Phase 3): roundIndexLabel
-// used to prefer the row's pregame/warmup FLAGS when present — those
-// fields died with the discard (no read ever delivers them again), so
-// the NUMBER rule is the whole rule. The letters themselves stay as
-// LEGACY tolerance: a pre-reprocess match still carries negative
-// indices, and no surface may show a raw "-1".
-test('roundIndexLabel: negative indices map to K/W letters', () => {
-  // The old renumber shape: -3 warmup, -2 knife, -1 warmup (a second
-  // warmup after the knife round).
-  assert.equal(roundIndexLabel(-3), 'W');
-  assert.equal(roundIndexLabel(-2), 'K');
-  assert.equal(roundIndexLabel(-1), 'W');
-  assert.equal(roundIndexLabel(-4), 'W'); // a fourth pre-match round
-  // Row objects read their NUMBER (the flag branch is gone).
-  assert.equal(roundIndexLabel({ number: -2 }), 'K');
-  assert.equal(roundIndexLabel({ number: -1 }), 'W');
-  assert.equal(roundIndexLabel({ number: -3 }), 'W');
-  // Numeric strings coerce; junk renders empty (never "NaN").
-  assert.equal(roundIndexLabel('-2'), 'K');
-  assert.equal(roundIndexLabel('x'), '');
-  assert.equal(roundIndexLabel(null), '');
-});
 
 // scoreThrough — the scoreline-at-a-round aggregate (Replay's
 // HUD score). Characterized against the inline
@@ -318,8 +236,6 @@ test('roundIndexLabel: negative indices map to K/W letters', () => {
 // wins with `number <= round`.
 // The rows carry the stored winning TEAM (winnerTeam: rounds.winner_team) scoreThrough reads.
 const SCORE_ROUNDS = [
-  { number: -2, winner: 'ct', winnerTeam: 'ct' }, // knife — never counted
-  { number: -1, winner: 't', winnerTeam: 't' }, // warmup — never counted
   { number: 1, winner: 'ct', winnerTeam: 'ct' },
   { number: 2, winner: 't', winnerTeam: 't' },
   { number: 3, winner: 'ct', winnerTeam: 'ct' },
@@ -331,10 +247,8 @@ test('scoreThrough: cumulative counted wins through the given round', () => {
   assert.deepEqual(scoreThrough(SCORE_ROUNDS, 3), { ct: 2, t: 1 });
   assert.deepEqual(scoreThrough(SCORE_ROUNDS, 2), { ct: 1, t: 1 });
   assert.deepEqual(scoreThrough(SCORE_ROUNDS, 1), { ct: 1, t: 0 });
-  // Before every counted round (0, or a pre-match round's negative
-  // number): 0-0 — knife/warmup wins never reach the scoreline.
+  // Before the first round: 0-0.
   assert.deepEqual(scoreThrough(SCORE_ROUNDS, 0), { ct: 0, t: 0 });
-  assert.deepEqual(scoreThrough(SCORE_ROUNDS, -1), { ct: 0, t: 0 });
 });
 
 test('scoreThrough: degrades to 0-0 instead of guessing', () => {
@@ -379,9 +293,6 @@ test('roundScoreAt: the running score through a round from the stored match_roun
 test('roundScoreLabel: `RD<n> | <ct>-<t>` from the stored score, a dash when it is missing', () => {
   assert.equal(roundScoreLabel(1, { ct: 1, t: 0 }), 'RD1 | 1-0');
   assert.equal(roundScoreLabel({ number: 2 }, { ct: 1, t: 1 }), 'RD2 | 1-1');
-  // A legacy negative row takes the canonical W/K letter.
-  assert.equal(roundScoreLabel(-1, { ct: 0, t: 0 }), 'RDW | 0-0');
-  assert.equal(roundScoreLabel(-2, null), 'RDK | \u2014');
   // A pending or missing score never reads as 0-0.
   assert.equal(roundScoreLabel(5, null), 'RD5 | \u2014');
   assert.equal(roundScoreLabel(5, undefined), 'RD5 | \u2014');
@@ -389,8 +300,7 @@ test('roundScoreLabel: `RD<n> | <ct>-<t>` from the stored score, a dash when it 
 
 test('inFreezeTime: true only inside a round with a usable freeze window', () => {
   const rounds = [
-    { number: -2, startTick: 100, freezeEndTick: 100 }, // knife round: no window
-    { number: -1, startTick: 200, freezeEndTick: 0 }, // warmup row ships 0
+    { number: 2, startTick: 200, freezeEndTick: 0 }, // a row that ships no window
     { number: 1, startTick: 1000, freezeEndTick: 1160, endTick: 5000 },
   ];
   assert.equal(inFreezeTime(rounds, 999), false, 'before the round there is no freeze');
@@ -398,8 +308,7 @@ test('inFreezeTime: true only inside a round with a usable freeze window', () =>
   assert.equal(inFreezeTime(rounds, 1159), true);
   assert.equal(inFreezeTime(rounds, 1160), false, 'freeze END is exclusive — live play');
   assert.equal(inFreezeTime(rounds, 3000), false);
-  assert.equal(inFreezeTime(rounds, 250), false, 'warmup fe=0 must never silence anything');
-  assert.equal(inFreezeTime(rounds, 150), false, 'knife fe=start must not gate');
+  assert.equal(inFreezeTime(rounds, 250), false, 'fe=0 must never silence anything');
   assert.equal(inFreezeTime([], 100), false);
   assert.equal(inFreezeTime(null, 100), false);
   assert.equal(inFreezeTime(rounds, NaN), false);
@@ -419,7 +328,6 @@ test('inFreezeTime takes the round reaching tick regardless of row order', () =>
 // `end` is the exact tick playback resumes at). Same usable-window rule,
 // half-open: start ≤ tick < freezeEndTick, null when the row cannot say.
 const WINDOW_ROUNDS = [
-  { number: -1, startTick: 200, freezeEndTick: 0 }, // warmup row ships fe = 0
   { number: 1, startTick: 1000, freezeEndTick: 1160, endTick: 5000 },
   { number: 2, startTick: 5000, freezeEndTick: 5160 },
 ];
@@ -521,8 +429,8 @@ test('seekTargetTick: empty/absent rounds and unusable rows degrade to plain fro
     assert.equal(seekTargetTick(rounds, 1000, -S15), 40, 'no windows → plain arithmetic');
     assert.equal(seekTargetTick(rounds, 1000, S15), 1960);
   }
-  // A legacy row with no usable window (ships fe = 0)…
-  const feZero = [{ number: -1, startTick: 200, freezeEndTick: 0 }];
+  // A row with no usable window (ships fe = 0)…
+  const feZero = [{ number: 1, startTick: 200, freezeEndTick: 0 }];
   assert.equal(seekTargetTick(feZero, 1000, -S15), 40, 'an fe = 0 row is never a window');
   assert.equal(seekTargetTick(feZero, 1000, S15), 1960);
   // …and a corrupt row (fe ≤ start).
@@ -629,11 +537,11 @@ test('roundAtTick: a custom start key reads round_start landmark rows', () => {
 });
 
 test('roundsByNumber: a number → row index that skips rows without a finite number', () => {
-  const rounds = [{ number: 1, winner: 'ct' }, { number: -2 }, { winner: 't' }, null, { number: NaN }];
+  const rounds = [{ number: 1, winner: 'ct' }, { number: 2 }, { winner: 't' }, null, { number: NaN }];
   const byNumber = roundsByNumber(rounds);
   assert.equal(byNumber.size, 2);
   assert.equal(byNumber.get(1).winner, 'ct');
-  assert.equal(byNumber.get(-2).number, -2);
+  assert.equal(byNumber.get(2).number, 2);
   assert.equal(roundsByNumber(null).size, 0);
 });
 

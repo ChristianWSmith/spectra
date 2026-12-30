@@ -1,6 +1,6 @@
 // cssoverrides.test.js — the pure parts of the CSS overrides: each button's
 // block, applyPreset (one block per category, user text untouched, blocks from
-// the previous version removed), and the reset. Run: node --test src/lib/cssoverrides.test.js   (from frontend/)
+// the reset. Run: node --test src/lib/cssoverrides.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,35 +22,6 @@ const S = blockText('small');
 const M = blockText('medium');
 const G = blockText('large');
 
-// The blocks the previous app version wrote, frozen as literal text: an old
-// block must be recognised by its exact text, whatever the code says now.
-const OLD_LIGHT = [
-  '/* Spectra override: Light */',
-  ':root[data-theme="light"] {',
-  '  --bg: #ffffff;',
-  '  --panel: #f8f8f8;',
-  '  --text: #333333;',
-  '  --muted: #616161;',
-  '}',
-  '/* end Spectra override: Light */',
-].join('\n');
-const OLD_DARK = [
-  '/* Spectra override: Dark */',
-  ':root[data-theme="dark"] {',
-  '  --bg: #1f1f1f;',
-  '  --panel: #181818;',
-  '  --text: #cccccc;',
-  '  --muted: #989898;',
-  '}',
-  '/* end Spectra override: Dark */',
-].join('\n');
-const OLD_SMALL = [
-  '/* Spectra override: Small */',
-  ':root {',
-  '  font-size: 13px !important;',
-  '}',
-  '/* end Spectra override: Small */',
-].join('\n');
 
 test('every button builds a block wrapped in start and end markers naming its category and variant', () => {
   const category = { light: 'theme', dark: 'theme', small: 'size', medium: 'size', large: 'size' };
@@ -128,19 +99,9 @@ test('user CSS before, between and after the blocks is preserved exactly', () =>
   assert.equal(applyPreset(text, 'medium'), 'before {}\n' + L + '\nmid {}\n' + M + '\nafter {}\n');
 });
 
-test('old-format blocks are removed, and a stack of duplicates collapses to one', () => {
-  const stacked = 'a{}\n' + OLD_LIGHT + '\nb{}\n' + OLD_DARK + '\n' + OLD_LIGHT + '\n' + OLD_LIGHT + '\n';
+test('a stack of duplicate blocks in one category collapses to one', () => {
+  const stacked = 'a{}\n' + L + '\nb{}\n' + D + '\n' + L + '\n' + L + '\n';
   assert.equal(applyPreset(stacked, 'light'), 'a{}\n' + L + '\n' + 'b{}\n');
-  assert.equal(applyPreset('p{}\n' + OLD_LIGHT + '\n', 'dark'), 'p{}\n' + D + '\n');
-  assert.equal(applyPreset('p{}\n' + OLD_SMALL + '\n', 'large'), 'p{}\n' + G + '\n');
-});
-
-test('an old block edited so it no longer matches is left alone, and the new block is added', () => {
-  const edited = OLD_DARK.replace('--bg: #1f1f1f;', '--bg: #000000;');
-  const text = 'p{}\n' + edited + '\n';
-  const out = applyPreset(text, 'dark');
-  assert.ok(out.startsWith('p{}\n' + edited + '\n'), 'the edited old block and the text around it are kept');
-  assert.equal(count(out, D), 1, 'the new dark block is appended');
 });
 
 test('a start marker with no end never swallows the CSS after it', () => {
@@ -164,7 +125,7 @@ test('a new-format block edited inside is removed whole', () => {
 });
 
 test('clicking the active preset again is idempotent: one copy, no blank lines added', () => {
-  const texts = ['', 'p{}', 'p{}\n', 'a{}\n' + OLD_LIGHT + '\nb{}\n', 'x{}\n' + S + '\ny{}\n'];
+  const texts = ['', 'p{}', 'p{}\n', 'a{}\n' + L + '\nb{}\n', 'x{}\n' + S + '\ny{}\n'];
   for (const key of OVERRIDE_KEYS) {
     for (const t of texts) {
       const once = applyPreset(t, key);
@@ -177,9 +138,9 @@ test('clicking the active preset again is idempotent: one copy, no blank lines a
   assert.equal(t, 'p{}\n' + D + '\n');
 });
 
-test('CRLF text keeps its line endings, and old CRLF blocks are matched', () => {
+test('CRLF text keeps its line endings, and CRLF blocks are matched', () => {
   const crlf = (s) => s.split('\n').join('\r\n');
-  const text = crlf('p{}\n') + crlf(OLD_LIGHT) + '\r\nq{}\r\n';
+  const text = crlf('p{}\n') + crlf(L) + '\r\nq{}\r\n';
   assert.equal(applyPreset(text, 'dark'), crlf('p{}\n') + crlf(D) + '\r\nq{}\r\n');
   assert.equal(applyPreset(crlf('p{}\n'), 'small'), crlf('p{}\n' + S + '\n'));
 });

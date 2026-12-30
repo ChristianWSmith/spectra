@@ -26,7 +26,7 @@
   //   playerColor hex or null — the player's CS2 teammate color
   //               (playercolor.colorHexOf of meta.players[].color). The
   //               color ring is drawn only when set; null means the
-  //               sidecar never said (old sidecar / no color) → no ring,
+  //               sidecar wrote no color → no ring,
   //               never a guessed one
   //   speaking    talking right now (voiceindex.speakingAt) → the red
   //               live dot beside the name (a recording indicator).

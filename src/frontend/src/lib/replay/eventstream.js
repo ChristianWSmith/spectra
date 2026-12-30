@@ -21,7 +21,7 @@
 // rewrites the documents mid-session (the open view must read the rewrite, not
 // the parse it opened on).
 //
-// A document that answers 404 (a match imported before the streams existed)
+// A document that answers 404 (an analysis that has not written the stream)
 // resolves null, and missingEventStreams reports it, so the view can say the
 // data is unavailable instead of showing an empty default. A document whose
 // body cannot be read (torn or invalid JSON) is reported the same way — the

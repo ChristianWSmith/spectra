@@ -219,7 +219,7 @@ function evictBundles() {
 // data-change list). This memo mirrors that list EXACTLY because
 // services.invalidate() clears readCache ONLY and never reaches here: a
 // reprocess landing while a bundle is memoized would otherwise serve
-// pre-reprocess rows forever. spectra:asset-progress stays out for the same
+// rows read before a reprocess forever. spectra:asset-progress stays out for the same
 // reason it is out there (pure progress, no row changes). An in-flight
 // preload keeps running — its bundle is simply no longer reachable.
 for (const evt of [
