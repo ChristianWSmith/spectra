@@ -2664,10 +2664,8 @@ button.rcut.rcut-side-hidden {
    ribbon. All icon-only .btn cells (the labelled "← Back" pill is
    retired: its exit-to-origin behavior is now the Minimize cell, and
    Close adds the closeReplay teardown on top). flex: none keeps the
-   bar's squeeze off them (the ribbon cell takes that instead — the
-   rule the old .rp-back cell carried); the compact padding matches
-   that cell. Theater keeps its #rp-theater id — it moved here from
-   the transport's control group. */
+   bar's squeeze off them (the ribbon cell takes that instead); the
+   compact padding matches that cell. Theater keeps its #rp-theater id. */
 .replay-topbar .rp-close,
 .replay-topbar .rp-minimize,
 .replay-topbar .rp-theater {
