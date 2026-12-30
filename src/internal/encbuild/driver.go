@@ -218,6 +218,15 @@ func buildWithRule(st *store.Store, matchID int64, src EncounterSource, rule Rul
 	return res, err
 }
 
+// sidecarReadErr words a failed read of the analysis sidecar: a missing or damaged file
+// gives the one re-import message (asidecar.Unreadable), any other failure names the part.
+func sidecarReadErr(part string, err error) error {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrCorrupt) {
+		return asidecar.Unreadable(err)
+	}
+	return fmt.Errorf("couldn't read the %s: %w", part, err)
+}
+
 // LoadInputs reads one match's build inputs from its analysis sidecar under
 // matchesDir and the store, and returns them with the match's map name. The
 // geometry is not loaded here: the caller leases it for the map and doors.
@@ -229,18 +238,15 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrCorrupt) {
-			return Inputs{}, "", asidecar.Unreadable(err)
-		}
-		return Inputs{}, "", fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+		return Inputs{}, "", sidecarReadErr("analysis sidecar", err)
 	}
 	frames, err := r.Frames(math.MinInt32, math.MaxInt32, nil)
 	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the frames: %w", err)
+		return Inputs{}, "", sidecarReadErr("frames", err)
 	}
 	ticks, err := r.Ticks(math.MinInt32, math.MaxInt32)
 	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the tick samples: %w", err)
+		return Inputs{}, "", sidecarReadErr("tick samples", err)
 	}
 	doors, journals, err := ruleFacts(r)
 	if err != nil {
@@ -287,11 +293,11 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 func ruleFacts(r *asidecar.Reader) ([]encounter.DoorTrack, []smokerule.SmokeVoxRecord, error) {
 	doorFacts, err := r.DoorFacts()
 	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't read the door facts: %w", err)
+		return nil, nil, sidecarReadErr("door facts", err)
 	}
 	smokeFacts, err := r.SmokeFacts()
 	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't read the smoke facts: %w", err)
+		return nil, nil, sidecarReadErr("smoke facts", err)
 	}
 	return doorrule.Derive(doorFacts), smokerule.Pair(smokeFacts.Gens, smokeFacts.Dets, smokeFacts.Exps), nil
 }
@@ -305,7 +311,7 @@ func ReplayRuleFacts(st *store.Store, matchID int64, matchesDir string) ([]encou
 	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+		return nil, nil, sidecarReadErr("analysis sidecar", err)
 	}
 	doors, journals, err := ruleFacts(r)
 	if err != nil {

@@ -262,7 +262,7 @@ func TestCloseIsAtomicAndSingle(t *testing.T) {
 }
 
 // TestEyeHeightColumnRoundTrip pins the eye column: a recorded eye height
-// (standing, crouched, halfway) comes back bit for bit, and the index declares it.
+// (standing, crouched, halfway) comes back bit for bit.
 func TestEyeHeightColumnRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	frames := [][]extract.PositionPlayer{{
