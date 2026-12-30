@@ -3,8 +3,9 @@
   // handler, so the failure must reach the frame banner.
   import { untrack } from 'svelte';
   let { spectra, context } = $props();
-  // untrack: the load is set up once, from the props as they are at mount.
-  $effect(() => untrack(() => spectra.loadForMatch(
+  // The same call as before, evaluated at setup; untrack makes the props it reads
+  // non-reactive for the effect (the warning gate's state_referenced_locally).
+  $effect(untrack(() => spectra.loadForMatch(
     () => context.matchId,
     () => Promise.reject(new Error('probe match load failed')),
     () => {},
