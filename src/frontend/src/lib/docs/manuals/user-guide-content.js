@@ -355,8 +355,8 @@ The kinds are grouped as:
 
 The grenade types are HE, Flash, Smoke, Fire (Molotov and Incendiary together) and Decoy.
 
-On a kind with events, drag a box over the map to open the replay filtered to what happened inside it. A click
-opens the area around that cell. Presence has no events, so clicking it does nothing.
+On a kind with events, drag a box over the map, or click a cell, to list the events inside that area. Presence has no
+events, so clicking it does nothing.
 
 # Aim
 
@@ -470,14 +470,6 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 - **Audio** has a spatial setting, **Off** or **Attenuated**, and a volume and mute for voice, guns, utility, C4, announcer, footsteps and drops. Footsteps and drops start muted.
 
 **Start** asks where to save the file. The export then runs in the background as a heavy job. It takes one of the app's heavy-work slots, so it waits while another heavy job holds them. A progress line appears on every view, with its frame count while it renders. **Cancel** stops the export and removes the partial file. The output is MP4 only.
-
-# The event feed
-
-Open the event feed from the top bar. It lists the match's events. **Filters** narrows them by category, round,
-player, side, weapon, distance and position. Save a set of filters as a preset, and delete the selected preset with its ✕ —
-deleting asks you to confirm first. Select an event to see its
-details. **Export** saves the feed as CSV or JSON. The **▶** on an event plays five seconds either side of it.
-**Hear around the event** does the same with voice on.
 
 # Keyboard shortcuts
 

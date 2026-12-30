@@ -680,8 +680,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `report_templates`, `plugins`, `analysis_config`, `warnings`, and
   `sqlite_*`. Voice facts stay in the sidecars (the analysis sidecar's voice
   section; the audio in the replay sidecar) — there is no `voice_presence`
-  table — and the replay's saved landmark filters are a preference
-  (`replay.saved_filters`), not a table. Metrics reach other metrics
+  table. Metrics reach other metrics
   only through `metric('…')`.
 - **Builtin conventions (rigid; enforced by the builtin test suite, not
   by a compiler):**
@@ -1202,7 +1201,7 @@ Exceptions that are not display transforms:
 
 Not data reads (owner rulings, 2026-12-13). These are the ONLY non-sidecar sources Replay may read:
 - **Static game assets**, read-only presentation assets: map-pack tiles and the loading slide and logo (`/api/mappack/`, `/maps/`), the map-pack notice (`/api/mappack/<map>/notice.json`, availability on this machine, evaluated per request with no DB), door geometry (`/api/doorgeom/`), and icon and sound manifests and banks (`/api/icons/`, `/api/sounds/`).
-- **Replay-owned UI state**: Replay's prefs (layers, volumes, mutes, skip-freeze) and its saved landmark filters live in Replay's own prefs store, which is neither SQLite nor the sidecar. Volumes shared with Settings stay shared prefs.
+- **Replay-owned UI state**: Replay's prefs (layers, volumes, mutes, skip-freeze) live in Replay's own prefs store, which is neither SQLite nor the sidecar. Volumes shared with Settings stay shared prefs.
 - **App glue that is not data**: event subscriptions, file-save dialogs and error formatting (the `allowed` rows in the ratchet).
 
 Not exceptions. These go INTO the replay sidecar:
@@ -1394,7 +1393,6 @@ Canonical homes (extend these, don't fork them):
 | View-local state (non-nav) | `frontend/src/lib/viewstate.svelte.js` `seed`/`remember` — THE process-scoped registry (process-lifetime only; never web storage, never URL state); match-scoped keys `matchKey`, navigation arbitration `arbitrate` (pure, `(prev, route) → next`), test hook `resetViewState()` |
 | Generic-payload labels | `lib/replay/eventlabels.js` — THE one labeler, Replay-side (display text is Replay's; import stores the raw payload only) |
 | User-facing chrome copy | `frontend/src/lib/strings/` — THE catalog (free chrome copy; `index.js` is the only import path, `fill()` the only composer) + mechanical pin `frontend/src/lib/strings-audit.test.js` |
-| Event-row renderer | `lib/components/LandmarkRow.svelte` — the one row for the Replay feed |
 | Dialogs / popovers | `lib/components/Dialog.svelte`, `lib/components/Popover.svelte` — Escape/outside-click/focus-return; busy-gating stays with the consumer |
 | Search suggestions | `lib/components/SuggestInput.svelte` — the ONE suggestion dropdown; sources `store.ListMapNames` + `ProfileService.ListPlayers` |
 | Sort headers / stat cells | `lib/components/SortTh.svelte`, `lib/components/StatCard.svelte` — markup only; each view keeps its own sort state and backend |
@@ -1577,8 +1575,8 @@ Canonical homes (extend these, don't fork them):
   (`seed`/`remember`); if it is transient (dialog/modal/popover/busy/
   error/loading/toast) ⇒ neither — it never restores. The URL always
   wins: the registry fills only what the route/query leaves at its
-  default, never touches URL-owned state (Replay's filter, Match's tab,
-  `?sel=`) and adds no query param of its own. Match-scoped state goes
+  default, never touches URL-owned state (Match's tab, Replay's entry
+  tick) and adds no query param of its own. Match-scoped state goes
   through `matchKey(view, id)`. Scroll position per view is
   registry-owned: `captureScroll` records the outgoing view's `.content`
   scrollTop at navigation time (while that view is still rendered),
@@ -1588,7 +1586,7 @@ Canonical homes (extend these, don't fork them):
   restore (a different view's stored top).
 - **Frontend helpers:** errors `errText` → `lib/services.js`; Steam
   profiles/nav actions → `lib/nav.js` (incl. `replayHash`, the one entry
-  point into the canonical event browser); formatting → `lib/fmt.js`
+  point into Replay from a link); formatting → `lib/fmt.js`
   (incl. `chatClock`, the one chat time formatter); CSV and
   downloads → `lib/csv.js` / `lib/download.js` (native save dialogs via
   `lib/save.js`); durable navigation state → the route query
@@ -1606,14 +1604,8 @@ Canonical homes (extend these, don't fork them):
   mounts); metric/definition tooltip
   strings → `lib/definitions.js` (the tooltip source for the
   Combat/Economy/EconCurve definition constants); event landmark categories/normalization →
-  `lib/replay/landmarks.js` (the ONE categorization — the feed list, the
-  scrubber markers and the renderer's world layers all consume its
-  pre-bucketed rows; the filter <-> URL shape lives here too);
-  landmark feed RUNTIME → `lib/replay/feed.js` (the ONE filter → query
-  composer `buildFeedQuery` — no second site may compose feed query
-  params from a filter, pinned by feed.test.js — plus the source
-  descriptors with their jobs/paging/merge ranks, the `?sel=` resolution
-  and the CSV/JSON export shaping); match-static WORLD dataset →
+  `lib/replay/landmarks.js` (the ONE categorization — the renderer's world
+  layers consume its pre-bucketed rows); match-static WORLD dataset →
   `lib/replay/world.js` (the once-per-match draw fetch with its side
   channels, the world normalization and the renderer/sfx pushes); radar
   layer assignment → `lib/replay/layers.js` (the band convention);
