@@ -168,11 +168,10 @@ const (
 
 	// Loss bonus (CS2.md "Loss bonus"): a lost round pays LossBonusBase plus
 	// LossBonusStep per loss in the team's count, the count capped at LossBonusMax.
-	// Every half starts the count at LossBonusStart (mp_starting_losses).
-	LossBonusBase  = 1400
-	LossBonusStep  = 500
-	LossBonusMax   = 4 // mp_consecutive_loss_max
-	LossBonusStart = 1 // mp_starting_losses
+	// Every half starts the count at the match's mp_starting_losses (not a constant).
+	LossBonusBase = 1400
+	LossBonusStep = 500
+	LossBonusMax  = 4 // mp_consecutive_loss_max
 
 	// FreePistolValue is the equipment value a free spawn-issued default
 	// pistol (USP-S / P2000 / Glock-18) counts at when held at freeze time
@@ -505,12 +504,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
 		Doc: "the loss count is capped here (mp_consecutive_loss_max); the bonus tops out at $3400",
-	},
-	{
-		Name: "LOSS_BONUS_START", Value: LossBonusStart, Unit: "losses",
-		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
-		Doc: "the loss count both teams start each half at (mp_starting_losses)",
 	},
 	{
 		Name: "THROW_STRENGTH_LEFT", Value: ThrowStrengthLeft, Unit: "m_flThrowStrength",

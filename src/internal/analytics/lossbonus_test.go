@@ -4,7 +4,12 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
+
+// lossRulesGolden are the rules every golden demo carries: Base and Step from the
+// thresholds, mp_starting_losses = 1 (the value the golden demos read).
+var lossRulesGolden = LossBonusRules{Base: thresholds.LossBonusBase, Step: thresholds.LossBonusStep, Start: 1}
 
 // oracleLossBonuses is the retired read-path walk (store.applyLossBonuses +
 // sideFlips, verbatim in behaviour), kept here ONLY as the equivalence
@@ -127,7 +132,7 @@ func TestLossBonusMatchesReconstruction(t *testing.T) {
 	// The oracle's flip at index 0 is never set (no boundary before round 1).
 	flips[0] = false
 
-	got := lossBonusAt(LossBonus(eco, rs, exactOf(sides)))
+	got := lossBonusAt(LossBonus(eco, rs, exactOf(sides), lossRulesGolden))
 	want := oracleLossBonuses(winners, flips)
 	for i := 0; i < rounds; i++ {
 		ct, ok1 := got[[2]any{i + 1, "ct"}]
@@ -163,7 +168,7 @@ func TestLossBonusPinsPistolAndHalves(t *testing.T) {
 		{Round: 1, SteamID: "a", Side: "ct"}, {Round: 1, SteamID: "b", Side: "t"},
 		{Round: 2, SteamID: "a", Side: "ct"}, {Round: 2, SteamID: "b", Side: "t"},
 	}
-	got := lossBonusAt(LossBonus(eco, rs, exactOf(sides)))
+	got := lossBonusAt(LossBonus(eco, rs, exactOf(sides), lossRulesGolden))
 	if got[[2]any{1, "ct"}].LossBonus != 1900 || got[[2]any{1, "t"}].LossBonus != 1900 {
 		t.Errorf("pistol round bonuses = %d/%d, want 1900/1900 (half start at count 1)",
 			got[[2]any{1, "ct"}].LossBonus, got[[2]any{1, "t"}].LossBonus)
@@ -178,7 +183,7 @@ func TestLossBonusPinsPistolAndHalves(t *testing.T) {
 // TestLossBonusNoRowForUncountedRound: an economy row whose round is not a
 // counted round gets no row (the reader reads NULL, never 0).
 func TestLossBonusNoRowForUncountedRound(t *testing.T) {
-	rows := LossBonus([]models.RoundEconomyView{{Round: 9, Side: "ct"}}, []models.RoundInfo{{Number: 1, Winner: "ct"}}, nil)
+	rows := LossBonus([]models.RoundEconomyView{{Round: 9, Side: "ct"}}, []models.RoundInfo{{Number: 1, Winner: "ct"}}, nil, lossRulesGolden)
 	if len(rows) != 0 {
 		t.Errorf("uncounted round produced rows: %+v", rows)
 	}
@@ -220,5 +225,35 @@ func TestFreePistolValue(t *testing.T) {
 				t.Errorf("%s: %s value = %d, want %d", c.name, side, got[side], want)
 			}
 		}
+	}
+}
+
+// TestLossBonusHonoursMatchStart: the starting loss count is the match's own
+// mp_starting_losses, not the golden 1. With Start 0 a side's first-round count
+// is 0 and pays Base; with Start 3 it counts 3 and pays Base + 3 × Step. Base and
+// Step come from the rules too, so a non-default pair flows through.
+func TestLossBonusHonoursMatchStart(t *testing.T) {
+	eco := []models.RoundEconomyView{{Round: 1, Side: "ct"}, {Round: 1, Side: "t"}}
+	rs := []models.RoundInfo{{Number: 1, Winner: "ct"}}
+	for _, tc := range []struct {
+		name  string
+		rules LossBonusRules
+		count int
+		bonus int
+	}{
+		{"start0", LossBonusRules{Base: 1000, Step: 250, Start: 0}, 0, 1000},
+		{"start3", LossBonusRules{Base: 1000, Step: 250, Start: 3}, 3, 1750},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := LossBonus(eco, rs, nil, tc.rules)
+			if len(rows) != 2 {
+				t.Fatalf("rows = %d, want 2", len(rows))
+			}
+			for _, r := range rows {
+				if r.LossCount != tc.count || r.LossBonus != tc.bonus {
+					t.Errorf("%s: count %d bonus %d, want count %d bonus %d", r.Side, r.LossCount, r.LossBonus, tc.count, tc.bonus)
+				}
+			}
+		})
 	}
 }
