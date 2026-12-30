@@ -177,29 +177,103 @@ func TestUtilityPinStaleAfterReprocess(t *testing.T) {
 	}
 }
 
-func TestUtilityPinSurvivesDeleteMatch(t *testing.T) {
-	s := openMem(t)
-	id := seedMapMatch(t, s, "pin-del", "de_nuke", 16, "ready")
-	seedThrow(t, s, id, 6, 800, testThrower, "Decoy Grenade")
-	seedDetonation(t, s, id, 800, testThrower, "decoy")
-	if err := s.PinUtility(id, 800, testThrower, "decoy"); err != nil {
-		t.Fatalf("PinUtility: %v", err)
+// pinCount reads the utility_pins rows of one match straight from the table.
+func pinCount(t *testing.T, s *Store, matchID int64) int {
+	t.Helper()
+	settle(t, s)
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM utility_pins WHERE match_id = ?`, matchID).Scan(&n); err != nil {
+		t.Fatalf("count pins: %v", err)
 	}
-	if err := s.DeleteMatchData(id); err != nil {
+	return n
+}
+
+func TestDeleteMatchDeletesItsPinsOnly(t *testing.T) {
+	s := openMem(t)
+	gone := seedMapMatch(t, s, "pin-del", "de_nuke", 16, "ready")
+	kept := seedMapMatch(t, s, "pin-keep", "de_nuke", 16, "ready")
+	seedThrow(t, s, gone, 6, 800, testThrower, "Decoy Grenade")
+	seedDetonation(t, s, gone, 800, testThrower, "decoy")
+	seedThrow(t, s, kept, 6, 800, testThrower, "Decoy Grenade")
+	if err := s.PinUtility(gone, 800, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility gone: %v", err)
+	}
+	if err := s.PinUtility(kept, 800, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility kept: %v", err)
+	}
+	if err := s.DeleteMatchData(gone); err != nil {
 		t.Fatalf("DeleteMatchData: %v", err)
+	}
+	if n := pinCount(t, s, gone); n != 0 {
+		t.Errorf("pins of the deleted match = %d, want 0", n)
 	}
 	rows, err := s.ListUtilityPins("decoy")
 	if err != nil {
 		t.Fatalf("ListUtilityPins: %v", err)
 	}
-	if len(rows) != 1 {
-		t.Fatalf("pins after match delete = %d, want 1", len(rows))
+	if len(rows) != 1 || rows[0].MatchID != kept || rows[0].State != models.UtilityPinCurrent {
+		t.Errorf("pins after deleting the other match = %+v, want only the kept match's current pin", rows)
 	}
-	if rows[0].Zone != "A Site" {
-		t.Errorf("orphaned pin zone = %q, want the snapshot A Site", rows[0].Zone)
+}
+
+func TestReprocessKeepsPins(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-reproc-keep", "de_mirage", 16, "ready")
+	seedThrow(t, s, id, 5, 300, testThrower, "Molotov")
+	if err := s.PinUtility(id, 300, testThrower, "molotov"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
 	}
-	if rows[0].State != models.UtilityPinMissing || rows[0].Map != "de_nuke" || rows[0].Damage != nil {
-		t.Errorf("orphaned pin = %+v, want state missing, snapshot kept, live values dashed", rows[0])
+	if err := s.SaveExtracted(id, &models.ExtractedMatch{Events: []models.Event{{Seq: 0, Kind: "kill"}}}); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if n := pinCount(t, s, id); n != 1 {
+		t.Errorf("pins after a reprocess = %d, want 1 (childTables must not clear pins)", n)
+	}
+}
+
+func TestDeleteMatchPinReplayAfterCrash(t *testing.T) {
+	dbPath, journal := markerTestStore(t)
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	id := seedMapMatch(t, s, "pin-replay", "de_nuke", 16, "ready")
+	seedThrow(t, s, id, 6, 800, testThrower, "Decoy Grenade")
+	if err := s.PinUtility(id, 800, testThrower, "decoy"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	// The delete was journaled (fsynced) but the process died before it applied: the
+	// markers sit below its record, so Open must replay it and remove the pin.
+	setMarkersRaw(t, dbPath, 10, 12)
+	writeJournalRecords(t, journal, 10, []uint64{13}, "delete-match-data", []byte(fmt.Sprintf(`{"ID":%d}`, id)))
+	s2, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer s2.Close()
+	if n := pinCount(t, s2, id); n != 0 {
+		t.Errorf("pins after replaying the delete = %d, want 0", n)
+	}
+}
+
+func TestPinRacingDeleteLeavesNoPin(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		s := openMem(t)
+		id := seedMapMatch(t, s, fmt.Sprintf("pin-race-%d", i), "de_nuke", 16, "ready")
+		seedThrow(t, s, id, 6, 800, testThrower, "Decoy Grenade")
+		done := make(chan error, 2)
+		go func() { done <- s.PinUtility(id, 800, testThrower, "decoy") }()
+		go func() { done <- s.DeleteMatchData(id) }()
+		for j := 0; j < 2; j++ {
+			<-done // a refused pin (the throw is gone) is an expected answer
+		}
+		if n := pinCount(t, s, id); n != 0 {
+			t.Fatalf("round %d: pins of a deleted match = %d, want 0", i, n)
+		}
+		s.Close()
 	}
 }
 

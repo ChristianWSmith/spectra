@@ -7,6 +7,8 @@
   // Imperative usage (the same pattern as MapPackPrompt.maybePrompt):
   //   let confirm;  …  <ConfirmDialog bind:this={confirm} />
   //   if (!(await confirm?.ask({ title, message, confirmLabel }))) return;
+  // An optional list ({ heading, items }) sits under the message: a heading line and one
+  // list item per entry (the match delete names the pinned throws it also removes).
   // The promise resolves true for the confirm button and false for
   // Cancel, Escape, a backdrop click or a superseding ask — dismissal is
   // always cancel, never confirm.
@@ -20,15 +22,17 @@
   let danger = $state(true); // destructive confirm → .btn danger, else .btn primary
   let cancelText = $state(null); // the cancel button's label; null = the common "Cancel"
   let compact = $state(false); // a small window (the export window): tighter padding, smaller type
+  let list = $state(null); // { heading, items } under the message, or null
   let settle = null; // resolve of the pending ask()
 
   // ask opens the prompt and returns its answer as a promise. A second
   // ask while one is open cancels the first (its promise resolves false)
   // — prompts never stack.
-  export function ask({ title: t, message: m, confirmLabel: c = 'Confirm', danger: d = true, cancelLabel = null, compact: k = false } = {}) {
+  export function ask({ title: t, message: m, confirmLabel: c = 'Confirm', danger: d = true, cancelLabel = null, compact: k = false, list: l = null } = {}) {
     if (settle) settle(false);
     title = t;
     message = m;
+    list = l;
     confirmLabel = c;
     danger = d;
     cancelText = cancelLabel;
@@ -74,6 +78,14 @@
   <div class="cf-body">
     <h2 class="cf-title">{title}</h2>
     <p class="muted cf-msg">{message}</p>
+    {#if list}
+      <p class="cf-list-head">{list.heading}</p>
+      <ul class="cf-list">
+        {#each list.items as item, i (i)}
+          <li>{item}</li>
+        {/each}
+      </ul>
+    {/if}
     <div class="toolbar cf-actions">
       <span class="spacer"></span>
       <button class="btn {compact ? 'small' : ''}" onclick={() => done(false)}>{cancelText ?? S.common.confirmDialogCancel}</button>
@@ -98,6 +110,20 @@
   .cf-msg {
     margin: 0;
     line-height: 1.45;
+  }
+  .cf-list-head {
+    margin: 10px 0 4px;
+  }
+  .cf-list {
+    margin: 0;
+    padding-left: 18px;
+    max-height: 40vh;
+    overflow: auto;
+  }
+  /* A long name wraps inside the fixed-width panel instead of widening it. */
+  .cf-list li {
+    overflow-wrap: anywhere;
+    line-height: 1.4;
   }
   .cf-actions {
     margin-top: 16px;

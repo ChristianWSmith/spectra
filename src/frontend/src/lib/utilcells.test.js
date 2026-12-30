@@ -103,6 +103,5 @@ test('utilSortValue: a value the pin does not have is null, never zero', () => {
   assert.equal(utilSortValue('map', { ...pin, map: '' }), null, 'a pin with no map is missing');
   assert.equal(utilSortValue('kind', pin), 'fire', 'the kind sorts by its label');
   assert.equal(utilSortValue('thrower', pin), 'Eve');
-  assert.equal(utilSortValue('match', { ...pin, state: 'missing' }), null, 'a deleted match has no score line to sort by');
   assert.equal(utilSortValue('match', { ...pin, state: 'current' }), 'A 1\u20132 B', 'a current match sorts by its score line');
 });

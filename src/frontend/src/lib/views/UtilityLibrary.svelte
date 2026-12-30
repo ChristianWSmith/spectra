@@ -6,7 +6,7 @@
   // A toggle off hides that map's or kind's rows. Each column header sorts the rows (a second click
   // reverses; missing values sort last, see utilSortValue). Each row is the shared grenade row
   // (UtilLogRow) over the pin's snapshot, with the map as its leftmost cell; the detonation's damage,
-  // blind and affected players are the live join (a dash when the pin is stale or its match was deleted).
+  // blind and affected players are the live join (a dash when the pin is stale).
   // The rows follow the shared pin set (utilitypins.svelte.js): a pin or unpin anywhere (this view's
   // row, the match view's throw log) adds or removes only the affected rows, keyed by matchId:throwSeq,
   // so the rest of the table is not redrawn.
@@ -73,7 +73,6 @@
   const STATE_LABEL = {
     current: '',
     stale: S.utility.libStateStale,
-    missing: S.utility.libStateMissing,
   };
 
   let pins = $state([]);
@@ -182,10 +181,7 @@
 
 
   // The match name as the library names a match: the score line (scoreline, teams.js).
-  const matchNameOf = (p) =>
-    p.state === 'missing'
-      ? DASH
-      : scoreline({ ctName: p.ctName, tName: p.tName, scoreCt: p.scoreCt, scoreT: p.scoreT });
+  const matchNameOf = (p) => scoreline({ ctName: p.ctName, tName: p.tName, scoreCt: p.scoreCt, scoreT: p.scoreT });
 
   const pinSel = $derived(parsePinQuery(query && query.pin));
   const selected = $derived(
@@ -196,18 +192,16 @@
       : null,
   );
   const selRow = $derived(selected ? pinRowOf(selected) : null);
-  // The replay tab's state: a stale pin's throw changed, a missing pin's match is gone, and an
-  // undetonated throw has no window to end on. Only a current, detonated pin plays.
+  // The replay tab's state: a stale pin's throw changed, and an undetonated throw has no window to
+  // end on. Only a current, detonated pin plays.
   const replayState = $derived(
     !selected
       ? ''
       : selected.state === 'stale'
         ? 'stale'
-        : selected.state === 'missing'
-          ? 'missing'
-          : selected.detTick == null
-            ? 'undetonated'
-            : 'replay',
+        : selected.detTick == null
+          ? 'undetonated'
+          : 'replay',
   );
   // The Replay tab is the default and the left tab: the throw's loop is what the popup is for.
   let popTab = $state('replay');
@@ -221,7 +215,6 @@
   }
   const NOTICE = {
     stale: () => S.utility.popStaleNotice,
-    missing: () => S.utility.popMissingNotice,
     undetonated: () => S.utility.popNoDetonation,
   };
 
@@ -405,7 +398,7 @@
             map={p.map || ''}
             matchId={p.matchId}
             matchName={matchNameOf(p)}
-            matchHref={p.state === 'missing' ? null : `/match/${p.matchId}`}
+            matchHref={`/match/${p.matchId}`}
             matchNote={STATE_LABEL[p.state] || ''}
             showTime={false}
             showPlay={false}
