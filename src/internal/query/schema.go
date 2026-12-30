@@ -136,8 +136,10 @@ var columnNotes = map[string]map[string]string{
 		"b_steam": "SteamID64 of the counterpart (victim for all kinds)",
 	},
 	"matches": {
-		"status": "queued|parsing|ready|failed",
-		"map":    "map name as extracted",
+		"status":             "queued|parsing|ready|failed",
+		"map":                "map name as extracted",
+		"mp_maxrounds":       "server mp_maxrounds the demo carried (NULL = not carried: unknown, never a default)",
+		"mp_starting_losses": "server mp_starting_losses the demo carried (NULL = not carried: unknown, never a default)",
 	},
 	"chat": {
 		"channel":   "chat channel: 'all' (renders [ALL]) | 'team' (renders the speaker's side [T]/[CT]) | '' for system messages",

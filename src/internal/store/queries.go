@@ -25,6 +25,7 @@ var matchColumns = []string{
 	"entity_classes", "end_entity_count", "parser_version", "extracted_at",
 	"parse_ms", "warnings_count", "status", "error",
 	"sample_rate", "position_frames", "position_encoding", "enc_messages",
+	"mp_maxrounds", "mp_starting_losses",
 }
 
 // matchColumnsSQL is matchColumns joined for SELECT text (built once —
@@ -754,6 +755,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		&m.Status, &m.Error, &m.SampleRate, &m.PositionFrames,
 		&m.PositionEncoding,
 		&m.EncryptedMessages,
+		&m.MpMaxRounds, &m.MpStartingLosses,
 		&clanCT, &clanT, &capA, &capB,
 	)
 	if errors.Is(err, sql.ErrNoRows) {

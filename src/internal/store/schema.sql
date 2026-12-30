@@ -52,7 +52,12 @@ CREATE TABLE IF NOT EXISTS matches (
 	position_frames INTEGER NOT NULL DEFAULT 0,
 	position_encoding TEXT NOT NULL DEFAULT '',
 	-- Match header mirror: svc_EncryptedData count seen during the parse.
-	enc_messages INTEGER NOT NULL DEFAULT 0
+	enc_messages INTEGER NOT NULL DEFAULT 0,
+	-- Server settings the demo carries (convars read at parse end). NULL = the
+	-- demo did not carry it: the value is unknown and every consumer shows it
+	-- as missing. Never a default.
+	mp_maxrounds INTEGER,
+	mp_starting_losses INTEGER
 );
 -- Exact-name map lookups (the raw header spelling). The maps pillar groups
 -- by models.MapID in Go, so this serves the equality reads only; no index

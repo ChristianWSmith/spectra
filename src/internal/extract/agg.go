@@ -29,8 +29,12 @@ type metaInfo struct {
 	frames         int
 	entityClasses  int
 	endEntityCount int
-	parseMS        int64
-	extractedAt    time.Time
+	// mpMaxRounds and mpStartingLosses are the server settings the demo
+	// carries (convarInt); nil = not carried, the value is unknown.
+	mpMaxRounds      *int
+	mpStartingLosses *int
+	parseMS          int64
+	extractedAt      time.Time
 }
 
 // teamFinal is one side's end-of-demo team state.
