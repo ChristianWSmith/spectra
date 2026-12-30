@@ -449,6 +449,33 @@ func pos3(x, y, z float64) (px, py, pz *float64) {
 
 // bombPos reads the bomb entity's position at handler time (nils when the
 // bomb has no known location yet — gs.Bomb() itself is never nil).
+// plantedC4Value reads one float property of the planted C4 entity
+// (CPlantedC4: m_flTimerLength, m_flDefuseLength). nil when the entity or the
+// property is absent, or the value is not positive: an unread value is
+// unknown, never a default. The timer is set at the plant; the defuse length
+// is set at the defuse start (0 before it), so each caller reads it when its
+// row is written.
+func plantedC4Value(gs *demoinfocs.GameState, prop string) *float64 {
+	if gs == nil {
+		return nil
+	}
+	for _, e := range gs.Entities() {
+		if e == nil || e.ServerClass() == nil || e.ServerClass().Name() != "CPlantedC4" {
+			continue
+		}
+		v, ok := e.PropertyValue(prop)
+		if !ok {
+			return nil
+		}
+		f := float64(v.Float())
+		if f <= 0 {
+			return nil
+		}
+		return &f
+	}
+	return nil
+}
+
 func bombPos(gs *demoinfocs.GameState) (px, py, pz *float64) {
 	if gs == nil {
 		return nil, nil, nil

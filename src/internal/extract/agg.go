@@ -182,6 +182,10 @@ type agg struct {
 	// facts doors.go collects).
 	doorStarts, doorEnds []int
 
+	// plantAwait holds the bomb_planted rows whose C4 timer is read at the
+	// frame end (bombPlanted, resolvePlantedC4).
+	plantAwait []plantAwait
+
 	players       map[uint64]*playerAgg
 	finalPresent  map[uint64]bool
 	participation map[uint64]map[int]bool
@@ -1277,6 +1281,10 @@ func (a *agg) soundEvent(se models.SoundEvent) {
 	a.soundEvents = append(a.soundEvents, se)
 }
 
+// bombPlanted records the plant completion. The C4 timer (m_flTimerLength)
+// is NOT read here: demoinfocs dispatches BombPlanted while the planted
+// entity is still being created, so it is not in the entity table yet. The
+// row is queued and its timer is read at the frame end (resolvePlantedC4).
 func (a *agg) bombPlanted(tick int, site string, key uint64, name string, real bool, px, py, pz *float64) {
 	if a.discarding {
 		return // discarded round: no plant row, no bombSite write, no stat
@@ -1295,6 +1303,30 @@ func (a *agg) bombPlanted(tick int, site string, key uint64, name string, real b
 		PosZ:       pz,
 		DetailJSON: detailJSON(map[string]any{"player": name}),
 	}, "bomb_planted")
+	a.plantAwait = append(a.plantAwait, plantAwait{idx: len(a.events) - 1, player: name})
+}
+
+// plantAwait is a bomb_planted row waiting for its C4 timer (see bombPlanted).
+type plantAwait struct {
+	idx    int
+	player string
+}
+
+// resolvePlantedC4 runs at each frame end, once the planted entity exists:
+// it stamps the queued plant rows with the planted C4's timer. c4TimerS nil
+// (not readable) leaves the row without the key, so the replay shows the timer
+// as unknown.
+func (a *agg) resolvePlantedC4(c4TimerS *float64) {
+	if len(a.plantAwait) == 0 {
+		return
+	}
+	if c4TimerS != nil {
+		for _, w := range a.plantAwait {
+			detail := map[string]any{"player": w.player, "c4TimerS": *c4TimerS}
+			a.events[w.idx].DetailJSON = detailJSON(detail)
+		}
+	}
+	a.plantAwait = nil
 }
 
 func (a *agg) bombDefused(tick int, site string, key uint64, name string, hasKit bool, real bool, px, py, pz *float64) {
@@ -1342,13 +1374,22 @@ func (a *agg) bombPlantAborted(tick int, key uint64, name string) {
 	}, "")
 }
 
-func (a *agg) bombDefuseStart(tick int, site string, key uint64, name string, hasKit bool) {
+// bombDefuseStart records a defuse attempt's start. defuseS is the planted
+// C4's m_flDefuseLength read at the start (10, or 5 with a kit in the golden
+// demos); it is per attempt, so it is read here and not at the plant (it is 0
+// there). nil = not readable: no defuseS key, and the replay shows the
+// attempt's length as unknown.
+func (a *agg) bombDefuseStart(tick int, site string, key uint64, name string, hasKit bool, defuseS *float64) {
+	detail := map[string]any{"player": name, "hasKit": hasKit}
+	if defuseS != nil {
+		detail["defuseS"] = *defuseS
+	}
 	a.addEvent(models.Event{
 		Tick:       tick,
 		Kind:       models.EventBombDefuseStart,
 		Attacker:   keyStr(key),
 		Site:       site,
-		DetailJSON: detailJSON(map[string]any{"player": name, "hasKit": hasKit}),
+		DetailJSON: detailJSON(detail),
 	}, "bomb_begindefuse")
 }
 

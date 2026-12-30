@@ -481,6 +481,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		})
 	}
 	p.RegisterEventHandler(func(events.FrameDone) {
+		a.resolvePlantedC4(plantedC4Value(p.GameState(), "m_flTimerLength"))
 		frames++
 		a.flushRaw()
 		// Deferred World self-kills (agg.flushWorldSelf): each is a death.

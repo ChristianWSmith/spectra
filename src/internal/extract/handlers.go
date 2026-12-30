@@ -262,7 +262,8 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			_, pawn := r.pair(e.Player)
 			hasKit = pawn.HasDefuseKit()
 		}
-		a.bombDefuseStart(gs.IngameTick(), bombSite(e.Site), key, name, hasKit)
+		a.bombDefuseStart(gs.IngameTick(), bombSite(e.Site), key, name, hasKit,
+			plantedC4Value(gs, "m_flDefuseLength"))
 	})
 
 	p.RegisterEventHandler(func(e events.BombDefuseAborted) {
