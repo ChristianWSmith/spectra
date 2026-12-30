@@ -3375,14 +3375,7 @@ button.rcut.rcut-side-hidden {
   color: var(--muted);
 }
 
-.lm-tick {
-  flex: 0 0 auto;
-  min-width: 5ch;
-  color: var(--muted);
-}
-
-/* Round + time-into-round columns (the feed rows with a round lookup —
-   see LandmarkRow): the roundIndexLabel chip and the roundClock cell
+/* Round + time-into-round columns (the feed rows, see LandmarkRow): the roundIndexLabel chip and the roundClock cell
    (time since the round's start tick), raw tick in the tooltip. */
 .lm-round {
   flex: 0 0 auto;
