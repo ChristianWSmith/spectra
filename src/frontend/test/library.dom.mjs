@@ -377,6 +377,11 @@ const imSrc = readFileSync('src/lib/iconmanifest.svelte.js', 'utf8')
   .replace("from './services.js'", `from '${fileURL('src/lib/services.js')}'`)
   .replace("from './replay/icons.js'", `from '${fileURL('src/lib/replay/icons.js')}'`);
 writeFileSync(join(dir, 'iconmanifest.svelte.js'), compileModule(imSrc, { filename: 'iconmanifest.svelte.js', generate: 'client' }).js.code);
+// The shared pin set reads through the same services module as the view, so a delete's cache flush
+// reaches its re-read (section L).
+const upSrc = readFileSync('src/lib/utilitypins.svelte.js', 'utf8')
+  .replace("from './services.js'", `from '${fileURL('src/lib/services.js')}'`);
+writeFileSync(join(dir, 'utilitypins.svelte.js'), compileModule(upSrc, { filename: 'utilitypins.svelte.js', generate: 'client' }).js.code);
 const loadBoxSrc = readFileSync('src/lib/components/LoadBox.svelte', 'utf8').replace(
   "from '../componentruntime/sizememory.js'",
   `from '${fileURL('src/lib/componentruntime/sizememory.js')}'`,
@@ -2416,8 +2421,19 @@ console.log('L. match delete names its pinned throws; a failed pin read stops it
   await cancelDlg();
 
   // A confirmed delete goes through, and the second (demo file) prompt is cancelled.
-  globalThis.__pins = [pinOf(1)];
+  // The shared pin set (what the Utility library follows) drops the match's pin and keeps the other.
+  const utilPins = await import(fileURL(join(dir, 'utilitypins.svelte.js')));
+  const pinnedIn = (p) => utilPins.isUtilPinned(p.matchId, p.throwTick, p.thrower, p.kind);
+  const otherPin = { ...pinOf(3), matchId: 9 };
+  const plainDelete = bindings.handlers.DeleteMatch;
+  bindings.handlers.DeleteMatch = (id, also) => {
+    globalThis.__pins = globalThis.__pins.filter((p) => p.matchId !== id);
+    return plainDelete(id, also);
+  };
+  globalThis.__pins = [pinOf(1), otherPin];
   await askDelete();
+  await utilPins.refreshUtilPins();
+  check('before the delete the shared pin set holds both pins', pinnedIn(pinOf(1)) && pinnedIn(otherPin));
   click(dlgBtn('Delete'));
   await sleep(60);
   if (dlgOpen()) {
@@ -2427,6 +2443,8 @@ console.log('L. match delete names its pinned throws; a failed pin read stops it
   check('confirmed delete reaches the backend once with the demo file kept',
     globalThis.__deleted.length === deletesBefore + 1 && globalThis.__deleted[deletesBefore][0] === 4 && globalThis.__deleted[deletesBefore][1] === false,
     JSON.stringify(globalThis.__deleted.slice(deletesBefore)));
+  check('after the delete the shared pin set drops only that match\'s pin', !pinnedIn(pinOf(1)) && pinnedIn(otherPin));
+  bindings.handlers.DeleteMatch = plainDelete;
 
   // A failed pin read stops the delete: the read's error shows, no confirm, no delete.
   const deletesAtFail = globalThis.__deleted.length;
