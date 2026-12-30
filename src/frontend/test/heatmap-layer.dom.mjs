@@ -565,7 +565,7 @@ check(
 globalThis.__setKind('kills');
 await sleep();
 
-console.log('J. Heatmaps.onRegion source pins: cell-only pad expansion + the no-bbox no-nav gate');
+console.log('J. HeatmapCard.onRegionClick source pins: cell-only pad expansion + the no-bbox gate');
 // No driver mounts the Heatmaps VIEW (mounting it would drag in the whole
 // service surface), so its region composition is source-pinned here — the
 // same precedent as section H.
@@ -576,11 +576,11 @@ check(
   /heatRegionTakesBBox\(src\.kind\)/.test(onRegionSrc),
 );
 check(
-  'bbox-less kinds return BEFORE replayHash (no navigation)',
+  'bbox-less kinds return BEFORE the list opens',
   onRegionSrc.includes('!carries') &&
     onRegionSrc.indexOf('return;') >= 0 &&
-    onRegionSrc.indexOf('return;') < onRegionSrc.indexOf('onRegion('),
-  `return@${onRegionSrc.indexOf('return;')} onRegion@${onRegionSrc.indexOf('onRegion(')}`,
+    onRegionSrc.indexOf('return;') < onRegionSrc.indexOf('openList('),
+  `return@${onRegionSrc.indexOf('return;')} openList@${onRegionSrc.indexOf('openList(')}`,
 );
 check(
   'the cell bbox expands by grid.pad on all four sides — ONLY for a cell emission',
@@ -597,9 +597,8 @@ check(
     /source === 'cell'/.test(sharedSrc),
 );
 check(
-  'regionNote states the APPLIED rect — never the raw cell',
-  /regionNote = S\.fill\(S\.heatmaps\.bboxLabel, \{\s*x0: Math\.round\(applied\.minX\)/.test(onRegionSrc) &&
-    !/regionNote = S\.fill\(S\.heatmaps\.bboxLabel, \{\s*x0: Math\.round\(bbox\.minX\)/.test(onRegionSrc),
+  'the list opens on the APPLIED rect — never the raw cell',
+  /openList\(applied, src\.kind\)/.test(onRegionSrc) && !/openList\(bbox/.test(onRegionSrc),
 );
 
 console.log('K. stale raster: the arrival reads the generating settings (source pin)');
@@ -616,10 +615,10 @@ check(
   /const src = \$derived\(gen \|\| \{ kind, player, team, roundFrom, roundTo \}\)/.test(norm),
 );
 check(
-  'onRegion composes every arrival key from src (never the live controls)',
+  'the list read composes its filter from src (never the live controls)',
   /heatRegionFilter\(src\.kind, \{ player: src\.player, side: src\.team, roundFrom: src\.roundFrom, roundTo: src\.roundTo, steamIds: src\.steamIds,? \}\)/.test(
     sharedSrc.replace(/\s+/g, ' '),
-  ) && !/heatRegionFilter\(kind,/.test(onRegionSrc) && onRegionSrc.includes('regionFilter(src, value, source, grid)'),
+  ) && !/heatRegionFilter\(kind,/.test(onRegionSrc),
 );
 check(
   'the generating settings are captured with the fetch and stored with the raster',
@@ -685,7 +684,7 @@ check(
   JSON.stringify(out),
 );
 
-console.log('M. kd sign → cats mapping (source pin over Heatmaps.onRegion)');
+console.log('M. kd sign → cats mapping (source pin over HeatmapCard.onRegionClick)');
 // The override lives at the click site (Heatmaps.onRegion) — heatRegionCats
 // keeps its pinned ['kills'] default for kd (heatkinds.test.js untouched).
 const onRegionNorm = onRegionSrc.replace(/\s+/g, ' ');
