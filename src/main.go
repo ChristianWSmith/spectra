@@ -529,6 +529,7 @@ func main() {
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&UtilityService{st: st}))
+	app.RegisterService(application.NewService(&AnnotationService{st: st, kvs: kvs, emit: appEmit(app)}))
 	app.RegisterService(application.NewService(&PlatformService{st: st, app: app, zoneEmit: appEmit(app)}))
 	// A CS2 read can rewrite a map's floor file (the extraction writes the floor
 	// map). The streams built from the old file are marked pending here, so
