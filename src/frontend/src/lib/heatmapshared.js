@@ -79,6 +79,11 @@ export function zoneDefaults() {
     unit: null,
     lastKey: '',
     readEpoch: 0,
+    // The kind, format and read filter the generated figures were READ under (the radar's
+    // labels and the zone popup follow these, not the live controls).
+    shownKind: 'kd',
+    shownFormat: 'int',
+    shownFilter: null,
   };
 }
 

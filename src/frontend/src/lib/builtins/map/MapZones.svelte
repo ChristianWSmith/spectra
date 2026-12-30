@@ -49,12 +49,41 @@
   // The kind and format the generated figures were READ under: the radar's labels,
   // shape and colours follow these, so they move only on Generate (a live kind
   // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
-  let shownKind = $state(zoneSeed.kind);
-  let shownFormat = $state('int');
+  let shownKind = $state(zoneSeed.shownKind);
+  let shownFormat = $state(zoneSeed.shownFormat);
   // The filter the generated figures were READ under (fetchFilter's wire shape). The zone popup
   // reads this same population, so a control moved after Generate never moves the list.
-  // null until Generate.
-  let shownFilter = null;
+  let shownFilter = $state(zoneSeed.shownFilter);
+  // Combined re-seed + write-through (viewstate.svelte.js), the HeatmapCard pattern: the host's
+  // {#if} chain reuses this panel when only the key changes, so a key change applies the NEW
+  // key's record (defaults when it has none) and writes nothing. While the key is unchanged,
+  // every control and figure change writes through, so a remount restores the same panel.
+  let zoneLastKey = zoneSeed.key;
+  $effect(() => {
+    const k = registryKey;
+    // Every field is READ before the branch, so this effect tracks the whole record on every
+    // run (the restore branch included): a later control change still writes through.
+    const snap = { kind, player, team, finalTeam, roundFrom, roundTo, layer, unit, lastKey, readEpoch, shownKind, shownFormat, shownFilter };
+    if (k !== zoneLastKey) {
+      zoneLastKey = k;
+      const s = seed(k, zoneDefaults());
+      kind = s.kind;
+      player = s.player;
+      team = s.team;
+      finalTeam = s.finalTeam;
+      roundFrom = s.roundFrom;
+      roundTo = s.roundTo;
+      layer = s.layer;
+      unit = s.unit;
+      lastKey = s.lastKey;
+      readEpoch = s.readEpoch;
+      shownKind = s.shownKind;
+      shownFormat = s.shownFormat;
+      shownFilter = s.shownFilter;
+      return;
+    }
+    remember(k, snap);
+  });
 
   // The aggregate rows carry the empty subject.
   const subject = '';

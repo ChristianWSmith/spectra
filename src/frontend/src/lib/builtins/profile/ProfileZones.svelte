@@ -29,9 +29,19 @@
 
   // The controls AND the generated figures: view-local working state (State
   // placement) under this player's key, the HeatmapCard record shape.
-  const registryKey = $derived(steamId ? `profile-zones-${steamId}` : '');
+  // The map pick is the panel's own control, remembered under the player (the pick record):
+  // a remount reopens on the map the user left. The zone record is keyed by the map as well,
+  // as the career heatmap card's key is, so a map change is a key change: the new map's record
+  // applies (defaults when none), and the figures of the old map never pair with its zones.
+  const pickKey = $derived(steamId ? `profile-zones-pick-${steamId}` : '');
+  const pickInit = () => ({ ...seed(pickKey, { mapPick: 'all' }), key: pickKey });
+  const pickSeed = pickInit();
+  let mapPick = $state(pickSeed.mapPick);
+  const map = $derived(mapPick === 'all' ? '' : mapPick);
+  const registryKey = $derived(steamId ? `profile-zones-${steamId}:${map}` : '');
   // Deliberate ONE-time init capture (Svelte's state_referenced_locally fix).
-  const zoneInit = () => ({ ...seed(registryKey, zoneDefaults()), key: registryKey });
+  const profileZoneDefaults = () => ({ ...zoneDefaults(), shownScope: null });
+  const zoneInit = () => ({ ...seed(registryKey, profileZoneDefaults()), key: registryKey });
   const zoneSeed = zoneInit();
 
   let kind = $state(zoneSeed.kind);
@@ -48,18 +58,57 @@
   // The kind and format the generated figures were READ under: the radar's labels,
   // shape and colours follow these, so they move only on Generate (a live kind
   // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
-  let shownKind = $state(zoneSeed.kind);
-  let shownFormat = $state('int');
+  let shownKind = $state(zoneSeed.shownKind);
+  let shownFormat = $state(zoneSeed.shownFormat);
   // The filter the generated figures were READ under (fetchFilter's wire shape). The zone popup
   // reads this same population, so a control moved after Generate never moves the list.
-  // null until Generate.
-  let shownFilter = null;
-  let shownScope = $state(null); // the career scope the figures were read under (the popup's scope)
+  let shownFilter = $state(zoneSeed.shownFilter);
+  // Combined re-seed + write-through (viewstate.svelte.js), the HeatmapCard pattern: a key change
+  // without a remount applies the NEW key's record (defaults when it has none) and writes nothing;
+  // while the key is unchanged every change writes through, so a remount restores the same panel.
+  // The map pick is seeded and written the same way under its own (per-player) key.
+  let pickLastKey = pickSeed.key;
+  $effect(() => {
+    const k = pickKey;
+    const snap = { mapPick };
+    if (k !== pickLastKey) {
+      pickLastKey = k;
+      mapPick = seed(k, { mapPick: 'all' }).mapPick;
+      return;
+    }
+    remember(k, snap);
+  });
+  let zoneLastKey = zoneSeed.key;
+  $effect(() => {
+    const k = registryKey;
+    // Every field is READ before the branch, so this effect tracks the whole record on every
+    // run (the restore branch included): a later control change still writes through.
+    const snap = { kind, team, finalTeam, player, roundFrom, roundTo, layer, unit, lastKey, readEpoch, shownKind, shownFormat, shownFilter, shownScope };
+    if (k !== zoneLastKey) {
+      zoneLastKey = k;
+      const s = seed(k, profileZoneDefaults());
+      kind = s.kind;
+      team = s.team;
+      finalTeam = s.finalTeam;
+      player = s.player;
+      roundFrom = s.roundFrom;
+      roundTo = s.roundTo;
+      layer = s.layer;
+      unit = s.unit;
+      lastKey = s.lastKey;
+      readEpoch = s.readEpoch;
+      shownKind = s.shownKind;
+      shownFormat = s.shownFormat;
+      shownFilter = s.shownFilter;
+      shownScope = s.shownScope;
+      return;
+    }
+    remember(k, snap);
+  });
+  let shownScope = $state(zoneSeed.shownScope); // the career scope the figures were read under (the popup's scope)
 
   // The map whose zones show ('all' = none picked, so the panel waits: a
   // career figure cannot be shown without the map its key names).
-  let mapPick = $state('all');
-  const map = $derived(mapPick === 'all' ? '' : mapPick);
   const metricName = $derived(`career_zone_${kind}`);
 
   // The map names the picker lists (the career heatmap's own list source) and the metric
