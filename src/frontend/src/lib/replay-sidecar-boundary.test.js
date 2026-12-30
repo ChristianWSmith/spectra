@@ -50,6 +50,12 @@ const ALLOWED_FETCH_PREFIXES = [
 // Replay-owned UI state and app glue are not data reads and fall outside
 // it by definition.
 const SERVICE_RATCHET = {
+  getMatchAnnotations: { wave: 'allowed', reason: 'the match notes the signed-in install wrote (annotation records), no sidecar or analysis read' },
+  saveAnnotationRecord: { wave: 'allowed', reason: 'writes one note of the signed-in install (annotation service)' },
+  deleteAnnotationRecord: { wave: 'allowed', reason: 'deletes one note of the signed-in install (annotation service)' },
+  deleteAnnotationDocument: { wave: 'allowed', reason: 'deletes the signed-in install notes on a match (annotation service)' },
+  getAnnotatorIdentity: { wave: 'allowed', reason: 'the install annotator nickname and id (app prefs)' },
+  setAnnotatorNickname: { wave: 'allowed', reason: 'stores the annotator nickname (app prefs)' },
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
   saveFile: { wave: 'allowed', reason: 'native save dialog, no data read' },

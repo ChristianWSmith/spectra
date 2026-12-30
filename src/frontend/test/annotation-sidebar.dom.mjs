@@ -274,6 +274,25 @@ console.log('G. edit keeps marks, normalises the text, Ctrl+Enter saves');
   check('edit passes the marks through unchanged', last?.[4] === CIRCLE, String(last?.[4]));
 }
 
+console.log('H0. the editor stays on its own moment while the playhead moves');
+{
+  globalThis.__ctl.tick = 2600;
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  const ta0 = document.querySelector('.notes-editor textarea');
+  setText(ta0, 'bound text');
+  const moment0 = document.querySelector('.notes-moment').textContent;
+  globalThis.__ctl.tick = 1700;
+  await flush();
+  check('moving the playhead keeps the text', document.querySelector('.notes-editor textarea')?.value === 'bound text');
+  check('moving the playhead keeps the moment it names', document.querySelector('.notes-moment').textContent === moment0, document.querySelector('.notes-moment').textContent);
+  buttonByText('Save').click();
+  await flush();
+  const saved = callsOf('SaveAnnotationRecord').at(-1)?.args;
+  check('the save uses the editor moment, not the playhead', saved?.[2] === 2600 && saved?.[3] === 'bound text', JSON.stringify(saved?.slice(2, 4)));
+}
+
 console.log('H. escape cancels the editor');
 {
   rows()[1].querySelector('[aria-label="Edit note"]').click();

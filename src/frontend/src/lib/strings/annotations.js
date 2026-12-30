@@ -1,9 +1,9 @@
 // strings/annotations.js — the player-facing copy of the notes: the sidebar in the replay (the UI
 // word is "note"), its editor and the refusals of the record service (lib/annotations/records.js
-// maps the stable codes the Go side returns to these). Plain values; {n}, {moment} and {name}
-// are filled with S.fill at the call site.
+// maps the stable codes the Go side returns to these).
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
+// The plain copy: every value is a literal sentence (the audit reads them as they are).
 export const annotations = {
   // refusals
   nicknameRequired: 'Choose a nickname to sign your notes.',
@@ -24,27 +24,19 @@ export const annotations = {
   panelToggleClose: 'Hide notes',
   panelAria: 'Notes',
   loading: 'Loading notes…',
-  empty: 'No notes on this match yet. Pause on a moment and press Add note to write the first one.',
+  empty: 'No notes yet. Pause on a moment and press Add note.',
   addNote: 'Add note',
   addAnotherHere: 'Add another note here',
   thisMomentHasNote: 'This moment already has a note.',
   editNote: 'Edit note',
   deleteNote: 'Delete note',
   marksOnly: 'Marks only',
-  marksCount: '{n} marks',
-  noteAt: 'Note at {moment}',
 
   // moments
-  momentRound: 'Round {n} · {clock}',
   momentWarmup: 'Warmup',
-  momentFreeze: 'Freeze time, round {n}',
-  momentAfter: 'After round {n}',
 
   // the editor
-  editorNew: 'New note at {moment}',
-  editorEdit: 'Editing the note at {moment}',
-  placeholder: 'Write about this moment',
-  counter: '{count} / {limit}',
+  placeholder: 'Type a note about this moment',
   save: 'Save',
   cancel: 'Cancel',
 
@@ -53,11 +45,24 @@ export const annotations = {
   nicknameLabel: 'Nickname',
   nicknameSave: 'Use this nickname',
   nicknameEmpty: 'Enter a nickname.',
-  signedAs: 'Signed as {name}',
   changeNickname: 'Change',
 
   // delete
   deleteTitle: 'Delete this note?',
   deleteMessage: 'The note and its marks are removed. This cannot be undone.',
   deleteConfirm: 'Delete',
+};
+
+// The copy with placeholders, filled with S.fill at the call site: {n} a number, {clock} a round
+// clock, {moment} a moment's copy, {name} a nickname, {count} and {limit} the commentary counter.
+export const annotationTemplates = {
+  marksCount: '{n} marks',
+  noteAt: 'Note at {moment}',
+  momentRound: 'Round {n} · {clock}',
+  momentFreeze: 'Freeze time, round {n}',
+  momentAfter: 'After round {n}',
+  editorNew: 'New note at {moment}',
+  editorEdit: 'Editing the note at {moment}',
+  counter: '{count} / {limit}',
+  signedAs: 'Signed as {name}',
 };

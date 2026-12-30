@@ -10,7 +10,8 @@ import { compareRecords } from './records.js';
 import { parseMarks } from './marks.js';
 import { roundAtTick, freezeWindowAt } from '../rounds.js';
 import { fmtMatchClock, tickSeconds } from '../fmt.js';
-import { annotations as A, fill } from '../strings/index.js';
+import { annotations as A, annotationTemplates as T } from '../strings/annotations.js';
+import { fill } from '../strings/index.js';
 
 // The commentary limit (internal/annotation MaxCommentaryRunes): characters, counted as runes.
 export const COMMENTARY_LIMIT = 2000;
@@ -117,7 +118,7 @@ export function momentOf(rounds, tick, tickRate) {
 export function momentText(rounds, tick, tickRate) {
   const m = momentOf(rounds, tick, tickRate);
   if (m.kind === 'warmup') return A.momentWarmup;
-  if (m.kind === 'freeze') return fill(A.momentFreeze, { n: m.round });
-  if (m.kind === 'after') return fill(A.momentAfter, { n: m.round });
-  return fill(A.momentRound, { n: m.round, clock: m.clock });
+  if (m.kind === 'freeze') return fill(T.momentFreeze, { n: m.round });
+  if (m.kind === 'after') return fill(T.momentAfter, { n: m.round });
+  return fill(T.momentRound, { n: m.round, clock: m.clock });
 }

@@ -1,11 +1,12 @@
 <script>
-  // The replay's notes panel (the place the event viewer used to hold): the match's notes in
-  // order, a row per note with its moment, the first line of its text and a marks count. A paused
+  // The replay's notes panel: the match's notes in order, a row per note with its moment, the first line of its text and a marks count. A paused
   // replay that rests on a note's moment shows that note in full (Replay draws its marks). Add,
   // edit and delete write through lib/annotations/api.js; the editor is bound to its own moment
   // and its draft is kept per match (drafts.js). The replay is driven through onSeek and onPause.
   import ConfirmDialog from './ConfirmDialog.svelte';
   import { annotations as A, fill } from '../strings/index.js';
+  import * as S from '../strings/index.js';
+  import { annotationTemplates as T } from '../strings/annotations.js';
   import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname } from '../annotations/api.js';
   import { parseMarks } from '../annotations/marks.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
@@ -213,7 +214,7 @@
 
   {#if nickname}
     <p class="notes-sign muted">
-      {fill(A.signedAs, { name: nickname })}
+      {fill(T.signedAs, { name: nickname })}
       {#if !editingNick}
         <button class="btn small ghost" onclick={() => { editingNick = true; nickDraft = nickname; nickError = ''; }}>{A.changeNickname}</button>
       {/if}
@@ -241,9 +242,9 @@
   {/if}
 
   {#if editor}
-    <div class="notes-editor" role="group" aria-label={editor.id ? A.editorEdit : A.editorNew}>
+    <div class="notes-editor" role="group" aria-label={editor.id ? T.editorEdit : T.editorNew}>
       <p class="notes-moment muted">
-        {fill(editor.id ? A.editorEdit : A.editorNew, { moment: momentLabel(editor.tick) })}
+        {fill(editor.id ? T.editorEdit : T.editorNew, { moment: momentLabel(editor.tick) })}
       </p>
       {#if editor.askNick}
         <div class="notes-nick">
@@ -259,13 +260,13 @@
       <textarea
         rows="4"
         bind:value={editor.text}
-        placeholder={A.placeholder}
-        aria-label={A.placeholder}
+        placeholder={S.annotations.placeholder}
+        aria-label={S.annotations.placeholder}
         onkeydown={onEditorKey}
       ></textarea>
       <div class="notes-editor-foot">
         {#if counter?.show}
-          <span class={["muted num", { over: counter.over }]}>{fill(A.counter, { count: counter.count, limit: counter.limit })}</span>
+          <span class={["muted num", { over: counter.over }]}>{fill(T.counter, { count: counter.count, limit: counter.limit })}</span>
         {/if}
         <span class="spacer"></span>
         <button class="btn small" onclick={cancelEditor}>{A.cancel}</button>
@@ -292,7 +293,7 @@
             <button
               class="note-select"
               aria-current={restingIds.has(r.id) ? 'true' : undefined}
-              aria-label={fill(A.noteAt, { moment: momentLabel(r.tick) })}
+              aria-label={fill(T.noteAt, { moment: momentLabel(r.tick) })}
               onclick={() => onSeek?.(r.tick)}
             >
               <span class="note-moment mono">{momentLabel(r.tick)}</span>
@@ -302,7 +303,7 @@
                 <span class="note-preview">{previewText(r.commentary) || A.marksOnly}</span>
               {/if}
               {#if marksCount(r)}
-                <span class="note-marks muted" title={fill(A.marksCount, { n: marksCount(r) })}>
+                <span class="note-marks muted" title={fill(T.marksCount, { n: marksCount(r) })}>
                   <span class="codicon codicon-edit" aria-hidden="true"></span>
                   {marksCount(r)}
                 </span>
