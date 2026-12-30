@@ -2176,9 +2176,6 @@ export const exportWindowIO = {
 export function getPref(key) {
   return metricValues.readRecordIn('library', 'GetPref', { key }, () => KVStoreService.Get(key));
 }
-// getPrefFresh reads a pref straight from the kvstore, bypassing the read cache: for a
-// value the caller writes itself and re-reads at once (Replay's saved filter list).
-export function getPrefFresh(key) { return KVStoreService.Get(key); }
 export function setPref(key, value) { return KVStoreService.Set(key, value); }
 
 // The spatial-audio mode changed (Settings > Audio & voice). Settings calls
