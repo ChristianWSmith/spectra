@@ -656,8 +656,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   tables on the allowlist, which include `players` (the roster, bots
   included) and `match_voice` (the per-match voice presence fact: `status`
   present/absent/unknown, with the raw message and chunk counts; a match with
-  no row was imported before the table existed and is unknown, never absent).
-  Every other table is
+  no row has no voice provenance). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
   `jobs`, `query_history`, `saved_queries`,

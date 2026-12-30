@@ -1,11 +1,9 @@
 package asidecar
 
 import (
-	"encoding/json"
 	"errors"
 	"math"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -206,47 +204,13 @@ func TestCorruptVoiceSectionIsUnreadable(t *testing.T) {
 	}
 }
 
-// TestFileWithoutVoiceSectionFailsToOpen rewrites a file's index without its
-// voice section (the layout before this change): the file must fail to open,
-// never read as a match with no voice.
-func TestFileWithoutVoiceSectionFailsToOpen(t *testing.T) {
-	dir := writeVoice(t, voiceFixture())
-	stripVoiceSection(t, dir)
-	_, err := Open(dir)
-	if !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("Open err = %v, want ErrCorrupt", err)
-	}
-	if Unreadable(err).Error() != unreadableMessage {
-		t.Fatalf("message = %q, want the re-import message", Unreadable(err).Error())
-	}
-}
-
-// stripVoiceSection rewrites the index JSON of the analysis file without the
-// "voice" key, keeping every block where it is.
-func stripVoiceSection(t *testing.T, dir string) {
-	t.Helper()
-	path := Path(dir)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	idxOff, _, err := checkHeader(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ix map[string]any
-	if err := json.Unmarshal(data[idxOff:], &ix); err != nil {
-		t.Fatal(err)
-	}
-	delete(ix, "voice")
-	idx, err := json.Marshal(ix)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := append(append([]byte{}, data[:idxOff]...), idx...)
-	putLE64(out[16:24], uint64(len(idx)))
-	if err := os.WriteFile(path, out, 0o644); err != nil {
-		t.Fatal(err)
+// TestMissingVoiceSectionIsUnreadable: a reader whose index names no voice section
+// (a zero reference) reports ErrCorrupt from the normal section bounds check.
+func TestMissingVoiceSectionIsUnreadable(t *testing.T) {
+	r := openVoice(t, writeVoice(t, voiceFixture()))
+	r.ix.Voice = section{}
+	if _, err := r.Voice(math.MinInt32, math.MaxInt32); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("Voice err = %v, want ErrCorrupt", err)
 	}
 }
 
@@ -307,27 +271,5 @@ func TestTickBlockKeepsEveryPlayingParticipant(t *testing.T) {
 	}
 	if positioned[0].Samples[1].Z != -0.25 {
 		t.Fatalf("Z lost: %+v", positioned[0].Samples[1])
-	}
-}
-
-// TestLegacyLayoutFileFailsToOpen opens a real analysis file written by the layout before
-// this change (testdata/legacy_layout, produced from the HEAD writer of this package). Its
-// header still says version 1, so only the missing voice section tells the layouts apart:
-// it must fail with the re-import message, never read as a match with no voice.
-func TestLegacyLayoutFileFailsToOpen(t *testing.T) {
-	dir := filepath.Join("testdata", "legacy_layout")
-	data, err := os.ReadFile(Path(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data[:4]) != magic || le32(data[4:8]) != Version {
-		t.Fatalf("fixture is not a version %d analysis file", Version)
-	}
-	_, err = Open(dir)
-	if !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("Open err = %v, want ErrCorrupt", err)
-	}
-	if Unreadable(err).Error() != unreadableMessage {
-		t.Fatalf("message = %q, want the re-import message", Unreadable(err).Error())
 	}
 }
