@@ -1769,21 +1769,6 @@ CREATE TABLE IF NOT EXISTS layout_placements (
 -- (its metrics.expr is overwritten by the edit, so restore reads it back here);
 -- empty for the other kinds, whose shipped text is embedded in the app.
 -- One baseline, no versioning.
--- User heatmap and zones kinds (internal/store/userkind_store.go). One row is one kind
--- keyed by its name. kind is 'heatmap' or 'zones'; polar (heatmap only) adds a negative
--- statement and a label per end. The statements are stored as authored and run when viewed.
-CREATE TABLE IF NOT EXISTS user_kinds (
-	name TEXT PRIMARY KEY,
-	kind TEXT NOT NULL,
-	polar INTEGER NOT NULL DEFAULT 0,
-	positive TEXT NOT NULL,
-	negative TEXT NOT NULL DEFAULT '',
-	positive_label TEXT NOT NULL DEFAULT '',
-	negative_label TEXT NOT NULL DEFAULT '',
-	created_at DATETIME NOT NULL,
-	updated_at DATETIME NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS builtin_overrides (
 	id TEXT PRIMARY KEY,
 	source TEXT NOT NULL,

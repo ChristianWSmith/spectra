@@ -180,7 +180,6 @@ var tableClasses = map[string]tableClass{
 	"query_history":          {Kind: kindApp},
 	"writeback_applied":      {Kind: kindApp, Reason: "the writer's exactly-once markers (write-back plan 3.4) — internal bookkeeping, never a metric's input"},
 	"saved_queries":          {Kind: kindApp},
-	"user_kinds":             {Kind: kindApp, Reason: "the owner's saved heatmap and zones kinds: definitions of how to view facts, never metric input and never child data of the match"},
 	"utility_pins":           {Kind: kindApp, Reason: "the owner's pinned grenade throws (the utility library): snapshots of the match's throws, deleted with the match"},
 	"match_content_identity": {Kind: kindApp, Reason: "the match's content hash (SHA-256 of the decompressed demo stream), written with the extract: the identity the annotations key on, not a metric input"},
 	"annotation_documents":   {Kind: kindApp, Reason: "the owner's annotation documents (one per annotator and match content): private notes, never metric input and never child data of the match"},
