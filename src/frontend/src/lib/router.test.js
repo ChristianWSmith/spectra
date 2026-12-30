@@ -82,8 +82,6 @@ test('#/match/:id/round/:n — a round opens on the Rounds tab, expanded (negati
   // A round is no longer a page: the old round link lands on the Rounds tab with the round asked open.
   assert.deepEqual(parseHash('#/match/42/round/7'), { name: 'match', id: 42, tab: 'Rounds', query: { round: 7 } });
   assert.deepEqual(parseHash('#/match/42/round/0'), { name: 'match', id: 42, tab: 'Rounds', query: { round: 0 } });
-  // a pre-reprocess match's knife/warmup rounds carry negative indices
-  assert.deepEqual(parseHash('#/match/42/round/-3?hs=1'), { name: 'match', id: 42, tab: 'Rounds', query: { round: -3, hs: '1' } });
   // The redirected link keeps ?back= (the origin path for the return trip).
   const rd = parseHash('#/match/5/round/7?back=match/5/rounds');
   assert.deepEqual(rd, { name: 'match', id: 5, tab: 'Rounds', query: { round: 7, back: 'match/5/rounds' } });

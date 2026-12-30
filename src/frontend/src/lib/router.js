@@ -15,10 +15,7 @@
 //                            names its sub-tab as a third segment, e.g.
 //                            #/match/:id/aim/weapons. No segment, or an
 //                            unknown one, is the tab's default sub-tab.
-//   #/match/:id/round/:n     round numbers can be negative (a pre-
-//                            reprocess match's knife/warmup rows still
-//                            carry negative indices), so the round
-//                            segment allows "-?"; ?back=<path> remembers the
+//   #/match/:id/round/:n     ?back=<path> remembers the
 //                            originating view for the return trip
 //   #/player/:steamid        17-digit Steam id
 //                            ?back=<path> the origin
@@ -171,10 +168,9 @@ export function parseHash(hash) {
   };
 
   // A round is no longer a page: it opens on the Rounds tab, expanded in place. The old
-  // #/match/:id/round/:n link lands there with the round asked open. Round numbers can be
-  // negative (a knife or warmup row), so the segment allows "-?"; checked before the tab
+  // #/match/:id/round/:n link lands there with the round asked open. Checked before the tab
   // segment so "round" never reads as a tab slug.
-  let m = path.match(/^\/match\/(\d+)\/round\/(-?\d+)$/);
+  let m = path.match(/^\/match\/(\d+)\/round\/(\d+)$/);
   if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Rounds', query: { round: Number(m[2]) } });
 
   // Any match tab: #/match/:id/<tab-slug>[/<sub-slug>]. An unknown tab segment is not a route — it falls through to the
