@@ -214,8 +214,7 @@
 {#if block}
   <span class="chip-block" title={tip}>
     <svg
-      class="chip-ring"
-      class:indeterminate={!quantified}
+      class={["chip-ring", { indeterminate: !quantified }]}
       viewBox="0 0 28 28"
       width="28"
       height="28"
@@ -249,7 +248,7 @@
     {leftText}
     {#if pct != null && status !== 'ready' && status !== 'failed'}
       <span class="chip-bar" aria-hidden="true">
-        <span class="chip-bar-fill" class:indeterminate={pct === 0} style="width:{pct || 100}%"></span><span class="chip-bar-sheen"></span>
+        <span class={["chip-bar-fill", { indeterminate: pct === 0 }]} style="width:{pct || 100}%"></span><span class="chip-bar-sheen"></span>
       </span>
       {#if rightText}
         <span class="chip-pct">{rightText}</span>

@@ -99,7 +99,7 @@
 <figure class="echart">
   <div class="plot" style:height="{height}px" role="img" aria-label={summary} bind:this={host}></div>
   {#if summary}
-    <figcaption class="summary" class:sr-only={captionHidden}>{summary}</figcaption>
+    <figcaption class={["summary", { "sr-only": captionHidden }]}>{summary}</figcaption>
   {/if}
 </figure>
 

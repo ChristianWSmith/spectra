@@ -110,7 +110,7 @@
   <SubTabs label={TAB_NAMES[tab]} items={subItems} selected={current?.id} onselect={pickSub} />
   {#each subItems as s (s.id)}
     {#if isMounted(s.id)}
-      <div class="prof-subpane" data-sub={s.id} class:warm-hidden={s.id !== current?.id} style:display={s.id === current?.id ? 'contents' : null}>
+      <div class={["prof-subpane", { "warm-hidden": s.id !== current?.id }]} data-sub={s.id} style:display={s.id === current?.id ? 'contents' : null}>
         {@render subChild(s.id)}
       </div>
     {/if}

@@ -62,7 +62,7 @@
         {#each tRows as t (t)}
           <div class="xvy-head xvy-rowhead num">{t}</div>
           {#each ctCols as ct (ct)}
-            {@const c = byState.get(`${ct}v${t}`)}
+            {const c = $derived(byState.get(`${ct}v${t}`))}
             {#if c && Number.isFinite(c.value)}
               <div class="xvy-cell" style="--xvy-ct: {mixOf(c.value)}%;">
                 <span class="xvy-pct">{fmtMetric(c.value, 'percent')}</span>

@@ -74,7 +74,7 @@
   }
 </script>
 
-<div class="doc-content" use:docBody={{ html, needle, onNav }}>{@html html}</div>
+<div class="doc-content" {@attach docBody({ html, needle, onNav })}>{@html html}</div>
 
 <style>
   /* The HTML is injected, so these reach it through :global. The `doc-` prefix is the manual's

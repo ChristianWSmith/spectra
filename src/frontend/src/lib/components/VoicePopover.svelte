@@ -125,8 +125,7 @@
     <span class="vp-value num" aria-hidden="true">{volume}%</span>
     <button
       type="button"
-      class="btn small"
-      class:warn={muted}
+      class={["btn small", { warn: muted }]}
       aria-pressed={muted}
       aria-label={S.fill(muted ? S.replay.voiceUnmuteAria : S.replay.voiceMuteAria, { name })}
       title={S.fill(muted ? S.replay.voiceUnmuteAria : S.replay.voiceMuteAria, { name })}

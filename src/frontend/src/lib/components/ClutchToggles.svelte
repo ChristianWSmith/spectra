@@ -6,10 +6,10 @@
 </script>
 
 <div class="comb-kinds" role="group" aria-label={label}>
-  <button type="button" class="btn small comb-kind" class:active={won} aria-pressed={won} onclick={() => (won = !won)}>
+  <button type="button" class={["btn small comb-kind", { active: won }]} aria-pressed={won} onclick={() => (won = !won)}>
     {wonText}
   </button>
-  <button type="button" class="btn small comb-kind" class:active={lost} aria-pressed={lost} onclick={() => (lost = !lost)}>
+  <button type="button" class={["btn small comb-kind", { active: lost }]} aria-pressed={lost} onclick={() => (lost = !lost)}>
     {lostText}
   </button>
 </div>

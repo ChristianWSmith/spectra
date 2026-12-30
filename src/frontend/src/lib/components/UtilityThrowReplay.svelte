@@ -230,7 +230,7 @@
   <p class="error" role="alert">{errorText || S.utility.popReplayError}</p>
 {/if}
 
-<div class="utility-replay" class:hidden={status !== 'ready'} bind:this={stageEl}>
+<div class={["utility-replay", { hidden: status !== 'ready' }]} bind:this={stageEl}>
   <canvas bind:this={canvasEl} aria-label={S.utility.popReplayCanvas}></canvas>
   {#if status === 'ready'}
     <button

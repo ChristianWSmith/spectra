@@ -365,8 +365,7 @@
           <button
             type="button"
             role="tab"
-            class="tab"
-            class:active={i === docIdx}
+            class={["tab", { active: i === docIdx }]}
             aria-selected={i === docIdx}
             tabindex={i === docIdx ? 0 : -1}
             onclick={() => switchTo(i)}
@@ -380,8 +379,7 @@
         {#each doc.sections as s (s.id)}
           <button
             type="button"
-            class="doc-toc-item"
-            class:active={current === s.id}
+            class={["doc-toc-item", { active: current === s.id }]}
             aria-current={current === s.id ? 'true' : undefined}
             onclick={() => goTo(s.id, true)}>{s.title}</button
           >

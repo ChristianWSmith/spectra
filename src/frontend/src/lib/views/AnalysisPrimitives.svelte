@@ -518,8 +518,7 @@
       <button
         type="button"
         role="tab"
-        class="tab"
-        class:active={tab === t.id}
+        class={["tab", { active: tab === t.id }]}
         aria-selected={tab === t.id}
         tabindex={tab === t.id ? 0 : -1}
         onclick={() => setTab(t.id)}
@@ -640,13 +639,12 @@
            figures to show: the card says so instead of guessing. -->
       <div class="lo-grid">
         {#each LOADOUT_SLOTS as slot (slot.kind + slot.side)}
-          {@const val = loShownValue(slot, slot.kind)}
-          {@const team = loShownValue(slot, slot.kind === 'force' ? 'teamForce' : 'teamFull')}
-          {@const staged = stageSlot(slot)}
-          {@const items =
-            stagedOf(slot.kind, slot.side) ||
+          {const val = $derived(loShownValue(slot, slot.kind))}
+          {const team = $derived(loShownValue(slot, slot.kind === 'force' ? 'teamForce' : 'teamFull'))}
+          {const staged = $derived(stageSlot(slot))}
+          {const items = $derived(stagedOf(slot.kind, slot.side) ||
             (cfg.loadouts && cfg.loadouts[slot.kind] && cfg.loadouts[slot.kind][slot.side]) ||
-            []}
+            [])}
           <div class="lo-card">
             <div class="lo-card-head">
               <span class="field-label">{slot.label}</span>
@@ -671,7 +669,7 @@
               {#if items.length}
                 <!-- The gear table's two lines (loadoutdefs loadoutLines): guns and armour
                      first, then the kit, Zeus and grenades. An empty line is not drawn. -->
-                {@const ln = loadoutLines(items)}
+                {const ln = $derived(loadoutLines(items))}
                 {#each [ln.top, ln.rest] as line, i (i)}
                   {#if line.length}
                     <div class="gear-line">

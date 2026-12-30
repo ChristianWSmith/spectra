@@ -52,8 +52,7 @@
     aria-label={rangeAria}
   />
   <button
-    class="btn small"
-    class:warn={muted}
+    class={["btn small", { warn: muted }]}
     aria-pressed={muted}
     aria-label={muteAria}
     title={muted ? unmuteTitle : muteTitle}

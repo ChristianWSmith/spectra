@@ -87,7 +87,7 @@
         <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
           {#snippet head()}{headOf(b.side)}{/snippet}
           {#each b.rows as p (p.steam)}
-            {@const cls = teamClass(p.side)}
+            {const cls = $derived(teamClass(p.side))}
             <tr>
               <td class="name-cell {cls}">
                 {#if isSteam(p.steam)}
@@ -97,8 +97,8 @@
                 {/if}
               </td>
               {#each COLUMNS as c (c.metric)}
-                {@const u = byMetric.get(c.metric)}
-                {@const best = isBest(c.metric, p.steam)}
+                {const u = $derived(byMetric.get(c.metric))}
+                {const best = $derived(isBest(c.metric, p.steam))}
                 <MetricTd
                   pres={cellPres(c.metric, p.steam)}
                   format={(v) => fmtMetric(v, c.format)}

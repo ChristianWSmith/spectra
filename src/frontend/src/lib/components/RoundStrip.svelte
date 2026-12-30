@@ -97,10 +97,7 @@ const cells = $derived.by(() => {
   <div class="round-strip" aria-label={S.common.roundStripLabel} title={S.common.roundCutKey}>
     {#each cells as { r, after, winnerTeam, label, kind, cut } (r.number)}
       <button
-        class="round-cell {cut}"
-        class:current={current === r.number}
-        class:point-up={winnerTeam === 'a'}
-        class:point-down={winnerTeam === 'b'}
+        class={[`round-cell ${cut ?? ''}`, { current: current === r.number, "point-up": winnerTeam === 'a', "point-down": winnerTeam === 'b' }]}
         title={`${kind} — ${r.winner ? r.winner.toUpperCase() : DASH}${r.reason ? ' · ' + r.reason : ''}`}
         aria-label={kind}
         aria-current={current === r.number ? 'true' : undefined}

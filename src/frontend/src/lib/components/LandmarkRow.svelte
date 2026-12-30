@@ -150,7 +150,7 @@
      ruling) nor a second count (the length is LOOP_SECS). The
      aria-label reuses the catalog's one spelling of the watch action
      (strings/replay.js seekToEvent). -->
-<li class="lm-row" class:active={selected}>
+<li class={["lm-row", { active: selected }]}>
   <button
     class="btn small ghost lm-play"
     title={seekTitle || `Watch this event — plays from the start of a loop around it (Settings → Replay)`}
@@ -174,7 +174,7 @@
          stays in the tooltip. -->
     <span class="chip round-chip lm-round" title="{S.common.landmarkRowRoundPrefix}{roundIndexLabel(roundRow ?? row.round)}">{roundIndexLabel(roundRow ?? row.round)}</span>
     <span class="mono lm-time" title="{S.common.landmarkRowTickTitle}{row.tick}">{fmtClock(tickSeconds(row.tick, tickRate))}</span>
-    <span class="chip kind lm-cat" class:lm-cat-generic={row.source !== 'event'} title={cat?.label}>{cat?.short || cat?.label || row.category}</span>
+    <span class={["chip kind lm-cat", { "lm-cat-generic": row.source !== 'event' }]} title={cat?.label}>{cat?.short || cat?.label || row.category}</span>
     <span class="lm-text">{@render primaryText()}</span>
     {#if secondary}<span class="muted lm-sec">{secondary}</span>{/if}
   </div>

@@ -193,7 +193,7 @@
                 {#if c.steam === r.steam}
                   <td class="num diag"></td>
                 {:else}
-                  {@const sh = grid.shareU ? dimPres(grid.shareU, c.steam, r.steam) : PENDING_PRES}
+                  {const sh = $derived(grid.shareU ? dimPres(grid.shareU, c.steam, r.steam) : PENDING_PRES)}
                   <td class="num" title={grid.u?.error || undefined}>
                     <MetricCell pres={grid.u ? dimPres(grid.u, r.steam, c.steam) : PENDING_PRES} format={(v) => fmtMetric(v, grid.g.format)} />{#if sh.kind === 'value'}<span class="duel-share" title={grid.shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
                   </td>

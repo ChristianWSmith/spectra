@@ -165,7 +165,7 @@
         </div>
       </div>
     {:else if final}
-      <p class="export-job-result" class:export-job-failed={job.status === 'error'}>{resultText}</p>
+      <p class={["export-job-result", { "export-job-failed": job.status === 'error' }]}>{resultText}</p>
     {:else}
       <div class="export-job-head">
         <p class="export-job-path" title={job.dest}>{job.dest}</p>
@@ -175,8 +175,7 @@
       </div>
       <div class="export-job-bar-row">
         <div
-          class="export-job-bar"
-          class:export-job-bar-indeterminate={fraction === null}
+          class={["export-job-bar", { "export-job-bar-indeterminate": fraction === null }]}
           role="progressbar"
           aria-label={S.exportVideo.jobRegionLabel}
           aria-valuemin="0"

@@ -603,7 +603,7 @@
       </button>
     {/if}
     {#if activeTab === 'cs2' && !notFound && !locked}
-      <button class="btn" class:primary={!doneShown} onclick={accept}>
+      <button class={["btn", { primary: !doneShown }]} onclick={accept}>
         {S.common.mapPackExtractAll}
       </button>
     {/if}

@@ -256,7 +256,7 @@
   </button>
 
   <Popover {open} anchor={root} onClose={closeOnEscape} onOutside={closeOnOutside}>
-    <div class="pp-pop" class:up={above}>
+    <div class={["pp-pop", { up: above }]}>
       <input
         class="input pp-search"
         type="search"
@@ -274,12 +274,10 @@
       {#if filtered.length > 0}
         <div class="pp-list" id="pp-list" role="listbox" aria-label={S.common.playerPickerListLabel} bind:this={listEl}>
           {#each filtered as p, i (p.steamId)}
-            {@const row = stats[p.steamId]}
+            {const row = $derived(stats[p.steamId])}
             <button
               type="button"
-              class="pp-opt"
-              class:active={i === activeIdx}
-              class:current={p.steamId === value}
+              class={["pp-opt", { active: i === activeIdx, current: p.steamId === value }]}
               id={'pp-opt-' + p.steamId}
               role="option"
               aria-selected={p.steamId === value}

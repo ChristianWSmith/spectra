@@ -366,7 +366,7 @@
       {/if}
       <div class="util-filter-row util-kind-filter" role="group" aria-label={S.utility.libKindFilterLabel}>
         {#each UTILITY_KINDS as k (k)}
-          {@const icon = iconURL(KIND_ICON[k], iconManifest)}
+          {const icon = $derived(iconURL(KIND_ICON[k], iconManifest))}
           <button
             type="button"
             class="btn small util-kind-toggle"
@@ -488,9 +488,9 @@
           <p class="muted utility-pin-notice" role="status">{NOTICE[replayState]()}</p>
         {/if}
         <div class="tabs" role="tablist" aria-label={S.utility.libTitle}>
-          <button type="button" role="tab" class="tab" class:active={popTab === 'replay'} aria-selected={popTab === 'replay'}
+          <button type="button" role="tab" class={["tab", { active: popTab === 'replay' }]} aria-selected={popTab === 'replay'}
             onclick={() => (popTab = 'replay')}>{S.utility.popTabReplay}</button>
-          <button type="button" role="tab" class="tab" class:active={popTab === 'render'} aria-selected={popTab === 'render'}
+          <button type="button" role="tab" class={["tab", { active: popTab === 'render' }]} aria-selected={popTab === 'render'}
             onclick={() => (popTab = 'render')}>{S.utility.popTabRender}</button>
         </div>
         <div class="utility-pin-pane">

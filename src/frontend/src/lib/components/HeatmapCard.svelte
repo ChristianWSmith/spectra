@@ -570,7 +570,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     <ErrorBanner ondismiss={() => (error = '')} dismissLabel={S.heatmaps.dismissError}>{error}</ErrorBanner>
   {/if}
 
-  <section use:fitRadar>
+  <section {@attach fitRadar}>
     <!-- The ONE control group (components/HeatControls.svelte): the same
          component the three Zones panels render, so every heat surface's
          controls are visually identical and behave identically. -->

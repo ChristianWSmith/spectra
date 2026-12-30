@@ -426,14 +426,14 @@
 {/snippet}
 
 {#snippet roundDetail(n)}
-  {@const d = details[n]}
+  {const d = $derived(details[n])}
   {#if !d || d === 'loading'}
     <EmptyNote>{COPY.roundDetailLoading}</EmptyNote>
   {:else if d.failed}
     <EmptyNote>{COPY.roundDetailFailed}</EmptyNote>
   {:else}
-    {@const rbn = roundsByNumber(data.rounds)}
-    {@const clock = (tick) => roundClock(tick, rbn.get(n), d.tickRate)}
+    {const rbn = $derived(roundsByNumber(data.rounds))}
+    {const clock = $derived((tick) => roundClock(tick, rbn.get(n), d.tickRate))}
     <div class="round-detail">
       <div class="round-detail-grid">
         <div class="round-detail-col">
@@ -582,10 +582,9 @@
     {/snippet}
     {#snippet tbody()}
       {#each data.rounds as r, ri (r.number)}
-        {@const score = scoreRead(data, r.number)}
+        {const score = $derived(scoreRead(data, r.number))}
         <tr
-          class="clickable"
-          class:split-before={ri > 0 && data.seps[ri - 1]}
+          class={["clickable", { "split-before": ri > 0 && data.seps[ri - 1] }]}
           tabindex="0"
           aria-expanded={open.includes(r.number)}
           {...openRow(() => toggleRound(r.number), { ignore: CONTROL_SELECTOR, enterOnly: true })}

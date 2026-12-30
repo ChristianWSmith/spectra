@@ -220,7 +220,7 @@
             <TeamBlock side={b.side} colspan={1 + WEAPON_COLUMNS.length} cls="weapon-team-block">
               {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
               {#each b.rows as p (p.steam)}
-                {@const cls = teamClass(p.side)}
+                {const cls = $derived(teamClass(p.side))}
                 <tr
                   class="player-row clickable"
                   tabindex="0"
@@ -235,9 +235,9 @@
                     {/if}
                   </td>
                   {#each WEAPON_COLUMNS as c (c.metric)}
-                    {@const u = c.summary || c.total ? data.byMetric.get(c.summary ?? c.total) : data.byWeapon.get(c.metric)}
-                    {@const best = c.summary ? isBest(c.summary, p.steam) : false}
-                    {@const total = c.summary ? '' : c.rate ? S.combat.weaponTotalRateTitle : S.combat.weaponTotalTitle}
+                    {const u = $derived(c.summary || c.total ? data.byMetric.get(c.summary ?? c.total) : data.byWeapon.get(c.metric))}
+                    {const best = $derived(c.summary ? isBest(c.summary, p.steam) : false)}
+                    {const total = $derived(c.summary ? '' : c.rate ? S.combat.weaponTotalRateTitle : S.combat.weaponTotalTitle)}
                     <MetricTd
                       pres={summaryPres(p, c)}
                       format={(v) => fmtMetric(v, c.format)}
@@ -255,8 +255,8 @@
                       <tr class="weapon-row">
                         <td class="weapon-cell"><WeaponCell name={w} manifest={icons} /></td>
                         {#each WEAPON_COLUMNS as c (c.metric)}
-                          {@const u = data.byWeapon.get(c.metric)}
-                          {@const best = isBestWeapon(c.metric, w, p.steam)}
+                          {const u = $derived(data.byWeapon.get(c.metric))}
+                          {const best = $derived(isBestWeapon(c.metric, w, p.steam))}
                           <MetricTd
                             pres={dimPres(u, p.steam, w)}
                             format={(v) => fmtMetric(v, c.format)}
@@ -287,7 +287,7 @@
           <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
             {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
             {#each b.rows as p (p.steam)}
-              {@const cls = teamClass(p.side)}
+              {const cls = $derived(teamClass(p.side))}
               <tr>
                 <td class="name-cell {cls}">
                   {#if isSteam(p.steam)}
@@ -297,8 +297,8 @@
                   {/if}
                 </td>
                 {#each COLUMNS as c (c.metric)}
-                  {@const u = data.byMetric.get(c.metric)}
-                  {@const best = isBest(c.metric, p.steam)}
+                  {const u = $derived(data.byMetric.get(c.metric))}
+                  {const best = $derived(isBest(c.metric, p.steam))}
                   <MetricTd
                     pres={matchPres(u, p.steam)}
                     format={(v) => fmtMetric(v, c.format) + (c.unit ?? '')}

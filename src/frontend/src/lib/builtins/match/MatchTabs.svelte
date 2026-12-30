@@ -235,7 +235,7 @@
 
 <nav class="tabs" aria-label={S.match.matchSectionsAria}>
   {#each TABS as t (t)}
-    <button class="tab" class:active={tab === t} onclick={() => ontab(t)}>
+    <button class={["tab", { active: tab === t }]} onclick={() => ontab(t)}>
       {t}
     </button>
   {/each}
@@ -246,9 +246,8 @@
      reload their data or lose their state. -->
 {#if isShown(TAB.overview)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.overview }]}
     data-tab={TAB.overview}
-    class:warm-hidden={tab !== TAB.overview}
     style:display={paneDisplay(TAB.overview)}
   >
     <spectra.Child name="match-overview" props={panelProps} />
@@ -259,9 +258,8 @@
 {/if}
 {#if isShown(TAB.scoreboard)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.scoreboard }]}
     data-tab={TAB.scoreboard}
-    class:warm-hidden={tab !== TAB.scoreboard}
     style:display={paneDisplay(TAB.scoreboard)}
   >
     <spectra.Child name="match-scoreboard" props={panelProps} />
@@ -269,9 +267,8 @@
 {/if}
 {#if isShown(TAB.rounds)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.rounds }]}
     data-tab={TAB.rounds}
-    class:warm-hidden={tab !== TAB.rounds}
     style:display={paneDisplay(TAB.rounds)}
   >
     <SubTabs label={TAB.rounds} items={SUBS[TAB.rounds]} selected={subOf(TAB.rounds)} onselect={pickSub} />
@@ -280,9 +277,8 @@
 {/if}
 {#if isShown(TAB.economy)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.economy }]}
     data-tab={TAB.economy}
-    class:warm-hidden={tab !== TAB.economy}
     style:display={paneDisplay(TAB.economy)}
   >
     <SubTabs label={TAB.economy} items={SUBS[TAB.economy]} selected={subOf(TAB.economy)} onselect={pickSub} />
@@ -291,9 +287,8 @@
 {/if}
 {#if isShown(TAB.combat)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.combat }]}
     data-tab={TAB.combat}
-    class:warm-hidden={tab !== TAB.combat}
     style:display={paneDisplay(TAB.combat)}
   >
     <div class="view comb-view tab-root">
@@ -304,9 +299,8 @@
 {/if}
 {#if isShown(TAB.utility)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.utility }]}
     data-tab={TAB.utility}
-    class:warm-hidden={tab !== TAB.utility}
     style:display={paneDisplay(TAB.utility)}
   >
     <SubTabs label={TAB.utility} items={SUBS[TAB.utility]} selected={subOf(TAB.utility)} onselect={pickSub} />
@@ -315,9 +309,8 @@
 {/if}
 {#if isShown(TAB.aim)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.aim }]}
     data-tab={TAB.aim}
-    class:warm-hidden={tab !== TAB.aim}
     style:display={paneDisplay(TAB.aim)}
   >
     <SubTabs label={TAB.aim} items={SUBS[TAB.aim]} selected={subOf(TAB.aim)} onselect={pickSub} />
@@ -326,9 +319,8 @@
 {/if}
 {#if isShown(TAB.positioning)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.positioning }]}
     data-tab={TAB.positioning}
-    class:warm-hidden={tab !== TAB.positioning}
     style:display={paneDisplay(TAB.positioning)}
   >
     <div class="view comb-view tab-root">
@@ -339,9 +331,8 @@
 {/if}
 {#if isShown(TAB.reports)}
   <div
-    class="tab-pane"
+    class={["tab-pane", { "warm-hidden": tab !== TAB.reports }]}
     data-tab={TAB.reports}
-    class:warm-hidden={tab !== TAB.reports}
     style:display={paneDisplay(TAB.reports)}
   >
     <spectra.Child name="match-reports" props={{ surface: 'match' }} />
@@ -353,9 +344,8 @@
   {#each SUBS[t] || [] as s (s.id)}
     {#if s.id === subOf(t) || subSeen[subPanelKey(t, s.id)]}
       <div
-        class="tab-subpane"
+        class={["tab-subpane", { "warm-hidden": s.id !== subOf(t) }]}
         data-sub={s.id}
-        class:warm-hidden={s.id !== subOf(t)}
         style:display={s.id === subOf(t) ? 'contents' : null}
       >
         {@render subChild(t, s.id)}
