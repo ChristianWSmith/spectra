@@ -109,13 +109,13 @@ type section struct {
 
 // index is the JSON document at the end of the file.
 type index struct {
-	Version int      `json:"version"`
-	Keys    []uint64 `json:"keys"`    // player key by index (first-appearance order)
-	Weapons []string `json:"weapons"` // weapon name by index ("" is a valid entry)
-	Frames    []blockRef `json:"frames"`
-	Ticks     []blockRef `json:"ticks"`
-	Doors     section    `json:"doors"`
-	Smokes    section    `json:"smokes"`
+	Version int        `json:"version"`
+	Keys    []uint64   `json:"keys"`    // player key by index (first-appearance order)
+	Weapons []string   `json:"weapons"` // weapon name by index ("" is a valid entry)
+	Frames  []blockRef `json:"frames"`
+	Ticks   []blockRef `json:"ticks"`
+	Doors   section    `json:"doors"`
+	Smokes  section    `json:"smokes"`
 }
 
 // sideCode maps the side strings the extract sinks deliver onto 2 bits.
