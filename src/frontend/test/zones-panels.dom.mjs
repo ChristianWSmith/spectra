@@ -108,6 +108,7 @@ copyClosure({
     'builtins/match/MatchZones.svelte',
     'builtins/profile/ProfileZones.svelte',
     'builtins/map/MapZones.svelte',
+    'components/HeatmapCard.svelte',
   ],
   skip: new Map([['services.js', '']]),
 });
@@ -143,6 +144,15 @@ export const getMatchHeatmapEvents = (...args) => {
   (globalThis.__matchEventReads = globalThis.__matchEventReads || []).push({ args });
   return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
 };
+// The Map and Profile zone clicks' results reads (ZoneEvents, scopes map and career): recorded the same way.
+export const getMapHeatmapEvents = (...args) => {
+  (globalThis.__mapEventReads = globalThis.__mapEventReads || []).push({ args });
+  return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
+};
+export const getCareerHeatmapEvents = (...args) => {
+  (globalThis.__careerEventReads = globalThis.__careerEventReads || []).push({ args });
+  return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
+};
 // onAssetsChanged is a real registry (the same shape services.js keeps): ZonesRadar
 // re-loads its map pack on the extraction announcement, and the driver fires the
 // announcement through globalThis.__assetsListeners.
@@ -174,10 +184,35 @@ const harnessSrc = `<script>
 <div class="pz"><ProfileZones {spectra} {context} /></div>
 <div class="mz"><MapZones {spectra} {context} /></div>`;
 compileTo(strip(harnessSrc), 'harness.svelte', join(dir, 'harness.js'));
+const keyHarnessSrc = `<script>
+  import MatchZones from './builtins/match/MatchZones.js';
+  import ProfileZones from './builtins/profile/ProfileZones.js';
+  let { spectra } = $props();
+  let ctx = $state(globalThis.__initCtx);
+  globalThis.__setCtx = (c) => {
+    ctx = c;
+  };
+</script>
+<div class="hz"><MatchZones {spectra} context={ctx} /></div>
+<div class="pz"><ProfileZones {spectra} context={ctx} /></div>`;
+compileTo(strip(keyHarnessSrc), 'keyharness.svelte', join(dir, 'keyharness.js'));
+const keyHeatSrc = `<script>
+  import HeatmapCard from './components/HeatmapCard.js';
+  import { KIND_GROUPS } from './heatmapshared.js';
+  let { spectra } = $props();
+  let key = $state(globalThis.__heatInitKey);
+  globalThis.__setHeatKey = (k) => {
+    key = k;
+  };
+</script>
+<div class="hc"><HeatmapCard {spectra} map="de_mirage" registryKey={key} generate={globalThis.__heatGenerate} showMap={false} showTeam={false} showPlayer={false} kindGroups={KIND_GROUPS} defaultKind="kd" showRoundRange={false} /></div>`;
+compileTo(strip(keyHeatSrc), 'keyheat.svelte', join(dir, 'keyheat.js'));
 
 const { mount, unmount, flushSync } = await import('svelte');
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
+const { default: KeyHarness } = await import(pathToFileURL(join(dir, 'keyharness.js')).href);
+const { default: KeyHeat } = await import(pathToFileURL(join(dir, 'keyheat.js')).href);
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -445,6 +480,24 @@ const generateOn = async (cls) => {
 const readsFor = (surface, kind) =>
   globalThis.__valueReads.filter((r) => r.surface === surface && (kind == null || r.kind === kind)).length;
 const careerReads = () => readsFor('career');
+const clickAlphaOn = async (cls) => {
+  const cv = rootOf(cls).querySelector('canvas.heat-canvas');
+  cv.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height, x: 0, y: 0,
+  });
+  const idx = textPos.map((t) => t.text).lastIndexOf('Alpha Zone');
+  const name = textPos[idx];
+  const fig = textPos[idx + 1];
+  const hit = { x: name.x, y: (name.y + fig.y) / 2 };
+  const at = (type) =>
+    new dom.window.PointerEvent(type, { clientX: hit.x, clientY: hit.y, bubbles: true, button: 0, pointerId: 9 });
+  cv.dispatchEvent(at('pointerdown'));
+  cv.dispatchEvent(at('pointerup'));
+  await settle();
+  dom.window.document.querySelector('.preview-close')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await settle();
+};
+const lastRead = (surface) => [...globalThis.__valueReads].reverse().find((r) => r.surface === surface);
 const fireZoneSetsChanged = () => {
   for (const cb of [...(globalThis.__zoneEvents['spectra:zone-sets-changed'] || [])]) cb({});
 };
@@ -702,8 +755,8 @@ console.log('B3. a bare click on a match zone opens its results popup, keyed by 
     reads.length === 1 && reads[0].args[3] && reads[0].args[3].zone === 0 &&
       reads[0].args[3].minX === 0 && reads[0].args[3].maxX === 10,
     reads.length === 1 ? JSON.stringify(reads[0].args[3]) : 'no read');
-  check('the click filter is the K/D drill: kills and deaths (no value, no cell pad)',
-    reads.length === 1 && JSON.stringify(reads[0].args[2].cats) === JSON.stringify(['kills', 'deaths']),
+  check('the click filter is the generated figure\'s filter (the population the figure counts)',
+    reads.length === 1 && JSON.stringify(reads[0].args[2]) === JSON.stringify(lastRead('match').filter),
     reads.length === 1 ? JSON.stringify(reads[0].args[2]) : 'no read');
   check('the results popup opens over the radar', !!dom.window.document.querySelector('.preview-overlay'));
   check('the zone click does not navigate (the replay is not opened)',
@@ -711,6 +764,78 @@ console.log('B3. a bare click on a match zone opens its results popup, keyed by 
   dom.window.document.querySelector('.preview-close')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   await settle();
   check('closing the popup leaves no overlay open', !dom.window.document.querySelector('.preview-overlay'));
+}
+
+// B4 — the zone popup lists the population the clicked figure counts, on every zones surface:
+// the controls the figures were GENERATED under (side at round, roster, round range, floor band)
+// are the popup's filter, whatever the controls say after Generate.
+console.log('B4. the zone popup follows the generated settings on every surface (side, floor, team, then a control change)');
+{
+  // Match: side at round ct, the team roster (finalTeam) t, the floor band; then a side change.
+  globalThis.__valueReads.length = 0;
+  globalThis.__matchEventReads = [];
+  const matchPanel = rootOf('.match-zones');
+  const floorOpts = matchPanel.querySelector('#heat-floor')?.options.length || 0;
+  if (floorOpts > 1) setSel(matchPanel.querySelector('#heat-floor'), '1');
+  setSide('.match-zones', 'ct');
+  setSel(matchPanel.querySelector('#heat-team'), 't');
+  await generateOn('.match-zones');
+  const genM = lastRead('match');
+  setSide('.match-zones', 't');
+  setSel(matchPanel.querySelector('#heat-team'), 'ct');
+  await clickAlphaOn('.match-zones');
+  const popM = globalThis.__matchEventReads[0];
+  check('match: the popup is read for the match and the figure\'s kind',
+    !!popM && popM.args[0] === 7 && popM.args[1] === genM.kind,
+    JSON.stringify(popM && popM.args.slice(0, 2)));
+  check('match: the popup filter equals the generated figure filter (side, roster, floor band, unknown Z)',
+    !!popM && JSON.stringify(popM.args[2]) === JSON.stringify(genM.filter),
+    `popup=${JSON.stringify(popM && popM.args[2])} figure=${JSON.stringify(genM.filter)}`);
+  check('match: the generated side at round rides as the team key, the roster as steamIds',
+    !!genM.filter && genM.filter.team === 'ct' && Array.isArray(genM.filter.steamIds),
+    JSON.stringify(genM.filter));
+  check('match: the control changed after Generate does not reach the popup',
+    !!popM && popM.args[2].team === 'ct',
+    JSON.stringify(popM && popM.args[2]));
+  // Back to the defaults the later sections start from.
+  setSide('.match-zones', '');
+  setSel(matchPanel.querySelector('#heat-team'), '');
+  if (floorOpts > 1) setSel(matchPanel.querySelector('#heat-floor'), '0');
+
+  // Map: no side or team control; the floor band is picked, and the kind changes after Generate.
+  globalThis.__valueReads.length = 0;
+  globalThis.__mapEventReads = [];
+  const mapFloor = rootOf('.map-zones').querySelector('#heat-floor');
+  if (mapFloor && mapFloor.options.length > 1) setSel(mapFloor, '1');
+  await generateOn('.map-zones');
+  const genMap = lastRead('map');
+  setKind('.map-zones', 'kills');
+  await clickAlphaOn('.map-zones');
+  const popMap = globalThis.__mapEventReads[0];
+  check('map: the popup filter equals the generated figure filter (floor band; the kind changed after Generate does not move it)',
+    !!popMap && !!genMap && JSON.stringify(popMap.args[3]) === JSON.stringify(genMap.filter),
+    `popup=${JSON.stringify(popMap && popMap.args[3])} figure=${JSON.stringify(genMap && genMap.filter)}`);
+
+  // Profile: the floor band is picked, and the kind changes after Generate.
+  globalThis.__valueReads.length = 0;
+  globalThis.__careerEventReads = [];
+  const profFloor = rootOf('.prof-zones').querySelector('#heat-floor');
+  if (profFloor && profFloor.options.length > 1) setSel(profFloor, '1');
+  await generateOn('.prof-zones');
+  const genProf = lastRead('career');
+  setKind('.prof-zones', 'kills');
+  await clickAlphaOn('.prof-zones');
+  const popProf = globalThis.__careerEventReads[0];
+  setKind('.map-zones', 'kd');
+  setKind('.prof-zones', 'kd');
+  if (mapFloor && mapFloor.options.length > 1) setSel(mapFloor, '0');
+  if (profFloor && profFloor.options.length > 1) setSel(profFloor, '0');
+  check('profile: the popup filter equals the generated figure filter (floor band; the kind changed after Generate does not move it)',
+    !!popProf && !!genProf && JSON.stringify(popProf.args[5]) === JSON.stringify(genProf.filter),
+    `popup=${JSON.stringify(popProf && popProf.args[5])} figure=${JSON.stringify(genProf && genProf.filter)}`);
+  check("profile: the popup scope is the panel's picked map and the all-window, all-side career scope",
+    !!popProf && popProf.args[2] === 'de_mirage' && popProf.args[1] === 'all' && popProf.args[3] === 'all',
+    JSON.stringify(popProf && popProf.args.slice(0, 4)));
 }
 
 console.log('C. a control change marks the figures out of date; no read fires until Regenerate');
@@ -1501,6 +1626,241 @@ console.log('L. a pack reload in flight freezes every radar (no line, no redraw)
     `listeners ${subs} -> ${(globalThis.__assetsListeners || []).length}`,
   );
 }
+// --- N. the zones panels remember their state (the HeatmapCard write-through) ---------
+console.log('N. the zones panels remember their state: leave and return, a key change without a remount, the Profile map');
+{
+  const ctlVal = (cls, id) => rootOf(cls)?.querySelector(id)?.value;
+  const snapOf = () => ({
+    match: { rows: rowsIn('.match-zones'), kind: ctlVal('.match-zones', '#heat-kind'), side: ctlVal('.match-zones', '#heat-side'), stale: staleIn('.match-zones') },
+    prof: { rows: rowsIn('.prof-zones'), kind: ctlVal('.prof-zones', '#heat-kind'), map: ctlVal('.prof-zones', '#zone-map'), stale: staleIn('.prof-zones') },
+    map: { rows: rowsIn('.map-zones'), kind: ctlVal('.map-zones', '#heat-kind'), stale: staleIn('.map-zones') },
+  });
+  const mainCtx = { matchId: 7, steamId: ALPHA, round: null, mapName: MAP };
+  viewstate.resetViewState();
+  let app2 = mount(Harness, { target, props: { spectra, context: mainCtx } });
+  await settle();
+  setSide('.match-zones', 'ct');
+  setKind('.match-zones', 'kills');
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  setKind('.prof-zones', 'kills');
+  setKind('.map-zones', 'kills');
+  await generateOn('.match-zones');
+  await generateOn('.map-zones');
+  await generateOn('.prof-zones');
+  const generated = snapOf();
+  const figuresOn = generated.match.rows.length > 0 && generated.prof.rows.length > 0 && generated.map.rows.length > 0;
+  check('generate: every panel draws its figures under the chosen controls', figuresOn && generated.prof.map === MAP,
+    JSON.stringify(generated));
+
+  // Leave and return: the same controls, the same figures, no new read.
+  const readsBeforeLeave = globalThis.__valueReads.length;
+  unmount(app2);
+  app2 = mount(Harness, { target, props: { spectra, context: mainCtx } });
+  await settle();
+  const returned = snapOf();
+  check('leave and return: the same controls and the same figures on every panel',
+    JSON.stringify(returned) === JSON.stringify(generated), `${JSON.stringify(generated)} -> ${JSON.stringify(returned)}`);
+  check('leave and return: no read is issued (the figures come back from the record)',
+    globalThis.__valueReads.length === readsBeforeLeave, JSON.stringify(globalThis.__valueReads.slice(readsBeforeLeave)));
+  await clickAlphaOn('.prof-zones');
+  const popP = globalThis.__careerEventReads.at(-1);
+  check('leave and return: the zone click opens the list of the restored figure (the map and the kind)',
+    !!popP && popP.args[2] === MAP && popP.args[4] === 'kills', JSON.stringify(popP && popP.args.slice(0, 5)));
+  await clickAlphaOn('.match-zones');
+  const popM = globalThis.__matchEventReads.at(-1);
+  check('leave and return: the match click opens the restored kind with the restored side at round',
+    !!popM && popM.args[1] === 'kills' && popM.args[2].team === 'ct', JSON.stringify(popM && popM.args.slice(0, 3)));
+
+  // The Profile map changes after Generate: the old figures never pair with the new map's zones.
+  globalThis.__zones.sets.de_dust2 = { ...SET_A, id: 9, map: 'de_dust2', zones: [
+    { name: 'd', label: 'Delta Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
+  ] };
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), 'de_dust2');
+  await settle();
+  check('profile map change after Generate: the new map\'s zones show with no old figures',
+    JSON.stringify(rowsIn('.prof-zones')) === JSON.stringify([['Delta Zone', '']]) && !rootOf('.prof-zones').querySelector('.heat-clear'),
+    JSON.stringify(rowsIn('.prof-zones')));
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  check('profile map change back: the picked map\'s own figures return from its record',
+    JSON.stringify(rowsIn('.prof-zones')) === JSON.stringify(generated.prof.rows), JSON.stringify(rowsIn('.prof-zones')));
+  unmount(app2);
+
+  // A key change without a remount: the new key's record applies, and the old one is never written under it.
+  globalThis.__initCtx = mainCtx;
+  const keyApp = mount(KeyHarness, { target, props: { spectra } });
+  await settle();
+  const other = { matchId: 8, steamId: BRAVO, round: null, mapName: MAP };
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  setKind('.prof-zones', 'kills');
+  await generateOn('.prof-zones');
+  const aProf = rowsIn('.prof-zones');
+  setSide('.match-zones', 'ct');
+  setKind('.match-zones', 'kills');
+  await generateOn('.match-zones');
+  const aMatch = rowsIn('.match-zones');
+  check('key change setup: the first player and match have figures', aProf.length > 0 && aMatch.length > 0);
+  globalThis.__setCtx(other);
+  await settle();
+  check('key change to another player and match: the new key shows no old figures and no old controls',
+    rowsIn('.prof-zones').length === 0 && rowsIn('.match-zones').every((r) => r[1] === '') &&
+      !rootOf('.prof-zones').querySelector('.heat-clear') && !rootOf('.match-zones').querySelector('.heat-clear') &&
+      ctlVal('.prof-zones', '#heat-kind') === 'kd',
+    `prof=${JSON.stringify(rowsIn('.prof-zones'))} match=${JSON.stringify(rowsIn('.match-zones'))} kind=${ctlVal('.prof-zones', '#heat-kind')}`);
+  setKind('.prof-zones', 'deaths');
+  await settle();
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  check('key change back without a remount: the first record returns intact (its kind is not overwritten)',
+    ctlVal('.prof-zones', '#heat-kind') === 'kills' && JSON.stringify(rowsIn('.prof-zones')) === JSON.stringify(aProf) &&
+      ctlVal('.match-zones', '#heat-side') === 'ct' && JSON.stringify(rowsIn('.match-zones')) === JSON.stringify(aMatch),
+    `kind=${ctlVal('.prof-zones', '#heat-kind')} side=${ctlVal('.match-zones', '#heat-side')}`);
+  globalThis.__setCtx(other);
+  await settle();
+  check("the other player's record keeps what was set on it (deaths), so the write went to its own key",
+    ctlVal('.prof-zones', '#heat-kind') === 'deaths', ctlVal('.prof-zones', '#heat-kind'));
+  unmount(keyApp);
+}
+
+// --- O. a key change or a control change while a read is out ------------------------
+console.log('O. a read held across a key change or a control change: dropped, or marked out of date; a key change keeps later changes');
+{
+  const mainCtx = { matchId: 7, steamId: ALPHA, round: null, mapName: MAP };
+  const other = { matchId: 8, steamId: BRAVO, round: null, mapName: MAP };
+  const ctlVal = (cls, id) => rootOf(cls)?.querySelector(id)?.value;
+  const figuresIn = (cls) => rowsIn(cls).filter((r) => r[1] !== '\u2014' && r[1] !== '');
+  const release = async () => {
+    const f = globalThis.__valueGate.held.shift();
+    if (f) f();
+    await settle();
+  };
+  viewstate.resetViewState();
+  globalThis.__initCtx = mainCtx;
+  let keyApp = mount(KeyHarness, { target, props: { spectra } });
+  await settle();
+
+  // O1: a control changed after a key change (no remount) is the one that is remembered.
+  globalThis.__setCtx(other);
+  await settle();
+  setKind('.prof-zones', 'deaths');
+  setSide('.match-zones', 'ct');
+  await settle();
+  unmount(keyApp);
+  globalThis.__initCtx = other;
+  keyApp = mount(KeyHarness, { target, props: { spectra } });
+  await settle();
+  check('a key change without a remount: the controls changed after it are remembered (kind, side at round)',
+    ctlVal('.prof-zones', '#heat-kind') === 'deaths' && ctlVal('.match-zones', '#heat-side') === 'ct',
+    `kind=${ctlVal('.prof-zones', '#heat-kind')} side=${ctlVal('.match-zones', '#heat-side')}`);
+
+  // O2: a read held while the Profile key changes: its result is dropped, the new Generate
+  // works and is not cleared by the old read ending.
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  globalThis.__valueGate = { held: [] };
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  setKind('.prof-zones', 'kills');
+  await settle();
+  await generateOn('.prof-zones');
+  check('held read: the first Generate is out (one held read)', globalThis.__valueGate.held.length === 1,
+    String(globalThis.__valueGate.held.length));
+  globalThis.__setCtx(other);
+  await settle();
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  setKind('.prof-zones', 'kills');
+  await settle();
+  await generateOn('.prof-zones');
+  check('held read: the new key Generate is out too (two held reads)', globalThis.__valueGate.held.length === 2,
+    String(globalThis.__valueGate.held.length));
+  await release();
+  check('held read: the old read ending does not put its figures under the new key',
+    figuresIn('.prof-zones').length === 0 && !rootOf('.prof-zones').querySelector('.heat-clear'),
+    JSON.stringify(rowsIn('.prof-zones')));
+  check('held read: the old read ending does not clear the new Generate (it is still loading)',
+    !!generateBtn('.prof-zones') && generateBtn('.prof-zones').disabled === true,
+    String(generateBtn('.prof-zones') && generateBtn('.prof-zones').disabled));
+  await release();
+  check('held read: the new key\'s own read lands (its figures are drawn, Clear is offered, Generate is free)',
+    !!rootOf('.prof-zones').querySelector('.heat-clear') && generateBtn('.prof-zones').disabled === false,
+    JSON.stringify(rowsIn('.prof-zones')));
+
+  // O3: a control changed while the read is out: the figures that land are out of date.
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  globalThis.__valueGate = { held: [] };
+  setKind('.prof-zones', 'kills');
+  await settle();
+  await generateOn('.prof-zones');
+  setKind('.prof-zones', 'deaths');
+  await settle();
+  await release();
+  check('a control changed during a held read: the landed figures are marked out of date',
+    staleIn('.prof-zones') && figuresIn('.prof-zones').length > 0,
+    `stale=${staleIn('.prof-zones')} figures=${figuresIn('.prof-zones').length}`);
+  globalThis.__valueGate = null;
+  unmount(keyApp);
+}
+
+// --- P. the heatmap card: a key change without a remount, and a read held across one ----
+console.log('P. the heatmap card: a control changed after a key change is remembered; a read held across a key change is dropped');
+{
+  const GRID = { w: 1, h: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, cells: [] };
+  globalThis.__heatGate = null;
+  globalThis.__heatGenerate = () => {
+    if (globalThis.__heatGate) return new Promise((resolve) => globalThis.__heatGate.held.push(() => resolve(GRID)));
+    return Promise.resolve(GRID);
+  };
+  const heatKindOf = () => rootOf('.hc')?.querySelector('#heat-kind')?.value;
+  const genBtn = () => rootOf('.hc')?.querySelector('.heat-generate');
+  const releaseHeat = async () => {
+    const f = globalThis.__heatGate.held.shift();
+    if (f) f();
+    await settle();
+  };
+  viewstate.resetViewState();
+  globalThis.__heatInitKey = 'heat-main';
+  let heatApp = mount(KeyHeat, { target, props: { spectra } });
+  await settle();
+  globalThis.__setHeatKey('heat-other');
+  await settle();
+  setKind('.hc', 'deaths');
+  await settle();
+  unmount(heatApp);
+  globalThis.__heatInitKey = 'heat-other';
+  heatApp = mount(KeyHeat, { target, props: { spectra } });
+  await settle();
+  check('heatmap: a key change without a remount, then a control change, is remembered after leave and return',
+    heatKindOf() === 'deaths', String(heatKindOf()));
+  unmount(heatApp);
+
+  // A read held across a key change: the old read ends with nothing applied and no Generate freed.
+  globalThis.__heatInitKey = 'heat-main';
+  heatApp = mount(KeyHeat, { target, props: { spectra } });
+  await settle();
+  globalThis.__heatGate = { held: [] };
+  setKind('.hc', 'kills');
+  await settle();
+  await generateOn('.hc');
+  globalThis.__setHeatKey('heat-other');
+  await settle();
+  await generateOn('.hc');
+  check('heatmap held read: two reads are out (the old key and the new one)', globalThis.__heatGate.held.length === 2,
+    String(globalThis.__heatGate.held.length));
+  await releaseHeat();
+  check('heatmap held read: the old read ending does not free the new Generate (still loading)',
+    !!genBtn() && genBtn().disabled === true, String(genBtn() && genBtn().disabled));
+  await releaseHeat();
+  check('heatmap held read: the new read lands and Generate is free again', !!genBtn() && genBtn().disabled === false,
+    String(genBtn() && genBtn().disabled));
+  globalThis.__heatGate = null;
+  unmount(heatApp);
+}
+
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

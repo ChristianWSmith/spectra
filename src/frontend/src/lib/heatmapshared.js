@@ -7,8 +7,6 @@ import {
   HEAT_GRENADE_DET_KINDS,
   HEAT_GRENADE_THROW_KINDS,
   HEAT_TALK_KINDS,
-  heatKindSigned,
-  heatRegionFilter,
 } from './heatkinds.js';
 import { loopsBounds } from './components/zonefootprint.js';
 
@@ -81,6 +79,11 @@ export function zoneDefaults() {
     unit: null,
     lastKey: '',
     readEpoch: 0,
+    // The kind, format and read filter the generated figures were READ under (the radar's
+    // labels and the zone popup follow these, not the live controls).
+    shownKind: 'kd',
+    shownFormat: 'int',
+    shownFilter: null,
   };
 }
 
@@ -114,7 +117,7 @@ export function fetchFilter(ctl, band, sel) {
 // The list read (GetMapHeatmapEvents / GetCareerHeatmapEvents) selects the zone by its key
 // (`zone`, the zone-set index the count is stored under): the backend resolves membership with
 // the same carved rule the event linkage used, so the click and the count agree. The bounds and
-// loops stay for the client-side region drills (rowfilter, landmarks).
+// loops are the zone's own shape.
 export function zoneRegion(zone) {
   const b = loopsBounds(zone && zone.loops);
   return b
@@ -122,34 +125,8 @@ export function zoneRegion(zone) {
     : null;
 }
 
-// zoneDrill(src, zone) — a zone click's drill: the zone's region as the bbox and the
-// arrival filter the heatmap's own click would send for that same region (regionFilter
-// with no value and no cell pad: a zone click names no endpoint, so K/D takes both
-// kills and deaths). Null when the zone has no shape.
-export function zoneDrill(src, zone) {
-  const bbox = zoneRegion(zone);
-  if (!bbox) return null;
-  return { bbox, filter: regionFilter(src, undefined, 'drag', null).filter };
+// regionPad(source, grid) — the pad a region drill's bbox expands by. Only a 'cell' emission
+// is padded; a drag is queried verbatim. A grid without a pad expands by 0.
+export function regionPad(source, grid) {
+  return source === 'cell' && grid && Number.isFinite(grid.pad) ? grid.pad : 0;
 }
-
-// The region drill's arrival filter from the raster's generating settings `src` and the
-// clicked value. Returns the filter (the heatmap settings mirrored, see heatRegionFilter) and
-// the pad the drill's bbox expands by. Only a 'cell' emission is padded; a drag is queried
-// verbatim. A grid without a pad expands by 0.
-export function regionFilter(src, value, source, grid) {
-  const filter = heatRegionFilter(src.kind, {
-    player: src.player,
-    side: src.team,
-    roundFrom: src.roundFrom,
-    roundTo: src.roundTo,
-    steamIds: src.steamIds,
-  });
-  // KD is signed: the emitted value picks the endpoint (value > 0 kills, < 0 deaths, 0 either).
-  if (heatKindSigned(src.kind)) {
-    const v = Number(value);
-    filter.cats = Number.isFinite(v) && v !== 0 ? (v > 0 ? ['kills'] : ['deaths']) : ['kills', 'deaths'];
-  }
-  const pad = source === 'cell' && grid && Number.isFinite(grid.pad) ? grid.pad : 0;
-  return { filter, pad };
-}
-

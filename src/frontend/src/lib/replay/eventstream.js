@@ -4,7 +4,7 @@
 //   events   chat lines and blind flash durations (plain JSON)
 //   sounds   player sound rows (columnar, string columns dictionary-coded)
 //   generic  the generic rows Replay reads: buy-time boundaries, the lingering
-//            smoke/fire start and end records, and the feed's buys (tick, round,
+//            smoke/fire start and end records, and the buys (tick, round,
 //            name, entity id, x/y, row id; the buys also carry the payload JSON
 //            and the who/label the producer's labeler built)
 //   rows     the draw, connection and blind event rows, keyed by the match's
@@ -118,12 +118,6 @@ export function detailOf(map, seq) {
   return map.get(seq) || { detailJson: '', rawJson: '' };
 }
 
-// loadMetaDocument resolves the sidecar's meta.json (the match facts the side clause
-// reads: roundSides; the team clause reads the analysis stream's teams rows, see feed.js), or null when absent.
-export function loadMetaDocument(matchId) {
-  return document(matchId, 'meta');
-}
-
 // loadGenericStream resolves the expanded generic rows of a match, or null.
 export function loadGenericStream(matchId) {
   return document(matchId, 'generic').then((doc) => (doc ? expandGeneric(doc) : null));
@@ -154,7 +148,7 @@ function expandSounds(doc) {
 // postMatch, 32 attackerInAir known. attackerInAir is null (unknown) unless bit
 // 32 is set, so an unknown flag is never read as false. cat is the stored
 // weapon_pickup classification (null on every other kind → the field is absent):
-// the drop layer and the drops feed filter a pickup row by it.
+// the drop layer filters a pickup row by it.
 const ROW_FLAG = { headshot: 1, wallbang: 2, noscope: 4, postMatch: 16 };
 const ROW_POS = [
   ['posX', 16],
@@ -164,7 +158,7 @@ const ROW_POS = [
   ['attackerPosY', 20],
   ['attackerPosZ', 21],
 ];
-export function expandRows(doc) {
+function expandRows(doc) {
   const s = Array.isArray(doc.s) ? doc.s : [];
   const str = (i) => (typeof i === 'number' && s[i] != null ? s[i] : '');
   const rows = Array.isArray(doc.rows) ? doc.rows : [];

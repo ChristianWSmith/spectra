@@ -1911,7 +1911,9 @@ export const EXPECTED = {
   // a match zone reads the results once for match 7 with the zone key in the box and the K/D
   // kills+deaths filter, opens the results popup, never navigates, and closing leaves no overlay.
   // Measured by a plain run (countChecks): 132 ok lines, exit 0, no FAIL/UNCAUGHT.
-  'zones-panels.dom.mjs': 132,
+  // zones-panels 132 → 161 (2026-12-30): +29 — section N (leave/return, the Profile map change, a key change
+  // without a remount), section O (a read held across a key change or a control change), section P (the heatmap card's key change and held read).
+  'zones-panels.dom.mjs': 161,
   // utility-library 0 → 15 (2026-12-21, slice 2 of the utility library): the detail popup's
   // Details button, the snapshot fields, the stale and missing notices, the undetonated notice
   // and the Replay tab's mount (a plain run: 15 ok lines, exit 0, no FAIL/UNCAUGHT).

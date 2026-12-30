@@ -11,7 +11,6 @@ import {
   loadGenericStream,
   loadEventStream,
   loadRowsStream,
-  loadMetaDocument,
   loadDetailsStream,
   genericRowsOf,
   soundPresenceOf,
@@ -128,10 +127,10 @@ test('an unreadable document resolves null and is reported as missing', async ()
   assert.deepEqual(missingEventStreams(), ['events']);
 });
 
-// expandRows: the rows.json columns become EventRow-shaped objects keyed by seq.
+// The rows document: the columns become EventRow-shaped objects keyed by seq.
 // Flags decode to booleans; positions and the entity exist only when present.
-test('expandRows decodes the columns, the flag bits and the optional fields', async () => {
-  const { expandRows } = await import('./eventstream.js');
+test('loadRowsStream decodes the columns, the flag bits and the optional fields', async () => {
+  forgetEventStreams();
   const doc = {
     s: ['kill', '7656', 'Ann', '7657', 'Bob', '', 'ak47', 'A'],
     rows: [
@@ -139,7 +138,8 @@ test('expandRows decodes the columns, the flag bits and the optional fields', as
       [6, 910, 2, 0, 3, 5, 3, 5, 5, 5, 6, 0, 0, 5, 0, 5, null, null, null, null, null, null, 4242],
     ],
   };
-  const [kill, plain] = expandRows(doc);
+  stubFetch({ rows: doc });
+  const [kill, plain] = await loadRowsStream(41);
   assert.equal(kill.seq, 5);
   assert.equal(kill.kind, 'kill');
   assert.equal(kill.attacker, '7656');
@@ -156,8 +156,8 @@ test('expandRows decodes the columns, the flag bits and the optional fields', as
   assert.equal(plain.headshot, false);
 });
 
-// genericRowsOf mirrors store.GetGenericEvents paging: the default page is 500,
-// and a limit above 5000 is clamped to 5000 (the same cap the store applies).
+// genericRowsOf pages the generic rows: the default page is 500, and a limit above
+// 5000 is clamped to 5000.
 test('genericRowsOf reproduces the store page clamp (500 default, 5000 max)', () => {
   const rows = Array.from({ length: 6000 }, (_, i) => ({ tick: i, round: 1, name: 'buytime_ended', entityId: 0, x: 0, y: 0 }));
   assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 0, 0).length, 500);
@@ -166,12 +166,13 @@ test('genericRowsOf reproduces the store page clamp (500 default, 5000 max)', ()
 });
 
 // The committed rows.json the Go encoder writes for its sample rows
-// (internal/sidecar TestRowsFixtureMatchesEncoder pins the bytes). expandRows
-// must read it back to exactly the rows the Go test encodes.
-test('expandRows reads the committed rows.json fixture the Go encoder writes', async () => {
-  const { expandRows } = await import('./eventstream.js');
+// (internal/sidecar TestRowsFixtureMatchesEncoder pins the bytes). The rows
+// read must come back as exactly the rows the Go test encodes.
+test('loadRowsStream reads the committed rows.json fixture the Go encoder writes', async () => {
+  forgetEventStreams();
   const doc = JSON.parse(readFileSync(new URL('./testdata/rows-sample.json', import.meta.url), 'utf8'));
-  assert.deepEqual(expandRows(doc), [
+  stubFetch({ rows: doc });
+  assert.deepEqual(await loadRowsStream(42), [
     {
       seq: 1, tick: 10, round: 1, kind: 'kill',
       attacker: '76561198000000001', attackerName: 'a',
@@ -215,7 +216,6 @@ test('forgetEventStreams drops every document the analysis rewrite may touch', a
     events: { chat: [], blinds: [] },
     sounds,
     generic,
-    meta: { analysis: { state: 'current', fingerprint: 'a' } },
     details: { rows: [] },
   });
   const readAll = () =>
@@ -224,13 +224,12 @@ test('forgetEventStreams drops every document the analysis rewrite may touch', a
       loadEventStream(9),
       loadSoundStream(9),
       loadGenericStream(9),
-      loadMetaDocument(9),
       loadDetailsStream(9),
     ]);
   await readAll();
   forgetEventStreams();
   await readAll();
-  for (const name of ['rows', 'events', 'sounds', 'generic', 'meta', 'details']) {
+  for (const name of ['rows', 'events', 'sounds', 'generic', 'details']) {
     assert.equal(
       calls.filter((u) => u.endsWith(`/${name}`)).length,
       2,

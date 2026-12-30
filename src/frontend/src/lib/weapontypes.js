@@ -1,6 +1,5 @@
 // The weapon types a player's weapons group by (the Match Weapons and Aim tabs, CR-081). A firearm is
-// listed by its canonical events.weapon spelling, the same names as lib/replay/bullets.js GUN_WEAPONS and
-// lib/components/FilterBar.svelte COMMON_WEAPONS. A name not listed (a knife, the C4, the Zeus) is 'other'.
+// listed by its canonical events.weapon spelling, the same names as lib/replay/bullets.js GUN_WEAPONS. A name not listed (a knife, the C4, the Zeus) is 'other'.
 // The types, in display order (CR3-071): rifle first, pistol second to last, other last; SMG, heavy (shotguns
 // and machine guns) and sniper keep their place between them.
 
