@@ -2,8 +2,6 @@ package analytics
 
 import (
 	"fmt"
-
-	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 // buyClass classifies one side's buy for one round against that SIDE's
@@ -124,13 +122,13 @@ func buyVerdict(own, opp string) string {
 // pistolRound reports whether counted index idx is a pistol round: round 1
 // (index 0) and the first round after the FIRST side switch (flips[0], the
 // second half's pistol, index 12 under MR12). Overtime is never a pistol
-// round, so a flip at or past rules.RegulationRounds does not count. flips
+// round, so a flip at or past the match's regulation length (reg) does not count. flips
 // is TeamSidesOutput.Flips (the side-switch derivation's counted indexes).
-func pistolRound(idx int, flips []int) bool {
+func pistolRound(idx int, flips []int, reg int) bool {
 	if idx == 0 {
 		return true
 	}
-	return len(flips) > 0 && idx == flips[0] && idx < rules.RegulationRounds
+	return len(flips) > 0 && idx == flips[0] && reg > 0 && idx < reg
 }
 
 // Classify derives one stored classification per counted round, plus
@@ -154,7 +152,7 @@ func pistolRound(idx int, flips []int) bool {
 //
 // The returned side rows are ordered round ASC, then ct before t, for a
 // deterministic insert order.
-func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config, flips []int) ([]Classification, []RoundSideClass) {
+func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config, flips []int, reg int) ([]Classification, []RoundSideClass) {
 	// No usable prices → no thresholds → NO classes stored (never a guessed
 	// threshold): every row stays absent and the Economy view shows its
 	// honest "unknown" chip until prices land and a rule bump re-analyzes
@@ -187,7 +185,7 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 		if tEquip == 0 {
 			tEquip = equipT[r.Number]
 		}
-		pistol := pistolRound(idx, flips)
+		pistol := pistolRound(idx, flips, reg)
 
 		ct, ctWhy, t, tWhy := buyClassAllSides(ctEquip, tEquip, freeze[r.Number], cfg, pistol)
 		label := ct

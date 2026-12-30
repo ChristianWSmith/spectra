@@ -16,8 +16,8 @@ func TestMoneyResetIndexes(t *testing.T) {
 		31: {12, 24, 27, 30},
 	}
 	for n, want := range cases {
-		if got := MoneyResetIndexes(n); !reflect.DeepEqual(got, want) {
-			t.Errorf("MoneyResetIndexes(%d) = %v, want %v", n, got, want)
+		if got := MoneyResetIndexes(n, 24); !reflect.DeepEqual(got, want) {
+			t.Errorf("MoneyResetIndexes(%d, 24) = %v, want %v", n, got, want)
 		}
 	}
 }

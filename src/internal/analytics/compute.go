@@ -299,8 +299,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The side-switch derivation (TeamSides): the only place a side becomes a team. Classify
 	// places its pistol rounds with the switch indexes it stores, and round_side_classes takes
 	// each side's team key from it.
-	teamSides := TeamSides(rounds, eco, sides, playerSides, m.SideSwitches, m.ScoreCT, m.ScoreT)
-	classes, sideClasses := Classify(eco, rounds, freeze, cfg, teamSides.Flips)
+	reg := 0 // the match's mp_maxrounds; unknown (0) derives no switch, team or pistol cadence
+	if m.MpMaxRounds != nil {
+		reg = *m.MpMaxRounds
+	}
+	teamSides := TeamSides(rounds, eco, sides, playerSides, m.SideSwitches, m.ScoreCT, m.ScoreT, reg)
+	classes, sideClasses := Classify(eco, rounds, freeze, cfg, teamSides.Flips, reg)
 	for i := range sideClasses {
 		sideClasses[i].Team = teamSides.SideTeam(sideClasses[i].Round, sideClasses[i].Side)
 	}

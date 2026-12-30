@@ -43,7 +43,7 @@ func (t TeamSidesOutput) SideTeam(round int, side string) string {
 // playerSides is steam → side (player_stats), switches is the recorded side-switch count and
 // scoreCT / scoreT the final score.
 func TeamSides(rounds []RoundInfo, econ []models.RoundEconomyView, sides map[int]map[string]string,
-	playerSides map[string]string, switches, scoreCT, scoreT int) TeamSidesOutput {
+	playerSides map[string]string, switches, scoreCT, scoreT, reg int) TeamSidesOutput {
 	n := len(rounds)
 	index := make(map[int]int, n)
 	for i, r := range rounds {
@@ -55,23 +55,23 @@ func TeamSides(rounds []RoundInfo, econ []models.RoundEconomyView, sides map[int
 		if !ok {
 			return ""
 		}
-		return rules.TeamKeyAt(side, idx, n, switches)
+		return rules.TeamKeyAt(side, idx, n, switches, reg)
 	}
 
 	out := TeamSidesOutput{
-		Flips:    rules.FlipIndexes(n, switches),
+		Flips:    rules.FlipIndexes(n, switches, reg),
 		sideTeam: map[teamSideKey]string{},
 	}
 	out.Rows.MatchWinnerTeam = matchWinnerTeam(scoreCT, scoreT)
 	out.Rows.RoundWinners = make([]store.TeamKeyRound, 0, n)
 	resets := make(map[int]bool, n)
-	for _, idx := range rules.MoneyResetIndexes(n) {
+	for _, idx := range rules.MoneyResetIndexes(n, reg) {
 		resets[idx] = true
 	}
 	for i, r := range rounds {
 		out.Rows.RoundWinners = append(out.Rows.RoundWinners, store.TeamKeyRound{
 			Round:      r.Number,
-			Team:       rules.TeamKeyAt(r.Winner, i, n, switches),
+			Team:       rules.TeamKeyAt(r.Winner, i, n, switches, reg),
 			MoneyReset: resets[i],
 		})
 	}
@@ -103,7 +103,7 @@ func TeamSides(rounds []RoundInfo, econ []models.RoundEconomyView, sides map[int
 	for steam, side := range playerSides {
 		out.Rows.Players = append(out.Rows.Players, store.TeamKeyPlayer{
 			SteamID: steam,
-			Team:    rules.TeamKeyAt(side, n-1, n, switches),
+			Team:    rules.TeamKeyAt(side, n-1, n, switches, reg),
 			Won:     models.WinFor(side, scoreCT, scoreT),
 		})
 	}
