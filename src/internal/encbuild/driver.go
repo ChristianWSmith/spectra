@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -208,19 +209,23 @@ func buildWithRule(st *store.Store, matchID int64, src EncounterSource, rule Rul
 		return Result{}, fmt.Errorf("the render geometry is unavailable: %w", err)
 	}
 	defer release()
-	return Build(in, occ, rule)
+	res, err := Build(in, occ, rule)
+	if err == nil && res.Stats.EyeMissing > 0 {
+		// The demo recorded no eye height for these alive samples: they take no part in the
+		// sight test (no constant stands in), so the gap is logged with its count.
+		slog.Warn("encbuild: alive samples without a recorded eye height take no part in the sight test", "match", matchID, "samples", res.Stats.EyeMissing)
+	}
+	return res, err
 }
 
-// preSidecarError is a match imported before the analysis sidecar existed: its
-// build can never run, and the fix is a re-import (pre-release policy: no migration).
-// It unwraps to the missing-file error, and its text is the user-facing message.
-type preSidecarError struct{ cause error }
-
-func (e *preSidecarError) Error() string {
-	return "this match was imported before encounter analysis existed, so its encounter windows can't be built; re-import this match to fix it"
+// sidecarReadErr words a failed read of the analysis sidecar: a missing or damaged file
+// gives the one re-import message (asidecar.Unreadable), any other failure names the part.
+func sidecarReadErr(part string, err error) error {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrCorrupt) {
+		return asidecar.Unreadable(err)
+	}
+	return fmt.Errorf("couldn't read the %s: %w", part, err)
 }
-
-func (e *preSidecarError) Unwrap() error { return e.cause }
 
 // LoadInputs reads one match's build inputs from its analysis sidecar under
 // matchesDir and the store, and returns them with the match's map name. The
@@ -233,20 +238,15 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// A match imported before the analysis sidecar existed has no sidecar and no
-			// migration path (pre-release policy: wipe and re-import).
-			return Inputs{}, "", &preSidecarError{cause: err}
-		}
-		return Inputs{}, "", fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+		return Inputs{}, "", sidecarReadErr("analysis sidecar", err)
 	}
 	frames, err := r.Frames(math.MinInt32, math.MaxInt32, nil)
 	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the frames: %w", err)
+		return Inputs{}, "", sidecarReadErr("frames", err)
 	}
 	ticks, err := r.Ticks(math.MinInt32, math.MaxInt32)
 	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the tick samples: %w", err)
+		return Inputs{}, "", sidecarReadErr("tick samples", err)
 	}
 	doors, journals, err := ruleFacts(r)
 	if err != nil {
@@ -293,11 +293,11 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 func ruleFacts(r *asidecar.Reader) ([]encounter.DoorTrack, []smokerule.SmokeVoxRecord, error) {
 	doorFacts, err := r.DoorFacts()
 	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't read the door facts: %w", err)
+		return nil, nil, sidecarReadErr("door facts", err)
 	}
 	smokeFacts, err := r.SmokeFacts()
 	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't read the smoke facts: %w", err)
+		return nil, nil, sidecarReadErr("smoke facts", err)
 	}
 	return doorrule.Derive(doorFacts), smokerule.Pair(smokeFacts.Gens, smokeFacts.Dets, smokeFacts.Exps), nil
 }
@@ -311,7 +311,7 @@ func ReplayRuleFacts(st *store.Store, matchID int64, matchesDir string) ([]encou
 	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+		return nil, nil, sidecarReadErr("analysis sidecar", err)
 	}
 	doors, journals, err := ruleFacts(r)
 	if err != nil {

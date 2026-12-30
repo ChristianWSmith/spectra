@@ -4,9 +4,9 @@ import "testing"
 
 func TestWindowSamplesCarryBothEyes(t *testing.T) {
 	frames := []Frame{
-		{Tick: 100, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t"}}},
-		{Tick: 101, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t"}}},
-		{Tick: 102, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t", Duck: true}}},
+		{Tick: 100, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct", Eye: 64}, 2: {X: 500, Y: 0, Side: "t", Eye: 64}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct", Eye: 64}, 2: {X: 500, Y: 0, Side: "t", Eye: 64}}},
+		{Tick: 102, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct", Eye: 46}, 2: {X: 500, Y: 0, Side: "t", Eye: 46, Duck: true}}},
 	}
 	open := func(tick int, a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0, DefaultSampler())
@@ -34,7 +34,7 @@ func TestWindowSamplesCarryBothEyes(t *testing.T) {
 func TestWindowsMergeMutualEncounters(t *testing.T) {
 	var frames []Frame
 	for tk := 0; tk <= 400; tk++ {
-		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 300, Side: "t"}}})
+		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 300, Side: "t", Eye: 64}}})
 	}
 	encs := []Encounter{
 		{Round: 1, Shooter: 1, Enemy: 2, Start: 100, End: 200},
@@ -59,10 +59,10 @@ func TestWindowsMergeMutualEncounters(t *testing.T) {
 // TestWindowSamplesOnePerTick: a repeated tick in the sidecar gives one sample.
 func TestWindowSamplesOnePerTick(t *testing.T) {
 	frames := []Frame{
-		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}},
-		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}},
-		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}},
-		{Tick: 102, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}},
+		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}},
+		{Tick: 102, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}},
 	}
 	open := func(tick int, a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0, DefaultSampler())
@@ -76,8 +76,8 @@ func TestWindowSamplesOnePerTick(t *testing.T) {
 // own side of the window sample, and the other side keeps its own pitch.
 func TestWindowSamplesCarryPitch(t *testing.T) {
 	frames := []Frame{
-		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Pitch: 30, Yaw: -90}}},
-		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Pitch: 30, Yaw: -90}}},
+		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64, Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Eye: 64, Pitch: 30, Yaw: -90}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64, Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Eye: 64, Pitch: 30, Yaw: -90}}},
 	}
 	open := func(tick int, a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0, DefaultSampler())
@@ -110,7 +110,7 @@ func TestSecondVisibleEnemyGetsOwnEncounter(t *testing.T) {
 	var frames []Frame
 	for tk := 100; tk <= 110; tk++ {
 		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{
-			1: {Side: "ct"}, 2: {X: 500, Side: "t"}, 3: {X: 600, Side: "t"},
+			1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}, 3: {X: 600, Side: "t", Eye: 64},
 		}})
 	}
 	open := func(tick int, a, b [3]float64) bool { return false }
@@ -133,7 +133,7 @@ func TestCoveredPairIsSkipped(t *testing.T) {
 	var frames []Frame
 	for tk := 100; tk <= 110; tk++ {
 		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{
-			1: {Side: "ct"}, 2: {X: 500, Side: "t"}, 3: {X: 600, Side: "t"},
+			1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}, 3: {X: 600, Side: "t", Eye: 64},
 		}})
 	}
 	open := func(tick int, a, b [3]float64) bool { return false }
@@ -150,9 +150,9 @@ func TestCoveredPairIsSkipped(t *testing.T) {
 func TestUncoveredEnemyWalkedWhenOtherCovered(t *testing.T) {
 	var frames []Frame
 	for tk := 100; tk <= 110; tk++ {
-		p := map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}
+		p := map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}
 		if tk >= 105 {
-			p[3] = Pos{X: 600, Side: "t"} // enemy 3 comes into view at tick 105
+			p[3] = Pos{X: 600, Side: "t", Eye: 64} // enemy 3 comes into view at tick 105
 		}
 		frames = append(frames, Frame{Tick: tk, Players: p})
 	}

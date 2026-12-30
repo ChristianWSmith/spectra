@@ -55,6 +55,10 @@ type PositionPlayer struct {
 	Air     bool
 	Duck    bool
 	Side    string
+	// EyeZ is the pawn's eye height above its origin (the demo's m_vecViewOffset.m_vecZ,
+	// 64 standing, 46 crouched, in between while the stance changes). 0 means the
+	// property was absent from the pawn: unknown, never a guess.
+	EyeZ float32
 }
 
 // PositionSink receives one call per parsed frame with every alive playing

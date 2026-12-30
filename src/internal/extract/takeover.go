@@ -231,5 +231,23 @@ func positionRow(t identityTarget) (PositionPlayer, bool) {
 		Air:     t.pawn.IsAirborne(),
 		Duck:    t.pawn.IsDucking(),
 		Side:    sideString(t.identity.Team),
+		EyeZ:    pawnEyeZ(t.pawn),
 	}, true
+}
+
+// pawnEyeZ reads the pawn's eye height above its origin from the demo: the
+// m_vecViewOffset.m_vecZ property the engine keeps for the view (it moves while
+// the pawn crouches or stands). It returns 0 when the pawn or the property is
+// absent: the analysis then gives that sample no sight (no height is invented).
+func pawnEyeZ(pawn *common.Player) float32 {
+	e := pawn.PlayerPawnEntity()
+	if e == nil {
+		return 0
+	}
+	v, ok := e.PropertyValue("m_vecViewOffset.m_vecZ")
+	if !ok || v.Any == nil {
+		return 0
+	}
+	z, _ := v.Any.(float32)
+	return z
 }

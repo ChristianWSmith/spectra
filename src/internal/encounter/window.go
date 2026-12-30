@@ -78,7 +78,7 @@ func closeWindow(windows []Window, out []Encounter, frames []Frame, w Window, me
 }
 
 // samplesFor returns one sample per tick in [start, end] where both players are
-// present, in tick order, with repeated ticks kept once.
+// present with a recorded eye height, in tick order, with repeated ticks kept once.
 func samplesFor(frames []Frame, p1, p2 uint64, start, end int) []WindowSample {
 	lo := sort.Search(len(frames), func(k int) bool { return frames[k].Tick >= start })
 	var out []WindowSample
@@ -88,7 +88,9 @@ func samplesFor(frames []Frame, p1, p2 uint64, start, end int) []WindowSample {
 		}
 		a, ok1 := frames[k].Players[p1]
 		b, ok2 := frames[k].Players[p2]
-		if !ok1 || !ok2 {
+		// A sample with no recorded eye height has no eye to store: it is skipped like an
+		// absent player (no height is invented for it).
+		if !ok1 || !ok2 || !seesFrom(a) || !seesFrom(b) {
 			continue
 		}
 		out = append(out, WindowSample{

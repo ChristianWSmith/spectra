@@ -20,7 +20,8 @@ import (
 // BuildVersion is the manual code version of the encounter build rule (Build,
 // BuildWindows, the smoke gate's wiring in encbuild, and every constant they
 // read that is not a registry tunable: hullHalfWidth, the eye heights in
-// eyeZ, the sample box in hullBox, DoorOriginTolerance). The stored encounters
+// eyeZ (the recorded eye height first), the sample box in hullBox,
+// DoorOriginTolerance). The stored encounters
 // carry the EncounterBuild stamp (analytics.Derivations): a bump, or a change
 // to a registry tunable the build reads (SMOKE_RADIUS), or to the geometry
 // constants (GeometryConstantsCanonical, declared as its input), makes every
@@ -28,20 +29,24 @@ import (
 // analysis sidecar and the stored facts (encbuild.EncounterBuildStep), with no
 // re-parse and no Reprocess.
 //
-// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at its introduction value of 1
-// until the first release — NO contract version is ever bumped pre-release
-// (developer data is disposable; wipe and re-import instead of declaring
-// staleness). After 1.0, bump it when the windows or samples the build would
-// store change for the same inputs.
-const BuildVersion = 1
+// This is the EncounterBuild derivation's Version, which is invalidation machinery
+// (not a contract format): it moves when the build's output changes, as the golden
+// output pin mandates (owner, 2026-12-14). Value 2: the sight test reads the eye height
+// the demo recorded per tick (no stance constant remains), so the windows
+// and sightings change for the same demo.
+const BuildVersion = 2
 
 // Pos is one participant's sampled position at a frame.
 type Pos struct {
 	X, Y, Z float64
 	Duck    bool
-	Side    string  // "ct", "t" or ""
-	Yaw     float64 // degrees; carried into the window samples
-	Pitch   float64 // degrees, -90..90; carried into the window samples
+	// Eye is the recorded eye height above the origin (the demo's view offset). 0 means
+	// the demo recorded none for this sample: the sample takes no part in the sight test
+	// (no eye, no sight; see seesFrom and anyClear) and is counted in Stats.EyeMissing.
+	Eye   float64
+	Side  string  // "ct", "t" or ""
+	Yaw   float64 // degrees; carried into the window samples
+	Pitch float64 // degrees, -90..90; carried into the window samples
 	// Movement and state at this tick, carried into the window samples.
 	Air    bool
 	Speed  *float64 // horizontal units/s; nil when not derivable (first frame, round change)
@@ -128,6 +133,23 @@ type Stats struct {
 	Shots, Seeds, SkippedCovered, NoLineOfSight int
 	Kills, KillSeeds, KillCovered, KillNoFrame  int
 	KillNoLineOfSight                           int
+	// EyeMissing is the number of alive player samples the demo gave no eye height for
+	// (CountMissingEye). Each takes no part in the sight test; the count is the visible
+	// trace of that data gap.
+	EyeMissing int
+}
+
+// CountMissingEye counts the samples in frames with no recorded eye height.
+func CountMissingEye(frames []Frame) int {
+	n := 0
+	for _, f := range frames {
+		for _, p := range f.Players {
+			if !seesFrom(p) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // Add sums o into s.
@@ -141,40 +163,38 @@ func (s *Stats) Add(o Stats) {
 	s.KillCovered += o.KillCovered
 	s.KillNoFrame += o.KillNoFrame
 	s.KillNoLineOfSight += o.KillNoLineOfSight
+	s.EyeMissing += o.EyeMissing
 }
 
-// eyeZ is the eye height above the sampled origin (crouching or standing).
-func eyeZ(p Pos) float64 {
-	if p.Duck {
-		return eyeCrouch
-	}
-	return eyeStanding
-}
+// eyeZ is the eye height above the sampled origin, as the demo recorded it for the pawn
+// (Pos.Eye, exact every tick, in between while the stance changes). No constant and no
+// crouch flag stands in for it: a sample without a recorded eye has no eye here.
+func eyeZ(p Pos) float64 { return p.Eye }
 
-// The eye heights and the hull's top offset above the eye (see hullBox). They are
-// geometry constants of the build rule: GeometryConstantsCanonical is their fingerprint
-// form, declared as an EncounterBuild input, so a change to any of them moves the stamp.
-const (
-	eyeStanding   = 64.0
-	eyeCrouch     = 46.0
-	hullTopOffset = 8.0
-)
+// hullTopOffset is the box top's offset above the eye (see hullBox). It is a geometry
+// constant of the build rule: GeometryConstantsCanonical is its fingerprint form,
+// declared as an EncounterBuild input, so a change to it moves the stamp.
+const hullTopOffset = 8.0
 
 // GeometryConstantsCanonical is the canonical text of the build's code constants
-// that shape its samples (the hull half width, the eye heights, the hull top offset
-// and the door origin tolerance). EncounterBuild declares it as an input.
+// that shape its samples: the hull half width, the box top offset above the eye, the
+// door origin tolerance, and the eye source (the demo's recorded eye height, never a
+// constant). EncounterBuild declares it as an input.
 func GeometryConstantsCanonical() string {
-	return fmt.Sprintf("hull_half_width=%g;eye_standing=%g;eye_crouch=%g;hull_top_offset=%g;door_origin_tolerance=%g;",
-		hullHalfWidth, eyeStanding, eyeCrouch, hullTopOffset, DoorOriginTolerance)
+	return fmt.Sprintf("eye_source=recorded;hull_half_width=%g;hull_top_offset=%g;door_origin_tolerance=%g;",
+		hullHalfWidth, hullTopOffset, DoorOriginTolerance)
 }
 
 func eye(p Pos) [3]float64 { return [3]float64{p.X, p.Y, p.Z + eyeZ(p)} }
 
+// seesFrom reports whether a sample can take part in the sight test as the viewer or the
+// enemy: it has a recorded eye height. A sample without one is never seen and never sees.
+func seesFrom(p Pos) bool { return p.Eye > 0 }
+
 // Bounding box (CS:GO/CS2 mapping, sources in S18): 32 units wide, centered on
-// the world origin, standing 72 high and crouching 54. The top of the box is the
-// eye height plus 8 (eye 64 standing, 46 crouching, owner's rule). Width does not
-// follow the eye, which is offset laterally. The sample box (hullBox in
-// sampler.go) is built from hullHalfWidth and these heights.
+// the world origin. The top of the box is the recorded eye height plus 8 (owner's rule).
+// Width does not follow the eye, which is offset laterally. The sample box (hullBox in
+// sampler.go) is built from hullHalfWidth and the recorded eye height.
 const hullHalfWidth = 16.0
 
 // Sampler is the visibility method: the enemy's sample points as seen from the
@@ -199,6 +219,9 @@ type Sampler interface {
 // enemy's sample points (capped at the view's point count) without being blocked
 // at tick. It stops as soon as the count is met, or once it cannot be met.
 func anyClear(from [3]float64, enemy Pos, occ Occluder, tick int, s Sampler) bool {
+	if !seesFrom(enemy) {
+		return false
+	}
 	pts := s.Points(from, enemy)
 	need := min(s.Need(), len(pts))
 	if need <= 0 {
@@ -238,7 +261,7 @@ func frameAt(frames []Frame, tick int) int {
 // ascending steam id order (deterministic). It is empty when none is visible.
 func visibleEnemies(f Frame, shooter uint64, occ Occluder, m Sampler) []uint64 {
 	s, present := f.Players[shooter]
-	if !present || s.Side == "" {
+	if !present || s.Side == "" || !seesFrom(s) {
 		return nil
 	}
 	se := eye(s)
@@ -265,7 +288,7 @@ func visibleEnemies(f Frame, shooter uint64, occ Occluder, m Sampler) []uint64 {
 func pairVisibleAt(f Frame, shooter, enemy uint64, occ Occluder, m Sampler) bool {
 	s, ok1 := f.Players[shooter]
 	e, ok2 := f.Players[enemy]
-	if !ok1 || !ok2 || s.Side == "" || e.Side == "" || s.Side == e.Side {
+	if !ok1 || !ok2 || s.Side == "" || e.Side == "" || s.Side == e.Side || !seesFrom(s) {
 		return false
 	}
 	return anyClear(eye(s), e, occ, f.Tick, m)

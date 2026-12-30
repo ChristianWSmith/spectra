@@ -1,44 +1,44 @@
 {
   "de_ancient": {
-    "windows": 328,
-    "encounters": 523,
-    "samples": 14708,
-    "sha256": "4f22dbabebae3d88f08869809fd42d7a23f577d800ed625c2b50c40965753ecb"
+    "windows": 327,
+    "encounters": 522,
+    "samples": 14533,
+    "sha256": "fbddea06c9732de8d16e076f5c1e4421160e1995d36a9c9b28c58fb3d10fc08f"
   },
   "de_anubis": {
-    "windows": 155,
+    "windows": 157,
     "encounters": 256,
-    "samples": 6920,
-    "sha256": "6bd874e78ed297661b79f25879829448e5a8405d65390c4f9e2e87431748458a"
+    "samples": 6918,
+    "sha256": "9a3d21c85e55aae2d004920b976797821b39f865604ed8d458ffa013def153cc"
   },
   "de_cache": {
-    "windows": 263,
-    "encounters": 425,
-    "samples": 13059,
-    "sha256": "9f47744be05ef660ca5a0b5a889572999deecc99f0c944a4252ee74d9739a578"
+    "windows": 268,
+    "encounters": 427,
+    "samples": 12871,
+    "sha256": "df8bf5ea2ab81c4f051b862853745e43485a3510bfbec5dc08f843157bd01b4b"
   },
   "de_dust2": {
-    "windows": 243,
-    "encounters": 364,
-    "samples": 11929,
-    "sha256": "bf2696c096a0c97dfcd13a5d45bc284eb8e669b06015a92ebccb40e3d4a71055"
+    "windows": 242,
+    "encounters": 365,
+    "samples": 11640,
+    "sha256": "554a3173282da9a6a4f5658d80873752651658785857aa262c6d784b87ea026c"
   },
   "de_inferno": {
-    "windows": 285,
-    "encounters": 434,
-    "samples": 12680,
-    "sha256": "2b0c32a1594ceb427d69651372c0e5553be689aa48a1cd2fa407e6ebd442958c"
+    "windows": 282,
+    "encounters": 431,
+    "samples": 12229,
+    "sha256": "ee031300cbd216aac738468761ddbf4bf97f0ad4c2c2881d3e6ea134b9461fd0"
   },
   "de_mirage": {
-    "windows": 266,
-    "encounters": 407,
-    "samples": 11590,
-    "sha256": "39624cecca2d1ae57e5230afd0994991d8a42a5aa5454c88b5860db4235976df"
+    "windows": 263,
+    "encounters": 400,
+    "samples": 11065,
+    "sha256": "835a9c8a0018f02a1565d091cf85ac7db311b743847ff68ce789d3b73b79c72d"
   },
   "de_nuke": {
     "windows": 292,
     "encounters": 454,
-    "samples": 13469,
-    "sha256": "b187752278831a44efff4551e5a05fbd703aa5b2c92c0a39b0aac301387f2e86"
+    "samples": 13447,
+    "sha256": "1f388f7b77a65bb349c24f586f92da0befe35306765ca3c2a94c16bc4cbe3acb"
   }
 }

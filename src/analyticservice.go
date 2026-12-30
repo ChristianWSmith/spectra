@@ -1675,6 +1675,9 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		if skipNoSidecar && errors.Is(err, os.ErrNotExist) {
 			return nil, false, nil
 		}
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrCorrupt) {
+			return nil, false, asidecar.Unreadable(err)
+		}
 		return nil, false, fmt.Errorf("couldn't load the heatmap: %w", err)
 	}
 	keep := func(src presenceSource, steamID string, round int) bool {

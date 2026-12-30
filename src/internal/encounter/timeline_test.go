@@ -108,7 +108,7 @@ func TestBuildWindowsKeepsGapsAndShortSpans(t *testing.T) {
 	for gap := 1; gap <= 4; gap++ {
 		var frames []Frame
 		for tk := 100; tk <= 130; tk++ {
-			frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}})
+			frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}})
 		}
 		encs := []Encounter{
 			{Round: 1, Shooter: 1, Enemy: 2, Start: 100, End: 110, Window: -1},

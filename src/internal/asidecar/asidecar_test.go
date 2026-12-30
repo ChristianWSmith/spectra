@@ -30,6 +30,9 @@ func synthFrames(n int) ([]int32, [][]extract.PositionPlayer) {
 		math.Float32frombits(0x7fc00001), math.Float32frombits(1), 0, 1.5, -179.99,
 	}
 	sides := []string{"", "t", "ct"}
+	// Eye heights: the standing and crouched values, one in between (a stance
+	// change), unknown (0) and a NaN payload.
+	eyeVals := []float32{64, 46, 55.25, 0, 63.9999, math.Float32frombits(0x7fc00002)}
 	var ticks []int32
 	var frames [][]extract.PositionPlayer
 	tick := int32(1000)
@@ -59,6 +62,7 @@ func synthFrames(n int) ([]int32, [][]extract.PositionPlayer) {
 				Air:   next()%5 == 0,
 				Duck:  next()%4 == 0,
 				Side:  sides[next()%3],
+				EyeZ:  eyeVals[next()%uint64(len(eyeVals))],
 			})
 		}
 		ticks = append(ticks, tick)
@@ -78,7 +82,7 @@ func sameFrame(t *testing.T, got, want []extract.PositionPlayer) {
 		g, w := got[i], want[i]
 		if g.SteamID != w.SteamID || g.Side != w.Side || g.Air != w.Air || g.Duck != w.Duck ||
 			!sameFloat(g.X, w.X) || !sameFloat(g.Y, w.Y) || !sameFloat(g.Z, w.Z) ||
-			!sameFloat(g.Yaw, w.Yaw) || !sameFloat(g.Pitch, w.Pitch) {
+			!sameFloat(g.Yaw, w.Yaw) || !sameFloat(g.Pitch, w.Pitch) || !sameFloat(g.EyeZ, w.EyeZ) {
 			t.Fatalf("player %d: got %+v want %+v", i, g, w)
 		}
 	}
@@ -254,5 +258,52 @@ func TestCloseIsAtomicAndSingle(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, DirName, FileName)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestEyeHeightColumnRoundTrip pins the eye column: a recorded eye height
+// (standing, crouched, halfway) comes back bit for bit.
+func TestEyeHeightColumnRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	frames := [][]extract.PositionPlayer{{
+		{SteamID: 1, Z: 10, EyeZ: 64},
+		{SteamID: 2, Z: 20, EyeZ: 46},
+		{SteamID: 3, Z: 30, EyeZ: 55},
+	}}
+	writeFrames(t, dir, []int32{100}, frames)
+	r, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	got, err := r.Frames(0, 1000, nil)
+	if err != nil {
+		t.Fatalf("Frames: %v", err)
+	}
+	sameFrame(t, got[0].Players, frames[0])
+}
+
+// TestUnreadableAnalysisMessage: a missing analysis file and a corrupt one both give the
+// one user-facing sentence, and the cause stays unwrappable for errors.Is.
+func TestUnreadableAnalysisMessage(t *testing.T) {
+	missing := t.TempDir()
+	_, err := Open(missing)
+	u := Unreadable(err)
+	if u.Error() != unreadableMessage || !errors.Is(u, os.ErrNotExist) {
+		t.Fatalf("missing file: err = %v (is not-exist %v), want the unreadable message", u, errors.Is(u, os.ErrNotExist))
+	}
+	corrupt := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(corrupt, DirName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(corrupt), []byte("not an analysis file at all, just bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Open(corrupt)
+	u = Unreadable(err)
+	if u.Error() != unreadableMessage || !errors.Is(u, ErrCorrupt) {
+		t.Fatalf("corrupt file: err = %v (is corrupt %v), want the unreadable message", u, errors.Is(u, ErrCorrupt))
+	}
+	if Unreadable(nil) != nil {
+		t.Fatalf("Unreadable(nil) must be nil")
 	}
 }

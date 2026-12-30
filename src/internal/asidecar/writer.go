@@ -67,6 +67,7 @@ type pendingBlock struct {
 type frameSample struct {
 	key                 uint32
 	x, y, z, yaw, pitch uint32
+	eye                 uint32 // the eye height's float bits (0 bits = unknown)
 	flags               byte
 }
 
@@ -151,6 +152,7 @@ func (w *Writer) AddFrame(tick int32, players []extract.PositionPlayer) error {
 			z:     math.Float32bits(p.Z),
 			yaw:   math.Float32bits(p.Yaw),
 			pitch: math.Float32bits(p.Pitch),
+			eye:   math.Float32bits(p.EyeZ),
 			flags: flags,
 		})
 	}
@@ -175,7 +177,7 @@ func (w *Writer) flushFrames() {
 
 // encodeFrameBlock lays out one block: tick deltas, per-frame sample counts,
 // then one group per player (key index, member count, frame deltas, slots,
-// the five float columns as XOR planes, flags).
+// the six float columns as XOR planes — x, y, z, yaw, pitch, eye height — then flags).
 func encodeFrameBlock(ticks []int32, counts []int, samples []frameSample) []byte {
 	b := binary.AppendUvarint(nil, uint64(len(ticks)))
 	var prev int64
@@ -225,6 +227,7 @@ func encodeFrameBlock(ticks []int32, counts []int, samples []frameSample) []byte
 			func(s frameSample) uint32 { return s.z },
 			func(s frameSample) uint32 { return s.yaw },
 			func(s frameSample) uint32 { return s.pitch },
+			func(s frameSample) uint32 { return s.eye },
 		} {
 			vals := make([]uint64, len(g))
 			for k, m := range g {

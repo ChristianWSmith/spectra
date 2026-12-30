@@ -303,7 +303,7 @@ func decodeFrameBlock(raw []byte, keys []uint64) ([]Frame, error) {
 			}
 			slots[k] = int(s)
 		}
-		var cols [5][]uint64
+		var cols [6][]uint64
 		for ci := range cols {
 			cols[ci], err = c.planes(m, 4)
 			if err != nil {
@@ -333,6 +333,7 @@ func decodeFrameBlock(raw []byte, keys []uint64) ([]Frame, error) {
 				Air:     flags[k]&flagAir != 0,
 				Duck:    flags[k]&flagDuck != 0,
 				Side:    side,
+				EyeZ:    math.Float32frombits(uint32(cols[5][k])),
 			}
 			filled++
 		}

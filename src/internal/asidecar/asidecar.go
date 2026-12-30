@@ -27,6 +27,9 @@
 // zstd stage sees long runs of stable high bytes. Every float is stored by
 // its bit pattern, so a round trip is exact (NaN payloads included).
 //
+// The frame float columns are x, y, z, yaw, pitch and the eye height (the pawn's
+// m_vecViewOffset.m_vecZ; bits 0 = the demo recorded none).
+//
 // Determinism: keys and weapons are numbered in first-appearance order, block
 // groups are sorted by key index, and JSON is emitted from fixed structs.
 // The same input always produces the same bytes.
@@ -63,6 +66,25 @@ const (
 
 // ErrCorrupt marks a file whose structure does not parse.
 var ErrCorrupt = errors.New("asidecar: corrupt analysis file")
+
+// unreadableMessage is the one user-facing text for an analysis file that is missing or
+// cannot be read. Every reader of the file shows it.
+const unreadableMessage = "this match's analysis file is missing or can't be read; re-import this match to fix it"
+
+// Unreadable wraps an open error of the analysis file for the user: the message is
+// unreadableMessage, and the cause stays unwrappable (errors.Is still finds
+// os.ErrNotExist or ErrCorrupt). A nil err gives nil.
+func Unreadable(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &unreadableError{cause: err}
+}
+
+type unreadableError struct{ cause error }
+
+func (e *unreadableError) Error() string { return unreadableMessage }
+func (e *unreadableError) Unwrap() error { return e.cause }
 
 // Path returns the analysis file path for a match's sidecar directory.
 func Path(matchDir string) string {

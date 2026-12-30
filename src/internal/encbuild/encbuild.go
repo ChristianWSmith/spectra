@@ -19,6 +19,7 @@
 package encbuild
 
 import (
+	"errors"
 	"sort"
 	"strconv"
 
@@ -87,9 +88,13 @@ func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
 	rounds := in.Rounds
 	gated := smokeGate(occ, rounds, smokes)
 	shots := append([]encounter.Shot(nil), in.Shots...)
+	if err := checkEyeHeights(frames); err != nil {
+		return Result{}, err
+	}
 	encs, st := encounter.Build(frames, shots, rounds, gated, 0, rule.Method)
 	encs, kst := encounter.BuildKills(frames, in.Kills, rounds, gated, rule.Method, encs)
 	st.Add(kst)
+	st.EyeMissing = encounter.CountMissingEye(frames)
 	wins, encs := encounter.BuildWindows(frames, encs)
 	wins, encs = encounter.ApplyTimeline(wins, encs, rule.Timeline)
 	return Result{Windows: windowRows(wins, encs, smokes), Stats: st}, nil
@@ -114,6 +119,7 @@ func MergeFrames(frames []asidecar.Frame, ticks []asidecar.TickFrame, tickRate f
 				f.Players[p.SteamID] = encounter.Pos{
 					X: float64(p.X), Y: float64(p.Y), Z: float64(p.Z),
 					Duck: p.Duck, Side: p.Side, Yaw: float64(p.Yaw), Pitch: float64(p.Pitch),
+					Eye: float64(p.EyeZ),
 				}
 			}
 			out = append(out, f)
@@ -265,4 +271,21 @@ func windowRows(wins []encounter.Window, encs []encounter.Encounter, smokes []en
 		})
 	}
 	return rows
+}
+
+// ErrNoEyeHeights is the build's refusal of a demo that records no eye height for any
+// alive sample (a demo-format change, not a stale import: re-importing would not help).
+var ErrNoEyeHeights = errors.New("this demo doesn't record eye heights, so its encounter windows can't be built")
+
+// checkEyeHeights refuses a build whose alive samples all lack a recorded eye height. A
+// partial gap is not refused: those samples take no part in the sight test (Stats.EyeMissing).
+func checkEyeHeights(frames []encounter.Frame) error {
+	total := 0
+	for _, f := range frames {
+		total += len(f.Players)
+	}
+	if total > 0 && encounter.CountMissingEye(frames) == total {
+		return ErrNoEyeHeights
+	}
+	return nil
 }

@@ -10,7 +10,7 @@ import (
 func killFrames(from, to int, extra ...map[uint64]Pos) []Frame {
 	var out []Frame
 	for tk := from; tk <= to; tk++ {
-		p := map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}
+		p := map[uint64]Pos{1: {Side: "ct", Eye: 64}, 2: {X: 500, Side: "t", Eye: 64}}
 		for _, e := range extra {
 			for id, pos := range e {
 				if tk >= 0 {
@@ -73,7 +73,7 @@ func TestKillCoveredPairNoSecondWindow(t *testing.T) {
 // player 3). The seed frame is before the death, so both kills of the tick get
 // their windows: 1 over 2 and 3 over 1.
 func TestSameTickTradeStillSeeds(t *testing.T) {
-	frames := killFrames(100, 109, map[uint64]Pos{3: {X: 900, Side: "t"}})
+	frames := killFrames(100, 109, map[uint64]Pos{3: {X: 900, Side: "t", Eye: 64}})
 	kills := []Kill{
 		{Round: 1, Tick: 110, Killer: 1, Victim: 2},
 		{Round: 1, Tick: 110, Killer: 3, Victim: 1},
@@ -126,7 +126,7 @@ func TestKillLookBackBounded(t *testing.T) {
 
 // TestKillSeedDeterministic: the kill order in the input does not change the result.
 func TestKillSeedDeterministic(t *testing.T) {
-	frames := killFrames(100, 109, map[uint64]Pos{3: {X: 900, Side: "t"}, 4: {X: 0, Y: 300, Side: "ct"}})
+	frames := killFrames(100, 109, map[uint64]Pos{3: {X: 900, Side: "t", Eye: 64}, 4: {X: 0, Y: 300, Side: "ct", Eye: 64}})
 	kills := []Kill{
 		{Round: 1, Tick: 110, Killer: 1, Victim: 2},
 		{Round: 1, Tick: 110, Killer: 4, Victim: 3},
