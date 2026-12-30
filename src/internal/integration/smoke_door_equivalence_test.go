@@ -67,6 +67,9 @@ func (c *smokeDoorCapture) AddSmokeFacts(f smokerule.Facts) error {
 	return nil
 }
 
+// AddVoice: the voice fact stream, unused here.
+func (c *smokeDoorCapture) AddVoice(extract.VoiceFact) error { return nil }
+
 // AddFrame, AddTicks: the analysis sink's other streams, unused here (the
 // oracle reads the smoke and door facts only).
 func (c *smokeDoorCapture) AddFrame(int32, []extract.PositionPlayer) error { return nil }

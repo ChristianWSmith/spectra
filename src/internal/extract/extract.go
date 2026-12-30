@@ -177,11 +177,14 @@ type TickSink interface {
 //   - AddTicks: the counted-frame tick samples (TickSink).
 //   - AddDoorFacts: the raw door facts, once at parse end (DoorFactSink).
 //   - AddSmokeFacts: the raw smoke facts, once at parse end (SmokeFactSink).
+//   - AddVoice: one fact per voice chunk the replay sink receives, on the
+//     same gate (VoiceFactSink; no audio).
 type AnalysisSink interface {
 	PositionSink
 	TickSink
 	DoorFactSink
 	SmokeFactSink
+	VoiceFactSink
 }
 
 // StateSink receives one call per parsed frame with every playing
@@ -295,28 +298,41 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// msgBufPool comment), and the slice is consumed before the next
 	// FrameDone returns.
 	voice := voiceGate{}
-	if opts.Voice != nil {
-		p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_VoiceData) {
-			if sinkErr != nil {
-				return
-			}
-			audio := m.GetAudio()
-			if audio == nil {
-				return
-			}
-			payload := audio.GetVoiceData()
-			if len(payload) == 0 {
-				return
-			}
-			voice.add(VoiceChunk{
-				Tick:    p.GameState().IngameTick(),
-				XUID:    m.GetXuid(),
-				Payload: payload,
-				Caster:  m.GetCaster(),
-				Section: audio.GetSectionNumber(),
-			})
-		})
+	// The chunk route: the replay sink and the analysis fact sink see the
+	// same gate-passed chunks, in the same order; the tally feeds the match's
+	// voice provenance row. Nil when neither sink is wired (the raw counter
+	// below still runs).
+	var voiceOut VoiceSink
+	var voiceTallyOut voiceTally
+	if opts.Voice != nil || opts.Analysis != nil {
+		route := voiceRoute{replay: opts.Voice, tally: &voiceTallyOut}
+		if opts.Analysis != nil {
+			route.facts = opts.Analysis
+		}
+		voiceOut = route
 	}
+	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_VoiceData) {
+		// Counted before every other check: presence is a raw fact.
+		voice.raw++
+		if sinkErr != nil || voiceOut == nil {
+			return
+		}
+		audio := m.GetAudio()
+		if audio == nil {
+			return
+		}
+		payload := audio.GetVoiceData()
+		if len(payload) == 0 {
+			return
+		}
+		voice.add(VoiceChunk{
+			Tick:    p.GameState().IngameTick(),
+			XUID:    m.GetXuid(),
+			Payload: payload,
+			Caster:  m.GetCaster(),
+			Section: audio.GetSectionNumber(),
+		})
+	})
 	// svc_EncryptedData counter (M4): decrypted inner messages dispatch as
 	// normal events (when NetKey is set), so the raw count is the only
 	// provenance the extract output carries.
@@ -693,8 +709,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// gate is evaluated post-boundary: chunks AT the startTick that
 		// arrived in the boundary frame are KEPT, every earlier frame's
 		// chunks were already discarded at their own FrameDone.
-		if opts.Voice != nil {
-			if err := voice.frameEnd(gateOpen && sinkErr == nil, opts.Voice); err != nil {
+		if voiceOut != nil {
+			if err := voice.frameEnd(gateOpen && sinkErr == nil, voiceOut); err != nil {
 				sinkErr = err
 				cancel()
 			}
@@ -707,8 +723,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// (end-of-demo packets): deliver them when the gate is open (exactly
 	// the old immediate-delivery behavior), discard them when it is
 	// closed (every byte is pre-pistol by definition).
-	if opts.Voice != nil && sinkErr == nil {
-		if err := voice.frameEnd(len(a.rounds) > 0, opts.Voice); err != nil {
+	if voiceOut != nil && sinkErr == nil {
+		if err := voice.frameEnd(len(a.rounds) > 0, voiceOut); err != nil {
 			sinkErr = err
 		}
 	}
@@ -812,6 +828,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		opts.OnBuild()
 	}
 	m := a.build()
+	m.Voice = voiceProvenance(voice.raw, a.encrypted, opts.NetKey, &voiceTallyOut)
 	// The analysis sink gets the RAW smoke facts (pairing and the cell
 	// reconstruction run on read, in analysis: encbuild.ReplayRuleFacts and
 	// the encounter build).

@@ -18,6 +18,7 @@ type recordingSmokeVoxSink struct {
 func (s *recordingSmokeVoxSink) AddFrame(int32, []PositionPlayer) error         { return nil }
 func (s *recordingSmokeVoxSink) AddTicks(int32, int, []models.TickSample) error { return nil }
 func (s *recordingSmokeVoxSink) AddDoorFacts(doorrule.Facts) error              { return nil }
+func (s *recordingSmokeVoxSink) AddVoice(VoiceFact) error                       { return nil }
 
 func (s *recordingSmokeVoxSink) AddSmokeFacts(f smokerule.Facts) error {
 	s.recs = append(s.recs, smokerule.Pair(f.Gens, f.Dets, f.Exps)...)

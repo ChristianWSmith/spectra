@@ -46,7 +46,10 @@ var tableClasses = map[string]tableClass{
 	"matches": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"winner_team"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (winner_team)"},
 	"players": {Kind: kindFact, Readable: true},
-	"teams":   {Kind: kindFact, Readable: true},
+	// The per-match voice presence fact (status present/absent/unknown and the
+	// raw counts behind it), written by SaveExtracted from the import.
+	"match_voice": {Kind: kindFact, Readable: true},
+	"teams":       {Kind: kindFact, Readable: true},
 	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
 	"generic_events": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
 		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},

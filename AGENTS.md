@@ -662,12 +662,15 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   users, so a plugin's pooled statement carries the identical footgun with
   no author present to add the predicate. Users may read the metric-readable
   tables on the allowlist, which include `players` (the roster, bots
-  included). Every other table is
+  included) and `match_voice` (the per-match voice presence fact: `status`
+  present/absent/unknown, with the raw message and chunk counts; a match with
+  no row has no voice provenance). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
   `jobs`, `query_history`, `saved_queries`,
   `report_templates`, `plugins`, `analysis_config`, `warnings`, and
-  `sqlite_*`. Voice stays in the sidecar — there is no `voice_presence`
+  `sqlite_*`. Voice facts stay in the sidecars (the analysis sidecar's voice
+  section; the audio in the replay sidecar) — there is no `voice_presence`
   table — and the replay's saved landmark filters are a preference
   (`replay.saved_filters`), not a table. Metrics reach other metrics
   only through `metric('…')`.

@@ -116,6 +116,9 @@ type index struct {
 	Ticks   []blockRef `json:"ticks"`
 	Doors   section    `json:"doors"`
 	Smokes  section    `json:"smokes"`
+	// Voice is the voice facts section (an empty section is still a valid
+	// one-byte section).
+	Voice section `json:"voice"`
 }
 
 // sideCode maps the side strings the extract sinks deliver onto 2 bits.
