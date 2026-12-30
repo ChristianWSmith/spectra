@@ -134,6 +134,7 @@ async function showStrip(rounds, opts = {}) {
   if (inst) unmount(inst);
   globalThis.__rounds = rounds;
   globalThis.__current = opts.current || 0;
+  globalThis.__maxRounds = opts.maxRounds === undefined ? 24 : opts.maxRounds;
   globalThis.__teams = teamRowsFor(rounds, opts.sideSwitches ?? 1);
   inst = mount(mod.default, { target });
   await sleep();

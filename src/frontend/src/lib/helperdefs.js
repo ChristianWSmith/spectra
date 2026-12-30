@@ -207,7 +207,7 @@ export function followPlayer(spectra, matchId, back, steam) {
 // The economy of one match, read the way the Economy view reads it: the rounds, the economy rows, the team names,
 // the side switches and the winner. The Economy composer loads it for its panels; a panel mounted alone (a
 // component preview) loads it itself. Null when there is no match to read.
-const SQL_MATCH = 'SELECT side_switches, winner_team FROM matches WHERE id = :match_id';
+const SQL_MATCH = 'SELECT side_switches, winner_team, mp_maxrounds FROM matches WHERE id = :match_id';
 export const SQL_ROUND_SPANS = 'SELECT number, winner, start_tick, end_tick, winner_team FROM rounds WHERE match_id = :match_id ORDER BY number';
 const SQL_ECON =
   'SELECT r.number, r.winner, r.equip_ct, r.equip_t, ' +
@@ -268,7 +268,7 @@ export function sideSwitchesOf(res, col = 0) {
 // economyReads is the economy of one match as progressive slots (lib/progressive.js). The six queries are
 // read at once, untracked (queryAsReady: the panel draws at once and each piece fills in); rows wait on the
 // round economy and the side list, and names on the roster and the teams. Each settled piece is handed to
-// apply(field, value) as it arrives: rows, rounds, names, sideSwitches, matchWinner. A failed read is
+// apply(field, value) as it arrives: rows, rounds, names, sideSwitches, matchWinner, maxRounds. A failed read is
 // fail(message, slot), and the other pieces carry on.
 export function economyReads(spectra, matchId, { isCurrent = () => true, errText: textOf, apply, fail }) {
   const reads = progressive({ isCurrent, errText: textOf });
@@ -287,6 +287,8 @@ export function economyReads(spectra, matchId, { isCurrent = () => true, errText
       const head = m.rows[0] || [0, ''];
       apply('sideSwitches', Number(head[0]) || 0);
       apply('matchWinner', head[1] || '');
+      const reg = Number(head[2]);
+      apply('maxRounds', Number.isInteger(reg) && reg > 0 ? reg : null);
     },
     fail: failed,
   });

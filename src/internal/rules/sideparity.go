@@ -37,15 +37,6 @@ const (
 	SwitchOTEvery = 3
 )
 
-// The MR12 regulation of a match whose mp_maxrounds is 24 (the golden value). IsSwitchRound
-// is the ONLINE form used at RoundStart, before the match's regulation length is read
-// (the demo's convars are read at parse end); it clears the gun baseline at these rounds only,
-// so a match with another regulation length can misread the baseline at its half switch.
-const (
-	onlineSwitchFirstRound   = 12
-	onlineSwitchOTFirstRound = 27
-)
-
 // SideSwitchCanonical is the canonical text of the side-switch rule (the switch cadence; the
 // regulation length is the match's own value, carried in the stored matches row). Derivations
 // that place side switches declare it as their input (analytics InSideSwitchRule).
@@ -71,15 +62,19 @@ func SideSwitchCanonical() string {
 // ascending.
 //
 // IsSwitchRound reports whether the 0-based counted index idx is a side-switch
-// round: the first round played on the new sides after a switch boundary, i.e.
-// one of the b(k) values FlipIndexes produces for any match length (12, then
-// 27, 30, 33, …). It is the online form of the same cadence, usable at
-// RoundStart before the match length is known.
-func IsSwitchRound(idx int) bool {
-	if idx == onlineSwitchFirstRound {
+// round for a match with regulation length reg: the first round played on the new
+// sides after a switch boundary, i.e. one of the values FlipIndexes produces (reg/2,
+// then reg+SwitchOTGap, …). It is the online form of the same cadence, used at
+// RoundStart with the match's mp_maxrounds (read from the demo's convars). reg <= 0
+// (unknown) assumes no switch round at all.
+func IsSwitchRound(idx, reg int) bool {
+	if reg <= 0 {
+		return false
+	}
+	if idx == reg/2 {
 		return true
 	}
-	return idx >= onlineSwitchOTFirstRound && (idx-onlineSwitchOTFirstRound)%SwitchOTEvery == 0
+	return idx >= reg+SwitchOTGap && (idx-reg-SwitchOTGap)%SwitchOTEvery == 0
 }
 
 // Callers map an index back to a round NUMBER themselves (stored round

@@ -10,6 +10,8 @@
     SQL_ROSTER,
     SQL_TEAMS,
     SQL_SWITCHES,
+    SQL_MATCH_MAX_ROUNDS,
+    maxRoundsOf,
     SQL_ROUNDS,
     SQL_MATCH_TICK_RATE,
     SQL_ROUND_KILLS,
@@ -95,6 +97,8 @@
   let roster = $state(null);
   let teams = $state(null);
   let switches = $state(null);
+  // The regulation length (mp_maxrounds): the round separators' only input; null until read, and when unknown.
+  let maxRounds = $state(null);
   let score = $state(PENDING_UNIT);
   // The Kills column: one round_counted_kills read per round (the metric's own
   // unit — a round of this match), keyed by round number. The credited count
@@ -105,7 +109,7 @@
   const data = $derived({
     id: matchId,
     rounds: rounds ?? [],
-    seps: separatorFlags(rounds ?? []),
+    seps: separatorFlags(rounds ?? [], maxRounds),
     roster: roster ?? [],
     switches: switches ?? [],
     teams: teams && roster ? namesOf(teams, rosterOf(roster)) : null,
@@ -176,6 +180,7 @@
       roster = null;
       teams = null;
       switches = null;
+      maxRounds = null;
       score = PENDING_UNIT;
       killReads = new Map();
       if (id == null) return;
@@ -207,6 +212,7 @@
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
       reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('switches', () => spectra.queryAsReady(SQL_SWITCHES), { apply: (r) => (switches = sideSwitchesOf(r)), fail: failed });
+      reads.add('maxRounds', () => spectra.queryAsReady(SQL_MATCH_MAX_ROUNDS), { apply: (r) => (maxRounds = maxRoundsOf(r)), fail: failed });
       reads.add('score', () => readDimUnitAsReady(spectra, 'match_round_score'), { apply: (u) => (score = u) });
     });
     // The cleanup stops the warm walk with the load: no round's detail read is

@@ -197,7 +197,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     roundsByNumber: 'a match’s rounds keyed by number',
     roundScoreLabel: 'a round’s picker label from its running score ({ct, t} or null), RD<n> | <ct>-<t> or a dash',
     roundStartTick: 'the start tick of a round',
-    separatorFlags: 'where a half or overtime separator falls',
+    separatorFlags: 'where a half or overtime separator falls (rows, and the match’s regulation length; null draws none)',
     teamNames: 'the team display names',
     scoreline: 'THE match score line: the two team names around the final score (team_X 13–7 team_Y)',
     mapPath: 'the route of one map’s page (#/map/:name), or null for a name with no valid map id',

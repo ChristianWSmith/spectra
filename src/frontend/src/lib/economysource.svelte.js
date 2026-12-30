@@ -68,5 +68,9 @@ export function economySource(getInputs) {
     get matchWinner() {
       return standalone ? (own.matchWinner ?? '') : (getInputs().given.matchWinner ?? '');
     },
+    // The regulation length (mp_maxrounds); null when unknown (the round separators draw none).
+    get maxRounds() {
+      return standalone ? (own.maxRounds ?? null) : (getInputs().given.maxRounds ?? null);
+    },
   };
 }

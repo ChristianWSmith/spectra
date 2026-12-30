@@ -32,28 +32,28 @@ const ROUNDS = [
 // pinned in test/round-strip.dom.mjs and test/econ-tables.dom.mjs.
 test('separatorAfter: after 12, then 24 and every 3 OT rounds', () => {
   for (const n of [12, 24, 27, 30, 33, 36, 45]) {
-    assert.equal(separatorAfter(n), true, `round ${n} should separate`);
+    assert.equal(separatorAfter(n, 24), true, `round ${n} should separate`);
   }
 });
 
 test('separatorAfter: everything else does not separate', () => {
   // Just before each boundary, and the in-between OT rounds.
   for (const n of [11, 13, 15, 18, 21, 23, 25, 26, 28, 29, 31, 32, 34, 35]) {
-    assert.equal(separatorAfter(n), false, `round ${n} should not separate`);
+    assert.equal(separatorAfter(n, 24), false, `round ${n} should not separate`);
   }
   // Small numbers never separate.
   for (let n = 1; n <= 11; n++) {
-    assert.equal(separatorAfter(n), false, `round ${n} should not separate`);
+    assert.equal(separatorAfter(n, 24), false, `round ${n} should not separate`);
   }
   // Round 0 and junk are never separators.
-  assert.equal(separatorAfter(0), false);
-  assert.equal(separatorAfter(null), false);
-  assert.equal(separatorAfter(undefined), false);
-  assert.equal(separatorAfter('x'), false);
-  assert.equal(separatorAfter(NaN), false);
+  assert.equal(separatorAfter(0, 24), false);
+  assert.equal(separatorAfter(null, 24), false);
+  assert.equal(separatorAfter(undefined, 24), false);
+  assert.equal(separatorAfter('x', 24), false);
+  assert.equal(separatorAfter(NaN, 24), false);
   // Numeric strings coerce (a route/query round param would).
-  assert.equal(separatorAfter('24'), true);
-  assert.equal(separatorAfter('13'), false);
+  assert.equal(separatorAfter('24', 24), true);
+  assert.equal(separatorAfter('13', 24), false);
 });
 
 // separatorFlags — the gating over a RENDERED list: index-aligned
@@ -69,23 +69,23 @@ const flagAt = (flags, rows) =>
 test('separatorFlags: cadence after 12 / 24 / every 3 OT rounds, index-aligned', () => {
   // 13 rows: only the boundary after 12 renders (24 not reached).
   assert.deepEqual(
-    flagAt(separatorFlags(countedRows(13)), countedRows(13)),
+    flagAt(separatorFlags(countedRows(13), 24), countedRows(13)),
     [12],
     '13 counted → separator after 12 only',
   );
   // 25 rows: after 12 and after 24.
-  assert.deepEqual(flagAt(separatorFlags(countedRows(25)), countedRows(25)), [12, 24]);
+  assert.deepEqual(flagAt(separatorFlags(countedRows(25), 24), countedRows(25)), [12, 24]);
   // 28 rows (golden nuke shape): 12, 24, 27 — no switch at OT start
   // does NOT affect the display cadence (see separatorAfter above).
-  assert.deepEqual(flagAt(separatorFlags(countedRows(28)), countedRows(28)), [12, 24, 27]);
+  assert.deepEqual(flagAt(separatorFlags(countedRows(28), 24), countedRows(28)), [12, 24, 27]);
   // 34 rows: the every-3 cadence keeps going.
   assert.deepEqual(
-    flagAt(separatorFlags(countedRows(34)), countedRows(34)),
+    flagAt(separatorFlags(countedRows(34), 24), countedRows(34)),
     [12, 24, 27, 30, 33],
   );
   // The flags are index-aligned with the input list.
   const rows = countedRows(13);
-  const flags = separatorFlags(rows);
+  const flags = separatorFlags(rows, 24);
   assert.equal(flags.length, rows.length);
   assert.equal(flags[11], true, 'index 11 = round 12'); // the boundary row
   assert.equal(flags[10], false);
@@ -97,32 +97,32 @@ test('separatorFlags: trailing suppression — a boundary on the LAST row never 
   for (const n of [12, 24, 27, 30, 33]) {
     const rows = countedRows(n);
     assert.ok(
-      !flagAt(separatorFlags(rows), rows).includes(n),
+      !flagAt(separatorFlags(rows, 24), rows).includes(n),
       `round ${n} must not flag itself (it is the last row)`,
     );
   }
-  assert.deepEqual(flagAt(separatorFlags(countedRows(24)), countedRows(24)), [12], '24 rows: after 24 suppressed');
-  assert.deepEqual(flagAt(separatorFlags(countedRows(12)), countedRows(12)), [], '12 rows: halftime suppressed');
-  assert.deepEqual(flagAt(separatorFlags(countedRows(30)), countedRows(30)), [12, 24, 27], '30 rows: after 30 suppressed');
-  assert.deepEqual(flagAt(separatorFlags(countedRows(33)), countedRows(33)), [12, 24, 27, 30], '33 rows: after 33 suppressed');
+  assert.deepEqual(flagAt(separatorFlags(countedRows(24), 24), countedRows(24)), [12], '24 rows: after 24 suppressed');
+  assert.deepEqual(flagAt(separatorFlags(countedRows(12), 24), countedRows(12)), [], '12 rows: halftime suppressed');
+  assert.deepEqual(flagAt(separatorFlags(countedRows(30), 24), countedRows(30)), [12, 24, 27], '30 rows: after 30 suppressed');
+  assert.deepEqual(flagAt(separatorFlags(countedRows(33), 24), countedRows(33)), [12, 24, 27, 30], '33 rows: after 33 suppressed');
 });
 
 test('separatorFlags: empty, short and junk input degrade to no separators', () => {
-  assert.deepEqual(separatorFlags([]), []);
-  assert.deepEqual(separatorFlags(null), [], 'null list → []');
-  assert.deepEqual(separatorFlags(undefined), []);
-  assert.deepEqual(separatorFlags('x'), [], 'non-array → []');
-  assert.deepEqual(separatorFlags(countedRows(11)), Array(11).fill(false), 'no boundary yet');
-  assert.deepEqual(separatorFlags(countedRows(1)), [false]);
+  assert.deepEqual(separatorFlags([], 24), []);
+  assert.deepEqual(separatorFlags(null, 24), [], 'null list → []');
+  assert.deepEqual(separatorFlags(undefined, 24), []);
+  assert.deepEqual(separatorFlags('x', 24), [], 'non-array → []');
+  assert.deepEqual(separatorFlags(countedRows(11), 24), Array(11).fill(false), 'no boundary yet');
+  assert.deepEqual(separatorFlags(countedRows(1), 24), [false]);
   // A round row with junk/missing fields is still not a separator.
-  assert.deepEqual(separatorFlags([{ number: 12 }, { number: 13 }]), [false, false]);
+  assert.deepEqual(separatorFlags([{ number: 12 }, { number: 13 }], 24), [false, false]);
   // The counted predicate reads `number` (the round number — a legacy
   // negative ingest index is what it guards) and NOTHING
   // else: a row keyed like models.EconomyRow (`round`) is never counted
   // here — callers project the shape first (Economy.svelte maps
   // { number: r.round } before calling), so a mis-keyed call degrades to
   // "no separators" instead of misplacing a boundary.
-  assert.deepEqual(separatorFlags([{ round: 12 }, { round: 13 }]), [false, false]);
+  assert.deepEqual(separatorFlags([{ round: 12 }, { round: 13 }], 24), [false, false]);
 });
 
 // moneyResetIndexes — the stored money-era flags (rounds.money_reset, the TeamSides derivation's
@@ -591,4 +591,18 @@ test('loopAroundSkippingFreeze: forward shortfall at the stream end moves to the
 test('loopAroundSkippingFreeze: a playhead inside a freeze starts the window at the live start', () => {
   const rounds = [{ number: 1, startTick: 0, freezeEndTick: 1000 }];
   assert.deepEqual(loopAroundSkippingFreeze(rounds, 400, 500), { from: 1000, to: 2000 });
+});
+
+// separatorAfter / separatorFlags take the match's own regulation length (mp_maxrounds): a
+// 30-round match halves at 15, goes to OT at 30 and marks every 3 after; an unknown length draws none.
+test('separatorAfter: a 30-round regulation separates after 15, 30, 33, … and not after 12 or 24', () => {
+  for (const n of [15, 30, 33, 36]) assert.equal(separatorAfter(n, 30), true, `round ${n} should separate`);
+  for (const n of [12, 24, 27]) assert.equal(separatorAfter(n, 30), false, `round ${n} should not separate`);
+});
+
+test('separatorFlags: an unknown or non-positive regulation draws no separator', () => {
+  assert.deepEqual(separatorFlags(countedRows(30), null), Array(30).fill(false));
+  assert.deepEqual(separatorFlags(countedRows(30), 0), Array(30).fill(false));
+  assert.equal(separatorAfter(12, undefined), false);
+  assert.equal(separatorAfter(12, 'x'), false);
 });
