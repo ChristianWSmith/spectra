@@ -58,6 +58,9 @@
   // {#if} chain reuses this panel when only the key changes, so a key change applies the NEW
   // key's record (defaults when it has none) and writes nothing. While the key is unchanged,
   // every control and figure change writes through, so a remount restores the same panel.
+  // genRun: the Generate run counter (see HeatmapCard): a read that is no longer the latest, or
+  // whose key changed while it was out, lands nothing.
+  let genRun = 0;
   let zoneLastKey = zoneSeed.key;
   $effect(() => {
     const k = registryKey;
@@ -66,6 +69,8 @@
     const snap = { kind, player, team, finalTeam, roundFrom, roundTo, layer, unit, lastKey, readEpoch, shownKind, shownFormat, shownFilter };
     if (k !== zoneLastKey) {
       zoneLastKey = k;
+      genRun++;
+      loading = false;
       const s = seed(k, zoneDefaults());
       kind = s.kind;
       player = s.player;
@@ -178,6 +183,10 @@
   }
 
   async function runGenerate() {
+    const run = ++genRun;
+    const runKey = registryKey;
+    // The values this read is sent under: lastKey records THESE, never the live controls after the await.
+    const sent = { kind, player, team, finalTeam, roundFrom, roundTo };
     loading = true;
     error = '';
     const sel = layer;
@@ -190,6 +199,7 @@
     try {
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel);
       const rows = await settledValue(spectra.stateful.getMapZoneValues(mapName, kind, filter));
+      if (run !== genRun || runKey !== registryKey) return;
       // A zone-set write landed while this read was in flight: HOLD the applied
       // figures (one coherent old-labels/old-figures frame) until its delivery
       // lands; dirty stays up either way (the epoch axis below).
@@ -200,17 +210,18 @@
         shownKind = issuedKind;
         shownFormat = issuedFormat;
         shownFilter = filter;
-        lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
+        lastKey = filterKey(sent.kind, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
         readEpoch = zoneEpoch();
       }
     } catch (e) {
+      if (run !== genRun || runKey !== registryKey) return;
       unit = null;
       shownFilter = null;
       lastKey = '';
       readEpoch = 0;
       error = errText(e);
     } finally {
-      loading = false;
+      if (run === genRun) loading = false;
     }
   }
 
