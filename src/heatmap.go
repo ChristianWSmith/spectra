@@ -395,87 +395,69 @@ func sampleHeatmapCell(g HeatmapGrid, x, y float64) float64 {
 	return top + (bot-top)*fy
 }
 
-// eventRowStream visits one match set's event rows batch by batch (the store's
-// ForEachEventsForMatches, or one match's rows in a test). The raster reads it
-// twice — an extent pass, then an add pass — so every walk must yield the same
-// rows in the same order. No walk holds more than one batch in the raster.
-type eventRowStream func(visit func([]store.MatchEventRow) error) error
-
-// eventSample is the one admit rule for an event heatmap kind: the plotted
-// point of one event row under the kind's round, grenade-type, player, team
-// and z-band filters, or ok=false when the row is dropped. Both passes of
-// rasterEventStream call it, so the bounds and the deposits describe the same
-// population. sideAt resolves a party's side in the row's own match (a team
-// filter drops a party with no stored side, so sides are never guessed).
-func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
-	sideAt func(matchID int64, steamID string, round int) string) (x, y float64, ok bool) {
-	_, x, y, ok = admitEventPoint(mr, kind, f, sideAt)
-	return x, y, ok
+// heatPoint is one plotted sample of the general heatmap input. Every source
+// yields these: the presence dwell, the event kinds, and any later positional
+// source (user metrics, voice segments) is an ordinary producer. The source
+// owns the population rules (which samples exist and their weights); the
+// rasterizer owns the generic filters (round range, player list, team side,
+// z band) and the bucketing.
+type heatPoint struct {
+	X, Y    float64 // world position
+	Z       float64 // world Z, read only when HasZ
+	HasZ    bool
+	Weight  float64 // deposit weight: presence dwell seconds, events 1
+	Layer   int     // output grid index (the position of the kind in rasterPoints' kinds)
+	MatchID int64   // the match whose side lookup a team filter reads
+	Round   int     // round number, for the round range and the side lookup
+	Subject string  // steam id the player and team filters read ("" = none)
 }
 
-// admitEventPoint is eventSample with the admitted row handed back too: the
-// event heatmap's point and the list read (GetMapHeatmapEvents) share this
-// one rule, so a listed row is exactly one the raster deposits. ok=false
-// returns a zero row.
-func admitEventPoint(mr store.MatchEventRow, kind string, f HeatmapFilter,
-	sideAt func(matchID int64, steamID string, round int) string) (row models.EventRow, x, y float64, ok bool) {
-	_, utilKind := eventHeatmapKind(kind)
-	e := mr.Row
-	if f.RoundFrom >= 0 && e.Round < f.RoundFrom {
-		return models.EventRow{}, 0, 0, false
+// heatStream walks a source's points batch by batch and must be re-walkable:
+// the rasterizer calls it twice. extent=true walks the points that set the
+// raster's bounds; extent=false walks the points that deposit. A source may
+// walk fewer points in the extent walk (presence derives its bounds from every
+// 8th frame and deposits every counted frame). The source reuses its batch
+// buffer, so visit must not retain the slice.
+type heatStream func(extent bool, visit func(batch []heatPoint) error) error
+
+// heatPointBatch is the number of points a source hands over per visit.
+const heatPointBatch = 4096
+
+// heatFinite reports whether v is a usable plotted coordinate or weight.
+func heatFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+// admit is the generic filter every heatmap kind shares: the round range
+// (RoundFrom >= 0 is a lower bound, RoundTo 0 is open), the player list, the
+// team side at the point's own round (a point with no subject or no stored
+// side is dropped under a team filter), and the z band (zInBand: a missing Z
+// follows IncludeUnknownZ). A non-finite position or weight never plots.
+func (p heatPoint) admit(f HeatmapFilter, sideAt func(matchID int64, steamID string, round int) string) bool {
+	if !heatFinite(p.X) || !heatFinite(p.Y) || !heatFinite(p.Weight) {
+		return false
 	}
-	// RoundTo 0 is open too: a frontend filter that omits the key decodes to 0,
-	// and rounds are numbered from 1, so 0 is never a real upper bound.
-	if f.RoundTo > 0 && e.Round > f.RoundTo {
-		return models.EventRow{}, 0, 0, false
+	if f.RoundFrom >= 0 && p.Round < f.RoundFrom {
+		return false
 	}
-	// Grenade kinds: the weapon must normalize to this heatmap's stored
-	// utility kind — through models.UtilityWeaponKind, the canonical
-	// Molotov ≡ Incendiary projection (models.weapons.go), never a second
-	// weapon-name table here.
-	if utilKind != "" && models.UtilityWeaponKind(e.Weapon) != utilKind {
-		return models.EventRow{}, 0, 0, false
+	if f.RoundTo > 0 && p.Round > f.RoundTo {
+		return false
 	}
-	party := e.Victim // deaths/damage: victim; kills: attacker position, filter on attacker
-	if kind == "kills" || utilKind != "" {
-		party = e.Attacker // grenades: both flavors filter on the thrower
+	if !f.admitsPlayer(p.Subject) {
+		return false
 	}
-	if !f.admitsPlayer(party) {
-		return models.EventRow{}, 0, 0, false
+	if f.Team != "" && (p.Subject == "" || sideAt(p.MatchID, p.Subject, p.Round) != f.Team) {
+		return false
 	}
-	if f.Team != "" && sideAt(mr.MatchID, party, e.Round) != f.Team {
-		return models.EventRow{}, 0, 0, false
-	}
-	px, py, pz := e.PosX, e.PosY, e.PosZ
-	if kind == "kills" && e.AttackerPosX != nil && e.AttackerPosY != nil {
-		px, py, pz = e.AttackerPosX, e.AttackerPosY, e.AttackerPosZ
-	}
-	if px == nil || py == nil {
-		return models.EventRow{}, 0, 0, false
-	}
-	var zv float64
-	hasZ := pz != nil
-	if hasZ {
-		zv = *pz
-	}
-	if !f.zInBand(zv, hasZ) {
-		return models.EventRow{}, 0, 0, false
-	}
-	return e, *px, *py, true
+	return f.zInBand(p.Z, p.HasZ)
 }
 
-// rasterEventStream rasters one or more event heatmap kinds over a streamed
-// match set, one grid per kind in kinds order. The raster's bounds come from
-// the sampled extent of the admitted points, so the first walk computes every
-// kind's extent (count and min/max only), and the second walk deposits each
-// admitted point into its kind's raster batch by batch. Deposits are whole
-// counts, so the result is independent of batch boundaries and equal to a
-// single-shot raster over all the rows (TestRasterEventStreamMatchesSingleShot).
-// A kind with no admitted point yields the empty grid, not an error.
-//
-// The memory held is the rasters (one per kind) plus one batch, whatever the
-// number of matches; the cost is two walks of the event rows.
-func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
+// rasterPoints rasters a point stream into one grid per kinds entry: layer i
+// deposits into grid i, which carries Kind kinds[i]. The bounds of each layer
+// come from the admitted points of the extent walk; a layer with no admitted
+// extent point is the empty grid. The deposit walk adds each admitted point
+// to its layer in the order the source yields them, so the grid is a pure
+// function of the walk's order. Samples counts the deposits that landed in the
+// grid. Memory is the layers' rasters plus the source's one batch.
+func rasterPoints(stream heatStream, kinds []string, f HeatmapFilter,
 	sideAt func(matchID int64, steamID string, round int) string) ([]HeatmapGrid, error) {
 	type extent struct {
 		minX, minY, maxX, maxY float64
@@ -485,18 +467,15 @@ func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
 	for i := range ext {
 		ext[i] = extent{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
 	}
-	if err := stream(func(batch []store.MatchEventRow) error {
-		for _, mr := range batch {
-			for i, kind := range kinds {
-				x, y, ok := eventSample(mr, kind, f, sideAt)
-				if !ok {
-					continue
-				}
-				e := &ext[i]
-				e.minX, e.minY = math.Min(e.minX, x), math.Min(e.minY, y)
-				e.maxX, e.maxY = math.Max(e.maxX, x), math.Max(e.maxY, y)
-				e.n++
+	if err := stream(true, func(batch []heatPoint) error {
+		for _, p := range batch {
+			if !p.admit(f, sideAt) {
+				continue
 			}
+			e := &ext[p.Layer]
+			e.minX, e.minY = math.Min(e.minX, p.X), math.Min(e.minY, p.Y)
+			e.maxX, e.maxY = math.Max(e.maxX, p.X), math.Max(e.maxY, p.Y)
+			e.n++
 		}
 		return nil
 	}); err != nil {
@@ -510,15 +489,15 @@ func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
 			rasters[i] = &g
 		}
 	}
-	if err := stream(func(batch []store.MatchEventRow) error {
-		for _, mr := range batch {
-			for i, kind := range kinds {
-				if rasters[i] == nil {
-					continue
-				}
-				if x, y, ok := eventSample(mr, kind, f, sideAt); ok {
-					rasters[i].add(x, y, 1)
-				}
+	samples := make([]int, len(kinds))
+	if err := stream(false, func(batch []heatPoint) error {
+		for _, p := range batch {
+			g := rasters[p.Layer]
+			if g == nil || !p.admit(f, sideAt) {
+				continue
+			}
+			if g.add(p.X, p.Y, p.Weight) {
+				samples[p.Layer]++
 			}
 		}
 		return nil
@@ -533,9 +512,102 @@ func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
 				Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}
 			continue
 		}
-		out[i] = rasters[i].grid(kind, ext[i].n)
+		out[i] = rasters[i].grid(kind, samples[i])
 	}
 	return out, nil
+}
+
+// eventRowStream visits one match set's event rows batch by batch (the store's
+// ForEachEventsForMatches, or one match's rows in a test). The event source
+// reads it twice (once per walk of rasterPoints), so every walk must yield the
+// same rows in the same order. No walk holds more than one batch in the raster.
+type eventRowStream func(visit func([]store.MatchEventRow) error) error
+
+// eventHeatStream turns an event row stream into the point stream of the event
+// kinds: layer i is kinds[i], and each row yields one point per kind whose
+// population admits it (eventHeatPoint). Both walks yield the same points.
+func eventHeatStream(rows eventRowStream, kinds []string) heatStream {
+	return func(_ bool, visit func([]heatPoint) error) error {
+		var buf []heatPoint
+		return rows(func(batch []store.MatchEventRow) error {
+			buf = buf[:0]
+			for _, mr := range batch {
+				for i, kind := range kinds {
+					if p, ok := eventHeatPoint(mr, kind); ok {
+						p.Layer = i
+						buf = append(buf, p)
+					}
+				}
+			}
+			return visit(buf)
+		})
+	}
+}
+
+// eventSample is the one admit rule for an event heatmap kind: the plotted
+// point of one event row under the kind's round, grenade-type, player, team
+// and z-band filters, or ok=false when the row is dropped. sideAt resolves a
+// party's side in the row's own match (a team filter drops a party with no
+// stored side, so sides are never guessed).
+func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) (x, y float64, ok bool) {
+	_, x, y, ok = admitEventPoint(mr, kind, f, sideAt)
+	return x, y, ok
+}
+
+// admitEventPoint is eventSample with the admitted row handed back too: the
+// event heatmap's point and the list read (GetMapHeatmapEvents) share this
+// one rule, so a listed row is exactly one the raster deposits. ok=false
+// returns a zero row.
+func admitEventPoint(mr store.MatchEventRow, kind string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) (row models.EventRow, x, y float64, ok bool) {
+	p, ok := eventHeatPoint(mr, kind)
+	if !ok || !p.admit(f, sideAt) {
+		return models.EventRow{}, 0, 0, false
+	}
+	return mr.Row, p.X, p.Y, true
+}
+
+// eventHeatPoint is the population of an event heatmap kind: the point one row
+// plots, before any filter, or ok=false when the row is not part of the kind.
+// A grenade kind keeps only rows whose weapon normalizes to its utility kind
+// (models.UtilityWeaponKind, the canonical Molotov ≡ Incendiary projection). The
+// subject is the party the filters read: the attacker for kills and for the
+// grenade kinds (both flavors filter on the thrower), the victim for deaths and
+// damage. A kill plots the attacker's position and falls back to the victim's
+// when the attacker position is NULL; every other row plots its pos_*, and a
+// NULL pos_* drops the row. The z is that same position's z.
+func eventHeatPoint(mr store.MatchEventRow, kind string) (heatPoint, bool) {
+	_, utilKind := eventHeatmapKind(kind)
+	e := mr.Row
+	if utilKind != "" && models.UtilityWeaponKind(e.Weapon) != utilKind {
+		return heatPoint{}, false
+	}
+	party := e.Victim
+	if kind == "kills" || utilKind != "" {
+		party = e.Attacker
+	}
+	px, py, pz := e.PosX, e.PosY, e.PosZ
+	if kind == "kills" && e.AttackerPosX != nil && e.AttackerPosY != nil {
+		px, py, pz = e.AttackerPosX, e.AttackerPosY, e.AttackerPosZ
+	}
+	if px == nil || py == nil {
+		return heatPoint{}, false
+	}
+	p := heatPoint{X: *px, Y: *py, Weight: 1, MatchID: mr.MatchID, Round: e.Round, Subject: party}
+	if pz != nil {
+		p.Z, p.HasZ = *pz, true
+	}
+	return p, true
+}
+
+// rasterEventStream rasters one or more event heatmap kinds over a streamed
+// match set, one grid per kind in kinds order (rasterPoints over
+// eventHeatStream). A kind with no admitted point yields the empty grid, not
+// an error.
+func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) ([]HeatmapGrid, error) {
+	return rasterPoints(eventHeatStream(stream, kinds), kinds, f, sideAt)
 }
 
 // validHeatmapKind rejects a kind no match-set heatmap rasters: presence, the
