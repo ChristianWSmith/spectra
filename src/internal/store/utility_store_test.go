@@ -268,7 +268,9 @@ func TestPinRacingDeleteLeavesNoPin(t *testing.T) {
 		go func() { done <- s.PinUtility(id, 800, testThrower, "decoy") }()
 		go func() { done <- s.DeleteMatchData(id) }()
 		for j := 0; j < 2; j++ {
-			_ = <-done // a refused pin (the throw is gone) is an expected answer
+			if err := <-done; err != nil {
+				t.Logf("round %d: refused: %v", i, err) // a refused pin (the throw is gone) is an expected answer
+			}
 		}
 		if n := pinCount(t, s, id); n != 0 {
 			t.Fatalf("round %d: pins of a deleted match = %d, want 0", i, n)
