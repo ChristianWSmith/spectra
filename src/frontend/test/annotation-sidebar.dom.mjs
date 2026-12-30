@@ -1,0 +1,375 @@
+// jsdom driver for the replay's notes panel (src/lib/components/AnnotationSidebar.svelte) over its
+// real store (notesstore.svelte.js) and the record service stub (test/stubs/bindings.mjs, the
+// AnnotationService namespace). Checks: the list's order and states, select seeks and pauses, the
+// resting note shows its full text, add / edit / cancel / delete, the nickname ask and retry, the
+// draft kept across a remount, marks passed through an edit, and the change event refreshing the list.
+// The replay's own wiring (the toggle, the resting marks, the scrubber markers) is pinned by
+// replay.dom.mjs. jsdom is a declared devDependency; from frontend/ run:
+//   node --conditions browser test/annotation-sidebar.dom.mjs
+import { registerHooks } from 'node:module';
+import { JSDOM } from 'jsdom';
+import { compile, compileModule } from 'svelte/compiler';
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { join, dirname, resolve as resolvePath } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const stub = (name) => pathToFileURL(join('test', 'stubs', name)).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'svelte' || specifier.startsWith('svelte/')) {
+      return nextResolve(specifier, { ...context, conditions: ['browser', ...(context.conditions || [])] });
+    }
+    if (specifier === '@wailsio/runtime') return { url: stub('wails-runtime.mjs'), shortCircuit: true };
+    if (specifier.includes('bindings/github.com')) return { url: stub('bindings.mjs'), shortCircuit: true };
+    return nextResolve(specifier, context);
+  },
+});
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true, url: 'http://localhost/' });
+for (const k of [
+  'window', 'document', 'navigator', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement',
+  'HTMLMediaElement', 'HTMLVideoElement', 'HTMLAnchorElement', 'SVGElement', 'Element', 'Node', 'Text', 'Comment',
+  'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'CustomEvent', 'Event',
+  'customElements', 'KeyboardEvent', 'MouseEvent', 'MutationObserver', 'DOMParser',
+]) {
+  if (!(k in dom.window)) continue;
+  try {
+    globalThis[k] = dom.window[k];
+  } catch {
+    Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true });
+  }
+}
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+globalThis.navigator = dom.window.navigator;
+globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+
+const errors = [];
+process.on('uncaughtException', (e) => {
+  errors.push(e);
+  console.error('UNCAUGHT: ' + (e && e.stack ? e.stack : e));
+});
+process.on('unhandledRejection', (e) => {
+  errors.push(e);
+  console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
+});
+
+// The cache: every .svelte and .svelte.js the harness reaches under src/lib (and the harness) is
+// compiled into one folder; relative imports of those are rewritten to the compiled copies, and
+// relative imports of plain .js modules load straight from src (as their own file URLs).
+const dir = join('.dom-cache', 'annotation-sidebar');
+rmSync(dir, { recursive: true, force: true });
+mkdirSync(dir, { recursive: true });
+const built = new Map();
+function outName(file) {
+  return file.replace(/\\/g, '/').split('/').pop().replace(/\.svelte(\.js)?$/, '') + '.compiled.js';
+}
+function build(file) {
+  if (built.has(file)) return built.get(file);
+  const out = join(dir, outName(file));
+  built.set(file, out);
+  const src = readFileSync(file, 'utf8').replace(/from '(\.{1,2}\/[^']+)'/g, (m, spec) => {
+    const target = resolvePath(dirname(file), spec);
+    if (/\.svelte(\.js)?$/.test(target)) return `from '${pathToFileURL(build(target)).href}'`;
+    return `from '${pathToFileURL(target).href}'`;
+  });
+  const code = file.endsWith('.svelte.js')
+    ? compileModule(src, { filename: file, generate: 'client' }).js.code
+    : compile(src, { filename: file, generate: 'client' }).js.code;
+  writeFileSync(out, code);
+  return out;
+}
+const harness = build(join('test', 'annotation-sidebar.harness.svelte'));
+const bindings = await import('./stubs/bindings.mjs');
+const { fire } = await import('./stubs/wails-runtime.mjs');
+const { mount, unmount } = await import('svelte');
+const { draftOf } = await import(pathToFileURL(resolvePath('src/lib/annotations/drafts.js')).href);
+const { encodeMarks } = await import(pathToFileURL(resolvePath('src/lib/annotations/marks.js')).href);
+const mod = await import(pathToFileURL(harness).href);
+
+// The record service: one in-memory list, with the nickname gate the Go side enforces.
+const ID1 = '0190a1b2-0000-7000-8000-000000000001';
+const ID2 = '0190a1b2-0000-7000-8000-000000000002';
+const ID3 = '0190a1b2-0000-7000-8000-000000000003';
+const CIRCLE = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000aa', kind: 'circle', layer: 'default', color: 'c1', center: [1, 2], radius: 5 }]);
+let records = [];
+let nickname = '';
+let matchError = null;
+bindings.handlers.GetMatchAnnotations = () => {
+  if (matchError) throw new Error(matchError);
+  return { document: null, records: records.map((r) => ({ ...r })) };
+};
+bindings.handlers.GetAnnotatorIdentity = () => ({ uuid: 'u', nickname });
+bindings.handlers.SetAnnotatorNickname = (name) => {
+  nickname = String(name).trim();
+  return nickname;
+};
+bindings.handlers.SaveAnnotationRecord = (matchId, id, tick, commentary, marksJSON) => {
+  if (!nickname) throw new Error('nickname_required');
+  const at = new Date().toISOString();
+  if (id) {
+    records = records.map((r) => (r.id === id ? { ...r, tick, commentary, marks: marksJSON } : r));
+    return records.find((r) => r.id === id);
+  }
+  const rec = { id: `new-${records.length + 1}`, tick, commentary, marks: marksJSON, createdAt: at, updatedAt: at };
+  records = [...records, rec];
+  return rec;
+};
+bindings.handlers.DeleteAnnotationRecord = (matchId, id) => {
+  records = records.filter((r) => r.id !== id);
+};
+
+const sleep = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+function check(name, cond, detail = '') {
+  if (cond) console.log('  ok   ' + name);
+  else {
+    failures++;
+    console.log('  FAIL ' + name + (detail ? ' — ' + detail : ''));
+  }
+}
+const $ = (sel) => [...document.querySelectorAll(sel)];
+const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+const keydown = (el, init) => el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+const setText = (el, text) => {
+  el.value = text;
+  el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+};
+const rows = () => $('.note-item');
+const buttonByText = (text) => $('button').find((b) => b.textContent.trim() === text);
+const callsOf = (method) => bindings.calls.filter((c) => c.method === method);
+const flush = async () => {
+  await sleep();
+  await sleep();
+};
+
+async function mountPanel() {
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const app = mount(mod.default, { target });
+  await flush();
+  return { app, target };
+}
+async function unmountPanel({ app, target }) {
+  unmount(app);
+  target.remove();
+  await flush();
+}
+
+const ROUND_TICK = (n) => 1500 + n;
+
+console.log('A. states: loading, unidentified, error, empty');
+{
+  // the match cannot hold notes: the unidentified copy, Add disabled
+  matchError = 'match_unidentified';
+  const p = await mountPanel();
+  check('unidentified copy shows', $('.note-amber')[0]?.textContent.includes('Re-parse it in the Library.'), $('.note-amber')[0]?.textContent);
+  check('Add is disabled when the match cannot hold notes', buttonByText('Add note')?.disabled === true);
+  await unmountPanel(p);
+  matchError = 'boom';
+  const q = await mountPanel();
+  check('a load failure shows the load copy', $('.error')[0]?.textContent === "Couldn't load the notes.", $('.error')[0]?.textContent);
+  await unmountPanel(q);
+  matchError = null;
+  records = [];
+  const r = await mountPanel();
+  check('empty copy when there are no notes', $('.notes-body')[0]?.textContent.includes('Pause on a moment and press Add note'));
+  await unmountPanel(r);
+}
+
+console.log('B. list order, rows, marks-only rows');
+nickname = 'Ann';
+records = [
+  { id: ID3, tick: 1800, commentary: 'third line\nsecond', marks: '[]', createdAt: '2026-12-30T10:02:00Z' },
+  { id: ID1, tick: 1500, commentary: 'first', marks: CIRCLE, createdAt: '2026-12-30T10:00:00Z' },
+  { id: ID2, tick: 1500, commentary: '', marks: CIRCLE, createdAt: '2026-12-30T10:01:00Z' },
+];
+const mounted = await mountPanel();
+{
+  const ids = rows().map((r) => r.dataset.noteId);
+  check('rows in tick order, then creation', JSON.stringify(ids) === JSON.stringify([ID1, ID2, ID3]), JSON.stringify(ids));
+  check('a row shows the moment in the replay copy', rows()[0].querySelector('.note-moment').textContent === 'Round 1 · 00:08', rows()[0].querySelector('.note-moment').textContent);
+  check('a marks-only moment says so', rows()[1].querySelector('.note-preview').textContent === 'Marks only');
+  check('a row shows its marks count', rows()[0].querySelector('.note-marks')?.textContent.trim() === '1');
+  check('a multi-line note shows its first lines', rows()[2].querySelector('.note-preview').textContent === 'third line second');
+  check('no row is active while the replay plays', $('.note-item.active').length === 0);
+}
+
+console.log('C. select seeks to the note and pauses');
+{
+  const before = globalThis.__calls.seeks.length;
+  rows()[2].querySelector('.note-select').click();
+  await flush();
+  check('onSeek got the note tick', globalThis.__calls.seeks.at(-1) === 1800, String(globalThis.__calls.seeks.at(-1)));
+  check('select called once', globalThis.__calls.seeks.length === before + 1);
+}
+
+console.log('D. the resting note shows its full text and is highlighted');
+{
+  globalThis.__ctl.resting = [records[0]];
+  await flush();
+  const active = $('.note-item.active');
+  check('one row is active', active.length === 1, String(active.length));
+  check('the active row shows its full text', active[0]?.querySelector('.note-full')?.textContent === 'third line\nsecond', active[0]?.querySelector('.note-full')?.textContent);
+  check('the active row is the resting note', active[0]?.dataset.noteId === ID3);
+  globalThis.__ctl.resting = [records[0], records[1]];
+  await flush();
+  check('two notes resting show both', $('.note-item.active').length === 2, String($('.note-item.active').length));
+  globalThis.__ctl.resting = [];
+  await flush();
+  check('nothing is active off the moment', $('.note-item.active').length === 0);
+}
+
+console.log('E. add at a moment with no note: pauses, editor, save');
+{
+  const pausesBefore = globalThis.__calls.pauses;
+  globalThis.__ctl.tick = 2100;
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  check('add pauses the replay', globalThis.__calls.pauses === pausesBefore + 1);
+  const ta = document.querySelector('.notes-editor textarea');
+  check('the editor opens', !!ta);
+  check('the editor names its moment', document.querySelector('.notes-moment')?.textContent.includes('Round 1 · 00:') || document.querySelector('.notes-moment')?.textContent.includes('Round 1'), document.querySelector('.notes-moment')?.textContent);
+  setText(ta, 'Smoke\r\n\tcheck');
+  await flush();
+  buttonByText('Save').click();
+  await flush();
+  const saves = callsOf('SaveAnnotationRecord');
+  const last = saves.at(-1)?.args;
+  check('save sends the tick and CRLF and tab normalised', last?.[2] === 2100 && last?.[3] === 'Smoke\n check', JSON.stringify(last));
+  check('a new note has no marks', last?.[4] === '[]', String(last?.[4]));
+  check('the editor closes after save', !document.querySelector('.notes-editor'), document.querySelector('.notes-editor')?.outerHTML.slice(0, 300));
+}
+
+console.log('F. the moment already has a note: choice, then a second note');
+{
+  globalThis.__ctl.tick = 1500;
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  check('the choice line shows', $('.notes-choice').length === 1);
+  buttonByText('Add another note here').click();
+  await flush();
+  check('another note opens an editor', !!document.querySelector('.notes-editor textarea'));
+  buttonByText('Cancel').click();
+  await flush();
+  check('cancel closes the editor', !document.querySelector('.notes-editor'));
+  check('cancel clears the draft', draftOf(7) === null);
+}
+
+console.log('G. edit keeps marks, normalises the text, Ctrl+Enter saves');
+{
+  const editBtn = rows()[0].querySelector('[aria-label="Edit note"]');
+  editBtn.click();
+  await flush();
+  const ta = document.querySelector('.notes-editor textarea');
+  check('the editor holds the note text', ta?.value === 'first', ta?.value);
+  setText(ta, 'first\tedited\r\nline');
+  keydown(ta, { key: 'Enter', ctrlKey: true });
+  await flush();
+  const last = callsOf('SaveAnnotationRecord').at(-1)?.args;
+  check('edit passes its id and tick', last?.[1] === ID1 && last?.[2] === 1500, JSON.stringify(last?.slice(0, 3)));
+  check('edit normalises the text', last?.[3] === 'first edited\nline', JSON.stringify(last?.[3]));
+  check('edit passes the marks through unchanged', last?.[4] === CIRCLE, String(last?.[4]));
+}
+
+console.log('H. escape cancels the editor');
+{
+  rows()[1].querySelector('[aria-label="Edit note"]').click();
+  await flush();
+  keydown(document.querySelector('.notes-editor textarea'), { key: 'Escape' });
+  await flush();
+  check('escape closes', !document.querySelector('.notes-editor'));
+}
+
+let live = null;
+console.log('I. the draft survives a remount');
+{
+  globalThis.__ctl.tick = 2300;
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'kept text');
+  await flush();
+  await unmountPanel(mounted);
+  const again = await mountPanel();
+  check('the draft comes back', document.querySelector('.notes-editor textarea')?.value === 'kept text', document.querySelector('.notes-editor textarea')?.value);
+  buttonByText('Cancel').click();
+  await flush();
+  live = again;
+}
+
+console.log('J. delete asks first, then deletes');
+{
+  rows()[0].querySelector('[aria-label="Delete note"]').click();
+  await flush();
+  const dialog = $('.dlg-panel')[0];
+  check('the confirm dialog opens', !!dialog);
+  const delBefore = callsOf('DeleteAnnotationRecord').length;
+  buttonByText('Cancel')?.click();
+  await flush();
+  check('cancel deletes nothing', callsOf('DeleteAnnotationRecord').length === delBefore);
+  rows()[0].querySelector('[aria-label="Delete note"]').click();
+  await flush();
+  buttonByText('Delete').click();
+  await flush();
+  check('confirm deletes that note', callsOf('DeleteAnnotationRecord').at(-1)?.args[1] === ID1);
+  check('the row leaves the list', !$('.note-item').some((r) => r.dataset.noteId === ID1));
+}
+
+console.log('K. the change event refreshes the list');
+{
+  const n = callsOf('GetMatchAnnotations').length;
+  records = [...records, { id: ID1, tick: 1600, commentary: 'added elsewhere', marks: '[]', createdAt: '2026-12-30T10:09:00Z' }];
+  fire('spectra:annotations-changed', { matchIds: [9] });
+  await flush();
+  check('another match does not refresh', callsOf('GetMatchAnnotations').length === n);
+  fire('spectra:annotations-changed', { matchIds: [7] });
+  await flush();
+  check('this match refreshes', callsOf('GetMatchAnnotations').length === n + 1);
+  check('the new row shows', $('.note-item').some((r) => r.textContent.includes('added elsewhere')));
+}
+
+console.log('L. nickname asked once, stored, the save retried');
+{
+  nickname = '';
+  globalThis.__ctl.tick = 2400;
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'needs a name');
+  buttonByText('Save').click();
+  await flush();
+  check('the nickname ask shows', document.body.textContent.includes('Your nickname signs the notes you write.'));
+  const input = document.querySelector('.notes-editor input[type=text]');
+  setText(input, 'Ann');
+  buttonByText('Use this nickname').click();
+  await flush();
+  check('the nickname is stored', callsOf('SetAnnotatorNickname').at(-1)?.args[0] === 'Ann');
+  check('the save is retried and the editor closes', !document.querySelector('.notes-editor') && records.some((r) => r.commentary === 'needs a name'));
+}
+
+console.log('M. an empty nickname is refused inline');
+{
+  nickname = '';
+  globalThis.__ctl.tick = 2500;
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'another');
+  buttonByText('Save').click();
+  await flush();
+  setText(document.querySelector('.notes-editor input[type=text]'), '   ');
+  buttonByText('Use this nickname').click();
+  await flush();
+  check('an empty nickname is refused inline', $('.notes-editor [role=alert]')[0]?.textContent === 'Enter a nickname.', $('.notes-editor [role=alert]')[0]?.textContent);
+  buttonByText('Cancel').click();
+  await flush();
+}
+
+await unmountPanel(live);
+
+if (errors.length) failures += errors.length;
+console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
+process.exit(failures === 0 ? 0 : 1);

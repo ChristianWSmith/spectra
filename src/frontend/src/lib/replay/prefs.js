@@ -7,6 +7,8 @@ export const REPLAY_PREF = {
   skipFreeze: 'replay.skip_freeze',
   uiLayers: 'replay.ui_layers',
   dropLayers: 'replay.drop_layers',
+  // The notes panel's open flag (a boolean; unset is closed).
+  notesOpen: 'replay.notes_open',
   // The export popup's remembered choices (rememberedExportSettings): one JSON object.
   exportSettings: 'replay.export_settings',
 };

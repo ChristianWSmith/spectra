@@ -345,6 +345,20 @@ export const iconURL = (name, manifest) =>
 // Wails backend or a real render loop: sidecar meta resolves, every feed
 // read is empty except the CONNECTION rows (the card-visibility rule),
 // and the engine/renderer/input are inert objects.
+// The notes calls (lib/annotations/api.js) reach the generated bindings, which this harness does not
+// load: a scripted stub with the same exports. The records are globalThis.__notesRecords.
+mkdirSync(join(dir, 'annotations'), { recursive: true });
+writeFileSync(
+  join(dir, 'annotations', 'api.js'),
+  `export const getMatchAnnotations = async () => ({ document: null, records: (globalThis.__notesRecords || []).map((r) => ({ ...r })) });
+export const saveRecord = async () => { throw new Error('nickname_required'); };
+export const deleteRecord = async () => {};
+export const deleteDocument = async () => {};
+export const getAnnotatorIdentity = async () => ({ uuid: 'u', nickname: 'Ann' });
+export const setAnnotatorNickname = async (n) => n;
+export const onAnnotationsChanged = () => () => {};
+`,
+);
 writeFileSync(
   join(dir, 'services.js'),
   fillServiceStub(`const META = {
@@ -1138,6 +1152,10 @@ export function createRenderer() {
     // must exist, or Replay's onScrub would throw on the very first
     // scrubber input event.
     requestDraw() {},
+    // The notes' marks (renderer.setAnnotations): recorded so the notes section can read what is drawn.
+    setAnnotations(marks) {
+      globalThis.__annMarks = marks || [];
+    },
     setCameraMode() {},
     destroy() {},
   };
@@ -1456,7 +1474,7 @@ check(
   topbar && children(topbar).length === 3 &&
     children(topbar)[0] === cluster && children(topbar)[1]?.classList.contains('rp-ribbon') &&
     children(topbar)[2] === tools &&
-    !!tools && children(tools).length === 1,
+    !!tools && children(tools).length === 2 && children(tools)[1].classList.contains('rp-notes-toggle'),
   (topbar ? children(topbar).map((el) => el.className || el.tagName).join(' | ') : 'no topbar'),
 );
 // The header `?` (help-buttons wave, 2026-11-15): the shared
@@ -1466,7 +1484,7 @@ check(
 const helpCell = topbar?.querySelector('button[aria-label="Help for this view"]');
 const helpIdx = helpCell && tools ? children(tools).indexOf(helpCell) : -1;
 check(
-  'the ? rides the top bar\'s right wing — its only cell, right of the ribbon — shared labels + question glyph',
+  'the ? rides the top bar\'s right wing — its first cell, right of the ribbon — shared labels + question glyph',
   !!helpCell && !!tools && helpIdx === 0 &&
     children(topbar).indexOf(tools) === 2 &&
     helpCell.getAttribute('title') === 'Help for this view' &&
@@ -5585,6 +5603,68 @@ console.log('PL. volume popovers paint above the render canvas on either side');
     /z-index:\s*3\b/.test(colTheater),
     colTheater,
   );
+}
+
+// XN. The notes panel (lib/components/AnnotationSidebar.svelte) in the replay: the toggle, the
+// remembered open flag, the scrubber markers, the resting note's marks and text, and the play that clears them.
+{
+  const { encodeMarks } = await import(pathToFileURL(join(process.cwd(), 'src/lib/annotations/marks.js')).href);
+  const CIRCLE = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000bb', kind: 'circle', layer: 'default', color: 'c1', center: [3, 4], radius: 6 }]);
+  globalThis.__notesRecords = [
+    { id: 'n-a', tick: 128, commentary: 'first note\nsecond line', marks: '[]', createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' },
+    { id: 'n-b', tick: 320, commentary: '', marks: CIRCLE, createdAt: '2026-12-30T10:01:00Z', updatedAt: '2026-12-30T10:01:00Z' },
+  ];
+  globalThis.__prefs = globalThis.__prefs || {};
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXN = document.createElement('div');
+  document.body.appendChild(targetXN);
+  const harnessXNSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessXNOut = join(dir, 'harnessXN.js');
+  svelteCompile(harnessXNSrc, 'harnessXN.svelte', harnessXNOut);
+  const modXN = await import(pathToFileURL(harnessXNOut).href);
+  resetReplayPreload();
+  const instXN = mount(modXN.default, { target: targetXN });
+  for (let i = 0; i < 8; i++) await sleep();
+  const toggleXN = () => targetXN.querySelector('.rp-notes-toggle');
+  const panelXN = () => targetXN.querySelector('.replay-notes');
+  check('XN: the toggle sits in the top bar and starts closed', !!toggleXN() && toggleXN().getAttribute('aria-expanded') === 'false' && !panelXN());
+  check('XN: the toggle is in the right wing with the help button', !!toggleXN()?.closest('.rp-tools'));
+  click(toggleXN());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: a click opens the panel beside the main column', !!panelXN() && panelXN().parentElement === targetXN.querySelector('.replay-view') && panelXN().previousElementSibling?.classList.contains('replay-main'));
+  check('XN: open is remembered as a replay pref', globalThis.__prefs['replay.notes_open'] === true, String(globalThis.__prefs['replay.notes_open']));
+  check('XN: one scrubber marker per note', targetXN.querySelectorAll('.scrub-marker.note').length === 2, String(targetXN.querySelectorAll('.scrub-marker.note').length));
+  check('XN: the rows list the notes in tick order', [...targetXN.querySelectorAll('.note-item')].map((r) => r.dataset.noteId).join() === 'n-a,n-b');
+  check('XN: nothing is drawn while the replay plays', Array.isArray(globalThis.__annMarks) && globalThis.__annMarks.length === 0);
+  // Select the note with a mark: the replay seeks to its tick and pauses (the engine stub records both).
+  const seeksXN = (globalThis.__seeks || []).length;
+  const pausesXN = globalThis.__pauses || 0;
+  targetXN.querySelector('[data-note-id="n-b"] .note-select').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: select seeks to the note tick and pauses', (globalThis.__seeks || []).slice(seeksXN).includes(320) && (globalThis.__pauses || 0) > pausesXN);
+  // The stub's seek moves the tick, not the frame: the playhead lands on the note's frame by the scrubber.
+  const scrubXN = targetXN.querySelector('.scrubber');
+  scrubXN.value = '5';
+  scrubXN.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: the paused playhead on the note shows it active with its full text', targetXN.querySelector('.note-item.active')?.dataset.noteId === 'n-b');
+  check('XN: the resting note draws its marks', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  // Play clears the marks and the active row.
+  const playXN = targetXN.querySelector('.toolbar .btn.primary');
+  click(playXN);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: play draws no marks', (globalThis.__annMarks || []).length === 0);
+  check('XN: play leaves no active row', targetXN.querySelectorAll('.note-item.active').length === 0);
+  click(toggleXN());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: closing hides the panel and remembers it', !panelXN() && globalThis.__prefs['replay.notes_open'] === false);
+  unmount(instXN);
+  targetXN.remove();
+  await sleep();
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

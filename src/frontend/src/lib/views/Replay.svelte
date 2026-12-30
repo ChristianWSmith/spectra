@@ -124,6 +124,9 @@
   const EXP_NOCARDS = expOn('nocards');
   const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
+  import AnnotationSidebar from '../components/AnnotationSidebar.svelte';
+  import { createNotes } from '../annotations/notesstore.svelte.js';
+  import { restingRecords, activeMarks, noteFrame, notePercent, momentText } from '../annotations/notes.js';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
   import SoundBucketControl from '../components/SoundBucketControl.svelte';
 
@@ -571,7 +574,6 @@
   // gate and stamps no category, so this derived has ONE dependency
   // (world) and its identity is stable across every filter edit — the
   // live-stats cursor keys off it, see livestats.js' reset key). The
-  // claim gate is a FEED concept (rowCategory → feedRows above); the
   // world consumers (renderer, sfx, kit evidence, decoy plan, live
   // stats) take buckets/kinds only.
   const drawNorm = $derived(world ? world.rows : []);
@@ -699,6 +701,47 @@
   let exportOpen = $state(false);
   // A failed export start (the save dialog, the export window) — dismissible in place.
   let exportError = $state('');
+  // The notes panel (lib/annotations): the match's notes, reloaded on annotations-changed; one
+  // store per mounted replay, destroyed with it. notesOpen is a replay pref (closed on first use).
+  let notesOpen = $state(false);
+  let notes = $state(null);
+  $effect(() => {
+    const store = createNotes(id);
+    notes = store;
+    return () => store.destroy();
+  });
+  const notesTickRate = $derived(normTickRate(meta?.tickRate));
+  // The notes the PAUSED replay rests on: none while it plays, else the notes on the current frame.
+  const restingNotes = $derived(data && notes ? restingRecords(notes.records, data.ticks, uiFrame, uiPlaying) : []);
+  // The renderer draws exactly the resting notes' marks: cleared on play or a move off the moment.
+  let marksShown = false;
+  $effect(() => {
+    const marks = restingNotes.length ? activeMarks(restingNotes) : [];
+    if (!marks.length && !marksShown) return;
+    marksShown = marks.length > 0;
+    untrack(() => renderer?.setAnnotations(marks));
+  });
+  // Scrubber markers: one per note, at the frame it rests on (the range input's own mapping).
+  const noteMarkers = $derived.by(() => {
+    if (!data || !data.frames || !notes) return [];
+    const out = [];
+    for (const r of notes.records) {
+      const f = noteFrame(data.ticks, r.tick);
+      if (f < 0) continue;
+      out.push({ id: r.id, tick: r.tick, pct: notePercent(data.frames, f), label: momentText(rounds, r.tick, notesTickRate) });
+    }
+    return out;
+  });
+  function toggleNotes() {
+    notesOpen = !notesOpen;
+    setPref(REPLAY_PREF.notesOpen, notesOpen).catch(() => {});
+  }
+  // A note's row or marker: pause, then land on its tick (the frame it rests on).
+  function seekToNote(t) {
+    if (!engine) return;
+    engine.pause();
+    engine.seekTick(t);
+  }
   // The export preference as stored (null when absent): read before the popup opens.
   let exportRemembered = $state(null);
   async function openExport() {
@@ -1752,6 +1795,7 @@
 
   onMount(() => {
     load();
+    getPref(REPLAY_PREF.notesOpen).then((v) => (notesOpen = v === true)).catch(() => {});
     // The extracted HE blast reach (game_settings): the HE circle needs it, and draws none until it is known.
     getGameSettings()
       .then((settings) => {
@@ -1849,8 +1893,7 @@
   // A same-id navigation ACTIVATES this instance instead of remounting it,
   // so a fresh entry seed arriving mid-session must apply HERE: the round
   // watch/drill links' STAMPED ?tick= (Economy's stat cards, Combat's /
-  // Utility's scoped entries — the ?roundFrom=/?roundTo=
-  // beside it is feed filter and NEVER seeks), Combat's and Utility's ▶
+  // Utility's scoped entries), Combat's and Utility's ▶
   // links (?tick= + usually ?loop=), the Rounds tab's watch-round and
   // expanded-detail links. The
   // OPPOSITE must keep holding: identical-value query churn never moves
@@ -2820,6 +2863,7 @@
     scene.setHeBlastReach(heBlastReachU);
     const started = scene.start(composeRendererInputs(rendererView(), {}));
     renderer = started.renderer;
+    renderer.setAnnotations(restingNotes.length ? activeMarks(restingNotes) : []);
     const sessionBullets = started.bullets;
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
@@ -3025,14 +3069,10 @@
     })));
     // Entry position rides the URL — durable and deep-linkable.
     // entrySeed is the ONE resolution (nav.entrySeed → entrySeekTick):
-    // ?tick= is the only position SOURCE — the round scope
-    // (?roundFrom=/?roundTo=) is feed-filter state and NEVER seeks, so
-    // a scope-only URL resolves null here; null means the URL made NO
-    // time promise, and then the load-time default (entryDefaultTick:
-    // the first counted round's start) applies; a ?sel= landmark
-    // that resolved before the engine was up applies in between —
-    // never when a ?tick= promise exists (seekEntry's guard: the
-    // tick/loop seed owns the position). The LANDING rule is applied
+    // ?tick= is the only position SOURCE; a URL without it resolves
+    // null here, which means the URL made NO time promise, and then
+    // the load-time default (entryDefaultTick: the first counted
+    // round's start) applies. The LANDING rule is applied
     // below: both promises → the loop's start (owner ruling
     // 2026-11-18).
     // Applied once HERE per fresh load — the keep-alive's seed watcher
@@ -3743,6 +3783,18 @@
            the radar). -->
       <div class="rp-tools">
         <HelpButton section="replay" {openDocs} />
+        {#if data && !loadError}
+          <button
+            class={["btn rp-notes-toggle", { primary: notesOpen }]}
+            id="rp-notes-toggle"
+            aria-expanded={notesOpen}
+            aria-controls="rp-notes"
+            aria-label={notesOpen ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
+            title={notesOpen ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
+            onclick={toggleNotes}
+            ><span class="codicon codicon-comment-discussion" aria-hidden="true"></span></button
+          >
+        {/if}
       </div>
     </div>
     {/if}
@@ -3953,6 +4005,21 @@
             {/each}
             {#each loopMarkers as m, i (i)}
               <span class="scrub-marker loop" style="left:{m.pct}%"></span>
+            {/each}
+            <!-- One marker per note: a diamond on the top edge (the round ticks are bars there, the
+                 loop bounds are bars on the bottom edge). Out of the tab order: the panel's rows
+                 are the keyboard way to a note. -->
+            {#each noteMarkers as m (m.id)}
+              <button
+                class="scrub-marker note"
+                type="button"
+                tabindex="-1"
+                title={m.label}
+                aria-label={m.label}
+                data-note={m.id}
+                style="left:{m.pct}%"
+                onclick={() => seekToNote(m.tick)}
+              ></button>
             {/each}
           </div>
           <span class="mono replay-readout" title={S.fill(S.replay.readoutTitle, { frame: uiFrame + 1, frames, tick: uiTick })}
@@ -4532,6 +4599,19 @@
       </div>
     {/if}
   </div>
+  {#if notesOpen && !theater && active && data && notes}
+    <AnnotationSidebar
+      matchId={id}
+      {notes}
+      rounds={rounds}
+      tickRate={notesTickRate}
+      tick={uiTick}
+      resting={restingNotes}
+      ready={!!data}
+      onSeek={seekToNote}
+      onPause={() => engine?.pause()}
+    />
+  {/if}
 </div>
 
 <ExportVideoDialog
