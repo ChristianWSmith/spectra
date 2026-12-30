@@ -4,7 +4,7 @@
   import { placeZoneLabelsCached } from './zonelabel.js';
   import { renderHeatField } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
-  import { heatRegionTakesBBox } from '../heatkinds.js';
+  import { heatKindSigned, heatRegionTakesBBox } from '../heatkinds.js';
   import {
     isBareClick,
     clientToWorld,
@@ -561,7 +561,7 @@
     const octx = cv.getContext('2d');
     if (!octx) return null;
     const img = octx.createImageData(ow, oh);
-    img.data.set(renderHeatField(g.cells, g.w, g.h, g.max, g.kind === 'kd', ow, oh, colorblind));
+    img.data.set(renderHeatField(g.cells, g.w, g.h, g.max, heatKindSigned(g.kind), ow, oh, colorblind));
     octx.putImageData(img, 0, 0);
     overlay = { grid: g, ow, oh, cb: colorblind, cv };
     return cv;

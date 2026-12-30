@@ -2,7 +2,13 @@
 // Match Heatmaps panel and the Profile career heatmap read one definition. The card
 // (components/HeatmapCard.svelte) owns the state; these functions only compute from it.
 import * as S from './strings/index.js';
-import { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatRegionFilter } from './heatkinds.js';
+import {
+  HEAT_CORE_KINDS,
+  HEAT_GRENADE_DET_KINDS,
+  HEAT_GRENADE_THROW_KINDS,
+  heatKindSigned,
+  heatRegionFilter,
+} from './heatkinds.js';
 import { loopsBounds } from './components/zonefootprint.js';
 
 // The kind registry groups (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds by its
@@ -129,7 +135,7 @@ export function regionFilter(src, value, source, grid) {
     steamIds: src.steamIds,
   });
   // KD is signed: the emitted value picks the endpoint (value > 0 kills, < 0 deaths, 0 either).
-  if (src.kind === 'kd') {
+  if (heatKindSigned(src.kind)) {
     const v = Number(value);
     filter.cats = Number.isFinite(v) && v !== 0 ? (v > 0 ? ['kills'] : ['deaths']) : ['kills', 'deaths'];
   }

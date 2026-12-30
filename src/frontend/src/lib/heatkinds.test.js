@@ -18,6 +18,7 @@ import {
   HEAT_GRENADE_DET_KINDS,
   HEAT_KINDS,
   heatKindLabel,
+  heatKindSigned,
   heatRegionCats,
   heatRegionFilter,
   heatRegionTakesBBox,
@@ -240,4 +241,29 @@ test('heatRegionFilter: the team roster list rides only when given (All teams ke
   assert.equal(heatRegionFilter('kills', { player: '76561198000000001' }).steamIds, undefined);
   assert.equal(heatRegionFilter('kills', { player: '', steamIds: [] }).steamIds, undefined);
   assert.equal(heatRegionFilter('kills', { steamIds: ['', null] }).steamIds, undefined, 'blanks drop');
+});
+
+test('descriptors: signed is the kd combine only; presence is the no-drill kind', () => {
+  for (const k of HEAT_KINDS) {
+    assert.equal(heatKindSigned(k), k === 'kd', `${k}: signed`);
+  }
+  assert.equal(heatRegionTakesBBox('presence'), false);
+  assert.equal(heatRegionCats('presence'), undefined);
+  for (const k of HEAT_KINDS.filter((k) => k !== 'presence')) {
+    assert.equal(heatRegionTakesBBox(k), true, `${k}: drills`);
+  }
+});
+
+test('an unknown kind has no drill, no categories and no signed cells', () => {
+  const unknown = 'voice_loud';
+  assert.equal(heatRegionTakesBBox(unknown), false);
+  assert.equal(heatRegionCats(unknown), undefined);
+  assert.equal(heatKindSigned(unknown), false);
+  assert.equal(heatRegionCats('constructor'), undefined, 'prototype keys are not kinds');
+  assert.equal(heatRegionTakesBBox('__proto__'), false);
+  assert.deepEqual(heatRegionFilter(unknown, { player: '100', roundFrom: 2 }), {
+    steamId: '100',
+    roundFrom: 2,
+  });
+  assert.equal(heatKindLabel(unknown), unknown, 'an unknown id renders verbatim');
 });
