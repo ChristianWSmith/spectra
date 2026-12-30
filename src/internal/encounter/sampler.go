@@ -133,7 +133,7 @@ func onSelectedFace(idx [3]int, n int, sel [3][2]bool) bool {
 }
 
 // hullBox is the enemy's sample box: hullHalfWidth around the origin on the
-// horizontal axes, and from half the top of the stance's box to the top (the
+// horizontal axes, and from half the top of the box to the top (the
 // same bounds Targets uses, so the 2×2×2 grid of this box is Targets' 8 points).
 func hullBox(p Pos) (lo, hi [3]float64) {
 	top := eyeZ(p) + hullTopOffset

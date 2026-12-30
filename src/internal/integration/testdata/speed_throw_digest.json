@@ -1,15 +1,15 @@
 {
   "aim_shots": {
     "rows": 3880,
-    "digest": "41c0b9cfbf495ee82db4392c659dbdf53caa4a70cc320e0f406ba86f2399dd64"
+    "digest": "b795b1abe987b53513a624ffbe1b0ac772df83cf50850539536847947cb91aac"
   },
   "encounter_window_samples": {
-    "rows": 13059,
-    "digest": "38f21b2bb592523e1a6e97a96f5b2898848fdf62d18d54fdb9595483f8dcff05"
+    "rows": 12871,
+    "digest": "19101f8b17acb076357d84923009a876044462f4ad8c8acbd338f41fdd645806"
   },
   "encounter_windows": {
-    "rows": 263,
-    "digest": "a6704ca0342efed7fa14b68e67291db5126316377c8bee1521a79630b7a7060e"
+    "rows": 268,
+    "digest": "957d49a4912b86a5ca67d2e347d8e852f76a504331b8e9221174b304603b9e53"
   },
   "throw_facts": {
     "rows": 393,

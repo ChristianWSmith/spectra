@@ -7,7 +7,7 @@ import (
 
 // boxPos is a standing enemy at the origin: its box is x,y in [-16, 16] and
 // z in [36, 72] (top = eye 64 + 8, lowest sample at half the top).
-func boxPos() Pos { return Pos{Side: "t"} }
+func boxPos() Pos { return Pos{Side: "t", Eye: 64} }
 
 // boxCorners are the 8 corners of the sample box (the retired HullCorners set).
 func boxCorners(p Pos) [][3]float64 {
@@ -44,7 +44,7 @@ func sameSet(a, b [][3]float64) bool {
 // 8 box corners (the bounds of the retired hull-corners rule), bit for bit,
 // standing and crouched.
 func TestHullBoxMatchesTargets(t *testing.T) {
-	for _, p := range []Pos{{X: 12.5, Y: -3, Z: 7}, {X: 12.5, Y: -3, Z: 7, Duck: true}} {
+	for _, p := range []Pos{{X: 12.5, Y: -3, Z: 7, Eye: 64}, {X: 12.5, Y: -3, Z: 7, Duck: true, Eye: 46}} {
 		lo, hi := hullBox(p)
 		if lo[0] != p.X-hullHalfWidth || hi[1] != p.Y+hullHalfWidth {
 			t.Fatalf("box x/y = %v..%v for %+v", lo, hi, p)

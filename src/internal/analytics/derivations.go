@@ -239,7 +239,7 @@ var Derivations = []Derivation{
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
 	// credit; its constants are the counter-strafe fraction and the default tick rate.
-	{Name: "AimFacts", Version: 5,
+	{Name: "AimFacts", Version: 6,
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
 		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
@@ -247,7 +247,7 @@ var Derivations = []Derivation{
 	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
 	// declared Inputs): the burst membership of each shot, the engagement and first in-cone shot
 	// of each encounter, and the kill grace of each kill.
-	{Name: "AimRules", Version: 4,
+	{Name: "AimRules", Version: 5,
 		Tables:   []string{"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules"},
 		Inputs:   []string{InAimEngageWindow, InAimShotCone, InAimTTKGrace, InBurstGap, InBurstMinShots},
 		Upstream: []string{"AimFacts"}, Entry: []string{"AimRules"}},

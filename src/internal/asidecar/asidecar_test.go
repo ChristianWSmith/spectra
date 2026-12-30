@@ -2,6 +2,8 @@ package asidecar
 
 import (
 	"bytes"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"math"
 	"os"
@@ -30,6 +32,9 @@ func synthFrames(n int) ([]int32, [][]extract.PositionPlayer) {
 		math.Float32frombits(0x7fc00001), math.Float32frombits(1), 0, 1.5, -179.99,
 	}
 	sides := []string{"", "t", "ct"}
+	// Eye heights: the standing and crouched values, one in between (a stance
+	// change), unknown (0) and a NaN payload.
+	eyeVals := []float32{64, 46, 55.25, 0, 63.9999, math.Float32frombits(0x7fc00002)}
 	var ticks []int32
 	var frames [][]extract.PositionPlayer
 	tick := int32(1000)
@@ -59,6 +64,7 @@ func synthFrames(n int) ([]int32, [][]extract.PositionPlayer) {
 				Air:   next()%5 == 0,
 				Duck:  next()%4 == 0,
 				Side:  sides[next()%3],
+				EyeZ:  eyeVals[next()%uint64(len(eyeVals))],
 			})
 		}
 		ticks = append(ticks, tick)
@@ -78,7 +84,7 @@ func sameFrame(t *testing.T, got, want []extract.PositionPlayer) {
 		g, w := got[i], want[i]
 		if g.SteamID != w.SteamID || g.Side != w.Side || g.Air != w.Air || g.Duck != w.Duck ||
 			!sameFloat(g.X, w.X) || !sameFloat(g.Y, w.Y) || !sameFloat(g.Z, w.Z) ||
-			!sameFloat(g.Yaw, w.Yaw) || !sameFloat(g.Pitch, w.Pitch) {
+			!sameFloat(g.Yaw, w.Yaw) || !sameFloat(g.Pitch, w.Pitch) || !sameFloat(g.EyeZ, w.EyeZ) {
 			t.Fatalf("player %d: got %+v want %+v", i, g, w)
 		}
 	}
@@ -254,5 +260,67 @@ func TestCloseIsAtomicAndSingle(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, DirName, FileName)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestEyeHeightColumnRoundTrip pins the optional eye column: a recorded eye height
+// (standing, crouched, halfway) comes back bit for bit, and the index declares it.
+func TestEyeHeightColumnRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	frames := [][]extract.PositionPlayer{{
+		{SteamID: 1, Z: 10, EyeZ: 64},
+		{SteamID: 2, Z: 20, EyeZ: 46},
+		{SteamID: 3, Z: 30, EyeZ: 55},
+	}}
+	writeFrames(t, dir, []int32{100}, frames)
+	r, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if !r.ix.EyeHeight {
+		t.Fatalf("index does not declare the eye column")
+	}
+	got, err := r.Frames(0, 1000, nil)
+	if err != nil {
+		t.Fatalf("Frames: %v", err)
+	}
+	sameFrame(t, got[0].Players, frames[0])
+}
+
+// TestFileWithoutEyeColumnRefused pins the required column: an analysis file whose index
+// does not declare the eye column (the layout before it) is refused with ErrNoEyeColumn,
+// never read with the eye heights filled in, and the file is left on disk.
+func TestFileWithoutEyeColumnRefused(t *testing.T) {
+	dir := t.TempDir()
+	writeFrames(t, dir, []int32{100, 101}, [][]extract.PositionPlayer{
+		{{SteamID: 1, Z: 10, EyeZ: 64}},
+		{{SteamID: 1, Z: 11, EyeZ: 46}},
+	})
+	path := Path(dir)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idxOff := binary.LittleEndian.Uint64(data[8:16])
+	idxLen := binary.LittleEndian.Uint64(data[16:24])
+	var idx map[string]any
+	if err := json.Unmarshal(data[idxOff:idxOff+idxLen], &idx); err != nil {
+		t.Fatal(err)
+	}
+	delete(idx, "eye_height")
+	newIdx, err := json.Marshal(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := append(append([]byte(nil), data[:idxOff]...), newIdx...)
+	binary.LittleEndian.PutUint64(out[16:24], uint64(len(newIdx)))
+	if err := os.WriteFile(path, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dir); !errors.Is(err, ErrNoEyeColumn) {
+		t.Fatalf("Open of a file without the eye column: err = %v, want ErrNoEyeColumn", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the refused file was removed: %v", err)
 	}
 }

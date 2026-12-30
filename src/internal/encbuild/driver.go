@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -208,7 +209,13 @@ func buildWithRule(st *store.Store, matchID int64, src EncounterSource, rule Rul
 		return Result{}, fmt.Errorf("the render geometry is unavailable: %w", err)
 	}
 	defer release()
-	return Build(in, occ, rule)
+	res, err := Build(in, occ, rule)
+	if err == nil && res.Stats.EyeMissing > 0 {
+		// The demo recorded no eye height for these alive samples: they take no part in the
+		// sight test (no constant stands in), so the gap is logged with its count.
+		slog.Warn("encbuild: alive samples without a recorded eye height take no part in the sight test", "match", matchID, "samples", res.Stats.EyeMissing)
+	}
+	return res, err
 }
 
 // preSidecarError is a match imported before the analysis sidecar existed: its
@@ -217,6 +224,9 @@ func buildWithRule(st *store.Store, matchID int64, src EncounterSource, rule Rul
 type preSidecarError struct{ cause error }
 
 func (e *preSidecarError) Error() string {
+	if errors.Is(e.cause, asidecar.ErrNoEyeColumn) {
+		return "this match was imported before eye heights were recorded, so its encounter windows can't be built; re-import this match to fix it"
+	}
 	return "this match was imported before encounter analysis existed, so its encounter windows can't be built; re-import this match to fix it"
 }
 
@@ -233,9 +243,9 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// A match imported before the analysis sidecar existed has no sidecar and no
-			// migration path (pre-release policy: wipe and re-import).
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrNoEyeColumn) {
+			// A match imported before the analysis sidecar existed, or before its eye column,
+			// has no usable sidecar and no migration path (pre-release policy: re-import).
 			return Inputs{}, "", &preSidecarError{cause: err}
 		}
 		return Inputs{}, "", fmt.Errorf("couldn't read the analysis sidecar: %w", err)

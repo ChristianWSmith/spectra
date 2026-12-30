@@ -13,8 +13,8 @@ import "testing"
 // geometric + door occlusion remains the window builder's only visibility rule.
 func TestCharGeometryBlocksSeed(t *testing.T) {
 	frames := []Frame{
-		{Tick: 100, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t"}}},
-		{Tick: 101, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t"}}},
+		{Tick: 100, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct", Eye: 64}, 2: {X: 500, Y: 0, Side: "t", Eye: 64}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct", Eye: 64}, 2: {X: 500, Y: 0, Side: "t", Eye: 64}}},
 	}
 	blocked := func(tick int, a, b [3]float64) bool { return true }
 	encs, st := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}},
@@ -44,7 +44,7 @@ func TestCharWindowStopsAtFirstBlockedFrame(t *testing.T) {
 	var frames []Frame
 	for tk := 100; tk <= 110; tk++ {
 		frames = append(frames, Frame{Tick: tk, Players: map[uint64]Pos{
-			1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t"},
+			1: {X: 0, Y: 0, Side: "ct", Eye: 64}, 2: {X: 500, Y: 0, Side: "t", Eye: 64},
 		}})
 	}
 	encs, st := Build(frames, []Shot{{Round: 1, Tick: 107, Shooter: 1}},

@@ -27,6 +27,10 @@
 // zstd stage sees long runs of stable high bytes. Every float is stored by
 // its bit pattern, so a round trip is exact (NaN payloads included).
 //
+// The frame float columns are x, y, z, yaw, pitch and the eye height (the pawn's
+// m_vecViewOffset.m_vecZ; bits 0 = the demo recorded none). The index declares the
+// column (eye_height); a file without it is refused with ErrNoEyeColumn.
+//
 // Determinism: keys and weapons are numbered in first-appearance order, block
 // groups are sorted by key index, and JSON is emitted from fixed structs.
 // The same input always produces the same bytes.
@@ -64,6 +68,10 @@ const (
 // ErrCorrupt marks a file whose structure does not parse.
 var ErrCorrupt = errors.New("asidecar: corrupt analysis file")
 
+// ErrNoEyeColumn marks an analysis file written before the eye-height column. It is
+// refused, never read as if the eye heights were absent: the match has to be imported again.
+var ErrNoEyeColumn = errors.New("asidecar: analysis file has no recorded eye heights (written before the eye column)")
+
 // Path returns the analysis file path for a match's sidecar directory.
 func Path(matchDir string) string {
 	return filepath.Join(matchDir, DirName, FileName)
@@ -87,13 +95,16 @@ type section struct {
 
 // index is the JSON document at the end of the file.
 type index struct {
-	Version int        `json:"version"`
-	Keys    []uint64   `json:"keys"`    // player key by index (first-appearance order)
-	Weapons []string   `json:"weapons"` // weapon name by index ("" is a valid entry)
-	Frames  []blockRef `json:"frames"`
-	Ticks   []blockRef `json:"ticks"`
-	Doors   section    `json:"doors"`
-	Smokes  section    `json:"smokes"`
+	Version int      `json:"version"`
+	Keys    []uint64 `json:"keys"`    // player key by index (first-appearance order)
+	Weapons []string `json:"weapons"` // weapon name by index ("" is a valid entry)
+	// EyeHeight declares the frame blocks' eye column (the sixth float column of a
+	// player group). Every file of this layout declares it; Open refuses one that does not.
+	EyeHeight bool       `json:"eye_height"`
+	Frames    []blockRef `json:"frames"`
+	Ticks     []blockRef `json:"ticks"`
+	Doors     section    `json:"doors"`
+	Smokes    section    `json:"smokes"`
 }
 
 // sideCode maps the side strings the extract sinks deliver onto 2 bits.
