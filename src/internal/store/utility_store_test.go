@@ -253,7 +253,7 @@ func TestDeleteMatchPinReplayAfterCrash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer s2.Close()
+	defer func() { _ = s2.Close() }()
 	if n := pinCount(t, s2, id); n != 0 {
 		t.Errorf("pins after replaying the delete = %d, want 0", n)
 	}
@@ -268,12 +268,12 @@ func TestPinRacingDeleteLeavesNoPin(t *testing.T) {
 		go func() { done <- s.PinUtility(id, 800, testThrower, "decoy") }()
 		go func() { done <- s.DeleteMatchData(id) }()
 		for j := 0; j < 2; j++ {
-			<-done // a refused pin (the throw is gone) is an expected answer
+			_ = <-done // a refused pin (the throw is gone) is an expected answer
 		}
 		if n := pinCount(t, s, id); n != 0 {
 			t.Fatalf("round %d: pins of a deleted match = %d, want 0", i, n)
 		}
-		s.Close()
+		_ = s.Close()
 	}
 }
 
