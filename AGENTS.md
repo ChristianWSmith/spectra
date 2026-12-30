@@ -19,6 +19,14 @@ repo root — it is the authority on what Spectra is and isn't. The
 roadmap execution plan (with per-item research reports and completion
 checkboxes) is `roadmap/PATH.md`.
 
+**Pre-release: the owner's dev instance is free to break** (owner,
+2026-12-30). Assume breaking changes to it are fine, without asking: say
+in one line what must be wiped or re-imported. DO NOT write code, checks,
+messages, tests, fixtures or comments for data written by older commits:
+no fallbacks, no migrations, no compatibility branches. Write for the
+current layout only. Corruption guards stay. The version-number side is
+under "Versioning: build the machinery" below.
+
 **Roadmap work happens only on explicit request.** Assume any ad-hoc
 request does NOT pertain to the roadmap unless the product owner says
 otherwise: do not search `roadmap/` to check whether the change maps to
