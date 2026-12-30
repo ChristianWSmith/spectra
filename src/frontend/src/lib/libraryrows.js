@@ -2,7 +2,7 @@
 // sequence, so an import is one <tr> from the moment it is enqueued until it is ready.
 //
 // A row's key is the import job that owns it (`j:<jobId>`) for as long as the view lives, and
-// the match id (`m:<matchId>`) only for matches no import job owns (reprocesses, older imports).
+// the match id (`m:<matchId>`) only for matches no import job owns (reprocesses).
 // The key therefore does not change when the job's match row lands: the keyed {#each} keeps the
 // same <tr> node through queued → copying → match created → parsing → ready.
 //

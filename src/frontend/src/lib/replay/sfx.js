@@ -169,8 +169,7 @@ export const AUDIO_VOL_DEFAULT = 0.8;
 // a separate constant, because it is still the only one MUTED by
 // default: the 2026-11-10 session-mute ruling stands — the fader carries
 // the level, the session mute (stepMuted / the popover's toggle) carries
-// the silence. Still NO pref-key migration: a saved footsteps_volume
-// keeps winning over this fallback; only the fallback constant changed.
+// the silence. A saved footsteps_volume keeps winning over this fallback.
 export const FOOTSTEPS_VOL_DEFAULT = 0.8;
 
 // Internal mix calibration — GUNS_GAIN_SCALE / UTILITY_GAIN_SCALE /
@@ -278,12 +277,9 @@ export const C4_ENDING_SLOTS = Object.freeze([
 
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
 // detonation sound: every bucket landmarks.js DETONATION_BUCKETS can
-// produce. It used to exclude 'decoy' (CS2 ships no decoy detonation
-// sound — see mappack soundTable); the 'decoy' bucket no longer EXISTS:
-// a decoy detonation buckets 'he' (landmarks.detonationStyle — the game
-// plays BaseGrenade.Explode, the HE files) and grenadeCues remaps the
-// cue name to "HE Grenade", so the exclusion died with the bucket. Kept
-// as the named contract the cue gate reads.
+// produce. A decoy detonation buckets 'he' (landmarks.detonationStyle — the
+// game plays BaseGrenade.Explode, the HE files) and grenadeCues remaps the
+// cue name to "HE Grenade". Kept as the named contract the cue gate reads.
 export const SOUND_DETONATION_BUCKETS = DETONATION_BUCKETS;
 
 // SFX_CUE_KINDS — every landmark EVENT kind the cue builders below read

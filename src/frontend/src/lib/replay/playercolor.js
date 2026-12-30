@@ -6,7 +6,7 @@
 // property (extract's RosterSink → sidecar meta.json playerColors →
 // ReplayService.GetReplayMeta's meta.players[].color), so the frontend
 // only ever maps an INT IT WAS GIVEN — never a name, never a guess (a
-// sidecar predating the field carries no color → null → no ring). See
+// player with no color written carries none → null → no ring). See
 // CS2.md "Player scoreboard/radar colors" for the raw mapping and the
 // in-game ground truth.
 //
@@ -54,7 +54,7 @@ export function colorRankOf(raw) {
 
 // colorHexOf maps one raw color int onto its hex, or null when the value
 // is absent / not an integer / outside 0..4 (-1 = "no color", a missing
-// field = a sidecar that predates it). Never falls back to a default
+// field = no color written). Never falls back to a default
 // color: an unknown player simply gets no ring.
 export function colorHexOf(raw) {
   if (typeof raw === 'number') {

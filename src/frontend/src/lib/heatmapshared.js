@@ -22,8 +22,7 @@ export const KIND_GROUPS = [
 // fetch, so every heatmap surface (match, profile, maps) opens with them off.
 // This record is the ONE spelling of that default; the card seeds and
 // remembers it, so a session keeps the toggle's value and a fresh launch
-// starts off (a stored record without the key simply takes this default —
-// pre-release, no migration).
+// starts off (a stored record without the key takes this default).
 export function heatDefaults() {
   return {
     kind: 'kd',

@@ -210,9 +210,7 @@ export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
 //               always did);
 //   2. else null — the URL makes NO time promise, so there is nothing
 //               to resolve here: Replay applies the user's DEFAULT
-//               start position (the first counted round's start — the
-//               knife/warmup display pref that used to pick between it
-//               and frame 0 died with the discard).
+//               start position (the first round's start).
 //               Returning null instead of 0 keeps "no promise"
 //               distinguishable from an explicit first-frame target,
 //               which is the whole point of the load-time default —
@@ -227,9 +225,8 @@ export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
 //               malformed ?tick= (non-numeric, negative) is not a
 //               promise either — it resolves to null, never to a guess.
 // The loop range is a SEPARATE promise resolved by entryLoopRange below
-// — neither resolver reads the other's params. `rounds` no longer feeds
-// this half at all; it stays in entrySeed's signature for the loop
-// half's span gate alone.
+// — neither resolver reads the other's params. `rounds` feeds only the
+// loop half's span gate (entrySeed's signature).
 export function entrySeekTick(query) {
   const q = query || {};
   // ?tick= is explicit whenever it names a real non-negative tick —

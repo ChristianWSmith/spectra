@@ -3,8 +3,7 @@
 // metric-builder TAB; every other guide section is written in
 // user-guide-content.js, one export per tab).
 //
-// B5: the sugar grammar is retired. A metric is one raw
-// SQL statement, and this chapter documents exactly what the save gate
+// A metric is one raw SQL statement, and this chapter documents exactly what the save gate
 // (internal/metrics GateSQL / CheckRawSave, internal/store
 // AnalyzeMetricSQL) checks and the messages it returns. Every quoted
 // message below is the engine's own copy. Section ids the rest of the app
