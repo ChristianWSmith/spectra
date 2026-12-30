@@ -24,10 +24,13 @@ import { LAST_TICK } from './nav.js';
 
 // separatorAfter — THE one round-ribbon separator rule (RoundStrip's
 // `.round-split` marker): true for the counted round a separator
-// FOLLOWS. Cadence — after 12 (MR12 halftime: regulation halves are
-// rounds 1-12 | 13-24), after 24 (regulation's end / the OT boundary),
-// then every 3 counted rounds (OT is MR3: … | 25 26 27 | 28 29 30 |
-// 31 32 33 | …), i.e. 12, 24, 27, 30, 33, …. Round numbering stays
+// FOLLOWS. `maxRounds` is the match's own regulation length (its
+// mp_maxrounds). Cadence — after reg/2 (MR12 halftime: regulation halves
+// are rounds 1-12 | 13-24 at 24), after reg (regulation's end / the OT
+// boundary), then every 3 counted rounds (OT is MR3: … | 25 26 27 | 28 29
+// 30 | …), i.e. 12, 24, 27, 30, 33, … at 24. A null or non-positive
+// maxRounds (the demo did not carry it) draws NO separator: nothing is
+// assumed. Round numbering stays
 // dense 1..N through OT (extract's renumber never resets per half —
 // see the cross-layer twin note above), so the argument is the
 // counted-round NUMBER itself.
@@ -37,18 +40,19 @@ import { LAST_TICK } from './nav.js';
 // trailing suppression) — that composition is separatorFlags below.
 //
 // Display convention, not side parity: the real side switches fall at
-// 12, 27, 30, … (no switch at OT start — teams keep regulation sides
-// for rounds 25-27); the marker after 24 marks the regulation/OT
-// boundary instead. The cadence (12, 24, 27, 30, …) is the same series
-// as the stored MONEY-RESET flag (rounds.money_reset, read through
+// reg/2, reg+3, … (no switch at OT start — teams keep regulation sides
+// for the first three OT rounds); the marker after reg marks the
+// regulation/OT boundary instead. The cadence is the same series as the
+// stored MONEY-RESET flag (rounds.money_reset, read through
 // moneyResetIndexes); this display predicate is kept beside it for the
 // ribbon's marker. See CS2.md "MR12 regulation + MR3 overtime" and
 // "Money resets".
-export function separatorAfter(countedRoundNumber) {
+export function separatorAfter(countedRoundNumber, maxRounds) {
   const n = Number(countedRoundNumber);
-  if (!Number.isFinite(n)) return false;
-  if (n === 12) return true; // MR12 halftime
-  return n >= 24 && (n - 24) % 3 === 0; // regulation end + OT's 3-round halves
+  const reg = Number(maxRounds);
+  if (!Number.isFinite(n) || !Number.isInteger(reg) || reg <= 0) return false;
+  if (n === Math.floor(reg / 2)) return true; // MR12 halftime
+  return n >= reg && (n - reg) % 3 === 0; // regulation end + OT's 3-round halves
 }
 
 // moneyResetIndexes — the 0-based indexes of the rows where a money era STARTS (the game SETS
@@ -83,10 +87,11 @@ export function moneyResetIndexes(rows) {
 // FOLLOWING data row (row i reads flags[i - 1] → `.split-before` in
 // style.css), which is the same rule seen from the other side — the
 // trailing case is covered here, and in a table the follower simply
-// cannot exist past the last row. Non-array input reads as [].
-export function separatorFlags(rows) {
+// cannot exist past the last row. `maxRounds` is the match's regulation length
+// (see separatorAfter; null draws none). Non-array input reads as [].
+export function separatorFlags(rows, maxRounds) {
   const list = Array.isArray(rows) ? rows : [];
-  return list.map((r, i) => !!r && i + 1 < list.length && separatorAfter(i + 1));
+  return list.map((r, i) => !!r && i + 1 < list.length && separatorAfter(i + 1, maxRounds));
 }
 
 // roundIndexLabel renders a round's DISPLAY label: its number ("12"). Round 0

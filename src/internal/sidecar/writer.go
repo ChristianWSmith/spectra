@@ -346,6 +346,7 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	meta.DurationTicks = w.facts.DurationTicks
 	meta.Map = w.facts.Map
 	meta.SideSwitches = w.facts.SideSwitches
+	meta.MpMaxRounds = w.facts.MpMaxRounds
 	meta.TeamNames = w.facts.TeamNames
 	meta.Roster = w.facts.Roster
 	meta.Rounds = w.facts.Rounds

@@ -530,7 +530,7 @@ test('getReplayMeta composes meta.json alone into the Go shape', async () => {
   const sidecarMeta =
     '{"tickRate":128,"sampleRate":64,"frames":50,"encoding":"q16",' +
     '"players":[76561198000000002,76561198000000005],"playerColors":[3,-1],"createdAt":"2026-01-01T00:00:00Z",' +
-    '"map":"de_dust2","sideSwitches":1,"teamNames":{"ct":"Alpha","t":"Bravo"},"rounds":[{"number":1,"winner":"ct","reason":"CTWin","startTick":0,"endTick":900,"freezeEndTick":128}],' +
+    '"map":"de_dust2","sideSwitches":1,"mpMaxRounds":24,"teamNames":{"ct":"Alpha","t":"Bravo"},"rounds":[{"number":1,"winner":"ct","reason":"CTWin","startTick":0,"endTick":900,"freezeEndTick":128}],' +
     '"roster":[' +
     '{"steamId":"76561198000000002","name":"Bee","side":"t","isBot":false},' +
     '{"steamId":"76561198000000009","name":"Alpha","side":"ct","isBot":true},' +
@@ -548,6 +548,7 @@ test('getReplayMeta composes meta.json alone into the Go shape', async () => {
       hasSidecar: true,
       map: 'de_dust2',
       sideSwitches: 1,
+      mpMaxRounds: 24,
       teamNames: { ct: 'Alpha', t: 'Bravo' },
       rounds: [{ number: 1, winner: 'ct', reason: 'CTWin', startTick: 0, endTick: 900, freezeEndTick: 128 }],
       players: [
@@ -569,6 +570,7 @@ test('getReplayMeta composes meta.json alone into the Go shape', async () => {
       players: [],
       map: '',
       sideSwitches: 0,
+      mpMaxRounds: null,
       teamNames: null,
       rounds: [],
     }, 'no sidecar: the honest empty shape, never a database fallback');

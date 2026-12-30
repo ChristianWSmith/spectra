@@ -594,6 +594,7 @@ export async function getReplayMeta(id) {
     players: [],
     map: '',
     sideSwitches: 0,
+    mpMaxRounds: null,
     teamNames: null,
     rounds: [],
   };
@@ -607,6 +608,8 @@ export async function getReplayMeta(id) {
   if (sc.durationTicks > 0) meta.durationTicks = Number(sc.durationTicks);
   meta.map = sc.map || '';
   meta.sideSwitches = sc.sideSwitches || 0;
+  // The regulation length (mp_maxrounds): null when the demo did not carry it (no separators drawn).
+  meta.mpMaxRounds = Number.isInteger(sc.mpMaxRounds) && sc.mpMaxRounds > 0 ? sc.mpMaxRounds : null;
   meta.teamNames = sc.teamNames || null;
   meta.rounds = sc.rounds;
   const bySteam = new Map(sc.roster.map((r) => [r.steamId, r]));

@@ -48,6 +48,13 @@ export const SQL_ROUND_CHAT =
   'SELECT id, tick, round, steam_id, name, text, channel FROM chat ' +
   'WHERE match_id = :match_id AND round = :round ORDER BY tick, id';
 export const SQL_SWITCHES = 'SELECT side_switches FROM matches WHERE id = :match_id';
+// The match's regulation length (mp_maxrounds): null when the demo did not carry it. The round
+// separators need it; nothing is assumed (rounds.js separatorFlags draws none for null).
+export const SQL_MATCH_MAX_ROUNDS = 'SELECT mp_maxrounds FROM matches WHERE id = :match_id';
+export function maxRoundsOf(res) {
+  const v = Number((res.rows[0] || [])[0]);
+  return Number.isInteger(v) && v > 0 ? v : null;
+}
 // The stored team scores of a match: score_ct and score_t, one row.
 export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id = :match_id';
 // SQL_ROUNDS is the Rounds tab's row read. It carries NO duration: the round

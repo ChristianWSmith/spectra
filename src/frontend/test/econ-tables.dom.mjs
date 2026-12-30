@@ -770,7 +770,7 @@ function econDb(countedN, switches) {
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   // The stored winner keys (ingest stamps them): the match's team that scored more, and each round's winning team
   // through the one switch after counted round 12 (rules.TeamKeyAt): before the switch side ct is team t.
-  run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct')", switches);
+  run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team, mp_maxrounds) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct', 24)", switches);
   const eco = economyRows(countedN);
   const cnt = counted(countedN);
   // The stored loss bonus per side (round_loss_bonus.loss_count / loss_bonus, the LossBonus analysis

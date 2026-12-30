@@ -30,6 +30,8 @@ import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
 let {
   rounds = [],
+  // The match's regulation length (mp_maxrounds); null = unknown, so no separator is drawn.
+  maxRounds = null,
   current = 0,
   teamAbove = '',
   teamBelow = '',
@@ -60,7 +62,7 @@ const cells = $derived.by(() => {
   // Separator gating over this rendered list — the ONE rule lives in
   // ../rounds.js separatorFlags (trailing suppression drops the marker
   // after the last round).
-  const flags = separatorFlags(rounds);
+  const flags = separatorFlags(rounds, maxRounds);
   const byRound = new Map();
   for (const t of teams || []) if (t && Number.isFinite(t.round)) byRound.set(t.round, t);
   return rounds.map((r, i) => {

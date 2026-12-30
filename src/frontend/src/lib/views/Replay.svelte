@@ -211,6 +211,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // count, both read once in load() alongside the rounds rows.
   let teamNames = $state(null);
   let sideSwitches = $state(0);
+  // The match's regulation length (mp_maxrounds, meta.json); null draws no round separators.
+  let mpMaxRounds = $state(null);
   // The per-round player sides (meta.roundSides: round_player_sides) and the analysis
   // stream's teams rows (analysisstream.js teamRows; [] while pending).
   let roundSides = $state([]);
@@ -3098,6 +3100,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           noSidecar = !m || !m.hasSidecar;
           matchMap = (m && m.map) || '';
           sideSwitches = (m && m.sideSwitches) || 0;
+          mpMaxRounds = (m && m.mpMaxRounds) || null;
           roundSides = (m && m.roundSides) || [];
           teamNames = (m && m.teamNames) || null;
           maybeStart();
@@ -4369,6 +4372,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                navigation applies). -->
           <RoundStrip
             {rounds}
+            maxRounds={mpMaxRounds}
             current={roundAtPlayhead ? roundAtPlayhead.number : 0}
             teamAbove={teamNames ? teamNames.ct : ''}
             teamBelow={teamNames ? teamNames.t : ''}
