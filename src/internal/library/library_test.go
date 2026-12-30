@@ -126,6 +126,7 @@ func fakeParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*mo
 	}
 	return &models.ExtractedMatch{
 		Match:   models.Match{Map: testMap, TickRate: 64},
+		Voice:   models.VoiceProvenance{Status: models.VoiceAbsent},
 		Players: []models.Player{{SteamID: "100", Name: "tester", Side: "ct"}},
 		Rounds:  []models.Round{{Number: 1, StartTick: 1, EndTick: 64}},
 	}, nil
