@@ -29,9 +29,19 @@
 
   // The controls AND the generated figures: view-local working state (State
   // placement) under this player's key, the HeatmapCard record shape.
-  const registryKey = $derived(steamId ? `profile-zones-${steamId}` : '');
+  // The map pick is the panel's own control, remembered under the player (the pick record):
+  // a remount reopens on the map the user left. The zone record is keyed by the map as well,
+  // as the career heatmap card's key is, so a map change is a key change: the new map's record
+  // applies (defaults when none), and the figures of the old map never pair with its zones.
+  const pickKey = $derived(steamId ? `profile-zones-pick-${steamId}` : '');
+  const pickInit = () => ({ ...seed(pickKey, { mapPick: 'all' }), key: pickKey });
+  const pickSeed = pickInit();
+  let mapPick = $state(pickSeed.mapPick);
+  const map = $derived(mapPick === 'all' ? '' : mapPick);
+  const registryKey = $derived(steamId ? `profile-zones-${steamId}:${map}` : '');
   // Deliberate ONE-time init capture (Svelte's state_referenced_locally fix).
-  const zoneInit = () => ({ ...seed(registryKey, zoneDefaults()), key: registryKey });
+  const profileZoneDefaults = () => ({ ...zoneDefaults(), shownScope: null });
+  const zoneInit = () => ({ ...seed(registryKey, profileZoneDefaults()), key: registryKey });
   const zoneSeed = zoneInit();
 
   let kind = $state(zoneSeed.kind);
@@ -48,13 +58,62 @@
   // The kind and format the generated figures were READ under: the radar's labels,
   // shape and colours follow these, so they move only on Generate (a live kind
   // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
-  let shownKind = $state(zoneSeed.kind);
-  let shownFormat = $state('int');
+  let shownKind = $state(zoneSeed.shownKind);
+  let shownFormat = $state(zoneSeed.shownFormat);
+  // The filter the generated figures were READ under (fetchFilter's wire shape). The zone popup
+  // reads this same population, so a control moved after Generate never moves the list.
+  let shownFilter = $state(zoneSeed.shownFilter);
+  // Combined re-seed + write-through (viewstate.svelte.js), the HeatmapCard pattern: a key change
+  // without a remount applies the NEW key's record (defaults when it has none) and writes nothing;
+  // while the key is unchanged every change writes through, so a remount restores the same panel.
+  // The map pick is seeded and written the same way under its own (per-player) key.
+  let pickLastKey = pickSeed.key;
+  $effect(() => {
+    const k = pickKey;
+    const snap = { mapPick };
+    if (k !== pickLastKey) {
+      pickLastKey = k;
+      mapPick = seed(k, { mapPick: 'all' }).mapPick;
+      return;
+    }
+    remember(k, snap);
+  });
+  // genRun: the Generate run counter (see HeatmapCard): a read that is no longer the latest, or
+  // whose key changed while it was out, lands nothing.
+  let genRun = 0;
+  let zoneLastKey = zoneSeed.key;
+  $effect(() => {
+    const k = registryKey;
+    // Every field is READ before the branch, so this effect tracks the whole record on every
+    // run (the restore branch included): a later control change still writes through.
+    const snap = { kind, team, finalTeam, player, roundFrom, roundTo, layer, unit, lastKey, readEpoch, shownKind, shownFormat, shownFilter, shownScope };
+    if (k !== zoneLastKey) {
+      zoneLastKey = k;
+      genRun++;
+      loading = false;
+      const s = seed(k, profileZoneDefaults());
+      kind = s.kind;
+      team = s.team;
+      finalTeam = s.finalTeam;
+      player = s.player;
+      roundFrom = s.roundFrom;
+      roundTo = s.roundTo;
+      layer = s.layer;
+      unit = s.unit;
+      lastKey = s.lastKey;
+      readEpoch = s.readEpoch;
+      shownKind = s.shownKind;
+      shownFormat = s.shownFormat;
+      shownFilter = s.shownFilter;
+      shownScope = s.shownScope;
+      return;
+    }
+    remember(k, snap);
+  });
+  let shownScope = $state(zoneSeed.shownScope); // the career scope the figures were read under (the popup's scope)
 
   // The map whose zones show ('all' = none picked, so the panel waits: a
   // career figure cannot be shown without the map its key names).
-  let mapPick = $state('all');
-  const map = $derived(mapPick === 'all' ? '' : mapPick);
   const metricName = $derived(`career_zone_${kind}`);
 
   // The map names the picker lists (the career heatmap's own list source) and the metric
@@ -135,20 +194,14 @@
     radarSettle = settle || null;
   };
 
-  // A zone click opens the heat-events list the heatmap's own region click opens for this
-  // region (zoneRegion's bbox, carrying the zone's loops), read over the same controls the
-  // Generate filter uses. The rendered kind decides the rows (K/D lists kills and deaths,
-  // an HE detonation its detonations).
+  // A zone click opens the heat-events list for that zone's events: the zone's box, read under
+  // the filter and scope the figures were generated with (shownFilter / shownScope), so the list
+  // is the population the clicked figure counts. The rendered kind (shownKind) decides the rows.
   let zoneRequest = $state(null);
   function onZoneRegion(zone, kindNow) {
     const box = zoneRegion(zone);
-    if (!box || !heatRegionTakesBBox(kindNow)) return;
-    const sel = layer;
-    zoneRequest = {
-      kind: kindNow,
-      box,
-      filter: fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel),
-    };
+    if (!box || !shownFilter || !heatRegionTakesBBox(kindNow)) return;
+    zoneRequest = { kind: kindNow, box, filter: { ...shownFilter } };
   }
 
   // The generate run: one server-side admitted read (GetCareerZoneValues) fired
@@ -159,6 +212,10 @@
   }
 
   async function runGenerate() {
+    const run = ++genRun;
+    const runKey = registryKey;
+    // The values this read is sent under: lastKey records THESE, never the live controls after the await.
+    const sent = { kind, player, team, finalTeam, roundFrom, roundTo };
     loading = true;
     error = '';
     const sel = layer;
@@ -168,9 +225,12 @@
     const issued = zoneEpoch();
     const issuedKind = kind;
     const issuedFormat = format;
+    const issuedMap = map;
+    const runSteam = steamId;
     try {
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel);
       const rows = await settledValue(spectra.stateful.getCareerZoneValues(steamId, map, kind, filter));
+      if (run !== genRun || runKey !== registryKey) return;
       // A zone-set write landed while this read was in flight: HOLD the applied
       // figures (one coherent old-labels/old-figures frame) until its delivery
       // lands; dirty stays up either way (the epoch axis below).
@@ -180,16 +240,20 @@
         unit = zoneUnit(rows);
         shownKind = issuedKind;
         shownFormat = issuedFormat;
-        lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
+        shownFilter = filter;
+        shownScope = { kind: 'career', steamId: runSteam, window: 'all', map: issuedMap, side: 'all' };
+        lastKey = filterKey(sent.kind, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
         readEpoch = zoneEpoch();
       }
     } catch (e) {
+      if (run !== genRun || runKey !== registryKey) return;
       unit = null;
+      shownFilter = null;
       lastKey = '';
       readEpoch = 0;
       error = errText(e);
     } finally {
-      loading = false;
+      if (run === genRun) loading = false;
     }
   }
 
@@ -197,6 +261,7 @@
   // controls stay as they are; no fetch).
   function clearRead() {
     unit = null;
+    shownFilter = null;
     lastKey = '';
     readEpoch = 0;
     error = '';
@@ -270,7 +335,7 @@
   {:else}
     <ZonesRadar {map} {zoneMeta} {unit} subject={steamId} kind={shownKind} format={shownFormat} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} onRegion={onZoneRegion} />
   {/if}
-  <ZoneEvents spectra={spectra} scope={{ kind: 'career', steamId, window: 'all', map, side: 'all' }} request={zoneRequest} />
+  <ZoneEvents spectra={spectra} scope={shownScope || { kind: 'career', steamId, window: 'all', map, side: 'all' }} request={zoneRequest} />
   <!-- The floating cluster — the heatmap card's own arrangement (Generate
        always, disabled while no map is picked; Save image gated on a generated
        read AND the bridged canvas; Clear to its left), with the one status line

@@ -124,3 +124,11 @@ test('momentText is the copy for each moment', () => {
   assert.equal(momentText(ROUNDS, 2950, 64), 'After round 1');
   assert.equal(momentText(ROUNDS, 2000 + 10 * 75, 10), 'Round 1 · 01:15');
 });
+
+test('stopTicksOf is the notes\' ticks ascending, and leaves the store list alone', async () => {
+  const { stopTicksOf } = await import('./notes.js');
+  const list = [{ tick: 900 }, { tick: 100 }, { tick: 100 }];
+  assert.deepEqual(stopTicksOf(list), [100, 100, 900]);
+  assert.deepEqual(list.map((r) => r.tick), [900, 100, 100], 'the input order is kept');
+  assert.deepEqual(stopTicksOf(null), []);
+});

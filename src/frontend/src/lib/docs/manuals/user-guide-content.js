@@ -492,6 +492,8 @@ Select a row to jump the replay to that moment. The replay pauses there and show
 
 The first note you save asks for a nickname, once. The nickname signs the notes you write, and the panel shows it as **Signed as**. Press **Change** beside it to use another. **Delete note** asks you to confirm, then removes the note and its marks.
 
+**Pause at notes** is the button beside skip freeze time in the bottom control group. It is on by default and remembered. While the replay plays forward, it stops on each note's moment and shows the note: the note's marks are drawn on the radar, and if the notes panel is closed it opens for that stop. Press play to carry on to the next note. A note that falls inside a skipped freeze time still stops. Turn it off and playback passes notes without stopping. Selecting a row or a diamond still jumps to the note and shows it either way. The replay does not stop at notes while it is docked in the mini player, and a video export never pauses at notes. In theater mode the panel is hidden, so a stop there shows only the marks.
+
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
 # Keyboard shortcuts

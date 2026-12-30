@@ -5,6 +5,8 @@
 
 export const REPLAY_PREF = {
   skipFreeze: 'replay.skip_freeze',
+  // Pause at notes (a boolean; unset is on): playback stops on each note's moment.
+  pauseAtNotes: 'replay.pause_at_notes',
   uiLayers: 'replay.ui_layers',
   dropLayers: 'replay.drop_layers',
   // The notes panel's open flag (a boolean; unset is closed).
