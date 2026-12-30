@@ -40,6 +40,7 @@ import {
   mapDetailUpp,
   mapDetailAllowed,
   EXPORT_RESOLUTION_LABEL_KEYS,
+  exportLengthEstimate,
 } from './exportSettings.js';
 import { defaultVideoBitrate } from './exportSink.mp4.js';
 import { installBindingStubs } from '../../../test/install-binding-stubs.mjs';
@@ -579,4 +580,39 @@ test('an absent, broken or invalid stored value gives the defaults, and a bad fi
   const next = applyRememberedExportSettings({ resolution: 'nope', fps: 90 }, defaults);
   assert.equal(next.resolution, defaults.resolution);
   assert.equal(next.fps, 90);
+});
+
+// ---- Note callouts ----
+test('notes default to excluded, with the 5 s duration, and a bad value falls back', () => {
+  const d = defaultExportSettings({ rounds: ROUNDS, players: [] });
+  assert.deepEqual(d.notes, { include: false, seconds: 5 });
+  assert.deepEqual(validateExportSettings(d, { rounds: ROUNDS, players: [] }), []);
+  const bad = { ...d, notes: { include: 'yes', seconds: 4 } };
+  assert.deepEqual(
+    validateExportSettings(bad, { rounds: ROUNDS, players: [] }).map((e) => e.field).sort(),
+    ['notes.include', 'notes.seconds'],
+  );
+  assert.deepEqual(parseExportSettings({ notes: { include: true, seconds: 8 } }, d).notes, { include: true, seconds: 8 });
+  assert.deepEqual(parseExportSettings({ notes: { include: true, seconds: 7 } }, d).notes, { include: true, seconds: 5 });
+});
+
+test('the note choice is remembered; its serialized form keeps include and seconds', () => {
+  const d = defaultExportSettings({ rounds: ROUNDS, players: [] });
+  const s = { ...d, notes: { include: true, seconds: 12 } };
+  assert.deepEqual(rememberedExportSettings(s).notes, { include: true, seconds: 12 });
+  assert.deepEqual(serializeExportSettings(s).notes, { include: true, seconds: 12 });
+  const restored = applyRememberedExportSettings(JSON.parse(JSON.stringify(rememberedExportSettings(s))), d);
+  assert.deepEqual(restored.notes, { include: true, seconds: 12 });
+});
+
+test('exportLengthEstimate counts the holds in the video length, and nothing when notes are excluded', () => {
+  const d = defaultExportSettings({ rounds: ROUNDS, players: [] });
+  const base = exportLengthEstimate(d, { rounds: ROUNDS, notes: [{ tick: 100 }], tickRate: 64, lastTick: 1000 });
+  assert.ok(base && base.noteCount === 0 && base.heldSec === 0);
+  const withNotes = { ...d, notes: { include: true, seconds: 3 } };
+  const est = exportLengthEstimate(withNotes, { rounds: ROUNDS, notes: [{ tick: 100 }, { tick: 200 }], tickRate: 64, lastTick: 1000 });
+  assert.equal(est.noteCount, 2);
+  assert.equal(est.heldSec, 6);
+  assert.ok(Math.abs(est.videoSec - (base.videoSec + 6 - 2 / withNotes.fps)) < 1e-6, 'the held frames add to the video; each note replaces one frame');
+  assert.equal(exportLengthEstimate(withNotes, { rounds: null, notes: [], tickRate: 64, lastTick: 1000 }), null);
 });

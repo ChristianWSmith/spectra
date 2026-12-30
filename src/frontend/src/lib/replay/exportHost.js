@@ -20,6 +20,9 @@
 // canvas, the bindings) lives in the callers.
 
 import { runExport, planExport } from './exportDriver.js';
+import { noteHoldFrames } from './exportPlan.js';
+import { paintNoteCallout } from './exportCallout.js';
+import { parseMarks } from '../annotations/marks.js';
 import { forgetFailedTiles } from '../components/radartiles.js';
 import { createExportClock } from './exportClock.js';
 import { createReplayScene } from './scene.js';
@@ -288,6 +291,9 @@ export function exportDefaultName(settings, matchId) {
 //                   ({ sounds: { group: urls[] } }) and decodes its sounds
 //                   before the first audio block,
 //     fetchVoicePCM, rand?, theme?
+//     loadNotes?    () => Promise<records>, the match's notes in order (read only when the
+//                   export includes notes; a record: { tick, commentary, marks, images })
+//     openNoteImage? (sha256) => Promise<drawable | null>, opens a note's picture
 //   }
 //   chooseDest    async (defaultName) => string, the native save dialog; ''
 //                 means the user cancelled or the dialog refused
@@ -337,12 +343,17 @@ export async function runVideoExport({
 
   // The driver reads the span as top-level startTick/endTick (game ticks,
   // endTick exclusive), converted above from the round interval.
+  // Notes (when the export includes them) are read once, here: each held moment's text, marks and
+  // pictures come from these records. The plan holds the replay on each note in the span.
+  const notesOn = settings.notes.include === true;
+  const notes = notesOn && replay.loadNotes ? await replay.loadNotes() : [];
   const driverSettings = {
     ...settings,
     startTick: span.startTick,
     endTick: span.endTick,
     tickRate: replay.tickRate,
     rounds: replay.rounds,
+    callouts: notesOn ? { notes, holdFrames: noteHoldFrames(settings.notes.seconds, settings.fps) } : null,
   };
   const plan = planExport(driverSettings);
   const clock = createExportClock(plan);
@@ -351,6 +362,17 @@ export async function runVideoExport({
   const canvas = createCanvas();
   canvas.width = size.width;
   canvas.height = size.height;
+  // The note callout's own canvas: painted once per held note, composited on every frame of its hold.
+  const calloutCanvas = notesOn ? createCanvas() : null;
+  if (calloutCanvas) {
+    calloutCanvas.width = size.width;
+    calloutCanvas.height = size.height;
+  }
+  const calloutCtx = calloutCanvas ? calloutCanvas.getContext('2d') : null;
+  const highVis = !!replay.theme && replay.theme.dataHighVis === 'on';
+  let calloutNote = null;
+  let shownNote = null;
+  let marksShown = false;
 
   // The card icons are loaded before the scene is built, so the first frame
   // already has them. A load that rejects fails the export (nothing is swallowed);
@@ -377,6 +399,7 @@ export async function runVideoExport({
     });
     const sceneInputs = exportSceneInputs(settings, replay.viewInputs);
     const started = scene.start(sceneInputs);
+    let paintCards = null;
     if (settings.playerCards === true) {
       // The card columns are painted after each stage paint, at the frame's own
       // tick. The tokens are read once here, so the whole export shares one theme.
@@ -411,10 +434,19 @@ export async function runVideoExport({
       // The chat stacks up from the bottom and stops at the LEFT column's bottom
       // edge (the same layout, so one memoised layout per frame serves both floors).
       started.renderer.setChatFloor((frame, tick, cssH) => cardColumnBottom(layoutAt(frame, tick), cssH));
-      started.renderer.setPostPaint((c, info) =>
-        paintCardColumns(c, layoutAt(info.frame, info.tick), { cssW: info.cssW, cssH: info.cssH }, tokens, { dpr: info.dpr }),
-      );
+      paintCards = (c, info) =>
+        paintCardColumns(c, layoutAt(info.frame, info.tick), { cssW: info.cssW, cssH: info.cssH }, tokens, { dpr: info.dpr });
     }
+    // The post paint: the card columns (when on), then the held note's callout, on top.
+    started.renderer.setPostPaint((c, info) => {
+      if (paintCards) paintCards(c, info);
+      if (shownNote) {
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.drawImage(calloutCanvas, 0, 0);
+        c.restore();
+      }
+    });
 
     const manifest = await replay.prepareAudio();
     const audio = createExportAudio({
@@ -456,7 +488,33 @@ export async function runVideoExport({
     const frameRenderer = {
       // The frame's camera first (prepareFrame), then its tiles (runExport awaits them), then the paint.
       prepareFrame: (tick) => started.renderer.prepareFrame(tick),
-      renderFrame: (tick) => (hudFor ? started.renderer.renderFrame(tick, hudFor(tick)) : started.renderer.renderFrame(tick)),
+      // A note's callout: its text and pictures are painted onto the callout canvas before the
+      // hold's first frame; the renderer draws the note's marks on the map at that frame.
+      prepareCallout: async (note) => {
+        calloutCtx.clearRect(0, 0, calloutCanvas.width, calloutCanvas.height);
+        const { unavailable } = await paintNoteCallout(calloutCtx, {
+          width: layout.width,
+          height: layout.height,
+          dpr: layout.dpr,
+          text: note.commentary || '',
+          images: note.images || [],
+          highVis,
+          openImage: replay.openNoteImage || (async () => null),
+        });
+        if (unavailable.length && typeof console !== 'undefined') {
+          console.warn(`export: note pictures unavailable: ${unavailable.join(', ')}`);
+        }
+        calloutNote = note;
+      },
+      renderFrame: (tick, note = null) => {
+        shownNote = note !== null && note === calloutNote ? note : null;
+        if (note || marksShown) {
+          started.renderer.setAnnotations(note ? parseMarks(note.marks || '[]') : []);
+          marksShown = note !== null;
+        }
+        if (hudFor) started.renderer.renderFrame(tick, hudFor(tick));
+        else started.renderer.renderFrame(tick);
+      },
     };
     // A new export may try the tiles that failed for good in an earlier one once more.
     forgetFailedTiles();

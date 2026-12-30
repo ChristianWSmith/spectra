@@ -9,6 +9,7 @@ export const maps = {
   emptyTitle: 'No maps yet',
   emptyBody: 'Import a match and its map appears here.',
   openMapTitle: 'Open {map}',
+  noMatchesTitle: 'No matches on this map',
   mapH1Unknown: 'Map',
   backToMaps: 'Maps',
   logoAlt: '{map} logo',

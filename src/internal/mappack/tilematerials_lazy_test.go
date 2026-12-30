@@ -14,7 +14,7 @@ import (
 func tileMaterialTable(v resourceReader, mats []vmatParams, holes, clear, used []bool, most int) tileTable {
 	bad := map[tileTexKey]bool{}
 	for {
-		set := tileMaterialSet(v, mats, holes, clear, used, most, bad)
+		set := tileMaterialSet(v, mats, holes, clear, used, most, bad, nil)
 		var ims []*image.NRGBA
 		var failed *tileTexKey
 		for _, r := range set.Refs {
@@ -36,7 +36,7 @@ func tileMaterialTable(v resourceReader, mats []vmatParams, holes, clear, used [
 // applied when it has one (see tileTexCache.tex). Only the eager reference reads a texture this way.
 func decodeTileTex(v resourceReader, key tileTexKey, most int) (*image.NRGBA, error) {
 	var h tileHeld
-	return h.decode(tilePicLoader(v), key, most)
+	return h.decode(tilePicLoader(v, nil), key, most)
 }
 
 // fakeTexReader is a resourceReader over named files.
@@ -109,7 +109,7 @@ func TestLazyTableMatchesEager(t *testing.T) {
 	var set *tileSet
 	var lazy *orthodraw.Scene
 	err := tileRetry(func(bad map[tileTexKey]bool) error {
-		set = tileMaterialSet(files, mats, holes, clear, used, most, bad)
+		set = tileMaterialSet(files, mats, holes, clear, used, most, bad, nil)
 		s, err := orthodraw.NewSceneAt(g, orthoMaterials(tileTable{Mats: set.Mats}), set, 0)
 		lazy = s
 		return err

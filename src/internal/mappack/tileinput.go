@@ -225,7 +225,7 @@ func (base *radarBase) level(ctx context.Context, section string, upp float64) (
 		m, err = radartiles.NewMapAt(ctx, upp, in, w, base.geo, base.leafy, base.needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
 			// the geometry passes are done, the textured ones follow
 			reportTileStage(ctx, MapStepPlanning, 0.4, 0, 0)
-			set := base.b.tableSetBad(used, 1024, bad)
+			set := base.b.tableSetBad(used, 1024, bad, spareRowsOf(ctx))
 			return orthoMaterials(tileTable{Mats: set.Mats}), set, nil
 		}, base.zones, base.areas)
 		return err

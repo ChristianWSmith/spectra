@@ -11,6 +11,8 @@ package store
 // Team membership and side are the round's own facts: round_player_sides.team (the team key
 // the TeamSides derivation stamps, stable across a half-time switch) and round_player_sides.side.
 // Talk time is chunk_count * 10 ms (the segment's chunks), never end_tick - start_tick.
+// comm_seg also carries each segment's start tick, anchor zone and live flag (0 when it starts
+// in its round's freeze time); the zone and event metrics read those, the older metrics ignore them.
 //
 // A call-out (one comm_segments row) counts as talking over teammates when a same-team
 // teammate's call-out in the same round is already running when it starts:
@@ -26,6 +28,8 @@ const commCTE = `comm_pr AS (` +
 	`WHERE rps.match_id = :match_id), ` +
 	`comm_seg AS (` +
 	`SELECT cs.steam_id AS steam_id, cs.round AS round, pr.side AS side, pr.team AS team, cs.chunk_count AS chunks, ` +
+	`cs.start_tick AS start_tick, cs.anchor_zone AS zone, ` +
+	`CASE WHEN rd.freeze_end_tick IS NULL OR cs.start_tick >= rd.freeze_end_tick THEN 1 ELSE 0 END AS live, ` +
 	`CASE WHEN pr.team <> '' AND EXISTS (` +
 	`SELECT 1 FROM comm_segments AS t ` +
 	`JOIN round_player_sides AS tr ON tr.match_id = t.match_id AND tr.round = t.round AND tr.steam_id = t.steam_id ` +
@@ -35,6 +39,7 @@ const commCTE = `comm_pr AS (` +
 	`) THEN 1 ELSE 0 END AS over ` +
 	`FROM comm_segments AS cs ` +
 	`JOIN comm_pr AS pr ON pr.round = cs.round AND pr.steam_id = cs.steam_id ` +
+	`LEFT JOIN rounds AS rd ON rd.match_id = cs.match_id AND rd.number = cs.round ` +
 	`WHERE cs.match_id = :match_id), ` +
 	`comm_rounds AS (` +
 	`SELECT steam_id AS steam_id, COUNT(*) AS rounds, ` +
