@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for the Match view's rounds panel. Each panel mounts through the real
@@ -96,7 +97,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as match-panels.dom.mjs) -------------------------------------
-const cacheDir = join('.dom-cache', 'match-rounds');
+const cacheDir = freshCache('match-rounds');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;
@@ -255,6 +256,10 @@ function answer(sql) {
     };
   }
   // The switches query also reads FROM matches, so it is answered first.
+  // The regulation length (mp_maxrounds): the golden 24 for the fixture matches (the separators need it).
+  if (/mp_maxrounds FROM matches/.test(sql)) {
+    return { columns: [], rows: [7, 8, 9, 10].includes(matchId) ? [[24]] : [] };
+  }
   if (/side_switches FROM matches/.test(sql)) {
     return { columns: [], rows: matchId in SWITCHES ? [[SWITCHES[matchId]]] : [] };
   }

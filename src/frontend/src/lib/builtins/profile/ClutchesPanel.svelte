@@ -33,7 +33,7 @@
 <div class="prof-clutches">
   <CardPile cls="prof-cards" label={S.profilePanels.clutchSizeHeading}>
     {#each sizes as row (row.dim)}
-      {@const win = cellFor(WIN_RATE, row.dim)}
+      {const win = $derived(cellFor(WIN_RATE, row.dim))}
       <StatCard label={S.fill(S.profilePanels.clutchSizeLabel, { n: row.size })}>
         {#snippet valueSlot()}
           {#if row.situations === 0}

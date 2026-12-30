@@ -240,8 +240,7 @@
           type="button"
           role="tab"
           id="prof-tab-{t.key}"
-          class="tab"
-          class:active={tab === t.key}
+          class={["tab", { active: tab === t.key }]}
           aria-selected={tab === t.key}
           aria-controls="prof-tabpanel"
           tabindex={tab === t.key ? 0 : -1}
@@ -259,7 +258,7 @@
         {#snippet fallback()}
           {#each PROFILE_TABS as t (t.key)}
             {#if t.key === tab || seen[t.key]}
-              <div class="prof-premount" data-tab={t.key} class:warm-hidden={t.key !== tab} style:display={t.key === tab ? 'contents' : null}>
+              <div class={["prof-premount", { "warm-hidden": t.key !== tab }]} data-tab={t.key} style:display={t.key === tab ? 'contents' : null}>
                 <ComponentFrame component={ProfileView} props={{ tab: t.key, onTab: setTab, scope, onScope: setScope, premounted: premountedOf(t.key) }} context={profileContext} {nav} />
               </div>
             {/if}

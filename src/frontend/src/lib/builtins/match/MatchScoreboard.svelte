@@ -246,7 +246,7 @@
             <span class="team-score"><Slot read={teamScoreRead(b.side)} /></span>
           {/snippet}
           {#each b.rows as p (p.steam)}
-            {@const cls = teamClass(p.side)}
+            {const cls = $derived(teamClass(p.side))}
             <tr
               class="clickable"
               tabindex="0"
@@ -260,9 +260,9 @@
                 {/if}
               </td>
               {#each COLUMNS as c (c.metric)}
-                {@const u = shown.get(c.metric)}
-                {@const best = isBest(c.metric, p.steam)}
-                {@const sign = signCls(c.metric, c.format, cellValue(u, p.steam))}
+                {const u = $derived(shown.get(c.metric))}
+                {const best = $derived(isBest(c.metric, p.steam))}
+                {const sign = $derived(signCls(c.metric, c.format, cellValue(u, p.steam)))}
                 <MetricTd
                   pres={matchPres(u, p.steam)}
                   format={(v) => fmtCell(c.format, v)}

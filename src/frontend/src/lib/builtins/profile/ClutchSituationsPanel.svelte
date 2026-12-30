@@ -109,7 +109,7 @@
         </thead>
         <tbody>
           {#each rows as c (c.matchId + ':' + c.round + ':' + c.startTick)}
-            {@const m = matchOf(c)}
+            {const m = $derived(matchOf(c))}
             <tr class="clickable" tabindex="0" {...openRow(() => openMatch(spectra, c.matchId))}>
               {#if !matches.has(c.matchId)}
                 <MatchCells slot={PENDING_READ} />

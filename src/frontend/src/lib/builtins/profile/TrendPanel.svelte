@@ -280,7 +280,7 @@
     <EChart option={chart.option} summary={chart.summary} height={280} />
     <div class="prof-strip" aria-label={S.profiles.trendStripAria}>
       {#each trend as p (p.seq)}
-        {@const outcome = outcomeOf(p.matchId)}
+        {const outcome = $derived(outcomeOf(p.matchId))}
         <button
           type="button"
           class="prof-strip-cell {outcome}"

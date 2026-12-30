@@ -594,6 +594,7 @@ export async function getReplayMeta(id) {
     players: [],
     map: '',
     sideSwitches: 0,
+    mpMaxRounds: null,
     teamNames: null,
     rounds: [],
   };
@@ -607,6 +608,8 @@ export async function getReplayMeta(id) {
   if (sc.durationTicks > 0) meta.durationTicks = Number(sc.durationTicks);
   meta.map = sc.map || '';
   meta.sideSwitches = sc.sideSwitches || 0;
+  // The regulation length (mp_maxrounds): null when the demo did not carry it (no separators drawn).
+  meta.mpMaxRounds = Number.isInteger(sc.mpMaxRounds) && sc.mpMaxRounds > 0 ? sc.mpMaxRounds : null;
   meta.teamNames = sc.teamNames || null;
   meta.rounds = sc.rounds;
   const bySteam = new Map(sc.roster.map((r) => [r.steamId, r]));
@@ -956,6 +959,12 @@ export function setAnalysisConfig(cfg) {
 // stays the validation authority.
 export function getEquipmentCatalog() {
   return recordIn('library', 'GetEquipmentCatalog', [], {}, () => AnalyticsService.GetEquipmentCatalog());
+}
+// getGameSettings is the extracted CS2 game values (game_settings) by name: the loss bonus
+// amounts and the HE blast reach (models.GameSettingKeys). A name that is absent is unknown.
+// A READ through the routed pattern the other extracted-data reads take.
+export function getGameSettings() {
+  return recordIn('library', 'GetGameSettings', [], {}, () => AnalyticsService.GetGameSettings());
 }
 // Recompute SUBMITS a background recompute — Go (analyticservice.go
 // RecomputeAll) returns as soon as the runs are queued, so the caller

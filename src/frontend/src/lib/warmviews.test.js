@@ -56,6 +56,6 @@ test('(c) every parsed route is warm, kept-mounted or deliberately excluded', ()
 test('(d) every kept-mounted view has its kept block in App', () => {
   const app = stripComments(read('../App.svelte'));
   for (const cls of Object.values(KEPT)) {
-    assert.ok(app.includes(`class="${cls}"`), `App.svelte has no .${cls} kept block`);
+    assert.match(app, new RegExp(`class=(?:\\{\\[)?"${cls}"`), `App.svelte has no .${cls} kept block`);
   }
 });

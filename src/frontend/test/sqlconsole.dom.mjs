@@ -35,7 +35,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { installEsmDirHook } from './esm-dir-hook.mjs';
-import { completeClosure, flatImports } from './copy-closure.mjs';
+import { completeClosure, flatImports, freshCache } from './copy-closure.mjs';
 
 installEsmDirHook();
 
@@ -182,7 +182,7 @@ bindings.DialogService.WriteFile = (path, data) => {
   return Promise.resolve(null);
 };
 
-const dir = join('.dom-cache', 'sqlconsole');
+const dir = freshCache('sqlconsole');
 mkdirSync(dir, { recursive: true });
 const fileURL = (p) => pathToFileURL(p).href;
 const svelteCompile = (src, filename, out) => {

@@ -114,7 +114,7 @@
     onclick={togglePop}
   >
     {#if cur}
-      {@const logo = mapIconURL(cur.map, iconManifest)}
+      {const logo = $derived(mapIconURL(cur.map, iconManifest))}
       {#if logo}<img src={logo} alt="" class="mp-icon" />{/if}
       <span class="mp-trigger-name">{cur.map}</span>
     {:else}
@@ -124,7 +124,7 @@
   </button>
 
   <Popover {open} anchor={root} onClose={closeOnEscape} onOutside={closeOnOutside}>
-    <div class="mp-pop" class:up={above}>
+    <div class={["mp-pop", { up: above }]}>
       <input
         class="input mp-search"
         type="search"
@@ -142,12 +142,10 @@
       {#if filtered.length > 0}
         <div class="mp-list" id={`${id || 'mp'}-list`} role="listbox" aria-label={S.componentbuilder.mapListLabel} bind:this={listEl}>
           {#each filtered as m, i (m.map)}
-            {@const logo = mapIconURL(m.map, iconManifest)}
+            {const logo = $derived(mapIconURL(m.map, iconManifest))}
             <button
               type="button"
-              class="mp-opt"
-              class:active={i === activeIdx}
-              class:current={m.map === value}
+              class={["mp-opt", { active: i === activeIdx, current: m.map === value }]}
               id={`${id || 'mp'}-list-opt-${i}`}
               role="option"
               aria-selected={m.map === value}

@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for the Component builder (views/ComponentBuilder.svelte) —
 // the component AUTHORING surface, run against the real view, the real
@@ -81,7 +82,7 @@ process.on('unhandledRejection', (e) => { escaped.push('rejection: ' + (e && e.m
 // Every .svelte the view reaches is compiled into the cache dir; every .js
 // stays where it is (imported by absolute URL), so the plain modules
 // (services, the save gate, the registries) are the real ones.
-const cacheDir = join('.dom-cache', 'component-builder');
+const cacheDir = freshCache('component-builder');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map(); // absolute .svelte path -> bundle path
 let seq = 0;

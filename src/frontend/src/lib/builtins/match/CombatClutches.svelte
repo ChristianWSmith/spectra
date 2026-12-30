@@ -197,7 +197,7 @@
 <div class="comb-sec">
   <div class="clutch-pies">
     {#each TEAM_CLUTCH as c (c.metric)}
-      {@const pie = pieOf(c.metric)}
+      {const pie = $derived(pieOf(c.metric))}
       <figure class="clutch-pie" title={pie.title}>
         <figcaption>{c.label}</figcaption>
         {#if pie.pending}

@@ -415,7 +415,7 @@ test('the export window view shows only the progress panel', async () => {
   const { readFileSync } = await import('node:fs');
   const { fileURLToPath } = await import('node:url');
   const src = readFileSync(fileURLToPath(new URL('../../App.svelte', import.meta.url)), 'utf8');
-  assert.match(src, /<div class="shell" class:export-window=\{inExportWindow\}>/);
+  assert.match(src, /<div class=\{\["shell", \{ "export-window": inExportWindow \}\]\}>/);
   assert.match(src, /:global\(\.shell\.export-window > \*:not\(\.export-job\)\) \{\s*visibility: hidden;/);
   assert.doesNotMatch(src, /\{#if !inExportWindow\}\s*<ExportProgress/);
   assert.match(src, /<ExportProgress \/>/);

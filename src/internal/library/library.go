@@ -1918,6 +1918,7 @@ func ReplayFacts(em *models.ExtractedMatch) sidecar.MatchFacts {
 		DurationTicks: em.Match.DurationTicks,
 		Map:           store.ExtractedMapName(em),
 		SideSwitches:  em.Match.SideSwitches,
+		MpMaxRounds:   em.Match.MpMaxRounds,
 		TeamNames:     sidecar.TeamNames{CT: ct, T: t},
 		Roster:        rosterEntries(store.ExtractedRoster(em)),
 		Rounds:        roundFacts(store.ExtractedRounds(em)),

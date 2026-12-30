@@ -59,6 +59,7 @@ func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err e
 		w.PricesSet = true
 		w.Prices = b.weapons.Prices
 		w.Sides = b.weapons.Sides
+		w.GameSettings = b.weapons.GameSettings
 		// The buy thresholds derive from the prices, so the fingerprints the
 		// publish must carry are the ones under the NEW price state: rebuild
 		// the analysis input's Buy from this run's prices (the config and
@@ -70,6 +71,8 @@ func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err e
 		in.Buy = models.DeriveBuyThresholds(in.Loadouts, b.weapons.Prices)
 		// The weapon rows this run writes (w.Weapons) carry the max run speeds AimFacts reads.
 		in.Buy.WeaponSpeeds = store.WeaponSpeedsOf(w.Weapons)
+		in.Buy.FreePistolPrices = models.FreeSpawnPistolPrices(b.weapons.Prices)
+		in.Buy.GameSettings = b.weapons.GameSettings
 		if w.Fingerprints, err = analytics.LiveFingerprintsByRate(st, in); err != nil {
 			return false, err
 		}

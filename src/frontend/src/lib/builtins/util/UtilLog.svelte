@@ -127,7 +127,7 @@
       {/snippet}
       {#snippet tbody()}
         {#each groups as [round, list] (round)}
-          {@const isOpen = open.includes(round)}
+          {const isOpen = $derived(open.includes(round))}
           <tr
             class="clickable util-round"
             tabindex="0"

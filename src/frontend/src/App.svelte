@@ -654,7 +654,7 @@
   }
 </script>
 
-<div class="shell" class:export-window={inExportWindow}>
+<div class={["shell", { "export-window": inExportWindow }]}>
   {#if libraryHealth === null}
     <!-- the health check has not answered: nothing mounts ahead of it -->
   {:else if !libraryHealth.ok}
@@ -672,10 +672,9 @@
            this session): lib/nav.js isNavEnabled/resolveNavTarget are the
            ONE decision — the rail disables the button and explains why in
            the tooltip. -->
-      {@const enabled = isNavEnabled(a, navCtx)}
+      {const enabled = $derived(isNavEnabled(a, navCtx))}
       <button
-        class="nav-item"
-        class:active={a.active(route)}
+        class={["nav-item", { active: a.active(route) }]}
         type="button"
         title={enabled ? a.label : S.common.navMatchDisabled}
         aria-label={a.label}
@@ -693,13 +692,12 @@
          it. Same entries, same isNavEnabled/resolveNavTarget/active(route)
          path as the main loop. Expanded, the whole folder wears a faint
          outline. -->
-    <div class="rail-folder" class:rail-folder-open={powerOpen}>
+    <div class={["rail-folder", { "rail-folder-open": powerOpen }]}>
       {#if powerOpen}
         {#each powerActions as a (a.label)}
-          {@const enabled = isNavEnabled(a, navCtx)}
+          {const enabled = $derived(isNavEnabled(a, navCtx))}
           <button
-            class="nav-item"
-            class:active={a.active(route)}
+            class={["nav-item", { active: a.active(route) }]}
             type="button"
             title={enabled ? a.label : S.common.navMatchDisabled}
             aria-label={a.label}
@@ -712,8 +710,7 @@
         {/each}
       {/if}
       <button
-        class="nav-item"
-        class:active={powerActive}
+        class={["nav-item", { active: powerActive }]}
         type="button"
         title={S.common.appPowerLabel}
         aria-label={S.common.appPowerLabel}
@@ -743,10 +740,9 @@
     <!-- Pinned bottom entries (Settings) — same list, split by the
          `bottom` flag; see mainActions above. -->
     {#each bottomActions as a (a.label)}
-      {@const enabled = isNavEnabled(a, navCtx)}
+      {const enabled = $derived(isNavEnabled(a, navCtx))}
       <button
-        class="nav-item"
-        class:active={a.active(route)}
+        class={["nav-item", { active: a.active(route) }]}
         type="button"
         title={enabled ? a.label : S.common.navMatchDisabled}
         aria-label={a.label}
@@ -783,10 +779,7 @@
            tabindex -1 and NO role — the focus target the $effect above
            lands on. The ignore covers the expanded, role-less case.) -->
       <div
-        class="rp-keepalive"
-        class:rp-keepalive-cover={replayActive}
-        class:rp-keepalive-mini={dockShown}
-        class:rp-keepalive-hidden={!replayActive && !dockShown}
+        class={["rp-keepalive", { "rp-keepalive-cover": replayActive, "rp-keepalive-mini": dockShown, "rp-keepalive-hidden": !replayActive && !dockShown }]}
         style="--rp-mini-w: {miniPx.w}px; --rp-mini-h: {miniPx.h}px"
         bind:this={keepAliveEl}
         role={dockShown ? 'button' : undefined}
@@ -846,14 +839,13 @@
            a different match id replaces it. -->
       {#key warmPlacements}
       {#if keptMatch > 0}
-        {@const onMatch = viewRoute && viewRoute.name === 'match' && viewRoute.id === keptMatch}
+        {const onMatch = $derived(viewRoute && viewRoute.name === 'match' && viewRoute.id === keptMatch)}
         <!-- Off the match route the wrapper keeps its layout (warm-hidden: visibility hidden,
              out of flow, pointer-events none), not display none: a display toggle would take
              every chart and box in the match to zero size and back on each switch, and each
              one re-renders. inert + aria-hidden keep its controls out of focus and the a11y tree. -->
         <div
-          class="kept-match"
-          class:warm-hidden={!onMatch}
+          class={["kept-match", { "warm-hidden": !onMatch }]}
           inert={!onMatch}
           aria-hidden={onMatch ? undefined : 'true'}
           style:display={onMatch ? 'contents' : null}
@@ -862,13 +854,13 @@
         </div>
       {/if}
       {#if keptPlayer != null && keptPlayer.steamId}
-        {@const onPlayer = viewRoute && viewRoute.name === 'player'}
+        {const onPlayer = $derived(viewRoute && viewRoute.name === 'player')}
         <div class="kept-player" style:display={onPlayer ? 'contents' : 'none'}>
           <PlayerProfile steamId={keptPlayer.steamId} query={keptPlayer.query} origin={originHash} {nav} />
         </div>
       {/if}
       {#if keptMap != null && keptMap.mapName}
-        {@const onMap = viewRoute && viewRoute.name === 'map'}
+        {const onMap = $derived(viewRoute && viewRoute.name === 'map')}
         <div class="kept-map" style:display={onMap ? 'contents' : 'none'}>
           <MapView mapName={keptMap.mapName} {nav} />
         </div>
@@ -878,8 +870,8 @@
            hidden once its step comes, and the current route's pane is shown. -->
       {#each WARM_VIEWS as name, i (name)}
         {#if i < warmStep || (viewRoute && viewRoute.name === name)}
-          {@const current = !!viewRoute && viewRoute.name === name}
-          <div class="warm-pane" class:warm-hidden={!current} style:display={current ? 'contents' : null}>
+          {const current = $derived(!!viewRoute && viewRoute.name === name)}
+          <div class={["warm-pane", { "warm-hidden": !current }]} style:display={current ? 'contents' : null}>
             {#if name === 'library'}
               <Library {nav} {openDocs} query={current ? viewRoute.query || {} : {}} />
             {:else if name === 'profiles'}

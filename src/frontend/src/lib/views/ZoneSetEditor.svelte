@@ -1558,7 +1558,7 @@
   {/if}
 
   <div class="bld-grid">
-    <section class="panel bld-list" use:fillHeight>
+    <section class="panel bld-list" {@attach fillHeight}>
       <div class="row-between">
         <h2>{S.zoneEditor.setsHeading}</h2>
         <button class="btn small" onclick={startNew} disabled={!mapOptions.length}
@@ -1577,8 +1577,7 @@
         <span class="bld-filter-host" bind:this={filterAnchor}>
           <button
             type="button"
-            class="btn small bld-filter-btn"
-            class:multi-open={filterOpen}
+            class={["btn small bld-filter-btn", { "multi-open": filterOpen }]}
             bind:this={filterTrigger}
             aria-haspopup="true"
             aria-expanded={filterOpen}
@@ -1628,9 +1627,9 @@
         {:else}
           <ul class="bld-rows zs-rows">
             {#each shownSets as s (s.id)}
-              {@const logo = mapIconURL(s.map, iconManifest)}
+              {const logo = $derived(mapIconURL(s.map, iconManifest))}
               <li>
-                <div class="bld-row" class:active={s.id === loaded?.id}>
+                <div class={["bld-row", { active: s.id === loaded?.id }]}>
                   <button class="bld-row-main" aria-current={s.id === loaded?.id ? 'true' : undefined} onclick={() => openSet(s.id)}>
                     <span class="zs-row-body">
                       {#if logo}<img src={logo} alt={s.map} title={s.map} class="zs-map-logo" />{/if}
@@ -1652,8 +1651,8 @@
       </LoadBox>
     </section>
 
-    <div class="bld-right" use:fillHeight>
-      <section class="panel bld-editor zs-card" class:editor-expanded={editorPanel.on}>
+    <div class="bld-right" {@attach fillHeight}>
+      <section class={["panel bld-editor zs-card", { "editor-expanded": editorPanel.on }]}>
         {#if !loaded}
           <p class="muted">{mapOptions.length ? S.zoneEditor.pickSet : S.zoneEditor.noMaps}</p>
         {:else}
@@ -1709,7 +1708,7 @@
           {#if layerList.length > 1}
             <div class="zs-layers" role="group" aria-label={S.zoneEditor.layerLabel}>
               {#each layerList as l, i (i)}
-                <button class="btn small" class:primary={i === layerIdx} onclick={() => (layerIdx = i)}>{l.name || l.id}</button>
+                <button class={["btn small", { primary: i === layerIdx }]} onclick={() => (layerIdx = i)}>{l.name || l.id}</button>
               {/each}
             </div>
           {/if}
@@ -1718,8 +1717,7 @@
             <div class="zs-stage" bind:this={stage}>
               <canvas
                 bind:this={canvas}
-                class="zs-canvas"
-                class:adding={addMode}
+                class={["zs-canvas", { adding: addMode }]}
                 style={canvasStyle}
                 onclick={onCanvasClick}
                 oncontextmenu={onCanvasContext}
@@ -1748,7 +1746,7 @@
                   <ul class="bld-rows zs-rows zs-zone-scroll">
                     {#each shownZones as { zone: z, i } (i)}
                       <li>
-                        <div class="bld-row" class:active={i === selected}>
+                        <div class={["bld-row", { active: i === selected }]}>
                           <button class="bld-row-main" aria-current={i === selected ? 'true' : undefined} onclick={() => selectZone(i)}>
                             <span class="bld-row-title" title={z.label || z.name}><span class="bld-row-title-text">{z.label || z.name}</span></span>
                             <span class="bld-row-sub"><span class="muted">{fill(S.zoneEditor.cornerCount, { n: z.polygon.length })}</span></span>

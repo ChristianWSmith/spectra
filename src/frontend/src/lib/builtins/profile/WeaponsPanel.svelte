@@ -128,13 +128,13 @@
           <tr>
             <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
             {#each SHOWN as name (name)}
-              {@const p = cellFor(name, w)}
+              {const p = $derived(cellFor(name, w))}
               <MetricTd pres={p} format={fmtPercent} />
             {/each}
             {#each HIT_GROUPS as [group, label] (group)}
-              {@const dim = hitDims.get(w)?.get(group) ?? ''}
-              {@const pres = cellFor(HIT, dim)}
-              {@const pie = valueOrNull(pres)}
+              {const dim = $derived(hitDims.get(w)?.get(group) ?? '')}
+              {const pres = $derived(cellFor(HIT, dim))}
+              {const pie = $derived(valueOrNull(pres))}
               <td class="num">
                 {#if pie != null}
                   <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pie)}">

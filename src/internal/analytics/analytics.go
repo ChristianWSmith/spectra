@@ -93,6 +93,12 @@ type Config struct {
 	// WeaponSpeeds are the weapons' max run speeds (Buy.WeaponSpeeds, weapon_key ->
 	// units/s): the AimFacts counter-strafe judgment reads them. Absent = no threshold.
 	WeaponSpeeds map[string]float64
+	// FreePistolPrices are the free spawn-issued default sidearms' extracted prices
+	// (Buy.FreePistolPrices): the FreePistols derivation's valuation input. Absent = unpriced.
+	FreePistolPrices map[string]int
+	// GameSettings are the extracted CS2 game values (Buy.GameSettings, models.GameSettingKeys):
+	// the LossBonus derivation reads the two loss bonus amounts from them. Absent = unknown.
+	GameSettings map[string]int
 }
 
 // thresholds returns the team equipment thresholds one side's freeze-end
@@ -148,6 +154,8 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		EncounterRule:     encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMaxDistance),
 		UtilityPrices:     buy.UtilityPrices,
 		WeaponSpeeds:      buy.WeaponSpeeds,
+		FreePistolPrices:  buy.FreePistolPrices,
+		GameSettings:      buy.GameSettings,
 	}
 }
 

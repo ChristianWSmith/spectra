@@ -88,8 +88,8 @@ test('the clock and round label helpers match rounds.js and fmt.js', () => {
     assert.equal(copies.roundStartTick(ROUNDS, n), roundStartTick(ROUNDS, n));
     assert.equal(copies.roundEndTick(ROUNDS, n), roundEndTick(ROUNDS, n));
   }
-  assert.deepEqual(copies.separatorFlags(ROUNDS), separatorFlags(ROUNDS), 'separatorFlags');
-  assert.deepEqual(copies.separatorFlags(ROUNDS.slice(0, 13)), separatorFlags(ROUNDS.slice(0, 13)));
+  assert.deepEqual(copies.separatorFlags(ROUNDS, 24), separatorFlags(ROUNDS, 24), 'separatorFlags');
+  assert.deepEqual(copies.separatorFlags(ROUNDS.slice(0, 13), 24), separatorFlags(ROUNDS.slice(0, 13), 24));
   const flagged = Array.from({ length: 30 }, (_, i) => ({ moneyReset: i === 12 || i === 24 }));
   assert.deepEqual(copies.moneyResetIndexes(flagged), moneyResetIndexes(flagged), 'moneyResetIndexes');
 });

@@ -45,7 +45,7 @@
 
 <ul class="mrl" role="list" aria-label={t.renderListLabel}>
   {#each maps as m (m.name)}
-    {@const row = rowOf(m)}
+    {const row = $derived(rowOf(m))}
     <li class="mrl-row mrl-{row.kind}">
       <div class="mrl-line">
         <span class="mrl-name" title={m.name}>{m.name}</span>

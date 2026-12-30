@@ -239,11 +239,11 @@
         <h4 class="field-label lo-cat-head">{g.label}</h4>
         <div class="lo-items" role={g.radio ? 'radiogroup' : undefined} aria-label={g.radio ? g.label : undefined}>
           {#each g.rows as row (row.id)}
-            {@const q = qtyOf(draft, row.id)}
-            {@const cap = maxQty(row)}
-            {@const blocked = pickBlocked(row, draft, byId)}
-            {@const full = g.cat === 'utility' && utilityCount(draft, byId) >= MAX_UTILITY}
-            <div class="lo-item" class:on={q > 0} class:lo-off={!!blocked}>
+            {const q = $derived(qtyOf(draft, row.id))}
+            {const cap = $derived(maxQty(row))}
+            {const blocked = $derived(pickBlocked(row, draft, byId))}
+            {const full = $derived(g.cat === 'utility' && utilityCount(draft, byId) >= MAX_UTILITY)}
+            <div class={["lo-item", { on: q > 0, "lo-off": !!blocked }]}>
               <button
                 type="button"
                 class="lo-pick"

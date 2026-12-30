@@ -44,7 +44,7 @@
     "output": "242f9d8c0e42902d1799da8b2f32f63fe12367f6fcc13963ef05413d01fc0866"
   },
   "FreePistols": {
-    "version": 2,
+    "version": 3,
     "output": "565584b56039f60d72f907e8f8099af0d546564f2b66c9a55eaa8cf4c9e12bb6"
   },
   "GrenadeLinks": {
@@ -60,7 +60,7 @@
     "output": "bab8c3327bd5d6a44bf1b145dac76bbe45d8f05200d556f8176ed231c4d04b52"
   },
   "LossBonus": {
-    "version": 2,
+    "version": 3,
     "output": "0c51ab757b6baf35fa253eebc2c17a7677cff03b22434a10bdd9564d65a1da9e"
   },
   "PlayerRounds": {

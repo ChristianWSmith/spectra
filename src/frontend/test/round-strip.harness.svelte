@@ -9,6 +9,8 @@
   const current = globalThis.__current || 0;
   // The stored teams rows (analysis stream teamRows shape), set by the driver per scenario.
   const teams = globalThis.__teams || [];
+  // The match's regulation length (mp_maxrounds), set by the driver: the golden 24 unless a scenario says otherwise.
+  const maxRounds = globalThis.__maxRounds ?? 24;
 </script>
 
 <RoundStrip
@@ -17,5 +19,6 @@
   teamAbove="Alpha"
   teamBelow="Beta"
   {teams}
+  {maxRounds}
   back=""
 />

@@ -139,8 +139,7 @@
       {/if}
       <div class="econ-toggle" role="group" aria-label={S.economy.curveMetricGroup}>
         <button
-          class="econ-toggle-btn"
-          class:active={metric === 'equip'}
+          class={["econ-toggle-btn", { active: metric === 'equip' }]}
           aria-pressed={metric === 'equip'}
           title={EQUIP_DEF}
           onclick={() => (metric = 'equip')}
@@ -148,8 +147,7 @@
           {S.economy.curveToggleEquip}
         </button>
         <button
-          class="econ-toggle-btn"
-          class:active={metric === 'networth'}
+          class={["econ-toggle-btn", { active: metric === 'networth' }]}
           aria-pressed={metric === 'networth'}
           title={NETWORTH_DEF}
           onclick={() => (metric = 'networth')}
@@ -210,8 +208,8 @@
       </svg>
 
       {#if hoverRow}
-        {@const ctCols = econColumns(hoverRow, 'ct')}
-        {@const tCols = econColumns(hoverRow, 't')}
+        {const ctCols = $derived(econColumns(hoverRow, 'ct'))}
+        {const tCols = $derived(econColumns(hoverRow, 't'))}
         <div class="econ-tooltip" style="left:{hoverPct}%">
           <div class="econ-tip-head">
             <strong>{S.economy.cellRound}{hoverRow.round}</strong>
@@ -221,8 +219,8 @@
             {/if}
           </div>
           <div class="econ-tip-cols" aria-hidden="true">
-            <span class:active={metric === 'equip'}>{S.economy.tipEquip}</span>
-            <span class:active={metric === 'networth'}>{S.economy.curveAriaNetWorth}</span>
+            <span class={{ active: metric === 'equip' }}>{S.economy.tipEquip}</span>
+            <span class={{ active: metric === 'networth' }}>{S.economy.curveAriaNetWorth}</span>
           </div>
           <div class="econ-tip-row">
             <span class={clsCT}>{nameCT}</span>
@@ -240,7 +238,7 @@
 
     <div class="econ-strip" aria-label={S.economy.stripLabel}>
       {#each rows as r, i (r.round)}
-        {@const cut = cutOf(r, i)}
+        {const cut = $derived(cutOf(r, i))}
         <button
           class="econ-strip-cell {cut}"
           title={cellTitle(r)}

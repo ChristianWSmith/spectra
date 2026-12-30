@@ -190,8 +190,7 @@
 <span class="sg {wrapClass}" bind:this={root}>
   <input
     {id}
-    class="input {inputClass}"
-    class:active={!!value.trim()}
+    class={[`input ${inputClass ?? ''}`, { active: !!value.trim() }]}
     type="search"
     placeholder={hint}
     aria-label={ariaLabel || null}
@@ -215,8 +214,7 @@
       {#each matches as item, i (i)}
         <button
           type="button"
-          class="sg-opt"
-          class:active={i === activeIdx}
+          class={["sg-opt", { active: i === activeIdx }]}
           id="{listId}-opt-{i}"
           role="option"
           aria-selected={i === activeIdx}

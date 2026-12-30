@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { completeClosure, copyClosure, fillServiceStub } from './copy-closure.mjs';
+import { completeClosure, copyClosure, fillServiceStub, freshCache } from './copy-closure.mjs';
 // jsdom driver for Replay: a FRESH replay opens with the landmark feed
 // COLLAPSED — its toggle sits on the main column's ONE top line
 // (.replay-topbar, first child of .replay-main: the Close · Minimize ·
@@ -141,7 +141,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'replay');
+const dir = freshCache('replay');
 mkdirSync(join(dir, 'replay'), { recursive: true });
 mkdirSync(join(dir, 'components'), { recursive: true });
 mkdirSync(join(dir, 'views'), { recursive: true });

@@ -1634,9 +1634,10 @@ func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
 	if _, err := st.ApplyExtraction(store.ExtractionWrite{
-		PricesSet: true,
-		Prices:    servicePrices,
-		Sides:     map[string]string{"Glock-18": "t", "USP-S": "ct", "Defuse Kit": "ct"},
+		PricesSet:    true,
+		Prices:       servicePrices,
+		GameSettings: storetest.CompetitiveGameSettings,
+		Sides:        map[string]string{"Glock-18": "t", "USP-S": "ct", "Defuse Kit": "ct"},
 	}); err != nil {
 		t.Fatalf("ApplyExtraction(sides): %v", err)
 	}

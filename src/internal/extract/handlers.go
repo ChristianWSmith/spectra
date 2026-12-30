@@ -62,6 +62,9 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		// round — the owner's knife/warmup discard).
 		pregame := !warmup && !realPeriod(gs)
 		a.doorStarts = append(a.doorStarts, gs.IngameTick())
+		// mp_maxrounds is present at tick 0 in every golden demo, so the switch cadence
+		// is known before the first counted round.
+		a.meta.mpMaxRounds = convarInt(gs.Rules().ConVars(), "mp_maxrounds")
 		a.roundStart(gs.IngameTick(), warmup, pregame, e.TimeLimit, e.Objective)
 	})
 

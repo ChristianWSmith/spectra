@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { completeClosure, copyClosure, flatImports } from './copy-closure.mjs';
+import { completeClosure, copyClosure, flatImports, freshCache } from './copy-closure.mjs';
 // jsdom driver for MatchPicker: open/close, filtering, keyboard nav,
 // selection, click-outside — and section H's render cap (a 250-match
 // library renders the first 200 rows plus the "type more to narrow" hint;
@@ -74,7 +74,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'match-picker');
+const dir = freshCache('match-picker');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({

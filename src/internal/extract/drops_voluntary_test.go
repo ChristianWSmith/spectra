@@ -23,6 +23,8 @@ func TestSideSwitchRoundStartClearsGunBaseline(t *testing.T) {
 	after := []models.InventoryItem{{Name: "USP-S", Mag: 12}}
 
 	a := newAgg()
+	golden := 24 // the demo's mp_maxrounds: the half switch is at 12
+	a.meta.mpMaxRounds = &golden
 	for i := 0; i < 11; i++ {
 		a.roundStart(1000*(i+1), false, false, 0, "")
 	}

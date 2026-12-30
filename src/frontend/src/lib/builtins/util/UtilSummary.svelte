@@ -103,7 +103,7 @@
         </tr>
         <tr>
           {#each flatPlayers as p (p.steam)}
-            {@const cls = teamClass(p.side)}
+            {const cls = $derived(teamClass(p.side))}
             <th class="name-cell {cls}" scope="col">
               {#if isSteam(p.steam)}
                 <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
@@ -120,7 +120,7 @@
             <th colspan={flatPlayers.length + 1} scope="colgroup">{g.label}</th>
           </tr>
           {#each g.cols as c (c.metric)}
-            {@const u = byMetric.get(c.metric)}
+            {const u = $derived(byMetric.get(c.metric))}
             <tr>
               <th scope="row" class="metric-label" title={metricTitle(byMetric.get(c.metric), c.metric)}>{c.label}</th>
               {#each flatPlayers as p (p.steam)}

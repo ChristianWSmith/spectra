@@ -12,7 +12,7 @@ import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { compile } from 'svelte/compiler';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -61,7 +61,7 @@ process.on('unhandledRejection', (e) => {
 });
 dom.virtualConsole?.on?.('jsdomError', (e) => escaped.push('jsdom: ' + e.message));
 
-const dir = join('.dom-cache', 'component-frame');
+const dir = freshCache('component-frame');
 mkdirSync(dir, { recursive: true });
 // The frame and everything it reaches are copied by closure (test/copy-closure.mjs), so a new
 // import in the app is copied with no edit here. Three modules stay stubs: the compile client is

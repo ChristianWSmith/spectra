@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for Utility: the damage bars' design-language channels
@@ -110,7 +111,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as econ-util-panels.dom.mjs): the ComponentFrame mount ---------
-const cacheDir = join('.dom-cache', 'utility');
+const cacheDir = freshCache('utility');
 mkdirSync(cacheDir, { recursive: true });
 const panelStub = join(cacheDir, 'panels-stub.js');
 writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n');

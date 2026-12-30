@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver: mount the PayloadTree harness and assert the rendering
 // contract (flat render, lazy branches, toggling, filtering, errors,
@@ -75,7 +76,7 @@ process.on('unhandledRejection', (e) => {
 // Bundle PayloadTree (component + its pure helper module) into one JS file.
 // The output must live under frontend/ so Node resolves `svelte` from its
 // node_modules.
-const dir = join('.dom-cache', 'payload-tree');
+const dir = freshCache('payload-tree');
 mkdirSync(dir, { recursive: true });
 const treeSrc = readFileSync('src/lib/components/PayloadTree.svelte', 'utf8')
   .replace(

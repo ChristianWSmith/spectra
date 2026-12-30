@@ -65,8 +65,9 @@ export function econValue(r, key, metric) {
 }
 
 // lossPips — THE loss-bonus pip count for one side's stored loss LEVEL (round_loss_bonus.loss_count:
-// the side's team loss count before the round, analytics.LossBonus). The bonus is LOSS_BONUS_BASE +
-// LOSS_BONUS_STEP x level, so the level is the rung: level 0 is $1400 (one pip) and each loss adds one,
+// the side's team loss count before the round, analytics.LossBonus). The bonus is the extracted base
+// (cash_team_loser_bonus) + the extracted step (cash_team_loser_bonus_consecutive_rounds) x level, so the
+// level is the rung: level 0 is the base, $1400 in the game (one pip) and each loss adds one,
 // up to the five pips. The Economy table's Loss cells render it as a five-slot stack; never re-derived
 // from the amount at a call site. A missing level (null, undefined, '' or unparseable) is null: not
 // stored, rendered as a dash, never a guessed 0. A stored level below 0 reads zero pips (the floor).

@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 // jsdom driver for RoundStrip: every stored row renders (no visibility filter, no pref reads),
 // each cell is labelled with its round number, and the side-parity arrows follow the full
 // round list.
@@ -63,7 +63,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'round-strip');
+const dir = freshCache('round-strip');
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {
@@ -134,6 +134,7 @@ async function showStrip(rounds, opts = {}) {
   if (inst) unmount(inst);
   globalThis.__rounds = rounds;
   globalThis.__current = opts.current || 0;
+  globalThis.__maxRounds = opts.maxRounds === undefined ? 24 : opts.maxRounds;
   globalThis.__teams = teamRowsFor(rounds, opts.sideSwitches ?? 1);
   inst = mount(mod.default, { target });
   await sleep();

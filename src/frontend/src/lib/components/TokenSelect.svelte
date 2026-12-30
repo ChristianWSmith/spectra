@@ -192,8 +192,7 @@
       {#each matches as item, i (i)}
         <button
           type="button"
-          class="tk-opt"
-          class:active={i === activeIdx}
+          class={["tk-opt", { active: i === activeIdx }]}
           id="{listId}-opt-{i}"
           role="option"
           aria-selected={picked.has(item.id)}

@@ -220,7 +220,7 @@
           <ul class="maps-grid">
             {#each shown(list) as m (m.name)}
               <li>
-                <label class:off={!m.offered}>
+                <label class={{ off: !m.offered }}>
                   <input
                     type="checkbox"
                     checked={m.selected}

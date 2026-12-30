@@ -158,7 +158,7 @@
 </script>
 <svelte:window onkeydown={onWrapKey} />
 
-<div class="source-wrap" class:expanded class:fill>
+<div class={["source-wrap", { expanded, fill }]}>
   {#if expandable}
     <button
       type="button"

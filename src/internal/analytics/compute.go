@@ -362,20 +362,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The CS2 loss-bonus level per side (round_loss_bonus) and the held free
 	// spawn-issued pistol value per side (round_free_pistols): both derived
 	// here from the stored facts, never at ingest or read time.
-	// The loss bonus starts each half at the match's mp_starting_losses. An
-	// unknown value gets no rows: the bonus is unknown for that match, never
-	// assumed from a default.
-	lossRules := LossBonusThresholdRules()
-	lossEco := eco
-	if m.MpStartingLosses != nil {
-		lossRules.Start = *m.MpStartingLosses
-	} else {
-		lossEco = nil
-	}
-	if err := stamp(env, "LossBonus", LossBonus(lossEco, rounds, sides, lossRules), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
+	// The loss bonus starts each half at the match's mp_starting_losses and runs under the extracted
+	// amounts. Any unknown value stores no rows: the bonus is unknown for that match, never assumed.
+	if err := stamp(env, "LossBonus", lossBonusFor(cfg, m.MpStartingLosses, eco, rounds, sides), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
 		return err
 	}
-	if err := stamp(env, "FreePistols", FreePistols(gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
+	if err := stamp(env, "FreePistols", freePistolsFor(cfg, gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
 		return err
 	}
 	if err := stamp(env, "KillCredit", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {

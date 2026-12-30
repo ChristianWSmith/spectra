@@ -14,7 +14,11 @@
 // `skip` maps a src/lib-relative path (e.g. 'services.js') to text the driver writes
 // itself (a scripted stub). A skipped module is not walked further. Anything outside
 // src/lib (bindings, node modules) is left to the driver's own resolve hooks.
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+//
+// The cache is per run: every driver calls freshCache(name) first, which empties its own
+// folder under .dom-cache. copyClosure therefore always writes the current src/lib copy; a
+// module left by an earlier run (possibly from older source) is never reused.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { compile, compileModule } from 'svelte/compiler';
 import { aliasHelpers } from './helpers-alias.mjs';
@@ -61,8 +65,20 @@ export function flatImports(text) {
   return text.replace(/(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])\.\.\/(?!\.\.\/)/g, '$1$2./');
 }
 
-// `present(rel)` (optional) marks a module the driver already wrote into dir: it is left
-// as the driver wrote it and not walked (completeClosure walks every written file itself).
+// freshCache empties and recreates one driver's folder under .dom-cache (relative to frontend/,
+// the cwd every driver runs from) and returns it. Only that folder is removed: other drivers
+// may run at the same time, and nothing outside .dom-cache is touched.
+export function freshCache(name) {
+  if (!/^[\w-]+$/.test(name)) throw new Error(`freshCache: bad cache name ${JSON.stringify(name)}`);
+  const dir = join('.dom-cache', name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+// `present(rel)` (optional) marks a module the driver already wrote into dir during this run
+// (freshCache has emptied dir, so nothing else can be there): it is left as the driver wrote
+// it and not walked (completeClosure walks every written file itself).
 export function copyClosure({ dir, entries, skip = new Map(), present = () => false }) {
   const seen = new Set();
   const queue = [...entries];

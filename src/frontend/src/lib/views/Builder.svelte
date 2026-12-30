@@ -1056,7 +1056,7 @@
 {/snippet}
 
 {#snippet metricRow(m)}
-  <div class="bld-row" class:active={form.id === m.id} data-metric-name={m.name}>
+  <div class={["bld-row", { active: form.id === m.id }]} data-metric-name={m.name}>
     <!-- Every stored row loads into the editor: a user row edits, a
          plugin row forks, a BUILT-IN loads read-only (Save disabled —
          owner wave, so the user can read how it is written). The switch
@@ -1116,7 +1116,7 @@
   {/if}
 
   <div class="bld-grid">
-    <section class="panel bld-list" use:fillHeight>
+    <section class="panel bld-list" {@attach fillHeight}>
       <div class="row-between">
         <h2>{S.builder.metricsHeading}</h2>
         <div class="toolbar">
@@ -1154,8 +1154,7 @@
       />
         <span class="bld-filter-host" bind:this={filterAnchor}>
           <button
-            class="btn small bld-filter-btn"
-            class:multi-open={filterOpen}
+            class={["btn small bld-filter-btn", { "multi-open": filterOpen }]}
             bind:this={filterTrigger}
             aria-haspopup="true"
             aria-expanded={filterOpen}
@@ -1308,8 +1307,8 @@
       </LoadBox>
     </section>
 
-    <div class="bld-right" use:fillHeight>
-      <section class="panel bld-editor" class:editor-expanded={editorPanel.on}>
+    <div class="bld-right" {@attach fillHeight}>
+      <section class={["panel bld-editor", { "editor-expanded": editorPanel.on }]}>
         <div class="row-between">
           <h2>{form.id ? S.builder.editMetric : S.builder.newMetric}</h2>
           <!-- The header's right slot holds the compact state chip FIRST
@@ -1638,8 +1637,7 @@
           {#snippet tbody()}
             {#each sortedPreviewRows as r, i (i)}
               <tr
-                class:bld-missing={r.value == null}
-                class:bld-egroup={!r.group}
+                class={{ "bld-missing": r.value == null, "bld-egroup": !r.group }}
                 title={r.value == null ? S.builder.noDataBehind : ''}
               >
                 <td class="mono">{r.group || '—'}</td>

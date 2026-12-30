@@ -287,7 +287,7 @@
     open = toggleExpanded(open, round);
   }
 
-  const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
+  const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round })), src.maxRounds));
 
   function winnerName(r) {
     return roundWinnerName(rounds, r.round, names);
@@ -371,7 +371,7 @@
      (kit, Zeus, grenades) on the second. An empty line is not drawn, so a player with
      nothing on one line leaves no gap. Declared before the gear table renders it. -->
 {#snippet loadoutLines(items, side, tint)}
-  {@const ln = gearLoadoutLines(items, side)}
+  {const ln = $derived(gearLoadoutLines(items, side))}
   <span class="gear-list">
     {#if ln.top.length}
       <span class="gear-line">
@@ -395,11 +395,11 @@
      roster the side that team held that round, sorted by equipment value and paired
      positionally) with the totals row of the shown rows. Declared before the table renders it. -->
 {#snippet gearBlock(r)}
-  {@const g = gear[r.round]}
-  {@const lSide = sideOf(r, 'ct')}
-  {@const rSide = sideOf(r, 't')}
-  {@const L = g && g.state === 'value' ? teamGear(g.value, lSide) : null}
-  {@const R = g && g.state === 'value' ? teamGear(g.value, rSide) : null}
+  {const g = $derived(gear[r.round])}
+  {const lSide = $derived(sideOf(r, 'ct'))}
+  {const rSide = $derived(sideOf(r, 't'))}
+  {const L = $derived(g && g.state === 'value' ? teamGear(g.value, lSide) : null)}
+  {const R = $derived(g && g.state === 'value' ? teamGear(g.value, rSide) : null)}
   <table class="data-table econ-gear">
     <caption class="sr-only">{S.economy.gearCaption}</caption>
     <colgroup>
@@ -480,15 +480,14 @@
       {/snippet}
       {#snippet tbody()}
         {#each rows as r, ri (r.round)}
-          {@const ctc = classChip('ct', r)}
-          {@const tc = classChip('t', r)}
-          {@const dCT = deathCell(r.round, sideOf(r, 'ct'))}
-          {@const dT = deathCell(r.round, sideOf(r, 't'))}
-          {@const lCT = lossOf('ct', r)}
-          {@const lT = lossOf('t', r)}
+          {const ctc = $derived(classChip('ct', r))}
+          {const tc = $derived(classChip('t', r))}
+          {const dCT = $derived(deathCell(r.round, sideOf(r, 'ct')))}
+          {const dT = $derived(deathCell(r.round, sideOf(r, 't')))}
+          {const lCT = $derived(lossOf('ct', r))}
+          {const lT = $derived(lossOf('t', r))}
           <tr
-            class="clickable"
-            class:split-before={ri > 0 && sepFlags[ri - 1]}
+            class={["clickable", { "split-before": ri > 0 && sepFlags[ri - 1] }]}
             tabindex="0"
             aria-expanded={open.includes(r.round)}
             {...openRow(() => toggleGear(r.round), { ignore: CONTROL_SELECTOR, enterOnly: true })}

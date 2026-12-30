@@ -19,6 +19,9 @@ type Database struct {
 	Weapons []WeaponRow       `json:"weapons"`
 	Prices  map[string]int    `json:"prices"`
 	Sides   map[string]string `json:"sides"`
+	// GameSettings are the extracted game values (game_settings), keyed by name (models.GameSettingKeys).
+	// A value the install did not give is absent, so an archive may lack any of them.
+	GameSettings map[string]int `json:"gameSettings"`
 }
 
 // PackRow is one map's pack record: its map_packs row and its extracted zones.
@@ -98,6 +101,15 @@ func (d Database) validate(maps []string) error {
 	}
 	if len(d.Prices) == 0 {
 		return errors.New("the equipment prices are missing")
+	}
+	known := make(map[string]bool, len(models.GameSettingKeys))
+	for _, name := range models.GameSettingKeys {
+		known[name] = true
+	}
+	for name, v := range d.GameSettings {
+		if !known[name] || v < 0 {
+			return fmt.Errorf("game setting %q (%d) is not valid", name, v)
+		}
 	}
 	for k, v := range d.Prices {
 		if k == "" || v < 0 {

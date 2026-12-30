@@ -134,7 +134,8 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	for k, v := range res.Prices {
 		same[k] = v
 	}
-	if err := deliver(mappack.WeaponData{Stats: res.Stats, Prices: same}); err != nil {
+	// The read is the whole set (prices and game settings), as the extraction always delivers it.
+	if err := deliver(mappack.WeaponData{Stats: res.Stats, Prices: same, GameSettings: res.GameSettings}); err != nil {
 		t.Fatalf("identical delivery: %v", err)
 	}
 	current, err := as.GetAnalysisConfig()

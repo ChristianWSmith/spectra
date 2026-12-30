@@ -59,17 +59,19 @@ import (
 	"fmt"
 	"math"
 	"sort"
+
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // Grid model constants. The grid is 32³ cells of CellU world units,
 // centred on the detonation: cell c's centre sits at
 // det + (c − Center)·CellU per axis (pinned on all 127 golden smokes).
 const (
-	Dim        = 32    // cells per axis
-	CellU      = 20.0  // world units per cell edge
-	Center     = 15.5  // grid coordinate of the detonation centre
-	RadiusU    = 144.0 // horizontal growth bound (the replay's SMOKE_RADIUS)
-	FrameTicks = 7     // the networked m_nVoxelUpdate heartbeat
+	Dim        = 32                     // cells per axis
+	CellU      = 20.0                   // world units per cell edge
+	Center     = 15.5                   // grid coordinate of the detonation centre
+	RadiusU    = thresholds.SmokeRadius // horizontal growth bound (the replay's SMOKE_RADIUS)
+	FrameTicks = 7                      // the networked m_nVoxelUpdate heartbeat
 
 	// CarveTicks / CarveRadiusU — the ratified HE carve (owner, 2026-12-06):
 	// a blast clears cells within CarveRadiusU for CarveTicks ticks

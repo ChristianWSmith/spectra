@@ -14,7 +14,7 @@ import { JSDOM } from 'jsdom';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 
 // svelte's package exports pick the SERVER build without the `browser` condition, so the driver
 // adds it for every svelte specifier before anything imports one (as stat-card.dom.mjs does).
@@ -69,7 +69,7 @@ process.on('unhandledRejection', (e) => {
 
 // ThrowChips and UtilLogRow (and their closure: strings, fmt, throwfacts, the pins store) are
 // copied into the cache and compiled; services.js is the stub copyClosure writes.
-const dir = join('.dom-cache', 'utility-chips');
+const dir = freshCache('utility-chips');
 mkdirSync(dir, { recursive: true });
 copyClosure({
   dir,

@@ -41,7 +41,7 @@
 <div class="prof-economy">
   <CardPile cls="prof-cards" label={S.profilePanels.economyHeading}>
     {#each CLASSES as cls (cls.key)}
-      {@const win = cellFor(WIN, cls.key)}
+      {const win = $derived(cellFor(WIN, cls.key))}
       <StatCard label={cls.label} labelTitle={defs.get(WIN)?.doc} title={defs.get(WIN)?.doc}>
         {#snippet valueSlot()}
           <RateRing pres={win} prefix={S.profilePanels.thEconWinRate} />
@@ -56,7 +56,7 @@
   </CardPile>
   <CardPile cls="prof-role-cards" label={S.profilePanels.economyRoleHeading}>
     {#each ROLES as role (role.key)}
-      {@const win = cellFor(ROLE_WIN, role.key)}
+      {const win = $derived(cellFor(ROLE_WIN, role.key))}
       <StatCard label={role.label} labelTitle={defs.get(ROLE_WIN)?.doc} title={defs.get(ROLE_WIN)?.doc}>
         {#snippet valueSlot()}
           <RateRing pres={win} prefix={S.profilePanels.thEconWinRate} />

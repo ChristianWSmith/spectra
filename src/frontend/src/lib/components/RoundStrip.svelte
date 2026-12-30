@@ -30,6 +30,8 @@ import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
 let {
   rounds = [],
+  // The match's regulation length (mp_maxrounds); null = unknown, so no separator is drawn.
+  maxRounds = null,
   current = 0,
   teamAbove = '',
   teamBelow = '',
@@ -60,7 +62,7 @@ const cells = $derived.by(() => {
   // Separator gating over this rendered list — the ONE rule lives in
   // ../rounds.js separatorFlags (trailing suppression drops the marker
   // after the last round).
-  const flags = separatorFlags(rounds);
+  const flags = separatorFlags(rounds, maxRounds);
   const byRound = new Map();
   for (const t of teams || []) if (t && Number.isFinite(t.round)) byRound.set(t.round, t);
   return rounds.map((r, i) => {
@@ -92,10 +94,7 @@ const cells = $derived.by(() => {
   <div class="round-strip" aria-label={S.common.roundStripLabel} title={S.common.roundCutKey}>
     {#each cells as { r, after, winnerTeam, label, kind, cut } (r.number)}
       <button
-        class="round-cell {cut}"
-        class:current={current === r.number}
-        class:point-up={winnerTeam === 'a'}
-        class:point-down={winnerTeam === 'b'}
+        class={[`round-cell ${cut ?? ''}`, { current: current === r.number, "point-up": winnerTeam === 'a', "point-down": winnerTeam === 'b' }]}
         title={`${kind} — ${r.winner ? r.winner.toUpperCase() : DASH}${r.reason ? ' · ' + r.reason : ''}`}
         aria-label={kind}
         aria-current={current === r.number ? 'true' : undefined}

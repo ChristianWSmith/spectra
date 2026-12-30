@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for the Match tab set. The tab set mounts through the real
@@ -67,7 +68,7 @@ process.on('unhandledRejection', (e) => {
 // --- bundling (as match-rounds.dom.mjs) -----------------------------------------
 // Static and dynamic relative imports both go to one bundled instance per file,
 // so the registry's helper imports and this driver share state (viewstate).
-const cacheDir = join('.dom-cache', 'match-tabs');
+const cacheDir = freshCache('match-tabs');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;

@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 import { subscribeCompiles } from '../src/lib/componentruntime/compileclient.js';
 // jsdom driver for the component context and the nested mount
@@ -75,7 +76,7 @@ process.on('unhandledRejection', (e) => {
 // Every .svelte the harness reaches is compiled into the cache dir (the frame
 // and the child frame import each other, which the bundler allows: a bundle
 // is named before its imports are compiled); every .js stays where it is.
-const cacheDir = join('.dom-cache', 'component-context');
+const cacheDir = freshCache('component-context');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;

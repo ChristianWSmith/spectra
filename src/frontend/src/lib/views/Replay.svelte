@@ -27,6 +27,7 @@
     onAnalysisDone,
     onSpatialPrefChanged,
     exportWindowIO,
+    getGameSettings,
   } from '../services.js';
   import { whenCurrent } from '../current.js';
   import { SPEEDS } from '../replay/engine.js';
@@ -210,6 +211,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // count, both read once in load() alongside the rounds rows.
   let teamNames = $state(null);
   let sideSwitches = $state(0);
+  // The match's regulation length (mp_maxrounds, meta.json); null draws no round separators.
+  let mpMaxRounds = $state(null);
   // The per-round player sides (meta.roundSides: round_player_sides) and the analysis
   // stream's teams rows (analysisstream.js teamRows; [] while pending).
   let roundSides = $state([]);
@@ -523,6 +526,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // null = no reporter. teardown() stops it with reason 'close'.
   let probeStop = null;
   let renderer = null;
+  // The extracted HE blast reach in world units (getGameSettings); null while unknown.
+  let heBlastReachU = null;
   let input = null;
   let ro = null;
   let offChange = null;
@@ -2376,6 +2381,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   onMount(() => {
     load();
+    // The extracted HE blast reach (game_settings): the HE circle needs it, and draws none until it is known.
+    getGameSettings()
+      .then((settings) => {
+        heBlastReachU = settings?.['weapon_hegrenade.m_flRange'] ?? null;
+        scene?.setHeBlastReach(heBlastReachU);
+      })
+      .catch((err) => console.warn('[replay] HE blast reach unavailable; no HE circle:', err));
     if (probeWanted()) {
       // Dev probe route (probesink.go); a literal so the boundary test can read it.
       fetch('/api/probe/export')
@@ -3088,6 +3100,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           noSidecar = !m || !m.hasSidecar;
           matchMap = (m && m.map) || '';
           sideSwitches = (m && m.sideSwitches) || 0;
+          mpMaxRounds = (m && m.mpMaxRounds) || null;
           roundSides = (m && m.roundSides) || [];
           teamNames = (m && m.teamNames) || null;
           maybeStart();
@@ -3441,6 +3454,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // in the order the renderer has always been fed. The overlay push is the
     // current-state push (the popover may have flipped an element before the
     // engine rebuilt), except over the collapsed dock, where active is false.
+    scene.setHeBlastReach(heBlastReachU);
     const started = scene.start(composeRendererInputs(rendererView(), {}));
     renderer = started.renderer;
     const sessionBullets = started.bullets;
@@ -4291,7 +4305,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   ];
 </script>
 
-<div class="view replay-view" class:theater data-no-animate>
+<div class={["view replay-view", { theater }]} data-no-animate>
   <!-- Main column — the FIRST child of the view (the landmark rail
        joins as its sibling when expanded, so both columns' headers
        share the same top line). Its first line is the top bar: the
@@ -4313,7 +4327,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
        plus the {#if !eventsOpen} gate: when the rail is open its
        aside header owns the toggle instead, at the same height as this
        bar. -->
-  <div class="replay-main" class:exp-nodomfx={EXP_NODOMFX}>
+  <div class={["replay-main", { "exp-nodomfx": EXP_NODOMFX }]}>
     <!-- {#if !theater && active} — theater mode hides the WHOLE top line
          (the jsdom harness loads no CSS, so display:none would keep these
          focusable: the gate is structural). The cluster, ribbon and the
@@ -4358,6 +4372,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                navigation applies). -->
           <RoundStrip
             {rounds}
+            maxRounds={mpMaxRounds}
             current={roundAtPlayhead ? roundAtPlayhead.number : 0}
             teamAbove={teamNames ? teamNames.ct : ''}
             teamBelow={teamNames ? teamNames.t : ''}
@@ -4538,7 +4553,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                     <span class="rp-ctrl-text">{S.fill(S.replay.followingRow, { name: row.name })}</span>
                   </div>
                 {:else}
-                  <div class="rp-ctrl-row" class:rp-ctrl-warn={row.kind === 'note'}>{row.text}</div>
+                  <div class={["rp-ctrl-row", { "rp-ctrl-warn": row.kind === 'note' }]}>{row.text}</div>
                 {/if}
               {/each}
             </div>
@@ -4675,8 +4690,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               <div class="rp-pop rp-speed-pop" role="group" aria-label={S.replay.speedAria}>
                 {#each SPEEDS as s (s)}
                   <button
-                    class="btn small"
-                    class:primary={uiSpeed === s}
+                    class={["btn small", { primary: uiSpeed === s }]}
                     value={s}
                     onclick={(e) => {
                       onSpeed(e);
@@ -4697,9 +4711,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
                rounds pushed in startEngine), so paused scrubbing/stepping
                still inspects a freeze freely. -->
           <button
-            class="btn"
+            class={["btn", { on: uiSkipFreeze }]}
             id="rp-skip-freeze"
-            class:on={uiSkipFreeze}
             aria-pressed={uiSkipFreeze}
             aria-label={S.replay.skipFreezeAria}
             title={S.replay.skipFreezeTitle}
@@ -4716,8 +4729,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                onLoopTime parses them back (fmt.js parseClock). -->
           <span class="rp-loop rp-pop-host" bind:this={loopAnchor}>
             <button
-              class="btn"
-              class:on={uiLoopOn}
+              class={["btn", { on: uiLoopOn }]}
               aria-pressed={uiLoopOn}
               aria-expanded={loopOpen}
               aria-label={S.replay.loopRangeAria}
@@ -4747,8 +4759,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                   onchange={(e) => onLoopTime('to', e)}
                 />
                 <button
-                  class="btn small"
-                  class:on={uiLoopOn}
+                  class={["btn small", { on: uiLoopOn }]}
                   title={S.replay.toggleLoopTitle}
                   onclick={toggleLoop}>{S.replay.loopBtnLabel}</button
                 >
@@ -4797,8 +4808,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               <div class="rp-pop rp-cam-pop" role="group" aria-label={S.replay.cameraModeAria}>
                 {#each CAM_MODES as m (m.value)}
                   <button
-                    class="btn small"
-                    class:primary={camMode === m.value}
+                    class={["btn small", { primary: camMode === m.value }]}
                     value={m.value}
                     onclick={(e) => {
                       onCamMode(e);
@@ -4849,8 +4859,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                          `hidden`; the OPEN path filters exactly as before. -->
                     {#if !followOpen || playerConnected(i, uiTick)}
                       <button
-                        class="btn small"
-                        class:primary={uiFollow === i}
+                        class={["btn small", { primary: uiFollow === i }]}
                         value={i}
                         onclick={(e) => {
                           onFollowPlayer(e);
@@ -4875,9 +4884,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
                reuse .rp-drop-item. -->
           <span class="rp-pop-host" bind:this={uiAnchor}>
             <button
-              class="btn"
+              class={["btn", { warn: uiAllOff }]}
               id="rp-ui"
-              class:warn={uiAllOff}
               aria-expanded={uiOpen}
               aria-haspopup="true"
               aria-label={S.replay.uiOverlaysAria}
@@ -4947,8 +4955,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                same either way. -->
           <span class="rp-pop-host rp-vol" bind:this={volAnchor}>
             <button
-              class="btn"
-              class:warn={audioAllMuted}
+              class={["btn", { warn: audioAllMuted }]}
               aria-expanded={volOpen}
               aria-label={S.replay.volumeAria}
               title={S.replay.volumeTitle}
@@ -5203,8 +5210,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
            export is not a filter and stays in this row. -->
       <div class="lm-toolbar" role="group" aria-label={S.replay.feedControlsAria}>
         <button
-          class="btn small"
-          class:primary={filtersOpen}
+          class={["btn small", { primary: filtersOpen }]}
           aria-expanded={filtersOpen}
           onclick={() => (filtersOpen = !filtersOpen)}
           title={S.replay.filtersToggleTitle}

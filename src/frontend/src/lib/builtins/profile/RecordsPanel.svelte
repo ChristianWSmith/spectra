@@ -74,9 +74,9 @@
 
 <CardPile cls="prof-records">
   {#each RECORDS as name (name)}
-    {@const def = defs.get(name)}
-    {@const mid = matchOf(name)}
-    {@const failed = mid != null && matchRows.get(mid) === MATCH_FAILED}
+    {const def = $derived(defs.get(name))}
+    {const mid = $derived(matchOf(name))}
+    {const failed = $derived(mid != null && matchRows.get(mid) === MATCH_FAILED)}
     <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
       {#snippet valueSlot()}
         {#if def?.format === 'percent'}
@@ -89,7 +89,7 @@
         {#if mid != null && !matchRows.has(mid)}
           <PendingDot />
         {:else if mid != null}
-          {@const m = failed ? null : matchRows.get(mid)}
+          {const m = $derived(failed ? null : matchRows.get(mid))}
           <!-- The three identifying lines of the match standard: the score line
                (which opens the match), the map's own page link, the import date. -->
           <span class="prof-record-lines">

@@ -67,7 +67,7 @@
 
     <CardPile cls="map-side-cards" label={S.maps.overviewRoundWins}>
       {#each SIDES as side (side)}
-        {@const row = rowOf('map_round_win_pct', side)}
+        {const row = $derived(rowOf('map_round_win_pct', side))}
         <StatCard label={sideName(side)} labelTitle={S.maps.overviewRoundWins} title={titleOf('map_round_win_pct') || undefined} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
           {#snippet valueSlot()}
             <RateRing pres={presOf('map_round_win_pct', side)} prefix={S.maps.colWinPct} {side} />
@@ -90,7 +90,7 @@
 
     <CardPile cls="map-bomb-cards" label={S.maps.overviewBombs}>
       {#each BOMBS as b (b.label)}
-        {@const row = rowOf(b.name, b.site)}
+        {const row = $derived(rowOf(b.name, b.site))}
         <StatCard label={b.label} title={titleOf(b.name) || undefined} sub={loaded ? (b.name === PLANT ? nOf(row, 'n', S.maps.samplePlant, S.maps.samplePlants) : nOf(row, 'rounds', S.maps.samplePlanted, S.maps.samplePlanted)) : ''}>
           {#snippet valueSlot()}
             <RateRing pres={presOf(b.name, b.site)} prefix={S.maps.colShare} />

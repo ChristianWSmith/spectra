@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 // jsdom driver for the Settings view — the surfaces this view still
 // owns after the Analysis rules panel moved out of it (that panel and
 // its save flow are pinned by test/analysis-primitives.dom.mjs), plus
@@ -352,7 +352,7 @@ bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;
 bindings.handlers.RecomputeAll = () => ({ submitted: 3, skipped: 1, total: 4 });
 
 // --- Compile Settings + its components ---------------------------------
-const dir = join('.dom-cache', 'settings');
+const dir = freshCache('settings');
 // The modules the view reaches are copied by closure (test/copy-closure.mjs); the rewrites below
 // name the copies beside this bundle.
 copyClosure({

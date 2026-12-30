@@ -78,7 +78,7 @@
       </thead>
       <tbody>
         {#each opponents as sid (sid)}
-          {@const d = diffOf(sid)}
+          {const d = $derived(diffOf(sid))}
           <tr>
             <td title={sid}>{#if nameOf(sid)}{nameOf(sid)}{:else}<Slot read={players.nameRead} />{/if}</td>
             <MetricTd pres={cellFor(KD, sid)} format={cellFormat(defs, KD)} />

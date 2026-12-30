@@ -1258,22 +1258,22 @@
                key is the job's, so the same node carries it from the job-only row (no match row yet)
                into its match row; cells fill in as the match lands and the layout never changes. -->
           {#each libRows as row (row.key)}
-            {@const m = row.match}
-            {@const live = row.job ? jobView(row.job) : null}
-            {@const activeJob = !row.starting && live && (live.status === 'queued' || live.status === 'running') ? live : null}
-            {@const neverExt = m ? neverExtracted(m.extractedAt) : true}
-            {@const rowPath = (m && m.path) || (live && live.path) || ''}
-            {@const matchNames = m ? matchupTeams(m) : null}
-            {@const mapIcon = m ? mapIconURL(m.map, iconManifest) : null}
+            {const m = $derived(row.match)}
+            {const live = $derived(row.job ? jobView(row.job) : null)}
+            {const activeJob = $derived(!row.starting && live && (live.status === 'queued' || live.status === 'running') ? live : null)}
+            {const neverExt = $derived(m ? neverExtracted(m.extractedAt) : true)}
+            {const rowPath = $derived((m && m.path) || (live && live.path) || '')}
+            {const matchNames = $derived(m ? matchupTeams(m) : null)}
+            {const mapIcon = $derived(m ? mapIconURL(m.map, iconManifest) : null)}
             <!-- The Matchup cell's names and both score cells share ONE colour rule: every colour on
                  this row is the side's own team colour through teamClass (team-a or team-b; A/B is set
                  by the side the team finished on). Sides switch at halftime, so this never flips
                  mid-match. -->
-            {@const winnerSide = m ? m.winnerTeam || '' : ''}
-            {@const loserSide = winnerSide ? (winnerSide === 'ct' ? 't' : 'ct') : ''}
+            {const winnerSide = $derived(m ? m.winnerTeam || '' : '')}
+            {const loserSide = $derived(winnerSide ? (winnerSide === 'ct' ? 't' : 'ct') : '')}
             <tr
               data-pending-import={m ? null : ''}
-              class:clickable={!!m && isViewable(m)}
+              class={{ clickable: !!m && isViewable(m) }}
               onclick={m ? () => openMatch(m) : undefined}
               onkeydown={m ? (e) => e.key === 'Enter' && e.target === e.currentTarget && openMatch(m) : undefined}
               onmouseenter={m ? () => { if (isViewable(m)) warmMatchHeader(m.id); } : undefined}

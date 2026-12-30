@@ -35,7 +35,7 @@
 
 {#each chips as c (c.aspect)}
   {#if c.aspect === 'direction' && dirGlyph(c.value)}
-    {@const g = dirGlyph(c.value)}
+    {const g = $derived(dirGlyph(c.value))}
     <span class="chip util-dir" title={DIR_TEXT[c.value]} aria-label={DIR_TEXT[c.value]}>
       <span class="codicon codicon-{g.icon}" style:transform={g.transform} aria-hidden="true"></span>
     </span>
