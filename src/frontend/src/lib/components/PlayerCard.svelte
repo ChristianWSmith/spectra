@@ -590,8 +590,7 @@
      by the owner's follow-up ruling, 2026-11-12): a stronger dim (0.55,
      paint-only — clearly distinct from a live card at a glance) and the
      DEAD chip in the head (markup). The gray border
-     tint (var(--muted)) that used to be the third signal was REMOVED by
-     the owner's ruling (2026-11-12): a dead card's border now falls
+     tint (var(--muted)) is not used: by the owner's ruling (2026-11-12) a dead card's border falls
      back to the card default (var(--border)), so under the cursor it
      lifts exactly like a live one. Border-color NEVER outline and never
      a second box-shadow: the .pc-color ring stays the card's ONLY ring
@@ -844,8 +843,7 @@
 
   /* 9ch reserves the widest real pair ("150 / 200") so a magazine drop
      never reflows the row; margin-left:auto pins the pair to the row's
-     right edge (the weapon name that used to absorb the slack is gone —
-     the icon + tooltip carry the weapon now). The readout is the row's
+     right edge (the icon + tooltip carry the weapon). The readout is the row's
      NEVER-YIELDING cell: flex:none (it never shrinks — the icon cells
      beside it take every pixel of a tight row) + white-space:nowrap
      (the mag/reserve pair never breaks into a second line the fixed
