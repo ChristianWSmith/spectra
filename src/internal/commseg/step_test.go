@@ -72,8 +72,12 @@ func TestStepFreshStaleAndRestamped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CommSegments: %v", err)
 	}
-	want := []models.CommSegment{{Round: 1, SteamID: "7", StartTick: 10, EndTick: 12, ChunkCount: 2}, {Round: 1, SteamID: "7", StartTick: 200, EndTick: 200, ChunkCount: 1}}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+	// The only counted tick is 10, so neither segment's grid point (tick 0, tick 192) has a sample.
+	want := []models.CommSegment{
+		{Round: 1, SteamID: "7", StartTick: 10, EndTick: 12, ChunkCount: 2, PosStatus: models.PosNoSample},
+		{Round: 1, SteamID: "7", StartTick: 200, EndTick: 200, ChunkCount: 1, PosStatus: models.PosNoSample},
+	}
+	if len(got) != len(want) || !sameSegment(got[0], want[0]) || !sameSegment(got[1], want[1]) {
 		t.Fatalf("rows = %+v, want %+v", got, want)
 	}
 	if built, err := Step(st, id, src); err != nil || built {
@@ -156,4 +160,28 @@ func TestStepDeleteRemovesRows(t *testing.T) {
 	if got, _ := st.CommSegments(id); len(got) != 0 {
 		t.Fatalf("rows after delete = %d, want 0", len(got))
 	}
+}
+
+// sameSegment compares two segments including their anchors (pointers by value).
+func sameSegment(a, b models.CommSegment) bool {
+	if a.Round != b.Round || a.SteamID != b.SteamID || a.StartTick != b.StartTick || a.EndTick != b.EndTick ||
+		a.ChunkCount != b.ChunkCount || a.PosStatus != b.PosStatus {
+		return false
+	}
+	return sameFloat(a.AnchorX, b.AnchorX) && sameFloat(a.AnchorY, b.AnchorY) && sameFloat(a.AnchorZ, b.AnchorZ) &&
+		sameString(a.AnchorZone, b.AnchorZone)
+}
+
+func sameFloat(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func sameString(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }

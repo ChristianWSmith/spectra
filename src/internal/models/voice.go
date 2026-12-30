@@ -12,13 +12,32 @@ const VoiceOutSampleRate = 16000
 // same form as the other steam_id columns. ChunkCount chunks are chunk_count * 10 ms of
 // talk; EndTick-StartTick is the span, which includes the short pauses the silence
 // threshold allows, so it is wall time, not talk time.
+//
+// The anchor is the speaker's place at StartTick (see store/schema.sql comm_segments).
+// PosStatus is one of the Pos* values; the anchor fields are nil unless it is PosSampled,
+// and AnchorZone is nil when the point has no zone.
 type CommSegment struct {
-	Round      int    `json:"round"`
-	SteamID    string `json:"steamId"`
-	StartTick  int    `json:"startTick"`
-	EndTick    int    `json:"endTick"`
-	ChunkCount int    `json:"chunkCount"`
+	Round      int      `json:"round"`
+	SteamID    string   `json:"steamId"`
+	StartTick  int      `json:"startTick"`
+	EndTick    int      `json:"endTick"`
+	ChunkCount int      `json:"chunkCount"`
+	PosStatus  string   `json:"posStatus"`
+	AnchorX    *float64 `json:"anchorX"`
+	AnchorY    *float64 `json:"anchorY"`
+	AnchorZ    *float64 `json:"anchorZ"`
+	AnchorZone *string  `json:"anchorZone"`
 }
+
+// Positional anchor states (comm_segments.pos_status).
+const (
+	// PosSampled: the speaker's counted sample at the grid point carries a position.
+	PosSampled = "sampled"
+	// PosDead: the speaker's alive bit is off at the grid point.
+	PosDead = "dead"
+	// PosNoSample: no counted sample with a position for the speaker at the grid point.
+	PosNoSample = "no_sample"
+)
 
 // VoiceIndexRow is one chunk of a player's voice index (the <steamid>.idx
 // record, internal/sidecar). SteamID is the decimal SteamID64 string;
