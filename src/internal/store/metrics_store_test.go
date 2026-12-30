@@ -522,6 +522,15 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"map_comm_callout_seconds":        {"map", "float1", "CALL LEN"},
 	"map_comm_talk_over_teammates":    {"map", "percent", "OVER %"},
 	"map_comm_readable_matches":       {"map", "int", ""},
+	"match_comm_zone_talk_seconds":    {"match", "float1", ""},
+	"match_comm_zone_callouts":        {"match", "int", ""},
+	"match_comm_event_talk_seconds":   {"match", "float1", ""},
+	"career_comm_zone_talk_seconds":   {"profile", "float1", ""},
+	"career_comm_zone_callouts":       {"profile", "int", ""},
+	"career_comm_event_talk_seconds":  {"profile", "float1", ""},
+	"map_comm_zone_talk_seconds":      {"map", "float1", ""},
+	"map_comm_zone_callouts":          {"map", "int", ""},
+	"map_comm_event_talk_seconds":     {"map", "float1", ""},
 }
 
 // TestMetricsSchemaFreshOpen: a fresh Open creates the M5 tables and
@@ -1001,13 +1010,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 608 { // 375 builtins (2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 608 (375 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 617 { // 384 builtins (2026-12-30: + the nine zone and event talk metrics; 2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 617 (384 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 608 rows, so the windows are 100 x6 + 8 (the last window starts at 600).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 8 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 8] (608 rows; the last window starts at 600)", sizes)
+	// 617 rows, so the windows are 100 x6 + 17 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 17 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 17] (617 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1287,9 +1296,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 375 builtins + 5 user + 2 plugin
-	if len(ref) != 382 {
-		t.Fatalf("reference = %d rows, want 382 (375 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 384 builtins + 5 user + 2 plugin
+	if len(ref) != 391 {
+		t.Fatalf("reference = %d rows, want 391 (384 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

@@ -182,7 +182,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	// 375 builtins (2026-12-30: + the 31 communication metrics (match_comm_*, career_comm_*, map_comm_*, comm_sql.go); 2026-12-21: + the four match-based partner win rates (d4d3eb2d) and the five _match companions restored (8a22643b)); 2026-12-14 round_counted_kills joins the round-grain seeds;
+	// 384 builtins (2026-12-30: + the nine zone and event talk metrics (3 match, 3 profile, 3 map, comm_sql.go); 2026-12-30: + the 31 communication metrics (match_comm_*, career_comm_*, map_comm_*, comm_sql.go); 2026-12-21: + the four match-based partner win rates (d4d3eb2d) and the five _match companions restored (8a22643b)); 2026-12-14 round_counted_kills joins the round-grain seeds;
 	// 2026-12-14 the deadscan display-root follow-up retired 21 team_*
 	// seeds with no shipped reader; the deadscan dead-metric pass retired 107 seeds
 	// with no shipped reader (and four retired duplicates earlier the same day)
@@ -191,8 +191,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// match_unused_utility_value the same day (byte-identical to
 	// match_unused_utility_total; both career consumers repointed);
 	// 2026-12-12 team_role_wins joins the team role rows.
-	if len(res.Rows) != 375 {
-		t.Fatalf("builtins = %d, want 375", len(res.Rows))
+	if len(res.Rows) != 384 {
+		t.Fatalf("builtins = %d, want 384", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -320,7 +320,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 				t.Fatalf("count stored rows: %v", err)
 			}
 			// The talk metrics read only matches whose voice is present, and this corpus records none.
-			noVoice := strings.HasPrefix(name, "match_comm_") || strings.HasPrefix(name, "career_comm_")
+			noVoice := strings.HasPrefix(name, "match_comm_") || strings.HasPrefix(name, "career_comm_") || strings.HasPrefix(name, "map_comm_")
 			if n := res.Rows[0][0].(int64); n == 0 && !emptyOK[name] && !noVoice {
 				t.Fatalf("raw run stored no rows")
 			}
@@ -365,8 +365,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-21: + the four match-based partner win rates (career_teammate/opponent_match_win_with/_without,
 	// profile scope): 113 profile. The window-scope live row (profile_window_matches) is in neither split.
 	// 2026-12-30: + the 31 communication metrics (16 match, 8 profile, 7 map).
-	if scopes["match"] != 221 || scopes["profile"] != 121 || scopes["map"] != 32 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 221 / 121 / 32", scopes["match"], scopes["profile"], scopes["map"])
+	// 2026-12-30: + the nine zone and event talk metrics (3 match, 3 profile, 3 map).
+	if scopes["match"] != 224 || scopes["profile"] != 124 || scopes["map"] != 35 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 224 / 124 / 35", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

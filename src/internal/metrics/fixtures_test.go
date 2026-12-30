@@ -209,6 +209,9 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // hand-computed with confidence from the seed alone). Move a name into
 // builtinSeed once its expected values are hand-computed.
 var builtinUnfixtured = []string{
+	"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds",
+	"career_comm_zone_talk_seconds", "career_comm_zone_callouts", "career_comm_event_talk_seconds",
+	"map_comm_zone_talk_seconds", "map_comm_zone_callouts", "map_comm_event_talk_seconds",
 	"career_record_most_clutch_wins_match",
 	// The communication family: value-checked by comm_metrics_test.go on its own
 	// hand-computed fixture (the corpus holds no voice), so only existence is pinned here.

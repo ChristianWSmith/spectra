@@ -60,6 +60,8 @@ const (
 	commD = "76561198000000105"
 	commZ = "76561198000000106"
 	commB = "76561198000000107" // bot
+	commF = "76561198000000108" // match 6 only (de_events): team a
+	commG = "76561198000000109" // match 6 only (de_events): team b
 )
 
 type commSeg struct {
@@ -106,6 +108,7 @@ func seedCommFixture(t *testing.T, path string) {
 		{3, "de_comm", "unknown", "ready"},
 		{4, "de_comm", "present", "ready"},
 		{5, "de_other", "present", "ready"},
+		{6, "de_events", "present", "ready"},
 	}
 	for _, m := range matches {
 		exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, ?, 0)`,
@@ -122,6 +125,7 @@ func seedCommFixture(t *testing.T, path string) {
 		3: {{commS, 0}, {commA, 0}, {commC, 0}, {commD, 0}},
 		4: {{commS, 0}, {commA, 0}, {commC, 0}, {commD, 0}},
 		5: {{commS, 0}},
+		6: {{commF, 0}, {commG, 0}},
 	}
 	for _, m := range matches {
 		for _, p := range roster[m.id] {
@@ -163,11 +167,16 @@ func seedCommFixture(t *testing.T, path string) {
 		}
 	}
 	add(5, 1, commS, "ct", "a")
+	add(6, 1, commF, "ct", "a")
+	add(6, 1, commG, "t", "b")
+	add(6, 2, commF, "t", "a")
+	add(6, 2, commG, "ct", "b")
 	for _, r := range rows {
 		exec(`INSERT OR IGNORE INTO rounds (match_id, number, winner) VALUES (?, ?, 'ct')`, r.match, r.round)
 		exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side, team) VALUES (?, ?, ?, ?, ?)`,
 			r.match, r.round, r.who, r.side, r.team)
 	}
+	seedEventFixture(t, exec)
 	segs := []commSeg{
 		{1, 1, commS, 1000, 1100, 8}, {1, 1, commA, 1050, 1200, 10}, {1, 1, commD, 1000, 1100, 4},
 		{1, 1, commC, 1060, 1300, 5}, {1, 1, commB, 1000, 1100, 20},
@@ -184,6 +193,71 @@ func seedCommFixture(t *testing.T, path string) {
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("seed commit: %v", err)
+	}
+}
+
+// Match 6 (de_events, present, 64 tick): the zone and event fixture. Freeze time ends at tick
+// 1000 in round 1 and at 4500 in round 2. Rounds 1 and 2 hold these events (kills count only
+// when counts_as_kill is set; the window is 5 s = 320 ticks either side):
+//
+//	R1: kill 2000 (F->G), kill 2500 (G->F), plant 3000. First blood = 2000.
+//	R2: kill 4900 (G->F, not counted: team kill), kill 5000 (G->F). First blood = 5000.
+//	F R1: 500 c8 zone A (freeze time, left out); 1800 c10 zone A (kill and first blood);
+//	      2600 c4 zone B (kill); 2800 c6 no zone (dead; kill and plant).
+//	G R1: 1990 c2 zone B (kill and first blood).
+//	G R2: 4650 c3 zone A (near nothing); 4950 c5 zone A (kill and first blood); 5400 c7 zone B (near nothing).
+//
+// Zone talk (live talk only): F A .10, B .04, no zone .06; G B .09 (c2 + c7), A .08 (c3 + c5).
+// Call-outs by zone: F one each; G B 2, A 2.
+// Talk around events: F kill .20, plant .06, first_blood .10; G kill .07, first_blood .07.
+func seedEventFixture(t *testing.T, exec func(q string, args ...any)) {
+	t.Helper()
+	exec(`UPDATE matches SET tick_rate = 64 WHERE id = 6`)
+	exec(`UPDATE rounds SET freeze_end_tick = 1000 WHERE match_id = 6 AND number = 1`)
+	exec(`UPDATE rounds SET freeze_end_tick = 4500 WHERE match_id = 6 AND number = 2`)
+	type ev struct {
+		seq, tick, round int
+		kind             string
+		att, vic         string
+		counts           int
+	}
+	for _, e := range []ev{
+		{1, 2000, 1, "kill", commF, commG, 1},
+		{2, 2500, 1, "kill", commG, commF, 1},
+		{3, 3000, 1, "bomb_plant", commF, "", 0},
+		{4, 4900, 2, "kill", commG, commF, 0},
+		{5, 5000, 2, "kill", commG, commF, 1},
+	} {
+		exec(`INSERT INTO events (match_id, seq, tick, observed_round, round, kind, attacker, victim) VALUES (6, ?, ?, ?, ?, ?, ?, ?)`,
+			e.seq, e.tick, e.round, e.round, e.kind, e.att, e.vic)
+		if e.kind == "kill" {
+			exec(`INSERT INTO kill_credit (match_id, seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind) VALUES (6, ?, ?, 0, 1, 0, '')`,
+				e.seq, e.counts)
+		}
+	}
+	type sg struct {
+		round      int
+		who        string
+		start, end int
+		chunks     int
+		zone       any // nil = no zone
+	}
+	for _, g := range []sg{
+		{1, commF, 500, 550, 8, "A"},
+		{1, commF, 1800, 1850, 10, "A"},
+		{1, commF, 2600, 2650, 4, "B"},
+		{1, commF, 2800, 2850, 6, nil},
+		{1, commG, 1990, 2040, 2, "B"},
+		{2, commG, 4650, 4700, 3, "A"},
+		{2, commG, 4950, 5000, 5, "A"},
+		{2, commG, 5400, 5450, 7, "B"},
+	} {
+		pos := "no_sample"
+		if g.zone != nil {
+			pos = "sampled"
+		}
+		exec(`INSERT INTO comm_segments (match_id, round, steam_id, start_tick, end_tick, chunk_count, pos_status, anchor_zone) VALUES (6, ?, ?, ?, ?, ?, ?, ?)`,
+			g.round, g.who, g.start, g.end, g.chunks, pos, g.zone)
 	}
 }
 
@@ -392,7 +466,8 @@ func TestCommUnreadableMatchesHaveNoRows(t *testing.T) {
 	st := commFixtureStore(t)
 	for _, mid := range []int64{2, 3} {
 		rs := store.RawScope{MatchID: mid}
-		for _, name := range []string{"match_comm_talk_seconds", "match_comm_callouts", "match_comm_rounds", "match_comm_talk_over_teammates"} {
+		for _, name := range []string{"match_comm_talk_seconds", "match_comm_callouts", "match_comm_rounds", "match_comm_talk_over_teammates",
+			"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds"} {
 			if got := commPreview(t, st, name, rs); len(got) != 0 {
 				t.Errorf("%s match %d: %d rows, want none", name, mid, len(got))
 			}
@@ -486,4 +561,95 @@ var commBuiltinNames = []string{
 	"map_comm_talk_per_round", "map_comm_talk_per_round_ct", "map_comm_talk_per_round_t",
 	"map_comm_callouts_per_round", "map_comm_callout_seconds", "map_comm_talk_over_teammates",
 	"map_comm_readable_matches",
+	"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds",
+	"career_comm_zone_talk_seconds", "career_comm_zone_callouts", "career_comm_event_talk_seconds",
+	"map_comm_zone_talk_seconds", "map_comm_zone_callouts", "map_comm_event_talk_seconds",
+}
+
+// commDimWant is one expected cell keyed by subject and dim (the zone or the event). nil means
+// no row, or a NULL value.
+func commDimWant(t *testing.T, name string, rs store.RawScope, subject, dim string, want *float64, got map[string]*float64) {
+	t.Helper()
+	v, ok := got[subject+"|"+dim]
+	if want == nil {
+		if ok && v != nil {
+			t.Errorf("%s %+v %s/%q: got %v, want no row", name, rs, subject, dim, *v)
+		}
+		return
+	}
+	if !ok || v == nil {
+		t.Errorf("%s %+v %s/%q: no row, want %v", name, rs, subject, dim, *want)
+		return
+	}
+	if math.Abs(*v-*want) > 1e-9 {
+		t.Errorf("%s %+v %s/%q: got %.9f, want %.9f", name, rs, subject, dim, *v, *want)
+	}
+}
+
+// TestCommZoneAndEventTalk pins the zone and event talk on match 6: the anchor zone of each
+// live segment, the no-zone bucket kept (not dropped), freeze-time talk left out, the event
+// window edges (the call-out start, the window, the counted kills only, the first blood of a
+// round), and the same figures pooled on career and map.
+func TestCommZoneAndEventTalk(t *testing.T) {
+	st := commFixtureStore(t)
+	rs := store.RawScope{MatchID: 6}
+	f := func(v float64) *float64 { return &v }
+	zoneTalk := commPreview(t, st, "match_comm_zone_talk_seconds", rs)
+	commDimWant(t, "zone talk", rs, commF, "A", f(0.10), zoneTalk)
+	commDimWant(t, "zone talk", rs, commF, "B", f(0.04), zoneTalk)
+	commDimWant(t, "zone talk", rs, commF, "", f(0.06), zoneTalk)
+	commDimWant(t, "zone talk", rs, commG, "B", f(0.09), zoneTalk)
+	commDimWant(t, "zone talk", rs, commG, "A", f(0.08), zoneTalk)
+	zoneCalls := commPreview(t, st, "match_comm_zone_callouts", rs)
+	commDimWant(t, "zone call-outs", rs, commF, "A", f(1), zoneCalls)
+	commDimWant(t, "zone call-outs", rs, commF, "B", f(1), zoneCalls)
+	commDimWant(t, "zone call-outs", rs, commF, "", f(1), zoneCalls)
+	commDimWant(t, "zone call-outs", rs, commG, "B", f(2), zoneCalls)
+	commDimWant(t, "zone call-outs", rs, commG, "A", f(2), zoneCalls)
+
+	event := commPreview(t, st, "match_comm_event_talk_seconds", rs)
+	commDimWant(t, "event talk", rs, commF, "kill", f(0.20), event)
+	commDimWant(t, "event talk", rs, commF, "plant", f(0.06), event)
+	commDimWant(t, "event talk", rs, commF, "first_blood", f(0.10), event)
+	commDimWant(t, "event talk", rs, commG, "kill", f(0.07), event)
+	commDimWant(t, "event talk", rs, commG, "first_blood", f(0.07), event)
+	commDimWant(t, "event talk", rs, commG, "plant", nil, event)
+
+	// Career and map pool the same rows (both players appear only in match 6).
+	career := store.RawScope{SteamID: commF}
+	careerZone := commPreview(t, st, "career_comm_zone_talk_seconds", career)
+	commDimWant(t, "career zone talk", career, commF, "A", f(0.10), careerZone)
+	commDimWant(t, "career zone talk", career, commF, "", f(0.06), careerZone)
+	careerEvent := commPreview(t, st, "career_comm_event_talk_seconds", career)
+	commDimWant(t, "career event talk", career, commF, "kill", f(0.20), careerEvent)
+	mapRS := store.RawScope{Map: "de_events"}
+	mapZone := commPreview(t, st, "map_comm_zone_talk_seconds", mapRS)
+	commDimWant(t, "map zone talk", mapRS, commG, "B", f(0.09), mapZone)
+	mapEvent := commPreview(t, st, "map_comm_event_talk_seconds", mapRS)
+	commDimWant(t, "map event talk", mapRS, commF, "first_blood", f(0.10), mapEvent)
+	commDimWant(t, "map event talk", mapRS, commG, "first_blood", f(0.07), mapEvent)
+	mapCalls := commPreview(t, st, "map_comm_zone_callouts", mapRS)
+	commDimWant(t, "map zone call-outs", mapRS, commG, "A", f(2), mapCalls)
+}
+
+// TestCommEventTalkNeedsTickRate: the event window is a tick count from the match's tick rate,
+// so a match with no recorded rate has no event talk (no data, never a zero window). Zone talk
+// does not read the rate and stays.
+func TestCommEventTalkNeedsTickRate(t *testing.T) {
+	st, path := commFixtureAt(t)
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE matches SET tick_rate = 0 WHERE id = 6`); err != nil {
+		t.Fatalf("clear tick rate: %v", err)
+	}
+	_ = db.Close()
+	rs := store.RawScope{MatchID: 6}
+	if got := commPreview(t, st, "match_comm_event_talk_seconds", rs); len(got) != 0 {
+		t.Errorf("event talk without a tick rate: %d rows, want none", len(got))
+	}
+	if got := commPreview(t, st, "match_comm_zone_talk_seconds", rs); len(got) == 0 {
+		t.Errorf("zone talk without a tick rate: no rows, want the zone rows")
+	}
 }
