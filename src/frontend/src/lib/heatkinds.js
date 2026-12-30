@@ -76,47 +76,63 @@ export function heatKindLabel(kind) {
   return CORE_LABELS[kind] ?? kind;
 }
 
-// heatRegionCats — landmark categories (lib/replay/landmarks.js
-// CATEGORIES ids) a map-region drill of this kind opens: a grenade
-// throw/detonation region shows that flavour's events, damage keeps the
-// existing kills+damage pairing, and the core position kinds project
-// onto KILLS — the bbox drill must arrive with POSITION-BEARING rows,
-// never the sparse default ['round_starts'] (round-start rows store no
-// position, so a bbox on top of it excluded EVERYTHING: the guaranteed-
-// empty arrival this table was fixed for). DEATHS projects onto the
-// DEATHS category (the enabled-claim stamping flip): a death IS a kill
-// row, but with Deaths claiming that kind the drill must arrive with
-// cats=['deaths'] so the feed's kill rows PRESENT as deaths
-// (landmarks.rowCategory) and killRoleFor derives the victim player
-// role from the same category ids; the store's either-endpoint bbox
-// (internal/store/queries.go) matches their victim positions either way.
-// kd spans both views but keeps the kills projection (owner ruling).
-// presence has NO event counterpart at all (a sampled position grid): no
-// category — and heatRegionTakesBBox takes it out of the replay entirely
-// (a bbox-less kind does not drill AT ALL, see that predicate).
-export function heatRegionCats(kind) {
-  if (kind.endsWith('_thrown')) return ['grenade_throws'];
-  if (kind.endsWith('_det')) return ['grenade_dets'];
-  if (kind === 'damage') return ['kills', 'damage'];
-  if (kind === 'deaths') return ['deaths']; // the enabled-claim flip (rowCategory)
-  if (kind === 'kills' || kind === 'kd') return ['kills'];
-  return undefined; // presence (and any unknown id — never invented)
+// Per-kind descriptors: the one record each kind's facts live in, so a new
+// positional source is added by supplying a descriptor, never by a kind-name
+// switch elsewhere. Fields:
+//   cats    — landmark categories (lib/replay/landmarks.js CATEGORIES ids) a
+//             region drill of the kind opens; undefined = no projection (the
+//             arrival keeps the feed's sparse default categories).
+//   drill   — whether the kind has a region drill at all: it takes a cell bbox.
+//             A kind without one does not navigate (HeatmapLayer and
+//             Heatmaps.onRegion gate on this predicate, never a kind name).
+//   signed  — the signed combine: cells read net kills (+) / net deaths (−).
+//
+// The event kinds project onto the categories their rows carry, so the drill's
+// bbox arrives with POSITION-BEARING rows (round-start rows store no position,
+// so a bbox on top of the sparse default excluded everything). DEATHS projects
+// onto the DEATHS category (the enabled-claim flip, landmarks.rowCategory); a
+// death IS a kill row. Damage keeps the kills+damage pairing. kd spans both
+// views but keeps the kills projection (owner ruling). Presence has NO event
+// counterpart (a sampled position grid), so it has no drill.
+const HEAT_NO_DRILL = Object.freeze({ cats: undefined, drill: false, signed: false });
+
+const HEAT_DESCRIPTORS = {
+  presence: HEAT_NO_DRILL,
+  kills: { cats: ['kills'], drill: true, signed: false },
+  deaths: { cats: ['deaths'], drill: true, signed: false },
+  damage: { cats: ['kills', 'damage'], drill: true, signed: false },
+  kd: { cats: ['kills'], drill: true, signed: true },
+};
+for (const k of HEAT_GRENADE_THROW_KINDS) {
+  HEAT_DESCRIPTORS[k] = { cats: ['grenade_throws'], drill: true, signed: false };
+}
+for (const k of HEAT_GRENADE_DET_KINDS) {
+  HEAT_DESCRIPTORS[k] = { cats: ['grenade_dets'], drill: true, signed: false };
 }
 
-// heatRegionTakesBBox — whether this kind's region drill may carry its
-// cell bbox at all, i.e. whether the kind may DRILL. Every kind whose
-// raster is splatted FROM event rows does; presence is the exception: its
-// raster is a sampled position grid with no events behind it, so no bbox
-// could be satisfied — and instead of arriving bbox-less (which opened
-// the replay as if a region had been selected — it had not), a bbox-less
-// kind does not navigate at all: HeatmapLayer drops the click AND hides
-// its cursor/title affordance, Heatmaps.onRegion returns before the nav —
-// both keyed off THIS predicate, never a kind-name check, so any future
-// bbox-less kind inherits both gates. Unknown ids take the bbox (the
-// selector only offers HEAT_KINDS; a bbox is the region drill's whole
-// point for anything with events behind it).
+// heatKindDescriptor — the descriptor of a kind id. An id with no descriptor
+// (unknown or future) reads the no-drill default: no categories, no bbox, not
+// signed, so it renders and never opens a region drill.
+export function heatKindDescriptor(kind) {
+  return Object.hasOwn(HEAT_DESCRIPTORS, kind) ? HEAT_DESCRIPTORS[kind] : HEAT_NO_DRILL;
+}
+
+// heatRegionCats — the landmark categories a region drill of this kind opens
+// (the descriptor's cats; undefined = no projection).
+export function heatRegionCats(kind) {
+  return heatKindDescriptor(kind).cats;
+}
+
+// heatRegionTakesBBox — whether this kind may DRILL (the descriptor's drill):
+// a bbox-less kind does not navigate at all, and an unknown id has no drill.
 export function heatRegionTakesBBox(kind) {
-  return kind !== 'presence';
+  return heatKindDescriptor(kind).drill;
+}
+
+// heatKindSigned — whether the kind's cells are signed (the kd combine): the
+// legend, the renderer and the region drill's endpoint pick read this.
+export function heatKindSigned(kind) {
+  return heatKindDescriptor(kind).signed;
 }
 
 // heatRegionFilter — THE heatmap-settings → landmark-filter projection:

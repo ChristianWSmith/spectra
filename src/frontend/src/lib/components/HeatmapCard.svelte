@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatRegionTakesBBox } from '../heatkinds.js';
+  import { heatKindSigned, heatRegionTakesBBox } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -312,7 +312,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   const unit = $derived(
     unitKind === 'presence'
       ? S.heatmaps.timeWeighted
-      : unitKind === 'kd'
+      : heatKindSigned(unitKind)
         ? S.heatmaps.killsMinusDeaths
         : S.heatmaps.unitCount,
   );
@@ -626,7 +626,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
                renders — so legend and overlay cannot diverge. The kd legend is
                an opaque diverging bar: deaths (−) solid blue on the left,
                kills (+) amber→red→white-hot on the right. -->
-          {#if unitKind === 'kd'}
+          {#if heatKindSigned(unitKind)}
             <span class="mono heat-legend-label heat-legend-neg">−{maxLabel}</span>
             <span class="heat-ramp signed" aria-hidden="true" style={signedRampCss(DEATH_STOPS, killsRamp)}
             ></span>

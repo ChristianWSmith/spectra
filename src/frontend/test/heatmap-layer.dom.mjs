@@ -696,7 +696,7 @@ check(
 );
 check(
   'kd maps value > 0 → cats kills, value < 0 → cats deaths',
-  /src\.kind === 'kd'/.test(sharedNorm) &&
+  /if \(heatKindSigned\(src\.kind\)\)/.test(sharedNorm) &&
     /v > 0 \? \['kills'\] : \['deaths'\]/.test(sharedNorm),
 );
 check(
