@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/rules"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
@@ -57,6 +58,12 @@ const (
 	// table's max_run_speed, canonical keys). A change re-fingerprints AimFacts (the
 	// counter-strafe flag it stores) and AimRules through its upstream.
 	InWeaponSpeeds = "weapon_speeds"
+	// InFreePistolPrices is the free spawn-issued default sidearms' extracted prices
+	// (Config.FreePistolPrices, canonical names). An unpriced sidearm is part of the value.
+	InFreePistolPrices = "free_pistol_prices"
+	// InGameSettings is the extracted CS2 game settings (Config.GameSettings: the loss bonus
+	// amounts from gamemode_competitive.cfg, CS2 convar names). Absent settings are part of the value.
+	InGameSettings = "game_settings"
 	// InBlindFloor is Config.BlindFloorMS: the user-settable flash blind floor (ms,
 	// analysis_settings blind_floor_ms). A change re-fingerprints FlashBlinds only.
 	InBlindFloor = "blind_floor"
@@ -178,14 +185,15 @@ var Derivations = []Derivation{
 		Tables: []string{"matches", "rounds", "player_stats", "round_economy", "round_player_sides"},
 		Inputs: []string{InSideSwitchRule, InMoneyResetRule}, Entry: []string{"TeamSides"}},
 	// LossBonus and FreePistols read the stored facts only (the counted rounds,
-	// the round sides and the freeze-end loadouts); their rule values are the
-	// thresholds registry's code constants.
-	// The starting count is the match's mp_starting_losses (matches row), not a constant.
-	{Name: "LossBonus", Version: 2, Tables: []string{"round_loss_bonus"},
-		Thresholds: []string{"LOSS_BONUS_BASE", "LOSS_BONUS_STEP", "LOSS_BONUS_MAX"},
-		Entry:      []string{"LossBonus", "LossBonusThresholdRules"}},
-	{Name: "FreePistols", Version: 2, Tables: []string{"round_free_pistols"},
-		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
+	// LossBonus and FreePistols read the stored facts only (the counted rounds, the round sides and
+	// the freeze-end loadouts). LossBonus's amounts are the extracted game settings and its starting
+	// count is the match's mp_starting_losses (a match fact, not an input here); FreePistols values the
+	// sidearms at the extracted prices.
+	{Name: "LossBonus", Version: 3, Tables: []string{"round_loss_bonus"},
+		Inputs: []string{InGameSettings}, Thresholds: []string{"LOSS_BONUS_MAX"},
+		Entry: []string{"LossBonus", "lossBonusFor"}},
+	{Name: "FreePistols", Version: 3, Tables: []string{"round_free_pistols"},
+		Inputs: []string{InFreePistolPrices}, Entry: []string{"FreePistols", "freePistolsFor"}},
 	{Name: "KillCredit", Version: 3, Tables: []string{"kill_credit"},
 		Upstream: []string{"RoundAttribution"}, Entry: []string{"KillCredit"}},
 	{Name: "DamageCredit", Version: 4, Tables: []string{"damage_credit"},
@@ -332,6 +340,17 @@ func inputValue(name string, cfg Config) (string, error) {
 		return canonicalPrices(cfg.UtilityPrices), nil
 	case InWeaponSpeeds:
 		return canonicalWeaponSpeeds(cfg.WeaponSpeeds), nil
+	case InFreePistolPrices:
+		return canonicalPrices(cfg.FreePistolPrices), nil
+	case InGameSettings:
+		// Only the loss bonus amounts: the HE reach is not a LossBonus input.
+		amounts := map[string]int{}
+		for _, name := range models.CfgSettingKeys {
+			if v, ok := cfg.GameSettings[name]; ok {
+				amounts[name] = v
+			}
+		}
+		return canonicalPrices(amounts), nil
 	case InBlindFloor:
 		return strconv.FormatFloat(cfg.BlindFloorMS, 'g', -1, 64), nil
 	case InAimEngageWindow:

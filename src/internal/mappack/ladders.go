@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // Ladders for the flood (radar/ladders.py): the collision triangles tagged
@@ -26,12 +27,12 @@ type Ladder struct {
 
 // Ladder constants, in world units (radar/ladders.py).
 const (
-	ladderStep = 18.0 // the game's step
-	ladderHead = 54.0 // a crouched player
-	ladderHalf = 16.0 // half a player
-	ladderArm  = 48.0 // from the climber to where he lands
-	ladderGap  = 64.0 // a crouch jump gets a player onto a ladder that starts higher, or to the next ladder
-	ladderCos  = .7   // the steepest walkable slope (normal z), flood.COS
+	ladderStep = thresholds.FloorStepHeight      // the game's step (sv_stepsize)
+	ladderHead = 54.0                            // a crouched player
+	ladderHalf = 16.0                            // half a player
+	ladderArm  = 48.0                            // from the climber to where he lands
+	ladderGap  = 64.0                            // a crouch jump gets a player onto a ladder that starts higher, or to the next ladder
+	ladderCos  = thresholds.FloorWalkableNormalZ // the steepest walkable slope (normal z), flood.COS
 )
 
 // LadderAttrs returns the attribute indices whose interact_as carries the

@@ -90,10 +90,10 @@ var tableClasses = map[string]tableClass{
 	// The CS2 loss-bonus level and the free spawn-issued pistol value per side:
 	// rule-free outputs of the stored facts (their constants are thresholds
 	// code constants, not analysis-rule values).
-	"round_loss_bonus": {Kind: kindAnalysis, Readable: true, Producers: []string{"LossBonus"},
-		Reason: "the CS2 loss-count walk folds the thresholds registry's LOSS_BONUS_* code constants over the stored counted rounds and sides — no analysis-rule value (loadouts, prices, trade windows) reaches its rows, so no rule edit rewrites them"},
-	"round_free_pistols": {Kind: kindAnalysis, Readable: true, Producers: []string{"FreePistols"},
-		Reason: "the free spawn-issued pistol value folds the thresholds registry's FREE_PISTOL_VALUE code constant over the stored freeze-end gear — no analysis-rule value reaches its rows"},
+	"round_loss_bonus": {Kind: kindAnalysis, Readable: true, RuleFields: []string{rulePrices}, Producers: []string{"LossBonus"},
+		Reason: "the CS2 loss-count walk runs under the extracted loss bonus amounts (game_settings, written with the prices: rulePrices) and the thresholds registry's LOSS_BONUS_MAX/START constants over the stored counted rounds and sides — no user rule value (loadouts, trade windows) reaches its rows"},
+	"round_free_pistols": {Kind: kindAnalysis, Readable: true, RuleFields: []string{rulePrices}, Producers: []string{"FreePistols"},
+		Reason: "the free spawn-issued pistol value prices the stored freeze-end gear at the extracted sidearm prices (equipment_prices, rulePrices) — no user rule value reaches its rows"},
 	"utility_events": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"Utility"}},
 	"event_zones": {Kind: kindAnalysis, Readable: true, RuleAxis: true, ZoneTouched: true,
 		Producers: []string{"ZoneLinks"}},
@@ -154,6 +154,7 @@ var tableClasses = map[string]tableClass{
 	"analysis_config":   {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
 	"buy_loadouts":      {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
 	"equipment_prices":  {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"game_settings":     {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
 	"analysis_settings": {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
 
 	// Denied: metric bookkeeping. metric_values is reached only through

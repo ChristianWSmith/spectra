@@ -35,8 +35,8 @@ var tableNotes = map[string]string{
 	// M3 analytics (derived rows).
 	"round_classifications":    "per-round buy classification with a human explanation",
 	"round_side_classes":       "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.ComputeContextDeferCareer at analyze time, read verbatim by GetEconomy",
-	"round_loss_bonus":         "per-round per-SIDE CS2 loss-bonus level (analytics.LossBonus, the LossBonus derivation): loss_count = the side's team loss count before the round (+1 per loss, -1 per win, floor 0, cap LOSS_BONUS_MAX, start LOSS_BONUS_START per half) and loss_bonus = the bonus that count pays on a loss (LOSS_BONUS_BASE + LOSS_BONUS_STEP × count) — no row = not stored (NULL on read)",
-	"round_free_pistols":       "per-round per-SIDE value of the free spawn-issued default pistols held at freeze-time end (analytics.FreePistols, the FreePistols derivation): FREE_PISTOL_VALUE per held USP-S/P2000/Glock-18 whose recorded original owner is not another player (picked-up pistols excluded; rebought ones count) — granted, not bought; counted inside equipment value",
+	"round_loss_bonus":         "per-round per-SIDE CS2 loss-bonus level (analytics.LossBonus, the LossBonus derivation): loss_count = the side's team loss count before the round (+1 per loss, -1 per win, floor 0, cap LOSS_BONUS_MAX, start = the match's mp_starting_losses per half) and loss_bonus = the bonus that count pays on a loss (the extracted cash_team_loser_bonus + cash_team_loser_bonus_consecutive_rounds × count) — no row = not stored (NULL on read)",
+	"round_free_pistols":       "per-round per-SIDE value of the free spawn-issued default pistols held at freeze-time end (analytics.FreePistols, the FreePistols derivation): the extracted price per held USP-S/P2000/Glock-18 (equipment_prices; a side with an unpriced one has no row) whose recorded original owner is not another player (picked-up pistols excluded; rebought ones count) — granted, not bought; counted inside equipment value",
 	"player_round_stats":       "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"damage_credit":            "the one which-damage-counts rule per live damage event (seq = events.seq): counts (the folded damage), team_damage, self_damage, converted (a credited kill of the same tick and pair); no row for post-match damage; written by analyze",
 	"kill_credit":              "the one kill/death/assist credit rule per live kill (seq = events.seq): counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind ('' | plain | flash); no row for post-match kills; written by analyze",
@@ -72,6 +72,7 @@ var tableNotes = map[string]string{
 	"analysis_settings":        "user-settable analysis values keyed by name (blind_floor_ms: the flash blind floor), the rule values the derivation Inputs read; defaults from the thresholds registry",
 	"buy_loadouts":             "the four buy loadout definitions (force/full × T/CT item lists) the side-specific thresholds derive from",
 	"equipment_prices":         "extracted CS2 buy prices per canonical equipment item (the loadout valuation input)",
+	"game_settings":            "extracted CS2 game settings, one row per convar read from gamemode_competitive.cfg (name, integer value): the loss bonus amounts cash_team_loser_bonus and cash_team_loser_bonus_consecutive_rounds",
 
 	// M4 communications.
 	"floor_spots":             "floors players have stood on, per map: one row per floor with a place on it (world position) and the match that first showed it; the replay's above and below marks come from these, and they stay when the match is deleted",

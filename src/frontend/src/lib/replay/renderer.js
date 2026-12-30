@@ -1317,18 +1317,21 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
 // heRingRadius — the HE blast ring's radius in css px at loop progress k
 // (age / its duration, in [0, 1]). It grows from the old 4 px start to the
 // blast's own size on screen: the larger of the old 24 px maximum and
-// HE_BLAST_REACH_U world units at this zoom (screenPerUnit: css px per
-// world unit at the blast's panel, the playerDotRadius basis). So the
-// ring never shrinks below today's size, and zoomed in it reaches the
-// real reach. A null or non-positive screenPerUnit keeps the fixed 24 px
-// (no pack transform). Pure — head-tested in src/lib/renderer.test.js.
+// reachU world units at this zoom (screenPerUnit: css px per world unit at
+// the blast's panel, the playerDotRadius basis). So the ring never shrinks
+// below today's size, and zoomed in it reaches the real reach. reachU is the
+// extracted HE blast reach (game_settings weapon_hegrenade.m_flRange); the
+// caller draws no HE circle when it is unknown. A null or non-positive
+// screenPerUnit keeps the fixed 24 px (no pack transform). Pure — head-tested
+// in src/lib/replay/renderer.test.js.
 export const HE_RING_START_PX = 4;
 export const HE_RING_MIN_MAX_PX = 24;
-export const HE_BLAST_REACH_U = 350; // weapon_hegrenade m_flRange (CS2.md)
-export function heRingRadius(k, screenPerUnit) {
+export function heRingRadius(k, screenPerUnit, reachU) {
   const kk = Math.max(0, Math.min(1, Number.isFinite(k) ? k : 0));
   const reachPx =
-    Number.isFinite(screenPerUnit) && screenPerUnit > 0 ? HE_BLAST_REACH_U * screenPerUnit : 0;
+    Number.isFinite(screenPerUnit) && screenPerUnit > 0 && Number.isFinite(reachU) && reachU > 0
+      ? reachU * screenPerUnit
+      : 0;
   const maxPx = Math.max(HE_RING_MIN_MAX_PX, reachPx);
   return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
 }
@@ -2624,7 +2627,15 @@ export function createRenderer(
   // read on each pulse index build, so a fader or mute change rebuilds the
   // index; absent, the gate is taken as constant.
   let soundPulseGate = null;
+  // The extracted HE blast reach (setHeBlastReach); null until known.
+  let heBlastReachU = null;
   let soundPulseKeyOf = null;
+  // setHeBlastReach(u): the extracted HE blast reach in world units (game_settings
+  // weapon_hegrenade.m_flRange), or null while unknown. An unknown reach draws no HE blast circle.
+  function setHeBlastReach(u) {
+    heBlastReachU = Number.isFinite(u) && u > 0 ? u : null;
+    draw();
+  }
   function setSoundPulseGate(fn, keyFn) {
     soundPulseGate = typeof fn === 'function' ? fn : null;
     soundPulseKeyOf = typeof keyFn === 'function' ? keyFn : null;
@@ -4236,8 +4247,10 @@ export function createRenderer(
         // real reach at this zoom, a decoy keeps the fixed 24 px pop (it is
         // a 'he' style too, but its pop is not the grenade's blast).
         const heBlast = style === 'he' && l.weapon !== 'Decoy Grenade';
+        // No extracted reach: an HE blast draws no circle (never a guessed size).
+        if (heBlast && heBlastReachU === null) continue;
         const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
-        const r = heRingRadius(age / dur, spu);
+        const r = heRingRadius(age / dur, spu, heBlastReachU);
         hvRing(c.x, c.y, r, 2, 0.9 - age * 0.4);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
@@ -6935,6 +6948,7 @@ export function createRenderer(
     setChat,
     setBullets,
     setSoundPulseGate,
+    setHeBlastReach,
     setPlayerSoundCues,
     setDecoyPlan,
     setGrenadeTracks,

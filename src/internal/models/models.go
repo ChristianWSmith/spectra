@@ -686,8 +686,8 @@ type FreezeGearItem struct {
 
 // FreeSpawnPistolItems are the canonical names of the default sidearms the
 // round start issues for free (CS2.md "Free spawn-issued default pistol"):
-// USP-S / P2000 for CT, Glock-18 for T. The analysis values a held one at
-// thresholds.FreePistolValue (analytics.FreePistols).
+// USP-S / P2000 for CT, Glock-18 for T. The analysis values a held one at its
+// extracted price (FreeSpawnPistolPrices, analytics.FreePistols).
 var FreeSpawnPistolItems = []string{"USP-S", "P2000", "Glock-18"}
 
 // DeathPosition is one participant's place at a death tick: the victim

@@ -1386,6 +1386,17 @@ CREATE TABLE IF NOT EXISTS equipment_prices (
 	sides TEXT NOT NULL DEFAULT '' CHECK (sides IN ('', 't', 'ct'))
 );
 
+-- Extracted CS2 game values (name = the CS2 convar or weapon key, value = its integer): the
+-- loss bonus amounts from gamemode_competitive.cfg and the HE blast reach from the weapon data.
+-- Delivered with the prices at weapon job completion (writeGameSettingsTx). A read replaces the
+-- whole set, so a value the install no longer gives is removed. A value the install does not
+-- give is absent (never estimated): no loss bonus rows without both amounts, no HE circle
+-- without the reach.
+CREATE TABLE IF NOT EXISTS game_settings (
+	name TEXT PRIMARY KEY,
+	value INTEGER NOT NULL
+);
+
 -- Communications: the voice presence header + encrypted-chat provenance.
 -- The voice CHUNK index is deliberately NOT here: it is one fixed-record
 -- <steamid>.idx per player beside its Opus payloads in the match's sidecar

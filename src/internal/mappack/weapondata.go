@@ -164,6 +164,12 @@ type WeaponData struct {
 	// Sides is each priced loadout item's purchase side from items_game.txt: "t", "ct", or ""
 	// for both sides (equipmentSidesFromText).
 	Sides map[string]string
+	// GameSettings are the extracted game values (models.GameSettingKeys): the two loss bonus amounts
+	// from gamemode_competitive.cfg and the HE blast reach from the weapon data. A value the install
+	// does not give usably is absent from the map, never estimated (gamesettings.go).
+	GameSettings map[string]int
+	// Notes are the non-failing findings of the read: each absent game value, named.
+	Notes []string
 }
 
 // ExtractWeaponData reads the weapon stats AND the equipment prices from the CS2 install:
@@ -200,7 +206,13 @@ func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (WeaponData, error)
 	if err != nil {
 		return WeaponData{}, err
 	}
-	return WeaponData{Stats: stats, Prices: prices, Sides: sides}, nil
+	settings, notes := ExtractGameSettings(cs2Dir)
+	if reach, ok := heBlastReachFromTree(root); ok {
+		settings[models.GameSettingHEBlastReach] = reach
+	} else {
+		notes = append(notes, "game settings: weapon_hegrenade m_flRange is not a positive number; the HE blast circle stays off")
+	}
+	return WeaponData{Stats: stats, Prices: prices, Sides: sides, GameSettings: settings, Notes: notes}, nil
 }
 
 // equipmentSidesFromItems reads scripts/items/items_game.txt from the CS2 install (cs2 is the

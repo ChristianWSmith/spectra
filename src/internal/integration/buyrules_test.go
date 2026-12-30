@@ -1,6 +1,9 @@
 package integration_test
 
-import "github.com/ChristianWSmith/spectra/internal/models"
+import (
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
+)
 
 // seededPrices is the price set the buy thresholds derive from in these
 // tests: the m_nPrice values read from scripts/weapons.vdata_c on
@@ -34,5 +37,8 @@ var seededPrices = map[string]int{
 // 11250/19500, CT 10500/18750 — the same derivation production runs
 // (store.GetAnalysisInput), Ready because the prices are present.
 func defaultBuy() models.BuyRules {
-	return models.DeriveBuyThresholds(models.DefaultBuyLoadouts(), seededPrices)
+	buy := models.DeriveBuyThresholds(models.DefaultBuyLoadouts(), seededPrices)
+	buy.FreePistolPrices = models.FreeSpawnPistolPrices(seededPrices)
+	buy.GameSettings = storetest.CompetitiveGameSettings
+	return buy
 }

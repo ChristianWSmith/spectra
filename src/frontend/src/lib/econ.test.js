@@ -28,7 +28,7 @@ test('characterization: econValue picks the metric (non-equip reads net worth)',
 
 // lossPips — the five-rung loss-bonus ladder behind the buy-types table's Loss CT/T pip stacks. It reads the
 // STORED LEVEL (round_loss_bonus.loss_count, the side's team loss count before the round, analytics.LossBonus):
-// the bonus is LOSS_BONUS_BASE + LOSS_BONUS_STEP x level, so level 0 ($1400) is one pip and level 4 ($3400)
+// the bonus is the extracted base + step x level, so level 0 ($1400) is one pip and level 4 ($3400)
 // is five. The render site must never re-derive it from the amount.
 test('lossPips: the stored loss level maps onto the five rungs', () => {
   assert.equal(lossPips(0), 1); // $1400

@@ -74,6 +74,8 @@
 // scans, delegated to by killEndTick (renderer.js) and bombEndTick
 // (bomb.js).
 
+import { UTIL_DEFAULT_TICK_RATE } from '../thresholds.generated.js';
+
 // ROUND_POLICY — bucket → the round rules that bucket's drawings obey
 // (see the P1/P2/P3/P4 notes in the header).
 export const ROUND_POLICY = {
@@ -155,7 +157,7 @@ export function entityEndTick(row, opts, roundStarts) {
   if (opts && Number.isFinite(opts.endTick)) {
     own = opts.endTick;
   } else if (opts && Number.isFinite(opts.lifetimeS)) {
-    const tr = opts.tickRate > 0 ? opts.tickRate : 64;
+    const tr = opts.tickRate > 0 ? opts.tickRate : UTIL_DEFAULT_TICK_RATE;
     own = row.tick + opts.lifetimeS * tr;
   }
   if (own === null) return cut;
