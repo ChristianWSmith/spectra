@@ -15,8 +15,6 @@
 //                            names its sub-tab as a third segment, e.g.
 //                            #/match/:id/aim/weapons. No segment, or an
 //                            unknown one, is the tab's default sub-tab.
-//   #/match/:id/round/:n     ?back=<path> remembers the
-//                            originating view for the return trip
 //   #/player/:steamid        17-digit Steam id
 //                            ?back=<path> the origin
 //   #/replay/:id             the Replay landmark feed — its durable
@@ -167,12 +165,7 @@ export function parseHash(hash) {
     return { ...route, query: { ...(route.query || {}), ...query } };
   };
 
-  // A round is no longer a page: it opens on the Rounds tab, expanded in place. The old
-  // #/match/:id/round/:n link lands there with the round asked open. Checked before the tab
-  // segment so "round" never reads as a tab slug.
-  let m = path.match(/^\/match\/(\d+)\/round\/(\d+)$/);
-  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Rounds', query: { round: Number(m[2]) } });
-
+  let m;
   // Any match tab: #/match/:id/<tab-slug>[/<sub-slug>]. An unknown tab segment is not a route — it falls through to the
   // library default, same as any other unmatched shape. A sub-tab segment
   // that the tab does not have is dropped (the default sub-tab), never a

@@ -4359,14 +4359,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
           <RoundStrip
             {rounds}
             current={roundAtPlayhead ? roundAtPlayhead.number : 0}
-            matchId={id}
             teamAbove={teamNames ? teamNames.ct : ''}
             teamBelow={teamNames ? teamNames.t : ''}
             {hiddenFinalSide}
             sideAbove={leftSide}
             sideBelow={rightSide}
             teams={analysisTeams}
-            {nav}
             onselect={onRibbonRound}
           />
         {/if}
