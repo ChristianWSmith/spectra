@@ -702,8 +702,8 @@ console.log('B3. a bare click on a match zone opens its results popup, keyed by 
     reads.length === 1 && reads[0].args[3] && reads[0].args[3].zone === 0 &&
       reads[0].args[3].minX === 0 && reads[0].args[3].maxX === 10,
     reads.length === 1 ? JSON.stringify(reads[0].args[3]) : 'no read');
-  check('the click filter is the K/D drill: kills and deaths (no value, no cell pad)',
-    reads.length === 1 && JSON.stringify(reads[0].args[2].cats) === JSON.stringify(['kills', 'deaths']),
+  check('the click filter names no endpoint (K/D reads kills and deaths)',
+    reads.length === 1 && !('cats' in reads[0].args[2]) && !('side' in reads[0].args[2]),
     reads.length === 1 ? JSON.stringify(reads[0].args[2]) : 'no read');
   check('the results popup opens over the radar', !!dom.window.document.querySelector('.preview-overlay'));
   check('the zone click does not navigate (the replay is not opened)',

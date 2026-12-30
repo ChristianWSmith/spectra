@@ -615,10 +615,10 @@ check(
   /const src = \$derived\(gen \|\| \{ kind, player, team, roundFrom, roundTo \}\)/.test(norm),
 );
 check(
-  'the list read composes its filter from src (never the live controls)',
-  /heatRegionFilter\(src\.kind, \{ player: src\.player, side: src\.team, roundFrom: src\.roundFrom, roundTo: src\.roundTo, steamIds: src\.steamIds,? \}\)/.test(
+  'the zone drill filter composes from the raster settings (never the live controls)',
+  /heatRegionFilter\(\{ player: src\.player, roundFrom: src\.roundFrom, roundTo: src\.roundTo, steamIds: src\.steamIds,? \}\)/.test(
     sharedSrc.replace(/\s+/g, ' '),
-  ) && !/heatRegionFilter\(kind,/.test(onRegionSrc),
+  ),
 );
 check(
   'the generating settings are captured with the fetch and stored with the raster',
@@ -682,27 +682,6 @@ check(
   'outside the raster the value is missing (undefined), not 0',
   out && 'value' in out && out.value === undefined,
   JSON.stringify(out),
-);
-
-console.log('M. kd sign → cats mapping (source pin over HeatmapCard.onRegionClick)');
-// The override lives at the click site (Heatmaps.onRegion) — heatRegionCats
-// keeps its pinned ['kills'] default for kd (heatkinds.test.js untouched).
-const onRegionNorm = onRegionSrc.replace(/\s+/g, ' ');
-const sharedNorm = sharedSrc.replace(/\s+/g, ' ');
-check(
-  'onRegion receives the cell value AND the gesture source',
-  /function onRegionClick\(\w+, value, source\)/.test(heatSrc),
-);
-check(
-  'kd maps value > 0 → cats kills, value < 0 → cats deaths',
-  /if \(heatKindSigned\(src\.kind\)\)/.test(sharedNorm) &&
-    /v > 0 \? \['kills'\] : \['deaths'\]/.test(sharedNorm),
-);
-check(
-  'a 0 / missing cell → cats kills+deaths (either endpoint, killRoleFor → any)',
-  /Number\.isFinite\(v\) && v !== 0 \? \(v > 0 \? \['kills'\] : \['deaths'\]\) : \['kills', 'deaths'\]/.test(
-    sharedNorm,
-  ),
 );
 
 console.log('N. progress presentation outside a cell (owner ruling, source pin)');

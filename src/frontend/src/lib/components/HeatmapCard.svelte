@@ -17,7 +17,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   import ErrorBanner from './ErrorBanner.svelte';
   import HeatmapLayer from './HeatmapLayer.svelte';
   import HeatControls from './HeatControls.svelte';
-  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter } from '../heatmapshared.js';
+  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionPad } from '../heatmapshared.js';
 
   // The heatmap card: the controls, the radar (HeatmapLayer, zone outlines), the
   // legend and the region drill. It holds NO match-bound logic: the host passes the
@@ -527,14 +527,16 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // (heatRegionTakesBBox — presence, and any future bbox-less kind) lists
   // nothing: the gate reads the predicate, never a kind name — HeatmapLayer
   // hides the click affordance for the SAME predicate.
-  function onRegionClick(bbox, value, source) {
+  // The cell's value (HeatmapLayer's callback argument) is not needed: a region drill
+  // names no endpoint, so the list reads the same kinds whatever the cell holds.
+  function onRegionClick(bbox, _value, source) {
     const carries = heatRegionTakesBBox(src.kind);
     if (!carries) {
       regionChip = S.heatmaps.regionNotApplied;
       regionNote = S.fill(S.heatmaps.noEventRows, { kind: src.kind });
       return;
     }
-    const { pad } = regionFilter(src, value, source, grid);
+    const pad = regionPad(source, grid);
     const applied = {
       minX: bbox.minX - pad,
       minY: bbox.minY - pad,

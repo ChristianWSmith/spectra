@@ -248,7 +248,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     HEAT_GRENADE_THROW_KINDS: 'from heatkinds.js',
     heatKindLabel: 'from heatkinds.js',
     utilKindLabel: 'from heatkinds.js',
-    heatRegionFilter: 'from heatkinds.js',
     heatRegionTakesBBox: 'from heatkinds.js',
     DEATH_STOPS: 'from heatramp.js',
     HEAT_STOPS: 'from heatramp.js',

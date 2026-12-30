@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneRegion, zoneDrill, teamIdsFor, regionFilter } from './heatmapshared.js';
+import { zoneRegion, zoneDrill, teamIdsFor, regionPad } from './heatmapshared.js';
 
 const SQUARE = [[[0, 0], [10, 0], [10, 20], [0, 20]]];
 const zone = (key, loops = SQUARE) => ({ key, label: 'Zone ' + key, loops });
@@ -36,20 +36,14 @@ test('zoneRegion: no shape (no loops, or no zone) yields no box', () => {
   assert.equal(zoneRegion(null), null);
 });
 
-test('zoneDrill: a K/D zone click with no value drills kills AND deaths, boxed by the zone', () => {
+test('zoneDrill: a zone click is boxed by the zone and names no endpoint', () => {
   const d = zoneDrill({ kind: 'kd', player: '', team: '', roundFrom: -1, roundTo: -1 }, zone(2));
   assert.equal(d.bbox.zone, 2);
-  assert.deepEqual(d.filter.cats, ['kills', 'deaths']);
   assert.equal('steamId' in d.filter, false);
   assert.equal('roundFrom' in d.filter, false, 'the all-rounds sentinel is omitted');
 });
 
-test('zoneDrill: a kills zone click drills kills only', () => {
-  const d = zoneDrill({ kind: 'kills', player: '', team: '', roundFrom: -1, roundTo: -1 }, zone(1));
-  assert.deepEqual(d.filter.cats, ['kills']);
-});
-
-test('zoneDrill: the generating player, side, round range and roster are the filter', () => {
+test('zoneDrill: the generating player, round range and roster are the filter', () => {
   const d = zoneDrill(
     {
       kind: 'kills',
@@ -62,7 +56,7 @@ test('zoneDrill: the generating player, side, round range and roster are the fil
     zone(0),
   );
   assert.equal(d.filter.steamId, '76561198000000001');
-  assert.equal(d.filter.side, 'ct');
+  assert.equal('side' in d.filter, false, 'the team never rides the drill filter');
   assert.equal(d.filter.roundFrom, 4);
   assert.equal(d.filter.roundTo, 9);
   assert.deepEqual(d.filter.steamIds, ['76561198000000001', '76561198000000002']);
@@ -82,11 +76,10 @@ test('teamIdsFor: the roster list is the final side only, and undefined with no 
   assert.equal(teamIdsFor(roster, ''), undefined);
 });
 
-test('regionFilter: an unknown kind projects no categories and is never signed-split', () => {
-  const src = { kind: 'voice_loud', player: '', team: '', roundFrom: -1, roundTo: -1, steamIds: undefined };
-  const { filter, pad } = regionFilter(src, -3, 'cell', { pad: 450 });
-  assert.equal(filter.cats, undefined, 'no cats key: the arrival keeps the sparse default');
-  assert.equal(pad, 450, 'a cell pads by the grid reach like any kind');
+test('regionPad: only a cell emission pads, by the grid reach; a drag and a grid-less cell do not', () => {
+  assert.equal(regionPad('cell', { pad: 450 }), 450, 'a cell pads by the grid reach');
+  assert.equal(regionPad('drag', { pad: 450 }), 0, 'a drag is queried verbatim');
+  assert.equal(regionPad('cell', null), 0, 'no grid, no pad');
 });
 
 // The comms kind is a heatmap kind only: the heatmap surfaces list it, the zones
