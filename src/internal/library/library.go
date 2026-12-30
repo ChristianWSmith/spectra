@@ -44,6 +44,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/commseg"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/extract"
@@ -1649,6 +1650,11 @@ func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.A
 	// stale: a fresh import always is. Its rows and stamp commit together, and
 	// ComputeContextDeferCareer's AimFacts reads them.
 	if _, err := encbuild.EncounterBuildStep(im.st, matchID, im.encounterSource()); err != nil {
+		return err
+	}
+	// The talk segments follow the same way: a stale CommSegments stamp rebuilds them from
+	// the analysis sidecar's voice section before the compute pass.
+	if _, err := commseg.Step(im.st, matchID, commseg.Source{MatchesDir: im.sidecarDir}); err != nil {
 		return err
 	}
 	if err := MarkAnalysisPending(matchID); err != nil {

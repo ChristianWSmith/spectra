@@ -118,6 +118,9 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'map-heatmaps',
       'map-zones',
       'map-reports',
+      'match-comms',
+      'profile-comms',
+      'map-comms',
     ].sort(),
   );
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);
@@ -125,7 +128,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
 
 test('every panel component the registry imports exists', () => {
   const imports = [...registry.matchAll(/from '\.\/(profile\/[A-Za-z]+\.svelte)'/g)].map((m) => m[1]);
-  assert.equal(imports.length, 21, 'the registry imports the view and its twenty panels');
+  assert.equal(imports.length, 22, 'the registry imports the view and its twenty-one panels');
   for (const rel of imports) assert.ok(existsSync(path.join(LIB, 'builtins', rel)), `${rel} exists`);
 });
 

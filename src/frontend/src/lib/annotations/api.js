@@ -19,10 +19,30 @@ export function getMatchAnnotations(matchId) {
   return readMatchAnnotations(matchId);
 }
 
+// uploadImage posts one picture's bytes to the media route and resolves to { sha256, mime, width,
+// height }. The server normalises it; a refusal rejects with the code as the message (records.js).
+export async function uploadImage(blob) {
+  const res = await fetch('/api/annotation-media/', {
+    method: 'POST',
+    // Raw bytes, as the video export sends its chunks to this handler.
+    body: await blob.arrayBuffer(),
+    headers: blob.type ? { 'Content-Type': blob.type } : {},
+  });
+  const text = (await res.text()).trim();
+  if (!res.ok) throw new Error(text || 'image_unreadable');
+  return JSON.parse(text);
+}
+
+// imageUrl is the served address of a stored image, by its hash.
+export function imageUrl(sha256) {
+  return `/api/annotation-media/${sha256}`;
+}
+
 // saveRecord creates a record (no id) or replaces one (the id of a record from this list) and
 // resolves to the record as stored. Marks are checked and canonicalised here first, so a bad mark
 // is refused before the call: the refusal reads "invalid_mark <rule> <index>", as the Go side does.
-export async function saveRecord(matchId, { id = '', tick, commentary = '', marks = [] }) {
+// images is the note's image hashes in order.
+export async function saveRecord(matchId, { id = '', tick, commentary = '', marks = [], images = [] }) {
   let text;
   try {
     text = encodeMarks(marks);
@@ -30,7 +50,7 @@ export async function saveRecord(matchId, { id = '', tick, commentary = '', mark
     if (e instanceof MarkError) throw new Error(`invalid_mark ${e.code} ${e.index}`);
     throw e;
   }
-  return saveAnnotationRecord(matchId, id, tick, commentary, text);
+  return saveAnnotationRecord(matchId, id, tick, commentary, text, images);
 }
 
 // getAnnotatorIdentity resolves to { uuid, nickname } of this install; the nickname is '' until one

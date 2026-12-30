@@ -276,8 +276,8 @@ if owner_waiting:
         "that ask; do not end the turn while these wait silently on the owner.")
 notes = []
 # Unverified integration: an item at stage=integrate (not done) with a live
-# worktree whose HEAD is not the `verified` commit. The gate (lint and the full
-# suite) has not been recorded on the commit being integrated. A note only:
+# worktree whose HEAD is not the `verified` commit. The gate (make
+# test-auto-fast) has not been recorded on the commit being integrated. A note only:
 # the integration-not-merged block above still governs the blocking case.
 for i in items:
     if i["status"] == "done" or i.get("stage") != "integrate":
@@ -288,7 +288,7 @@ for i in items:
     ver = i.get("verified")
     if not head or (has_text(ver) and (head.startswith(ver.lower()) or ver.lower().startswith(head))):
         continue
-    notes.append("Unverified integration: %s; run lint and the full suite on %s, "
+    notes.append("Unverified integration: %s; run make test-auto-fast on %s, "
                  "then set verified=%s" % (i["id"], head, head))
 agents = [t for t in event.get("background_tasks", []) if t.get("agent_type")]
 

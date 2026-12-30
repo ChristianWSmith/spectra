@@ -1,7 +1,5 @@
 // lib/replay/world.js — THE replay WORLD dataset: the match-static half
-// of the replay, decoupled from the landmark feed (the product owner's
-// top priority — the two products share one event vocabulary and
-// nothing else).
+// of the replay (the event vocabulary it reads lives in landmarks.js).
 //
 //   OWNS  · the once-per-match fetch: the anchor rows (rows.json, keyed by
 //           events.seq) merged with the analysis overlay (kill credit and
@@ -14,8 +12,7 @@
 //           projectile flight tracks (sidecar tracks.json: the true
 //           grenade paths the renderer draws over the stored endpoints);
 //         · the canonical world NORMALIZATION (landmarks.normalizeWorld
-//           — no claim gate, no round policy, no category stamp: the
-//           feed's rules never reach the world);
+//           — no claim gate, no round policy, no category stamp);
 //         · the world PUSHES at startEngine: renderer.setGrenadeTracks
 //           + setLandmarks + setKitEvidence + setBombActions +
 //           setAliveCounts + setDecoyPlan, and the sfx
@@ -24,9 +21,7 @@
 //           different rows.
 //
 //   LOADS ONCE, PUSHES ONCE: load() creates the world once per match
-//   load; the pushes run in startEngine (and the sfx microtask), never
-//   on a filter edit — the dataset has no filter dependency to react
-//   with. Its identity is the session's: the live-stats cursor and the
+//   load; the pushes run in startEngine (and the sfx microtask). Its identity is the session's: the live-stats cursor and the
 //   kit evidence key off it (Replay's drawNorm/kitEv deriveds are
 //   aliases of world.rows / world.kitEv).
 //
@@ -438,8 +433,7 @@ function stampVictimHelmet(row, { slotBySteam, stateIndex, ticks }) {
 // startEngine site): landmarks + the defuse-kit evidence + the decoy
 // plan, all from the ONE world object. The setters are additive and
 // tolerate a repeat call (a startEngine rebuild re-pushes the same
-// rows); they are never called from a filter edit — the dataset has no
-// filter dependency. `decoyPlan` is computed by the caller (the plan
+// rows). `decoyPlan` is computed by the caller (the plan
 // needs Replay's engine/sideAt closures — see decoyPlanFor there).
 // world.rows carry the recorded `areaEndTick` stamp (loadAreaEnds) and
 // a fire's `fireOutTick` (fires.json `o`) — the inputs the renderer's

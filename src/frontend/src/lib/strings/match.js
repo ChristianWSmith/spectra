@@ -115,6 +115,10 @@ export const match = {
   panelRoundsLabel: 'Summary',
   panelDetailsLabel: 'Match details',
   panelFactsLabel: 'Match voice and demo copy',
+  // The Communication tab's sentence in place of its tables, when the match's voice is not readable.
+  // Absent: no voice was recorded. Unknown: encrypted voice arrived and no key came with the demo.
+  commVoiceAbsent: 'No voice was recorded in this demo, so no talk is measured.',
+  commVoiceUnknown: "The voice in this demo is encrypted, so talk can't be read.",
   summaryTopHead: 'Top players',
   summaryTeam1: 'Team 1',
   summaryTeam2: 'Team 2',

@@ -31,14 +31,15 @@ type AnnotationSave struct {
 	Tick          int
 	Commentary    string
 	MarksJSON     string
+	Images        []string
 }
 
 // annotationWrites is what the annotation ops write, and what their admissions lock.
-var annotationWrites = []string{"annotation_documents", "annotation_records"}
+var annotationWrites = []string{"annotation_documents", "annotation_records", "annotation_media_refs"}
 
 // annotationReads is what the annotation validations read: the match's identity and last tick
 // (matches, match_content_identity) and the document and records they check.
-var annotationReads = []string{"annotation_documents", "annotation_records", "match_content_identity", "matches"}
+var annotationReads = []string{"annotation_documents", "annotation_records", "annotation_media", "annotation_media_refs", "match_content_identity", "matches"}
 
 // annotationSavePayload is the save op: the document's snapshot and the record as stored.
 type annotationSavePayload struct {
@@ -48,6 +49,7 @@ type annotationSavePayload struct {
 	MatchLabel    string
 	Now           time.Time
 	Record        models.AnnotationRecord
+	Images        []string
 }
 
 // annotationDeleteRecordPayload is the delete-record op's key and the time its document is touched.
@@ -135,7 +137,7 @@ func (s *Store) SaveAnnotationRecord(in AnnotationSave) (models.AnnotationRecord
 	if err != nil {
 		return models.AnnotationRecord{}, err
 	}
-	if err := annotation.CheckRecordContent(commentary, marks); err != nil {
+	if err := annotation.CheckRecordContent(commentary, marks, len(in.Images)); err != nil {
 		return models.AnnotationRecord{}, err
 	}
 	encoded, err := annotation.Encode(marks)
@@ -150,6 +152,9 @@ func (s *Store) SaveAnnotationRecord(in AnnotationSave) (models.AnnotationRecord
 			return writeback.Op{}, err
 		}
 		if err := annotation.CheckTick(in.Tick, m.LastTick); err != nil {
+			return writeback.Op{}, err
+		}
+		if err := checkImageRefs(q, in.Images); err != nil {
 			return writeback.Op{}, err
 		}
 		now := time.Now()
@@ -181,7 +186,7 @@ func (s *Store) SaveAnnotationRecord(in AnnotationSave) (models.AnnotationRecord
 		}
 		out = rec
 		p := &annotationSavePayload{MatchHash: m.Hash, AnnotatorUUID: in.AnnotatorUUID, Nickname: in.Nickname,
-			MatchLabel: m.Label, Now: now, Record: rec}
+			MatchLabel: m.Label, Now: now, Record: rec, Images: in.Images}
 		return writeback.Durable("annotation-save-record", "couldn't save the annotation", "", annotationWrites, p, applyAnnotationSave), nil
 	})
 	if err != nil {
@@ -208,7 +213,7 @@ func applyAnnotationSave(tx *sql.Tx, p *annotationSavePayload) error {
 		p.MatchHash, p.AnnotatorUUID, r.ID, r.Tick, r.Commentary, r.Marks, r.CreatedAt, r.UpdatedAt); err != nil {
 		return fmt.Errorf("couldn't save the annotation: %w", err)
 	}
-	return nil
+	return replaceRecordRefs(tx, p.MatchHash, p.AnnotatorUUID, r.ID, p.Images)
 }
 
 // DeleteAnnotationRecord removes one record and touches its document's updated_at. A record the
@@ -311,6 +316,16 @@ func (s *Store) AnnotationsOf(matchID int64, annotatorUUID string) (*models.Anno
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("couldn't load the annotations: %w", err)
+	}
+	images, err := annotationImagesOf(fencedReads{s}, m.Hash, annotatorUUID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range records {
+		records[i].Images = images[records[i].ID]
+		if records[i].Images == nil {
+			records[i].Images = []models.AnnotationImage{}
+		}
 	}
 	return document, records, nil
 }

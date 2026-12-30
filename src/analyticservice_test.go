@@ -1040,6 +1040,7 @@ func seedReadyMatchOnMap(t *testing.T, st *store.Store, n int, mapName string) i
 			Map: mapName, TickRate: 64, DurationTicks: 1000, Frames: 100,
 			PlaybackTimeS: 15.625, RealRounds: 1, ExtractedAt: time.Now(), ParseMS: 1,
 		},
+		Voice: models.VoiceProvenance{Status: models.VoiceAbsent},
 		Players: []models.Player{
 			{SteamID: "100", Name: "a", Side: "ct", FinalStatePresent: true},
 			{SteamID: "200", Name: "b", Side: "t", FinalStatePresent: true},

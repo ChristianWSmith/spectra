@@ -96,7 +96,7 @@ export function separatorFlags(rows, maxRounds) {
 
 // roundIndexLabel renders a round's DISPLAY label: its number ("12"). Round 0
 // is "no round" and has no label, so it reads as an empty string. Used by the
-// Match ribbon (RoundStrip) and the Replay landmark feed's round column.
+// Match ribbon (RoundStrip), the match rounds table and the utility bars.
 export function roundIndexLabel(r) {
   if (r && typeof r === 'object') return roundIndexLabel(r.number);
   if (r == null || r === '') return '';
@@ -119,7 +119,7 @@ export function roundsByNumber(rounds) {
 // tick at/before `tick` (a round owns every tick from its first tick up to
 // the next round's first; a round's win does not end it). `start` maps an
 // entry to its start tick — GetRounds rows use startTick (the default),
-// round_start landmark rows pass (s) => s.tick. Ties go to the later entry.
+// round_start rows pass (s) => s.tick. Ties go to the later entry.
 // Null before the first round or when no entry has a finite start.
 export function roundAtTick(rounds, tick, start = (r) => r && r.startTick) {
   let hit = null;

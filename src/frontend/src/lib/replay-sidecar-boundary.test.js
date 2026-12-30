@@ -100,6 +100,8 @@ const FETCH_DELEGATED = {
 // it runs only with ?probe=1 and is never a data read.
 const FETCH_RATCHET = {
   'src/lib/views/Replay.svelte': { head: '/api/probe/', reason: 'dev-only export probe routes (probesink.go), off unless ?probe=1' },
+  // A note's picture upload: a write of the install's own image, normalised by the Go side (not a data read).
+  'src/lib/annotations/api.js': { head: '/api/annotation-media/', reason: 'uploads a note picture (POST, the Go side normalises it); the picture is shown by its <img> src' },
 };
 
 // ---- module walk -----------------------------------------------------------

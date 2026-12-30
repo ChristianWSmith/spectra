@@ -173,11 +173,10 @@ func WriteRows(dir string, rows []RowFact) error {
 // ReadRows returns rows.json as raw JSON; ErrNoStream when the directory lacks it.
 func ReadRows(dir string) (json.RawMessage, error) { return readDocument(dir, RowsName) }
 
-// ReplayRowKinds are the event kinds rows.json carries: the frontend DRAW_KINDS
-// (lib/replay/landmarks.js) without weapon_drop, which is a death_drops row
-// (analysis), plus bot_takeover (the control re-assumption playercard.js reads)
-// and blind (the flash-white rows; their durations are in events.json).
-// boundary_test pins the list against DRAW_KINDS (replayrows_test.go).
+// ReplayRowKinds are the event kinds rows.json carries for Replay's world layers, kill feed and
+// player cards. weapon_drop is not one: it is a death_drops row (analysis). bot_takeover is the
+// control re-assumption playercard.js reads, and blind the flash-white rows (their durations are
+// in events.json).
 var ReplayRowKinds = []string{
 	"kill", "damage",
 	"grenade", "grenade_throw", "grenade_bounce", "decoy_activated",

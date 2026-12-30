@@ -33,6 +33,9 @@ const IGNORE = new Set(['node_modules', 'bindings', 'dist', '.dom-cache']);
 const NAV_NAMED = [
   'frontend/src/lib/builtins/profile/RecordsPanel.svelte [prof-records]',
   'frontend/src/lib/builtins/profile/TradesPanel.svelte [prof-trades]',
+  // The Communication tabs (Profile and Map) are single-panel tabs named "Communication" in their nav.
+  'frontend/src/lib/builtins/profile/ProfileComms.svelte [prof-comms-cards]',
+  'frontend/src/lib/builtins/map/MapComms.svelte [map-comms-cards]',
 ];
 
 function walk(dir, out = []) {

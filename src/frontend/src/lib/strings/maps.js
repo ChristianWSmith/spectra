@@ -24,6 +24,11 @@ export const maps = {
   tabEconomy: 'Economy',
   tabXvy: 'Player Advantage',
   tabPositioning: 'Positioning',
+  tabCommunication: 'Communication',
+  // The Communication basis line: the ready matches on the map with readable voice, out of all of them.
+  commBasis: '{n} of {m} matches on this map with readable voice',
+  commBasisOne: '{n} of {m} match on this map with readable voice',
+  commBasisNone: 'No match on this map has readable voice, out of {m}',
   tabReports: 'Reports',
   // The overview (map-overview): the map's own statistics, pooled over its ready matches.
   // Each pile's label is its visible, centred heading — and its accessible name.

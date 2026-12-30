@@ -16,10 +16,11 @@ import (
 
 // stampEncounterBuildLive writes the match's EncounterBuild stamp under the
 // live build fingerprint and the map's geometry hash, as a completed build does
-// beside its rows. The live
-// fingerprints are published first (the app does this at startup and on every
-// rule save): a stamp is current only against a published fingerprint, so
-// without it the match reads stale and the run would build its windows.
+// beside its rows, and the CommSegments stamp an import writes beside its talk
+// segments (no voice here, so no rows). The live fingerprints are published first
+// (the app does this at startup and on every rule save): a stamp is current only
+// against a published fingerprint, so without it the match reads stale and the run
+// would build its windows.
 func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
@@ -39,6 +40,13 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	}
 	if err := st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp+":"+testMapGeometryHash, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("stamp the encounter build: %v", err)
+	}
+	cfp, err := analytics.CommSegmentsFingerprint()
+	if err != nil {
+		t.Fatalf("CommSegmentsFingerprint: %v", err)
+	}
+	if err := st.WriteDerivation(matchID, store.CommSegmentsDerivation, cfp, []models.CommSegment(nil), store.Stamped(store.ReplaceCommSegmentsTx)); err != nil {
+		t.Fatalf("stamp the talk segments: %v", err)
 	}
 }
 

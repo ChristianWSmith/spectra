@@ -789,7 +789,7 @@ export const EXPECTED = {
   // place (the legend markup now follows <HeatmapLayer>, the grid gate moved
   // inside the children block) and CR-072's legend-centering half became an
   // absence pin (.heat-view .heat-legend rule gone) — same count there.
-  'heatmap-layer.dom.mjs': 135,
+  'heatmap-layer.dom.mjs': 132,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
   // (owner ruling: BOTH W and L are keyed to the side each team started
@@ -1088,8 +1088,10 @@ export const EXPECTED = {
   // that shows its note, off passing notes, theater, docked). Measured by a plain run.
   'replay.dom.mjs': 510,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
-  // edit / cancel / delete, the nickname ask, the draft, the change event). Measured by a plain run.
-  'annotation-sidebar.dom.mjs': 70,
+  // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
+  // paste, refusal, many at once, remove, save lock, draft, edit, resting strip, large view).
+  // Measured by a plain run: 100 checks, ALL PASS.
+  'annotation-sidebar.dom.mjs': 100,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
@@ -1611,6 +1613,8 @@ export const EXPECTED = {
   // match-heatmaps 62 → 66 (2026-12-22, the Match heat/zone click lists the results set): +4 — section F
   // asserts the list read (kind, box, arrival filter, the CT roster), the full-screen popup with the match
   // rows, and no navigation, for a team drill and an All-teams drill; the Match card drag opens the popup (+1 in H).
+  // The Communication tab on Match, Profile and Map (2026-12-30, new): 21 checks, the per-player tables, the true zero and no data, the absent and unknown sentences, the card piles and their basis, and the Map tab's cold mount.
+  'comms-tabs.dom.mjs': 21,
   'match-heatmaps.dom.mjs': 66,
   'match-panels.dom.mjs': 260, // 258 → 260 (2026-12-12, the World pseudo-weapon filter pins: +2 the fixture's World row reaches no summary total and renders as no weapon row); 40 → 257 (2026-12-11, floor re-pin); 257 → 258 (2026-12-11, the weapons table's canonical expandable row: +1 the single-open pin — opening a second player collapses the first; the disclosure flows re-pinned to row clicks with per-player snapshots, same counts)
   // match-rounds 36 → 40 (2026-12-11, the round-detail kill zones): +3 — the zone
@@ -1911,7 +1915,9 @@ export const EXPECTED = {
   // a match zone reads the results once for match 7 with the zone key in the box and the K/D
   // kills+deaths filter, opens the results popup, never navigates, and closing leaves no overlay.
   // Measured by a plain run (countChecks): 132 ok lines, exit 0, no FAIL/UNCAUGHT.
-  'zones-panels.dom.mjs': 132,
+  // zones-panels 132 → 161 (2026-12-30): +29 — section N (leave/return, the Profile map change, a key change
+  // without a remount), section O (a read held across a key change or a control change), section P (the heatmap card's key change and held read).
+  'zones-panels.dom.mjs': 161,
   // utility-library 0 → 15 (2026-12-21, slice 2 of the utility library): the detail popup's
   // Details button, the snapshot fields, the stale and missing notices, the undetonated notice
   // and the Replay tab's mount (a plain run: 15 ok lines, exit 0, no FAIL/UNCAUGHT).

@@ -28,6 +28,7 @@ import RecordsPanel from './profile/RecordsPanel.svelte';
 import CareerHeatmapPanel from './profile/CareerHeatmapPanel.svelte';
 // The Positioning tab's zone table: the player's career zone values on one map.
 import ProfileZones from './profile/ProfileZones.svelte';
+import ProfileComms from './profile/ProfileComms.svelte';
 import MapPanel from './map/MapPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps content (the Positioning tab's heatmap panel) and the Openings, Trades and Weapons tabs: each tab
@@ -43,6 +44,7 @@ import CombatTrades from './match/CombatTrades.svelte';
 import CombatDuels from './match/CombatDuels.svelte';
 // The M11 aim table: one row per player, over the match's aim metrics (the Aim tab).
 import MatchAim from './match/MatchAim.svelte';
+import MatchComms from './match/MatchComms.svelte';
 // The round-events grid (DESIGN 4.15): one row per player, one column per round, on the Rounds tab.
 import RoundGrid from './match/RoundGrid.svelte';
 import MatchTabs from './match/MatchTabs.svelte';
@@ -64,6 +66,7 @@ import MapEconomy from './map/MapEconomy.svelte';
 import MapXvY from './map/MapXvY.svelte';
 import MapHeatmaps from './map/MapHeatmaps.svelte';
 import MapZones from './map/MapZones.svelte';
+import MapComms from './map/MapComms.svelte';
 // The Match view's panels: the overview, rosters, scoreboard, rounds, details and
 // facts. Their shared helpers are in ./match/panelhelpers.js.
 import MatchOverview from './match/MatchOverview.svelte';
@@ -90,6 +93,7 @@ export const MATCH_TABS_ID = 'match';
 const MATCH_TRADES_ID = 'match-trades';
 const MATCH_DUELS_ID = 'match-duels';
 const MATCH_AIM_ID = 'match-aim';
+const MATCH_COMMS_ID = 'match-comms';
 const MATCH_ROUND_GRID_ID = 'match-round-grid';
 
 // The Economy and Utility tabs' ids (the Match view mounts the composers).
@@ -119,6 +123,8 @@ export const BUILTIN_PANELS = Object.freeze({
   [MAP_HEATMAPS_ID]: MapHeatmaps,
   // The Map view's Positioning tab's zone table (the map's zones as the subject).
   'map-zones': MapZones,
+  // The Map view's Communication tab (the map's pooled voice talk, a card pile).
+  'map-comms': MapComms,
   // The Map view's Reports tab (the same Reports builtin, the map scope).
   [MAP_REPORTS_ID]: ReportsView,
   'profile-career': CareerPanel,
@@ -142,6 +148,8 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-positioning': CareerHeatmapPanel,
   // The Profile view's Positioning tab's zone table (the player's career zones on one map).
   'profile-zones': ProfileZones,
+  // The Profile view's Communication tab (the player's career voice talk, a card pile).
+  'profile-comms': ProfileComms,
   // The Match view's Reports tab (the composed report and its panels).
   [REPORTS_VIEW_ID]: ReportsView,
   [MATCH_TABS_ID]: MatchTabs,
@@ -153,6 +161,7 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_TRADES_ID]: CombatTrades,
   [MATCH_DUELS_ID]: CombatDuels,
   [MATCH_AIM_ID]: MatchAim,
+  [MATCH_COMMS_ID]: MatchComms,
   [MATCH_ROUND_GRID_ID]: RoundGrid,
   [ECONOMY_ID]: EconomyView,
   [ECON_CURVE_ID]: EconCurve,
@@ -185,6 +194,7 @@ export const BUILTIN_CHROME = Object.freeze({
   'profile-utility': 'bare',
   'profile-trades': 'bare',
   'profile-economy': 'bare',
+  'profile-comms': 'bare',
   'profile-records': 'bare',
   // The card piles: a pile draws no box of its own, so its frame must not draw
   // one either — a panel box around a row of boxes reads as a pile inside an
@@ -196,6 +206,7 @@ export const BUILTIN_CHROME = Object.freeze({
   [ECON_CARDS_ID]: 'bare',
   [MAP_OVERVIEW_ID]: 'bare',
   [MAP_ECONOMY_ID]: 'bare',
+  'map-comms': 'bare',
 });
 
 // builtinChromeById is the declared chrome of a builtin id: 'panel' or 'bare'.

@@ -221,8 +221,8 @@ console.log('A. the tab bar renders every tab from the context alone');
 let root = await mountTabs({ context: M7 });
 check('the tab bar lists every Match tab, in route order', JSON.stringify(tabTexts(root)) === JSON.stringify([...router.MATCH_TABS]),
   JSON.stringify(tabTexts(root)));
-check('the tab bar has 9 tabs (Weapons merged into Aim, CR3-070), and no Heatmaps or Details tab (Heatmaps is folded into Positioning; Details is removed)',
-  tabTexts(root).length === 9 && !tabTexts(root).includes('Weapons') && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
+check('the tab bar has 10 tabs (Weapons merged into Aim, CR3-070; Communication beside Aim), and no Heatmaps or Details tab (Heatmaps is folded into Positioning; Details is removed)',
+  tabTexts(root).length === 10 && !tabTexts(root).includes('Weapons') && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
 check('with no tab given, the Overview tab is the active one',
   root.querySelector('nav.tabs button.tab.active') && text(root.querySelector('nav.tabs button.tab.active')) === 'Overview');
 // The Overview's top-player pile is the box, so its frame must draw none (the owner's
@@ -423,11 +423,11 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     JSON.stringify(order.map((e) => e[0])));
   const gaps = order.slice(1).map((e, k) => e[1] - order[k][1]);
   check('each tab appears after the previous one, one per adaptive step (lib/warm.js)',
-    gaps.length === 8 && gaps.every((g) => g >= 0), JSON.stringify(gaps));
+    gaps.length === 9 && gaps.every((g) => g >= 0), JSON.stringify(gaps));
   const panes = [...target.querySelectorAll('.tab-pane[data-tab]')];
   const hidden = panes.filter((p) => p.dataset.tab !== 'Overview');
   check('the non-overview tab panels are present in the DOM and hidden with warm-hidden, not display: none',
-    hidden.length === 8 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
+    hidden.length === 9 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
     hidden.map((p) => p.dataset.tab + ':' + p.className).join(' | '));
   check('no hidden panel sits inside a display: none ancestor (its charts keep their width)',
     hidden.every((p) => !p.closest('[style*="display: none"]')));
