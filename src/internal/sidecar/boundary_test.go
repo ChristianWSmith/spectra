@@ -54,8 +54,6 @@ var replayBoundary = map[string]string{
 	"internal/library/replayanalysis_test.go":                   "checks the analysis stream the producer writes (analysis.json and its meta state)",
 	"internal/library/replayrounds_test.go":                     "checks the post-analysis rewrite of rows.json and events.json",
 	"internal/integration/replayanalysis_golden_test.go":        "checks the analysis stream the producer writes against the store reads",
-	"internal/integration/replayfeedfilter_golden_test.go":      "regenerates and checks the feed-filter fixture Replay's row filter replays over rows.json",
-	"internal/integration/replayfeedfilter_team_golden_test.go": "checks the feed-filter fixture's team cases against the stored tables",
 }
 
 // TestReplaySidecarImportersAreReplayOnly walks every Go file in the module and

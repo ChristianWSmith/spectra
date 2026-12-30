@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"regexp"
-	"slices"
-	"strings"
 	"testing"
 )
 
@@ -164,50 +161,4 @@ func decodeRowsForTest(raw []byte) ([]RowFact, error) {
 		out = append(out, f)
 	}
 	return out, nil
-}
-
-// TestReplayRowKindsMatchDrawKinds pins ReplayRowKinds to the frontend's
-// DRAW_KINDS (lib/replay/landmarks.js): every draw kind but weapon_drop (a
-// death_drops row, analysis) is in the stream, and the stream adds only the
-// connection kinds (player_connect, bot_takeover) and blind that Replay reads
-// from it outside the draw fetch.
-func TestReplayRowKindsMatchDrawKinds(t *testing.T) {
-	src, err := os.ReadFile("../../frontend/src/lib/replay/landmarks.js")
-	if err != nil {
-		t.Fatalf("read landmarks.js: %v", err)
-	}
-	s := string(src)
-	start := strings.Index(s, "export const DRAW_KINDS = [")
-	if start < 0 {
-		t.Fatal("DRAW_KINDS not found in landmarks.js")
-	}
-	block := s[start:]
-	block = block[:strings.Index(block, "];")]
-	var draw []string
-	// Entries are the array's own lines (`'kind',`); comment lines may name kinds too.
-	for _, m := range regexp.MustCompile(`(?m)^\s*'([a-z_]+)',\s*$`).FindAllStringSubmatch(block, -1) {
-		draw = append(draw, m[1])
-	}
-	if len(draw) == 0 {
-		t.Fatal("no DRAW_KINDS entries parsed")
-	}
-	for _, k := range draw {
-		if k == "weapon_drop" {
-			continue
-		}
-		if !slices.Contains(ReplayRowKinds, k) {
-			t.Errorf("DRAW_KINDS kind %q is missing from ReplayRowKinds", k)
-		}
-	}
-	for _, k := range ReplayRowKinds {
-		if k == "bot_takeover" || k == "blind" || k == "player_connect" {
-			continue
-		}
-		if !slices.Contains(draw, k) {
-			t.Errorf("ReplayRowKinds kind %q is not in DRAW_KINDS", k)
-		}
-	}
-	if slices.Contains(ReplayRowKinds, "weapon_drop") {
-		t.Error("weapon_drop (death_drops, analysis) must not be in ReplayRowKinds")
-	}
 }

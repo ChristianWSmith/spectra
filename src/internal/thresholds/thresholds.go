@@ -499,6 +499,12 @@ var All = []Entry{
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "the widest gap between a grenade throw and the thrower's last held-grenade snapshot that still describes the throw (the same grenade type only)",
 	},
+	{
+		Name: "VOICE_SILENCE_TICKS", Value: VoiceSilenceTicks, Unit: "ticks",
+		Source:    Source{Kind: KindTuning, Ref: "talk segments (analytics CommSegments, internal/commseg)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "the widest tick gap between two of one player's voice chunks that still belongs to the same talk segment; a wider gap starts a new segment. A fixed tick count, like the other tick windows: it is not scaled by the match's tick rate (32 ticks is 0.5 s at 64 tick, 0.25 s at 128)",
+	},
 }
 
 // Defuse-kit rule (analytics/defusekits.go: the kit holds and the kit ground windows the replay
@@ -521,6 +527,10 @@ const (
 	// DoorBoundaryWindow is how close (ticks) a door deletion must be to a round
 	// boundary to count as that boundary's churn: two seconds at 64 ticks.
 	DoorBoundaryWindow = 128
+
+	// VoiceSilenceTicks is the widest silence (ticks) between two of one player's voice chunks
+	// that keeps them in one talk segment: half a second at 64 ticks (internal, owner-free).
+	VoiceSilenceTicks = 32
 )
 
 // The plant attempt's fixed game duration (CS2.md "Plant / defuse durations

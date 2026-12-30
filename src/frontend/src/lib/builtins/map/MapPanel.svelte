@@ -22,6 +22,7 @@
     { id: 'economy', label: S.maps.tabEconomy, name: 'map-economy' },
     { id: 'xvy', label: S.maps.tabXvy, name: 'map-xvy' },
     { id: 'positioning', label: S.maps.tabPositioning, name: 'map-heatmaps' },
+    { id: 'communication', label: S.maps.tabCommunication, name: 'map-comms' },
     { id: 'reports', label: S.maps.tabReports, name: 'map-reports' },
   ];
   // The Positioning tab's sub-tabs: the heatmap card and the zone table, in display order
@@ -87,6 +88,8 @@
       <spectra.Child name="map-economy" props={{}} />
     {:else if current.id === 'xvy'}
       <spectra.Child name="map-xvy" props={{}} />
+    {:else if current.id === 'communication'}
+      <spectra.Child name="map-comms" props={{}} />
     {:else if current.id === 'reports'}
       <spectra.Child name="map-reports" props={{ surface: 'map' }} />
     {:else if current.id === 'positioning'}

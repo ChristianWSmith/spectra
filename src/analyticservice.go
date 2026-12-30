@@ -22,6 +22,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/commseg"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -1262,6 +1263,9 @@ func analyseMatchBatch(st *store.Store, matchID int64, cfg analytics.Config, src
 		return err
 	}
 	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
+		return err
+	}
+	if _, err := commseg.Step(st, matchID, commseg.Source{MatchesDir: src.MatchesDir}); err != nil {
 		return err
 	}
 	if err := analytics.ComputeForBatch(st, matchID, cfg); err != nil {

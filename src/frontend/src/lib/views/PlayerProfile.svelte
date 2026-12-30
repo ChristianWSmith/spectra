@@ -21,7 +21,7 @@
   import { staggerWarm } from '../warm.js';
 
   // The named tabs (R-G): Overview, Aim, Utility, Combat, Economy, Playstyle, Matches,
-  // Reports. The tab is the route's `tab` query key; an unknown or absent value (an old
+  // Reports, Communication. The tab is the route's `tab` query key; an unknown or absent value (an old
   // key such as `others`) is the Overview. The scope controls live on the Trend panel (CR-112).
   const PROFILE_TABS = [
     { key: 'overview', label: S.profiles.tabOverview },
@@ -31,6 +31,7 @@
     { key: 'combat', label: S.profiles.tabCombat },
     { key: 'economy', label: S.profiles.tabEconomy },
     { key: 'playstyle', label: S.profiles.tabPlaystyle },
+    { key: 'communication', label: S.profiles.tabCommunication },
     { key: 'matches', label: S.profiles.tabMatches },
     { key: 'reports', label: S.profiles.tabReports },
   ];

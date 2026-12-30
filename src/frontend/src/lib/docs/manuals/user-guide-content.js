@@ -209,7 +209,7 @@ with *analysis failed — reprocess this match*: only reprocessing that match wo
 
 # The tabs
 
-**Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Reports.**
+**Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Communication · Reports.**
 
 Some tabs have sub-tabs in a row under the tab bar. Each tab remembers its own sub-tab for the match while the app
 is open. The tab you are on stays with you: open a round, the replay or a player's profile from a tab, go back,
@@ -366,7 +366,18 @@ accuracy, and counter-strafe rate (how often the player stopped moving before ta
 
 The **Weapons** sub-tab groups each player's weapons by weapon type, sorted by kills. Each row shows damage,
 kills, headshots, shots, hits, accuracy and the time to damage and time to kill. Grenades are left out. Click a
-player's row to open its weapon list.`,
+player's row to open its weapon list.
+
+# Communication
+
+The **Communication** tab shows the voice talk of each player, one row per player, grouped by team. Talk time is
+the seconds a player spoke, and talk time per round divides it by the rounds the player was in, with the CT and T
+rounds apart. Share of team talk is the player's talk as a share of their own team's talk. Call-outs are the separate
+stretches of speech, and call-out length is their average length. Talking over teammates is the share of call-outs that
+started while a teammate was already talking in the same round. No measure here is better or worse when it is higher.
+
+A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the table. A demo with no
+voice does not prove that nobody spoke, so no talk is shown for it.`,
   },
   {
     id: 'replay',
@@ -526,7 +537,8 @@ export const profilesSections = [
 Click a row to open that player's profile. Each row shows the player's profile picture beside the name. The columns are sortable **Player / Matches played / Last import**.
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
-of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Matches · Reports**.
+of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Communication · Matches · Reports**.
+**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
 Each tab shows its own panels, and the address records the tab you are on. Tabs with more than one panel have
 sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
@@ -625,9 +637,11 @@ loading-screen art from your CS2 install, blurred and dimmed behind the logo and
 plain tile.
 
 A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
-**Player Advantage**, **Positioning** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
+**Player Advantage**, **Positioning**, **Communication** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
+
+**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
 
 The page remembers the tab you are on while the app is open.`,
   },

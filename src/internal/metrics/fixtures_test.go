@@ -210,6 +210,39 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // builtinSeed once its expected values are hand-computed.
 var builtinUnfixtured = []string{
 	"career_record_most_clutch_wins_match",
+	// The communication family: value-checked by comm_metrics_test.go on its own
+	// hand-computed fixture (the corpus holds no voice), so only existence is pinned here.
+	"match_comm_rounds",
+	"match_comm_rounds_ct",
+	"match_comm_rounds_t",
+	"match_comm_talk_seconds",
+	"match_comm_talk_ct_seconds",
+	"match_comm_talk_t_seconds",
+	"match_comm_team_talk_seconds",
+	"match_comm_callouts",
+	"match_comm_callouts_over",
+	"match_comm_talk_per_round",
+	"match_comm_talk_per_round_ct",
+	"match_comm_talk_per_round_t",
+	"match_comm_share_of_team_talk",
+	"match_comm_callouts_per_round",
+	"match_comm_callout_seconds",
+	"match_comm_talk_over_teammates",
+	"career_comm_talk_per_round",
+	"career_comm_talk_per_round_ct",
+	"career_comm_talk_per_round_t",
+	"career_comm_share_of_team_talk",
+	"career_comm_callouts_per_round",
+	"career_comm_callout_seconds",
+	"career_comm_talk_over_teammates",
+	"career_comm_readable_matches",
+	"map_comm_talk_per_round",
+	"map_comm_talk_per_round_ct",
+	"map_comm_talk_per_round_t",
+	"map_comm_callouts_per_round",
+	"map_comm_callout_seconds",
+	"map_comm_talk_over_teammates",
+	"map_comm_readable_matches",
 }
 
 var builtinSeed = []struct {

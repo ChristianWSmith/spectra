@@ -676,7 +676,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   tables on the allowlist, which include `players` (the roster, bots
   included) and `match_voice` (the per-match voice presence fact: `status`
   present/absent/unknown, with the raw message and chunk counts; a match with
-  no row has no voice provenance). Every other table is
+  no row has no voice provenance),
+  and `comm_segments` (the derived talk segments: one row per continuous stretch
+  of one player's voice inside one round, written by the `CommSegments`
+  derivation; `chunk_count * 10 ms` is talk time, `end_tick - start_tick` is the
+  span including short pauses, so metrics choose knowingly; its table comment in
+  `schema.sql` says the same). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
   `jobs`, `query_history`, `saved_queries`,
@@ -1134,6 +1139,7 @@ The registry, in registry order, with the tables each one writes:
 - `ThrowFacts`: `throw_facts`
 - `ZoneLinks`: `lua_event_zones` (no fingerprint input for the zone set: `zoneSetChanged` deletes the map's stamps instead; reads never re-link)
 - `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by `encbuild.EncounterBuildStep` under the compute slot, rows and stamp in one transaction; see the exception below)
+- `CommSegments`: `comm_segments` (written by `commseg.Step` from the analysis sidecar's voice section, from both `library.analyzePass` and `analyseMatchBatch`, rows and stamp in one transaction; the stamp is the fingerprint under `VOICE_SILENCE_TICKS`; a present match with no player talk and an absent or unknown match both write zero rows and a stamp).
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
@@ -1627,6 +1633,7 @@ Canonical homes (extend these, don't fork them):
 - **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): the base `.chip` rule in `style.css` lowercases every chip's text. The ratified exceptions are: **T and CT stay capitalized** on chips (drawn only by `components/SideChip.svelte`, so the economy, rounds, profile and picker views match), and **player names and team names** on chips, which match their source. Every other chip is always lowercase, including kill-flag codes, W/L, round labels and SQL types. A chip keeps its case only through `keep-case` (or `keepCase` on `<Chip>`) for those exceptions, and each use is listed with its reason in `frontend/src/lib/chipcase.test.js`.
   Write chip-only catalog strings in lowercase; the test fails a capitalized one in a chip's text position.
 - **Single-panel views have no panel header** (owner, 2026-12-13): subtabs are mutually exclusive views, so each subtab is its own view. A view (or a subtab's view) that shows ONE panel has no panel header — the tab or subtab label names it. Drop the panel's `<h2>`/`<h3>` and its now-dead strings; keep the view's own header (`view-header`) and the panel content. A subtab that holds several panels or tables gives each one a header: when a view has multiple tables/panels, each gets a header, even where a sibling is a card pile.
+- **Parity across Match, Profile and Map** (owner, 2026-12-30): a measure shown on one of Match, Profile or Map gets its equivalent on the other two, with the same name, unit and definition and in the form that view uses (a per-player table on Match, a card pile on Profile and Map). It is a preference, not a rule: leave it out where no honest equivalent exists, as share of team talk has none on a map (no single player or team to take a share of). The Communication tabs (`match_comm_*`, `career_comm_*`, `map_comm_*`) are the worked case.
 - **Design language — color vs pattern:** the side pair is "CT blue"
   (`--ct`) / T-orange (`--t`). In the Match view, player and team names
   ALWAYS take the team colour (`--team-a` / `--team-b`, fixed for the whole

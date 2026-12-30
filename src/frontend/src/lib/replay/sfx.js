@@ -286,7 +286,7 @@ export const SOUND_DETONATION_BUCKETS = DETONATION_BUCKETS;
 // out of the WORLD rows (the draw feed Replay pushes through
 // setLandmarks): the AUDIO half of the draw set, named so the world
 // contract can pin it (src/lib/replay-world-contract.test.js asserts
-// SFX_CUE_KINDS ⊆ DRAW_KINDS). The tie matters both ways: a cue kind
+// SFX_CUE_KINDS ⊆ the rows.json kinds). The tie matters both ways: a cue kind
 // outside the draw set would be fed rows the fetch never returns (dead
 // silence), and a draw kind dropped from the draw set would silently
 // kill its cue. The sound_events kinds (step/jump/land/fall) are NOT
@@ -300,7 +300,7 @@ export const SFX_CUE_KINDS = [
   'item_land', // itemLandCues (the drops bus: weapon/util/kit impacts on the world)
   // The three FIRE-CUE kinds (fireCues below — models.EventExtinguish …
   // EventFadeOut): audio-only cue rows the owner ruled not feed-visible
-  // (2026-11-12), fetched through DRAW_KINDS so this engine sees them.
+  // (2026-11-12), carried in rows.json so this engine sees them.
   'extinguish', // smoke⇄fire suppression cue (Molotov.Extinguish)
   'start_failed', // the AIR-BURST failure cue (owner ruling 2026-11-12)
   'fade_out', // the fire fading out (Inferno.FadeOut)
