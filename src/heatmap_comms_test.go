@@ -250,7 +250,6 @@ func TestCommsIsNotAZoneKind(t *testing.T) {
 	}
 }
 
-
 // TestCommsDepositTotal pins the seconds identity on the fixture: the seconds
 // plotted plus the seconds skipped by each reason equal the packets times 10 ms.
 func TestCommsDepositTotal(t *testing.T) {
