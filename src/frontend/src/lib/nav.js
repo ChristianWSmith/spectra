@@ -512,7 +512,7 @@ export const NAV_ACTIONS = [
     active: (r) => MAPS_FAMILY.has(r.name),
   },
   // The Utility library (a top-level view after Maps): the owner's pinned grenade throws, one table
-  // with map and kind filters (#/utility-library; an older /<kind> segment is accepted and ignored).
+  // with map and kind filters (#/utility-library/<kind> opens on that kind).
   // Memory-backed like Maps ('fallback'): the tab returns to the library it last showed this session.
   {
     label: 'Utility library',
