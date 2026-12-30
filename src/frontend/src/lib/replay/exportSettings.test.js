@@ -51,10 +51,9 @@ const { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS } = await import
 
 const pathGet = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 
-// A three-round match with a warmup row (number -1, not counted play). Round 1
-// plays to the tick before round 2 starts, and so on; round 3 is the last round.
+// A three-round match. Round 1 plays to the tick before round 2 starts, and
+// so on; round 3 is the last round.
 const ROUNDS = [
-  { number: -1, startTick: -300, freezeEndTick: -200, endTick: -250 },
   { number: 1, startTick: 0, freezeEndTick: 100, endTick: 900 },
   { number: 2, startTick: 1000, freezeEndTick: 1100, endTick: 1900 },
   { number: 3, startTick: 2000, freezeEndTick: 2100, endTick: 2900 },
@@ -105,7 +104,7 @@ test('defaults: interval is the whole match (first to last counted round), else 
   assert.deepEqual(defaultExportSettings({ rounds: [] }).interval, { startRound: null, endRound: null });
 });
 
-test('exportRoundNumbers lists the counted rounds ascending (warmup and knife rows left out)', () => {
+test('exportRoundNumbers lists the round numbers ascending, never round 0 or no round', () => {
   assert.deepEqual(exportRoundNumbers(ROUNDS), [1, 2, 3]);
   assert.deepEqual(exportRoundNumbers([{ number: 3 }, { number: 1 }, { number: 0 }, null]), [1, 3]);
   assert.deepEqual(exportRoundNumbers(null), []);
@@ -184,7 +183,7 @@ test('validation: interval is a round range, start round first, both in the matc
   assert.deepEqual(s({ startRound: 3, endRound: 2 }), [{ field: 'interval', code: 'order' }]);
   assert.deepEqual(s({ startRound: 1.5, endRound: 2 }), [{ field: 'interval', code: 'invalid' }]);
   assert.deepEqual(s({ startRound: 1, endRound: 9 }), [{ field: 'interval', code: 'range' }]);
-  assert.deepEqual(s({ startRound: -1, endRound: 1 }), [{ field: 'interval', code: 'range' }], 'warmup is not in the match');
+  assert.deepEqual(s({ startRound: 0, endRound: 1 }), [{ field: 'interval', code: 'range' }], 'round 0 is not in the match');
   assert.deepEqual(s({ startRound: 1, endRound: 9 }, {}), [], 'without the rounds only the shape is checked');
   assert.deepEqual(s({ startRound: null, endRound: 2 }), [{ field: 'interval', code: 'missing' }]);
 });

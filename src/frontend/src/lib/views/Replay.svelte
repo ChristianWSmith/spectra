@@ -54,7 +54,6 @@
   import {
     CATEGORIES,
     categoryById,
-    categoryOfKind,
     roundsByNumber,
     parseLandmarkFilter,
     serializeLandmarkFilter,
@@ -150,7 +149,7 @@
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
-  import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough, loopAroundSkippingFreeze } from '../rounds.js';
+  import { roundAtTick, roundStartTick, roundIndexLabel, scoreThrough, loopAroundSkippingFreeze } from '../rounds.js';
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
@@ -773,7 +772,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // scoping already in the query.
   const feedRows = $derived(
     composeFeedRows(feedPages, {
-      roundsByNumber: rbn,
       cats: filter.cats,
     }),
   );
@@ -856,9 +854,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
       out.push({ cls: 'tall', pct: ((r.startTick - t0) / span) * 100, round: r.number });
     }
     if (!drawNorm.length || !markerKeys) return out; // the event pass may still be in flight
-    // The ONE client-side rule the list applies to the same rows (the
-    // SQL has neither): the countedOnly category rule — keeping it is
-    // what makes markers a SUBSET of the list rather than a parallel
+    // The markers read the same rows the list shows (the SQL has no
+    // such rule), so they are a SUBSET of the list rather than a parallel
     // answer. (The renderer's WORLD layers stay unfiltered: the map
     // always shows the full spatial context — see the drawNorm comment.)
     for (const l of drawNorm) {
@@ -870,11 +867,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // ruling). round_end keeps its category, its feed rows and its
       // map/world presence — only the scrubber's tick rendering goes.
       if (l.kind === 'round_start' || l.kind === 'round_end') continue;
-      const cat = categoryById(categoryOfKind(l.kind));
-      if (cat && cat.countedOnly) {
-        const r = rbn.get(l.round);
-        if (r && !isCounted(r)) continue;
-      }
       // The ONE bucket → marker mapping (landmarks.scrubberMarkerClass —
       // the contract src/lib/landmarks.test.js pins): the typed grenade
       // buckets (smoke/fire/flash/he) count as 'det' alongside
@@ -2638,17 +2630,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   // defaultEntryTick — where a replay starts when the entry URL makes
-  // NO time promise (nav.entrySeekTick returned null): the FIRST counted
-  // round's start, so a pre-reprocess legacy warmup/knife row is never
-  // the opening frame (the owner's ruling: entry at round 1 — and since
+  // NO time promise (nav.entrySeekTick returned null): the FIRST round's
+  // start (the owner's ruling: entry at round 1 — and since
   // the pre-pistol sanitization gate the timeline stream itself now
   // STARTS AT round 1, so this is also the stream's first frame). No
-  // counted round → 0, but the stream is empty then too (the gate writes
+  // round → 0, but the stream is empty then too (the gate writes
   // nothing pre-pistol) and the existing frames === 0 guards render a
   // blank replay — never a guessed time.
   function defaultEntryTick() {
     for (const r of rounds) {
-      if (isCounted(r) && Number.isFinite(r.startTick)) return r.startTick;
+      if (r && Number.isFinite(r.startTick)) return r.startTick;
     }
     return 0;
   }

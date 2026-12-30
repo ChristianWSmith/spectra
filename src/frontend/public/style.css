@@ -2070,7 +2070,7 @@ mark {
    flags[i - 1]). That placement keeps an expanded econ-why-row attached
    ABOVE the line (round row → why row → line → next round row), makes
    trailing suppression automatic (the last row has no follower), and
-   keeps negative knife/warmup rows from shifting a line. The table is
+   The table is
    border-collapsed (.data-table above), so this 2px dashed top border
    wins over the previous row's 1px bottom border — intended. Spelled
    once; both tables use the plain `.data-table` vocabulary. */
@@ -2114,10 +2114,6 @@ mark {
 .round-cell-arrow.down {
   bottom: 1px;
   border-top: 4px solid currentColor;
-}
-
-.round-cell.warmup {
-  opacity: 0.5;
 }
 
 .round-cell.current {

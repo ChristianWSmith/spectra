@@ -644,20 +644,18 @@ test('headshotKillCues: non-headshot kills, non-kill rows and knife kills make N
   assert.deepEqual(headshotKillCues(undefined), []);
 });
 
-test('headshotKillCues: freeze time and the counted gate (knife/warmup/unknown rounds)', () => {
-  const rounds = [...FREEZE_ROUNDS, { number: -2, startTick: 2000, freezeEndTick: 2060 }];
+test('headshotKillCues: freeze time and the known-round gate (unknown rounds)', () => {
   const cues = headshotKillCues(
     [
       hsKill({ tick: 32, victimHelmet: true }), // round-1 freeze → dropped
-      hsKill({ tick: 100, victimHelmet: true }), // live counted round → kept
-      hsKill({ tick: 2100, round: -2, victimHelmet: true }), // knife round (isCounted) → dropped
+      hsKill({ tick: 100, victimHelmet: true }), // live known round → kept
       hsKill({ tick: 2110, round: 99, victimHelmet: true }), // unknown round → dropped
     ],
-    rounds,
+    FREEZE_ROUNDS,
   );
   assert.deepEqual(cues.map((c) => c.tick), [100]);
-  // No rounds list → no round is KNOWN as counted → silence (the
-  // roundEndCues shape — only a round the lookup knows as counted cues).
+  // No rounds list → no round is KNOWN → silence (the
+  // roundEndCues shape — only a round the lookup knows cues).
   assert.deepEqual(headshotKillCues([hsKill({ tick: 100 })], null), []);
 });
 
@@ -854,13 +852,11 @@ test('bombActionCues: freeze time gates the cue, (tick|name) dedupes', () => {
 
 // The rounds the round-end cue tests join against: round 1 CT win,
 // round 2 T win, round 3 a DRAW (empty winner, Draw reason, ended),
-// round -2 a knife round (non-counted — isCounted), round 4 a draw that
-// never ended (endTick 0 — no evidence the round resolved).
+// round 4 a draw that never ended (endTick 0 — no evidence the round resolved).
 const ANN_ROUNDS = [
   { number: 1, winner: 'ct', reason: 'Elimination', startTick: 0, freezeEndTick: 0, endTick: 1000 },
   { number: 2, winner: 't', reason: 'Bomb exploded', startTick: 1100, freezeEndTick: 1110, endTick: 2000 },
   { number: 3, winner: '', reason: 'Draw', startTick: 2100, freezeEndTick: 2110, endTick: 3000 },
-  { number: -2, winner: 'ct', reason: 'Elimination', startTick: 3100, freezeEndTick: 3110, endTick: 3400 },
   { number: 4, winner: '', reason: 'Draw', startTick: 3500, freezeEndTick: 3510, endTick: 0 },
   { number: 5, winner: 'ct', reason: 'Hostages rescued', startTick: 4100, freezeEndTick: 4110, endTick: 5000 },
 ];
@@ -924,13 +920,7 @@ test('roundEndCues: a DRAW (winner "", reason "Draw", endTick > 0) cues rounddra
   );
 });
 
-test('roundEndCues: knife/warmup rounds and a missing rounds list are silence', () => {
-  // The counted gate (lib/rounds.js isCounted): a negative-numbered
-  // knife/warmup round never announces, even with a winner.
-  assert.deepEqual(
-    roundEndCues([annRoundEnd({ tick: 3400, round: -2 })], ANN_ROUNDS).map((c) => c.name),
-    [],
-  );
+test('roundEndCues: a missing rounds list is silence', () => {
   // No rounds pushed → the winner is unknown → nothing (never a guess).
   assert.deepEqual(roundEndCues([annRoundEnd({ tick: 1000, round: 1 })], null), []);
   assert.deepEqual(roundEndCues([annRoundEnd({ tick: 1000, round: 1 })], []), []);
@@ -963,14 +953,8 @@ test('bombAnnouncerCues: the canonical completion rows cue bombpl/bombdef — at
   assert.ok(cues.every((c) => c.bucket === 'announcer'), JSON.stringify(cues));
 });
 
-test('bombAnnouncerCues: known knife/warmup rounds are silent, unknown rounds are kept, freeze gates', () => {
-  // Knife/warmup round -2 (the canonical "known and not counted →
-  // dropped" convention)…
-  assert.deepEqual(
-    bombAnnouncerCues([{ kind: 'bomb_plant', tick: 3400, round: -2 }], ANN_ROUNDS).map((c) => c.name),
-    [],
-  );
-  // …a round the lookup does not know is kept (normalizeEvent's
+test('bombAnnouncerCues: unknown rounds are kept, freeze gates', () => {
+  // A round the lookup does not know is kept (normalizeEvent's
   // convention) — the cue needs no winner to sound…
   assert.deepEqual(
     bombAnnouncerCues([{ kind: 'bomb_plant', tick: 5000, round: 99 }], ANN_ROUNDS).map((c) => c.name),
@@ -1064,13 +1048,6 @@ const MP_ROUNDS = MP_WINNERS.map((winner, i) => ({
 }));
 const mpStart = (n) => MP_ROUNDS[n - 1].startTick;
 const mpRow = (n) => ({ kind: 'round_start', bucket: 'start', tick: mpStart(n), round: n });
-// The same rounds with an extra KNIFE round claiming a CT win (number
-// -2, the extract renumber convention): the scoreline walk must ignore
-// it through isCounted — a knife winner is never a phantom round win.
-const MP_WITH_KNIFE = [
-  ...MP_ROUNDS,
-  { number: -2, winner: 'ct', reason: 'Elimination', startTick: 900, freezeEndTick: 905, endTick: 950 },
-];
 // The match-point rounds of that scoreline: 12-0 … 12-11 (rounds 13-24)
 // are all one CT win from 13, then 12-12 starts overtime (silent) and
 // the OT block is silent until 15-12 (round 28) makes it a point again.
@@ -1115,14 +1092,7 @@ test('matchPointCues: one cue per match-point round at the FREEZE START, literal
   }
 });
 
-test('matchPointCues: knife/warmup, unknown rows and a missing rounds or teams list are silence', () => {
-  // The counted gate (lib/rounds.js isCounted): a knife round never
-  // cues, even when its teams row carries a clinch flag.
-  const knifeTeams = [...MP_TEAMS, { round: -2, teamOnCT: 'ct', teamOnT: 't', winner: 'ct', matchPointCT: true, matchPointT: false }];
-  assert.deepEqual(
-    matchPointCues([{ kind: 'round_start', bucket: 'start', tick: 900, round: -2 }], MP_WITH_KNIFE, knifeTeams),
-    [],
-  );
+test('matchPointCues: unknown rows and a missing rounds or teams list are silence', () => {
   // A round the lookup does not know → silence (never a guess)…
   assert.deepEqual(matchPointCues([{ kind: 'round_start', bucket: 'start', tick: 5000, round: 99 }], MP_ROUNDS, MP_TEAMS), []);
   // …and no rounds pushed at all (setRounds has not arrived) → silence.

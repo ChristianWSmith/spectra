@@ -48,7 +48,7 @@
 // dialog maps codes to catalog strings.
 
 import { parseUiLayers } from './uilayers.js';
-import { isCounted, roundPlayRange } from '../rounds.js';
+import { roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
 import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
 
@@ -192,12 +192,12 @@ function defaultOverlays() {
   };
 }
 
-// exportRoundNumbers(rounds) → the counted round numbers, ascending. The
-// interval can only name these (knife and warmup rows are not counted play).
+// exportRoundNumbers(rounds) → the round numbers, ascending. The
+// interval can only name these.
 export function exportRoundNumbers(rounds) {
   const nums = new Set();
   for (const r of rounds || []) {
-    if (isCounted(r) && Number.isInteger(r.number)) nums.add(r.number);
+    if (r && Number.isInteger(r.number) && r.number >= 1) nums.add(r.number);
   }
   return [...nums].sort((a, b) => a - b);
 }
