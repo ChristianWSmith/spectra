@@ -137,3 +137,33 @@ func TestThrowFactsCarriesPreviousSample(t *testing.T) {
 		t.Errorf("a strength-less sample must not carry one: %v", f)
 	}
 }
+
+// TestThrowSnapshotEyeZ pins the eye height the throw row carries: the demo's pawn eye height as
+// eyeZ when the demo records one, and no key at all when it records none (never a guessed value).
+func TestThrowSnapshotEyeZ(t *testing.T) {
+	cases := []struct {
+		name string
+		eyeZ float64
+		want bool
+	}{
+		{"recorded", 46.5, true},
+		{"unrecorded", 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &agg{}
+			const key = uint64(5)
+			a.heldGrenades = map[uint64]heldGrenade{key: {
+				tick: 300, eq: common.EqFlash, pos: r3.Vector{Z: 5}, eyeZ: c.eyeZ,
+			}}
+			f := a.throwSnapshot(key, common.EqFlash)
+			got, has := f["eyeZ"]
+			if has != c.want {
+				t.Fatalf("eyeZ present = %v; want %v (facts %v)", has, c.want, f)
+			}
+			if c.want && got != c.eyeZ {
+				t.Errorf("eyeZ = %v; want %v", got, c.eyeZ)
+			}
+		})
+	}
+}

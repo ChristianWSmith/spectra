@@ -265,7 +265,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     MATCH_TABS: 'from router.js',
     matchTabSlug: 'from router.js',
     S: 'the strings catalog (S.area.key), the one copy every built-in reads',
-    isCounted: 'a helper a built-in takes from spectra/helpers',
     fmt2: 'a helper a built-in takes from spectra/helpers',
     getPref: 'one stored preference (read)',
     replayHash: 'the route to a replay at a point',

@@ -1,24 +1,8 @@
 import './compile-worker-node.mjs';
 import { copyClosure } from './copy-closure.mjs';
-// jsdom driver for RoundStrip — the POST-PREF reality (knife/warmup
-// discard, Phase 3): the show_knife_warmup_rounds setting is retired,
-// RoundStrip reads no kvstore key, and EVERY stored row renders — this
-// driver pins that (no visibility filtering, no pref reads), the legacy
-// W/K display labels from lib/rounds.js roundIndexLabel that a
-// pre-reprocess match's negative rows still get (never the raw index),
-// the side-parity arrows staying correct with legacy rows present (the
-// MR12 switch after round 12 and the OT cadence 27, 30, …), and the
-// separator cadence (lib/rounds.js separatorAfter + the trailing-marker
-// suppression) staying anchored to counted rounds.
-//
-// jsdom is intentionally not a project dependency; from frontend/ run:
-//   npm i --no-save jsdom
-//   node --conditions browser test/round-strip.dom.mjs
-// (must be run with frontend/ as the working directory)
-// (the hook below makes the browser condition stick under a plain
-// `node --test test/*.mjs` too — without it svelte resolves to the
-// SERVER build and mount() throws, which the runner reports as a bare
-// "pass 1" with zero checks executed).
+// jsdom driver for RoundStrip: every stored row renders (no visibility filter, no pref reads),
+// each cell is labelled with its round number, and the side-parity arrows follow the full
+// round list.
 import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { compile } from 'svelte/compiler';
@@ -177,16 +161,6 @@ const counted = (n) =>
     reason: 'CTWin',
   }));
 
-// The LEGACY shape a pre-reprocess match still delivers: three negative
-// pre-match rows ahead of the counted rounds. Every row renders now —
-// there is no visibility pref and no render filter.
-const preMatch = [
-  { number: -3, winner: 'ct', reason: 'CTWin' },
-  { number: -2, winner: 't', reason: 'TerroristsWin' },
-  { number: -1, winner: 'ct', reason: 'CTWin' },
-];
-const legacy = [...preMatch, ...counted(4)];
-
 console.log('A. counted-only rows render every cell with its number');
 await showStrip(counted(4));
 check('four cells render', JSON.stringify(labels()) === '["1","2","3","4"]', JSON.stringify(labels()));
@@ -201,44 +175,12 @@ check(
   cells()[0].getAttribute('title'),
 );
 
-console.log('B. legacy pre-match rows render too (no pref, no filter) with the canonical W/K labels');
-await showStrip(legacy);
-check(
-  'all seven cells render',
-  JSON.stringify(labels()) === '["W","K","W","1","2","3","4"]',
-  JSON.stringify(labels()),
-);
-check(
-  'negative indices never display as numbers',
-  !labels().some((l) => l.startsWith('-')),
-  JSON.stringify(labels()),
-);
-check(
-  'aria-labels name the round kind',
-  JSON.stringify(aria()) ===
-    '["Warmup round","Knife round","Warmup round","Round 1","Round 2","Round 3","Round 4"]',
-  JSON.stringify(aria()),
-);
-check(
-  'knife cell title says Knife round',
-  cells()[1].getAttribute('title') === 'Knife round — T · TerroristsWin',
-  cells()[1].getAttribute('title'),
-);
-
-console.log('C. the viewed round keeps its current marker even on a legacy row');
-await showStrip(legacy, { current: -2 });
-const knifeC = cellFor('K');
-check('the knife cell is marked current', !!knifeC && knifeC.classList.contains('current'));
-check('aria-current on the kept cell', !!knifeC && knifeC.getAttribute('aria-current') === 'true');
-check('every row still renders', cells().length === 7, String(cells().length));
-
-console.log('D. parity: arrows follow the FULL round list, legacy rows included');
-await showStrip(legacy);
+console.log('D. parity: arrows follow the FULL round list');
+await showStrip(counted(4));
 // the stored sides over the full list: with only FOUR counted rounds the
 // recorded switch (which lands after counted round 12) has not happened
 // yet, so every cell reads era 0 — the team above (which FINISHED CT)
-// played T in all of them. The legacy pre-match rows must not shift any
-// of it.
+// played T in all of them.
 const wantArrows = { 1: 'point-down', 2: 'point-up', 3: 'point-down', 4: 'point-up' };
 for (const [n, cls] of Object.entries(wantArrows)) {
   const c = cellFor(n);
@@ -248,16 +190,6 @@ for (const [n, cls] of Object.entries(wantArrows)) {
     c ? c.className : 'missing cell ' + n,
   );
 }
-// The legacy cells carry era-0 arrows from the same derivation: the team
-// above played T, so a T win (the knife cell) points up and a CT win
-// points down.
-const knifeD = cellFor('K');
-check('the knife cell points up (era 0, its T win matches the team above)', !!knifeD && knifeD.classList.contains('point-up'), knifeD ? knifeD.className : 'missing knife cell');
-check(
-  'the legacy warmup cells point down (era 0, their CT wins do not)',
-  !!cellFor('W') && cellFor('W').classList.contains('point-down'),
-);
-
 // The same strip once the match reaches round 13: the switch lands
 // exactly at counted round 13, so round 12 (era 0, team above on T) keeps
 // pointing down while round 13 (era 1, team above back on CT) flips up.
@@ -266,8 +198,8 @@ const thirteen = Array.from({ length: 13 }, (_, i) => ({
   winner: 'ct',
   reason: 'CTWin',
 }));
-await showStrip([...preMatch, ...thirteen]);
-check('16 cells render (3 legacy + 13 counted)', cells().length === 16, String(cells().length));
+await showStrip(thirteen);
+check('13 cells render', cells().length === 13, String(cells().length));
 const r12 = cellFor('12');
 const r13 = cellFor('13');
 check(
@@ -319,25 +251,6 @@ for (const [n, want] of matrix) {
   );
 }
 
-console.log('F. legacy negative cells never shift a separator (all rows render)');
-await showStrip([...preMatch, ...counted(25)]);
-check('all 28 cells render (3 legacy + 25 counted)', cells().length === 28, String(cells().length));
-check(
-  'legacy cells come first with their W/K labels',
-  JSON.stringify(labels().slice(0, 4)) === '["W","K","W","1"]',
-  JSON.stringify(labels().slice(0, 4)),
-);
-check(
-  'markers still sit after counted 12 and 24',
-  JSON.stringify(splitsAfter()) === '["12","24"]',
-  JSON.stringify(splitsAfter()),
-);
-check(
-  'no marker hangs after a legacy cell',
-  splitsAfter().every((s) => !s.startsWith('-')),
-  JSON.stringify(splitsAfter()),
-);
-
 console.log('G. OT parity regression: 28 counted rounds, sideSwitches=2 (golden nuke shape)');
 // The switch cadence is 12, then 27 (NO switch at OT start), so rounds
 // 13-27 are era 1: the team above (final CT) played T through OT rounds
@@ -385,16 +298,6 @@ check('after halftime, round 14: the team below (team-b) won on T', halves(14) =
 check('an unknown winner is neutral: no team and no side colour', halves(3) === '- -' && !!cellFor(3) && cellFor(3).classList.contains('rcut'), halves(3));
 check('every cell carries the shared rcut class', cells().every((c) => c.classList.contains('rcut')), cells().map((c) => c.className).join(' | '));
 check('the strip key reads as the cut is explained on the strip', document.querySelector('.round-strip')?.getAttribute('title')?.startsWith('Upper left') === true);
-
-console.log('H. warmup styling follows the round kind, never the winner');
-await showStrip([
-  { number: 1, winner: '', reason: '' },
-  { number: 2, winner: 'ct', reason: 'CTWin' },
-  { number: -1, winner: 'ct', reason: 'CTWin' },
-]);
-check('a counted round with no winner is NOT a warmup cell', cellFor(1) && !cellFor(1).classList.contains('warmup'), cellFor(1)?.className);
-check('a counted round with a winner is not a warmup cell', cellFor(2) && !cellFor(2).classList.contains('warmup'), cellFor(2)?.className);
-check('a legacy negative (warmup) row is a warmup cell even with a winner', cellFor('W') && cellFor('W').classList.contains('warmup'), cellFor('W')?.className);
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);

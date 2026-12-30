@@ -15,8 +15,8 @@
 // before T — cells with no such event are not burning, cells past their
 // recorded death simply stop being drawn (that IS the partial
 // extinguish the replay finally shows). The optional `o` is the fire's
-// FLAME-OUT tick (the frame its last cell died); a document written
-// before the field existed carries no key and reads as absence.
+// FLAME-OUT tick (the frame its last cell died); a fire that never flamed out
+// carries no key and reads as absence.
 
 // fireCellKey — the Map key of one inferno's cell stream: the stored
 // round plus the INFERNO entity id (payload `entityid` of its
@@ -70,7 +70,7 @@ export function parseFiresDoc(doc) {
 // frame the fire's last cell died (events.InfernoFireOut). Fail-soft
 // like parseFiresDoc — a malformed document answers null (absence, the
 // same answer as a 404) — but per FIRE it is fail-ABSENT: a fire with no
-// finite `o` (every fire of a document written before the field existed)
+// finite `o` (a fire that never flamed out)
 // is simply not in the map, and absence is the fallback signal the
 // renderer's end logic already runs on (never a stamped 0). Independent
 // projection of the same document: cells and stamps never constrain

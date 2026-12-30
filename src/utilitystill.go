@@ -14,16 +14,17 @@ import (
 // handleUtilityStill serves one throw's first-person still, a one-time
 // rendered 3D world view from the thrower's eye (a still, not a replay):
 //
-//	/api/utility-still/<map>?x=&y=&z=&yaw=&pitch=&crouched=
+//	/api/utility-still/<map>?x=&y=&z=&yaw=&pitch=&eye=
 //
 // x, y, z are the throw's stored feet origin (grenade_throw detail_json
 // pos[0..2]); yaw and pitch are detail_json ang[1] and ang[0] in the stored
-// convention (pitch positive looks down). crouched is 1 or true when the
-// thrower was crouched; the stored row does not carry the posture, so it
-// defaults to standing. The response is image/png at 1280x720 with
+// convention (pitch positive looks down). eye is the demo's eye height above
+// the feet origin (detail_json eyeZ, required: a throw the demo recorded no
+// eye height for has no still). The response is image/png at 1280x720 with
 // X-Utility-Still-Textured: true|false (false when the CS2 install was absent
 // and the map's .render file was drawn untextured). Stills are cached in
-// memory only. 404 when the map has no geometry, 400 on a bad query.
+// memory only. 404 when the map has no geometry, 400 on a bad query (a
+// missing or non-positive eye included).
 func handleUtilityStill(svc *fpview.Service, w http.ResponseWriter, r *http.Request, mapName string) {
 	if r.Method != http.MethodGet {
 		http.NotFound(w, r)
@@ -44,6 +45,7 @@ func handleUtilityStill(svc *fpview.Service, w http.ResponseWriter, r *http.Requ
 		{"z", &cam.Feet[2]},
 		{"yaw", &cam.Yaw},
 		{"pitch", &cam.Pitch},
+		{"eye", &cam.EyeZ},
 	} {
 		v, err := strconv.ParseFloat(q.Get(f.key), 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > 1e6 {
@@ -52,13 +54,9 @@ func handleUtilityStill(svc *fpview.Service, w http.ResponseWriter, r *http.Requ
 		}
 		*f.dst = v
 	}
-	if c := q.Get("crouched"); c != "" {
-		crouched, err := strconv.ParseBool(c)
-		if err != nil {
-			http.Error(w, "utility still: crouched must be a boolean", http.StatusBadRequest)
-			return
-		}
-		cam.Crouched = crouched
+	if cam.EyeZ <= 0 {
+		http.Error(w, "utility still: eye must be a positive eye height", http.StatusBadRequest)
+		return
 	}
 
 	res, err := svc.Still(r.Context(), mapName, cam)

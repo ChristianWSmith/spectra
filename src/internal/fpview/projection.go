@@ -5,8 +5,8 @@
 //
 // Camera conventions (verified against the stored throws in the spike, see
 // the utility-library research evidence/pitch-convention.md):
-//   - The stored position is the feet origin; the eye sits EyeHeightStanding
-//     above it, or EyeHeightCrouched when the thrower is crouched.
+//   - The stored position is the feet origin; the eye sits EyeZ above it, the
+//     eye height the demo recorded for the thrower's pawn at the throw.
 //   - Yaw is degrees with forward = (cos yaw, sin yaw): yaw 0 faces +X and
 //     left is +Y.
 //   - Stored pitch is positive when the view looks DOWN: the view elevation is
@@ -21,11 +21,6 @@ const (
 	Width  = 1280
 	Height = 720
 
-	// EyeHeightStanding and EyeHeightCrouched are the CS2 view heights above
-	// the feet origin (VEC_VIEW standing and crouched).
-	EyeHeightStanding = 64.0
-	EyeHeightCrouched = 46.0
-
 	// VFOVDegrees is the vertical field of view (90 horizontal at 4:3 is
 	// 73.74 vertical, Hor+).
 	VFOVDegrees = 73.74
@@ -35,20 +30,13 @@ const (
 
 // Camera is the thrower's view at the moment of the throw, as stored on the
 // grenade_throw row: pos is the feet origin (detail_json.pos), yaw and pitch
-// are detail_json.ang[1] and ang[0] in the stored convention above.
+// are detail_json.ang[1] and ang[0] in the stored convention above, and EyeZ
+// is detail_json.eyeZ (the demo's eye height above the feet origin).
 type Camera struct {
-	Feet     [3]float64
-	Yaw      float64 // degrees, forward = (cos, sin)
-	Pitch    float64 // degrees, positive looks down
-	Crouched bool
-}
-
-// EyeHeight is the view height above the feet origin for the posture.
-func EyeHeight(crouched bool) float64 {
-	if crouched {
-		return EyeHeightCrouched
-	}
-	return EyeHeightStanding
+	Feet  [3]float64
+	Yaw   float64 // degrees, forward = (cos, sin)
+	Pitch float64 // degrees, positive looks down
+	EyeZ  float64 // units above Feet; the caller supplies a finite value > 0
 }
 
 // Basis is the camera's position and orthonormal frame for one frame size.
@@ -70,7 +58,7 @@ func NewBasis(cam Camera, w, h int) Basis {
 	}
 	up := normalize(cross(right, fwd))
 	return Basis{
-		Eye:   [3]float64{cam.Feet[0], cam.Feet[1], cam.Feet[2] + EyeHeight(cam.Crouched)},
+		Eye:   [3]float64{cam.Feet[0], cam.Feet[1], cam.Feet[2] + cam.EyeZ},
 		Right: right,
 		Up:    up,
 		Fwd:   fwd,

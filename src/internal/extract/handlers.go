@@ -262,7 +262,8 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			_, pawn := r.pair(e.Player)
 			hasKit = pawn.HasDefuseKit()
 		}
-		a.bombDefuseStart(gs.IngameTick(), bombSite(e.Site), key, name, hasKit)
+		a.bombDefuseStart(gs.IngameTick(), bombSite(e.Site), key, name, hasKit,
+			plantedC4Value(gs, "m_flDefuseLength"))
 	})
 
 	p.RegisterEventHandler(func(e events.BombDefuseAborted) {
@@ -565,9 +566,8 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 	})
 
 	// bot_takeover → control re-assumption (models.EventBotTakeover).
-	// The events.BotTakenOver GAME EVENT was retired as a source here
-	// (owner's 2026-11-18 report wave): it never fires for reconnect-
-	// recovery — ground truth on the owner's demo, zero BotTakenOver
+	// The events.BotTakenOver GAME EVENT is not a source here: it never
+	// fires for reconnect-recovery — ground truth on the owner's demo, zero BotTakenOver
 	// events across a whole parse — so it cannot end the replay's
 	// coverage window when the owner can see control change hands. THE
 	// signal is the per-frame demoinfocsControls edge in the FrameDone

@@ -23,7 +23,8 @@ import {
 
 // Row factories — the normalized landmark-row shape (kind/round/tick
 // plus x/y aliased from the stored positions; missing evidence = null).
-const plant = (tick, round = 7, x = 100, y = 200) => ({ kind: 'bomb_plant', tick, round, x, y, z: 10 });
+// c4TimerS: the plant's own timer as the demo carries it (40 in every golden demo).
+const plant = (tick, round = 7, x = 100, y = 200, c4TimerS = 40) => ({ kind: 'bomb_plant', tick, round, x, y, z: 10, c4TimerS });
 const drop = (tick, round = 7, x = 300, y = 400) => ({ kind: 'bomb_drop', tick, round, x, y, z: 12 });
 const pickup = (tick, round = 7, x = 500, y = 600) => ({ kind: 'bomb_pickup', tick, round, x, y, z: 8 });
 const roundEnd = (tick, round = 7) => ({ kind: 'round_end', tick, round, x: null, y: null });
@@ -31,9 +32,23 @@ const roundStart = (tick, round = 8) => ({ kind: 'round_start', tick, round, x: 
 
 // --- bombEndTick: planted-C4 visibility -------------------------------------
 
-test('no terminator → the 40s C4 timer is the hard fallback', () => {
+test('no terminator → the plant\'s own C4 timer is the hard fallback', () => {
   const p = plant(1000);
   assert.equal(bombEndTick(p, 64, [], [], []), 1000 + 40 * 64);
+});
+
+test('a non-default demo timer is honoured (45 s, not the golden 40)', () => {
+  const p = plant(1000, 7, 100, 200, 45);
+  assert.equal(bombEndTick(p, 64, [], [], []), 1000 + 45 * 64);
+});
+
+test('an unknown timer invents no end: no terminator leaves no fallback', () => {
+  const p = plant(1000, 7, 100, 200, null);
+  // No row and no next round start: the marker has no end at all.
+  assert.equal(bombEndTick(p, 64, [], [], []), Number.POSITIVE_INFINITY);
+  // The defuse / detonation rows still end it, and the round's next start does too.
+  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1500)]), 1500);
+  assert.equal(bombEndTick(p, 64, [{ kind: 'bomb_explode', tick: 2000, round: 7 }], [], []), 2000);
 });
 
 test('a same-round detonation ends the marker (the original rule)', () => {
@@ -385,25 +400,24 @@ test('actionIntervals: only real attempts — junk, zero spans and foreign rows'
   assert.deepEqual(actionIntervals([pBegin(NaN), roundEnd(1500)]), []);
 });
 
-test('actionDurationTicks: the fixed game durations (THE ring denominator)', () => {
-  // CS2.md "Plant / defuse durations": plant 3.125 s = 200 ticks @64;
-  // defuse 640 (10 s) / 320 (5 s with a kit).
-  assert.equal(actionDurationTicks('plant', false, 64), 200);
-  assert.equal(actionDurationTicks('plant', true, 64), 200); // a kit never moves the plant
-  assert.equal(actionDurationTicks('defuse', false, 64), 640);
-  assert.equal(actionDurationTicks('defuse', true, 64), 320);
-  // Kit is TRI-STATE (kits.js hasKitAt): only an answered `true` buys
-  // the 5 s denominator — false, null (unanswerable) and junk all read
-  // as NO kit, the conservative side (a fake must never fill fast).
-  assert.equal(actionDurationTicks('defuse', null, 64), 640);
-  assert.equal(actionDurationTicks('defuse', 'junk', 64), 640);
-  // An invalid tickRate reads as 64 (the killEndTick rule); a real one
-  // scales the durations.
-  assert.equal(actionDurationTicks('defuse', true, 0), 320);
-  assert.equal(actionDurationTicks('defuse', false, 128), 1280);
-  assert.equal(actionDurationTicks('plant', false, 128), 400);
+test('actionDurationTicks: the plant is fixed, the defuse is the demo\'s defuseS', () => {
+  // CS2.md "Plant / defuse durations": plant 3.125 s = 200 ticks @64.
+  assert.equal(actionDurationTicks('plant', null, 64), 200);
+  assert.equal(actionDurationTicks('plant', 5, 64), 200); // a defuse length never moves the plant
+  // The defuse length is the attempt's own (10 s no kit, 5 s kit in the golden demos).
+  assert.equal(actionDurationTicks('defuse', 10, 64), 640);
+  assert.equal(actionDurationTicks('defuse', 5, 64), 320);
+  assert.equal(actionDurationTicks('defuse', 7, 64), 448); // a non-default value is honoured
+  // Unknown defuse length → no ring, never a guessed 10 s or 5 s.
+  assert.equal(actionDurationTicks('defuse', null, 64), null);
+  assert.equal(actionDurationTicks('defuse', 0, 64), null);
+  assert.equal(actionDurationTicks('defuse', 'junk', 64), null);
+  // An invalid tickRate reads as 64 (the killEndTick rule); a real one scales.
+  assert.equal(actionDurationTicks('defuse', 5, 0), 320);
+  assert.equal(actionDurationTicks('defuse', 10, 128), 1280);
+  assert.equal(actionDurationTicks('plant', null, 128), 400);
   // Unknown family → no duration → no ring, never a guessed one.
-  assert.equal(actionDurationTicks('c4', false, 64), null);
+  assert.equal(actionDurationTicks('c4', 10, 64), null);
 });
 
 test('actionProgressAt: elapsed / fixed game duration, null outside the window', () => {

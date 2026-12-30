@@ -212,7 +212,7 @@
     // float1 + float2 + percent + currency") extended by the seventh
     // Identity box (metrics Phase 7, 2026-11-18 — the key-valued
     // metrics' filter treatment; seed() merges over defaults, so a
-    // registry record written before it still starts checked). Every box
+    // registry record without the key still starts checked). Every box
     // starts on: the first render is unfiltered.
     formatAuto: true,
     formatInt: true,

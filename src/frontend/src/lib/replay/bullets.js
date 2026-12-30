@@ -3,8 +3,7 @@
 // for whom. Pure functions; both the renderer (`setBullets`) and the sfx
 // engine (`setBullets`) consume the same rows, so a tracer and its
 // gunshot can never disagree. EVERY derived row animates a tracer (the
-// old "every 3rd auto bullet" selection is retired — the renderer
-// travels a dash for every row, see strokeTracer in renderer.js).
+// renderer travels a dash for every row, see strokeTracer in renderer.js).
 //
 // Why magAmmo, not the attack bit: `attack` is the raw trigger BUTTON
 // (extract.go samples ButtonAttack at 64 Hz) — held through an entire
@@ -37,9 +36,7 @@
 //     forbids firing during freeze, so neither tracers nor sounds may
 //     fire there).
 //   - Every row is a shot: sfx plays EVERY row (the real fire cadence)
-//     and the renderer animates a traveling tracer for EVERY row —
-//     there is no per-row `draw` selection anymore (the semi/auto,
-//     burst-counting rule was retired by spec: "animate all tracers").
+//     and the renderer animates a traveling tracer for EVERY row.
 
 import { inFreezeTime } from '../rounds.js';
 import { stateAt } from './state.js';

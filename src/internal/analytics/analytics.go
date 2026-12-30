@@ -7,8 +7,7 @@
 // orchestration (read → derive → replace, plus the career rebuild when the
 // caller asks for it). The combat damage conversions are stored here as the
 // DamageCredit derivation (the which-damage-counts rule and its HP-capped
-// credit); they are no longer metric seeds — the dmg_no_kill /
-// kill_conversion seeds were retired 2026-12-14. The trade-opportunity
+// credit); they are not metric seeds. The trade-opportunity
 // counts (tradeopps.go) are stored the same way: derived here at analyze
 // time, stored in match_trade_opps, and read back only as metric rows
 // (`match_trade_rate` over that source).
@@ -20,12 +19,10 @@
 //     classes (round_side_classes — ClassCT/ClassT/ClassWhy* on the
 //     economy view) come from the SAME Classify pass, stored at analyze
 //     time and read verbatim (owner, 2026-11-12: read-time thresholding
-//     of rule outputs is forbidden — the retired read-time fill,
-//     EconomyRows, survives only as the reference oracle in
-//     eco_equivalence_test.go).
+//     of rule outputs is forbidden).
 //   - Pistol rounds (round_classifications.label = "pistol") are round 1
 //     and the first round after the first side switch, never an overtime
-//     round (classify.go pistolRound; rules.RegulationRounds bounds it).
+//     round (classify.go pistolRound; the match's regulation length bounds it).
 //   - Per-player money_start/equip/spent come from the extractor's
 //     round-end prop samples (m_iStartAccount / m_unRoundStartEquipmentValue
 //     / m_iCashSpentThisRound — round_player_money; owner ruling

@@ -22,7 +22,8 @@ import (
 //	{"s": [strings...],          dictionary: steam ids, names, kinds, weapons...
 //	 "rows": [[seq, tick, round, kind, attacker, attackerName, victim, victimName,
 //	           assister, assisterName, weapon, flags, distance, hitgroup, dmg,
-//	           site, posX, posY, posZ, apX, apY, apZ, entity, cat], ...]}
+//	           site, posX, posY, posZ, apX, apY, apZ, entity, cat, c4TimerS,
+//	           defuseS], ...]}
 //
 // String columns are indexes into "s" ("" is its own entry). flags is a bit set
 // (rowFlagHeadshot, rowFlagWallbang, rowFlagNoscope, rowFlagAttackerInAir,
@@ -33,6 +34,9 @@ import (
 // "gun"|"util"|"kit"|"other" — extract dropCat) and null on every other kind:
 // the drop layer and the drops feed filter a pickup row by it, so it rides the
 // row stream instead of a detail read (lib/replay/drops.js DROP_PICKUP_CATS).
+// c4TimerS is a bomb_plant row's planted C4 timer in seconds and defuseS a
+// bomb_defuse_start row's defuse length (extract detail_json); null on every
+// other row, and null when the demo did not carry the value (unknown).
 const RowsName = "rows.json"
 
 const (
@@ -78,6 +82,10 @@ type RowFact struct {
 	// Cat is a weapon_pickup row's stored classification ("gun"|"util"|"kit"
 	//|"other", extract dropCat); "" on every other kind, encoded as null.
 	Cat string
+	// C4TimerS is a bomb_plant row's planted C4 timer (seconds); DefuseS a
+	// bomb_defuse_start row's defuse length (seconds). nil = unknown.
+	C4TimerS *float64
+	DefuseS  *float64
 }
 
 // rowsDoc is rows.json.
@@ -128,7 +136,7 @@ func EncodeRows(rows []RowFact) ([]byte, error) {
 			flags, r.Distance, dict.of(r.Hitgroup), r.Dmg, dict.of(r.Site),
 			optFloat(r.PosX), optFloat(r.PosY), optFloat(r.PosZ),
 			optFloat(r.AttackerPosX), optFloat(r.AttackerPosY), optFloat(r.AttackerPosZ),
-			entity, cat,
+			entity, cat, optFloat(r.C4TimerS), optFloat(r.DefuseS),
 		})
 	}
 	doc.S = dict.list

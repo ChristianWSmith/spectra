@@ -206,7 +206,7 @@ test('isNavEnabled: Match is the only gated action — the other memory-backed o
   for (const h of [
     '#/match/5',
     '#/match/5/scoreboard',
-    '#/match/5/round/7',
+    '#/match/5/rounds',
     '#/replay/5?cat=chat&tick=100',
   ]) {
     assert.equal(isNavEnabled(byLabel.Match, { lastMatchHash: h }), true, h);
@@ -636,19 +636,6 @@ test('expandReplayHash rewrites ?back= and drops the consumed ?tick= (keeps loop
   assert.equal(
     expandReplayHash('#/replay/5?cat=kill&back=match/5/rounds', ''),
     '/replay/5?cat=kill',
-  );
-});
-
-test('expandReplayHash canonicalizes a legacy match-chat hash to its replay form', () => {
-  // The keep-alive captures the RAW location hash — a legacy
-  // #/match/:id/chat entry parses as a replay route, so expanding it must
-  // mint the canonical #/replay/:id form and stamp the fresh back
-  // origin, never echo the match path back. Q3a: the chat SCOPE is gone
-  // with the chat category (router.js maps the legacy tab to the plain
-  // feed), so only the back origin rides along.
-  assert.equal(
-    expandReplayHash('#/match/5/chat', 'match/5/economy'),
-    '/replay/5?back=match/5/economy',
   );
 });
 

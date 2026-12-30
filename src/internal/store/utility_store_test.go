@@ -17,7 +17,12 @@ import (
 // seedThrow inserts one grenade_throw event (the throw a pin snapshots) with its zone and facing.
 func seedThrow(t *testing.T, s *Store, matchID, seq int64, tick int, attacker, weapon string) {
 	t.Helper()
-	const detail = `{"pos":[100,200,30],"ang":[-5,90]}`
+	seedThrowDetail(t, s, matchID, seq, tick, attacker, weapon, `{"pos":[100,200,30],"ang":[-5,90]}`)
+}
+
+// seedThrowDetail is seedThrow with the throw's detail_json given (the facts the pin snapshots).
+func seedThrowDetail(t *testing.T, s *Store, matchID, seq int64, tick int, attacker, weapon, detail string) {
+	t.Helper()
 	if _, err := s.db.Exec(`INSERT INTO events (match_id, seq, tick, observed_round, round, kind, attacker, weapon, detail_json)
 		VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?)`, matchID, seq, tick, models.EventGrenadeThrow, attacker, weapon, detail); err != nil {
 		t.Fatalf("seed throw: %v", err)
@@ -779,5 +784,43 @@ func TestScanUtilityPinsMalformedJSONReadsAbsent(t *testing.T) {
 	}
 	if rows[0].Pos != nil || rows[0].Ang != nil {
 		t.Errorf("pos/ang = %v / %v, want both absent", rows[0].Pos, rows[0].Ang)
+	}
+}
+
+// TestPinUtilityCarriesEyeZ: the throw's recorded eye height is snapshotted on the pin, like the
+// position and facing.
+func TestPinUtilityCarriesEyeZ(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-eye", "de_mirage", 20, "ready")
+	seedThrowDetail(t, s, id, 7, 500, testThrower, "Smoke Grenade", `{"pos":[100,200,30],"ang":[-5,90],"eyeZ":46.5}`)
+	seedDetonation(t, s, id, 500, testThrower, "smoke")
+	if err := s.PinUtility(id, 500, testThrower, "smoke"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("smoke")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins = %d rows, err %v; want 1", len(rows), err)
+	}
+	if rows[0].EyeZ == nil || *rows[0].EyeZ != 46.5 {
+		t.Fatalf("eyeZ = %v; want 46.5 from the throw", rows[0].EyeZ)
+	}
+}
+
+// TestPinUtilityWithoutEyeZIsUnknown: a throw the demo recorded no eye height for pins with the
+// eye unknown (NULL, nil), never a guessed height.
+func TestPinUtilityWithoutEyeZIsUnknown(t *testing.T) {
+	s := openMem(t)
+	id := seedMapMatch(t, s, "pin-noeye", "de_mirage", 20, "ready")
+	seedThrow(t, s, id, 7, 500, testThrower, "Smoke Grenade")
+	seedDetonation(t, s, id, 500, testThrower, "smoke")
+	if err := s.PinUtility(id, 500, testThrower, "smoke"); err != nil {
+		t.Fatalf("PinUtility: %v", err)
+	}
+	rows, err := s.ListUtilityPins("smoke")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListUtilityPins = %d rows, err %v; want 1", len(rows), err)
+	}
+	if rows[0].EyeZ != nil {
+		t.Errorf("eyeZ = %v; want unknown (nil) when the throw records none", *rows[0].EyeZ)
 	}
 }

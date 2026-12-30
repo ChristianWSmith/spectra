@@ -24,8 +24,7 @@ import (
 // hook) untouched. A match with no grenade flights at all simply has no
 // file: readers fail soft with
 // ErrNoTracks and the replay draws the straight chord between the stored
-// endpoints it already has (pre-release policy: absence is ordinary
-// runtime behavior).
+// endpoints it already has.
 //
 // Wire format (one JSON document, written at Writer.Close):
 //

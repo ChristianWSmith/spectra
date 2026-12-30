@@ -578,8 +578,8 @@ export function getTeamNames(id) {
 // getReplayMeta is the replay's meta, read from the sidecar alone: meta.json
 // (its own HTTP route, no drainer) carries the frames, sample and tick rates,
 // the slot table and colours, the roster, the map, side switches, team names
-// and the round rows. A match without a sidecar, or a sidecar written before
-// those facts (no roster or rounds), is hasSidecar false: the replay shows its
+// and the round rows. A match without a sidecar, or a sidecar that lacks
+// those facts (the analysis is still pending), is hasSidecar false: the replay shows its
 // no-sidecar state, and nothing falls back to the database. The players follow
 // the sidecar slot table (colour when recorded), then the rest of the roster
 // ordered by name then steam id.
@@ -1927,8 +1927,6 @@ export function getMapPackStatus() {
 }
 // setCS2Dir validates + persists a manually chosen CS2 folder — the
 // second half of chooseCS2Dir, used by both "Choose folder…" buttons.
-// (The old setMapPackPromptState(state, path) is gone with the retired
-// prompt-state pref: the launch prompt's gate is computed on every read.)
 export function setCS2Dir(path) {
   return MapPackService.SetCS2Dir(path || '');
 }

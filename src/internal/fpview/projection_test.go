@@ -9,19 +9,14 @@ const eps = 1e-9
 
 func near(a, b, tol float64) bool { return math.Abs(a-b) <= tol }
 
-// TestProjectionEyeHeight pins the view heights above the feet origin.
-func TestProjectionEyeHeight(t *testing.T) {
-	if got := EyeHeight(false); got != 64 {
-		t.Fatalf("standing eye height = %v, want 64", got)
-	}
-	if got := EyeHeight(true); got != 46 {
-		t.Fatalf("crouched eye height = %v, want 46", got)
-	}
-	b := NewBasis(Camera{Feet: [3]float64{10, 20, 30}}, Width, Height)
+// TestProjectionEyeZ pins the eye: the feet origin plus the eye height the demo recorded, so a
+// standing and a crouched eye (64 and 46 in the demo) are drawn from their own heights.
+func TestProjectionEyeZ(t *testing.T) {
+	b := NewBasis(Camera{Feet: [3]float64{10, 20, 30}, EyeZ: 64}, Width, Height)
 	if b.Eye != [3]float64{10, 20, 94} {
 		t.Fatalf("standing eye = %v, want feet + 64 on z", b.Eye)
 	}
-	b = NewBasis(Camera{Feet: [3]float64{10, 20, 30}, Crouched: true}, Width, Height)
+	b = NewBasis(Camera{Feet: [3]float64{10, 20, 30}, EyeZ: 46}, Width, Height)
 	if b.Eye != [3]float64{10, 20, 76} {
 		t.Fatalf("crouched eye = %v, want feet + 46 on z", b.Eye)
 	}
@@ -59,11 +54,11 @@ func TestProjectionYawConvention(t *testing.T) {
 // TestProjectionPitchPositiveIsDown pins the stored pitch sign: positive pitch
 // looks down (forward z = -sin(pitch)), negative looks up.
 func TestProjectionPitchPositiveIsDown(t *testing.T) {
-	down := NewBasis(Camera{Pitch: 30}, Width, Height)
+	down := NewBasis(Camera{Pitch: 30, EyeZ: 64}, Width, Height)
 	if !near(down.Fwd[2], -0.5, 1e-9) {
 		t.Fatalf("pitch +30 fwd.z = %v, want -0.5 (looking down)", down.Fwd[2])
 	}
-	up := NewBasis(Camera{Pitch: -30}, Width, Height)
+	up := NewBasis(Camera{Pitch: -30, EyeZ: 64}, Width, Height)
 	if !near(up.Fwd[2], 0.5, 1e-9) {
 		t.Fatalf("pitch -30 fwd.z = %v, want +0.5 (looking up)", up.Fwd[2])
 	}
@@ -74,7 +69,7 @@ func TestProjectionPitchPositiveIsDown(t *testing.T) {
 		pitch float64
 		above bool
 	}{{30, true}, {-30, false}} {
-		b := NewBasis(Camera{Pitch: c.pitch}, Width, Height)
+		b := NewBasis(Camera{Pitch: c.pitch, EyeZ: 64}, Width, Height)
 		_, y := b.Project(b.ToCamera(ahead))
 		if c.above && !(y < Height/2) {
 			t.Fatalf("pitch %v: horizon point at y=%v, want above centre", c.pitch, y)
@@ -121,7 +116,7 @@ func TestProjectionScreenRight(t *testing.T) {
 // TestProjectionCentreIsCrosshair pins that the view axis projects to the
 // frame centre, for a non-trivial yaw and pitch.
 func TestProjectionCentreIsCrosshair(t *testing.T) {
-	cam := Camera{Feet: [3]float64{-300, 120, 0}, Yaw: -73.2, Pitch: -33.1, Crouched: true}
+	cam := Camera{Feet: [3]float64{-300, 120, 0}, Yaw: -73.2, Pitch: -33.1, EyeZ: 46}
 	b := NewBasis(cam, Width, Height)
 	axis := [3]float64{b.Eye[0] + 700*b.Fwd[0], b.Eye[1] + 700*b.Fwd[1], b.Eye[2] + 700*b.Fwd[2]}
 	x, y := b.Project(b.ToCamera(axis))

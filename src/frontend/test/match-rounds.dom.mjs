@@ -185,13 +185,10 @@ const ROUNDS_7 = [
   [14, 't', 'Bomb exploded', 50, 'A', '', '', '', '', '', '', 0, 11000, 11500],
 ];
 
-// Match 9 (ruling 42 port of the Rounds-tab pre-match checks): two pre-match
-// rows (-2 K, -1 W) ahead of 13 counted rounds. Round 5 has no winner (the
+// Match 9 (ruling 42 port of the Rounds-tab checks): 13 counted rounds. Round 5 has no winner (the
 // neutral chip); rounds 1 and 12 are CT wins in era 0 (the final-T side),
 // round 13 a CT win after the switch.
 const ROUNDS_9 = [
-  [-2, '', '', null, '', '', '', '', '', '', '', 0, 0, null],
-  [-1, '', '', null, '', '', '', '', '', '', '', 0, 0, null],
   ...Array.from({ length: 13 }, (_, i) => {
     const n = i + 1;
     const winner = n === 5 ? '' : n === 1 || n === 12 || n === 13 ? 'ct' : 't';
@@ -307,7 +304,7 @@ const reads = {
   // The round_counted_kills reads (MatchRounds.svelte loadKills): the stored credited count of ONE
   // round — the metric's own unit. The round rows above carry that count (the counted-kill column),
   // so match 7 and match 9 answer it; match 10's rounds store NULL, so the cell draws the dash,
-  // never a 0. A round the metric has no unit for (a pre-match row) is not read.
+  // never a 0. A round the metric has no unit for is not read.
   getMetricValuesForRound: async (matchId, round, ids) => {
     const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : null;
     if (!rows || round < 1) return [];
@@ -526,23 +523,21 @@ click(rowsOf(root)[3].querySelector('td .name-link'));
 await settle(4);
 check('a name button opens the profile, not the round', navCalls.length === 1 && navCalls[0] === '/player/' + ALPHA, JSON.stringify(navCalls));
 
-// --- E2. pre-match labels, winner chips and the boundary (match 9) ----------------------------
-console.log('E2. pre-match K/W labels, winners, neutral chip, boundary (match 9)');
+// --- E2. winner chips and the boundary (match 9) ----------------------------
+console.log('E2. winners, neutral chip, boundary (match 9)');
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 9, steamId: null, round: null }, props: BACK });
 const r9 = rowsOf(root);
-check('match 9: every stored row renders (2 pre-match + 13 counted, no pref)', r9.length === 15, String(r9.length));
-check('match 9: the pre-match rows carry the K and W labels in the Rd cell',
-  text(r9[0].children[1]) === 'K' && text(r9[1].children[1]) === 'W', `${text(r9[0].children[1])} / ${text(r9[1].children[1])}`);
+check('match 9: every stored row renders (13 counted)', r9.length === 13, String(r9.length));
 const winnerChip = (i) => r9[i].children[2].querySelector('.chip');
-check('match 9: round 1 (CT win, era 0) names the final-T team', text(r9[2].children[2]) === 'CT Charlie Crew', text(r9[2].children[2]));
-const chip5r = winnerChip(6);
+check('match 9: round 1 (CT win, era 0) names the final-T team', text(r9[0].children[2]) === 'CT Charlie Crew', text(r9[0].children[2]));
+const chip5r = winnerChip(4);
 check('match 9: round 5 (no winner) falls back to the neutral bare chip',
   !!chip5r && chip5r.classList.contains('none') && text(chip5r) === '—', chip5r ? chip5r.className + ' "' + text(chip5r) + '"' : 'missing');
-check('match 9: round 12 (era 0, CT win) names the final-T team', text(r9[13].children[2]) === 'CT Charlie Crew', text(r9[13].children[2]));
-check('match 9: round 13 (era 1, CT win) names the final-CT team', text(r9[14].children[2]) === 'CT Alpha Squad', text(r9[14].children[2]));
+check('match 9: round 12 (era 0, CT win) names the final-T team', text(r9[11].children[2]) === 'CT Charlie Crew', text(r9[11].children[2]));
+check('match 9: round 13 (era 1, CT win) names the final-CT team', text(r9[12].children[2]) === 'CT Alpha Squad', text(r9[12].children[2]));
 const splits9 = r9.map((tr, i) => (tr.classList.contains('split-before') ? i + 1 : 0)).filter(Boolean);
-check('match 9: the boundary rides round 13 (1-based row 15), not shifted by the pre-match rows',
-  JSON.stringify(splits9) === '[15]', JSON.stringify(splits9));
+check('match 9: the boundary rides round 13 (1-based row 13)',
+  JSON.stringify(splits9) === '[13]', JSON.stringify(splits9));
 
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
@@ -554,12 +549,9 @@ const r10 = tableRows(root);
 check('match 10: each round shows a dash for kills, never 0', r10.length === 2 && r10[0][8] === '—' && r10[1][8] === '—', JSON.stringify(r10.map((r) => r[8])));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 9, steamId: null, round: null }, props: BACK });
 const kills9 = tableRows(root);
-// The Kills cell reads round_counted_kills, one unit per COUNTED round: round 1 stores 0 (the
-// metric's unit exists and the query produced a zero), while the two pre-match rows (-2, -1) are
-// not counted rounds, so they have no unit at all — the cell draws the dash, never a fabricated 0.
-check('match 9 (analyzed): a stored 0 stays 0 (round 1, the first counted round)', kills9[2][8] === '0', kills9[2][8]);
-check('match 9: the pre-match rows carry no kill count (a round that never played has no metric unit)',
-  kills9[0][8] === '—' && kills9[1][8] === '—', JSON.stringify([kills9[0][8], kills9[1][8]]));
+// The Kills cell reads round_counted_kills, one unit per round: round 1 stores 0 (the
+// metric's unit exists and the query produced a zero).
+check('match 9 (analyzed): a stored 0 stays 0 (round 1, the first counted round)', kills9[0][8] === '0', kills9[0][8]);
 
 // --- E4. the background warm: every round's detail reads one step apart, the walk opens no row, a click still opens at once ---
 console.log('E4. the round details warm in the background, one per step; no row opens, and a click expands at once');

@@ -21,29 +21,37 @@ package rules
 
 import "fmt"
 
-// RegulationRounds is the counted-round length of an MR12 regulation (two
-// halves of 12). Index RegulationRounds is the first overtime round: no
-// overtime round is a pistol round, and no side switch lands in OT start.
-const RegulationRounds = 24
+// The regulation length is the match's own mp_maxrounds (a server setting the demo
+// carries), never a constant here. Every function below that needs it takes it as reg:
+// an MR12 regulation has halves of reg/2, and index reg is the first overtime round (no
+// overtime round is a pistol round, and no side switch lands at OT start). reg <= 0 is
+// UNKNOWN: the functions derive no switch, team or money reset for that match.
 
-// The side-switch cadence (see FlipIndexes): the boundary after counted round
-// SwitchFirstRound (switch 1), then SwitchOTFirstRound for switch 2 and every
-// SwitchOTEvery rounds after it. Changing any of these changes which rounds
-// are pistols and which team a side is on; SideSwitchCanonical is the
-// fingerprint form, so a derivation that reads the cadence declares it.
+// The side-switch cadence (see FlipIndexes): switch 1 lands after counted round reg/2 (the
+// regulation half), switch 2 after round reg+SwitchOTGap (the first OT round's boundary is
+// one OT round past regulation's end), and every SwitchOTEvery rounds after that. The OT
+// rhythm is fixed CS2 (MR3); SideSwitchCanonical is the fingerprint form, so a derivation
+// that reads the cadence declares it.
 const (
-	SwitchFirstRound   = 12
-	SwitchOTFirstRound = 27
-	SwitchOTEvery      = 3
+	SwitchOTGap   = 3
+	SwitchOTEvery = 3
 )
 
-// SideSwitchCanonical is the canonical text of the side-switch rule (the
-// regulation length and the switch cadence). Derivations that place side
-// switches declare it as their input (analytics InSideSwitchRule), so a
-// change to any constant above moves their fingerprints.
+// The MR12 regulation of a match whose mp_maxrounds is 24 (the golden value). IsSwitchRound
+// is the ONLINE form used at RoundStart, before the match's regulation length is read
+// (the demo's convars are read at parse end); it clears the gun baseline at these rounds only,
+// so a match with another regulation length can misread the baseline at its half switch.
+const (
+	onlineSwitchFirstRound   = 12
+	onlineSwitchOTFirstRound = 27
+)
+
+// SideSwitchCanonical is the canonical text of the side-switch rule (the switch cadence; the
+// regulation length is the match's own value, carried in the stored matches row). Derivations
+// that place side switches declare it as their input (analytics InSideSwitchRule).
 func SideSwitchCanonical() string {
-	return fmt.Sprintf("regulation=%d;first=%d;ot_first=%d;ot_every=%d;",
-		RegulationRounds, SwitchFirstRound, SwitchOTFirstRound, SwitchOTEvery)
+	return fmt.Sprintf("regulation=match;ot_gap=%d;ot_every=%d;",
+		SwitchOTGap, SwitchOTEvery)
 }
 
 // FlipIndexes returns the 0-based indexes into a slice of n COUNTED rounds
@@ -68,25 +76,25 @@ func SideSwitchCanonical() string {
 // 27, 30, 33, …). It is the online form of the same cadence, usable at
 // RoundStart before the match length is known.
 func IsSwitchRound(idx int) bool {
-	if idx == SwitchFirstRound {
+	if idx == onlineSwitchFirstRound {
 		return true
 	}
-	return idx >= SwitchOTFirstRound && (idx-SwitchOTFirstRound)%SwitchOTEvery == 0
+	return idx >= onlineSwitchOTFirstRound && (idx-onlineSwitchOTFirstRound)%SwitchOTEvery == 0
 }
 
 // Callers map an index back to a round NUMBER themselves (stored round
 // numbers are dense 1..N since the knife/warmup discard — see
 // extract.agg.renumber), e.g. halfSwitchRound = rounds[idx(1)].Number.
-func FlipIndexes(n, switches int) []int {
-	if n <= 0 || switches <= 0 {
+func FlipIndexes(n, switches, reg int) []int {
+	if n <= 0 || switches <= 0 || reg <= 0 {
 		return nil
 	}
 	out := make([]int, 0, switches)
 	for k := 1; k <= switches; k++ {
-		idx := SwitchFirstRound // switch 1: after counted round 12 (index 12)
+		idx := reg / 2 // switch 1: after the regulation half
 		if k >= 2 {
-			// no switch at OT start; every SwitchOTEvery rounds after SwitchOTFirstRound
-			idx = SwitchOTFirstRound + SwitchOTEvery*(k-2)
+			// no switch at OT start; every SwitchOTEvery rounds after reg+SwitchOTGap
+			idx = reg + SwitchOTGap + SwitchOTEvery*(k-2)
 		}
 		if idx > 0 && idx < n {
 			out = append(out, idx)
@@ -151,12 +159,15 @@ func sideInEra(finalSide string, switches, era int) string {
 // deliberately never stamped). It is fixture-pinned on both sides of the
 // testdata/sideparity.json's teamKeyCt column is asserted in sideparity_test.go, so the
 // stamp cannot drift from the fixture.
-func TeamKeyAt(side string, index, counted, switches int) string {
+func TeamKeyAt(side string, index, counted, switches, reg int) string {
 	if side != "ct" && side != "t" {
 		return ""
 	}
+	if reg <= 0 {
+		return "" // unknown regulation length: no era can be placed, so no team
+	}
 	era := 0
-	for _, fl := range FlipIndexes(counted, switches) {
+	for _, fl := range FlipIndexes(counted, switches, reg) {
 		if fl <= index {
 			era++
 		}

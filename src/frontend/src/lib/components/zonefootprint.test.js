@@ -18,9 +18,9 @@ test('zoneOutlines draws zones that carry a footprint, labelled and centred', ()
   assert.deepEqual(out.zones[0].poly, square);
 });
 
-test('zoneOutlines reports a pack with volumes but no footprints as needing re-extraction', () => {
+test('zoneOutlines reports a set with volumes but no footprint as missing (nothing to draw)', () => {
   const out = zoneOutlines({ places: [{ name: 'A', label: 'A', planes: [[1, 0, 0, 1]], centroid: [0, 0, 0] }] });
-  assert.equal(out.status, 'reextract');
+  assert.equal(out.status, 'missing');
   assert.deepEqual(out.zones, []);
 });
 

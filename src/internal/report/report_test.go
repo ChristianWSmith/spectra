@@ -55,6 +55,9 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 // seedMatch builds a hand-made match fixture: 10 players (5 per side),
 // 5 rounds, kills, economy rows and per-round stats — enough surface for
 // the report templates without a demo or the M5 seed (G1-owned).
+// fixtureMaxRounds is the golden regulation length the demo's mp_maxrounds carries.
+var fixtureMaxRounds = 24
+
 func seedMatch(t *testing.T, st *store.Store) int64 {
 	t.Helper()
 	id, err := st.CreateMatchRow("/demos/fixture.dem", "sha-fixture-report", 42)
@@ -67,6 +70,7 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 			DurationTicks: 2000, PlaybackTimeS: 31.25, Frames: 2000,
 			ServerName: "fixture-server", ClientName: "GOTV", GameDir: "csgo",
 			RealRounds: 5, ScoreCT: 3, ScoreT: 2, WinnerTeam: "ct",
+			MpMaxRounds:   &fixtureMaxRounds,
 			EntityClasses: 220, EndEntityCount: 80, ParserVersion: "vtest-1",
 			ExtractedAt: time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC),
 			ParseMS:     99, WarningsCount: 1,

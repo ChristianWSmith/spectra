@@ -28,12 +28,14 @@ import (
 // subject — every round classifies as a full buy at the seeded
 // thresholds, so every (round, side) row exists to carry a team key.
 func sideClassTeamFixture() *models.ExtractedMatch {
+	maxRounds := 24 // the golden regulation; the demo carries it as mp_maxrounds
 	em := &models.ExtractedMatch{
 		Match: models.Match{
 			Path: "/d/side-team.dem", SHA256: "sha-side-team", Size: 1,
 			Map: "de_cache", TickRate: 64, RealRounds: 24,
 			ScoreCT: 13, ScoreT: 10, SideSwitches: 1,
 			ParserVersion: "v6", ExtractedAt: time.Now(),
+			MpMaxRounds: &maxRounds,
 		},
 		Players: []models.Player{
 			{SteamID: "100", Name: "alice", Side: "ct", FinalStatePresent: true},

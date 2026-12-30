@@ -98,7 +98,7 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 // throwFactKeys are the grenade_throw detail keys throwFacts may add (the raw import facts).
 // snapType and throwType are the snapshot-pairing facts 02ea0247 added (the
 // unpaired snapshot and both grenade types); they are facts, not the baseline.
-var throwFactKeys = []string{"throwStrengthRaw", "crouch", "jump", "pos", "ang", "snapTick", "prevTick", "prevPos", "snapType", "throwType"}
+var throwFactKeys = []string{"throwStrengthRaw", "crouch", "jump", "pos", "ang", "snapTick", "prevTick", "prevPos", "snapType", "throwType", "eyeZ"}
 
 // openGoldenDemo opens the repo-root golden demo, sniffing the zstd frame
 // magic and decompressing when present (same rule as the integration

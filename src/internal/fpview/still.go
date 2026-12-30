@@ -303,8 +303,7 @@ func stillKey(mapName string, cam Camera) string {
 		b.WriteByte('|')
 		b.WriteString(f(v))
 	}
-	if cam.Crouched {
-		b.WriteString("|c")
-	}
+	b.WriteByte('|')
+	b.WriteString(f(cam.EyeZ))
 	return b.String()
 }

@@ -12,7 +12,7 @@
 //              keyed by the drop's event id (to null: to the end).
 //
 // buildKitEvidence(rows, kits) returns { drops, hasKitAt } or null when there
-// is no kits block (the analysis is pending, or the stream predates it). null
+// is no kits block (the analysis is pending). null
 // is the unknown answer: the renderer draws no kit marker and the defuse ring
 // keeps the 10 s duration, so an unknown is never drawn as a fact.
 //
