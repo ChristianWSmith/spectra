@@ -17,6 +17,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: src/go.mod
+          cache-dependency-path: src/go.mod
 
       # The lint and vet recipes run through scripts/no-warnings.mjs, which is Node.
       - name: Set up Node
