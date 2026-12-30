@@ -118,6 +118,6 @@ func TestExtractWeaponDataHoldsSharedToken(t *testing.T) {
 	}
 	// The token is handed back: a second acquire on the one-token pool does
 	// not block.
-	b.Acquire()
-	b.Release()
+	j, _ := b.Acquire(nil, "test", "")
+	j.Release()
 }

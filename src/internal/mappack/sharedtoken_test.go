@@ -20,10 +20,11 @@ func tokenFree(t *testing.T, b *budget.Budget) bool {
 	done := make(chan struct{})
 	timer := time.AfterFunc(100*time.Millisecond, func() { close(done) })
 	defer timer.Stop()
-	if !b.AcquireWait(done) {
+	j, ok := b.Acquire(done, "test", "")
+	if !ok {
 		return false
 	}
-	b.Release()
+	j.Release()
 	return true
 }
 

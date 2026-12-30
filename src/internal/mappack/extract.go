@@ -517,7 +517,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		// release is deferred so a panic gives it back.
 		// A cancelled run gives the wait up (no token taken) and the job does no work: its
 		// pack and geometry are marked cancelled. nil budget (no WithBudget) = no-op, unchanged.
-		release, ok := cfg.takeMapToken(job.mapName)
+		release, ok := cfg.takeMapToken()
 		if !ok || cfg.context().Err() != nil {
 			release()
 			if job.pack {
@@ -732,20 +732,15 @@ func runJobs(workers, n int, fn func(i int)) {
 // so concurrent test goroutines never race on the variable.
 var extractJobHook func(mapName string)
 
-// takeMapToken takes the ordinary work token of a map job and returns the func that gives it back. A read's
-// map job is radar work (the game's radar images, upscaled), so it takes an ordinary token like the other
-// jobs and the maps run side by side. A nil budget takes nothing. A cancelled run gives up the wait (see ok).
+// takeMapToken takes the budget job of a map job (kind budget.KindMapRead) and returns the func that gives it
+// back. A read's map job is radar work (the game's radar images, upscaled), so it takes a budget job like the
+// other jobs and the maps run side by side. A nil budget takes nothing. A cancelled run gives up the wait (see ok).
 //
-// ok is false when the run was cancelled while the job waited for its token: no token is held then and the
-// returned func does nothing.
-func (c *extractConfig) takeMapToken(name string) (release func(), ok bool) {
-	if c.budget == nil {
-		return func() {}, true
-	}
-	if !c.budget.AcquireWait(c.context().Done()) {
-		return func() {}, false
-	}
-	return c.budget.Release, true
+// ok is false when the run was cancelled while the job waited: no job is held then and the returned func
+// does nothing.
+func (c *extractConfig) takeMapToken() (release func(), ok bool) {
+	job, ok := c.budget.Acquire(c.context().Done(), budget.KindMapRead, "")
+	return job.Release, ok
 }
 
 // acquireSharedToken takes the machine-wide SHARED work token that the
@@ -758,13 +753,14 @@ func (c *extractConfig) takeMapToken(name string) (release func(), ok bool) {
 // func hands the token back; callers defer it. A nil budget (no
 // WithBudget) is a no-op, and the returned func is too.
 func (c *extractConfig) acquireSharedToken(job string) (release func(), ok bool) {
-	if !c.budget.AcquireWait(c.context().Done()) {
-		return func() {}, false
+	held, ok := c.budget.Acquire(c.context().Done(), job, "")
+	if !ok {
+		return held.Release, false
 	}
 	if sharedJobHook != nil {
 		sharedJobHook(job) // test seam: observe the job while it holds the token
 	}
-	return c.budget.Release, true
+	return held.Release, true
 }
 
 // sharedJobHook, nil outside tests, is called with the job name ("icons"

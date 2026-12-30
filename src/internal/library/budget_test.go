@@ -117,8 +117,8 @@ func TestBudgetSerializesParsesAtOne(t *testing.T) {
 // token, so TryLock cannot flake.
 func TestTokenWaitPrecedesComputeLock(t *testing.T) {
 	b := budget.New(1)
-	b.Acquire() // the machine's only token is out
-	defer b.Release()
+	hold, _ := b.Acquire(nil, "test", "") // the machine's only token is out
+	defer hold.Release()
 	lock := &sync.Mutex{}
 	im, st := newTestImporterWith(t, Options{
 		Parse:       fakeParse,
@@ -144,8 +144,8 @@ func TestTokenWaitPrecedesComputeLock(t *testing.T) {
 // job must land terminal (cancelled), never stranded running.
 func TestShutdownUnblocksTokenWaiter(t *testing.T) {
 	b := budget.New(1)
-	b.Acquire() // the pool's only token held by "another subsystem"
-	defer b.Release()
+	hold, _ := b.Acquire(nil, "test", "") // the pool's only token held by "another subsystem"
+	defer hold.Release()
 	im, st := newTestImporterWith(t, Options{
 		Parse:       fakeParse,
 		Concurrency: func() int { return 1 },
@@ -188,8 +188,8 @@ func TestImportWithBudgetOneCompletesEncounterBuild(t *testing.T) {
 	}
 	acquired := make(chan struct{})
 	go func() {
-		b.Acquire()
-		b.Release()
+		j, _ := b.Acquire(nil, "test", "")
+		j.Release()
 		close(acquired)
 	}()
 	select {
@@ -268,7 +268,7 @@ func TestAnalyzeProgressThrottled(t *testing.T) {
 // takes no token: after the held token is released, a fresh Acquire grants.
 func TestCancelUnblocksTokenWaiter(t *testing.T) {
 	b := budget.New(1)
-	b.Acquire() // the pool's only token is held by "another subsystem"
+	hold, _ := b.Acquire(nil, "test", "") // the pool's only token is held by "another subsystem"
 	im, st := newTestImporterWith(t, Options{
 		Parse:       fakeParse,
 		Concurrency: func() int { return 1 },
@@ -282,16 +282,16 @@ func TestCancelUnblocksTokenWaiter(t *testing.T) {
 	}
 	waitStatus(t, st, id, models.JobCancelled)
 
-	b.Release() // the only token comes back; no cancelled waiter may have taken it
+	hold.Release() // the only token comes back; no cancelled waiter may have taken it
 	got := make(chan struct{})
 	go func() {
-		b.Acquire()
+		j, _ := b.Acquire(nil, "test", "")
 		close(got)
+		j.Release()
 	}()
 	select {
 	case <-got:
 	case <-time.After(10 * time.Second):
 		t.Fatal("a cancelled token waiter kept the token: a fresh Acquire parked forever")
 	}
-	b.Release()
 }

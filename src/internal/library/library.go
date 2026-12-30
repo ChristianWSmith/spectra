@@ -905,9 +905,9 @@ func (im *Importer) worker() {
 		// Token BEFORE the compute lock (see the worker doc above): the
 		// job body runs only while it holds one machine work token; a
 		// nil Budget (tests) reports true and holds nothing.
-		if im.budget.AcquireWait(ctx.Done()) {
+		if job, ok := im.budget.Acquire(ctx.Done(), budget.KindDemoImport, ""); ok {
 			im.process(item, ctx, cancel)
-			im.budget.Release() // paired with the acquire above
+			job.Release()
 		} else {
 			// done fired while parked for a token: terminate through the
 			// existing running-cancel path (failJob "cancelled" — for a

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -129,7 +130,7 @@ func runRender(cs2Dir string, maps []string, detail string) {
 		}
 	}
 	b := headlessBudget()
-	if b.MemoryShort(mappack.HeavyKindMapDrawing) {
+	if b.MemoryShort(budget.KindMapDrawing) {
 		fmt.Fprintln(os.Stderr, "Spectra may run out of memory. Close other programs first.")
 	}
 	if msg := renderRefusal(detail, maps); msg != "" {
