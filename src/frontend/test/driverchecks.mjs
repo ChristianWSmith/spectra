@@ -1084,7 +1084,9 @@ export const EXPECTED = {
   // plain run (481 executed `ok` lines, ALL PASS).
   // replay 481 → 494 (the notes panel: the toggle, the remembered open flag, the scrubber
   // markers, the resting note's text and marks, and play clearing them). Measured by a plain run.
-  'replay.dom.mjs': 494,
+  // replay 494 → 510 (2026-12-30, pause at notes): +16 section XP (the toggle, the stop list, a stop
+  // that shows its note, off passing notes, theater, docked). Measured by a plain run.
+  'replay.dom.mjs': 510,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
   // edit / cancel / delete, the nickname ask, the draft, the change event). Measured by a plain run.
   'annotation-sidebar.dom.mjs': 70,

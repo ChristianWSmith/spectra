@@ -126,7 +126,7 @@
   import HelpButton from '../components/HelpButton.svelte';
   import AnnotationSidebar from '../components/AnnotationSidebar.svelte';
   import { createNotes } from '../annotations/notesstore.svelte.js';
-  import { restingRecords, activeMarks, noteFrame, notePercent, momentText } from '../annotations/notes.js';
+  import { restingRecords, activeMarks, noteFrame, notePercent, momentText, stopTicksOf } from '../annotations/notes.js';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
   import SoundBucketControl from '../components/SoundBucketControl.svelte';
 
@@ -354,6 +354,9 @@
   // `skip_freeze` pref (a kvstore key the view owns — such keys are not in
   // prefs.go). Default OFF; load() reads the pref before startEngine.
   let uiSkipFreeze = $state(false);
+  // Pause-at-notes mirror: the toolbar toggle, persisted in the replay's
+  // `pause_at_notes` pref. Unset means ON (the pause is the default).
+  let uiPauseAtNotes = $state(true);
   // Theater mode (session-only — no pref, no route query): hides the top
   // bar and the transport so the stage fills the column; the stage's own exit button is the only
   // control left (it is never gated by any overlay gate — master or
@@ -467,6 +470,7 @@
   let input = null;
   let ro = null;
   let offChange = null;
+  let offStop = null;
   // The per-layer tile sets (radartiles.js) parallel to meta.layers, null where a layer
   // has none (no picture: the renderer's plain backdrop). Set by the pack stage;
   // the renderer and the no-picture note read it.
@@ -704,6 +708,10 @@
   // The notes panel (lib/annotations): the match's notes, reloaded on annotations-changed; one
   // store per mounted replay, destroyed with it. notesOpen is a replay pref (closed on first use).
   let notesOpen = $state(false);
+  // Set when a stop at a note opened the closed panel: it shows for that stop
+  // without writing notes_open, and stays until the user toggles it closed.
+  let notesStopOpen = $state(false);
+  const notesVisible = $derived(notesOpen || notesStopOpen);
   let notes = $state(null);
   $effect(() => {
     const store = createNotes(id);
@@ -733,8 +741,34 @@
     return out;
   });
   function toggleNotes() {
-    notesOpen = !notesOpen;
+    const visible = notesVisible;
+    notesStopOpen = false;
+    notesOpen = !visible;
     setPref(REPLAY_PREF.notesOpen, notesOpen).catch(() => {});
+  }
+  // The engine's stop ticks: the notes' ticks while the toggle is on and the
+  // replay is on the route. The docked mini view never pauses at a note (the
+  // user is on another page). Pushed on every change of the list, the toggle
+  // and the dock; the engine reads the list on each advance, so an edit
+  // takes effect at once.
+  function pushStops() {
+    const list = notes?.records;
+    engine?.setStopTicks(uiPauseAtNotes && active && list ? stopTicksOf(list) : []);
+  }
+  $effect(() => {
+    void [notes?.records, uiPauseAtNotes, active]; // the reads this effect tracks
+    untrack(pushStops);
+  });
+  // A stop at a note (engine.onStop): the note's text is in the panel, so a
+  // closed panel opens for the stop. In theater the panel is hidden and the
+  // stop only pauses and draws the marks.
+  function onNoteStop() {
+    if (!notesOpen && !theater) notesStopOpen = true;
+  }
+  function togglePauseAtNotes() {
+    uiPauseAtNotes = !uiPauseAtNotes;
+    pushStops();
+    setPref(REPLAY_PREF.pauseAtNotes, uiPauseAtNotes).catch(() => {});
   }
   // A note's row or marker: pause, then land on its tick (the frame it rests on).
   function seekToNote(t) {
@@ -1978,9 +2012,10 @@
     if (input) input.detach();
     if (ro) ro.disconnect();
     if (offChange) offChange();
+    if (offStop) offStop();
     if (scene) scene.destroy(); // engine, then renderer (cancels the smart settle loop)
     scene = null;
-    input = ro = offChange = engine = renderer = null;
+    input = ro = offChange = offStop = engine = renderer = null;
   }
 
   function cleanup() {
@@ -2449,6 +2484,7 @@
         () =>
           Promise.all([
             getPref(REPLAY_PREF.skipFreeze).catch(() => null),
+            getPref(REPLAY_PREF.pauseAtNotes).catch(() => null),
             getPref(REPLAY_PREF.uiLayers).catch(() => null),
             getPref('voice_volume').catch(() => null),
             getPref('guns_volume').catch(() => null),
@@ -2461,9 +2497,11 @@
             ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
           ]),
         {
-          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, dv, spPref, ...mv]) => {
+          apply: ([skipPref, pauseNotesPref, uiLayersPref, vv, gv, uv, cv, av, sv, dv, spPref, ...mv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
+            // Pause at notes: unset / unreadable → ON (only an explicit off is off).
+            uiPauseAtNotes = pauseNotesPref !== false;
             // Visibility settings (ui_layers): restored before the first
             // draw — startEngine pushes uiHud + uiTrails to the renderer.
             overlayDiag('pref raw', typeof uiLayersPref, uiLayersPref);
@@ -2864,6 +2902,8 @@
     const started = scene.start(composeRendererInputs(rendererView(), {}));
     renderer = started.renderer;
     renderer.setAnnotations(restingNotes.length ? activeMarks(restingNotes) : []);
+    pushStops();
+    offStop = engine.onStop(onNoteStop);
     const sessionBullets = started.bullets;
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
@@ -3785,12 +3825,12 @@
         <HelpButton section="replay" {openDocs} />
         {#if data && !loadError}
           <button
-            class={["btn rp-notes-toggle", { primary: notesOpen }]}
+            class={["btn rp-notes-toggle", { primary: notesVisible }]}
             id="rp-notes-toggle"
-            aria-expanded={notesOpen}
-            aria-controls={notesOpen ? 'rp-notes' : undefined}
-            aria-label={notesOpen ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
-            title={notesOpen ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
+            aria-expanded={notesVisible}
+            aria-controls={notesVisible ? 'rp-notes' : undefined}
+            aria-label={notesVisible ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
+            title={notesVisible ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
             onclick={toggleNotes}
             ><span class="codicon codicon-comment-discussion" aria-hidden="true"></span></button
           >
@@ -4133,6 +4173,19 @@
             title={S.replay.skipFreezeTitle}
             onclick={toggleSkipFreeze}
             ><span class="codicon codicon-skip" aria-hidden="true"></span></button
+          >
+
+          <!-- Pause at notes: playback forward stops on each note's moment and
+               shows it (the same toggle-button pattern as skip freeze, ON by
+               default). The engine owns the stop; the view supplies the notes. -->
+          <button
+            class={["btn", { on: uiPauseAtNotes }]}
+            id="rp-pause-at-notes"
+            aria-pressed={uiPauseAtNotes}
+            aria-label={S.replay.pauseAtNotesAria}
+            title={uiPauseAtNotes ? S.replay.pauseAtNotesOnTitle : S.replay.pauseAtNotesOffTitle}
+            onclick={togglePauseAtNotes}
+            ><span class="codicon codicon-comment" aria-hidden="true"></span></button
           >
 
           <!-- Loop (spec 12): the from/to TIME inputs + the toggle grouped
@@ -4599,7 +4652,7 @@
       </div>
     {/if}
   </div>
-  {#if notesOpen && !theater && active && data && notes}
+  {#if notesVisible && !theater && active && data && notes}
     <AnnotationSidebar
       matchId={id}
       {notes}

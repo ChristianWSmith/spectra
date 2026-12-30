@@ -156,6 +156,41 @@ export function createEngine(data, tickRate) {
   let raf = 0;
   let lastT = 0;
 
+  // STOPS — the playback stops a forward advance crosses (the view's notes,
+  // the engine knows only ticks). Sorted ascending; pushed by setStopTicks,
+  // silent like the rounds, and read on every advance, so a list change
+  // while playing takes effect on the next frame. [] = no stops.
+  let stopTicks = [];
+  const stopSubs = new Set();
+
+  // firstStopAfter(from, to): the smallest stop tick t with from < t <= to,
+  // or -1. A binary search; no allocation per frame.
+  function firstStopAfter(from, to) {
+    let lo = 0;
+    let hi = stopTicks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (stopTicks[mid] <= from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < stopTicks.length && stopTicks[lo] <= to ? stopTicks[lo] : -1;
+  }
+
+  // stopAt(t): pause on the frame that t rests on (the first frame at or
+  // after t, clamped, as frameForTick lands it). Every note crossed in one
+  // advance is one stop: the caller passes the FIRST of them, and the
+  // landing tick is at or after every stop it covers, so the next play
+  // never crosses them again.
+  function stopAt(t) {
+    const f = frameForTick(t);
+    state.playing = false;
+    state.frame = f;
+    state.tick = ticks[f];
+    tickF = ticks[f];
+    emit();
+    for (const fn of stopSubs) fn(ticks[f]);
+  }
+
   function loop(now) {
     if (!state.playing) return;
     const gapMs = now - lastT;
@@ -166,11 +201,21 @@ export function createEngine(data, tickRate) {
     // no-ops here. Playback semantics below are untouched.
     frameProbe.recordFrame(gapMs);
     lastT = now;
+    // The advance's window: a stop is a stop tick in (from, to]. from is
+    // the position before the advance; a loop wrap resets it (see below).
+    let from = tickF;
     tickF += tr * dt * state.speed;
     if (state.loopEnabled && state.loopFrom >= 0 && state.loopTo >= state.loopFrom) {
-      const from = ticks[state.loopFrom];
       const to = ticks[state.loopTo];
-      if (tickF > to) tickF = from;
+      if (tickF > to) {
+        // Stops up to the loop end are passed before the wrap.
+        const s = firstStopAfter(from, to);
+        if (s >= 0) return stopAt(s);
+        // The wrap lands ON the loop start, so a stop that rests on that
+        // frame counts for this pass: the window opens at the frame before it.
+        tickF = ticks[state.loopFrom];
+        from = state.loopFrom > 0 ? ticks[state.loopFrom - 1] : -Infinity;
+      }
     }
     // AUTO-SKIP FREEZE (skipFreeze — the ONE playback hook; paused
     // scrubbing/stepping inspects a freeze freely). Entering a round's
@@ -201,7 +246,12 @@ export function createEngine(data, tickRate) {
         if (!yields) tickF = end;
       }
     }
-    if (tickF >= ticks[frames - 1]) {
+    // A stop in the window (from, tickF] — at the stream's end the window
+    // is open-ended, so a note past the last frame stops on the last frame.
+    const atEnd = tickF >= ticks[frames - 1];
+    const s = firstStopAfter(from, atEnd ? Infinity : tickF);
+    if (s >= 0) return stopAt(s);
+    if (atEnd) {
       tickF = ticks[frames - 1];
       state.playing = false;
       state.frame = frames - 1;
@@ -417,6 +467,19 @@ export function createEngine(data, tickRate) {
     setSkipFreeze(!state.skipFreeze);
   }
 
+  // setStopTicks(list): the playback stop ticks (sorted ascending, any
+  // length; [] or null clears them). Silent: nothing renders from it.
+  function setStopTicks(list) {
+    stopTicks = list ? list : [];
+  }
+
+  // onStop(fn): fn(tick) runs after a stop has been emitted (the playback
+  // is paused on the tick's frame). Not called for a user pause or a seek.
+  function onStop(fn) {
+    stopSubs.add(fn);
+    return () => stopSubs.delete(fn);
+  }
+
   function onChange(fn) {
     subs.add(fn);
     return () => subs.delete(fn);
@@ -426,6 +489,7 @@ export function createEngine(data, tickRate) {
     state.playing = false;
     cancelAnimationFrame(raf);
     subs.clear();
+    stopSubs.clear();
   }
 
   // lerpAt fills out {x, y, z, yaw, alive} for a slot at the current
@@ -478,6 +542,8 @@ export function createEngine(data, tickRate) {
     setSkipFreeze,
     toggleSkipFreeze,
     setFollow,
+    setStopTicks,
+    onStop,
     onChange,
     destroy,
   };
