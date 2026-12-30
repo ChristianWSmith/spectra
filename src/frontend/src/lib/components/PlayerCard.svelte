@@ -219,8 +219,7 @@
   );
 
   // The whole card follows the player (the caller's onFollow drives
-  // engine.setFollow) — click AND keyboard, the LandmarkRow.svelte
-  // role=button idiom (a real <button> can't wrap the nested mute
+  // engine.setFollow) — click AND keyboard, the role=button row idiom (a real <button> can't wrap the nested mute
   // button). Svelte 5 delegated events: child stopPropagation does not
   // reliably stop this root handler — guard on target instead (the
   // Match.svelte row idiom): an event landing on an inner control
