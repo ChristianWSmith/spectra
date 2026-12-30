@@ -125,6 +125,7 @@
   const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
   import AnnotationSidebar from '../components/AnnotationSidebar.svelte';
+  import { createDrawSession } from '../annotations/drawsession.svelte.js';
   import { createNotes } from '../annotations/notesstore.svelte.js';
   import { restingRecords, activeMarks, noteFrame, notePercent, momentText, stopTicksOf } from '../annotations/notes.js';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
@@ -721,13 +722,59 @@
   const notesTickRate = $derived(normTickRate(meta?.tickRate));
   // The notes the PAUSED replay rests on: none while it plays, else the notes on the current frame.
   const restingNotes = $derived(data && notes ? restingRecords(notes.records, data.ticks, uiFrame, uiPlaying) : []);
-  // The renderer draws exactly the resting notes' marks: cleared on play or a move off the moment.
+  // Draw mode (lib/annotations/drawsession.svelte.js): one session per mounted replay, over the open
+  // note's draft. It is paused-only: entering pauses, and any move off the draft's frame, or a play,
+  // leaves it (the effect below). The sidebar hidden or closed leaves it too; the draft stays.
+  let draw = $state.raw(null);
+  function drawAllowed() {
+    if (!data || uiPlaying || !draw) return false;
+    const t = draw.draftTick;
+    return t != null && noteFrame(data.ticks, t) === uiFrame;
+  }
+  $effect(() => {
+    const s = createDrawSession({
+      matchId: id,
+      toWorld: (x, y) => renderer?.screenToWorld(x, y) ?? null,
+      canDraw: drawAllowed,
+      onPause: () => engine?.pause(),
+    });
+    draw = s;
+    return () => s.destroy();
+  });
+  // The canvas's view of draw mode for input.js (its handlers read it at event time).
+  const drawInput = {
+    active: () => !!draw?.on,
+    down: (x, y) => draw?.down(x, y),
+    move: (x, y) => draw?.move(x, y),
+    up: (x, y) => draw?.up(x, y),
+    cancel: () => draw?.cancel(),
+    escape: () => !!draw?.escape(),
+    undo: () => draw?.undo(),
+    redo: () => draw?.redo(),
+  };
+  $effect(() => {
+    if (draw?.on) draw.check();
+  });
+  // The notes panel that carries the editor and the toolbar: shown when the panel is open here.
+  const notesShown = $derived(!!(notesVisible && !theater && active && data && notes));
+  $effect(() => {
+    if (!notesShown && draw?.on) draw.exit();
+  });
+  // The renderer draws the resting notes' marks, and the open draft's marks on its own moment. The
+  // draft's own note is drawn from the draft, never twice. Cleared on play or a move off the moment.
   let marksShown = false;
   $effect(() => {
-    const marks = restingNotes.length ? activeMarks(restingNotes) : [];
+    const d = draw?.draft ?? null;
+    const onDraftMoment = !!d && !!data && noteFrame(data.ticks, d.tick) === uiFrame && !uiPlaying;
+    const saved = restingNotes.filter((r) => !(d && d.id && r.id === d.id));
+    const marks = [...activeMarks(saved), ...(onDraftMoment ? d.marks : [])];
     if (!marks.length && !marksShown) return;
     marksShown = marks.length > 0;
     untrack(() => renderer?.setAnnotations(marks));
+  });
+  $effect(() => {
+    const preview = draw?.preview ?? null;
+    untrack(() => renderer?.setAnnotationDraft(preview));
   });
   // Scrubber markers: one per note, at the frame it rests on (the range input's own mapping).
   const noteMarkers = $derived.by(() => {
@@ -2966,6 +3013,7 @@
       // handler): failures land in the transport's snapshot chip instead of
       // the console; a cancel settles null and surfaces nothing.
       onSnapshotResult,
+      draw: drawInput,
     });
     ro = new ResizeObserver(() => renderer.resizeIfChanged());
     ro.observe(stageEl);
@@ -4652,9 +4700,10 @@
       </div>
     {/if}
   </div>
-  {#if notesVisible && !theater && active && data && notes}
+  {#if notesShown}
     <AnnotationSidebar
       matchId={id}
+      session={draw}
       {notes}
       rounds={rounds}
       tickRate={notesTickRate}

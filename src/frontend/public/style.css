@@ -3627,6 +3627,57 @@ button.rcut.rcut-side-hidden {
   gap: 6px;
 }
 
+/* Telestration: the draw mode's toolbar in the note editor. Rows wrap at narrow widths; the
+   selected tool and swatch carry a mark (a check and a ring), not only a colour. */
+.draw-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.draw-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.draw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.draw-tool.selected {
+  font-weight: 600;
+  text-decoration: underline;
+}
+.draw-note {
+  margin: 0;
+  font-size: 0.9em;
+}
+.swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--swatch);
+  background: var(--swatch);
+  color: #000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.swatch.selected {
+  box-shadow: 0 0 0 3px var(--bg, #fff), 0 0 0 5px currentColor;
+}
+.swatch:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .notes-editor-foot .over {
   color: var(--danger, #d64545);
 }

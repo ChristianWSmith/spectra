@@ -17,8 +17,9 @@ export function newDraftKey() {
   return keySeq;
 }
 
-// draftOf(matchId) → { key, id, tick, text, images, saving } or null. id is '' for a new note.
-// images is the note's stored images ({ sha256, mime, width, height }) in order.
+// draftOf(matchId) → { key, id, tick, text, images, marks, saving } or null. id is '' for a new note.
+// images is the note's stored images ({ sha256, mime, width, height }) in order. marks is the note's
+// telestration marks (marks.js canonical objects) in draw order; a save writes them with the text.
 export function draftOf(matchId) {
   return drafts.get(String(matchId)) ?? null;
 }
@@ -35,6 +36,7 @@ export function setDraft(matchId, draft) {
       tick: draft.tick,
       text: draft.text ?? '',
       images: draft.images ?? [],
+      marks: draft.marks ?? [],
       saving: !!draft.saving,
     });
   const now = drafts.get(k) ?? null;
