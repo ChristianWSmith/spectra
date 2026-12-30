@@ -5,10 +5,11 @@
   // The editor is bound to the moment it opened on and to its draft (drafts.js), which the session
   // keeps per match: a save clears the draft it wrote, whichever panel is showing it.
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import PreviewOverlay from './PreviewOverlay.svelte';
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
   import { annotationTemplates as T } from '../strings/annotations.js';
-  import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname } from '../annotations/api.js';
+  import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl } from '../annotations/api.js';
   import { parseMarks } from '../annotations/marks.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
   import {
@@ -17,6 +18,9 @@
     commentaryCounter,
     previewText,
     restingRecords,
+    imagesOf,
+    imageAltText,
+    IMAGE_LIMIT,
   } from '../annotations/notes.js';
   import { draftOf, newDraftKey, setDraft, subscribeDraft } from '../annotations/drafts.js';
 
@@ -40,8 +44,13 @@
   let editingNick = $state(false);
   let nickDraft = $state('');
   let nickError = $state('');
-  // editor: null, or { key, id, tick, text, busy, error, askNick }; key is its draft's key
+  // editor: null, or { key, id, tick, text, images, busy, error, askNick }; key is its draft's key
   let editor = $state(null);
+  // adding: an image is being uploaded for the editor (Save is locked meanwhile)
+  let adding = $state(false);
+  let fileEl = $state(null);
+  // large: the image open in the full-size view, { sha256, n, total }, or null
+  let large = $state(null);
   // choice: the moment already has notes and Add was pressed
   let choice = $state(false);
   // actionError: a delete that failed (the editor shows its own save errors)
@@ -65,7 +74,12 @@
   $effect(() => subscribeDraft(matchId, onDraft));
 
   function editorFromDraft(d) {
-    return { key: d.key, id: d.id, tick: d.tick, text: d.text, busy: d.saving, error: '', askNick: false };
+    return { key: d.key, id: d.id, tick: d.tick, text: d.text, images: d.images ?? [], busy: d.saving, error: '', askNick: false };
+  }
+
+  // persist writes the editor's text and images to its draft, as they change.
+  function persist(extra = {}) {
+    if (editor) setDraft(matchId, { key: editor.key, id: editor.id, tick: editor.tick, text: editor.text, images: editor.images, ...extra });
   }
 
   function onDraft(d) {
@@ -122,15 +136,15 @@
     choice = false;
     const key = newDraftKey();
     const tick = ticks.length ? ticks[Math.min(Math.max(0, frame), ticks.length - 1)] : 0;
-    setDraft(matchId, { key, id: '', tick, text: '' });
-    editor = { key, id: '', tick, text: '', busy: false, error: '', askNick: false };
+    editor = { key, id: '', tick, text: '', images: [], busy: false, error: '', askNick: false };
+    persist();
   }
 
   function openEdit(r) {
     choice = false;
     const key = newDraftKey();
-    setDraft(matchId, { key, id: r.id, tick: r.tick, text: r.commentary || '' });
-    editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', busy: false, error: '', askNick: false };
+    editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', images: imagesOf(r), busy: false, error: '', askNick: false };
+    persist();
   }
 
   function editFirstHere() {
@@ -142,7 +156,69 @@
   function onTextInput(e) {
     if (!editor || editor.busy) return;
     editor.text = e.currentTarget.value;
-    setDraft(matchId, { key: editor.key, id: editor.id, tick: editor.tick, text: editor.text });
+    persist();
+  }
+
+  // addImages uploads each picked or pasted image and adds it to the editor's list. The limit is
+  // checked before an upload; a refusal names its reason and leaves the list as it was. An editor
+  // closed mid-upload drops the rest; the uploaded file is swept unless a note keeps it.
+  async function addImages(files) {
+    if (!editor || editor.busy || adding) return;
+    const list = [...files];
+    if (!list.length) return;
+    if (editor.images.length + list.length > IMAGE_LIMIT) {
+      editor = { ...editor, error: A.imageLimitReached };
+      return;
+    }
+    const key = editor.key;
+    adding = true;
+    editor = { ...editor, error: '' };
+    try {
+      for (const f of list) {
+        const info = await uploadImage(f);
+        if (!editor || editor.key !== key) break;
+        editor = { ...editor, images: [...editor.images, info] };
+        persist();
+      }
+    } catch (err) {
+      if (editor?.key === key) editor = { ...editor, error: refusalText(err, A.imageAddFailed) };
+    } finally {
+      adding = false;
+    }
+  }
+
+  function onPick(e) {
+    addImages(e.currentTarget.files ?? []);
+    e.currentTarget.value = '';
+  }
+
+  // onPaste takes the images on the clipboard into the editor; text pastes as usual.
+  function onPaste(e) {
+    const items = [...(e.clipboardData?.items ?? [])];
+    const files = items.filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    addImages(files);
+  }
+
+  function removeImage(i) {
+    if (!editor || editor.busy || adding) return;
+    editor = { ...editor, images: editor.images.filter((_, j) => j !== i), error: '' };
+    persist();
+  }
+
+  function openLarge(r, i) {
+    const list = imagesOf(r);
+    if (list[i]) large = { sha256: list[i].sha256, n: i + 1, total: list.length };
+  }
+
+  // Escape closes the large view only: a capture listener takes it before the editor or the replay.
+  function onLargeKey(e) {
+    if (large && e.key === S.common.keyEscape) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      large = null;
+    }
   }
 
   function cancelEditor() {
@@ -157,18 +233,18 @@
   // (even when this panel is gone); a failure keeps the draft and unlocks it.
   async function save() {
     const e = editor;
-    if (!e || e.busy) return;
+    if (!e || e.busy || adding) return;
     const text = normaliseCommentary(e.text);
     if (commentaryCounter(text).over) {
       editor = { ...e, error: A.commentaryTooLong };
       return;
     }
     editor = { ...e, busy: true, error: '' };
-    setDraft(matchId, { key: e.key, id: e.id, tick: e.tick, text: e.text, saving: true });
+    persist({ saving: true });
     try {
       const kept = e.id ? records.find((r) => r.id === e.id) : null;
       const marks = kept ? parseMarks(kept.marks || '[]') : [];
-      await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks });
+      await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks, images: e.images.map((im) => im.sha256) });
       if (draftOf(matchId)?.key === e.key) setDraft(matchId, null);
       notes.reload();
     } catch (err) {
@@ -246,6 +322,8 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={onLargeKey} />
+
 <aside class="replay-notes" id="rp-notes" aria-label={A.panelAria}>
   <header class="notes-head">
     <h2>{A.panelAria}</h2>
@@ -309,14 +387,49 @@
         placeholder={S.annotations.placeholder}
         aria-label={S.annotations.placeholder}
         onkeydown={onEditorKey}
+        onpaste={onPaste}
       ></textarea>
+      {#if editor.images.length}
+        <ul class="note-pictures-edit" aria-label={A.imageLarge}>
+          {#each editor.images as im, i (im.sha256 + ':' + i)}
+            <li class="note-thumb-edit">
+              <img src={imageUrl(im.sha256)} alt={imageAltText(i + 1, editor.images.length)} />
+              <button
+                class="btn small ghost"
+                aria-label={A.imageRemove}
+                title={A.imageRemove}
+                onclick={() => removeImage(i)}
+                disabled={editor.busy || adding}
+              >
+                <span class="codicon codicon-close" aria-hidden="true"></span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <div class="notes-editor-foot">
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          hidden
+          bind:this={fileEl}
+          onchange={onPick}
+        />
+        <button
+          class="btn small"
+          onclick={() => fileEl?.click()}
+          disabled={editor.busy || adding || editor.images.length >= IMAGE_LIMIT}
+        >
+          <span class="codicon codicon-file-media" aria-hidden="true"></span>
+          {adding ? A.addingImage : A.addImage}
+        </button>
         {#if counter?.show}
           <span class={["muted num", { over: counter.over }]}>{fill(T.counter, { count: counter.count, limit: counter.limit })}</span>
         {/if}
         <span class="spacer"></span>
         <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>{A.cancel}</button>
-        <button class="btn small primary" onclick={save} disabled={editor.busy || counter?.over}>{A.save}</button>
+        <button class="btn small primary" onclick={save} disabled={editor.busy || adding || counter?.over}>{A.save}</button>
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
     </div>
@@ -353,7 +466,22 @@
                   {marksCount(r)}
                 </span>
               {/if}
+              {#if imagesOf(r).length}
+                <span class="note-images muted" title={fill(T.imageCount, { n: imagesOf(r).length })}>
+                  <span class="codicon codicon-file-media" aria-hidden="true"></span>
+                  {imagesOf(r).length}
+                </span>
+              {/if}
             </button>
+            {#if restingIds.has(r.id) && imagesOf(r).length}
+              <span class="note-pictures">
+                {#each imagesOf(r) as im, i (im.sha256 + ':' + i)}
+                  <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(r, i)}>
+                    <img src={imageUrl(im.sha256)} alt={imageAltText(i + 1, imagesOf(r).length)} />
+                  </button>
+                {/each}
+              </span>
+            {/if}
             <span class="note-actions">
               <button class="btn small ghost" aria-label={A.editNote} title={A.editNote} disabled={!!editor} onclick={() => openEdit(r)}>
                 <span class="codicon codicon-pencil" aria-hidden="true"></span>
@@ -369,3 +497,9 @@
   </div>
   <ConfirmDialog bind:this={confirmDlg} />
 </aside>
+
+<PreviewOverlay open={!!large} title={A.imageLarge} onClose={() => (large = null)}>
+  {#if large}
+    <img class="note-large" src={imageUrl(large.sha256)} alt={imageAltText(large.n, large.total)} />
+  {/if}
+</PreviewOverlay>

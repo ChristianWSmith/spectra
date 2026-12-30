@@ -19,6 +19,13 @@ export const CODES = Object.freeze([
   'commentary_invalid',
   'too_many_records',
   'empty_record',
+  'image_too_large',
+  'image_too_many_pixels',
+  'image_unsupported',
+  'image_unreadable',
+  'image_animated',
+  'too_many_images',
+  'image_not_found',
 ]);
 
 // refusalCode returns the code a refusal's text carries, or '' when the error is not one of ours.
@@ -64,6 +71,20 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.tooManyRecords;
     case 'empty_record':
       return annotations.emptyRecord;
+    case 'image_too_large':
+      return annotations.imageTooLarge;
+    case 'image_too_many_pixels':
+      return annotations.imageTooManyPixels;
+    case 'image_unsupported':
+      return annotations.imageUnsupported;
+    case 'image_unreadable':
+      return annotations.imageUnreadable;
+    case 'image_animated':
+      return annotations.imageAnimated;
+    case 'too_many_images':
+      return annotations.tooManyImages;
+    case 'image_not_found':
+      return annotations.imageNotFound;
     default:
       return fallback;
   }

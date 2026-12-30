@@ -3716,6 +3716,56 @@ button.rcut.rcut-side-hidden {
   padding-top: 4px;
 }
 
+/* A note's pictures: a strip of thumbnails under its row (resting notes), and the editor's list. */
+.note-item {
+  flex-wrap: wrap;
+}
+
+.note-pictures,
+.note-pictures-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-pictures {
+  flex-basis: 100%;
+  padding: 0 6px 6px;
+}
+
+.note-thumb,
+.note-thumb-edit img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.note-thumb-edit {
+  position: relative;
+}
+
+.note-thumb-edit button {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.note-large {
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
 /* A note on the scrubber: a diamond on the top edge, amber. Its shape keeps it apart from the
    round bars under colour-blind mode; high-vis adds a black outline. */
 .scrub-marker.note {

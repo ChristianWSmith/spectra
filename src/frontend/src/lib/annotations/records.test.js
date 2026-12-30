@@ -168,3 +168,19 @@ test('recordsCrossed reads an unsorted list in order', () => {
   const list = [rec('c', 25), rec('a', 5), rec('b', 15)];
   assert.deepEqual(ids(recordsCrossed(list, 0, 30)), ['a', 'b', 'c']);
 });
+
+test('the picture refusals each read as their own sentence', () => {
+  const cases = {
+    image_too_large: annotations.imageTooLarge,
+    image_too_many_pixels: annotations.imageTooManyPixels,
+    image_unsupported: annotations.imageUnsupported,
+    image_unreadable: annotations.imageUnreadable,
+    image_animated: annotations.imageAnimated,
+    too_many_images: annotations.tooManyImages,
+    image_not_found: annotations.imageNotFound,
+  };
+  for (const [code, text] of Object.entries(cases)) {
+    assert.equal(refusalCode(code), code);
+    assert.equal(refusalText(new Error(code)), text);
+  }
+});

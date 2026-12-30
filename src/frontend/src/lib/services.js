@@ -2210,8 +2210,8 @@ export function deletePref(key) { return KVStoreService.Delete(key); }
 // The record calls go through here like every backend call. Refusals reach the caller as the
 // binding's error text (lib/annotations/records.js reads the code).
 export function getMatchAnnotations(matchId) { return AnnotationService.GetMatchAnnotations(matchId); }
-export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON) {
-  return AnnotationService.SaveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON);
+export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON, images) {
+  return AnnotationService.SaveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON, images);
 }
 export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
 export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }

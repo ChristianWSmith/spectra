@@ -1086,8 +1086,10 @@ export const EXPECTED = {
   // markers, the resting note's text and marks, and play clearing them). Measured by a plain run.
   'replay.dom.mjs': 494,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
-  // edit / cancel / delete, the nickname ask, the draft, the change event). Measured by a plain run.
-  'annotation-sidebar.dom.mjs': 70,
+  // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
+  // paste, refusal, limit, remove, save lock, draft, edit, resting strip, large view).
+  // Measured by a plain run: 91 checks, ALL PASS.
+  'annotation-sidebar.dom.mjs': 91,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

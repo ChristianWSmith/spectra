@@ -5,6 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COMMENTARY_LIMIT,
+  imageAltText,
+  imagesOf,
   activeMarks,
   commentaryCounter,
   momentOf,
@@ -123,4 +125,11 @@ test('momentText is the copy for each moment', () => {
   assert.equal(momentText(ROUNDS, 2050, 64), 'Freeze time, round 1');
   assert.equal(momentText(ROUNDS, 2950, 64), 'After round 1');
   assert.equal(momentText(ROUNDS, 2000 + 10 * 75, 10), 'Round 1 · 01:15');
+});
+
+test('imagesOf reads a note\'s images in order and [] for none; alt text names the place', () => {
+  assert.deepEqual(imagesOf({ images: [{ sha256: 'a' }, { sha256: 'b' }] }).map((i) => i.sha256), ['a', 'b']);
+  assert.deepEqual(imagesOf({}), []);
+  assert.deepEqual(imagesOf(null), []);
+  assert.equal(imageAltText(1, 3), 'Image 1 of 3');
 });
