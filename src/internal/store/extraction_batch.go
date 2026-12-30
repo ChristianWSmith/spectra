@@ -129,7 +129,7 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 		if err := upsertMapPackTx(tx, pack.Pack); err != nil {
 			return err
 		}
-		if _, err := upsertExtractedZoneSetTx(tx, pack.Pack.Map, pack.Zones, idAt(p.ZoneSetIDs, i)); err != nil {
+		if _, err := upsertExtractedZoneSetTx(tx, pack.Pack.Map, pack.Zones, p.ZoneSetIDs[i]); err != nil {
 			return err
 		}
 	}

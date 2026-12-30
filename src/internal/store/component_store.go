@@ -197,7 +197,7 @@ func applySaveComponent(tx *sql.Tx, p *saveComponentPayload) error {
 	if original == "" {
 		if _, err := tx.Exec(
 			`INSERT INTO components (id, name, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-			idArg(p.NewID), name, source, now, now,
+			p.NewID, name, source, now, now,
 		); err != nil {
 			if isUniqueErr(err) {
 				// Unreachable: the admission held the components lock

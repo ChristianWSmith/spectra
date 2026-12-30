@@ -84,10 +84,8 @@ func init() {
 	registerKind("save-user-zone-set", 1, zoneSetOpWrites, applySaveUserZoneSet)
 	registerKind("restore-extracted-zone-set", 1, zoneSetOpWrites, applyRestoreExtractedZoneSet)
 	registerKind("delete-zone-set", 1, zoneSetOpWrites, applyDeleteZoneSet)
-	registerKind("upsert-extracted-zone-set", 1, zoneSetOpWrites, applyUpsertExtractedZoneSet)
 	registerKind("set-active-zone-set", 1, zoneSetOpWrites, applySetActiveZoneSet)
 	registerKind("clear-active-zone-set", 1, zoneSetOpWrites, applyClearActiveZoneSet)
-	registerKind("set-equipment-prices", 1, equipmentPriceWrites, applySetEquipmentPrices)
 	registerKind("save-builtin-override", 1, []string{"builtin_overrides"}, applySaveBuiltinOverride)
 	registerKind("delete-builtin-override", 1, []string{"builtin_overrides"}, applyDeleteBuiltinOverride)
 

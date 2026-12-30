@@ -501,14 +501,12 @@ func metricNameFree(q rowQuerier, name string) error {
 // transaction. direction is the catalog's side a larger value favours;
 // the empty one never lands — metricDirection normalizes it to neutral
 // on a create, so the column keeps its vocabulary. id is the row's id,
-// taken from the allocator at enqueue (plan 4.5 item 2); 0 means a
-// record written before ids moved into the app, and SQLite assigns one
-// (see idArg).
+// taken from the allocator at enqueue (plan 4.5 item 2).
 func insertMetric(q metricsExec, m models.MetricRow, id int64) (int64, error) {
 	res, err := q.Exec(
 		`INSERT INTO metrics (id, name, title, short_name, expr, run_expr, format, doc, direction, origin, plugin_id, touched, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		idArg(id),
+		id,
 		scrub(m.Name), scrub(m.Title), scrub(m.ShortName), scrub(m.Expr), scrub(m.RunExpr),
 		scrub(m.Format), scrub(m.Doc), metricDirection(m.Direction, "neutral"), scrub(m.Origin), scrub(m.PluginID),
 		touchedColumn(m.Touched), time.Now(),
@@ -592,8 +590,8 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 	// direction is the catalog's side a larger value favours (neutral =
 	// none). It is written with the row, and an EMPTY one from the caller —
 	// a payload that never carried the field — keeps the stored side
-	// (metricDirection), so a legacy or partial save can never wipe a
-	// stored 'lower' to ''.
+	// (metricDirection), so a save that leaves direction unset can never wipe
+	// a stored 'lower' to ''.
 	if _, err := q.Exec(
 		`UPDATE metrics SET name = ?, title = ?, short_name = ?, expr = ?, run_expr = ?, format = ?,
 			doc = ?, direction = ?, plugin_id = ?, touched = ? WHERE id = ?`,

@@ -390,7 +390,7 @@ func replacePluginMetricsTx(tx *sql.Tx, pluginID string, defs []PluginMetricDef,
 	defer stmt.Close()
 	for i, d := range defs {
 		if _, err := stmt.Exec(
-			idArgAt(ids, i),
+			ids[i],
 			scrub(d.Name), scrub(d.Title), scrub(d.Expr), scrub(runs[i]),
 			scrub(d.Format), scrub(d.Doc), scrub(pluginID), time.Now(),
 		); err != nil {

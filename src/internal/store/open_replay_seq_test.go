@@ -31,9 +31,9 @@ func applyForgedDerived(tx *sql.Tx, _ struct{}) error { return nil }
 // jobPayload is a create-job record's JSON — its applies are observable
 // as jobs rows, which is how the tests tell applied records from
 // skipped ones.
-func jobPayload(t *testing.T, path string) []byte {
+func jobPayload(t *testing.T, path string, id int64) []byte {
 	t.Helper()
-	b, err := json.Marshal(&createJobPayload{Kind: "import", Path: path})
+	b, err := json.Marshal(&createJobPayload{Kind: "import", Path: path, ID: id})
 	if err != nil {
 		t.Fatalf("marshal job payload: %v", err)
 	}
@@ -172,7 +172,9 @@ func TestOpenReplaysUnappliedRecordsAndSeedsAboveEveryMarker(t *testing.T) {
 func TestOpenSkipsCommittedRecordsAfterACrashDuringReplay(t *testing.T) {
 	dbPath, journal := markerTestStore(t)
 	setMarkersRaw(t, dbPath, 13, 13)
-	writeJournalRecords(t, journal, 13, []uint64{13, 14, 15}, "create-job", jobPayload(t, "replay"))
+	for _, seq := range []uint64{13, 14, 15} {
+		writeJournalRecords(t, journal, 13, []uint64{seq}, "create-job", jobPayload(t, "replay", int64(seq)))
+	}
 
 	s, err := Open(dbPath)
 	if err != nil {
@@ -208,7 +210,7 @@ func TestOpenTrimsAFullyAppliedUntrimmedJournal(t *testing.T) {
 	dbPath, journal := markerTestStore(t)
 	setMarkersRaw(t, dbPath, 15, 15)
 	for _, seq := range []uint64{13, 14, 15} {
-		writeJournalRecords(t, journal, 15, []uint64{seq}, "create-job", jobPayload(t, "replay"))
+		writeJournalRecords(t, journal, 15, []uint64{seq}, "create-job", jobPayload(t, "replay", int64(seq)))
 	}
 
 	s, err := Open(dbPath)
@@ -286,7 +288,9 @@ func TestOpenTruncatesATornTailAndDeletesItsSpill(t *testing.T) {
 	dbPath, journal := markerTestStore(t)
 	dir := filepath.Dir(dbPath)
 	setMarkersRaw(t, dbPath, 4, 4)
-	writeJournalRecords(t, journal, 4, []uint64{5, 6}, "create-job", jobPayload(t, "replay"))
+	for _, seq := range []uint64{5, 6} {
+		writeJournalRecords(t, journal, 4, []uint64{seq}, "create-job", jobPayload(t, "replay", int64(seq)))
+	}
 
 	// Record 7 fully appended, then the file chopped mid-record — the
 	// crash shape (the record's frame never completed).
@@ -294,7 +298,7 @@ func TestOpenTruncatesATornTailAndDeletesItsSpill(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open journal: %v", err)
 	}
-	wait, err := j.Queue(7, "forge", writeback.Record{Kind: "create-job", Payload: jobPayload(t, "replay")})
+	wait, err := j.Queue(7, "forge", writeback.Record{Kind: "create-job", Payload: jobPayload(t, "replay", 7)})
 	if err != nil {
 		t.Fatalf("queue 7: %v", err)
 	}

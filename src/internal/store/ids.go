@@ -130,35 +130,6 @@ func isIDTable(table string) bool {
 	return false
 }
 
-// idArg is the id an id-carrying INSERT binds: the one the allocator
-// handed out at enqueue, or NULL — SQLite's own row assignment — for a
-// record written before ids moved into the app (such a record carries
-// 0). Replay runs BEFORE the counter seeds (plan 3.5 step 8), so an id
-// SQLite assigns here is already in MAX(id) when the counter seeds and
-// the two can never hand out the same one.
-func idArg(id int64) any {
-	if id > 0 {
-		return id
-	}
-	return nil
-}
-
-// idArgAt is idArg for a range allocation: the id reserved for row i, or
-// NULL when the record carries no range for it (a shorter record written
-// before ids moved into the app, or a def the range did not cover).
-func idArgAt(ids []int64, i int) any {
-	return idArg(idAt(ids, i))
-}
-
-// idAt is the id a range allocation reserved for row i, 0 when it
-// reserved none — idArg turns that 0 into SQLite's own row assignment.
-func idAt(ids []int64, i int) int64 {
-	if i < 0 || i >= len(ids) {
-		return 0
-	}
-	return ids[i]
-}
-
 // seedIDs seeds every id counter (plan 3.5 step 8): it runs in Open
 // after startJournal — replay first, so a replayed create's id is in
 // MAX(id) — and before the restart repair.

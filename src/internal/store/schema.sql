@@ -208,8 +208,8 @@ CREATE TABLE IF NOT EXISTS round_player_money (
 -- team total stays under its force threshold.
 -- Sampled only for players connected at freeze end; a player-round without
 -- a row was not playing then (the side totals do not count them either).
--- Written only by a fresh extract: a match imported before this table
--- existed has no rows, so its below-force rounds classify eco (a Hero
+-- Written only by a fresh extract: a match with no freeze-end samples
+-- has no rows, so its below-force rounds classify eco (a Hero
 -- claim needs evidence — an absent player set counts zero, never a guess).
 CREATE TABLE IF NOT EXISTS round_player_freeze_equip (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
@@ -235,7 +235,7 @@ CREATE TABLE IF NOT EXISTS round_player_freeze_equip (
 -- roster read (humans only).
 -- Sampled only for players playing at freeze end — keyed exactly like
 -- round_player_freeze_equip, so the value and the gear of one player
--- round always pair. A match imported before this table existed has no
+-- round always pair. A match with no freeze-end samples has no
 -- rows: its expansion shows the missing-value dash, never a guessed
 -- loadout (reprocessing it is what fills them).
 -- original_owner is the SteamID64 the held item was originally issued or
@@ -243,8 +243,6 @@ CREATE TABLE IF NOT EXISTS round_player_freeze_equip (
 -- single held instance (qty 1); '' = not recorded. Owner = holder means
 -- self-owned; a different owner means the item was picked up from another
 -- player (analytics.FreePistols excludes those from the free pistol value).
--- Pre-release: no migration — a database written before this column is
--- wiped and re-imported.
 CREATE TABLE IF NOT EXISTS round_player_freeze_gear (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	round INTEGER NOT NULL,
@@ -353,8 +351,7 @@ CREATE TABLE IF NOT EXISTS events (
 	post_match INTEGER NOT NULL DEFAULT 0,
 	-- player_death's `attackerinair`: the attacker was midair. Derived
 	-- from the paired raw payload at extract time (demoinfocs' typed Kill
-	-- has no MidAir field) — no migration: a stale dev DB lacks the
-	-- column and must be re-imported. NULL = unknown (no payload, an
+	-- has no MidAir field). NULL = unknown (no payload, an
 	-- unparseable payload or a missing key) and also the value for every
 	-- kind other than player_death; never a guessed false. A stored game fact;
 	-- the in-air flag on encounter_window_samples is a separate derived feature
@@ -367,7 +364,6 @@ CREATE TABLE IF NOT EXISTS events (
 	-- victim_health / victim_armor: the victim's health and armor AFTER the
 	-- hit, as player_hurt reports them (damage rows; 0 elsewhere). Facts only:
 	-- the HP-capped credit is the damage_credit derivation (capped_dmg).
-	-- No migration: a stale dev DB lacks the columns and must be re-imported.
 	victim_health INTEGER NOT NULL DEFAULT 0,
 	victim_armor INTEGER NOT NULL DEFAULT 0,
 	site TEXT NOT NULL DEFAULT '',
@@ -503,15 +499,13 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- per-side grain the classification reads its equip from; round_classifications
 -- stays THE round-level classification home (its label feeds the round
 -- chips) and this table is its side-scoped extension, written in the SAME
--- ComputeContextDeferCareer pass. A match analyzed before this table existed has NO rows:
+-- ComputeContextDeferCareer pass. A match never analyzed for this table has NO rows:
 -- the Economy view renders the honest "unknown" chip (its classChip
 -- fallback) and the force-buy summary counts 0 until a rules save moves
 -- the published fingerprints → the match goes behind → RecomputeAll, or a
--- re-analyzes it. There is no backfill and no ensure/ALTER path
--- (pre-release policy: stale local data is wiped + re-imported, never
--- migrated). A NEW TABLE reaches every existing DB at Open; adding these
--- as columns on round_classifications would NOT (the baseline only
--- CREATEs), which is why the shape is a table.
+-- re-analyzes it. A NEW TABLE is created by the baseline at every Open;
+-- adding these as columns on round_classifications would not be (the
+-- baseline only CREATEs), which is why the shape is a table.
 -- `team` (metrics expansion §5) is stamped in the SAME ComputeContextDeferCareer pass
 -- through the sideparity teamKeyAt formula (rules.TeamKeyAt — the team's
 -- final side; '' for an unknown side): this row is side-grained, so it
@@ -625,8 +619,6 @@ CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(m
 -- A trade_opp_distance or trade_window_s change moves the published
 -- fingerprints (SetConfig) → the match is behind → RecomputeAll rewrites
 -- these rows.
--- Pre-release policy: a DB that lacks this shape is wiped + re-imported,
--- never migrated.
 CREATE TABLE IF NOT EXISTS match_trade_opps (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	steam_id TEXT NOT NULL,
@@ -646,8 +638,8 @@ CREATE TABLE IF NOT EXISTS match_trade_opps (
 -- already includes this count: no metric joins this table — it exists so
 -- the split stays observable (tests, debug, a future breakdown). It is a
 -- TABLE, not a column, on purpose: a new column would not reach an
--- existing database (the baseline only CREATEs — pre-release policy: wipe
--- + re-import), while CREATE IF NOT EXISTS reaches every database.
+-- existing database (the baseline only CREATEs), while CREATE IF NOT EXISTS
+-- reaches every database.
 -- SPARSE (no forced opportunity, no row), HUMANS ONLY, written by
 -- store.ReplaceTradeOpps beside match_trade_opps; per-match rows are
 -- cleared with the match's other children (childTables).
@@ -684,10 +676,7 @@ CREATE INDEX IF NOT EXISTS idx_match_derivation_stamps ON match_derivation_stamp
 -- equals the row of the match's OWN rate (a demo at any other rate would
 -- otherwise read out-of-date forever). Rates round-trip as IEEE754 doubles
 -- through SQLite REAL, so the predicates compare them with = exactly.
--- A SHAPE CHANGE from the former (derivation) key: the baseline only
--- CREATEs, so an existing database keeps the old shape — pre-release policy
--- (AGENTS "Versioning"): wipe + re-import
--- (make deep-clean CONFIRM=1), never an ALTER. Provenance of the rules, not
+-- Provenance of the rules, not
 -- metric-readable.
 CREATE TABLE IF NOT EXISTS analysis_fingerprints (
 	derivation TEXT NOT NULL,
@@ -701,7 +690,7 @@ CREATE TABLE IF NOT EXISTS analysis_fingerprints (
 -- EncounterBuild step (encbuild.mapHashOf) whenever it reads a map's files, so
 -- the SQL freshness check can compare a match's full stamp "<fingerprint>:<hash>"
 -- with the map's current hash (store.stampCurrentSQL). Provenance, not
--- metric-readable. Same pre-release policy as analysis_fingerprints: no ALTER.
+-- metric-readable.
 CREATE TABLE IF NOT EXISTS map_geometry_hashes (
 	map TEXT PRIMARY KEY,
 	hash TEXT NOT NULL
@@ -716,7 +705,7 @@ CREATE TABLE IF NOT EXISTS map_geometry_hashes (
 -- statement already applied store.HumanOnly), a team key ('ct'/'t' — the
 -- sideparity teamKeyAt vocabulary), or '' for a match subject (and for the
 -- career bucket, which is always player-subject). APP-LEVEL INVARIANT (no
--- schema CHECK — pre-release no-ALTER policy): a match- or team-subject
+-- schema CHECK): a match- or team-subject
 -- metric's rows always carry match_id > 0 — match_id = 0 is the career
 -- bucket alone, pinned by store.InsertMetricValues' guard. dim is the
 -- partition key ('' = unpartitioned; side/map/weapon arrive with the
@@ -729,9 +718,7 @@ CREATE TABLE IF NOT EXISTS map_geometry_hashes (
 -- stamps are live; no app surface renders a stamp. A group the statement
 -- did not produce has NO row. subject_key has no FK —
 -- a career key does not FK to the per-match roster (player_career
--- precedent, schema.sql:566-584). Reaching this table's shape on an
--- existing DB is the wipe's job (pre-release: wipe + re-import, never
--- ALTER).
+-- precedent, schema.sql:566-584).
 CREATE TABLE IF NOT EXISTS metric_values (
 	metric_id       INTEGER NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
 	match_id        INTEGER NOT NULL DEFAULT 0,   -- 0 = the profile (career) grain
@@ -918,7 +905,7 @@ CREATE INDEX IF NOT EXISTS idx_kill_tags_player ON kill_tags(match_id, a_steam);
 -- killer it answered. The kill_tags columns minus kind (every row is a trade);
 -- kill_tags keeps only KillTags' rows, so each table has ONE producer. seq is
 -- the row's position in the pass's sorted trade list. GetKillTags reads it as
--- kind 'trade'. Pre-release: a DB without this table is wiped + re-imported.
+-- kind 'trade'.
 CREATE TABLE IF NOT EXISTS trade_kill_tags (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	seq INTEGER NOT NULL,
@@ -1301,11 +1288,11 @@ CREATE TABLE IF NOT EXISTS aim_kill_rules (
 -- the ZoneLinks stamp in match_derivation_stamps no longer matches the live
 -- fingerprint (which folds in the map's current effective zone set).
 --
--- A NEW TABLE reaches every existing DB at Open, so this needs NO re-import: the
+-- A NEW TABLE is created at every Open: the
 -- baseline only CREATEs, which is why the linkage is a table and not columns on
 -- events/utility_events (round_side_classes' note above — columns would not reach
--- an existing database). A match analyzed before this table existed has no rows
--- until it is analyzed (or its linkages are ensured) again; there is no backfill.
+-- an existing database). A match that was never analyzed has no rows
+-- until it is analyzed (or its linkages are ensured) again.
 CREATE TABLE IF NOT EXISTS event_zones (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	src TEXT NOT NULL CHECK (src IN ('event', 'utility')),
@@ -1478,9 +1465,7 @@ CREATE TABLE IF NOT EXISTS equipment_prices (
 -- statement, zero visible effect (nothing reads them until their
 -- surface converts). These rows are how the set reaches a database
 -- seeded before them: the INSERT OR IGNORE below ADDS missing rows at
--- every Open and never rewrites a stored one (pre-release policy: no
--- migrations, no versioned contracts — stale seed text stays as
--- written until the row is wiped).
+-- every Open and never rewrites a stored one (a stored row keeps its text until it is wiped).
 -- internal/metrics' fixture test locks each row's name/expr/scope/
 -- format/short_name/denominator/doc/count and proves every expression
 -- compiles and returns the hand-computed seed values under the join
@@ -1590,11 +1575,9 @@ CREATE INDEX IF NOT EXISTS idx_utility_pins_kind ON utility_pins(kind, pinned_at
 --
 -- One baseline: this table is part of THE schema.sql applied on every Open
 -- (the library's version is SQLite's user_version, not a table) — there is
--- no schema_version table and no upgrade path; a schema-reach
--- problem is resolved by wipe + re-import, never by an ALTER.
--- Pre-release: report_templates has no format column (Markdown is the only report
--- format). An existing pre-release database keeps its old table (CREATE TABLE IF NOT
--- EXISTS does not alter it); the database is rebuilt, not migrated.
+-- no schema_version table and no upgrade path.
+-- report_templates has no format column (Markdown is the only report
+-- format).
 CREATE TABLE IF NOT EXISTS report_templates (
 	id TEXT PRIMARY KEY,
 	title TEXT NOT NULL,
@@ -3475,9 +3458,9 @@ CREATE TABLE IF NOT EXISTS extraction_pending (
 );
 
 -- The extractor version that made each asset family's files (icons, sounds): one row per family, written
--- with the read's database payload (store.ApplyExtraction). A missing row reads as the first extractor's
--- version (mappack.UnrecordedAssetExtractorVersion); any other number is a stale family the setup screen asks
--- to re-read.
+-- with the read's database payload (store.ApplyExtraction). A missing row means no read has delivered that
+-- family, so it is not stale; any other number than the current extractor's is a stale family the setup
+-- screen asks to re-read.
 CREATE TABLE IF NOT EXISTS asset_extractor_versions (
 	family TEXT PRIMARY KEY,
 	extractor_version INTEGER NOT NULL
@@ -3526,10 +3509,7 @@ UPDATE metrics SET direction = 'lower' WHERE origin = 'builtin' AND name IN (
 	'match_flashed_times', 'team_flashes', 'team_flash_time',
 	'career_team_flash_rate', 'career_unused_utility_value_per_death', 'career_unused_utility_per_round');
 -- Activity volume is not a favourable side (owner ruling: direction marks serve skill/outcome
--- stats, not how much a player did): these four are neutral, and an existing database may still
--- carry the 'higher' the list above once stamped them — this reset runs at every Open with it.
-UPDATE metrics SET direction = 'neutral' WHERE origin = 'builtin' AND name IN (
-	'match_he_thrown', 'match_molotovs_thrown', 'match_decoys_thrown', 'match_util_nades');
+-- stats, not how much a player did): these four stay neutral (the column default).
 -- career_twin: the pooled career metric shown as the trend panel's reference line (not a window
 -- mean). A pair whose display scales differ is drawn by the panel, never paired here.
 UPDATE metrics SET career_twin = 'career_adr' WHERE origin = 'builtin' AND name = 'match_adr';

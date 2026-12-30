@@ -108,7 +108,7 @@ func replacePluginComponentsTx(tx *sql.Tx, pluginID string, defs []PluginCompone
 	for i, d := range defs {
 		if _, err := tx.Exec(
 			`INSERT INTO components (id, name, source, origin, plugin_id, created_at, updated_at) VALUES (?, ?, ?, 'plugin', ?, ?, ?)`,
-			idArgAt(ids, i), scrub(d.Name), scrub(d.Source), scrub(pluginID), now, now,
+			ids[i], scrub(d.Name), scrub(d.Source), scrub(pluginID), now, now,
 		); err != nil {
 			if isUniqueErr(err) {
 				return fmt.Errorf("a component named %q already exists", d.Name)

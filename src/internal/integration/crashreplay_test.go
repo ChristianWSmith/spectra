@@ -56,18 +56,11 @@ package integration_test
 // enqueued within the slow apply's window; a miss fails the scenario,
 // never the suite).
 //
-// Deliberately skipped: `upsert-extracted-zone-set` (no live enqueue
-// path — since the extraction moved to its own transaction this payload
-// travels only through the journal so older records still replay), a
-// crash TARGET for `plugin.metrics.replace` (the kind is covered as the
-// settled seed of plugin-metrics-delete, where its record is
-// acknowledged, decoded at Open and skipped via durable_seq),
-// `set-equipment-prices` of tenant 11 (the same
-// replay-only shape: no live enqueue path anywhere in the tree, its
-// payload pinned by the kinds round trip — tenant 11 is covered by its
-// other five kinds), and every kind × point combination outside the
-// table (the covered combinations already run each decoder and apply
-// from a record).
+// Deliberately skipped: a crash TARGET for `plugin.metrics.replace` (the
+// kind is covered as the settled seed of plugin-metrics-delete, where its
+// record is acknowledged, decoded at Open and skipped via durable_seq),
+// and every kind × point combination outside the table (the covered
+// combinations already run each decoder and apply from a record).
 //
 // `create-job` is not re-targeted below: crash_test.go's original
 // after-journal and mid-batch scenarios already carry it as a target.
@@ -1287,8 +1280,7 @@ var tenantCrashScenarios = []tenantCrashCase{
 	// header create and the extracted save (both replay; the save's
 	// payload SPILLS, see crashSpilledExtract), the pending marker
 	// (replay), the pack apply (skip, drive read) and the position
-	// mirror (skip, drive read). set-equipment-prices is skipped — see
-	// the file comment.
+	// mirror (skip, drive read).
 	{"match-row-create", &tenantScenario{
 		point: writeback.CrashAfterJournal,
 		setup: crashDrainSetup,

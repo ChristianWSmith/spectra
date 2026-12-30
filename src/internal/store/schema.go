@@ -106,8 +106,7 @@ func (s *Store) applySchema() error {
 // same path on every Open and end up with identical schemas. The one
 // version write is user_version: a library at 0 (new or from before
 // versioning) is set to LibraryVersion here, in the same transaction, after
-// Open has refused any other number. A stale database predating the
-// baseline is simply left as-is (it does not get upgraded).
+// Open has refused any other number.
 //
 // The writer owns the transaction: no BEGIN, COMMIT or rollback here —
 // an error returns out and the writer rolls the op's own savepoint back,

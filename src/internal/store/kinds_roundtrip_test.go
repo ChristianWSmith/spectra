@@ -37,7 +37,7 @@ var durablePayloads = map[string]any{
 	"repair-jobs":             struct{}{},
 	"repair-matches":          &repairMatchesPayload{},
 	"mark-extraction-pending": &markExtractionPendingPayload{Reason: "weapon data"},
-	"apply-extraction":        &extractionPayload{Write: ExtractionWrite{Packs: []MapPackWrite{{Pack: models.MapPack{Map: "de_dust2", Radar: "overhead"}, Zones: []models.Zone{{Name: "a", Label: "A", Polygon: [][2]float64{{0, 0}, {1, 1}}}}}}, WeaponsSet: true, Weapons: []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}}}, PricesChanged: true},
+	"apply-extraction":        &extractionPayload{ZoneSetIDs: []int64{1}, Write: ExtractionWrite{Packs: []MapPackWrite{{Pack: models.MapPack{Map: "de_dust2", Radar: "overhead"}, Zones: []models.Zone{{Name: "a", Label: "A", Polygon: [][2]float64{{0, 0}, {1, 1}}}}}}, WeaponsSet: true, Weapons: []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}}}, PricesChanged: true},
 	// User edits.
 	"set-config":                 &setConfigPayload{C: models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, BlindFloorMS: 300}, Loadouts: models.DefaultBuyLoadouts(), FPSByRate: map[float64]map[string]string{64: {"KillCredit": "kc-v1"}}},
 	"save-component":             &saveComponentPayload{Original: "old", Name: "new", Source: "<div/>", Refs: ComponentRefs{Components: []string{"a"}, Metrics: []string{"m"}}},
@@ -56,10 +56,8 @@ var durablePayloads = map[string]any{
 	"save-user-zone-set":         &saveUserZoneSetPayload{Set: models.ZoneSet{Name: "z", Map: "de_dust2", Zones: []models.Zone{{Label: "a", Polygon: [][2]float64{{0, 0}, {1, 1}}}}}},
 	"restore-extracted-zone-set": &restoreExtractedZoneSetPayload{ID: 2},
 	"delete-zone-set":            &deleteZoneSetPayload{ID: 2},
-	"upsert-extracted-zone-set":  &upsertExtractedZoneSetPayload{MapName: "de_dust2", Zones: []models.Zone{{Name: "a", Label: "A", Polygon: [][2]float64{}}}},
 	"set-active-zone-set":        &setActiveZoneSetPayload{MapName: "de_dust2", ID: 2},
 	"clear-active-zone-set":      &clearActiveZoneSetPayload{MapName: "de_dust2"},
-	"set-equipment-prices":       &setEquipmentPricesPayload{Prices: map[string]int{"weapon_ak47": 2700}},
 	"save-builtin-override":      &saveBuiltinOverridePayload{ID: "metric:seed", Source: "SELECT 1"},
 	"delete-builtin-override":    &deleteBuiltinOverridePayload{ID: "metric:seed"},
 	// Metrics and plugins (payload values carrying out-slots).
@@ -71,12 +69,12 @@ var durablePayloads = map[string]any{
 	"plugin.upsert":             pluginUpsertOp{Row: PluginRow{ID: "p1", Name: "plug", Version: "1.0", Path: "/p", Hash: "h", Enabled: true}, out: &pluginUpsertResult{}},
 	"plugin.enable":             pluginEnableOp{ID: "p1", Enabled: true, out: &pluginRowResult{}},
 	"plugin.delete":             pluginDeleteOp{ID: "p1", out: &pluginRowResult{}},
-	"plugin.metrics.replace":    pluginMetricsReplaceOp{PluginID: "p1", Defs: []PluginMetricDef{{Name: "pm", Title: "T", Expr: "SELECT 1", Format: "0.0", Deps: []string{"m"}}}, Runs: []string{"m1"}, out: &pluginMetricsResult{}},
+	"plugin.metrics.replace":    pluginMetricsReplaceOp{PluginID: "p1", Defs: []PluginMetricDef{{Name: "pm", Title: "T", Expr: "SELECT 1", Format: "0.0", Deps: []string{"m"}}}, Runs: []string{"m1"}, IDs: []int64{1}, out: &pluginMetricsResult{}},
 	"plugin.metrics.delete":     pluginMetricsDeleteOp{PluginID: "p1", out: &pluginMetricsResult{}},
-	"plugin.components.replace": pluginComponentsOp{PluginID: "p1", Defs: []PluginComponentDef{{Name: "pc", Source: "<div/>"}}, out: &pluginComponentsResult{}},
+	"plugin.components.replace": pluginComponentsOp{PluginID: "p1", Defs: []PluginComponentDef{{Name: "pc", Source: "<div/>"}}, IDs: []int64{1}, out: &pluginComponentsResult{}},
 	"plugin.components.delete":  pluginComponentsDeleteOp{PluginID: "p1", out: &pluginComponentsResult{}},
 	"plugin.components.refs":    pluginComponentRefsOp{PluginID: "p1", Rows: []PluginComponentRefRow{{Name: "pc", Refs: ComponentRefs{Metrics: []string{"m"}}}}, out: &pluginComponentRefsResult{}},
-	"plugin.zonesets.replace":   pluginZoneSetsOp{PluginID: "p1", Sets: []models.ZoneSet{{Name: "z", Map: "de_dust2"}}, out: &pluginZoneSetsResult{}},
+	"plugin.zonesets.replace":   pluginZoneSetsOp{PluginID: "p1", Sets: []models.ZoneSet{{Name: "z", Map: "de_dust2"}}, IDs: []int64{1}, out: &pluginZoneSetsResult{}},
 	"plugin.zonesets.delete":    pluginZoneSetsDeleteOp{PluginID: "p1", out: &pluginZoneSetsResult{}},
 }
 
