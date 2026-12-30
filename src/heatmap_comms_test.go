@@ -243,6 +243,14 @@ func TestCommsPoolAddsNothingWithoutVoice(t *testing.T) {
 	}
 }
 
+// TestCommsIsNotAZoneKind: the zones reads take no comms population.
+func TestCommsIsNotAZoneKind(t *testing.T) {
+	if err := validZoneValuesKind(heatmapKindComms); err == nil {
+		t.Error("comms must be refused by the zone-value read")
+	}
+}
+
+
 // TestCommsDepositTotal pins the seconds identity on the fixture: the seconds
 // plotted plus the seconds skipped by each reason equal the packets times 10 ms.
 func TestCommsDepositTotal(t *testing.T) {
