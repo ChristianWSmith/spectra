@@ -121,7 +121,7 @@ func TestAnnotationRecordOrderAndSameTickAllowed(t *testing.T) {
 	if len(recs) != 3 || recs[0].Tick != 100 || recs[1].Tick != 500 || recs[2].Tick != 500 {
 		t.Fatalf("order = %+v, want ticks 100, 500, 500", recs)
 	}
-	if !(recs[1].CreatedAt.Before(recs[2].CreatedAt) || recs[1].CreatedAt.Equal(recs[2].CreatedAt)) {
+	if recs[1].CreatedAt.After(recs[2].CreatedAt) {
 		t.Errorf("same-tick records not in creation order: %v then %v", recs[1].CreatedAt, recs[2].CreatedAt)
 	}
 }
