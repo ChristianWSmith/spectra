@@ -108,6 +108,7 @@ copyClosure({
     'builtins/match/MatchZones.svelte',
     'builtins/profile/ProfileZones.svelte',
     'builtins/map/MapZones.svelte',
+    'components/HeatmapCard.svelte',
   ],
   skip: new Map([['services.js', '']]),
 });
@@ -195,11 +196,23 @@ const keyHarnessSrc = `<script>
 <div class="hz"><MatchZones {spectra} context={ctx} /></div>
 <div class="pz"><ProfileZones {spectra} context={ctx} /></div>`;
 compileTo(strip(keyHarnessSrc), 'keyharness.svelte', join(dir, 'keyharness.js'));
+const keyHeatSrc = `<script>
+  import HeatmapCard from './components/HeatmapCard.js';
+  import { KIND_GROUPS } from './heatmapshared.js';
+  let { spectra } = $props();
+  let key = $state(globalThis.__heatInitKey);
+  globalThis.__setHeatKey = (k) => {
+    key = k;
+  };
+</script>
+<div class="hc"><HeatmapCard {spectra} map="de_mirage" registryKey={key} generate={globalThis.__heatGenerate} showMap={false} showTeam={false} showPlayer={false} kindGroups={KIND_GROUPS} defaultKind="kd" showRoundRange={false} /></div>`;
+compileTo(strip(keyHeatSrc), 'keyheat.svelte', join(dir, 'keyheat.js'));
 
 const { mount, unmount, flushSync } = await import('svelte');
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const { default: KeyHarness } = await import(pathToFileURL(join(dir, 'keyharness.js')).href);
+const { default: KeyHeat } = await import(pathToFileURL(join(dir, 'keyheat.js')).href);
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -1710,6 +1723,142 @@ console.log('N. the zones panels remember their state: leave and return, a key c
   check("the other player's record keeps what was set on it (deaths), so the write went to its own key",
     ctlVal('.prof-zones', '#heat-kind') === 'deaths', ctlVal('.prof-zones', '#heat-kind'));
   unmount(keyApp);
+}
+
+// --- O. a key change or a control change while a read is out ------------------------
+console.log('O. a read held across a key change or a control change: dropped, or marked out of date; a key change keeps later changes');
+{
+  const mainCtx = { matchId: 7, steamId: ALPHA, round: null, mapName: MAP };
+  const other = { matchId: 8, steamId: BRAVO, round: null, mapName: MAP };
+  const ctlVal = (cls, id) => rootOf(cls)?.querySelector(id)?.value;
+  const figuresIn = (cls) => rowsIn(cls).filter((r) => r[1] !== '\u2014' && r[1] !== '');
+  const release = async () => {
+    const f = globalThis.__valueGate.held.shift();
+    if (f) f();
+    await settle();
+  };
+  viewstate.resetViewState();
+  globalThis.__initCtx = mainCtx;
+  let keyApp = mount(KeyHarness, { target, props: { spectra } });
+  await settle();
+
+  // O1: a control changed after a key change (no remount) is the one that is remembered.
+  globalThis.__setCtx(other);
+  await settle();
+  setKind('.prof-zones', 'deaths');
+  setSide('.match-zones', 'ct');
+  await settle();
+  unmount(keyApp);
+  globalThis.__initCtx = other;
+  keyApp = mount(KeyHarness, { target, props: { spectra } });
+  await settle();
+  check('a key change without a remount: the controls changed after it are remembered (kind, side at round)',
+    ctlVal('.prof-zones', '#heat-kind') === 'deaths' && ctlVal('.match-zones', '#heat-side') === 'ct',
+    `kind=${ctlVal('.prof-zones', '#heat-kind')} side=${ctlVal('.match-zones', '#heat-side')}`);
+
+  // O2: a read held while the Profile key changes: its result is dropped, the new Generate
+  // works and is not cleared by the old read ending.
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  globalThis.__valueGate = { held: [] };
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  setKind('.prof-zones', 'kills');
+  await settle();
+  await generateOn('.prof-zones');
+  check('held read: the first Generate is out (one held read)', globalThis.__valueGate.held.length === 1,
+    String(globalThis.__valueGate.held.length));
+  globalThis.__setCtx(other);
+  await settle();
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  setKind('.prof-zones', 'kills');
+  await settle();
+  await generateOn('.prof-zones');
+  check('held read: the new key Generate is out too (two held reads)', globalThis.__valueGate.held.length === 2,
+    String(globalThis.__valueGate.held.length));
+  await release();
+  check('held read: the old read ending does not put its figures under the new key',
+    figuresIn('.prof-zones').length === 0 && !rootOf('.prof-zones').querySelector('.heat-clear'),
+    JSON.stringify(rowsIn('.prof-zones')));
+  check('held read: the old read ending does not clear the new Generate (it is still loading)',
+    !!generateBtn('.prof-zones') && generateBtn('.prof-zones').disabled === true,
+    String(generateBtn('.prof-zones') && generateBtn('.prof-zones').disabled));
+  await release();
+  check('held read: the new key\'s own read lands (its figures are drawn, Clear is offered, Generate is free)',
+    !!rootOf('.prof-zones').querySelector('.heat-clear') && generateBtn('.prof-zones').disabled === false,
+    JSON.stringify(rowsIn('.prof-zones')));
+
+  // O3: a control changed while the read is out: the figures that land are out of date.
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  globalThis.__valueGate = { held: [] };
+  setKind('.prof-zones', 'kills');
+  await settle();
+  await generateOn('.prof-zones');
+  setKind('.prof-zones', 'deaths');
+  await settle();
+  await release();
+  check('a control changed during a held read: the landed figures are marked out of date',
+    staleIn('.prof-zones') && figuresIn('.prof-zones').length > 0,
+    `stale=${staleIn('.prof-zones')} figures=${figuresIn('.prof-zones').length}`);
+  globalThis.__valueGate = null;
+  unmount(keyApp);
+}
+
+// --- P. the heatmap card: a key change without a remount, and a read held across one ----
+console.log('P. the heatmap card: a control changed after a key change is remembered; a read held across a key change is dropped');
+{
+  const GRID = { w: 1, h: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, cells: [] };
+  globalThis.__heatGate = null;
+  globalThis.__heatGenerate = () => {
+    if (globalThis.__heatGate) return new Promise((resolve) => globalThis.__heatGate.held.push(() => resolve(GRID)));
+    return Promise.resolve(GRID);
+  };
+  const heatKindOf = () => rootOf('.hc')?.querySelector('#heat-kind')?.value;
+  const genBtn = () => rootOf('.hc')?.querySelector('.heat-generate');
+  const releaseHeat = async () => {
+    const f = globalThis.__heatGate.held.shift();
+    if (f) f();
+    await settle();
+  };
+  viewstate.resetViewState();
+  globalThis.__heatInitKey = 'heat-main';
+  let heatApp = mount(KeyHeat, { target, props: { spectra } });
+  await settle();
+  globalThis.__setHeatKey('heat-other');
+  await settle();
+  setKind('.hc', 'deaths');
+  await settle();
+  unmount(heatApp);
+  globalThis.__heatInitKey = 'heat-other';
+  heatApp = mount(KeyHeat, { target, props: { spectra } });
+  await settle();
+  check('heatmap: a key change without a remount, then a control change, is remembered after leave and return',
+    heatKindOf() === 'deaths', String(heatKindOf()));
+  unmount(heatApp);
+
+  // A read held across a key change: the old read ends with nothing applied and no Generate freed.
+  globalThis.__heatInitKey = 'heat-main';
+  heatApp = mount(KeyHeat, { target, props: { spectra } });
+  await settle();
+  globalThis.__heatGate = { held: [] };
+  setKind('.hc', 'kills');
+  await settle();
+  await generateOn('.hc');
+  globalThis.__setHeatKey('heat-other');
+  await settle();
+  await generateOn('.hc');
+  check('heatmap held read: two reads are out (the old key and the new one)', globalThis.__heatGate.held.length === 2,
+    String(globalThis.__heatGate.held.length));
+  await releaseHeat();
+  check('heatmap held read: the old read ending does not free the new Generate (still loading)',
+    !!genBtn() && genBtn().disabled === true, String(genBtn() && genBtn().disabled));
+  await releaseHeat();
+  check('heatmap held read: the new read lands and Generate is free again', !!genBtn() && genBtn().disabled === false,
+    String(genBtn() && genBtn().disabled));
+  globalThis.__heatGate = null;
+  unmount(heatApp);
 }
 
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));

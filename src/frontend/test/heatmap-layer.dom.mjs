@@ -619,9 +619,9 @@ check(
   /const genSel = \{ kind, player, team, roundFrom, roundTo, steamIds: teamIds \}/.test(norm) &&
     norm.includes('gen = genSel;') &&
     norm.includes('gen = null;') &&
-    // The record ends `..., gen, showZones` (showZones rides the record since
-    // 2026-12-12, zones off by default — heatDefaults).
-    /remember\(k, \{[^}]*gen, showZones \}\)/.test(norm) &&
+    // The record is read whole into `snap` (…, gen, showZones: showZones rides the record since
+    // 2026-12-12, zones off by default — heatDefaults) BEFORE the key branch, then written as snap.
+    /const snap = \{[^}]*gen, showZones \}/.test(norm) && norm.includes('remember(k, snap);') &&
     /gen: null,/.test(sharedSrc),
 );
 
