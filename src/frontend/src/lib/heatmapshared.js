@@ -6,14 +6,24 @@ import {
   HEAT_CORE_KINDS,
   HEAT_GRENADE_DET_KINDS,
   HEAT_GRENADE_THROW_KINDS,
+  HEAT_TALK_KINDS,
   heatKindSigned,
   heatRegionFilter,
 } from './heatkinds.js';
 import { loopsBounds } from './components/zonefootprint.js';
 
 // The kind registry groups (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds by its
-// test): core kinds, then one option per grenade type in each flavor.
+// test): core kinds and the talk kind (comms), then one option per grenade type in each
+// flavor. These are the HEATMAP surfaces' groups (match, profile, map).
 export const KIND_GROUPS = [
+  { label: S.heatmaps.kindOverview, kinds: [...HEAT_CORE_KINDS, ...HEAT_TALK_KINDS] },
+  { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
+  { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
+];
+
+// The ZONES panels' groups: the same registry minus the talk kind, which has no zone
+// population (the zones read rejects it, zonevalues.go validZoneValuesKind).
+export const ZONE_KIND_GROUPS = [
   { label: S.heatmaps.kindOverview, kinds: HEAT_CORE_KINDS },
   { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
   { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },

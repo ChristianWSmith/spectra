@@ -86,5 +86,10 @@ export const heatmaps = {
 
   // Builtin panel copy.
   unitCount: "count",
+  // Comms: where players are when they talk (seconds of talk, not presence).
+  commsTitle: "Where players talk",
+  commsUnit: "seconds of talk · live play",
+  commsVoiceAbsent: "This demo has no voice messages, so nothing is plotted.",
+  commsVoiceUnknown: "Voice unknown: encrypted messages, no key, so voice may be hidden.",
 
 };

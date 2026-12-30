@@ -1,6 +1,6 @@
 <script>
   import { reportSlot, settledValue } from 'spectra/helpers';
-  import { S, HeatmapCard, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
+  import { S, HeatmapCard, progressive, whileCurrent, KIND_GROUPS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -10,15 +10,8 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The kinds the career raster's Go entry point takes: presence (the pooled sidecar positions, the
-  // match side's presence kind), the three event kinds, and kd (the signed kills-minus-deaths raster
-  // the career path combines), then the grenade throw and detonation kinds from the shared registry
-  // (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds).
-  const KIND_GROUPS = [
-    { label: S.heatmaps.kindOverview, kinds: ['presence', 'kills', 'deaths', 'damage', 'kd'] },
-    { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
-    { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
-  ];
+  // The kind groups are the shared heatmap registry (lib/heatmapshared.js KIND_GROUPS: core kinds
+  // and comms, then the grenade kinds), the same list the match and map heatmaps show.
 
   // The map names the profile's own map control lists (the same source as the scope's map).
   let maps = $state([]);

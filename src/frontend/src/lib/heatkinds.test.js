@@ -13,12 +13,14 @@ import { fileURLToPath } from 'node:url';
 
 import {
   HEAT_CORE_KINDS,
+  HEAT_TALK_KINDS,
   HEAT_GRENADE_TYPES,
   HEAT_GRENADE_THROW_KINDS,
   HEAT_GRENADE_DET_KINDS,
   HEAT_KINDS,
   heatKindLabel,
   heatKindSigned,
+  heatKindTimed,
   heatRegionCats,
   heatRegionFilter,
   heatRegionTakesBBox,
@@ -36,8 +38,10 @@ test('kind registry: core + one thrown/det pair per grenade type, no duplicates'
     HEAT_GRENADE_DET_KINDS,
     HEAT_GRENADE_TYPES.map((t) => `${t}_det`),
   );
+  assert.deepEqual(HEAT_TALK_KINDS, ['comms']);
   assert.deepEqual(HEAT_KINDS, [
     ...HEAT_CORE_KINDS,
+    ...HEAT_TALK_KINDS,
     ...HEAT_GRENADE_THROW_KINDS,
     ...HEAT_GRENADE_DET_KINDS,
   ]);
@@ -142,7 +146,7 @@ test('region drills open the matching landmark categories', () => {
   assert.equal(heatRegionCats('presence'), undefined);
   assert.equal(heatRegionTakesBBox('presence'), false);
   for (const k of HEAT_KINDS) {
-    if (k === 'presence') continue;
+    if (k === 'presence' || k === 'comms') continue;
     assert.equal(heatRegionTakesBBox(k), true, `${k} drills with its bbox`);
   }
 });
@@ -249,9 +253,21 @@ test('descriptors: signed is the kd combine only; presence is the no-drill kind'
   }
   assert.equal(heatRegionTakesBBox('presence'), false);
   assert.equal(heatRegionCats('presence'), undefined);
-  for (const k of HEAT_KINDS.filter((k) => k !== 'presence')) {
+  for (const k of HEAT_KINDS.filter((k) => k !== 'presence' && k !== 'comms')) {
     assert.equal(heatRegionTakesBBox(k), true, `${k}: drills`);
   }
+});
+
+test('comms is a timed kind with no drill and no categories, labelled Comms', () => {
+  assert.equal(heatRegionTakesBBox('comms'), false);
+  assert.equal(heatRegionCats('comms'), undefined);
+  assert.equal(heatKindSigned('comms'), false);
+  assert.equal(heatKindTimed('comms'), true);
+  assert.equal(heatKindTimed('presence'), true);
+  for (const k of ['kills', 'deaths', 'damage', 'kd', 'he_thrown', 'molotov_det']) {
+    assert.equal(heatKindTimed(k), false, `${k}: not timed`);
+  }
+  assert.equal(heatKindLabel('comms'), 'Comms');
 });
 
 test('an unknown kind has no drill, no categories and no signed cells', () => {

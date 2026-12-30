@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatKindSigned, heatRegionTakesBBox } from '../heatkinds.js';
+  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -312,11 +312,22 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   const unit = $derived(
     unitKind === 'presence'
       ? S.heatmaps.timeWeighted
-      : heatKindSigned(unitKind)
-        ? S.heatmaps.killsMinusDeaths
-        : S.heatmaps.unitCount,
+      : unitKind === 'comms'
+        ? S.heatmaps.commsUnit
+        : heatKindSigned(unitKind)
+          ? S.heatmaps.killsMinusDeaths
+          : S.heatmaps.unitCount,
   );
-  const maxLabel = $derived(grid ? (unitKind === 'presence' ? fmt1(grid.max) : fmtInt(grid.max)) : DASH);
+  const maxLabel = $derived(grid ? (heatKindTimed(unitKind) ? fmt1(grid.max) : fmtInt(grid.max)) : DASH);
+  // A comms raster of a match whose voice is absent or unknown plots nothing: the card says
+  // why in place of the map and legend (the grid carries the status; the zero cells are not shown).
+  const voiceNote = $derived(
+    grid && grid.voice
+      ? grid.voice === 'absent'
+        ? S.heatmaps.commsVoiceAbsent
+        : S.heatmaps.commsVoiceUnknown
+      : '',
+  );
 
   let lastKey = $state(heatSeed.lastKey);
   // The layer is part of the key: switching floors changes the band the
@@ -340,6 +351,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // carries a real failure, never a transition.
   const statusNote = $derived.by(() => {
     if (dirty) return { cls: 'heat-stale muted heat-stale-float', text: S.heatmaps.controlsChanged };
+    if (voiceNote) return { cls: 'muted heat-stale-float', text: voiceNote };
     if (showMap && packNote) return { cls: 'note-amber heat-stale-float', text: packNote };
     if (showMap && zoneNote) return { cls: 'muted heat-stale-float', text: zoneNote };
     if (regionNote) return { cls: 'heat-region-note heat-stale-float', text: regionNote, chip: regionChip };
@@ -610,16 +622,16 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       {map}
       {pack}
       {zoneMeta}
-      {grid}
       onRegion={onRegionClick}
       region={!!(onRegion || listScope)}
       {layer}
       {gridLayer}
+      grid={voiceNote ? null : grid}
       kind={src.kind}
       showZones={showZones}
       onCanvas={onHeatCanvas}
     >
-      {#if grid}
+      {#if grid && !voiceNote}
         <div class="heat-legend">
           <!-- The ramp gradient is a complete background declaration built
                from lib/heatramp.js — the same stop tables the canvas
