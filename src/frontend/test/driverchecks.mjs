@@ -1082,7 +1082,14 @@ export const EXPECTED = {
   // saved-filter, export-row, detail-pane, ?sel= and marker-answer sections went with
   // it; the rail toggle and aside checks became a single absence pin. Measured by a
   // plain run (481 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 481,
+  // replay 481 → 494 (the notes panel: the toggle, the remembered open flag, the scrubber
+  // markers, the resting note's text and marks, and play clearing them). Measured by a plain run.
+  // replay 494 → 510 (2026-12-30, pause at notes): +16 section XP (the toggle, the stop list, a stop
+  // that shows its note, off passing notes, theater, docked). Measured by a plain run.
+  'replay.dom.mjs': 510,
+  // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
+  // edit / cancel / delete, the nickname ask, the draft, the change event). Measured by a plain run.
+  'annotation-sidebar.dom.mjs': 70,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

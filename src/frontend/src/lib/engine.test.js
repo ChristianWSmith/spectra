@@ -442,3 +442,194 @@ test('setLoopTicks: LAST_TICK as the end is the demo’s last frame; bounds only
   e.setLoopTicks(512, 1984);
   assert.equal(e.state.loopTo, F(1984), 'a concrete end resolves as frames do');
 });
+
+// --- stops: the playback pauses where a forward advance crosses a stop tick --
+// The view pushes the stop ticks (setStopTicks); the engine pauses on the
+// frame the first crossed tick rests on and reports the stop (onStop).
+function stopsOf(e) {
+  const got = [];
+  e.onStop((t) => got.push(t));
+  return got;
+}
+
+// playUntilStopped plays from the current position until the engine stops
+// by itself or the pump budget runs out (a stop always leaves queued null).
+function playUntilStopped(e, { pumps = 400, dtMs = 250 } = {}) {
+  e.play();
+  for (let i = 0; i < pumps && queued; i++) pump(dtMs);
+}
+
+test('stops: a note on a frame pauses on that frame; play does not stop there again', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([640]);
+  e.seekTick(0);
+  playUntilStopped(e);
+  assert.deepEqual(got, [640], 'one stop at the note');
+  assert.equal(e.state.playing, false);
+  assert.equal(e.state.tick, 640);
+  assert.equal(e.state.frame, F(640));
+  playUntilStopped(e, { pumps: 3 });
+  assert.deepEqual(got, [640], 'pressing play on the note carries on');
+  assert.equal(e.state.playing, true);
+  assert.ok(e.state.tick > 640);
+});
+
+test('stops: a note between two frames lands on the frame it rests on (the first at/after it)', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([100]); // between frames 64 and 128
+  e.seekTick(0);
+  playUntilStopped(e);
+  assert.deepEqual(got, [128]);
+  assert.equal(e.state.frame, F(128));
+  assert.equal(e.state.tick, 128);
+  playUntilStopped(e, { pumps: 2 });
+  assert.deepEqual(got, [128], 'the rest position is past the note: no second stop');
+});
+
+test('stops: every note stops once at the highest speed (8x crosses two frames a pump)', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  const notes = [64, 128, 192, 256, 320, 448, 512, 900];
+  e.setStopTicks(notes);
+  e.setSpeed(8);
+  e.seekTick(0);
+  for (let i = 0; i < 40 && got.length < notes.length; i++) playUntilStopped(e, { pumps: 1 });
+  assert.deepEqual(got, [64, 128, 192, 256, 320, 448, 512, 960], 'each note is one stop, the 900 rests on frame 960');
+});
+
+test('stops: several notes crossed in one advance land on the first; the rest stop on later plays', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([100, 110, 300]);
+  e.setSpeed(8);
+  e.seekTick(0);
+  playUntilStopped(e, { pumps: 1 }); // one advance: 0 → 128 crosses 100 and 110
+  assert.deepEqual(got, [128], 'one stop, on the first note\'s frame');
+  playUntilStopped(e);
+  assert.deepEqual(got, [128, 320], 'the third note stops on its own');
+});
+
+test('stops: notes on the same frame are one stop', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([100, 120, 128]);
+  e.seekTick(0);
+  playUntilStopped(e);
+  assert.deepEqual(got, [128]);
+  playUntilStopped(e, { pumps: 2 });
+  assert.deepEqual(got, [128]);
+});
+
+test('stops: a note on the first tick does not stop a play that starts on it', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([0]);
+  e.seekTick(0);
+  playUntilStopped(e, { pumps: 3 });
+  assert.deepEqual(got, [], 'the start tick is not crossed');
+  assert.equal(e.state.playing, true);
+});
+
+test('stops: a note on the last frame stops there; a note past the last frame clamps to it; play then restarts as usual', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([4032, 4100]);
+  e.seekTick(3900);
+  playUntilStopped(e);
+  assert.deepEqual(got, [4032], 'one stop on the last frame; the clamped 4100 adds none');
+  assert.equal(e.state.frame, frames(e) - 1);
+  assert.equal(e.state.playing, false);
+  e.setStopTicks([]);
+  playUntilStopped(e);
+  assert.equal(e.state.playing, false, 'no stop left: the replay ends normally');
+  assert.ok(!queued, 'no frame is scheduled after the end');
+});
+
+test('stops: a note past the last frame with no frame after it stops once and ends the replay', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([5000]);
+  e.seekTick(4000);
+  playUntilStopped(e);
+  assert.deepEqual(got, [4032]);
+  assert.equal(e.state.playing, false);
+});
+
+function frames(e) {
+  return e.frames;
+}
+
+test('stops: a note inside a skipped freeze window still stops; play carries on with the skip', () => {
+  const e = fresh();
+  e.setSkipFreeze(true);
+  const got = stopsOf(e);
+  e.setStopTicks([600]); // inside round 1's freeze (512 … 700)
+  e.seekTick(400);
+  playUntilStopped(e);
+  assert.deepEqual(got, [640], 'the stop lands on the frame 600 rests on');
+  playUntilStopped(e);
+  assert.deepEqual(got, [640], 'the rest of the window is skipped, nothing else stops');
+  assert.equal(e.state.playing, false, 'the replay runs to the end');
+});
+
+test('stops: a loop stops on each pass; its start and end ticks stop once per pass; a note outside the loop never stops', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([512, 640, 1024, 1500]);
+  e.seekTick(448); // before the loop is armed: a seek outside it would cancel it
+  e.setLoop(F(512), F(1024));
+  e.setLoopEnabled(true);
+  for (let i = 0; i < 200 && got.length < 6; i++) playUntilStopped(e, { pumps: 1 });
+  assert.deepEqual(got, [512, 640, 1024, 512, 640, 1024], 'two full passes, one stop each');
+  assert.equal(e.state.loopEnabled, true, 'the loop is still armed');
+});
+
+test('stops: a note resting on the loop start from between two frames stops on every pass', () => {
+  const e = fresh();
+  e.seekTick(512); // inside the loop
+  e.setLoop(F(512), F(1024));
+  if (!e.state.loopEnabled) e.toggleLoop();
+  e.setStopTicks([480]); // rests on frame 512, the loop start
+  for (let pass = 0; pass < 2; pass++) {
+    playUntilStopped(e);
+    assert.equal(e.state.playing, false, `pass ${pass}: stopped`);
+    assert.equal(e.state.tick, 512, `pass ${pass}: on the loop start`);
+  }
+});
+
+test('stops: a list changed while playing takes effect on the next advance', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.seekTick(0);
+  e.play();
+  pump(250);
+  assert.deepEqual(got, []);
+  e.setStopTicks([900]);
+  playUntilStopped(e);
+  assert.deepEqual(got, [960], 'a note added mid-play stops');
+  e.setStopTicks([]);
+  e.play();
+  e.setStopTicks([1200]);
+  e.setStopTicks([]); // deleted again before the advance reaches it
+  playUntilStopped(e, { pumps: 40 });
+  assert.deepEqual(got, [960], 'a deleted note never stops');
+});
+
+test('stops: seeks, steps and clearing the list never stop', () => {
+  const e = fresh();
+  const got = stopsOf(e);
+  e.setStopTicks([640]);
+  e.seekTick(640);
+  e.seekFrame(12);
+  e.step(-3);
+  e.seekRelative(64);
+  e.seekTick(100);
+  assert.deepEqual(got, [], 'paused moves never stop');
+  assert.equal(e.state.playing, false);
+  e.setStopTicks(null);
+  e.seekTick(0);
+  playUntilStopped(e, { pumps: 30 });
+  assert.deepEqual(got, [], 'a cleared list stops nothing');
+});

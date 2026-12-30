@@ -3554,3 +3554,198 @@ button.rcut.rcut-side-hidden {
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
 }
+
+/* The notes panel (lib/components/AnnotationSidebar.svelte): a column beside the main column,
+   opened from the top bar's toggle. The top bar's toggle is the primary-tinted button when the
+   panel is open. A narrow window stacks the panel under the main column, at most 40% of the view. */
+.rp-notes-toggle {
+  flex: none;
+}
+
+.replay-notes {
+  flex: 0 0 300px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
+}
+
+.notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notes-head h2 {
+  margin: 0;
+  font-size: 1em;
+}
+
+.notes-sign {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notes-nick,
+.notes-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notes-nick label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notes-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.notes-editor textarea {
+  width: 100%;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.notes-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notes-editor-foot .over {
+  color: var(--danger, #d64545);
+}
+
+.notes-moment {
+  margin: 0;
+}
+
+.notes-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+}
+
+.note-item.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.note-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.note-moment {
+  font-size: 0.9em;
+  color: var(--muted, inherit);
+}
+
+.note-preview,
+.note-full {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.note-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-marks {
+  font-size: 0.85em;
+}
+
+.note-actions {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+/* A note on the scrubber: a diamond on the top edge, amber. Its shape keeps it apart from the
+   round bars under colour-blind mode; high-vis adds a black outline. */
+.scrub-marker.note {
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: #f2b632;
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+html[data-colorblind='on'] .scrub-marker.note {
+  width: 7px;
+  height: 7px;
+  background: #ffffff;
+  outline: 1px solid #000000;
+}
+
+html[data-highvis='on'] .scrub-marker.note {
+  outline: 1px solid #000000;
+}
+
+@media (max-width: 1000px) {
+  /* Stacked, the view scrolls as one: the main column keeps its natural height (the team cards
+     and the transport stay whole) and the panel takes its own 40% below it. */
+  .replay-view:has(> .replay-notes) {
+    overflow-y: auto;
+  }
+
+  .replay-view:has(> .replay-notes) > .replay-main {
+    flex: 0 0 auto;
+  }
+
+  .replay-notes {
+    flex: 0 0 auto;
+    height: 40vh;
+  }
+}

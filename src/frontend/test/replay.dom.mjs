@@ -345,6 +345,20 @@ export const iconURL = (name, manifest) =>
 // Wails backend or a real render loop: sidecar meta resolves, every feed
 // read is empty except the CONNECTION rows (the card-visibility rule),
 // and the engine/renderer/input are inert objects.
+// The notes calls (lib/annotations/api.js) reach the generated bindings, which this harness does not
+// load: a scripted stub with the same exports. The records are globalThis.__notesRecords.
+mkdirSync(join(dir, 'annotations'), { recursive: true });
+writeFileSync(
+  join(dir, 'annotations', 'api.js'),
+  `export const getMatchAnnotations = async () => ({ document: null, records: (globalThis.__notesRecords || []).map((r) => ({ ...r })) });
+export const saveRecord = async () => { throw new Error('nickname_required'); };
+export const deleteRecord = async () => {};
+export const deleteDocument = async () => {};
+export const getAnnotatorIdentity = async () => ({ uuid: 'u', nickname: 'Ann' });
+export const setAnnotatorNickname = async (n) => n;
+export const onAnnotationsChanged = () => () => {};
+`,
+);
 writeFileSync(
   join(dir, 'services.js'),
   fillServiceStub(`const META = {
@@ -777,6 +791,26 @@ export function createEngine(data, tickRate) {
   // stub never pumps loop(), so the freeze skip itself — a PLAYBACK rule
   // — is pinned in src/lib/engine.test.js against the real engine.
   function setRounds() {}
+  // Stops (engine.js setStopTicks / onStop): the view pushes its note ticks, and a stop is fired
+  // by globalThis.__fireStop(tick) — this stub never pumps loop(), so the stop rule itself is
+  // pinned in src/lib/engine.test.js against the real engine.
+  let stopTicks = [];
+  const stopSubs = new Set();
+  function setStopTicks(list) {
+    stopTicks = list ? list : [];
+    globalThis.__stopTicks = stopTicks.slice();
+  }
+  function onStop(fn) {
+    stopSubs.add(fn);
+    return () => stopSubs.delete(fn);
+  }
+  globalThis.__fireStop = (tick) => {
+    state.playing = false;
+    state.tick = tick;
+    state.frame = frameForTick(tick);
+    emit?.(state);
+    for (const fn of stopSubs) fn(tick);
+  };
   // skipFreeze state/setters, mirrored from the REAL engine (engine.js)
   // so the toolbar toggle's aria-pressed/warn round trip is observable.
   function setSkipFreeze(on) {
@@ -931,6 +965,8 @@ export function createEngine(data, tickRate) {
     toggleLoop,
     frameForTick,
     setRounds,
+    setStopTicks,
+    onStop,
     setSkipFreeze,
     toggleSkipFreeze,
     setFollow(s) {
@@ -1138,6 +1174,10 @@ export function createRenderer() {
     // must exist, or Replay's onScrub would throw on the very first
     // scrubber input event.
     requestDraw() {},
+    // The notes' marks (renderer.setAnnotations): recorded so the notes section can read what is drawn.
+    setAnnotations(marks) {
+      globalThis.__annMarks = marks || [];
+    },
     setCameraMode() {},
     destroy() {},
   };
@@ -1456,7 +1496,7 @@ check(
   topbar && children(topbar).length === 3 &&
     children(topbar)[0] === cluster && children(topbar)[1]?.classList.contains('rp-ribbon') &&
     children(topbar)[2] === tools &&
-    !!tools && children(tools).length === 1,
+    !!tools && children(tools).length === 2 && children(tools)[1].classList.contains('rp-notes-toggle'),
   (topbar ? children(topbar).map((el) => el.className || el.tagName).join(' | ') : 'no topbar'),
 );
 // The header `?` (help-buttons wave, 2026-11-15): the shared
@@ -1466,7 +1506,7 @@ check(
 const helpCell = topbar?.querySelector('button[aria-label="Help for this view"]');
 const helpIdx = helpCell && tools ? children(tools).indexOf(helpCell) : -1;
 check(
-  'the ? rides the top bar\'s right wing — its only cell, right of the ribbon — shared labels + question glyph',
+  'the ? rides the top bar\'s right wing — its first cell, right of the ribbon — shared labels + question glyph',
   !!helpCell && !!tools && helpIdx === 0 &&
     children(topbar).indexOf(tools) === 2 &&
     helpCell.getAttribute('title') === 'Help for this view' &&
@@ -2148,10 +2188,10 @@ check(
 // load() and written back on every click.
 const skipBtn = controls.querySelector('#rp-skip-freeze');
 check(
-  'skip-freeze toggle sits immediately LEFT of the loop control',
-  !!skipBtn && skipBtn.nextElementSibling === controls.querySelector('.rp-loop'),
+  'skip-freeze toggle sits LEFT of the pause-at-notes toggle, which sits left of the loop control',
+  !!skipBtn && skipBtn.nextElementSibling?.id === 'rp-pause-at-notes' && skipBtn.nextElementSibling.nextElementSibling === controls.querySelector('.rp-loop'),
   skipBtn
-    ? `next = ${skipBtn.nextElementSibling?.className || skipBtn.nextElementSibling?.tagName}`
+    ? `next = ${skipBtn.nextElementSibling?.id || skipBtn.nextElementSibling?.tagName}`
     : 'missing #rp-skip-freeze',
 );
 check(
@@ -5585,6 +5625,176 @@ console.log('PL. volume popovers paint above the render canvas on either side');
     /z-index:\s*3\b/.test(colTheater),
     colTheater,
   );
+}
+
+// XN. The notes panel (lib/components/AnnotationSidebar.svelte) in the replay: the toggle, the
+// remembered open flag, the scrubber markers, the resting note's marks and text, and the play that clears them.
+{
+  const { encodeMarks } = await import(pathToFileURL(join(process.cwd(), 'src/lib/annotations/marks.js')).href);
+  const CIRCLE = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000bb', kind: 'circle', layer: 'default', color: 'c1', center: [3, 4], radius: 6 }]);
+  globalThis.__notesRecords = [
+    { id: 'n-a', tick: 128, commentary: 'first note\nsecond line', marks: '[]', createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' },
+    { id: 'n-b', tick: 320, commentary: '', marks: CIRCLE, createdAt: '2026-12-30T10:01:00Z', updatedAt: '2026-12-30T10:01:00Z' },
+  ];
+  globalThis.__prefs = globalThis.__prefs || {};
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXN = document.createElement('div');
+  document.body.appendChild(targetXN);
+  const harnessXNSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessXNOut = join(dir, 'harnessXN.js');
+  svelteCompile(harnessXNSrc, 'harnessXN.svelte', harnessXNOut);
+  const modXN = await import(pathToFileURL(harnessXNOut).href);
+  resetReplayPreload();
+  const instXN = mount(modXN.default, { target: targetXN });
+  for (let i = 0; i < 8; i++) await sleep();
+  const toggleXN = () => targetXN.querySelector('.rp-notes-toggle');
+  const panelXN = () => targetXN.querySelector('.replay-notes');
+  check('XN: the toggle sits in the top bar and starts closed', !!toggleXN() && toggleXN().getAttribute('aria-expanded') === 'false' && !panelXN());
+  check('XN: the toggle is in the right wing with the help button', !!toggleXN()?.closest('.rp-tools'));
+  click(toggleXN());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: a click opens the panel beside the main column', !!panelXN() && panelXN().parentElement === targetXN.querySelector('.replay-view') && panelXN().previousElementSibling?.classList.contains('replay-main'));
+  check('XN: open is remembered as a replay pref', globalThis.__prefs['replay.notes_open'] === true, String(globalThis.__prefs['replay.notes_open']));
+  check('XN: one scrubber marker per note', targetXN.querySelectorAll('.scrub-marker.note').length === 2, String(targetXN.querySelectorAll('.scrub-marker.note').length));
+  check('XN: the rows list the notes in tick order', [...targetXN.querySelectorAll('.note-item')].map((r) => r.dataset.noteId).join() === 'n-a,n-b');
+  check('XN: nothing is drawn while the replay plays', Array.isArray(globalThis.__annMarks) && globalThis.__annMarks.length === 0);
+  // Select the note with a mark: the replay seeks to its tick and pauses (the engine stub records both).
+  const seeksXN = (globalThis.__seeks || []).length;
+  const pausesXN = globalThis.__pauses || 0;
+  targetXN.querySelector('[data-note-id="n-b"] .note-select').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: select seeks to the note tick and pauses', (globalThis.__seeks || []).slice(seeksXN).includes(320) && (globalThis.__pauses || 0) > pausesXN);
+  // The stub's seek moves the tick, not the frame: the playhead lands on the note's frame by the scrubber.
+  const scrubXN = targetXN.querySelector('.scrubber');
+  scrubXN.value = '5';
+  scrubXN.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: the paused playhead on the note shows it active with its full text', targetXN.querySelector('.note-item.active')?.dataset.noteId === 'n-b');
+  check('XN: the resting note draws its marks', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  // Play clears the marks and the active row.
+  const playXN = targetXN.querySelector('.toolbar .btn.primary');
+  click(playXN);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: play draws no marks', (globalThis.__annMarks || []).length === 0);
+  check('XN: play leaves no active row', targetXN.querySelectorAll('.note-item.active').length === 0);
+  click(toggleXN());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XN: closing hides the panel and remembers it', !panelXN() && globalThis.__prefs['replay.notes_open'] === false);
+  unmount(instXN);
+  targetXN.remove();
+  await sleep();
+}
+
+// XP. Pause at notes: the control-group toggle (on by default, remembered as the pause_at_notes
+// pref), the stop list the view pushes to the engine, a stop that shows its note (a closed panel
+// opens for it without writing notes_open), off passing notes, theater and the docked view.
+console.log('XP. pause at notes: the toggle, the stop list, a stop shows its note');
+{
+  delete globalThis.__prefs['replay.pause_at_notes'];
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXP = document.createElement('div');
+  document.body.appendChild(targetXP);
+  const harnessXPSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+    let active = $state(true);
+    globalThis.__xpSetActive = (v) => { active = v; };
+  </script>
+  <Replay id={1} {query} {active} nav={() => {}} />`;
+  const harnessXPOut = join(dir, 'harnessXP.js');
+  svelteCompile(harnessXPSrc, 'harnessXP.svelte', harnessXPOut);
+  const modXP = await import(pathToFileURL(harnessXPOut).href);
+  resetReplayPreload();
+  const instXP = mount(modXP.default, { target: targetXP });
+  for (let i = 0; i < 8; i++) await sleep();
+  const pauseXP = () => targetXP.querySelector('#rp-pause-at-notes');
+  const panelXP = () => targetXP.querySelector('.replay-notes');
+  const notesToggleXP = () => targetXP.querySelector('.rp-notes-toggle');
+  check(
+    'XP-1: the toggle sits in the control group between skip freeze and the loop control',
+    !!pauseXP() && pauseXP().previousElementSibling?.id === 'rp-skip-freeze' && pauseXP().nextElementSibling?.classList.contains('rp-loop'),
+  );
+  check(
+    'XP-2: on by default (unset pref): aria-pressed true, the on state, the on title',
+    pauseXP()?.getAttribute('aria-pressed') === 'true' &&
+      pauseXP().classList.contains('on') &&
+      pauseXP().getAttribute('title') === 'Pause at notes: on — playback stops at each note and shows it',
+    pauseXP()?.getAttribute('title'),
+  );
+  check('XP-3: the view read pause_at_notes on load', (globalThis.__prefReads || []).includes('replay.pause_at_notes'));
+  check('XP-4: the stop list is the notes ticks, ascending', JSON.stringify(globalThis.__stopTicks) === '[128,320]', JSON.stringify(globalThis.__stopTicks));
+
+  click(pauseXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check(
+    'XP-5: off: aria-pressed false, the pref written false, no stops pushed',
+    pauseXP().getAttribute('aria-pressed') === 'false' &&
+      !pauseXP().classList.contains('on') &&
+      globalThis.__prefs['replay.pause_at_notes'] === false &&
+      JSON.stringify(globalThis.__stopTicks) === '[]',
+    `${JSON.stringify(globalThis.__stopTicks)} pref=${JSON.stringify(globalThis.__prefs['replay.pause_at_notes'])}`,
+  );
+  click(notesToggleXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  const seeksXP = (globalThis.__seeks || []).length;
+  const pausesXP = globalThis.__pauses || 0;
+  targetXP.querySelector('[data-note-id="n-b"] .note-select').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check(
+    'XP-6: off: selecting a note row still seeks to it and pauses',
+    (globalThis.__seeks || []).slice(seeksXP).includes(320) && (globalThis.__pauses || 0) > pausesXP,
+  );
+  click(notesToggleXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-7: the panel is closed again before the stop checks', !panelXP());
+
+  click(pauseXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check(
+    'XP-8: back on: the pref true and the stop list restored',
+    pauseXP().getAttribute('aria-pressed') === 'true' &&
+      globalThis.__prefs['replay.pause_at_notes'] === true &&
+      JSON.stringify(globalThis.__stopTicks) === '[128,320]',
+  );
+
+  // A stop at the second note with the panel closed: the panel opens for it, the marks draw, and
+  // notes_open is not written (the pref is removed first, so a write would show).
+  delete globalThis.__prefs['replay.notes_open'];
+  globalThis.__fireStop(320);
+  for (let i = 0; i < 6; i++) await sleep();
+  check('XP-9: a stop opens the closed panel for the note', !!panelXP());
+  check('XP-10: the stopped note is the active row and its marks are drawn', panelXP() && targetXP.querySelector('.note-item.active')?.dataset.noteId === 'n-b' && (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  check('XP-11: the stop does not write the notes_open pref', !('replay.notes_open' in globalThis.__prefs), JSON.stringify(globalThis.__prefs['replay.notes_open']));
+  click(notesToggleXP());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-12: the user closes the stop-opened panel with the toggle', !panelXP() && notesToggleXP().getAttribute('aria-expanded') === 'false');
+
+  // Theater: the panel is hidden there. The stop still pauses and draws, theater is not left, and
+  // the panel does not open once theater is left.
+  targetXP.querySelector('#rp-theater').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  globalThis.__fireStop(128);
+  for (let i = 0; i < 6; i++) await sleep();
+  check('XP-13: a stop in theater keeps theater and opens no panel', targetXP.querySelector('.replay-view')?.classList.contains('theater') && !panelXP());
+  targetXP.querySelector('.rp-theater-exit').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-14: leaving theater does not open the panel the stop skipped', !panelXP());
+
+  // Docked: the mini view never pauses at a note, so the stop list is empty there and comes back on the route.
+  globalThis.__xpSetActive(false);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-15: docked: no stop list is pushed', JSON.stringify(globalThis.__stopTicks) === '[]', JSON.stringify(globalThis.__stopTicks));
+  globalThis.__xpSetActive(true);
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XP-16: back on the route: the stop list returns', JSON.stringify(globalThis.__stopTicks) === '[128,320]', JSON.stringify(globalThis.__stopTicks));
+
+  unmount(instXP);
+  targetXP.remove();
+  await sleep();
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

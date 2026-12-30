@@ -68,10 +68,14 @@ function setup({ panThrows = false } = {}) {
       calls.zoomed.push([factor, sx, sy]);
     },
   };
+  let toggles = 0;
   const engine = {
     state: { followSlot: null, tick: 0 },
     onChange: () => () => {},
     setFollow() {},
+    toggle() {
+      toggles++;
+    },
   };
   const input = attachReplayInput({
     canvas,
@@ -85,6 +89,10 @@ function setup({ panThrows = false } = {}) {
     input,
     errors,
     calls,
+    keydown: (e) => winListeners.get('keydown')?.(e),
+    get toggles() {
+      return toggles;
+    },
     restore() {
       console.error = origError;
       delete globalThis.window;
@@ -133,6 +141,22 @@ test('pointercancel after a failure also clears the drag without throwing', () =
     t.canvas.fire('pointermove', ev(20, 20));
     assert.doesNotThrow(() => t.canvas.fire('pointercancel', ev(20, 20)));
     assert.equal(t.canvas.captured.size, 0);
+  } finally {
+    t.restore();
+  }
+});
+
+test('typing in a text field or a textarea swallows the replay keys; elsewhere Space plays', () => {
+  const t = setup();
+  try {
+    const space = (target) => ({ key: ' ', target, preventDefault() {} });
+    t.keydown(space({ tagName: 'TEXTAREA' }));
+    t.keydown(space({ tagName: 'INPUT', type: 'text' }));
+    t.keydown(space({ tagName: 'DIV', isContentEditable: true }));
+    assert.equal(t.toggles, 0, 'typing must not play or pause');
+    t.keydown(space({ tagName: 'INPUT', type: 'range' }));
+    t.keydown(space({ tagName: 'DIV' }));
+    assert.equal(t.toggles, 2, 'a slider and the page itself still take Space');
   } finally {
     t.restore();
   }

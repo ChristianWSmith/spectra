@@ -64,6 +64,11 @@ const ACTIONS = [
   'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected', 'setTileDetail', 'renderMaps', 'setHighResRadar', 'pinUtility', 'unpinUtility',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
   'deletePref',
+  // The notes (annotation records) and the annotator identity: read and written straight from the
+  // store, uncached on purpose. A save or delete from another copy of the demo emits the change event,
+  // and the next read must show it; a cached list would not. The reads are the store's own answers.
+  'getMatchAnnotations', 'saveAnnotationRecord', 'deleteAnnotationRecord', 'deleteAnnotationDocument',
+  'getAnnotatorIdentity', 'setAnnotatorNickname',
   // The Saving dialog's "Quit anyway": a deliberate direct call, not a
   // lazy route read — it exists to force a quit the drain refused.
   'quitAnyway',

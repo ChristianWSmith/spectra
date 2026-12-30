@@ -124,6 +124,9 @@
   const EXP_NOCARDS = expOn('nocards');
   const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
+  import AnnotationSidebar from '../components/AnnotationSidebar.svelte';
+  import { createNotes } from '../annotations/notesstore.svelte.js';
+  import { restingRecords, activeMarks, noteFrame, notePercent, momentText, stopTicksOf } from '../annotations/notes.js';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
   import SoundBucketControl from '../components/SoundBucketControl.svelte';
 
@@ -351,6 +354,9 @@
   // `skip_freeze` pref (a kvstore key the view owns — such keys are not in
   // prefs.go). Default OFF; load() reads the pref before startEngine.
   let uiSkipFreeze = $state(false);
+  // Pause-at-notes mirror: the toolbar toggle, persisted in the replay's
+  // `pause_at_notes` pref. Unset means ON (the pause is the default).
+  let uiPauseAtNotes = $state(true);
   // Theater mode (session-only — no pref, no route query): hides the top
   // bar and the transport so the stage fills the column; the stage's own exit button is the only
   // control left (it is never gated by any overlay gate — master or
@@ -464,6 +470,7 @@
   let input = null;
   let ro = null;
   let offChange = null;
+  let offStop = null;
   // The per-layer tile sets (radartiles.js) parallel to meta.layers, null where a layer
   // has none (no picture: the renderer's plain backdrop). Set by the pack stage;
   // the renderer and the no-picture note read it.
@@ -571,7 +578,6 @@
   // gate and stamps no category, so this derived has ONE dependency
   // (world) and its identity is stable across every filter edit — the
   // live-stats cursor keys off it, see livestats.js' reset key). The
-  // claim gate is a FEED concept (rowCategory → feedRows above); the
   // world consumers (renderer, sfx, kit evidence, decoy plan, live
   // stats) take buckets/kinds only.
   const drawNorm = $derived(world ? world.rows : []);
@@ -699,6 +705,77 @@
   let exportOpen = $state(false);
   // A failed export start (the save dialog, the export window) — dismissible in place.
   let exportError = $state('');
+  // The notes panel (lib/annotations): the match's notes, reloaded on annotations-changed; one
+  // store per mounted replay, destroyed with it. notesOpen is a replay pref (closed on first use).
+  let notesOpen = $state(false);
+  // Set when a stop at a note opened the closed panel: it shows for that stop
+  // without writing notes_open, and stays until the user toggles it closed.
+  let notesStopOpen = $state(false);
+  const notesVisible = $derived(notesOpen || notesStopOpen);
+  let notes = $state(null);
+  $effect(() => {
+    const store = createNotes(id);
+    notes = store;
+    return () => store.destroy();
+  });
+  const notesTickRate = $derived(normTickRate(meta?.tickRate));
+  // The notes the PAUSED replay rests on: none while it plays, else the notes on the current frame.
+  const restingNotes = $derived(data && notes ? restingRecords(notes.records, data.ticks, uiFrame, uiPlaying) : []);
+  // The renderer draws exactly the resting notes' marks: cleared on play or a move off the moment.
+  let marksShown = false;
+  $effect(() => {
+    const marks = restingNotes.length ? activeMarks(restingNotes) : [];
+    if (!marks.length && !marksShown) return;
+    marksShown = marks.length > 0;
+    untrack(() => renderer?.setAnnotations(marks));
+  });
+  // Scrubber markers: one per note, at the frame it rests on (the range input's own mapping).
+  const noteMarkers = $derived.by(() => {
+    if (!data || !data.frames || !notes) return [];
+    const out = [];
+    for (const r of notes.records) {
+      const f = noteFrame(data.ticks, r.tick);
+      if (f < 0) continue;
+      out.push({ id: r.id, tick: r.tick, pct: notePercent(data.frames, f), label: momentText(rounds, r.tick, notesTickRate) });
+    }
+    return out;
+  });
+  function toggleNotes() {
+    const visible = notesVisible;
+    notesStopOpen = false;
+    notesOpen = !visible;
+    setPref(REPLAY_PREF.notesOpen, notesOpen).catch(() => {});
+  }
+  // The engine's stop ticks: the notes' ticks while the toggle is on and the
+  // replay is on the route. The docked mini view never pauses at a note (the
+  // user is on another page). Pushed on every change of the list, the toggle
+  // and the dock; the engine reads the list on each advance, so an edit
+  // takes effect at once.
+  function pushStops() {
+    const list = notes?.records;
+    engine?.setStopTicks(uiPauseAtNotes && active && list ? stopTicksOf(list) : []);
+  }
+  $effect(() => {
+    void [notes?.records, uiPauseAtNotes, active]; // the reads this effect tracks
+    untrack(pushStops);
+  });
+  // A stop at a note (engine.onStop): the note's text is in the panel, so a
+  // closed panel opens for the stop. In theater the panel is hidden and the
+  // stop only pauses and draws the marks.
+  function onNoteStop() {
+    if (!notesOpen && !theater) notesStopOpen = true;
+  }
+  function togglePauseAtNotes() {
+    uiPauseAtNotes = !uiPauseAtNotes;
+    pushStops();
+    setPref(REPLAY_PREF.pauseAtNotes, uiPauseAtNotes).catch(() => {});
+  }
+  // A note's row or marker: pause, then land on its tick (the frame it rests on).
+  function seekToNote(t) {
+    if (!engine) return;
+    engine.pause();
+    engine.seekTick(t);
+  }
   // The export preference as stored (null when absent): read before the popup opens.
   let exportRemembered = $state(null);
   async function openExport() {
@@ -1752,6 +1829,7 @@
 
   onMount(() => {
     load();
+    getPref(REPLAY_PREF.notesOpen).then((v) => (notesOpen = v === true)).catch(() => {});
     // The extracted HE blast reach (game_settings): the HE circle needs it, and draws none until it is known.
     getGameSettings()
       .then((settings) => {
@@ -1849,8 +1927,7 @@
   // A same-id navigation ACTIVATES this instance instead of remounting it,
   // so a fresh entry seed arriving mid-session must apply HERE: the round
   // watch/drill links' STAMPED ?tick= (Economy's stat cards, Combat's /
-  // Utility's scoped entries — the ?roundFrom=/?roundTo=
-  // beside it is feed filter and NEVER seeks), Combat's and Utility's ▶
+  // Utility's scoped entries), Combat's and Utility's ▶
   // links (?tick= + usually ?loop=), the Rounds tab's watch-round and
   // expanded-detail links. The
   // OPPOSITE must keep holding: identical-value query churn never moves
@@ -1935,9 +2012,10 @@
     if (input) input.detach();
     if (ro) ro.disconnect();
     if (offChange) offChange();
+    if (offStop) offStop();
     if (scene) scene.destroy(); // engine, then renderer (cancels the smart settle loop)
     scene = null;
-    input = ro = offChange = engine = renderer = null;
+    input = ro = offChange = offStop = engine = renderer = null;
   }
 
   function cleanup() {
@@ -2406,6 +2484,7 @@
         () =>
           Promise.all([
             getPref(REPLAY_PREF.skipFreeze).catch(() => null),
+            getPref(REPLAY_PREF.pauseAtNotes).catch(() => null),
             getPref(REPLAY_PREF.uiLayers).catch(() => null),
             getPref('voice_volume').catch(() => null),
             getPref('guns_volume').catch(() => null),
@@ -2418,9 +2497,11 @@
             ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
           ]),
         {
-          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, dv, spPref, ...mv]) => {
+          apply: ([skipPref, pauseNotesPref, uiLayersPref, vv, gv, uv, cv, av, sv, dv, spPref, ...mv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
+            // Pause at notes: unset / unreadable → ON (only an explicit off is off).
+            uiPauseAtNotes = pauseNotesPref !== false;
             // Visibility settings (ui_layers): restored before the first
             // draw — startEngine pushes uiHud + uiTrails to the renderer.
             overlayDiag('pref raw', typeof uiLayersPref, uiLayersPref);
@@ -2820,6 +2901,9 @@
     scene.setHeBlastReach(heBlastReachU);
     const started = scene.start(composeRendererInputs(rendererView(), {}));
     renderer = started.renderer;
+    renderer.setAnnotations(restingNotes.length ? activeMarks(restingNotes) : []);
+    pushStops();
+    offStop = engine.onStop(onNoteStop);
     const sessionBullets = started.bullets;
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
@@ -3025,14 +3109,10 @@
     })));
     // Entry position rides the URL — durable and deep-linkable.
     // entrySeed is the ONE resolution (nav.entrySeed → entrySeekTick):
-    // ?tick= is the only position SOURCE — the round scope
-    // (?roundFrom=/?roundTo=) is feed-filter state and NEVER seeks, so
-    // a scope-only URL resolves null here; null means the URL made NO
-    // time promise, and then the load-time default (entryDefaultTick:
-    // the first counted round's start) applies; a ?sel= landmark
-    // that resolved before the engine was up applies in between —
-    // never when a ?tick= promise exists (seekEntry's guard: the
-    // tick/loop seed owns the position). The LANDING rule is applied
+    // ?tick= is the only position SOURCE; a URL without it resolves
+    // null here, which means the URL made NO time promise, and then
+    // the load-time default (entryDefaultTick: the first counted
+    // round's start) applies. The LANDING rule is applied
     // below: both promises → the loop's start (owner ruling
     // 2026-11-18).
     // Applied once HERE per fresh load — the keep-alive's seed watcher
@@ -3743,6 +3823,18 @@
            the radar). -->
       <div class="rp-tools">
         <HelpButton section="replay" {openDocs} />
+        {#if data && !loadError}
+          <button
+            class={["btn rp-notes-toggle", { primary: notesVisible }]}
+            id="rp-notes-toggle"
+            aria-expanded={notesVisible}
+            aria-controls={notesVisible ? 'rp-notes' : undefined}
+            aria-label={notesVisible ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
+            title={notesVisible ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
+            onclick={toggleNotes}
+            ><span class="codicon codicon-comment-discussion" aria-hidden="true"></span></button
+          >
+        {/if}
       </div>
     </div>
     {/if}
@@ -3954,6 +4046,21 @@
             {#each loopMarkers as m, i (i)}
               <span class="scrub-marker loop" style="left:{m.pct}%"></span>
             {/each}
+            <!-- One marker per note: a diamond on the top edge (the round ticks are bars there, the
+                 loop bounds are bars on the bottom edge). Out of the tab order: the panel's rows
+                 are the keyboard way to a note. -->
+            {#each noteMarkers as m (m.id)}
+              <button
+                class="scrub-marker note"
+                type="button"
+                tabindex="-1"
+                title={m.label}
+                aria-label={m.label}
+                data-note={m.id}
+                style="left:{m.pct}%"
+                onclick={() => seekToNote(m.tick)}
+              ></button>
+            {/each}
           </div>
           <span class="mono replay-readout" title={S.fill(S.replay.readoutTitle, { frame: uiFrame + 1, frames, tick: uiTick })}
             >{scrubTime}</span
@@ -4066,6 +4173,19 @@
             title={S.replay.skipFreezeTitle}
             onclick={toggleSkipFreeze}
             ><span class="codicon codicon-skip" aria-hidden="true"></span></button
+          >
+
+          <!-- Pause at notes: playback forward stops on each note's moment and
+               shows it (the same toggle-button pattern as skip freeze, ON by
+               default). The engine owns the stop; the view supplies the notes. -->
+          <button
+            class={["btn", { on: uiPauseAtNotes }]}
+            id="rp-pause-at-notes"
+            aria-pressed={uiPauseAtNotes}
+            aria-label={S.replay.pauseAtNotesAria}
+            title={uiPauseAtNotes ? S.replay.pauseAtNotesOnTitle : S.replay.pauseAtNotesOffTitle}
+            onclick={togglePauseAtNotes}
+            ><span class="codicon codicon-comment" aria-hidden="true"></span></button
           >
 
           <!-- Loop (spec 12): the from/to TIME inputs + the toggle grouped
@@ -4532,6 +4652,20 @@
       </div>
     {/if}
   </div>
+  {#if notesVisible && !theater && active && data && notes}
+    <AnnotationSidebar
+      matchId={id}
+      {notes}
+      rounds={rounds}
+      tickRate={notesTickRate}
+      ticks={data.ticks}
+      frame={uiFrame}
+      resting={restingNotes}
+      ready={!!data}
+      onSeek={seekToNote}
+      onPause={() => engine?.pause()}
+    />
+  {/if}
 </div>
 
 <ExportVideoDialog

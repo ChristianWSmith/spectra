@@ -7,6 +7,7 @@
 import { Events, System } from '@wailsio/runtime';
 import * as S from './strings/index.js';
 import {
+  AnnotationService,
   AppService,
   MetricsService,
   QueryService,
@@ -2191,3 +2192,15 @@ export function notifySpatialPrefChanged(mode) {
 // deletePref removes a pref so every read falls back to the default — a
 // default choice is stored as its ABSENCE (UI scale medium, e.g.).
 export function deletePref(key) { return KVStoreService.Delete(key); }
+
+// --- Notes (the replay's annotation records; lib/annotations/api.js) ----------
+// The record calls go through here like every backend call. Refusals reach the caller as the
+// binding's error text (lib/annotations/records.js reads the code).
+export function getMatchAnnotations(matchId) { return AnnotationService.GetMatchAnnotations(matchId); }
+export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON) {
+  return AnnotationService.SaveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON);
+}
+export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
+export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }
+export function getAnnotatorIdentity() { return AppService.GetAnnotatorIdentity(); }
+export function setAnnotatorNickname(name) { return AppService.SetAnnotatorNickname(name); }
