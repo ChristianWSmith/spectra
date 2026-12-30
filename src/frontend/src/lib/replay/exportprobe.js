@@ -34,8 +34,7 @@ const MAX_SECS = 600;
 
 // parseExportProbe(raw) → { ok, probe, error }. raw is the decoded JSON value.
 // Refuses: a non-object, a missing or non-digit matchId, a missing dest, a
-// relative dest or one not ending .mp4, unknown keys (including the retired
-// knobs key), a bad tick/secs value. Never throws.
+// relative dest or one not ending .mp4, unknown keys, a bad tick/secs value. Never throws.
 export function parseExportProbe(raw) {
   const fail = (error) => ({ ok: false, probe: null, error });
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('probe: not a JSON object');

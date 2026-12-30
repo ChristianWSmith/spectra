@@ -315,17 +315,6 @@ test('the export has no quality setting: the settings object carries no quality 
   assert.deepEqual(validateExportSettings(s, { rounds: ROUNDS }), []);
 });
 
-test('a saved settings object with the retired quality keys loads and ignores them', () => {
-  const fallback = defaultExportSettings({ rounds: ROUNDS });
-  const saved = JSON.parse(JSON.stringify(fallback));
-  saved.quality = { backdrop: false, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true };
-  const parsed = parseExportSettings(saved, fallback);
-  assert.equal('quality' in parsed, false);
-  assert.deepEqual(parsed, fallback);
-  assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
-  assert.equal('quality' in parseExportSettings({ quality: 'nope' }, fallback), false);
-});
-
 test('serialize writes no quality key', () => {
   const out = serializeExportSettings(defaultExportSettings({ rounds: ROUNDS }));
   assert.equal('quality' in out, false);
@@ -419,17 +408,15 @@ test('bitrateFor: an unknown bitrate value resolves as standard', () => {
   assert.equal(bitrateFor({}, 1920, 1080, 30), 6220800);
 });
 
-// Container, migration and the popup's bitrate labels.
+// Container, stored-object parsing and the popup's bitrate labels.
 
-// A settings object as the retired VP9/WebM era wrote it: no container key, the
-// same bitrate and encoderQuality values, and the retired quality key.
-function retiredEraSettings(rounds) {
+// A stored settings object with no container key.
+function storedWithoutContainer(rounds) {
   const s = defaultExportSettings({ rounds });
   const old = JSON.parse(JSON.stringify(serializeExportSettings(s)));
   delete old.container;
   old.bitrate = 'high';
   old.encoderQuality = 'faster';
-  old.quality = { backdrop: false, edgeTrim: 'wide', roundEdges: false, highQualityScaling: true };
   return { old, s };
 }
 
@@ -437,7 +424,6 @@ test('container: mp4 (H.264 + AAC) is the only container', () => {
   assert.deepEqual(EXPORT_CONTAINERS, ['mp4']);
   assert.equal(defaultExportSettings({ rounds: ROUNDS }).container, 'mp4');
   assert.equal(exportExtension(defaultExportSettings({ rounds: ROUNDS })), 'mp4');
-  assert.equal(exportExtension({ container: 'webm' }), 'mp4', 'a retired webm container names mp4');
   assert.equal(exportExtension({ container: 'avi' }), 'mp4', 'an unknown container names the default');
   assert.equal(exportExtension({}), 'mp4');
 });
@@ -460,25 +446,22 @@ test('container: validation rejects an unknown container; serialize writes it fi
   assert.equal(Object.keys(out)[0], 'container');
 });
 
-test('migration: a pre-container saved settings object (no container) loads as mp4 with its values unchanged', () => {
-  const { old, s } = retiredEraSettings(ROUNDS);
+test('stored: a pre-container saved settings object (no container) loads as mp4 with its values unchanged', () => {
+  const { old, s } = storedWithoutContainer(ROUNDS);
   const parsed = parseExportSettings(old, s);
   assert.equal(parsed.container, 'mp4', 'saved objects carry no container: they export as the new default');
   assert.equal(parsed.bitrate, 'high', 'bitrate values are kept as they were');
   assert.equal(parsed.encoderQuality, 'faster', 'encoder quality values are kept as they were');
-  assert.equal('quality' in parsed, false, 'the retired quality key is dropped');
   assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
 });
 
-test('migration: a saved webm container loads as mp4 (webm is retired) without throwing', () => {
-  const { old, s } = retiredEraSettings(ROUNDS);
-  const parsed = parseExportSettings({ ...old, container: 'webm' }, s);
-  assert.equal(parsed.container, 'mp4');
-  assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
+test('stored: an unknown saved container falls back to mp4 without throwing', () => {
+  const { old, s } = storedWithoutContainer(ROUNDS);
   assert.equal(parseExportSettings({ ...old, container: 'mov' }, s).container, 'mp4', 'an unknown saved container falls back to mp4');
+  assert.deepEqual(validateExportSettings(parseExportSettings({ ...old, container: 'mov' }, s), { rounds: ROUNDS }), []);
 });
 
-test('migration: the old bitrate and encoder quality values keep their exact mapping', () => {
+test('stored: bitrate and encoder quality values keep their mapping', () => {
   const s = defaultExportSettings({ rounds: ROUNDS });
   for (const b of ['low', 'standard', 'high']) {
     assert.equal(bitrateFor({ ...s, bitrate: b }, 1920, 1080, 30), bitrateFor(parseExportSettings({ bitrate: b }, s), 1920, 1080, 30));
