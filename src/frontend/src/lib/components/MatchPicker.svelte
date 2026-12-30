@@ -147,7 +147,7 @@
   </button>
 
   <Popover open={open} anchor={root} onClose={closeOnEscape} onOutside={closeOnOutside}>
-    <div class="mp-pop" class:up={above}>
+    <div class={["mp-pop", { up: above }]}>
       <input
         class="input mp-search"
         type="search"
@@ -167,9 +167,7 @@
           {#each shown as m, i (m.id)}
             <button
               type="button"
-              class="mp-opt"
-              class:active={i === activeIdx}
-              class:current={m.id === value}
+              class={["mp-opt", { active: i === activeIdx, current: m.id === value }]}
               id={'mp-opt-' + m.id}
               role="option"
               aria-selected={m.id === value}

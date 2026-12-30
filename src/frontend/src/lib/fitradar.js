@@ -1,4 +1,4 @@
-// fitRadar: a Svelte action that sizes the heatmap radar to the room left in the scroll area.
+// fitRadar: a Svelte attachment ({@attach fitRadar}) that sizes the heatmap radar to the room left in the scroll area.
 // It sets --radar-h (px) on the element it is used on: the radar's height cap. The radar's
 // width cap is --radar-h times its aspect (style-m3a.css .heat-canvas-wrap), so the radar keeps
 // its aspect and is limited by whichever of width and height is smaller.
@@ -126,11 +126,10 @@ export function fitRadar(node) {
     }
   }
   window.addEventListener('resize', schedule);
-  return {
-    destroy() {
-      ro?.disconnect();
-      window.removeEventListener('resize', schedule);
-      if (frame) cancelAnimationFrame(frame);
-    },
+  // An attachment's cleanup: runs when the node leaves the DOM.
+  return () => {
+    ro?.disconnect();
+    window.removeEventListener('resize', schedule);
+    if (frame) cancelAnimationFrame(frame);
   };
 }

@@ -94,8 +94,7 @@
 </script>
 
 <tr
-  class="util-nade"
-  class:util-nade-open={!!onopen}
+  class={["util-nade", { "util-nade-open": !!onopen }]}
   role={onopen ? 'button' : undefined}
   tabindex={onopen ? 0 : undefined}
   aria-haspopup={onopen ? 'dialog' : undefined}
@@ -177,8 +176,7 @@
       {/if}
       {#if pinnable && showPin}
         <button
-          class="btn small ghost util-pin"
-          class:pinned
+          class={["btn small ghost util-pin", { pinned }]}
           title={effTick == null ? S.utility.pinUnpaired : pinned ? S.utility.unpinThrow : S.utility.pinThrow}
           aria-label={effTick == null ? S.utility.pinUnpaired : pinned ? S.utility.unpinThrow : S.utility.pinThrow}
           aria-pressed={pinned}

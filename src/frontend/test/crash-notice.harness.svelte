@@ -3,9 +3,10 @@
   // start-up state the test sets (crashnotice.svelte.js).
   import CrashNotice from '../src/lib/components/CrashNotice.svelte';
   import { crashNotice } from '../src/lib/crashnotice.svelte.js';
+  import { untrack } from 'svelte';
   let { show = true, jobs = [] } = $props();
-  crashNotice.show = show;
-  crashNotice.jobs = jobs;
+  crashNotice.show = untrack(() => show);
+  crashNotice.jobs = untrack(() => jobs);
 </script>
 
 <CrashNotice />

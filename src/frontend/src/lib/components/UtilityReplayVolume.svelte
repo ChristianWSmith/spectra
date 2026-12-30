@@ -59,8 +59,7 @@
   />
   <button
     type="button"
-    class="btn small"
-    class:warn={muted}
+    class={["btn small", { warn: muted }]}
     aria-pressed={muted}
     aria-label={S.replay.muteUtility}
     title={muted ? S.replay.unmuteUtility : S.replay.muteUtility}

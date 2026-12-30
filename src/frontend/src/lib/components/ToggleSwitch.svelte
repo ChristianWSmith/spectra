@@ -14,7 +14,7 @@
   }
 </script>
 
-<label class="toggle-switch" class:is-disabled={disabled} {title}>
+<label class={["toggle-switch", { "is-disabled": disabled }]} {title}>
   <input
     type="checkbox"
     role="switch"

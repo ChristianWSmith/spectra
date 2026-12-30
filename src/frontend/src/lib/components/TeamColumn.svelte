@@ -95,8 +95,7 @@
     >
     <button
       type="button"
-      class="btn small ghost tc-hide"
-      class:warn={teamHidden}
+      class={["btn small ghost tc-hide", { warn: teamHidden }]}
       aria-pressed={teamHidden}
       aria-label={S.fill(S.replay.teamHideAria, { name: teamName })}
       title={S.fill(teamHidden ? S.replay.showTeamTitle : S.replay.hideTeamTitle, { name: teamName })}
@@ -117,8 +116,7 @@
       {#snippet trigger(v)}
         <button
           type="button"
-          class="btn small ghost tc-mute"
-          class:warn={teamMuted}
+          class={["btn small ghost tc-mute", { warn: teamMuted }]}
           aria-pressed={teamMuted}
           aria-expanded={v.open}
           aria-haspopup="true"

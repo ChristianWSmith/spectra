@@ -453,7 +453,7 @@
           · {fmtDuration(match.playbackTimeS)}
           {S.match.patchLabel} {fmtPatch(match.patchVersion)}
           · <StatusChip status={match.status || 'ready'} title={match.error || ''} />
-          <span class="voice-slot" class:pending={voicePending}>
+          <span class={["voice-slot", { pending: voicePending }]}>
             {#if voice && voice.chatLocked}
               <span
                 class="chip voice-badge idle"
@@ -475,7 +475,7 @@
             bind:this={logoImg}
             src={mapLogo}
             alt={match.map}
-            class:clear={logoClear}
+            class={{ clear: logoClear }}
             style:--logo-dx="{logoDx}px"
             onload={measureLogo}
             onerror={() => (logoBroken = mapLogo)}

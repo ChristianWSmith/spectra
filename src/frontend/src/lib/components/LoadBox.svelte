@@ -86,10 +86,7 @@
 <svelte:element
   this={tag}
   bind:this={el}
-  class="load-box {cls}"
-  class:load-busy={leafBusy}
-  class:load-first={leafBusy && !hasShown}
-  class:load-shown={hasShown}
+  class={[`load-box ${cls ?? ''}`, { "load-busy": leafBusy, "load-first": leafBusy && !hasShown, "load-shown": hasShown }]}
   aria-busy={leafBusy ? 'true' : undefined}
   style:min-height={leafBusy ? hold : null}
 >

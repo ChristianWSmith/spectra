@@ -22,7 +22,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if open}
-  <div class="panel preview-overlay" role="dialog" aria-label={title} use:portal>
+  <div class="panel preview-overlay" role="dialog" aria-label={title} {@attach portal}>
     <div class="row-between">
       <h2>{title}</h2>
       <div class="toolbar">

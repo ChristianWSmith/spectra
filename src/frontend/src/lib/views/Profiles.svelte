@@ -254,7 +254,7 @@
         {#snippet tbody()}
           {#each sorted as p (p.steamId)}
             <tr
-              class:clickable={isSteam(p.steamId)}
+              class={{ clickable: isSteam(p.steamId) }}
               title={isSteam(p.steamId) ? `Open ${p.name || p.steamId}’s profile` : p.steamId}
               {...(isSteam(p.steamId) ? openRow(() => openProfile(nav, p.steamId)) : {})}
               tabindex={isSteam(p.steamId) ? 0 : undefined}

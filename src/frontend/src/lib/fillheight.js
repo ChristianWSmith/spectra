@@ -1,4 +1,4 @@
-// fillHeight: a Svelte action that makes a list panel run to the bottom of the scrolling content area,
+// fillHeight: a Svelte attachment ({@attach fillHeight}) that makes a list panel run to the bottom of the scrolling content area,
 // wherever the panel sits on the page. It measures the panel's own offset inside the content scroller
 // (the .content element; the window when there is none), so no chrome height is guessed, and it re-measures
 // on every resize of the layout: EVERY box from the panel up to the scroller is observed — the walk
@@ -65,10 +65,9 @@ export function fillHeight(node, gap = 20) {
     }
   }
   window.addEventListener('resize', measure);
-  return {
-    destroy() {
-      ro?.disconnect();
-      window.removeEventListener('resize', measure);
-    },
+  // An attachment's cleanup: runs when the node leaves the DOM.
+  return () => {
+    ro?.disconnect();
+    window.removeEventListener('resize', measure);
   };
 }

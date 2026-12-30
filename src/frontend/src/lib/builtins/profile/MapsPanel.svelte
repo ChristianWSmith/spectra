@@ -66,7 +66,7 @@
           >
             <td>{m.map || DASH}</td>
             {#each [['career_map_matches', fmtInt], ['career_map_win_pct', fmtPercent], ['career_map_adr', fmt1], ['career_map_kpr', fmt2], ['career_map_dpr', fmt2], ['career_map_apr', fmt2], ['career_map_kd', fmt2]] as [name, fmt] (name)}
-              {@const p = cellFor(name, m.map)}
+              {const p = $derived(cellFor(name, m.map))}
               <MetricTd pres={p} format={(v) => fmt(v)} />
             {/each}
           </tr>

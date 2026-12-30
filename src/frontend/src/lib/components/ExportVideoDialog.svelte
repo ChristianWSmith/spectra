@@ -353,14 +353,12 @@
           </span>
           <div class="sett-seg" role="group" aria-label={S.exportVideo.skipFreezeLabel}>
             <button
-              class="btn"
-              class:primary={settings.skipFreeze === true}
+              class={["btn", { primary: settings.skipFreeze === true }]}
               aria-pressed={settings.skipFreeze === true}
               onclick={() => (settings.skipFreeze = true)}>{S.settings.spatialOn}</button
             >
             <button
-              class="btn"
-              class:primary={settings.skipFreeze !== true}
+              class={["btn", { primary: settings.skipFreeze !== true }]}
               aria-pressed={settings.skipFreeze !== true}
               onclick={() => (settings.skipFreeze = false)}>{S.settings.spatialOff}</button
             >
@@ -438,15 +436,13 @@
         <legend>{S.exportVideo.sectionVisibility}</legend>
         <div class="sett-seg ev-seg-stack" role="group" aria-label={S.exportVideo.sectionVisibility}>
           <button
-            class="btn"
-            class:primary={hiddenTeamOf(settings) === null}
+            class={["btn", { primary: hiddenTeamOf(settings) === null }]}
             aria-pressed={hiddenTeamOf(settings) === null}
             onclick={() => (settings.visibility = setHiddenTeam(settings.visibility, null))}>{S.exportVideo.showBothTeams}</button
           >
           {#each EXPORT_TEAMS as t (t)}
             <button
-              class="btn"
-              class:primary={hiddenTeamOf(settings) === t}
+              class={["btn", { primary: hiddenTeamOf(settings) === t }]}
               aria-pressed={hiddenTeamOf(settings) === t}
               onclick={() => (settings.visibility = setHiddenTeam(settings.visibility, t))}>{S.fill(S.exportVideo.teamHideLabel, { name: teamLabel(t) })}</button
             >
@@ -465,14 +461,12 @@
           </span>
           <div class="sett-seg" role="group" aria-label={S.settings.spatialAudioLabel}>
             <button
-              class="btn"
-              class:primary={settings.spatialAudio === 'attenuated'}
+              class={["btn", { primary: settings.spatialAudio === 'attenuated' }]}
               aria-pressed={settings.spatialAudio === 'attenuated'}
               onclick={() => (settings.spatialAudio = 'attenuated')}>{S.settings.spatialOn}</button
             >
             <button
-              class="btn"
-              class:primary={settings.spatialAudio !== 'attenuated'}
+              class={["btn", { primary: settings.spatialAudio !== 'attenuated' }]}
               aria-pressed={settings.spatialAudio !== 'attenuated'}
               onclick={() => (settings.spatialAudio = 'off')}>{S.settings.spatialOff}</button
             >
@@ -497,7 +491,7 @@
       <fieldset class="ev-group">
         <legend>{S.exportVideo.sectionTeamVoice}</legend>
         {#each EXPORT_TEAMS as t (t)}
-          {@const entry = settings.voice.teams[t]}
+          {const entry = $derived(settings.voice.teams[t])}
           <SoundBucketControl
             id={`ev-team-${t}`}
             label={teamLabel(t)}
@@ -520,7 +514,7 @@
             <p class="ev-sublabel">{teamLabel(group.team)}</p>
             {#each group.players as r (r.steamId)}
               {#if settings.voice.players[r.steamId]}
-                {@const entry = settings.voice.players[r.steamId]}
+                {const entry = $derived(settings.voice.players[r.steamId])}
                 <SoundBucketControl
                   id={`ev-player-${r.steamId}`}
                   label={r.name}

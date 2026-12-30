@@ -521,7 +521,7 @@
   </header>
 
   <div class="sql-grid">
-    <aside class="panel sql-side" use:fillHeight>
+    <aside class="panel sql-side" {@attach fillHeight}>
       <div class="row-between">
         <h2>{S.sqlconsole.schemaHeading}</h2>
         <span class="chip" title={S.sqlconsole.connectionTitle}
@@ -537,7 +537,7 @@
       <LoadBox tag="div" class="sql-tables" busy={schemaState.busy && schemaState.settled} key={schemaState.key} name="view:sql-schema">
         {#if !schemaState.settled}<p class="muted sql-pending" aria-busy="true">{S.sqlconsole.pending}</p>{/if}
         {#each schema as t (t.name)}
-          <div class="sql-table" class:open={openTables[t.name]}>
+          <div class={["sql-table", { open: openTables[t.name] }]}>
             <button
               class="sql-table-head"
               title={t.note || t.name}
@@ -573,10 +573,10 @@
       </LoadBox>
     </aside>
 
-    <div class="sql-main" use:fillHeight>
+    <div class="sql-main" {@attach fillHeight}>
       <SubTabs items={rightTabs} selected={rightTab} label={S.sqlconsole.tabsAria} onselect={(id) => (rightTab = id)} />
 
-      <section class="panel sql-pane" class:editor-expanded={statementPanel.on} hidden={rightTab !== 'statement'}>
+      <section class={["panel sql-pane", { "editor-expanded": statementPanel.on }]} hidden={rightTab !== 'statement'}>
         <div class="row-between sql-pane-tools">
           <div class="toolbar">
             <button
@@ -859,9 +859,7 @@
                 onclick={() => loadHistory(h)}
               >
                 <span
-                  class="sql-dot"
-                  class:ok={h.ok}
-                  class:bad={!h.ok}
+                  class={["sql-dot", { ok: h.ok, bad: !h.ok }]}
                   title={h.ok ? S.sqlconsole.okTitle : S.sqlconsole.errorTitle}
                 ></span>
                 <span class="mono sql-hist-sql">{short(truncateSql(h.sql), 100)}</span>

@@ -1123,7 +1123,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // The toolbar literal lives in the shared control group; the card renders it as
   // <HeatControls>, inside the section, before the radar.
   const toolbarAt = heatSrc.indexOf('<HeatControls');
-    const panelAt = heatSrc.indexOf('<section use:fitRadar>');
+    const panelAt = heatSrc.indexOf('<section {@attach fitRadar}>');
   const panelEnd = heatSrc.indexOf('</section>', panelAt);
   const legendAt = heatSrc.indexOf('class="heat-legend"', panelAt);
   const radarAt = heatSrc.indexOf('<HeatmapLayer', panelAt);
@@ -1206,7 +1206,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     // The rows are the shared control group's (ctrlSrc); the card's own job in the
     // order is to render that group before its legend and radar.
     const at = (s) => ctrlSrc.indexOf(s);
-    const cardAt = heatSrc.indexOf('<section use:fitRadar>');
+    const cardAt = heatSrc.indexOf('<section {@attach fitRadar}>');
     const groupAt = heatSrc.indexOf('<HeatControls');
     const radarAt = heatSrc.indexOf('<HeatmapLayer', cardAt);
     const rowAts = [...ctrlSrc.matchAll(/class="heat-row"/g)].map((m) => m.index);
@@ -1343,7 +1343,7 @@ console.log('R. Heatmaps card: zones carry no statistic (no zoneMark), zones che
   // which takes no height, so fitRadar never re-measures when a note appears
   // or clears. Only the dismissible ErrorBanner stays in flow.
   const viewAt = normHeat.indexOf('<div class="view heat-view tab-root"');
-  const sectionAt = normHeat.indexOf('<section use:fitRadar>');
+  const sectionAt = normHeat.indexOf('<section {@attach fitRadar}>');
   const statusAll = [...normHeat.matchAll(/role="status"/g)].map((m) => m.index);
   check(
     'the transient notes are out of flow: no role="status" above the card, and every one sits inside the float cluster',

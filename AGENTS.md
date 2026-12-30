@@ -278,6 +278,21 @@ comparison, use a detached temp worktree instead —
 when done (the lead does the same; scratch work that must survive goes in a
 commit on your own branch, never a stash).
 
+## Warnings are errors
+
+A warning from a build, compiler, linter, test or tool fails that step. The gates:
+
+- Svelte: `src/frontend/svelte.config.js` `onwarn` fails the build on every compiler warning; `src/frontend/src/lib/svelte-warnings.test.js` compiles every `.svelte` under `src/` and `test/` and expects none.
+- Everything else prints through `scripts/no-warnings.mjs`, which runs a step, streams its output unchanged, and fails it on a warning line (compiler `warning:`, `(!)`, `[vite-plugin-svelte]`, `npm WARN`, `DeprecationWarning`, `WARN`). It is wired into `npm run build`, `npm test`, `npm run test:dom`, and the Makefile `build` (so `run`, `package` and `artifact` too), `bindings`, `lint`, `vet`, `deadscan`, `test`, `test-golden`, `test-auto-fast` and `test-auto`. `make dev` prints warnings and keeps running. Frontend Tests runs `npm run build` in CI. A run that covers only part of a step (the auto selector) passes `--partial`, so it never reports an exception as stale.
+- Its unit test: `node --test scripts/no-warnings.test.mjs` (from the repo root); `npm test` runs it too.
+
+Fix the cause first. An exception is the last resort, and it is written in one of two places:
+
+1. In the code, beside the cause: `// svelte-ignore <code> (<reason>)`, or the tool's own suppression comment with a one-line reason.
+2. In `scripts/no-warnings.exceptions.json`, for output that cannot be suppressed at its source: `{"step", "pattern", "reason", "removal"}`. `pattern` is a regex matched against one output line, `step` is the name the make recipe or npm script passes to the wrapper, and `removal` says what would let us delete the entry.
+
+An exception covers one warning in one place, never a category or a folder. An exception that matches nothing in a run of its step fails that run, so stale entries get removed.
+
 ## Instance isolation (XDG)
 
 All runtime state lives in three XDG dirs, resolved exactly like the app

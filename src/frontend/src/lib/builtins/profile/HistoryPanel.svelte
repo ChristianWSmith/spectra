@@ -72,9 +72,9 @@
       </thead>
       <tbody>
         {#each rows as h, i (i)}
-          {@const kd = stored(h, 'match_kd')}
-          {@const adr = stored(h, 'match_adr')}
-          {@const kast = stored(h, 'match_kast')}
+          {const kd = $derived(stored(h, 'match_kd'))}
+          {const adr = $derived(stored(h, 'match_adr'))}
+          {const kast = $derived(stored(h, 'match_kast'))}
           <tr
             class="clickable"
             tabindex="0"

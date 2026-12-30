@@ -101,9 +101,8 @@
       <SubTabs label={S.maps.tabPositioning} items={POSITIONING_SUBS} selected={sub} onselect={(id) => (subPick = id)} />
       {#each POSITIONING_SUBS as s (s.id)}
         <div
-          class="map-subpane"
+          class={["map-subpane", { "warm-hidden": s.id !== sub }]}
           data-sub={s.id}
-          class:warm-hidden={s.id !== sub}
           style:display={s.id === sub ? 'contents' : null}
         >
           {#if s.id === 'zones'}

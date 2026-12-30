@@ -507,7 +507,7 @@
 />
 
 {#snippet templateRow(t)}
-  <div class="rb-row" class:active={form.id === t.id}>
+  <div class={["rb-row", { active: form.id === t.id }]}>
     <!-- Every stored row loads into the editor: a user row edits, a
          plugin row forks, a BUILT-IN edits in place (owner ruling 44:
          its text is saved as an override, restore brings it back).
@@ -566,7 +566,7 @@
   {/if}
 
   <div class="rb-grid">
-    <section class="panel rb-list" use:fillHeight>
+    <section class="panel rb-list" {@attach fillHeight}>
       <div class="row-between">
         <h2>{S.reportbuilder.templatesHeading}</h2>
         <button class="btn small" onclick={applyNewTemplate}
@@ -585,8 +585,7 @@
         <span class="bld-filter-host" bind:this={filterAnchor}>
           <button
             type="button"
-            class="btn small bld-filter-btn"
-            class:multi-open={filterOpen}
+            class={["btn small bld-filter-btn", { "multi-open": filterOpen }]}
             bind:this={filterTrigger}
             aria-haspopup="true"
             aria-expanded={filterOpen}
@@ -663,8 +662,8 @@
       {/if}
     </section>
 
-    <div class="rb-right" use:fillHeight>
-      <section class="panel rb-editor" class:editor-expanded={editorPanel.on}>
+    <div class="rb-right" {@attach fillHeight}>
+      <section class={["panel rb-editor", { "editor-expanded": editorPanel.on }]}>
         <div class="row-between">
           <h2>{form.id ? S.reportbuilder.editTemplate : S.reportbuilder.newTemplate}</h2>
           <div class="toolbar">
@@ -804,8 +803,8 @@
     </span>
             <button class="btn" onclick={runPreview} disabled={previewDisabled}>
               <span class="swap-label">
-                <span class:swap-off={previewBusy} aria-hidden={previewBusy}><span class="codicon codicon-play" aria-hidden="true"></span> {S.reportbuilder.preview}</span>
-                <span class:swap-off={!previewBusy} aria-hidden={!previewBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.reportbuilder.running}</span>
+                <span class={{ "swap-off": previewBusy }} aria-hidden={previewBusy}><span class="codicon codicon-play" aria-hidden="true"></span> {S.reportbuilder.preview}</span>
+                <span class={{ "swap-off": !previewBusy }} aria-hidden={!previewBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.reportbuilder.running}</span>
               </span>
             </button>
             <button

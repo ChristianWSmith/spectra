@@ -128,8 +128,7 @@
   <div class="rep-tpl-grid">
     {#each offered as t (t.id)}
       <button
-        class="rep-tpl"
-        class:active={m.tplId === t.id}
+        class={["rep-tpl", { active: m.tplId === t.id }]}
         aria-pressed={m.tplId === t.id}
         onclick={() => {
           m.tplId = t.id;

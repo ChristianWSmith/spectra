@@ -800,7 +800,7 @@
   }
 </script>
 
-<div class="zr" use:fitRadar style="--heat-aspect: {heatAspect}">
+<div class="zr" {@attach fitRadar} style="--heat-aspect: {heatAspect}">
   <!-- The stylesheet's crosshair (canvas.heat-canvas) promises a click that
        yields a result. The zones radar has no bbox drag: a click on a zone
        hands the zone up (onRegion), so the crosshair shows only once a read

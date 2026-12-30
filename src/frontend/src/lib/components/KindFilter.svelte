@@ -37,8 +37,7 @@
 <span class={hostClass} bind:this={anchor}>
   <button
     type="button"
-    class="input multi-trigger"
-    class:multi-open={open}
+    class={["input multi-trigger", { "multi-open": open }]}
     bind:this={trigger}
     aria-haspopup="true"
     aria-expanded={open}

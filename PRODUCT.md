@@ -349,6 +349,16 @@ into this document:
 - **Event surfaces record what happened:** kill feed, chat, round-MVP
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.
+- **Warnings are errors (owner, 2026-12-29).** A warning from our own build,
+  compilers, linters, tests or tools is a defect: it is fixed at its cause,
+  and it fails the build or the check that prints it, so none can pile up.
+  Ignoring one is a last resort, only when it cannot be fixed on our side
+  (a false alarm, or a fault inside a dependency with no fixed release).
+  The exception then covers that one warning at that one place, never a whole
+  category or folder, and says beside it why it stays and what would let us
+  remove it. A dependency update is finished only when the warnings it
+  brings are gone too. This is about how Spectra is built; notices the app
+  shows its user are not covered.
 - **No free-floating data files (owner, 2026-12-09).** Data the app
   extracts or derives lives in the database. Files hold only bulk data
   streams — the replay's positions, state, grenade tracks, smoke, fires,

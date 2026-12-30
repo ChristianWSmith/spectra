@@ -25,8 +25,7 @@
 
 <button
   type="button"
-  class="btn maps-tile"
-  class:maps-tile-off={pressed === false}
+  class={["btn maps-tile", { "maps-tile-off": pressed === false }]}
   aria-pressed={pressed ?? undefined}
   aria-label={showName ? undefined : title}
   {title}

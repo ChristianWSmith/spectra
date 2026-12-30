@@ -55,7 +55,7 @@
     {#each SIDES as side (side)}
       <CardPile cls="map-buy-cards" label={S.fill(S.maps.buyCardsLabel, { side: sideName(side) })}>
         {#each BUY_CLASSES as cls (cls)}
-          {@const row = rowOf(BUY, `${side}:${cls}`)}
+          {const row = $derived(rowOf(BUY, `${side}:${cls}`))}
           <StatCard label={S.fill(S.maps.buyCardLabel, { side: sideName(side), cls: CLASS_LABEL[cls] })} title={titleOf(BUY) || undefined} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
             {#snippet valueSlot()}
               <RateRing pres={presOf(BUY, `${side}:${cls}`)} prefix={S.maps.colWinPct} {side} />
@@ -67,7 +67,7 @@
 
     <CardPile cls="map-role-cards" label={S.maps.overviewRoles}>
       {#each ROLES as role (role.key)}
-        {@const row = rowOf(ROLE, role.key)}
+        {const row = $derived(rowOf(ROLE, role.key))}
         <StatCard label={role.label} title={titleOf(ROLE) || undefined} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
           {#snippet valueSlot()}
             <RateRing pres={presOf(ROLE, role.key)} prefix={S.maps.colWinPct} />

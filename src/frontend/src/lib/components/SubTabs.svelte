@@ -30,8 +30,7 @@
       <button
         type="button"
         role="tab"
-        class="tab"
-        class:active={selected === it.id}
+        class={["tab", { active: selected === it.id }]}
         aria-selected={selected === it.id}
         tabindex={selected === it.id ? 0 : -1}
         disabled={it.disabled}

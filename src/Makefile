@@ -13,6 +13,9 @@ APPLYCHECK_CMD ?= go run ./cmd/applycheck
 DEADSCAN_CMD ?= go run ./cmd/deadscan
 GO_RUN_CMD ?= go run
 PROBE_PATH_PREFIX ?=
+# NOWARN: runs a step and fails it when its output holds a warning (scripts/no-warnings.mjs,
+# exceptions in scripts/no-warnings.exceptions.json). Every warning-checked recipe goes through it.
+NOWARN ?= node ../scripts/no-warnings.mjs
 
 APP := spectra
 GOPATH_BIN := $(shell go env GOPATH)/bin
@@ -48,7 +51,7 @@ deps:
 	fi
 
 build: deps
-	wails3 build $(WAILS_BUILD_ARGS)
+	$(NOWARN) build -- wails3 build $(WAILS_BUILD_ARGS)
 
 # The built binary's name: bin/spectra on Linux, bin/spectra.exe on Windows.
 ifeq ($(OS),Windows_NT)
@@ -149,7 +152,7 @@ frontend/dist:
 # status must still come back here to print the list and clean up the temp file.
 test: | frontend/dist $(WINE_DEP)
 	skips=$$(mktemp); st=0; \
-	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP) ) || st=$$?; \
+	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) $(NOWARN) --sh test -- 'go test -short -timeout 60m $(GO_TEST_EXEC) ./...$(WINE_STOP)' ) || st=$$?; \
 	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
 	unlink $$skips; exit $$st
 
@@ -187,16 +190,16 @@ GOLDEN_NAMES := TestAnalysisDoorsWithoutOccluder|TestAnalysisSidecarGolden|TestC
   TestTradeForcedOpportunitiesOnDemo|TestTradeKillsOpportunityRuleOnDemo
 test-golden: | frontend/dist $(WINE_DEP)
 	skips=$$(mktemp); st=0; \
-	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) go test -count=1 -timeout 90m $(GO_TEST_EXEC) -run '^($(GOLDEN_RE))$(DOLLAR)' $(GOLDEN_PKGS)$(WINE_STOP) ) || st=$$?; \
+	( $(if $(WRITEBACK),SPECTRA_TEST_WRITEBACK=$(WRITEBACK)) SPECTRA_GEOMETRY_SKIPS=$$skips $(GO_TEST_ENV) $(NOWARN) --sh test -- "go test -count=1 -timeout 90m $(GO_TEST_EXEC) -run '^($(GOLDEN_RE))$(DOLLAR)' $(GOLDEN_PKGS)$(WINE_STOP)" ) || st=$$?; \
 	if [ -s $$skips ]; then n=$$(wc -l < $$skips); echo "NOTE: $$n golden test(s) skipped for missing CS2 render geometry (their golden values were not checked):"; cut -f1 $$skips | sed 's/^/  /'; fi; \
 	unlink $$skips; exit $$st
 
 lint: | frontend/dist $(WINE_HOST_DEPS)
-	$(LINT_CMD) run ./...
+	$(NOWARN) lint -- $(LINT_CMD) run ./...
 	# the writeback payload rule (plan 4.4): a custom go/analysis
 	# analyzer can't load into golangci-lint's fixed govet set, so it
 	# runs through its own singlechecker driver over the same pattern.
-	$(APPLYCHECK_CMD) ./...
+	$(NOWARN) applycheck -- $(APPLYCHECK_CMD) ./...
 
 # bindings — the Wails bindings the frontend imports (gitignored; regenerated
 # by every build/dev run). `npm run build`, the last step of test-full, needs
@@ -205,15 +208,15 @@ lint: | frontend/dist $(WINE_HOST_DEPS)
 # when missing: the 1.8 s is cheaper than shipping a bundle built from stale
 # bindings after a Go service change.
 bindings: deps
-	wails3 generate bindings
+	$(NOWARN) bindings -- wails3 generate bindings
 
 # test-full — THE canonical full suite (AGENTS.md "Canonical full suite"): Go vet, lint and tests,
 # then the frontend's test:all (the node unit suite, every DOM harness, the production build).
-# Run it before a commit that touches either side, and before any push to main.
+# Reserved for the run before a push to main; commits and integrations use test-auto-fast.
 test-full: | frontend/dist bindings $(WINE_HOST_DEPS)
 	$(MAKE) vet lint test
-	$(DEADSCAN_CMD) -js frontend/src,frontend/test
-	cd frontend && node scripts/deadscan.mjs
+	$(NOWARN) deadscan -- $(DEADSCAN_CMD) -js frontend/src,frontend/test
+	$(NOWARN) deadscan-js -- sh -c "cd frontend && node scripts/deadscan.mjs"
 	cd frontend && npm test && npm run test:dom && npm run build
 
 # Automatic test selection — the three targets below select tests from the
@@ -246,24 +249,24 @@ require-auto-base:
 	fi
 
 test-auto-fast: require-auto-base | frontend/dist $(WINE_DEP)
-	$(AUTO_TEST_ENV) node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)
+	$(AUTO_TEST_ENV) $(NOWARN) --partial --sh test-auto-fast -- 'node frontend/scripts/test-select.mjs --profile fast --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)'
 
 test-auto: require-auto-base | frontend/dist $(WINE_DEP)
-	$(AUTO_TEST_ENV) node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)
+	$(AUTO_TEST_ENV) $(NOWARN) --partial --sh test-auto -- 'node frontend/scripts/test-select.mjs --profile normal --run $(if $(FORCE),--force) --base $(BASE)$(AUTO_TEST_STOP)'
 
 # deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
 # CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either
 # scanner, and test-full runs both, so a finding fails the suite. Every finding is a
 # candidate to verify by hand (see the script headers).
 deadscan: $(WINE_HOST_DEPS)
-	$(DEADSCAN_CMD) -js frontend/src,frontend/test
-	cd frontend && node scripts/deadscan.mjs
+	$(NOWARN) deadscan -- $(DEADSCAN_CMD) -js frontend/src,frontend/test
+	$(NOWARN) deadscan-js -- sh -c "cd frontend && node scripts/deadscan.mjs"
 
 fmt:
 	gofmt -w .
 
 vet: | frontend/dist
-	$(GO_TARGET_ENV) go vet ./...
+	$(GO_TARGET_ENV) $(NOWARN) vet -- go vet ./...
 
 # linux-deps installs the Wails v3 cgo build dependencies (Linux only):
 # GTK4 + WebKitGTK 6.0 — Ubuntu 24.04+/Debian 13+. Older distros that ship

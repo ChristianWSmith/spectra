@@ -11,7 +11,7 @@
 </script>
 
 {#if pres.kind === 'value'}
-  {@const text = fmtPercent(pres.value)}
+  {const text = $derived(fmtPercent(pres.value))}
   <Donut value={pres.value} label={prefix ? `${prefix}: ${text}` : text} {text} {side} />
 {:else}
   <MetricCell {pres} format={fmtPercent} />

@@ -121,7 +121,7 @@
           </tr>
           <tr>
             {#each data.players as p (p.steam)}
-              {@const cls = teamClass(p.side)}
+              {const cls = $derived(teamClass(p.side))}
               <th scope="col" class="name-cell {cls}" style:width={`${100 / data.players.length}%`}>
                 {#if isSteam(p.steam)}
                   <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
@@ -137,11 +137,9 @@
             <tr class="round-grid-row">
               <th scope="row" class="num round-col">{round}</th>
               {#each data.players as p (p.steam)}
-                {@const pres = dimPres(data.grid, p.steam, String(round))}
+                {const pres = $derived(dimPres(data.grid, p.steam, String(round)))}
                 <td
-                  class="num round-cell clickable"
-                  class:tint-a={teamClass(p.side) === 'team-a'}
-                  class:tint-b={teamClass(p.side) === 'team-b'}
+                  class={["num round-cell clickable", { "tint-a": teamClass(p.side) === 'team-a', "tint-b": teamClass(p.side) === 'team-b' }]}
                   tabindex="0"
                   title={fill(S.match.roundGridOpenRound, { round })}
                   style:--shade={sqrtShade(pres.kind === 'value' ? pres.value : 0, data.max)}

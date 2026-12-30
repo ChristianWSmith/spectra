@@ -939,8 +939,7 @@
       <div class="sett-seg" role="group" aria-label={S.settings.appearLabel}>
         {#each APPEAR_MODES as m (m)}
           <button
-            class="btn"
-            class:primary={appear === m}
+            class={["btn", { primary: appear === m }]}
             aria-pressed={appear === m}
             onclick={() => setAppear(m)}>{APPEAR_LABELS[m]}</button
           >
@@ -956,8 +955,7 @@
       <div class="sett-seg" role="group" aria-label={S.settings.themeAria}>
         {#each THEME_MODES as m (m)}
           <button
-            class="btn"
-            class:primary={theme === m}
+            class={["btn", { primary: theme === m }]}
             aria-pressed={theme === m}
             onclick={() => setTheme(m)}>{THEME_LABELS[m]}</button
           >
@@ -971,14 +969,12 @@
       </span>
       <div class="sett-seg" role="group" aria-label={S.settings.colorblindLabel}>
         <button
-          class="btn"
-          class:primary={colorblind}
+          class={["btn", { primary: colorblind }]}
           aria-pressed={colorblind}
           onclick={() => setColorblind(true)}>{S.settings.colorblindOn}</button
         >
         <button
-          class="btn"
-          class:primary={!colorblind}
+          class={["btn", { primary: !colorblind }]}
           aria-pressed={!colorblind}
           onclick={() => setColorblind(false)}>{S.settings.colorblindOff}</button
         >
@@ -991,14 +987,12 @@
       </span>
       <div class="sett-seg" role="group" aria-label={S.settings.highVisName}>
         <button
-          class="btn"
-          class:primary={highVis}
+          class={["btn", { primary: highVis }]}
           aria-pressed={highVis}
           onclick={() => setHighVis(true)}>{S.settings.highVisOn}</button
         >
         <button
-          class="btn"
-          class:primary={!highVis}
+          class={["btn", { primary: !highVis }]}
           aria-pressed={!highVis}
           onclick={() => setHighVis(false)}>{S.settings.highVisOff}</button
         >
@@ -1010,10 +1004,10 @@
         <InfoPopover name={S.settings.highResName} text={S.settings.highResHint} />
       </span>
       <div class="sett-seg" role="group" aria-label={S.settings.highResName}>
-        <button class="btn" class:primary={highRes} aria-pressed={highRes} onclick={() => setHighRes(true)}
+        <button class={["btn", { primary: highRes }]} aria-pressed={highRes} onclick={() => setHighRes(true)}
           >{S.settings.highResOn}</button
         >
-        <button class="btn" class:primary={!highRes} aria-pressed={!highRes} onclick={() => setHighRes(false)}
+        <button class={["btn", { primary: !highRes }]} aria-pressed={!highRes} onclick={() => setHighRes(false)}
           >{S.settings.highResOff}</button
         >
       </div>
@@ -1026,8 +1020,7 @@
       <div class="sett-seg" role="group" aria-label={S.settings.fontSizeAria}>
         {#each FONT_SIZES as sz (sz)}
           <button
-            class="btn"
-            class:primary={fontSize === sz}
+            class={["btn", { primary: fontSize === sz }]}
             aria-pressed={fontSize === sz}
             onclick={() => insertOverride(sz)}>{FONT_LABELS[sz]}</button
           >
@@ -1039,8 +1032,7 @@
 {#snippet muteButton(bucket)}
   <!-- The starting mute: the same button, icon and labels as the replay's Volume popover. -->
   <button
-    class="btn small"
-    class:warn={mutes[bucket]}
+    class={["btn small", { warn: mutes[bucket] }]}
     aria-pressed={mutes[bucket]}
     aria-label={MUTE_ARIA[bucket]}
     title={mutes[bucket] ? MUTE_TITLE[bucket][1] : MUTE_TITLE[bucket][0]}
@@ -1085,14 +1077,12 @@
       </span>
       <div class="sett-seg" role="group" aria-label={S.settings.spatialAudioLabel}>
         <button
-          class="btn"
-          class:primary={spatialMode === 'attenuated'}
+          class={["btn", { primary: spatialMode === 'attenuated' }]}
           aria-pressed={spatialMode === 'attenuated'}
           onclick={() => setSpatialMode('attenuated')}>{S.settings.spatialOn}</button
         >
         <button
-          class="btn"
-          class:primary={spatialMode !== 'attenuated'}
+          class={["btn", { primary: spatialMode !== 'attenuated' }]}
           aria-pressed={spatialMode !== 'attenuated'}
           onclick={() => setSpatialMode('off')}>{S.settings.spatialOff}</button
         >
@@ -1347,8 +1337,8 @@
           onclick={onFreeAllCopies}
         >
           <span class="swap-label">
-            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
-            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
+            <span class={{ "swap-off": dataBusy }} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
+            <span class={{ "swap-off": !dataBusy }} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
           </span>
         </button>
       </div>
@@ -1521,8 +1511,8 @@
         </button>
         <button class="btn primary" disabled={installBusy || !installPath.trim()} onclick={doInstall}>
           <span class="swap-label">
-            <span class:swap-off={installBusy} aria-hidden={installBusy}>{S.settings.installFromPath}</span>
-            <span class:swap-off={!installBusy} aria-hidden={!installBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.installing}</span>
+            <span class={{ "swap-off": installBusy }} aria-hidden={installBusy}>{S.settings.installFromPath}</span>
+            <span class={{ "swap-off": !installBusy }} aria-hidden={!installBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.installing}</span>
           </span>
         </button>
       </div>
@@ -1548,11 +1538,11 @@
     {:else}
       <div class="sett-plugins">
         {#each plugins as p (p.manifest.id)}
-          {@const op = pluginOp[p.manifest.id]}
-          {@const comps = (p.manifest.components || []).length}
-          {@const metrics = (p.manifest.metrics || []).length}
-          {@const tpls = (p.manifest.reportTpls || []).length}
-          <div class="plugin-row" class:plugin-disabled={!p.enabled}>
+          {const op = $derived(pluginOp[p.manifest.id])}
+          {const comps = $derived((p.manifest.components || []).length)}
+          {const metrics = $derived((p.manifest.metrics || []).length)}
+          {const tpls = $derived((p.manifest.reportTpls || []).length)}
+          <div class={["plugin-row", { "plugin-disabled": !p.enabled }]}>
             <span class="plugin-name">
               <strong>{p.manifest.name || p.manifest.id}</strong>
               <span class="mono muted"> {p.manifest.id} · v{p.manifest.version}</span>
@@ -1570,8 +1560,7 @@
               <span class="error-text" title={p.error}>{S.settings.invalid}</span>
             {:else}
               <button
-                class="btn small"
-                class:on={p.enabled}
+                class={["btn small", { on: p.enabled }]}
                 disabled={op === 'busy'}
                 aria-pressed={p.enabled}
                 onclick={() => togglePlugin(p)}

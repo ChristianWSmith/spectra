@@ -645,7 +645,7 @@
 />
 
 {#snippet row(label, active, chips, onopen, onremove)}
-  <div class="cb-row" class:active>
+  <div class={["cb-row", { active }]}>
     <button class="cb-row-main" onclick={onopen}>
       <span class="cb-row-title">{label}</span>
       {#if chips.length}
@@ -699,7 +699,7 @@
   {/if}
 
   <div class="cb-grid">
-    <section class="panel cb-list" use:fillHeight>
+    <section class="panel cb-list" {@attach fillHeight}>
       <div class="row-between">
         <h2>{S.componentbuilder.componentsHeading}</h2>
         <button class="btn small" onclick={resetEditor}
@@ -718,8 +718,7 @@
         <span class="bld-filter-host" bind:this={filterAnchor}>
           <button
             type="button"
-            class="btn small bld-filter-btn"
-            class:multi-open={filterOpen}
+            class={["btn small bld-filter-btn", { "multi-open": filterOpen }]}
             bind:this={filterTrigger}
             aria-haspopup="true"
             aria-expanded={filterOpen}
@@ -827,8 +826,8 @@
       </div>
     </section>
 
-    <div class="cb-main" use:fillHeight>
-    <section class="panel cb-editor" class:editor-expanded={editorPanel.on}>
+    <div class="cb-main" {@attach fillHeight}>
+    <section class={["panel cb-editor", { "editor-expanded": editorPanel.on }]}>
       <div class="row-between">
         <h2>{form.original || builtin ? S.componentbuilder.editComponent : S.componentbuilder.newComponent}</h2>
         <div class="toolbar">

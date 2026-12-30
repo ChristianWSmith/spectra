@@ -18,6 +18,12 @@ jobs:
         with:
           go-version-file: src/go.mod
 
+      # The lint and vet recipes run through scripts/no-warnings.mjs, which is Node.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
       # golangci-lint typechecks, and Wails' cgo packages need the
       # GTK4/WebKitGTK headers to load — same deps the build workflow
       # installs.

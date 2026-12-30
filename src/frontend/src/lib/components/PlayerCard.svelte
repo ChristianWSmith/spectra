@@ -243,12 +243,7 @@
      so the skull cannot sit inside it; as a sibling it stays at full opacity. -->
 <div class="pc-wrap">
 <div
-  class="pc-card"
-  class:pc-ct={side === 'ct'}
-  class:pc-t={side === 't'}
-  class:pc-dead={isDead}
-  class:pc-follow={follow}
-  class:pc-color={!!playerColor && !tint}
+  class={["pc-card", { "pc-ct": side === 'ct', "pc-t": side === 't', "pc-dead": isDead, "pc-follow": follow, "pc-color": !!playerColor && !tint }]}
   style:--pc-color={playerColor || null}
   style:--pc-side={tintColour}
   title={hasState ? undefined : S.common.playerCardNoStateTitle}
@@ -286,8 +281,7 @@
       {#snippet trigger(v)}
         <button
           type="button"
-          class="btn small ghost pc-mute"
-          class:warn={muted}
+          class={["btn small ghost pc-mute", { warn: muted }]}
           aria-pressed={muted}
           aria-expanded={v.open}
           aria-haspopup="true"
@@ -312,8 +306,8 @@
   </div>
 
   <div class="pc-hp-row">
-    <span class="pc-num pc-hp" class:pc-unknown={band === 'unknown'} title={hpTitle}>{hp ?? DASH}</span>
-    <span class="pc-bar" class:pc-unknown={band === 'unknown'} aria-hidden="true">
+    <span class={["pc-num pc-hp", { "pc-unknown": band === 'unknown' }]} title={hpTitle}>{hp ?? DASH}</span>
+    <span class={["pc-bar", { "pc-unknown": band === 'unknown' }]} aria-hidden="true">
       {#if pct != null}<span class="pc-bar-fill pc-fill-{band}" style="width: {pct}%"></span>{/if}
     </span>
     <!-- The armor/helmet chip rides the far RIGHT of the HP row: the bar
