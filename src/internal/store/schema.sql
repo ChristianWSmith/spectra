@@ -1399,11 +1399,10 @@ CREATE TABLE IF NOT EXISTS game_settings (
 
 -- Communications: the per-match voice presence fact.
 -- match_voice is written by SaveExtracted from the import's raw counts. status is
--- 'present' (raw voice messages were seen), 'unknown' (none seen, but encrypted
--- messages arrived without a net key) or 'absent' (neither). A match imported
--- before this table existed has NO row: readers must treat that as 'unknown',
--- never as 'absent'. voice_messages counts raw voice messages; chunks, speakers
--- and casters count the chunks the analysis sidecar holds (its voice section).
+-- 'present' (raw voice messages were seen), 'unknown' (none seen, and encrypted
+-- messages arrived without a net key, so voice may be hidden) or 'absent' (neither).
+-- voice_messages counts raw voice messages; chunks, speakers and casters count the
+-- chunks the analysis sidecar holds (its voice section).
 -- The voice facts themselves (tick, speaker, caster, section; never audio) live
 -- in the analysis sidecar, and the audio in the replay sidecar (<matchDir>/voice).
 -- The table FKs to matches(id) ON DELETE CASCADE and joins childTables, so

@@ -737,8 +737,7 @@ type DeathInventoryItem struct {
 	Reserve int    `json:"reserve"`
 }
 
-// Voice presence states (match_voice.status). A match imported before the
-// row existed has no row at all, which readers treat as VoiceUnknown.
+// Voice presence states (match_voice.status).
 const (
 	// VoicePresent: raw voice messages were seen in the demo.
 	VoicePresent = "present"

@@ -1073,8 +1073,9 @@ func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 	if err := affectedOrNotFound(res, "saving the match data"); err != nil {
 		return err
 	}
-	// The voice presence row. An extract output without provenance (a test
-	// double, a hand-built match) writes no row, which readers take as unknown.
+	// The voice presence row. Test doubles and hand-built matches carry no
+	// voice provenance (Status ""); for them no row is written, and MatchVoice
+	// reports not-found. Every real extract sets Status.
 	if em.Voice.Status != "" {
 		if _, err := tx.Exec(
 			`INSERT INTO match_voice (match_id, status, voice_messages, chunks, speakers, casters)

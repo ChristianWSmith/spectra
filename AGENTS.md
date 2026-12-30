@@ -19,6 +19,14 @@ repo root — it is the authority on what Spectra is and isn't. The
 roadmap execution plan (with per-item research reports and completion
 checkboxes) is `roadmap/PATH.md`.
 
+**Pre-release: the owner's dev instance is free to break** (owner,
+2026-12-30). Assume breaking changes to it are fine, without asking: say
+in one line what must be wiped or re-imported. DO NOT write code, checks,
+messages, tests, fixtures or comments for data written by older commits:
+no fallbacks, no migrations, no compatibility branches. Write for the
+current layout only. Corruption guards stay. The version-number side is
+under "Versioning: build the machinery" below.
+
 **Roadmap work happens only on explicit request.** Assume any ad-hoc
 request does NOT pertain to the roadmap unless the product owner says
 otherwise: do not search `roadmap/` to check whether the change maps to
@@ -656,7 +664,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   tables on the allowlist, which include `players` (the roster, bots
   included) and `match_voice` (the per-match voice presence fact: `status`
   present/absent/unknown, with the raw message and chunk counts; a match with
-  no row was imported before the table existed and is unknown, never absent),
+  no row has no voice provenance),
   and `comm_segments` (the derived talk segments: one row per continuous stretch
   of one player's voice inside one round, written by the `CommSegments`
   derivation; `chunk_count * 10 ms` is talk time, `end_tick - start_tick` is the

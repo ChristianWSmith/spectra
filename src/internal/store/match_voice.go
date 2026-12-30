@@ -9,8 +9,7 @@ import (
 )
 
 // MatchVoice returns one match's voice presence fact. A match with no
-// match_voice row (imported before the table existed) reads as
-// models.VoiceUnknown with zero counts: unknown, never absent.
+// match_voice row has no voice provenance and yields ErrNotFound.
 func (s *Store) MatchVoice(matchID int64) (models.VoiceProvenance, error) {
 	var v models.VoiceProvenance
 	err := s.queryRow(
@@ -18,7 +17,7 @@ func (s *Store) MatchVoice(matchID int64) (models.VoiceProvenance, error) {
 		matchID,
 	).Scan(&v.Status, &v.VoiceMessages, &v.Chunks, &v.Speakers, &v.Casters)
 	if errors.Is(err, sql.ErrNoRows) {
-		return models.VoiceProvenance{Status: models.VoiceUnknown}, nil
+		return models.VoiceProvenance{}, ErrNotFound
 	}
 	if err != nil {
 		return models.VoiceProvenance{}, fmt.Errorf("reading the match's voice status: %w", err)
