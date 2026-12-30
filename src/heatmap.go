@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -396,8 +397,8 @@ func sampleHeatmapCell(g HeatmapGrid, x, y float64) float64 {
 }
 
 // heatPoint is one plotted sample of the general heatmap input. Every source
-// yields these: the presence dwell, the event kinds, and any later positional
-// source (user metrics, voice segments) is an ordinary producer. The source
+// yields these: the presence dwell, the event kinds, and any later source of
+// raw positional facts is an ordinary producer. The source
 // owns the population rules (which samples exist and their weights); the
 // rasterizer owns the generic filters (round range, player list, team side,
 // z band) and the bucketing.
@@ -490,7 +491,7 @@ func rasterPoints(stream heatStream, kinds []string, f HeatmapFilter,
 		}
 	}
 	samples := make([]int, len(kinds))
-	if err := stream(false, func(batch []heatPoint) error {
+	deposit := func(batch []heatPoint) error {
 		for _, p := range batch {
 			g := rasters[p.Layer]
 			if g == nil || !p.admit(f, sideAt) {
@@ -501,8 +502,13 @@ func rasterPoints(stream heatStream, kinds []string, f HeatmapFilter,
 			}
 		}
 		return nil
-	}); err != nil {
-		return nil, err
+	}
+	// With no admitted extent point in any layer there is nothing to deposit, and
+	// the second walk may be costly (pooled presence reloads every sidecar).
+	if slices.ContainsFunc(rasters, func(g *heatmapRaster) bool { return g != nil }) {
+		if err := stream(false, deposit); err != nil {
+			return nil, err
+		}
 	}
 
 	out := make([]HeatmapGrid, len(kinds))

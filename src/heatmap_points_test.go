@@ -247,3 +247,25 @@ func TestRasterPointsEmptyStream(t *testing.T) {
 		}
 	}
 }
+
+// TestRasterPointsNoExtentSkipsDepositWalk: with nothing admitted in the extent
+// walk the deposit walk never runs (pooled presence would reload every sidecar).
+func TestRasterPointsNoExtentSkipsDepositWalk(t *testing.T) {
+	f := HeatmapFilter{RoundFrom: 5, RoundTo: -1}
+	pts := plainPoints(1, 0, 40)
+	inner := heatStreamOf(pts, pts, 2)
+	deposits := 0
+	stream := func(extent bool, visit func([]heatPoint) error) error {
+		if !extent {
+			deposits++
+		}
+		return inner(extent, visit)
+	}
+	grids, err := rasterPoints(stream, []string{"x"}, f, noSides)
+	if err != nil {
+		t.Fatalf("rasterPoints: %v", err)
+	}
+	if deposits != 0 || grids[0].Samples != 0 {
+		t.Errorf("deposit walks = %d, samples = %d, want 0 and 0", deposits, grids[0].Samples)
+	}
+}
