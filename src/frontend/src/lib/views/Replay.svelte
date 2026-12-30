@@ -1,20 +1,9 @@
 <script>
   import LoadBox from '../components/LoadBox.svelte';
   import * as S from '../strings/index.js';
-  // Replay — the tactical replay AND the app's ONE canonical raw-event
-  // browser per match: event discovery, filtering, inspection and
-  // navigation all happen here, in the side
-  // panel's landmark feed. The feed composes the backend's three
-  // source-specific reads (typed events / chat / generic events) through
-  // lib/replay/landmarks.js — there is no separate event query, no
-  // second categorization, and no competing event browser.
-  //
-  // State model: the durable event-navigation context (category set,
-  // round-range/player/weapon/distance/bbox scope, generic name, initial
-  // tick, selected landmark, origin path) lives in the ROUTE QUERY
-  // (#/replay/:id?cat=…&roundFrom=…&back=…) — deep links, refresh and
-  // back/forward preserve it by construction. Playback state (engine
-  // tick, selection after entry) is local.
+  // Replay — the tactical replay: the radar stage, transport, round ribbon and
+  // the player cards. Its entry context (tick, loop, follow, back) lives in the
+  // route query; playback state is local.
   import { onMount, tick as svelteTick, untrack } from 'svelte';
   import {
     getVoicePresence,
@@ -33,7 +22,7 @@
   import { SPEEDS } from '../replay/engine.js';
   import { createReplayScene } from '../replay/scene.js';
   import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
-  import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
+  import { REPLAY_PREF } from '../replay/prefs.js';
   import { decodeRememberedExportSettings } from '../replay/exportSettings.js';
   import { parseUiLayers, UI_LAYER_TOKENS } from '../replay/uilayers.js';
   import { startProbeReport } from '../replay/probereport.js';
@@ -52,33 +41,6 @@
     hudTeamSlots,
   } from '../replay/renderer.js';
   import { sideIndex } from '../replay/sides.js';
-  import {
-    CATEGORIES,
-    categoryById,
-    roundsByNumber,
-    parseLandmarkFilter,
-    serializeLandmarkFilter,
-    shouldRevealFeed,
-    defaultFilter,
-    scrubberMarkerClass,
-  } from '../replay/landmarks.js';
-  // THE feed runtime — lib/replay/feed.js owns the one filter → query
-  // composer (buildFeedQuery: the list read AND the marker answer share
-  // it), the source descriptors (jobs / fetch / normalize / rank /
-  // paging), the merge and the ?sel= + export shaping. This view only
-  // wires them: it holds the page state (Svelte needs $state) and the
-  // chrome around the list.
-  import {
-    buildFeedQuery,
-    feedJobs,
-    runFeedJob,
-    composeFeedRows,
-    feedDisplayRows,
-    entrySelection,
-    fetchEntryRow,
-    landmarkExportRows,
-    markerRows,
-  } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
   import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
@@ -146,21 +108,14 @@
   // reload ring's fill (the ONE reload-progress formula).
   import { presentAt, indexConnections } from '../replay/playercard.js';
   import { aliveAtFrame as aliveAtModel, firstPayloadFrames, cardListFor, CARD_GROUP_BACKDROP } from '../replay/cardmodel.js';
-  import { downloadText } from '../download.js';
-  import { toCSV } from '../csv.js';
-  import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
-  import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
+  import { fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
+  import { teamNames as neutralTeamNames } from '../teams.js';
   import { roundAtTick, roundStartTick, roundIndexLabel, scoreThrough, loopAroundSkippingFreeze } from '../rounds.js';
-  import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
+  import { entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
+  import { buildHash } from '../router.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
   import { shouldResumeOnReturn, MINI_STEPS } from '../keepalive.js';
-  import { buildHash } from '../router.js';
-  import FilterBar from '../components/FilterBar.svelte';
-  import LandmarkRow from '../components/LandmarkRow.svelte';
-  import EventFlags from '../components/EventFlags.svelte';
-  import ProfileLink from '../components/ProfileLink.svelte';
-  import PayloadTree from '../components/PayloadTree.svelte';
   import Popover from '../components/Popover.svelte';
   import RoundStrip from '../components/RoundStrip.svelte';
   import TeamColumn from '../components/TeamColumn.svelte';
@@ -169,15 +124,13 @@
   const EXP_NOCARDS = expOn('nocards');
   const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
-  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
   import SoundBucketControl from '../components/SoundBucketControl.svelte';
-import { copyText as copyClipboard } from '../clipboard.js';
 
   // active — App's keep-alive activation flag: false while this instance
   // is collapsed into the mini-player dock (the route sits on a same-id
   // match view), true on the replay route. It gates autoplay, the window
-  // input handlers, the chrome (top bar / transport / rail / cards) and
+  // input handlers, the chrome (top bar / transport / cards) and
   // the dock bar below; view-mode state (theater, speed, loop, layer
   // toggles, mutes) deliberately IGNORES it and survives the round trip.
   // App only ever mounts this component active (the alive record is
@@ -257,13 +210,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The live K/D/A/ADR contributions (replay/livestats.js statsFromStream of the
   // analysis stream; null while pending). Set beside enemyVis at both reads.
   let analysisStats = $state(null);
-
-  // The landmark rail's visibility chain is the SAME as the stage's
-  // ({#if loadError} → loading → noSidecar → data), so the collapsed
-  // toggle (first line of the main column's top bar) appears exactly
-  // when the canvas does; the EXPANDED panel stands beside the main
-  // column, full height.
-  const railVisible = $derived(!loadError && !loading && !noSidecar && !!data);
 
   // M4 voice: presence gates the voice controls; the engine mirrors live
   // in ui* state via its onStateChange callback. KEPT IN PLACE FOR THE
@@ -405,10 +351,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // `skip_freeze` pref (a kvstore key the view owns — such keys are not in
   // prefs.go). Default OFF; load() reads the pref before startEngine.
   let uiSkipFreeze = $state(false);
-  let eventsOpen = $state(false); // a fresh replay opens with the feed collapsed
-  // Theater mode (session-only, like eventsOpen — no pref, no route
-  // query): hides the top bar, the transport AND the feed aside so the
-  // stage fills the column; the stage's own exit button is the only
+  // Theater mode (session-only — no pref, no route query): hides the top
+  // bar and the transport so the stage fills the column; the stage's own exit button is the only
   // control left (it is never gated by any overlay gate — master or
   // per-element — or by the control group, so there is no softlock path
   // out).
@@ -446,17 +390,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // (score, feed, chat, stage, trails). Any row on → the plain open eye.
   // The Drops rows never count.
   const uiAllOff = $derived(!uiHud.score && !uiHud.feed && !uiHud.chat && !uiHud.ctrl && !uiTrails);
-  // ONE toggle governs every filter surface in the panel (the Filters
-  // button): the category dropdown, the game-events name picker, the
-  // FilterBar scope, the saved-preset controls and Reset all show/hide
-  // TOGETHER — none of it is piled in the open. Export is not a filter
-  // and stays in the toolbar row above the panel.
-  let filtersOpen = $state(false);
-  let exportEl = $state(null); // the export <details> — menu close target
-  // Category multi-select: the ONE dropdown in the filter panel (its
-  // trigger is the Popover anchor, like the loop control below).
-  let catsOpen = $state(false);
-  let catsAnchor = $state(null);
   // Loop popover (spec 12): the from/to inputs + the loop toggle live in
   // one Popover anchored to the loop-codicon button.
   let loopOpen = $state(false);
@@ -595,11 +528,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
     return '';
   });
 
-  // --- Landmark feed ---------------------------------------------------------
-  // The route query IS the filter state (single source of truth — the
-  // controls navigate, they never keep a second copy).
-  const filter = $derived(parseLandmarkFilter(query));
-  const filterKey = $derived(JSON.stringify(serializeLandmarkFilter(filter)));
   const backPath = $derived(query.back || '');
 
   // THE world dataset (lib/replay/world.js): the drawable-kind anchors
@@ -609,12 +537,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // lands (drawNorm/kitEv below read through it: no world → no rows, no
   // card claims a kit — tri-state `kit`: null = unknown).
   let world = $state(null);
-  // The SCRUBBER-MARKER answer: the event ids matching the CURRENT feed
-  // filter (markerRows — the typed rows, unpaged; null until the first
-  // answer lands, an empty Set when the answer is empty/unreadable).
-  // The marker derived intersects the world rows with it, so markers can
-  // only ever be a SUBSET of the list.
-  let markerKeys = $state(null);
   // The match's sound_events rows (footsteps/lands/jumps/fall damage) —
   // fetched ONCE in load(), ONLY after GetSoundEventPresence proved the
   // match has any (presence-zero matches keep this [] and their footsteps
@@ -643,157 +565,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // let like blindRows: only startEngine reads it — empty = no chat,
   // any fetch failure lands here as [] (fail-soft, never a load error).
   let chatLines = [];
-  // THE feed's raw pages — one slot per feed job (feedJobs' `key`):
-  // { job, rows, hasMore }. Fed by pullFeed (the initial load AND load
-  // more — feed.js owns the paging rule), read by composeFeedRows (the
-  // list derivation). The view holds it only because Svelte needs $state
-  // for reactivity; the SHAPE and the rules live in feed.js.
-  let feedPages = $state({});
-  let feedLoading = $state(false);
-  let feedSettled = $state(false);
-  let feedError = $state('');
-  // A failed read of the filter's weapon list (FilterBar): its own line, cleared by its ✕.
-  let filterError = $state('');
-  let gen = 0; // feed generation — drops stale async results
-  // Bumped when a live analysis rewrite drops the stream memos (the
-  // spectra:analysis-done refresh): the fetch effect below reads it, so the
-  // pages and the marker answer re-pull through the SAME path a filter change
-  // takes — one fetch site, no second pull in the view.
-  let feedRefresh = $state(0);
-
-  let feedF = null; // the filter the loaded feed belongs to (load-more)
-
-  const rbn = $derived(roundsByNumber(rounds));
-
-  // Fetch effect: re-runs only when the SERIALIZED filter changes (the
-  // query object identity changes on every route write — the string key
-  // keeps unrelated query churn, e.g. sel dropping, from refetching).
-  // THE job list (feedJobs — feed.js) is both the enabled check and the
-  // work: one gate per source, one page slot per job, one promise per
-  // job. Nothing here composes query params — runFeedJob does, through
-  // buildFeedQuery.
-  $effect(() => {
-    const key = filterKey;
-    void feedRefresh; // analysis-done epoch: read for reactivity only — a live
-    // rewrite dropped the stream memos behind these pages, so this effect IS
-    // the re-pull (the same body a filter change runs).
-    const f = parseLandmarkFilter(JSON.parse(key));
-    const my = ++gen;
-    feedF = f;
-    feedPages = {};
-    feedError = '';
-    feedSettled = false;
-    markerKeys = null; // the marker answer for THIS filter (below)
-    const jobs = feedJobs(f);
-    const reads = jobs.map((job) => pullFeed(f, job, 0, false, my));
-    // The marker answer rides the SAME composed query (see fetchMarkerKeys)
-    // — the feed and the scrubber can no longer disagree about which rows
-    // match. No event job → the list holds no event rows, so the marker
-    // set is EMPTY (never an unfiltered answer: an empty kinds list would
-    // mean "every kind" in the store's contract).
-    if (jobs.some((j) => j.source.id === 'event')) reads.push(fetchMarkerKeys(f, my));
-    else markerKeys = new Set();
-    feedLoading = reads.length > 0;
-    Promise.allSettled(reads).then(() => {
-      if (my === gen) {
-        feedLoading = false;
-        feedSettled = true;
-      }
-    });
-  });
-
-  // pullFeed — one source job's page into its slot (the initial load and
-  // load-more both go through runFeedJob, so the paging rule lives in
-  // feed.js). `append` grows the slot's rows; the generation guard drops
-  // a stale answer that lands after the filter changed.
-  function pullFeed(f, job, offset, append, my) {
-    return runFeedJob(id, f, job, offset)
-      .then((page) => probeTimed('feed.commit', () => {
-        if (my !== gen) return;
-        const prev = feedPages[job.key];
-        feedPages = {
-          ...feedPages,
-          [job.key]: {
-            job,
-            rows: append && prev ? [...prev.rows, ...page.rows] : page.rows,
-            hasMore: page.hasMore,
-          },
-        };
-      }))
-      .catch((e) => {
-        if (my === gen) feedError = errText(e);
-      });
-  }
-
-  // fetchMarkerKeys — THE scrubber-marker answer: the event ids matching
-  // the CURRENT filter, keys-only and UNPAGED (store.GetEventKeys
-  // ignores Limit/Offset — the list's page cap must never truncate the
-  // markers). It composes through buildFeedQuery — THE one filter →
-  // query composer — so the marker set IS the list's answer by
-  // construction (the Go side shares one clause builder, store.
-  // eventWhere). Recorded as a Set of event ids; the marker derived
-  // intersects the world rows with it, so a marker can only ever be a
-  // row the LIST also matches (the owner's ruling: the scrubber follows
-  // the FULL filter — cats, rounds, player, side, team, killRole, bbox,
-  // weapon, distance, headshot).
-  function fetchMarkerKeys(f, my) {
-    return markerRows(id, f)
-      .then((rows) => {
-        if (my !== gen) return;
-        // Keyed by events.seq (the world rows carry seq, not a global id). The
-        // death drops are already left out (markerRows): a drop shares its
-        // kill's seq and never draws a marker.
-        markerKeys = new Set(rows.map((r) => r.seq));
-      })
-      .catch(() => {
-        // Fail-soft: an unreadable answer is an EMPTY marker set (no
-        // markers), never an unfiltered one — markers are a subset of
-        // the list by construction, and an error must not widen that.
-        if (my !== gen) return;
-        markerKeys = new Set();
-      });
-  }
-
-  // "Load more" — one pull per page slot that still has more (each
-  // source pages itself; the chat read is unpaged and never lands here).
-  function loadMore() {
-    const f = feedF;
-    if (!f) return;
-    const my = gen;
-    const jobs = new Map(feedJobs(f).map((j) => [j.key, j]));
-    for (const [key, slot] of Object.entries(feedPages)) {
-      if (!slot.hasMore) continue;
-      const job = jobs.get(key);
-      if (job) pullFeed(f, job, slot.rows.length, true, my);
-    }
-  }
-
-  const hasMore = $derived(Object.values(feedPages).some((p) => p.hasMore));
-
-  // The merged, categorized, chronological feed — ONE derivation in
-  // feed.js: each source's rows normalized under the CURRENT filter (the
-  // enabled-claim stamp) and the merge with the SOURCES' own ranks/seq
-  // keys, on top of the category opt-in rules and the round-range
-  // scoping already in the query.
-  const feedRows = $derived(
-    composeFeedRows(feedPages, {
-      cats: filter.cats,
-    }),
-  );
-
-  // The LIST's rendered rows: composed rows minus the disconnect-self-kill
-  // artifact (feed.js feedDisplayRows — THE rule, owner ruling 2026-11-18:
-  // a disconnect shows JUST its disconnect line, human or bot). The list
-  // renders listRows; the composed feedRows stay raw underneath for the
-  // CSV/JSON exports and the ?sel= deep link (records stay records).
-  const listRows = $derived(feedDisplayRows(feedRows));
-
-  // The feed count as the rail toggle prints it ("185", "185+" while a
-  // page is still loading) — the ONE spelling: the expanded header's
-  // number and the collapsed handle's title/aria-label both use it.
-  // Counts what the LIST shows (listRows), so the printed number never
-  // includes a row the list suppresses.
-  const feedCountLabel = $derived(String(listRows.length) + (hasMore ? '+' : ''));
 
   // WORLD dataset rows — world.rows alias (world.js owns the fetch AND
   // the normalization: normalizeWorld takes no filter, applies no claim
@@ -815,10 +586,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // null until the world lands: an unknown answer, never a guessed one.
   const kitEv = $derived(world ? world.kitEv : null);
 
-  // Scrubber markers — TWO passes over ONE transform (the owner's
-  // ruling: "round-start ticks always draw regardless of filter, and are
-  // the only tick marks (round-win tick removed)").
-  //
+  // Scrubber markers: the round-start ticks, drawn from the match's own round rows.
   // Pass 1 — ROUND-START TICKS, UNCONDITIONAL: every round in the loaded
   // rounds list (the round ribbon's data; rounds[].startTick IS the
   // round_start event tick — store round rows) draws its 'tall' tick
@@ -833,18 +601,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // outside the position stream draws NOTHING — a tick position is never
   // invented (same bounds rule as the event markers below).
   //
-  // Pass 2 — THE LIST'S OVERVIEW (unchanged): a marker is a world row
-  // whose id is in the marker ANSWER — the same EventFilter the list
-  // fetches with (fetchMarkerKeys → store. GetEventKeys, which shares
-  // queryEvents' clause builder), so cats, rounds, player, side, team,
-  // killRole, bbox, weapon, distance and headshot all apply here
-  // EXACTLY as they do to the list. The old client-side gates are gone
-  // on purpose: a bbox/weapon/hs arrival used to leave markers on the
-  // map while the list read "No events match", and re-implementing the
-  // SQL in JS would drift against its pins (the side/team keys are DB
-  // joins). Chat/generic rows never intersect — the world is event kinds
-  // only — so markers stay event-only. Precomputed buckets — no
-  // classification at runtime.
   const markers = $derived.by(() => {
     if (!data || !data.frames) return [];
     const t0 = data.ticks[0];
@@ -857,31 +613,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
       if (!r || !Number.isFinite(r.startTick)) continue; // never a guessed position
       if (r.startTick < t0 || r.startTick > t1) continue;
       out.push({ cls: 'tall', pct: ((r.startTick - t0) / span) * 100, round: r.number });
-    }
-    if (!drawNorm.length || !markerKeys) return out; // the event pass may still be in flight
-    // The markers read the same rows the list shows (the SQL has no
-    // such rule), so they are a SUBSET of the list rather than a parallel
-    // answer. (The renderer's WORLD layers stay unfiltered: the map
-    // always shows the full spatial context — see the drawNorm comment.)
-    for (const l of drawNorm) {
-      if (!markerKeys.has(l.seq)) continue; // THE filter answer (keyed by seq)
-      // Round rows never draw from the filtered answer: round-start
-      // ticks are owned by pass 1 (a second tick at the same position
-      // would duplicate it AND re-couple the tick to the filter), and
-      // the round-win tick is REMOVED from the scrubber entirely (the
-      // ruling). round_end keeps its category, its feed rows and its
-      // map/world presence — only the scrubber's tick rendering goes.
-      if (l.kind === 'round_start' || l.kind === 'round_end') continue;
-      // The ONE bucket → marker mapping (landmarks.scrubberMarkerClass —
-      // the contract src/lib/landmarks.test.js pins): the typed grenade
-      // buckets (smoke/fire/flash/he) count as 'det' alongside
-      // explode/detonation; drop/pickup/damage and 'land' (a grenade
-      // ACTIVATION — its explosion carries the det marker) carry no
-      // marker ('').
-      const cls = scrubberMarkerClass(l.bucket);
-      if (!cls) continue;
-      if (l.tick < t0 || l.tick > t1) continue;
-      out.push({ cls, pct: ((l.tick - t0) / span) * 100 });
     }
     return out;
   });
@@ -902,15 +633,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
     return out;
   });
 
-  // --- Selection + detail ----------------------------------------------------
-  let selected = $state(null); // normalized landmark row
-  let detail = $state(null); // EventDetail payloads (event source only)
-  let detailError = $state('');
-  let payloadRaw = $state(false);
-  let payloadQuery = $state('');
-  let copied = $state(false);
-  let entrySel = $state(''); // ?sel= from the entry URL (applied once)
-  let entrySelTick = 0; // its tick when it resolves before the engine is up
   // The DEFAULT entry tick when the URL makes no time promise (no valid
   // ?tick= — the round scope is filter state and never a promise):
   // load() resolves it once — the FIRST counted round's start (frame 0
@@ -918,13 +640,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // purpose: it decides where a replay LAUNCHES, not where an in-session
   // filter change lands (those never re-run startEngine).
   let entryDefaultTick = 0;
-  // $state: the ?sel= effect below reads these in its guard, and load()
-  // (onMount) assigns entrySel AFTER that effect's first run — as plain
-  // lets the assignment was invisible to Svelte and the effect ran its
-  // one dependency-free pass with entrySel '' (the deep link never
-  // selected). Reactive, the assignment wakes the effect exactly once
-  // and selApplied's write settles it.
-  let selApplied = $state(false);
   // The LAST-APPLIED entry seed — the ONE record both seed-application
   // paths write: startEngine's fresh-mount block (seeds it with the mount
   // resolution) and the keep-alive's seed watcher below (records every
@@ -934,154 +649,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // retrigger the effect); nothing renders from it.
   let appliedSeed = $state({ seek: null, loop: null });
 
-  // The selected chat row's channel tag for the detail pane's Kind field
-  // — the chat CHANNEL side-indicated per THE display rule: '[ALL]' for
-  // all chat, the speaker's side '[T]'/'[CT]' for team chat (teams.playerSideAt
-  // over the inputs this view has). A team row whose side can't be
-  // resolved falls back to the bare word 'TEAM' — the channel still shows,
-  // but never a guessed bracket; system rows (channel '') show nothing.
-  const selectedChatChannel = $derived.by(() => {
-    if (!selected || selected.source !== 'chat') return '';
-    const tag = chatTag(selected.channel || '', playerSideAt(players, roundSides, selected.round, selected.steamId, selected.who));
-    if (tag) return tag;
-    return selected.channel === 'team' ? 'TEAM' : '';
-  });
-
-  async function select(row) {
-    detailError = '';
-    copied = false;
-    payloadRaw = false;
-    payloadQuery = '';
-    selected = row;
-    detail = null;
-    if (row.source === 'event') {
-      try {
-        const details = await loadDetailsStream(id);
-        if (!details) throw new Error('replay details unavailable');
-        detail = { ...row, ...detailOf(details, row.seq) };
-      } catch (e) {
-        detailError = errText(e);
-      }
-    }
-  }
-
-  function closeDetail() {
-    selected = null;
-    detail = null;
-    detailError = '';
-  }
-
-  // Entry selection: a deep link's ?sel= opens the landmark (typed
-  // events resolve by id even beyond the loaded pages) and — only when
-  // the URL makes NO ?tick= promise (seekEntry's guard: the tick/loop
-  // seed owns the position, landing at the LOOP's start when ?loop=
-  // accompanies the tick) — seeks the replay to its tick. Selection
-  // during the session never seeks (the user's playback context is
-  // preserved); ▶ is the explicit seek action. The RESOLUTION
-  // is feed-shape (feed.entrySelection: the row already in the list, or
-  // the event id to fetch — feed.fetchEntryRow); this effect is the
-  // CHROME half that applies it (selection state + the seek).
-  $effect(() => {
-    if (!entrySel || selApplied) return;
-    feedRows;
-    const pick = entrySelection(entrySel, feedRows);
-    if (pick && pick.row) {
-      selApplied = true;
-      select(pick.row);
-      seekEntry(pick.row.tick);
-      return;
-    }
-    if (!feedSettled) return;
-    selApplied = true;
-    if (pick && pick.seq) {
-      // The enabled-claim stamp takes the category set CURRENT at
-      // resolution (a one-shot: this effect never re-runs for it).
-      fetchEntryRow(id, pick.seq, filter.cats)
-        .then((hit) => {
-          if (!hit) return;
-          selected = hit.row;
-          detail = hit.detail;
-          seekEntry(hit.detail.tick);
-        })
-        .catch(() => {});
-    }
-  });
-
-  // seekEntry applies the entry ?sel= seek now when the engine is up,
-  // else remembers it for startEngine: the feed routinely settles BEFORE
-  // the position data loads, and an unguarded `engine?.seekTick` would
-  // silently no-op there — leaving the replay on the first frame instead
-  // of the linked landmark.
-  // THE GUARD (owner ruling 2026-11-18): when the URL carries a ?tick=
-  // promise, the tick/loop seed OWNS the position — startEngine (or the
-  // keep-alive's seed watcher) has already landed it (at the LOOP's
-  // start when ?loop= accompanies the tick), and a ?sel= re-seek to the
-  // landmark would jump PAST that landing — in-range of the armed loop,
-  // so it would not even cancel it, silently violating the loop-start
-  // rule. A pure ?sel= deep link (no ?tick=) keeps seeking its landmark
-  // exactly as before: the guard reads entrySeed — THE same resolution
-  // source both appliers use — never a second interpretation.
-  function seekEntry(tick) {
-    if (entrySeed(query, rounds).seek != null) return;
-    if (engine) engine.seekTick(tick);
-    else entrySelTick = tick;
-  }
-
-  async function copyText(text) {
-    try {
-      await copyClipboard(text);
-      copied = true;
-      setTimeout(() => (copied = false), 1500);
-    } catch (e) {
-      detailError = errText(e);
-    }
-  }
-
-  function copyDetail() {
-    if (!detail) return;
-    copyText((detail.detailJson || '') + (detail.rawJson ? '\n' + detail.rawJson : ''));
-  }
-
-  function copyPayload() {
-    if (selected) copyText(selected.payloadJson || '');
-  }
-
-  // --- Navigation (URL-backed) ----------------------------------------------
-  // Every filter change navigates: serialize + preserve the entry
-  // context (tick/loop/back/follow) + write the hash. sel is entry-only — it is not
-  // re-pinned on later filter changes (selection stays local).
-  // keepFollow=false drops the follow param (releaseFollow — the followed
-  // card's click; the control-group indicator carries no dismiss control
-  // anymore), so a preserved entry context cannot
-  // re-arm it.
-  // keepLoop=false drops the loop param instead (the range-edit rule —
-  // see onLoopTime): after the user edits a bound the URL must mirror
-  // the ENGINE's loop, never resurrect the pre-edit entry range.
-  function navigateFilter(next, { keepFollow = true, keepLoop = true } = {}) {
-    const q = serializeLandmarkFilter(next);
-    if (query.tick) q.tick = query.tick;
-    if (keepLoop && query.loop) q.loop = query.loop;
-    if (query.back) q.back = query.back;
-    if (keepFollow && query.follow) q.follow = query.follow;
+  // navigateQuery — the route rewrite that drops the named entry params (?follow=
+  // on a dismissed follow, ?loop= once the user edits a bound) and keeps every other
+  // param, so the URL keeps mirroring the engine's state.
+  function navigateQuery(drop) {
+    const q = { ...query };
+    for (const k of drop) delete q[k];
     const target = buildHash(`/replay/${id}`, q);
     if (location.hash !== '#' + target) nav(target);
-  }
-
-  function toggleCat(catId) {
-    const cats = filter.cats.includes(catId)
-      ? filter.cats.filter((c) => c !== catId)
-      : [...filter.cats, catId];
-    navigateFilter({ ...filter, cats });
-  }
-
-  function resetFilters() {
-    navigateFilter(defaultFilter());
-  }
-
-  // FilterBar commits its own (typed/scope) subset — cats ride along
-  // untouched (Q3a: the gname picker is gone).
-  function onBarFilter(next) {
-    navigateFilter({ ...filter, ...next });
   }
 
   // goBack — the ?back= origin exit: Minimize's WHOLE behavior (collapse
@@ -1117,145 +692,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
     onClose?.(e);
   }
 
-  // --- Export (native save dialog — lib/save.js) -----------------------------
-  // Cancel is a silent no-op by contract (save.js resolves ""); genuine
-  // failures (the dialog itself, the backend write) surface in the feed's
-  // own error line (feedError) — the export's status area, dismissible in
-  // place — never only in the console.
-  async function download(filename, mime, text) {
-    try {
-      await downloadText(filename, mime, text);
-    } catch (e) {
-      feedError = 'Export failed: ' + errText(e);
-    }
-  }
-
-  // The single export button's menu (CSV/JSON) closes itself after a
-  // pick — canonical path either way: csv.js toCSV → download.js
-  // downloadText → save.js native dialog.
-  function closeExport() {
-    if (exportEl) exportEl.open = false;
-  }
-
-  // The export is the FEED's rows only (Q3a: no chat can reach it — the
-  // chat line is composed by the row's own renderer, not here).
-  function exportCSV() {
-    closeExport();
-    return download(
-      `match-${id}-events.csv`,
-      'text/csv;charset=utf-8',
-      toCSV(landmarkExportRows(feedRows)),
-    );
-  }
-
-  function exportJSON() {
-    closeExport();
-    return download(
-      `match-${id}-events.json`,
-      'application/json',
-      JSON.stringify(feedRows, null, 2),
-    );
-  }
-
-  // Feed reveal on FILTER ARRIVAL (the product-owner rule): entering the
-  // replay with a non-default landmark filter must open the landmark feed
-  // rail so the drill's effect is visible. THE decision is the pure helper
-  // landmarks.shouldRevealFeed (non-default AND different from the filter
-  // this instance already had) — this block is only its WIRING, placed
-  // where Replay learns its query:
-  //   - MOUNT: the effect's first run (App mounts the instance active);
-  //   - KEEP-ALIVE ACTIVATION: App's `active` prop flipping false→true —
-  //     the collapsed dock expanding, which is how the Heatmaps region
-  //     drill reaches a live instance.
-  // The effect tracks BOTH subscriptions (`active` + the filter) and
-  // tells arrival from in-session churn with the plain `revealActive`
-  // flag: only an arrival run DECIDES; a query edit that keeps `active`
-  // true (the Filters bar, navigateFilter) just re-baselines the recorded
-  // filter — so in-session edits never force the rail open, and a rail the
-  // user deliberately closed stays closed for an unchanged filter. While
-  // inactive the record is frozen (the arrival compares against what the
-  // instance last showed), which is exactly why the dock expand —
-  // expandReplayHash re-arrives with the instance's OWN captured filter,
-  // same filter — never forces it open. Entry context that is not a
-  // filter (?tick=/?loop=/?sel=/?back=/?follow=) never reaches the
-  // helper: `filter` is the parsed LANDMARK FILTER alone, so watch links
-  // arrive silently.
-  let revealFilter = null; // the filter this instance last had while active
-  let revealActive = false; // was `active` true on the previous run?
-
-  $effect(() => {
-    const isActive = active; // subscription: keep-alive activation
-    const f = filter; // subscription: the arriving query
-    if (!isActive) {
-      revealActive = false;
-      return;
-    }
-    const arriving = !revealActive;
-    revealActive = true;
-    if (arriving && shouldRevealFeed(revealFilter, f)) {
-      // Feed AND filter panel open together (both live inside the expanded
-      // rail) — a scoped arrival shows the scope it arrived with: the
-      // former entry rule ("a scoped deep link opens the filter panel")
-      // now gated by the new reveal condition.
-      filtersOpen = true;
-      eventsOpen = true;
-    }
-    revealFilter = f; // re-baseline on EVERY active run (edits included)
-  });
-
-  // --- Saved filter presets (Replay-owned prefs, lib/replay/prefs.js) ----------
-  let saved = $state([]);
-  let savedSel = $state('');
-  let savedError = $state('');
-
-  async function refreshSaved() {
-    try {
-      saved = await replaySavedFilters.list();
-      if (savedSel && !saved.some((s) => String(s.id) === savedSel)) savedSel = '';
-    } catch (e) {
-      savedError = errText(e);
-    }
-  }
-
-  $effect(() => {
-    refreshSaved();
-  });
-
-  function applySaved() {
-    const s = saved.find((x) => String(x.id) === savedSel);
-    if (!s) return;
-    try {
-      const parsed = JSON.parse(s.filterJson || '{}');
-      savedError = '';
-      navigateFilter(parseLandmarkFilter(parsed));
-    } catch (e) {
-      savedError = 'Saved filter is not valid JSON: ' + errText(e);
-    }
-  }
-
-  async function saveCurrent() {
-    const name = prompt('Save current filter as:');
-    if (!name) return;
-    try {
-      const row = await replaySavedFilters.save(name, JSON.stringify(serializeLandmarkFilter(filter)));
-      await refreshSaved();
-      if (row) savedSel = String(row.id);
-      savedError = '';
-    } catch (e) {
-      savedError = errText(e);
-    }
-  }
-
-  // The one confirmation modal (ConfirmDialog.svelte) gates the removal of
-  // a saved filter preset — a preset is stored and cannot be restored.
-  // Cancel, Escape and a backdrop click delete nothing.
-  let confirmDlg = $state(null);
-
   // --- Export video (settings popup; see components/ExportVideoDialog.svelte) ---
   // The popup offers the match's rounds as the interval (first to last round
   // by default). Export settings are never read from the live view: the rounds
   // are the match's facts, not a view toggle.
   let exportOpen = $state(false);
+  // A failed export start (the save dialog, the export window) — dismissible in place.
+  let exportError = $state('');
   // The export preference as stored (null when absent): read before the popup opens.
   let exportRemembered = $state(null);
   async function openExport() {
@@ -1282,7 +725,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     try {
       startVideoExportJob(exportRequest(settings), { exportWindow: exportWindowIO, replayId: id, settings, analysisGate });
     } catch (e) {
-      feedError = 'Export failed: ' + errText(e);
+      exportError = 'Export failed: ' + errText(e);
     }
   }
 
@@ -1524,70 +967,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
         { jobId: req.jobId, dest: req.dest, io: exportWindowIO, gate: analysisGate },
       );
     } catch (e) {
-      feedError = 'Export failed: ' + errText(e);
+      exportError = 'Export failed: ' + errText(e);
     }
   });
-
-  async function removeSaved() {
-    const s = saved.find((x) => String(x.id) === savedSel);
-    if (!s) return;
-    const ok = await confirmDlg?.ask({
-      title: S.replay.deleteFilterConfirmTitle,
-      message: S.fill(S.replay.deleteFilterConfirmMessage, { name: s.name }),
-      confirmLabel: S.replay.deleteFilterConfirmLabel,
-    });
-    if (!ok) return;
-    try {
-      await replaySavedFilters.remove(s.id);
-      savedSel = '';
-      savedError = '';
-      await refreshSaved();
-    } catch (e) {
-      savedError = errText(e);
-    }
-  }
-
-  // armLoopAroundSeek — THE one path behind every event-card play button:
-  // the feed row's ▶, the detail pane's "Watch this event" and "Hear around
-  // the event". Seek to the START of the loop-length window around the
-  // event (owner ruling 2026-11-18: a button that establishes a loop starts
-  // at the loop's start, not at the event itself — the window still wraps
-  // the event), START PLAYBACK (owner ruling: once the loop is armed, PLAY
-  // — the old C19 "seek then pause" no longer holds for these buttons, and
-  // it now agrees with every external watch link: startEngine autoplays a
-  // fresh entry with its loop armed), then arm the loop-length window
-  // around it (armLoopAroundTick below). The landing tick comes from
-  // loopAroundTicks — the ONE derivation armLoopAroundTick uses too, never
-  // a second rule.
-  //
-  // The ORDER: seek first, then arm — the same order startEngine's entry
-  // ?loop= apply uses (seek → bounds → arm). engine.seekTick's loop-exit
-  // guard (cancelLoopIfOutside) cancels an armed range the seek lands
-  // OUTSIDE of, so arming after the seek is the side that can never be
-  // undone by the very seek it follows. Landing on the fresh range's own
-  // start bound would be inclusive anyway (engine.test.js), but the order
-  // makes that moot on the first arm.
-  //
-  // This is view glue only — engine.seekTick itself stays position-only
-  // (section K's "seek never touches play/pause" pins own that), and no
-  // wasPlaying write either: the keep-alive re-records it from the engine
-  // at leave. The optional voice leg is the M4 comms-around button: the
-  // same path with the voice engine re-armed first, so the audio engine
-  // starts from the loop's start (in-panel) and its "around" claim is
-  // loop-true.
-  function armLoopAroundSeek(tick, { voice = false } = {}) {
-    engine?.seekTick(loopAroundTicks(tick).from);
-    if (voice && voiceEngine) voiceEngine.setEnabled(true).catch(() => {});
-    engine?.play();
-    armLoopAroundTick(tick);
-  }
-
-  // hearTick — "Hear around the event": the armLoopAroundSeek path with
-  // voice on (kept as its own name because the detail pane reads as a
-  // comms button, not a plain watch).
-  function hearTick(tick) {
-    armLoopAroundSeek(tick, { voice: true });
-  }
 
   // --- Round ribbon (spec 13) + HUD score/round context ---------------------
   const roundAtPlayhead = $derived(roundAtTick(rounds, uiTick));
@@ -1695,17 +1077,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   const players = $derived(meta?.players || []);
-
-  // Generic-event rows carry only a display name (`who`) — resolve it to a
-  // Steam id through the sidecar slot table (meta.players) on an EXACT
-  // name match only: a partial match could link the wrong person, so an
-  // unresolvable name renders as plain text (ProfileLink's non-steam
-  // branch). Used by the detail pane and the landmark feed's generic rows.
-  function resolveWho(name) {
-    if (!name) return '';
-    const hit = players.find((p) => p && p.name === name);
-    return hit && isSteam(hit.steamId) ? hit.steamId : '';
-  }
 
   // --- Player-card columns (spec 19–22, 26) --------------------------------
   // Grouping (a stable team identity across halftime — players never
@@ -2365,7 +1736,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   });
 
   // Release the follow camera AND drop ?follow= from the route (entry
-  // context rides the query — navigateFilter preserves it, so the
+  // context rides the query — navigateQuery keeps it, so the
   // param has to go for the dismissal to stick). The stage indicator's
   // ✕ is GONE (the owner's overlay ruling: no controls in the stage
   // indicator), so the caller here is now ONLY the release half of a
@@ -2376,7 +1747,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // through onCamMode below.
   function releaseFollow() {
     engine?.setFollow(null);
-    if (query.follow) navigateFilter(filter, { keepFollow: false });
+    if (query.follow) navigateQuery(['follow']);
   }
 
   onMount(() => {
@@ -2422,8 +1793,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // Deactivate (→ same-id match route, collapsed to the dock): pause the
   // engine AND remember whether to resume; close the transient popovers
   // (their anchors unmount with the chrome — same reset enterTheater does,
-  // plus the feed's category picker). Everything else — theater, speed,
-  // loop, layer toggles, mutes, selection, the per-element uiHud flags —
+  // plus the transient popovers). Everything else — theater, speed,
+  // loop, layer toggles, mutes, the per-element uiHud flags —
   // is view mode and SURVIVES.
   // The dock's render area is WORLD ONLY: collapse also pushes the canvas
   // overlay group off (renderer.setOverlaysVisible — the MASTER gate, so
@@ -2465,7 +1836,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         renderer?.resize();
         return;
       }
-      loopOpen = speedOpen = camOpen = followOpen = volOpen = catsOpen = uiOpen = false;
+      loopOpen = speedOpen = camOpen = followOpen = volOpen = uiOpen = false;
       // Remember the intent only: playback (and its audio) keeps running
       // while docked. engine.play() on return is a no-op when already playing.
       wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
@@ -2484,7 +1855,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // expanded-detail links. The
   // OPPOSITE must keep holding: identical-value query churn never moves
   // the playhead or the loop — filter edits that keep ?tick=/?loop=
-  // (navigateFilter re-pins them), every expandReplayHash round trip
+  // (navigateQuery re-pins them), every expandReplayHash round trip
   // (which also drops the consumed ?tick=), ?back= rewrites, and every
   // scope-only navigation (a saved-filter jump) which
   // resolves no promise at all.
@@ -2820,7 +2191,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
           // be wrong the moment it grows. The cost is one small JSON read per
           // doc for the ONE open match, only on its own completion.
           forgetEventStreams();
-          feedRefresh++; // the feed re-pulls pages + markers through its own effect
           refreshEngineRows(); // the rows the engine holds (below)
         }),
       );
@@ -2940,14 +2310,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // No voice in this match → the engine never adopts it and the
     // failure/unmount paths close it (closePrimeVoiceContext).
     if (live && !primeVoiceCtx) primeVoiceCtx = primeAudioContext();
-    entrySel = query.sel || '';
-    entrySelTick = 0;
     entryDefaultTick = 0;
-    // A linked landmark must be visible on entry — the selection lives in
-    // the feed/detail pane, which the collapsed default would hide. (A
-    // SCOPED link's reveal is the shouldRevealFeed effect above — mount
-    // run — not this entry-sel path.)
-    if (entrySel) eventsOpen = true;
     // Icon pipeline (handoff C) in the BACKGROUND: manifest read, then
     // preload — a slow CS2 scan must never delay first paint, and the
     // cards stay reactive to the late iconMap either way.
@@ -3424,7 +2787,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         }
         camMode = 'free';
         if (engine && engine.state.followSlot != null) engine.setFollow(null);
-        if (query.follow) navigateFilter(filter, { keepFollow: false });
+        if (query.follow) navigateQuery(['follow']);
       },
     });
     engine = scene.engine;
@@ -3525,8 +2888,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // M4: voice is ON BY DEFAULT (spec 11). setEnabled(true) starts it
     // by itself — where the platform allows it immediately, otherwise
     // silently on the first interaction (audio.js's retry listeners);
-    // there is no gesture hint. hearTick re-arms the same call from the
-    // landmark detail.
+    // there is no gesture hint.
     if (voicePresence && voicePresence.hasVoice) {
       voiceEngine = createVoiceEngine({
         engine,
@@ -3690,7 +3052,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // it follows.
     if (seed0.seek != null && seed0.loop != null) engine.seekTick(seed0.loop.from);
     else if (seed0.seek != null) engine.seekTick(seed0.seek);
-    else if (entrySelTick) engine.seekTick(entrySelTick);
     else if (entryDefaultTick) engine.seekTick(entryDefaultTick);
     // Entry loop — the URL's SECOND entry promise (nav.entryLoopRange;
     // the seek above is the first): bounds first, then arm (setLoop
@@ -3821,7 +3182,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     engine?.setLoopEnabled(false);
     // Only URLs that carry the promise rewrite it; a session without
     // ?loop= keeps its hash byte-identical (sel/tick/back untouched).
-    if (query.loop) navigateFilter(filter, { keepLoop: false });
+    if (query.loop) navigateQuery(['loop']);
   }
 
   function onLoopTime(which, e) {
@@ -3881,9 +3242,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // LIVE time (rounds.js loopAroundSkippingFreeze): freeze time is not
   // counted, so a ±LOOP_SECS loop started on a round's first live tick
   // still covers that round's first 10 s instead of reaching back into
-  // the freeze. Both armLoopAroundTick (bounds → arm) and
-  // armLoopAroundSeek (the landing = this window's START) read it — the
-  // frame clamping stays in armLoopAroundTick, where it belongs.
+  // the freeze. armLoopAroundTick (bounds → arm) reads it — the frame
+  // clamping stays in armLoopAroundTick, where it belongs.
   function loopAroundTicks(tick) {
     const tr = normTickRate(meta?.tickRate);
     const half = LOOP_SECS * tr;
@@ -3916,7 +3276,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     const f0 = engine.frameForTick(from); // clamps to 0
     const f1 = Math.min(data.frames - 1, engine.frameForTick(to));
     engine.setLoop(f0, f1); // never enables by itself
-    if (query.loop) navigateFilter(filter, { keepLoop: false });
+    if (query.loop) navigateQuery(['loop']);
     engine.setLoopEnabled(true); // arm, like the entry ?loop= apply
   }
 
@@ -4306,32 +3666,22 @@ import { copyText as copyClipboard } from '../clipboard.js';
 </script>
 
 <div class={["view replay-view", { theater }]} data-no-animate>
-  <!-- Main column — the FIRST child of the view (the landmark rail
-       joins as its sibling when expanded, so both columns' headers
-       share the same top line). Its first line is the top bar: the
+  <!-- Main column — the view's one column. Its first line is the top bar: the
        Close · Minimize · Theater cluster left (macOS traffic-light
        order — Close exits to the ?back= origin AND tears the instance
        down through App's closeReplay, Minimize is the old Back
        behavior verbatim: exit to the origin with the instance kept
        alive in the dock, Theater hides this bar + the transport), the
        round ribbon in the middle cell (spec 13 — it shrinks before the
-       buttons do), and the help `?` plus the collapsed landmark-rail
-       toggle (spec 14) right. The buttons and the ?/toggle ride the
+       buttons do), and the help `?` right. The buttons and the ?/toggle ride the
        bar's two EQUAL wings (.rp-cluster / .rp-tools — half the spare
        width each), so the ribbon cell between them lands on the bar's
        center, which is the stage's center: the ribbon reads centered
-       over the radar. The cluster and the toggle used to float
-       inside the render stage; the stage's corners belong to the
-       HUD/canvas now. The toggle keeps the rail-visible gate the
-       stage-floated one had (it appears exactly when the canvas does)
-       plus the {#if !eventsOpen} gate: when the rail is open its
-       aside header owns the toggle instead, at the same height as this
-       bar. -->
+       over the radar. The stage's corners belong to the HUD/canvas. -->
   <div class={["replay-main", { "exp-nodomfx": EXP_NODOMFX }]}>
     <!-- {#if !theater && active} — theater mode hides the WHOLE top line
          (the jsdom harness loads no CSS, so display:none would keep these
-         focusable: the gate is structural). The cluster, ribbon and the
-         rail toggle all go; the feed aside follows the same flag below.
+         focusable: the gate is structural). The cluster and the ribbon go.
          `active` collapses the line the same structural way: while the
          instance sits in the mini-player dock only the frozen frame and
          .rp-mini-bar remain (the mini shows chrome only on expand). -->
@@ -4385,8 +3735,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         {/if}
       </div>
       <!-- The bar's RIGHT WING (.rp-tools): the view's help
-           affordance (HelpButton.svelte) and the collapsed rail toggle
-           (which the expanded feed's own header owns) — one `?`,
+           affordance (HelpButton.svelte) — one `?`,
            primary chrome only (Part 8's placement ruling). The two wings
            take HALF the bar's spare space each, so the ribbon cell
            between them sits on the bar's center — and the stage is
@@ -4394,22 +3743,23 @@ import { copyText as copyClipboard } from '../clipboard.js';
            the radar). -->
       <div class="rp-tools">
         <HelpButton section="replay" {openDocs} />
-        {#if !eventsOpen && railVisible}
-          <button
-            class="side-toggle rp-rail-toggle"
-            aria-expanded="false"
-            aria-label={S.fill(S.replay.eventsCountAria, { n: feedCountLabel })}
-            title={S.fill(S.replay.eventsCountAria, { n: feedCountLabel })}
-            onclick={() => (eventsOpen = true)}
-          >
-            <span class="codicon codicon-chevron-left" aria-hidden="true"></span>
-          </button>
-        {/if}
       </div>
     </div>
     {/if}
     {#if loadError}
       <p class="error" role="alert">{loadError}</p>
+    {/if}
+    {#if exportError}
+      <p class="error" role="alert">
+        {exportError}
+        <button
+          class="btn small ghost"
+          aria-label={S.replay.dismissLabel}
+          title={S.replay.dismissLabel}
+          onclick={() => (exportError = '')}
+          ><span class="codicon codicon-close" aria-hidden="true"></span></button
+        >
+      </p>
     {/if}
 
     {#if noSidecar}
@@ -4521,10 +3871,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
             </button>
           {/if}
           <!-- The top-left cluster (Close · Minimize · Theater) and the
-               collapsed landmark-rail toggle used to float here (top-left
-               / top-right of the stage); both now live in the main
-               column's .replay-topbar above —
-               the stage's corners belong to the overlay region map now
+               The cluster now lives in the main column's .replay-topbar
+               above; the stage's corners belong to the overlay region map now
                (renderer.js): the theater-exit button top-left while
                theater mode is on, the canvas score box top-center, the
                kill feed top-right, the chat bottom-left, the DOM
@@ -5184,379 +4532,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
       </div>
     {/if}
   </div>
-  {#if railVisible && eventsOpen && !theater && active}
-  <aside class="replay-side" aria-label={S.replay.eventFeedAria}>
-    <button
-      class="side-toggle"
-      aria-expanded="true"
-      aria-label={S.fill(S.replay.eventsCountAria, { n: feedCountLabel })}
-      title={S.fill(S.replay.eventsCountAria, { n: feedCountLabel })}
-      onclick={() => (eventsOpen = false)}
-    >
-      <h2>{S.replay.eventsHeading}</h2>
-      <span class="spacer"></span>
-      <span class="muted num">{feedCountLabel}</span>
-      <!-- Hiding the panel points right — matching the collapsed
-           stage handle's left-pointing chevron (click to expand). -->
-      <span class="muted"><span class="codicon codicon-chevron-right"></span></span>
-    </button>
-      <!-- The middle of the panel scrolls as a unit (controls →
-           filter panel → list); the detail pane pins below it, so a
-           long feed can never clip the selected event. -->
-      <div class="lm-scroll">
-      <!-- Controls row: ONE Filters toggle governs every filter
-           surface below it — the category dropdown, name picker, scope
-           bar and presets/Reset all show/hide TOGETHER (filtersOpen);
-           export is not a filter and stays in this row. -->
-      <div class="lm-toolbar" role="group" aria-label={S.replay.feedControlsAria}>
-        <button
-          class={["btn small", { primary: filtersOpen }]}
-          aria-expanded={filtersOpen}
-          onclick={() => (filtersOpen = !filtersOpen)}
-          title={S.replay.filtersToggleTitle}
-        >
-          <span class="codicon codicon-filter" aria-hidden="true"></span> {S.replay.filtersLabel}
-          <span class="muted lm-filter-count">{filter.cats.length}</span>
-        </button>
-        <span class="spacer"></span>
-        <details class="lm-export" bind:this={exportEl}>
-          <summary
-            class="btn small"
-            aria-label={S.replay.exportFeedAria}
-            title={S.replay.exportFeedTitle}
-            ><span class="codicon codicon-export" aria-hidden="true"></span></summary
-          >
-          <div class="lm-export-menu" role="menu">
-            <button
-              type="button"
-              role="menuitem"
-              class="lm-export-item"
-              disabled={!feedRows.length}
-              onclick={exportCSV}>{S.replay.exportCsvLabel}</button
-            >
-            <button
-              type="button"
-              role="menuitem"
-              class="lm-export-item"
-              disabled={!feedRows.length}
-              onclick={exportJSON}>{S.replay.exportJsonLabel}</button
-            >
-          </div>
-        </details>
-      </div>
-
-      {#if filtersOpen}
-        <!-- The whole filter surface: the category multi-select →
-             game-events name picker → scope bar → saved presets + Reset. -->
-        <div class="lm-filter-panel">
-          <!-- Categories: ONE dropdown whose panel is a checkbox list
-               (multi-select) instead of a wall of pills. The sparse
-               default (round starts) is what a fresh URL carries;
-               everything else is opt-in. -->
-          <span class="lm-cats" bind:this={catsAnchor}>
-            <button
-              class="btn small"
-              aria-expanded={catsOpen}
-              aria-haspopup="true"
-              title={S.replay.categoriesTitle}
-              onclick={() => (catsOpen = !catsOpen)}
-            >
-              {S.replay.categoriesLabel}
-              <span class="muted lm-filter-count">{filter.cats.length}</span>
-              <span class="codicon codicon-chevron-down" aria-hidden="true"></span>
-            </button>
-            <Popover open={catsOpen} preload anchor={catsAnchor} onClose={() => (catsOpen = false)}>
-              <div class="lm-cat-menu" role="group" aria-label={S.replay.eventCategoriesAria}>
-                {#each CATEGORIES as c (c.id)}
-                  <label
-                    class="lm-cat-item"
-                    title={c.default ? `${c.label} (on by default)` : `Show ${c.label.toLowerCase()} in the feed`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={filter.cats.includes(c.id)}
-                      onchange={() => toggleCat(c.id)}
-                    />
-                    {c.label}
-                  </label>
-                {/each}
-              </div>
-            </Popover>
-          </span>
-
-
-          <FilterBar
-            {id}
-            filter={filter}
-            onchange={onBarFilter}
-            showReset={false}
-            onerror={(e) => (filterError = errText(e))}
-          />
-          {#if filterError}
-            <p class="error" role="alert">
-              {filterError}
-              <button
-                class="btn small ghost"
-                aria-label={S.replay.dismissLabel}
-                title={S.replay.dismissLabel}
-                onclick={() => (filterError = '')}
-                ><span class="codicon codicon-close" aria-hidden="true"></span></button
-              >
-            </p>
-          {/if}
-
-          <!-- Saved-preset row — TWO lines by construction (the owner's
-               screenshot: "Saved fi" truncated on a 90px floor with Reset
-               orphaned on its own line): the select owns the first line
-               (flex-basis 100% → "Saved filters…" always reads in full)
-               and the four actions ride ONE flex item on the next, so
-               Apply/Save/×/Reset can never split across lines and Reset
-               is never orphaned alone. -->
-          <div class="lm-toolbar" role="group" aria-label={S.replay.savedPresetsAria}>
-            <select class="input lm-saved" aria-label={S.replay.savedFiltersAria} value={savedSel} onchange={(e) => (savedSel = e.currentTarget.value)}>
-              <option value="">{S.replay.savedFiltersOption}</option>
-              {#each saved as s (s.id)}
-                <option value={String(s.id)}>{s.name}</option>
-              {/each}
-            </select>
-            <div class="lm-saved-actions">
-              <button class="btn small" disabled={!savedSel} onclick={applySaved}>{S.replay.applyBtn}</button>
-              <button class="btn small" onclick={saveCurrent} title={S.replay.saveFilterTitle}>{S.replay.saveBtn}</button>
-              <button class="btn small" disabled={!savedSel} title={S.replay.deleteFilterTitle} onclick={removeSaved}><span class="codicon codicon-close"></span></button>
-              <button class="btn small" onclick={resetFilters} title={S.replay.resetFiltersTitle}>{S.replay.resetBtn}</button>
-            </div>
-          </div>
-        </div>
-      {/if}
-      {#if savedError}
-        <p class="error" role="alert">{savedError}</p>
-      {/if}
-      {#if feedError}
-        <!-- The feed's error line — load failures AND (since the export
-             audit) a failed CSV/JSON export, which names itself in the
-             message. Clearable in place: the ✕ (Match's warnings-panel
-             dismiss pattern) and the next filter change both clear it. -->
-        <p class="error" role="alert">
-          {feedError}
-          <button
-            class="btn small ghost"
-            aria-label={S.replay.dismissLabel}
-            title={S.replay.dismissLabel}
-            onclick={() => (feedError = '')}
-            ><span class="codicon codicon-close" aria-hidden="true"></span></button
-          >
-        </p>
-      {/if}
-
-      {#if !selected}
-      <ul class="landmark-list" aria-label={S.replay.eventsListAria}>
-        {#each listRows as row (row.key)}
-          <LandmarkRow
-            {row}
-            {nav}
-            resolveSteam={resolveWho}
-            roundByNumber={rbn}
-            tickRate={meta?.tickRate}
-            {players}
-            {roundSides}
-            selected={selected?.key === row.key}
-            onselect={select}
-            onseek={(r) => armLoopAroundSeek(r.tick)}
-          />
-        {:else}
-          <li class="muted lm-empty" role="status">
-            {#if filter.cats.length === 0}
-              {S.replay.noCategoriesEnabled}
-            {:else if feedLoading}
-              <span class="lm-pending muted" aria-busy="true">…</span>
-            {:else}
-              {S.replay.noEventsMatch}
-            {/if}
-          </li>
-        {/each}
-      </ul>
-      {#if hasMore}
-        <button class="btn small lm-more" onclick={loadMore} disabled={feedLoading}>
-          {feedLoading ? 'Loading…' : 'Load more…'}
-        </button>
-      {/if}
-      {/if}
-      {#if selected}
-        <div class="lm-detail" aria-label={S.replay.selectedEventAria}>
-          <div class="lm-detail-head">
-            <span class="chip kind">{categoryById(selected.category)?.label || selected.category}</span>
-            {#if selected.source === 'event'}
-              <span class="mono">#{selected.seq}</span>
-            {/if}
-            <span class="mono muted">{S.fill(S.replay.tickLabel, { tick: selected.tick })}</span>
-            <span class="chip round-chip">{selected.round >= 1 ? `R${selected.round}` : roundIndexLabel(rbn.get(selected.round) ?? selected.round)}</span>
-            <div class="spacer"></div>
-            {#if voicePresence && voicePresence.hasVoice}
-              <button
-                class="btn small"
-                title={S.replay.hearVoiceTitle}
-                onclick={() => hearTick(selected.tick)}>{S.replay.hearBtn} <span class="codicon codicon-play"></span></button
-              >
-            {/if}
-            <button class="btn small ghost" aria-label={S.replay.closeDetailAria} title={S.replay.closeDetailTitle} onclick={closeDetail}><span class="codicon codicon-close"></span></button>
-          </div>
-          {#if detailError}
-            <p class="error" role="alert">{detailError}</p>
-          {/if}
-          {#if selected.source === 'event'}
-            <dl class="facts lm-facts">
-              <div>
-                <dt>{S.replay.factAttacker}</dt>
-                <dd><ProfileLink steam={selected.attacker} name={selected.attackerName || '—'} {nav} title={S.fill(S.replay.openProfile, { name: selected.attackerName })} /></dd>
-              </div>
-              <div>
-                <dt>{S.replay.factVictim}</dt>
-                <dd><ProfileLink steam={selected.victim} name={selected.victimName || '—'} {nav} title={S.fill(S.replay.openProfile, { name: selected.victimName })} /></dd>
-              </div>
-              <div>
-                <dt>{S.replay.factAssister}</dt>
-                <dd>
-                  <ProfileLink
-                    steam={selected.assister}
-                    name={selected.assisterName || '—'}
-                    {nav}
-                    title={S.fill(S.replay.openProfile, { name: selected.assisterName })}
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>{S.replay.factWeapon}</dt>
-                <dd class="mono">{selected.weapon || '—'}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factDamage}</dt>
-                <dd class="num">{selected.dmg}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factDistance}</dt>
-                <dd class="num">{selected.distance ? Math.round(selected.distance) : '—'}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factHitgroup}</dt>
-                <dd>{selected.hitgroup || '—'}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factSite}</dt>
-                <dd>{selected.site || '—'}</dd>
-              </div>
-              <div class="fact-wide">
-                <dt>{S.replay.factFlags}</dt>
-                <dd><EventFlags event={selected} none /></dd>
-              </div>
-            </dl>
-            {#if detail}
-              <details class="json-block" open>
-                <summary>{S.replay.detailJsonSummary}</summary>
-                <pre class="mono">{prettyJson(detail.detailJson)}</pre>
-              </details>
-              <details class="json-block">
-                <summary>{S.replay.rawJsonSummary}</summary>
-                <pre class="mono">{prettyJson(detail.rawJson)}</pre>
-              </details>
-              <button class="btn small" onclick={copyDetail}>{copied ? S.replay.copied : S.replay.copyPayloads}</button>
-            {:else if !detailError}
-              <p class="payload-pending muted" aria-busy="true">…</p>
-            {/if}
-          {:else if selected.source === 'chat'}
-            <dl class="facts lm-facts">
-              <div>
-                <dt>{S.replay.factTime}</dt>
-                <dd title={S.fill(S.replay.tickLabel, { tick: selected.tick })}>{chatClock(selected, rbn, meta?.tickRate)}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factFrom}</dt>
-                <dd><ProfileLink steam={selected.steamId} name={selected.who || '—'} {nav} title={S.fill(S.replay.openProfile, { name: selected.who })} /></dd>
-              </div>
-              <div>
-                <dt>{S.replay.factKind}</dt>
-                <dd
-                  >{selected.kind || 'chat'}{selectedChatChannel ? ` · ${selectedChatChannel}` : ''}{selected.decrypted
-                    ? S.replay.decryptedSuffix
-                    : ''}</dd
-                >
-              </div>
-            </dl>
-            <p class="lm-chat-text">{selected.text}</p>
-          {:else}
-            <dl class="facts lm-facts">
-              <div>
-                <dt>{S.replay.factEvent}</dt>
-                <dd class="mono">{selected.name}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factTick}</dt>
-                <dd class="num mono">{selected.tick}</dd>
-              </div>
-              <div>
-                <dt>{S.replay.factRound}</dt>
-                <dd class="num">{roundIndexLabel(rbn.get(selected.round) ?? selected.round)}</dd>
-              </div>
-              {#if selected.who}
-                <div>
-                  <dt>{S.replay.factPlayer}</dt>
-                  <dd>
-                    <!-- Generic rows carry only a display name — resolve
-                         it through the replay meta's player list on an
-                         EXACT match only; unresolvable stays plain text. -->
-                    <ProfileLink
-                      steam={resolveWho(selected.who)}
-                      name={selected.who}
-                      {nav}
-                      title={S.fill(S.replay.openProfile, { name: selected.who })}
-                    />
-                  </dd>
-                </div>
-              {/if}
-              {#if selected.label}
-                <div class="fact-wide">
-                  <dt>{S.replay.factDetail}</dt>
-                  <dd>{selected.label}</dd>
-                </div>
-              {/if}
-            </dl>
-            <div class="lm-payload">
-              <div class="row-between">
-                <span class="spacer"></span>
-                <input
-                  class="input"
-                  placeholder={S.replay.filterKeysPlaceholder}
-                  bind:value={payloadQuery}
-                  aria-label={S.replay.filterPayloadKeysAria}
-                />
-                <button
-                  class="btn small ghost"
-                  aria-pressed={payloadRaw}
-                  title={S.replay.toggleRawJsonTitle}
-                  onclick={() => (payloadRaw = !payloadRaw)}>{payloadRaw ? 'tree' : 'raw'}</button
-                >
-              </div>
-              {#if payloadRaw}
-                <pre class="mono">{selected.payloadJson}</pre>
-              {:else}
-                <PayloadTree json={selected.payloadJson} query={payloadQuery.trim()} />
-              {/if}
-              <button class="btn small" onclick={copyPayload}>{copied ? S.replay.copied : S.replay.copyLabel}</button>
-            </div>
-          {/if}
-          <div class="lm-detail-actions">
-            <button class="btn small primary" onclick={() => armLoopAroundSeek(selected.tick)}>
-              <span class="codicon codicon-play"></span> {S.replay.seekToEvent}
-            </button>
-          </div>
-        </div>
-      {/if}
-      </div>
-      <!-- /lm-scroll -->
-  </aside>
-  {/if}
 </div>
 
-<ConfirmDialog bind:this={confirmDlg} />
 <ExportVideoDialog
   open={exportOpen}
   mapName={matchMap}
