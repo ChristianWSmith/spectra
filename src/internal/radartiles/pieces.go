@@ -135,9 +135,17 @@ func walkCell(w *Walk, x, y float64) int {
 // them, at 4 px per radar px. l holds the heights of the call (with or without the free mask). things
 // is nil for the first call (compact things only); the second call passes the standing things and
 // keeps the open containers too.
-func Uncut(l *Level, pc *Pieces, things []bool) []bool {
+//
+// top is the open-cut height frame of the whole map (l.Top at 4 px per radar px). It reads the scene,
+// the view and the scale of l, never its heights or walk, so both calls of a map get the same frame:
+// the first call takes it when top is nil and returns it, and the caller passes it to the second call.
+// The frame is kept only as its heights: the other arrays of the frame are released.
+func Uncut(l *Level, pc *Pieces, things []bool, top []float32) ([]bool, []float32) {
 	sh := l.ShootGeometry(Box{0, 0, 1024, 1024}, 4)
-	top := l.Top(Box{0, 0, 1024, 1024}, 4)
+	if top == nil {
+		top = l.Top(Box{0, 0, 1024, 1024}, 4)
+	}
+	l.Work.dropTop() // the open-cut frame of Top is a whole-map frame that nothing else reads; top keeps its heights
 	w, h := sh.W, sh.H
 	C := pieceOf(sh, pc)
 	some := make([]bool, w*h)
@@ -170,6 +178,5 @@ func Uncut(l *Level, pc *Pieces, things []bool) []bool {
 	for i := 0; i < 3; i++ {
 		a = raster.Dilate(raster.Grid[bool]{W: w, H: h, Pix: a}, raster.Rect(3, 3), raster.Grid[bool]{}).Pix
 	}
-	l.Work.dropTop() // the open-cut frame of Top is a whole-map frame that nothing else reads
-	return andAll(a, or(room, not(sh.Inside)))
+	return andAll(a, or(room, not(sh.Inside))), top
 }
