@@ -1,6 +1,6 @@
 import './compile-worker-node.mjs';
 import { aliasHelpers } from './helpers-alias.mjs';
-import { copyClosure, fillServiceStub } from './copy-closure.mjs';
+import { copyClosure, fillServiceStub, freshCache } from './copy-closure.mjs';
 // jsdom driver for the Heatmaps tab's card, mounted with a FIXED context
 // { matchId: 7 } the way the Heatmaps builtin mounts it. The services are
 // scripted (no Wails backend): the match, the roster, the rounds and the
@@ -82,7 +82,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'match-heatmaps');
+const dir = freshCache('match-heatmaps');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({

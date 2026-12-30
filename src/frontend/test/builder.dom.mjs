@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { completeClosure, copyClosure, flatImports } from './copy-closure.mjs';
+import { completeClosure, copyClosure, flatImports, freshCache } from './copy-closure.mjs';
 // jsdom driver for the metrics Builder's list UX (owner wave A: the
 // built-in editor load + the origin/format filter groups + the
 // denominator chip; the filter UI is now ONE multi-select; the Type
@@ -357,7 +357,7 @@ bindings.handlers.GetMetricComputeState = () => {
   return computeStates;
 };
 
-const dir = join('.dom-cache', 'builder');
+const dir = freshCache('builder');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({

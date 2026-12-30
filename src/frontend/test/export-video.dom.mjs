@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for ExportVideoDialog (the "Export video" settings popup):
 // the button's wiring in the replay view, the defaults each open starts
@@ -66,7 +67,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'export-video');
+const dir = freshCache('export-video');
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {

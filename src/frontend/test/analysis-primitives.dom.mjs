@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 // jsdom driver for the Analysis primitives view
 // (views/AnalysisPrimitives.svelte) — the container behind #/zones: its
 // two sub-tabs, and the Analysis rules panel that moved out of Settings
@@ -347,7 +347,7 @@ bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;
 bindings.handlers.RecomputeAll = () => ({ submitted: 3, skipped: 1, total: 4 });
 
 // --- Compile the Analysis primitives view + its components ---------------
-const dir = join('.dom-cache', 'analysis-primitives');
+const dir = freshCache('analysis-primitives');
 // The view's module graph is copied by closure (test/copy-closure.mjs).
 // The Zones sub-tab's real editor is SKIPPED for an inert stub: it has
 // its own driver (zone-sets.dom.mjs) and pulls the radar/canvas stack

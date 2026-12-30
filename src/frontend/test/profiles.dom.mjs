@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for the Profiles view (Part 1: every column sortable,
 // default = matches DESC) and for the honest date labels (Part 2: the
@@ -268,7 +269,7 @@ bindings.ProfileService.GetCareerTrend = (sid, metric) => {
   ]);
 };
 
-const dir = join('.dom-cache', 'profiles');
+const dir = freshCache('profiles');
 mkdirSync(dir, { recursive: true });
 const fileURL = (p) => pathToFileURL(p).href;
 const svelteCompile = (src, filename, out) => {

@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 // jsdom driver for the Reports builder (views/ReportsBuilder.svelte) —
 // the template AUTHORING surface: the list with its origin surfacing,
 // the editor's read-only/fork/delete rules, the create flow, the
@@ -105,7 +105,7 @@ const svelteCompile = (src, filename, out) => {
   return out;
 };
 
-const dir = join('.dom-cache', 'reports-builder');
+const dir = freshCache('reports-builder');
 // The modules the view reaches are copied by closure (test/copy-closure.mjs); the rewrites below
 // name the copies beside this bundle.
 copyClosure({

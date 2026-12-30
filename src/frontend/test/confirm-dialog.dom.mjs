@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import './compile-worker-node.mjs';
 // jsdom driver for ConfirmDialog: the window.confirm() replacement —
 // promise resolution for confirm / cancel / dismissal, supersession by a
@@ -70,7 +71,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'confirm-dialog');
+const dir = freshCache('confirm-dialog');
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {

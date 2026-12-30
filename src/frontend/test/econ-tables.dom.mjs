@@ -1,3 +1,4 @@
+import { freshCache } from './copy-closure.mjs';
 import { aliasHelpers } from './helpers-alias.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
@@ -141,7 +142,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'econ-tables');
+const dir = freshCache('econ-tables');
 const LIB = 'src/lib';
 
 // --- The self-contained mirror of src/lib ----------------------------------

@@ -46,7 +46,7 @@ import './compile-worker-node.mjs';
 // runs under `node --conditions browser test/player-card.dom.mjs` — it pins the
 // browser condition itself so `svelte` resolves to the client build)
 import { registerHooks } from 'node:module';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 
 // svelte's package exports pick the SERVER build without the `browser`
 // condition (mount() then throws "lifecycle_function_unavailable"), so the
@@ -106,7 +106,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('.dom-cache', 'player-card');
+const dir = freshCache('player-card');
 mkdirSync(join(dir, 'replay'), { recursive: true });
 mkdirSync(join(dir, 'components'), { recursive: true });
 

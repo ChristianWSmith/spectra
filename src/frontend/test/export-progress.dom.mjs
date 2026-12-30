@@ -13,6 +13,7 @@
 //   npm i --no-save jsdom
 //   node test/export-progress.dom.mjs
 // (run with frontend/ as the working directory)
+import { freshCache } from './copy-closure.mjs';
 import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { compile } from 'svelte/compiler';
@@ -21,7 +22,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const abs = (rel) => pathToFileURL(join(process.cwd(), rel)).href;
-const dir = join('.dom-cache', 'export-progress');
+const dir = freshCache('export-progress');
 mkdirSync(dir, { recursive: true });
 
 // Stubs written next to the bundles.

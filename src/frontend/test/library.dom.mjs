@@ -1,5 +1,5 @@
 import './compile-worker-node.mjs';
-import { copyClosure } from './copy-closure.mjs';
+import { copyClosure, freshCache } from './copy-closure.mjs';
 // jsdom driver for the Library view's search controls: the deep-link
 // preset (#/library?map=&player=) seeds the facet inputs AND the first
 // list fetch, typing re-arms the debounced fetch with the two facets
@@ -290,7 +290,7 @@ let rowsForFacet = (f) =>
 bindings.handlers.ListMatchesPage = (q, sk, d, after, limit, f) =>
   pageOf(rowsForFacet(f), after, limit);
 
-const dir = join('.dom-cache', 'library');
+const dir = freshCache('library');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({
