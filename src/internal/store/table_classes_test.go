@@ -261,9 +261,11 @@ var wantMetricReadable = map[string]bool{
 	// The owner's pinned grenade throws (utility library): app state kept
 	// beyond their match, not a metric input — denied like the app tables above.
 	"utility_pins": false,
-	// The match's content hash and the owner's annotations: identity and private notes, denied
-	// like utility_pins above.
+	// The match's content hash, the owner's annotations and their pictures: identity and private
+	// notes, denied like utility_pins above.
 	"match_content_identity": false,
 	"annotation_documents":   false,
 	"annotation_records":     false,
+	"annotation_media":       false,
+	"annotation_media_refs":  false,
 }
