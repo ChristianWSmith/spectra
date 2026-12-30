@@ -490,6 +490,38 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_zone_all_presence":       {"match", "int", ""},
 	"match_zone_all_smoke_det":      {"match", "int", ""},
 	"match_zone_all_smoke_thrown":   {"match", "int", ""},
+	// the communication family: the Match, Profile and Map Communication tabs and the sums behind them
+	"match_comm_rounds":               {"match", "int", ""},
+	"match_comm_rounds_ct":            {"match", "int", ""},
+	"match_comm_rounds_t":             {"match", "int", ""},
+	"match_comm_talk_seconds":         {"match", "float1", "TALK"},
+	"match_comm_talk_ct_seconds":      {"match", "float1", ""},
+	"match_comm_talk_t_seconds":       {"match", "float1", ""},
+	"match_comm_team_talk_seconds":    {"match", "float1", ""},
+	"match_comm_callouts":             {"match", "int", "CALLS"},
+	"match_comm_callouts_over":        {"match", "int", ""},
+	"match_comm_talk_per_round":       {"match", "float2", "TALK/RD"},
+	"match_comm_talk_per_round_ct":    {"match", "float2", "CT TALK/RD"},
+	"match_comm_talk_per_round_t":     {"match", "float2", "T TALK/RD"},
+	"match_comm_share_of_team_talk":   {"match", "percent", "SHARE"},
+	"match_comm_callouts_per_round":   {"match", "float2", "CALLS/RD"},
+	"match_comm_callout_seconds":      {"match", "float1", "CALL LEN"},
+	"match_comm_talk_over_teammates":  {"match", "percent", "OVER %"},
+	"career_comm_talk_per_round":      {"profile", "float2", "TALK/RD"},
+	"career_comm_talk_per_round_ct":   {"profile", "float2", ""},
+	"career_comm_talk_per_round_t":    {"profile", "float2", ""},
+	"career_comm_share_of_team_talk":  {"profile", "percent", "SHARE"},
+	"career_comm_callouts_per_round":  {"profile", "float2", "CALLS/RD"},
+	"career_comm_callout_seconds":     {"profile", "float1", "CALL LEN"},
+	"career_comm_talk_over_teammates": {"profile", "percent", "OVER %"},
+	"career_comm_readable_matches":    {"profile", "int", ""},
+	"map_comm_talk_per_round":         {"map", "float2", "TALK/RD"},
+	"map_comm_talk_per_round_ct":      {"map", "float2", ""},
+	"map_comm_talk_per_round_t":       {"map", "float2", ""},
+	"map_comm_callouts_per_round":     {"map", "float2", "CALLS/RD"},
+	"map_comm_callout_seconds":        {"map", "float1", "CALL LEN"},
+	"map_comm_talk_over_teammates":    {"map", "percent", "OVER %"},
+	"map_comm_readable_matches":       {"map", "int", ""},
 }
 
 // TestMetricsSchemaFreshOpen: a fresh Open creates the M5 tables and
@@ -969,13 +1001,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 577 { // 375 builtins (2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 577 (375 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 608 { // 375 builtins (2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 608 (375 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 577 rows, so the windows are 100 x5 + 77 (the last window starts at 500).
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 77 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 77] (577 rows; the last window starts at 500)", sizes)
+	// 608 rows, so the windows are 100 x6 + 8 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 8 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 8] (608 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1256,8 +1288,8 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
 	ref := metricRowsRef(t, s) // 375 builtins + 5 user + 2 plugin
-	if len(ref) != 351 {
-		t.Fatalf("reference = %d rows, want 351 (375 builtins + 5 user + 2 plugin)", len(ref))
+	if len(ref) != 382 {
+		t.Fatalf("reference = %d rows, want 382 (375 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
