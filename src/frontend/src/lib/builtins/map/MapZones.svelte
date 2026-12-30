@@ -51,6 +51,10 @@
   // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
   let shownKind = $state(zoneSeed.kind);
   let shownFormat = $state('int');
+  // The filter the generated figures were READ under (fetchFilter's wire shape). The zone popup
+  // reads this same population, so a control moved after Generate never moves the list.
+  // null until Generate.
+  let shownFilter = null;
 
   // The aggregate rows carry the empty subject.
   const subject = '';
@@ -128,20 +132,14 @@
     radarSettle = settle || null;
   };
 
-  // A zone click opens the heat-events list the heatmap's own region click opens for this
-  // region (zoneRegion's bbox, carrying the zone's loops), read over the same controls the
-  // Generate filter uses. The rendered kind decides the rows (K/D lists kills and deaths,
-  // an HE detonation its detonations).
+  // A zone click opens the heat-events list for that zone's events: the zone's box, read under
+  // the filter and scope the figures were generated with (shownFilter / shownScope), so the list
+  // is the population the clicked figure counts. The rendered kind (shownKind) decides the rows.
   let zoneRequest = $state(null);
   function onZoneRegion(zone, kindNow) {
     const box = zoneRegion(zone);
-    if (!box || !heatRegionTakesBBox(kindNow)) return;
-    const sel = layer;
-    zoneRequest = {
-      kind: kindNow,
-      box,
-      filter: fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel),
-    };
+    if (!box || !shownFilter || !heatRegionTakesBBox(kindNow)) return;
+    zoneRequest = { kind: kindNow, box, filter: { ...shownFilter } };
   }
 
   // The generate run: one server-side admitted read (GetMapZoneValues) fired
@@ -172,11 +170,13 @@
         unit = zoneUnit(rows);
         shownKind = issuedKind;
         shownFormat = issuedFormat;
+        shownFilter = filter;
         lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
         readEpoch = zoneEpoch();
       }
     } catch (e) {
       unit = null;
+      shownFilter = null;
       lastKey = '';
       readEpoch = 0;
       error = errText(e);
@@ -189,6 +189,7 @@
   // controls stay as they are; no fetch).
   function clearRead() {
     unit = null;
+    shownFilter = null;
     lastKey = '';
     readEpoch = 0;
     error = '';

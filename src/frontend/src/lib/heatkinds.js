@@ -1,8 +1,7 @@
 // Heatmap kind registry (frontend twin of Go's heatmap.go —
 // grenadeHeatmapKinds — plus the core kinds AnalyticsService.GetHeatmap
 // accepts): THE one list the Heatmaps kind selector renders, the one
-// label spelling, the per-kind region-drill facts (heatRegionTakesBBox),
-// and the region drill's arrival filter (heatRegionFilter). Unit
+// label spelling and the per-kind region-drill facts (heatRegionTakesBBox). Unit
 // tested by heatkinds.test.js, which pins the grenade ids to the Go
 // registry so the two lists can never drift.
 //
@@ -120,29 +119,4 @@ export function heatKindTimed(kind) {
 // legend, the renderer and the region drill's endpoint pick read this.
 export function heatKindSigned(kind) {
   return heatKindDescriptor(kind).signed;
-}
-
-// heatRegionFilter — the heatmap settings projected onto the arrival filter a
-// region drill sends with its box (the events popup's list read): the player
-// selector, the team's roster list and the round range. An unset selector
-// omits its key: '' (All players), a <0 round sentinel and a 0 round bound
-// (the open bound) all serialize to nothing. Pure, no DOM — unit-tested by
-// heatkinds.test.js.
-export function heatRegionFilter(settings = {}) {
-  const f = {};
-  const player = settings.player == null ? '' : String(settings.player);
-  if (player) f.steamId = player;
-  // The team drill's roster list (the raster's SteamIDs population): absent
-  // or empty = no list, so an All-teams drill keeps the single-player shape.
-  const ids = Array.isArray(settings.steamIds)
-    ? settings.steamIds.filter((v) => v != null && v !== '').map(String)
-    : [];
-  if (ids.length) f.steamIds = ids;
-  for (const key of ['roundFrom', 'roundTo']) {
-    const n = Number(settings[key]);
-    // Non-finite or the heatmap's "<0 = all" sentinel → omitted; 0 is the
-    // open bound → omitted too.
-    if (Number.isFinite(n) && n > 0) f[key] = n;
-  }
-  return f;
 }

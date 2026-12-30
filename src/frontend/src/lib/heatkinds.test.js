@@ -18,7 +18,6 @@ import {
   heatKindLabel,
   heatKindSigned,
   heatKindTimed,
-  heatRegionFilter,
   heatRegionTakesBBox,
   utilKindLabel,
 } from './heatkinds.js';
@@ -111,44 +110,6 @@ test('region drills: every kind drills with its bbox except presence and comms',
     if (k === 'presence' || k === 'comms') continue;
     assert.equal(heatRegionTakesBBox(k), true, `${k} drills with its bbox`);
   }
-});
-
-test('heatRegionFilter: player + round range, sentinels omitted', () => {
-  // No settings → a plain arrival ({}).
-  assert.deepEqual(heatRegionFilter({}), {});
-  // The player selector: '' (All players) omits, a steam id maps to the
-  // filter's steamId key.
-  assert.deepEqual(heatRegionFilter({ player: '' }), {});
-  assert.deepEqual(heatRegionFilter({ player: '76561198012345678' }), {
-    steamId: '76561198012345678',
-  });
-  // The heatmap's `-1 = all` sentinel and the filter's `0 = open` bound both
-  // omit the key.
-  assert.deepEqual(heatRegionFilter({ roundFrom: -1, roundTo: -1 }), {});
-  assert.deepEqual(heatRegionFilter({ roundFrom: 0, roundTo: 0 }), {});
-  // A real range keeps BOTH bounds (partial ranges are legal).
-  assert.deepEqual(heatRegionFilter({ roundFrom: 7, roundTo: -1 }), { roundFrom: 7 });
-  assert.deepEqual(heatRegionFilter({ roundFrom: 3, roundTo: 12 }), { roundFrom: 3, roundTo: 12 });
-  // Absent / junk settings never throw and never invent a bound.
-  assert.deepEqual(heatRegionFilter(), {});
-  assert.deepEqual(heatRegionFilter({ roundFrom: 'x', roundTo: NaN, player: null }), {});
-  // Side and team never ride the drill filter: the side-at-round selector and
-  // the team identity are not part of the arrival the events popup reads.
-  assert.deepEqual(heatRegionFilter({ side: 'ct', team: 'ct', player: '1', roundFrom: 1, roundTo: 2 }), {
-    steamId: '1',
-    roundFrom: 1,
-    roundTo: 2,
-  });
-});
-
-test('heatRegionFilter: the team roster list rides only when given (All teams keeps the single-player shape)', () => {
-  const ids = ['76561198000000001', '76561198000000002'];
-  const team = heatRegionFilter({ player: '', steamIds: ids });
-  assert.deepEqual(team.steamIds, ids);
-  assert.equal(team.steamId, undefined);
-  assert.equal(heatRegionFilter({ player: '76561198000000001' }).steamIds, undefined);
-  assert.equal(heatRegionFilter({ player: '', steamIds: [] }).steamIds, undefined);
-  assert.equal(heatRegionFilter({ steamIds: ['', null] }).steamIds, undefined, 'blanks drop');
 });
 
 test('descriptors: signed is the kd combine only; presence is the no-drill kind', () => {

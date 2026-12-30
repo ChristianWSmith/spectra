@@ -615,12 +615,6 @@ check(
   /const src = \$derived\(gen \|\| \{ kind, player, team, roundFrom, roundTo \}\)/.test(norm),
 );
 check(
-  'the zone drill filter composes from the raster settings (never the live controls)',
-  /heatRegionFilter\(\{ player: src\.player, roundFrom: src\.roundFrom, roundTo: src\.roundTo, steamIds: src\.steamIds,? \}\)/.test(
-    sharedSrc.replace(/\s+/g, ' '),
-  ),
-);
-check(
   'the generating settings are captured with the fetch and stored with the raster',
   /const genSel = \{ kind, player, team, roundFrom, roundTo, steamIds: teamIds \}/.test(norm) &&
     norm.includes('gen = genSel;') &&

@@ -143,6 +143,15 @@ export const getMatchHeatmapEvents = (...args) => {
   (globalThis.__matchEventReads = globalThis.__matchEventReads || []).push({ args });
   return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
 };
+// The Map and Profile zone clicks' results reads (ZoneEvents, scopes map and career): recorded the same way.
+export const getMapHeatmapEvents = (...args) => {
+  (globalThis.__mapEventReads = globalThis.__mapEventReads || []).push({ args });
+  return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
+};
+export const getCareerHeatmapEvents = (...args) => {
+  (globalThis.__careerEventReads = globalThis.__careerEventReads || []).push({ args });
+  return Promise.resolve({ rows: [], rosters: {}, total: 0, truncated: false, limit: 50, offset: 0 });
+};
 // onAssetsChanged is a real registry (the same shape services.js keeps): ZonesRadar
 // re-loads its map pack on the extraction announcement, and the driver fires the
 // announcement through globalThis.__assetsListeners.
@@ -445,6 +454,24 @@ const generateOn = async (cls) => {
 const readsFor = (surface, kind) =>
   globalThis.__valueReads.filter((r) => r.surface === surface && (kind == null || r.kind === kind)).length;
 const careerReads = () => readsFor('career');
+const clickAlphaOn = async (cls) => {
+  const cv = rootOf(cls).querySelector('canvas.heat-canvas');
+  cv.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height, x: 0, y: 0,
+  });
+  const idx = textPos.map((t) => t.text).lastIndexOf('Alpha Zone');
+  const name = textPos[idx];
+  const fig = textPos[idx + 1];
+  const hit = { x: name.x, y: (name.y + fig.y) / 2 };
+  const at = (type) =>
+    new dom.window.PointerEvent(type, { clientX: hit.x, clientY: hit.y, bubbles: true, button: 0, pointerId: 9 });
+  cv.dispatchEvent(at('pointerdown'));
+  cv.dispatchEvent(at('pointerup'));
+  await settle();
+  dom.window.document.querySelector('.preview-close')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await settle();
+};
+const lastRead = (surface) => [...globalThis.__valueReads].reverse().find((r) => r.surface === surface);
 const fireZoneSetsChanged = () => {
   for (const cb of [...(globalThis.__zoneEvents['spectra:zone-sets-changed'] || [])]) cb({});
 };
@@ -702,8 +729,8 @@ console.log('B3. a bare click on a match zone opens its results popup, keyed by 
     reads.length === 1 && reads[0].args[3] && reads[0].args[3].zone === 0 &&
       reads[0].args[3].minX === 0 && reads[0].args[3].maxX === 10,
     reads.length === 1 ? JSON.stringify(reads[0].args[3]) : 'no read');
-  check('the click filter names no endpoint (K/D reads kills and deaths)',
-    reads.length === 1 && !('cats' in reads[0].args[2]) && !('side' in reads[0].args[2]),
+  check('the click filter is the generated figure\'s filter (the population the figure counts)',
+    reads.length === 1 && JSON.stringify(reads[0].args[2]) === JSON.stringify(lastRead('match').filter),
     reads.length === 1 ? JSON.stringify(reads[0].args[2]) : 'no read');
   check('the results popup opens over the radar', !!dom.window.document.querySelector('.preview-overlay'));
   check('the zone click does not navigate (the replay is not opened)',
@@ -711,6 +738,78 @@ console.log('B3. a bare click on a match zone opens its results popup, keyed by 
   dom.window.document.querySelector('.preview-close')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   await settle();
   check('closing the popup leaves no overlay open', !dom.window.document.querySelector('.preview-overlay'));
+}
+
+// B4 — the zone popup lists the population the clicked figure counts, on every zones surface:
+// the controls the figures were GENERATED under (side at round, roster, round range, floor band)
+// are the popup's filter, whatever the controls say after Generate.
+console.log('B4. the zone popup follows the generated settings on every surface (side, floor, team, then a control change)');
+{
+  // Match: side at round ct, the team roster (finalTeam) t, the floor band; then a side change.
+  globalThis.__valueReads.length = 0;
+  globalThis.__matchEventReads = [];
+  const matchPanel = rootOf('.match-zones');
+  const floorOpts = matchPanel.querySelector('#heat-floor')?.options.length || 0;
+  if (floorOpts > 1) setSel(matchPanel.querySelector('#heat-floor'), '1');
+  setSide('.match-zones', 'ct');
+  setSel(matchPanel.querySelector('#heat-team'), 't');
+  await generateOn('.match-zones');
+  const genM = lastRead('match');
+  setSide('.match-zones', 't');
+  setSel(matchPanel.querySelector('#heat-team'), 'ct');
+  await clickAlphaOn('.match-zones');
+  const popM = globalThis.__matchEventReads[0];
+  check('match: the popup is read for the match and the figure\'s kind',
+    !!popM && popM.args[0] === 7 && popM.args[1] === genM.kind,
+    JSON.stringify(popM && popM.args.slice(0, 2)));
+  check('match: the popup filter equals the generated figure filter (side, roster, floor band, unknown Z)',
+    !!popM && JSON.stringify(popM.args[2]) === JSON.stringify(genM.filter),
+    `popup=${JSON.stringify(popM && popM.args[2])} figure=${JSON.stringify(genM.filter)}`);
+  check('match: the generated side at round rides as the team key, the roster as steamIds',
+    !!genM.filter && genM.filter.team === 'ct' && Array.isArray(genM.filter.steamIds),
+    JSON.stringify(genM.filter));
+  check('match: the control changed after Generate does not reach the popup',
+    !!popM && popM.args[2].team === 'ct',
+    JSON.stringify(popM && popM.args[2]));
+  // Back to the defaults the later sections start from.
+  setSide('.match-zones', '');
+  setSel(matchPanel.querySelector('#heat-team'), '');
+  if (floorOpts > 1) setSel(matchPanel.querySelector('#heat-floor'), '0');
+
+  // Map: no side or team control; the floor band is picked, and the kind changes after Generate.
+  globalThis.__valueReads.length = 0;
+  globalThis.__mapEventReads = [];
+  const mapFloor = rootOf('.map-zones').querySelector('#heat-floor');
+  if (mapFloor && mapFloor.options.length > 1) setSel(mapFloor, '1');
+  await generateOn('.map-zones');
+  const genMap = lastRead('map');
+  setKind('.map-zones', 'kills');
+  await clickAlphaOn('.map-zones');
+  const popMap = globalThis.__mapEventReads[0];
+  check('map: the popup filter equals the generated figure filter (floor band; the kind changed after Generate does not move it)',
+    !!popMap && !!genMap && JSON.stringify(popMap.args[3]) === JSON.stringify(genMap.filter),
+    `popup=${JSON.stringify(popMap && popMap.args[3])} figure=${JSON.stringify(genMap && genMap.filter)}`);
+
+  // Profile: the floor band is picked, and the kind changes after Generate.
+  globalThis.__valueReads.length = 0;
+  globalThis.__careerEventReads = [];
+  const profFloor = rootOf('.prof-zones').querySelector('#heat-floor');
+  if (profFloor && profFloor.options.length > 1) setSel(profFloor, '1');
+  await generateOn('.prof-zones');
+  const genProf = lastRead('career');
+  setKind('.prof-zones', 'kills');
+  await clickAlphaOn('.prof-zones');
+  const popProf = globalThis.__careerEventReads[0];
+  setKind('.map-zones', 'kd');
+  setKind('.prof-zones', 'kd');
+  if (mapFloor && mapFloor.options.length > 1) setSel(mapFloor, '0');
+  if (profFloor && profFloor.options.length > 1) setSel(profFloor, '0');
+  check('profile: the popup filter equals the generated figure filter (floor band; the kind changed after Generate does not move it)',
+    !!popProf && !!genProf && JSON.stringify(popProf.args[5]) === JSON.stringify(genProf.filter),
+    `popup=${JSON.stringify(popProf && popProf.args[5])} figure=${JSON.stringify(genProf && genProf.filter)}`);
+  check("profile: the popup scope is the panel's picked map and the all-window, all-side career scope",
+    !!popProf && popProf.args[2] === 'de_mirage' && popProf.args[1] === 'all' && popProf.args[3] === 'all',
+    JSON.stringify(popProf && popProf.args.slice(0, 4)));
 }
 
 console.log('C. a control change marks the figures out of date; no read fires until Regenerate');

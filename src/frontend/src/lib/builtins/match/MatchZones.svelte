@@ -31,7 +31,7 @@
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
     seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady, ZONE_KIND_GROUPS,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
-    zoneDrill, zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
+    zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -62,6 +62,10 @@
   // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
   let shownKind = $state(zoneSeed.kind);
   let shownFormat = $state('int');
+  // The filter the generated figures were READ under (fetchFilter's wire shape: player,
+  // side at round, roster, round range, floor band). The zone popup reads this same
+  // population, so a control moved after Generate never moves the list. null until Generate.
+  let shownFilter = null;
 
   const metricName = $derived(player ? `match_zone_${kind}` : `match_zone_all_${kind}`);
   // The read's subject: the picked player, or '' for the aggregate rows.
@@ -112,21 +116,16 @@
   // The metric catalog (the figure's format): an empty Map until it lands.
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
 
-  // A zone click opens the results set (the full-screen list, ZoneEvents) for that zone's events,
-  // the same as the Maps and Profile zone click: the region's box and the filter the heatmap's
-  // region click would send (zoneDrill = heatRegionFilter's projection of the rendered kind, no
-  // cell pad). The rendered kind decides the rows: an HE detonation lists no kills, K/D lists
-  // kills and deaths. A row in the popup opens the replay at its tick; the click does not navigate.
+  // A zone click opens the results set (the full-screen list, ZoneEvents) for that zone's events:
+  // the zone's box, and the filter the figures were generated under (shownFilter), so the list
+  // is the population the clicked figure counts. The rendered kind (shownKind) decides the rows.
+  // A row in the popup opens the replay at its tick; the click does not navigate.
   let zoneRequest = $state(null);
   function onZoneRegion(zone, kindNow) {
-    if (!context.matchId || !heatRegionTakesBBox(kindNow)) return;
+    if (!context.matchId || !shownFilter || !heatRegionTakesBBox(kindNow)) return;
     const box = zoneRegion(zone);
-    const drill = zoneDrill(
-      { kind: kindNow, player, team, roundFrom, roundTo, steamIds: teamIdsFor(roster, finalTeam) },
-      zone,
-    );
-    if (!box || !drill) return;
-    zoneRequest = { kind: kindNow, box, filter: drill.filter };
+    if (!box) return;
+    zoneRequest = { kind: kindNow, box, filter: { ...shownFilter } };
   }
 
   // The map's active zone set: the zones of the radar, in the set's own order. SUBSCRIBED
@@ -230,11 +229,13 @@
         unit = zoneUnit(rows);
         shownKind = issuedKind;
         shownFormat = issuedFormat;
+        shownFilter = filter;
         lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
         readEpoch = zoneEpoch();
       }
     } catch (e) {
       unit = null;
+      shownFilter = null;
       lastKey = '';
       readEpoch = 0;
       error = errText(e);
@@ -247,6 +248,7 @@
   // controls stay as they are; no fetch).
   function clearRead() {
     unit = null;
+    shownFilter = null;
     lastKey = '';
     readEpoch = 0;
     error = '';

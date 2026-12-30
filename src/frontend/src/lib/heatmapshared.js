@@ -7,7 +7,6 @@ import {
   HEAT_GRENADE_DET_KINDS,
   HEAT_GRENADE_THROW_KINDS,
   HEAT_TALK_KINDS,
-  heatRegionFilter,
 } from './heatkinds.js';
 import { loopsBounds } from './components/zonefootprint.js';
 
@@ -119,24 +118,6 @@ export function zoneRegion(zone) {
   return b
     ? { zone: zone.key, minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY, loops: zone.loops }
     : null;
-}
-
-// zoneDrill(src, zone) — a zone click's drill: the zone's region as the bbox and the
-// arrival filter the heatmap's own click would send for that same region (heatRegionFilter
-// over the raster's player and round settings and its roster list). A zone click names no
-// endpoint, so the filter carries no kill/death pick. Null when the zone has no shape.
-export function zoneDrill(src, zone) {
-  const bbox = zoneRegion(zone);
-  if (!bbox) return null;
-  return {
-    bbox,
-    filter: heatRegionFilter({
-      player: src.player,
-      roundFrom: src.roundFrom,
-      roundTo: src.roundTo,
-      steamIds: src.steamIds,
-    }),
-  };
 }
 
 // regionPad(source, grid) — the pad a region drill's bbox expands by. Only a 'cell' emission

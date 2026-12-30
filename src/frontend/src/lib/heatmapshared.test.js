@@ -1,10 +1,8 @@
-// The zone click's payload (heatmapshared.js): zoneRegion carries the zone's KEY in the
-// box, and zoneDrill is the arrival filter the heatmap's own region click would send for
-// that box. Run: node --test src/lib/heatmapshared.test.js (from frontend/)
+// The zone click's payload (heatmapshared.js): zoneRegion carries the zone's KEY in the box. Run: node --test src/lib/heatmapshared.test.js (from frontend/)
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneRegion, zoneDrill, teamIdsFor, regionPad } from './heatmapshared.js';
+import { zoneRegion, teamIdsFor, regionPad } from './heatmapshared.js';
 
 const SQUARE = [[[0, 0], [10, 0], [10, 20], [0, 20]]];
 const zone = (key, loops = SQUARE) => ({ key, label: 'Zone ' + key, loops });
@@ -34,36 +32,6 @@ test('zoneRegion: no shape (no loops, or no zone) yields no box', () => {
   assert.equal(zoneRegion(zone(1, [])), null);
   assert.equal(zoneRegion({ key: 1 }), null);
   assert.equal(zoneRegion(null), null);
-});
-
-test('zoneDrill: a zone click is boxed by the zone and names no endpoint', () => {
-  const d = zoneDrill({ kind: 'kd', player: '', team: '', roundFrom: -1, roundTo: -1 }, zone(2));
-  assert.equal(d.bbox.zone, 2);
-  assert.equal('steamId' in d.filter, false);
-  assert.equal('roundFrom' in d.filter, false, 'the all-rounds sentinel is omitted');
-});
-
-test('zoneDrill: the generating player, round range and roster are the filter', () => {
-  const d = zoneDrill(
-    {
-      kind: 'kills',
-      player: '76561198000000001',
-      team: 'ct',
-      roundFrom: 4,
-      roundTo: 9,
-      steamIds: ['76561198000000001', '76561198000000002'],
-    },
-    zone(0),
-  );
-  assert.equal(d.filter.steamId, '76561198000000001');
-  assert.equal('side' in d.filter, false, 'the team never rides the drill filter');
-  assert.equal(d.filter.roundFrom, 4);
-  assert.equal(d.filter.roundTo, 9);
-  assert.deepEqual(d.filter.steamIds, ['76561198000000001', '76561198000000002']);
-});
-
-test('zoneDrill: a zone with no shape yields no drill (the click opens nothing)', () => {
-  assert.equal(zoneDrill({ kind: 'kd', player: '', team: '', roundFrom: -1, roundTo: -1 }, zone(1, [])), null);
 });
 
 test('teamIdsFor: the roster list is the final side only, and undefined with no side', () => {
