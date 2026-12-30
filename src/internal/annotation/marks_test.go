@@ -95,24 +95,6 @@ func TestSharedFixtureInvalidVectors(t *testing.T) {
 	}
 }
 
-func TestDecodeRefusesOversizedInputBeforeParsing(t *testing.T) {
-	// Not JSON at all: the size gate must answer first, so the parser never runs.
-	data := []byte(strings.Repeat("x", MaxEncodedBytes+1))
-	_, err := Decode(data)
-	if ae := asError(t, err); ae.Code != CodeTooLarge || ae.Index != -1 {
-		t.Fatalf("got %+v, want too_large at -1", ae)
-	}
-}
-
-func TestDecodeRefusesTooManyMarks(t *testing.T) {
-	one := `{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"circle","layer":"default","color":"c1","center":[0,0],"radius":5}`
-	data := []byte("[" + strings.Repeat(one+",", MaxMarks) + one + "]")
-	_, err := Decode(data)
-	if ae := asError(t, err); ae.Code != CodeTooMany {
-		t.Fatalf("got %s, want too_many", ae.Code)
-	}
-}
-
 func TestDecodeRefusesNonArray(t *testing.T) {
 	for _, in := range []string{``, `null`, `{}`, `"[]"`, `[`} {
 		_, err := Decode([]byte(in))

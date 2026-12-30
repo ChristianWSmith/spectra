@@ -40,7 +40,7 @@ function fakeCanvas() {
   };
 }
 
-function setup({ panThrows = false } = {}) {
+function setup({ panThrows = false, draw } = {}) {
   const winListeners = new Map();
   globalThis.window = {
     addEventListener: (t, fn) => winListeners.set(t, fn),
@@ -69,10 +69,13 @@ function setup({ panThrows = false } = {}) {
     },
   };
   let toggles = 0;
+  const follows = [];
   const engine = {
     state: { followSlot: null, tick: 0 },
     onChange: () => () => {},
-    setFollow() {},
+    setFollow(v) {
+      follows.push(v);
+    },
     toggle() {
       toggles++;
     },
@@ -83,12 +86,14 @@ function setup({ panThrows = false } = {}) {
     renderer,
     matchId: 'm',
     slotCount: 10,
+    draw,
   });
   return {
     canvas,
     input,
     errors,
     calls,
+    follows,
     keydown: (e) => winListeners.get('keydown')?.(e),
     get toggles() {
       return toggles;
@@ -250,4 +255,105 @@ test('a wheel tick zooms synchronously and schedules the frame paint, not a draw
   } finally {
     t.restore();
   }
+});
+
+// Draw mode (the draw adapter of attachReplayInput): a left press is a mark's gesture, never a pan
+// and never a follow release; a middle press or Shift+press pans; the held-back keys are refused;
+// Escape and the undo and redo shortcuts go to the draw mode only while it is on.
+function drawAdapter(on = true) {
+  const log = [];
+  return {
+    log,
+    adapter: {
+      active: () => on,
+      down: (x, y) => log.push(['down', x, y]),
+      move: (x, y) => log.push(['move', x, y]),
+      up: (x, y) => log.push(['up', x, y]),
+      cancel: () => log.push(['cancel']),
+      escape: () => {
+        log.push(['escape']);
+        return true;
+      },
+      undo: () => log.push(['undo']),
+      redo: () => log.push(['redo']),
+    },
+  };
+}
+
+test('draw mode: a left press starts a mark, its moves and release go to the draw mode, no pan or follow release', () => {
+  const { adapter, log } = drawAdapter(true);
+  const s = setup({ draw: adapter });
+  s.follows.length = 0;
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 1, clientX: 10, clientY: 20, shiftKey: false });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 1, clientX: 30, clientY: 25 });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 1, clientX: 40, clientY: 25 });
+  assert.deepEqual(log, [['down', 10, 20], ['move', 30, 25], ['up', 40, 25]]);
+  assert.equal(s.calls.panned.length, 0);
+  assert.equal(s.follows.length, 0);
+  s.restore();
+});
+
+test('draw mode: a middle press and a Shift press pan, as before', () => {
+  const { adapter, log } = drawAdapter(true);
+  const s = setup({ draw: adapter });
+  s.canvas.fire('pointerdown', { button: 1, pointerId: 2, clientX: 0, clientY: 0, shiftKey: false });
+  s.canvas.fire('pointermove', { button: 1, pointerId: 2, clientX: 5, clientY: 6 });
+  s.canvas.fire('pointerup', { button: 1, pointerId: 2, clientX: 5, clientY: 6 });
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 3, clientX: 0, clientY: 0, shiftKey: true });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 3, clientX: 2, clientY: 0 });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 3, clientX: 2, clientY: 0 });
+  assert.deepEqual(log, []);
+  assert.deepEqual(s.calls.panned, [[5, 6], [2, 0]]);
+  s.restore();
+});
+
+test('draw mode off: the press pans and releases follow, the adapter hears nothing', () => {
+  const { adapter, log } = drawAdapter(false);
+  const s = setup({ draw: adapter });
+  s.follows.length = 0;
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 4, clientX: 1, clientY: 1, shiftKey: false });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 4, clientX: 1, clientY: 1 });
+  assert.deepEqual(log, []);
+  assert.equal(s.calls.panned.length, 0);
+  s.restore();
+});
+
+test('draw mode: a pointer cancel drops the gesture, it does not commit it', () => {
+  const { adapter, log } = drawAdapter(true);
+  const s = setup({ draw: adapter });
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 5, clientX: 1, clientY: 1, shiftKey: false });
+  s.canvas.fire('pointercancel', { button: 0, pointerId: 5, clientX: 1, clientY: 1 });
+  assert.deepEqual(log, [['down', 1, 1], ['cancel']]);
+  s.restore();
+});
+
+test('draw mode: Space, play-speed, loop, follow and round keys are refused; arrows still step', () => {
+  const { adapter } = drawAdapter(true);
+  const s = setup({ draw: adapter });
+  const seen = [];
+  for (const key of [' ', ',', '.', 'l', 'f', '[', ']', '3']) {
+    const e = { key, preventDefault: () => seen.push(['prevent', key]), target: {} };
+    s.keydown(e);
+  }
+  assert.equal(s.toggles, 0);
+  assert.equal(seen.filter(([k]) => k === 'prevent').length, 8);
+  s.restore();
+});
+
+test('draw mode: Escape, Ctrl+Z and Ctrl+Y / Ctrl+Shift+Z go to the draw mode; outside it they do not', () => {
+  const on = drawAdapter(true);
+  const s = setup({ draw: on.adapter });
+  s.keydown({ key: 'Escape', preventDefault() {}, target: {} });
+  s.keydown({ key: 'z', ctrlKey: true, preventDefault() {}, target: {} });
+  s.keydown({ key: 'z', ctrlKey: true, shiftKey: true, preventDefault() {}, target: {} });
+  s.keydown({ key: 'y', ctrlKey: true, preventDefault() {}, target: {} });
+  assert.deepEqual(on.log, [['escape'], ['undo'], ['redo'], ['redo']]);
+  s.restore();
+
+  const off = drawAdapter(false);
+  const t = setup({ draw: off.adapter });
+  t.keydown({ key: 'Escape', preventDefault() {}, target: {} });
+  t.keydown({ key: 'z', ctrlKey: true, preventDefault() {}, target: {} });
+  assert.deepEqual(off.log, []);
+  t.restore();
 });

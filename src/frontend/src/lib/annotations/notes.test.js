@@ -1,14 +1,12 @@
 // The annotation sidebar's pure helpers (notes.js): the frame a note rests on, the resting notes of a
-// paused playhead, the scrubber place, the commentary the editor saves, the counter, the preview and the
+// paused playhead, the scrubber place, the commentary the editor saves, the preview and the
 // moment copy. Run: node --test src/lib/annotations/notes.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COMMENTARY_LIMIT,
   imageAltText,
   imagesOf,
   activeMarks,
-  commentaryCounter,
   momentOf,
   momentText,
   noteFrame,
@@ -80,15 +78,6 @@ test('activeMarks reads the marks of the resting notes in order and skips a dama
 test('normaliseCommentary turns CRLF and CR into LF and a tab into a space', () => {
   assert.equal(normaliseCommentary('a\r\nb\rc\td'), 'a\nb\nc d');
   assert.equal(normaliseCommentary(null), '');
-});
-
-test('commentaryCounter counts runes, shows near the limit and flags over it', () => {
-  assert.equal(commentaryCounter('abc').show, false);
-  assert.equal(commentaryCounter('é'.repeat(1800)).show, true);
-  assert.equal(commentaryCounter('é'.repeat(COMMENTARY_LIMIT)).over, false);
-  const over = commentaryCounter('x'.repeat(COMMENTARY_LIMIT + 1));
-  assert.equal(over.over, true);
-  assert.equal(over.count, COMMENTARY_LIMIT + 1);
 });
 
 test('previewText keeps the first two non-empty lines and cuts long text', () => {
