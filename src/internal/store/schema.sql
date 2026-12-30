@@ -490,10 +490,8 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- Owner ruling 2026-11-12 ("all-stored rule", AGENTS.md "Analysis-rule
 -- derived values"): analytics.ComputeContextDeferCareer derives them from the run's config
 -- at analyze time (store.ReplaceRoundSideClasses — the ONE writer) and
--- every read (store.GetEconomy) fetches the stored row; the retired
--- read-time fill (analytics.EconomyRows, which re-classified with the
--- CURRENT config on every read) survives only as the reference oracle in
--- internal/analytics' eco equivalence test.
+-- every read (store.GetEconomy) fetches the stored row; a read never
+-- re-classifies against the current config.
 --
 -- Keys mirror round_economy's (match_id, round, side) — the same per-round
 -- per-side grain the classification reads its equip from; round_classifications
@@ -784,8 +782,8 @@ CREATE TABLE IF NOT EXISTS metric_runs (
 -- behind — see UnitStamp). Keyed by metric only: a mark names the metrics
 -- it reaches, so the counter moves for exactly those and an unrelated
 -- metric's in-flight store is never touched.
--- Reached by every Open (CREATE only, pre-release wipe rule not needed for
--- a new table); a metric's row leaves with it (ON DELETE CASCADE).
+-- Created by every Open (CREATE IF NOT EXISTS); a metric's row leaves with
+-- it (ON DELETE CASCADE).
 CREATE TABLE IF NOT EXISTS metric_mark_seq (
 	metric_id INTEGER NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
 	seq       INTEGER NOT NULL DEFAULT 0,
@@ -838,21 +836,12 @@ CREATE TABLE IF NOT EXISTS metric_deps (
 -- match_id-first primary key.
 --
 -- idx_events_kind_match turns library-wide `kind='kill'` scans into an
--- index seek. Its original consumer, CountPlayerTradeOpportunities'
--- per-row NOT EXISTS over every kill ever recorded, retired with the
--- query-time trade-opportunity derivation (2026-11-12 — the count is
--- now stored in match_trade_opps); the index stays for the other
--- library-wide kind-filtered reads (the builtin metric expressions).
+-- index seek, for the library-wide kind-filtered reads (the builtin metric
+-- expressions).
 --
--- idx_match_trade_opps_steam was the profile's stored trade-
--- opportunity denominator: one `SUM(opps) WHERE steam_id = ?` seek per
--- profile open. That reader (store.CountPlayerTradeOpportunities) left
--- with the profile Trade rate card's metric conversion, and the
--- metric expressions join match_trade_opps through its (match_id,
--- steam_id) primary key instead. The index STAYS: dropping it is DDL,
--- which the pre-release no-DDL rule forbids — it remains the
--- leading-column mirror of the match_id-first primary key above, ready
--- for the next library-wide steam_id read.
+-- idx_match_trade_opps_steam is the leading-column mirror of the
+-- match_id-first primary key above, for library-wide steam_id reads (the
+-- metric expressions join match_trade_opps through the primary key).
 --
 -- The jobs indexes cover the pending-job lookups (FindPendingJobByPath /
 -- FindPendingJobByMatch — path/match_id + non-terminal status, newest
@@ -1022,9 +1011,9 @@ CREATE TABLE IF NOT EXISTS round_alive_counts (
 -- stay the honest detonation position (stored, no longer displayed).
 -- throw_tick is the projectile-linked throw (analytics.GrenadeLinks, by the
 -- entity id both events carry); the tick heuristic only for entity-less grenades.
--- Baseline only (pre-first-release): a column added here cannot reach an
--- existing database, since the baseline only ever CREATEs — the answer
--- is wipe + re-import (make deep-clean CONFIRM=1), never an ALTER path.
+-- Baseline only: the baseline only ever CREATEs, so a column added here
+-- does not reach an existing database; a schema change is wipe + re-import
+-- (make deep-clean CONFIRM=1), never an ALTER path.
 CREATE TABLE IF NOT EXISTS utility_events (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	seq INTEGER NOT NULL,
@@ -1318,8 +1307,7 @@ CREATE TABLE IF NOT EXISTS player_career (
 	wins INTEGER NOT NULL DEFAULT 0,
 	-- Longest run of consecutive won matches in the record order (patch,
 	-- unknown last; then import time; then id), ready matches only; NULL with
-	-- no wins — the exact value career_record_longest_win_streak used to
-	-- compute over player_stats ⋈ matches at read time.
+	-- no wins. Stored at ingest; no read recomputes it.
 	longest_win_streak INTEGER,
 	updated_at DATETIME NOT NULL
 );
@@ -1332,21 +1320,17 @@ CREATE TABLE IF NOT EXISTS player_career (
 -- these are never read in practice). The
 -- mirror is pinned by TestAnalysisConfigDDLDefaultsMatchGoSeed, so
 -- the two can never silently drift apart again.
--- The buy thresholds that used to live here as eco_full_buy / eco_force are
--- RETIRED (owner brief 2026-12-06): the four loadout definitions below are
--- the rule, and the team thresholds are derived from them plus the current
--- extracted prices on every read. An existing database keeps its two dead
--- columns (nothing reads them; no ensure-column/ALTER path ever — AGENTS
--- "Version nothing until the first release").
+-- The buy thresholds are not stored here: the four loadout definitions below
+-- are the rule, and the team thresholds are derived from them plus the current
+-- extracted prices on every read.
 CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000
 );
 
--- User-settable analysis values added after analysis_config shipped (the buy_loadouts
--- precedent: a NEW table reaches existing databases at Open, a new analysis_config
--- column would not). One row per setting key; the defaults are seeded in Go
+-- User-settable analysis values (the buy_loadouts pattern: a NEW table reaches
+-- existing databases at Open, a new analysis_config column would not). One row per setting key; the defaults are seeded in Go
 -- (store/analytics.go analysisSettingDefaults) and each is a declared derivation
 -- Input (analytics/derivations.go), so a save re-fingerprints only its consumers.
 CREATE TABLE IF NOT EXISTS analysis_settings (
@@ -1420,56 +1404,15 @@ CREATE TABLE IF NOT EXISTS equipment_prices (
 -- one site: Match's scoreboard metric header), title || name everywhere
 -- else.
 --
--- Builtins (origin='builtin') are seeded below; the exact count is in HANDOFF.md section 5 —
--- trade_rate (owner ruling) plus the dogfooding set (design §3.0: 8
--- match / 9 profile scopes) — trade_rate + adr, entry_rate, hs_pct,
--- kast, kd, trade_rate_deaths + kda (match; kda is w13d's scoreboard
--- KDA conversion from a Go calculation, and its row sits at the end of
--- the INSERT below) and the nine career_* rows (profile, inert until
--- their surface switches) — plus the 42-row inferred set: 38
--- match-scope restatements (27 single-source rows over
--- the per-match player stats, rounds, duels, clutches, grenades and
--- drops; 10 over the stored round/side buy classifications; 1
--- victim-side duel count) and 4 profile-scope rows (career_clutches +
--- the three opening-duel rows) — plus the M3 combat-damage addendum
--- (dmg_no_kill + kill_conversion, plan §7 M3; 2026-11-17 re-pin of the
--- FIFTY-NINE count and the scope split it sanctions: the plan's §8
--- seed list names both rows as numeric match seeds — both seeds were
--- retired 2026-12-14 as no longer surfaced on any live surface, and
--- the conversion rule itself lives in the DamageCredit derivation) — plus the Option
--- A count addendum (22 rows: 16 match raw player_stats count rows + 6
--- profile rows — owner Option A extension, 2026-11-17, an owner
--- amendment the plan's §8 does not list) — plus the subject-axis
--- addendum (4 rows with an explicit subject in their own INSERT: 3
--- match-scope — lost_equip (match subject) + team_force_win_rate and
--- team_lost_equip (team subjects) — and 1 profile win_pct; plan §8
--- (M8/M4 rows), 2026-11-17 — the M8/M4 rows the grammar expresses;
--- pistol_hold and avg_equip_gap were reported NOT expressible in the
--- grammar at that point (no next-round window, no per-row subtraction)
--- and are no longer reported — they land in the grammar addendum
--- below) — plus the identity addendum (5
--- match rows with an explicit subject AND the identity format: the M1
--- top-card seeds top_fragger/best_adr/most_util/entry_opens/most_mvps
--- over argmax — plan §8 (M1 identity row), 2026-11-17) — plus the
--- grammar addendum (2 rows with an explicit subject in their own
--- INSERT: pistol_hold + avg_equip_gap, plan §8 (M8 rows), 2026-11-17 —
--- the two M8 rows Phase 4 deferred as inexpressible, now over the
--- next() round window and the diff() row difference — internal/metrics
--- doc.go). Scope split:
--- 76 match / 33 profile (2026-11-17: +2 match M3, then +16 match +6
--- profile Option A, then +3 match +1 profile subject-axis, then +5
--- match identity, then +10 profile partition, then +3 profile weapon;
--- 2026-11-18: +1 profile weapon-damage flip, then +2 match
--- view-aggregate relocation rows — the ME8 audit's force-card counts).
--- The profile rows land here with the match rows: one owner for one
--- statement, zero visible effect (nothing reads them until their
--- surface converts). These rows are how the set reaches a database
--- seeded before them: the INSERT OR IGNORE below ADDS missing rows at
--- every Open and never rewrites a stored one (a stored row keeps its text until it is wiped).
--- internal/metrics' fixture test locks each row's name/expr/scope/
--- format/short_name/denominator/doc/count and proves every expression
--- compiles and returns the hand-computed seed values under the join
--- grammar (internal/metrics/doc.go).
+-- Builtins (origin='builtin') are seeded below: the match, profile and career
+-- rows of the metric catalog, 76 match / 33 profile scopes in all. The profile
+-- rows land here with the match rows, one owner for one statement. These rows
+-- are how the set reaches a database seeded before them: the INSERT OR IGNORE
+-- below ADDS missing rows at every Open and never rewrites a stored one (a
+-- stored row keeps its text until it is wiped). internal/metrics' fixture test
+-- locks each row's name/expr/scope/format/short_name/denominator/doc/count and
+-- proves every expression compiles and returns the hand-computed seed values
+-- under the join grammar (internal/metrics/doc.go).
 
 -- No scope, subject or partition column (ruling 51): a
 -- metric's scope is derived from its binds (metrics.RawScopeOf), and
@@ -1716,28 +1659,14 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- value is a KEY, the partition addendum (10 rows in their own
 -- INSERT below — plan §8 (M5/M6 rows), 2026-11-17: the Sides and
 -- Maps tables' stored twins, every row partition='side' or 'map') and
--- the weapon addendum (3 rows — plan §8 (M7 row), 2026-11-17:
--- kills/headshots matched the fold EXACTLY over the golden demo and
--- shipped; the damage column's structural gap escalated, then FLIPPED
--- 2026-11-18 — the capped_dmg ingest stamp closed Δ4509 (HP-cap 4330 +
--- known-side team 164 + post-match 15), the M7 gate pinned equality and
--- the column migrated — 72 match + 33 profile across the whole set) and
--- the grammar addendum (2 rows in their own
--- INSERT below — plan §8 (M8 rows), 2026-11-17: pistol_hold +
--- avg_equip_gap, the two M8 rows the Phase 4 grammar finding deferred
--- as inexpressible, over the next() round window and the diff() row
--- difference) and the view-aggregate relocation addendum (its 2 rows —
--- team_force_wins + team_force_rounds, the force card's per-team count
--- pairs the view still computed — retired 2026-12-14 with the deadscan
--- display-root follow-up; no INSERT below) — 76 match + 33 profile
--- across the whole set). The eighth
--- match-scope dogfooding row (kda, w13d's
--- scoreboard KDA conversion) sits at the END of the first INSERT — row
--- order here is presentation only (ListMetrics orders builtins by
--- name), so its position changes nothing but the numbering.
+-- the weapon addendum (3 profile rows, partitioned by weapon) and
+-- the grammar addendum (2 rows: pistol_hold and avg_equip_gap, over the next()
+-- round window and the diff() row difference). The view-aggregate relocation
+-- has no rows here: its force-card counts are not seeded.
+-- Row order here is presentation only (ListMetrics orders builtins by name).
 -- INSERT OR IGNORE keyed on the UNIQUE name: re-applying the baseline
 -- on every Open must not duplicate or reset a row — it is also the one
--- path by which rows 17…59 reach a database seeded before them.
+-- path by which the later rows reach a database seeded before them.
 -- short_name is written explicitly: header labels ONLY. A metric-backed
 -- column header shows short_name || title || name, so a seeded short_name
 -- is the label the view shows (the view's visible text, not a shortened
@@ -1786,7 +1715,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- rounds, never by the rounds the player personally played (100 damage
 -- in 1 of 24 rounds is ADR ≈ 4.2), and career ADR is the POOLED
 -- micro-average Σ damage ÷ Σ rounds of those matches — never an
--- unweighted mean of per-match ADRs (that older ruling is superseded).
+-- unweighted mean of per-match ADRs.
 -- The engine supplies the divisor from the denominator column: match
 -- scope counts the match's rounds, profile scope the subject's
 -- player_round_stats rows (human roster × every counted round — bots
@@ -1973,10 +1902,8 @@ fold AS (
 -- columns among them) + 6 profile rows: the career twins of the
 -- scoreboard five and the career match count. score stays UNSEEDED
 -- (game-internal composite — its sum has no honest reading); the
--- opening_kills/opening_deaths twins were retired WITH their columns
--- (2026-11-18) — extract incremented them in the same first-blood
--- branch as entry_kills/entry_deaths, so the entry seeds are
--- canonical. All int, no denominator: the rounds
+-- the entry seeds carry the first-blood counts (entry_kills/entry_deaths).
+-- All int, no denominator: the rounds
 -- denominator machinery owns ADR/Entry%, never a raw count.
 ('match_kills', 'Kills', 'K',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.kills, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}} SELECT match_id, attacker AS steam_id, COUNT(*) AS kills FROM ek GROUP BY match_id, attacker) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
@@ -2058,13 +1985,9 @@ fold AS (
  'Formula: sum(money_spent_total) — money this player spent, addressed per player — whole dollars over the match.',
  'builtin', CURRENT_TIMESTAMP),
 ('career_matches', 'Matches played', '', '{{CAREER_HEAD}}(SELECT COUNT(*) FROM metric(''match_won'')) AS value {{EXISTS_STORED:match_won}}', 'int', 'Formula: count(matches) — matches this player appears in, addressed per player — the profile''s Matches card as a pinnable metric.', 'builtin', CURRENT_TIMESTAMP),
--- ---- addendum: the KDA conversion (w13d, 1 row, match scope) — the
--- scoreboard's KDA column left the Go calculation for the metric
--- system (adoption means migration: GetScoreboard's kda alias and the
--- Go report's KDA cell died with it). The scalar max() value form
--- (w13e) spells the floored denominator the old Go spelling used, so
--- the number the scoreboard showed is the number the metric stores —
--- a deathless subject divides by 1, never NULL.
+-- ---- addendum: the KDA conversion (1 row, match scope). The scalar max() value
+-- form spells the floored denominator, so a deathless subject divides by 1,
+-- never NULL.
 ('match_kda', 'KDA', 'KDA',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*(COALESCE(f.kills, 0) + COALESCE(f.assists, 0)) / NULLIF(MAX(COALESCE(f.deaths, 0), 1), 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}}, {{KILLS_AK}} SELECT match_id, steam_id, SUM(CASE WHEN f = ''kills'' THEN n END) AS kills, SUM(CASE WHEN f = ''deaths'' THEN n END) AS deaths, SUM(CASE WHEN f = ''assists'' THEN n END) AS assists FROM (SELECT match_id, attacker AS steam_id, ''kills'' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, ''deaths'' AS f, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY match_id, victim UNION ALL SELECT match_id, assister AS steam_id, ''assists'' AS f, COUNT(*) AS n FROM ak WHERE assist_kind = ''plain'' GROUP BY match_id, assister) GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'float2',
@@ -2142,8 +2065,8 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- five side-partitioned (the Sides table's stored twins) and five
 -- map-partitioned (the Maps table's stored twins) — same INSERT OR
 -- IGNORE add-on path as the subject-axis and identity blocks above
--- (keyed on the UNIQUE name). Equivalence with the retired reads
--- (oracle-only now, internal/metrics side/map equivalence tests):
+-- (keyed on the UNIQUE name). Equivalence with the store's side and map reads is pinned by
+-- internal/metrics side/map equivalence tests:
 -- side_* restate store.GetPlayerSideSplits' per-side rounds, round
 -- win rate, pooled side ADR, KAST% and floored K/D over the same
 -- player_round_stats rows; map_* restate the Maps card's fold
@@ -2183,27 +2106,17 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('map_xvy_win_pct', 'XvY win %', '', 'WITH ms AS (SELECT id AS match_id FROM matches WHERE status = ''ready'' AND map = :map_name), {{ALIVE_SET:ms}}, rw AS (SELECT r.match_id AS match_id, r.number AS round, r.winner AS winner FROM rounds AS r JOIN ms ON ms.match_id = r.match_id WHERE r.winner IN (''ct'', ''t'')), ros AS (SELECT rps.match_id AS match_id, rps.round AS round, rps.side AS side, COUNT(*) AS n FROM round_player_sides AS rps JOIN rw ON rw.match_id = rps.match_id AND rw.round = rps.round WHERE rps.side IN (''ct'', ''t'') GROUP BY rps.match_id, rps.round, rps.side), st AS (SELECT ros.match_id AS match_id, ros.round AS round, SUM(CASE WHEN ros.side = ''ct'' THEN ros.n ELSE 0 END) AS ct_n, SUM(CASE WHEN ros.side = ''t'' THEN ros.n ELSE 0 END) AS t_n FROM ros GROUP BY ros.match_id, ros.round), tk AS (SELECT cnt.match_id AS match_id, cnt.round AS round, cnt.tick AS tick, MAX(CASE WHEN cnt.side = ''ct'' THEN cnt.n END) AS ct_n, MAX(CASE WHEN cnt.side = ''t'' THEN cnt.n END) AS t_n FROM cnt JOIN rw ON rw.match_id = cnt.match_id AND rw.round = cnt.round GROUP BY cnt.match_id, cnt.round, cnt.tick), reach AS (SELECT match_id, round, ct_n, t_n FROM st UNION SELECT match_id, round, ct_n, t_n FROM tk), per AS (SELECT ''ct'' AS side, reach.ct_n AS own, reach.t_n AS other, CASE WHEN rw.winner = ''ct'' THEN 1 ELSE 0 END AS won FROM reach JOIN rw ON rw.match_id = reach.match_id AND rw.round = reach.round UNION ALL SELECT ''t'' AS side, reach.t_n AS own, reach.ct_n AS other, CASE WHEN rw.winner = ''t'' THEN 1 ELSE 0 END AS won FROM reach JOIN rw ON rw.match_id = reach.match_id AND rw.round = reach.round) SELECT per.side AS subject_key, CAST(per.own AS TEXT) || ''v'' || CAST(per.other AS TEXT) AS dim, 1.0 * SUM(per.won) / COUNT(*) AS value, COUNT(*) AS rounds FROM per GROUP BY per.side, per.own, per.other', 'percent', 'Formula: rounds won ÷ rounds reaching the state — per side (subject) and state (dim own v enemy alive), addressed per map; rounds extra = rounds reaching it — a percent.', 'builtin', CURRENT_TIMESTAMP);
 
 
--- Weapon addendum (metrics expansion §8 M7 row, 2026-11-17; damage
--- column flipped in 2026-11-18): THREE profile-scope weapon-partitioned
--- builtins — the M7 gate (internal/integration/profile_weapons_gate_test.go)
--- proved kills/headshots EXACTLY equal to the retired JSON fold over the
--- golden demo (every human × weapon) and shipped them then; the damage
--- column diverged (candidate 21626 vs fold 17117, Δ4509 = HP-cap 4330 +
--- known-side team 164 + post-match 15 — owner ruling 2026-11-17 "fix the
--- metric until they match") until the capped_dmg ingest stamp closed all
--- three gates (2026-11-18: the cap replay + post-match real gate stamped
--- row-local at ingest, the enemy gate on same_side), the gate flipped to
--- pinned equality and the column migrated with it. The expr spells the
+-- Weapon addendum: THREE profile-scope weapon-partitioned builtins. The
+-- damage column is the stamped capped_dmg, stamped row-local at ingest (the
+-- cap replay and the post-match gate, the enemy gate on same_side). The expr spells the
 -- fold's enemy predicate: subject addressing carries attacker <> '',
 -- `attacker != victim` the actor gate, `same_side = 0` the permissive
 -- side gate; the value is the stamped capped_dmg, never raw events.dmg.
 -- Same INSERT OR IGNORE add-on path; Formula-first docs, subject +
 -- partition stated, tier-2 length (AGENTS doc rule). N-claim fix
--- (2026-11-18, Phase 7 doc sweep): the two COUNT seeds' docs used to
--- say "N = the kill events counted", but N is the GROUP row count —
--- that weapon's ALL-kind event rows (doc.go "N is the sample size
--- behind the value (group row count)"), so both docs now say the event
--- rows recorded for the weapon. Doc strings only — no expr, no value,
+-- The two COUNT seeds' docs say the event rows recorded for the weapon:
+-- N is the GROUP row count (doc.go "N is the sample size behind the value
+-- (group row count)"). Doc strings only — no expr, no value,
 -- seed count unchanged.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('career_weapon_kills', 'Weapon kills', '', '{{DIM_SUM:match_weapon_kills}}', 'int', 'Formula: sum(kills) — enemy kills with that weapon across the career, addressed per player, partitioned by weapon.', 'builtin', CURRENT_TIMESTAMP),
@@ -2590,8 +2503,7 @@ ORDER BY prs.steam_id',
 
 -- XvY (alive-count family, reads the alive-count CTE's cnt step) and the clutch builtin. Both are raw round-grain statements (binds :match_id and
 -- :round) over the roster and the kill events (round_player_sides, events, rounds), not a per-tick table. The clutch statement is the 1vN
--- clutch CTE (clutch_sql.go) filtered to :round; it reproduces the stored clutches rows of the retired detector (183 of 183, every field, on the
--- snapshot). The six clutch metrics below compute the same logic over every round through the clutch CTE that clutch_sql.go splices in.
+-- clutch CTE (clutch_sql.go) filtered to :round; it reproduces the stored clutches rows, every field. The six clutch metrics below compute the same logic over every round through the clutch CTE that clutch_sql.go splices in.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('raw_round_xvy', 'XvY (raw SQL)', '',
  '{{ALIVE_CTE}} SELECT cnt.side AS subject_key, CAST(cnt.tick AS TEXT) AS dim, cnt.n AS value FROM cnt WHERE cnt.match_id = :match_id AND cnt.round = :round ORDER BY cnt.tick, cnt.side',
@@ -3020,7 +2932,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- Zone statistics: the heatmap kinds (heatkinds.js) as stored zone metrics — the owner's
 -- "minimal set of metrics needed to reproduce the applicable heatmap kinds, but for zones".
 -- dim is ALWAYS "<map>|<zone_key>" (the owner's ruling: a label is unique neither within a
--- set nor across maps) and the subject the player (the retired zone set's keying). The map is
+-- set nor across maps) and the subject the player (the zone set's keying). The map is
 -- the match's own — joined, never a :map_name bind, which would change the scope kind.
 -- The MATCH rows are the only ones that read the zone-event linkages (event_zones): placement
 -- is precomputed at analyze time, so no statement here carries geometry. CAREER and MAP rows
@@ -3446,7 +3358,7 @@ CREATE TABLE IF NOT EXISTS map_zone_selection (
 -- the map's extracted zone set (zone_sets). Rolling release: re-extraction replaces the row in
 -- place, there are no row versions — extractor_version instead records WHICH extractor wrote the
 -- row (mappack.ExtractorVersion; an older one is a stale pack, surfaced by the map-content
--- notice; 0 is a legacy meta.json pack). The /api/mappack meta.json is assembled from this row
+-- notice). The /api/mappack meta.json is assembled from this row
 -- plus the extracted zone set.
 -- A promoted extraction run whose database payload (map packs, zones, weapon stats, prices) could not be
 -- applied. At most one row (id = 1). The asset check reports the data incomplete while it exists; the
@@ -3477,8 +3389,7 @@ CREATE TABLE IF NOT EXISTS map_packs (
 	extracted_at DATETIME NOT NULL,
 	-- The pack extractor version that wrote this row (mappack.ExtractorVersion):
 	-- an older one is a STALE pack — the map-content notice asks for a re-read
-	-- of the CS2 data instead of serving the old shape as current. 0 is a
-	-- legacy meta.json pack, older than every extractor.
+	-- of the CS2 data instead of serving the old shape as current.
 	extractor_version INTEGER NOT NULL DEFAULT 0
 );
 

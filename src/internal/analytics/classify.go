@@ -42,8 +42,7 @@ import (
 //
 // This is THE one implementation of the eco rule: it runs only inside the
 // analyze-time pass (Classify → store.ReplaceRoundSideClasses /
-// ReplaceRoundClassifications) and has NO read-time caller — the retired
-// read-time fill (EconomyRows) survives as a test-only reference oracle.
+// ReplaceRoundClassifications) and has NO read-time caller.
 func buyClass(equip int, players []int, cfg Config, side string, pistol bool) (label, why string) {
 	if pistol {
 		return "pistol", fmt.Sprintf("half-start pistol round (equip %d)", equip)
