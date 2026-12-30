@@ -270,13 +270,14 @@ check('the Communication tab is the tab after Aim and before Reports', JSON.stri
 
 root = await mountSurface({ which: 'match', context: { matchId: 7, steamId: null, round: null }, props: { tab: 'Communication' } });
 const tables = commsTables(root);
-check('a readable match shows one table per team (CT, then T)', tables.length === 2, String(tables.length));
-const ctRows = tables[0] ? [...tables[0].querySelectorAll('tbody tr')] : [];
-const tRows = tables[1] ? [...tables[1].querySelectorAll('tbody tr')] : [];
-check('the CT table has a row per CT player (Alpha, Bravo), the T table one for Charlie',
+const blocks = tables[0] ? [...tables[0].querySelectorAll('tbody.team-block')] : [];
+check('a readable match shows one table with a block per team (CT, then T)', tables.length === 1 && blocks.length === 2, JSON.stringify([tables.length, blocks.length]));
+const ctRows = blocks[0] ? [...blocks[0].querySelectorAll('tr:not(.team-head)')] : [];
+const tRows = blocks[1] ? [...blocks[1].querySelectorAll('tr:not(.team-head)')] : [];
+check('the CT block has a row per CT player (Alpha, Bravo), the T block one for Charlie',
   ctRows.length === 2 && tRows.length === 1 && text(ctRows[0].querySelector('td')) === 'Alpha' && text(ctRows[1].querySelector('td')) === 'Bravo' && text(tRows[0].querySelector('td')) === 'Charlie',
   JSON.stringify([ctRows.length, tRows.length]));
-check('the team tables are captioned with the team names', tables[0]?.querySelector('caption')?.textContent.includes('Blue') && tables[1]?.querySelector('caption')?.textContent.includes('Red'));
+check('each team block is headed by its team name', text(blocks[0]?.querySelector('.team-head')) === 'Blue' && text(blocks[1]?.querySelector('.team-head')) === 'Red');
 const alpha = ctRows[0] ? cellsOf(ctRows[0]) : [];
 check('a stored value shows as its catalog format (talk time 12.5 seconds)', alpha[1] === '12.5', JSON.stringify(alpha));
 const charlie = tRows[0] ? cellsOf(tRows[0]) : [];
@@ -286,11 +287,16 @@ check('a player with no stored row is no data (an empty cell, the no-data dot)',
 check('Charlie has no call-out length (no call-outs): an empty cell, not a zero', charlie[8] === '', JSON.stringify(charlie));
 
 root = await mountSurface({ which: 'match', context: { matchId: 8, steamId: null, round: null }, props: { tab: 'Communication' } });
-check('an absent match has no tables and says that no voice was recorded',
+check('an absent match has no table and says that no voice was recorded',
   commsTables(root).length === 0 && text(root).includes(S.match.commVoiceAbsent), text(commsPane(root)).slice(0, 80));
 root = await mountSurface({ which: 'match', context: { matchId: 10, steamId: null, round: null }, props: { tab: 'Communication' } });
-check('an unknown match (encrypted voice, no key) has no tables and says the voice cannot be read',
+check('an unknown match (encrypted voice, no key) has no table and says the voice cannot be read',
   commsTables(root).length === 0 && text(root).includes(S.match.commVoiceUnknown) && !text(root).includes(S.match.commVoiceAbsent),
+  text(commsPane(root)).slice(0, 80));
+root = await mountSurface({ which: 'match', context: { matchId: 11, steamId: null, round: null }, props: { tab: 'Communication' } });
+check('a match whose voice status is not stored yet is pending: no table and neither sentence',
+  commsTables(root).length === 0 && !!commsPane(root)?.querySelector('.comms-view p.muted > *') &&
+    !text(root).includes(S.match.commVoiceAbsent) && !text(root).includes(S.match.commVoiceUnknown),
   text(commsPane(root)).slice(0, 80));
 
 // The state survives leaving and returning: the same table nodes after Overview and back.
@@ -300,7 +306,7 @@ tabButton(root, 'Overview')?.click();
 await settle(4);
 tabButton(root, 'Communication')?.click();
 await settle(4);
-check('the Communication tables survive leaving for Overview and coming back (the same nodes)',
+check('the Communication table survives leaving for Overview and coming back (the same nodes)',
   !!before && commsTables(root)[0] === before, '');
 
 // --- (b) Profile -------------------------------------------------------------------------------

@@ -1,13 +1,13 @@
 <script>
-  import { PendingDot, Slot, MetricTd, ProfileLink, matchReads, unitAsReady, PENDING_UNIT, matchPres } from 'spectra/helpers';
+  import { PendingDot, Slot, TeamBlock, MetricTd, ProfileLink, matchReads, unitAsReady, PENDING_UNIT, matchPres } from 'spectra/helpers';
   import { metricCatalog, columnHeader, metricTitle, sortedRoster, teamBlocks, teamClass, isSteam, whileCurrent, progressive, S, fmtMetric } from 'spectra/helpers';
   // Communication (builtin match panel, the Match view's Communication tab): the voice talk of each
-  // player in this match, one table per team, one row per player. Every number is a stored communication
+  // player in this match, one row per player, grouped by team. Every number is a stored communication
   // metric (the match_comm_* builtins, schema.sql); this panel orders, groups, formats and labels them and
   // computes nothing. Every measure is neutral (more talk is not better or worse), so no cell is marked.
   //
   // The voice status comes from the match's stored voice row (match_voice.status). Only a readable match
-  // ('present') shows the tables: an absent match and an unknown one (encrypted voice with no key) each
+  // ('present') shows the table: an absent match and an unknown one (encrypted voice with no key) each
   // read as their own sentence, because a demo without voice does not prove silence. The metrics read
   // no row for an unreadable match, so no table ever shows a zero for it.
   let { spectra, context } = $props();
@@ -30,7 +30,7 @@
   const teamReads = matchReads(() => spectra);
   const players = $derived(teamReads.roster ? sortedRoster(teamReads.roster) : []);
   // The voice read: pending until it lands, then the stored status ('present', 'absent' or 'unknown').
-  // A match with no voice row is absent: nothing was stored for it.
+  // A match whose row is not stored yet (its import is still running) stays pending.
   let voice = $state({ state: 'pending', status: '', error: '' });
   const readable = $derived(voice.state === 'value' && voice.status === 'present');
   let byMetric = $state(new Map(COLUMNS.map((n) => [n, PENDING_UNIT])));
@@ -46,7 +46,10 @@
       const reads = progressive({ isCurrent });
       teamReads.add(reads);
       reads.add('voice', () => spectra.queryAsReady(VOICE_SQL), {
-        apply: (r) => (voice = { state: 'value', status: String((r.rows[0] || [])[0] ?? 'absent'), error: '' }),
+        apply: (r) => {
+          const status = r.rows[0]?.[0];
+          if (status) voice = { state: 'value', status: String(status), error: '' };
+        },
         fail: (msg) => (voice = { state: 'failed', status: '', error: msg }),
       });
       reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
@@ -74,20 +77,18 @@
     <p class="muted"><PendingDot box /></p>
   {:else}
     <div class="table-scroll">
-      {#each teamBlocks(players) as b (b.side)}
-        <table class="data-table comms-table">
-          <caption>
-            <Slot read={headRead(b.side)} />
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{S.match.colName}</th>
-              {#each COLUMNS as name (name)}
-                <th scope="col" class="num" title={metricTitle(byMetric.get(name), name, '')}>{columnHeader(catalog, { metric: name })}</th>
-              {/each}
-            </tr>
-          </thead>
-          <tbody>
+      <table class="data-table freeze-first comms-table">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.colName}</th>
+            {#each COLUMNS as name (name)}
+              <th scope="col" class="num" title={metricTitle(byMetric.get(name), name, '')}>{columnHeader(catalog, { metric: name })}</th>
+            {/each}
+          </tr>
+        </thead>
+        {#each teamBlocks(players) as b (b.side)}
+          <TeamBlock side={b.side} colspan={1 + COLUMNS.length}>
+            {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
             {#each b.rows as p (p.steam)}
               {const cls = $derived(teamClass(p.side))}
               <tr>
@@ -107,9 +108,9 @@
                 {/each}
               </tr>
             {/each}
-          </tbody>
-        </table>
-      {/each}
+          </TeamBlock>
+        {/each}
+      </table>
     </div>
   {/if}
 </div>

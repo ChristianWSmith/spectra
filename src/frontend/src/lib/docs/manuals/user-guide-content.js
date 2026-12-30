@@ -370,13 +370,13 @@ player's row to open its weapon list.
 
 # Communication
 
-The **Communication** tab shows the voice talk of each player, one table per team, one row per player. Talk time is
+The **Communication** tab shows the voice talk of each player, one row per player, grouped by team. Talk time is
 the seconds a player spoke, and talk time per round divides it by the rounds the player was in, with the CT and T
 rounds apart. Share of team talk is the player's talk as a share of their own team's talk. Call-outs are the separate
 stretches of speech, and call-out length is their average length. Talking over teammates is the share of call-outs that
 started while a teammate was already talking in the same round. No measure here is better or worse when it is higher.
 
-A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the tables. A demo with no
+A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the table. A demo with no
 voice does not prove that nobody spoke, so no talk is shown for it.`,
   },
   {
