@@ -767,6 +767,10 @@ type VoiceProvenance struct {
 // (the store joins it onto the existing lifecycle row).
 type ExtractedMatch struct {
 	Match Match `json:"match"`
+	// ContentSHA256 is the match's content hash: SHA-256 of the decompressed demo
+	// stream, taken by the import (match_content_identity). Empty only for callers
+	// that never read the stream.
+	ContentSHA256 string `json:"contentSha256"`
 	// Voice is the match's voice provenance (the match_voice row).
 	Voice        VoiceProvenance   `json:"voice"`
 	Teams        []Team            `json:"teams"`
