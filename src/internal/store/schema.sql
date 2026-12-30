@@ -1498,6 +1498,7 @@ CREATE TABLE IF NOT EXISTS utility_pins (
 	zone TEXT NOT NULL DEFAULT '',
 	pos_json TEXT NOT NULL DEFAULT '',
 	ang_json TEXT NOT NULL DEFAULT '',
+	eye_z REAL,
 	pinned_at DATETIME NOT NULL,
 	UNIQUE (match_id, throw_seq)
 );

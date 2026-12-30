@@ -191,6 +191,7 @@ export const utility = {
   popRenderPending: 'Rendering the still…',
   popStillAlt: 'First-person still of this throw',
   popStillError: 'The still could not be rendered for this throw.',
+  popStillUnavailable: 'No eye height recorded for this throw, so no picture.',
   popStillUntextured: 'Drawn without textures because the CS2 install was not found.',
   popFieldZone: 'Zone',
   popFieldRound: 'Round',
