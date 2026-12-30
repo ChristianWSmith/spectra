@@ -586,6 +586,19 @@ test('stops: a loop stops on each pass; its start and end ticks stop once per pa
   assert.equal(e.state.loopEnabled, true, 'the loop is still armed');
 });
 
+test('stops: a note resting on the loop start from between two frames stops on every pass', () => {
+  const e = fresh();
+  e.seekTick(512); // inside the loop
+  e.setLoop(F(512), F(1024));
+  if (!e.state.loopEnabled) e.toggleLoop();
+  e.setStopTicks([480]); // rests on frame 512, the loop start
+  for (let pass = 0; pass < 2; pass++) {
+    playUntilStopped(e);
+    assert.equal(e.state.playing, false, `pass ${pass}: stopped`);
+    assert.equal(e.state.tick, 512, `pass ${pass}: on the loop start`);
+  }
+});
+
 test('stops: a list changed while playing takes effect on the next advance', () => {
   const e = fresh();
   const got = stopsOf(e);

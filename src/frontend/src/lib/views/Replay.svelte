@@ -4185,7 +4185,7 @@
             aria-label={S.replay.pauseAtNotesAria}
             title={uiPauseAtNotes ? S.replay.pauseAtNotesOnTitle : S.replay.pauseAtNotesOffTitle}
             onclick={togglePauseAtNotes}
-            ><span class="codicon codicon-debug-pause" aria-hidden="true"></span></button
+            ><span class="codicon codicon-comment" aria-hidden="true"></span></button
           >
 
           <!-- Loop (spec 12): the from/to TIME inputs + the toggle grouped

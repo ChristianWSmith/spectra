@@ -211,10 +211,10 @@ export function createEngine(data, tickRate) {
         // Stops up to the loop end are passed before the wrap.
         const s = firstStopAfter(from, to);
         if (s >= 0) return stopAt(s);
-        // The wrap lands ON the loop start, so a stop on that tick counts
-        // for this pass: the window opens one tick below it.
+        // The wrap lands ON the loop start, so a stop that rests on that
+        // frame counts for this pass: the window opens at the frame before it.
         tickF = ticks[state.loopFrom];
-        from = tickF - 1;
+        from = state.loopFrom > 0 ? ticks[state.loopFrom - 1] : -Infinity;
       }
     }
     // AUTO-SKIP FREEZE (skipFreeze — the ONE playback hook; paused
