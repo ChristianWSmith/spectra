@@ -68,7 +68,7 @@ test('an exception hides one matching line for its step, and is stale when nothi
 });
 
 // Real lines, copied from the owner's build log and from the tools' own output.
-test('real lines: the owner log time-stamped plugin line, rolldown, vite, npm, linker, Warning: capitalised', () => {
+test('real lines: the owner log time-stamped plugin line, rolldown, vite, npm, linker, the capitalised form', () => {
   const real = [
     '8:36:48 PM [vite-plugin-svelte] src/App.svelte:657:19 `class:` directives are deprecated. Use a `class` attribute with an object or array instead',
     '[UNRESOLVED_IMPORT] Warning: Could not resolve "x" in src/a.js',
@@ -81,7 +81,7 @@ test('real lines: the owner log time-stamped plugin line, rolldown, vite, npm, l
   assert.equal(findWarnings(cleanLines(real.join('\n'))).length, real.length);
 });
 
-test('our own output that is not a warning: test titles, log lines and summaries', () => {
+test('our own output passes, such as test titles, log lines and summaries', () => {
   const ours = [
     '✔ after the timeout the start proceeds with a warning (21ms)',
     '✔ an abort clears the timeout, so no late warning fires (40ms)',
