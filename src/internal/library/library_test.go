@@ -446,6 +446,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 		}
 		return &models.ExtractedMatch{
 			Match: models.Match{Map: testMap, TickRate: 64},
+			Voice: models.VoiceProvenance{Status: models.VoiceAbsent},
 			Players: []models.Player{
 				{SteamID: "1", Name: "one", Side: "ct"},
 				{SteamID: "2", Name: "two", Side: "t"},

@@ -27,6 +27,7 @@ func TestImportPublishesNewTickRate(t *testing.T) {
 		}
 		return &models.ExtractedMatch{
 			Match:   models.Match{Map: testMap, TickRate: float64(rate.Load())},
+			Voice:   models.VoiceProvenance{Status: models.VoiceAbsent},
 			Players: []models.Player{{SteamID: "1", Name: "one", Side: "ct"}},
 			PlayerStats: []models.PlayerStats{
 				{SteamID: "1", Name: "one", Side: "ct"},
